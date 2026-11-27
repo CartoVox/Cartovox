@@ -150,6 +150,7 @@
     "btn-dl-player-web-map": "MODE:export",
     "btn-dl-polyhedral-map": "MODE:export",
     "btn-dl-print-stl": "MODE:export",
+    "btn-dl-print-tiles": "MODE:export",
     "btn-dl-project-backup": "MODE:export",
     "btn-dl-props": "MODE:export",
     "btn-dl-rebuild-map": "MODE:export",

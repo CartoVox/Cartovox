@@ -16,6 +16,9 @@
 * ``GET …/continent-engine-pack?number=N&engine=E&size=S[&tiles=T]``: the
   continent's ground as a game-engine terrain pack, a zip
   (world/engine_pack.py).
+* ``GET …/continent-print-tiles?number=N&…[&plan=1]``: the continent cut
+  into interlocking tiles for a 3D printer, a zip, or with ``plan=1`` what
+  the set would be (world/print_tiles.py).
 * ``GET …/continent-cell?number=N&fx=F&fy=F``: one fine cell's reading
   (``projection=P&sx=&sy=``: the cell under a point of a sheet).
 * ``GET …/continent-atlas?number=N`` and ``…/continent-atlas/plate``: the
@@ -119,6 +122,15 @@ def get_continent_engine_pack(world_dir: str, query: Query) -> RouteResponse:
                         query_value(query, "tiles", "1"))
     return FileResponse(result["path"], download_name=result["download_name"],
                         content_type="application/zip", remove_after=True)
+
+
+@_guarded
+def get_continent_print_tiles(world_dir: str, query: Query) -> RouteResponse:
+    """The continent's ground as numbered interlocking tiles to 3D-print."""
+    from studio_routes.world_exports import print_tiles_response
+    from world.engine_pack import continent_ground
+    return print_tiles_response(continent_ground(world_dir, _number(query)), world_dir,
+                                lambda name: query_value(query, name))
 
 
 @_guarded

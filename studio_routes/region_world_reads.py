@@ -151,6 +151,16 @@ def get_region_engine_pack(_world_id: str, world_dir: str, query: Query) -> Rout
 
 
 @_guarded
+def get_region_print_tiles(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """The region's ground as numbered interlocking tiles to 3D-print."""
+    from studio_routes.world_exports import print_tiles_response
+    from world.engine_pack import region_ground
+    rid, level = _region(query)
+    return print_tiles_response(region_ground(world_dir, rid, level), world_dir,
+                                lambda name: query_value(query, name))
+
+
+@_guarded
 def get_region_world_sheet(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
     """The whole region as one picture (``view``, ``size``), with its roads,
     places and names unless ``marks=0``: Travel's map and the tabletop's."""

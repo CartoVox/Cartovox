@@ -707,6 +707,7 @@
     "id:btn-dl-player-web-map": "a",
     "id:btn-dl-polyhedral-map": "a",
     "id:btn-dl-print-stl": "a",
+    "id:btn-dl-print-tiles": "a",
     "id:btn-dl-project-backup": "a",
     "id:btn-dl-props": "a",
     "id:btn-dl-rebuild-map": "a",

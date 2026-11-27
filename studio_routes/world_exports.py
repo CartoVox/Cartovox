@@ -228,6 +228,37 @@ def get_engine_pack(world_id: str, world_dir: str, query: Query,
                         content_type="application/zip", remove_after=True)
 
 
+def print_tiles_response(ground, world_dir: str, read: Callable[[str], Any]) -> RouteResponse:
+    """Interlocking map tiles of ``ground`` (world/print_tiles.py): with
+    ``plan=1`` what the set would be, as JSON; otherwise the zip. ``read``
+    reads one query value. Shared by the World, continent and region maps."""
+    from world.print_tiles import DEFAULTS, plan, write_tiles
+    values = {key: read(key) or "" for key in DEFAULTS}
+    if str(read("plan") or "") == "1":
+        return JsonResponse(plan(ground, values))
+    result = write_tiles(ground, os.path.join(world_dir, "exports"), values)
+    return FileResponse(result["path"], download_name=result["download_name"],
+                        content_type="application/zip", remove_after=True)
+
+
+def get_print_tiles(world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    """The World map cut into numbered interlocking tiles for a 3D printer
+    (world/print_tiles.py): STL a tile, one 3MF, an assembly sheet PDF."""
+    try:
+        from world.engine_pack import world_ground
+        from world.grid_for import world_config
+        if (world_config(world_dir) or {}).get("world_shape") == "flat":
+            return JsonResponse(error_body(Text(
+                "A flat world is tiled from its continent and region maps: open one and export its tiles there")), 400)
+        return print_tiles_response(world_ground(world_dir), world_dir,
+                                    lambda name: _query_value(query, name, ""))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_svg(world_id: str, world_dir: str, _query: Query,
             _params: Mapping[str, str]) -> RouteResponse:
     """The world's vector map, redrawn from saved fields when it predates tracing.
@@ -1558,6 +1589,8 @@ WORLD_EXPORT_ROUTES = (
                  "export/heightmap", get_heightmap),
     _world_route("/api/worlds/{world_id}/export/engine-pack",
                  "export/engine-pack", get_engine_pack),
+    _world_route("/api/worlds/{world_id}/export/print-tiles",
+                 "export/print-tiles", get_print_tiles),
     _world_route("/api/worlds/{world_id}/export/geojson", "export/geojson",
                  get_geojson),
     _world_route("/api/worlds/{world_id}/export/kml", "export/kml", get_kml),

@@ -253,6 +253,9 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_engine_pack"): ["result['download_name']"],
     ("continent_reads.py", "get_continent_engine_pack"): ["result['download_name']"],
     ("region_world_reads.py", "get_region_engine_pack"): ["result['download_name']"],
+    # Interlocking map tiles (world/print_tiles.py), one helper for the World,
+    # continent and region maps: "<map>_map_tiles_<shape>_<count>.zip".
+    ("world_exports.py", "print_tiles_response"): ["result['download_name']"],
     ("world_map_reads.py", "_projected"): ["response.download_name"],
     ("world_map_reads.py", "get_world_file"): ["os.path.basename(file_path) if page else None"],
     ("world_tools.py", "get_render_download"): ["f'{export_stem(world_dir)}_{name}.zip'"],

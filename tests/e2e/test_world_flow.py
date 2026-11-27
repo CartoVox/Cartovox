@@ -237,6 +237,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         ("btn-dl-scientific-zip", "Scientific rasters and metadata", "ZIP"),
         ("btn-dl-project-backup", "Complete project backup", "CARTOVOX"),
         ("btn-dl-terrain-kit", "Terrain kit", "ZIP"),
+        ("btn-dl-print-tiles", "Interlocking map tiles", "STL · 3MF"),
         ("btn-dl-rebuild-map", "Rebuild map", "NPZ"),
         ("btn-dl-world-bible", "World Bible", "PDF · EPUB"),
         ("btn-dl-offline-web-map", "Share as a web map", "ZIP"),
@@ -260,8 +261,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # and the two offline web maps; 46 with Paper globe gores and the
     # Spinning globe; 50 in 1.0.2 with the World website (d5d901e4a) and the
     # Fantasy Grounds Unity, Owlbear Rodeo and Roll20 packs (e9934035a); 54
-    # with the schematic network map and the props, GM screen and standees.
-    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 54
+    # with the schematic network map and the props, GM screen and standees;
+    # 55 with the interlocking map tiles beside the terrain kit.
+    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 55
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()

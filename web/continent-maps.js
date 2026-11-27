@@ -1216,6 +1216,8 @@
                   id="continent-export-heightmap">${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
           <button type="button" role="menuitem" data-continent-export="engine-pack"
                   id="continent-export-engine-pack">${escapeHtml(t('Game engine pack'))}</button>
+          <button type="button" role="menuitem" data-continent-export="print-tiles"
+                  id="continent-export-print-tiles">${escapeHtml(t('Interlocking map tiles'))}</button>
           <button type="button" role="menuitem" data-continent-export="world">${escapeHtml(t('Exports of the whole world'))}</button>
         </div>`);
       const dropdown = el('btn-export-dropdown')?.parentElement;
@@ -5469,6 +5471,19 @@
       });
     }
 
+    /* The region's or continent's ground cut into numbered tiles that lock
+       together, to 3D-print (web/print-tiles.js, world/print_tiles.py). */
+    function openPrintTiles() {
+      closeExportMenu();
+      if (!open) return;
+      win.AtlasPrintTiles?.open({
+        document: doc, worldId: open.worldId, name: open.info.name || '',
+        menuButton: el('btn-export-dropdown'), disc: Boolean(open.info?.disc),
+        ...(open.region ? {scope: 'region', region: open.region, level: open.level || 'standard'}
+          : {scope: 'continent', number: open.number}),
+      });
+    }
+
     /* The open map as ground to fly over (web/flythrough.js): its heights
        (…/continent-terrain3d, …/region-terrain3d), its tiles stitched into
        the picture it wears, in any of its views, its names as pins and
@@ -5540,6 +5555,7 @@
         if (kind === 'plates') openPlates();
         else if (kind === 'heightmap') downloadHeightmap();
         else if (kind === 'engine-pack') openEnginePack();
+        else if (kind === 'print-tiles') openPrintTiles();
         else if (kind === 'world') worldExports();
         else openLargeMap();
         return;
