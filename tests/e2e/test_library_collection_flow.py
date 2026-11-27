@@ -459,3 +459,26 @@ def test_globe_world_picture_stands_whole_on_the_panel_at_every_width(atlas_page
     assert gal["fit"] == "contain" and gal["inside"], gal
     assert abs(gal["aspect"] - gal["nat"]) < 0.03, gal
     assert gal["bg"] == "rgba(0, 0, 0, 0)", gal
+
+
+def test_library_and_chronicle_headings_fit_at_largest_text(atlas_page):
+    page = atlas_page.page
+    page.evaluate("atlasAppSettings.set({appearance:{textScale:1.25}})")
+
+    def fits(selector):
+        heading = page.locator(selector)
+        heading.wait_for(state="visible")
+        heading.scroll_into_view_if_needed()
+        page.evaluate("document.fonts.ready")
+        assert heading.evaluate("""el => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const box = el.getBoundingClientRect();
+          return [...range.getClientRects()].every(r => r.top >= box.top - 1 && r.bottom <= box.bottom + 1);
+        }"""), selector
+
+    fits("#library-continue-name")
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    atlas_page.open_tab("chronicle")
+    fits("#chronicle-heading")

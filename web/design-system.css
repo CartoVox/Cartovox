@@ -789,6 +789,11 @@
      them spill out of their own heading. */
   line-height: 1.25;
 }
+/* The engraved capitals need space above the ascenders at 125% text. */
+:root[data-text-scale="1.25"] #app :is(#library-continue-name, #chronicle-heading) {
+  line-height: 1.4;
+  padding-block: .08em;
+}
 :root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) #app :is(h2, h3) {
   letter-spacing: .005em;
 }
