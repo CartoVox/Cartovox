@@ -187,7 +187,7 @@ def test_the_header_is_the_route_and_the_step_bar_on_one_line(page):
     # Deep Time is a start of its own, not a segment; Import and Draw open
     # the same pair of cards, so they are one segment; a region has its own.
     assert [b.inner_text() for b in page.locator(".create-route-segment").all()] == [
-        "Generate", "Import/Draw", "Region world", "Disc world"]  # disc worlds, 3e25b468a; UI audit 4.4
+        "Generate", "Import/Draw", "Region world", "Disc world", "Flat world"]  # UI follow-up 3.4
     assert page.locator('.create-route-segment[data-create-segment="generate"]').get_attribute("aria-pressed") == "true"
     assert not page.locator("#create-route").is_visible()
 

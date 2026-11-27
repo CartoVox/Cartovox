@@ -216,6 +216,26 @@
         if (loadTimer === timer) loadTimer = null;
       }
 
+      /* The start cards in the order of the list the strip is drawn from
+         (create-workspace.js START_DOORS): the server's paths, and the flat
+         world's door, a start of its own with no route or purpose whose
+         sheet builds it (flat-world-create.js), experimental, so Everything
+         only. A path the list does not know yet still gets its card. */
+      const FLAT_CARD = Object.freeze({
+        name: 'A flat world|start',
+        summary: 'A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.',
+        detail: 'Experimental',
+      });
+      function startCards(paths) {
+        const doors = globalThis.AtlasCreateWorkspace?.START_DOORS || [];
+        const cards = [];
+        for (const door of doors) {
+          const row = door.door ? { ...door, ...FLAT_CARD } : paths.find(path => path.id === door.id);
+          if (row) cards.push(row);
+        }
+        return cards.concat(paths.filter(path => !doors.some(door => door.id === path.id)));
+      }
+
       function renderCreateRoute() {
         const elements = createRouteElements();
         if (!elements.start || !route.catalog) return;
@@ -236,28 +256,19 @@
         elements.start.dataset.createQuestion = question.backVisible
           ? 'purpose' : 'path';
         // Marked, so a language chosen after they are drawn says them too.
-        const cards = question.rows.map(row => `
-          <button type="button" class="create-choice" data-route-choice="${
-            escapeHtml(row.id)}">
+        // The ways in follow the list Create's strip is drawn from.
+        const rows = question.backVisible ? question.rows : startCards(question.rows);
+        const cards = rows.map(row => {
+          const door = row.door
+            ? `data-route-door="${escapeHtml(row.id)}" data-depth="${escapeHtml(row.depth)}"`
+            : `data-route-choice="${escapeHtml(row.id)}"`;
+          return `
+          <button type="button" class="create-choice" ${door}>
             <strong data-i18n="${escapeHtml(row.name)}">${escapeHtml(t(row.name))}</strong>
             <span data-i18n="${escapeHtml(row.summary)}">${escapeHtml(t(row.summary))}</span>
             <em data-i18n="${escapeHtml(row.detail)}">${escapeHtml(t(row.detail))}</em>
-          </button>`);
-        // A flat world is a start of its own with no route or purpose: its
-        // sheet builds it (flat-world-create.js). Offered with the ways to
-        // begin, before Deep Time as in the Library, at the depth its door
-        // has (experimental, so Everything only).
-        if (!question.backVisible) {
-          const flat = `
-          <button type="button" class="create-choice" data-route-door="flat" data-depth="advanced">
-            <strong data-i18n="A flat world|start">${escapeHtml(t('A flat world|start'))}</strong>
-            <span data-i18n="A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.">${
-              escapeHtml(t('A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.'))}</span>
-            <em data-i18n="Experimental">${escapeHtml(t('Experimental'))}</em>
           </button>`;
-          const deep = question.rows.findIndex(row => row.id === 'deep_time');
-          cards.splice(deep < 0 ? cards.length : deep, 0, flat);
-        }
+        });
         elements.choices.innerHTML = cards.join('');
       }
 

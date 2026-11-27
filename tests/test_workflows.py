@@ -29,6 +29,21 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in wf.PATHS},
                          {"generate", "import", "draw", "region", "disc", "deep_time"})
 
+    def test_the_strip_and_the_start_cards_share_one_list_of_ways_in(self):
+        """Create's strip had no Flat world while its start cards did (UI
+        follow-up 3.4). Both are drawn from create-workspace.js START_DOORS,
+        whose rows are the server's paths in order, with the flat world's
+        door before Deep Time."""
+        shell = (WEB / "create-workspace.js").read_text(encoding="utf-8")
+        block = shell[shell.index("const START_DOORS"):shell.index("]);", shell.index("const START_DOORS"))]
+        doors = re.findall(r"\bid: '(\w+)'", block)
+        paths = [row["id"] for row in wf.PATHS]
+        expected = paths[:paths.index("deep_time")] + ["flat"] + paths[paths.index("deep_time"):]
+        self.assertEqual(doors, expected)
+        routing = (WEB / "create-routing.js").read_text(encoding="utf-8")
+        self.assertIn("AtlasCreateWorkspace?.START_DOORS", routing)
+        self.assertIn("startCards(question.rows)", routing)
+
     def test_every_purpose_the_feedback_named_is_present(self):
         self.assertEqual({row["id"] for row in wf.PURPOSES},
                          {"campaign", "climate", "atlas", "texture_base",

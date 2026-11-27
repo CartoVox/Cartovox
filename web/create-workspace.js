@@ -43,23 +43,26 @@
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
-    /* Import and Draw share one segment: both land on the same pair of
-       cards, and the card reached for is the answer. A region has its own. */
-    const SEGMENTS = Object.freeze([
-      Object.freeze({
-        id: 'generate', label: 'Generate', icon: 'i-generate',
-        paths: Object.freeze(['generate']),
-      }),
-      Object.freeze({
-        id: 'own', label: 'Import/Draw', icon: 'i-open',
-        paths: Object.freeze(['import', 'draw']),
-      }),
-      Object.freeze({ id: 'region', label: 'Region world', icon: 'i-target', paths: Object.freeze(['region']) }),
-      // A disc world is the region's sheet in its disc mode (region-create.js).
-      Object.freeze({ id: 'disc', label: 'Disc world', icon: 'i-disc', paths: Object.freeze(['disc']) }),
-      // Deep Time is a section of its own in the tabs above; a segment for
-      // it would be the same door twice.
+    /* Every way to begin, in the start cards' order: the cards
+       (create-routing.js startCards) and these segments are drawn from this
+       one list, which a test holds to world/workflows.py PATHS, so neither
+       lacks a way in. Import and Draw share a segment; Deep Time has a tab.
+       `door` opens a start with no route (the flat world's own sheet). */
+    const START_DOORS = Object.freeze([
+      { id: 'generate', segment: 'generate', label: 'Generate', icon: 'i-generate' },
+      { id: 'import', segment: 'own', label: 'Import/Draw', icon: 'i-open' },
+      { id: 'draw', segment: 'own' },
+      { id: 'region', segment: 'region', label: 'Region world', icon: 'i-target' },
+      { id: 'disc', segment: 'disc', label: 'Disc world', icon: 'i-disc' },
+      { id: 'flat', segment: 'flat', label: 'Flat world', icon: 'i-map', door: 'btn-flat-world', depth: 'advanced' },
+      { id: 'deep_time' },
     ]);
+    const SEGMENTS = [];
+    for (const row of START_DOORS) {
+      const known = SEGMENTS.find(segment => segment.id === row.segment);
+      if (known) known.paths.push(row.id);
+      else if (row.segment) SEGMENTS.push({ ...row, id: row.segment, paths: [row.id] });
+    }
     // The brief section on screen, so a reload lands on it.
     const SECTION_KEY = 'cartovox.createBriefSection.v1';
     /* The brief's sections, in the order the index lists them. */
@@ -342,10 +345,14 @@
         const label = element('span', '', t(segment.label));
         label.dataset.i18n = segment.label;
         button.append(icon(segment.icon), label);
+        // An experimental start follows the depth, as its card does.
+        if (segment.depth) button.dataset.depth = segment.depth;
         // A segment that stands for one route sets it. The one that stands
-        // for the pair opens them and lets the author answer.
+        // for the pair opens them and lets the author answer. A door with
+        // no route (the flat world) opens its own sheet, as its card does.
         listen(button, 'click', () => {
-          if (segment.paths.length === 1) chooseSegment(segment.paths[0]);
+          if (segment.door) node(segment.door)?.click();
+          else if (segment.paths.length === 1) chooseSegment(segment.paths[0]);
           else openDoor(null);
         });
         return button;
@@ -1642,7 +1649,7 @@
       return controller;
     }
 
-    return { create, SEGMENTS, SECTION_KEY, BRIEF_SECTIONS, STEP_KEY, STEPS, MAP_PAGES, DOOR_ELEMENTS };
+    return { create, START_DOORS, SEGMENTS, SECTION_KEY, BRIEF_SECTIONS, STEP_KEY, STEPS, MAP_PAGES, DOOR_ELEMENTS };
   }));
 
 if (typeof document !== 'undefined') {

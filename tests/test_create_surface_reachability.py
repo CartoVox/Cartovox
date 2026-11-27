@@ -206,8 +206,9 @@ def test_the_route_choices_come_from_the_catalog_not_the_markup():
     assert 'class="create-choice"' in renderer
     assert 'data-route-choice=' in renderer
     assert "escapeHtml(row.id)" in renderer
-    assert "question.rows.map" in renderer, (
-        "every catalog row must render, so a new path cannot go missing")
+    # Every catalog row renders (startCards keeps a path its list does not
+    # know yet, at the end), so a new path cannot go missing.
+    assert "rows.map" in renderer and "startCards(question.rows)" in renderer
 
 
 def test_brief_is_still_the_biggest_surface_in_create():
@@ -652,8 +653,8 @@ def test_the_way_to_an_existing_map_is_a_segment_not_a_link():
     opens -- the card the author acts on is the route.
     """
     shell = (ROOT / "web" / "create-workspace.js").read_text(encoding="utf-8")
-    assert "label: 'Import/Draw'" in shell
-    assert "paths: Object.freeze(['import', 'draw'])" in shell
+    assert "{ id: 'import', segment: 'own', label: 'Import/Draw'" in shell
+    assert "{ id: 'draw', segment: 'own' }" in shell
     assert "'terrain-heightfield-file': 'import'" in shell
     route = INDEX[INDEX.index('<div id="create-route"'):
                   INDEX.index('<div class="create-workspace" id="create-workspace"')]
