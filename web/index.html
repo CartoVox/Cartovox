@@ -307,6 +307,7 @@
   <link rel="stylesheet" href="/region-worlds.css">
   <link rel="stylesheet" href="/coast-lab.css">
   <link rel="stylesheet" href="/cataclysm-lab.css">
+  <link rel="stylesheet" href="/story-canvas.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
   <link rel="stylesheet" href="/object-panel.css">
   <link rel="stylesheet" href="/map-discovery.css">
@@ -7522,6 +7523,9 @@
                 <button type="button" id="campaign-board-open" class="btn btn-secondary" aria-expanded="false"
                         aria-controls="campaign-board" title="Plan sessions and arcs on lanes of cards"
                         data-i18n-attrs="title"><span data-i18n="Campaign board">Campaign board</span></button>
+                <button type="button" id="campaign-story-canvas" class="btn btn-secondary" data-open-story-canvas="play"
+                        title="Pin clues, suspects, factions and map crops on an endless board tied with red string"
+                        data-i18n-attrs="title"><span data-i18n="Story canvas">Story canvas</span></button>
                 <button type="button" id="campaign-battle-open" class="btn btn-secondary" aria-expanded="false"
                         aria-controls="campaign-battle" title="Resolve a clash between saved forces"
                         data-i18n-attrs="title"><span data-i18n="Battle simulator">Battle simulator</span></button>
@@ -8363,6 +8367,7 @@
               <button type="button" id="manuscript-read-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Read book">Read book</button>
               <button type="button" id="manuscript-insights-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Counts, rhythm, reused words and dialogue" data-i18n="Insights" data-i18n-attrs="title">Insights</button>
               <button type="button" id="manuscript-outline-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Outline">Outline</button>
+              <button type="button" id="manuscript-story-canvas" class="btn btn-ghost btn-sm" data-open-story-canvas="write" title="Plot on an endless board: characters, places and notes tied with red string" data-i18n="Story canvas" data-i18n-attrs="title">Story canvas</button>
               <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled data-i18n-attrs="aria-label">
                 <option value="" data-i18n="Export book">Export book</option>
                 <option value="docx" data-i18n="Word document (.docx)">Word document (.docx)</option>
@@ -12366,6 +12371,7 @@
   <script src="bestiary.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="living-world.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="props-studio.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="story-canvas.js" defer type="application/x-cartovox-workspace" data-workspace-asset="story-canvas"></script>
   <script src="campaign-table.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-board.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-battle.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

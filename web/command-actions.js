@@ -198,6 +198,11 @@
       { id: 'act:tutorial-maps', group: 'Action', label: 'Tutorial: for map-makers',
         keywords: 'tutorial render studio print cmyk large map',
         run: () => doc.querySelector('[data-start-tutorial="map-maker"]')?.click() },
+      /* Story canvases (story-canvas.js): Play's button opens them. */
+      { id: 'act:story-canvas', group: 'Action', label: 'Open the story canvas',
+        hint: 'An endless board of clues, characters and map crops tied with red string',
+        keywords: 'whiteboard investigation mystery corkboard red string clues plot board canvas',
+        run: () => click('campaign-story-canvas') },
       { id: 'act:keys', group: 'Action', label: 'Keyboard shortcuts', hint: 'Press ?',
         run: () => showCheat(true) },
       { id: 'act:messages', group: 'Action', label: 'Messages from this session',

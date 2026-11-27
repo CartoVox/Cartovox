@@ -337,6 +337,8 @@ COMPUTED_PAGE_NAMES = {
     ("generation-jobs.js", "file.name"):
         "a finished large map's name, which world/large_maps.py gives through download_name() and its format",
     ("world-recipe.js", "fileName(recipe)"): "ends '.atlas-recipe.json'",
+    ("story-canvas.js", "fileName(s.work?.title, format, player)"):
+        "'<title>-story-canvas[-players].<format>', format png, svg, pdf, json or canvas (the Export menu)",
     ("props-studio.js", "fileName(params)"):
         "the Props Studio's '<kind>-<paper>.<format>', format png or pdf (world/props_studio.py download_name)",
     ("voxels.js", "filename"): "ends '.png'",

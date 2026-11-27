@@ -297,6 +297,29 @@
               kind: 'failed', title: t('What’s new could not open'), detail: error.message });
           });
         });
+        // Story canvases (story-canvas.js, on demand): Play, Write and the
+        // palette open them this way. A campaign's player mode opens the
+        // player view only.
+        document.addEventListener('click', event => {
+          const control = event.target.closest?.('[data-open-story-canvas]');
+          if (!control) return;
+          event.preventDefault();
+          const worldId = state.activeWorldId;
+          if (!worldId) {
+            InteractionState?.notify?.(document, { kind: 'failed', title: t('Open a world first') });
+            return;
+          }
+          services.workspaceAssets.ensure('story-canvas').then(() => window.AtlasStoryCanvas.open({
+            document,
+            worldId,
+            from: control.dataset.openStoryCanvas === 'write' ? 'write' : 'play',
+            player: Boolean(state.campaignPlayerMode),
+            openEntry: id => actions.openGazetteerEntry(id),
+          })).catch(error => {
+            InteractionState?.notify?.(document, {
+              kind: 'failed', title: t('The story canvas could not open'), detail: error.message });
+          });
+        });
         document.addEventListener('click', event => {
           const control = event.target.closest?.('[data-start-tutorial]');
           if (!control) return;
