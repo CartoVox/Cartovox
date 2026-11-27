@@ -104,8 +104,8 @@ def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
     reach(page, row.get_by_label("Coastline opacity", exact=True))
     count = len(drawn)
     timings = []
-    for label, value in (("Coastline color override", "#d0204a"), ("Coastline opacity", "0.35"),
-                         ("Coastline blend mode", "multiply"), ("Coastline color override", "#1060c0")):
+    for label, value in (("Coastline colour override", "#d0204a"), ("Coastline opacity", "0.35"),
+                         ("Coastline blend mode", "multiply"), ("Coastline colour override", "#1060c0")):
         tweak = page.evaluate(TWEAK, [label, value])
         assert tweak["changed"] and tweak["state"] == "painted" and tweak["busy"] is None, (label, tweak)
         assert tweak["overlaid"] and tweak["caughtUp"], (label, tweak)
