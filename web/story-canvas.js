@@ -202,6 +202,8 @@
         <input id="story-canvas-name" class="sc-name" type="text" maxlength="160" aria-label="${esc(t('Canvas name'))}">
         <div class="sc-head-actions">
           <button type="button" class="btn btn-ghost btn-sm" id="story-canvas-new">${esc(t('New canvas'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="story-canvas-import">${esc(t('Import a board'))}</button>
+          <input type="file" id="story-canvas-import-file" accept=".json,application/json" hidden>
           <button type="button" class="btn btn-ghost btn-sm" id="story-canvas-copy">${esc(t('Duplicate'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="story-canvas-delete">${esc(t('Delete'))}</button>
           <button type="button" class="btn btn-secondary btn-sm" id="story-canvas-player" aria-pressed="false"
@@ -674,7 +676,8 @@
     empty.hidden = Boolean(s.work && board.cards.length);
     empty.innerHTML = !s.boards.length
       ? `<p>${esc(t('A story canvas is an endless board for clues, suspects and plot threads.'))}</p>
-         <button type="button" class="btn btn-primary" data-sc-first>${esc(t('Make a story canvas'))}</button>`
+         <div class="btn-row"><button type="button" class="btn btn-primary" data-sc-first>${esc(t('Make a story canvas'))}</button>
+         <button type="button" class="btn btn-ghost" data-sc-first-import>${esc(t('Import a board'))}</button></div>`
       : s.work && (s.playerView || s.forced) ? `<p>${esc(t('Nothing on this canvas is shown to the players yet.'))}</p>`
         : `<p>${esc(t('Double-click the board to add a sticky note, or add a card from the toolbar.'))}</p>`;
     const locked = !editable();
@@ -684,6 +687,7 @@
     node('story-canvas-redo').disabled = locked || !s.future.length;
     for (const id of ['story-canvas-copy', 'story-canvas-delete', 'story-canvas-name']) node(id).disabled = !s.work || s.forced;
     node('story-canvas-new').disabled = s.forced;
+    node('story-canvas-import').disabled = s.forced;
     node('story-canvas-player').disabled = s.forced || !s.work;
     node('story-canvas-player').setAttribute('aria-pressed', String(Boolean(s.playerView || s.forced)));
     const name = node('story-canvas-name');
@@ -1346,6 +1350,32 @@
     }
   }
 
+  async function importBoard(file) {
+    if (!file || s.forced) return;
+    if (!(await flush())) return;
+    status(t('Importing board…'));
+    try {
+      const text = await file.text();
+      let data;
+      try { data = JSON.parse(text); } catch (_error) { throw new Error(t('This file is not a Story canvas export.')); }
+      const {body} = await post({action: 'import', data});
+      s.boards = body.boards || s.boards;
+      s.boardId = body.board.id;
+      drawBoardList();
+      adopt(body, true);
+      s.history = [];
+      s.future = [];
+      s.selection = new Set();
+      s.link = null;
+      s.conflict = null;
+      fit();
+      render();
+      status(t('Board imported.'));
+    } catch (error) {
+      status(error.message, true);
+    }
+  }
+
   async function deleteBoard() {
     const button = node('story-canvas-delete');
     if (!s.boardId) return;
@@ -1437,6 +1467,7 @@
     stage.addEventListener('dblclick', onDoubleClick);
     stage.addEventListener('click', event => {
       if (event.target.closest('[data-sc-first]')) newBoard();
+      else if (event.target.closest('[data-sc-first-import]')) node('story-canvas-import-file').click();
     });
     stage.addEventListener('keydown', event => {
       const cardNode = event.target.closest?.('[data-sc-card]');
@@ -1517,6 +1548,12 @@
       if (option) option.textContent = value;
     });
     on('story-canvas-new', 'click', () => newBoard());
+    on('story-canvas-import', 'click', () => node('story-canvas-import-file').click());
+    on('story-canvas-import-file', 'change', event => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      importBoard(file);
+    });
     on('story-canvas-copy', 'click', () => newBoard(s.boardId));
     on('story-canvas-delete', 'click', () => deleteBoard());
     for (const button of host.querySelectorAll('[data-sc-export]')) {

@@ -162,3 +162,81 @@ def test_the_routes_answer_409_with_the_board_as_it_stands(world):
     assert get_story_canvases("w", world, {"board": ["nope"]}, {}).status == 404
     exported = get_story_canvas_export("w", world, {"board": [board_id], "format": ["svg"], "player": ["1"]}, {})
     assert exported.content_type == "image/svg+xml" and b"Frostmark" not in exported.body
+
+
+def test_import_board_round_trips_json_export_and_rejects_invalid(world):
+    made = story_canvas.create(world, "The Salt Plot")
+    saved = story_canvas.save(world, made["id"], 1, board_value())
+    exported_bytes, _ctype = story_canvas_render.export(world, saved["id"], "json", player=False)
+    payload = json.loads(exported_bytes.decode("utf-8"))
+
+    resp = post_story_canvases("w", world, {"action": "import", "data": payload}, {})
+    assert resp.status == 200
+    imported = resp.body["board"]
+    assert imported["id"] != saved["id"]
+    assert imported["revision"] == 1
+    assert imported["title"] == saved["title"]
+    assert len(imported["cards"]) == len(saved["cards"])
+    assert len(imported["links"]) == len(saved["links"])
+
+    bad = post_story_canvases("w", world, {"action": "import", "data": {"format": "other", "board": {"cards": []}}}, {})
+    assert bad.status == 400
+
+
+def test_unused_story_canvas_images_are_pruned_safely(world):
+    import os
+    import time
+    from pathlib import Path
+    from PIL import Image
+    import io
+    import base64
+
+    def _png_b64(colour):
+        buf = io.BytesIO()
+        Image.new("RGB", (8, 8), colour).save(buf, format="PNG")
+        return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+
+    img1 = story_canvas.add_image(world, _png_b64((200, 40, 40)))["image"]
+    img2 = story_canvas.add_image(world, _png_b64((40, 200, 40)))["image"]
+    orphan = story_canvas.add_image(world, _png_b64((40, 40, 200)))["image"]
+
+    p1 = Path(world) / img1
+    p2 = Path(world) / img2
+    p_orphan = Path(world) / orphan
+    assert p1.is_file() and p2.is_file() and p_orphan.is_file()
+
+    # Board A uses img1 & img2; Board B also uses img2.
+    a = story_canvas.create(world, "Board A")
+    a = story_canvas.save(world, a["id"], 1, {
+        "title": "Board A",
+        "cards": [
+            {"id": "c1", "type": "image", "image": img1, "x": 0, "y": 0, "w": 100, "h": 100},
+            {"id": "c2", "type": "image", "image": img2, "x": 120, "y": 0, "w": 100, "h": 100},
+        ],
+        "links": [],
+    })
+    b = story_canvas.create(world, "Board B")
+    b = story_canvas.save(world, b["id"], 1, {
+        "title": "Board B",
+        "cards": [{"id": "c3", "type": "image", "image": img2, "x": 0, "y": 0, "w": 100, "h": 100}],
+        "links": [],
+    })
+
+    # Removing both cards from Board A deletes img1 (unused) but keeps img2 (used by Board B)
+    # and does not touch the brand-new uncommitted orphan yet.
+    a = story_canvas.save(world, a["id"], a["revision"], {"title": "Board A", "cards": [], "links": []})
+    assert not p1.exists()
+    assert p2.exists()
+    assert p_orphan.exists()
+
+    # Deleting Board B now deletes img2 since no remaining board uses it.
+    story_canvas.delete(world, b["id"], b["revision"])
+    assert not p2.exists()
+
+    # Listing on open skips fresh orphan within grace window, then removes it once aged past grace.
+    get_story_canvases("w", world, {}, {})
+    assert p_orphan.exists()
+    old = time.time() - 600
+    os.utime(p_orphan, (old, old))
+    get_story_canvases("w", world, {}, {})
+    assert not p_orphan.exists()

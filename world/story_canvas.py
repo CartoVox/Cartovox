@@ -270,6 +270,62 @@ def board(world_dir: str, board_id: Any) -> Dict[str, Any]:
     return found
 
 
+def _used_images(rows: List[Dict[str, Any]]) -> set[str]:
+    used: set[str] = set()
+    for row in rows:
+        for card in row.get("cards") or []:
+            if isinstance(card, Mapping) and card.get("type") == "image" and card.get("image"):
+                used.add(str(card["image"]))
+    return used
+
+
+def _prune_unused_images(world_dir: str, rows: List[Dict[str, Any]], *,
+                         candidates: Optional[set[str]] = None,
+                         grace_seconds: float = 0.0) -> int:
+    """Remove files in ``story_canvas_images/`` that no saved board references.
+
+    When ``candidates`` is given, only files in that set are considered (safe
+    against racing with an uncommitted upload in another window). When
+    ``grace_seconds`` > 0, recently written files are spared for the same reason.
+    """
+    folder = Path(world_dir) / IMAGE_DIR
+    if not folder.is_dir() or folder.is_symlink():
+        return 0
+    used = _used_images(rows)
+    cutoff = time.time() - max(0.0, float(grace_seconds)) if grace_seconds > 0 else None
+    removed = 0
+    try:
+        entries = list(folder.iterdir())
+    except OSError:
+        return 0
+    for entry in entries:
+        if entry.name.startswith(".") or entry.is_symlink() or not entry.is_file():
+            continue
+        rel = f"{IMAGE_DIR}/{entry.name}"
+        if rel in used:
+            continue
+        if candidates is not None and rel not in candidates:
+            continue
+        if cutoff is not None:
+            try:
+                if entry.stat().st_mtime > cutoff:
+                    continue
+            except OSError:
+                continue
+        try:
+            entry.unlink()
+            removed += 1
+        except OSError:
+            pass
+    return removed
+
+
+@synchronized
+def prune_unused_images(world_dir: str, *, grace_seconds: float = 0.0) -> int:
+    """Sweep unused files in ``story_canvas_images/`` against every saved board."""
+    return _prune_unused_images(world_dir, boards(world_dir), grace_seconds=grace_seconds)
+
+
 @synchronized
 def create(world_dir: str, title: Any = "", from_board: Any = None) -> Dict[str, Any]:
     """A new, empty board (or a copy of one the world has), saved at revision 1."""
@@ -284,6 +340,33 @@ def create(world_dir: str, title: Any = "", from_board: Any = None) -> Dict[str,
         made = {"cards": source["cards"], "links": source["links"]}
     new = clean({**made, "id": _fresh("board"), "title": _text(title, MAX_TITLE) or "Story canvas",
                  "revision": 1, "updated": int(time.time())})
+    rows.append(new)
+    _write(world_dir, rows)
+    return new
+
+
+@synchronized
+def import_board(world_dir: str, payload: Any) -> Dict[str, Any]:
+    """Create a new board from a Story canvas JSON export (or raw board dict)."""
+    if not isinstance(payload, Mapping):
+        raise _invalid("This file is not a Story canvas export.")
+    fmt = payload.get("format")
+    if fmt is not None and fmt != "cartovox-story-canvas":
+        raise _invalid("This file is not a Story canvas export.")
+    raw_board = payload.get("board") if isinstance(payload.get("board"), Mapping) else payload
+    if not isinstance(raw_board, Mapping) or not isinstance(raw_board.get("cards"), list):
+        raise _invalid("This file is not a Story canvas export.")
+    rows = boards(world_dir)
+    if len(rows) >= MAX_BOARDS:
+        raise _invalid("A world holds at most 40 story canvases. Delete one first.")
+    new = clean({
+        "id": _fresh("board"),
+        "title": _text(raw_board.get("title"), MAX_TITLE) or "Story canvas",
+        "cards": raw_board.get("cards") or [],
+        "links": raw_board.get("links") or [],
+        "revision": 1,
+        "updated": int(time.time()),
+    })
     rows.append(new)
     _write(world_dir, rows)
     return new
@@ -307,10 +390,13 @@ def save(world_dir: str, board_id: Any, revision: Any, value: Any) -> Dict[str, 
     new = clean({**value, "id": prior["id"], "revision": prior["revision"], "updated": prior["updated"]})
     if (new["title"], new["cards"], new["links"]) == (prior["title"], prior["cards"], prior["links"]):
         return prior
+    dropped = _used_images([prior]) - _used_images([new])
     new["revision"] = prior["revision"] + 1
     new["updated"] = int(time.time())
     rows[at] = new
     _write(world_dir, rows)
+    if dropped:
+        _prune_unused_images(world_dir, rows, candidates=dropped)
     return new
 
 
@@ -323,8 +409,11 @@ def delete(world_dir: str, board_id: Any, revision: Any) -> List[Dict[str, Any]]
         raise KeyError(Text("Story canvas not found"))
     if revision != rows[at]["revision"]:
         raise CanvasConflict(rows[at])
+    dropped = _used_images([rows[at]])
     del rows[at]
     _write(world_dir, rows)
+    if dropped:
+        _prune_unused_images(world_dir, rows, candidates=dropped)
     return rows
 
 

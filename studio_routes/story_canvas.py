@@ -44,6 +44,7 @@ def get_story_canvases(_world_id: str, world_dir: str, query: Query,
         if board_id:
             return JsonResponse(_answer(world_dir, story_canvas.board(world_dir, board_id),
                                         query_flag(query, "player")))
+        story_canvas.prune_unused_images(world_dir, grace_seconds=300.0)
         return JsonResponse({"boards": [story_canvas.summary(row) for row in story_canvas.boards(world_dir)],
                              "maps": sidecars(story_canvas.map_sources(world_dir))})
     except KeyError as exc:
@@ -58,6 +59,10 @@ def post_story_canvases(_world_id: str, world_dir: str, body: Mapping[str, Any],
     try:
         if action == "create":
             made = story_canvas.create(world_dir, body.get("title"), body.get("from_board"))
+            return JsonResponse({**_answer(world_dir, made),
+                                 "boards": [story_canvas.summary(row) for row in story_canvas.boards(world_dir)]})
+        if action == "import":
+            made = story_canvas.import_board(world_dir, body.get("data"))
             return JsonResponse({**_answer(world_dir, made),
                                  "boards": [story_canvas.summary(row) for row in story_canvas.boards(world_dir)]})
         if action == "save":
