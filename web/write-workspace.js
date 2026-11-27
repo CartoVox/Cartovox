@@ -532,7 +532,8 @@
       function syncMetrics() {
         syncPanelPlacement();
         const main = node('manuscript-main');
-        if (main) main.dataset.writeDeskWide = String(main.getBoundingClientRect().width >= 800);
+        // The side-by-side desk needs a 590 px writing area and a 280 px panel.
+        if (main) main.dataset.writeDeskWide = String(main.clientWidth >= 590 + 280);
         const nav = doc.querySelector?.('.workspace-nav');
         const rect = nav?.getBoundingClientRect?.();
         const fixed = rect && rect.height > 0

@@ -30,11 +30,11 @@
 .ms-scene-tools { display: flex; flex-direction: column; justify-content: center; }
 .ms-scene-tools .btn { padding: 0 6px; min-height: 0; height: 18px; font-size: var(--text-2xs); line-height: 1; }
 .manuscript-scene-empty { color: var(--ink-3); font-size: var(--text-sm); padding: 6px 0; }
-.manuscript-scene-form { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding: 10px var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
+.manuscript-scene-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); margin: 0 0 var(--space-3); padding: 10px var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); }
 .manuscript-scene-form h4 { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
-.manuscript-scene-form label { display: grid; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-3); }
+.manuscript-scene-form label { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-3); }
 .manuscript-scene-form input, .manuscript-scene-form textarea { width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: inherit; font-size: var(--text-base); }
-.manuscript-scene-form .manuscript-plan-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.manuscript-scene-form .manuscript-plan-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .manuscript-scene-save { min-height: 1em; font-size: var(--text-xs); color: var(--ink-3); }
 .manuscript-scene-position { color: var(--ink-3); font-size: var(--text-sm); white-space: nowrap; }
 

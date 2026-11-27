@@ -1206,7 +1206,7 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
 /* Use the measured desk width without CSS containment, which would also
    trap the toolbar's fixed menu sheets inside this scrolling pane. */
 #app #manuscript-main[data-write-desk-wide="true"].side-open .manuscript-body {
-  grid-template-columns: minmax(0, 1fr) clamp(280px, 34%, 340px);
+  grid-template-columns: minmax(0, 1fr) min(34%, 340px, calc(100% - 590px));
 }
 #app #manuscript-main[data-write-desk-wide="true"].side-open #manuscript-side {
   position: static; width: auto; box-shadow: none;
