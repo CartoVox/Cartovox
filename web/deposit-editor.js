@@ -114,8 +114,8 @@
       const groups = data()?.groups || [];
       return groups.map(group => {
         const rows = minerals.filter(row => row.group === group.id);
-        return rows.length ? `<optgroup label="${escapeHtml(group.label)}">${rows.map(row =>
-          `<option value="${escapeHtml(row.id)}"${row.id === selected ? ' selected' : ''}>${escapeHtml(row.name)}</option>`).join('')}</optgroup>` : '';
+        return rows.length ? `<optgroup label="${escapeHtml(t(group.label))}">${rows.map(row =>
+          `<option value="${escapeHtml(row.id)}"${row.id === selected ? ' selected' : ''}>${escapeHtml(row.custom ? row.name : t(row.name))}</option>`).join('')}</optgroup>` : '';
       }).join('') + `<option value="${NEW_KIND}">${escapeHtml(t('A kind of my own…'))}</option>`;
     }
 
@@ -138,7 +138,7 @@
       const sizes = (lists.sizes || Object.keys(SIZE_LABELS)).map(value => [value, t(SIZE_LABELS[value] || value)]);
       // The listed goods, then the author's own ("Your goods" below).
       const goods = (lists.market_goods || []).map(good => [good.id, good.own ? t('{good} (yours)', { good: good.label }) : good.label]);
-      const groups = (data()?.groups || []).map(group => [group.id, group.label]);
+      const groups = (data()?.groups || []).map(group => [group.id, t(group.label)]);
       const shapes = (lists.shapes || Object.keys(SHAPE_LABELS)).map(value => [value, t(SHAPE_LABELS[value] || value)]);
       card.innerHTML = `<form class="deposit-edit-form" data-deposit-form>
         <div class="deposit-card-head"><div><span class="eyebrow">${escapeHtml(row ? row.mineral_name : t('New deposit'))}</span>
@@ -192,7 +192,7 @@
       if (!card) return;
       const lists = edits();
       const groups = (lists.market_groups || []).map(row => [row.id, t(row.label)]);
-      const kinds = (data()?.minerals || []).map(row => [row.id, row.name]);
+      const kinds = (data()?.minerals || []).map(row => [row.id, row.custom ? row.name : t(row.name)]);
       const species = (lists.species || []).map(row => [row.id,
         row.group === 'author_species' ? row.name : t(row.name)]);
       const chosen = (values, held) => values.map(([value, text]) =>

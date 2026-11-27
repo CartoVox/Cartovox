@@ -154,13 +154,24 @@
       return minerals().find(row => row.id === id) || null;
     }
 
+    /* A kind's name in the reader's language. The world sends the built-in
+       kinds' English names; an author's own kind keeps the name they gave. */
+    function kindName(id, fallback = '') {
+      const row = mineral(id);
+      if (!row) return fallback || id;
+      return row.custom ? row.name : t(row.name);
+    }
+
     function matches(row) {
       if (hidden.has(row.mineral)) return false;
       if (status && row.status !== status) return false;
       if (!query) return true;
       // Each word must begin a word of the deposit: "tin" finds tin and
       // Tinworks, not the continental crust in a reason.
-      const words = [row.label, row.mineral, row.mineral_name, row.reason, row.grade,
+      // The kind and grade in the reader's language as well, so "Zinn"
+      // finds tin in German.
+      const words = [row.label, row.mineral, row.mineral_name, kindName(row.mineral, row.mineral_name),
+        t(row.grade), t(row.status), row.reason, row.grade,
         row.status, row.setting, row.setting === 'alluvial' ? 'placer' : '', row.nearest_settlement?.name].join(' ').toLowerCase()
         .split(/[^\p{L}\p{N}]+/u).filter(Boolean);
       return query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -208,12 +219,12 @@
           <legend><label><input type="checkbox" data-deposit-group="${escapeHtml(group.id)}"
             ${on === rows.length ? 'checked' : ''}${on > 0 && on < rows.length ? ' data-mixed="true"' : ''}>
             <svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="${shape(group.id)}"/></svg>
-            ${escapeHtml(group.label)}</label></legend>
+            ${escapeHtml(t(group.label))}</label></legend>
           ${rows.map(row => `<label class="deposits-mineral${row.total ? '' : ' is-empty'}">
             <input type="checkbox" data-deposit-mineral="${escapeHtml(row.id)}"
               ${hidden.has(row.id) ? '' : 'checked'}>
             <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(row.colour)}"></span>
-            <span>${escapeHtml(row.name)}</span>
+            <span>${escapeHtml(row.custom ? row.name : t(row.name))}</span>
             <small title="${escapeHtml(row.note)}">${row.total ? `${row.worked}/${row.total}` : escapeHtml(t('none'))}</small>
           </label>`).join('')}
         </fieldset>`;
@@ -236,7 +247,7 @@
             data-deposit-open="${escapeHtml(row.id)}">
             <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(mineral(row.mineral)?.colour || '#999')}"></span>
             <strong>${escapeHtml(row.label)}</strong>
-            <small>${escapeHtml(row.mineral_name)} · ${escapeHtml(row.grade)} · ${escapeHtml(row.status)}${row.nearest_settlement ? ` · ${escapeHtml(t('{distance} from {name}', { distance: displayDistance(row.nearest_settlement.distance_km), name: row.nearest_settlement.name }))}` : ''}</small>
+            <small>${escapeHtml(kindName(row.mineral, row.mineral_name))} · ${escapeHtml(t(row.grade))} · ${escapeHtml(t(row.status))}${row.nearest_settlement ? ` · ${escapeHtml(t('{distance} from {name}', { distance: displayDistance(row.nearest_settlement.distance_km), name: row.nearest_settlement.name }))}` : ''}</small>
           </button></li>`).join('')
           + (rows.length > SEARCH_LIMIT ? `<li class="deposits-more">${escapeHtml(t('and {count} more on the map', { count: rows.length - SEARCH_LIMIT }))}</li>` : '')
         : '<li class="deposits-more" data-i18n="No deposit matches.">No deposit matches.</li>';
@@ -263,7 +274,7 @@
       if (!svg) return;
       svg.innerHTML = rows.map(row => {
         const colour = mineral(row.mineral)?.colour || '#999';
-        const label = `${row.mineral_name}: ${row.label} (${row.grade}, ${row.status})`;
+        const label = `${kindName(row.mineral, row.mineral_name)}: ${row.label} (${t(row.grade)}, ${t(row.status)})`;
         return `<g class="deposit-pin${row.worked ? ' is-worked' : ' is-undiscovered'}${row.id === activeId ? ' is-active' : ''}"
             data-deposit-id="${escapeHtml(row.id)}" data-mineral="${escapeHtml(row.mineral)}"
             data-lat="${Number(row.lat)}" data-lon="${Number(row.lon)}"
@@ -398,7 +409,7 @@
       card.innerHTML = `
         <div class="deposit-card-head">
           <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(spec.colour || '#999')}"></span>
-          <div><span class="eyebrow">${escapeHtml(row.mineral_name)} · ${escapeHtml(GROUP_NOUN[row.group] || 'deposit')}</span>
+          <div><span class="eyebrow">${escapeHtml(kindName(row.mineral, row.mineral_name))} · ${escapeHtml(t(GROUP_NOUN[row.group] || 'deposit'))}</span>
             <strong id="deposit-card-name">${escapeHtml(row.label)}</strong></div>
           <button type="button" class="icon-btn" data-deposit-action="close" data-panel-close aria-label="Close deposit card" data-i18n-attrs="aria-label">×</button>
         </div>
