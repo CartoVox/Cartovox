@@ -2011,7 +2011,7 @@ function starterCard(row, deviceWidth) {
       <p>${escapeHtml(t(blurb))}</p>
       ${hooks ? `<ul class="campaign-starter-hooks" aria-label="${escapeHtml(t('Hooks'))}">${hooks}</ul>` : ''}
       <p class="campaign-starter-meta">${bound}<span>${escapeHtml(when)}</span></p>
-      <button type="button" class="btn btn-primary btn-sm" data-campaign-starter="${escapeHtml(row.id)}" aria-describedby="${titleId}">${escapeHtml(t('Start this campaign'))}</button>
+      <button type="button" class="btn btn-sm" data-campaign-starter="${escapeHtml(row.id)}" aria-describedby="${titleId}">${escapeHtml(t('Start this campaign'))}</button>
     </div>
   </article>`;
 }
