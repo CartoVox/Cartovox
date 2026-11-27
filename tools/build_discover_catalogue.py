@@ -21,7 +21,9 @@ one world at a time, and from the built world takes:
 
 Each world is deleted as soon as its pictures are taken. The hand-written
 parts of each entry (pitch, what makes it special, tags, rarity and the
-recipe's inputs and seed) are kept as they are; ``catalogue.json`` is
+recipe's inputs and seed) are kept as they are, so the pitch and special
+texts keep their translations, which tools/localisation/messages.tsv files
+under their English; ``catalogue.json`` is
 rewritten with the current ``GENERATOR_EPOCH``. The whole folder must stay
 under world/discover_catalogue.py ``MAX_CATALOGUE_BYTES``.
 """

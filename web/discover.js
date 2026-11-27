@@ -130,7 +130,7 @@
         <span class="discover-card-body">
           <span class="discover-card-head"><strong data-i18n-ignore>${esc(world.name)}</strong>
             <span class="discover-rarity" data-rarity="${esc(world.rarity)}">${esc(rarityLabel(world.rarity))}</span></span>
-          <span class="discover-card-pitch" data-i18n-ignore>${esc(world.pitch)}</span>
+          <span class="discover-card-pitch" data-i18n-ignore>${esc(t(world.pitch))}</span>
           <span class="discover-card-tags">${(world.tags || []).map(tag => `<span>${esc(tagLabel(tag))}</span>`).join('')}</span>
           <span class="discover-card-time">${esc(timeText(world.estimate))}</span>
         </span>
@@ -193,8 +193,10 @@
       const rarity = node('discover-detail-rarity');
       rarity.textContent = rarityLabel(world.rarity);
       rarity.dataset.rarity = world.rarity;
-      node('discover-detail-pitch').textContent = world.pitch;
-      node('discover-detail-special').textContent = world.special;
+      // The curator's prose is filed in the interface catalogue under its
+      // English (tests/test_discover_catalogue.py keeps every row there).
+      node('discover-detail-pitch').textContent = t(world.pitch);
+      node('discover-detail-special').textContent = t(world.special);
       node('discover-detail-tags').innerHTML = (world.tags || [])
         .map(tag => `<span>${esc(tagLabel(tag))}</span>`).join('');
       node('discover-detail-plate').src = ASSETS + world.previews.plate;

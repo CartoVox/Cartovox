@@ -52,6 +52,23 @@ def test_every_tag_has_a_label_on_the_page():
         assert f"{tag}: t('" in labels, tag
 
 
+def test_every_world_text_reads_in_every_interface_language():
+    # The page looks each text up by its English (web/discover.js t()), so a
+    # new or reworded pitch needs its rows in tools/localisation/messages.tsv.
+    source = (ROOT / "web/discover.js").read_text(encoding="utf-8")
+    assert "t(world.pitch)" in source and "t(world.special)" in source
+    assert "t(row.label)" in source
+    texts = {row[field] for row in CATALOGUE["worlds"] for field in ("pitch", "special")}
+    labels = {trait["label"] for row in CATALOGUE["worlds"] for trait in row.get("traits") or []}
+    for language in ("de", "fr", "es", "pt", "pl"):
+        messages = json.loads((ROOT / "web/locales" / f"{language}.json").read_text(encoding="utf-8"))["messages"]
+        missing = sorted(text for text in texts | labels if text not in messages)
+        assert not missing, f"{language} has no translation of {missing[:3]}"
+        # A curator's sentence copied across untranslated reads as English.
+        untranslated = sorted(text for text in texts if messages[text] == text)
+        assert not untranslated, f"{language} repeats the English of {untranslated[:3]}"
+
+
 def test_a_ringed_world_shows_its_rings_on_its_globe():
     import importlib.util
     from PIL import Image
