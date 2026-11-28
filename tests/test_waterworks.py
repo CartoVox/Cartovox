@@ -200,3 +200,31 @@ def test_saved_dams_feed_the_waterworks_reading_and_the_features(tmp_path, monke
     dams.write_saved_dams(str(tmp_path), dams.DamWorks())
     assert not (tmp_path / dams.SAVED_FILE).exists()
 
+
+
+def test_flat_lines_and_coast_contacts_follow_the_sheet_edges():
+    from world.planar_grid import PlanarGrid
+    for edge, expected in (("walled", 8), ("sea", 8), ("wrap", 4)):
+        grid = PlanarGrid(10, 10, 2.0, edge=edge)
+        points = [_lonlat((10, 10), row, 3) for row in (1, 8)]
+        cells = canals.waterwork_cells(points, (10, 10), grid)
+        assert len(cells) == expected
+        sea = np.zeros((10, 10), dtype=bool)
+        sea[0, 3] = True
+        assert canals._touches(sea, [9, 3], grid) == (edge == "wrap")
+        assert ((0, 3) in set(canals.waterwork_neighbours(9, 3, sea.shape, grid))) == grid.wraps
+
+
+def test_flat_dam_uses_its_measured_months_and_square_cell_areas():
+    from world.planar_grid import PlanarGrid
+    elevation, land, drainage = _valley()
+    grid = PlanarGrid(land.shape[1], land.shape[0], 2.0, edge="walled")
+    months = np.broadcast_to(np.arange(1, 13)[:, None, None], (12, *land.shape))
+    hyd = SimpleNamespace(drainage_km2=drainage, discharge_monthly_m3s=months)
+    dam = {"id": "ed_flat_dam", "domain": "settlement", "action": "draw", "feature_type": "dam",
+           "points": [_lonlat(land.shape, 15, col) for col in (9, 11)]}
+    works = dams.lay_dams(grid, elevation, land, hyd, [dam])
+    row = works.dams[0]
+    assert row["status"] == "applied"
+    assert row["flow"]["before_m3s"] == list(range(1, 13))
+    assert row["area_km2"] == row["reservoir_cells"] * 4

@@ -78,3 +78,32 @@ def test_waterworks_click_card_rename_flow_chart_and_gazetteer(atlas_page):
     dossier_chart = page.locator(".gazetteer-article-body .ww-flow-svg").first
     expect(dossier_chart).to_be_visible(timeout=15_000)
     expect(page.locator(".gazetteer-article-body")).to_contain_text("Old Ford")
+
+
+@pytest.mark.viewports("desktop", reason="one flat sheet with an applied dam and canal")
+def test_flat_world_dam_opens_from_the_map_and_can_be_renamed(atlas_page):
+    from tests.test_flat_publish import build_sheet_waterworks
+    from world.manager import rebuild_index
+    from world.manifest import ensure_manifest, read_json, record_revision
+    from world.paths import worlds_root
+
+    world_id = 'world_flat_waterworks_journey'
+    folder = Path(worlds_root()) / world_id
+    build_sheet_waterworks(folder)
+    ensure_manifest(str(folder), world_id=world_id, seed=5, name="Waterworks Sheet", project_status="completed")
+    record_revision(str(folder), kind="generate", label="Waterworks Sheet",
+                    resolved_config=read_json(str(folder / "world_config.json"), {}))
+    rebuild_index()
+    atlas_page.reload()
+    page = atlas_page.page
+    page.get_by_role('button', name='Open Waterworks Sheet', exact=True).click()
+    atlas_page.open_world_tool("#btn-lore-overlay")
+    dam = page.locator('#lore-map-overlay path.lore-route.is-dams[tabindex="0"]').first
+    expect(dam).to_be_attached(timeout=30000)
+    dam.dispatch_event("click")
+    card = page.locator("#lore-feature-card")
+    expect(card.locator(".ww-flow-svg")).to_be_visible()
+    page.get_by_role("textbox", name="Waterwork name").fill("East Bank Dam")
+    card.locator('[data-lore-action="waterworks-rename"]').click()
+    expect(page.locator("#waterworks-card-status")).to_contain_text("Name saved.")
+    expect(page.locator("#lore-feature-name")).to_have_text("East Bank Dam")

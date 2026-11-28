@@ -741,9 +741,11 @@ def draw_maps(grid, tec, sun, clim, peoples=None) -> Dict[str, Any]:
     elev = tec.elevation
     land = tec.land
     shade = hillshade(grid, elev)
-    water = clim.river | clim.lake
+    reservoir = getattr(getattr(peoples, "dam_works", None), "mask", None)
+    lakes = clim.lake if reservoir is None else clim.lake | reservoir
+    water = clim.river | lakes
     relief = np.where(land[..., None], _ramp(elev, LAND_RAMP), _ramp(elev, SEA_RAMP))
-    relief[clim.lake] = RIVER_RGB
+    relief[lakes] = RIVER_RGB
     maps = {"relief": _finish(grid, relief, shade=np.where(land, shade, 0.36), rivers=water)}
     colours = np.array([row[2] for row in GENERATED_BIOMES], dtype=float)
     biome = np.where(clim.biome >= 0, clim.biome, BIOME_INDEX["ocean"])
@@ -775,7 +777,7 @@ def draw_maps(grid, tec, sun, clim, peoples=None) -> Dict[str, Any]:
         maps["koppen"] = _finish(grid, with_coast(koppen_rgb), shade=np.where(land, shade, 0.5),
                                  smooth=False)
     if clim.water is not None:
-        maps["rivers"] = _draw_rivers(grid, land, shade, clim.water)
+        maps["rivers"] = _draw_rivers(grid, land, shade, clim.water, reservoir)
     plates = _plate_colours(tec.plate_id)
     plates[tec.btype == 1] = (214, 64, 52)
     plates[tec.btype == 2] = (64, 120, 214)
@@ -819,6 +821,9 @@ def _draw_realms(grid, land, shade, clim, peoples):
     rgb[held] = colours[realm[held]]
     rgb = rgb * (0.8 + 0.3 * np.where(land, shade, 0.5)[..., None])
     rgb[clim.lake] = OPEN_LAKE_RGB
+    reservoir = getattr(peoples.settle, "reservoir_mask", None)
+    if reservoir is not None:
+        rgb[reservoir] = OPEN_LAKE_RGB
     # A border is drawn on both realms' sides, half-strength, so it reads as
     # a line between them rather than a cell of its own.
     border = held & ((realm != grid.roll_x(realm, 1)) | (realm != grid.roll_y(realm, 1))
@@ -841,6 +846,10 @@ def saved_settlement_map(world_dir):
         grid = saved_planar_grid(config, land.shape[1], land.shape[0], inside=data["flat_inside"])
         ramp = suitability_colours(data["suitability"])
         rgb = np.where(land[..., None], ramp, np.asarray(SHEET_SEA, dtype=float))
+        from .dams import saved_reservoir_mask
+        reservoir = saved_reservoir_mask(world_dir, land.shape)
+        if reservoir is not None:
+            rgb[reservoir] = OPEN_LAKE_RGB
         image = _finish(grid, rgb, smooth=False)
     source = load_json(os.path.join(world_dir, "atlas_source.json"))
     return _draw_transport(grid, image, SimpleNamespace(**source["settlement"]),
@@ -893,7 +902,7 @@ OPEN_LAKE_RGB = (52, 110, 184)
 CLOSED_LAKE_RGB = (96, 170, 160)
 
 
-def _draw_rivers(grid, land, shade, water):
+def _draw_rivers(grid, land, shade, water, reservoir=None):
     """The rivers by their regime over pale ground: perennial deep blue,
     seasonal light blue, ephemeral sand; open lakes blue, closed lakes teal.
     The wider a river's mean flow, the darker its ink."""
@@ -906,6 +915,8 @@ def _draw_rivers(grid, land, shade, water):
                       ).clip(0, 255)
     rgb[water.lake_regime_id == 1] = OPEN_LAKE_RGB
     rgb[water.lake_regime_id == 3] = CLOSED_LAKE_RGB
+    if reservoir is not None:
+        rgb[reservoir] = OPEN_LAKE_RGB
     return _finish(grid, rgb, smooth=False)
 
 

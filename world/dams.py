@@ -86,20 +86,14 @@ def author_dams(operations: Iterable[Mapping[str, Any]]) -> tuple:
     return dams[:MAX_DAMS], invalid
 
 
-def _neighbours(row: int, col: int, height: int, width: int):
-    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        r = row + dr
-        if 0 <= r < height:
-            yield r, (col + dc) % width
-
-
 def flood(elevation: np.ndarray, land: np.ndarray, drainage: np.ndarray,
-          line: Sequence[Sequence[int]], *, max_cells: int) -> Dict[str, Any]:
+          line: Sequence[Sequence[int]], *, max_cells: int, grid=None) -> Dict[str, Any]:
     """The reservoir one dam line holds back on this ground.
 
     Returns ``status`` (``applied``, ``no_river``, ``low``, ``leaks``,
     ``too_large``), the ``river`` cell, ``crest_m``, ``bed_m`` and the
     reservoir ``mask`` (applied only)."""
+    from .canals import waterwork_neighbours
     height, width = land.shape
     cells = [(int(r), int(c)) for r, c in line]
     on = {cell for cell in cells}
@@ -115,7 +109,7 @@ def flood(elevation: np.ndarray, land: np.ndarray, drainage: np.ndarray,
         return {**out, "status": "low"}
     # The river above the dam drains less than the dam's cell and runs into
     # it; the river below drains at least as much.
-    around = [cell for cell in _neighbours(*river, height, width)
+    around = [cell for cell in waterwork_neighbours(*river, land.shape, grid)
               if cell not in on and land[cell]]
     upstream = [cell for cell in around if drainage[cell] < drainage[river]]
     downstream = [cell for cell in around if drainage[cell] >= drainage[river]]
@@ -131,7 +125,9 @@ def flood(elevation: np.ndarray, land: np.ndarray, drainage: np.ndarray,
     count = 1
     while queue:
         cell = queue.popleft()
-        for near in _neighbours(*cell, height, width):
+        if getattr(grid, "edge", None) == "sea" and (cell[0] in (0, height - 1) or cell[1] in (0, width - 1)):
+            return {**out, "status": "leaks", "at": list(cell)}
+        for near in waterwork_neighbours(*cell, land.shape, grid):
             if mask[near] or near in on:
                 continue
             if not land[near]:
@@ -162,8 +158,7 @@ class DamWorks:
 def lay_dams(grid, elevation: np.ndarray, land: np.ndarray, hyd: Any,
              operations: Iterable[Mapping[str, Any]], clim: Any = None) -> DamWorks:
     """Flood each dam's reservoir on the rebuilt ground (see :func:`flood`)."""
-    from .canals import edge_joined
-    from .drawn_rivers import river_cells
+    from .canals import waterwork_cells
     works = DamWorks()
     dams, invalid = author_dams(operations)
     for key in invalid:
@@ -182,11 +177,11 @@ def lay_dams(grid, elevation: np.ndarray, land: np.ndarray, hyd: Any,
     max_cells = max(16, int(MAX_LAND_SHARE * land.sum()))
     for dam in dams:
         key = dam["id"]
-        cells = edge_joined(river_cells(dam["points"], width, height), width)
-        if len(cells) < 2:
+        cells = waterwork_cells(dam["points"], land.shape, grid)
+        if len(cells) < 2 or (getattr(grid, "plane", False) and any(not grid.inside[cell] for cell in cells)):
             works.results[key] = {"status": "invalid"}
             continue
-        found = flood(elevation, land, drainage, cells, max_cells=max_cells)
+        found = flood(elevation, land, drainage, cells, max_cells=max_cells, grid=grid)
         record = {"id": key, "name": dam["name"] or None, "points": dam["points"],
                   "cells": [list(cell) for cell in cells],
                   **{name: value for name, value in found.items() if name != "mask"}}
@@ -247,10 +242,15 @@ def monthly_flow(grid, hyd: Any, clim: Any, river: tuple, mask: np.ndarray, volu
     its surface, banks the surplus while it has room, spills the rest, and
     gives what it holds when it runs low; three years are run from half full
     and the third is reported."""
-    seasons = _seasonal_inflow(grid, hyd, river)
-    if seasons is None:
-        return None
-    inflow = np.clip(_months(seasons), 0.0, None)
+    monthly = getattr(hyd, "discharge_monthly_m3s", None) if getattr(grid, "plane", False) else None
+    if monthly is None:
+        seasons = _seasonal_inflow(grid, hyd, river)
+        if seasons is None:
+            return None
+        inflow = _months(seasons)
+    else:
+        inflow = np.asarray(monthly)[:, river[0], river[1]]
+    inflow = np.clip(inflow, 0.0, None)
     month_s = 365.25 * 86400.0 / MONTHS
     surface_m2 = float(area[mask].sum()) * 1e6
     mean_t = _cell_value(clim, "temp_annual", river, 10.0)
@@ -536,13 +536,12 @@ def rename_waterwork(world_dir: str, edit_id: str, new_name: str) -> Dict[str, A
 def footprint(world_dir: str, grid, operation: Mapping[str, Any]) -> np.ndarray:
     """The cells one dam reaches on the saved world: its line and the
     reservoir it would flood there (world/local_regeneration.py)."""
-    from .canals import edge_joined
-    from .drawn_rivers import river_cells
+    from .canals import waterwork_cells
     mask = np.zeros((grid.h, grid.w), dtype=bool)
     dams, _invalid = author_dams([operation])
     if not dams:
         return mask
-    cells = edge_joined(river_cells(dams[0]["points"], grid.w, grid.h), grid.w)
+    cells = waterwork_cells(dams[0]["points"], mask.shape, grid)
     for row, col in cells:
         mask[row, col] = True
     try:
@@ -554,7 +553,7 @@ def footprint(world_dir: str, grid, operation: Mapping[str, Any]) -> np.ndarray:
         return mask
     if elevation.shape != mask.shape or len(cells) < 2:
         return mask
-    found = flood(elevation, land, drainage, cells, max_cells=max(16, int(MAX_LAND_SHARE * land.sum())))
+    found = flood(elevation, land, drainage, cells, max_cells=max(16, int(MAX_LAND_SHARE * land.sum())), grid=grid)
     if found.get("mask") is not None:
         mask |= found["mask"]
     return mask

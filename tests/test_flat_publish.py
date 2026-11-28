@@ -190,3 +190,33 @@ def test_the_impossible_layer_reads_the_sheet():
     line = fant._leylines()[0]
     assert line[0].tolist() == [0.0, 0.0] and line[-1].tolist() == [45.0, 90.0]
 
+
+
+def build_sheet_waterworks(folder):
+    from world import flat_world
+    cfg = _cfg(folder)
+    os.makedirs(cfg.out_dir, exist_ok=True)
+    # Two shores opposite one another and the banks of a river on seed 5.
+    draws = []
+    for kind, points in (('dam', [[35.7692, 47.5962], [45.0, 47.5962]]),
+                         ('canal', [[-98.0769, 12.9808], [-88.8462, 12.9808]])):
+        draws.append(dict(id='edit_sheet_'+kind, domain='settlement', action='draw', feature_type=kind,
+                          lon=points[0][0], lat=points[0][1], points=points))
+    with open(os.path.join(cfg.out_dir, 'overrides.json'), 'w') as handle:
+        json.dump({'feature_removals': draws}, handle)
+    flat_world.build(cfg, log_callback=lambda _line: None)
+    return cfg
+
+
+def test_dam_and_canal_are_published_on_the_flat_sheet(tmp_path):
+    from world import dams
+    cfg = build_sheet_waterworks(tmp_path / 'flat')
+    dam = dams.saved_dams(cfg.out_dir)[0]
+    assert dam['status'] == 'applied' and dam['reservoir_cells'] == 3
+    assert len(dam['flow']['before_m3s']) == 12
+    summary = _read(cfg.out_dir, 'world_summary.json')
+    places = {(p['row'], p['col']) for key in ('cradles', 'secondary_centres', 'towns') for p in summary[key]}
+    assert places.isdisjoint(map(tuple, dam['reservoir']))
+    assert _read(cfg.out_dir, 'canals.json')['canals'][0]['status'] == 'applied'
+    assert {op['id'] for op in summary['feature_edits']['settlement'] if op['status'] == 'applied'} >= {
+        'edit_sheet_dam', 'edit_sheet_canal'}

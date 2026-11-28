@@ -135,7 +135,7 @@ def normalise_labels(raw: Any) -> List[Dict[str, Any]]:
 
 
 def river_cells(points: Sequence[Sequence[float]], width: int,
-                height: int) -> List[tuple[int, int]]:
+                height: int, *, wrap_x: bool = True, wrap_y: bool = False) -> List[tuple[int, int]]:
     """Grid cells under a longitude/latitude polyline, in drawing order.
 
     Segments take the shorter way round the longitude seam, and each is
@@ -150,15 +150,21 @@ def river_cells(points: Sequence[Sequence[float]], width: int,
     for start, end in zip(points, points[1:]):
         ax, ay = to_cell(float(start[0]), float(start[1]))
         bx, by = to_cell(float(end[0]), float(end[1]))
-        if bx - ax > width / 2:
+        if wrap_x and bx - ax > width / 2:
             bx -= width
-        elif ax - bx > width / 2:
+        elif wrap_x and ax - bx > width / 2:
             bx += width
+        if wrap_y and by - ay > height / 2:
+            by -= height
+        elif wrap_y and ay - by > height / 2:
+            by += height
         steps = max(1, int(math.ceil(max(abs(bx - ax), abs(by - ay)) * 2)))
         for index in range(steps + 1):
             t = index / steps
-            column = int(math.floor(ax + (bx - ax) * t)) % width
-            row = min(height - 1, max(0, int(math.floor(ay + (by - ay) * t))))
+            column = int(math.floor(ax + (bx - ax) * t))
+            row = int(math.floor(ay + (by - ay) * t))
+            column = column % width if wrap_x else max(0, min(width - 1, column))
+            row = row % height if wrap_y else max(0, min(height - 1, row))
             cell = (row, column)
             if cell not in seen:
                 seen.add(cell)

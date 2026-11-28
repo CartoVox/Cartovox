@@ -97,6 +97,16 @@ def edge_joined(cells: Sequence[Sequence[int]], width: int) -> List[tuple]:
     return out
 
 
+def waterwork_cells(points, shape, grid=None):
+    """Cells crossed by a waterwork, following the actual map's joined edges."""
+    from .drawn_rivers import river_cells
+    height, width = shape
+    plane = getattr(grid, "plane", False)
+    torus = plane and grid.wraps
+    cells = river_cells(points, width, height, wrap_x=not plane or torus, wrap_y=torus)
+    return edge_joined(cells, width)
+
+
 def lay_canals(settlement) -> None:
     """Cut the author's canals: the cells under each line, edge to edge, and
     the mask of land they open to ships (``settlement.canal_mask``, None when
@@ -105,11 +115,10 @@ def lay_canals(settlement) -> None:
     The parallel lists are ``canals`` (cells), ``canal_points`` (the line as
     drawn, [lon, lat]), ``canal_drawn`` (the edit) and ``canal_names``.
     """
-    from .drawn_rivers import river_cells
+    grid = getattr(settlement, "g", None)
     land = np.asarray(settlement.land, dtype=bool)
-    height, width = land.shape
     lake = np.asarray(getattr(getattr(settlement, "hyd", None), "lake", np.zeros_like(land)), dtype=bool)
-    sea = ~land & ~lake
+    sea = ~land & ~lake & getattr(grid, "inside", True)
     settlement.canals, settlement.canal_points = [], []
     settlement.canal_drawn, settlement.canal_names = [], []
     results: Dict[str, dict] = {}
@@ -117,15 +126,15 @@ def lay_canals(settlement) -> None:
     for canal in getattr(settlement, "author_canals", None) or []:
         key = str(canal.get("id") or "")
         points = [[float(lon), float(lat)] for lon, lat in canal.get("points") or []]
-        cells = edge_joined(river_cells(points, width, height), width) if len(points) >= 2 else []
-        if len(cells) < 2:
+        cells = waterwork_cells(points, land.shape, grid)
+        if len(cells) < 2 or (getattr(grid, "plane", False) and any(not grid.inside[cell] for cell in cells)):
             results[key] = {"status": "invalid"}
             continue
         rows, cols = np.asarray(cells).T
         cut = land[rows, cols]
         # A canal joins waters: each end must reach the sea (on it, or a cell
         # from it), or the cut opens nothing to ships.
-        ends = [_touches(sea, cells[0]), _touches(sea, cells[-1])]
+        ends = [_touches(sea, cells[0], grid), _touches(sea, cells[-1], grid)]
         results[key] = {"status": "applied" if all(ends) else "dry", "cells": len(cells),
                         "land_cells": int(cut.sum()), "ends_at_sea": ends}
         mask[rows, cols] |= land[rows, cols]
@@ -139,14 +148,25 @@ def lay_canals(settlement) -> None:
     settlement.canal_mask = mask if mask.any() else None
 
 
-def _touches(sea: np.ndarray, cell: Sequence[int]) -> bool:
-    height, width = sea.shape
-    row, col = int(cell[0]), int(cell[1])
-    for dr, dc in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
-        r = row + dr
-        if 0 <= r < height and sea[r, (col + dc) % width]:
-            return True
-    return False
+def waterwork_neighbours(row, col, shape, grid=None):
+    """Four connected cells, respecting walls, the globe seam and torus seams."""
+    height, width = shape
+    plane = getattr(grid, "plane", False)
+    torus = plane and grid.wraps
+    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        r, c = row + dr, col + dc
+        if torus:
+            r %= height
+        if not plane or torus:
+            c %= width
+        if 0 <= r < height and 0 <= c < width:
+            if not plane or grid.edge != "walled" or grid.inside[r, c]:
+                yield r, c
+
+
+def _touches(sea: np.ndarray, cell: Sequence[int], grid=None) -> bool:
+    row, col = map(int, cell)
+    return bool(sea[row, col] or any(sea[near] for near in waterwork_neighbours(row, col, sea.shape, grid)))
 
 
 def report_author_canals(settlement, operations: Iterable[Mapping[str, Any]]) -> list:

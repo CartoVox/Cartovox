@@ -115,6 +115,7 @@ def views(grid, fields: Mapping[str, Any]) -> SimpleNamespace:
         salt_pan=np.zeros(shape, dtype=bool), water=lake.copy(),
         drainage_km2=field("drainage_km2"),
         discharge_mean_m3s=field("discharge_mean_m3s"),
+        discharge_monthly_m3s=fields.get("flat_discharge_monthly_m3s"),
         discharge_m3yr=field("discharge_mean_m3s") * SECONDS_PER_YEAR,
         discharge_min_m3s=field("discharge_min_m3s"),
         discharge_peak_m3s=field("discharge_peak_m3s"),
@@ -201,13 +202,17 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
     # What the author drew and wrote: the realm roster, drawn cities and
     # borders, and the staged edits (world/flat_author.py).
     author = flat_author.read(out_dir)
+    from .dams import lay_dams, submerged
+    works = lay_dams(grid, elevation, land, view.hyd, author.operations, view.clim)
+    if works.dams and out_dir:
+        submerged(works, out_dir)
     with continuity.on_sheet(grid):
         placed = flat_author.anchors(grid, cfg, view, author, say)
         civ = Civilization(
             grid, cfg, elevation, land, view.clim, view.hyd, view.biome_id, view.canopy,
             view.aridity, surface=view.surface, resources=view.resources,
             groundwater=view.groundwater, farming=view.farming,
-            anchors=placed.anchors, adopt=placed.adopt,
+            flooded=works.mask, anchors=placed.anchors, adopt=placed.adopt,
             previous=continuity.previous_cells(names_before, grid) if continuing else None).run()
         edits = flat_author.shape_places(grid, cfg, civ, author, placed, out_dir, say)
         say(f"  {len(civ.cradles)} cradles, {len(civ.secondary)} secondary centres, "
@@ -229,6 +234,7 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
         settle = Settlements(grid, cfg, elevation, land, view.hyd, view.biome_id, civ,
                              fantasy=fant, surface=view.surface,
                              drawn_realms=author.drawn_realms, zones=None)
+        settle.reservoir_mask = works.mask
         flat_author.configure(settle, author, grid)
         if continuing and settle.realm_id_powers:
             settle.previous_capitals = {
@@ -244,6 +250,8 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
                 names_before, (order or {}).get("pairs") or {}, len(civ.cradles))
         settle.run()
         feature_edits = flat_author.finish(grid, land, settle, author, edits, say)
+        from .dams import report_author_dams
+        feature_edits["settlement"].extend(report_author_dams(works, author.operations))
         grown = grow_at_crossroads(grid, view.hyd, elevation, land, civ, settle,
                                    sites=getattr(civ, "_sites", None))
         realms = np.unique(np.asarray(settle.realm)[land])
@@ -253,7 +261,7 @@ def flat_civilisation(grid, fields: Mapping[str, Any], cfg,
         named = name_peoples(grid, story, civ, settle, view, fields, fantasy=fant,
                              before=names_before if continuing else None, order=order, log=say,
                              physiography=physiography, out_dir=out_dir, roster=author.roster)
-    result = SimpleNamespace(civ=civ, settle=settle, fant=fant, contact=civ.contact,
+    result = SimpleNamespace(civ=civ, settle=settle, fant=fant, contact=civ.contact, dam_works=works,
                              physiography=physiography, feature_edits=feature_edits,
                              roster=author.roster, author=author,
                              names=named.names,

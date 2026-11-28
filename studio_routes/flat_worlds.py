@@ -285,7 +285,7 @@ CLIMATE_READS = frozenset({
 PEOPLE_READS = frozenset({
     # The World map's names: towns, realms and routes (the lore overlay),
     # and the features' names at every zoom.
-    "lore-map", "map-names",
+    "lore-map", "map-names", "waterworks",
     # The gazetteer's dossiers and hover cards, the Compendium's lore.
     "gazetteer", "gazetteer/entry", "gazetteer/cards", "omni-search", "lore-detail", "settlement-catalog",
     "arms", "flags", "coinage", "relations-graph",
@@ -309,7 +309,7 @@ NATION_ACTIONS = frozenset({
     "own-regions", "nation-brief", "nation-brief/check", "nation-operation", "nations/preview",
     "feature-realm-operation", "feature-route-operation", "feature-civilization-operation",
 })
-NATION_MUTATIONS = frozenset({"nation-colour", "nation-powers", "nation-tongue", "drawn-relations"})
+NATION_MUTATIONS = frozenset({"nation-colour", "nation-powers", "nation-tongue", "drawn-relations", "waterworks"})
 
 #: Travel, trade and towns on a flat world (P6). A journey is costed on the
 #: sheet (world/travel_geometry.py ``SheetTravelGrid``: straight steps, the

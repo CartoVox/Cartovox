@@ -143,6 +143,13 @@ def publish(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any], *,
     from .canals import name_canals, write_saved_canals
     name_canals(settle, named.get("cities") or {})
     write_saved_canals(out_dir, settle, grid)
+    from .dams import name_dams, write_saved_dams
+    works = getattr(result, "dam_works", None)
+    if works is not None:
+        name_dams(works, named.get("cities") or {}, named)
+        write_saved_dams(out_dir, works)
+        settle.dam_points = [dam["points"] for dam in works.dams]
+        settle.reservoir_masks = [dam["mask"] for dam in works.dams if dam.get("mask") is not None]
     write_transport_source(out_dir, settle, grid, named)
     fant = result.fant
     export_geojson(out_dir, grid, result.views.land, result.views.hyd, civ, fant, settle, named)
