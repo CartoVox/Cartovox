@@ -680,7 +680,7 @@ class DesktopSession:
     def _spawn_worker(self) -> None:
         env = dict(os.environ)
         env[WORKER_ENV] = "1"
-        env[WORKER_PORT_ENV] = str(DESKTOP_PORT)
+        env.setdefault(WORKER_PORT_ENV, str(DESKTOP_PORT))
         env[WORKER_LOG_DIR_ENV] = str(self.app_data_dir / "logs")
         env[WINDOW_KEY_ENV] = self.window_key
         env[OPENED_FILES_DIR_ENV] = str(self.app_data_dir / OPENED_DIRNAME)

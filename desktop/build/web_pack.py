@@ -43,16 +43,15 @@ def build_pack(web_dir: Path, out_path: Path) -> Dict[str, object]:
     buffer = io.BytesIO()
     before = after = 0
     digests = {}
-    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED,
-                         compresslevel=9) as archive:
+    with zipfile.ZipFile(buffer, "w") as archive:
         for relative in packed_names(web_dir):
             raw = (web_dir / relative).read_bytes()
             body = minify_asset(relative, raw)
             before += len(raw)
             after += len(body)
             info = zipfile.ZipInfo(relative, date_time=_FIXED_TIME)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            archive.writestr(info, body)
+            archive.writestr(info, body, compress_type=zipfile.ZIP_DEFLATED,
+                             compresslevel=9)
             digests[relative] = hashlib.sha256(body).hexdigest()
     sealed = seal(buffer.getvalue())
     out_path = Path(out_path)

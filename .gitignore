@@ -616,3 +616,4 @@ services/delta-service/node_modules/
 !/docs/scientific-evidence/large-world-builds/README.md
 !/docs/scientific-evidence/large-world-use/README.md
 !/docs/scientific-evidence/large-world-memory/README.md
+!/docs/scientific-evidence/installer-size/README.md

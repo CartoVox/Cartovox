@@ -147,7 +147,11 @@ analysis = Analysis(
 )
 
 BINARIES = analysis.binaries
-DATAS = analysis.datas
+# Matplotlib's hook collects its example datasets and Sphinx template along
+# with the resources used for drawing. Keep the fonts, styles and backends.
+EXAMPLE_DATA = ("matplotlib/mpl-data/sample_data/", "matplotlib/mpl-data/plot_directive/")
+DATAS = [entry for entry in analysis.datas
+         if not Path(entry[0]).as_posix().startswith(EXAMPLE_DATA)]
 if IS_LINUX:
     # The build host's graphics, font, C++ runtime and session libraries
     # must not ship: from `_internal` they shadow the copies the system's

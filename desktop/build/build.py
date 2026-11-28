@@ -897,7 +897,8 @@ def _macos_installer() -> Path:
             "hdiutil", "create",
             "-volname", APP_DISPLAY_NAME,
             "-srcfolder", str(staging),
-            "-ov", "-format", "UDZO",
+            # LZMA disk images open natively from macOS 10.15; our floor is 14.
+            "-ov", "-format", "ULMO",
             str(destination),
         ])
         from desktop.build.signing import notarize_macos
