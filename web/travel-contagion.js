@@ -47,6 +47,7 @@
   const CARRIERS = Object.freeze(['foot', 'horse', 'caravan', 'courier', 'march', 'riverboat']);
   // The numbers a run takes: [field, label, step, lowest, highest].
   const NUMBERS = Object.freeze([
+    ['threshold', 'Neighbours needed to adopt (%)', 1, 1, 100],
     ['spread', 'Each carrier passes it to', 0.1, 0.1, 12],
     ['incubation', 'Days before it shows', 0.5, 0, 400],
     ['contagious', 'Days it is passed on', 0.5, 0.5, 4000],
@@ -108,6 +109,7 @@
       <h2 id="travel-contagion-title" data-i18n="Contagion map">${escape(t('Contagion map'))}</h2></div>
       <button type="button" class="close-modal" data-panel-close aria-label="${escape(t('Close contagion map'))}" data-i18n-attrs="aria-label">&times;</button></div>
       <div class="modal-body society-body">
+        <p id="travel-contagion-model" class="side-note" aria-live="polite"></p>
         <div class="society-controls">
           <label><span data-i18n="Spreading">${escape(t('Spreading'))}</span><select id="travel-contagion-kind">${Object.keys(KINDS).map(id =>
             `<option value="${id}">${escape(kindWord(id))}</option>`).join('')}</select></label>
@@ -194,9 +196,29 @@
 
   function fillKind(kind) {
     const preset = KINDS[kind] || KINDS.plague;
-    for (const [field] of NUMBERS) {
+    const rumour = kind === 'rumour';
+    const idea = !rumour && kind !== 'plague';
+    const model = rumour ? 'Maki–Thompson rumour. A teller falls silent after meeting someone who already knows.'
+      : idea ? 'Threshold model. The first town starts adopting. Other towns follow when enough of their neighbours have adopted.'
+      : 'SEIR model. People move from susceptible to exposed, infectious and then removed.';
+    const explanation = node('travel-contagion-model');
+    explanation.dataset.i18n = model;
+    explanation.textContent = t(model);
+    for (const [field, originalLabel] of NUMBERS) {
       const input = node(`travel-contagion-${field}`);
-      if (input) input.value = String(preset[field]);
+      if (!input) continue;
+      const label = input.closest('label');
+      const hidden = (field === 'threshold' && !idea)
+        || (field === 'spread' && idea) || (field === 'incubation' && rumour)
+        || (['mortality', 'contagious'].includes(field) && (idea || rumour));
+      label.hidden = hidden;
+      input.disabled = hidden;
+      const key = rumour && field === 'spread' ? 'Conversations per teller per day'
+        : idea && field === 'incubation' ? 'Typical days to adopt' : originalLabel;
+      const caption = label.querySelector('span');
+      caption.dataset.i18n = key;
+      caption.textContent = t(key);
+      input.value = String(field === 'threshold' ? 25 : preset[field]);
     }
     const carrier = node('travel-contagion-carrier');
     if (carrier && [...carrier.options].some(option => option.value === preset.carrier)) carrier.value = preset.carrier;
@@ -236,7 +258,9 @@
       closing: value('closing') || 'start', quarantine: chosenRealms().join('|'),
       subject: view?.subject || activeSubject(),
     };
-    for (const [field] of NUMBERS) out[field] = value(field);
+    for (const [field] of NUMBERS) {
+      if (!node(`travel-contagion-${field}`)?.disabled) out[field] = value(field);
+    }
     return out;
   }
 

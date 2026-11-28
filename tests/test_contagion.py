@@ -150,3 +150,27 @@ def test_the_panel_starts_each_kind_where_the_model_does():
     fields = ('carrier', 'spread', 'incubation', 'contagious', 'mortality', 'maritime', 'traffic', 'horizon')
     assert panel['kinds'] == {kind: {field: preset[field] for field in fields}
                               for kind, preset in contagion.KINDS.items()}
+
+
+def test_rumour_tellers_fall_silent_and_their_listeners_remember(coast):
+    choices = {'kind': 'rumour', 'origin': 'C1', 'horizon': 180}
+    run = contagion.simulate(coast, choices)
+    assert run == contagion.simulate(coast, choices)
+    rows = run['frames']['totals']
+    assert rows[-1]['cases'] > rows[0]['cases']
+    assert rows[-1]['sick'] < max(row['sick'] for row in rows)
+    assert rows[-1]['dead'] == 0
+    assert all(a['cases'] <= b['cases'] for a, b in zip(rows, rows[1:]))
+
+
+def test_an_idea_needs_neighbours_and_is_retained_after_adoption(coast):
+    choices = {'kind': 'printing', 'origin': 'C1', 'horizon': 250}
+    open_run = contagion.simulate(coast, {**choices, 'threshold': 10})
+    high = contagion.simulate(coast, {**choices, 'threshold': 95})
+    assert open_run == contagion.simulate(coast, {**choices, 'threshold': 10})
+    assert open_run['totals']['towns'] > high['totals']['towns']
+    assert open_run['totals']['cases'] > high['totals']['cases']
+    assert all(row['sick'] == row['cases'] and row['dead'] == 0 for row in open_run['frames']['totals'])
+    assert open_run['key'] != high['key']
+    closed = contagion.simulate(coast, {**choices, 'threshold': 10, 'quarantine': 'East', 'strictness': 100})
+    assert all(row['day'] is None for row in closed['towns'] if row['realm'] == 'East')

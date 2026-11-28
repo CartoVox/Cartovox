@@ -12,17 +12,12 @@ joined the same way over the sea by ship, timed from their quays. So a pass,
 a desert or a mountain wall is a long link or none, and a wave crossing a
 continent goes town by town along its roads and rivers.
 
-Within a town it is a compartment model stepped a day (or a few) at a time,
-with no chance in it: the susceptible; the exposed (incubating, or heard of
-it and not yet won); the infectious (sick, or preaching, printing, telling);
-and the removed (recovered, dead, or holding the idea and no longer passing
-it on). A town catches it from its neighbours by the share of their people
-infectious as it stood the link's days ago, weighed by the traffic between
-them: falling with the days apart, rising with the sender's size, times the
-maritime weight on a sea link and cut to what the strictness lets through
-where a quarantined realm's border lies between. A town is reached when a
-whole person has caught it; until then what it catches waits at the gate,
-so the wave moves at the pace of travel, not of arithmetic.
+Plagues use the existing SEIR compartments. Rumours use a deterministic
+Maki–Thompson approximation: tellers retire after a repeat contact.
+Ideas use a neighbourhood adoption threshold. The origin has committed
+pioneers; other towns adopt only after the travel-weighted share of adopters
+reaches the chosen threshold. Adopters retain the idea. All three models
+use the saved routes, travel days and border choices.
 
 Nothing is saved: a run is reckoned again from its settings. Logging it
 writes dated events into the Chronicle through the Chronicle's own edit
@@ -76,7 +71,8 @@ CARRIERS = ("foot", "horse", "caravan", "courier", "march", "riverboat")
 #: the thing has reached one of its towns.
 CLOSINGS = ("start", "arrival")
 #: The bounds of every number a run takes: (lowest, highest).
-LIMITS = {"spread": (0.1, 12.0), "incubation": (0.0, 400.0), "contagious": (0.5, 4000.0),
+IDEAS = frozenset(("heresy", "printing", "gunpowder"))
+LIMITS = {"threshold": (1.0, 100.0), "spread": (0.1, 12.0), "incubation": (0.0, 400.0), "contagious": (0.5, 4000.0),
           "mortality": (0.0, 100.0), "maritime": (0.0, 5.0), "traffic": (0.1, 10.0),
           "horizon": (7, 36500), "strictness": (0.0, 100.0)}
 
@@ -166,6 +162,8 @@ def settings(values: Mapping[str, Any]) -> Dict[str, Any]:
            "subject": clean_subject(values.get("subject"))}
     for name in ("spread", "incubation", "contagious", "mortality", "maritime", "traffic"):
         out[name] = round(_number(values.get(name), preset[name], name), 3)
+    if kind in IDEAS:
+        out["threshold"] = round(_number(values.get("threshold"), 25.0, "threshold"), 3)
     out["horizon"] = int(round(_number(values.get("horizon"), preset["horizon"], "horizon")))
     out["strictness"] = round(_number(values.get("strictness"), 90.0, "strictness"), 3)
     return out
@@ -751,6 +749,15 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
     leave = 1.0 - math.exp(-step / chosen["contagious"])
     deadly = chosen["mortality"] / 100.0
 
+    kind = chosen["kind"]
+    idea = kind in IDEAS
+    if kind == "rumour":
+        beta = chosen["spread"]  # conversations per teller per day
+    if idea:
+        # Baseline weights leave closed or delayed neighbours in the denominator.
+        contacts = np.bincount(target, weights=traffic, minlength=n)
+        adoption_rate = 1.0 - math.exp(-step * chosen["traffic"] / max(1, chosen["incubation"]))
+
     S = people.copy()
     E = np.zeros(n)
     I = np.zeros(n)
@@ -778,6 +785,7 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
     totals = []
     history = np.zeros((steps + 1, n), dtype=np.float32)
     ended = None
+    last_telling = 0
 
     def record(at: int) -> None:
         index = want.get(at)
@@ -791,9 +799,11 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
         share = I / people
         history[t] = share
         record(t)
+        if kind == "rumour" and I.sum() >= 0.5:
+            last_telling = t
         if t == steps:
             break
-        if ended is None and I.sum() + E.sum() < 0.5:
+        if kind == "plague" and ended is None and I.sum() + E.sum() < 0.5:
             # It has burnt out: nothing more happens.
             ended = t * step
         if ended is not None:
@@ -807,7 +817,15 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
             barred = crossing & (closed[realm_of[source]] | closed[realm_of[target]])
             flow = np.where(barred, flow * let_through, flow)
         pressure = np.bincount(target, weights=flow, minlength=n) if source.size else np.zeros(n)
-        catch = S * (1.0 - np.exp(-beta * step * (share + pressure)))
+        if idea:
+            # Granovetter (1978), doi:10.1086/226707. Neighbour adoption
+            # shares arrive after the trip. Residents retain their decision.
+            neighbours = np.divide(pressure, contacts, out=np.zeros(n), where=contacts > 0)
+            persuaded = np.maximum(neighbours, share) >= chosen["threshold"] / 100
+            persuaded[origin] = True
+            catch = np.where(persuaded, S * adoption_rate, 0.0)
+        else:
+            catch = S * (1.0 - np.exp(-beta * step * (share + pressure)))
         # Reached towns take what they catch; the others hold it at the gate
         # until it amounts to a person.
         waiting[~reached] += catch[~reached]
@@ -821,17 +839,29 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
                 brought[town] = max(incoming[town], key=lambda at: (flow[at], -at))
             if realm_of[town] >= 0:
                 realm_reached[realm_of[town]] = True
-        onsets = E * onset
-        leaving = I * leave
+        if kind == "rumour":
+            # Maki–Thompson: only the person telling falls silent on meeting
+            # someone who already knows (Junior et al., arXiv:2005.11440).
+            known_others = np.maximum(caught - 1, 0) / np.maximum(people - 1, 1)
+            stifled = I * (1.0 - np.exp(-step * beta * known_others))
+            I += catch - stifled
+        elif idea:
+            I += catch
+        else:
+            onsets = E * onset
+            leaving = I * leave
+            E += catch - onsets
+            I += onsets - leaving
+            dead += leaving * deadly
         S -= catch
-        E += catch - onsets
-        I += onsets - leaving
-        dead += leaving * deadly
         caught += catch
         rising = I / people > peak
         peak = np.where(rising, I / people, peak)
         peak_step = np.where(rising, t + 1, peak_step)
 
+    if kind == "rumour" and last_telling < steps:
+        # A distant conversation can arrive after local tellers fall silent.
+        ended = (last_telling + 1) * step
     calendar, year_days = _calendar_days(world_dir)
     when = _dating(calendar, year_days, chosen["year"], chosen["day"])
     rows = []
