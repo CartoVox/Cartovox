@@ -555,3 +555,37 @@ def test_print_character_letter_in_german(atlas_page):
         page.locator("#props-studio-show").click()
     assert result.value.ok
     page.wait_for_function("document.querySelector('#props-studio-preview')?.naturalWidth > 0")
+
+
+@pytest.mark.viewports("desktop", reason="measure the same workspace handoff at a fixed display size")
+def test_first_workspace_mounts_and_map_print_controls(atlas_page, request):
+    """Library → map → Write → map, including the first specialist print sheet."""
+    import time
+    page = atlas_page.page
+    def record_property(key, value):
+        request.node.user_properties.append((key, value))
+    assert page.locator("#tab-manuscript > template").count() == 1
+    assert page.locator("#vector-map-modal > template").count() == 1
+    record_property("library_nodes", page.evaluate("""() => {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ALL);
+      let count = 1;
+      while (walker.nextNode()) count++;
+      return count;
+    }"""))
+    start = time.monotonic()
+    atlas_page.open_fixture_world()
+    record_property("world_open_ms", round(1000 * (time.monotonic() - start)))
+    durations = []
+    for group, tab in (("write", "manuscript"), ("world", "studio")) * 2:
+        start = time.monotonic()
+        atlas_page.open_workspace(group, tab)
+        durations.append(round(1000 * (time.monotonic() - start)))
+    record_property("workspace_switch_ms", str(durations))
+    open_world_export_formats(page)
+    page.locator("#btn-dl-vector-map").click()
+    expect(page.locator("#vector-map-modal")).to_be_visible()
+    assert page.locator("#vector-map-modal > template").count() == 0
+    page.locator("#vector-map-format").select_option(index=1)
+    expect(page.locator("#btn-vector-map-export")).to_be_enabled()
+    page.locator("#btn-vector-map-close").click()
+    expect(page.locator("#vector-map-modal")).to_be_hidden()

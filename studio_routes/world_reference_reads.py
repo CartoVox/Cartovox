@@ -783,8 +783,14 @@ def get_maps(world_id: str, world_dir: str, query: Query,
     try:
         # Kept by the saved files it is drawn from (world/kept_answers.py):
         # the World map waits for it before its first picture.
-        opening = (query.get("part") or [""])[0] == "opening"
-        return JsonResponse(map_catalog(world_id, world_dir, opening=opening))
+        part = (query.get("part") or [""])[0]
+        if part == "warm":
+            from world.jobs import MEMORY_GATE, REGISTRY
+            from world.kept_answers import held
+            if MEMORY_GATE.occupant() is None and not REGISTRY.active_snapshot() and not held(world_dir, "maps", parts=world_id):
+                map_catalog(world_id, world_dir)
+            return JsonResponse({})
+        return JsonResponse(map_catalog(world_id, world_dir, opening=part == "opening"))
     except (EOFError, OSError, KeyError, TypeError, ValueError,
             zipfile.BadZipFile) as exc:
         return JsonResponse({

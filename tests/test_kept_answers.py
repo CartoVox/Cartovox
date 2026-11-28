@@ -246,3 +246,21 @@ def test_kept_arrays_come_back_with_their_dtypes_and_values(tmp_path):
     assert len(calls) == 2
     # One bundle a request, written over when its files move.
     assert len([p for p in (world / kept_answers.KEPT_DIR).iterdir() if p.suffix == ".npz"]) == 1
+
+
+def test_library_warm_only_builds_a_missing_catalogue_on_an_idle_machine(tmp_path, monkeypatch):
+    from studio_routes.world_reference_reads import get_maps
+    from world.jobs import MEMORY_GATE, REGISTRY
+    folder = str(_world(tmp_path))
+    occupied = []
+    builds = []
+    monkeypatch.setattr(MEMORY_GATE, "occupant", lambda: None)
+    monkeypatch.setattr(REGISTRY, "active_snapshot", lambda: occupied)
+    monkeypatch.setattr(kept_answers, "held", lambda *args, **kwargs: bool(builds))
+    monkeypatch.setattr(kept_answers, "map_catalog", lambda wid, path: builds.append((wid, path)))
+    occupied.append("building")
+    assert get_maps("w1", folder, {"part": ["warm"]}, {}).body == {} and not builds
+    occupied.clear()
+    for _ in range(2):
+        assert get_maps("w1", folder, {"part": ["warm"]}, {}).body == {}
+    assert builds == [("w1", folder)]

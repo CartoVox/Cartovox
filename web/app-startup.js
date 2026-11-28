@@ -222,6 +222,15 @@
         // Create; the Library has already painted.
         await services.workspaceAssets.ensure('create');
         window.dispatchEvent(new Event('atlas:ready'));
+        // A reopened world already warms its catalogue. For a fresh Library
+        // launch, prepare just the first available card after startup settles.
+        if (!state.activeWorldId) {
+          const card = state.savedWorlds.find(world => world.ready && !world.archived && !world.region_world?.built);
+          if (card) void whenIdleAfterPaint().then(() => {
+            if (!state.activeWorldId) return window.fetch(`/api/worlds/${encodeURIComponent(card.id)}/maps?part=warm`,
+              {priority: 'low', cache: 'no-store'});
+          }).catch(() => {});
+        }
       });
     }
 

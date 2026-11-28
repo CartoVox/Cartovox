@@ -7892,6 +7892,7 @@
         <iframe id="settlement-frame" class="embedded-frame" aria-label="City builder" data-i18n-attrs="aria-label" allow="fullscreen"></iframe>
       </section>
       <section id="tab-chronicle" class="tab-view">
+        <template data-panel-markup="chronicle">
         <div class="chronicle-layout">
           <!-- The Chronicle reads first (web/chronicle.js, "Three contexts").
                One panel switch: Read is the default and holds no editing
@@ -8155,6 +8156,7 @@
             </div>
           </div>
         </div>
+      </template>
       </section>
 
       <!-- ------------------------------------------------ Settings ---- -->
@@ -8482,6 +8484,7 @@
 
       <!-- ---------------------------------------------- Manuscript ---- -->
       <section id="tab-manuscript" class="tab-view">
+        <template data-panel-markup="manuscript">
         <div class="manuscript-layout" id="manuscript-layout">
           <aside class="side-panel manuscript-rail" data-collapsible data-collapse-icon-only="true"
                  data-collapse-label="Manuscript chapters">
@@ -9336,6 +9339,7 @@
             </div>
           </div>
         </div>
+      </template>
       </section>
 
       <dialog id="manuscript-session-dialog" class="manuscript-shortcuts manuscript-session" aria-labelledby="manuscript-session-title">
@@ -9791,6 +9795,7 @@
          labelled default immediately. -->
     <div id="atlas-pdf-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="atlas-pdf-title" data-interaction-state="idle">
+        <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content">
         <div class="modal-head">
           <div>
@@ -9857,7 +9862,8 @@
           </button>
         </div>
       </div>
-    </div>
+    </template>
+      </div>
 
     <!-- A layered vector map: one file an artist opens in Illustrator,
          Affinity or Inkscape and restyles. Drawn on request in the map's own
@@ -9882,6 +9888,7 @@
     </dialog>
     <div id="vector-map-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="vector-map-title">
+        <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content vector-map-content">
         <div class="modal-head">
           <div>
@@ -9994,10 +10001,12 @@
           <button type="button" id="btn-vector-map-export" class="btn btn-primary" data-i18n="Download SVG">Download SVG</button>
         </div>
       </div>
-    </div>
+    </template>
+      </div>
 
     <div id="polyhedral-map-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="polyhedral-map-title">
+        <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content vector-map-content">
         <div class="modal-head">
           <div>
@@ -10072,10 +10081,12 @@
           <button type="button" id="btn-polyhedral-map-export" class="btn btn-primary" data-i18n="Download PNG">Download PNG</button>
         </div>
       </div>
-    </div>
+    </template>
+      </div>
 
     <div id="globe-gores-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="globe-gores-title">
+        <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content vector-map-content">
         <div class="modal-head">
           <div>
@@ -10140,10 +10151,12 @@
           <button type="button" id="btn-globe-gores-export" class="btn btn-primary" data-i18n="Download PDF">Download PDF</button>
         </div>
       </div>
-    </div>
+    </template>
+      </div>
 
     <div id="schematic-map-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="schematic-map-title">
+        <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content vector-map-content">
         <div class="modal-head">
           <div>
@@ -10206,10 +10219,12 @@
           <button type="button" id="btn-schematic-map-export" class="btn btn-primary" data-i18n="Download SVG">Download SVG</button>
         </div>
       </div>
-    </div>
+    </template>
+      </div>
 
     <div id="print-stl-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="print-stl-title">
+        <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content">
         <div class="modal-head">
           <div>
@@ -10301,10 +10316,12 @@
           <button type="button" id="btn-print-stl-export" class="btn btn-primary" data-i18n="Download STL">Download STL</button>
         </div>
       </div>
-    </div>
+    </template>
+      </div>
 
     <div id="hexcrawl-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="hexcrawl-title">
+        <template data-panel-markup="map-printing">
       <div class="modal-content atlas-pdf-content">
         <div class="modal-head">
           <div>
@@ -10481,7 +10498,8 @@
           <button type="button" id="btn-hexcrawl-export" class="btn btn-primary" data-i18n="Download hexcrawl">Download hexcrawl</button>
         </div>
       </div>
-    </div>
+    </template>
+      </div>
 
     <!-- ================================================ Generation ==== -->
     <!-- A world's build is a full-screen reveal (generation-runner.js sets

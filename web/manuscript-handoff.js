@@ -162,7 +162,9 @@
       node('scene-start-retry').addEventListener('click', () => readReview(true));
       node('scene-start-year').addEventListener('change', () => readReview(true));
       node('scene-start-history-branch').addEventListener('change', () => readReview(true));
-      node('manuscript-source-return').addEventListener('click', returnToSource);
+      const returnButton = node('manuscript-source-return')
+        || node('tab-manuscript')?.querySelector('template')?.content.getElementById('manuscript-source-return');
+      returnButton?.addEventListener('click', returnToSource);
       node('scene-start-modal').addEventListener('keydown', event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
       });

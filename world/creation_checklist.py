@@ -268,11 +268,11 @@ def _schema(preset_config=None) -> List[Dict[str, Any]]:
 
 
 def settings_for(step_id: str, preset_config=None,
-                 path_id: str = "") -> Dict[str, Any]:
+                 path_id: str = "", *, schema=None) -> Dict[str, Any]:
     """The decisions in a step, and an honest count of what is behind it."""
     excluded = applicability(path_id)
     headline, tuning, hidden = [], [], []
-    for group in _schema(preset_config):
+    for group in schema if schema is not None else _schema(preset_config):
         for field in group["fields"]:
             if step_for(field["name"]) != step_id:
                 continue
@@ -492,11 +492,12 @@ def plan(*, path_id: str = "", purpose_id: str = "",
             source_kind = 'drawn'
 
     steps = []
+    schema = _schema(preset_config)
     for row in STEPS:
         record = {key: value for key, value in row.items()}
         settings_step = row["settings_step"]
         if settings_step:
-            resolved = settings_for(settings_step, preset_config, path_id)
+            resolved = settings_for(settings_step, preset_config, path_id, schema=schema)
             record["settings"] = resolved
             changed = [f["name"] for f in resolved["headline"]
                        if f["name"] in values]

@@ -577,14 +577,16 @@ def _measure_reads() -> Dict[str, Dict[str, Tuple[str, ...]]]:
         except OSError:
             continue
         found = set()
-        for match in _ATTR_READ.finditer(src):
-            if match.group(1) in known:
-                found.add(match.group(1))
+        # Most modules never consult a config. Skip their text with literal
+        # searches before paying for word-boundary matching.
+        if "cfg." in src or "config." in src or "planet." in src:
+            found.update(match.group(1) for match in _ATTR_READ.finditer(src) if match.group(1) in known)
         for match in _GETATTR_READ.finditer(src):
             if match.group(1) in known:
                 found.add(match.group(1))
-        for match in _HELPER_CALL.finditer(src):
-            found.update(HELPER_READS[match.group(1)])
+        if any(name in src for name in HELPER_READS):
+            for match in _HELPER_CALL.finditer(src):
+                found.update(HELPER_READS[match.group(1)])
         bucket = drivers if module in DRIVERS else modules
         for name in found:
             bucket.setdefault(name, set()).add(module)

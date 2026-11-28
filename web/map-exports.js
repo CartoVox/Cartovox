@@ -309,8 +309,22 @@
         }
       }
 
+      // Handlers bind to the original controls inside each inert sheet. Mounting
+      // moves those exact nodes, retaining their handlers and current values.
+      const printControls = new Map();
+      for (const sheet of doc.querySelectorAll?.('template[data-panel-markup="map-printing"]') || []) {
+        for (const control of sheet.content?.querySelectorAll('[id]') || []) printControls.set(control.id, control);
+      }
+
       function node(id) {
-        return doc.getElementById?.(id) || null;
+        return doc.getElementById?.(id) || printControls.get(id) || null;
+      }
+
+      function mountSheet(id) {
+        const modal = node(id);
+        const sheet = modal?.querySelector?.('template[data-panel-markup="map-printing"]');
+        if (sheet) sheet.replaceWith(sheet.content);
+        return modal;
       }
 
       function listen(target, type, handler, options) {
@@ -1199,7 +1213,7 @@
         const worldId = requireWorld(t('A vector map needs a saved world'),
           t('Open or generate a committed world before exporting a vector map.'));
         if (!worldId) return null;
-        const modal = node('vector-map-modal');
+        const modal = mountSheet('vector-map-modal');
         if (!modal) return null;
         modal.dataset.worldId = worldId;
         modal.classList.remove('hidden');
@@ -1504,7 +1518,7 @@
         const worldId = requireWorld(t('A polyhedral map needs a saved world'),
           t('Open or generate a committed world before exporting a polyhedral map.'));
         if (!worldId) return null;
-        const modal = node('polyhedral-map-modal');
+        const modal = mountSheet('polyhedral-map-modal');
         if (!modal) return null;
         modal.dataset.worldId = worldId;
         restorePolyhedralChoices();
@@ -1619,7 +1633,7 @@
         const worldId = requireWorld(t('Paper globe gores need a saved world'),
           t('Open or generate a committed world before exporting paper globe gores.'));
         if (!worldId) return null;
-        const modal = node('globe-gores-modal');
+        const modal = mountSheet('globe-gores-modal');
         if (!modal) return null;
         modal.dataset.worldId = worldId;
         modal.classList.remove('hidden');
@@ -1749,7 +1763,7 @@
         const worldId = requireWorld(t('A schematic map needs a saved world'),
           t('Open or generate a committed world before exporting a schematic map.'));
         if (!worldId) return null;
-        const modal = node('schematic-map-modal');
+        const modal = mountSheet('schematic-map-modal');
         if (!modal) return null;
         modal.dataset.worldId = worldId;
         modal.classList.remove('hidden');
@@ -1876,7 +1890,7 @@
         const worldId = requireWorld(t('A printable terrain needs a saved world'),
           t('Open or generate a committed world before exporting terrain.'));
         if (!worldId) return null;
-        const modal = node('print-stl-modal');
+        const modal = mountSheet('print-stl-modal');
         if (!modal) return null;
         modal.dataset.worldId = worldId;
         modal.classList.remove('hidden');
@@ -2210,7 +2224,7 @@
         const worldId = requireWorld(t('A hexcrawl needs a saved world'),
           t('Open or generate a committed world before exporting a hexcrawl.'));
         if (!worldId) return null;
-        const modal = node('hexcrawl-modal');
+        const modal = mountSheet('hexcrawl-modal');
         if (!modal) return null;
         modal.dataset.worldId = worldId;
         restoreHexChoices();
@@ -2871,7 +2885,7 @@
       }
 
       function showPdfSetup(worldId) {
-        const modal = node('atlas-pdf-modal');
+        const modal = mountSheet('atlas-pdf-modal');
         if (!modal) return;
         modal.dataset.worldId = worldId;
         modal.dataset.interactionState = 'idle';
