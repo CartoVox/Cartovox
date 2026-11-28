@@ -3057,6 +3057,9 @@ GLOBAL_JOB_ROUTES = (
              lambda _world_id, _world_dir, body, context: _flat_worlds().post_flat_world_build(
                  body, context), requires_world=False),
     # Discover's curated worlds: an ordinary generation job of one recipe.
+    JobRoute("/api/discover/open-share", re.compile(r"^/api/discover/open-share$"),
+             lambda _world_id, _world_dir, body, context: _discover().post_open_shared(
+                 body, context), requires_world=False),
     JobRoute("/api/discover/share", re.compile(r"^/api/discover/share$"),
              lambda _world_id, _world_dir, body, context: _discover().post_discover_share(
                  body, context), requires_world=False),

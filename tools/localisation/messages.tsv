@@ -35357,3 +35357,12 @@ Search all shelves	Alle Regale durchsuchen	Rechercher dans tous les rayons	Busca
 Back to shelf	Zurück zum Regal	Retour au rayon	Volver al estante	Voltar à estante	Wróć na półkę
 Search results	Suchergebnisse	Résultats de recherche	Resultados de búsqueda	Resultados da pesquisa	Wyniki wyszukiwania
 Matches ({count})	Treffer ({count})	Correspondances ({count})	Coincidencias ({count})	Correspondências ({count})	Dopasowania ({count})
+Open a shared file	Geteilte Datei öffnen	Ouvrir un fichier partagé	Abrir un archivo compartido	Abrir um ficheiro partilhado	Otwórz udostępniony plik
+Choose a .cvxshare file	Eine .cvxshare-Datei wählen	Choisir un fichier .cvxshare	Elegir un archivo .cvxshare	Escolher um ficheiro .cvxshare	Wybierz plik .cvxshare
+Close shared file	Geteilte Datei schließen	Fermer le fichier partagé	Cerrar el archivo compartido	Fechar o ficheiro partilhado	Zamknij udostępniony plik
+Shared by {name}. This file is not from CartoVox.	Geteilt von {name}. Diese Datei stammt nicht von CartoVox.	Partagé par {name}. Ce fichier ne provient pas de CartoVox.	Compartido por {name}. Este archivo no procede de CartoVox.	Partilhado por {name}. Este ficheiro não provém do CartoVox.	Udostępniono przez {name}. Ten plik nie pochodzi od CartoVox.
+Shared without a name. This file is not from CartoVox.	Ohne Namen geteilt. Diese Datei stammt nicht von CartoVox.	Partagé anonymement. Ce fichier ne provient pas de CartoVox.	Compartido sin nombre. Este archivo no procede de CartoVox.	Partilhado sem nome. Este ficheiro não provém do CartoVox.	Udostępniono anonimowo. Ten plik nie pochodzi od CartoVox.
+Preview style	Stilvorschau	Voir un aperçu du style	Ver el estilo	Pré-visualizar estilo	Podgląd stylu
+Open locally	Lokal öffnen	Ouvrir sur cet appareil	Abrir en este dispositivo	Abrir neste dispositivo	Otwórz na tym urządzeniu
+Building {name}…	{name} wird erstellt…	Création de {name}…	Creando {name}…	A criar {name}…	Tworzenie {name}…
+Could not open the shared file: {error}	Die geteilte Datei konnte nicht geöffnet werden: {error}	Impossible d’ouvrir le fichier partagé : {error}	No se pudo abrir el archivo compartido: {error}	Não foi possível abrir o ficheiro partilhado: {error}	Nie udało się otworzyć udostępnionego pliku: {error}

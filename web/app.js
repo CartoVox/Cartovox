@@ -787,6 +787,18 @@ const discoverDomain = workspaceAssets.defer('discover', () => window.AtlasDisco
 }));
 discoverDomain.init();
 document.addEventListener('click', event => {
+  const shared = event.target.closest?.('[data-open-shared]');
+  if (shared) {
+    import('./discover-import.js').then(module => module.openShared(shared, {
+      openWorld: id => loadWorldIntoStudio(id, {fresh:true}),
+      activeWorld: () => state.activeWorldId !== state.quietWorldId && state.activeWorldId,
+      prepareWorld: () => workspaceAssets.prepareGroup('world'),
+      openPage: href => embeddedPagesDomain.open(href),
+      startJob: (id, options) => generationRunnerDomain.attach(id, options),
+      notify: announceInteraction,
+    }));
+    return;
+  }
   const trigger = event.target.closest?.('[data-share-world], [data-share-campaign], [data-share-style]');
   if (!trigger) return;
   const worldId = trigger.dataset.shareWorld || state.activeWorldId;

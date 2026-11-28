@@ -78,3 +78,91 @@ def post_discover_share(body: Mapping[str, Any],
         return JsonResponse(prepare(body, context["worlds_root"]()))
     except (ValueError, TypeError, OSError, KeyError) as exc:
         return JsonResponse(error_body(Text("Could not prepare the submission: {error}", error=Text(str(exc)))), 400)
+
+
+def post_open_shared(body: Mapping[str, Any], context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
+    """Preview and open the same portable bundle without adding it to Discover."""
+    import base64
+    from world import discover_share
+    from world.ui_text import Text, error_body
+
+    try:
+        data = body.get("file")
+        if not isinstance(data, str) or len(data) > 4 * ((discover_share.MAX_FILE + 2) // 3):
+            raise ValueError("This Discover submission exceeds the size limit.")
+        manifest, pictures = discover_share.unpack(base64.b64decode(data, validate=True))
+        if body.get("action") == "preview":
+            return JsonResponse({key: manifest[key] for key in ("kind", "title", "pitch", "special", "credit")}
+                                | {"pictures": {k: discover_share.encoded(raw) for k, raw in pictures.items()}})
+        if body.get("action") != "open":
+            raise ValueError("Unknown Discover submission format.")
+        return _open_recipe(manifest, str(body.get("world_id") or ""), context)
+    except (ValueError, TypeError, OSError, KeyError) as exc:
+        return JsonResponse(error_body(Text("Could not open the shared file: {error}", error=Text(str(exc)))), 400)
+
+
+def _open_recipe(manifest: dict, world_id: str, context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
+    from urllib.parse import urlencode
+    from world.discover_catalogue import generation_body, library_names, unique_name
+    from world.ui_text import Text, error_body
+
+    kind, recipe, title = manifest["kind"], manifest["recipe"], manifest["title"]
+    root = str(context["worlds_root"]())
+    if kind in {"world", "flat", "region", "disc"}:
+        name = unique_name(title, library_names(root))
+        if kind == "world":
+            from .jobs import post_generate
+            return post_generate(generation_body({"recipe": recipe}, name=name), context)
+        if kind == "flat":
+            from .flat_worlds import post_flat_world_build
+            return post_flat_world_build({**recipe, "name": name}, context)
+        from .jobs import post_region_world_host
+        response = post_region_world_host({**recipe, "name": name}, context)
+        if response.status == 200:
+            response.body["region_recipe"] = {**recipe, "name": name}
+        return response
+    if kind == "city":
+        if "snapshot" in recipe:
+            from world.city_document import create
+            saved = create(recipe["snapshot"])
+            query = {"city": saved["id"]}
+        else:
+            query = {"shared_city": title, **recipe}
+        return JsonResponse({"url": "/city-builder.html?" + urlencode(query)})
+    if kind in {"ship", "dungeon"}:
+        from world import site_builder
+        spec = {**recipe, "name": title}
+        result = site_builder.create({**spec, "token": site_builder.preview(spec)["token"]})
+        return JsonResponse({"url": result["url"]}, 201)
+    if kind == "style":
+        import io
+        import json
+        import zipfile
+        from world import discover_share, style_packs
+        with io.BytesIO() as output:
+            with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(style_packs.MANIFEST, json.dumps(recipe))
+            return JsonResponse({"style_file": discover_share.encoded(output.getvalue())})
+
+    from .request import resolve_world_directory
+    from world import scene_projects
+    folder = None
+    if world_id or kind == "tabletop":
+        folder, error = resolve_world_directory(root, world_id)
+        if error:
+            return JsonResponse(error_body(Text("Open a saved world first.")), 400)
+    project = scene_projects.create(title, imported_appearance=recipe["appearance"],
+                                    link={"world_id": world_id} if world_id else None)
+    query = {"scene": project["id"]}
+    if kind == "tabletop":
+        from world.campaign import update_campaigns
+        from world.windows_safe import remove_tree
+        try:
+            campaign = update_campaigns(folder, {"action": "create_from_shared", "name": title,
+                                                 "setup": recipe["setup"]})
+        except Exception:
+            remove_tree(scene_projects.resolve(project["id"]))
+            raise
+        query.update(world_id=world_id, campaign=campaign["active_id"])
+    page = "tabletop" if kind == "tabletop" else "scene-studio"
+    return JsonResponse({"url": f"/{page}.html?" + urlencode(query)}, 201)

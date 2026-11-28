@@ -1066,13 +1066,19 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         campaign = _new_campaign(command.get("name") or "New campaign")
         data["campaigns"].append(campaign)
         data["active_id"] = campaign["id"]
-    elif action == "create_from_discover":
+    elif action in {"create_from_discover", "create_from_shared"}:
         from .campaign_templates import from_setup
         from .discover_catalogue import entry, load
-        row = entry(load(), command.get("entry_id"))
-        if row.get("kind") != "tabletop":
-            raise ValueError("Choose a tabletop starter")
-        campaign = _normalise_campaign(from_setup(row["recipe"]["setup"], world_dir, row["name"]))
+        if action == "create_from_discover":
+            row = entry(load(), command.get("entry_id"))
+            if row.get("kind") != "tabletop":
+                raise ValueError("Choose a tabletop starter")
+            setup, title = row["recipe"]["setup"], row["name"]
+        else:
+            setup, title = command.get("setup"), command.get("name")
+            if not isinstance(setup, dict):
+                raise ValueError("Choose a tabletop starter")
+        campaign = _normalise_campaign(from_setup(setup, world_dir, title))
         data["campaigns"].append(campaign)
         data["active_id"] = campaign["id"]
     elif action == "create_from_template":

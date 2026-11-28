@@ -6,6 +6,7 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
@@ -165,7 +166,7 @@ def unpack(data):
                     raise ValueError("Unsupported entry in Discover submission.")
             manifest = clean_manifest(json.loads(archive.read("submission.json")))
             pictures = {key: clean_picture(archive.read(key + ".webp"), submitted=True) for key in PICTURES}
-    except (zipfile.BadZipFile, UnicodeError, RecursionError, TypeError, KeyError) as exc:
+    except (zipfile.BadZipFile, zlib.error, UnicodeError, RecursionError, TypeError, KeyError) as exc:
         raise ValueError("This Discover submission could not be read.") from exc
     return manifest, pictures
 

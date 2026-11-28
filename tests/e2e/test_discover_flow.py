@@ -163,3 +163,26 @@ def test_export_world_submission_with_consent_and_credit(atlas_page, tmp_path):
     page.route("**/api/discover", curated)
     page.locator("#discover-open").click()
     expect(page.locator("#discover-grid .discover-card").first.get_by_text("Shared by Finch")).to_be_visible()
+
+
+def test_open_a_friends_scene_from_library_and_discover(atlas_page, tmp_path):
+    from world import discover_share
+    from test_discover_share import pictures, record
+    path = tmp_path / "salt-road.cvxshare"
+    path.write_bytes(discover_share.pack(record("scene"), pictures()))
+    page = atlas_page.page
+    opener = page.get_by_role("button", name="Open a shared file")
+    opener.click()
+    dialog = page.get_by_role("dialog", name="Open a shared file")
+    dialog.locator('input[type=file]').set_input_files(path)
+    expect(dialog.get_by_text("Shared by Rook. This file is not from CartoVox.")).to_be_visible()
+    expect(dialog.locator("img")).to_have_count(4)
+    expect(dialog.locator("select")).not_to_be_visible()
+    page.keyboard.press("Escape")
+    expect(opener).to_be_focused()
+    page.locator("#discover-open").click()
+    opener.click()
+    dialog.locator('input[type=file]').set_input_files(path)
+    expect(dialog.get_by_role("heading", name="The Salt Road")).to_be_visible()
+    dialog.get_by_role("button", name="Open locally").click()
+    expect(page.locator('iframe[src*="scene-studio.html?scene=scene_"]')).to_be_visible(timeout=15000)

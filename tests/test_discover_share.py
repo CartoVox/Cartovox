@@ -93,7 +93,8 @@ def test_owner_rebuilds_a_style_and_credits_it_once(tmp_path):
         import_file(file, folder=folder)
 
 
-def test_city_keeps_the_saved_districts_and_terrain(tmp_path):
+def test_city_keeps_the_saved_districts_and_terrain(tmp_path, monkeypatch):
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
     from city_node import run
     from tools.add_discover_submission import curatable
     saved = run("""
@@ -110,3 +111,88 @@ out(await doc.packForSave(generated));
     assert rebuilt["document"]["plan"] == saved["document"]["plan"]
     assert rebuilt["names"] == saved["names"]
     assert row["recipe"]["city"].endswith("/my-city/city.json")
+    from urllib.parse import urlsplit, parse_qs
+    from world.city_document import blank_root
+    response = open_share(share.pack(offer, pictures()), "open", tmp_path)
+    assert response.status == 200
+    city_id = parse_qs(urlsplit(response.body["url"]).query)["city"][0]
+    local = json.loads((blank_root() / city_id / "city.json").read_text())
+    assert local["id"] == city_id and city_id != rebuilt["document"]["id"]
+    assert local["plan"]["districts"] == rebuilt["document"]["plan"]["districts"]
+
+
+def open_share(bundle, action, root, **fields):
+    from studio_routes.discover import post_open_shared
+    return post_open_shared({"action": action, "file": share.encoded(bundle), **fields},
+                            {"worlds_root": lambda: root})
+
+
+@pytest.mark.parametrize("kind", sorted(share.KINDS))
+def test_local_preview_reads_only_the_consent_and_preview_fields(kind, tmp_path):
+    bundle = share.pack(record(kind), pictures())
+    response = open_share(bundle, "preview", tmp_path)
+    assert response.status == 200 and response.body["credit"] == "Rook"
+    assert set(response.body) == {"title", "kind", "pitch", "special", "credit", "pictures"}
+    assert set(response.body["pictures"]) == set(share.PICTURES)
+    assert not list(tmp_path.iterdir())
+
+
+def test_open_revalidates_the_selected_file(tmp_path):
+    bundle = share.pack(record("style"), pictures())
+    assert open_share(bundle, "preview", tmp_path).status == 200
+    assert open_share(b"not a submission", "open", tmp_path).status == 400
+    assert open_share(bundle, "unknown", tmp_path).status == 400
+
+
+@pytest.mark.parametrize(("kind", "module", "route"), [
+    ("world", "jobs", "post_generate"), ("flat", "flat_worlds", "post_flat_world_build"),
+    ("region", "jobs", "post_region_world_host"), ("disc", "jobs", "post_region_world_host"),
+])
+def test_shared_world_uses_the_normal_build_route(kind, module, route, tmp_path, monkeypatch):
+    from studio_routes.parsers import JsonResponse
+    calls = []
+    def build(body, _context):
+        calls.append(body)
+        return JsonResponse({"world_id": "new"})
+    monkeypatch.setattr("studio_routes." + module + "." + route, build)
+    source = record(kind)
+    response = open_share(share.pack(source, pictures()), "open", tmp_path)
+    assert response.status == 200 and response.body["world_id"] == "new"
+    assert calls[0]["name"] == source["title"] and "discover_entry" not in calls[0]
+    if kind in {"disc", "region"}:
+        assert response.body["region_recipe"]["seed"] == source["recipe"]["seed"]
+
+
+@pytest.mark.parametrize("kind", ["city", "style", "ship", "dungeon", "scene", "tabletop"])
+def test_open_shared_creates_an_editable_local_copy(kind, tmp_path, monkeypatch):
+    import base64
+    from urllib.parse import urlsplit, parse_qs
+    from world import campaign, scene_projects
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
+    world = tmp_path / "worlds" / "test"
+    world.mkdir(parents=True)
+    (world / "world_summary.json").write_text(json.dumps({"planet": {"name": "Local"}}))
+    (world / "world.json").write_text(json.dumps({"id": world.name, "name": "Local",
+        "active_revision": "r1", "created_at": 12, "project_status": "completed"}))
+    source = record(kind)
+    response = open_share(share.pack(source, pictures()), "open", world.parent,
+                          world_id=world.name if kind == "tabletop" else "")
+    assert response.status in {200, 201}, response.body
+    if kind == "style":
+        manifest, _, _ = style_packs.read_pack(base64.b64decode(response.body["style_file"]))
+        assert manifest["map_look"]["map_style"] == "woodcut"
+        return
+    url = urlsplit(response.body["url"])
+    query = parse_qs(url.query)
+    if kind == "city":
+        assert url.path == "/city-builder.html" and query["shared_city"] == [source["title"]]
+        assert query["seed"] == [str(source["recipe"]["seed"])]
+        return
+    folder = scene_projects.resolve(query["scene"][0])
+    assert folder.is_dir()
+    if kind == "tabletop":
+        saved = campaign.load_campaigns(str(world))
+        assert url.path == "/tabletop.html" and saved["active_id"] == query["campaign"][0]
+        assert saved["campaigns"][-1]["name"] == source["title"]
+    else:
+        assert url.path == "/scene-studio.html"

@@ -378,7 +378,7 @@
       else if (action === 'export') exportFile();
     }
 
-    async function open({ trigger = null, focus = '', preset = '', discoverEntry = '' } = {}) {
+    async function open({ trigger = null, focus = '', preset = '', discoverEntry = '', file = '' } = {}) {
       if (!state().activeWorldId) return;
       returnFocus = trigger || doc.activeElement;
       session.preview = null;
@@ -389,7 +389,8 @@
       try { await load(); } catch (error) { session.status = error.message; }
       render();
       if (!host.open) host.showModal?.();
-      if (discoverEntry) await previewOf({ discover_entry: discoverEntry });
+      if (file) await previewOf({ file });
+      else if (discoverEntry) await previewOf({ discover_entry: discoverEntry });
       else if (preset) await previewOf({ preset });
       if (focus === 'export') host.querySelector('#style-packs-name')?.focus();
     }

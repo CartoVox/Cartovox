@@ -1418,6 +1418,10 @@ if(params.get('discover')&&!state.worldId){
   for(const field of ['seed','population','water','farming'])node('city-'+field).value=String(entry.recipe[field]);
   await generate(recipeFromForm());
  }else status(t('Discover could not be read.'));
+}else if(params.has('shared_city')&&!state.worldId){
+ node('city-name').value=params.get('shared_city');
+ for(const field of ['seed','population','water','farming'])node('city-'+field).value=params.get(field);
+ await generate(recipeFromForm());
 }else if(params.get('city'))await open(params.get('city'));
 else if(state.worldId&&state.placeId)await openFromWorld();
 // The command palette's world search opens a city at one of its streets, inns or shops.

@@ -897,6 +897,7 @@
     "POST /api/config": {"service": "world.config", "side_effect": "read-only-computation"},
     "POST /api/creation-checklist": {"service": "world.creation_checklist", "side_effect": "read-only-computation"},
     "POST /api/discover/build": {"service": "studio.application", "side_effect": "local-project-mutation"},
+    "POST /api/discover/open-share": {"service": "studio.application", "side_effect": "local-project-mutation"},
     "POST /api/discover/share": {"service": "studio.application", "side_effect": "read-only-computation"},
     "POST /api/drawing-drafts": {"service": "world.drawing_drafts", "side_effect": "local-project-mutation"},
     "POST /api/edit-plan": {"service": "world.edit_plan", "side_effect": "read-only-computation"},
