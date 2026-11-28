@@ -50,9 +50,10 @@ class UpdateError(ValueError):
 
 
 def version_parts(version):
-    if not isinstance(version, str) or not re.fullmatch(r"(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){2}", version):
+    if not isinstance(version, str) or not re.fullmatch(r"(0|[1-9][0-9]{0,3})(\.(0|[1-9][0-9]{0,3})){1,2}", version):
         raise UpdateError(Text("The update has an invalid version."))
-    return tuple(int(part) for part in version.split("."))
+    major, minor, *patch = map(int, version.split("."))
+    return major, minor, patch[0] if patch else 0
 
 
 def signed_bytes(payload):

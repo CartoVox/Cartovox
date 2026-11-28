@@ -36,7 +36,7 @@
        planet makes room for it (title-screen.css). */
     const ATTRIBUTE = 'data-title-updated';
     const MAX_HIGHLIGHTS = 5;
-    const VERSION = /^\d+\.\d+\.\d+$/;
+    const VERSION = /^\d+\.\d+(?:\.\d+)?$/;
 
     /* -1, 0 or 1, by number: "1.0.10" comes after "1.0.9". */
     function compareVersions(a, b) {

@@ -30,7 +30,9 @@ def test_release_versions_are_strict_and_ordered():
     assert version_tuple("v1.2.3") == (1, 2, 3)
     assert version_tuple("1.2.3") == (1, 2, 3)
     assert version_tuple(" v0.8.3 ") == (0, 8, 3)
-    for rejected in ("v1.2-beta", "1.2", "unreleased", ""):
+    assert version_tuple("v1.1") == version_tuple("1.1.0")
+    assert version_tuple("1.0.1") < version_tuple("1.1") < version_tuple("1.1.1")
+    for rejected in ("v1.2-beta", "1", "1.", "1.2.", "1.2.0.1", "unreleased", ""):
         with pytest.raises(ValueError):
             version_tuple(rejected)
 
@@ -46,11 +48,20 @@ def test_offline_archive_is_numeric_complete_and_labels_current_and_upcoming(arc
 
 def test_a_note_whose_filename_is_not_a_version_is_skipped_not_guessed_at(archive):
     (archive / "draft-notes.txt").write_text("Scratch\n\nNot a release.")
-    (archive / "v0.9.txt").write_text("Two parts\n\nAlso not a release.")
+    (archive / "v1.txt").write_text("One part\n\nNot a release.")
     (archive / "v0.7.0.txt").write_text("", encoding="utf-8")
     versions = [note["version"] for note
                 in notes.release_history()["releases"]]
     assert versions == ["unreleased", "0.10.0", "0.9.0", "0.8.0"]
+
+
+def test_minor_notes_keep_their_filename_version_and_sort_between_patches(archive):
+    for number in ("1.0.1", "1.1", "1.1.0", "1.1.1"):
+        (archive / f"v{number}.txt").write_text(f"CartoVox {number} — Changes\n\n- Changes")
+    releases = notes.release_history()["releases"]
+    assert [(row["version"], row["label"]) for row in releases[1:4]] == [
+        ("1.1.1", "CartoVox 1.1.1"), ("1.1", "CartoVox 1.1"), ("1.0.1", "CartoVox 1.0.1")]
+    assert all(row["version"] != "1.1.0" for row in releases)
 
 
 def test_the_reader_reaches_the_network_and_the_data_directory_never(

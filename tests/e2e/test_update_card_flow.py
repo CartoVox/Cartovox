@@ -52,6 +52,24 @@ def launch_updated(atlas_page, *, title: bool = True):
     return page
 
 
+@pytest.mark.viewports("desktop", reason="two-part versions use the same card at every size")
+def test_minor_release_shows_its_highlights_after_a_patch(atlas_page):
+    from playwright.sync_api import expect
+
+    page = atlas_page.page
+    page.route("**/api/app-info", lambda route: route.fulfill(json={"version": "1.1", "name": "CartoVox"}))
+    page.route("**/api/release-notes", lambda route: route.fulfill(json={"releases": [
+        {"version": "1.1", "title": "CartoVox 1.1", "highlights": ["A new shelf"], "body": "A new shelf"},
+        {"version": "1.0.1", "title": "CartoVox 1.0.1", "body": "Older changes"}]}))
+    page.evaluate("key => localStorage.setItem(key, '1.0.1')", SEEN)
+    atlas_page.reload()
+    card = page.locator("#update-card")
+    expect(card.locator("h2")).to_have_text("Updated to CartoVox 1.1")
+    expect(card.locator(".update-card-highlights li")).to_have_text("A new shelf")
+    card.locator("[data-update-card-more]").click()
+    expect(card.locator(".update-card-release h3")).to_have_text(["CartoVox 1.1"])
+
+
 @pytest.mark.viewports("desktop", "compact", reason="the card at a laptop window and on a phone")
 def test_an_update_opens_on_its_card_once(atlas_page):
     from playwright.sync_api import expect

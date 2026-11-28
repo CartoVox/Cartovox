@@ -59,6 +59,23 @@ def test_manifest_signature_binds_version_and_every_asset(announcement):
         verify_manifest(b'{"signature":null,' + wire.lstrip()[1:], source, key)
 
 
+@pytest.mark.parametrize(("running", "offered"), [("1.0.1", "1.1"), ("1.1", "1.1.1")])
+def test_signed_minor_announcement_reaches_the_update_offer(tmp_path, monkeypatch, announcement, running, offered):
+    source, _, _, files = announcement
+    signer = Ed25519PrivateKey.generate()
+    wire = sign_release(offered, running, "2026-11-27", files, signer, source)
+    monkeypatch.setattr(ReleaseSource, "open", lambda self, url: io.BytesIO(wire))
+    from desktop.update_manifest import read_release, version_parts
+    monkeypatch.setattr(updates, "read_release", lambda location: read_release(location, signer.public_key().public_bytes_raw()))
+    updater = updates.DesktopUpdates(tmp_path, idle=lambda: True, version=running,
+                                     asset_key="windows-x64", source=source)
+    updater.check(manual=True)
+    state = wait_for_phase(updater, "offer")
+    assert state["version"] == offered and state["running_version"] == running and state["can_restart"]
+    assert updater.release.notes_url.endswith("/tag/v" + offered)
+    assert version_parts("1.1.0") == version_parts("1.1")
+
+
 def test_frozen_crypto_smoke_verifies_the_public_test_vector():
     verify_frozen_crypto()
 

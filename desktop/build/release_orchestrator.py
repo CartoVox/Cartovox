@@ -46,11 +46,10 @@ from desktop.build.release_evidence import (
     write_candidate_manifest,
     source_gate_waiver_path,
 )
-from desktop.version import APP_VERSION, RELEASE_NAME, installer_stem
+from desktop.version import RELEASE_VERSION_RE, APP_VERSION, RELEASE_NAME, installer_stem
 
 
 RELEASE_ROOT = ROOT / "desktop" / "dist" / "releases"
-VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 # 2 dropped the repository and release URL of the retired public portal.
 STATE_SCHEMA_VERSION = 2
 
@@ -112,7 +111,7 @@ class Runner:
 
 
 def release_context(version: str = APP_VERSION) -> ReleaseContext:
-    if not VERSION_RE.fullmatch(version):
+    if not RELEASE_VERSION_RE.fullmatch(version):
         raise ReleaseError(f"Invalid release version: {version!r}")
     if version != APP_VERSION:
         raise ReleaseError(

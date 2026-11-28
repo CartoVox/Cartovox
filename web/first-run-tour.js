@@ -142,10 +142,14 @@
     }
 
     function isNewer(a, b) {
-      if (!/^\d+\.\d+\.\d+$/.test(b)) return false;
-      const [x, y] = [a, b].map(v => v.split('.').map(Number));
-      const at = x.findIndex((part, i) => part !== y[i]);
-      return at >= 0 && x[at] > y[at];
+      const version = /^\d+\.\d+(?:\.\d+)?$/;
+      if (!version.test(a) || !version.test(b)) return false;
+      const [left, right] = [a, b].map(value => String(value).split('.').map(Number));
+      for (let index = 0; index < 3; index++) {
+        const difference = (left[index] || 0) - (right[index] || 0);
+        if (difference) return difference > 0;
+      }
+      return false;
     }
 
     /* Whether the update card from `previous` to `version` offers the tour:

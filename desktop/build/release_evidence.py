@@ -22,12 +22,11 @@ from desktop.build.release_checksums import (
     desktop_matrix_names,
     portable_linux_name,
 )
-from desktop.version import APP_VERSION
+from desktop.version import RELEASE_VERSION_RE, APP_VERSION
 
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMA_VERSION = 1
-VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 
 SOURCE_REPORTS = (
     Path("out/release-gate/release-start.json"),
@@ -541,7 +540,7 @@ def _artifact_verification(root: Path, report_path: Path, artifact: dict,
 def build_candidate_manifest(version: str, *, root: Path = ROOT,
                              snapshot: dict | None = None) -> dict:
     """Build a truthful, incomplete-until-proven release certificate."""
-    if not VERSION_RE.fullmatch(version):
+    if not RELEASE_VERSION_RE.fullmatch(version):
         raise EvidenceError(f"Invalid candidate version: {version!r}")
     root = Path(root)
     tag = f"v{version}"

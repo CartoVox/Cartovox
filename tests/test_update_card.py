@@ -66,6 +66,7 @@ def test_who_gets_the_card():
         newcomer: ask(null, '1.0.2', null),
         same: ask('1.0.2', '1.0.2'),
         older: ask('1.0.1', '1.0.2'),
+        minor: ask('1.0.1', '1.1'), patch: ask('1.1', '1.1.1'),
         skipped: ask('1.0.0', '1.0.2'),
         tenth: ask('1.0.9', '1.0.10'),
         // An older build opened again is not an update.
@@ -77,7 +78,7 @@ def test_who_gets_the_card():
       }));
     """)
     assert result == {"newcomer": "tour", "same": None, "older": "updated",
-                      "skipped": "updated", "tenth": "updated",
+                      "skipped": "updated", "tenth": "updated", "minor": "updated", "patch": "updated",
                       "downgrade": "returning", "unknown": "returning",
                       "delta": "updated"}
 
@@ -136,9 +137,9 @@ def test_skipped_versions_list_every_notes_file_between():
       }}));
     """)
     current = version_tuple(APP_VERSION)
-    files = sorted((version_tuple(path.stem) for path in NOTES.glob("v*.txt")
-                    if (0, 9, 16) < version_tuple(path.stem) <= current), reverse=True)
-    assert result["since"] == [".".join(map(str, number)) for number in files]
+    files = sorted((path.stem.removeprefix("v") for path in NOTES.glob("v*.txt")
+                    if (0, 9, 16) < version_tuple(path.stem) <= current), key=version_tuple, reverse=True)
+    assert result["since"] == files
     assert len(result["since"]) >= 4
     assert result["one"] == ["1.0.2"]
     assert result["none"] == 0

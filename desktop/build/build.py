@@ -40,7 +40,7 @@ if str(ROOT) not in sys.path:
 
 from desktop.legal import read_document
 from desktop.version import (APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION,
-                             RELEASE_NAME, installer_stem)
+                             RELEASE_NAME, installer_stem, version_tuple)
 from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
     SBOM_FILENAME,
@@ -223,7 +223,7 @@ def validate_release_tag(tag: str) -> None:
 
 def write_windows_version_info() -> Path:
     """Render PyInstaller's Windows resource from the central app version."""
-    major, minor, patch = (int(part) for part in APP_VERSION.split("."))
+    major, minor, patch = version_tuple(APP_VERSION)
     destination = BUILD_ROOT / "windows_version_info.txt"
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(

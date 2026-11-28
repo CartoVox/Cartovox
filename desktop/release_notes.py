@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from desktop.version import APP_VERSION, RELEASE_NAME, version_tuple
+from desktop.version import APP_VERSION, RELEASE_NAME, RELEASE_VERSION_RE, release_name, version_tuple
 from world.paths import resource_root
 
 #: From Delta V1 on a release is known by its Delta name, not its number.
@@ -28,7 +28,7 @@ def release_label(version: str, title: str) -> str:
     if version_tuple(version) >= (1, 0, 0):
         stable = STABLE_NAME.search(title)
         if stable:
-            return stable.group(0)
+            return release_name(version)
     match = DELTA_NAME.search(title)
     return match.group(0) if match else f"v{version}"
 
@@ -52,16 +52,19 @@ def release_history() -> dict:
     """Opening the reader never needs a network connection or writable disk."""
     notes = {}
     directory = resource_root() / ".github" / "release-notes"
-    for path in directory.glob("*.txt"):
+    for path in sorted(directory.glob("*.txt")):
         try:
-            version = ("unreleased" if path.stem == "unreleased" else
-                       ".".join(map(str, version_tuple(path.stem))))
+            version = path.stem.removeprefix("v")
+            if version != "unreleased" and not RELEASE_VERSION_RE.fullmatch(version):
+                continue
             body = path.read_text(encoding="utf-8").strip()
         except (OSError, ValueError):
             continue
         if body:
             title, _, content = body.partition("\n")
-            notes[version] = {"version": version, "title": title,
+            # Both spellings can survive an upgrade. Prefer the minor-release filename.
+            key = version if version == "unreleased" else version_tuple(version)
+            notes[key] = {"version": version, "title": title,
                               "label": release_label(version, title),
                               "body": content.strip(),
                               "highlights": release_highlights(content),
@@ -69,7 +72,8 @@ def release_history() -> dict:
                               "prerelease": False}
 
     current = version_tuple(APP_VERSION)
-    for version, note in notes.items():
+    for note in notes.values():
+        version = note["version"]
         note["status"] = ("upcoming" if version == "unreleased" else
                           "current" if version_tuple(version) == current else
                           "newer" if version_tuple(version) > current else "previous")

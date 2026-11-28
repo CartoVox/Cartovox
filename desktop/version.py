@@ -12,13 +12,25 @@ APP_DISPLAY_NAME = "CartoVox"
 RELEASE_CHANNEL = "stable"
 APP_BUNDLE_ID = "io.github.harsit14.cartovox"
 
-SEMVER_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+RELEASE_VERSION_RE = re.compile(r"([0-9]+)\.([0-9]+)(?:\.([0-9]+))?")
+
+
+def version_tuple(value: str) -> tuple[int, int, int]:
+    """Compare both tag spellings numerically, with an omitted patch equal to zero."""
+    match = RELEASE_VERSION_RE.fullmatch(str(value).strip().removeprefix("v"))
+    if not match:
+        raise ValueError(f"Unsupported release version: {value!r}")
+    major, minor, patch = match.groups(default="0")
+    return int(major), int(minor), int(patch)
 
 
 def release_name(version: str) -> str:
-    """The first stable release uses its short name. Patches include the patch number."""
-    number = str(version).strip().removeprefix("v")
-    return f"{APP_DISPLAY_NAME} {'1.0' if number == '1.0.0' else number}"
+    """Stable minor releases have two numbers. Preserve historical Delta versions."""
+    major, minor, patch = version_tuple(version)
+    number = f"{major}.{minor}"
+    if patch or (major == 0 and str(version).count(".") == 2):
+        number += f".{patch}"
+    return f"{APP_DISPLAY_NAME} {number}"
 
 
 RELEASE_NAME = release_name(APP_VERSION)
@@ -28,17 +40,6 @@ def installer_stem(version: str = APP_VERSION) -> str:
     """The shared installer filename prefix for a release."""
     return "-".join(release_name(version).split())
 
-
-def version_tuple(value: str) -> tuple[int, int, int]:
-    """Parse the strict three-part versions CartoVox releases under.
-
-    The release-notes reader sorts and labels bundled notes by this, so a
-    filename that is not a plain `vX.Y.Z` is rejected rather than guessed at.
-    """
-    match = SEMVER_RE.fullmatch(str(value).strip())
-    if not match:
-        raise ValueError(f"Unsupported release version: {value!r}")
-    return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
 
 # The oldest macOS the Apple Silicon bundle can start on. It is set by the
 # libraries it carries, not by choice: NumPy's arm64 wheel links Apple's
