@@ -254,3 +254,26 @@ def test_ship_at_port_offers_and_executes_moor_in_harbour(tmp_path, monkeypatch)
     assert len(ships) == 1 and ships[0]['name'] == review['name']
     pins = hotspots.read_folder(harbour_folder)['pins']
     assert any(pin['target'].get('id') == made['scene']['id'] for pin in pins)
+
+
+@pytest.mark.parametrize('kind', sorted(sites.VESSELS))
+def test_curved_hull_blocks_a_closed_loop_in_both_tabletop_formats(kind):
+    from world.map_objects import clean_objects
+    from world.vtt_export import foundry_scene, scene_features, universal_vtt
+    site = sites.plan({'kind': kind})
+    for level in site['levels']:
+        rows = sites.level_objects(level, sites.look_of(kind))
+        hull = next(obj for obj in rows if obj['id'] == 'ship-hull')
+        assert hull['points'][0] == hull['points'][-1] and len(hull['points']) > 48
+        assert any(obj['id'].startswith('roomfloor-') for obj in rows)
+        appearance = {'scene': {'columns': level.cols, 'cell_size': 5, 'unit': 'ft', 'canvas': 'wide'},
+                      'objects': clean_objects([hull])}
+        features, extent, grid, _ = scene_features(appearance)
+        ring = features['features'][0]
+        assert ring['properties']['kind'] == 'wall'
+        coords = ring['geometry']['coordinates']
+        assert coords[0] == coords[-1] and all(a != b for a, b in zip(coords, coords[1:]))
+        universal = universal_vtt(features, extent=extent, grid=grid)
+        assert len(universal['line_of_sight'][0]) == len(coords)
+        foundry = foundry_scene(features, extent=extent, grid=grid)
+        assert len(foundry['walls']) == len(coords) - 1

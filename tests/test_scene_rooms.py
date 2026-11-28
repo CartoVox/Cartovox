@@ -175,3 +175,24 @@ def test_a_room_drawn_for_a_use_is_furnished_inside_its_walls():
       assert.ok(scenes.furnish('shrine',room,cell,1).some(p=>p.kind==='altar'));
       assert.deepEqual(scenes.furnish('tavern',{left:0,top:0,right:50,bottom:25},cell,1),[]);
     ''')
+
+
+def test_rebuilding_ship_rooms_keeps_the_rail_and_the_same_playable_grid():
+    from world import site_builder
+    level = site_builder.plan({'kind': 'galleon'})['levels'][0]
+    objects = map_objects.clean_objects(site_builder.level_objects(level, site_builder.look_of('galleon')))
+    drawn = [item for item in objects if item['id'].startswith(('roomfloor-', 'roomwall-'))
+             or item['id'] == 'ship-hull' or item['kind'] == 'door']
+    # Keep the inline node fixture below the command-line size limit.
+    fields = ('id', 'kind', 'points', 'x', 'y', 'angle', 'aspect', 'size', 'fill', 'visible')
+    compact = [{key: item[key] for key in fields} for item in drawn]
+    run('const items=' + json.dumps(compact, separators=(',', ':')) + ';\n' + f'const ship = {{...spec,columns:{level.cols}}};' + '''
+      const hull = items.find(item=>item.id==='ship-hull'), cells=rooms.roomCells(items,ship,500);
+      const doors=items.filter(item=>item.kind==='door');
+      const rebuilt=rooms.roomObjects(cells,ship,500,defaults,doors,undefined,rooms.roomFills(items),hull);
+      assert.deepEqual([...rooms.roomCells(rebuilt.floors,ship,500)].sort(),[...cells].sort());
+      const after=rooms.replaceRooms(items,rebuilt);
+      assert.deepEqual(after.filter(item=>item.id==='ship-hull'),[hull]);
+      assert.ok(rebuilt.walls.length > 0);
+      assert.ok(rooms.wallEdges(cells,ship,500,doors,true).length < rooms.wallEdges(cells,ship,500,doors).length);
+    ''')

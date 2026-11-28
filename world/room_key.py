@@ -80,6 +80,10 @@ def _sheet(appearance):
 
 def _floor_rect(item, height):
     """A room floor's box in sheet units: left, top, right, bottom."""
+    if item.get('kind') == 'polygon' and item.get('points'):
+        from .map_objects import transform_points
+        points = transform_points(item, item['points'], 1000, height)
+        return (*points.min(axis=0), *points.max(axis=0))
     cx, cy = float(item['x']) * 10, float(item['y']) * height / 100
     half_h = float(item['size']) * 5
     half_w = half_h * float(item.get('aspect') or 1)

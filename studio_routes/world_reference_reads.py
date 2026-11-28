@@ -787,8 +787,18 @@ def get_maps(world_id: str, world_dir: str, query: Query,
         if part == "warm":
             from world.jobs import MEMORY_GATE, REGISTRY
             from world.kept_answers import held
-            if MEMORY_GATE.occupant() is None and not REGISTRY.active_snapshot() and not held(world_dir, "maps", parts=world_id):
-                map_catalog(world_id, world_dir)
+            from world import divisions, political_maps, provinces
+            if MEMORY_GATE.occupant() is not None or REGISTRY.active_snapshot() or held(world_dir, "maps", parts=world_id):
+                return JsonResponse({})
+            # A cold legacy catalogue can publish divisions and redraw the Compendium
+            # under the global document lock. Leave that work to an explicit world open.
+            if political_maps.publication_pending(world_dir):
+                return JsonResponse({})
+            if os.path.isfile(os.path.join(world_dir, "world_data.npz")) and (
+                    not all(os.path.isfile(os.path.join(world_dir, name)) for name in (provinces.RASTER, divisions.RASTER))
+                    or provinces.read(world_dir) is None or divisions.read(world_dir) is None):
+                return JsonResponse({})
+            map_catalog(world_id, world_dir)
             return JsonResponse({})
         return JsonResponse(map_catalog(world_id, world_dir, opening=part == "opening"))
     except (EOFError, OSError, KeyError, TypeError, ValueError,

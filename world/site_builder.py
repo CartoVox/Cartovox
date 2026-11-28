@@ -1491,7 +1491,7 @@ def wall_edges(level: Level, open_edges: Set[Tuple[int, int, int, int]]) -> List
     for (c, r), room in level.cells.items():
         def walled(other, own):
             owner = level.cells.get(other)
-            return owner is None or (own and owner != room)
+            return (not level.hull if owner is None else own and owner != room)
         sides = [(walled((c, r - 1), False), (c, r, c + 1, r)), (walled((c, r + 1), True), (c, r + 1, c + 1, r + 1)),
                  (walled((c - 1, r), False), (c, r, c, r + 1)), (walled((c + 1, r), True), (c + 1, r, c + 1, r + 1))]
         for wall, edge in sides:
@@ -1522,6 +1522,31 @@ def wall_runs(edges: Sequence[Tuple[int, int, int, int]]) -> List[Tuple[Tuple[fl
                 if start is not None:
                     lo, hi = start, end
     return out
+
+
+def bulkheads(level: Level, openings):
+    """Interior wall runs meet the curved rail, except where a door interrupts a run."""
+    for a, b in wall_runs(wall_edges(level, openings)):
+        if level.hull:
+            flat = a[1] == b[1]
+            along, across = (0, 1) if flat else (1, 0)
+            line = a[across]
+            limits = []
+            for start, end in zip(level.hull, level.hull[1:] + level.hull[:1]):
+                low, high = sorted((start[across], end[across]))
+                if low <= line <= high and low != high:
+                    t = (line - start[across]) / (end[across] - start[across])
+                    limits.append(start[along] + t * (end[along] - start[along]))
+            if limits:
+                points = [list(a), list(b)]
+                for point, next_cell, edge in ((points[0], a[along] - 1, min(limits)),
+                                               (points[1], b[along], max(limits))):
+                    neighbours = [(next_cell, line - 1), (next_cell, line)] if flat else [
+                        (line - 1, next_cell), (line, next_cell)]
+                    if not all(cell in level.cells for cell in neighbours):
+                        point[along] = edge
+                a, b = points
+        yield a, b
 
 
 def canvas_of(level: Level) -> str:
@@ -1562,12 +1587,20 @@ def level_objects(level: Level, look: Mapping[str, str], links: Sequence[Mapping
                 'aspect': 1, 'angle': 0,
                 'points': [[_round6((x - cx) / half), _round6((y - cy) / half)] for x, y in zip(xs, ys)]}
     if level.hull and look.get('hull'):
-        objects.append(shape(level.hull, 'polygon', {'id': uuid4().hex, 'name': 'Hull', 'fill': look['hull'],
+        objects.append(shape(level.hull, 'polygon', {'id': 'ship-deck', 'name': 'Hull', 'fill': look['floor'],
                                                      'stroke': look['wall'], 'width': 1.5, 'height': 0}))
     max_rows = max(1, int(1000 / cell + 1e-6))
     for room, cells in sorted(level.room_cells().items()):
         for index, (c0, r0, c1, r1) in enumerate(_floor_rects(cells, max_rows)):
             w, h = (c1 - c0 + 1) * cell, (r1 - r0 + 1) * cell
+            if level.hull:
+                from .city_fabric import clip_to_convex
+                corners = [(c0, r0), (c1 + 1, r0), (c1 + 1, r1 + 1), (c0, r1 + 1)]
+                polygon = clip_to_convex(level.hull, corners)
+                if polygon:
+                    objects.append(shape(polygon, 'polygon', {'id': f'roomfloor-{room}_{index}', 'name': 'Room floor',
+                                                              'fill': look['floor'], 'stroke': look['floor'], 'width': .25}))
+                continue
             objects.append({'id': f'roomfloor-{room}_{index}', 'kind': 'rectangle', 'name': 'Room floor',
                             'x': _round6((c0 * cell + w / 2) / 10), 'y': _round6((r0 * cell + h / 2) / height * 100),
                             'size': _round6(h / 10), 'aspect': _round6(w / h), 'fill': look['floor'],
@@ -1630,7 +1663,11 @@ def level_objects(level: Level, look: Mapping[str, str], links: Sequence[Mapping
         objects.append({'id': uuid4().hex, 'kind': 'door', 'name': 'Secret door' if state == 'secret' else 'Door',
                         'x': _round6(x / 10), 'y': _round6(y / height * 100), 'size': _round6(size), 'angle': angle,
                         'fill': '#8a6440', 'stroke': look['wall'], 'width': 2, 'door_state': state})
-    for index, (a, b) in enumerate(wall_runs(wall_edges(level, open_edges))):
+    if level.hull:
+        objects.append(shape([*level.hull, level.hull[0]], 'path', {
+            'id': 'ship-hull', 'name': 'Hull', 'fill': 'none', 'stroke': look['wall'], 'width': wall_width,
+            'height': WALL_FT, 'cap': 'round', 'join': 'round'}))
+    for index, (a, b) in enumerate(bulkheads(level, open_edges)):
         objects.append({**shape([a, b], 'path', {'id': f'roomwall-{index}', 'name': 'Room wall', 'fill': 'none',
                                                  'stroke': look['wall'], 'width': wall_width, 'height': WALL_FT,
                                                  'cap': 'square', 'join': 'miter'})})
@@ -1842,12 +1879,14 @@ def preview_svg(level: Level, look: Mapping[str, str], links: Sequence[Mapping[s
              f'<rect width="{width}" height="{height}" fill="{look["background"]}"/>']
     if level.hull and look.get('hull'):
         points = ' '.join(f'{x * cell:.1f},{y * cell:.1f}' for x, y in level.hull)
-        parts.append(f'<polygon points="{points}" fill="{look["hull"]}"/>')
-    for (c, r), room in level.cells.items():
+        parts.append(f'<polygon points="{points}" fill="{look["floor"]}" stroke="{look["wall"]}" stroke-width="3"/>')
+    for c, r in level.cells:
+        if level.hull and (c, r) not in level.water:
+            continue
         fill = (DEEP_WATER if level.water[(c, r)] else WATER) if (c, r) in level.water else look['floor']
         parts.append(f'<rect x="{c * cell}" y="{r * cell}" width="{cell}" height="{cell}" fill="{fill}"/>')
     doors = {edge for edge, _state in level.doors}
-    for (a, b) in wall_runs(wall_edges(level, doors)):
+    for a, b in bulkheads(level, doors):
         parts.append(f'<line x1="{a[0] * cell}" y1="{a[1] * cell}" x2="{b[0] * cell}" y2="{b[1] * cell}" '
                      f'stroke="{look["wall"]}" stroke-width="3" stroke-linecap="square"/>')
     for (x1, y1, x2, y2), state in level.doors:

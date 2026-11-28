@@ -163,7 +163,7 @@
   function inside(item,[x,y],height){
     const scale=5*item.size,a=-item.angle*Math.PI/180,dx=x-item.x*10,dy=y-item.y*height/100;
     const lx=(dx*Math.cos(a)-dy*Math.sin(a))/(scale*item.aspect),ly=(dx*Math.sin(a)+dy*Math.cos(a))/scale;
-    if(item.kind==='polygon'&&item.points?.length>2){
+    if((item.kind==='polygon'||item.id==='ship-hull')&&item.points?.length>2){
       let hit=false;
       const p=item.points;
       for(let i=0,j=p.length-1;i<p.length;j=i++){
@@ -267,12 +267,12 @@
   /* The wall's edges: every cell side with floor on one side only, or
      another room on the other side, unless a Door stands across it. Each is
      [x1,y1,x2,y2] in sheet units. */
-  function wallEdges(cells,spec,height,doors=[]){
+  function wallEdges(cells,spec,height,doors=[],aboard=false){
     const rooms=cells instanceof Map?cells:new Map([...cells].map(key=>[key,'a']));
     const {cell}=gridSize(spec,height),edges=[];
     const leaves=doors.filter(item=>item.kind==='door'&&item.visible!==false);
     // A side between two rooms is walled once, from the room above or left.
-    const walled=(room,c,r,own)=>{const other=rooms.get(c+','+r);return other===undefined||(own&&other!==room);};
+    const walled=(room,c,r,own)=>{const other=rooms.get(c+','+r);return other===undefined?!aboard:(own&&other!==room);};
     for(const [key,room] of rooms){
       const [c,r]=key.split(',').map(Number),x=c*cell,y=r*cell;
       const sides=[[walled(room,c,r-1,false),x,y,x+cell,y],[walled(room,c,r+1,true),x,y+cell,x+cell,y+cell],
@@ -368,22 +368,73 @@
     return {floor:'#cbbfa8',wall:'#3b3128',door:'#8a6440',
       width:Math.max(3,Math.min(14,Math.round(cellOf(spec)*.3*4)/4)),height:WALL_HEIGHT[spec.unit]??10};
   }
+  function deckFloor(outline, rect) {
+    let points = outline;
+    for (const [axis, bound, sign] of [[0, rect[0], -1], [0, rect[2], 1], [1, rect[1], -1], [1, rect[3], 1]]) {
+      const kept = [];
+      for (let i = 0; i < points.length; i++) {
+        const a = points[i], b = points[(i + 1) % points.length];
+        const from = sign * (a[axis] - bound), to = sign * (b[axis] - bound);
+        if (from <= 0) kept.push(a);
+        if (from * to < 0) {
+          const t = from / (from - to);
+          kept.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+      }
+      points = kept;
+    }
+    return points;
+  }
+
+  function joinRail(edges, outline, cell, rooms) {
+    return edges.map(edge => {
+      const flat = edge[1] === edge[3], axis = flat ? 0 : 1, cross = 1 - axis;
+      const line = edge[cross], hits = [];
+      for (let i = 0; i < outline.length; i++) {
+        const a = outline[i], b = outline[(i + 1) % outline.length];
+        if (a[cross] === b[cross]) continue;
+        const t = (line - a[cross]) / (b[cross] - a[cross]);
+        if (t >= 0 && t <= 1) hits.push(a[axis] + t * (b[axis] - a[axis]));
+      }
+      const run = edge.slice();
+      if (!hits.length) return run;
+      for (const [end, step, limit] of [[axis, -1, Math.min(...hits)], [axis + 2, 0, Math.max(...hits)]]) {
+        const along = Math.round(edge[end] / cell) + step, across = Math.round(line / cell);
+        const occupied = offset => rooms.has((flat ? [along, across + offset] : [across + offset, along]).join(','));
+        if (!occupied(-1) || !occupied(0)) run[end] = limit;
+      }
+      return run;
+    });
+  }
+
   /* The room tool's objects for these floor cells: floors, then walls. */
   /* `fills` keeps a room's own floor colour (a cave's rock, a floor the
      author recoloured) through every redraw; others take the stone. */
-  function roomObjects(cells,spec,height,defaults,doors=[],id=n=>String(n),fills=new Map()){
+  function roomObjects(cells,spec,height,defaults,doors=[],id=n=>String(n),fills=new Map(),hull=null){
     const {cell}=gridSize(spec,height),style=roomStyle(spec),base=JSON.parse(JSON.stringify(defaults));
     const rooms=cells instanceof Map?cells:new Map([...cells].map(key=>[key,'a'])),byRoom=new Map();
     for(const [key,room] of rooms){if(!byRoom.has(room))byRoom.set(room,[]);byRoom.get(room).push(key);}
+    const outline = hull?.points?.map(point => onSheet(hull, point, height));
     const floors=[];
     for(const [room,keys] of [...byRoom].sort((a,b)=>a[0]<b[0]?-1:1)){
       for(const rect of floorRects(keys,Math.max(1,Math.floor(1000/cell+1e-6)))){
         const w=(rect.c1-rect.c0+1)*cell,h=(rect.r1-rect.r0+1)*cell;
+        if (outline) {
+          const polygon = deckFloor(outline, [rect.c0*cell, rect.r0*cell, (rect.c1+1)*cell, (rect.r1+1)*cell]);
+          if (polygon.length >= 3) {
+            const colour = fills.get(room) || style.floor;
+            const floor = pathObject(polygon, height, {...base, id:`${ROOM_FLOOR}${room}_${id(floors.length)}`,
+              name:'Room floor', fill:colour, stroke:colour, width:.25});
+            floors.push({...floor, kind:'polygon'});
+          }
+          continue;
+        }
         floors.push({...base,id:`${ROOM_FLOOR}${room}_${id(floors.length)}`,kind:'rectangle',name:'Room floor',x:round6((rect.c0*cell+w/2)/10),
           y:round6((rect.r0*cell+h/2)/height*100),size:round6(h/10),aspect:round6(w/h),fill:fills.get(room)||style.floor,stroke:fills.get(room)||style.floor,width:1});
       }
     }
-    const walls=wallLines(wallEdges(cells,spec,height,doors)).map((line,i)=>pathObject(line,height,{...base,id:ROOM_WALL+id(i),
+    const edges = wallEdges(cells,spec,height,doors,Boolean(outline));
+    const walls=wallLines(outline ? joinRail(edges, outline, cell, rooms) : edges).map((line,i)=>pathObject(line,height,{...base,id:ROOM_WALL+id(i),
       name:'Room wall',fill:'none',stroke:style.wall,width:style.width,height:style.height,cap:'square',join:'miter'}));
     return {floors,walls};
   }
@@ -408,10 +459,10 @@
   /* The floor's edge nearest a point, within about half a cell, whether a
      wall or a doorway stands on it now: where the room tool's click puts or
      takes away a door. */
-  function nearestEdge(cells,spec,height,at){
+  function nearestEdge(cells,spec,height,at,aboard=false){
     const {cell}=gridSize(spec,height);
     let best=null;
-    for(const e of wallEdges(cells,spec,height)){
+    for(const e of wallEdges(cells,spec,height,[],aboard)){
       const d=Math.hypot((e[0]+e[2])/2-at.x,(e[1]+e[3])/2-at.y);
       if(d<cell*.6&&(!best||d<best.d))best={edge:e,d};
     }
@@ -421,12 +472,12 @@
      wall's line (both within a third of a cell of it), every edge on that
      line, walled or a doorway, that the drag passes; null when the drag
      does not run along a wall. Where the room tool's drag puts doors. */
-  function edgesAlong(cells,spec,height,start,end){
+  function edgesAlong(cells,spec,height,start,end,aboard=false){
     const {cell}=gridSize(spec,height),flat=Math.abs(end.x-start.x)>=Math.abs(end.y-start.y);
     const line=Math.round((flat?start.y:start.x)/cell)*cell;
     if(Math.abs((flat?start.y:start.x)-line)>cell/3||Math.abs((flat?end.y:end.x)-line)>cell/3)return null;
     const lo=Math.min(flat?start.x:start.y,flat?end.x:end.y),hi=Math.max(flat?start.x:start.y,flat?end.x:end.y);
-    const edges=wallEdges(cells,spec,height).filter(e=>{
+    const edges=wallEdges(cells,spec,height,[],aboard).filter(e=>{
       if((Math.abs(e[1]-e[3])<1e-6)!==flat||Math.abs((flat?e[1]:e[0])-line)>1e-6)return false;
       const mid=flat?(e[0]+e[2])/2:(e[1]+e[3])/2;
       return mid>lo-cell/2&&mid<hi+cell/2;
@@ -904,6 +955,6 @@
   }
 
   return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,furnish,ROOM_USES,readDungeon,dungeon,sitePlan,siteSvg,
-    rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,roomCells,layRoom,boxCells,floorRects,wallEdges,wallLines,roomObjects,
+    rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,inside,roomCells,layRoom,boxCells,floorRects,wallEdges,wallLines,roomObjects,
       replaceRooms,nearestEdge,edgesAlong,doorAcross,doorOn,roomStyle,roomFills}};
 }));

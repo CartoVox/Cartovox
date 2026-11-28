@@ -261,6 +261,11 @@ def test_library_warm_only_builds_a_missing_catalogue_on_an_idle_machine(tmp_pat
     occupied.append("building")
     assert get_maps("w1", folder, {"part": ["warm"]}, {}).body == {} and not builds
     occupied.clear()
+    from pathlib import Path
+    legacy = Path(folder) / "world_data.npz"
+    legacy.touch()
+    assert get_maps("w1", folder, {"part": ["warm"]}, {}).body == {} and not builds
+    legacy.unlink()
     for _ in range(2):
         assert get_maps("w1", folder, {"part": ["warm"]}, {}).body == {}
     assert builds == [("w1", folder)]

@@ -81,3 +81,26 @@ def test_an_empty_library_still_leads_with_the_ways_to_start(atlas_page):
         document.getElementById('scene-saved')) & Node.DOCUMENT_POSITION_FOLLOWING""")
     expect(page.get_by_role('heading', name='Start another scene', exact=True)).to_be_hidden()
     expect(page.get_by_text('No scenes yet. Create a canvas above.', exact=True)).to_be_visible()
+
+
+@pytest.mark.viewports('desktop', reason='ship outline and VTT coordinates are independent of the viewport')
+def test_preview_and_create_a_galleon_with_curved_decks(atlas_page):
+    page = _library(atlas_page, '?generate=site&kind=galleon')
+    page.locator('#scene-site-preview').click()
+    pictures = page.locator('#scene-site-review figure img')
+    expect(pictures).to_have_count(3)
+    page.wait_for_function("""() => [...document.querySelectorAll('#scene-site-review figure img')]
+        .every(image => image.complete && image.naturalWidth > 0)""")
+    with navigating(atlas_page):
+        page.locator('#scene-site-create').click()
+        page.wait_for_url('**/scene-studio.html?scene=scene_*')
+    from urllib.parse import parse_qs, urlparse
+    from world import map_documents, scene_projects
+    entrance = parse_qs(urlparse(page.url).query)['scene'][0]
+    levels = [row for row in scene_projects.listing()['scenes'] if row['id'] == entrance
+              or (row.get('parent') or {}).get('id') == entrance]
+    assert len(levels) == 3
+    for level in levels:
+        sheet = map_documents.read_document(scene_projects.resolve(level['id']), 'composition')
+        rail = next(item for item in sheet['settings']['appearance']['objects'] if item['id'] == 'ship-hull')
+        assert rail['points'][0] == rail['points'][-1] and rail['height'] > 0

@@ -2958,7 +2958,7 @@
         const spec = sceneSpec(), height = canvasHeight(), prefix = crypto.randomUUID().slice(0, 8);
         const made = roomTools.roomObjects(roomTools.roomCells(mine, spec, height), spec, height,
           {...studio.catalog.object_defaults, layer}, mine.filter(item => item.kind === 'door'),
-          index => `${prefix}-${index}`, roomTools.roomFills(mine));
+          index => `${prefix}-${index}`, roomTools.roomFills(mine), mine.find(item => item.id === 'ship-hull'));
         items = roomTools.replaceRooms(items, {floors, walls: made.walls}, scope);
         redrawn = true;
       }
@@ -2970,7 +2970,8 @@
       const doors = items.filter(item => item.kind === 'door' && onActiveLayer(item));
       const prefix = crypto.randomUUID().slice(0, 8);
       const made = roomTools.roomObjects(cells, sceneSpec(), canvasHeight(), {...studio.catalog.object_defaults, layer: activeLayer},
-        doors, index => `${prefix}-${index}`, fills || roomTools.roomFills(items.filter(onActiveLayer)));
+        doors, index => `${prefix}-${index}`, fills || roomTools.roomFills(items.filter(onActiveLayer)),
+        items.find(item => item.id === 'ship-hull' && onActiveLayer(item)));
       return roomTools.replaceRooms(items, made, onActiveLayer);
     }
     /* A dungeon from the sentence in the room tool's row (render-scenes.js
@@ -3035,13 +3036,15 @@
       drawRoomBox(canvas());
       if (cancel || !value) { draw(); return; }
       const spec = sceneSpec(), height = canvasHeight(), scale = (canvas().getBoundingClientRect().width || 1000) / 1000;
-      const cells = roomTools.roomCells(objects().filter(onActiveLayer), spec, height);
+      const layerItems = objects().filter(onActiveLayer);
+      const hull = layerItems.find(item => item.id === 'ship-hull');
+      const cells = roomTools.roomCells(layerItems, spec, height);
       // A room laid from the keyboard is always a room, even one cell.
       const moved = value.keys || Math.max(Math.abs(value.end.x - value.start.x), Math.abs(value.end.y - value.start.y)) * scale >= 6;
       // A drag along a wall: a door in each side of a cell it passes,
       // as a click puts one in the side under it.
       const along = moved && !value.keys && !value.erase && !value.round
-        && roomTools.edgesAlong(cells, spec, height, value.start, value.end);
+        && roomTools.edgesAlong(cells, spec, height, value.start, value.end, Boolean(hull));
       if (along) {
         const items = objects().filter(onActiveLayer);
         const open = along.filter(edge => !roomTools.doorAcross(items, edge, spec, height));
@@ -3057,7 +3060,7 @@
       }
       if (!moved) {
         // A click: a door in the wall under it, or the door taken out.
-        const edge = roomTools.nearestEdge(cells, spec, height, value.end);
+        const edge = roomTools.nearestEdge(cells, spec, height, value.end, Boolean(hull));
         if (!edge) { message(say('Drag across the grid to lay a room or corridor; Alt-drag clears floor; click a wall, or drag along it, to put doors in it.')); draw(); return; }
         const there = roomTools.doorAcross(objects().filter(onActiveLayer), edge, spec, height);
         change(() => {
@@ -3076,6 +3079,14 @@
           const [c, r] = key.split(',').map(Number);
           return ((c + .5) * cell - cx) ** 2 / rx ** 2 + ((r + .5) * cell - cy) ** 2 / ry ** 2 <= 1.05;
         });
+      }
+      if (hull) {
+        const cell = 1000 / spec.columns;
+        keys = keys.filter(key => {
+          const [c, r] = key.split(',').map(Number);
+          return roomTools.inside(hull, [(c+.5)*cell, (r+.5)*cell], height);
+        });
+        if (!keys.length) { draw(); return; }
       }
       let laid = cells;
       if (value.erase) for (const key of keys) laid.delete(key);
