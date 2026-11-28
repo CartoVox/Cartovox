@@ -34,7 +34,8 @@
   }
 
   function fileUrl(realm, format, part = '') {
-    return `${base(realm)}/file?realm=${encodeURIComponent(realm.key)}&format=${format}&lang=${encodeURIComponent(language())}${part ? `&part=${part}` : ''}`;
+    const scope = realm.scope && (!part || part === 'speech') ? `&scope=${encodeURIComponent(realm.scope)}` : '';
+    return `${base(realm)}/file?realm=${encodeURIComponent(realm.key)}&format=${format}&lang=${encodeURIComponent(language())}${part ? `&part=${part}` : ''}${scope}`;
   }
 
   function build(doc) {
@@ -54,6 +55,12 @@
       <p id="realm-dashboard-status" role="status" aria-live="polite"></p></div>`;
     (doc.getElementById('app') || doc.body).append(host);
     host.querySelector('[data-panel-close]').addEventListener('click', () => host.close());
+    host.addEventListener('change', event => {
+      if (current && event.target.id === 'realm-dashboard-scope') {
+        current.scope = event.target.value;
+        draw(current, ++version);
+      }
+    });
     host.addEventListener('click', event => {
       const tab = event.target.closest?.('[data-realm-dashboard-view]');
       if (tab && current) { show(tab.dataset.realmDashboardView); return; }
@@ -109,7 +116,10 @@
     const [label, parts] = VIEWS[view];
     const name = escape(t('{chart} of {realm}', { chart: t(label), realm: realm.name }));
     const pictures = parts.map(part => `<figure class="realm-dashboard-figure" data-realm-dashboard-part="${part}" role="img" aria-label="${name}"><p class="cell-loading">${escape(t('Reading the realm…'))}</p></figure>`).join('');
-    return pictures + details(view, data);
+    const scope = view === 'speech' && data.sheets?.length ? `<label>${escape(t('Map scope'))}
+      <select id="realm-dashboard-scope"><option value="">${escape(realm.name)}</option>${data.sheets.map(sheet =>
+        `<option value="${escape(sheet.key)}"${realm.scope === sheet.key ? ' selected' : ''}>${escape(sheet.title)}</option>`).join('')}</select></label>` : '';
+    return scope + pictures + details(view, data);
   }
 
   /* The dialog's own surface and inks as #rrggbb, so the server draws the

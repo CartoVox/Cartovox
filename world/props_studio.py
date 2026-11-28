@@ -130,7 +130,7 @@ def clean_request(values: Mapping[str, Any]) -> Dict[str, Any]:
     return {"kind": kind, "lang": language(values.get("lang")), "paper": pick("paper", tuple(PAPERS), "a4"), "look": pick("look", LOOKS, "parchment"),
             "format": fmt, "seed": seed % (2 ** 31), "decree": pick("decree", DECREES, "charter"),
             "place": ident("place"), "realm": ident("realm"), "other": ident("other"),
-            "subject": ident("subject"), "campaign": ident("campaign"), "panels": panels, "font": font,
+            "scope": ident("scope"), "subject": ident("subject"), "campaign": ident("campaign"), "panels": panels, "font": font,
             "script": flag("script", True), "note": note, "preview": preview,
             "characters": flag("characters", True), "creatures": flag("creatures", True),
             "banners": flag("banners", True), "met": flag("met", False)}
@@ -612,8 +612,10 @@ def options(world_dir: str) -> Dict[str, Any]:
                  for row in listing().get("fonts") or []]
     except (OSError, ValueError, KeyError, TypeError):
         fonts = []
+    from .closer_sheets import saved
+    from .ui_text import sidecars
     campaign = world.campaign
-    return {"places": places[:600], "ports": [{"id": row["id"], "name": row["name"]} for row in world.ports], "realms": realms,
+    return {"sheets": sidecars(saved(world_dir)), "places": places[:600], "ports": [{"id": row["id"], "name": row["name"]} for row in world.ports], "realms": realms,
             "characters": [{"id": row["id"], "name": row["name"]} for row in world.characters],
             "creatures": [{"id": row["id"], "name": row["name"], "danger": row["danger"]} for row in world.creatures],
             "species": species, "fonts": fonts, "script": bool(world.realm_tongues or any(
@@ -1535,7 +1537,7 @@ def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
 # Field plates
 # ---------------------------------------------------------------------------
 
-def _range_crop(world: _World, fit: np.ndarray, look: str):
+def _range_crop(world: _World, fit: np.ndarray, look: str, sheet=None):
     """The range on the world, cropped to where it lies, sepia on paper."""
     from PIL import Image
     rw = world.range_world
@@ -1552,6 +1554,11 @@ def _range_crop(world: _World, fit: np.ndarray, look: str):
     # Coasts inked in.
     coast = land & ~(np.roll(land, 1, 0) & np.roll(land, -1, 0) & np.roll(land, 1, 1) & np.roll(land, -1, 1))
     picture[coast] = ink
+    if sheet is not None:
+        from .closer_sheets import pixels
+        row, col, valid = pixels(sheet, fit.shape)
+        local = np.where(valid[..., None], picture[row, col], paper)
+        return Image.fromarray(np.clip(local, 0, 255).astype(np.uint8))
     rows, cols = np.nonzero(inside)
     h, w = fit.shape
     if rows.size:
@@ -1685,14 +1692,20 @@ def _field_plate(world: _World, request: Mapping[str, Any], dpi: int) -> List[An
     sheet.text(bar_x + 1.97, y + sketch_h - 0.12, "5 cm", 7, "body", anchor="ra")
     y += sketch_h + 0.22
     # The range across the page, then its country beside the notes.
-    sheet.text(margin, y, world.tr('Where it is found'), 11, "display")
-    range_picture = _range_crop(world, fit, request["look"])
+    from .closer_sheets import open_sheet
+    local = open_sheet(world.dir, request["scope"]) if request.get("scope") else None
+    heading = world.tr('Where it is found')
+    if local:
+        heading += " · " + local.name
+    face, _ = sheet.fit(heading, w - 2 * margin, 11, "display")
+    sheet.text(margin, y, heading, face=face)
+    range_picture = _range_crop(world, fit, request["look"], local)
     lx, ly, lw, lh = sheet.paste(range_picture, margin, y + 0.28, w - 2 * margin, min(2.9, h * 0.25), align="top")
     sheet.box(lx, ly, lw, lh, 0.8)
     y = ly + lh + 0.25
     col_w = (w - 2 * margin - 0.3) / 2
     rows = _climate_rows(world, fit)
-    sheet.text(margin, y, world.tr('Its country'), 11, "display")
+    sheet.text(margin, y, world.tr('Its country') + (' · ' + world.name if local else ''), 11, "display")
     cy = y + 0.3
     sheet.box(margin, cy - 0.06, col_w, 0.02, 0.4, fill=sheet.ink)
     limit = h - margin - 0.1

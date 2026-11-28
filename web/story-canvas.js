@@ -594,6 +594,9 @@
   function fileUrl(file) {
     const map = s.maps.find(row => row.file === file);
     const stamp = map?.stamp ?? s.files[file] ?? '';
+    if (file.startsWith('closer-maps/')) {
+      return `/api/worlds/${encodeURIComponent(s.worldId)}/story-canvases?sheet=${encodeURIComponent(file.slice(12))}&v=${encodeURIComponent(stamp)}`;
+    }
     return `/api/worlds/${encodeURIComponent(s.worldId)}/file/${encodePath(file)}?v=${encodeURIComponent(stamp)}`;
   }
 

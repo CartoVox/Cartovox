@@ -825,7 +825,8 @@ def speech(world, realm: _Realm) -> Dict[str, Any]:
     out.update(dialects=dialects, changes=changes, words=words, towns=n,
                cell_km=round(ground.dy, 1), typical_step_days=round(typical, 2))
     out["_map"] = {"ground": ground, "segments": segments, "cell_town": cell_town,
-                   "towns": [{"cell": cells[i], "name": placed[i]["name"], "dialect": dialect_of.get(i, 0),
+                   "towns": [{"cell": cells[i], "lat": 90 - (placed[i]["row"] + 0.5) * 180 / ground.height,
+                              "lon": (placed[i]["col"] + 0.5) * 360 / ground.width - 180, "name": placed[i]["name"], "dialect": dialect_of.get(i, 0),
                               "capital": placed[i]["tier"] == "Capital", "population": _population(placed[i])}
                              for i in range(n)]}
     return out
@@ -1159,6 +1160,45 @@ def _relief(ground) -> np.ndarray:
     return rgb
 
 
+def _local_speech(axes, drawn, data, sheet):
+    """Show the realm's existing survey on a closer frame, retaining world-cell resolution."""
+    from .closer_sheets import pixels
+    ground = drawn["ground"]
+    row, col, valid = pixels(sheet, (ground.height, ground.width))
+    # cols can cross longitude zero or the antimeridian, in travel-grid order.
+    column = np.full(ground.width, -1, dtype=int)
+    column[ground.cols] = np.arange(len(ground.cols)) // ground.factor
+    cc = column[col]
+    rr = (row - ground.r0) // ground.factor
+    valid &= (rr >= 0) & (rr < ground.shape[0]) & (cc >= 0)
+    rr = rr.clip(0, ground.shape[0] - 1)
+    cc = cc.clip(0, ground.shape[1] - 1)
+    axes.imshow(np.where(valid[..., None], _relief(ground)[rr, cc], 0.96), interpolation="nearest")
+    inside = valid & ground.inside[rr, cc]
+    held = drawn["cell_town"][rr, cc]
+    if inside.any() and not inside.all():
+        axes.contour(inside, levels=[0.5], colors=[INK], linewidths=0.8)
+    towns = drawn["towns"]
+    for index, change in enumerate(data["changes"]):
+        adopted = np.array([index in data["dialects"][town["dialect"]]["changes"] for town in towns])
+        mask = np.ma.array(adopted[held.clip(0)], mask=~inside | (held < 0))
+        if mask.count() and mask.min() != mask.max():
+            axes.contour(mask, levels=[0.5], colors=[change["colour"]], linewidths=1.3)
+    height, width = row.shape
+    for town in towns:
+        lat, lon = town["lat"], town["lon"]
+        fx, fy = sheet.frame.fractions(lat, lon)
+        if 0 <= fx < 1 and 0 <= fy < 1 and valid[int(fy * height), int(fx * width)]:
+            x, y = fx * width - 0.5, fy * height - 0.5
+            axes.scatter([x], [y], s=16, marker="*" if town["capital"] else "o",
+                         color=data["dialects"][town["dialect"]]["colour"], edgecolors=INK, linewidths=0.4)
+            axes.annotate(_plain(town["name"]), (x, y), xytext=(3, 2), textcoords="offset points",
+                          fontsize=5.6, clip_on=True)
+    axes.set_xlim(-0.5, width - 0.5)
+    axes.set_ylim(height - 0.5, -0.5)
+    axes.set_title(_plain(sheet.name), fontsize=7, color=INK)
+
+
 def draw_speech(figure, box, value, lang):
     data = value.get("speech") or {}
     _title(figure, box, Text("Dialects and isoglosses"), lang, estimate=True)
@@ -1173,39 +1213,42 @@ def draw_speech(figure, box, value, lang):
     ground = drawn["ground"]
     axes = figure.add_axes(_rect(figure, box, 0.02, 0.62, 0.36, 0.5))
     axes.set_axis_off()
-    rows, cols = ground.shape
-    axes.imshow(_relief(ground), extent=(0, cols, rows, 0), interpolation="nearest")
-    axes.contour(np.arange(cols) + 0.5, np.arange(rows) + 0.5, ground.inside.astype(float), levels=[0.5],
-                 colors=[INK], linewidths=0.9)
-    counts: Dict[tuple, int] = {}
-    for lines in drawn["segments"]:
-        for line in lines:
-            counts[line] = counts.get(line, 0) + 1
-    bundled = [line for line, number in counts.items() if number >= 2]
-    if bundled:
-        axes.add_collection(LineCollection(bundled, colors=INK, linewidths=3.2, alpha=0.35, zorder=3))
-    for i, lines in enumerate(drawn["segments"]):
-        if lines:
-            offset = (i - len(drawn["segments"]) / 2.0) * 0.06
-            shifted = [((a[0] + offset, a[1] + offset), (b[0] + offset, b[1] + offset)) for a, b in lines]
-            axes.add_collection(LineCollection(shifted, colors=data["changes"][i]["colour"], linewidths=1.3,
-                                               linestyles=("solid", (0, (3, 1.5)), (0, (1, 1)))[i % 3], zorder=4))
-    dialects = data["dialects"]
-    for town in drawn["towns"]:
-        r, c = town["cell"]
-        size = 10 + 30 * math.sqrt(town["population"] / max(1, max(t["population"] for t in drawn["towns"])))
-        axes.scatter([c + 0.5], [r + 0.5], s=size * (2.2 if town["capital"] else 1.0),
-                     marker="*" if town["capital"] else "o", color=dialects[town["dialect"]]["colour"],
-                     edgecolors=INK, linewidths=0.4, zorder=5)
-    for row in dialects:
-        head = next((town for town in drawn["towns"] if town["name"] == row["town"]), None)
-        if head:
-            r, c = head["cell"]
-            axes.text(c + 0.9, r + 0.4, _plain(row["town"]), fontsize=5.6, color=INK, zorder=6,
-                      bbox={"boxstyle": "round,pad=0.15", "facecolor": PAPER, "edgecolor": "none", "alpha": 0.75})
-    axes.set_xlim(0, cols)
-    axes.set_ylim(rows, 0)
-    axes.set_aspect(1.0 / max(math.cos(math.radians(ground.mean_lat)), 0.2))
+    if value.get("_speech_sheet") is not None:
+        _local_speech(axes, drawn, data, value["_speech_sheet"])
+    else:
+        rows, cols = ground.shape
+        axes.imshow(_relief(ground), extent=(0, cols, rows, 0), interpolation="nearest")
+        axes.contour(np.arange(cols) + 0.5, np.arange(rows) + 0.5, ground.inside.astype(float), levels=[0.5],
+                     colors=[INK], linewidths=0.9)
+        counts: Dict[tuple, int] = {}
+        for lines in drawn["segments"]:
+            for line in lines:
+                counts[line] = counts.get(line, 0) + 1
+        bundled = [line for line, number in counts.items() if number >= 2]
+        if bundled:
+            axes.add_collection(LineCollection(bundled, colors=INK, linewidths=3.2, alpha=0.35, zorder=3))
+        for i, lines in enumerate(drawn["segments"]):
+            if lines:
+                offset = (i - len(drawn["segments"]) / 2.0) * 0.06
+                shifted = [((a[0] + offset, a[1] + offset), (b[0] + offset, b[1] + offset)) for a, b in lines]
+                axes.add_collection(LineCollection(shifted, colors=data["changes"][i]["colour"], linewidths=1.3,
+                                                   linestyles=("solid", (0, (3, 1.5)), (0, (1, 1)))[i % 3], zorder=4))
+        dialects = data["dialects"]
+        for town in drawn["towns"]:
+            r, c = town["cell"]
+            size = 10 + 30 * math.sqrt(town["population"] / max(1, max(t["population"] for t in drawn["towns"])))
+            axes.scatter([c + 0.5], [r + 0.5], s=size * (2.2 if town["capital"] else 1.0),
+                         marker="*" if town["capital"] else "o", color=dialects[town["dialect"]]["colour"],
+                         edgecolors=INK, linewidths=0.4, zorder=5)
+        for row in dialects:
+            head = next((town for town in drawn["towns"] if town["name"] == row["town"]), None)
+            if head:
+                r, c = head["cell"]
+                axes.text(c + 0.9, r + 0.4, _plain(row["town"]), fontsize=5.6, color=INK, zorder=6,
+                          bbox={"boxstyle": "round,pad=0.15", "facecolor": PAPER, "edgecolor": "none", "alpha": 0.75})
+        axes.set_xlim(0, cols)
+        axes.set_ylim(rows, 0)
+        axes.set_aspect(1.0 / max(math.cos(math.radians(ground.mean_lat)), 0.2))
     key_x = left + 0.66 * width
     y = _y(figure, box, 0.4)
     figure.text(key_x, y, _plain(say(Text("Tongue: {tongue}", tongue=data["tongue"]["label"]), lang)), fontsize=6.4,

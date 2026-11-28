@@ -229,3 +229,21 @@ def test_bounded_map_fragment_does_not_show_the_opposite_edge():
     assert xmark == 0 and bounded.getbbox() is None
     wrapped, xmark, _ = ps._strip(source, 0, -180, 2, "clean", span=0.25)
     assert 0.4 < xmark < 0.6 and wrapped.getbbox() is not None
+
+
+def test_range_on_a_local_sheet_crosses_the_date_line_without_splicing_the_page():
+    import numpy as np
+    from world.closer_sheets import pixels
+    from world.frames import LAEAFrame
+    frame = LAEAFrame(0, 180, 100, 10, 6, 6371)
+    sheet = SimpleNamespace(frame=frame)
+    rows, cols, inside = pixels(sheet, (180, 360), long_side=10)
+    assert inside.all() and rows.shape == (6, 10)
+    assert (cols[:, 0] > 350).all() and (cols[:, -1] < 10).all()
+    assert (rows[0] < rows[-1]).all()
+    world = SimpleNamespace(range_world=SimpleNamespace(habitat=SimpleNamespace(land=np.ones((180, 360), bool))))
+    fit = np.zeros((180, 360))
+    fit[:, :10] = 1
+    picture = np.asarray(ps._range_crop(world, fit, "clean", sheet))
+    assert picture.shape == (432, 720, 3)
+    assert not np.array_equal(picture[:, 1], picture[:, -1])

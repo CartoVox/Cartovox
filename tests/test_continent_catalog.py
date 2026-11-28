@@ -820,3 +820,13 @@ def test_a_region_view_reads_a_finer_level_where_it_simulates_finer_cells(built,
     finally:
         os.remove(rg.build_path(world, rid, "high"))
         cc.clear()
+
+
+def test_saving_the_same_named_ramp_invalidates_saved_closer_paint(tmp_path):
+    from world import colour_ramps
+    world = str(tmp_path)
+    ramp = {"id": "ink", "name": "Ink", "kind": "relative", "stops": [[0, "#cccccc"], [100, "#000000"]]}
+    colour_ramps.save(world, [ramp])
+    old = cc.view_source_stamp(world, "rugosity")
+    colour_ramps.save(world, [{**ramp, "stops": [[0, "#cccccc"], [100, "#880000"]]}])
+    assert cc.view_source_stamp(world, "rugosity") != old

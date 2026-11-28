@@ -256,9 +256,13 @@ class _Layout:
         if not path.startswith(os.path.realpath(self.world_dir) + os.sep):
             return None
         try:
-            with Image.open(path) as opened:
-                picture = opened.convert("RGB")
-        except OSError:
+            if card["type"] == "map" and name.startswith("closer-maps/"):
+                from .closer_sheets import relief
+                picture = relief(self.world_dir, name.removeprefix("closer-maps/"))
+            else:
+                with Image.open(path) as opened:
+                    picture = opened.convert("RGB")
+        except (OSError, KeyError, ValueError):
             return None
         if card["type"] == "map":
             x0, y0, x1, y1 = card.get("crop") or (0, 0, 1, 1)

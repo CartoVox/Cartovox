@@ -527,6 +527,9 @@ def map_sources(world_dir: str) -> List[Dict[str, Any]]:
             title = re.sub(r"-[0-9a-f]{16}$", "", path.stem).replace("-", " ")
             detail = " · ".join(relative.parts[2:-1]).replace("atlas", "").strip(" ·")
             add(relative.as_posix(), Joined(filter(None, (name, detail, title if title != "card" else "")), " · "))
+    from .closer_sheets import saved
+    for sheet in saved(world_dir):
+        out.append({"file": "closer-maps/" + sheet["key"], "title": sheet["title"], "stamp": sheet["stamp"]})
     return out
 
 
@@ -581,9 +584,16 @@ def resolve(world_dir: str, value: Mapping[str, Any]) -> Dict[str, Any]:
                                   for fact in (pointer.get("facts") or [])[:3] if isinstance(fact, Mapping)]
             refs[ref] = found
     files = {}
+    sheets = None
     for card in value.get("cards") or []:
         name = card.get("map") or card.get("image")
         if name and name not in files:
+            if name.startswith("closer-maps/"):
+                from .closer_sheets import saved
+                if sheets is None:
+                    sheets = {row["key"]: row["stamp"] for row in saved(world_dir)}
+                files[name] = sheets.get(name.removeprefix("closer-maps/"))
+                continue
             path = os.path.join(world_dir, name)
             files[name] = int(os.path.getmtime(path)) if os.path.isfile(path) else None
     return {"refs": refs, "files": files}

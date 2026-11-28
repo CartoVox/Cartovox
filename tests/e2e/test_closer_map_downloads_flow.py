@@ -37,6 +37,22 @@ def test_a_closer_maps_heightmap_and_plates_download_without_leaving_the_map(atl
       const stage = document.getElementById('continent-stage');
       return stage && !stage.hidden && stage.getAttribute('aria-busy') === 'false'; }""", timeout=120_000)
     address = page.url
+    press(page, EXPORT)
+    page.locator('[data-continent-export="field-plate"]').click()
+    scope = page.locator("#props-studio-scope")
+    page.wait_for_function("n => document.querySelector('#props-studio-scope')?.value === 'continent:' + n", arg=number)
+    assert scope.is_visible()
+    page.locator("#props-studio-show").click()
+    page.wait_for_function("""() => {
+        const image = document.querySelector('#props-studio-preview');
+        return image && !image.hidden && image.complete && image.naturalWidth > 0; }""", timeout=120_000)
+    page.locator("#props-studio [data-panel-close]").click()
+    from urllib.parse import urljoin
+    base = urljoin(page.url, "/")
+    sheets = page.request.get(f"{base}api/worlds/{world_dir.name}/story-canvases").json()["maps"]
+    assert any(row["file"] == f"closer-maps/continent:{number}" for row in sheets)
+    picture = page.request.get(f"{base}api/worlds/{world_dir.name}/story-canvases?sheet=continent:{number}")
+    assert picture.ok and picture.body().startswith(b"\x89PNG")
 
     press(page, EXPORT)
     with page.expect_download(timeout=120_000) as heightmap:

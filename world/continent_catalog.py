@@ -32,6 +32,7 @@ Nothing here writes: bundles and tiles are kept in memory a while.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import threading
@@ -992,12 +993,20 @@ def _style_bundle(target: Target, key: str) -> Dict[str, np.ndarray]:
     return out
 
 
+def paint_stamp(world_dir: str) -> tuple:
+    from .colour_ramps import SAVED_FILE
+    from .freshness import stat_stamp
+    from .presentation import appearance_revision
+    return appearance_revision(world_dir), stat_stamp(os.path.join(world_dir, SAVED_FILE))
+
+
 def view_source_stamp(world_dir: str, view: str) -> tuple:
-    """Species settings can change with the frame's terrain held."""
+    """Saved inputs to the catalogue painter and its choice of colours."""
+    stamp = paint_stamp(world_dir)
     if view == "species_ranges":
         from .freshness import stat_stamp
-        return stat_stamp(os.path.join(world_dir, "world_config.json"))
-    return ()
+        return stamp + stat_stamp(os.path.join(world_dir, "world_config.json"))
+    return stamp
 
 
 def bundle(target: Target, view: str, *, variant: Optional[str] = None,
@@ -1640,6 +1649,7 @@ def viewer(world_dir: str, native: Mapping[str, Mapping[str, Any]],
         "groups": [{"id": group["id"], "title": group["title"]} for group in MAP_GROUPS
                    if group["id"] in used],
         "catalog_views": catalog,
+        "paint_revision": hashlib.sha256(repr(paint_stamp(world_dir)).encode()).hexdigest()[:16],
         # A flat world's map is the sheet itself: no projection to choose.
         "projections": [] if sheet_for(world_dir) is not None else
         [{"id": key, "title": title} for key, title in PROJECTIONS],

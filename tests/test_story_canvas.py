@@ -276,3 +276,29 @@ def test_saved_child_atlas_pictures_are_crop_sources(world):
     assert len(sources) == 4 and all("-thumb" not in row["file"] for row in sources)
     assert any("Alder Bay" in row["title"] for row in sources)
     assert any("Continent 2" in row["title"] for row in sources)
+
+
+def test_live_closer_map_crop_resolves_exports_and_goes_missing(world, monkeypatch):
+    from pathlib import Path
+    from world import closer_sheets
+    root = Path(world) / "regions/r0123456789/standard"
+    root.mkdir(parents=True)
+    (root.parent / "region.json").write_text('{"name":"East Bay"}')
+    record = root / "build.json"
+    record.write_text('{"status":"partial"}')
+    key = "region:r0123456789:standard"
+    file = "closer-maps/" + key
+    made = story_canvas.create(world, "Coast")
+    board = story_canvas.save(world, made["id"], made["revision"], {"cards": [
+        {"id": "crop", "type": "map", "map": file, "crop": [0.1, 0.25, 0.5, 0.75]}]})
+    assert any(row["file"] == file for row in story_canvas.map_sources(world))
+    assert story_canvas.resolve(world, board)["files"][file]
+    made_images = []
+    def relief(folder, which):
+        made_images.append((folder, which))
+        return Image.new("RGB", (96, 75), "navy")
+    monkeypatch.setattr(closer_sheets, "relief", relief)
+    assert story_canvas_render.export(world, board["id"], "png")[0].startswith(b"\x89PNG")
+    assert made_images == [(world, key)]
+    record.unlink()
+    assert story_canvas.resolve(world, board)["files"][file] is None

@@ -48,7 +48,7 @@
     broadsheet: ['place'],
     decree: ['decree', 'place', 'realm', 'other', 'subject', 'script'],
     wanted: ['subject', 'place'],
-    field_plate: ['subject'],
+    field_plate: ['subject', 'scope'],
     gm_screen: ['place', 'panels'],
     standees: ['sets'],
   });
@@ -139,6 +139,7 @@
       field(doc, 'place', t('Town'), place),
       field(doc, 'realm', t('Issued by'), realm),
       field(doc, 'other', t('With'), other),
+      field(doc, 'scope', t('Map scope'), el(doc, 'select', { id: 'props-studio-scope' })),
       field(doc, 'subject', t('Subject'), subject),
       field(doc, 'panels', t('Panels'), panels),
       sets,
@@ -269,7 +270,7 @@
     const wanted = new Set([...host.querySelectorAll('[data-props-field]')].filter(row => !row.hidden)
       .map(row => row.dataset.propsField));
     if (wanted.has('decree')) values.decree = value('props-studio-decree');
-    for (const key of ['place', 'realm', 'other', 'subject', 'panels', 'font', 'note']) {
+    for (const key of ['place', 'realm', 'other', 'subject', 'scope', 'panels', 'font', 'note']) {
       if (wanted.has(key) && value(`props-studio-${key}`)) values[key] = value(`props-studio-${key}`);
     }
     if (wanted.has('script')) values.script = flag('props-studio-script');
@@ -363,6 +364,9 @@
   }
 
   function options_(doc, data, chosen) {
+    const sheets = globalThis.AtlasInterfaceLanguage?.sayAll?.(data.sheets || []) || data.sheets || [];
+    options(doc, node('props-studio-scope'), sheets.map(row => [row.key, row.title]), t('World map'));
+    if (sheets.some(row => row.key === chosen.scope)) node('props-studio-scope').value = chosen.scope;
     const realms = (data.realms || []).map(row => [row.id, row.name]);
     options(doc, node('props-studio-place'), (data.places || []).map(row => [row.id,
       row.realm ? `${row.name} · ${row.realm}` : row.name]));

@@ -1203,6 +1203,8 @@
               <label><input type="checkbox" data-overlay="roads" checked> <span>${escapeHtml(t('Roads'))}</span></label>
             </div>
           </details>
+          <button type="button" class="text-btn" data-style-packs-open>${escapeHtml(t('Style packs'))}</button>
+          <button type="button" class="text-btn" data-colour-ramps-open>${escapeHtml(t('Colour ramps'))}</button>
           <p class="side-note continent-appearance-note">${escapeHtml(t('The World map’s detail, sharpening, detail preview, time strip, lettering and symbols wait on the World map; this map’s finer detail is in the line at the top right, and its symbols are drawn on its large map and Render Studio sheet.'))}</p>
         </div>`);
       const political = el('map-political-layers');
@@ -1212,6 +1214,7 @@
              aria-label="${escapeHtml(t('Export this map'))}">
           <button type="button" role="menuitem" data-continent-export="large-map">${escapeHtml(t('Large map'))}</button>
           <button type="button" role="menuitem" data-continent-export="plates">${escapeHtml(t('Atlas plates'))}</button>
+          <button type="button" role="menuitem" data-continent-export="field-plate">${escapeHtml(t('Field plate'))}</button>
           <button type="button" role="menuitem" data-continent-export="heightmap"
                   id="continent-export-heightmap">${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
           <button type="button" role="menuitem" data-continent-export="engine-pack"
@@ -3018,8 +3021,8 @@
 
     function choicesQuery() {
       const chosen = choices();
-      if (!chosen) return '';
-      const parts = [];
+      const parts = open?.info.paint_revision ? [`paint=${encodeURIComponent(open.info.paint_revision)}`] : [];
+      if (!chosen) return parts.length ? `&${parts[0]}` : '';
       if (chosen.variant) parts.push(`variant=${encodeURIComponent(chosen.variant)}`);
       if (chosen.rulesRevision) parts.push(`rules_rev=${encodeURIComponent(chosen.rulesRevision)}`);
       if (chosen.include) parts.push(`include=${encodeURIComponent(chosen.include.join(',') || '_none')}`);
@@ -5558,6 +5561,11 @@
       if (exportItem) {
         const kind = exportItem.dataset.continentExport;
         if (kind === 'plates') openPlates();
+        else if (kind === 'field-plate' && open) {
+          closeExportMenu();
+          const scope = open.region ? `region:${open.region}:${open.level || 'standard'}` : `continent:${open.number}`;
+          win.AtlasPropsStudio?.open({document: doc, worldId: open.worldId, kind: 'field_plate', scope});
+        }
         else if (kind === 'heightmap') downloadHeightmap();
         else if (kind === 'engine-pack') openEnginePack();
         else if (kind === 'print-tiles') openPrintTiles();
@@ -6084,6 +6092,12 @@
       win.AtlasMapShell?.instance?.attach(shellEngine());
       // A click anywhere but the map's own Export menu puts it away (the
       // stage's own clicks are onStageClick's).
+      doc.addEventListener('cartovox:colour-ramps-changed', event => {
+        if (open && event.detail?.worldId === open.worldId) {
+          open.keys.clear();
+          reload({ standing: true });
+        }
+      });
       doc.addEventListener('click', event => {
         if (!event.target.closest?.('#continent-export-items')) closeExportMenu();
       });

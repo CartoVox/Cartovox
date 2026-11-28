@@ -199,3 +199,18 @@ def test_a_part_drawn_in_the_readers_theme_for_the_dialog(world):
     bad = routes.get_realm_dashboard_file("dash", str(world), {
         "realm": ["C1"], "format": ["svg"], "part": ["ages"], "paper": ["red"], "ink": ["#fff"], "muted": [""]}, {})
     assert bad.status == 400
+
+
+def test_speech_sheet_keeps_realm_estimates_and_filters_towns_by_location(world):
+    from types import SimpleNamespace
+    from world.frames import LAEAFrame
+    value = realm_dashboard.dashboard(str(world), "C1")
+    town = value["speech"]["_map"]["towns"][0]
+    frame = LAEAFrame(town["lat"], town["lon"], 1, 85, 62, 6371)
+    local = SimpleNamespace(frame=frame, name="Western shore")
+    fig = realm_dashboard._figure(7, 4)
+    realm_dashboard.draw_speech(fig, (0, 0, 1, 1), {**value, "_speech_sheet": local}, "en")
+    axis = fig.axes[0]
+    assert axis.get_title() == "Western shore"
+    assert [label.get_text() for label in axis.texts] == [town["name"]]
+    assert "_speech_sheet" not in realm_dashboard.dashboard(str(world), "C1")

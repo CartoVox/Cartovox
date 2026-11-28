@@ -38,7 +38,8 @@ def get_realm_dashboard(_world_id: str, world_dir: str, query: Query,
     from world.ui_text import sidecars
     try:
         value = realm_dashboard.dashboard(world_dir, _realm(query))
-        return JsonResponse(sidecars(realm_dashboard.public(value)))
+        from world.closer_sheets import saved
+        return JsonResponse(sidecars({**realm_dashboard.public(value), "sheets": saved(world_dir)}))
     except (OSError, KeyError, ValueError) as exc:
         return _error(exc)
 
@@ -60,6 +61,10 @@ def get_realm_dashboard_file(_world_id: str, world_dir: str, query: Query,
             look = realm_dashboard.screen_look(query_value(query, "paper", ""), query_value(query, "ink", ""),
                                                query_value(query, "muted", ""))
         value = realm_dashboard.dashboard(world_dir, realm)
+        scope = query_value(query, "scope", "")
+        if scope and fmt != "md" and part in (None, "speech"):
+            from world.closer_sheets import open_sheet
+            value = {**value, "_speech_sheet": open_sheet(world_dir, scope)}
         if fmt == "md":
             body = realm_dashboard.markdown(value, lang).encode("utf-8")
         else:

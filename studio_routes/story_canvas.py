@@ -33,8 +33,15 @@ def _answer(world_dir: str, board: Mapping[str, Any], player: bool = False) -> d
 
 
 def get_story_canvases(_world_id: str, world_dir: str, query: Query,
-                       _params: Mapping[str, str]) -> JsonResponse:
+                       _params: Mapping[str, str]) -> RouteResponse:
     try:
+        sheet = query_value(query, "sheet", "")
+        if sheet:
+            import io
+            from world.closer_sheets import relief
+            buf = io.BytesIO()
+            relief(world_dir, sheet).save(buf, format="PNG")
+            return BinaryResponse(buf.getvalue(), "image/png", cache_control="no-cache")
         if query_flag(query, "search"):
             limit = query_value(query, "limit", "30") or "30"
             return JsonResponse(sidecars(story_canvas.search_entities(
