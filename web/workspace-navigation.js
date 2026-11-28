@@ -220,6 +220,8 @@
         const modal = elements.manualModal;
         if (!modal) return;
         if (open) {
+          const topics = modal.querySelector?.('template[data-manual-tasks]');
+          if (topics?.content) topics.replaceWith(topics.content.cloneNode(true));
           manualReturnFocus = doc.activeElement;
           modal.classList.remove('hidden');
           modal.setAttribute('aria-hidden', 'false');
@@ -246,7 +248,7 @@
          words are marked where the browser has the CSS Custom Highlight API
          (no text is rewritten), and a line says how many sections match. */
       const MANUAL_BLOCKS = '.manual-intro, .manual-workspace-tour > article, '
-        + '.manual-workflow > li, .manual-section, .manual-limits';
+        + '.manual-workflow > li, .manual-section, .manual-limits, .manual-task-index > article';
       const foldText = value => String(value || '').normalize('NFKD')
         .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
       const uiT = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -297,6 +299,12 @@
         // The picture cards step aside while the manual is searched, and the
         // folded tours open when a match is inside them.
         modal.querySelector('.manual-chapters')?.classList.toggle('is-find-miss', terms.length > 0);
+        const topics = modal.querySelector('.manual-task-index');
+        if (topics) {
+          const hasTopic = Boolean(topics.querySelector('article:not(.is-find-miss)'));
+          topics.classList.toggle('is-find-miss', Boolean(terms.length) && !hasTopic);
+          if (terms.length && hasTopic) topics.open = true;
+        }
         const more = modal.querySelector('.manual-more');
         if (more && terms.length && more.querySelector(`:is(${MANUAL_BLOCKS}):not(.is-find-miss)`)) more.open = true;
         markManual(shown, terms.map(term => term.toLocaleLowerCase()));

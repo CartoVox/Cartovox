@@ -182,3 +182,33 @@ def test_map_overview_layers_and_planet_have_reachable_close_controls(atlas_page
     close.focus()
     page.keyboard.press('Escape')
     expect(planet).to_be_hidden()
+
+
+def test_manual_tasks_are_searchable_and_their_workspace_paths_open(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator('[data-open-manual]:visible').first.click()
+    manual = page.locator('#manual-modal')
+    index = manual.locator('.manual-task-index')
+    index.locator('summary').click()
+    paths = index.locator('.manual-task-path').all_text_contents()
+    search = manual.get_by_role('searchbox')
+    search.fill('numbered models')
+    expect(index.locator('article:visible')).to_have_count(1)
+    expect(index.get_by_role('heading', name='Interlocking map tiles')).to_be_visible()
+    search.press('Escape')
+    expect(search).to_have_value('')
+    manual.locator('[data-close-manual][data-panel-close]').click()
+    tabs = {
+        'Create › Brief': ('create', 'explorer'), 'Create › Deep Time': ('create', 'history'),
+        'World › Map': ('world', 'studio'), 'World › Travel': ('world', 'travel'),
+        'World › Atlas': ('world', 'atlas'), 'World › Campaign': ('world', 'campaign'),
+        'World › Scene Studio': ('world', 'scenes'), 'Write › Compendium': ('write', 'dossier'),
+        'Write › Chronicle': ('write', 'chronicle'), 'Write › Manuscript': ('write', 'manuscript'),
+        'Discover': ('discover', 'discover'), 'Library': ('home', 'archive'),
+    }
+    assert set(paths) == {*tabs, 'Settings'}
+    for workspace, tab in tabs.values():
+        atlas_page.open_workspace(workspace, tab)
+    page.locator('#app-settings-launcher').click()
+    expect(page.locator('#app-settings')).to_be_visible()
