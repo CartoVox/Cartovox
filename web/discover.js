@@ -317,10 +317,13 @@
       node('discover-shelf').innerHTML = ids.map((id, index) => {
         const chosen = !across && id === shelf;
         const reachable = across ? index === 0 : chosen;
+        // The name is said as "Worlds, 47": the badge is a separate box, and
+        // browsers joined the boxes' text with a stray space ("Worlds , 47").
+        const label = `${t(shelves[id])}, ${counts[id] || 0}`;
         return `<button type="button" role="tab" class="discover-shelf" data-discover-shelf="${id}"
-          aria-selected="${chosen}" aria-controls="discover-grid" tabindex="${reachable ? 0 : -1}"><span
-          class="discover-shelf-name">${esc(t(shelves[id]))}</span><span class="sr-only">, </span><span
-          class="discover-shelf-count">${counts[id] || 0}</span></button>`;
+          aria-label="${esc(label)}" aria-selected="${chosen}" aria-controls="discover-grid"
+          tabindex="${reachable ? 0 : -1}"><span class="discover-shelf-name">${esc(t(shelves[id]))}</span><span
+          class="discover-shelf-count" aria-hidden="true">${counts[id] || 0}</span></button>`;
       }).join('');
     }
 
