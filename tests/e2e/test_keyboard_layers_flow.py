@@ -199,3 +199,42 @@ def test_tab_from_a_dialog_body_given_focus_stays_in_the_dialog(atlas_page):
     assert page.evaluate(INSIDE, '#sky-dates')
     page.keyboard.press('Escape')
     expect(dialog).to_be_hidden()
+
+
+@pytest.mark.viewports("desktop", reason="the pitch and recovery use keyboard navigation")
+def test_present_two_frames_and_restore_the_board(atlas_page):
+    from e2e.browser_helpers import open_book_menu
+    from world import story_canvas
+    folder = str(atlas_page.server.world_dir)
+    from world.manuscript import create_book, create_chapter
+    create_book(folder, "Salt tales")
+    create_chapter(folder, "Salt tales", "The crossing", markdown="The tide runs high.")
+    board = story_canvas.create(folder, "Salt crossing")
+    cards = [
+        {"id": "second", "type": "frame", "title": "Landing", "x": 500, "y": 0, "w": 400, "h": 300},
+        {"id": "first", "type": "frame", "title": "Harbour", "x": 0, "y": 0, "w": 400, "h": 300},
+        {"id": "visible", "type": "note", "text": "Tide chart", "x": 20, "y": 20, "w": 140, "h": 90},
+        {"id": "hidden", "type": "note", "text": "Secret cargo", "hidden": True, "x": 30, "y": 30}]
+    story_canvas.save(folder, board["id"], 1, {"title": board["title"], "cards": cards})
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "manuscript")
+    page = atlas_page.page
+    page.locator("#manuscript-book-select").select_option("Salt tales")
+    expect(page.locator("#manuscript-title")).to_contain_text("The crossing")
+    open_book_menu(page)
+    page.locator("#manuscript-story-canvas").click()
+    page.locator("#story-canvas-present").click()
+    slides = page.locator("#story-canvas-slides")
+    expect(slides).to_contain_text("Tide chart")
+    expect(slides).not_to_contain_text("Secret cargo")
+    page.keyboard.press("ArrowRight")
+    expect(slides).to_contain_text("2 / 2 · Landing")
+    page.keyboard.press("Escape")
+    expect(slides).to_be_hidden()
+    remove = page.locator("#story-canvas-delete")
+    remove.click()
+    remove.click()
+    page.locator("#story-canvas-trash summary").click()
+    page.get_by_role("button", name="Restore Salt crossing").click()
+    expect(page.locator("#story-canvas-present")).to_be_enabled()
+    expect(page.locator("#story-canvas-name")).to_have_value("Salt crossing")

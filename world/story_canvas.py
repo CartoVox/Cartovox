@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Mapping, Optional
 
 from .manifest import atomic_write_json
 from .map_documents import DocumentConflict, synchronized
-from .ui_text import Text
+from .ui_text import Joined, Text
 from .windows_safe import atomic_write_bytes, open_shared
 
 FILENAME = "story_canvases.json"
@@ -88,25 +88,31 @@ def _path(world_dir: str) -> Path:
     return path
 
 
-def _read(world_dir: str) -> List[Dict[str, Any]]:
+def _store(world_dir: str) -> dict:
     path = _path(world_dir)
     try:
         with open_shared(path) as handle:
             contents = handle.read(MAX_BYTES + 1)
     except FileNotFoundError:
-        return []
+        return {"boards": [], "trash": []}
     if len(contents) > MAX_BYTES:
         raise _invalid()
     raw = json.loads(contents.decode("utf-8"))
     if not isinstance(raw, dict) or not isinstance(raw.get("boards"), list):
         raise _invalid()
-    return [board for board in raw["boards"] if isinstance(board, dict) and _ID.match(str(board.get("id") or ""))]
+    return {key: [board for board in raw.get(key, []) if isinstance(board, dict)
+                  and _ID.fullmatch(str(board.get("id") or ""))] for key in ("boards", "trash")}
 
 
-def _write(world_dir: str, boards: List[Dict[str, Any]]) -> None:
-    payload = {"version": 1, "boards": boards}
-    if len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > MAX_BYTES:
-        raise _invalid("This story canvas is too large to save. Remove some cards or pictures.")
+def _write(world_dir: str, boards: List[Dict[str, Any]], trash=None) -> None:
+    if trash is None:
+        trash = _store(world_dir)["trash"]
+    payload = {"version": 1, "boards": boards, "trash": trash[:MAX_BOARDS]}
+    # Keep recent deletions within the same document budget as active boards.
+    while len(json.dumps(payload, ensure_ascii=False).encode("utf-8")) > MAX_BYTES:
+        if not payload["trash"]:
+            raise _invalid("This story canvas is too large to save. Remove some cards or pictures.")
+        payload["trash"].pop()
     atomic_write_json(str(_path(world_dir)), payload, compact=True)
 
 
@@ -259,7 +265,7 @@ def summary(board: Mapping[str, Any]) -> Dict[str, Any]:
 
 def boards(world_dir: str) -> List[Dict[str, Any]]:
     """Every board of the world, in the order they were made."""
-    return [clean(row) for row in _read(world_dir)]
+    return [clean(row) for row in _store(world_dir)["boards"]]
 
 
 def board(world_dir: str, board_id: Any) -> Dict[str, Any]:
@@ -291,7 +297,7 @@ def _prune_unused_images(world_dir: str, rows: List[Dict[str, Any]], *,
     folder = Path(world_dir) / IMAGE_DIR
     if not folder.is_dir() or folder.is_symlink():
         return 0
-    used = _used_images(rows)
+    used = _used_images(rows + _store(world_dir)["trash"])
     cutoff = time.time() - max(0.0, float(grace_seconds)) if grace_seconds > 0 else None
     removed = 0
     try:
@@ -409,12 +415,29 @@ def delete(world_dir: str, board_id: Any, revision: Any) -> List[Dict[str, Any]]
         raise KeyError(Text("Story canvas not found"))
     if revision != rows[at]["revision"]:
         raise CanvasConflict(rows[at])
-    dropped = _used_images([rows[at]])
-    del rows[at]
-    _write(world_dir, rows)
-    if dropped:
-        _prune_unused_images(world_dir, rows, candidates=dropped)
+    removed = rows.pop(at)
+    _write(world_dir, rows, [removed, *_store(world_dir)["trash"]])
     return rows
+
+
+def trash(world_dir: str) -> list:
+    return [summary(row) for row in _store(world_dir)["trash"]]
+
+
+@synchronized
+def restore(world_dir: str, board_id: Any) -> dict:
+    store = _store(world_dir)
+    rows, deleted = store["boards"], store["trash"]
+    found = next((row for row in deleted if row["id"] == board_id), None)
+    if found is None:
+        raise KeyError(Text("Story canvas not found"))
+    if len(rows) >= MAX_BOARDS:
+        raise _invalid("A world holds at most 40 story canvases. Delete one first.")
+    deleted.remove(found)
+    found["revision"] += 1
+    found["updated"] = int(time.time())
+    _write(world_dir, rows + [found], deleted)
+    return found
 
 
 @synchronized
@@ -486,6 +509,24 @@ def map_sources(world_dir: str) -> List[Dict[str, Any]]:
             if file and not os.path.basename(file).startswith("__"):
                 add(file, view["title"])
     add("imported_map.png", "Your map, as imported")
+    # Atlas plates are full map sheets. Ignore thumbnails and tile caches.
+    root = Path(world_dir).resolve()
+    for pattern in ("continents/*/atlas/*.png", "continents/*/atlas/*/*.png", "regions/*/card.png",
+                    "regions/*/*/atlas/*.png", "regions/*/*/atlas/*/*.png"):
+        for path in sorted(root.glob(pattern)):
+            if path.stem.endswith("-thumb") or not path.resolve().is_relative_to(root):
+                continue
+            relative = path.relative_to(root)
+            scope, identifier = relative.parts[:2]
+            if scope == "regions":
+                from .manifest import read_json
+                record = read_json(str(root / scope / identifier / "region.json"), {})
+                name = (record or {}).get("name") or identifier
+            else:
+                name = Text("Continent {number}", number=identifier)
+            title = re.sub(r"-[0-9a-f]{16}$", "", path.stem).replace("-", " ")
+            detail = " · ".join(relative.parts[2:-1]).replace("atlas", "").strip(" ·")
+            add(relative.as_posix(), Joined(filter(None, (name, detail, title if title != "card" else "")), " · "))
     return out
 
 

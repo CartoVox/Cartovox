@@ -206,6 +206,11 @@
           <input type="file" id="story-canvas-import-file" accept=".json,application/json" hidden>
           <button type="button" class="btn btn-ghost btn-sm" id="story-canvas-copy">${esc(t('Duplicate'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="story-canvas-delete">${esc(t('Delete'))}</button>
+          <details id="story-canvas-trash" class="sc-export" hidden>
+            <summary class="btn btn-ghost btn-sm">${esc(t('Deleted canvases'))}</summary>
+            <div id="story-canvas-restore" class="sc-export-menu"></div>
+          </details>
+          <button type="button" class="btn btn-secondary btn-sm" id="story-canvas-present">${esc(t('Present frames'))}</button>
           <button type="button" class="btn btn-secondary btn-sm" id="story-canvas-player" aria-pressed="false"
                   title="${esc(t('Show the board as the players see it, without anything hidden from them'))}">${esc(t('Player view'))}</button>
           <details class="sc-export" id="story-canvas-export">
@@ -282,6 +287,15 @@
           </div>
         </section>
       </div>
+      <dialog id="story-canvas-slides" class="sc-slides" aria-label="${esc(t('Present frames'))}">
+        <div class="sc-screen"><div id="story-canvas-slide"></div></div>
+        <nav aria-label="${esc(t('Present frames'))}">
+          <button type="button" class="btn btn-secondary" id="story-canvas-prev">${esc(t('Previous'))}</button>
+          <output id="story-canvas-slide-name" aria-live="polite"></output>
+          <button type="button" class="btn btn-secondary" id="story-canvas-next">${esc(t('Next'))}</button>
+          <button type="button" class="btn btn-ghost" id="story-canvas-end">${esc(t('End presentation'))}</button>
+        </nav>
+      </dialog>
       <p class="sc-status" id="story-canvas-status" role="status" data-panel-status></p>`;
     // Inside the app, as Props Studio is, so its pickers and fields wear the
     // app's field style rather than the browser's white boxes.
@@ -311,7 +325,8 @@
   }
 
   async function loadList() {
-    const {body} = await answer(await api());
+    const {body} = await answer(await api(s.forced ? 'player=1' : ''));
+    s.trash = body.trash || [];
     s.boards = body.boards || [];
     s.maps = body.maps || [];
     drawBoardList();
@@ -358,6 +373,9 @@
     }));
     select.value = s.boardId || '';
     select.disabled = !s.boards.length;
+    node('story-canvas-trash').hidden = s.forced || !s.trash?.length;
+    node('story-canvas-restore').innerHTML = (s.trash || []).map(row =>
+      `<button class="btn btn-ghost btn-sm" type="button" data-restore="${esc(row.id)}">${esc(t('Restore {name}', {name: row.title}))}</button>`).join('');
   }
 
   /* ---------------------------------------------------------------- saving */
@@ -617,9 +635,9 @@
     return parts.join('');
   }
 
-  function cardHtml(card) {
+  function cardHtml(card, presenting = false) {
     const classes = ['sc-card', `sc-${card.type}`];
-    if (s.selection.has(card.id)) classes.push('is-selected');
+    if (!presenting && s.selection.has(card.id)) classes.push('is-selected');
     if (card.hidden) classes.push('is-hidden');
     if (card.color === 'slate' && card.type !== 'frame') classes.push('sc-dark');
     if (refOf(card)?.missing) classes.push('is-missing');
@@ -631,12 +649,12 @@
     const frameFill = '';
     const label = card.type === 'frame' ? (card.title || t('Frame'))
       : card.type === 'note' ? t('Sticky note') : (card.title || refOf(card)?.name || card.label || t('Card'));
-    const handles = editable()
+    const handles = !presenting && editable()
       ? `<span class="sc-knob" data-sc-knob aria-hidden="true" title="${esc(t('Drag to another card to tie a red string'))}"></span><span class="sc-resize" data-sc-resize aria-hidden="true"></span>` : '';
     const badge = card.hidden && !s.playerView && !s.forced ? `<span class="sc-gm">${esc(t('GM only'))}</span>` : '';
     const inner = card.type === 'frame'
       ? `<span class="sc-frame-title">${esc(card.title || '')}</span>` : `<div class="sc-card-inner">${cardBody(card)}</div>`;
-    return `<div class="${classes.join(' ')}" data-sc-card="${esc(card.id)}" tabindex="0" role="group" aria-label="${esc(label)}"
+    return `<div class="${classes.join(' ')}" data-sc-card="${esc(card.id)}" tabindex="${presenting ? -1 : 0}" role="group" aria-label="${esc(label)}"
       style="left:${card.x}px;top:${card.y}px;width:${card.w}px;height:${card.h}px;${fill}${frameFill}">${inner}${badge}${handles}</div>`;
   }
 
@@ -690,6 +708,7 @@
     node('story-canvas-undo').disabled = locked || !s.history.length;
     node('story-canvas-redo').disabled = locked || !s.future.length;
     for (const id of ['story-canvas-copy', 'story-canvas-delete', 'story-canvas-name']) node(id).disabled = !s.work || s.forced;
+    node('story-canvas-present').disabled = !s.work?.cards.some(card => card.type === 'frame' && !card.hidden);
     node('story-canvas-new').disabled = s.forced;
     node('story-canvas-import').disabled = s.forced;
     node('story-canvas-player').disabled = s.forced || !s.work;
@@ -1403,7 +1422,7 @@
       return;
     }
     disarm(button);
-    globalThis.clearTimeout(s.saveTimer);
+    if (!(await flush())) return;
     try {
       const {status: code, body} = await post({action: 'delete', board_id: s.boardId, revision: s.revision});
       if (code === 409) {
@@ -1413,6 +1432,7 @@
         return;
       }
       s.boards = body.boards || [];
+      s.trash = body.trash || [];
       s.boardId = s.boards[s.boards.length - 1]?.id || '';
       drawBoardList();
       await loadBoard(s.boardId);
@@ -1420,6 +1440,44 @@
     } catch (error) {
       status(error.message, true);
     }
+  }
+
+  async function restoreBoard(id) {
+    if (!id || s.forced || !(await flush())) return;
+    try {
+      const {body} = await post({action: 'restore', board_id: id});
+      s.trash = body.trash;
+      s.boards = body.boards;
+      s.boardId = body.board.id;
+      node('story-canvas-trash').open = false;
+      drawBoardList();
+      await loadBoard(s.boardId);
+      status(t('Canvas restored.'));
+    } catch (error) {
+      status(error.message, true);
+    }
+  }
+
+  function showSlide(index) {
+    const dialog = node('story-canvas-slides');
+    if (!dialog.open || !s.work) return;
+    const board = playerView(s.work);
+    // Frames are inserted underneath the other cards; present in creation order.
+    const frames = board.cards.filter(card => card.type === 'frame').reverse();
+    if (!frames.length) { dialog.close(); return; }
+    s.slide = Math.max(0, Math.min(frames.length - 1, index));
+    const frame = frames[s.slide];
+    const slide = node('story-canvas-slide');
+    const scale = Math.min(slide.parentElement.clientWidth / frame.w, slide.parentElement.clientHeight / frame.h);
+    Object.assign(slide.style, {width: frame.w + 'px', height: frame.h + 'px', transform: `scale(${scale})`});
+    const cards = board.cards.filter(card => card.type !== 'frame' && card.x >= frame.x && card.y >= frame.y
+      && card.x + card.w <= frame.x + frame.w && card.y + card.h <= frame.y + frame.h);
+    const positioned = cards.map(card => ({...card, x: card.x - frame.x, y: card.y - frame.y}));
+    slide.innerHTML = positioned.map(card => cardHtml(card, true)).join('')
+      + `<svg class="sc-links" width="1" height="1" aria-hidden="true">${linksHtml({cards: positioned, links: board.links})}</svg>`;
+    node('story-canvas-slide-name').textContent = `${s.slide + 1} / ${frames.length} · ${frame.title || t('Frame')}`;
+    node('story-canvas-prev').disabled = s.slide === 0;
+    node('story-canvas-next').disabled = s.slide === frames.length - 1;
   }
 
   function disarm(button) {
@@ -1570,6 +1628,26 @@
       importBoard(file);
     });
     on('story-canvas-copy', 'click', () => newBoard(s.boardId));
+    on('story-canvas-restore', 'click', event => restoreBoard(event.target.closest('[data-restore]')?.dataset.restore));
+    const slides = node('story-canvas-slides');
+    on('story-canvas-present', 'click', () => {
+      slides.showModal();
+      showSlide(0);
+      node('story-canvas-end').focus();
+    });
+    on('story-canvas-prev', 'click', () => showSlide(s.slide - 1));
+    on('story-canvas-next', 'click', () => showSlide(s.slide + 1));
+    on('story-canvas-end', 'click', () => slides.close());
+    slides.addEventListener('cancel', event => event.stopPropagation());
+    slides.addEventListener('close', () => node('story-canvas-present').focus());
+    slides.addEventListener('keydown', event => {
+      event.stopPropagation();
+      if (['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+        event.preventDefault();
+        showSlide(s.slide + (event.key === 'ArrowLeft' ? -1 : 1));
+      }
+    });
+    doc.defaultView?.addEventListener('resize', () => { if (slides.open) showSlide(s.slide); });
     on('story-canvas-delete', 'click', () => deleteBoard());
     for (const button of host.querySelectorAll('[data-sc-export]')) {
       button.addEventListener('click', () => exportBoard(button.dataset.scExport));

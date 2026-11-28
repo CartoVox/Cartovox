@@ -484,7 +484,7 @@ def _canvas_stamp(world_dir: str) -> Any:
 def _canvas_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
     from . import story_canvas
     try:
-        boards = [story_canvas.clean(board) for board in story_canvas._read(world_dir)]
+        boards = story_canvas.boards(world_dir)
     except (OSError, ValueError):
         return []
     out: List[Optional[Dict[str, Any]]] = []

@@ -174,3 +174,15 @@
   .sc-knob { transition: none; }
 }
 }
+
+@layer workspaces {
+.sc-slides {
+  inset: 0; margin: 0; padding: 0; border: 0; width: 100vw; height: 100dvh;
+  max-width: none; max-height: none; background: var(--bg); color: var(--ink);
+}
+.sc-slides[open] { display: flex; flex-direction: column; }
+.sc-screen { display: grid; flex: 1; min-height: 0; overflow: hidden; place-items: center; grid-template: minmax(0,1fr) / minmax(0,1fr); }
+#story-canvas-slide { position: relative; overflow: hidden; background: var(--bg-raised); }
+.sc-slides nav { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-2); }
+.sc-slides .sc-card, .sc-slides .sc-links { pointer-events: none; }
+}

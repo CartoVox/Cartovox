@@ -229,9 +229,13 @@ def test_unused_story_canvas_images_are_pruned_safely(world):
     assert p2.exists()
     assert p_orphan.exists()
 
-    # Deleting Board B now deletes img2 since no remaining board uses it.
+    # A deleted board keeps its picture and revision history until restored.
     story_canvas.delete(world, b["id"], b["revision"])
-    assert not p2.exists()
+    assert p2.exists()
+    assert story_canvas.trash(world)[0]["id"] == b["id"]
+    restored = story_canvas.restore(world, b["id"])
+    assert restored["cards"] == b["cards"] and restored["revision"] == b["revision"] + 1
+    assert not story_canvas.trash(world)
 
     # Listing on open skips fresh orphan within grace window, then removes it once aged past grace.
     get_story_canvases("w", world, {}, {})
@@ -240,3 +244,35 @@ def test_unused_story_canvas_images_are_pruned_safely(world):
     os.utime(p_orphan, (old, old))
     get_story_canvases("w", world, {}, {})
     assert not p_orphan.exists()
+
+
+def test_raster_and_pdf_draw_the_character_of_markdown(world):
+    render = story_canvas_render
+    assert list(render._styled_lines("# A heading\nSome **bold** and *lean* type.")) == [
+        (1, [("A heading", True, False)]),
+        (0, [("Some ", False, False), ("bold", True, False), (" and ", False, False),
+             ("lean", False, True), (" type.", False, False)])]
+    board = story_canvas.create(world, "Lettering")
+    def exports(text, version):
+        story_canvas.save(world, board["id"], version, {"title": "Lettering", "cards": [
+            {"id": "letter", "type": "note", "text": text, "x": 0, "y": 0, "w": 350, "h": 250}]})
+        return [render.export(world, board["id"], fmt)[0] for fmt in ("png", "pdf")]
+    plain = exports("A heading\nSome bold and lean type.", 1)
+    styled = exports("# A heading\nSome **bold** and *lean* type.", 2)
+    assert all(a != b for a, b in zip(plain, styled))
+
+
+def test_saved_child_atlas_pictures_are_crop_sources(world):
+    from pathlib import Path
+    root = Path(world)
+    for file in ("continents/2/atlas/land-123456789abcd012.png", "regions/my-bay/card.png",
+                 "regions/my-bay/high/atlas/spans-123456789abcd012.png",
+                 "continents/2/atlas/land-123456789abcd012-thumb.png"):
+        dest = root / file
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (50, 30), "green").save(dest)
+    (root / "regions/my-bay/region.json").write_text('{"name":"Alder Bay"}')
+    sources = story_canvas.map_sources(world)
+    assert len(sources) == 4 and all("-thumb" not in row["file"] for row in sources)
+    assert any("Alder Bay" in row["title"] for row in sources)
+    assert any("Continent 2" in row["title"] for row in sources)

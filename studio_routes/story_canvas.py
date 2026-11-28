@@ -46,6 +46,7 @@ def get_story_canvases(_world_id: str, world_dir: str, query: Query,
                                         query_flag(query, "player")))
         story_canvas.prune_unused_images(world_dir, grace_seconds=300.0)
         return JsonResponse({"boards": [story_canvas.summary(row) for row in story_canvas.boards(world_dir)],
+                             "trash": [] if query_flag(query, "player") else story_canvas.trash(world_dir),
                              "maps": sidecars(story_canvas.map_sources(world_dir))})
     except KeyError as exc:
         return JsonResponse(_missing(exc), 404)
@@ -70,7 +71,12 @@ def post_story_canvases(_world_id: str, world_dir: str, body: Mapping[str, Any],
             return JsonResponse(_answer(world_dir, saved))
         if action == "delete":
             rows = story_canvas.delete(world_dir, body.get("board_id"), body.get("revision"))
-            return JsonResponse({"boards": [story_canvas.summary(row) for row in rows]})
+            return JsonResponse({"boards": [story_canvas.summary(row) for row in rows],
+                                 "trash": story_canvas.trash(world_dir)})
+        if action == "restore":
+            restored = story_canvas.restore(world_dir, body.get("board_id"))
+            return JsonResponse({**_answer(world_dir, restored), "trash": story_canvas.trash(world_dir),
+                                 "boards": [story_canvas.summary(row) for row in story_canvas.boards(world_dir)]})
         if action == "image":
             return JsonResponse(story_canvas.add_image(world_dir, body.get("data")))
         from world.ui_text import Text

@@ -50,9 +50,12 @@ def _font_path(bold: bool) -> str:
 
 
 @lru_cache(maxsize=32)
-def _font(size: int, bold: bool = False):
+def _font(size: int, bold: bool = False, italic: bool = False):
     from PIL import ImageFont
-    return ImageFont.truetype(_font_path(bold), max(6, int(size)))
+    path = _font_path(bold)
+    if italic:
+        path = os.path.join(os.path.dirname(path), "DejaVuSans-BoldOblique.ttf" if bold else "DejaVuSans-Oblique.ttf")
+    return ImageFont.truetype(path, max(6, int(size)))
 
 
 def _plain(text: str) -> List[str]:
@@ -68,6 +71,55 @@ def _plain(text: str) -> List[str]:
         line = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", line)
         out.append(line)
     return out
+
+
+def _styled_lines(text):
+    """Yield heading levels and runs of inline Markdown with the same marks as the canvas."""
+    for raw in text.splitlines():
+        line = raw.strip()
+        heading = re.match(r"^(#{1,6})\s+", line)
+        level = len(heading[1]) if heading else 0
+        line = line[heading.end():] if heading else re.sub(r"^[-*+]\s+", "• ", line)
+        line = re.sub(r"\[\[(?:[^]|]+\|)?([^]]+)\]\]", r"\1", line)
+        line = re.sub(r"\[([^]]+)\]\([^)]*\)", r"\1", line)
+        spans = []
+        for chunk in re.split(r"(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)", line):
+            if not chunk:
+                continue
+            bold = chunk.startswith("**") and chunk.endswith("**") and len(chunk) > 4
+            italic = not bold and chunk.startswith("*") and chunk.endswith("*") and len(chunk) > 2
+            trim = 2 if bold else 1 if italic or (chunk.startswith("`") and chunk.endswith("`")) else 0
+            spans.append((chunk[trim:-trim] if trim else chunk, bool(level) or bold, italic))
+        yield level, spans
+
+
+def _paint_body(draw, layout, card, x, y, width, bottom, scale, ink):
+    lines = [(0, [(fact, False, False)]) for fact in layout.facts(card)]
+    if lines and card.get("text"):
+        lines.append((0, []))
+    lines.extend(_styled_lines(card.get("text") or ""))
+    for level, spans in lines:
+        size = BODY_PT + (max(2, 8 - level) if level else 0)
+        step = (size + 4) * scale
+        cursor = x
+        pending_space = False
+        for span, bold, italic in spans:
+            face = _font(round(size * scale), bold, italic)
+            for word in re.findall(r"\s+|\S+", span):
+                if word.isspace():
+                    pending_space = True
+                    continue
+                space = face.getlength(" ") if pending_space and cursor > x else 0
+                if cursor > x and cursor + space + face.getlength(word) > x + width:
+                    y += step
+                    cursor, space = x, 0
+                if y + step > bottom:
+                    return
+                shown = _ellipsis(word, face, width)
+                draw.text((cursor + space, y), shown, font=face, fill=ink)
+                cursor += space + face.getlength(shown)
+                pending_space = False
+        y += step
 
 
 def _wrap(lines: Sequence[str], font, width: float, limit: int) -> List[str]:
@@ -365,11 +417,7 @@ def raster(layout: _Layout, scale: Optional[float] = None):
                 font = _font(round(TITLE_PT * scale), True)
                 draw.text((rect[0] + PAD * scale, y), _ellipsis(title, font, inner), font=font, fill=ink)
                 y += (TITLE_PT + 8) * scale
-            font = _font(round(BODY_PT * scale))
-            room = int((rect[3] - PAD * scale - y) / ((BODY_PT + 4) * scale))
-            for line in _wrap(layout.body(card), font, inner, max(0, room)):
-                draw.text((rect[0] + PAD * scale, y), line, font=font, fill=ink)
-                y += (BODY_PT + 4) * scale
+            _paint_body(draw, layout, card, rect[0] + PAD * scale, y, inner, rect[3] - PAD * scale, scale, ink)
         if card.get("hidden"):
             dashed(rect, STRING, max(1, int(2 * scale)))
             gm_tag(rect)
