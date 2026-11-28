@@ -80,8 +80,22 @@ def test_every_tag_has_a_label_on_the_page():
     # A tag without one would show its raw id, in English, on every shelf.
     source = (ROOT / "web/discover.js").read_text(encoding="utf-8")
     labels = source.split("function tagLabel", 1)[1].split("}[tag]", 1)[0]
-    for tag in {tag for row in CATALOGUE["worlds"] for tag in row["tags"]}:
-        assert f"{tag}: t('" in labels, tag
+    assert set(re.findall(r"(\w+): t\('", labels)) == set(discover.TAGS)
+    assert {tag for row in CATALOGUE["worlds"] for tag in row["tags"]} <= set(discover.TAGS)
+
+
+def test_climate_tags_say_which_climate():
+    # "Climate" told a reader nothing; a world's tags name the climate it has.
+    tags = {row["id"]: set(row["tags"]) for row in CATALOGUE["worlds"]}
+    assert not any("climate" in row for row in tags.values())
+    assert {"ice", "cold"} <= tags["ice-age"] and {"ice", "cold"} <= tags["snowball"]
+    assert {"sky", "daynight"} <= tags["tidally-locked"] and "daynight" in tags["long-day"]
+    assert {"forests", "hot"} <= tags["hothouse"] and {"dry", "cold"} <= tags["cold-steppe"]
+    for tag in ("hot", "cold", "dry", "wet", "daynight"):
+        assert sum(tag in row for row in tags.values()) >= 4, tag
+    broken = json.loads(json.dumps(CATALOGUE))
+    broken["worlds"][0]["tags"] = ["ice", "climate"]
+    assert any("unknown tag" in line for line in discover.validate(broken))
 
 
 def test_every_world_text_reads_in_every_interface_language():

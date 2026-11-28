@@ -16,7 +16,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function discoverModule() {
   'use strict';
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
-    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+    ?? String(key).replace(/\|[a-z][a-z0-9-]*$/, '')
+      .replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const ASSETS = '/assets/discover/';
   const RARITIES = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
@@ -85,13 +86,17 @@
     }[rarity] || rarity;
   }
 
+  /* One label per tag in world/discover_catalogue.py TAGS. The climate
+     words carry a context of their own: as a world's tag they describe
+     the world, not a reading. */
   function tagLabel(tag) {
     return {
       continents: t('Continents'), islands: t('Islands'), ice: t('Ice'), desert: t('Desert'),
       ocean: t('Ocean'), sky: t('Strange skies'), shape: t('Odd shapes'), seasons: t('Seasons'),
       tides: t('Tides'), mountains: t('Mountains'), rivers: t('Rivers'), tropics: t('Tropics'),
-      volcanic: t('Volcanic'), coasts: t('Coasts'), climate: t('Climate'),
-      forests: t('Forests'), lakes: t('Lakes'), magic: t('Magic'),
+      volcanic: t('Volcanic'), coasts: t('Coasts'), forests: t('Forests'), lakes: t('Lakes'),
+      magic: t('Magic'), hot: t('Hot|world-tag'), cold: t('Cold|world-tag'), dry: t('Dry|world-tag'),
+      wet: t('Wet|world-tag'), daynight: t('Day and night'),
     }[tag] || tag;
   }
 

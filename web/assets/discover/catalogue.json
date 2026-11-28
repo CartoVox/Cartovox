@@ -278,7 +278,7 @@
    "special": "The planet is in a glacial age: ice sheets spread from the poles, the seas stand lower, and tundra and taiga reach far toward the equator.",
    "tags": [
     "ice",
-    "climate"
+    "cold"
    ],
    "rarity": "uncommon",
    "recipe": {
@@ -412,7 +412,8 @@
    "special": "A dry world with no seas. Rain is scarce, rivers are short-lived and the only water collects in basins, so life clings to the few wet highlands.",
    "tags": [
     "desert",
-    "sky"
+    "sky",
+    "dry"
    ],
    "rarity": "rare",
    "recipe": {
@@ -549,7 +550,8 @@
    "special": "Ocean covers almost the whole planet and nothing freezes. A handful of island chains and small landmasses are all the ground there is.",
    "tags": [
     "ocean",
-    "islands"
+    "islands",
+    "hot"
    ],
    "rarity": "rare",
    "recipe": {
@@ -688,7 +690,7 @@
    "special": "The world is tidally locked to a small red star that never moves in the sky. Under the star the day side is a rain-fed forest ringed by desert, and past the twilight ring the night side lies frozen under ice.",
    "tags": [
     "sky",
-    "climate"
+    "daynight"
    ],
    "rarity": "legendary",
    "recipe": {
@@ -824,7 +826,7 @@
    "special": "A snowball phase: the climate is held at more than half the globe under ice, and the only open ground is a girdle of continents round the warm middle of the world.",
    "tags": [
     "ice",
-    "climate"
+    "cold"
    ],
    "rarity": "rare",
    "recipe": {
@@ -1097,7 +1099,8 @@
    "special": "With its axis tipped past sixty degrees, each pole faces the sun for half the year. Seasons are violent and the poles, not the equator, take the year's greatest heat.",
    "tags": [
     "seasons",
-    "sky"
+    "sky",
+    "daynight"
    ],
    "rarity": "rare",
    "recipe": {
@@ -1503,7 +1506,8 @@
    "special": "An old, warm and very wet world. Its long-eroded limestone uplands hold fields of tower karst, sinkholes and cenotes, and a flat-topped tepui stands over the rainforest. Continent and region maps draw them in their own shapes.",
    "tags": [
     "tropics",
-    "mountains"
+    "mountains",
+    "wet"
    ],
    "rarity": "uncommon",
    "recipe": {
@@ -1637,7 +1641,8 @@
    "special": "The most coastline a world can carry: continents drawn out into reaching arms, with glacial fjords cutting deep into every cold shore.",
    "tags": [
     "coasts",
-    "ice"
+    "ice",
+    "cold"
    ],
    "rarity": "uncommon",
    "recipe": {
@@ -1905,7 +1910,8 @@
    "special": "One great continent, old and dry, with towering ranges round high plateaus. Its great rivers cut canyons on their way to the sea, and mesas and a tepui stand in the dry country.",
    "tags": [
     "desert",
-    "mountains"
+    "mountains",
+    "dry"
    ],
    "rarity": "uncommon",
    "recipe": {
@@ -2173,7 +2179,8 @@
    "special": "Land girdles the middle of the world and the planet is warm and wet. Extreme seasons swing the rains back and forth across it in great monsoons.",
    "tags": [
     "tropics",
-    "seasons"
+    "seasons",
+    "wet"
    ],
    "rarity": "uncommon",
    "recipe": {
@@ -2578,7 +2585,7 @@
    "special": "A month-long day and almost no Coriolis force: the tidy wind belts of a fast planet break down and the climate follows the sun across each long day.",
    "tags": [
     "sky",
-    "climate"
+    "daynight"
    ],
    "rarity": "rare",
    "recipe": {
@@ -2846,7 +2853,9 @@
    "special": "Little atmosphere holds little heat or water: a small, cold and dry world of wide deserts, harsh nights and thin snows.",
    "tags": [
     "desert",
-    "sky"
+    "sky",
+    "cold",
+    "dry"
    ],
    "rarity": "rare",
    "recipe": {
@@ -3253,7 +3262,7 @@
    "special": "The planet orbits two stars that whirl round each other, a yellow sun and a smaller orange one. Their combined light warms the whole world, and every day brings a double sunrise, a double sunset and two shadows.",
    "tags": [
     "sky",
-    "climate"
+    "hot"
    ],
    "rarity": "rare",
    "recipe": {
@@ -3392,7 +3401,8 @@
    "special": "Heavy, steamy air and a strong greenhouse hold the heat and carry it to the poles, so no ice sheet can form. Unlike a greenhouse ocean world it keeps wide continents, and forest covers most of them, from equatorial jungle to warm woods at the poles, broken only by high ranges.",
    "tags": [
     "forests",
-    "climate"
+    "hot",
+    "wet"
    ],
    "rarity": "uncommon",
    "recipe": {
@@ -3529,7 +3539,8 @@
    "special": "A cool planet with little rain. Forests cling to the wettest coasts while the interiors roll out as open steppe and grassland, turning to cold desert and tundra toward the poles: horse country, made for nomads.",
    "tags": [
     "desert",
-    "climate"
+    "dry",
+    "cold"
    ],
    "rarity": "common",
    "recipe": {
@@ -3804,7 +3815,8 @@
    "special": "Rain is plentiful and the continents are wide, so a few great rivers gather the water of whole lands and carry it thousands of kilometres. Their flood plains are wide and fertile and their mouths spread into great deltas.",
    "tags": [
     "rivers",
-    "continents"
+    "continents",
+    "wet"
    ],
    "rarity": "common",
    "recipe": {
@@ -3943,7 +3955,8 @@
    "special": "Its mountains were worn away long ago. The land lies low and gentle, rivers wander slowly across it, and where the ground can barely drain the rain it turns to bog, fen, marsh and swamp forest.",
    "tags": [
     "rivers",
-    "lakes"
+    "lakes",
+    "wet"
    ],
    "rarity": "uncommon",
    "recipe": {
@@ -4079,7 +4092,7 @@
    "special": "The planet turns against its orbit. The sun rises in the west and sets in the east, the trade winds and westerlies blow the other way round, and so the rainy coasts, the deserts and the rain shadows fall on the opposite sides from ours.",
    "tags": [
     "sky",
-    "climate"
+    "daynight"
    ],
    "rarity": "rare",
    "recipe": {
@@ -4215,7 +4228,8 @@
    "special": "A warm, wet world of many islands and small continents. Rainforest runs down to every shore and short crossings link one island to the next: spice islands for traders, pirates and sea kings.",
    "tags": [
     "islands",
-    "tropics"
+    "tropics",
+    "wet"
    ],
    "rarity": "common",
    "recipe": {
@@ -4625,7 +4639,7 @@
    "special": "With no axial tilt and a round orbit, the sun stands over the equator all year. There are no summers and no winters, so the climate falls into sharp, steady belts, from a heat that never breaks to polar ice that never thaws.",
    "tags": [
     "seasons",
-    "climate"
+    "daynight"
    ],
    "rarity": "rare",
    "recipe": {
@@ -5068,7 +5082,9 @@
    "special": "Caravan roads can follow the coast where the dry interior meets the sea.",
    "tags": [
     "sky",
-    "desert"
+    "desert",
+    "hot",
+    "dry"
    ],
    "rarity": "rare",
    "recipe": {
@@ -5211,7 +5227,8 @@
    "special": "Trace a sea voyage between the island arcs and choose which harbours can see one another.",
    "tags": [
     "ocean",
-    "volcanic"
+    "volcanic",
+    "hot"
    ],
    "rarity": "legendary",
    "recipe": {
@@ -5352,7 +5369,8 @@
    "special": "Follow the floodplains, then compare their light at opposite solstices.",
    "tags": [
     "rivers",
-    "seasons"
+    "seasons",
+    "daynight"
    ],
    "rarity": "rare",
    "recipe": {
@@ -5492,7 +5510,8 @@
    "special": "Pick a pass between two lake basins and read the elevation along the journey.",
    "tags": [
     "mountains",
-    "lakes"
+    "lakes",
+    "dry"
    ],
    "rarity": "uncommon",
    "recipe": {
@@ -5770,7 +5789,8 @@
    "special": "Read the wind arrows against the wet side of the mountains before placing a plantation.",
    "tags": [
     "tropics",
-    "seasons"
+    "seasons",
+    "wet"
    ],
    "rarity": "rare",
    "recipe": {
@@ -5907,7 +5927,8 @@
    "special": "Move from a fjord to the sky study to see the host hanging above its moon.",
    "tags": [
     "ice",
-    "sky"
+    "sky",
+    "cold"
    ],
    "rarity": "legendary",
    "recipe": {
@@ -6184,7 +6205,8 @@
    "special": "Three turns for every two orbits give the archipelago a solar day that outlasts its year.",
    "tags": [
     "islands",
-    "sky"
+    "sky",
+    "daynight"
    ],
    "rarity": "mythic",
    "recipe": {

@@ -38,6 +38,12 @@ PREVIEW_KINDS = ("globe", "map", "plate", "card")
 MAX_CATALOGUE_BYTES = 10 * 1024 * 1024
 ENTRY_ID = re.compile(r"[a-z0-9][a-z0-9-]{1,47}")
 MAX_TAGS = 4
+#: Every tag a world may carry; web/discover.js ``tagLabel`` names each one.
+#: hot, cold, dry and wet are the world's climate; daynight is an extreme
+#: day and night (a slow or locked spin, or a long polar day and night).
+TAGS = ("continents", "islands", "ice", "desert", "ocean", "sky", "shape", "seasons",
+        "tides", "mountains", "rivers", "tropics", "volcanic", "coasts", "forests",
+        "lakes", "magic", "hot", "cold", "dry", "wet", "daynight")
 MANIFEST_KEY = "discover_entry"
 ROMAN = ("II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 
@@ -94,6 +100,8 @@ def validate(catalogue: Any) -> List[str]:
         if (not isinstance(tags, list) or not 2 <= len(tags) <= MAX_TAGS
                 or not all(isinstance(tag, str) and tag for tag in tags)):
             problems.append(f"Discover entry {label!r} needs 2 to {MAX_TAGS} tags")
+        elif len(set(tags)) != len(tags) or any(tag not in TAGS for tag in tags):
+            problems.append(f"Discover entry {label!r} has a repeated or unknown tag")
         if row.get("rarity") not in RARITIES:
             problems.append(f"Discover entry {label!r} has no rarity")
         recipe = row.get("recipe")
