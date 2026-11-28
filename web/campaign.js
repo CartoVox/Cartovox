@@ -620,6 +620,8 @@ function skippedRecordNote(payload) {
 // renders are a draft rather than server state. Keep that draft beside the
 // campaign it belongs to: opening another world, switching campaigns, or a
 // desktop restart must not turn "Save" into an undocumented time limit.
+let campaignFormRevision = '';
+const windowDrafts = new Map();
 const CAMPAIGN_DRAFT_PREFIX = 'cartovox.campaignDraft.';
 
 function campaignDraftKey(campaign = activeCampaign()) {
@@ -646,6 +648,7 @@ function campaignDraftFromControls() {
 function readCampaignDraft(campaign = activeCampaign()) {
   const key = campaignDraftKey(campaign);
   if (!key) return null;
+  if (windowDrafts.has(key)) return windowDrafts.get(key);
   try {
     const draft = JSON.parse(localStorage.getItem(key) || 'null');
     return draft && typeof draft === 'object' && !Array.isArray(draft)
@@ -656,7 +659,11 @@ function readCampaignDraft(campaign = activeCampaign()) {
 function clearCampaignDraft(campaign = activeCampaign()) {
   const key = campaignDraftKey(campaign);
   if (!key) return;
-  try { localStorage.removeItem(key); }
+  const own = windowDrafts.get(key);
+  windowDrafts.delete(key);
+  try {
+    if (!own || localStorage.getItem(key) === JSON.stringify(own)) localStorage.removeItem(key);
+  }
   catch (_) { /* the server save still succeeded */ }
 }
 
@@ -683,6 +690,8 @@ function saveCampaignDraft() {
     clearCampaignDraft();
     return;
   }
+  draft.profile_revision = campaignFormRevision;
+  windowDrafts.set(key, draft);
   try { localStorage.setItem(key, JSON.stringify(draft)); }
   catch (_) { /* private mode: the form still works for this session */ }
 }
@@ -695,6 +704,8 @@ function restoreCampaignDraft(campaign) {
     return false;
   }
   const el = campaignElements();
+  campaignFormRevision = draft.profile_revision || '';
+  windowDrafts.set(campaignDraftKey(campaign), draft);
   if (typeof draft.name === 'string') el.name.value = draft.name;
   if (typeof draft.player_title === 'string') {
     el.playerTitle.value = draft.player_title;
@@ -804,7 +815,9 @@ async function loadCampaigns(options = {}) {
       setCampaignStatus(unavailable);
       return;
     }
-    if (!response.ok) throw new Error(result.error || t('Could not load campaigns'));
+    if (!response.ok) throw new Error(globalThis.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error)
+      || result.error || t('Could not load campaigns'));
+    if (options.discardDraft) clearCampaignDraft(options.discardDraft);
     result.worldId = worldId;
     state.campaignData = result;
     renderCampaignStudio();
@@ -893,6 +906,7 @@ function renderCampaignEditor(campaign) {
   el.select.innerHTML = state.campaignData.campaigns.map(row =>
     `<option value="${escapeHtml(row.id)}" ${row.id === campaign.id ? 'selected' : ''}>${escapeHtml(row.name)}</option>`
   ).join('');
+  campaignFormRevision = campaign.profile_revision || '';
   el.name.value = campaign.name || '';
   el.playerTitle.value = campaign.player_title || '';
   el.summary.value = campaign.player_summary || '';
@@ -1717,6 +1731,7 @@ function restorePlayerMode() {
 async function saveCampaignProfile() {
   const campaign = activeCampaign();
   if (!campaign) return;
+  const worldId = state.activeWorldId;
   const el = campaignElements();
   const visibleMapViews = checkedCampaignValues(el.mapViews, 'data-campaign-map-view');
   const baseMap = visibleMapViews.includes(el.baseMap.value)
@@ -1724,7 +1739,7 @@ async function saveCampaignProfile() {
   try {
     setCampaignStatus(t('Saving campaign profile…'));
     await campaignCommand({
-      action: 'update', campaign_id: campaign.id, updates: {
+      action: 'update', campaign_id: campaign.id, profile_revision: campaignFormRevision, updates: {
         name: el.name.value,
         player_title: el.playerTitle.value,
         player_summary: el.summary.value,
@@ -1738,12 +1753,28 @@ async function saveCampaignProfile() {
           ...(campaign.revealed_feature_ids || []).filter(id => String(id).startsWith('characters:')),
         ],
       },
-    }, { busy: { control: el.save, working: t('Saving…') } });
+    }, { render: false, busy: { control: el.save, working: t('Saving…') } });
     clearCampaignDraft(campaign);
     if (state.campaignData) state.campaignData.worldId = state.activeWorldId;
     renderCampaignStudio();
     setCampaignStatus(t('Campaign profile saved.'));
-  } catch (error) { setCampaignStatus(error.message, true); }
+  } catch (error) {
+    if (worldId !== state.activeWorldId || campaign.id !== activeCampaign()?.id) return;
+    setCampaignStatus(error.message, true);
+    if (!error.conflict?.profile) return;
+    const choice = await requestConfirmation({
+      title: t('Load the saved profile?'), description: t('Loading replaces your draft with the saved profile. Cancel to keep your draft.'),
+      confirmLabel: t('Load saved profile'), alternativeLabel: t('Review my draft'),
+    });
+    if (worldId !== state.activeWorldId || campaign.id !== activeCampaign()?.id) return;
+    if (choice === 'alternative') {
+      campaignFormRevision = error.conflict.revision;
+      saveCampaignDraft();
+      setCampaignStatus(t('Review your draft and save again to replace the saved profile.'));
+    } else if (choice === true) {
+      await loadCampaigns({ force: true, discardDraft: campaign });
+    }
+  }
 }
 
 /* Campaign templates (world/campaign_templates.py): a setup kept in the

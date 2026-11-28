@@ -149,3 +149,44 @@ def test_campaign_open_tabletop_keeps_its_height_while_the_form_scrolls(atlas_pa
       return [button.getBoundingClientRect().height, natural];
     }""")
     assert abs(heights[0] - heights[1]) < 0.5, heights
+
+
+def test_two_campaign_windows_keep_both_edits_until_the_author_chooses(atlas_page):
+    from dataclasses import replace
+    first = atlas_page
+    other = first.context.new_page()
+    second = replace(first, page=other)
+    try:
+        other.goto(first.server.url, wait_until="domcontentloaded")
+        for window in (first, second):
+            window.open_fixture_world()
+            window.open_workspace('world', 'campaign')
+            window.page.locator('.campaign-section-nav a[href="#campaign-name"]').click()
+        other.locator('#campaign-name').fill('Draft from the second window')
+        first.page.locator('#campaign-name').fill('Saved in the first window')
+        with first.page.expect_response(lambda response: response.url.endswith('/campaigns')
+                                        and response.request.method == 'PATCH') as saved:
+            first.page.locator('#campaign-save').click()
+        assert saved.value.status == 200
+        with other.expect_response(lambda response: response.url.endswith('/campaigns')
+                                   and response.request.method == 'PATCH') as stale:
+            other.locator('#campaign-save').click()
+        assert stale.value.status == 409
+        modal = other.get_by_role('dialog').filter(has_text='Load the saved profile?')
+        modal.get_by_text('Cancel', exact=True).click()
+        expect(other.locator('#campaign-name')).to_have_value('Draft from the second window')
+        other.locator('#campaign-save').click()
+        modal.get_by_role('button', name='Load saved profile', exact=True).click()
+        expect(other.locator('#campaign-name')).to_have_value('Saved in the first window')
+        first.page.locator('#campaign-name').fill('Another saved name')
+        first.page.locator('#campaign-save').click()
+        expect(first.page.locator('#campaign-status')).to_contain_text('Campaign profile saved')
+        other.locator('#campaign-name').fill('Reviewed draft')
+        other.locator('#campaign-save').click()
+        review = other.get_by_role('dialog').filter(has_text='Load the saved profile?')
+        review.get_by_role('button', name='Review my draft').click()
+        expect(other.locator('#campaign-name')).to_have_value('Reviewed draft')
+        other.locator('#campaign-save').click()
+        expect(other.locator('#campaign-status')).to_contain_text('Campaign profile saved')
+    finally:
+        other.close()

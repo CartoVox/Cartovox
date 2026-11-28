@@ -8,6 +8,8 @@ does not erase what a table has discovered.
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import math
 import os
 import re
@@ -20,8 +22,8 @@ from . import campaign_board
 from . import campaign_fog
 from . import campaign_war
 from . import discovery
-from .manifest import atomic_write_json, read_json, read_shared_json
-from .ui_text import messages
+from .manifest import atomic_write_json, load_json, read_json, read_shared_json
+from .ui_text import Text, messages
 
 
 CAMPAIGN_FILE = "campaigns.json"
@@ -891,6 +893,23 @@ def campaign_calendar(world_dir: str, campaign: Mapping[str, Any],
         return None
 
 
+_PROFILE_FIELDS = ("name", "player_title", "player_summary", "base_map_view", "visible_map_views",
+                   "visible_lore_categories", "revealed_feature_ids")
+
+
+class ProfileConflict(ValueError):
+    """The editor opened a different saved profile."""
+
+    def __init__(self, revision: str):
+        super().__init__(Text("Another window saved this campaign profile. Your draft is still here."))
+        self.revision = revision
+
+
+def _profile_revision(campaign: Mapping[str, Any]) -> str:
+    values = [campaign.get(key) for key in _PROFILE_FIELDS]
+    return hashlib.sha256(json.dumps(values, ensure_ascii=True).encode("ascii")).hexdigest()[:16]
+
+
 def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]:
     from .ui_text import message
     calendar = world_calendar(world_dir)
@@ -905,6 +924,7 @@ def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]
                                                  clock.get("start_day_of_year") or 0.0)
         # The revision a board save names, then each card's date in the
         # world's calendar: both computed on read, never stored.
+        campaign["profile_revision"] = _profile_revision(campaign)
         campaign["board_revision"] = campaign_board.revision(campaign.get("board"))
         start = (campaign.get("clock") or {}).get("start_day_of_year") or 0.0
         # A journey saved from Travel, in the campaign's dates.
@@ -973,9 +993,22 @@ def load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, An
         return _load_campaigns(world_dir, create_default)
 
 
+def _read_campaign_file(path: str) -> Mapping[str, Any]:
+    problem = Text("The campaign file is damaged. Restore campaigns.json from a world backup, then reopen Campaigns.")
+    try:
+        raw = load_json(path)
+    except FileNotFoundError:
+        return {}
+    except ValueError as exc:
+        raise ValueError(problem) from exc
+    if not isinstance(raw, dict) or not isinstance(raw.get("campaigns"), list):
+        raise ValueError(problem)
+    return raw
+
+
 def _load_campaigns(world_dir: str, create_default: bool = False) -> Dict[str, Any]:
     path = os.path.join(world_dir, CAMPAIGN_FILE)
-    raw = read_json(path, {}) or {}
+    raw = _read_campaign_file(path)
     campaigns, skipped = _normalise_all(raw.get("campaigns"))
     if create_default and not campaigns:
         campaigns = [_new_campaign()]
@@ -1012,6 +1045,7 @@ def find_campaign(world_dir: str, campaign_id: Any) -> Dict[str, Any] | None:
 def save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
     from .document_lock import document_lock
     with document_lock(world_dir):
+        _read_campaign_file(os.path.join(world_dir, CAMPAIGN_FILE))
         return _save_campaigns(world_dir, data)
 
 
@@ -1023,6 +1057,7 @@ def _save_campaigns(world_dir: str, data: Mapping[str, Any]) -> Dict[str, Any]:
               "active_id": active, "campaigns": campaigns}
     for campaign in campaigns:
         campaign.pop("clock_label", None)
+        campaign.pop("profile_revision", None)
         campaign.pop("board_revision", None)
         campaign.pop("battles_revision", None)
         campaign.pop("force_states", None)
@@ -1119,6 +1154,9 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             from .campaign_templates import save as save_template
             report = {"template": save_template(campaign, command.get("title") or campaign.get("name"))}
         elif action == "update":
+            if ("profile_revision" in command
+                    and command["profile_revision"] != _profile_revision(campaign)):
+                raise ProfileConflict(_profile_revision(campaign))
             updates = copy.deepcopy(dict(command.get("updates") or {}))
             # The board is saved only by save_board, and the battle log only by
             # the battle commands, which check their revisions.
@@ -1309,7 +1347,6 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             days = round(_number(command.get("days", RESTOCK_DAYS), 1, 365), 1)
             town = town_near(world_dir, token["lat"], token["lon"])
             if town is None:
-                from .ui_text import Text
                 raise ValueError(Text("No town within {km} km of {name} to restock at; forage instead, "
                                       "or move the token to a town.", km=f"{RESTOCK_KM:g}", name=token["name"]))
             for key in ("supplies_days", "water_days"):
@@ -1442,7 +1479,7 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             # A player's action from their own device, for the session recap.
             _player_log_entry(campaign, command["player_log"])
         campaign["updated_at"] = int(time.time())
-    result = save_campaigns(world_dir, data)
+    result = _save_campaigns(world_dir, data)
     if report is not None and "template" in report:
         result["template"] = report["template"]
     elif report is not None and "battle_id" in report:

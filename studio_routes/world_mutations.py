@@ -137,6 +137,7 @@ def patch_hex_keys(_world_id: str, world_dir: str, body: Body,
 
 def patch_campaigns(_world_id: str, world_dir: str, body: Body,
                     _params: Mapping[str, str]) -> JsonResponse:
+    from world.campaign import ProfileConflict
     from world.campaign_battles import BattleConflict
     from world.campaign_board import BoardConflict
     from world.campaign_starters import StarterConflict
@@ -150,6 +151,8 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         result = update_campaigns(world_dir, body)
         invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         return JsonResponse(result)
+    except ProfileConflict as exc:
+        return JsonResponse({**error_body(exc), "conflict": {"profile": True, "revision": exc.revision}}, 409)
     except BoardConflict as exc:
         # A board save made from an older read: nothing is written, and the
         # board as it now stands goes back so the change can be put on it.
@@ -167,7 +170,13 @@ def patch_campaigns(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc, str(exc)), 409)
     except KeyError as exc:
         return JsonResponse(error_body(exc, error_text(exc)), 404)
-    except (OSError, TypeError, ValueError) as exc:
+    except OSError as exc:
+        import errno
+        if exc.errno == errno.ENOSPC:
+            from world.ui_text import Text
+            return JsonResponse(error_body(Text("The disk is full. Free some space and save again.")), 507)
+        return JsonResponse(error_body(exc), 400)
+    except (TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc, str(exc)), 400)
 
 
