@@ -50,6 +50,28 @@ def test_the_pack_holds_each_part_and_says_what_it_left_out(tmp_path, monkeypatc
     assert not one_off.exists()
 
 
+def test_the_geojson_and_geopackage_in_one_download_share_the_coastline(tmp_path, monkeypatch):
+    world = tmp_path / "pack"
+    world.mkdir()
+    np.savez(world / "world_data.npz", land=np.ones((4, 8), dtype=bool))
+    reads = []
+
+    def features(folder):
+        reads.append(folder)
+        return {"type": "FeatureCollection", "features": [
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [12, 4]},
+             "properties": {"type": "Town", "name": "River mouth"}}]}
+
+    monkeypatch.setattr(world_exports, "_features_document", features)
+    monkeypatch.setattr(world_exports, "MAP_PACK", (
+        ("gis/features.geojson", None, {}), ("gis/features.gpkg", None, {}),
+    ))
+    response = world_exports.get_map_pack("pack", str(world), {}, {})
+    assert reads == [str(world)]
+    with zipfile.ZipFile(response.path) as archive:
+        assert set(archive.namelist()) == {"gis/features.geojson", "gis/features.gpkg", "README.txt"}
+
+
 def test_a_world_without_terrain_has_no_pack(tmp_path):
     root = tmp_path / "worlds"
     (root / "world_empty").mkdir(parents=True)

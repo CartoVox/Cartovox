@@ -10,7 +10,7 @@ from pathlib import Path
 from .biomes import BIOME_NAMES
 from .cell_data import pinned_cell_data
 from .gazetteer import build_gazetteer_index
-from .manifest import read_json
+from .manifest import read_json, read_shared_json
 
 KINDS = frozenset(('cities', 'realms', 'divisions', 'continents', 'lands', 'ranges',
                    'deserts', 'rivers', 'lakes', 'oceans', 'waters', 'powers',
@@ -77,7 +77,7 @@ def places(world_dir):
     return result
 
 
-def _settlement_facts(rows, settlements, summary, path):
+def _settlement_facts(rows, settlements, summary, path, height):
     """A settlement's saved population, distance to the sea and harbour.
 
     The distance to the sea is the one reading the dossier, Travel and
@@ -87,11 +87,6 @@ def _settlement_facts(rows, settlements, summary, path):
     was "106.5 km from the sea" here.
     """
     from .coast_reading import cell_km, coast_reading
-    height = None
-    if path.exists():
-        with pinned_cell_data(str(path)) as data:
-            if 'elevation' in data.files and data['elevation'].ndim == 2:
-                height = data['elevation'].shape[0]
     config = read_json(str(path.parent / 'world_config.json'), {}) or {}
     cell = cell_km(height, (summary.get('planet') or {}).get('radius_km')
                    or config.get('radius_km') or 6371.0)
@@ -160,7 +155,7 @@ def _region_facts(rows, world_dir):
 
 def catalog(world_dir):
     rows = places(world_dir)
-    summary = read_json(str(Path(world_dir) / 'world_summary.json'), {}) or {}
+    summary = read_shared_json(str(Path(world_dir) / 'world_summary.json'), {}) or {}
     names = summary.get('names') or {}
     settlements = {f'{prefix}{i}': site for group, prefix in
                    (('cradles', 'C'), ('secondary_centres', 's'), ('towns', 't'))
@@ -171,15 +166,16 @@ def catalog(world_dir):
         row['readings'] = {}
     warnings = []
     path = Path(world_dir) / 'world_data.npz'
-    _settlement_facts(rows, settlements, summary, path)
     regional = _region_facts(rows, world_dir)
     if not path.exists():
+        _settlement_facts(rows, settlements, summary, path, None)
         warnings.append('No saved field archive: geographic readings are unavailable.')
     else:
         with pinned_cell_data(str(path)) as data:
             if 'elevation' not in data.files or data['elevation'].ndim != 2 or 0 in data['elevation'].shape:
                 raise ValueError('The saved world has no usable geographic grid')
             height, width = shape = data['elevation'].shape
+            _settlement_facts(rows, settlements, summary, path, height)
             fields = {key: data[key] for key in (*FIELDS.values(), 'realm', 'biome_id')
                       if key in data.files and data[key].shape == shape}
             for row in rows:

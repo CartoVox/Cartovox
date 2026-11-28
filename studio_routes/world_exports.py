@@ -16,7 +16,7 @@ from studio_routes.parsers import (
 from studio_routes.request import resolve_world_directory
 from studio_routes.story_canvas import get_story_canvas_export
 from world.world_ids import export_stem as _stem
-from world.manifest import load_manifest
+from world.manifest import load_manifest, read_shared_json
 from world.ui_text import Text, error_body
 from world.windows_safe import atomic_write_bytes, replace_file
 
@@ -482,14 +482,14 @@ def _features_document(world_dir: str) -> dict:
 
 def _radius_km(world_dir: str) -> float | None:
     try:
-        with open(os.path.join(world_dir, "world_summary.json"), encoding="utf-8") as stream:
-            return float(((json.load(stream).get("planet") or {}).get("radius_km")) or 0) or None
+        summary = read_shared_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        return float((summary.get("planet") or {}).get("radius_km") or 0) or None
     except (OSError, ValueError, TypeError):
         return None
 
 
 def get_geojson(world_id: str, world_dir: str, _query: Query,
-                _params: Mapping[str, str]) -> RouteResponse:
+                _params: Mapping[str, str], *, features=None) -> RouteResponse:
     terrain = os.path.join(world_dir, "world_data.npz")
     from world.disc_worlds import disc_of
     disc = disc_of(world_dir) is not None
@@ -501,7 +501,7 @@ def get_geojson(world_id: str, world_dir: str, _query: Query,
                 from world.disc_worlds import geojson
                 document = geojson(world_dir)
             else:
-                document = _features_document(world_dir)
+                document = (features or _features_document)(world_dir)
             import tempfile
             directory = os.path.join(world_dir, 'exports')
             os.makedirs(directory, exist_ok=True)
@@ -525,7 +525,7 @@ def get_geojson(world_id: str, world_dir: str, _query: Query,
 
 
 def get_geopackage(world_id: str, world_dir: str, _query: Query,
-                   _params: Mapping[str, str]) -> RouteResponse:
+                   _params: Mapping[str, str], *, features=None) -> RouteResponse:
     """The mapped features as a GeoPackage: one layer per kind, own CRS."""
     from world.geopackage import write
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
@@ -535,7 +535,7 @@ def get_geopackage(world_id: str, world_dir: str, _query: Query,
         directory = os.path.join(world_dir, "exports")
         os.makedirs(directory, exist_ok=True)
         target = os.path.join(directory, "world_features.gpkg")
-        write(_features_document(world_dir), target,
+        write((features or _features_document)(world_dir), target,
               radius_km=_radius_km(world_dir) or 6371.0,
               world_name=str(manifest.get("name") or world_id))
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -1297,7 +1297,11 @@ def get_map_pack(world_id: str, world_dir: str, query: Query,
     import zipfile
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         return JsonResponse(error_body(Text("This world has no saved terrain to export")), 404)
-    adapters = {"gis/features.geojson": get_geojson, "gis/features.gpkg": get_geopackage,
+    from functools import lru_cache, partial
+    # Both formats in this download describe the same coastline and places.
+    features = lru_cache(maxsize=1)(_features_document)
+    adapters = {"gis/features.geojson": partial(get_geojson, features=features),
+                "gis/features.gpkg": partial(get_geopackage, features=features),
                 "gis/places.kml": get_kml, "gis/relief.mbtiles": get_mbtiles}
     directory = os.path.join(world_dir, "exports")
     if os.path.islink(directory):

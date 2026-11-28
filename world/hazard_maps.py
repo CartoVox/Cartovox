@@ -1215,17 +1215,18 @@ def categories(world_dir: str, view_id: str) -> List[Dict[str, Any]]:
     Seismic classes and focal depths list only what this world has; the
     wind arrows only appear when there is a monsoon to draw them on.
     """
-    table = CLASS_TABLES[view_id]
+    rows = [_row(entry) for entry in CLASS_TABLES[view_id]]
+    if view_id not in {"seismic_hazard", "monsoon"}:
+        return rows
     values = native_classes(world_dir, view_id)
-    present = {int(v) for v in np.unique(values) if int(v) > 0}
-    rows = [_row(entry) for entry in table]
     if view_id == "seismic_hazard":
+        present = {int(v) for v in np.unique(values) if int(v) > 0}
         depths = {focus["depth"] for focus in seismic(world_dir)["foci"]}
         rows = [row for row in rows
                 if row["value"] in present or row["key"] in depths]
         if not rows:
             rows = [_row(entry) for entry in SEISMIC_CLASSES]
-    if view_id == "monsoon" and not present & {2, 3}:
+    elif not np.any((values == 2) | (values == 3)):
         rows = [row for row in rows if row["value"] < 100]
     return rows
 

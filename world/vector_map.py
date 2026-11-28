@@ -2438,7 +2438,7 @@ class _Builder:
 #: unchanged. The courses are most of an export's time (about 1.5 s for
 #: 3,000 reaches, 4.5 s for 8,000), and an author who takes the SVG and then
 #: the PDF, or tries two land fills, asks for the same ones again.
-_REACH_CACHE: Dict[Tuple[str, Tuple[Tuple[int, int], ...]], List[Dict[str, Any]]] = {}
+_REACH_CACHE: Dict[tuple, List[Dict[str, Any]]] = {}
 _REACH_CACHE_SIZE = 4
 
 
@@ -2448,18 +2448,15 @@ def saved_reaches(world_dir: str, shape: Tuple[int, int], radius_km: float
     from .sphere import Grid
     from .upsample import saved_river_reaches
 
-    stamps = []
-    for name in ("hydrology_graph.json", "world_data.npz"):
-        try:
-            stat = os.stat(os.path.join(world_dir, name))
-            stamps.append((int(stat.st_mtime_ns), int(stat.st_size)))
-        except OSError:
-            stamps.append((0, 0))
-    key = (os.path.realpath(world_dir), tuple(stamps))
+    from .freshness import stat_stamp
+    stamps = tuple(stat_stamp(os.path.join(world_dir, name)) for name in
+                   ("world_config.json", "hydrology_graph.json", "world_data.npz"))
+    key = (os.path.realpath(world_dir), shape, float(radius_km), stamps)
     if key in _REACH_CACHE:
         return _REACH_CACHE[key]
     try:
-        reaches = saved_river_reaches(world_dir, Grid(int(shape[1]), int(shape[0]), float(radius_km)))
+        grid = Grid(int(shape[1]), int(shape[0]), float(radius_km))
+        reaches = saved_river_reaches(world_dir, grid, as_lists=False)
     except (OSError, ValueError, KeyError):
         return []
     while len(_REACH_CACHE) >= _REACH_CACHE_SIZE:
