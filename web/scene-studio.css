@@ -587,3 +587,5 @@ html.embedded-page .scene-page main { box-shadow: none; }
 /* The one-page dungeon's paper and its two sheets (world/one_page_dungeon.py). */
 .scene-one-page { align-items: end; }
 .scene-one-page-paper { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+[data-tutorial-target] { outline: 2px solid var(--accent); outline-offset: 3px; }

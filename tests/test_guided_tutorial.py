@@ -111,7 +111,7 @@ def _run(script):
 def _tutorials():
     return _run("""
       out.tutorials = api.TUTORIALS.map(row => ({ id: row.id, name: row.name,
-        spotlight: Boolean(row.spotlight), focus: row.focus || null,
+        spotlight: Boolean(row.spotlight), focus: row.focus || null, tool: Boolean(row.opener),
         steps: row.steps.map(step => ({ id: step.id, title: step.title, text: step.text })) }));
       out.next = api.NEXT_STEPS;
     """)
@@ -432,7 +432,9 @@ def test_help_the_welcome_the_palette_and_the_menu_all_offer_it():
     data = _tutorials()
     # The focus tours start from one control, "focus", for the focus put first.
     hands_on = {row["id"] for row in data["tutorials"] if not row["spotlight"]}
-    assert hands_on | {"resume", "focus"} == starts
+    tools = {row["id"] for row in data["tutorials"] if row["tool"]}
+    assert len(tools) == 8
+    assert hands_on | tools | {"resume", "focus"} == starts
     assert re.search(r'data-resume-tutorial[^>]*hidden', INDEX)
     welcome = INDEX[INDEX.index('id="title-welcome"'):]
     welcome = welcome[:welcome.index("</aside>")]
@@ -460,7 +462,7 @@ FOCUS_CARD = """
 
 def test_every_focus_but_everything_has_a_tour_of_three_or_four_steps():
     data = _tutorials()
-    tours = {row["focus"]: row for row in data["tutorials"] if row["spotlight"]}
+    tours = {row["focus"]: row for row in data["tutorials"] if row["focus"]}
     assert set(tours) == {"novelist", "gm", "cartographer", "worldbuilder"}
     for row in tours.values():
         assert 3 <= len(row["steps"]) <= 4, row["id"]

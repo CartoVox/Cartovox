@@ -634,8 +634,58 @@
       return FOCUS_TOURS[String(focus || '')]?.id || null;
     }
 
+    function toolGuide(id, name, tab, opener, needsWorld, frame, rows) {
+      return {id: 'tool-' + id, name, tab, opener, frame, spotlight: true, steps:
+        rows.map(([title, selector, text], index) => ({
+          id: id + '-' + (index + 1), title, text, targets: selector.split(', '), tab, needsWorld, done: NEVER,
+        }))};
+    }
+
+    const TOOL_GUIDES = [
+      toolGuide("cataclysm", "Cataclysm Lab", "studio", "#btn-cataclysm-lab", true, null, [
+        ["Cataclysm", "#cataclysm-kinds button", "Choose the event you want to place."],
+        ["Choose on the map", "#btn-cataclysm-pick", "Pick the origin on the map or enter coordinates."],
+        ["Play it", "#btn-cataclysm-run", "Play the event and inspect the affected places before keeping it."],
+      ]),
+      toolGuide("contagion", "Contagion map", "studio", "#btn-contagion-map", true, null, [
+        ["Spreading", "#travel-contagion-kind", "Choose what travels between settlements."],
+        ["Starts in", "#travel-contagion-origin", "Select the starting town and adjust the season."],
+        ["Let it spread", "#travel-contagion-start", "Run the map to read arrival dates along the routes."],
+      ]),
+      toolGuide("props", "Props Studio", "studio", "#btn-dl-props", true, null, [
+        ["Props Studio", "#props-studio-kind", "Choose a handout and the place or person it comes from."],
+        ["Paper", "#props-studio-paper", "Set the paper size and look for your table."],
+        ["Preview", "#props-studio-show", "Check the first page before downloading the printable file."],
+      ]),
+      toolGuide("canvas", "Story canvas", "campaign", "#campaign-story-canvas", true, null, [
+        ["New canvas", "[data-sc-first], #story-canvas-new", "Choose an existing board or create one for this story."],
+        ["Sticky note", "[data-sc-add=\"note\"], #story-canvas-name, #story-canvas-new", "On a board, pin notes and link clues with labelled arrows."],
+        ["Player view", "#story-canvas-player, #story-canvas-import", "Check the player view before exporting a board with hidden clues."],
+      ]),
+      toolGuide("sites", "Ship or dungeon", "scenes", "#scene-site-open", false, "scenes-frame", [
+        ["What to build", "#scene-site-kind", "Choose a ship or a dungeon to plan its decks or floors."],
+        ["Variant", "#scene-site-variant", "Change the variant for a different plan of the same kind."],
+        ["Preview", "#scene-site-preview", "Review the rooms and stairs before creating the editable scenes."],
+      ]),
+      toolGuide("series", "Series hub", "archive", "#btn-open-series", false, null, [
+        ["New series name", "#series-new-name", "Name a setting that two or more worlds share."],
+        ["Create series", "#series-create-btn", "Create the series when ready, then add worlds from your Library."],
+        ["Series", "#series-select, #series-new-name", "Choose a series to connect places, draw routes and align calendars."],
+      ]),
+      toolGuide("styles", "Style packs", "studio", "#btn-dl-style-pack", true, null, [
+        ["Built-in styles", "#style-packs-presets button", "Choose a built-in style to preview its changes."],
+        ["Style packs", "#style-packs-preview, #style-packs-presets", "Inspect the preview before applying it. Undo restores the previous style."],
+        ["Share this world’s style", "#style-packs-name", "Give the current style a name to export it for another world."],
+      ]),
+      toolGuide("tiles", "Interlocking map tiles", "studio", "#btn-dl-print-tiles", true, null, [
+        ["Shape", "#print-tiles-shape", "Choose square or hex tiles for the relief."],
+        ["Tile size, mm", "#print-tiles-tile-mm", "Set the tile size to fit your printer bed."],
+        ["Download tiles", "#print-tiles-download", "Review the tile count and fit before downloading the models and assembly sheet."],
+      ]),
+    ];
+
     const TUTORIALS = Object.freeze([FIRST_WORLD, GAME_MASTER, NOVELIST, MAP_MAKER,
-      FOCUS_NOVELIST, FOCUS_GM, FOCUS_CARTOGRAPHER, FOCUS_WORLDBUILDER]);
+      FOCUS_NOVELIST, FOCUS_GM, FOCUS_CARTOGRAPHER, FOCUS_WORLDBUILDER, ...TOOL_GUIDES]);
     /* What the last card of any tutorial offers next. */
     const NEXT_STEPS = Object.freeze(['game-master', 'novelist', 'map-maker']);
 
@@ -695,7 +745,10 @@
 
       function node(id) { return doc.getElementById?.(id) || null; }
       function query(selector) {
-        try { return doc.querySelector?.(selector) || null; } catch (_error) { return null; }
+        try {
+          return doc.querySelector?.(selector)
+            || (tutorial?.frame && node(tutorial.frame)?.contentDocument?.querySelector(selector)) || null;
+        } catch (_error) { return null; }
       }
 
       function shown(element) {
@@ -788,7 +841,38 @@
          step waits for one is shown at once. */
       let shownStep = -1;
 
-      function hasWorld() { return Boolean(appState()?.activeWorldId); }
+      function hasWorld() {
+        const state = appState();
+        return Boolean(state?.activeWorldId && (!tutorial?.opener || state.quietWorldId !== state.activeWorldId));
+      }
+
+      let toolReady = false, toolOpened = false, cardHome = null;
+      function openTool() {
+        if (!open || finished || !tutorial?.opener || !toolReady || toolOpened || !probe.tabActive(tutorial.tab)) return;
+        const trigger = query(tutorial.opener);
+        if (!trigger || trigger.disabled) return;
+        toolOpened = true;
+        if (!shown(query(tutorial.steps[0].targets[0]))) quietly(() => trigger.click());
+      }
+
+      function restoreCard() {
+        if (!cardHome) return;
+        const {card, parent, sibling, dialog, onClose} = cardHome;
+        cardHome = null;
+        dialog.removeEventListener('close', onClose);
+        parent.insertBefore(card, sibling?.parentNode === parent ? sibling : null);
+      }
+
+      function followDialog(element) {
+        const dialog = element?.closest?.('dialog[open]');
+        if (!tutorial?.opener || !dialog || dialog.ownerDocument !== doc || cardHome?.dialog === dialog) return;
+        restoreCard();
+        const card = node('guided-tutorial');
+        const onClose = () => close();
+        cardHome = {card, parent: card.parentNode, sibling: card.nextSibling, dialog, onClose};
+        dialog.append(card);
+        dialog.addEventListener('close', onClose);
+      }
 
       function targetsOf(current) {
         if (!current) return [];
@@ -815,6 +899,7 @@
       }
 
       function outline(element) {
+        if (element) followDialog(element);
         if (outlined === element) return;
         outlined?.classList?.remove('tutorial-target');
         outlined?.removeAttribute?.('data-tutorial-target');
@@ -943,8 +1028,8 @@
         const needsWorld = !finished && step().needsWorld && !hasWorld();
         if (finished && tour) {
           setText('guided-tutorial-progress', t('Done'));
-          setText('guided-tutorial-title', t('That was the minute'));
-          setText('guided-tutorial-text', t('Everything it showed works on any world you open, and the rest of CartoVox is one click away. For steps you do yourself, try a guided tutorial, or close this card.'));
+          setText('guided-tutorial-title', t(tutorial.opener ? 'Guide complete' : 'That was the minute'));
+          setText('guided-tutorial-text', tutorial.opener ? t('Close the guide to keep working in this tool.') : t('Everything it showed works on any world you open, and the rest of CartoVox is one click away. For steps you do yourself, try a guided tutorial, or close this card.'));
           setText('guided-tutorial-status', '');
         } else if (finished) {
           setText('guided-tutorial-progress', t('Done'));
@@ -1025,6 +1110,7 @@
           render();
           return;
         }
+        openTool();
         const found = target();
         /* A focus tour's control that came on screen only after its menu
            drew (the Export menu's long list) is brought into view. */
@@ -1065,6 +1151,9 @@
       function start(id, at = 0) {
         const chosen = tutorialNamed(id) || FIRST_WORLD;
         init();
+        restoreCard();
+        toolReady = false;
+        toolOpened = false;
         tutorial = chosen;
         index = Math.max(0, Math.min(Number(at) || 0, chosen.steps.length - 1));
         finished = false;
@@ -1093,6 +1182,7 @@
 
       /* Closing keeps the place: Help and the palette resume it. */
       function close() {
+        restoreCard();
         open = false;
         stopTimer();
         foldBack();
@@ -1130,6 +1220,14 @@
            reads Go to my worlds); the step is shown once a world opens. */
         if (spotlight() && needsWorld) {
           if (asked) go('archive');
+          return;
+        }
+        if (tutorial.opener && !needsWorld) {
+          const chosen = tutorial;
+          shownStep = index;
+          Promise.resolve(probe.tabActive(tab) ? undefined : go(tab)).then(() => {
+            if (open && !finished && tutorial === chosen) { toolReady = true; openTool(); tick(); }
+          }).catch(error => { if (tutorial === chosen && open) { status = error.message; render(); } });
           return;
         }
         if (needsWorld) go('archive');
