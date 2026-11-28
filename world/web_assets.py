@@ -12,47 +12,111 @@ anyone who merely opens the folder.
 """
 from __future__ import annotations
 
+from functools import lru_cache
 import hashlib
 import io
 import os
 import posixpath
 import threading
 import zipfile
-from pathlib import Path
 from typing import Optional, Tuple
 
 from .paths import resource_path
+from .windows_safe import open_shared
 
 PACK_NAME = "web.pack"
 PACK_ENV = "CARTOVOX_WEB_PACK"
-MAGIC = b"CVXWEB1\n"
+MAGIC = b"CVXWEB2\n"
+_LEGACY_MAGIC = b"CVXWEB1\n"
 NONCE_BYTES = 16
+_BLOCK = 64 * 1024
+_HEADER = len(MAGIC) + NONCE_BYTES
 _KEY = hashlib.sha256(b"CartoVox Delta interface pack, version 1").digest()
 
 
-def _keystream(nonce: bytes, length: int) -> bytes:
-    return hashlib.shake_256(_KEY + nonce).digest(length)
+@lru_cache(maxsize=8)
+def _block_stream(nonce: bytes, number: int) -> bytes:
+    return hashlib.shake_256(_KEY + nonce + number.to_bytes(8, "little")).digest(_BLOCK)
 
 
-def _xor(data: bytes, stream: bytes) -> bytes:
-    # Imported here: the server imports this module as it starts, and a
-    # source checkout, which has no pack, need not wait for NumPy to answer.
-    import numpy as np
-    return np.bitwise_xor(np.frombuffer(data, dtype=np.uint8),
-                          np.frombuffer(stream, dtype=np.uint8)).tobytes()
+def _xor(data: bytes, mask: bytes) -> bytes:
+    return (int.from_bytes(data, "little") ^ int.from_bytes(mask, "little")).to_bytes(len(data), "little")
+
+
+def _transform(data: bytes, nonce: bytes, offset: int = 0) -> bytes:
+    """A ZIP read can start in any block without decoding the ones before it."""
+    result = bytearray()
+    while len(result) < len(data):
+        index = len(result)
+        block, start = divmod(offset + index, _BLOCK)
+        count = min(_BLOCK - start, len(data) - index)
+        mask = _block_stream(nonce, block)[start:start + count]
+        result.extend(_xor(data[index:index + count], mask))
+    return bytes(result)
 
 
 def seal(archive: bytes, nonce: Optional[bytes] = None) -> bytes:
     nonce = nonce if nonce is not None else os.urandom(NONCE_BYTES)
-    return MAGIC + nonce + _xor(archive, _keystream(nonce, len(archive)))
+    if len(nonce) != NONCE_BYTES:
+        raise ValueError("Invalid interface pack nonce")
+    return MAGIC + nonce + _transform(archive, nonce)
 
 
 def unseal(data: bytes) -> bytes:
-    if not data.startswith(MAGIC) or len(data) < len(MAGIC) + NONCE_BYTES:
+    if len(data) < _HEADER:
         raise ValueError("Not a CartoVox interface pack")
-    nonce = data[len(MAGIC):len(MAGIC) + NONCE_BYTES]
-    body = data[len(MAGIC) + NONCE_BYTES:]
-    return _xor(body, _keystream(nonce, len(body)))
+    nonce, body = data[len(MAGIC):_HEADER], data[_HEADER:]
+    if data.startswith(_LEGACY_MAGIC):
+        return _xor(body, hashlib.shake_256(_KEY + nonce).digest(len(body)))
+    if not data.startswith(MAGIC):
+        raise ValueError("Not a CartoVox interface pack")
+    return _transform(body, nonce)
+
+
+class _PackStream(io.BufferedIOBase):
+    """The sealed file's ZIP bytes, seekable at the offsets in its directory."""
+
+    def __init__(self, source, nonce: bytes):
+        self.source = source
+        self.nonce = nonce
+
+    def seekable(self):
+        return True
+
+    def readable(self):
+        return True
+
+    def tell(self):
+        return self.source.tell() - _HEADER
+
+    def seek(self, offset, whence=os.SEEK_SET):
+        position = self.source.seek(offset + _HEADER if whence == os.SEEK_SET else offset, whence)
+        if position < _HEADER:
+            raise OSError("Seek before the start of the interface archive")
+        return position - _HEADER
+
+    def read(self, size=-1):
+        offset = self.tell()
+        return _transform(self.source.read(size), self.nonce, offset)
+
+    def close(self):
+        self.source.close()
+        super().close()
+
+
+def _open_pack(path: str) -> zipfile.ZipFile:
+    source = open_shared(path, "rb")
+    try:
+        header = source.read(_HEADER)
+        if header.startswith(_LEGACY_MAGIC):
+            with source:
+                return zipfile.ZipFile(io.BytesIO(unseal(header + source.read())))
+        if len(header) != _HEADER or not header.startswith(MAGIC):
+            raise ValueError("Not a CartoVox interface pack")
+        return zipfile.ZipFile(_PackStream(source, header[len(MAGIC):]))
+    except BaseException:
+        source.close()
+        raise
 
 
 def _clean_relative(relative: str) -> Optional[str]:
@@ -91,8 +155,7 @@ class WebAssets:
     def _open(self) -> zipfile.ZipFile:
         with self._lock:
             if self._archive is None:
-                data = Path(self.pack_path).read_bytes()
-                self._archive = zipfile.ZipFile(io.BytesIO(unseal(data)))
+                self._archive = _open_pack(self.pack_path)
             return self._archive
 
     def read(self, relative: str) -> Optional[Tuple[bytes, str]]:
@@ -106,8 +169,7 @@ class WebAssets:
             except KeyError:
                 info = None
             if info is not None:
-                with self._lock:
-                    body = archive.read(info)
+                body = archive.read(info)
                 return body, f'"p{info.CRC:08x}-{info.file_size:x}"'
         path = os.path.realpath(os.path.join(self.web_dir, name))
         if not path.startswith(self.web_dir + os.sep) or not os.path.isfile(path):

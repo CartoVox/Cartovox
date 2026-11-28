@@ -618,3 +618,4 @@ services/delta-service/node_modules/
 !/docs/scientific-evidence/large-world-memory/README.md
 !/docs/scientific-evidence/installer-size/README.md
 !/docs/scientific-evidence/desktop-portability/README.md
+!/docs/scientific-evidence/desktop-startup/README.md

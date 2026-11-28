@@ -203,3 +203,55 @@ def test_a_server_started_by_hand_serves_the_source_as_before(monkeypatch):
 def test_the_installed_window_has_no_web_inspector():
     launcher = (ROOT / "desktop" / "launcher.py").read_text(encoding="utf-8")
     assert 'debug=_debug_enabled() and not getattr(sys, "frozen", False)' in launcher
+
+
+def test_first_packed_page_reads_only_its_member_and_directory(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    import io
+    import random
+    import zipfile
+    from world import web_assets
+
+    large = random.Random(611).randbytes(2 * 1024 * 1024)
+    page = b"index" * 20000
+    clear = io.BytesIO()
+    with zipfile.ZipFile(clear, "w", compression=zipfile.ZIP_STORED) as archive:
+        archive.writestr("index.html", page)
+        archive.writestr("later.bin", large)
+
+    class Counted(io.BytesIO):
+        transferred = 0
+
+        def read(self, size=-1):
+            data = super().read(size)
+            self.transferred += len(data)
+            return data
+
+    stream = Counted(seal(clear.getvalue()))
+    monkeypatch.setattr(web_assets, "open_shared", lambda path, mode: stream)
+    store = WebAssets(".", "example.pack")
+    assert store.read("index.html")[0] == page
+    assert stream.transferred < len(page) + 4096
+    with ThreadPoolExecutor(4) as pool:
+        names = ["later.bin", "index.html"] * 4
+        results = list(pool.map(store.read, names))
+    assert [row[0] for row in results] == [large, page] * 4
+
+
+def test_an_existing_version_one_pack_still_opens(tmp_path):
+    import hashlib
+    import io
+    import zipfile
+
+    clear = io.BytesIO()
+    with zipfile.ZipFile(clear, "w") as archive:
+        archive.writestr("index.html", b"old page")
+    key = hashlib.sha256(b"CartoVox Delta interface pack, version 1").digest()
+    nonce = bytes(range(16))
+    body = clear.getvalue()
+    mask = hashlib.shake_256(key + nonce).digest(len(body))
+    old = b"CVXWEB1\n" + nonce + bytes(a ^ b for a, b in zip(body, mask))
+    pack = tmp_path / "web.pack"
+    pack.write_bytes(old)
+    assert unseal(old) == body
+    assert WebAssets(str(tmp_path), str(pack)).read("index.html")[0] == b"old page"
