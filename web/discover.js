@@ -272,12 +272,35 @@
       }).join('');
     }
 
+    /* Every shelf is a tab in sight. A collection or a search reads across
+       shelves, so no tab is chosen while one is showing. Only the chosen
+       tab (or the first) is in the Tab order; the arrow keys move along the
+       row (modal-focus.js). */
+    function renderShelves() {
+      const kinds = new Set((catalogue.entries || []).map(row => row.kind));
+      const across = Boolean(collection || node('discover-search').value.trim());
+      const ids = Object.keys(shelves).filter(id => id === 'world' || kinds.has(id));
+      node('discover-shelf').innerHTML = ids.map((id, index) => {
+        const chosen = !across && id === shelf;
+        const reachable = across ? index === 0 : chosen;
+        return `<button type="button" role="tab" class="discover-shelf" data-discover-shelf="${id}"
+          aria-selected="${chosen}" aria-controls="discover-grid" tabindex="${reachable ? 0 : -1}">${esc(t(shelves[id]))}</button>`;
+      }).join('');
+    }
+
+    function chooseShelf(id) {
+      shelf = id;
+      collection = null;
+      node('discover-search').value = '';
+      render();
+      node('discover-shelf').querySelector(`[data-discover-shelf="${id}"]`)?.focus();
+    }
+
     function renderGrid() {
       const query = node('discover-search').value.trim();
       const selected = Boolean(collection || query);
       const onlyWorlds = shelf === 'world' && !selected;
       node('discover-tags').closest('.discover-filters').hidden = !onlyWorlds;
-      node('discover-world-intro').hidden = !onlyWorlds;
       node('discover-selection').hidden = !selected;
       if (selected || shelf !== 'world') {
         const all = allRows();
@@ -312,10 +335,7 @@
       // A catalogue made with another generator still builds, but its
       // pictures may not match what this version makes of the recipes.
       if (stale) stale.hidden = catalogue.current !== false;
-      const kinds = new Set((catalogue.entries || []).map(row => row.kind));
-      node('discover-shelf').innerHTML = Object.entries(shelves).filter(([id]) => id === 'world' || kinds.has(id))
-        .map(([id, label]) => `<option value="${id}">${esc(t(label))}</option>`).join('');
-      node('discover-shelf').value = shelf;
+      renderShelves();
       renderPicks();
       renderFilters();
       renderGrid();
@@ -468,6 +488,8 @@
         node('discover-grid').querySelector(`[data-discover-use="${row.id}"]`)?.focus();
         return;
       }
+      const shelfTab = event.target.closest?.('[data-discover-shelf]');
+      if (shelfTab) { chooseShelf(shelfTab.dataset.discoverShelf); return; }
       if (event.target.closest?.('#discover-leave-selection')) {
         const previous = collection;
         collection = null;
@@ -506,13 +528,7 @@
       listen(node('tab-discover'), 'click', onClick);
       listen(node('discover-search'), 'input', () => {
         if (collection) { collection = null; renderPicks(); }
-        if (catalogue) renderGrid();
-      });
-      listen(node('discover-shelf'), 'change', event => {
-        shelf = event.target.value;
-        collection = null;
-        node('discover-search').value = '';
-        render();
+        if (catalogue) { renderShelves(); renderGrid(); }
       });
       listen(node('discover-rarity'), 'change', event => {
         filters.rarity = event.target.value;

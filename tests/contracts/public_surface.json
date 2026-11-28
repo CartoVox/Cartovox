@@ -1434,7 +1434,6 @@
     "id:discover-rarity": "select",
     "id:discover-reset": "button",
     "id:discover-search": "input",
-    "id:discover-shelf": "select",
     "id:drawing-draft-backup": "button",
     "id:drawing-draft-file": "input",
     "id:drawing-draft-name": "input",

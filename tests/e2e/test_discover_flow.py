@@ -76,20 +76,32 @@ def test_discover_filters_opens_a_world_and_starts_its_build(atlas_page, tmp_pat
 def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
     page = atlas_page.page
     page.locator("#discover-open").click()
-    shelf = page.locator("#discover-shelf")
+    shelves = page.get_by_role("tablist", name="Discover shelves")
+
+    def choose(kind):
+        shelves.locator(f'[data-discover-shelf="{kind}"]').click()
+
     # Themes and map looks live in Settings and Map appearance, not on a
-    # shelf of their own.
-    offered = shelf.locator("option").evaluate_all("options => options.map(option => option.value)")
+    # shelf of their own. Every shelf is a tab in sight.
+    offered = shelves.get_by_role("tab").evaluate_all("tabs => tabs.map(tab => tab.dataset.discoverShelf)")
     assert offered == ["world", "region", "disc", "flat", "city", "dungeon", "ship", "scene", "tabletop", "style"]
+    expect(shelves.get_by_role("tab", selected=True)).to_have_text("Worlds")
+    # The arrow keys move along the shelves and show each one.
+    shelves.get_by_role("tab", selected=True).focus()
+    page.keyboard.press("ArrowRight")
+    expect(shelves.locator('[data-discover-shelf="region"]')).to_be_focused()
+    expect(shelves.locator('[data-discover-shelf="region"]')).to_have_attribute("aria-selected", "true")
+    page.keyboard.press("End")
+    expect(shelves.locator('[data-discover-shelf="style"]')).to_be_focused()
     for kind in offered[1:]:
-        shelf.select_option(kind)
+        choose(kind)
         expect(page.locator("#discover-grid .discover-card")).to_have_count(
             sum(row["kind"] == kind for row in CATALOGUE["entries"]))
-    shelf.select_option("scene")
+    choose("scene")
     page.get_by_role("button", name="Open the Library").first.click()
     atlas_page.open_fixture_world()
     page.locator("#discover-open").click()
-    shelf.select_option("style")
+    choose("style")
     original = page.locator('[data-discover-use="style-juniper-ledger"]')
     card = original.locator("xpath=ancestor::li[1]")
     with page.expect_download() as download:
@@ -101,7 +113,7 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
     page.locator('[data-discover-use="style-portolan"]').click()
     expect(page.locator("#style-packs-preview")).to_be_visible()
     page.keyboard.press("Escape")
-    shelf.select_option("city")
+    choose("city")
     page.locator('[data-discover-use="willow-ford"]').click()
     frame = page.frame_locator('iframe[src*="city-builder.html"]')
     expect(frame.locator("#city-name")).to_have_value("Willow Ford")
@@ -128,11 +140,17 @@ def test_featured_collections_and_search_work_across_shelves(atlas_page):
     expect(page.locator("#discover-status")).to_have_text("Matches (0)")
     search.fill("")
     expect(page.locator("#discover-grid .discover-card")).to_have_count(len(CATALOGUE["worlds"]))
-    shelf = page.locator("#discover-shelf")
-    shelf.select_option("style")
+    shelves = page.get_by_role("tablist", name="Discover shelves")
+    search.fill("brass")
+    # A search reads across shelves, so no shelf is chosen while it shows.
+    expect(shelves.get_by_role("tab", selected=True)).to_have_count(0)
+    search.fill("")
+    shelves.locator('[data-discover-shelf="style"]').click()
     portolan = page.locator('[data-discover-use="style-portolan"]').locator("xpath=ancestor::li[1]")
     page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
-    expect(shelf.locator("option:checked")).to_have_text("Stilpakete")
+    # The tablist's own name changes language too, so it is found by id.
+    expect(page.locator("#discover-shelf")).to_have_attribute("aria-label", "Regale in Entdecken")
+    expect(page.locator('#discover-shelf [role="tab"][aria-selected="true"]')).to_have_text("Stilpakete")
     expect(portolan.locator("strong")).to_have_text("Portolankarte")
     expect(page.locator('[data-discover-collection="pirate"]')).to_have_text("Eine Piratenkampagne")
     assert fits(page, "#tab-discover")

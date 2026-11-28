@@ -799,6 +799,7 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
     'GET /api/worlds/{world_id}/file/02_biomes.png': "1.0.2: the Library cards, the Continue band and the world menu show the world's one card picture (GET /api/worlds/{world_id}/card-picture); the biomes sheet is only the stand-in while it is first drawn.",
+    'id:discover-shelf': "1.0.2 Discover polish: the Browse menu became a row of shelf tabs (data-discover-shelf), all in sight.",
     'set_window_title': "1.0.1: the window title bar always reads 'CartoVox' with no world name, section, build progress or version appended; build progress stays inside the app.",
     'POST /api/usage': "1.0 keeps work and diagnostics on the computer. The anonymous reporting route was removed.",
     'id:settings-usage-report-on': "1.0 removed the anonymous reporting preference.",
