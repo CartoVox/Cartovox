@@ -91,6 +91,16 @@ itself too.
 | Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.1-Linux-x64.deb` |
 | Other glibc 2.34+ x86-64 | `CartoVox-1.1-Linux-x64-glibc2.34-portable.tar.gz` |
 
+CartoVox 1.1.1 is being built. These are the planned names for its
+installers; they are not downloads yet.
+
+| Platform | Installer |
+| --- | --- |
+| macOS (Apple Silicon) | `CartoVox-1.1.1-macOS-arm64.dmg` (upcoming) |
+| Windows x64 | `CartoVox-1.1.1-Windows-Setup.exe` (upcoming) |
+| Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.1.1-Linux-x64.deb` (upcoming) |
+| Other glibc 2.34+ x86-64 | `CartoVox-1.1.1-Linux-x64-glibc2.34-portable.tar.gz` (upcoming) |
+
 For scale, the **Delta V15 (0.9.16)** installers measure: macOS disk image
 **115.1 MB**, Windows setup **86.8 MB**, Debian package **281.6 MB** and
 portable Linux archive **361.9 MB** (decimal MB). Their hashes match the local
