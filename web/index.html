@@ -637,6 +637,12 @@
             <option value="gm" data-i18n="Running games">Running games</option>
             <option value="cartographer" data-i18n="Making maps">Making maps</option>
             <option value="worldbuilder" data-i18n="Worldbuilding">Worldbuilding</option>
+            <option value="novelist+gm" data-i18n="Novelist + Game master">Novelist + Game master</option>
+            <option value="novelist+cartographer" data-i18n="Novelist + Cartographer">Novelist + Cartographer</option>
+            <option value="novelist+worldbuilder" data-i18n="Novelist + Worldbuilder">Novelist + Worldbuilder</option>
+            <option value="gm+cartographer" data-i18n="Game master + Cartographer">Game master + Cartographer</option>
+            <option value="gm+worldbuilder" data-i18n="Game master + Worldbuilder">Game master + Worldbuilder</option>
+            <option value="cartographer+worldbuilder" data-i18n="Cartographer + Worldbuilder">Cartographer + Worldbuilder</option>
           </select>
         </label>
         <!-- Offered once, right after a focus is put first: a minute's tour
@@ -7540,24 +7546,24 @@
               <label class="travel-field"><span data-i18n="Player base map">Player base map</span>
                 <select id="campaign-base-map"></select>
               </label>
-              <details class="campaign-disclosure" open>
+              <details data-focus-panel="maps" class="campaign-disclosure" open>
                 <summary data-i18n="Visible map layers">Visible map layers</summary>
                 <div id="campaign-map-views" class="campaign-check-list"></div>
               </details>
-              <details class="campaign-disclosure">
+              <details data-focus-panel="lore" class="campaign-disclosure">
                 <summary data-i18n="Visible lore categories">Visible lore categories</summary>
                 <div id="campaign-lore-categories" class="campaign-check-list"></div>
               </details>
-              <details class="campaign-disclosure">
+              <details data-focus-panel="secrets" class="campaign-disclosure">
                 <summary data-i18n="Secret pins and wonders">Secret pins and wonders</summary>
                 <div id="campaign-feature-reveals" class="campaign-reveal-list"></div>
               </details>
-              <details class="campaign-disclosure">
+              <details data-focus-panel="characters" class="campaign-disclosure">
                 <summary data-i18n="Characters players know">Characters players know</summary>
                 <p class="side-note" data-i18n="Also shown while a visible token bears their name.">Also shown while a visible token bears their name.</p>
                 <div id="campaign-character-reveals" class="campaign-reveal-list"></div>
               </details>
-              <details class="campaign-disclosure">
+              <details data-focus-panel="snapshots" class="campaign-disclosure">
                 <summary data-i18n="Discovery snapshots">Discovery snapshots</summary>
                 <div class="campaign-snapshot-capture">
                   <input id="campaign-snapshot-label" maxlength="120"
@@ -7568,7 +7574,7 @@
                 <div id="campaign-snapshots" class="campaign-snapshot-list"></div>
                 <div id="campaign-snapshot-diff" class="campaign-snapshot-diff hidden"></div>
               </details>
-              <details class="campaign-disclosure" id="campaign-templates-panel">
+              <details data-focus-panel="templates" class="campaign-disclosure" id="campaign-templates-panel">
                 <summary data-i18n="Templates">Templates</summary>
                 <p class="side-note" data-i18n="Reusable in any world; places stay with this one.">Reusable in any world; places stay with this one.</p>
                 <button type="button" id="campaign-template-save" class="btn btn-ghost btn-sm" data-i18n="Save this setup as a template">Save this setup as a template</button>

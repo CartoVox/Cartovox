@@ -33,7 +33,7 @@
     icon.setAttribute('aria-hidden', 'true');
     const select = doc.createElement('select');
     select.id = 'focus-switch';
-    for (const id of focus.FOCI) {
+    for (const id of focus.choices) {
       const option = doc.createElement('option');
       option.value = id;
       select.appendChild(option);
@@ -76,7 +76,7 @@
     }
 
     function say() {
-      for (const option of select.options) option.textContent = t(NAMES[option.value]);
+      for (const option of select.options) option.textContent = t(NAMES[option.value] || globalThis.AtlasAppSettings.WORKSPACE_FOCUS_PAIRS[option.value]);
       select.setAttribute('aria-label', t('Workspace focus'));
       host.setAttribute('data-tip', t('Workspace focus: puts one kind of work first. Nothing is hidden.'));
       sync();

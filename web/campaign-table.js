@@ -132,6 +132,7 @@
       if (!editor || !actions || !overlay) return;
       mounted = true;
       const panel = doc.createElement('details');
+      panel.dataset.focusPanel = 'table';
       panel.id = 'campaign-table-panel'; panel.className = 'campaign-disclosure'; panel.open = true;
       panel.innerHTML = `
         <summary data-i18n="At the table">At the table</summary>
@@ -245,6 +246,7 @@
       actions.before(panel);
       rolls?.mount(actions);
       beasts?.mount(actions);
+      globalThis.AtlasWorkspaceFocus?.instance?.paint();
       // The fog lies on the map picture, under the places and journeys the
       // players are shown and under the table's tokens.
       const fogLayer = doc.createElementNS(SVG, 'svg');

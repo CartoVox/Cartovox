@@ -63,6 +63,14 @@
   const SURFACES = Object.freeze(['everything', 'essentials']);
   // What to put first (workspace-focus.js): orders, never hides.
   const FOCI = Object.freeze(['everything', 'novelist', 'gm', 'cartographer', 'worldbuilder']);
+  const WORKSPACE_FOCUS_PAIRS = Object.freeze({
+    'novelist+gm': 'Novelist + Game master',
+    'novelist+cartographer': 'Novelist + Cartographer',
+    'novelist+worldbuilder': 'Novelist + Worldbuilder',
+    'gm+cartographer': 'Game master + Cartographer',
+    'gm+worldbuilder': 'Game master + Worldbuilder',
+    'cartographer+worldbuilder': 'Cartographer + Worldbuilder',
+  });
 
   /* Browser chrome follows the selected built-in palette. */
   const THEME_COLORS = Object.freeze({
@@ -114,7 +122,7 @@
     'workspace.startup': STARTUPS,
     'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
     'workspace.surface': SURFACES,
-    'workspace.focus': FOCI,
+    'workspace.focus': [...FOCI, ...Object.keys(WORKSPACE_FOCUS_PAIRS)],
     'workspace.titleScreen': Object.freeze([true, false]),
     'workspace.titleSounds': Object.freeze([false, true]),
     'workspace.sounds': Object.freeze([true, false]),
@@ -1973,7 +1981,7 @@
     UNIT_SYSTEMS,
     STARTUPS,
     SURFACES,
-    FOCI,
+    FOCI, WORKSPACE_FOCUS_PAIRS,
     THEME_COLORS,
     DEFAULTS,
     FIELDS,

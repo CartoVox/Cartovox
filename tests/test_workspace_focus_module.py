@@ -148,7 +148,7 @@ def test_every_id_a_focus_names_is_a_real_place_in_the_app():
 def test_the_focus_is_a_field_of_the_preferences_record_beside_tools_shown():
     settings = (WEB / "app-settings.js").read_text(encoding="utf-8")
     assert "const FOCI = Object.freeze(['everything', 'novelist', 'gm', 'cartographer', 'worldbuilder']);" in settings
-    assert "'workspace.focus': FOCI," in settings
+    assert "WORKSPACE_FOCUS_PAIRS" in settings
     assert "focus: 'everything'," in settings
     # The module's choices and the record's are the same list.
     assert _plans()["foci"] == ["everything", "novelist", "gm", "cartographer", "worldbuilder"]
@@ -177,3 +177,18 @@ def test_the_focus_is_offered_in_settings_the_welcome_and_the_palette():
     assert INDEX.index('src="surface-depth.js"') < INDEX.index('src="workspace-focus.js"')
     tag = re.search(r'<script src="workspace-focus.js"[^>]*>', INDEX).group(0)
     assert "x-cartovox-workspace" not in tag
+
+
+def test_paired_focus_interleaves_both_plans_without_duplicate_tools():
+    result = _node("""
+      const settings = require('./web/app-settings.js');
+      const all = Object.keys(settings.WORKSPACE_FOCUS_PAIRS);
+      const choices = all.map(id => settings.normalize({workspace:{focus:id}}).workspace.focus);
+      const tools = focus.lead('novelist+gm', 'tools');
+      console.log(JSON.stringify({all, choices, tools, unique: new Set(tools).size,
+        panels:focus.lead('novelist+gm', 'panels')}));
+    """)
+    assert len(result["all"]) == 6 and result["choices"] == result["all"]
+    assert result["tools"][:2] == ["btn-lore-overlay", "btn-add-hotspot"]
+    assert result["unique"] == len(result["tools"])
+    assert result["panels"][:2] == ["characters", "table"]

@@ -285,13 +285,15 @@
     const settings = win.atlasAppSettings;
     if (!settings?.get || !settings?.set) return [];
     const now = settings.get();
-    return PREFERENCE_CHOICES.map(([legend, section, field, value, option]) => {
+    const pairs = Object.entries(win.AtlasAppSettings?.WORKSPACE_FOCUS_PAIRS || {}).map(([key, label]) =>
+      ['Workspace focus', 'workspace', 'focus', key, label]);
+    return [...PREFERENCE_CHOICES, ...pairs].map(([legend, section, field, value, option]) => {
       const label = `${uiText(legend)}: ${uiText(option)}`;
       const current = now?.[section]?.[field] === value;
       return {
         id: `pref:${section}.${field}=${value}`, group: 'Settings', label,
         hint: current ? uiText('In use') : uiText('App settings'),
-        keywords: `${legend} ${option} preference app settings ${field === 'focus' ? FOCUS_WORDS[value] : ''}`,
+        keywords: `${legend} ${option} preference app settings ${field === 'focus' ? value.split('+').map(id => FOCUS_WORDS[id] || '').join(' ') : ''}`,
         run: () => {
           if (current) return;
           settings.set({ [section]: { [field]: value } });

@@ -314,6 +314,9 @@
       doc.addEventListener?.('cartovox:own-map', () => {
         if (state.mapCatalog.length) renderMapCatalog({reveal: false});
       });
+      function refreshFocusOrder() {
+        if (state.mapCatalog.length) renderMapCatalog({reveal: false});
+      }
       // The author saved colour ramps (colour-ramp-studio.js): the maps'
       // Colour gradient choices are read again with the drawing kept.
       doc.addEventListener?.('cartovox:colour-ramps-changed', event => {
@@ -450,6 +453,7 @@
         elements.layerScrollNext?.addEventListener?.('click', handleNext);
         // A legend that opens under the Maps list moves the list's floor;
         // keep the map just chosen in view above it.
+        win.addEventListener?.('atlas:workspace-focus-changed', refreshFocusOrder);
         win.addEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
         elements.layerBar?.addEventListener?.(
           'scroll', updateLayerScrollControls, { passive: true });
@@ -490,6 +494,7 @@
         node('map-meridian-range')?.removeEventListener?.('change', handleMeridianChange);
         node('map-meridian-ocean')?.removeEventListener?.('click', handleMeridianOcean);
         doc.removeEventListener?.('click', handleRiversClick);
+        win.removeEventListener?.('atlas:workspace-focus-changed', refreshFocusOrder);
         win.removeEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
         win.removeEventListener?.('atlas:interface-language-changed', sayActiveMapNames);
         elements.layerBar?.removeEventListener?.('click', handleLayerClick);
@@ -1288,6 +1293,16 @@
         const focusedBar = doc.activeElement?.closest?.('#map-category-bar')?.id || null;
         const groups = state.mapCatalogGroups.filter(group =>
           catalogViewsForGroup(group.id).length > 0);
+        const leading = win.AtlasWorkspaceFocus?.instance?.lead('maps') || [];
+        const rank = views => {
+          let best = leading.length;
+          for (const view of views) {
+            const index = leading.indexOf(view.id);
+            if (index >= 0) best = Math.min(best, index);
+          }
+          return best;
+        };
+        if (leading.length) groups.sort((a, b) => rank(catalogViewsForGroup(a.id)) - rank(catalogViewsForGroup(b.id)));
         if (!state.mapCatalog.length) {
           clearMapCatalog(
             state.activeWorldId ? 'Maps unavailable' : 'No world open');
@@ -1325,6 +1340,7 @@
         const groupEntries = searching ? discovery.orderEntries(state.mapCatalogGroups.flatMap(
           group => mapLibraryEntriesForGroup(group.id, matches)))
           : mapLibraryEntriesForGroup(state.activeMapGroup);
+        if (!searching && leading.length) groupEntries.sort((a, b) => rank(a.views) - rank(b.views));
         if (elements.mapCategoryBar) elements.mapCategoryBar.hidden = searching;
         // A search is already a narrower way in; the shortlist waits for it.
         mapTasks()?.render({hidden: searching});

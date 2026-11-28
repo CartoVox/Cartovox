@@ -556,7 +556,7 @@ def test_the_top_bar_shows_the_workspace_focus_and_changes_it_in_one_choice(play
         }''')
         for name in ('styles.css', 'survey-sheet.css', 'map-discovery.css'):
             page.add_style_tag(content=(ROOT / 'web' / name).read_text())
-        for name in ('shared-helpers.js', 'workspace-focus.js', 'manuscript-design.js',
+        for name in ('shared-helpers.js', 'app-settings.js', 'workspace-focus.js', 'manuscript-design.js',
                      'command-features.js', 'command-actions.js', 'atlas-command.js',
                      'focus-switch.js'):
             page.add_script_tag(content=(ROOT / 'web' / name).read_text())
@@ -570,7 +570,9 @@ def test_the_top_bar_shows_the_workspace_focus_and_changes_it_in_one_choice(play
         select = page.locator('#focus-switch')
         assert select.get_attribute('aria-label') == 'Workspace focus'
         assert [o.strip() for o in select.locator('option').all_inner_texts()] == [
-            'Everything', 'Novelist', 'Game master', 'Cartographer', 'Worldbuilder']
+            'Everything', 'Novelist', 'Game master', 'Cartographer', 'Worldbuilder',
+            'Novelist + Game master', 'Novelist + Cartographer', 'Novelist + Worldbuilder',
+            'Game master + Cartographer', 'Game master + Worldbuilder', 'Cartographer + Worldbuilder']
         assert select.input_value() == 'everything'
         # As wide as the name it shows, and the name is whole.
         page.wait_for_function("document.getElementById('focus-switch').style.width !== ''")

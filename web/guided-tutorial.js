@@ -631,7 +631,7 @@
 
     /* The tour for a focus; Everything puts nothing first, so has none. */
     function focusTour(focus) {
-      return FOCUS_TOURS[String(focus || '')]?.id || null;
+      return FOCUS_TOURS[String(focus || '').split('+')[0]]?.id || null;
     }
 
     function toolGuide(id, name, tab, opener, needsWorld, frame, rows) {

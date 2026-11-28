@@ -115,3 +115,28 @@ def test_each_focus_leads_with_its_own_work_and_tucks_without_hiding(atlas_page)
       .map(el => el.dataset.tab)""") == tabs_before
     assert not problems, "Clipped under a focus:\n" + format_rows(problems)
 
+
+
+@pytest.mark.viewports("desktop", reason="ordering and saved preferences are viewport independent")
+def test_pair_orders_maps_and_campaign_panels_and_restores_everything(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    panels = page.locator(".campaign-editor-body > [data-focus-panel]")
+    order = lambda: panels.evaluate_all("nodes => nodes.map(n => n.dataset.focusPanel)")
+    original = order()
+    assert "table" in original
+    atlas_page.open_map_library()
+    layers = page.locator("#layer-bar [data-map-entry]")
+    original_layers = layers.evaluate_all("nodes => nodes.map(n => n.dataset.mapEntry)")
+    page.locator("#focus-switch").select_option("novelist+gm")
+    page.wait_for_function("document.querySelector('.campaign-editor-body > [data-focus-panel]').dataset.focusPanel === 'characters'")
+    assert order()[:2] == ["characters", "table"]
+    page.wait_for_function("document.querySelector('#app').dataset.focus === 'novelist+gm'")
+    ordered = layers.evaluate_all("nodes => nodes.map(n => n.dataset.mapEntry)")
+    assert sorted(ordered) == sorted(original_layers)
+    preferred = page.evaluate("AtlasWorkspaceFocus.instance.lead('maps')")
+    assert ordered[:len(set(ordered) & set(preferred))] == [key for key in preferred if key in original_layers]
+    assert page.evaluate("atlasAppSettings.get().workspace.focus") == "novelist+gm"
+    page.locator("#focus-switch").select_option("everything")
+    assert order() == original
+    assert layers.evaluate_all("nodes => nodes.map(n => n.dataset.mapEntry)") == original_layers
