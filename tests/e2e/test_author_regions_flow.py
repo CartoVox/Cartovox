@@ -115,6 +115,9 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     assert [r["name"] for r in payload["nation_brief"]["realms"]] == ["Aldmark", "Brennvar"]
     page.locator("#btn-view-generated-world").wait_for(state="visible", timeout=300_000)
 
+    # The generated name replaces the provisional job ID on completion.
+    world_id = api(page, f"/api/generate/status?world_id={world_id}")["world_id"]
+
     # Both realms stand where they were drawn, by the names they were given.
     base = f"/api/worlds/{world_id}"
     for realm in REALMS:
@@ -131,8 +134,13 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     report = api(page, f"{base}/file/terrain_import.json")["drawn_realms"]
     assert report["honoured_count"] == 2, json.dumps(report)[:600]
 
-    # The atlas makes their plates.
+    # Hold the busy state before entering the Atlas. An idle first visit
+    # starts the draft automatically, replacing the manual controls.
     page.locator("#btn-view-generated-world").click()
+    page.locator("#tab-studio.active").wait_for(state="visible")
+    page.wait_for_function("id => state.activeWorldId === id && !state.isGenerating", arg=world_id)
+    atlas_page.wait_for_map_ready()
+    page.evaluate("state.isGenerating = true")
     atlas_page.open_workspace("world", "atlas")
     card_box = page.locator("#deferred-atlas-follow-regions")
     card_box.wait_for(state="attached")
@@ -142,7 +150,6 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     assert page.locator("#deferred-atlas-region-outline").input_value() == "drawn"
     # A click made while the finished build is still opening its world (the
     # app is busy until then) waits for it instead of doing nothing at all.
-    page.evaluate("state.isGenerating = true")
     with page.expect_request("**/atlas/render-deferred", timeout=60_000):
         draft = page.locator("#btn-render-deferred-atlas-draft")
         draft.click()

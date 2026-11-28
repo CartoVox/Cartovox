@@ -161,6 +161,7 @@ def test_layout_zones_are_named_by_purpose_not_by_what_they_say(atlas_page):
     historical eras yet" (on a Chronicle with eras). A zone's name is fixed
     per key now; nothing the panel currently says can reach it."""
     atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "chronicle")
     # The Write strip loads with its workspace (9695106b1): its More menu is
     # a zone once the Manuscript has been opened.
     atlas_page.open_workspace("write", "manuscript")

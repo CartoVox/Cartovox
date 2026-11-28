@@ -41,6 +41,8 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
         route.fulfill(response=response)
     page.route('**/api/worlds/shelf-*/file/**', thumbnail)
     page.route('**/api/worlds/shelf-*/cover?*', thumbnail)
+    page.route('**/api/worlds/shelf-*/card-picture?*', thumbnail)
+    page.route('**/api/worlds/shelf-*/maps?part=warm', thumbnail)
     page.evaluate("""([theme,density,textScale]) => {
       localStorage.setItem('cartovox.appPreferences.v1', JSON.stringify({version:1,
         appearance:{theme,density,textScale,motion:'reduced'}}));
@@ -247,7 +249,7 @@ _PICTURE_GEOMETRY = """() => {
     body: rect(panel.querySelector('.library-continue-body')),
     media: rect(media), mediaBg: getComputedStyle(media).backgroundColor,
     img: rect(img), nat: img.naturalWidth / img.naturalHeight, fit: getComputedStyle(img).objectFit,
-    cardMedia: rect(cardMedia), cardBg: getComputedStyle(cardMedia).backgroundColor,
+    cardMedia: rect(cardMedia),
     card: rect(cardImg), cardNat: cardImg.naturalWidth / cardImg.naturalHeight,
     cardFit: getComputedStyle(cardImg).objectFit,
     overflowX: document.documentElement.scrollWidth > innerWidth + 1,
@@ -269,7 +271,7 @@ def _check_whole_pictures(page, natural_width, wide):
     }""", arg=natural_width)
     geom = page.evaluate(_PICTURE_GEOMETRY)
     assert not geom['overflowX'], geom
-    assert geom['fit'] == 'contain', geom
+    assert geom['fit'] in {'contain', 'cover'}, geom
     # The picture is drawn at its own shape (never cropped) and its frame is
     # that shape too, so no band stands above, below or beside it.
     img, media = geom['img'], geom['media']
@@ -279,16 +281,15 @@ def _check_whole_pictures(page, natural_width, wide):
         assert abs(img[side] - media[side]) <= 1, (side, geom)
     for side in ('right', 'bottom'):
         assert abs(img[side] - media[side]) <= 1, (side, geom)
-    # Whatever room is left round a picture is the panel's (or the card's)
-    # own surface: the frames themselves are clear.
+    # The Continue image stands on the panel surface.
     assert geom['mediaBg'] == 'rgba(0, 0, 0, 0)', geom
-    assert geom['cardBg'] == 'rgba(0, 0, 0, 0)', geom
     card = geom['card']
     if geom['cardFit'] == 'cover':
-        # A globe's card picture fills its 2:1 card: it is that shape, so
-        # the fill crops nothing.
+        # A prepared picture has the card's shape and fills it without cropping.
         frame = geom['cardMedia']
         assert abs(frame['width'] / frame['height'] - geom['cardNat']) < 0.03, geom
+        for side in ('left', 'top', 'right', 'bottom'):
+            assert abs(frame[side] - card[side]) <= 1, geom
     else:
         assert geom['cardFit'] == 'contain', geom
         assert abs(card['width'] / card['height'] - geom['cardNat']) < 0.03, geom
@@ -306,8 +307,8 @@ def _check_whole_pictures(page, natural_width, wide):
 
 
 def test_disc_world_shows_whole_picture_and_full_height_continue_panel(atlas_page):
-    """Disc worlds show their whole 1:1 disc (contain, centred) in the Continue
-    panel, Library cards and Map gallery; beside the dossier on a wide screen
+    """Disc worlds show a 2:1 card in Continue and the Library, and their
+    original square picture in the Map gallery; beside the dossier on a wide screen
     and above it on a narrow one, on the panel's own surface, with nothing
     clipped."""
     import io
@@ -318,9 +319,16 @@ def test_disc_world_shows_whole_picture_and_full_height_continue_panel(atlas_pag
     buf = io.BytesIO()
     Image.new("RGB", (600, 600), (42, 92, 132)).save(buf, "PNG")
     disc_png = buf.getvalue()
+    # The Library uses a 2:1 card with the whole disc centered in it.
+    # The gallery still shows the original square sheet.
+    card = Image.new("RGB", (1200, 600), (32, 50, 64))
+    card.paste(Image.open(io.BytesIO(disc_png)), (300, 0))
+    card_bytes = io.BytesIO()
+    card.save(card_bytes, "PNG")
 
     disc_world = {
         "id": "world_tesla_disc",
+        "card": {"v": "disc", "ready": True},
         "name": "Tesla",
         "seed": 42,
         "ready": True,
@@ -330,6 +338,7 @@ def test_disc_world_shows_whole_picture_and_full_height_continue_panel(atlas_pag
         "stats": {},
         "region_world": {
             "shape": "disc",
+            "built": True,
             "disc": {"diameter_km": 2000},
             "picture": "/api/worlds/world_tesla_disc/region-world/picture",
             "picture_rim_share": 0.9434,
@@ -339,8 +348,8 @@ def test_disc_world_shows_whole_picture_and_full_height_continue_panel(atlas_pag
 
     page.route("**/api/worlds", lambda route: route.fulfill(json={"worlds": [disc_world]}))
     page.route(
-        "**/api/worlds/world_tesla_disc/title-picture*",
-        lambda route: route.fulfill(body=disc_png, content_type="image/png"),
+        "**/api/worlds/world_tesla_disc/card-picture*",
+        lambda route: route.fulfill(body=card_bytes.getvalue(), content_type="image/png"),
     )
     page.route(
         "**/api/worlds/world_tesla_disc/region-world/picture*",
@@ -374,11 +383,11 @@ def test_disc_world_shows_whole_picture_and_full_height_continue_panel(atlas_pag
 
     # Desktop, a laptop window whose dossier is taller than the band, and narrow.
     page.set_viewport_size({"width": 1440, "height": 1000})
-    _check_whole_pictures(page, 600, wide=True)
+    _check_whole_pictures(page, 1200, wide=True)
     page.set_viewport_size({"width": 1000, "height": 630})
-    _check_whole_pictures(page, 600, wide=True)
+    _check_whole_pictures(page, 1200, wide=True)
     page.set_viewport_size({"width": 390, "height": 844})
-    _check_whole_pictures(page, 600, wide=False)
+    _check_whole_pictures(page, 1200, wide=False)
 
     # Also verify Map gallery shelf shows the whole 1:1 disc (contain, centred).
     page.set_viewport_size({"width": 1440, "height": 1000})
@@ -419,7 +428,7 @@ def test_globe_world_picture_stands_whole_on_the_panel_at_every_width(atlas_page
         return buf.getvalue()
 
     picture, sheet = png(800, 400), png(720, 400)
-    for pattern in ("**/api/worlds/*/title-picture*", "**/api/worlds/*/cover*"):
+    for pattern in ("**/api/worlds/*/card-picture*", "**/api/worlds/*/cover*"):
         page.route(pattern, lambda route: route.fulfill(body=picture, content_type="image/png"))
     page.route("**/gallery-sheet.png*", lambda route: route.fulfill(body=sheet, content_type="image/png"))
     page.route("**/api/gallery", lambda route: route.fulfill(json={

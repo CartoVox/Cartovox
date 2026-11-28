@@ -132,7 +132,10 @@
         for (const dependency of context.dependencies?.[group] || []) await ensure(dependency);
         // The same controls that were parsed in the template become live before their scripts run.
         for (const template of doc.querySelectorAll(`template[data-panel-markup="${group}"]`)) {
-          if (template.content) template.replaceWith(template.content);
+          if (!template.content) continue;
+          const host = template.parentElement;
+          template.replaceWith(template.content);
+          context.enhanceMarkup?.(host);
         }
         // Preserve the entry point's dependency order, even on warm caches.
         const sources = sourceScripts(group);

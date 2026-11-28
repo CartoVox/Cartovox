@@ -1593,6 +1593,12 @@
        those sets is how two features end up disagreeing about what is hidden.
        These are verbs, and each one leaves this file the single writer. */
     window.atlasLayout = Object.freeze({
+      enhanceMarkup(host) {
+        host.querySelectorAll('[data-collapsible]').forEach(enhanceCollapsiblePanel);
+        const surfaces = host.querySelectorAll('[data-map-surface]');
+        surfaces.forEach(enhanceMapSurface);
+        if (surfaces.length) updateFullscreenButtons();
+      },
       open() { openLayoutDrawer(); },
       hiddenCount() { return layoutHidden.size; },
       showEverything() {

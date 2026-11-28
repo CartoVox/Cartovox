@@ -111,14 +111,13 @@
   }
 
   @media (max-width: 760px) {
-    #discover .discover-pick-row { display: flex; overflow-x: auto; padding: var(--space-1); }
-    #discover .discover-pick { flex: 0 0 min(72%, 15rem); min-height: 44px; }
+    #discover .discover-pick-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+    #discover .discover-pick { min-height: 44px; }
     #discover { padding: var(--space-4); }
     .discover-detail-body { grid-template-columns: minmax(0, 1fr); padding: var(--space-3); }
     #discover .discover-count { margin-left: 0; }
-    /* On a phone the shelves scroll sideways in one row; the search and
-       Open a shared file share one row under the title. */
-    #discover .discover-shelves { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding-block: var(--space-1); }
+    /* Wrap shelves so each name and count is readable at every width. */
+    #discover .discover-shelves { flex: 1 1 100%; padding-block: var(--space-1); }
     #discover .discover-shelf { flex: none; min-height: 44px; }
     #discover .discover-head-actions { flex: 1 1 100%; flex-wrap: nowrap; margin-left: 0; }
     #discover .discover-search { flex: 1 1 auto; }

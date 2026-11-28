@@ -21,6 +21,7 @@ WORLD_ID = "world_living_history_fixture"
 @pytest.fixture
 def history_page(atlas_page, tmp_path):
     """The Meridian fixture carrying the Living History test world's ground, realms and towns."""
+    from world.biomes import BIOME_INDEX
     from world.manager import rebuild_index
     path = atlas_page.server.data_root / "worlds" / WORLD_ID
 
@@ -34,7 +35,10 @@ def history_page(atlas_page, tmp_path):
         _build_saved_fixture(WORLD_ID, "Living History World", "Living History fixture baseline")
         ground = living_history_world.build(tmp_path / "ground")
         with np.load(ground / "world_data.npz") as data:
-            np.savez_compressed(path / "world_data.npz", **{key: data[key] for key in data.files})
+            fields = dict(data)
+        fields["biome_id"] = np.where(fields["land"], BIOME_INDEX["temperate_forest"],
+                                      BIOME_INDEX["ocean"]).astype(np.int16)
+        np.savez_compressed(path / "world_data.npz", **fields)
         summary = json.loads((path / "world_summary.json").read_text())
         made = json.loads((ground / "world_summary.json").read_text())
         summary["planet"] = {**summary.get("planet", {}), **made["planet"]}

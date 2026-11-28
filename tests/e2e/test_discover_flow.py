@@ -83,6 +83,7 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
 
     # Themes and map looks live in Settings and Map appearance, not on a
     # shelf of their own. Every shelf is a tab in sight.
+    expect(shelves.get_by_role("tab")).to_have_count(10)
     offered = shelves.get_by_role("tab").evaluate_all("tabs => tabs.map(tab => tab.dataset.discoverShelf)")
     assert offered == ["world", "region", "disc", "flat", "city", "dungeon", "ship", "scene", "tabletop", "style"]
     # Each tab names its shelf with the count in its badge, read as one name.

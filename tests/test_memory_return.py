@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import dataclasses
 import gc
+import multiprocessing
 import os
 import shutil
 import tracemalloc
+from concurrent.futures import ProcessPoolExecutor
 from types import SimpleNamespace
 
 import pytest
@@ -42,6 +44,13 @@ def test_repeated_builds_in_one_process_do_not_climb(tmp_path):
     Python heap left after each (tracemalloc) and the process's memory as
     the platform counts it stay level once the first build has loaded the
     code and its tables."""
+    # Physical footprint belongs to the entire process. An xdist worker
+    # carries allocator arenas and background jobs from unrelated tests.
+    with ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn")) as pool:
+        pool.submit(_measure_repeated_builds, tmp_path).result()
+
+
+def _measure_repeated_builds(tmp_path):
     from generate import build_world
     from world.config import CONFIG
     cfg = dataclasses.replace(

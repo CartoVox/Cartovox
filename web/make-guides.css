@@ -37,6 +37,7 @@
   #make-prerequisite p { margin: 0 0 var(--space-2); }
   #make-notice { color: var(--danger); font-size: var(--text-xs); margin: 0; }
   #make-notice:empty { display: none; }
+  #make-guides .btn-row { flex-wrap: wrap; }
   #make-guides .make-return { color: var(--ink-3); font-size: var(--text-xs); margin: var(--space-5) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--rule); }
   #make-guides [hidden] { display: none; }
   @media (max-width: 820px) {

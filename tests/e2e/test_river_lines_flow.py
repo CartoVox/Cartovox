@@ -399,6 +399,7 @@ def test_a_river_line_replaces_the_old_course_and_gives_it_back(atlas_page):
     # over the sheet the journey draws on.
     page.get_by_role("button", name="Close planet", exact=True).click()
     page.locator("#world-planet").wait_for(state="hidden")
+    atlas_page.wait_for_map_ready()
     places, course = _course_move(world_dir, page)
 
     # 1. Drawn: the saved world says which stretch it would replace; ticked,

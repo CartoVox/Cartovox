@@ -126,8 +126,8 @@ def _one_new_region_card(atlas_page, worlds_before, world_id):
     image = page.locator(".world-card").filter(
         has=page.locator(f'[data-world-id="{world_id}"]')).first.locator("img").first
     page.wait_for_function("img => img.complete && img.naturalWidth > 0", arg=image.element_handle())
-    assert "region-world/picture" in image.get_attribute("src")
-    assert image.evaluate("img => Math.min(img.naturalWidth, img.naturalHeight)") >= 600
+    assert image.get_attribute("src").startswith(f"/api/worlds/{world_id}/card-picture?size=720&")
+    assert image.evaluate("img => [img.naturalWidth, img.naturalHeight]") == [720, 360]
 
 
 def _cancel_the_planet_and_describe_again(atlas_page):
@@ -309,7 +309,6 @@ def _journey(atlas_page):
     card = page.locator(".world-card").filter(
         has=page.locator(f'[data-world-id="{world_id}"]')).first
     card.locator(".card-region").filter(has_text="Region · 50 × 50 mi").wait_for()
-    assert "region-world/picture" in (card.locator("img").first.get_attribute("src") or "")
     # Exactly one new card, the region's, with a sharp picture; no card for
     # the planet it was searched on.
     _one_new_region_card(atlas_page, worlds_before, world_id)

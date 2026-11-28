@@ -243,7 +243,8 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
         page.locator("#archive-grid .card-media img").first.wait_for(
             state="visible")
         page.wait_for_function("""() => [...document.querySelectorAll(
-          '#archive-grid .card-media img')].every(img => img.complete && img.naturalWidth)
+          '#library-continue .library-continue-media img, #archive-grid .card-media img'
+        )].every(img => img.complete && img.naturalWidth && img.dataset.pictureSized === 'true')
         """)
     if theme == "light":
         name = f"{name}-parchment"
