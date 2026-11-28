@@ -45,25 +45,6 @@
   background: var(--sheet-2);
   overflow: hidden;
 }
-#app .library-continue-media,
-#app .card-media-open {
-  --picture-aspect: 2;
-}
-#app .library-continue-media[data-world-shape="disc"],
-#app .card-media-open[data-world-shape="disc"] {
-  --picture-aspect: 1;
-}
-/* A disc's picture is clear past its Edge: the panel's own surface shows
-   round it, not a well or a dark square. */
-#app #tab-archive .library-continue-media[data-world-shape="disc"],
-#app #tab-archive .card-media[data-world-shape="disc"] {
-  background: transparent;
-}
-/* A card's drawn picture of another shape (a flat sheet, a region) stands
-   on the card's own surface too, not between dark bars. */
-#app #tab-archive .card-media:not(.card-media-missing):has(img[data-picture-sized="true"]) {
-  background: transparent;
-}
 #app .library-continue-media {
   grid-column: 1; grid-row: 2;
   position: relative;
@@ -81,30 +62,20 @@
   container-type: size;
   cursor: pointer;
 }
-/* Every world's whole map fits inside its frame (contain, centred) without
-   cropping discs, flat sheets or regions. Once loaded, `--picture-aspect`
-   sizes the image box to the picture's own aspect ratio at full fit. */
-#app .library-continue-media img,
-#app .card-media-open > img.card-picture-whole {
+/* Every world's picture fills its frame edge to edge, the card's and the
+   Continue band's alike (world/card_picture.py draws a disc whole inside
+   it). While the band's larger picture, or a world's first, is drawn, the
+   picture it had fills the frame behind it (library.js coverFor). */
+#app .library-continue-media img {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  object-position: center;
-}
-#app .library-continue-media img[data-picture-sized="true"],
-#app .card-media-open > img.card-picture-whole[data-picture-sized="true"] {
-  width: min(100cqw, calc(100cqh * var(--picture-aspect)));
-  height: min(100cqh, calc(100cqw / var(--picture-aspect)));
-}
-/* While the Continue band's sharp picture is drawn, the card's own picture
-   fills the frame behind it (library.js heroCover). */
-#app .library-continue-media img[data-placeholder="true"]:not([data-picture-sized="true"]) {
   width: 100%;
   height: 100%;
-  background: center / contain no-repeat;
+  object-fit: cover;
+  object-position: center;
+}
+#app .library-continue-media img[data-placeholder="true"],
+#app #tab-archive .card-media img[data-placeholder="true"] {
+  background: center / cover no-repeat;
 }
 #app .card-media-open {
   display: grid;
@@ -219,7 +190,6 @@
    fitPictureAspect), so no empty margins stand either side of it, and the
    dossier takes the rest of the width. */
 #app .library-continue { container: library-continue / inline-size; --continue-aspect: 2; }
-#app .library-continue:has(.library-continue-media[data-world-shape="disc"]) { --continue-aspect: 1; }
 #app .library-continue:has(.library-continue-media.has-book-cover) { --continue-aspect: .72; }
 @media (min-width: 900px) {
   #app .library-continue {

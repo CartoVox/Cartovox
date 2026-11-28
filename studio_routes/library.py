@@ -228,19 +228,35 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
 
 
 def _with_cover(world: dict, root: str) -> dict:
-    """The listed world with ``cover`` when it has drawn art the Library
-    leads with (world/title_picture.py ``cover_art``): the version its
-    picture is asked for under, so a redrawn plate is fetched again."""
-    from world.title_picture import cover_art
+    """The listed world with ``card``: the version its one Library picture
+    (world/card_picture.py) is asked for under, so a rebuilt world's is
+    fetched again, and whether it is drawn yet (else the card shows its old
+    picture while it is)."""
+    from world.card_picture import listing
     world_dir = os.path.join(root, str(world.get("id") or ""))
-    art = cover_art(world_dir) if os.path.isdir(world_dir) else None
-    if art is None:
-        return world
+    card = listing(world_dir) if os.path.isdir(world_dir) else None
+    return world if card is None else {**world, "card": card}
+
+
+def get_card_picture(_world_id: str | None, world_dir: str | None, query: Query,
+                     _params: Mapping[str, str], _context_map: Context) -> RouteResponse:
+    """GET /api/worlds/<id>/card-picture?size=S: the world's one picture,
+    drawn the same way for every kind of world and never from its map look,
+    for its Library card (720), the Continue band (1600, 2560) and the world
+    menus, WebP."""
+    from world.card_picture import CONTENT_TYPE, NotPictured, picture
+    assert world_dir is not None
     try:
-        version = os.stat(os.path.join(world_dir, art)).st_mtime_ns
-    except OSError:
-        return world
-    return {**world, "cover": {"kind": "plate", "v": str(version)}}
+        body = picture(world_dir, int(query_value(query, "size", "720") or 720))
+    except NotPictured as exc:
+        return JsonResponse(error_body(exc), 404)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    except OSError as exc:
+        return JsonResponse(error_body(exc), 503)
+    return BinaryResponse(body, CONTENT_TYPE, cache_control="private, no-cache", body_etag=True)
 
 
 def get_cover(_world_id: str | None, world_dir: str | None, query: Query,
@@ -549,6 +565,7 @@ LIBRARY_ROUTES = (
     _exact("GET", "/api/trash", get_trash),
     _exact("GET", "/api/generate/status", get_generation_status),
     _world_route("GET", "/api/worlds/{world_id}/cover", "/cover", get_cover),
+    _world_route("GET", "/api/worlds/{world_id}/card-picture", "/card-picture", get_card_picture),
     _world_route("GET", "/api/worlds/{world_id}", "", get_world_detail),
     _world_route("DELETE", "/api/worlds/{world_id}", "", delete_saved_world,
                  requires_world=False),

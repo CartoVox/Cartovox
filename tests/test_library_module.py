@@ -1241,13 +1241,12 @@ def test_an_archived_card_offers_restore_beside_open():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_a_disc_card_is_enlarged_to_its_rim_and_other_shapes_are_not():
-    """Owner report (2026-11-18): the latest-world card showed a disc small
-    in a big frame. A disc's card is framed a little past its rim, so its
-    picture is enlarged by the rim share's inverse; a globe, a flat sheet and
-    a region fill the frame as they are. The Continue band shows the world's
-    sharp title picture, a disc's already cut at its rim, so it is not
-    enlarged again; the card's picture behind it is, should it be needed."""
+def test_every_world_shows_its_one_card_picture_on_its_card_and_band():
+    """Owner (27 Nov 2026): the cards changed with the map look, and every
+    kind of world wore its own style. Every world now shows its one picture
+    (world/card_picture.py) on its card and, larger, in the Continue band;
+    a world whose picture is not drawn yet shows the picture it had while it
+    is; only an author's chosen showcase cover takes its place."""
     result = _run_library("""
         const node = () => ({innerHTML: '', hidden: true, classList: {add() {}, remove() {}, toggle() {}},
                              style: {setProperty() {}, removeProperty() {}}, querySelectorAll() { return []; },
@@ -1262,75 +1261,47 @@ def test_a_disc_card_is_enlarged_to_its_rim_and_other_shapes_are_not():
           return {band: band.innerHTML, card: grid.innerHTML};
         };
         return {
-          disc: shown({id: 'd', name: 'D', ready: true, stats: {}, region_world: {
-            shape: 'disc', picture: '/api/worlds/d/region-world/picture', picture_rim_share: 0.9434}}),
-          region: shown({id: 'r', name: 'R', ready: true, stats: {}, region_world: {
+          globe: shown({id: 'g', name: 'G', ready: true, stats: {}, card: {v: 'abc', ready: true}}),
+          disc: shown({id: 'd', name: 'D', ready: true, stats: {}, card: {v: 'd1', ready: true}, region_world: {
+            shape: 'disc', picture: '/api/worlds/d/region-world/picture'}}),
+          region: shown({id: 'r', name: 'R', ready: true, stats: {}, card: {v: 'r1', ready: false}, region_world: {
             picture: '/api/worlds/r/region-world/picture'}}),
-          flat: shown({id: 'f', name: 'F', ready: true, stats: {}, flat_world: {sheet_km: [6000, 4000]}}),
+          flat: shown({id: 'f', name: 'F', ready: true, stats: {}, card: {v: 'f1', ready: false},
+                       flat_world: {sheet_km: [6000, 4000]}}),
+          bare: shown({id: 'b', name: 'B', ready: true, stats: {}}),
         };
     """)
-    disc = result["disc"]
-    assert 'class="card-picture-whole"' in disc["card"]
-    assert 'data-world-shape="disc"' in disc["card"]
-    assert "card-picture-rim" not in disc["card"] + disc["band"]
-    assert "--card-picture-zoom" not in disc["card"] + disc["band"]
-    assert 'src="/api/worlds/d/region-world/picture"' in disc["card"]
-    assert 'src="/api/worlds/d/title-picture?size=1600"' in disc["band"]
-    assert 'data-thumb-fallback="/api/worlds/d/region-world/picture"' in disc["band"]
-    # The card's picture stands in while the sharp one is drawn; a card has none.
-    assert 'data-placeholder="true"' in disc["band"]
-    assert "background-image: url('/api/worlds/d/region-world/picture')" in disc["band"]
-    assert "data-placeholder" not in disc["card"]
-    for shape in ("region", "flat"):
-        assert 'class="card-picture-whole"' in result[shape]["card"]
+    globe = result["globe"]
+    assert ('src="/api/worlds/g/card-picture?size=720&amp;v=abc" alt="" data-world-shape="globe"'
+            ' data-thumb-fallback="/api/worlds/g/file/02_biomes.png?caption=0"') in globe["card"]
+    assert 'src="/api/worlds/g/card-picture?size=1600&amp;v=abc"' in globe["band"]
+    # The card's own picture stands in while the band's larger one is drawn.
+    assert "background-image: url('/api/worlds/g/card-picture?size=720&amp;v=abc')" in globe["band"]
+    assert "data-placeholder" not in globe["card"]
+    for shape in ("globe", "disc", "region", "flat"):
         assert f'data-world-shape="{shape}"' in result[shape]["card"]
-        assert "card-picture-rim" not in result[shape]["card"] + result[shape]["band"]
-    assert 'src="/api/worlds/f/file/02_biomes.png?caption=0"' in result["flat"]["card"]
-    assert 'src="/api/worlds/f/title-picture?size=1600"' in result["flat"]["band"]
+        assert "/card-picture?size=720" in result[shape]["card"]
+        assert "card-picture-whole" not in result[shape]["card"] + result[shape]["band"]
+        assert "title-picture" not in result[shape]["band"]
+        assert "/cover?" not in result[shape]["card"] + result[shape]["band"]
+    # Not drawn yet: the picture the world had stands in on its card.
+    assert "background-image: url('/api/worlds/r/region-world/picture')" in result["region"]["card"]
+    assert "background-image: url('/api/worlds/f/file/02_biomes.png?caption=0')" in result["flat"]["card"]
+    # A world listed without one (an unchosen region) keeps its sheet.
+    assert 'src="/api/worlds/b/file/02_biomes.png?caption=0"' in result["bare"]["card"]
 
 
-@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_a_world_with_an_atlas_plate_leads_with_it_on_its_card_and_band():
-    """1.0 polish: a world's illustrated plate (studio_routes/library.py
-    ``cover``) is its card and Continue picture, the biomes sheet behind it;
-    a world without one keeps its card and shows its sharp map in the band."""
-    result = _run_library("""
-        const node = () => ({innerHTML: '', hidden: true, classList: {add() {}, remove() {}, toggle() {}},
-                             style: {setProperty() {}, removeProperty() {}}, querySelectorAll() { return []; },
-                             setAttribute() {}});
-        const shown = world => {
-          const band = node();
-          const grid = node();
-          library.create({
-            document: {getElementById: id => id === 'library-continue' ? band : null},
-            state: {}, elements: {archiveGrid: grid}, value: String, displayUnit: () => '',
-          }).render([world]);
-          return {band: band.innerHTML, card: grid.innerHTML};
-        };
-        return {
-          art: shown({id: 'a', name: 'A', ready: true, stats: {}, cover: {kind: 'plate', v: '17'}}),
-          plain: shown({id: 'g', name: 'G', ready: true, stats: {}}),
-        };
-    """)
-    art, plain = result["art"], result["plain"]
-    assert ('src="/api/worlds/a/cover?size=720&amp;v=17" alt="" class="card-picture-art"'
-            ' data-world-shape="globe"'
-            ' data-thumb-fallback="/api/worlds/a/file/02_biomes.png?caption=0"') in art["card"]
-    assert 'src="/api/worlds/a/cover?size=1600&amp;v=17"' in art["band"]
-    assert 'src="/api/worlds/g/file/02_biomes.png?caption=0"' in plain["card"]
-    assert 'src="/api/worlds/g/title-picture?size=1600"' in plain["band"]
-    assert 'data-thumb-fallback="/api/worlds/g/file/02_biomes.png?caption=0"' in plain["band"]
-
-
-def test_every_card_picture_fits_the_whole_map():
-    """Library cards and the Continue band fit the whole map (contain, centred)
-    without cropping discs, flat sheets or regions, while a list row's height
-    stays driven by its words."""
+def test_every_card_picture_fills_its_frame():
+    """Owner (27 Nov 2026): no black space. Cards and the Continue band fill
+    their frame (cover); a disc's picture is drawn whole inside it by the
+    server, so no shape is framed differently here, while a list row's
+    height stays driven by its words."""
     css = (WEB / "library-workspace.css").read_text(encoding="utf-8")
     continue_block = css.split("/* --- continue")[1].split("#app .library-continue-body")[0]
-    assert "object-fit: contain;" in continue_block
-    assert "object-position: center;" in continue_block
-    assert "card-picture-rim" not in css
+    assert "object-fit: cover;" in continue_block
+    assert "object-fit: contain;" not in continue_block
+    assert 'data-world-shape="disc"' not in css
+    assert "card-picture-whole" not in css
     assert "#app #archive-grid.is-list .card-media-open { position: absolute; inset: 0; }" in css
 
 

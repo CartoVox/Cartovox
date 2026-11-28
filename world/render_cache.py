@@ -194,6 +194,13 @@ def lookup(world_dir: str, cache_key: str) -> bytes | None:
     return body
 
 
+def kept(world_dir: str, cache_key: str) -> bool:
+    """Whether the picture is kept already, without reading it."""
+    if MEMORY.get((_world(world_dir), cache_key)) is not None:
+        return True
+    return os.path.isfile(_path(world_dir, cache_key))
+
+
 def store(world_dir: str, cache_key: str, body: bytes, *,
           persist: bool = True) -> None:
     if not body:

@@ -1,10 +1,10 @@
 """The Library leads with a world's drawn art (1.0 polish, item 25).
 
-A world whose atlas has drawn its whole-world plate shows that plate on its
-card and in the Continue band (world/title_picture.py ``cover_art`` and
-``cover``, ``GET /api/worlds/<id>/cover``); the listing says so with
-``cover``. A region or disc world's whole plate is its host planet's, so it
-keeps its region's picture.
+A world's whole-world plate, framed for a card (world/title_picture.py
+``cover_art`` and ``cover``, ``GET /api/worlds/<id>/cover``). Since 1.0.2
+the Library shows every world by its one card picture instead
+(world/card_picture.py); the plate stays available. A region or disc
+world's whole plate is its host planet's, so it has none.
 """
 
 from __future__ import annotations
@@ -111,12 +111,11 @@ def test_the_cover_has_no_frame_on_any_side(tmp_path, band, size):
     assert (width, height) == size
 
 
-def test_the_listing_and_the_route_serve_the_cover(tmp_path, monkeypatch):
+def test_the_route_serves_the_cover(tmp_path):
+    """The plate stays available (the Library cards show the world's card
+    picture instead, tests/test_card_picture.py)."""
     from studio_routes import library
     world = _plate_world(tmp_path / "w")
-    entry = library._with_cover({"id": "w", "name": "W"}, str(tmp_path))
-    assert entry["cover"]["kind"] == "plate" and entry["cover"]["v"].isdigit()
-    assert "cover" not in library._with_cover({"id": "none"}, str(tmp_path))
     answer = library.get_cover("w", str(world), {"size": ["720"]}, {}, {})
     assert answer.content_type == "image/webp" and answer.body[:4] == b"RIFF"
     assert library.get_cover("w", str(world), {"size": ["13"]}, {}, {}).status == 400

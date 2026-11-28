@@ -1336,7 +1336,11 @@
         let thumb = doc.createElement('img');
         thumb.alt = '';
         thumb.loading = 'lazy';
-        thumb.src = `/api/worlds/${encodeURIComponent(world.id)}/file/02_biomes.png?caption=0`;
+        // The world's one picture, as its Library card shows it
+        // (world/card_picture.py); a world listed without one keeps its sheet.
+        thumb.src = world.card
+          ? `/api/worlds/${encodeURIComponent(world.id)}/card-picture?size=720&v=${encodeURIComponent(String(world.card.v || ''))}`
+          : `/api/worlds/${encodeURIComponent(world.id)}/file/02_biomes.png?caption=0`;
         if (world.showcase && design) {
           if (world.showcase.kind === 'book') {
             thumb = doc.createElement('div'); thumb.className = 'world-chip-cover';

@@ -369,66 +369,59 @@
       return 'globe';
     }
 
-    /* A card shows its world's biomes sheet without its title band, never
-       the lens last tried in the viewer; a region or disc world shows its
-       own map, never its host planet. Library cards always show a world's
-       whole map (contain, centred), never cropped to a middle band. */
-    /* A world's drawn art leads its card when it has some (1.0): its
-       illustrated atlas plate (studio_routes/library.py ``cover``), with
-       the biomes sheet behind it should the plate not load. */
+    /* Every world is shown by one picture, drawn the same way for globes,
+       discs, regions and flat worlds and never from the map look or the
+       last view (world/card_picture.py): it fills the card edge to edge, a
+       disc whole on a soft backdrop of itself. An author's chosen showcase
+       cover is the only thing shown instead. */
     function coverFor(w) {
-      const encodedWorldId = encodeURIComponent(w.id);
       const showcase = w.showcase;
       const coverUrl = showcase && design?.imageUrl(w.id, showcase.style?.cover_image);
-      const region = w.region_world;
-      const shape = worldShape(w);
-      const art = !coverUrl && w.cover ? artUrl(w, 720) : '';
-      const sheet = `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`;
+      const card = !coverUrl && w.card ? cardUrl(w, 720) : '';
+      const earlier = earlierPicture(w);
       return {
         showcase,
-        shape,
-        whole: shape !== 'globe',
+        shape: worldShape(w),
         book: showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : '',
-        thumb: coverUrl || art || (region ? region.picture || '' : sheet),
-        fallback: art ? sheet : region ? '' : `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
-        art: Boolean(art),
+        thumb: coverUrl || card || earlier,
+        fallback: card ? earlier : '',
+        // A world saved before the picture existed has it drawn on its
+        // first view; the picture it had stands in while it is.
+        placeholder: card && !w.card.ready ? earlier : '',
         chosen: Boolean(coverUrl),
       };
     }
 
-    function artUrl(w, size) {
-      return `/api/worlds/${encodeURIComponent(w.id)}/cover?size=${size}&v=${encodeURIComponent(String(w.cover?.v ?? ''))}`;
+    function cardUrl(w, size) {
+      return `/api/worlds/${encodeURIComponent(w.id)}/card-picture?size=${size}&v=${encodeURIComponent(String(w.card?.v ?? ''))}`;
     }
 
-    /* The Continue band's picture: the card's art drawn for the band's size,
-       else the world's own map drawn sharp (the title screen's picture,
-       world/title_picture.py) rather than the simulation-sized biomes sheet
-       a card makes do with. The card's picture stands behind both. */
+    /* The picture a card showed before: shown only while a world's own is
+       drawn for the first time, or should it not draw. */
+    function earlierPicture(w) {
+      const region = w.region_world;
+      return region ? region.picture || '' : `/api/worlds/${encodeURIComponent(w.id)}/file/02_biomes.png?caption=0`;
+    }
+
+    /* The Continue band's picture: the card's own, drawn larger for the
+       band's size, with the card's standing in while it is drawn. */
     function heroCover(w) {
       const cover = coverFor(w);
-      if (cover.book || cover.chosen) return cover;
+      if (cover.book || cover.chosen || !w.card) return cover;
       const wide = (globalThis.innerWidth || 0) * (globalThis.devicePixelRatio || 1) > 3000;
-      const size = wide ? 2560 : 1600;
-      const region = w.region_world;
-      if (region && !region.picture) return cover;
       return {
         ...cover,
-        thumb: w.cover ? artUrl(w, size)
-          : `/api/worlds/${encodeURIComponent(w.id)}/title-picture?size=${size}`,
-        fallback: cover.thumb,
-        // The card's smaller picture shows while the sharp one is drawn: the
-        // first time a world's title picture was asked for, the band stood
-        // black for several seconds (a disc's takes longest).
-        placeholder: cover.thumb,
+        thumb: cardUrl(w, wide ? 2560 : 1600),
+        fallback: cover.placeholder ? earlierPicture(w) : cover.thumb,
+        placeholder: cover.placeholder || cover.thumb,
       };
     }
 
     function coverImage(cover) {
-      const classes = [cover.whole ? 'card-picture-whole' : '', cover.art ? 'card-picture-art' : ''].filter(Boolean);
       const shape = cover.shape ? ` data-world-shape="${escapeHtml(cover.shape)}"` : '';
       const placeholder = cover.placeholder && cover.placeholder !== cover.thumb
         ? ` data-placeholder="true" style="background-image: url('${escapeHtml(encodeURI(cover.placeholder))}')"` : '';
-      return `<img src="${escapeHtml(cover.thumb)}" alt=""${classes.length ? ` class="${classes.join(' ')}"` : ''}${shape}${placeholder} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
+      return `<img src="${escapeHtml(cover.thumb)}" alt=""${shape}${placeholder} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
     }
 
     function fitPictureAspect(img) {

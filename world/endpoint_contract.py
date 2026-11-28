@@ -410,7 +410,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "image/png", "binary"
     elif pattern.startswith("/api/cities/") and pattern.endswith(("/terrain", "/chunks/{district_id}")):
         media_type, shape = "application/gzip", "binary"
-    elif pattern.endswith(("/plate-zoom/block", "/title-picture", "/cover")):
+    elif pattern.endswith(("/plate-zoom/block", "/title-picture", "/cover", "/card-picture")):
         media_type, shape = "image/webp", "binary"
     elif pattern.endswith("/map-thumbnail"):
         media_type, shape = "image/jpeg", "binary"

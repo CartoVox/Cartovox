@@ -1902,10 +1902,10 @@ const starterMarks = marks => marks.map(mark =>
    it: a region's own sheet on a region world (its plate, once read, places
    the towns), else the World map's relief (or first whole-world) sheet,
    whose equirectangular or flat-sheet frame degrees are shares of it. The
-   Library cover stands behind either should it not load. */
+   world's Library picture stands behind either should it not load. */
 function starterSheet() {
   const worldId = state.activeWorldId;
-  const cover = `/api/worlds/${encodeURIComponent(worldId)}/cover?size=720`;
+  const cover = `/api/worlds/${encodeURIComponent(worldId)}/card-picture?size=720`;
   const region = campaignRegion();
   const regions = globalThis.AtlasCampaignRegion;
   if (region && regions?.sheetUrl) {
