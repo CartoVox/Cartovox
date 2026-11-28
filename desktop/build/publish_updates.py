@@ -21,7 +21,7 @@ from desktop.update_manifest import (
     ASSET_SUFFIXES, MANIFEST_NAME, PUBLIC_KEY, REPOSITORY, ReleaseSource, signed_bytes,
     verify_manifest, version_parts,
 )
-from desktop.version import APP_BUNDLE_ID, APP_VERSION
+from desktop.version import APP_BUNDLE_ID, APP_VERSION, installer_stem, release_name, version_tuple
 
 
 def _read_key():
@@ -57,17 +57,33 @@ def sign_release(version, minimum, published, assets, key, source=ReleaseSource(
     return wire
 
 
+def wire_version(version):
+    """The version the signed manifest and the release tag carry: always three
+    numbers. CartoVox 1.0 and 1.0.1 accept only X.Y.Z in a manifest and build
+    the download and notes URLs from it (``v1.1.0``), so a minor release named
+    with two numbers (CartoVox 1.1) is published as 1.1.0 on the wire; the
+    file names keep the release's own spelling."""
+    return ".".join(str(part) for part in version_tuple(version))
+
+
 def _zip_app(app, output, version):
     with (app / "Contents" / "Info.plist").open("rb") as stream:
         info = plistlib.load(stream)
-    if info.get("CFBundleIdentifier") != APP_BUNDLE_ID or info.get("CFBundleShortVersionString") != version:
+    built = info.get("CFBundleShortVersionString")
+    try:
+        same = version_tuple(str(built)) == version_tuple(version)
+    except ValueError:
+        same = False
+    if info.get("CFBundleIdentifier") != APP_BUNDLE_ID or not same:
         raise ValueError("The Mac application must be built for this CartoVox release.")
     subprocess.run(["/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(output)],
                    check=True)
 
 
 def prepare(args):
-    version_parts(args.version)
+    args.wire = wire_version(args.version)
+    args.minimum_version = wire_version(args.minimum_version)
+    version_parts(args.wire)
     version_parts(args.minimum_version)
     key = _read_key()
     supplied = {
@@ -84,11 +100,11 @@ def prepare(args):
     for target, file in supplied.items():
         assets[target] = args.output / file.name
         shutil.copyfile(file, assets[target])
-    zip_path = args.output / f"CartoVox-{args.version}-macOS-arm64-update.zip"
+    zip_path = args.output / f"{installer_stem(args.version)}-macOS-arm64-update.zip"
     _zip_app(args.mac_app, zip_path, args.version)
     assets["macos-arm64-update"] = zip_path
     manifest = args.output / MANIFEST_NAME
-    wire = sign_release(args.version, args.minimum_version, args.date, assets, key)
+    wire = sign_release(args.wire, args.minimum_version, args.date, assets, key)
     manifest.write_bytes(wire)
     release = verify_manifest(wire, ReleaseSource(), PUBLIC_KEY)
     checksums = args.output / "SHA256SUMS.txt"
@@ -115,12 +131,12 @@ def main(argv=None):
     try:
         assets = prepare(args)
         if args.publish:
-            subprocess.run(["gh", "release", "create", f"v{args.version}", *(str(file) for file in assets),
-                            "--repo", REPOSITORY, "--title", f"CartoVox {args.version}",
+            subprocess.run(["gh", "release", "create", f"v{args.wire}", *(str(file) for file in assets),
+                            "--repo", REPOSITORY, "--title", release_name(args.version),
                             "--notes-file", str(args.notes)], check=True)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"{exc}\n")
-    print(f"Prepared signed CartoVox {args.version} assets in {args.output}")
+    print(f"Prepared signed {release_name(args.version)} assets (on the wire {args.wire}) in {args.output}")
     return 0
 
 
