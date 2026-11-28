@@ -172,10 +172,12 @@ def test_presentation_owns_drawing_until_handover_or_departure(setter, value, en
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_init_is_idempotent_and_dispose_removes_every_owned_listener():
     result = _run("""
+      Object.assign(document,control('document'));
       const controller=mapCatalog.create({document,window:windowTarget,
         state:{...baseState},elements});
       controller.init();controller.init();
-      const before={layerClick:layerBar.listeners.get('click').size,
+      const before={ramp:document.listeners.get('cartovox:colour-ramps-changed').size,
+        ownMap:document.listeners.get('cartovox:own-map').size,layerClick:layerBar.listeners.get('click').size,
         layerKey:layerBar.listeners.get('keydown').size,
         categoryClick:categoryBar.listeners.get('click').size,
         categoryKey:categoryBar.listeners.get('keydown').size,
@@ -187,7 +189,7 @@ def test_init_is_idempotent_and_dispose_removes_every_owned_listener():
         legendChange:legend.listeners.get('change').size,
         resize:windowTarget.listeners.get('resize').size};
       controller.dispose();
-      const after=[layerBar,categoryBar,evidenceFilter,legend,previous,next,windowTarget]
+      const after=[document,layerBar,categoryBar,evidenceFilter,legend,previous,next,windowTarget]
         .flatMap(node=>[...node.listeners.values()].map(set=>set.size));
       process.stdout.write(JSON.stringify({before,after,
         initialized:controller.isInitialized()}));

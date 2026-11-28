@@ -128,6 +128,13 @@ def test_featured_collections_and_search_work_across_shelves(atlas_page):
     expect(page.locator("#discover-status")).to_have_text("Matches (0)")
     search.fill("")
     expect(page.locator("#discover-grid .discover-card")).to_have_count(len(CATALOGUE["worlds"]))
+    shelf = page.locator("#discover-shelf")
+    shelf.select_option("style")
+    portolan = page.locator('[data-discover-use="style-portolan"]').locator("xpath=ancestor::li[1]")
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    expect(shelf.locator("option:checked")).to_have_text("Stilpakete")
+    expect(portolan.locator("strong")).to_have_text("Portolankarte")
+    expect(page.locator('[data-discover-collection="pirate"]')).to_have_text("Eine Piratenkampagne")
     assert fits(page, "#tab-discover")
 
 

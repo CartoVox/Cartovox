@@ -309,21 +309,9 @@
          arrives after this controller is made: it is created on first use,
          by when opening a world has loaded it. */
       let tasks = null;
-      // A continent, region or disc map opened or closed: Map layers lists
-      // that map's own layers, or the World's again.
-      doc.addEventListener?.('cartovox:own-map', () => {
-        if (state.mapCatalog.length) renderMapCatalog({reveal: false});
-      });
       function refreshFocusOrder() {
         if (state.mapCatalog.length) renderMapCatalog({reveal: false});
       }
-      // The author saved colour ramps (colour-ramp-studio.js): the maps'
-      // Colour gradient choices are read again with the drawing kept.
-      doc.addEventListener?.('cartovox:colour-ramps-changed', event => {
-        if (event.detail?.worldId === state.activeWorldId) {
-          loadMapCatalog(null, undefined, {keepCurrentDrawing: true}).catch?.(() => {});
-        }
-      });
       function mapTasks() {
         if (!tasks) {
           tasks = (context.mapTasks || win.AtlasMapTasks)?.create({
@@ -441,6 +429,7 @@
         node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.addEventListener?.('change', handleShallowsChange);
         node('map-realm-palette-select')?.addEventListener?.('change', handleRealmPaletteChange);
+        doc.addEventListener?.('cartovox:own-map', refreshFocusOrder);
         doc.addEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
         node('map-polyhedral-turn-select')?.addEventListener?.('change', handlePolyhedralTurnChange);
         node('map-meridian-range')?.addEventListener?.('input', handleMeridianInput);
@@ -488,6 +477,7 @@
         node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
         node('map-realm-palette-select')?.removeEventListener?.('change', handleRealmPaletteChange);
+        doc.removeEventListener?.('cartovox:own-map', refreshFocusOrder);
         doc.removeEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
         node('map-polyhedral-turn-select')?.removeEventListener?.('change', handlePolyhedralTurnChange);
         node('map-meridian-range')?.removeEventListener?.('input', handleMeridianInput);
@@ -2182,7 +2172,7 @@
       function handleColourRampsChanged(event) {
         if (!state.activeWorldId) return;
         if (event?.detail?.worldId && event.detail.worldId !== state.activeWorldId) return;
-        loadMapCatalog().then(() => { syncProjectionControl(); }).catch(() => {});
+        loadMapCatalog().catch(() => {});
       }
 
       /* Rivers drawn or left off, saved with the world like the shallows. A

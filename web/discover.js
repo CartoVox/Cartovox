@@ -350,6 +350,14 @@
       if (!world || !dialog) return;
       opened = world;
       detailOpener = opener;
+      renderDetail(world);
+      node('discover-detail-note').textContent = '';
+      node('discover-build').disabled = building;
+      if (!dialog.open) dialog.showModal?.();
+      node('discover-detail-title').focus?.();
+    }
+
+    function renderDetail(world) {
       // The world's own name replaces the panel's fallback title; it is not
       // translated, so a language change must not put "Discover" back.
       node('discover-detail-title').removeAttribute?.('data-i18n');
@@ -372,10 +380,25 @@
       node('discover-detail-card').src = ASSETS + world.previews.card;
       node('discover-detail-card').alt = t('The world card of {name}', { name: world.name });
       node('discover-detail-facts').innerHTML = facts(world);
-      node('discover-detail-note').textContent = '';
-      node('discover-build').disabled = building;
-      if (!dialog.open) dialog.showModal?.();
-      node('discover-detail-title').focus?.();
+    }
+
+    function onLanguageChange() {
+      if (!catalogue) return;
+      // Cards and filters are rebuilt. Recover their focus targets by the
+      // same stable actions used by the delegated click handler.
+      const panel = node('tab-discover');
+      function targetSelector(element) {
+        const attr = element?.getAttributeNames?.().find(name => name.startsWith('data-discover-'));
+        return attr && `[${attr}="${CSS.escape(element.getAttribute(attr))}"]`;
+      }
+      const focused = targetSelector(doc.activeElement);
+      const opener = targetSelector(detailOpener);
+      render();
+      if (opened) {
+        renderDetail(opened);
+        if (opener) detailOpener = panel.querySelector(opener);
+      }
+      if (focused) panel.querySelector(focused)?.focus({preventScroll: true});
     }
 
     function closeDetail() {
@@ -479,6 +502,7 @@
     function init() {
       if (initialized) return;
       initialized = true;
+      listen(doc.defaultView, 'atlas:interface-language-changed', onLanguageChange);
       listen(node('tab-discover'), 'click', onClick);
       listen(node('discover-search'), 'input', () => {
         if (collection) { collection = null; renderPicks(); }
