@@ -203,6 +203,19 @@ def test_the_page_filters_by_every_chosen_tag_and_rarity():
     assert.equal(ids({{tags:new Set(['ice']), rarity:''}}), 'a,b');
     assert.equal(ids({{tags:new Set(['ice','sky']), rarity:''}}), 'a');
     assert.equal(ids({{tags:new Set(), rarity:'rare'}}), 'a,c');
+    const catalogue = require({str(FOLDER)!r});
+    const rows = [...catalogue.worlds, ...catalogue.entries];
+    const idsByDay = (date, values) => discover.dailyPicks(values, new Date(date)).map(row => row.id);
+    const day = '2026-11-27T00:01:00Z';
+    assert.deepEqual(idsByDay(day, rows), idsByDay('2026-11-27T23:59:00Z', [...rows].reverse()));
+    assert.notDeepEqual(idsByDay(day, rows), idsByDay('2026-11-28T00:01:00Z', rows));
+    assert.equal(new Set(discover.dailyPicks(rows).map(row => row.kind || 'world')).size, 3);
+    for (const group of discover.COLLECTIONS) {{
+      const kinds = group.members.map(id => rows.find(row => row.id === id).kind || 'world');
+      assert.ok(new Set(kinds).size >= 4);
+    }}
+    assert.deepEqual(discover.searchRows(rows, 'BRASS  dOwRy').map(row => row.id), ['the-brass-dowry']);
+    assert.ok(discover.searchRows(rows, 'ocean volcanic').some(row => row.id === 'boiling-necklace'));
     assert.equal(discover.timeText({{seconds:[15, 60]}}), 'About 1 min');
     assert.equal(discover.timeText({{seconds:[60, 240]}}), 'About 1 min to 4 min');
     """

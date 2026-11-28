@@ -108,6 +108,29 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
     expect(frame.locator("#city-status")).to_contain_text("Planned", timeout=90_000)
 
 
+def test_featured_collections_and_search_work_across_shelves(atlas_page):
+    page = atlas_page.page
+    page.locator("#discover-open").click()
+    expect(page.locator("[data-discover-pick]")).to_have_count(3)
+    pirate = page.get_by_role("button", name="A pirate campaign", exact=True)
+    pirate.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#discover-selection-title")).to_be_focused()
+    expect(page.locator("#discover-grid .discover-card")).to_have_count(5)
+    expect(page.locator('#discover-grid [data-discover-use="the-harbour-watch"]')).to_be_visible()
+    page.get_by_role("button", name="Back to shelf").click()
+    expect(pirate).to_be_focused()
+    search = page.get_by_role("searchbox", name="Search all shelves")
+    search.fill("BRASS dowry")
+    expect(page.locator("#discover-grid .discover-card")).to_have_count(1)
+    expect(page.locator('#discover-grid [data-discover-use="the-brass-dowry"]')).to_be_visible()
+    search.fill("no such recipe xyz")
+    expect(page.locator("#discover-status")).to_have_text("Matches (0)")
+    search.fill("")
+    expect(page.locator("#discover-grid .discover-card")).to_have_count(len(CATALOGUE["worlds"]))
+    assert fits(page, "#tab-discover")
+
+
 def test_export_world_submission_with_consent_and_credit(atlas_page, tmp_path):
     from world.discover_share import unpack
     page = atlas_page.page

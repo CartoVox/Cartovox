@@ -21,6 +21,44 @@
   const ASSETS = '/assets/discover/';
   const RARITIES = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
 
+  const COLLECTIONS = [
+    {id: 'pirate', title: 'A pirate campaign', members: ['ebb-countries', 'skerryhaven', 'the-grey-kestrel', 'gull-quay', 'the-harbour-watch']},
+    {id: 'desert', title: 'A desert saga', members: ['brass-meridian', 'tamsa-wells', 'ashen-teeth', 'last-well-camp', 'style-kiln-almanac']},
+    {id: 'mountain', title: 'Under the mountain', members: ['mountain-spine', 'the-chalk-descent', 'the-split-cairn', 'the-buried-signal', 'style-frost-etching']},
+  ];
+
+  function dailyPicks(rows, date = new Date()) {
+    // Shuffle a stable catalogue order with one seed per UTC calendar day.
+    let seed = Math.floor(date.getTime() / 86400000) >>> 0;
+    const shuffled = [...rows].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const j = Math.floor((seed / 4294967296) * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const kinds = new Set();
+    return shuffled.filter(row => {
+      const kind = row.kind || 'world';
+      if (kinds.has(kind)) return false;
+      kinds.add(kind);
+      return true;
+    }).slice(0, 3);
+  }
+
+  function fold(value) {
+    return String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase().trim();
+  }
+
+  function searchRows(rows, query) {
+    const words = fold(query).split(/\s+/).filter(Boolean);
+    return rows.filter(row => {
+      const fields = [row.name, t(row.name), row.pitch, t(row.pitch), ...(row.tags || []),
+        ...(row.tags || []).map(tagLabel)];
+      const text = fields.map(fold).join(' ');
+      return words.every(word => text.includes(word));
+    });
+  }
+
   function rarityLabel(rarity) {
     return {
       common: t('Common world'), uncommon: t('Uncommon world'), rare: t('Rare world'),
@@ -77,6 +115,8 @@
     const node = id => doc.getElementById(id);
     const filters = { tags: new Set(), rarity: '' };
     let shelf = 'world';
+    let collection = null;
+    let detailOpener = null;
     const shelves = {world: 'Worlds', region: 'Regions', disc: 'Disc worlds', flat: 'Flat worlds',
       city: 'Cities', dungeon: 'Dungeons', ship: 'Ships', scene: 'Scenes', tabletop: 'Tabletop',
       style: 'Style packs'};
@@ -211,12 +251,47 @@
       finally { building = false; trigger.disabled = false; }
     }
 
+    function allRows() {
+      return [...catalogue.worlds, ...(catalogue.entries || [])];
+    }
+
+    function pickButton(attribute, id, label, row, pressed = null) {
+      const picture = row.picture || ASSETS + row.previews.map;
+      return `<button type="button" class="discover-pick" ${attribute}="${esc(id)}"
+        aria-controls="discover-grid"${pressed === null ? '' : ` aria-pressed="${pressed}"`}>
+        <img src="${esc(picture)}" alt="" loading="lazy"><span>${esc(label)}</span></button>`;
+    }
+
+    function renderPicks() {
+      const rows = allRows();
+      node('discover-featured').innerHTML = dailyPicks(rows).map(row =>
+        pickButton('data-discover-pick', row.id, row.kind ? t(row.name) : row.name, row)).join('');
+      node('discover-collections').innerHTML = COLLECTIONS.map(group => {
+        const cover = rows.find(row => row.id === group.members[0]);
+        return cover ? pickButton('data-discover-collection', group.id, t(group.title), cover, group === collection) : '';
+      }).join('');
+    }
+
     function renderGrid() {
-      if (shelf !== 'world') {
-        node('discover-grid').innerHTML = catalogue.entries.filter(row => row.kind === shelf).map(shelfCard).join('');
+      const query = node('discover-search').value.trim();
+      const selected = Boolean(collection || query);
+      const onlyWorlds = shelf === 'world' && !selected;
+      node('discover-tags').closest('.discover-filters').hidden = !onlyWorlds;
+      node('discover-world-intro').hidden = !onlyWorlds;
+      node('discover-selection').hidden = !selected;
+      if (selected || shelf !== 'world') {
+        const all = allRows();
+        let rows;
+        if (query) rows = searchRows(all, query);
+        else if (collection) rows = collection.members.map(id => all.find(row => row.id === id)).filter(Boolean);
+        else rows = all.filter(row => row.kind === shelf);
+        node('discover-grid').innerHTML = rows.map(row => row.kind ? shelfCard(row) : cardHtml(row)).join('');
+        node('discover-selection-title').textContent = collection ? t(collection.title) : t('Search results');
         node('discover-empty').hidden = true;
+        setStatus(query ? t('Matches ({count})', {count: rows.length}) : '');
         return;
       }
+      setStatus('');
       const worlds = filtered(catalogue?.worlds, filters);
       const grid = node('discover-grid');
       grid.innerHTML = worlds.map(cardHtml).join('');
@@ -241,8 +316,7 @@
       node('discover-shelf').innerHTML = Object.entries(shelves).filter(([id]) => id === 'world' || kinds.has(id))
         .map(([id, label]) => `<option value="${id}">${esc(t(label))}</option>`).join('');
       node('discover-shelf').value = shelf;
-      node('discover-world-intro').hidden = shelf !== 'world';
-      node('discover-tags').closest('.discover-filters').hidden = shelf !== 'world';
+      renderPicks();
       renderFilters();
       renderGrid();
     }
@@ -270,11 +344,12 @@
         .map(([label, value]) => `<div><dt>${esc(label)}</dt><dd data-i18n-ignore>${esc(value)}</dd></div>`).join('');
     }
 
-    function openDetail(id) {
+    function openDetail(id, opener = null) {
       const world = (catalogue?.worlds || []).find(row => row.id === id);
       const dialog = node('discover-detail');
       if (!world || !dialog) return;
       opened = world;
+      detailOpener = opener;
       // The world's own name replaces the panel's fallback title; it is not
       // translated, so a language change must not put "Discover" back.
       node('discover-detail-title').removeAttribute?.('data-i18n');
@@ -306,8 +381,9 @@
     function closeDetail() {
       const dialog = node('discover-detail');
       if (dialog?.open) dialog.close();
-      const card = opened && doc.querySelector(`[data-discover-open="${opened.id}"]`);
+      const card = detailOpener || opened && doc.querySelector(`[data-discover-open="${opened.id}"]`);
       opened = null;
+      detailOpener = null;
       card?.focus?.();
     }
 
@@ -349,6 +425,35 @@
     }
 
     function onClick(event) {
+      const group = event.target.closest?.('[data-discover-collection]');
+      const pick = event.target.closest?.('[data-discover-pick]');
+      if (group) {
+        collection = COLLECTIONS.find(row => row.id === group.dataset.discoverCollection);
+        node('discover-search').value = '';
+        render();
+        node('discover-selection-title').focus();
+        return;
+      }
+      if (pick) {
+        const row = allRows().find(item => item.id === pick.dataset.discoverPick);
+        if (!row) return;
+        if (!row.kind) { openDetail(row.id, pick); return; }
+        collection = null;
+        node('discover-search').value = '';
+        shelf = row.kind;
+        render();
+        node('discover-grid').querySelector(`[data-discover-use="${row.id}"]`)?.focus();
+        return;
+      }
+      if (event.target.closest?.('#discover-leave-selection')) {
+        const previous = collection;
+        collection = null;
+        node('discover-search').value = '';
+        render();
+        if (previous) node('discover-collections').querySelector(`[data-discover-collection="${previous.id}"]`)?.focus();
+        else node('discover-search').focus();
+        return;
+      }
       const use = event.target.closest?.('[data-discover-use]');
       if (use) { useEntry(catalogue.entries.find(row => row.id === use.dataset.discoverUse), use); return; }
       const tag = event.target.closest?.('[data-discover-tag]');
@@ -360,7 +465,7 @@
         return;
       }
       const card = event.target.closest?.('[data-discover-open]');
-      if (card) { openDetail(card.dataset.discoverOpen); return; }
+      if (card) { openDetail(card.dataset.discoverOpen, card); return; }
       const clear = event.target.closest?.('#discover-clear, #discover-reset');
       if (clear) {
         filters.tags.clear();
@@ -375,7 +480,16 @@
       if (initialized) return;
       initialized = true;
       listen(node('tab-discover'), 'click', onClick);
-      listen(node('discover-shelf'), 'change', event => { shelf = event.target.value; setStatus(''); render(); });
+      listen(node('discover-search'), 'input', () => {
+        if (collection) { collection = null; renderPicks(); }
+        if (catalogue) renderGrid();
+      });
+      listen(node('discover-shelf'), 'change', event => {
+        shelf = event.target.value;
+        collection = null;
+        node('discover-search').value = '';
+        render();
+      });
       listen(node('discover-rarity'), 'change', event => {
         filters.rarity = event.target.value;
         renderGrid();
@@ -394,5 +508,5 @@
       state: () => ({ catalogue, filters, opened }) };
   }
 
-  return { create, filtered, timeText, diskText, rarityLabel, tagLabel, RARITIES };
+  return { create, filtered, dailyPicks, searchRows, COLLECTIONS, timeText, diskText, rarityLabel, tagLabel, RARITIES };
 }));

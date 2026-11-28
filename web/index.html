@@ -9632,6 +9632,16 @@
             <p id="discover-world-intro" data-i18n="Hand-picked worlds that show what CartoVox can make. Each one is a recipe: building it makes the same world on this computer, ready to explore and change.">Hand-picked worlds that show what CartoVox can make. Each one is a recipe: building it makes the same world on this computer, ready to explore and change.</p>
             <p id="discover-stale" class="discover-stale" hidden data-i18n="These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.">These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.</p>
           </header>
+          <section class="discover-picks" aria-labelledby="discover-featured-title">
+            <h2 id="discover-featured-title" data-i18n="Featured today">Featured today</h2>
+            <div id="discover-featured" class="discover-pick-row"></div>
+          </section>
+          <section class="discover-picks" aria-labelledby="discover-collections-title">
+            <h2 id="discover-collections-title" data-i18n="Curated collections">Curated collections</h2>
+            <div id="discover-collections" class="discover-pick-row"></div>
+          </section>
+          <label class="discover-search"><span data-i18n="Search all shelves">Search all shelves</span>
+            <input id="discover-search" type="search" aria-controls="discover-grid"></label>
           <label class="discover-rarity-filter"><span data-i18n="Browse">Browse</span>
             <select id="discover-shelf" aria-controls="discover-grid"></select></label>
           <div class="discover-filters">
@@ -9641,6 +9651,10 @@
             <button type="button" id="discover-reset" class="text-btn discover-reset" hidden data-i18n="Clear filters">Clear filters</button>
           </div>
           <p id="discover-status" role="status" aria-live="polite"></p>
+          <div id="discover-selection" hidden>
+            <h2 id="discover-selection-title" tabindex="-1"></h2>
+            <button id="discover-leave-selection" type="button" class="text-btn" data-i18n="Back to shelf">Back to shelf</button>
+          </div>
           <ul id="discover-grid" class="discover-grid" aria-label="Curated worlds" data-i18n-attrs="aria-label"></ul>
           <div id="discover-empty" class="discover-empty" hidden>
             <p data-i18n="No world matches every filter.">No world matches every filter.</p>
