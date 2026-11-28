@@ -29,8 +29,10 @@
   #discover .discover-shelf-count { padding: 0 var(--space-1); border: 1px solid var(--rule); border-radius: var(--r-sm); color: var(--ink-3); font: var(--text-2xs)/1.5 var(--mono); }
   #discover .discover-shelf[aria-selected="true"] { border-color: var(--brass); box-shadow: inset 0 -2px 0 var(--brass); color: var(--ink); }
   #discover .discover-shelf[aria-selected="true"] .discover-shelf-count { border-color: var(--brass-line); color: var(--brass); }
-  #discover .discover-search { display: flex; flex: 1 1 12em; justify-content: flex-end; min-width: 0; }
-  #discover-search { width: min(100%, 18em); }
+  /* Search and Open a shared file stand together at the title's right. */
+  #discover .discover-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-left: auto; }
+  #discover .discover-search { display: flex; min-width: 0; }
+  #discover-search { width: 18em; max-width: 100%; }
   #discover-selection { margin-block: var(--space-3); }
   #discover .discover-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
   /* The label stands level with the first row of filters when they wrap. */
@@ -114,11 +116,13 @@
     #discover { padding: var(--space-4); }
     .discover-detail-body { grid-template-columns: minmax(0, 1fr); padding: var(--space-3); }
     #discover .discover-count { margin-left: 0; }
-    /* On a phone the shelves scroll sideways in one row; the search takes
-       the row below at full width. */
+    /* On a phone the shelves scroll sideways in one row; the search and
+       Open a shared file share one row under the title. */
     #discover .discover-shelves { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; padding-block: var(--space-1); }
     #discover .discover-shelf { flex: none; min-height: 44px; }
-    #discover .discover-search { flex-basis: 100%; }
+    #discover .discover-head-actions { flex: 1 1 100%; flex-wrap: nowrap; margin-left: 0; }
+    #discover .discover-search { flex: 1 1 auto; }
+    #discover .discover-head-actions [data-open-shared] { flex: none; }
     #discover-search { width: 100%; }
   }
 }

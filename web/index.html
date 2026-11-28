@@ -9654,7 +9654,13 @@
           <header class="discover-head">
             <div class="discover-title-row">
               <h1 id="discover-heading" data-i18n="Discover">Discover</h1>
-              <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file">Open a shared file</button>
+              <!-- The page's own actions sit together at the top right: the
+                   search reaches every shelf, beside opening a shared file. -->
+              <div class="discover-head-actions">
+                <label class="discover-search"><span class="sr-only" data-i18n="Search all shelves">Search all shelves</span>
+                  <input id="discover-search" type="search" aria-controls="discover-grid" placeholder="Search all shelves" data-i18n-attrs="placeholder"></label>
+                <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file">Open a shared file</button>
+              </div>
             </div>
             <p id="discover-world-intro" data-i18n="Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.">Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.</p>
             <p id="discover-stale" class="discover-stale" hidden data-i18n="These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.">These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.</p>
@@ -9668,11 +9674,9 @@
             <div id="discover-collections" class="discover-pick-row"></div>
           </section>
           <!-- Every shelf is a tab in sight (arrow keys move between them,
-               modal-focus.js); the search beside them reaches all shelves. -->
+               modal-focus.js); the search at the top reaches all shelves. -->
           <div class="discover-shelf-bar">
             <div id="discover-shelf" class="discover-shelves" role="tablist" aria-label="Discover shelves" data-i18n-attrs="aria-label"></div>
-            <label class="discover-search"><span class="sr-only" data-i18n="Search all shelves">Search all shelves</span>
-              <input id="discover-search" type="search" aria-controls="discover-grid" placeholder="Search all shelves" data-i18n-attrs="placeholder"></label>
           </div>
           <div class="discover-filters">
             <div class="discover-filter-group"><span class="discover-filter-label" aria-hidden="true" data-i18n="Kind">Kind</span>
