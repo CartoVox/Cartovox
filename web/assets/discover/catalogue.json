@@ -5060,6 +5060,1401 @@
     "plate": "mountain-spine/plate.webp",
     "card": "mountain-spine/card.webp"
    }
+  },
+  {
+   "id": "brass-meridian",
+   "name": "Nur-Akhet",
+   "pitch": "Two suns cross a belt of desert.",
+   "special": "Caravan roads can follow the coast where the dry interior meets the sea.",
+   "tags": [
+    "sky",
+    "desert"
+   ],
+   "rarity": "rare",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Nur-Akhet",
+    "seed": 603871,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "star_system": "circumbinary",
+     "binary_separation_au": 0.12,
+     "companion_mass_solar": 0.7,
+     "companion_luminosity_solar": 0.25,
+     "target_land_fraction": 0.64
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "Two suns cross a belt of desert.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": [
+       1.0,
+       1.0
+      ],
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "warm",
+      "wetness": "arid",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 1,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 15,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 65.3,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6514,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 42.0,
+    "measured_bytes": 337112538
+   },
+   "previews": {
+    "globe": "brass-meridian/globe.webp",
+    "map": "brass-meridian/map.webp",
+    "plate": "brass-meridian/plate.webp",
+    "card": "brass-meridian/card.webp"
+   }
+  },
+  {
+   "id": "boiling-necklace",
+   "name": "Maat-Akhet",
+   "pitch": "Volcanic islands break through a hothouse ocean.",
+   "special": "Trace a sea voyage between the island arcs and choose which harbours can see one another.",
+   "tags": [
+    "ocean",
+    "volcanic"
+   ],
+   "rarity": "legendary",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Maat-Akhet",
+    "seed": 604808,
+    "preset": "archipelago",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "target_land_fraction": 0.18,
+     "n_hotspots": 16,
+     "hotspot_chain_length": 8,
+     "hotspot_island_km": 120.0,
+     "hotspot_swell_m": 900.0,
+     "volcanism": 1.6
+    },
+    "planet_profile": "greenhouse",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "Volcanic islands break through a hothouse ocean.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "archipelago",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 8,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 30,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 18.0,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 7026,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 23.2,
+    "measured_bytes": 215801115
+   },
+   "previews": {
+    "globe": "boiling-necklace/globe.webp",
+    "map": "boiling-necklace/map.webp",
+    "plate": "boiling-necklace/plate.webp",
+    "card": "boiling-necklace/card.webp"
+   }
+  },
+  {
+   "id": "solstice-fords",
+   "name": "Umbralsotha",
+   "pitch": "The river crossings answer to an extreme tilt.",
+   "special": "Follow the floodplains, then compare their light at opposite solstices.",
+   "tags": [
+    "rivers",
+    "seasons"
+   ],
+   "rarity": "rare",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Umbralsotha",
+    "seed": 605745,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "craton_radius_km": 1900.0,
+     "floodplain_development": 2.2,
+     "delta_reach_km": 320.0,
+     "sediment_supply_scale": 1.6,
+     "axial_tilt_deg": 76
+    },
+    "planet_profile": "high_obliquity",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "The river crossings answer to an extreme tilt.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "lush",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "few"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 3,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 8,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 31.6,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6928,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 31.9,
+    "measured_bytes": 278614131
+   },
+   "previews": {
+    "globe": "solstice-fords/globe.webp",
+    "map": "solstice-fords/map.webp",
+    "plate": "solstice-fords/plate.webp",
+    "card": "solstice-fords/card.webp"
+   }
+  },
+  {
+   "id": "basin-stairs",
+   "name": "Stormastad",
+   "pitch": "Dry uplands surround deep inland basins.",
+   "special": "Pick a pass between two lake basins and read the elevation along the journey.",
+   "tags": [
+    "mountains",
+    "lakes"
+   ],
+   "rarity": "uncommon",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Stormastad",
+    "seed": 606682,
+    "preset": "pangaea",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "n_interior_basins": 18,
+     "interior_basin_flood_chance": 0.85,
+     "interior_basin_km": 520.0,
+     "interior_basin_depth_m": 1200.0,
+     "target_land_fraction": 0.66,
+     "relief_scale": 1.4
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "Dry uplands surround deep inland basins.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "pangaea",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "old",
+      "coasts": "auto",
+      "mountains": "towering"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "arid",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 2,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 25,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 66.9,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 9232,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 40.0,
+    "measured_bytes": 349415922
+   },
+   "previews": {
+    "globe": "basin-stairs/globe.webp",
+    "map": "basin-stairs/map.webp",
+    "plate": "basin-stairs/plate.webp",
+    "card": "basin-stairs/card.webp"
+   }
+  },
+  {
+   "id": "ebb-countries",
+   "name": "Loratathiath",
+   "pitch": "A great tide rolls across drowned continental shelves.",
+   "special": "Compare the depth off a cape with the tide at its nearest harbour.",
+   "tags": [
+    "tides",
+    "coasts"
+   ],
+   "rarity": "rare",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Loratathiath",
+    "seed": 607619,
+    "preset": "drowned",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "target_land_fraction": 0.23,
+     "continental_crust_fraction": 0.5
+    },
+    "planet_profile": "macrotidal",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "A great tide rolls across drowned continental shelves.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "drowned",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 5,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 23,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 22.9,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6636,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 28.3,
+    "measured_bytes": 250850572
+   },
+   "previews": {
+    "globe": "ebb-countries/globe.webp",
+    "map": "ebb-countries/map.webp",
+    "plate": "ebb-countries/plate.webp",
+    "card": "ebb-countries/card.webp"
+   }
+  },
+  {
+   "id": "backward-monsoon",
+   "name": "Frithorik",
+   "pitch": "Monsoon winds turn on a backward-spinning globe.",
+   "special": "Read the wind arrows against the wet side of the mountains before placing a plantation.",
+   "tags": [
+    "tropics",
+    "seasons"
+   ],
+   "rarity": "rare",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Frithorik",
+    "seed": 608556,
+    "preset": "equatorial_belt",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "rotation_direction": "retrograde",
+     "axial_tilt_deg": 35
+    },
+    "planet_profile": "tropical",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "Monsoon winds turn on a backward-spinning globe.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "equatorial_belt",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "extreme",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 5,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 28,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 28.1,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 5970,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 26.7,
+    "measured_bytes": 235867005
+   },
+   "previews": {
+    "globe": "backward-monsoon/globe.webp",
+    "map": "backward-monsoon/map.webp",
+    "plate": "backward-monsoon/plate.webp",
+    "card": "backward-monsoon/card.webp"
+   }
+  },
+  {
+   "id": "under-the-giant",
+   "name": "Soranushi",
+   "pitch": "Icebound fjords face the sky of a giant planet.",
+   "special": "Move from a fjord to the sky study to see the host hanging above its moon.",
+   "tags": [
+    "ice",
+    "sky"
+   ],
+   "rarity": "legendary",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Soranushi",
+    "seed": 609493,
+    "preset": "fjordland",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "exomoon_enabled": true,
+     "host_mass_jupiter": 3.1,
+     "exomoon_eccentricity": 0.01,
+     "target_ice_fraction": 0.28
+    },
+    "planet_profile": "glaciated",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "Icebound fjords face the sky of a giant planet.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "fjordland",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "fjorded",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "cold",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 7,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 123,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 37.1,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6903,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 32.9,
+    "measured_bytes": 272809602
+   },
+   "previews": {
+    "globe": "under-the-giant/globe.webp",
+    "map": "under-the-giant/map.webp",
+    "plate": "under-the-giant/plate.webp",
+    "card": "under-the-giant/card.webp"
+   }
+  },
+  {
+   "id": "ember-littoral",
+   "name": "Maunguira",
+   "pitch": "An inland sea takes its seasons from an eccentric orbit.",
+   "special": "Compare two shores at closest approach and again at the far end of the year.",
+   "tags": [
+    "coasts",
+    "seasons"
+   ],
+   "rarity": "uncommon",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Maunguira",
+    "seed": 610430,
+    "preset": "inland_sea",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "volcanism": 1.8,
+     "orbital_eccentricity": 0.24,
+     "target_land_fraction": 0.58
+    },
+    "planet_profile": "eccentric",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "An inland sea takes its seasons from an eccentric orbit.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "inland_sea",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 2,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 25,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 59.0,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6886,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 39.3,
+    "measured_bytes": 325137544
+   },
+   "previews": {
+    "globe": "ember-littoral/globe.webp",
+    "map": "ember-littoral/map.webp",
+    "plate": "ember-littoral/plate.webp",
+    "card": "ember-littoral/card.webp"
+   }
+  },
+  {
+   "id": "long-dawn",
+   "name": "Arnil",
+   "pitch": "Slow sunrises travel from island to island.",
+   "special": "Three turns for every two orbits give the archipelago a solar day that outlasts its year.",
+   "tags": [
+    "islands",
+    "sky"
+   ],
+   "rarity": "mythic",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Arnil",
+    "seed": 611367,
+    "preset": "archipelago",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "spin_orbit_resonance": "3:2",
+     "orbital_eccentricity": 0.16
+    },
+    "planet_profile": "dim_star",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "Slow sunrises travel from island to island.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "archipelago",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "broken",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 6,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 24,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 23.0,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6765,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 27.1,
+    "measured_bytes": 235258610
+   },
+   "previews": {
+    "globe": "long-dawn/globe.webp",
+    "map": "long-dawn/map.webp",
+    "plate": "long-dawn/plate.webp",
+    "card": "long-dawn/card.webp"
+   }
+  },
+  {
+   "id": "weight-of-water",
+   "name": "Morinushi",
+   "pitch": "Broad floodplains cross an old, heavy planet.",
+   "special": "Follow a river out of the worn hills and choose a town site above the low plain.",
+   "tags": [
+    "rivers",
+    "continents"
+   ],
+   "rarity": "common",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Morinushi",
+    "seed": 612304,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "craton_radius_km": 1900.0,
+     "floodplain_development": 2.4,
+     "delta_reach_km": 320.0,
+     "sediment_supply_scale": 1.6,
+     "gravity": 15,
+     "radius_km": 8800,
+     "relief_scale": 0.55
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "Broad floodplains cross an old, heavy planet.",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "old",
+      "coasts": "auto",
+      "mountains": "subtle"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "lush",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "many"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 3,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 17,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 30.4,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 2900,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 28.6,
+    "measured_bytes": 251037901
+   },
+   "previews": {
+    "globe": "weight-of-water/globe.webp",
+    "map": "weight-of-water/map.webp",
+    "plate": "weight-of-water/plate.webp",
+    "card": "weight-of-water/card.webp"
+   }
   }
  ],
  "entries": [
@@ -5690,7 +7085,7 @@
     "seed": 318
    },
    "picture": "assets/discover/the-watchtower/map.webp",
-   "measured_seconds": 0.9
+   "measured_seconds": 0.4
   },
   {
    "kind": "dungeon",
@@ -5704,7 +7099,7 @@
     "seed": 51407
    },
    "picture": "assets/discover/castle-greyhallow/map.webp",
-   "measured_seconds": 0.4
+   "measured_seconds": 0.2
   },
   {
    "kind": "dungeon",
@@ -5718,7 +7113,7 @@
     "seed": 66019
    },
    "picture": "assets/discover/the-bone-galleries/map.webp",
-   "measured_seconds": 0.4
+   "measured_seconds": 0.2
   },
   {
    "kind": "dungeon",
@@ -5732,7 +7127,7 @@
     "seed": 30872
    },
    "picture": "assets/discover/blackvein-mine/map.webp",
-   "measured_seconds": 0.4
+   "measured_seconds": 0.2
   },
   {
    "kind": "dungeon",
@@ -5746,7 +7141,7 @@
     "seed": 47226
    },
    "picture": "assets/discover/saltgate-gaol/map.webp",
-   "measured_seconds": 0.4
+   "measured_seconds": 0.2
   },
   {
    "kind": "dungeon",
@@ -5760,7 +7155,7 @@
     "seed": 81655
    },
    "picture": "assets/discover/the-drowned-temple/map.webp",
-   "measured_seconds": 0.3
+   "measured_seconds": 0.2
   },
   {
    "kind": "ship",
@@ -5774,7 +7169,7 @@
     "seed": 241
    },
    "picture": "assets/discover/the-grey-kestrel/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "ship",
@@ -5788,7 +7183,7 @@
     "seed": 712044
    },
    "picture": "assets/discover/the-sovereigns-mercy/map.webp",
-   "measured_seconds": 0.3
+   "measured_seconds": 0.1
   },
   {
    "kind": "ship",
@@ -5816,7 +7211,7 @@
     "seed": 18826
    },
    "picture": "assets/discover/the-patient-heron/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "ship",
@@ -5830,7 +7225,7 @@
     "seed": 99310
    },
    "picture": "assets/discover/the-cloud-lark/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "scene",
@@ -5842,7 +7237,7 @@
     "scene": "assets/discover/the-sunken-vault/scene.json"
    },
    "picture": "assets/discover/the-sunken-vault/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "scene",
@@ -5854,7 +7249,7 @@
     "scene": "assets/discover/the-drowned-lantern/scene.json"
    },
    "picture": "assets/discover/the-drowned-lantern/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "scene",
@@ -5866,7 +7261,7 @@
     "scene": "assets/discover/st-orrins-ruin/scene.json"
    },
    "picture": "assets/discover/st-orrins-ruin/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "scene",
@@ -5890,7 +7285,7 @@
     "scene": "assets/discover/gull-quay/scene.json"
    },
    "picture": "assets/discover/gull-quay/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "scene",
@@ -5973,7 +7368,7 @@
     }
    },
    "picture": "assets/discover/the-long-crossing/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "tabletop",
@@ -6014,7 +7409,7 @@
     }
    },
    "picture": "assets/discover/the-last-gate/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "tabletop",
@@ -6055,7 +7450,7 @@
     }
    },
    "picture": "assets/discover/the-gilded-ledger/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "tabletop",
@@ -6131,7 +7526,7 @@
     }
    },
    "picture": "assets/discover/the-velvet-court/map.webp",
-   "measured_seconds": 0.2
+   "measured_seconds": 0.1
   },
   {
    "kind": "style",
@@ -6212,6 +7607,1922 @@
    "recipe": {
     "preset": "hydrographic"
    }
+  },
+  {
+   "id": "bellglass-strait",
+   "kind": "flat",
+   "name": "Bellglass Strait",
+   "pitch": "A narrow sea has two dawns.",
+   "special": "Sail the long axis under a pair of circling suns.",
+   "recipe": {
+    "seed": 16183,
+    "detail": "sketch",
+    "settings": {
+     "flat_outline": "rectangle",
+     "flat_width_km": 7200,
+     "flat_height_km": 1650,
+     "flat_edge": "sea",
+     "flat_sun": "twin",
+     "target_land_fraction": 0.27
+    }
+   },
+   "picture": "assets/discover/bellglass-strait/map.webp",
+   "previews": {
+    "map": "bellglass-strait/map.webp",
+    "globe": "bellglass-strait/globe.webp",
+    "plate": "bellglass-strait/plate.webp",
+    "card": "bellglass-strait/card.webp"
+   },
+   "measured_seconds": 5.3,
+   "measured_bytes": 21457382
+  },
+  {
+   "id": "the-wick-road",
+   "kind": "flat",
+   "name": "The Wick Road",
+   "pitch": "A fixed lamp lights a long strip of land.",
+   "special": "Walk away from noon towards either end.",
+   "recipe": {
+    "seed": 16952,
+    "detail": "sketch",
+    "settings": {
+     "flat_outline": "rectangle",
+     "flat_width_km": 6700,
+     "flat_height_km": 1900,
+     "flat_edge": "walled",
+     "flat_sun": "fixed",
+     "target_land_fraction": 0.72
+    }
+   },
+   "picture": "assets/discover/the-wick-road/map.webp",
+   "previews": {
+    "map": "the-wick-road/map.webp",
+    "globe": "the-wick-road/globe.webp",
+    "plate": "the-wick-road/plate.webp",
+    "card": "the-wick-road/card.webp"
+   },
+   "measured_seconds": 6.3,
+   "measured_bytes": 45309174
+  },
+  {
+   "id": "pond-of-doors",
+   "kind": "flat",
+   "name": "Pond of Doors",
+   "pitch": "Small shores gather inside an oval wall.",
+   "special": "Beyond the water the world ends in stone.",
+   "recipe": {
+    "seed": 17721,
+    "detail": "sketch",
+    "settings": {
+     "flat_outline": "ellipse",
+     "flat_width_km": 4500,
+     "flat_height_km": 2800,
+     "flat_edge": "walled",
+     "flat_sun": "circling",
+     "target_land_fraction": 0.21
+    }
+   },
+   "picture": "assets/discover/pond-of-doors/map.webp",
+   "previews": {
+    "map": "pond-of-doors/map.webp",
+    "globe": "pond-of-doors/globe.webp",
+    "plate": "pond-of-doors/plate.webp",
+    "card": "pond-of-doors/card.webp"
+   },
+   "measured_seconds": 6.3,
+   "measured_bytes": 20691632
+  },
+  {
+   "id": "the-four-returns",
+   "kind": "flat",
+   "name": "The Four Returns",
+   "pitch": "Every edge leads home.",
+   "special": "Cross a square sheet by either pair of opposite edges.",
+   "recipe": {
+    "seed": 18490,
+    "detail": "sketch",
+    "settings": {
+     "flat_outline": "rectangle",
+     "flat_width_km": 5000,
+     "flat_height_km": 5000,
+     "flat_edge": "wrap",
+     "flat_sun": "twin",
+     "target_land_fraction": 0.52
+    }
+   },
+   "picture": "assets/discover/the-four-returns/map.webp",
+   "previews": {
+    "map": "the-four-returns/map.webp",
+    "globe": "the-four-returns/globe.webp",
+    "plate": "the-four-returns/plate.webp",
+    "card": "the-four-returns/card.webp"
+   },
+   "measured_seconds": 12.5,
+   "measured_bytes": 57145751
+  },
+  {
+   "id": "ashen-teeth",
+   "kind": "region",
+   "name": "Ashen Teeth",
+   "pitch": "A dry mountain frontier.",
+   "special": "Look for the pass that links its inland valleys.",
+   "recipe": {
+    "seed": 19259,
+    "level": "standard",
+    "width": 190,
+    "height": 90,
+    "unit": "km",
+    "choices": {
+     "climate": "arid",
+     "wetness": "dry",
+     "terrain": "mountains",
+     "coast": "inland",
+     "water": "rivers",
+     "polity": "tribes"
+    },
+    "lat": -24.5753,
+    "lon": -4.472
+   },
+   "picture": "assets/discover/ashen-teeth/map.webp",
+   "previews": {
+    "map": "ashen-teeth/map.webp",
+    "globe": "ashen-teeth/globe.webp",
+    "plate": "ashen-teeth/plate.webp",
+    "card": "ashen-teeth/card.webp"
+   },
+   "measured_seconds": 30.7,
+   "measured_bytes": 183138194
+  },
+  {
+   "id": "floodplain-moot",
+   "kind": "region",
+   "name": "Floodplain Moot",
+   "pitch": "River towns share a low green plain.",
+   "special": "Follow the waterways between the free cities.",
+   "recipe": {
+    "seed": 20028,
+    "level": "standard",
+    "width": 220,
+    "height": 160,
+    "unit": "km",
+    "choices": {
+     "climate": "temperate",
+     "wetness": "wet",
+     "terrain": "flat",
+     "coast": "inland",
+     "water": "rivers",
+     "polity": "free_cities"
+    },
+    "lat": -54.026,
+    "lon": 28.5577
+   },
+   "picture": "assets/discover/floodplain-moot/plate.webp",
+   "previews": {
+    "map": "floodplain-moot/map.webp",
+    "globe": "floodplain-moot/globe.webp",
+    "plate": "floodplain-moot/plate.webp",
+    "card": "floodplain-moot/card.webp"
+   },
+   "measured_seconds": 34.6,
+   "measured_bytes": 183582124
+  },
+  {
+   "id": "glasswater-isles",
+   "kind": "region",
+   "name": "Glasswater Isles",
+   "pitch": "A cold archipelago in a small sailing sheet.",
+   "special": "Mark the shortest crossing between sheltered shores.",
+   "recipe": {
+    "seed": 20797,
+    "level": "standard",
+    "width": 150,
+    "height": 120,
+    "unit": "km",
+    "choices": {
+     "climate": "cold",
+     "wetness": "moderate",
+     "terrain": "hills",
+     "coast": "archipelago",
+     "water": "fjords",
+     "polity": "wild"
+    },
+    "lat": -55.0416,
+    "lon": 121.4778
+   },
+   "picture": "assets/discover/glasswater-isles/map.webp",
+   "previews": {
+    "map": "glasswater-isles/map.webp",
+    "globe": "glasswater-isles/globe.webp",
+    "plate": "glasswater-isles/plate.webp",
+    "card": "glasswater-isles/card.webp"
+   },
+   "measured_seconds": 29.0,
+   "measured_bytes": 169847179
+  },
+  {
+   "id": "the-lotus-crown",
+   "kind": "region",
+   "name": "The Lotus Crown",
+   "pitch": "A wet tropical lake district.",
+   "special": "Choose a shore for the capital of a small kingdom.",
+   "recipe": {
+    "seed": 21566,
+    "level": "standard",
+    "width": 180,
+    "height": 130,
+    "unit": "km",
+    "choices": {
+     "climate": "tropical",
+     "wetness": "wet",
+     "terrain": "hills",
+     "coast": "inland",
+     "water": "lakes",
+     "polity": "kingdom"
+    },
+    "lat": -13.4044,
+    "lon": -55.3043
+   },
+   "picture": "assets/discover/the-lotus-crown/plate.webp",
+   "previews": {
+    "map": "the-lotus-crown/map.webp",
+    "globe": "the-lotus-crown/globe.webp",
+    "plate": "the-lotus-crown/plate.webp",
+    "card": "the-lotus-crown/card.webp"
+   },
+   "measured_seconds": 37.0,
+   "measured_bytes": 191983979
+  },
+  {
+   "id": "the-lantern-crown",
+   "kind": "disc",
+   "name": "The Lantern Crown",
+   "pitch": "A broad disc beneath a central sun.",
+   "special": "An ice wall encloses its middle span.",
+   "recipe": {
+    "seed": 22335,
+    "shape": "disc",
+    "level": "standard",
+    "lat": 90,
+    "lon": 0,
+    "disc": {
+     "size": "5000km",
+     "sun": "hub",
+     "span": "middle",
+     "edge": "ice"
+    }
+   },
+   "picture": "assets/discover/the-lantern-crown/map.webp",
+   "previews": {
+    "map": "the-lantern-crown/map.webp",
+    "globe": "the-lantern-crown/globe.webp",
+    "plate": "the-lantern-crown/plate.webp",
+    "card": "the-lantern-crown/card.webp"
+   },
+   "measured_seconds": 55.4,
+   "measured_bytes": 823252483
+  },
+  {
+   "id": "wheel-of-rain",
+   "kind": "disc",
+   "name": "Wheel of Rain",
+   "pitch": "A warm belt circles the hub.",
+   "special": "Set out from the belt towards the waterfalls at the rim.",
+   "recipe": {
+    "seed": 23104,
+    "shape": "disc",
+    "level": "standard",
+    "lat": 90,
+    "lon": 0,
+    "disc": {
+     "size": "5000km",
+     "sun": "rim",
+     "span": "wide",
+     "edge": "falls",
+     "warm": "middle"
+    }
+   },
+   "picture": "assets/discover/wheel-of-rain/map.webp",
+   "previews": {
+    "map": "wheel-of-rain/map.webp",
+    "globe": "wheel-of-rain/globe.webp",
+    "plate": "wheel-of-rain/plate.webp",
+    "card": "wheel-of-rain/card.webp"
+   },
+   "measured_seconds": 75.8,
+   "measured_bytes": 1024439118
+  },
+  {
+   "id": "the-long-white-mile",
+   "kind": "disc",
+   "name": "The Long White Mile",
+   "pitch": "A vast cold disc under a rim sun.",
+   "special": "Trace a road around its frozen outer wall.",
+   "recipe": {
+    "seed": 23873,
+    "shape": "disc",
+    "level": "standard",
+    "lat": 90,
+    "lon": 0,
+    "disc": {
+     "size": "7500km",
+     "sun": "rim",
+     "span": "narrow",
+     "edge": "ice"
+    }
+   },
+   "picture": "assets/discover/the-long-white-mile/map.webp",
+   "previews": {
+    "map": "the-long-white-mile/map.webp",
+    "globe": "the-long-white-mile/globe.webp",
+    "plate": "the-long-white-mile/plate.webp",
+    "card": "the-long-white-mile/card.webp"
+   },
+   "measured_seconds": 54.8,
+   "measured_bytes": 760834421
+  },
+  {
+   "id": "copper-navel",
+   "kind": "disc",
+   "name": "Copper Navel",
+   "pitch": "A little world with a bright hub.",
+   "special": "A cold middle belt separates the hub from the falling sea.",
+   "recipe": {
+    "seed": 24642,
+    "shape": "disc",
+    "level": "standard",
+    "lat": 90,
+    "lon": 0,
+    "disc": {
+     "size": "2000km",
+     "sun": "hub",
+     "span": "wide",
+     "edge": "falls",
+     "cold": "middle"
+    }
+   },
+   "picture": "assets/discover/copper-navel/map.webp",
+   "previews": {
+    "map": "copper-navel/map.webp",
+    "globe": "copper-navel/globe.webp",
+    "plate": "copper-navel/plate.webp",
+    "card": "copper-navel/card.webp"
+   },
+   "measured_seconds": 41.0,
+   "measured_bytes": 665950904
+  },
+  {
+   "id": "mintwater",
+   "kind": "city",
+   "name": "Mintwater",
+   "pitch": "A lakeside capital among warm farms.",
+   "special": "Trace the road from the fields to the waterfront.",
+   "recipe": {
+    "seed": 77231,
+    "population": 36000,
+    "water": "lake",
+    "farming": "mediterranean"
+   },
+   "picture": "assets/discover/mintwater/map.webp",
+   "measured_seconds": 1.2
+  },
+  {
+   "id": "white-kettle",
+   "kind": "city",
+   "name": "White Kettle",
+   "pitch": "A saltwater settlement on the steppe.",
+   "special": "Lay out a market for the overland traders.",
+   "recipe": {
+    "seed": 77578,
+    "population": 7400,
+    "water": "salt",
+    "farming": "steppe"
+   },
+   "picture": "assets/discover/white-kettle/map.webp",
+   "measured_seconds": 0.7
+  },
+  {
+   "id": "cinder-keys",
+   "kind": "city",
+   "name": "Cinder Keys",
+   "pitch": "An island city fed by tropical farms.",
+   "special": "Choose the landing where food comes ashore.",
+   "recipe": {
+    "seed": 77925,
+    "population": 23000,
+    "water": "island",
+    "farming": "tropical"
+   },
+   "picture": "assets/discover/cinder-keys/map.webp",
+   "measured_seconds": 1.5
+  },
+  {
+   "id": "the-needle-post",
+   "kind": "city",
+   "name": "The Needle Post",
+   "pitch": "A small inland town in cold country.",
+   "special": "Find shelter on the last street before the open land.",
+   "recipe": {
+    "seed": 78272,
+    "population": 620,
+    "water": "none",
+    "farming": "cold"
+   },
+   "picture": "assets/discover/the-needle-post/map.webp",
+   "measured_seconds": 0.6
+  },
+  {
+   "id": "nine-locks-below",
+   "kind": "dungeon",
+   "name": "Nine Locks Below",
+   "pitch": "A prison built downwards.",
+   "special": "Plan a breakout from the lowest floor.",
+   "recipe": {
+    "seed": 78619,
+    "variant": 13,
+    "kind": "prison"
+   },
+   "picture": "assets/discover/nine-locks-below/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "id": "the-quiet-choir",
+   "kind": "dungeon",
+   "name": "The Quiet Choir",
+   "pitch": "A sanctuary cut into several levels.",
+   "special": "Carry a stolen relic back to the altar.",
+   "recipe": {
+    "seed": 78966,
+    "variant": 14,
+    "kind": "temple"
+   },
+   "picture": "assets/discover/the-quiet-choir/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "id": "the-chalk-descent",
+   "kind": "dungeon",
+   "name": "The Chalk Descent",
+   "pitch": "Mine galleries descend by stages.",
+   "special": "Choose which shaft the miners have lost.",
+   "recipe": {
+    "seed": 79313,
+    "variant": 15,
+    "kind": "mine"
+   },
+   "picture": "assets/discover/the-chalk-descent/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "id": "the-widows-stair",
+   "kind": "dungeon",
+   "name": "The Widow’s Stair",
+   "pitch": "A tower for a household under siege.",
+   "special": "Follow the stairs from entrance to refuge.",
+   "recipe": {
+    "seed": 79660,
+    "variant": 16,
+    "kind": "tower"
+   },
+   "picture": "assets/discover/the-widows-stair/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "id": "the-ochre-ferry",
+   "kind": "ship",
+   "name": "The Ochre Ferry",
+   "pitch": "A broad barge carries a village across the flood.",
+   "special": "Keep the crowded deck clear at both ends.",
+   "recipe": {
+    "seed": 80007,
+    "variant": 17,
+    "kind": "barge"
+   },
+   "picture": "assets/discover/the-ochre-ferry/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "the-waxwing-packet",
+   "kind": "ship",
+   "name": "The Waxwing Packet",
+   "pitch": "A dispatch caravel takes sealed letters overseas.",
+   "special": "Hide the satchel below deck.",
+   "recipe": {
+    "seed": 80354,
+    "variant": 18,
+    "kind": "caravel"
+   },
+   "picture": "assets/discover/the-waxwing-packet/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "the-brass-dowry",
+   "kind": "ship",
+   "name": "The Brass Dowry",
+   "pitch": "A wedding fleet’s treasure galleon.",
+   "special": "Guard the hold while the guests gather above.",
+   "recipe": {
+    "seed": 80701,
+    "variant": 19,
+    "kind": "galleon"
+   },
+   "picture": "assets/discover/the-brass-dowry/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "rime-oar",
+   "kind": "ship",
+   "name": "Rime Oar",
+   "pitch": "A longship goes to meet the winter ice.",
+   "special": "Put a lookout in the bow.",
+   "recipe": {
+    "seed": 81048,
+    "variant": 20,
+    "kind": "longship"
+   },
+   "picture": "assets/discover/rime-oar/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "the-high-orchard",
+   "kind": "ship",
+   "name": "The High Orchard",
+   "pitch": "An airship carries a travelling orchard.",
+   "special": "Decide which deck holds the last seed chest.",
+   "recipe": {
+    "seed": 81395,
+    "variant": 21,
+    "kind": "airship"
+   },
+   "picture": "assets/discover/the-high-orchard/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "millrace-bridge",
+   "kind": "scene",
+   "name": "Millrace Bridge",
+   "pitch": "A timber bridge joins two mill yards.",
+   "special": "A cart blocks the western approach.",
+   "recipe": {
+    "scene": "assets/discover/millrace-bridge/scene.json"
+   },
+   "picture": "assets/discover/millrace-bridge/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "the-dye-court",
+   "kind": "scene",
+   "name": "The Dye Court",
+   "pitch": "Three vats fill a dyer’s courtyard.",
+   "special": "Leave a path for the handcarts.",
+   "recipe": {
+    "scene": "assets/discover/the-dye-court/scene.json"
+   },
+   "picture": "assets/discover/the-dye-court/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "the-candle-archive",
+   "kind": "scene",
+   "name": "The Candle Archive",
+   "pitch": "Reading tables flank a narrow archive aisle.",
+   "special": "A trapdoor leads below the records.",
+   "recipe": {
+    "scene": "assets/discover/the-candle-archive/scene.json"
+   },
+   "picture": "assets/discover/the-candle-archive/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "the-split-cairn",
+   "kind": "scene",
+   "name": "The Split Cairn",
+   "pitch": "A ring of stones breaks at the mountain trail.",
+   "special": "The gap admits one traveller at a time.",
+   "recipe": {
+    "scene": "assets/discover/the-split-cairn/scene.json"
+   },
+   "picture": "assets/discover/the-split-cairn/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "the-flood-toll",
+   "kind": "tabletop",
+   "name": "The Flood Toll",
+   "pitch": "A ferry waits at the flooded toll road.",
+   "special": "Recover the missing toll chest.",
+   "recipe": {
+    "scene": "assets/discover/the-flood-toll/scene.json",
+    "setup": {
+     "player_title": "The Flood Toll",
+     "fog_enabled": true,
+     "quests": [
+      {
+       "title": "Recover the missing toll chest",
+       "player_visible": true
+      }
+     ],
+     "tokens": [
+      {
+       "name": "The Flood Toll",
+       "kind": "party",
+       "colour": "#376a72",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "picture": "assets/discover/the-flood-toll/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "midnight-auction",
+   "kind": "tabletop",
+   "name": "Midnight Auction",
+   "pitch": "Bidders face a lantern-lit dais.",
+   "special": "Identify the buyer of the sealed lot.",
+   "recipe": {
+    "scene": "assets/discover/midnight-auction/scene.json",
+    "setup": {
+     "player_title": "Midnight Auction",
+     "fog_enabled": true,
+     "quests": [
+      {
+       "title": "Identify the buyer of the sealed lot",
+       "player_visible": true
+      }
+     ],
+     "tokens": [
+      {
+       "name": "Midnight Auction",
+       "kind": "party",
+       "colour": "#76475c",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "picture": "assets/discover/midnight-auction/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "last-well-camp",
+   "kind": "tabletop",
+   "name": "Last Well Camp",
+   "pitch": "Tents surround the last desert well.",
+   "special": "Find the keeper before the caravan leaves.",
+   "recipe": {
+    "scene": "assets/discover/last-well-camp/scene.json",
+    "setup": {
+     "player_title": "Last Well Camp",
+     "fog_enabled": true,
+     "quests": [
+      {
+       "title": "Find the keeper before the caravan leaves",
+       "player_visible": true
+      }
+     ],
+     "tokens": [
+      {
+       "name": "Last Well Camp",
+       "kind": "party",
+       "colour": "#977039",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "picture": "assets/discover/last-well-camp/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "the-buried-signal",
+   "kind": "tabletop",
+   "name": "The Buried Signal",
+   "pitch": "A fallen beacon lies in an underground hall.",
+   "special": "Light the signal before the tunnel closes.",
+   "recipe": {
+    "scene": "assets/discover/the-buried-signal/scene.json",
+    "setup": {
+     "player_title": "The Buried Signal",
+     "fog_enabled": true,
+     "quests": [
+      {
+       "title": "Light the signal before the tunnel closes",
+       "player_visible": true
+      }
+     ],
+     "tokens": [
+      {
+       "name": "The Buried Signal",
+       "kind": "party",
+       "colour": "#59566a",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "picture": "assets/discover/the-buried-signal/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "style-juniper-ledger",
+   "kind": "style",
+   "name": "Juniper Ledger",
+   "pitch": "Green foothills on a surveyor’s sheet.",
+   "special": "A vine border follows the margin.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Juniper Ledger",
+     "note": "Green foothills on a surveyor’s sheet.",
+     "map_look": {
+      "map_style": "verdant",
+      "shallows": "soft"
+     },
+     "colour_ramps": [
+      {
+       "id": "juniper-ledger",
+       "name": "Juniper Ledger",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#273e35"
+         ],
+         [
+          800.0,
+          "#627643"
+         ],
+         [
+          3400.0,
+          "#e1d4a3"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#18394a"
+         ],
+         [
+          0.0,
+          "#75a09a"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "juniper-ledger",
+       "name": "Juniper Ledger",
+       "kind": "compass",
+       "params": {
+        "points": 16,
+        "rings": 1,
+        "ticks": true,
+        "fleur": true,
+        "letters": "NESW",
+        "ink": "#233a2e",
+        "accent": "#627643",
+        "fill": "#e3e5c7",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "juniper-ledger-2",
+       "name": "Juniper Ledger",
+       "kind": "border",
+       "params": {
+        "pattern": "vine",
+        "rules": 1,
+        "ink": "#233a2e",
+        "accent": "#627643",
+        "fill": "#e3e5c7",
+        "band": 0.8,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "juniper-ledger-3",
+       "name": "Juniper Ledger",
+       "kind": "cartouche",
+       "params": {
+        "frame": "scroll",
+        "font": "display",
+        "arms": false,
+        "ink": "#233a2e",
+        "accent": "#627643",
+        "fill": "#e3e5c7",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "",
+     "studio": {
+      "art_direction": "engraved",
+      "paper": {
+       "design": "grain",
+       "opacity": 0.18,
+       "color": "#233a2e"
+      },
+      "stamp_style": "drawn",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "serif",
+       "captions": "display"
+      },
+      "compass": "Juniper Ledger",
+      "border": "Juniper Ledger",
+      "cartouche": "Juniper Ledger"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-juniper-ledger/map.webp",
+   "style_file": "assets/discover/style-juniper-ledger/style-juniper-ledger.cvxstyle"
+  },
+  {
+   "id": "style-sounding-bell",
+   "kind": "style",
+   "name": "Sounding Bell",
+   "pitch": "Pale shoals stand out against deep blue water.",
+   "special": "A checked frame marks the soundings sheet.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Sounding Bell",
+     "note": "Pale shoals stand out against deep blue water.",
+     "map_look": {
+      "map_style": "admiralty",
+      "shallows": "flat"
+     },
+     "colour_ramps": [
+      {
+       "id": "sounding-bell",
+       "name": "Sounding Bell",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#183855"
+         ],
+         [
+          800.0,
+          "#6d939a"
+         ],
+         [
+          3400.0,
+          "#f7edcb"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#10253e"
+         ],
+         [
+          0.0,
+          "#b8dcd2"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "sounding-bell",
+       "name": "Sounding Bell",
+       "kind": "compass",
+       "params": {
+        "points": 32,
+        "rings": 2,
+        "ticks": true,
+        "fleur": false,
+        "letters": "NESW",
+        "ink": "#173148",
+        "accent": "#6d939a",
+        "fill": "#edf4eb",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "sounding-bell-2",
+       "name": "Sounding Bell",
+       "kind": "border",
+       "params": {
+        "pattern": "chequer",
+        "rules": 2,
+        "ink": "#173148",
+        "accent": "#6d939a",
+        "fill": "#edf4eb",
+        "band": 1.0,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "sounding-bell-3",
+       "name": "Sounding Bell",
+       "kind": "cartouche",
+       "params": {
+        "frame": "strapwork",
+        "font": "serif",
+        "arms": false,
+        "ink": "#173148",
+        "accent": "#6d939a",
+        "fill": "#edf4eb",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "line_art",
+     "studio": {
+      "art_direction": "admiralty",
+      "paper": {
+       "design": "grain",
+       "opacity": 0.26,
+       "color": "#173148"
+      },
+      "stamp_style": "line_art",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "italic",
+       "captions": "display"
+      },
+      "compass": "Sounding Bell",
+      "border": "Sounding Bell",
+      "cartouche": "Sounding Bell"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-sounding-bell/map.webp",
+   "style_file": "assets/discover/style-sounding-bell/style-sounding-bell.cvxstyle"
+  },
+  {
+   "id": "style-orchard-quilt",
+   "kind": "style",
+   "name": "Orchard Quilt",
+   "pitch": "Fruit-coloured hills sit on soft paper.",
+   "special": "A banner holds the title above the fields.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Orchard Quilt",
+     "note": "Fruit-coloured hills sit on soft paper.",
+     "map_look": {
+      "map_style": "watercolour",
+      "shallows": "ripples"
+     },
+     "colour_ramps": [
+      {
+       "id": "orchard-quilt",
+       "name": "Orchard Quilt",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#8b6953"
+         ],
+         [
+          800.0,
+          "#b1a767"
+         ],
+         [
+          3400.0,
+          "#f1cfb1"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#527d92"
+         ],
+         [
+          0.0,
+          "#a7d5c6"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "orchard-quilt",
+       "name": "Orchard Quilt",
+       "kind": "compass",
+       "params": {
+        "points": 8,
+        "rings": 1,
+        "ticks": false,
+        "fleur": false,
+        "letters": "N",
+        "ink": "#563d41",
+        "accent": "#b1a767",
+        "fill": "#f4dece",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "orchard-quilt-2",
+       "name": "Orchard Quilt",
+       "kind": "border",
+       "params": {
+        "pattern": "vine",
+        "rules": 1,
+        "ink": "#563d41",
+        "accent": "#b1a767",
+        "fill": "#f4dece",
+        "band": 1.2000000000000002,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "orchard-quilt-3",
+       "name": "Orchard Quilt",
+       "kind": "cartouche",
+       "params": {
+        "frame": "banner",
+        "font": "italic",
+        "arms": false,
+        "ink": "#563d41",
+        "accent": "#b1a767",
+        "fill": "#f4dece",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "",
+     "studio": {
+      "art_direction": "watercolour",
+      "paper": {
+       "design": "linen",
+       "opacity": 0.34,
+       "color": "#563d41"
+      },
+      "stamp_style": "painted",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "display",
+       "captions": "display"
+      },
+      "compass": "Orchard Quilt",
+      "border": "Orchard Quilt",
+      "cartouche": "Orchard Quilt"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-orchard-quilt/map.webp",
+   "style_file": "assets/discover/style-orchard-quilt/style-orchard-quilt.cvxstyle"
+  },
+  {
+   "id": "style-frost-etching",
+   "kind": "style",
+   "name": "Frost Etching",
+   "pitch": "Silver highlands rise from a glacial blue sea.",
+   "special": "Fine pen strokes suit a winter expedition.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Frost Etching",
+     "note": "Silver highlands rise from a glacial blue sea.",
+     "map_look": {
+      "map_style": "ink_wash",
+      "shallows": "soft"
+     },
+     "colour_ramps": [
+      {
+       "id": "frost-etching",
+       "name": "Frost Etching",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#587b90"
+         ],
+         [
+          800.0,
+          "#b1c6c8"
+         ],
+         [
+          3400.0,
+          "#e8edf0"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#23394f"
+         ],
+         [
+          0.0,
+          "#8fb9ca"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "frost-etching",
+       "name": "Frost Etching",
+       "kind": "compass",
+       "params": {
+        "points": 16,
+        "rings": 2,
+        "ticks": true,
+        "fleur": false,
+        "letters": "NESW",
+        "ink": "#23394f",
+        "accent": "#b1c6c8",
+        "fill": "#e5edf0",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "frost-etching-2",
+       "name": "Frost Etching",
+       "kind": "border",
+       "params": {
+        "pattern": "plain",
+        "rules": 2,
+        "ink": "#23394f",
+        "accent": "#b1c6c8",
+        "fill": "#e5edf0",
+        "band": 0.8,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "frost-etching-3",
+       "name": "Frost Etching",
+       "kind": "cartouche",
+       "params": {
+        "frame": "scroll",
+        "font": "display",
+        "arms": false,
+        "ink": "#23394f",
+        "accent": "#b1c6c8",
+        "fill": "#e5edf0",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "line_art",
+     "studio": {
+      "art_direction": "engraved",
+      "paper": {
+       "design": "grain",
+       "opacity": 0.18,
+       "color": "#23394f"
+      },
+      "stamp_style": "line_art",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "serif",
+       "captions": "display"
+      },
+      "compass": "Frost Etching",
+      "border": "Frost Etching",
+      "cartouche": "Frost Etching"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-frost-etching/map.webp",
+   "style_file": "assets/discover/style-frost-etching/style-frost-etching.cvxstyle"
+  },
+  {
+   "id": "style-kiln-almanac",
+   "kind": "style",
+   "name": "Kiln Almanac",
+   "pitch": "Ridges turn from fired clay to charcoal.",
+   "special": "A shield carries the title in warm ink.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Kiln Almanac",
+     "note": "Ridges turn from fired clay to charcoal.",
+     "map_look": {
+      "map_style": "ember",
+      "shallows": "flat"
+     },
+     "colour_ramps": [
+      {
+       "id": "kiln-almanac",
+       "name": "Kiln Almanac",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#c8a46f"
+         ],
+         [
+          800.0,
+          "#a14e36"
+         ],
+         [
+          3400.0,
+          "#3a3031"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#303842"
+         ],
+         [
+          0.0,
+          "#69777a"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "kiln-almanac",
+       "name": "Kiln Almanac",
+       "kind": "compass",
+       "params": {
+        "points": 8,
+        "rings": 1,
+        "ticks": false,
+        "fleur": false,
+        "letters": "N",
+        "ink": "#442a23",
+        "accent": "#a14e36",
+        "fill": "#ebc293",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "kiln-almanac-2",
+       "name": "Kiln Almanac",
+       "kind": "border",
+       "params": {
+        "pattern": "greek_key",
+        "rules": 1,
+        "ink": "#442a23",
+        "accent": "#a14e36",
+        "fill": "#ebc293",
+        "band": 1.0,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "kiln-almanac-3",
+       "name": "Kiln Almanac",
+       "kind": "cartouche",
+       "params": {
+        "frame": "shield",
+        "font": "serif",
+        "arms": true,
+        "ink": "#442a23",
+        "accent": "#a14e36",
+        "fill": "#ebc293",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "line_art",
+     "studio": {
+      "art_direction": "woodcut",
+      "paper": {
+       "design": "woodgrain",
+       "opacity": 0.26,
+       "color": "#442a23"
+      },
+      "stamp_style": "line_art",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "italic",
+       "captions": "display"
+      },
+      "compass": "Kiln Almanac",
+      "border": "Kiln Almanac",
+      "cartouche": "Kiln Almanac"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-kiln-almanac/map.webp",
+   "style_file": "assets/discover/style-kiln-almanac/style-kiln-almanac.cvxstyle"
+  },
+  {
+   "id": "style-copper-transit",
+   "kind": "style",
+   "name": "Copper Transit",
+   "pitch": "A dark sky chart sets copper against petrol blue.",
+   "special": "A four-point compass leaves room for the coast.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Copper Transit",
+     "note": "A dark sky chart sets copper against petrol blue.",
+     "map_look": {
+      "map_style": "blueprint",
+      "shallows": "ripples"
+     },
+     "colour_ramps": [
+      {
+       "id": "copper-transit",
+       "name": "Copper Transit",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#1f5057"
+         ],
+         [
+          800.0,
+          "#438382"
+         ],
+         [
+          3400.0,
+          "#d99b66"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#122839"
+         ],
+         [
+          0.0,
+          "#365568"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "copper-transit",
+       "name": "Copper Transit",
+       "kind": "compass",
+       "params": {
+        "points": 4,
+        "rings": 2,
+        "ticks": false,
+        "fleur": false,
+        "letters": "N",
+        "ink": "#efc18c",
+        "accent": "#438382",
+        "fill": "#17343f",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "copper-transit-2",
+       "name": "Copper Transit",
+       "kind": "border",
+       "params": {
+        "pattern": "chequer",
+        "rules": 2,
+        "ink": "#efc18c",
+        "accent": "#438382",
+        "fill": "#17343f",
+        "band": 1.2000000000000002,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "copper-transit-3",
+       "name": "Copper Transit",
+       "kind": "cartouche",
+       "params": {
+        "frame": "strapwork",
+        "font": "italic",
+        "arms": false,
+        "ink": "#efc18c",
+        "accent": "#438382",
+        "fill": "#17343f",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "",
+     "studio": {
+      "art_direction": "night",
+      "paper": {
+       "design": "grain",
+       "opacity": 0.34,
+       "color": "#efc18c"
+      },
+      "stamp_style": "drawn",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "display",
+       "captions": "display"
+      },
+      "compass": "Copper Transit",
+      "border": "Copper Transit",
+      "cartouche": "Copper Transit"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-copper-transit/map.webp",
+   "style_file": "assets/discover/style-copper-transit/style-copper-transit.cvxstyle"
+  },
+  {
+   "id": "style-pilgrims-reed",
+   "kind": "style",
+   "name": "Pilgrim’s Reed",
+   "pitch": "Reed green gives way to ochre on the heights.",
+   "special": "An ink rose guides the journey inland.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Pilgrim’s Reed",
+     "note": "Reed green gives way to ochre on the heights.",
+     "map_look": {
+      "map_style": "parchment",
+      "shallows": "soft"
+     },
+     "colour_ramps": [
+      {
+       "id": "pilgrim-s-reed",
+       "name": "Pilgrim’s Reed",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#6e9062"
+         ],
+         [
+          800.0,
+          "#b29b62"
+         ],
+         [
+          3400.0,
+          "#e8d2a7"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#42665e"
+         ],
+         [
+          0.0,
+          "#a0b79d"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "pilgrim-s-reed",
+       "name": "Pilgrim’s Reed",
+       "kind": "compass",
+       "params": {
+        "points": 16,
+        "rings": 1,
+        "ticks": true,
+        "fleur": true,
+        "letters": "NESW",
+        "ink": "#354636",
+        "accent": "#b29b62",
+        "fill": "#e9dcb5",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "pilgrim-s-reed-2",
+       "name": "Pilgrim’s Reed",
+       "kind": "border",
+       "params": {
+        "pattern": "rope",
+        "rules": 1,
+        "ink": "#354636",
+        "accent": "#b29b62",
+        "fill": "#e9dcb5",
+        "band": 0.8,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "pilgrim-s-reed-3",
+       "name": "Pilgrim’s Reed",
+       "kind": "cartouche",
+       "params": {
+        "frame": "scroll",
+        "font": "display",
+        "arms": false,
+        "ink": "#354636",
+        "accent": "#b29b62",
+        "fill": "#e9dcb5",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "line_art",
+     "studio": {
+      "art_direction": "portolan",
+      "paper": {
+       "design": "parchment",
+       "opacity": 0.18,
+       "color": "#354636"
+      },
+      "stamp_style": "line_art",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "serif",
+       "captions": "display"
+      },
+      "compass": "Pilgrim’s Reed",
+      "border": "Pilgrim’s Reed",
+      "cartouche": "Pilgrim’s Reed"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-pilgrims-reed/map.webp",
+   "style_file": "assets/discover/style-pilgrims-reed/style-pilgrims-reed.cvxstyle"
+  },
+  {
+   "id": "style-mulberry-broadside",
+   "kind": "style",
+   "name": "Mulberry Broadside",
+   "pitch": "Two dark inks give the hills a woodblock edge.",
+   "special": "The title sits in a cut-paper banner.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Mulberry Broadside",
+     "note": "Two dark inks give the hills a woodblock edge.",
+     "map_look": {
+      "map_style": "woodcut",
+      "shallows": "flat"
+     },
+     "colour_ramps": [
+      {
+       "id": "mulberry-broadside",
+       "name": "Mulberry Broadside",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#c69cae"
+         ],
+         [
+          800.0,
+          "#754b67"
+         ],
+         [
+          3400.0,
+          "#382c3e"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#64526b"
+         ],
+         [
+          0.0,
+          "#d5c0b5"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "mulberry-broadside",
+       "name": "Mulberry Broadside",
+       "kind": "compass",
+       "params": {
+        "points": 8,
+        "rings": 2,
+        "ticks": false,
+        "fleur": false,
+        "letters": "N",
+        "ink": "#3e2739",
+        "accent": "#754b67",
+        "fill": "#ebd5df",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "mulberry-broadside-2",
+       "name": "Mulberry Broadside",
+       "kind": "border",
+       "params": {
+        "pattern": "greek_key",
+        "rules": 2,
+        "ink": "#3e2739",
+        "accent": "#754b67",
+        "fill": "#ebd5df",
+        "band": 1.0,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "mulberry-broadside-3",
+       "name": "Mulberry Broadside",
+       "kind": "cartouche",
+       "params": {
+        "frame": "banner",
+        "font": "serif",
+        "arms": false,
+        "ink": "#3e2739",
+        "accent": "#754b67",
+        "fill": "#ebd5df",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "line_art",
+     "studio": {
+      "art_direction": "woodcut",
+      "paper": {
+       "design": "woodgrain",
+       "opacity": 0.26,
+       "color": "#3e2739"
+      },
+      "stamp_style": "line_art",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "italic",
+       "captions": "display"
+      },
+      "compass": "Mulberry Broadside",
+      "border": "Mulberry Broadside",
+      "cartouche": "Mulberry Broadside"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-mulberry-broadside/map.webp",
+   "style_file": "assets/discover/style-mulberry-broadside/style-mulberry-broadside.cvxstyle"
+  },
+  {
+   "id": "style-amber-watch",
+   "kind": "style",
+   "name": "Amber Watch",
+   "pitch": "Amber heights glow above a night sea.",
+   "special": "A narrow gold rule keeps the horizon clear.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Amber Watch",
+     "note": "Amber heights glow above a night sea.",
+     "map_look": {
+      "map_style": "night",
+      "shallows": "ripples"
+     },
+     "colour_ramps": [
+      {
+       "id": "amber-watch",
+       "name": "Amber Watch",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#343447"
+         ],
+         [
+          800.0,
+          "#85603f"
+         ],
+         [
+          3400.0,
+          "#e7af57"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#182536"
+         ],
+         [
+          0.0,
+          "#374854"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "amber-watch",
+       "name": "Amber Watch",
+       "kind": "compass",
+       "params": {
+        "points": 4,
+        "rings": 1,
+        "ticks": false,
+        "fleur": false,
+        "letters": "N",
+        "ink": "#f6cc78",
+        "accent": "#85603f",
+        "fill": "#252639",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "amber-watch-2",
+       "name": "Amber Watch",
+       "kind": "border",
+       "params": {
+        "pattern": "plain",
+        "rules": 1,
+        "ink": "#f6cc78",
+        "accent": "#85603f",
+        "fill": "#252639",
+        "band": 1.2000000000000002,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "amber-watch-3",
+       "name": "Amber Watch",
+       "kind": "cartouche",
+       "params": {
+        "frame": "shield",
+        "font": "italic",
+        "arms": true,
+        "ink": "#f6cc78",
+        "accent": "#85603f",
+        "fill": "#252639",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "",
+     "studio": {
+      "art_direction": "night",
+      "paper": {
+       "design": "grain",
+       "opacity": 0.34,
+       "color": "#f6cc78"
+      },
+      "stamp_style": "drawn",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "display",
+       "captions": "display"
+      },
+      "compass": "Amber Watch",
+      "border": "Amber Watch",
+      "cartouche": "Amber Watch"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-amber-watch/map.webp",
+   "style_file": "assets/discover/style-amber-watch/style-amber-watch.cvxstyle"
+  },
+  {
+   "id": "style-shell-merchant",
+   "kind": "style",
+   "name": "Shell Merchant",
+   "pitch": "Coral ink picks out a merchant’s coasts.",
+   "special": "A rope frame surrounds the trading sheet.",
+   "recipe": {
+    "manifest": {
+     "format": "cartovox-style",
+     "version": 1,
+     "name": "Shell Merchant",
+     "note": "Coral ink picks out a merchant’s coasts.",
+     "map_look": {
+      "map_style": "portolan",
+      "shallows": "soft"
+     },
+     "colour_ramps": [
+      {
+       "id": "shell-merchant",
+       "name": "Shell Merchant",
+       "kind": "height",
+       "stops": {
+        "land": [
+         [
+          0.0,
+          "#c59078"
+         ],
+         [
+          800.0,
+          "#d6b982"
+         ],
+         [
+          3400.0,
+          "#f3d7a7"
+         ]
+        ],
+        "sea": [
+         [
+          -6500.0,
+          "#225865"
+         ],
+         [
+          0.0,
+          "#89b7ab"
+         ]
+        ]
+       }
+      }
+     ],
+     "furniture_designs": [
+      {
+       "id": "shell-merchant",
+       "name": "Shell Merchant",
+       "kind": "compass",
+       "params": {
+        "points": 32,
+        "rings": 2,
+        "ticks": true,
+        "fleur": true,
+        "letters": "NESW",
+        "ink": "#234c52",
+        "accent": "#d6b982",
+        "fill": "#efe1c9",
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "shell-merchant-2",
+       "name": "Shell Merchant",
+       "kind": "border",
+       "params": {
+        "pattern": "rope",
+        "rules": 2,
+        "ink": "#234c52",
+        "accent": "#d6b982",
+        "fill": "#efe1c9",
+        "band": 0.8,
+        "weight": 1.0
+       }
+      },
+      {
+       "id": "shell-merchant-3",
+       "name": "Shell Merchant",
+       "kind": "cartouche",
+       "params": {
+        "frame": "strapwork",
+        "font": "display",
+        "arms": false,
+        "ink": "#234c52",
+        "accent": "#d6b982",
+        "fill": "#efe1c9",
+        "weight": 1.0
+       }
+      }
+     ],
+     "symbol_drawing": "",
+     "studio": {
+      "art_direction": "adventure",
+      "paper": {
+       "design": "parchment",
+       "opacity": 0.18,
+       "color": "#234c52"
+      },
+      "stamp_style": "painted",
+      "symbol_pack": null,
+      "fonts": {
+       "labels": "serif",
+       "captions": "display"
+      },
+      "compass": "Shell Merchant",
+      "border": "Shell Merchant",
+      "cartouche": "Shell Merchant"
+     },
+     "symbol_packs": [],
+     "fonts": []
+    }
+   },
+   "picture": "assets/discover/style-shell-merchant/map.webp",
+   "style_file": "assets/discover/style-shell-merchant/style-shell-merchant.cvxstyle"
   }
  ]
 }

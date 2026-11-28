@@ -1,0 +1,200 @@
+{
+ "scene": {
+  "background": "#705954",
+  "grid": "square",
+  "columns": 24,
+  "color": "#666156",
+  "opacity": 0.25,
+  "cell_size": 5,
+  "unit": "ft",
+  "canvas": "square",
+  "space": "local",
+  "level": 0
+ },
+ "objects": [
+  {
+   "id": "floor-0",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 50,
+   "y": 50,
+   "size": 83,
+   "points": [
+    [
+     -1.0,
+     -0.9759036144578314
+    ],
+    [
+     1.0,
+     -0.9759036144578314
+    ],
+    [
+     1.0,
+     0.9759036144578314
+    ],
+    [
+     -1.0,
+     0.9759036144578314
+    ]
+   ],
+   "fill": "#c6ab8b",
+   "stroke": "#c6ab8b",
+   "width": 1
+  },
+  {
+   "id": "floor-1",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 50,
+   "y": 53,
+   "size": 75,
+   "points": [
+    [
+     -1.0,
+     -0.13333333333333333
+    ],
+    [
+     1.0,
+     -0.13333333333333333
+    ],
+    [
+     1.0,
+     0.13333333333333333
+    ],
+    [
+     -1.0,
+     0.13333333333333333
+    ]
+   ],
+   "fill": "#a08c75",
+   "stroke": "#a08c75",
+   "width": 1
+  },
+  {
+   "id": "floor-2",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 20,
+   "y": 77,
+   "size": 19,
+   "points": [
+    [
+     -1.0,
+     -0.6842105263157895
+    ],
+    [
+     1.0,
+     -0.6842105263157895
+    ],
+    [
+     1.0,
+     0.6842105263157895
+    ],
+    [
+     -1.0,
+     0.6842105263157895
+    ]
+   ],
+   "fill": "#8f735a",
+   "stroke": "#8f735a",
+   "width": 1
+  },
+  {
+   "id": "pond-0",
+   "kind": "pond",
+   "name": "Fountain",
+   "x": 27,
+   "y": 32,
+   "size": 17,
+   "angle": 0,
+   "fill": "#7fa6ad",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 0.0
+  },
+  {
+   "id": "pond-1",
+   "kind": "pond",
+   "name": "Fountain",
+   "x": 51,
+   "y": 32,
+   "size": 17,
+   "angle": 0,
+   "fill": "#7fa6ad",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 0.0
+  },
+  {
+   "id": "pond-2",
+   "kind": "pond",
+   "name": "Fountain",
+   "x": 74,
+   "y": 32,
+   "size": 17,
+   "angle": 0,
+   "fill": "#7fa6ad",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 0.0
+  },
+  {
+   "id": "wagon-3",
+   "kind": "wagon",
+   "name": "Supply wagon",
+   "x": 24,
+   "y": 75,
+   "size": 12,
+   "angle": 0,
+   "fill": "#94693f",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 5.0
+  },
+  {
+   "id": "table_long-4",
+   "kind": "table_long",
+   "name": "Long table",
+   "x": 66,
+   "y": 74,
+   "size": 15,
+   "angle": 0,
+   "fill": "#a0784c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "crate-5",
+   "kind": "crate",
+   "name": "Crate",
+   "x": 79,
+   "y": 79,
+   "size": 6,
+   "angle": 0,
+   "fill": "#b48a57",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "barrel-6",
+   "kind": "barrel",
+   "name": "Barrel",
+   "x": 74,
+   "y": 64,
+   "size": 6,
+   "angle": 0,
+   "fill": "#94693f",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 4.0
+  }
+ ],
+ "lighting": {
+  "enabled": false,
+  "darkness": 0.28,
+  "shade": "#202838",
+  "lights": []
+ }
+}

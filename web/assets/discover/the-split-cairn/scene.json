@@ -1,0 +1,210 @@
+{
+ "scene": {
+  "background": "#727862",
+  "grid": "square",
+  "columns": 24,
+  "color": "#666156",
+  "opacity": 0.25,
+  "cell_size": 5,
+  "unit": "ft",
+  "canvas": "square",
+  "space": "local",
+  "level": 0
+ },
+ "objects": [
+  {
+   "id": "floor-0",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 50,
+   "y": 53,
+   "size": 94,
+   "points": [
+    [
+     -0.1595744680851064,
+     -1.0
+    ],
+    [
+     0.1595744680851064,
+     -1.0
+    ],
+    [
+     0.1595744680851064,
+     1.0
+    ],
+    [
+     -0.1595744680851064,
+     1.0
+    ]
+   ],
+   "fill": "#a79a82",
+   "stroke": "#a79a82",
+   "width": 1
+  },
+  {
+   "id": "floor-1",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 50,
+   "y": 53,
+   "size": 38,
+   "points": [
+    [
+     -1.0,
+     -0.47368421052631576
+    ],
+    [
+     1.0,
+     -0.47368421052631576
+    ],
+    [
+     1.0,
+     0.47368421052631576
+    ],
+    [
+     -1.0,
+     0.47368421052631576
+    ]
+   ],
+   "fill": "#aba28b",
+   "stroke": "#aba28b",
+   "width": 1
+  },
+  {
+   "id": "standing_stone-0",
+   "kind": "standing_stone",
+   "name": "Old waystone",
+   "x": 28,
+   "y": 37,
+   "size": 12,
+   "angle": 0,
+   "fill": "#9a968c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 8.0
+  },
+  {
+   "id": "standing_stone-1",
+   "kind": "standing_stone",
+   "name": "Old waystone",
+   "x": 44,
+   "y": 24,
+   "size": 10,
+   "angle": 0,
+   "fill": "#9a968c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 8.0
+  },
+  {
+   "id": "standing_stone-2",
+   "kind": "standing_stone",
+   "name": "Old waystone",
+   "x": 61,
+   "y": 26,
+   "size": 12,
+   "angle": 0,
+   "fill": "#9a968c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 8.0
+  },
+  {
+   "id": "standing_stone-3",
+   "kind": "standing_stone",
+   "name": "Old waystone",
+   "x": 73,
+   "y": 42,
+   "size": 13,
+   "angle": 0,
+   "fill": "#9a968c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 8.0
+  },
+  {
+   "id": "standing_stone-4",
+   "kind": "standing_stone",
+   "name": "Old waystone",
+   "x": 70,
+   "y": 61,
+   "size": 10,
+   "angle": 0,
+   "fill": "#9a968c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 8.0
+  },
+  {
+   "id": "standing_stone-5",
+   "kind": "standing_stone",
+   "name": "Old waystone",
+   "x": 59,
+   "y": 73,
+   "size": 11,
+   "angle": 0,
+   "fill": "#9a968c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 8.0
+  },
+  {
+   "id": "standing_stone-6",
+   "kind": "standing_stone",
+   "name": "Old waystone",
+   "x": 32,
+   "y": 66,
+   "size": 12,
+   "angle": 0,
+   "fill": "#9a968c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 8.0
+  },
+  {
+   "id": "boulder-7",
+   "kind": "boulder",
+   "name": "Boulder",
+   "x": 19,
+   "y": 79,
+   "size": 10,
+   "angle": 0,
+   "fill": "#8f8a80",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 4.0
+  },
+  {
+   "id": "pine_canopy-8",
+   "kind": "pine_canopy",
+   "name": "Pine from above",
+   "x": 84,
+   "y": 85,
+   "size": 12,
+   "angle": 0,
+   "fill": "#5c7444",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 30.0
+  },
+  {
+   "id": "pine_canopy-9",
+   "kind": "pine_canopy",
+   "name": "Pine from above",
+   "x": 12,
+   "y": 17,
+   "size": 12,
+   "angle": 0,
+   "fill": "#5c7444",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 30.0
+  }
+ ],
+ "lighting": {
+  "enabled": false,
+  "darkness": 0.28,
+  "shade": "#202838",
+  "lights": []
+ }
+}

@@ -189,7 +189,7 @@
       {
         id: 'discover',
         title: 'Discover worlds to build',
-        text: 'Discover, in the side rail and on the title screen, shows 37 hand-picked worlds that play to what CartoVox does best, from a supercontinent to a planet locked to its star. Each has its pictures, its world card and how long it takes to build. Build this world makes the very same world on your computer and keeps it in your Library.',
+        text: 'Discover, in the side rail and on the title screen, shows 47 hand-picked worlds that play to what CartoVox does best, from a supercontinent to a planet locked to its star. Each has its pictures, its world card and how long it takes to build. Build this world makes the very same world on your computer and keeps it in your Library.',
         needsWorld: false,
       },
       {

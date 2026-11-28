@@ -26,7 +26,7 @@ def test_the_catalogue_was_made_with_this_generator():
 
 def test_the_catalogue_is_sound_and_every_picture_is_there():
     assert discover.validate(CATALOGUE) == []
-    assert 30 <= len(CATALOGUE["worlds"]) <= 45
+    assert len(CATALOGUE["worlds"]) >= 47
     folder = FOLDER.parent
     for row in CATALOGUE["worlds"]:
         for kind in discover.PREVIEW_KINDS:
@@ -43,10 +43,37 @@ def test_the_whole_catalogue_stays_within_its_budget():
     expected = {"catalogue.json"} | {row["previews"][kind] for row in CATALOGUE["worlds"]
                                      for kind in discover.PREVIEW_KINDS}
     for entry in CATALOGUE.get("entries", []):
-        referenced = {entry["picture"], entry["recipe"].get("scene", ""), entry["recipe"].get("city", "")}
+        referenced = {entry["picture"], entry["recipe"].get("scene", ""), entry["recipe"].get("city", ""),
+                      entry.get("style_file", "")}
         expected.update(path.removeprefix("assets/discover/") for path in referenced if path.startswith("assets/discover/"))
         expected.update(entry.get("previews", {}).values())
     assert names == expected, "a picture no entry uses, or one an entry names that is missing"
+
+
+def test_original_style_downloads_match_the_recipe_available_in_discover(tmp_path):
+    import base64
+    from world import style_packs
+    from PIL import Image
+    from world.furniture_designs import load as load_designs
+
+    previews = set()
+    for row in CATALOGUE["entries"]:
+        if not row.get("style_file"):
+            continue
+        pack = (ROOT / "web" / row["style_file"]).read_bytes()
+        manifest, _, _ = style_packs.read_pack(pack)
+        assert manifest == style_packs.source({"discover_entry": row["id"]})[0]
+        world = tmp_path / row["id"]
+        world.mkdir()
+        body = {"file": base64.b64encode(pack).decode("ascii")}
+        style_packs.apply(str(world), body, base=str(tmp_path))
+        assert {d["kind"] for d in load_designs(str(world))} == {"compass", "border", "cartouche"}
+        assert style_packs.read(str(world))["style"]["studio"]["cartouche"] == manifest["studio"]["cartouche"]
+        image = ROOT / "web" / row["picture"]
+        with Image.open(image) as preview:
+            assert preview.width >= 600 and preview.height >= 300
+        previews.add(image.read_bytes())
+    assert len(previews) >= 10
 
 
 def test_every_tag_has_a_label_on_the_page():
@@ -195,11 +222,13 @@ def test_every_shelf_supplies_real_pictures_and_valid_editor_recipes():
     from world.discover_shelves import KINDS, check_recipe
     from world.style_packs import PRESETS
     assert {entry["kind"] for entry in CATALOGUE["entries"]} == KINDS
-    # A shelf of one is not a choice: each holds five or six different
-    # entries (the style shelf every built-in style, and more to come).
     for kind in KINDS:
         rows = [entry for entry in CATALOGUE["entries"] if entry["kind"] == kind]
-        assert 5 <= len(rows) <= (len(PRESETS) if kind == "style" else 6), (kind, len(rows))
+        if kind == "style":
+            assert {r["recipe"]["preset"] for r in rows if "preset" in r["recipe"]} == set(PRESETS)
+            assert sum("style_file" in r for r in rows) >= 10
+        else:
+            assert 10 <= len(rows) <= 12, (kind, len(rows))
         assert len({json.dumps(entry["recipe"], sort_keys=True) for entry in rows}) == len(rows), kind
     public = discover.public(CATALOGUE)
     for entry in public["entries"]:

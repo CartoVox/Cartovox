@@ -90,6 +90,14 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
     atlas_page.open_fixture_world()
     page.locator("#discover-open").click()
     shelf.select_option("style")
+    original = page.locator('[data-discover-use="style-juniper-ledger"]')
+    card = original.locator("xpath=ancestor::li[1]")
+    with page.expect_download() as download:
+        card.get_by_role("link", name="Download style pack").click()
+    assert download.value.suggested_filename == "style-juniper-ledger.cvxstyle"
+    original.click()
+    expect(page.locator("#style-packs-preview")).to_contain_text("Juniper Ledger")
+    page.keyboard.press("Escape")
     page.locator('[data-discover-use="style-portolan"]').click()
     expect(page.locator("#style-packs-preview")).to_be_visible()
     page.keyboard.press("Escape")

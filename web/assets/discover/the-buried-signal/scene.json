@@ -1,0 +1,237 @@
+{
+ "scene": {
+  "background": "#454140",
+  "grid": "square",
+  "columns": 24,
+  "color": "#666156",
+  "opacity": 0.25,
+  "cell_size": 5,
+  "unit": "ft",
+  "canvas": "square",
+  "space": "local",
+  "level": 0
+ },
+ "objects": [
+  {
+   "id": "floor-0",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 50,
+   "y": 48,
+   "size": 62,
+   "points": [
+    [
+     -1.0,
+     -0.8870967741935484
+    ],
+    [
+     1.0,
+     -0.8870967741935484
+    ],
+    [
+     1.0,
+     0.8870967741935484
+    ],
+    [
+     -1.0,
+     0.8870967741935484
+    ]
+   ],
+   "fill": "#a79a86",
+   "stroke": "#a79a86",
+   "width": 1
+  },
+  {
+   "id": "floor-1",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 50,
+   "y": 79,
+   "size": 34,
+   "points": [
+    [
+     -0.4411764705882353,
+     -1.0
+    ],
+    [
+     0.4411764705882353,
+     -1.0
+    ],
+    [
+     0.4411764705882353,
+     1.0
+    ],
+    [
+     -0.4411764705882353,
+     1.0
+    ]
+   ],
+   "fill": "#9f9383",
+   "stroke": "#9f9383",
+   "width": 1
+  },
+  {
+   "id": "floor-2",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 80,
+   "y": 46,
+   "size": 29,
+   "points": [
+    [
+     -1.0,
+     -0.3793103448275862
+    ],
+    [
+     1.0,
+     -0.3793103448275862
+    ],
+    [
+     1.0,
+     0.3793103448275862
+    ],
+    [
+     -1.0,
+     0.3793103448275862
+    ]
+   ],
+   "fill": "#9f9383",
+   "stroke": "#9f9383",
+   "width": 1
+  },
+  {
+   "id": "brazier-0",
+   "kind": "brazier",
+   "name": "Brazier",
+   "x": 50,
+   "y": 44,
+   "size": 13,
+   "angle": 0,
+   "fill": "#5a5048",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "pillar-1",
+   "kind": "pillar",
+   "name": "Mooring bollard",
+   "x": 32,
+   "y": 33,
+   "size": 8,
+   "angle": 0,
+   "fill": "#9a9488",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 12.0
+  },
+  {
+   "id": "pillar-2",
+   "kind": "pillar",
+   "name": "Mooring bollard",
+   "x": 67,
+   "y": 33,
+   "size": 8,
+   "angle": 0,
+   "fill": "#9a9488",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 12.0
+  },
+  {
+   "id": "pillar-3",
+   "kind": "pillar",
+   "name": "Mooring bollard",
+   "x": 32,
+   "y": 60,
+   "size": 8,
+   "angle": 0,
+   "fill": "#9a9488",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 12.0
+  },
+  {
+   "id": "pillar-4",
+   "kind": "pillar",
+   "name": "Mooring bollard",
+   "x": 67,
+   "y": 60,
+   "size": 8,
+   "angle": 0,
+   "fill": "#9a9488",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 12.0
+  },
+  {
+   "id": "rubble-5",
+   "kind": "rubble",
+   "name": "Fallen masonry",
+   "x": 78,
+   "y": 47,
+   "size": 10,
+   "angle": 0,
+   "fill": "#8f8a80",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 1.0
+  },
+  {
+   "id": "rubble-6",
+   "kind": "rubble",
+   "name": "Fallen masonry",
+   "x": 50,
+   "y": 73,
+   "size": 7,
+   "angle": 0,
+   "fill": "#8f8a80",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 1.0
+  },
+  {
+   "id": "stairs-7",
+   "kind": "stairs",
+   "name": "Stair up to the guest rooms",
+   "x": 51,
+   "y": 86,
+   "size": 9,
+   "angle": 0,
+   "fill": "#b9ad97",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 0.0
+  },
+  {
+   "id": "chest-8",
+   "kind": "chest",
+   "name": "Chest",
+   "x": 26,
+   "y": 49,
+   "size": 5,
+   "angle": 0,
+   "fill": "#8a5a32",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 2.0
+  }
+ ],
+ "lighting": {
+  "enabled": true,
+  "darkness": 0.28,
+  "shade": "#202838",
+  "lights": [
+   {
+    "id": "light-3",
+    "name": "Brazier",
+    "x": 50,
+    "y": 44,
+    "radius": 24,
+    "intensity": 0.78,
+    "softness": 0.68,
+    "color": "#edbc78"
+   }
+  ]
+ }
+}

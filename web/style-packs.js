@@ -33,7 +33,7 @@
     furniture_designs: 'Compass and border designs', symbol_drawing: 'Symbol drawing',
     art_direction: 'Render Studio art direction', paper: 'Render Studio paper',
     stamp_style: 'Render Studio stamps', symbol_pack: 'Render Studio symbol pack',
-    compass: 'Render Studio compass', border: 'Render Studio border',
+    compass: 'Render Studio compass', border: 'Render Studio border', cartouche: 'Cartouche',
     font_labels: 'Label face', font_captions: 'Caption face',
   });
   const FACES = Object.freeze({ serif: 'Serif', italic: 'Italic', display: 'Display' });

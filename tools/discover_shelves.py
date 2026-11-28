@@ -5,6 +5,7 @@ import base64
 import io
 import json
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -44,8 +45,7 @@ def world_pictures(row, folder, world):
             save_picture(image, folder / row["previews"][part])
 
 
-#: Shelf pictures are card-sized: 47 entries share the catalogue's budget
-#: with the 37 worlds (world/discover_catalogue.py MAX_CATALOGUE_BYTES).
+#: Every shelf card shares one compressed asset budget with the globe worlds.
 SHELF_PX = 640
 SHELF_QUALITY = 72
 
@@ -64,6 +64,14 @@ def refresh_world(studio, row, folder, keep):
     world_id = wait_for_build(studio, host)
     world = studio.sandbox / "worlds" / world_id
     try:
+        if row["kind"] == "region" and "lat" not in recipe and "lon" not in recipe:
+            # A new brief has no location yet. Freeze the best matching window
+            # in its recipe so the shipped card always rebuilds this terrain.
+            matches = studio.post(f"/api/worlds/{world_id}/region-world/candidates", recipe)
+            best = matches["candidates"][0]
+            coords = {"lat": best["lat"], "lon": best["lon"]}
+            row["recipe"].update(coords)
+            recipe.update(coords)
         if region:
             result = studio.post(f"/api/worlds/{world_id}/region-world", recipe)
             if result.get("status") != "ready":
@@ -131,7 +139,8 @@ def refresh_entry(studio, row, folder, keep=False):
     if kind == "city":
         data = city_picture(studio, row, folder)
     else:
-        from world import one_page_dungeon, scene_projects, site_builder
+        from studio_routes.world_actions import render_studio_options
+        from world import map_documents, render_studio, scene_projects, site_builder
         if kind in {"ship", "dungeon"}:
             spec = {**row["recipe"], "name": row["name"]}
             site = site_builder.create({**spec, "token": site_builder.preview(spec)["token"]})
@@ -142,10 +151,56 @@ def refresh_entry(studio, row, folder, keep=False):
             scene_id = scene_projects.create(row["name"], imported_appearance=appearance)["id"]
             ids = [scene_id]
         try:
-            data = one_page_dungeon.render(one_page_dungeon.gather(scene_id), thumbnail=True)
+            # Photograph the map the author opens; a whole printable handout
+            # makes deck fittings and encounter terrain unreadable at card size.
+            location = scene_projects.resolve(scene_id)
+            saved = map_documents.read_document(location, "composition")
+            with tempfile.TemporaryDirectory() as scratch:
+                thumb = Path(scratch) / "scene.png"
+                render_studio.preview(str(location), str(thumb), width=SHELF_PX,
+                                      **render_studio_options(saved["settings"]))
+                data = thumb.read_bytes()
         finally:
             for scene_id in ids:
                 shutil.rmtree(scene_projects.resolve(scene_id))
     with Image.open(io.BytesIO(data)) as image:
         save_picture(image, folder.parents[1] / row["picture"])
     row["measured_seconds"] = round(time.monotonic() - started, 1)
+
+
+def photograph_style(row, folder, world):
+    """Print the pack on generated geography and deliver the very same manifest."""
+    import copy
+    import zipfile
+    from world.cartography import ART_DIRECTIONS
+    from world import render_studio, style_packs
+
+    manifest = style_packs.clean_manifest(row["recipe"]["manifest"])
+    studio = manifest["studio"]
+    direction = next(d for d in ART_DIRECTIONS if d["id"] == studio["art_direction"])
+    appearance = copy.deepcopy(direction["world"]["appearance"])
+    appearance.update(map_style=manifest["map_look"]["map_style"], stamp_style=studio["stamp_style"])
+    styles = appearance.setdefault("layer_styles", {})
+    styles.setdefault("paper", {}).update(studio["paper"])
+    for layer, font in studio["fonts"].items():
+        styles.setdefault(layer, {})["font"] = font
+    for design in manifest["furniture_designs"]:
+        kind = design["kind"]
+        if design["name"] == studio.get(kind):
+            styles.setdefault(kind, {}).update(design="custom", custom=design["params"])
+    height = next((r for r in manifest["colour_ramps"] if r["kind"] == "height"), None)
+    if height:
+        appearance["custom_ramp"] = height["stops"]
+    layers = ["land", "ocean", "relief", "lakes", "rivers", "coastline", "mountains",
+              "labels", "paper", "compass", "border", "cartouche"]
+    with tempfile.TemporaryDirectory() as scratch:
+        preview = Path(scratch) / "sheet.png"
+        render_studio.preview(str(world), str(preview), width=1000, base="full",
+                              layers=layers, appearance=appearance, detail=direction["world"]["detail"])
+        with Image.open(preview) as image:
+            save_picture(image, folder.parents[1] / row["picture"])
+    file = folder.parents[1] / row["style_file"]
+    with zipfile.ZipFile(file, "w") as archive:
+        member = zipfile.ZipInfo(style_packs.MANIFEST)
+        member.compress_type = zipfile.ZIP_DEFLATED
+        archive.writestr(member, json.dumps(manifest, ensure_ascii=False).encode("utf-8"))

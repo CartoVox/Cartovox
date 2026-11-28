@@ -6,7 +6,7 @@ keeps apart today:
 
 * the World map's look and its shallows (world/presentation.py);
 * the world's colour ramps (world/colour_ramps.py);
-* its compass roses and borders (world/furniture_designs.py);
+* its compass roses, borders and cartouches (world/furniture_designs.py);
 * how the World map draws its symbols: the look's own, line art, or one of
   the author's symbol packs (world/symbol_packs.py), whose pictures travel
   inside the file;
@@ -139,7 +139,7 @@ def clean_studio(value: Any, local: bool) -> Dict[str, Any]:
     if not isinstance(value, Mapping):
         raise ValueError(Text("A style's Render Studio choices are a record"))
     out: Dict[str, Any] = {"art_direction": None, "paper": None, "stamp_style": None,
-                           "symbol_pack": None, "fonts": {}, "compass": None, "border": None}
+                           "symbol_pack": None, "fonts": {}, "compass": None, "border": None, "cartouche": None}
     direction = value.get("art_direction")
     if direction not in (None, ""):
         if direction not in _art_directions():
@@ -167,7 +167,7 @@ def clean_studio(value: Any, local: bool) -> Dict[str, Any]:
     for layer in FACE_LAYERS:
         if fonts.get(layer) not in (None, ""):
             out["fonts"][layer] = _face(fonts[layer], local)
-    for kind in ("compass", "border"):
+    for kind in ("compass", "border", "cartouche"):
         name = _text(value.get(kind), 60)
         out[kind] = name or None
     return out
@@ -597,21 +597,27 @@ def source(body: Mapping[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any], Dic
 # What applying a style would change, and applying it
 # ---------------------------------------------------------------------------
 
-def _merged(kept: List[Dict[str, Any]], incoming: List[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[str], List[str]]:
+def _merged(kept: List[Dict[str, Any]], incoming: List[Dict[str, Any]], *, furniture: bool = False) -> Tuple[List[Dict[str, Any]], List[str], List[str]]:
     """``kept`` with ``incoming`` laid over it by name: (rows, added, replaced)."""
     def body(row: Mapping[str, Any]) -> Dict[str, Any]:
         return {key: value for key, value in row.items() if key != "id"}
 
-    by_name = {row["name"].casefold(): index for index, row in enumerate(kept)}
+    def identity(row: Mapping[str, Any]) -> tuple:
+        return (row["kind"] if furniture else None, row["name"].casefold())
+
+    by_name = {identity(row): index for index, row in enumerate(kept)}
     rows = [dict(row) for row in kept]
     added, replaced = [], []
     for row in incoming:
-        key = row["name"].casefold()
+        key = identity(row)
         if key in by_name:
             index = by_name[key]
             if body(rows[index]) != body(row):
                 replaced.append(row["name"])
-            rows[index] = {"id": rows[index]["id"], **body(row)}
+            updated = body(row)
+            if "id" in rows[index]:
+                updated["id"] = rows[index]["id"]
+            rows[index] = updated
         else:
             by_name[key] = len(rows)
             rows.append(body(row))
@@ -665,7 +671,7 @@ def changes(world_dir: str, manifest: Mapping[str, Any], drawing: Any = None,
         if before != after:
             rows.append({"part": key, "from": before, "to": after})
     for part in ("colour_ramps", "furniture_designs"):
-        _rows, added, replaced = _merged(style[part], manifest[part])
+        _rows, added, replaced = _merged(style[part], manifest[part], furniture=part == "furniture_designs")
         if added or replaced:
             rows.append({"part": part, "added": added, "replaced": replaced})
     by_ref = {pack["ref"]: pack for pack in packs or []}
@@ -679,7 +685,7 @@ def changes(world_dir: str, manifest: Mapping[str, Any], drawing: Any = None,
     elif target != now:
         rows.append({"part": "symbol_drawing", "from": _drawing_label(now, base), "to": target})
     studio, kept = manifest["studio"], style["studio"]
-    for key in ("art_direction", "stamp_style", "compass", "border"):
+    for key in ("art_direction", "stamp_style", "compass", "border", "cartouche"):
         if studio[key] and studio[key] != kept[key]:
             rows.append({"part": key, "from": kept[key] or "", "to": studio[key]})
     if studio["paper"] and studio["paper"] != kept["paper"]:
@@ -727,7 +733,7 @@ def apply(world_dir: str, body: Mapping[str, Any], base: Optional[str] = None) -
     rows = changes(world_dir, manifest, drawing_now, packs, base)
     style = current(world_dir, drawing_now)
     ramps, _added, _replaced = _merged(style["colour_ramps"], manifest["colour_ramps"])
-    designs, _added, _replaced = _merged(style["furniture_designs"], manifest["furniture_designs"])
+    designs, _added, _replaced = _merged(style["furniture_designs"], manifest["furniture_designs"], furniture=True)
     # Checked whole before anything is written, so a style that would
     # overfill the world's shelves changes nothing.
     colour_ramps.clean_ramps(ramps)

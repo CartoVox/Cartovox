@@ -33,10 +33,9 @@ CATALOGUE_SCHEMA_VERSION = 1
 CATALOGUE_PATH = "assets/discover/catalogue.json"
 RARITIES = ("common", "uncommon", "rare", "legendary", "mythic")
 PREVIEW_KINDS = ("globe", "map", "plate", "card")
-#: The whole folder (catalogue.json and every picture) stays under this:
-#: 7.5 MiB since the eight shelves beside the worlds grew from one entry
-#: each to five or six (their pictures card-sized, 640 px).
-MAX_CATALOGUE_BYTES = 15 * 1024 * 1024 // 2
+#: 47 worlds, ten entries per ordinary shelf and ten downloadable styles.
+#: Their real previews and recipes use 10,414,949 bytes, rounded up to the next quarter MiB.
+MAX_CATALOGUE_BYTES = 10 * 1024 * 1024
 ENTRY_ID = re.compile(r"[a-z0-9][a-z0-9-]{1,47}")
 MAX_TAGS = 4
 MANIFEST_KEY = "discover_entry"
@@ -123,8 +122,14 @@ def validate(catalogue: Any) -> List[str]:
             texts = ("name", "pitch") if style else ("name", "pitch", "special")
             if not all(isinstance(row.get(k), str) and row[k].strip() for k in texts):
                 raise ValueError(f"{row['id']} lacks its name, pitch or what makes it special")
-            own = f"assets/discover/{row['id']}/map.webp"
-            if row["picture"] != own and not (
+            folder = f"assets/discover/{row['id']}"
+            covers = {f"{folder}/map.webp"}
+            if row["kind"] in SHAPES:
+                covers.add(f"{folder}/plate.webp")
+            if "style_file" in row and (row["kind"] != "style" or "manifest" not in row["recipe"]
+                                        or row["style_file"] != f"assets/discover/{row['id']}/{row['id']}.cvxstyle"):
+                raise ValueError(f"{row['id']} has an invalid style file")
+            if row["picture"] not in covers and not (
                     style and re.fullmatch(r"assets/map-looks/[a-z0-9_-]+\.webp", row["picture"])):
                 raise ValueError(f"{row['id']} has no picture of its own")
             if row["kind"] in SHAPES and row.get("previews") != {

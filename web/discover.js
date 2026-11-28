@@ -153,6 +153,7 @@
           ${row.special ? `<p>${esc(t(row.special))}</p>` : ''}
           ${previews ? `<details><summary>${esc(t('Pictures'))}</summary>${previews}</details>` : ''}
           ${needsWorld ? `<p>${esc(t('Open a saved world first.'))}</p>` : ''}
+          ${row.style_file ? `<a class="btn" href="${esc(row.style_file)}" download>${esc(t('Download style pack'))}</a>` : ''}
           <button type="button" class="btn" data-discover-use="${esc(row.id)}">${esc(t(needsWorld ? 'Open the Library' : 'Use this'))}</button>
         </div></li>`;
     }

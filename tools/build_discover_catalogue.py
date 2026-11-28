@@ -313,9 +313,11 @@ def main():
     selected = set(args.only)
     server_kinds = {"world", "flat", "region", "disc", "city"}
     needs_server = not selected or any(
-        row.get("kind", "world") in server_kinds and selected.intersection((row["id"], row.get("kind", "world")))
+        (row.get("kind", "world") in server_kinds or row.get("style_file"))
+        and selected.intersection((row["id"], row.get("kind", "world")))
         for row in catalogue["worlds"] + catalogue.get("entries", []))
     studio = Studio(sandbox, args.port) if needs_server else None
+    style_world = None
     try:
         rows = []
         for row in catalogue["worlds"]:
@@ -329,16 +331,26 @@ def main():
                                  encoding="utf-8")
         from tools.discover_shelves import refresh_entry
         known = {"world"} | {r["id"] for r in catalogue["worlds"]}
-        for row in catalogue.get("entries", []):
+        # Finish individual worlds before keeping one shared model for style sheets.
+        for row in sorted(catalogue.get("entries", []), key=lambda entry: bool(entry.get("style_file"))):
             known.update((row["id"], row["kind"]))
             if not args.only or set(args.only).intersection((row["id"], row["kind"])):
-                refresh_entry(studio, row, FOLDER, args.keep)
+                if row.get("style_file"):
+                    # Compare papers and inks on the same generated land at the same scale.
+                    if style_world is None:
+                        style_world, _ = build(studio, catalogue["worlds"][0])
+                    from tools.discover_shelves import photograph_style
+                    photograph_style(row, FOLDER, style_world)
+                else:
+                    refresh_entry(studio, row, FOLDER, args.keep)
                 CATALOGUE.write_text(json.dumps(catalogue, indent=1, ensure_ascii=False) + "\n",
                                      encoding="utf-8")
         unknown = set(args.only) - known
         if unknown:
             raise ValueError("Unknown Discover selection: " + ", ".join(sorted(unknown)))
     finally:
+        if style_world is not None:
+            shutil.rmtree(style_world, ignore_errors=True)
         if studio is not None:
             studio.close()
         if not args.keep and not args.sandbox:

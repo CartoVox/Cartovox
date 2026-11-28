@@ -1,0 +1,242 @@
+{
+ "scene": {
+  "background": "#526d71",
+  "grid": "square",
+  "columns": 24,
+  "color": "#666156",
+  "opacity": 0.25,
+  "cell_size": 5,
+  "unit": "ft",
+  "canvas": "square",
+  "space": "local",
+  "level": 0
+ },
+ "objects": [
+  {
+   "id": "floor-0",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 25,
+   "y": 51,
+   "size": 93,
+   "points": [
+    [
+     -0.4946236559139785,
+     -1.0
+    ],
+    [
+     0.4946236559139785,
+     -1.0
+    ],
+    [
+     0.4946236559139785,
+     1.0
+    ],
+    [
+     -0.4946236559139785,
+     1.0
+    ]
+   ],
+   "fill": "#9d9979",
+   "stroke": "#9d9979",
+   "width": 1
+  },
+  {
+   "id": "floor-1",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 65,
+   "y": 44,
+   "size": 37,
+   "points": [
+    [
+     -1.0,
+     -0.35135135135135137
+    ],
+    [
+     1.0,
+     -0.35135135135135137
+    ],
+    [
+     1.0,
+     0.35135135135135137
+    ],
+    [
+     -1.0,
+     0.35135135135135137
+    ]
+   ],
+   "fill": "#b39a75",
+   "stroke": "#b39a75",
+   "width": 1
+  },
+  {
+   "id": "floor-2",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 70,
+   "y": 68,
+   "size": 20,
+   "points": [
+    [
+     -1.0,
+     -0.9
+    ],
+    [
+     1.0,
+     -0.9
+    ],
+    [
+     1.0,
+     0.9
+    ],
+    [
+     -1.0,
+     0.9
+    ]
+   ],
+   "fill": "#917554",
+   "stroke": "#917554",
+   "width": 1
+  },
+  {
+   "id": "floor-3",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 22,
+   "y": 22,
+   "size": 25,
+   "points": [
+    [
+     -1.0,
+     -0.68
+    ],
+    [
+     1.0,
+     -0.68
+    ],
+    [
+     1.0,
+     0.68
+    ],
+    [
+     -1.0,
+     0.68
+    ]
+   ],
+   "fill": "#baab91",
+   "stroke": "#baab91",
+   "width": 1
+  },
+  {
+   "id": "wagon-0",
+   "kind": "wagon",
+   "name": "Supply wagon",
+   "x": 22,
+   "y": 51,
+   "size": 12,
+   "angle": 0,
+   "fill": "#94693f",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 5.0
+  },
+  {
+   "id": "barrel-1",
+   "kind": "barrel",
+   "name": "Barrel",
+   "x": 50,
+   "y": 43,
+   "size": 6,
+   "angle": 0,
+   "fill": "#94693f",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 4.0
+  },
+  {
+   "id": "crate-2",
+   "kind": "crate",
+   "name": "Crate",
+   "x": 24,
+   "y": 22,
+   "size": 5,
+   "angle": 0,
+   "fill": "#b48a57",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "chest-3",
+   "kind": "chest",
+   "name": "Chest",
+   "x": 71,
+   "y": 67,
+   "size": 6,
+   "angle": 0,
+   "fill": "#8a5a32",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 2.0
+  },
+  {
+   "id": "pillar-4",
+   "kind": "pillar",
+   "name": "Mooring bollard",
+   "x": 74,
+   "y": 42,
+   "size": 5,
+   "angle": 0,
+   "fill": "#9a9488",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 12.0
+  },
+  {
+   "id": "pillar-5",
+   "kind": "pillar",
+   "name": "Mooring bollard",
+   "x": 76,
+   "y": 49,
+   "size": 5,
+   "angle": 0,
+   "fill": "#9a9488",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 12.0
+  },
+  {
+   "id": "bush-6",
+   "kind": "bush",
+   "name": "Bush",
+   "x": 14,
+   "y": 76,
+   "size": 9,
+   "angle": 0,
+   "fill": "#7f9a5c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "tree_canopy-7",
+   "kind": "tree_canopy",
+   "name": "Tree from above",
+   "x": 20,
+   "y": 87,
+   "size": 12,
+   "angle": 0,
+   "fill": "#6f8a52",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 20.0
+  }
+ ],
+ "lighting": {
+  "enabled": false,
+  "darkness": 0.28,
+  "shade": "#202838",
+  "lights": []
+ }
+}

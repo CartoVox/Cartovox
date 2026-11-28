@@ -1,0 +1,229 @@
+{
+ "scene": {
+  "background": "#606e4e",
+  "grid": "square",
+  "columns": 24,
+  "color": "#666156",
+  "opacity": 0.25,
+  "cell_size": 5,
+  "unit": "ft",
+  "canvas": "square",
+  "space": "local",
+  "level": 0
+ },
+ "objects": [
+  {
+   "id": "floor-0",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 49,
+   "y": 50,
+   "size": 100,
+   "points": [
+    [
+     -0.25,
+     -1.0
+    ],
+    [
+     0.25,
+     -1.0
+    ],
+    [
+     0.25,
+     1.0
+    ],
+    [
+     -0.25,
+     1.0
+    ]
+   ],
+   "fill": "#537d86",
+   "stroke": "#537d86",
+   "width": 1
+  },
+  {
+   "id": "floor-1",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 50,
+   "y": 49,
+   "size": 94,
+   "points": [
+    [
+     -1.0,
+     -0.1595744680851064
+    ],
+    [
+     1.0,
+     -0.1595744680851064
+    ],
+    [
+     1.0,
+     0.1595744680851064
+    ],
+    [
+     -1.0,
+     0.1595744680851064
+    ]
+   ],
+   "fill": "#b59e78",
+   "stroke": "#b59e78",
+   "width": 1
+  },
+  {
+   "id": "floor-2",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 22,
+   "y": 24,
+   "size": 28,
+   "points": [
+    [
+     -1.0,
+     -0.6785714285714286
+    ],
+    [
+     1.0,
+     -0.6785714285714286
+    ],
+    [
+     1.0,
+     0.6785714285714286
+    ],
+    [
+     -1.0,
+     0.6785714285714286
+    ]
+   ],
+   "fill": "#aa9477",
+   "stroke": "#aa9477",
+   "width": 1
+  },
+  {
+   "id": "floor-3",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 82,
+   "y": 70,
+   "size": 24,
+   "points": [
+    [
+     -0.9583333333333334,
+     -1.0
+    ],
+    [
+     0.9583333333333334,
+     -1.0
+    ],
+    [
+     0.9583333333333334,
+     1.0
+    ],
+    [
+     -0.9583333333333334,
+     1.0
+    ]
+   ],
+   "fill": "#a49783",
+   "stroke": "#a49783",
+   "width": 1
+  },
+  {
+   "id": "wagon-0",
+   "kind": "wagon",
+   "name": "Supply wagon",
+   "x": 18,
+   "y": 48,
+   "size": 12,
+   "angle": 0,
+   "fill": "#94693f",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 5.0
+  },
+  {
+   "id": "barrel-1",
+   "kind": "barrel",
+   "name": "Barrel",
+   "x": 19,
+   "y": 24,
+   "size": 5,
+   "angle": 0,
+   "fill": "#94693f",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 4.0
+  },
+  {
+   "id": "crate-2",
+   "kind": "crate",
+   "name": "Crate",
+   "x": 24,
+   "y": 27,
+   "size": 5,
+   "angle": 0,
+   "fill": "#b48a57",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "boulder-3",
+   "kind": "boulder",
+   "name": "Boulder",
+   "x": 56,
+   "y": 82,
+   "size": 7,
+   "angle": 0,
+   "fill": "#8f8a80",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 4.0
+  },
+  {
+   "id": "bush-4",
+   "kind": "bush",
+   "name": "Bush",
+   "x": 77,
+   "y": 14,
+   "size": 9,
+   "angle": 0,
+   "fill": "#7f9a5c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "tree_canopy-5",
+   "kind": "tree_canopy",
+   "name": "Tree from above",
+   "x": 87,
+   "y": 87,
+   "size": 14,
+   "angle": 0,
+   "fill": "#6f8a52",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 20.0
+  },
+  {
+   "id": "barrel-6",
+   "kind": "barrel",
+   "name": "Barrel",
+   "x": 79,
+   "y": 69,
+   "size": 5,
+   "angle": 0,
+   "fill": "#94693f",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 4.0
+  }
+ ],
+ "lighting": {
+  "enabled": false,
+  "darkness": 0.28,
+  "shade": "#202838",
+  "lights": []
+ }
+}

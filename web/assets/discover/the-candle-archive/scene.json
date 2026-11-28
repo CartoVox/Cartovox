@@ -1,0 +1,234 @@
+{
+ "scene": {
+  "background": "#343032",
+  "grid": "square",
+  "columns": 24,
+  "color": "#666156",
+  "opacity": 0.25,
+  "cell_size": 5,
+  "unit": "ft",
+  "canvas": "square",
+  "space": "local",
+  "level": 0
+ },
+ "objects": [
+  {
+   "id": "floor-0",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 50,
+   "y": 48,
+   "size": 85,
+   "points": [
+    [
+     -0.9058823529411765,
+     -1.0
+    ],
+    [
+     0.9058823529411765,
+     -1.0
+    ],
+    [
+     0.9058823529411765,
+     1.0
+    ],
+    [
+     -0.9058823529411765,
+     1.0
+    ]
+   ],
+   "fill": "#c3ac83",
+   "stroke": "#c3ac83",
+   "width": 1
+  },
+  {
+   "id": "floor-1",
+   "kind": "polygon",
+   "name": "Floor",
+   "x": 50,
+   "y": 48,
+   "size": 80,
+   "points": [
+    [
+     -0.175,
+     -1.0
+    ],
+    [
+     0.175,
+     -1.0
+    ],
+    [
+     0.175,
+     1.0
+    ],
+    [
+     -0.175,
+     1.0
+    ]
+   ],
+   "fill": "#9b815f",
+   "stroke": "#9b815f",
+   "width": 1
+  },
+  {
+   "id": "table_long-0",
+   "kind": "table_long",
+   "name": "Long table",
+   "x": 29,
+   "y": 23,
+   "size": 16,
+   "angle": 0,
+   "fill": "#a0784c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "table_long-1",
+   "kind": "table_long",
+   "name": "Long table",
+   "x": 70,
+   "y": 23,
+   "size": 16,
+   "angle": 0,
+   "fill": "#a0784c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "table_long-2",
+   "kind": "table_long",
+   "name": "Long table",
+   "x": 29,
+   "y": 48,
+   "size": 16,
+   "angle": 0,
+   "fill": "#a0784c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "table_long-3",
+   "kind": "table_long",
+   "name": "Long table",
+   "x": 70,
+   "y": 48,
+   "size": 16,
+   "angle": 0,
+   "fill": "#a0784c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "table_long-4",
+   "kind": "table_long",
+   "name": "Long table",
+   "x": 29,
+   "y": 73,
+   "size": 16,
+   "angle": 0,
+   "fill": "#a0784c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "table_long-5",
+   "kind": "table_long",
+   "name": "Long table",
+   "x": 70,
+   "y": 73,
+   "size": 16,
+   "angle": 0,
+   "fill": "#a0784c",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "chair-6",
+   "kind": "chair",
+   "name": "Chair",
+   "x": 32,
+   "y": 33,
+   "size": 5,
+   "angle": 0,
+   "fill": "#8a6440",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "chair-7",
+   "kind": "chair",
+   "name": "Chair",
+   "x": 68,
+   "y": 58,
+   "size": 5,
+   "angle": 0,
+   "fill": "#8a6440",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "brazier-8",
+   "kind": "brazier",
+   "name": "Brazier",
+   "x": 50,
+   "y": 18,
+   "size": 5,
+   "angle": 0,
+   "fill": "#5a5048",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 3.0
+  },
+  {
+   "id": "trapdoor-9",
+   "kind": "trapdoor",
+   "name": "Cellar trapdoor",
+   "x": 50,
+   "y": 78,
+   "size": 9,
+   "angle": 0,
+   "fill": "#7a5634",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 0.0
+  },
+  {
+   "id": "chest-10",
+   "kind": "chest",
+   "name": "Chest",
+   "x": 78,
+   "y": 84,
+   "size": 5,
+   "angle": 0,
+   "fill": "#8a5a32",
+   "stroke": "#2e2822",
+   "width": 1,
+   "height": 2.0
+  }
+ ],
+ "lighting": {
+  "enabled": true,
+  "darkness": 0.28,
+  "shade": "#202838",
+  "lights": [
+   {
+    "id": "light-10",
+    "name": "Brazier",
+    "x": 50,
+    "y": 18,
+    "radius": 24,
+    "intensity": 0.78,
+    "softness": 0.68,
+    "color": "#edbc78"
+   }
+  ]
+ }
+}
