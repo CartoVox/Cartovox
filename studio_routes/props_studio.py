@@ -14,7 +14,7 @@ from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, q
 from studio_routes.world_read_common import Query
 from world.ui_text import error_body
 
-FIELDS = ("kind", "paper", "look", "format", "seed", "decree", "place", "realm", "other", "subject",
+FIELDS = ("lang", "kind", "paper", "look", "format", "seed", "decree", "place", "realm", "other", "subject",
           "campaign", "panels", "font", "script", "note", "preview", "characters", "creatures", "banners", "met")
 
 

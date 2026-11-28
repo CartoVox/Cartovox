@@ -179,3 +179,53 @@ def test_render_writes_a_png_or_a_pdf(world, monkeypatch):
     assert Image.open(io.BytesIO(png)).format == "PNG"
     pdf = ps.render(world_dir, ps.clean_request({"kind": "standees"}))
     assert pdf.startswith(b"%PDF")
+
+
+@pytest.mark.parametrize(("kind", "title"), [("letter", "Ein Brief von Eira"), ("diary", "Tagebuch von Eira")])
+def test_personal_props_preserve_the_characters_own_speech(world, kind, title):
+    from pathlib import Path
+    path = Path(world.dir) / world.characters[0]["path"]
+    path.write_text(path.read_text() + '“The tide keeps no oath.”')
+    world.language = "de"
+    sheet, = ps._personal_page(world, request(kind=kind, place="C1", subject="character:Eira", script="0"), 60)
+    words = " ".join(sheet.labels)
+    assert title in words and "The tide keeps no oath." in words and "Ashford" in words
+
+
+def test_manifest_prints_all_cargo_in_the_selected_language(world):
+    world.language = "de"
+    market = world.lore["markets"][0]
+    for i in range(60):
+        market["prices"][f"lot-{i}"] = {"from_name": f"Port-{i:02}", "path_ids": []}
+    pages = ps._cargo_manifest(world, request(kind="manifest", place="C1"), 48)
+    words = " ".join(word for page in pages for word in page.labels)
+    assert len(pages) > 1
+    assert all(f"Port-{i:02}" in words for i in range(60))
+    assert all(term in words for term in ("Schiffsmanifest", "Ashford", "Taiwa", "Gewürze"))
+    with pytest.raises(ps.PropsError):
+        ps._cargo_manifest(world, request(kind="manifest", place="t2"), 48)
+
+
+def test_fragment_prints_the_place_from_the_saved_map(world):
+    from pathlib import Path
+    Image.new("RGB", (360, 180), "navy").save(Path(world.dir) / "01_relief.png")
+    world.language = "de"
+    sheet, = ps._map_fragment(world, request(kind="fragment", place="C1"), 48)
+    assert "Kartenausschnitt" in sheet.labels and "Ashford" in sheet.labels
+
+
+@pytest.mark.parametrize("lang", ("en", "de", "fr", "es", "pt", "pl"))
+def test_existing_charters_use_the_language_but_keep_the_rulers_name(world, lang):
+    world.language = lang
+    words = " ".join(ps._decree(world, request(kind="decree", place="C1"), 40)[0].labels)
+    assert world.tr("Royal Charter") in words and "High Warden Ljos" in words
+    assert (world.tr("Royal Charter") == "Royal Charter") == (lang == "en")
+
+
+def test_bounded_map_fragment_does_not_show_the_opposite_edge():
+    source = Image.new("RGB", (100, 50), "black")
+    source.paste("red", (90, 0, 100, 50))
+    bounded, xmark, _ = ps._strip(source, 0, -180, 2, "clean", span=0.25, wraps=False)
+    assert xmark == 0 and bounded.getbbox() is None
+    wrapped, xmark, _ = ps._strip(source, 0, -180, 2, "clean", span=0.25)
+    assert 0.4 < xmark < 0.6 and wrapped.getbbox() is not None

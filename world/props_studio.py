@@ -51,10 +51,11 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from .print_text import PAPERS
+from .ui_text import Text, and_list, language, say
 
 #: What the studio makes. The first four are one sheet each.
-KINDS = ("broadsheet", "decree", "wanted", "field_plate", "gm_screen", "standees")
-SINGLE_SHEETS = ("broadsheet", "decree", "wanted", "field_plate")
+SINGLE_SHEETS = ("broadsheet", "decree", "wanted", "field_plate", "letter", "diary", "fragment")
+KINDS = SINGLE_SHEETS + ("gm_screen", "standees", "manifest")
 DECREES = ("charter", "treaty", "warrant")
 LOOKS = ("parchment", "woodblock", "clean")
 FORMATS = {"png": "image/png", "pdf": "application/pdf"}
@@ -126,7 +127,7 @@ def clean_request(values: Mapping[str, Any]) -> Dict[str, Any]:
         if not is_author_font(font):
             raise PropsError("Choose one of your own fonts for the headings")
     note = re.sub(r"\s+", " ", str(values.get("note") or "")).strip()[:MAX_NOTE]
-    return {"kind": kind, "paper": pick("paper", tuple(PAPERS), "a4"), "look": pick("look", LOOKS, "parchment"),
+    return {"kind": kind, "lang": language(values.get("lang")), "paper": pick("paper", tuple(PAPERS), "a4"), "look": pick("look", LOOKS, "parchment"),
             "format": fmt, "seed": seed % (2 ** 31), "decree": pick("decree", DECREES, "charter"),
             "place": ident("place"), "realm": ident("realm"), "other": ident("other"),
             "subject": ident("subject"), "campaign": ident("campaign"), "panels": panels, "font": font,
@@ -138,7 +139,8 @@ def clean_request(values: Mapping[str, Any]) -> Dict[str, Any]:
 def download_name(request: Mapping[str, Any]) -> str:
     stem = {"broadsheet": "broadsheet", "decree": request["decree"], "wanted": "wanted-poster",
             "field_plate": "field-plate", "gm_screen": f"gm-screen-{request['panels']}-panel",
-            "standees": "standees"}[request["kind"]]
+            "standees": "standees", "letter": "letter", "diary": "diary", "manifest": "ships-manifest",
+            "fragment": "map-fragment"}[request["kind"]]
     return f"{stem}-{request['paper']}.{request['format']}"
 
 
@@ -180,6 +182,20 @@ class _World:
         self._script_fonts: Dict[str, Optional[bytes]] = {}
 
     # -- places, realms and markets ------------------------------------
+    def tr(self, key: str, **values) -> str:
+        return say(key if isinstance(key, Text) else Text(key, **values), getattr(self, "language", "en"))
+
+    @cached_property
+    def wraps_map(self):
+        from .planar_grid import sheet_of
+        sheet = sheet_of(self.dir)
+        return sheet is None or sheet.wraps
+
+    @cached_property
+    def ports(self):
+        trade_ports = {row.get("settlement") for row in self.lore.get("markets") or [] if row.get("port")}
+        return [row for row in self.places if row.get("port") or row["id"] in trade_ports]
+
     @cached_property
     def facts(self):
         from .living_world import facts
@@ -303,9 +319,9 @@ class _World:
         except (OSError, ValueError, KeyError, TypeError, LookupError, ImportError):
             return {}
 
-    def script_face(self, realm: Optional[Mapping[str, Any]], size_px: float):
+    def script_face(self, realm: Optional[Mapping[str, Any]], size_px: float, tongue: str = ""):
         """The realm's tongue's script as a face, or None."""
-        tongue = self.realm_tongues.get(str((realm or {}).get("id") or ""))
+        tongue = tongue or self.realm_tongues.get(str((realm or {}).get("id") or ""))
         if not tongue:
             return None
         if tongue not in self._script_fonts:
@@ -372,7 +388,7 @@ class _World:
                 date = local_date(self.dir, lat, lon, self.absolute_day) or {}
                 if date.get("text"):
                     year = int(self.absolute_day // self.year_days) + 1
-                    return {"text": f"{date['text']}, year {year}",
+                    return {"text": self.tr('{date}, year {year}', date=date['text'], year=year),
                             "festivals": [str(name) for name in date.get("festivals") or []],
                             "calendar": str(date.get("calendar") or "")}
             from .campaign import clock_label
@@ -487,7 +503,7 @@ class _World:
             radius = float((self.summary.get("planet") or {}).get("radius_km") or 6371.0)
             told = place_chronicle(self.dir, place["id"], place["name"], (place["lon"], place["lat"]), radius)
             for row in reversed(told["events"]):
-                add(row["title"], row.get("era") or "", f"Year {row['year']}")
+                add(row["title"], row.get("era") or "", self.tr('Year {year}', year=row['year']))
         except (OSError, ValueError, KeyError, LookupError, TypeError):
             pass
         names = {str(place.get("name") or "").casefold(), str((realm or {}).get("name") or "").casefold()} - {""}
@@ -527,7 +543,7 @@ class _World:
             if other:
                 rows.append((order.index(stance), str(other.get("name") or ""), stance, _plain(pair.get("note") or "")))
         rows.sort()
-        return [{"head": heads[stance].format(other=name), "body": note} for _rank, name, stance, note in rows[:3]]
+        return [{"head": self.tr(heads[stance], other=name), "body": note} for _rank, name, stance, note in rows[:3]]
 
     def rumours(self, place: Mapping[str, Any], realm: Optional[Mapping[str, Any]], count: int = 4,
                 told: Sequence[str] = ()) -> List[str]:
@@ -597,10 +613,11 @@ def options(world_dir: str) -> Dict[str, Any]:
     except (OSError, ValueError, KeyError, TypeError):
         fonts = []
     campaign = world.campaign
-    return {"places": places[:600], "realms": realms,
+    return {"places": places[:600], "ports": [{"id": row["id"], "name": row["name"]} for row in world.ports], "realms": realms,
             "characters": [{"id": row["id"], "name": row["name"]} for row in world.characters],
             "creatures": [{"id": row["id"], "name": row["name"], "danger": row["danger"]} for row in world.creatures],
-            "species": species, "fonts": fonts, "script": bool(world.realm_tongues),
+            "species": species, "fonts": fonts, "script": bool(world.realm_tongues or any(
+                (person.get("fields") or {}).get("tongue") for person in world.characters)),
             "campaign": {"id": campaign["id"], "name": campaign.get("name") or ""} if campaign else None,
             "kinds": list(KINDS), "decrees": list(DECREES), "looks": list(LOOKS), "papers": list(PAPERS)}
 
@@ -833,27 +850,32 @@ def _map_picture(world_dir: str):
     return None
 
 
-def _strip(picture, lat: float, lon: float, aspect: float, look: str, span: float = 1.0):
+def _strip(picture, lat: float, lon: float, aspect: float, look: str, span: float = 1.0, *, wraps=True):
     """A band of the world map centred on a place, ``span`` of the world's
     width across and ``aspect`` times as wide as it is tall, toned for the
     paper; the place's share across and down it."""
     from PIL import Image, ImageOps
     w, h = picture.size
-    shift = int(round(((lon + 180) / 360) * w - w / 2))
-    turned = Image.new("RGB", (w, h))
-    turned.paste(picture.crop((shift % w, 0, w, h)), (0, 0))
-    turned.paste(picture.crop((0, 0, shift % w, h)), (w - shift % w, 0))
-    band_w = max(16, int(w * span))
+    marker_x = min(w - 1, max(0, (lon + 180) / 360 * w))
+    if wraps:
+        shift = round(marker_x - w / 2) % w
+        turned = Image.new("RGB", (w, h))
+        turned.paste(picture.crop((shift, 0, w, h)), (0, 0))
+        turned.paste(picture.crop((0, 0, shift, h)), (w - shift, 0))
+        marker_x -= round(marker_x - w / 2)
+    else:
+        turned = picture
+    band_w = min(w, max(16, int(w * span)))
     band_h = min(h, max(8, int(band_w / aspect)))
     if band_h == h:
         band_w = min(band_w, int(h * aspect))
     centre = (90 - lat) / 180 * h
     top = int(min(max(0, centre - band_h / 2), h - band_h))
-    left = int((w - band_w) / 2)
+    left = round(min(w - band_w, max(0, marker_x - band_w / 2)))
     band = turned.crop((left, top, left + band_w, top + band_h))
     if look != "clean":
         band = ImageOps.colorize(ImageOps.grayscale(band), black=INKS[look], white=PAPER_RGB[look], mid=(176, 150, 112))
-    return band, (w / 2 - left) / band_w, (centre - top) / band_h
+    return band, (marker_x - left) / band_w, (centre - top) / band_h
 
 
 def _star(sheet: _Sheet, x: float, y: float, r: float, fill) -> None:
@@ -899,7 +921,7 @@ def _bounty(world: _World, realm, wages: int, seed: int) -> Tuple[str, int]:
     if coins and coins.get("coins"):
         from .coinage import in_coins
         return in_coins(amount, coins["coins"], parts=2), amount
-    return f"{amount:,} pieces", amount
+    return world.tr('{amount} pieces', amount=f'{amount:,}'), amount
 
 
 def _range_heart(world: _World, creature: Mapping[str, Any]) -> Tuple[Optional[Dict[str, Any]], Optional[np.ndarray]]:
@@ -929,11 +951,12 @@ def _species_fit(world: _World, species_id: str) -> Tuple[Dict[str, Any], np.nda
 # The broadsheet
 # ---------------------------------------------------------------------------
 
-def _weather_line(row: Mapping[str, Any]) -> str:
-    rain = row.get("water") if row.get("water") and row.get("water") != "dry" else "dry"
-    storms = "; storm near" if row.get("storms") else ""
-    return (f"{str(row.get('sky') or '').capitalize()}, {rain}, {row.get('wind') or 'still air'} "
-            f"from the {row.get('wind_from') or 'west'}, {round(float(row.get('temperature_c') or 0))} °C{storms}.")
+def _weather_line(world, row: Mapping[str, Any]) -> str:
+    reading = world.tr("{sky}, {rain}, {wind} from the {direction}, {temperature} °C",
+                       sky=world.tr(row.get("sky") or "").capitalize(), rain=world.tr(row.get("water") or "dry"),
+                       wind=world.tr(row.get("wind") or "still air"), direction=world.tr(row.get("wind_from") or "west"),
+                       temperature=round(float(row.get("temperature_c") or 0)))
+    return reading + (". " + world.tr("Storm nearby") if row.get("storms") else "") + "."
 
 
 def _flow(sheet: _Sheet, blocks: Sequence[Mapping[str, Any]], columns: Sequence[Tuple[float, float]],
@@ -1021,15 +1044,15 @@ def _broadsheet(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any
     w, h = size
     margin = 0.55
     # The masthead.
-    title = f"The {place['name']} {MASTHEADS[rand.randrange(len(MASTHEADS))]}"
+    title = world.tr('The {town} {paper}', town=place['name'], paper=world.tr(MASTHEADS[rand.randrange(len(MASTHEADS))]))
     face, _points = sheet.fit(title, w - 2 * margin, 40, "display")
     sheet.text(w / 2, margin, title, face=face, anchor="ma")
     y = margin + 0.78
     sheet.rule(margin, y, w - margin, 2.0)
     date = world.date(place["lat"], place["lon"])
     coins = world.coinage(realm)
-    price = f"Price: one {coins['smallest']}" if coins else ""
-    left = f"Printed at {place['name']}" + (f", in the {realm['name']}" if realm else "")
+    price = world.tr('Price: one {coin}', coin=coins['smallest']) if coins else ""
+    left = world.tr('Printed at {town}', town=place['name']) + (world.tr(', in the {realm}', realm=realm['name']) if realm else "")
     sheet.text(margin, y + 0.07, left, 8.5, "italic")
     sheet.text(w - margin, y + 0.07, " · ".join(part for part in (date["text"], price) if part), 8.5, "italic",
                anchor="ra")
@@ -1054,20 +1077,20 @@ def _broadsheet(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any
         y += 0.16
     blocks: List[Dict[str, Any]] = []
     if len(news) > 1:
-        blocks.append({"head": "News of the realm", "lines": [
+        blocks.append({"head": world.tr('News of the realm'), "lines": [
             {"text": row["head"] + "." + (f" {row['body']}" if row["body"] else "")
              + (f" ({row['when']})" if row["when"] else ""), "after": 0.08} for row in news[1:]]})
     weather = world.weather(place["lat"], place["lon"], 3)
     if weather:
-        lines = [{"text": "Today: " + _weather_line(weather[0]), "after": 0.06}]
+        lines = [{"text": world.tr('Today:') + ' ' + _weather_line(world, weather[0]), "after": 0.06}]
         for offset, row in enumerate(weather[1:], start=1):
-            when = "Tomorrow" if offset == 1 else f"In {offset} days"
-            lines.append({"text": f"{when}: {_weather_line(row)}", "points": 8})
-        blocks.append({"head": "The weather", "lines": lines})
-    feasts = [{"text": f"Kept today: {', '.join(date['festivals'])}."}] if date["festivals"] else []
+            when = world.tr('Tomorrow') if offset == 1 else world.tr('In {days} days', days=offset)
+            lines.append({"text": f"{when}: {_weather_line(world, row)}", "points": 8})
+        blocks.append({"head": world.tr('The weather'), "lines": lines})
+    feasts = [{"text": world.tr('Kept today: {feasts}.', feasts=', '.join(date['festivals']))}] if date["festivals"] else []
     feasts += [{"text": name, "pair": when, "points": 8} for name, when in world.feasts_ahead(date.get("calendar"), 4)]
     if feasts:
-        blocks.append({"head": "Feasts", "lines": feasts})
+        blocks.append({"head": world.tr('Feasts'), "lines": feasts})
     roads = _travel_table(world, place, 5)
     if roads:
         others = {row["id"]: row["name"] for row in roads["towns"]}
@@ -1076,9 +1099,9 @@ def _broadsheet(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any
             if place["id"] not in (pair["a"], pair["b"]) or pair["days"].get("foot") is None:
                 continue
             other = others[pair["b"] if pair["a"] == place["id"] else pair["a"]]
-            lines.append({"text": other, "pair": f"{pair['days']['foot']:.0f} days on foot", "points": 8})
+            lines.append({"text": other, "pair": world.tr('{days} days on foot', days=f"{pair['days']['foot']:.0f}"), "points": 8})
         if lines:
-            blocks.append({"head": "The roads", "lines": lines})
+            blocks.append({"head": world.tr('The roads'), "lines": lines})
     beasts = []
     for creature in world.creatures:
         heart, fit = _range_heart(world, creature)
@@ -1087,22 +1110,21 @@ def _broadsheet(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any
         row, col = world.range_world.cell(place["lat"], place["lon"])
         if fit[row, col] >= 0.5:
             bounty, _amount = _bounty(world, realm, BOUNTY_WAGES.get(int(creature["danger"]), 30), seed)
-            beasts.append({"text": f"{creature['name']} seen in the country about. The reeve offers {bounty} "
-                                   "for proof of its end." if creature["danger"] >= 3 else
-                                   f"{creature['name']} seen in the country about.", "after": 0.06})
+            beasts.append({"text": world.tr('{creature} seen in the country about. The reeve offers {bounty} for proof of its end.', creature=creature['name'], bounty=bounty) if creature["danger"] >= 3 else
+                                   world.tr('{creature} seen in the country about.', creature=creature['name']), "after": 0.06})
     if beasts:
-        blocks.append({"head": "Beasts abroad", "lines": beasts[:3]})
+        blocks.append({"head": world.tr('Beasts abroad'), "lines": beasts[:3]})
     prices = world.prices(place)
     if prices:
         goods = [row for row in prices.get("goods") or [] if row.get("category") == "staples"][:7]
         goods += [row for row in prices.get("goods") or [] if row.get("category") not in ("staples",)
                   and row.get("word") in ("cheap",)][:3]
-        lines = [{"text": row["label"].capitalize(), "pair": str(row["price"]), "points": 8} for row in goods]
-        lines += [{"text": row["what"].capitalize(), "pair": str(row["price"]), "points": 8}
+        lines = [{"text": world.tr(row["label"]).capitalize(), "pair": str(row["price"]), "points": 8} for row in goods]
+        lines += [{"text": world.tr(row["what"]).capitalize(), "pair": str(row["price"]), "points": 8}
                   for row in (prices.get("costs") or []) if row["id"] in ("meal", "ale", "bed", "room")]
         moved = [row["text"] for row in prices.get("movers") or []][:2]
         lines += [{"text": str(text), "style": "italic", "points": 8} for text in moved]
-        blocks.append({"head": f"Prices at {prices['market']['name']}", "lines": lines})
+        blocks.append({"head": world.tr('Prices at {market}', market=prices['market']['name']), "lines": lines})
     market = world.market_record(place)
     arrivals = []
     for good, row in sorted((market.get("prices") or {}).items(),
@@ -1111,19 +1133,19 @@ def _broadsheet(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any
             continue
         sea = any(str(path).startswith("sea_lane") for path in row.get("path_ids") or [])
         from .markets import label
-        arrivals.append(f"{label(good).capitalize()} from {row['from_name']}"
-                        + (" by sea" if sea else "") + f", {round(float(row.get('distance_km') or 0)):,} km.")
+        arrivals.append(world.tr('{goods} from {port}', goods=world.tr(label(good)).capitalize(), port=row['from_name'])
+                        + (' ' + world.tr('by sea') if sea else "") + f", {round(float(row.get('distance_km') or 0)):,} km.")
         if len(arrivals) >= 5:
             break
     if arrivals:
-        heading = "Ships and carts in" if market.get("port") else "Carts in from afar"
+        heading = world.tr('Ships and carts in') if market.get("port") else world.tr('Carts in from afar')
         blocks.append({"head": heading, "lines": [{"text": text, "points": 8} for text in arrivals]})
     rumours = world.rumours(place, realm, told=[row["head"] for row in news])
     if rumours:
-        blocks.append({"head": "Heard in the taverns", "lines": [{"text": f"It is said: {text}", "style": "italic"}
+        blocks.append({"head": world.tr('Heard in the taverns'), "lines": [{"text": world.tr('It is said: {rumour}', rumour=text), "style": "italic"}
                                                                   for text in rumours]})
     if request["note"]:
-        blocks.append({"head": "Notice", "lines": [{"text": request["note"]}]})
+        blocks.append({"head": world.tr('Notice'), "lines": [{"text": request["note"]}]})
     if not blocks and not news:
         raise PropsError("This town has no news, weather or market to print yet")
     columns_n = 3
@@ -1139,9 +1161,9 @@ def _broadsheet(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any
         map_h = min(room - 0.3, 3.6)
         used = bottom - map_h - 0.3
         band, sx, sy = _strip(picture, place["lat"], place["lon"], (w - 2 * margin) / map_h, request["look"],
-                              span=0.3)
+                              span=0.3, wraps=world.wraps_map)
         sheet.rule(margin, used + 0.02, w - margin, 0.8)
-        sheet.text(w / 2, used + 0.08, f"The country about {place['name']}", 9, "display", anchor="ma")
+        sheet.text(w / 2, used + 0.08, world.tr('The country about {town}', town=place['name']), 9, "display", anchor="ma")
         lx, ly, lw, lh = sheet.paste(band, margin, used + 0.3, w - 2 * margin, map_h)
         sheet.box(lx, ly, lw, lh, 0.8)
         _star(sheet, lx + lw * sx, ly + lh * sy, 0.08, sheet.accent)
@@ -1150,7 +1172,7 @@ def _broadsheet(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any
         sheet.vline(x - gap / 2, y, bottom, 0.5)
     _balanced(sheet, blocks, columns, y, bottom)
     sheet.rule(margin, h - margin - 0.25, w - margin, 0.8)
-    sheet.text(w / 2, h - margin - 0.18, f"{world.name} · set and printed in {place['name']}", 7, "italic",
+    sheet.text(w / 2, h - margin - 0.18, world.tr('{world} · set and printed in {town}', world=world.name, town=place['name']), 7, "italic",
                anchor="ma")
     return [sheet]
 
@@ -1179,14 +1201,9 @@ def _signature(sheet: _Sheet, world: _World, realm, x: float, y: float, width: f
     title = str(ruler.get("title") or "")
     # "High Warden Ljoslund of the Hold of Mearhawald": the title once.
     line = name + (f", {title}" if title and not name.startswith(title) else "") \
-        + (f" of the {realm['name']}" if realm else "")
+        + (' ' + world.tr('of the {realm}', realm=realm['name']) if realm else "")
     face, _points = sheet.fit(line, width, 7.5, "italic", least=5.0)
     sheet.text(x + width / 2, y + 0.06, line, face=face, anchor="ma")
-
-
-def _and(items: Sequence[str]) -> str:
-    items = [str(item) for item in items if item]
-    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1] if items else ""
 
 
 def _decree_text(sheet: _Sheet, paragraphs: Sequence[str], given: str, x: float, y: float, width: float,
@@ -1231,8 +1248,8 @@ def _decree(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
     sheet.ornament_frame(inset)
     margin = inset + 0.55
     ruler = realm.get("ruler") or {}
-    ruler_name = str(ruler.get("name") or f"The ruler of the {realm['name']}")
-    title = {"charter": "Royal Charter", "treaty": "Treaty", "warrant": "Warrant"}[kind]
+    ruler_name = str(ruler.get("name") or world.tr('The ruler of the {realm}', realm=realm['name']))
+    title = {"charter": world.tr('Royal Charter'), "treaty": world.tr('Treaty'), "warrant": world.tr('Warrant')}[kind]
     other = None
     if kind == "treaty":
         other = world.realm(request["other"]) if request["other"] else None
@@ -1243,7 +1260,7 @@ def _decree(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
                 (row for row in world.realms if row["id"] != realm["id"]), None)
         if other is None or other["id"] == realm["id"]:
             raise PropsError("A treaty needs two realms")
-        title = f"Treaty between the {realm['name']} and the {other['name']}"
+        title = world.tr('Treaty between the {realm} and the {neighbour}', realm=realm['name'], neighbour=other['name'])
     face, points = sheet.fit(title, w - 2 * margin, 34, "display", least=14)
     y = margin + 0.1
     if points <= 14.5 and sheet.measure(title, face) > sheet.px(w - 2 * margin):
@@ -1273,23 +1290,16 @@ def _decree(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
               and row["name"].casefold() not in ruler_name.casefold()][:3]
     paragraphs: List[str] = []
     if kind == "charter":
-        paragraphs.append(f"{ruler_name} of the {realm['name']}, to all who shall see or hear these presents, "
-                          "greeting.")
-        paragraphs.append(f"Know that we have granted, and by this our charter confirmed, to the town of "
-                          f"{place['name']} and to its townsfolk: the right to hold a market and a yearly fair"
-                          + (f", and to trade in {_and(famous)}" if famous else "")
-                          + " free of our tolls within the bounds of our realm; to keep their own watch and wall; "
-                          "and to choose from among themselves a reeve to answer to us.")
-        paragraphs.append(f"These liberties they shall hold under the laws of our {gov}, as long as they keep "
-                          "the peace of the roads and render to us what is owed.")
+        paragraphs.append(world.tr('{ruler} of the {realm}, to all who shall see or hear these presents, greeting.', ruler=ruler_name, realm=realm['name']))
+        paragraphs.append(world.tr('Know that we have granted, and by this our charter confirmed, to the town of {town} and to its townsfolk: the right to hold a market and a yearly fair', town=place['name'])
+                          + (world.tr(', and to trade in {goods}', goods=and_list(famous)) if famous else "")
+                          + ' ' + world.tr('free of our tolls within the bounds of our realm; to keep their own watch and wall; and to choose from among themselves a reeve to answer to us.'))
+        paragraphs.append(world.tr('These liberties they shall hold under the laws of our {government}, as long as they keep the peace of the roads and render to us what is owed.', government=world.tr(gov)))
         if coins:
-            paragraphs.append(f"For which the town shall pay to our treasury at {seat['name']}, each year at the "
-                              f"harvest, a fee in good {coins['coins'][0]['name']} of our striking.")
+            paragraphs.append(world.tr('For which the town shall pay to our treasury at {town}, each year at the harvest, a fee in good {coin} of our striking.', town=seat['name'], coin=coins['coins'][0]['name']))
     elif kind == "treaty":
         theirs = world.coinage(other)
-        paragraphs.append(f"Between {ruler_name} of the {realm['name']} and "
-                          f"{(other.get('ruler') or {}).get('name') or 'the ruler'} of the {other['name']}, "
-                          "these articles are agreed and sworn.")
+        paragraphs.append(world.tr('Between {ruler} of the {realm} and {other} of the {neighbour}, these articles are agreed and sworn.', ruler=ruler_name, realm=realm['name'], other=(other.get('ruler') or {}).get('name') or 'the ruler', neighbour=other['name']))
         # A dispute the lore records with this realm: "Kaimana: possible
         # disagreement over border access; not established".
         quarrel = ""
@@ -1300,44 +1310,37 @@ def _decree(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
                 what = re.sub(r"^\s*(possible\s+)?disagreement\s+over\s+", "", what.split(";")[0]).strip()
                 quarrel = what
                 break
-        articles = ["That there be peace between the two realms" + (f", and an end to the quarrel over {quarrel}"
+        articles = [world.tr('That there be peace between the two realms') + (world.tr(', and an end to the quarrel over {subject}', subject=quarrel)
                                                                     if quarrel else "") + "."]
         their_seat = world.capital(other)
         if their_seat:
-            articles.append(f"That merchants and their carts pass freely on the roads between {seat['name']} "
-                            f"and {their_seat['name']}, paying only the old tolls.")
+            articles.append(world.tr('That merchants and their carts pass freely on the roads between {town} and {neighbour}, paying only the old tolls.', town=seat['name'], neighbour=their_seat['name']))
         if coins and theirs and coins.get("coins") and theirs.get("coins"):
             mine, yours = coins["coins"][0], theirs["coins"][0]
             rate = max(1, round(mine["worth"] / max(1, yours["worth"]) * random.Random(seed).uniform(0.8, 1.2)))
-            articles.append(f"That each realm honour the other's coin: one {mine['name']} of the "
-                            f"{realm['name']} for {rate} {yours['name']} of the {other['name']}.")
-        articles.append("That neither realm shelter the other's outlaws, nor raise fort or tower within a day's "
-                        "ride of the border without the other's leave.")
-        articles.append("That this peace be read aloud in the market of every town of both realms, and kept "
-                        "until both rulers agree to unmake it.")
+            articles.append(world.tr("That each realm honour the other's coin: one {coin} of the {realm} for {rate} {currency} of the {neighbour}.", coin=mine['name'], realm=realm['name'], rate=rate, currency=yours['name'], neighbour=other['name']))
+        articles.append(world.tr("That neither realm shelter the other's outlaws, nor raise fort or tower within a day's ride of the border without the other's leave."))
+        articles.append(world.tr('That this peace be read aloud in the market of every town of both realms, and kept until both rulers agree to unmake it.'))
         for number, text in enumerate(articles, 1):
-            paragraphs.append(f"Article {number}. {text}")
+            paragraphs.append(world.tr('Article {number}. {article}', number=number, article=text))
     else:
         person = world.character(request["subject"].replace("character:", "")) if request["subject"] else None
-        named = person["name"] if person else "the bearer named below"
+        named = person["name"] if person else world.tr('the bearer named below')
         alias = (person.get("aliases") or [None])[0] if person else None
         home = str((person or {}).get("fields", {}).get("home") or "")
-        paragraphs.append(f"{ruler_name} of the {realm['name']}, to all reeves, wardens and watchmen of our "
-                          "realm, greeting.")
-        paragraphs.append(f"We command you to take and hold {named}" + (f", called {alias}" if alias else "")
-                          + (f", of {home}" if home else "") + f", wherever found, and to bring them before our "
-                          f"court at {seat['name']} to answer "
-                          + (request["note"] or f"for crimes against the peace of the {realm['name']}") + ".")
-        paragraphs.append("Let no one hinder the bearer of this warrant in its keeping, nor give the one named "
-                          "here food, roof or passage, upon pain of our displeasure.")
+        paragraphs.append(world.tr('{ruler} of the {realm}, to all reeves, wardens and watchmen of our realm, greeting.', ruler=ruler_name, realm=realm['name']))
+        paragraphs.append(world.tr('We command you to take and hold {name}', name=named) + (world.tr(', called {alias}', alias=alias) if alias else "")
+                          + (world.tr(', of {home}', home=home) if home else "") + world.tr(', wherever found, and to bring them before our court at {town} to answer', town=seat['name']) + ' '
+                          + (request["note"] or world.tr('for crimes against the peace of the {realm}', realm=realm['name'])) + ".")
+        paragraphs.append(world.tr('Let no one hinder the bearer of this warrant in its keeping, nor give the one named here food, roof or passage, upon pain of our displeasure.'))
     if request["note"] and kind != "warrant":
         paragraphs.append(request["note"])
-    witnesses = people or [f"the reeve of {name}" for name in towns]
+    witnesses = people or [world.tr('the reeve of {town}', town=name) for name in towns]
     if witnesses and kind != "treaty":
-        paragraphs.append(f"Witnessed by {_and(witnesses)}.")
+        paragraphs.append(world.tr('Witnessed by {people}.', people=and_list(witnesses)))
     width = w - 2 * margin
     bottom = h - inset - 2.0
-    given = f"Given at {seat['name']}" + (f", on {date['text']}" if date["text"] else "") + "."
+    given = world.tr('Given at {town}', town=seat['name']) + (world.tr(', on {date}', date=date['text']) if date["text"] else "") + "."
     # The largest type that sets the text above the signatures.
     top = y
     for points in (16, 15, 14, 13, 12, 11, 10):
@@ -1410,6 +1413,17 @@ def _pips(sheet: _Sheet, x: float, y: float, count: int, of: int = 5, size: floa
                            fill=sheet.accent if index < count else None, width=max(1, round(sheet.dpi / 72)))
 
 
+def _creature_picture(world_dir, creature, ink, size):
+    """Prefer an author's token, including older name-bound tokens."""
+    from .bestiary import profile_picture
+    from .token_composer import token_image_for
+    for key in dict.fromkeys((creature["id"], creature["name"])):
+        picture = token_image_for(world_dir, "creature", key, size)
+        if picture is not None:
+            return picture
+    return profile_picture(creature, ink, size)
+
+
 def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
     subject = request["subject"]
     kind, _, key = subject.partition(":") if ":" in subject else ("character", "", subject)
@@ -1427,10 +1441,10 @@ def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
         heart, _fit = _range_heart(world, creature)
         place = world.place(request["place"]) if request["place"] else heart
         lines = [_sentences(creature.get("description") or "", 2)]
-        crime = "for the slaughter of flocks and the terror of travellers" if creature["danger"] >= 3 \
-            else "for the harm it does the farms"
+        crime = world.tr('for the slaughter of flocks and the terror of travellers') if creature["danger"] >= 3 \
+            else world.tr('for the harm it does the farms')
         wages = BOUNTY_WAGES.get(int(creature["danger"]), 30)
-        cry = "Dead or alive" if creature["danger"] >= 3 else "Taken or slain"
+        cry = world.tr('Dead or alive') if creature["danger"] >= 3 else world.tr('Taken or slain')
         extra = int(creature["danger"])
     else:
         person = world.character(key)
@@ -1443,9 +1457,9 @@ def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
         lines = [_sentences(world.character_text(person), 2)]
         known = [str(fields.get(key)) for key in ("role", "culture") if fields.get(key)]
         if person.get("aliases"):
-            known.insert(0, "Also called " + ", ".join(person["aliases"][:2]))
+            known.insert(0, world.tr('Also called') + ' ' + ", ".join(person["aliases"][:2]))
         lines.insert(0, ". ".join(known) + ("." if known else ""))
-        crime = request["note"] or "for crimes against the peace of the realm"
+        crime = request["note"] or world.tr('for crimes against the peace of the realm')
         wages = PERSON_WAGES
         cry = "Wanted"
         extra = 0
@@ -1456,11 +1470,11 @@ def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
     reward, _amount = _bounty(world, realm, wages, seed)
     # The poster.
     sheet.box(margin - 0.2, margin - 0.2, w - 2 * margin + 0.4, h - 2 * margin + 0.4, 4.0)
-    face, points = sheet.fit("WANTED", w - 2 * margin, 96, "display")
-    sheet.text(w / 2, margin, "WANTED", face=face, anchor="ma")
+    face, points = sheet.fit(world.tr('WANTED'), w - 2 * margin, 96, "display")
+    sheet.text(w / 2, margin, world.tr('WANTED'), face=face, anchor="ma")
     y = margin + points * 1.05 / 72.0
-    sub = cry.upper() if kind == "creature" else (crime if request["note"] else "FOR CRIMES AGAINST THE "
-                                                  + (realm["name"].upper() if realm else "REALM"))
+    sub = cry.upper() if kind == "creature" else (crime if request["note"] else world.tr('FOR CRIMES AGAINST THE') + ' '
+                                                  + (realm["name"].upper() if realm else world.tr('REALM')))
     face, sub_points = sheet.fit(sub.upper(), w - 2 * margin, 20, "display")
     sheet.text(w / 2, y, sub.upper(), face=face, anchor="ma", fill=sheet.accent)
     y += sub_points * 1.4 / 72.0 + 0.1
@@ -1468,14 +1482,15 @@ def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
     bx = (w - box_w) / 2
     _hatched(sheet, bx, y, box_w, box_h)
     from .token_composer import token_image_for
-    subject_tag = "creature" if kind == "creature" else "character"
-    picture = token_image_for(world.dir, subject_tag, name, int(sheet.px(1.8)))
+    size = max(1, int(sheet.px(1.8)))
+    picture = (_creature_picture(world.dir, creature, sheet.ink, size) if kind == "creature"
+               else token_image_for(world.dir, "character", name, size))
     if picture is None and portrait:
         picture = _arms_picture(portrait, int(sheet.px(1.6)))
     if picture is not None:
         sheet.paste(picture, bx + box_w / 2 - 0.9, y + 0.4, 1.8, box_h - 0.8)
     else:
-        sheet.text(w / 2, y + box_h - 0.32, "Likeness to be drawn here", 8, "italic", anchor="ma",
+        sheet.text(w / 2, y + box_h - 0.32, world.tr('Likeness to be drawn here'), 8, "italic", anchor="ma",
                    fill=(130, 112, 90))
     y += box_h + 0.25
     face, name_points = sheet.fit(name.upper(), w - 2 * margin, 40, "display")
@@ -1495,18 +1510,18 @@ def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
             y = sheet.para(margin + 0.4, y, w - 2 * margin - 0.8, request["note"], 11, "body", align="center",
                            limit=h - margin - 2.0)
     y = max(y + 0.1, h - margin - 2.15)
-    sheet.text(w / 2, y, f"Last seen near {place['name']}", 15, "display", anchor="ma")
+    sheet.text(w / 2, y, world.tr('Last seen near {town}', town=place['name']), 15, "display", anchor="ma")
     y += 0.4
     sheet.rule(margin + 0.6, y, w - margin - 0.6, 1.2)
     y += 0.12
-    sheet.text(w / 2, y, "REWARD", 26, "display", anchor="ma", fill=sheet.accent)
+    sheet.text(w / 2, y, world.tr('REWARD'), 26, "display", anchor="ma", fill=sheet.accent)
     y += 0.48
     face, _p = sheet.fit(reward, w - 2 * margin, 24, "display")
     sheet.text(w / 2, y, reward, face=face, anchor="ma")
     y += 0.46
     ruler = (realm or {}).get("ruler") or {}
     date = world.date(place["lat"], place["lon"])
-    issued = "By order of " + (f"{ruler['name']}, {realm['name']}" if ruler.get("name") and realm else "the reeve") \
+    issued = world.tr('By order of') + ' ' + (f"{ruler['name']}, {realm['name']}" if ruler.get("name") and realm else world.tr('the reeve')) \
         + (f" · {date['text']}" if date["text"] else "")
     sheet.para(margin + 1.2, y, w - 2 * margin - 2.4, issued, 9, "italic", align="center")
     if realm:
@@ -1568,7 +1583,7 @@ def _climate_rows(world: _World, fit: np.ndarray) -> List[Tuple[str, str]]:
     hab = rw.habitat
     inside = fit >= 0.5
     if not inside.any():
-        return [("Range", "Nowhere on this world suits it")]
+        return [(world.tr('Range'), world.tr('Nowhere on this world suits it'))]
     weights = np.asarray(rw.area, dtype=np.float64)[inside]
 
     def spread(values, unit, digits=0):
@@ -1578,31 +1593,31 @@ def _climate_rows(world: _World, fit: np.ndarray) -> List[Tuple[str, str]]:
         low = picked[order][np.searchsorted(cumulative, 0.1)]
         high = picked[order][min(len(order) - 1, np.searchsorted(cumulative, 0.9))]
         mean = float(np.average(picked, weights=weights))
-        return f"{mean:.{digits}f} {unit} (most of it {low:.{digits}f} to {high:.{digits}f})"
+        return world.tr('{mean} {unit} (most of it {low} to {high})', mean=f'{mean:.{digits}f}', unit=unit, low=f'{low:.{digits}f}', high=f'{high:.{digits}f}')
 
     land = hab.land
     share = float(np.asarray(rw.area)[inside & land].sum() / max(np.asarray(rw.area)[land].sum(), 1e-9))
-    rows = [("Range", f"{share * 100:.1f}% of the land")]
-    rows.append(("Yearly warmth", spread(hab.temp_annual, "°C", 1)))
-    rows.append(("Coldest month", spread(hab.temp_coldest, "°C", 1)))
-    rows.append(("Rain a year", spread(hab.precip, "mm")))
-    rows.append(("Height", spread(hab.elevation, "m")))
-    rows.append(("Tree cover", spread(np.asarray(hab.canopy) * 100, "%")))
+    rows = [(world.tr('Range'), world.tr('{share}% of the land', share=f'{share * 100:.1f}'))]
+    rows.append((world.tr('Yearly warmth'), spread(hab.temp_annual, "°C", 1)))
+    rows.append((world.tr('Coldest month'), spread(hab.temp_coldest, "°C", 1)))
+    rows.append((world.tr('Rain a year'), spread(hab.precip, "mm")))
+    rows.append((world.tr('Height'), spread(hab.elevation, "m")))
+    rows.append((world.tr('Tree cover'), spread(np.asarray(hab.canopy) * 100, "%")))
     biome = np.asarray(rw.biome)[inside]
     counts = np.bincount(biome[(biome >= 0) & (biome < len(BIOMES))].astype(int),
                          weights=weights[(biome >= 0) & (biome < len(BIOMES))], minlength=len(BIOMES))
     if counts.sum() > 0:
         top = [f"{BIOMES[i][1].lower()} {counts[i] / counts.sum() * 100:.0f}%" for i in np.argsort(-counts)[:3]
                if counts[i] > 0]
-        rows.append(("Ground", ", ".join(top)))
+        rows.append((world.tr('Ground'), ", ".join(top)))
     if rw.realm is not None:
         held = np.asarray(rw.realm)[inside & (np.asarray(rw.realm) >= 0)].astype(int)
         if held.size:
             names = (world.summary.get("names") or {}).get("realms") or {}
             order = np.argsort(-np.bincount(held))[:3]
-            realms = [names.get(f"C{index + 1}", f"Realm {index + 1}") for index in order
+            realms = [names.get(f"C{index + 1}", world.tr('Realm {number}', number=index + 1)) for index in order
                       if np.bincount(held)[index] > 0]
-            rows.append(("Met in", ", ".join(realms)))
+            rows.append((world.tr('Met in'), ", ".join(realms)))
     return rows
 
 
@@ -1618,11 +1633,11 @@ def _field_plate(world: _World, request: Mapping[str, Any], dpi: int) -> List[An
         if creature is None:
             raise PropsError("That creature is no longer in the bestiary")
         from .bestiary import page, suitability
-        name, group = creature["name"], "From the bestiary"
+        name, group = creature["name"], world.tr('From the bestiary')
         fit = suitability(world.range_world, creature)
         notes = _plain(creature.get("description") or "")
         lairs = page(world.range_world, creature).get("lairs") or []
-        habits = [f"Makes its lair in {', '.join(lairs[:3])}."] if lairs else []
+        habits = [world.tr('Makes its lair in {lair}.', lair=', '.join(lairs[:3]))] if lairs else []
     elif kind == "species":
         from .species_ranges import GROUP_LABELS, habits as species_habits
         try:
@@ -1641,7 +1656,7 @@ def _field_plate(world: _World, request: Mapping[str, Any], dpi: int) -> List[An
     margin = 0.6
     sheet.box(margin - 0.15, margin - 0.15, w - 2 * margin + 0.3, h - 2 * margin + 0.3, 0.8)
     number = random.Random(seed).randint(3, 96)
-    sheet.text(margin, margin, f"Plate {number}", 10, "italic")
+    sheet.text(margin, margin, world.tr('Plate {number}', number=number), 10, "italic")
     sheet.text(w - margin, margin, world.name, 10, "italic", anchor="ra")
     face, points = sheet.fit(name, w - 2 * margin, 34, "display")
     sheet.text(w / 2, margin + 0.3, name, face=face, anchor="ma")
@@ -1658,7 +1673,10 @@ def _field_plate(world: _World, request: Mapping[str, Any], dpi: int) -> List[An
     for step in range(1, 5):
         gy = y + sketch_h * step / 5
         sheet.dashed((margin + 0.1, gy), (w - margin - 0.1, gy), guide, 0.4)
-    sheet.text(margin + 0.1, y + sketch_h - 0.22, "Drawn from life", 8, "italic", fill=(130, 112, 90))
+    if kind == "creature":
+        art = _creature_picture(world.dir, creature, sheet.ink, 512)
+        sheet.paste(art, margin + 0.4, y + 0.12, w - 2 * margin - 0.8, sketch_h - 0.53)
+    sheet.text(margin + 0.1, y + sketch_h - 0.22, world.tr('Drawn from life'), 8, "italic", fill=(130, 112, 90))
     # A scale bar under the sketch, in centimetres.
     bar_x = w - margin - 2.1
     for index in range(5):
@@ -1667,14 +1685,14 @@ def _field_plate(world: _World, request: Mapping[str, Any], dpi: int) -> List[An
     sheet.text(bar_x + 1.97, y + sketch_h - 0.12, "5 cm", 7, "body", anchor="ra")
     y += sketch_h + 0.22
     # The range across the page, then its country beside the notes.
-    sheet.text(margin, y, "Where it is found", 11, "display")
+    sheet.text(margin, y, world.tr('Where it is found'), 11, "display")
     range_picture = _range_crop(world, fit, request["look"])
     lx, ly, lw, lh = sheet.paste(range_picture, margin, y + 0.28, w - 2 * margin, min(2.9, h * 0.25), align="top")
     sheet.box(lx, ly, lw, lh, 0.8)
     y = ly + lh + 0.25
     col_w = (w - 2 * margin - 0.3) / 2
     rows = _climate_rows(world, fit)
-    sheet.text(margin, y, "Its country", 11, "display")
+    sheet.text(margin, y, world.tr('Its country'), 11, "display")
     cy = y + 0.3
     sheet.box(margin, cy - 0.06, col_w, 0.02, 0.4, fill=sheet.ink)
     limit = h - margin - 0.1
@@ -1686,7 +1704,7 @@ def _field_plate(world: _World, request: Mapping[str, Any], dpi: int) -> List[An
         cy = sheet.para(margin, cy + 0.04, col_w, text, 8.5, "italic", limit=limit)
     x2 = margin + col_w + 0.3
     if notes or request["note"]:
-        sheet.text(x2, y, "Notes", 11, "display")
+        sheet.text(x2, y, world.tr('Notes'), 11, "display")
         sheet.box(x2, y + 0.24, col_w, 0.02, 0.4, fill=sheet.ink)
         text = " ".join(part for part in (notes, request["note"]) if part)
         ny = sheet.para(x2, y + 0.3, col_w, text, 9.5, "body", limit=limit)
@@ -1805,10 +1823,10 @@ def _panel_head(sheet: _Sheet, x: float, y: float, width: float, words: str) -> 
 
 
 def _gm_calendar(sheet, world, place, x, y, width, bottom) -> float:
-    y = _panel_head(sheet, x, y, width, "The calendar")
+    y = _panel_head(sheet, x, y, width, world.tr('The calendar'))
     date = world.date(place["lat"], place["lon"])
     if date["text"]:
-        y = sheet.para(x, y, width, f"Today: {date['text']}", 8.5, "italic", limit=bottom)
+        y = sheet.para(x, y, width, world.tr('Today: {date}', date=date['text']), 8.5, "italic", limit=bottom)
     design = next((row for row in world.calendars if row.get("id") == date.get("calendar")), None) or (
         world.calendars[0] if world.calendars else None)
     if world.calendar:
@@ -1832,10 +1850,10 @@ def _gm_calendar(sheet, world, place, x, y, width, bottom) -> float:
             y += 0.15
         days = [str(row.get("name") or "") for row in design.get("weekdays") or []]
         if days:
-            y = sheet.para(x, y + 0.04, width, "Days of the week: " + ", ".join(days), 7.5, "italic", limit=bottom)
+            y = sheet.para(x, y + 0.04, width, world.tr('Days of the week:') + ' ' + ", ".join(days), 7.5, "italic", limit=bottom)
         feasts = [row for row in design.get("festivals") or [] if row.get("recurrence") == "yearly"][:10]
         if feasts:
-            sheet.text(x, y + 0.05, "Feasts", 8.5, "display")
+            sheet.text(x, y + 0.05, world.tr('Feasts'), 8.5, "display")
             y += 0.25
             for row in feasts:
                 if y + 0.15 > bottom:
@@ -1848,10 +1866,10 @@ def _gm_calendar(sheet, world, place, x, y, width, bottom) -> float:
 
 
 def _gm_travel(sheet, world, place, x, y, width, bottom) -> float:
-    y = _panel_head(sheet, x, y, width, "Days of travel")
+    y = _panel_head(sheet, x, y, width, world.tr('Days of travel'))
     found = _travel_table(world, place)
     if not found:
-        return sheet.para(x, y, width, "No towns near enough to reckon between.", 8, "italic")
+        return sheet.para(x, y, width, world.tr('No towns near enough to reckon between.'), 8, "italic")
     towns = found["towns"]
     days = {(row["a"], row["b"]): row["days"] for row in found["pairs"]}
     days.update({(row["b"], row["a"]): row["days"] for row in found["pairs"]})
@@ -1862,7 +1880,7 @@ def _gm_travel(sheet, world, place, x, y, width, bottom) -> float:
         face, _p = sheet.fit(town["name"], label_w - 0.05, 7.5, "body")
         sheet.text(x, y + 0.2 + index * 0.2, town["name"], face=face)
         sheet.text(x + label_w + (index + 0.5) * cell, y, str(index + 1), 7.5, "display", anchor="ma")
-    sheet.text(x + label_w - 0.03, y, "on foot / horse", 6, "italic", anchor="ra")
+    sheet.text(x + label_w - 0.03, y, world.tr('on foot / horse'), 6, "italic", anchor="ra")
     for i, a in enumerate(towns):
         for j, b in enumerate(towns):
             cx = x + label_w + (j + 0.5) * cell
@@ -1876,7 +1894,7 @@ def _gm_travel(sheet, world, place, x, y, width, bottom) -> float:
             sheet.text(cx, cy, "—" if figure is None else f"{figure:.0f}" if figure >= 10 else f"{figure:.1f}",
                        7, "body" if mode == "foot" else "italic", anchor="ma")
     y += 0.25 + n * 0.2
-    y = sheet.para(x, y, width, "Days on foot above the line, by horse below; the numbers head the towns' columns.",
+    y = sheet.para(x, y, width, world.tr("Days on foot above the line, by horse below; the numbers head the towns' columns."),
                    6.5, "italic", limit=bottom)
     for index, town in enumerate(towns):
         if y + 0.14 > bottom:
@@ -1888,24 +1906,24 @@ def _gm_travel(sheet, world, place, x, y, width, bottom) -> float:
 
 def _gm_coins(sheet, world, place, x, y, width, bottom) -> float:
     realm = world.realm_near(place)
-    y = _panel_head(sheet, x, y, width, "Coin and prices")
+    y = _panel_head(sheet, x, y, width, world.tr('Coin and prices'))
     coins = world.coinage(realm)
     if coins:
-        sheet.text(x, y, f"The coins of the {coins['realm']['name']}", 8, "italic")
+        sheet.text(x, y, world.tr('The coins of the {realm}', realm=coins['realm']['name']), 8, "italic")
         y += 0.18
         for row in coins["coins"]:
             face = sheet.face(7.5, "body")
-            sheet.text(x, y, f"{row['name']} ({row['metal']})", face=face)
-            next_coin = f"= {row['of_next']} of the next" if row.get("of_next") else "the smallest"
+            sheet.text(x, y, f"{row['name']} ({world.tr(row['metal'])})", face=face)
+            next_coin = world.tr('= {number} of the next', number=row['of_next']) if row.get("of_next") else world.tr('the smallest')
             sheet.text(x + width, y, next_coin, face=face, anchor="ra")
             y += 0.15
         y += 0.06
     prices = world.prices(place)
     if prices:
-        sheet.text(x, y, f"At {prices['market']['name']}", 8, "italic")
+        sheet.text(x, y, world.tr('At {market}', market=prices['market']['name']), 8, "italic")
         y += 0.18
-        rows = [(row["what"], row["price"]) for row in prices.get("costs") or []]
-        rows += [(row["label"], row["price"]) for row in prices.get("goods") or []
+        rows = [(world.tr(row["what"]), row["price"]) for row in prices.get("costs") or []]
+        rows += [(world.tr(row["label"]), row["price"]) for row in prices.get("goods") or []
                  if row.get("category") == "staples"][:8]
         for what, price in rows:
             if y + 0.15 > bottom:
@@ -1919,7 +1937,7 @@ def _gm_coins(sheet, world, place, x, y, width, bottom) -> float:
             sheet.text(x + width, y, str(price), face=face, anchor="ra")
             y += 0.14
     if not coins and not prices:
-        y = sheet.para(x, y, width, "This town keeps no market.", 8, "italic")
+        y = sheet.para(x, y, width, world.tr('This town keeps no market.'), 8, "italic")
     return y
 
 
@@ -1928,8 +1946,8 @@ def _gm_table(sheet, world, place, x, y, width, bottom, kind, heading) -> float:
     y = _panel_head(sheet, x, y, width, heading)
     die, faces = dice_table(rows, 10 if kind == "weather" else 12)
     if not faces:
-        return sheet.para(x, y, width, "No table for this ground yet.", 8, "italic")
-    sheet.text(x, y, f"Roll d{die}" + (f" · {title}" if title else ""), 7.5, "italic")
+        return sheet.para(x, y, width, world.tr('No table for this ground yet.'), 8, "italic")
+    sheet.text(x, y, world.tr('Roll d{die}', die=die) + (f" · {title}" if title else ""), 7.5, "italic")
     y += 0.17
     for number, text in faces:
         if y + 0.14 > bottom:
@@ -1954,8 +1972,8 @@ def _gm_screen(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]
     strip_h = 1.25
     bottom = h - margin - strip_h - 0.15
     sections = [[_gm_calendar], [_gm_travel], [_gm_coins],
-                [lambda *a: _gm_table(*a, kind="weather", heading="Weather"),
-                 lambda *a: _gm_table(*a, kind="encounters", heading="Encounters")]]
+                [lambda *a: _gm_table(*a, kind="weather", heading=world.tr('Weather')),
+                 lambda *a: _gm_table(*a, kind="encounters", heading=world.tr('Encounters'))]]
     if panels == 3:
         sections = [sections[0], sections[1] + sections[2], sections[3]]
     for index, group in enumerate(sections):
@@ -1967,7 +1985,7 @@ def _gm_screen(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]
             gm.vline(margin + index * width, margin, h - margin, 0.6, fill=(150, 136, 116), dashed=True)
     picture = _map_picture(world.dir)
     if picture is not None:
-        band, sx, sy = _strip(picture, place["lat"], place["lon"], (w - 2 * margin) / strip_h, request["look"])
+        band, sx, sy = _strip(picture, place["lat"], place["lon"], (w - 2 * margin) / strip_h, request["look"], wraps=world.wraps_map)
         lx, ly, lw, lh = gm.paste(band, margin, h - margin - strip_h, w - 2 * margin, strip_h)
         gm.box(lx, ly, lw, lh, 0.8)
         _star(gm, lx + lw * sx, ly + lh * sy, 0.07, gm.accent)
@@ -1978,7 +1996,7 @@ def _gm_screen(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]
     players.text(w / 2, margin + 0.25, world.name, face=face, anchor="ma")
     top = margin + 0.35 + points * 1.3 / 72.0
     if picture is not None:
-        band, sx, sy = _strip(picture, 0.0, place["lon"], 2.0, request["look"])
+        band, sx, sy = _strip(picture, 0.0, place["lon"], 2.0, request["look"], wraps=world.wraps_map)
         lx, ly, lw, lh = players.paste(band, margin + 0.3, top, w - 2 * margin - 0.6, h - top - margin - 0.9)
         players.box(lx, ly, lw, lh, 0.8)
     for index in range(1, panels):
@@ -2007,8 +2025,8 @@ def _standee_pieces(world: _World, request: Mapping[str, Any]) -> List[Dict[str,
     if request["creatures"]:
         for creature in world.creatures:
             size = "huge" if creature["danger"] >= 5 else "large" if creature["danger"] >= 4 else "medium"
-            pieces.append({"name": creature["name"], "line": f"Danger {int(creature['danger'])} of 5",
-                           "size": size, "creature": True})
+            pieces.append({"name": creature["name"], "line": world.tr("Danger {rating} of 5", rating=int(creature["danger"])),
+                           "size": size, "creature": creature, "world_dir": world.dir})
     if request["banners"]:
         for realm in world.realms:
             spec = world.arms.get(str(realm["id"]))
@@ -2043,10 +2061,10 @@ def _figure(sheet: _Sheet, piece: Mapping[str, Any], x: float, y: float, w: floa
         # A silhouette: a head and shoulders for a person, a rearing hump
         # for a creature, in the ink of the look.
         if piece.get("creature"):
-            pen.ellipse([fw * 0.18, fh * 0.28, fw * 0.82, fh * 0.62], fill=ink)
-            pen.ellipse([fw * 0.58, fh * 0.14, fw * 0.86, fh * 0.36], fill=ink)
-            for leg in (0.26, 0.42, 0.58, 0.72):
-                pen.rectangle([fw * leg, fh * 0.55, fw * (leg + 0.07), fh * 0.72], fill=ink)
+            size = max(8, round(fw * 0.78))
+            art = _creature_picture(piece["world_dir"], piece["creature"], ink, size)
+            art.thumbnail((size, max(1, round(fh * 0.64))))
+            face.alpha_composite(art.convert("RGBA"), ((fw - art.width) // 2, round(fh * 0.38 - art.height / 2)))
         else:
             pen.ellipse([fw * 0.36, fh * 0.12, fw * 0.64, fh * 0.32], fill=ink)
             pen.polygon([(fw * 0.22, fh * 0.72), (fw * 0.32, fh * 0.36), (fw * 0.68, fh * 0.36),
@@ -2095,7 +2113,7 @@ def _standees(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
             row_h = 0.0
         if sheet is None or y + piece_h > h - margin:
             sheet = _Sheet(size, request["look"], seed + len(sheets), dpi, request["font"])
-            sheet.text(margin, margin * 0.45, f"{world.name} — standees · cut on the grey line, fold on the dashes",
+            sheet.text(margin, margin * 0.45, world.tr('{world} — standees · cut on the grey line, fold on the dashes', world=world.name),
                        8, "italic")
             sheets.append(sheet)
             x, y, row_h = margin, margin + 0.1, 0.0
@@ -2106,7 +2124,7 @@ def _standees(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
         _figure(sheet, piece, x, y + tab + figure_h, piece_w, figure_h, rotate=False)
         _figure(sheet, piece, x, y + tab, piece_w, figure_h, rotate=True)
         for at in (y + tab / 2, y + piece_h - tab / 2):
-            sheet.text(x + piece_w / 2, at, "base", 6, "italic", anchor="mm", fill=(150, 136, 116))
+            sheet.text(x + piece_w / 2, at, world.tr('base'), 6, "italic", anchor="mm", fill=(150, 136, 116))
         x += piece_w + gap
         row_h = max(row_h, piece_h)
     return sheets
@@ -2116,8 +2134,119 @@ def _standees(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
 # The file
 # ---------------------------------------------------------------------------
 
+def _personal_page(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
+    person = world.character(request["subject"].removeprefix("character:"))
+    if not person:
+        raise PropsError(world.tr("Choose a character page first."))
+    fields = person.get("fields") or {}
+    place = world.place(request["place"])
+    home = fields.get("home") or (place or {}).get("name") or world.name
+    realm = next((row for row in world.realms if fields.get("realm") in (row["id"], row["name"])),
+                 world.realm_near(place) if place else None)
+    size = PAPERS[request["paper"]]
+    sheet = _Sheet(size, request["look"], request["seed"], dpi, request["font"])
+    w, h = size
+    diary = request["kind"] == "diary"
+    sheet.ornament_frame(0.35)
+    title = world.tr("Diary of {name}" if diary else "A letter from {name}", name=person["name"])
+    y = sheet.para(0.8, 0.8, w - 1.6, title, 22, "display", leading=1.1)
+    when = world.date((place or {}).get("lat"), (place or {}).get("lon"))["text"]
+    sheet.text(0.8, y + 0.2, " · ".join(filter(None, (home, when))), 10, "italic")
+    sheet.rule(0.8, y + 0.5, w - 0.8)
+    y += 0.85
+    if not diary:
+        y = sheet.para(0.9, y, w - 1.8, world.tr("My dear friend,"), 14, "italic") + 0.2
+    body = world.character_text(person)
+    quotes = re.findall(r'["“«]([^"”»\n]{3,800})["”»]', body)
+    # Authors can supply the actual letter, or leave it to the character's
+    # recorded speech. Never attribute a third-person dossier to its speaker.
+    lines = [request["note"]] if request["note"] else quotes[:3]
+    if not lines:
+        key = ("I am writing this down in {place} while the day is still fresh." if diary
+               else "I am sending this from {place}. I hope it finds you well.")
+        lines.append(world.tr(key, place=home))
+        if fields.get("role"):
+            lines.append(world.tr("My work as {role} keeps me here for now.", role=fields["role"]))
+    for line in lines:
+        y = sheet.para(0.9, y, w - 1.8, line, 13.5, leading=1.5, limit=h - 2.1) + 0.15
+    if not diary:
+        sheet.text(0.9, h - 2.1, world.tr("Yours,"), 12, "italic")
+    face = world.script_face(realm, sheet.dpi * 0.32, fields.get("tongue") or "") if request["script"] else None
+    if face and sheet.measure(person["name"], face) <= sheet.px(w - 1.8):
+        sheet.text(0.9, h - 1.65, person["name"], face=face)
+        sheet.text(0.9, h - 1.15, person["name"], 9)
+    else:
+        face, _ = sheet.fit(person["name"], w - 1.8, 20, "italic")
+        sheet.text(0.9, h - 1.65, person["name"], face=face)
+    return [sheet]
+
+
+def _cargo_manifest(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
+    place = next((p for p in world.ports if p["id"] == request["place"]), None)
+    if not place:
+        raise PropsError(world.tr("Choose a trading port first."))
+    from .markets import label
+    size = PAPERS[request["paper"]]
+    w, h = size
+    positions = (0.75, w * 0.47, w * 0.77)
+
+    def page_header():
+        sheet = _Sheet(size, request["look"], request["seed"], dpi, request["font"])
+        sheet.ornament_frame(0.4)
+        y = sheet.para(0.75, 0.8, w - 1.5, world.tr("Ship’s manifest"), 27, "display")
+        y = sheet.para(0.75, y + 0.15, w - 1.5, world.tr("Port of {place}", place=place["name"]), 16, "italic")
+        y += 0.45
+        for x, key in zip(positions, ("Cargo", "Origin", "Route")):
+            sheet.text(x, y, world.tr(key), 11, "display")
+        y += 0.28
+        sheet.rule(0.75, y, w - 0.75, 1.3)
+        return sheet, y
+
+    sheet, y = page_header()
+    sheets = [sheet]
+    market = world.market_record(place)
+    entries = [(good, row) for good, row in sorted((market.get("prices") or {}).items())
+               if isinstance(row, Mapping) and row.get("from_name")]
+    for good, row in entries:
+        if y + 0.6 > h - 2:
+            sheet, y = page_header()
+            sheets.append(sheet)
+        sea = any(str(edge).startswith("sea_lane") for edge in row.get("path_ids") or [])
+        route = world.tr("Local") if row["from_name"] == market.get("name") else world.tr("by sea" if sea else "by land")
+        values = (world.tr(label(good)), row["from_name"], route)
+        widths = (positions[1]-positions[0]-0.15, positions[2]-positions[1]-0.15, w-positions[2]-0.75)
+        y = max(sheet.para(x, y + 0.13, width, str(value), 10) for x, width, value in zip(positions, widths, values))
+        sheet.rule(0.75, y + 0.05, w - 0.75, 0.35)
+    if not entries:
+        sheet.para(0.75, y + 0.2, w - 1.5, world.tr("No cargo is recorded at this port."), 11, "italic")
+    if request["note"]:
+        sheet.para(0.75, h - 1.7, w - 1.5, request["note"], 9, limit=h - 0.65)
+    return sheets
+
+
+def _map_fragment(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
+    place = _require_place(world, request)
+    picture = _map_picture(world.dir)
+    if picture is None:
+        raise PropsError(world.tr("This world has no saved map to print."))
+    size = PAPERS[request["paper"]]
+    sheet = _Sheet(size, request["look"], request["seed"], dpi, request["font"])
+    w, h = size
+    sheet.ornament_frame(0.4)
+    y = sheet.para(0.7, 0.85, w - 1.4, world.tr("Map fragment"), 24, "display")
+    y = sheet.para(0.7, y + 0.12, w - 1.4, place["name"], 16, "italic") + 0.3
+    band, xmark, ymark = _strip(picture, place["lat"], place["lon"], (w - 1.4) / (h * 0.57),
+                                request["look"], span=0.12 + (request["seed"] % 8) * 0.015, wraps=world.wraps_map)
+    x, y, width, height = sheet.paste(band, 0.7, y, w - 1.4, h * 0.57)
+    sheet.box(x, y, width, height)
+    _star(sheet, x + width * xmark, y + height * ymark, 0.1, sheet.accent)
+    sheet.para(0.7, y + height + 0.25, w - 1.4, request["note"] or world.name, 11, "italic", limit=h - 0.6)
+    return [sheet]
+
+
 BUILDERS = {"broadsheet": _broadsheet, "decree": _decree, "wanted": _wanted, "field_plate": _field_plate,
-            "gm_screen": _gm_screen, "standees": _standees}
+            "gm_screen": _gm_screen, "standees": _standees, "letter": _personal_page, "diary": _personal_page,
+            "manifest": _cargo_manifest, "fragment": _map_fragment}
 
 
 def build(world_dir: str, request: Mapping[str, Any]) -> Dict[str, Any]:
@@ -2125,6 +2254,7 @@ def build(world_dir: str, request: Mapping[str, Any]) -> Dict[str, Any]:
     if not os.path.isfile(os.path.join(world_dir, "world_lore.json")) and request["kind"] != "field_plate":
         raise FileNotFoundError("This world has no saved lore to print props from")
     world = _World(world_dir, request.get("campaign") or "")
+    world.language = language(request.get("lang"))
     dpi = PREVIEW_DPI if request.get("preview") else DPI
     sheets = BUILDERS[request["kind"]](world, request, dpi)
     return {"pages": [sheet.image for sheet in sheets], "labels": [word for sheet in sheets for word in sheet.labels],

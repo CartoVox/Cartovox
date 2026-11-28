@@ -536,3 +536,22 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     page.get_by_role("button", name="Save era", exact=True).click()
     page.locator("#chronicle-status").filter(
         has_text="Historical era saved.").wait_for(state="visible")
+
+
+@pytest.mark.viewports("desktop", reason="the print sheet is independent of viewport width")
+def test_print_character_letter_in_german(atlas_page):
+    from world.manuscript.characters import create_character
+    create_character(str(atlas_page.server.world_dir), "Nerea", {"home": "Harbour"}, "“I remember the crossing.”")
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    expect(page.locator("html")).to_have_attribute("lang", "de")
+    open_world_export_formats(page)
+    page.locator("#btn-dl-props").click()
+    page.locator("#props-studio-kind").select_option("letter")
+    page.locator("#props-studio-subject").select_option(label="Nerea")
+    with page.expect_response(lambda response: "/props?" in response.url
+                              and "kind=letter" in response.url and "lang=de" in response.url) as result:
+        page.locator("#props-studio-show").click()
+    assert result.value.ok
+    page.wait_for_function("document.querySelector('#props-studio-preview')?.naturalWidth > 0")

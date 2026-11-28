@@ -26,8 +26,14 @@
     ['field_plate', 'Field plate'],
     ['gm_screen', 'GM screen'],
     ['standees', 'Paper standees'],
+    ['letter', 'Personal letter'], ['diary', 'Diary page'],
+    ['manifest', 'Ship’s manifest'], ['fragment', 'Map fragment'],
   ]);
   const BLURBS = Object.freeze({
+    letter: 'Print a letter in a character’s own words, signed in their hand.',
+    diary: 'Print a diary entry using a character’s recorded speech or your own text.',
+    manifest: 'Print a port’s cargo ledger with its goods, origins and routes.',
+    fragment: 'Cut a marked fragment from the map around a place.',
     broadsheet: 'A town’s paper: its news, the weather where it stands, its market’s prices in the realm’s coins, the goods brought in and what folk are saying.',
     decree: 'A royal charter for a town, a treaty between two realms or a warrant for a character, under the ruler’s name, signed in the realm’s script and sealed with its arms.',
     wanted: 'A poster for a character page or a bestiary creature, with the bounty in the realm’s coins and the town where they were last seen.',
@@ -37,6 +43,8 @@
   });
   // Which fields each kind asks for.
   const FIELDS = Object.freeze({
+    letter: ['place', 'subject', 'script'], diary: ['place', 'subject', 'script'],
+    manifest: ['place'], fragment: ['place'],
     broadsheet: ['place'],
     decree: ['decree', 'place', 'realm', 'other', 'subject', 'script'],
     wanted: ['subject', 'place'],
@@ -44,7 +52,7 @@
     gm_screen: ['place', 'panels'],
     standees: ['sets'],
   });
-  const SINGLE = new Set(['broadsheet', 'decree', 'wanted', 'field_plate']);
+  const SINGLE = new Set(['broadsheet', 'decree', 'wanted', 'field_plate', 'letter', 'diary', 'fragment']);
 
   let host = null;
   let state = null;
@@ -210,6 +218,12 @@
     }
     node('props-studio-blurb').textContent = t(BLURBS[kind]);
     const data = state?.data || {};
+    const personal = ['decree', 'letter', 'diary'].includes(kind);
+    const place = node('props-studio-place');
+    const placeId = place.value;
+    const choices = kind === 'manifest' ? data.ports || [] : data.places || [];
+    options(doc, place, choices.map(row => [row.id, row.realm ? `${row.name} · ${row.realm}` : row.name]));
+    if (choices.some(row => row.id === placeId)) place.value = placeId;
     const subject = node('props-studio-subject');
     // A dossier's person or creature first, once; then the author's choice.
     const keep = state?.subject || subject.value || '';
@@ -218,7 +232,7 @@
     const beasts = (data.creatures || []).map(row => [`creature:${row.id}`, row.name]);
     if (kind === 'field_plate') {
       groups(doc, subject, [[t('Creatures'), beasts], [t('Species'), (data.species || []).map(row => [`species:${row.id}`, row.name])]]);
-    } else if (kind === 'decree') {
+    } else if (personal) {
       groups(doc, subject, [[t('Characters'), people]]);
     } else {
       groups(doc, subject, [[t('Characters'), people], [t('Creatures'), beasts]]);
@@ -229,13 +243,13 @@
     // rather than printing a refusal after Preview is pressed.
     const nobody = wanted.has('subject') && !subject.options.length;
     if (nobody) {
-      subject.append(el(doc, 'option', { value: '', text: kind === 'decree'
+      subject.append(el(doc, 'option', { value: '', text: personal
         ? t('No character pages have been written yet.') : t('No character pages or bestiary creatures yet') }));
     }
     subject.disabled = nobody;
     if (state?.data) {
-      for (const id of ['props-studio-show', 'props-studio-download']) node(id).disabled = nobody;
-      node('props-studio-status').textContent = !nobody ? '' : kind === 'decree'
+      for (const id of ['props-studio-show', 'props-studio-download']) node(id).disabled = nobody || (kind === 'manifest' && !choices.length);
+      node('props-studio-status').textContent = kind === 'manifest' && !choices.length ? t('No trading ports in this world.') : !nobody ? '' : personal
         ? t('No character pages have been written yet.')
         : t('Write a character page or add a bestiary creature in the Compendium first.');
     }
@@ -250,7 +264,7 @@
     const value = id => node(id)?.value ?? '';
     const flag = id => (node(id)?.checked ? '1' : '0');
     const kind = value('props-studio-kind');
-    const values = { kind, paper: value('props-studio-paper'), look: value('props-studio-look'),
+    const values = { kind, lang: globalThis.__atlasInterfaceLanguage?.language?.() || 'en', paper: value('props-studio-paper'), look: value('props-studio-look'),
       seed: value('props-studio-seed') || '1', format: SINGLE.has(kind) ? value('props-studio-format') : 'pdf' };
     const wanted = new Set([...host.querySelectorAll('[data-props-field]')].filter(row => !row.hidden)
       .map(row => row.dataset.propsField));
@@ -270,7 +284,8 @@
   function fileName(params) {
     const kind = params.get('kind');
     const stem = { broadsheet: 'broadsheet', decree: params.get('decree') || 'charter', wanted: 'wanted-poster',
-      field_plate: 'field-plate', gm_screen: `gm-screen-${params.get('panels') || '4'}-panel`, standees: 'standees' }[kind];
+      field_plate: 'field-plate', gm_screen: `gm-screen-${params.get('panels') || '4'}-panel`, standees: 'standees',
+      letter: 'letter', diary: 'diary', manifest: 'ships-manifest', fragment: 'map-fragment' }[kind];
     return `${stem}-${params.get('paper')}.${params.get('format')}`;
   }
 

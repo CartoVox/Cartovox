@@ -105,3 +105,13 @@ def test_flat_ranges_measure_the_sheet_and_obey_both_edges(world, edge, joins):
     assert image.size == (90, 90)
     from world.flat_world import VOID_RGB
     assert image.getpixel((0, 0)) == VOID_RGB
+
+
+def test_saved_profiles_print_distinct_silhouettes(world):
+    silhouettes = set()
+    for revision, profile in enumerate(bestiary.PROFILES):
+        creature = save(world, {"name": profile, "profile": profile}, revision)["creatures"]
+        record = next(item for item in creature if item["name"] == profile)
+        assert record["profile"] == profile
+        silhouettes.add(bestiary.profile_picture(record, (30, 24, 14), 96).tobytes())
+    assert len(silhouettes) == len(bestiary.PROFILES)

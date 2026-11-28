@@ -37,6 +37,20 @@ MAX_BYTES = 4 * 1024 * 1024
 LOCK = threading.RLock()
 IDENTITY = re.compile(r"[a-z0-9]{8,32}")
 LAIRS = ("", "cave", "crag", "forest", "water")
+# Side profiles on a 32 × 20 plate, used for the bestiary's printed figures.
+PROFILES = {
+    "quadruped": [(1,8),(6,10),(10,8),(17,8),(21,6),(23,2),(25,5),(28,4),(27,6),(31,7),
+                  (28,9),(25,9),(22,13),(23,18),(25,19),(21,19),(19,14),(14,13),(11,15),
+                  (9,19),(6,19),(8,17),(8,12),(5,12),(2,10)],
+    "winged": [(1,3),(8,5),(13,8),(16,11),(18,10),(20,7),(23,6),(26,7),(30,8),(25,9),
+               (21,12),(19,14),(22,18),(19,17),(17,15),(12,17),(7,19),(10,15),(4,16),
+               (9,12),(5,11),(9,10),(4,7),(7,8)],
+    "serpentine": [(1,14),(4,16),(11,17),(17,15),(20,12),(20,8),(22,4),(26,3),(29,5),
+                   (31,6),(28,8),(25,7),(24,9),(24,13),(21,17),(16,19),(8,19),(3,17)],
+    "finned": [(1,4),(8,8),(13,7),(16,3),(20,2),(19,6),(24,7),(29,9),(31,12),(27,14),
+               (22,15),(20,19),(17,16),(12,15),(8,13),(2,17),(4,11)],
+}
+
 #: A cell is in a creature's range at or above this suitability.
 IN_RANGE = 0.5
 #: The limits a creature may set, and their bounds.
@@ -49,6 +63,17 @@ NEAR_KM = 300.0
 #: author chooses (Armour, Hit dice, Morale...) and its value, so it suits
 #: any rules system.
 MAX_STATS = 24
+
+
+def profile_picture(creature, ink, width):
+    """Print the creature's chosen silhouette, or a profile suggested by its lair."""
+    from PIL import Image, ImageDraw
+    default = {"water": "finned", "crag": "winged", "cave": "serpentine"}.get(creature.get("lair"), "quadruped")
+    points = PROFILES.get(creature.get("profile"), PROFILES[default])
+    scale = max(1, width) * 2 / 32
+    image = Image.new("RGBA", (round(32 * scale), round(20 * scale)))
+    ImageDraw.Draw(image).polygon([(round(x * scale), round(y * scale)) for x, y in points], fill=ink)
+    return image.resize((width, max(1, round(width * 20 / 32))), Image.Resampling.LANCZOS)
 
 
 class Conflict(ValueError):
@@ -92,6 +117,11 @@ def clean(row: Any) -> Dict[str, Any]:
         "near_power": row.get("near_power", False),
         "biomes": row.get("biomes") or [],
     }
+    profile = row.get("profile", "")
+    if not isinstance(profile, str) or (profile and profile not in PROFILES):
+        raise ValueError("Unknown creature silhouette")
+    if profile:
+        out["profile"] = profile
     out["stats"] = _stats(row.get("stats") or [])
     if not IDENTITY.fullmatch(out["id"]):
         raise ValueError("Invalid creature identity")

@@ -16,6 +16,7 @@
     ['elevation', 'Height, m', -500, 9000, 50],
     ['canopy', 'Tree cover, 0 to 1', 0, 1, 0.05],
   ];
+  const PROFILES = {'': 'From its lair', quadruped: 'Four-legged', winged: 'Winged', serpentine: 'Serpentine', finned: 'Finned'};
   const LAIRS = {'': 'No lair', cave: 'A cave', crag: 'A high crag', forest: 'Deep forest', water: 'Rivers and lakes'};
 
   function create({document: doc, state, fetch: request, escapeHtml: escape, openSpecies}) {
@@ -94,6 +95,7 @@
         <label>${escape(t('Stat line, one per row as Name: value (any rules system)'))} <textarea id="bestiary-stats" rows="3" maxlength="6000" placeholder="${escape(t('Armour: 14'))}">${escape((value.stats || []).map(row => `${row.name}: ${row.value}`).join('\n'))}</textarea></label>
         <div class="btn-row"><label>${escape(t('Danger'))} <select id="bestiary-danger">${[1, 2, 3, 4, 5].map(n => `<option value="${n}"${value.danger === n ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
           <label>${escape(t('Lair'))} <select id="bestiary-lair">${Object.entries(LAIRS).map(([key, label]) => `<option value="${key}"${value.lair === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label></div>
+        <label>${escape(t('Printed silhouette'))} <select id="bestiary-profile">${Object.entries(PROFILES).map(([key, label]) => `<option value="${key}"${(value.profile || '') === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label>
         ${limits}
         ${field('sea_km_max', 'Strays at most this far from the sea, km', value.sea_km_max, 'type="number" min="0" max="5000" step="10"')}
         <label>${escape(t('Biomes it keeps to (none: any)'))} <select id="bestiary-biomes" multiple size="5">${biomes}</select></label>
@@ -150,7 +152,7 @@
     function draft() {
       const number = id => (node(id).value === '' ? null : Number(node(id).value));
       const row = {id: selected || undefined, name: node('name').value, description: node('description').value,
-        danger: Number(node('danger').value), lair: node('lair').value,
+        danger: Number(node('danger').value), lair: node('lair').value, profile: node('profile').value,
         biomes: Array.from(node('biomes').selectedOptions, option => option.value),
         near_volcanoes: node('near_volcanoes').checked, near_power: node('near_power').checked,
         sea_km_max: number('sea_km_max'), stats: statRows(node('stats').value)};
