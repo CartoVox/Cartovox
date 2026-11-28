@@ -124,7 +124,13 @@ def test_featured_collections_and_search_work_across_shelves(atlas_page):
     page = atlas_page.page
     page.locator("#discover-open").click()
     expect(page.locator("[data-discover-pick]")).to_have_count(3)
-    pirate = page.get_by_role("button", name="A pirate campaign", exact=True)
+    # Featured picks say what they are; collections how much they hold,
+    # each with a picture of its own.
+    expect(page.locator("#discover-featured .discover-pick-meta")).to_have_count(3)
+    pirate = page.locator('[data-discover-collection="pirate"]')
+    expect(pirate.locator(".discover-pick-meta")).to_have_text("5 items")
+    covers = page.locator("#discover-collections img").evaluate_all("images => images.map(image => image.src)")
+    assert len(set(covers)) == 3
     pirate.focus()
     page.keyboard.press("Enter")
     expect(page.locator("#discover-selection-title")).to_be_focused()
@@ -152,7 +158,8 @@ def test_featured_collections_and_search_work_across_shelves(atlas_page):
     expect(page.locator("#discover-shelf")).to_have_attribute("aria-label", "Regale in Entdecken")
     expect(page.locator('#discover-shelf [role="tab"][aria-selected="true"]')).to_have_text("Stilpakete")
     expect(portolan.locator("strong")).to_have_text("Portolankarte")
-    expect(page.locator('[data-discover-collection="pirate"]')).to_have_text("Eine Piratenkampagne")
+    expect(pirate.locator(".discover-pick-name")).to_have_text("Eine Piratenkampagne")
+    expect(pirate.locator(".discover-pick-meta")).to_have_text("5 Einträge")
     assert fits(page, "#tab-discover")
 
 

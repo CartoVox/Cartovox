@@ -213,7 +213,14 @@ def test_the_page_filters_by_every_chosen_tag_and_rarity():
     for (const group of discover.COLLECTIONS) {{
       const kinds = group.members.map(id => rows.find(row => row.id === id).kind || 'world');
       assert.ok(new Set(kinds).size >= 4);
+      assert.ok(group.members.includes(group.cover), group.id);
     }}
+    // No two collections share a picture.
+    const covers = discover.COLLECTIONS.map(group => rows.find(row => row.id === group.cover))
+      .map(row => row.picture || row.previews.map);
+    assert.equal(new Set(covers).size, discover.COLLECTIONS.length);
+    assert.equal(discover.kindLabel(undefined), 'World');
+    assert.equal(discover.kindLabel('style'), 'Style pack');
     assert.deepEqual(discover.searchRows(rows, 'BRASS  dOwRy').map(row => row.id), ['the-brass-dowry']);
     assert.ok(discover.searchRows(rows, 'ocean volcanic').some(row => row.id === 'boiling-necklace'));
     assert.equal(discover.timeText({{seconds:[15, 60]}}), 'About 1 min');

@@ -5,7 +5,7 @@
   /* Open a shared file sits beside the heading, not on a row of its own. */
   #discover .discover-title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-2); }
   #discover h1 { margin: 0; font: 500 var(--text-2xl)/1.2 var(--serif); }
-  #discover .discover-head p { max-width: 75ch; margin: 0; color: var(--ink-2); }
+  #discover .discover-head p { max-width: 100ch; margin: 0; color: var(--ink-2); }
   #discover .discover-stale:not([hidden]) { margin-top: var(--space-2); color: var(--warning); font-size: var(--text-xs); }
   #discover .discover-filters[hidden] { display: none; }
   #discover .discover-card details img { max-width: 100%; }
@@ -15,7 +15,9 @@
   #discover .discover-pick { display: flex; align-items: center; gap: var(--space-2); text-align: start; padding: var(--space-1); min-width: 0; background: var(--sheet-2); border: 1px solid var(--rule); border-radius: var(--r-sm); color: var(--ink); cursor: pointer; }
   #discover .discover-pick[aria-pressed="true"] { border-color: var(--state-selected-line); background: var(--state-selected-tint); }
   #discover .discover-pick img { width: 28%; aspect-ratio: 2 / 1; object-fit: cover; flex: none; }
-  #discover .discover-pick span { overflow-wrap: anywhere; }
+  #discover .discover-pick-text { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-width: 0; }
+  #discover .discover-pick-name { overflow-wrap: anywhere; }
+  #discover .discover-pick-meta { padding: 1px var(--space-2); border: 1px solid var(--rule); border-radius: var(--r-pill); color: var(--ink-3); font-size: var(--text-2xs); }
   /* The shelves and the search across them share one row. */
   #discover .discover-shelf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block: var(--space-3); }
   #discover .discover-shelves { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }

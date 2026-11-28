@@ -21,11 +21,22 @@
   const ASSETS = '/assets/discover/';
   const RARITIES = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
 
+  /* Each collection's picture is its most telling member, never a world
+     another collection's picture could share. */
   const COLLECTIONS = [
-    {id: 'pirate', title: 'A pirate campaign', members: ['ebb-countries', 'skerryhaven', 'the-grey-kestrel', 'gull-quay', 'the-harbour-watch']},
-    {id: 'desert', title: 'A desert saga', members: ['brass-meridian', 'tamsa-wells', 'ashen-teeth', 'last-well-camp', 'style-kiln-almanac']},
-    {id: 'mountain', title: 'Under the mountain', members: ['mountain-spine', 'the-chalk-descent', 'the-split-cairn', 'the-buried-signal', 'style-frost-etching']},
+    {id: 'pirate', title: 'A pirate campaign', cover: 'the-grey-kestrel', members: ['ebb-countries', 'skerryhaven', 'the-grey-kestrel', 'gull-quay', 'the-harbour-watch']},
+    {id: 'desert', title: 'A desert saga', cover: 'brass-meridian', members: ['brass-meridian', 'tamsa-wells', 'ashen-teeth', 'last-well-camp', 'style-kiln-almanac']},
+    {id: 'mountain', title: 'Under the mountain', cover: 'the-chalk-descent', members: ['mountain-spine', 'the-chalk-descent', 'the-split-cairn', 'the-buried-signal', 'style-frost-etching']},
   ];
+
+  /** "World", "Ship", "Style pack": what one row of any shelf makes. */
+  function kindLabel(kind) {
+    return {
+      world: t('World'), region: t('Region'), disc: t('Disc world'), flat: t('Flat world'),
+      city: t('City'), dungeon: t('Dungeon'), ship: t('Ship'), scene: t('Scene'),
+      tabletop: t('Tabletop'), style: t('Style pack'),
+    }[kind || 'world'] || kind;
+  }
 
   function dailyPicks(rows, date = new Date()) {
     // Shuffle a stable catalogue order with one seed per UTC calendar day.
@@ -255,20 +266,25 @@
       return [...catalogue.worlds, ...(catalogue.entries || [])];
     }
 
-    function pickButton(attribute, id, label, row, pressed = null) {
+    /* A pick's small second line says what it is: a featured row's kind,
+       or how many things a collection holds. */
+    function pickButton(attribute, id, label, meta, row, pressed = null) {
       const picture = row.picture || ASSETS + row.previews.map;
       return `<button type="button" class="discover-pick" ${attribute}="${esc(id)}"
         aria-controls="discover-grid"${pressed === null ? '' : ` aria-pressed="${pressed}"`}>
-        <img src="${esc(picture)}" alt="" loading="lazy"><span>${esc(label)}</span></button>`;
+        <img src="${esc(picture)}" alt="" loading="lazy"><span class="discover-pick-text">
+        <span class="discover-pick-name">${esc(label)}</span><span class="discover-pick-meta">${esc(meta)}</span></span></button>`;
     }
 
     function renderPicks() {
       const rows = allRows();
       node('discover-featured').innerHTML = dailyPicks(rows).map(row =>
-        pickButton('data-discover-pick', row.id, row.kind ? t(row.name) : row.name, row)).join('');
+        pickButton('data-discover-pick', row.id, row.kind ? t(row.name) : row.name, kindLabel(row.kind), row)).join('');
       node('discover-collections').innerHTML = COLLECTIONS.map(group => {
-        const cover = rows.find(row => row.id === group.members[0]);
-        return cover ? pickButton('data-discover-collection', group.id, t(group.title), cover, group === collection) : '';
+        const cover = rows.find(row => row.id === group.cover);
+        const count = group.members.filter(id => rows.some(row => row.id === id)).length;
+        const meta = count === 1 ? t('1 item') : t('{count} items', {count});
+        return cover ? pickButton('data-discover-collection', group.id, t(group.title), meta, cover, group === collection) : '';
       }).join('');
     }
 
@@ -548,5 +564,5 @@
       state: () => ({ catalogue, filters, opened }) };
   }
 
-  return { create, filtered, dailyPicks, searchRows, COLLECTIONS, timeText, diskText, rarityLabel, tagLabel, RARITIES };
+  return { create, filtered, dailyPicks, searchRows, COLLECTIONS, timeText, diskText, rarityLabel, tagLabel, kindLabel, RARITIES };
 }));
