@@ -531,7 +531,7 @@ class Source:
     """The saved fields a render reads, loaded once and sampled per tile."""
 
     def __init__(self, world_dir: str):
-        from .manifest import read_json
+        from .manifest import read_json, read_shared_json
 
         self.world_dir = str(world_dir)
         data_path = os.path.join(self.world_dir, "world_data.npz")
@@ -638,7 +638,7 @@ class Source:
             self.radius_km = self.sheet.radius_km
         self.seed = int(self.saved_config.get(
             "seed", getattr(self.cfg, "seed", 0)) or 0)
-        self.summary = read_json(
+        self.summary = read_shared_json(
             os.path.join(self.world_dir, "world_summary.json"), {}) or {}
 
     # -- geometry ---------------------------------------------------------

@@ -22,6 +22,8 @@ import copy
 import math
 import os
 import re
+import threading
+from collections import OrderedDict
 from contextlib import contextmanager
 from functools import cached_property
 from typing import Any, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Tuple
@@ -1101,7 +1103,9 @@ class _World:
 # Index
 # --------------------------------------------------------------------------
 
-_INDEX_CACHE: Dict[str, Tuple[tuple, dict]] = {}
+_INDEX_CACHE: OrderedDict[str, Tuple[tuple, dict]] = OrderedDict()
+_INDEX_LOCK = threading.Lock()
+_INDEX_WORLDS = 4
 
 
 def _entry(kind: str, fid: str, name: str, subtitle: str = "",
@@ -1133,9 +1137,11 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
                                *([_region_peoples_file(*home)] if home else [])))
     from .city_world import index_stamp as _city_stamp
     stamp = (stamp, _city_stamp(root))
-    cached = _INDEX_CACHE.get(root)
-    if cached and cached[0] == stamp:
-        return cached[1]
+    with _INDEX_LOCK:
+        cached = _INDEX_CACHE.get(root)
+        if cached and cached[0] == stamp:
+            _INDEX_CACHE.move_to_end(root)
+            return cached[1]
     world = _World(root)
     entries: List[Dict[str, Any]] = []
     names = world.names
@@ -1456,7 +1462,11 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
                    if any(row["group"] == key for row in entries)],
         "statuses": STATUS_LABELS,
     }
-    _INDEX_CACHE[root] = (stamp, index)
+    with _INDEX_LOCK:
+        _INDEX_CACHE[root] = (stamp, index)
+        _INDEX_CACHE.move_to_end(root)
+        while len(_INDEX_CACHE) > _INDEX_WORLDS:
+            _INDEX_CACHE.popitem(last=False)
     return index
 
 

@@ -114,15 +114,17 @@ def test_a_failed_reading_never_fails_the_status_poll(monkeypatch):
 def test_a_build_clears_what_the_server_read_for_open_worlds(monkeypatch):
     """Opening a Full world filled about 200 MB of read caches that stayed
     beside the build simulating next to them (world/read_caches.py)."""
-    from world import climate_explain, gazetteer, hazard_maps, read_caches
+    from world import climate_explain, gazetteer, hazard_maps, read_caches, upsample
     from world.stage_checkpoint import _code_fingerprint
     monkeypatch.setitem(climate_explain._MODEL_CACHE, ("probe", 1.0), {"model": 1})
     monkeypatch.setitem(gazetteer._INDEX_CACHE, "probe", ((), {}))
+    monkeypatch.setitem(upsample._COURSES, "probe", [])
     cached = [value for value in vars(hazard_maps).values() if hasattr(value, "cache_info")]
     assert cached
     _code_fingerprint()
     assert read_caches.release() >= 2
     assert not climate_explain._MODEL_CACHE and not gazetteer._INDEX_CACHE
+    assert not upsample._COURSES
     assert all(value.cache_info().currsize == 0 for value in cached)
     # The process's identity is read once per process and is left alone.
     assert _code_fingerprint.cache_info().currsize == 1

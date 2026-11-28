@@ -434,6 +434,23 @@ def test_index_cache_follows_the_saved_files(world: Path):
     assert next(row for row in second["entries"] if row["id"] == "cities:C1")["name"] == "Renamed"
 
 
+def test_index_cache_keeps_recently_reopened_worlds(tmp_path, monkeypatch):
+    from collections import OrderedDict
+    from world import gazetteer
+
+    monkeypatch.setattr(gazetteer, "_INDEX_CACHE", OrderedDict())
+    monkeypatch.setattr(gazetteer, "_INDEX_WORLDS", 2)
+    first, second, third = [
+        str(build_world(tmp_path / name).resolve()) for name in ("first", "second", "third")
+    ]
+    index = build_gazetteer_index(first)
+    previous = build_gazetteer_index(second)
+    assert build_gazetteer_index(first) is index
+    build_gazetteer_index(third)
+    assert list(gazetteer._INDEX_CACHE) == [first, third]
+    assert build_gazetteer_index(second) == previous
+
+
 # --------------------------------------------------------------------------
 # Dossiers
 # --------------------------------------------------------------------------

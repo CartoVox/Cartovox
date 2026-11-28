@@ -46,7 +46,7 @@ READ_MODULES = (
 #: module takes around it, or None).
 DICT_CACHES = (
     ("world.climate_explain", "_MODEL_CACHE", None),
-    ("world.gazetteer", "_INDEX_CACHE", None),
+    ("world.gazetteer", "_INDEX_CACHE", "_INDEX_LOCK"),
     ("world.continent_views", "_ARRAYS", "_LOCK"),
     ("world.continent_views", "_TILES", "_LOCK"),
     ("world.continent_views", "_RANGES", "_LOCK"),
@@ -83,6 +83,7 @@ DICT_CACHES = (
     ("world.battle_sim", "_FIELDS", None),
     ("world.quick_look", "_BEFORE_CACHE", "_CACHE_LOCK"),
     ("world.vector_map", "_REACH_CACHE", None),
+    ("world.upsample", "_COURSES", "_COURSES_LOCK"),
     ("world.downscale", "_RECENT", None),
     ("world.cell_inspector", "_IRRIGATION_SOURCES", None),
     # The newest worlds' parsed summaries, shared between requests.

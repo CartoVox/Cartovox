@@ -611,7 +611,7 @@ def _analyse(world_dir: str, digest: str) -> Dict[str, Any]:
 
 def _analysed(world_dir: str, digest: str) -> Dict[str, Any]:
     from .field_source import WorldFieldSource
-    from .manifest import read_json
+    from .manifest import read_shared_json
     source = WorldFieldSource(world_dir)
     wanted = (LANDMASS_FIELD, "land", "continental_crust", "plate_id", "realm")
     fields = source.fields([name for name in wanted if name in source.available()])
@@ -620,7 +620,7 @@ def _analysed(world_dir: str, digest: str) -> Dict[str, Any]:
             "This world was made before continent maps. Update it to this version first.")
     grid = source.frame.grid
     labels = np.asarray(fields[LANDMASS_FIELD])
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    summary = read_shared_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     bounds = [row for row in summary.get("continent_bounds") or [] if isinstance(row, Mapping)]
     if not bounds and getattr(grid, "plane", False):
         # A flat world's summary lists its landmasses its own way.
@@ -666,6 +666,9 @@ def analyse(world_dir: str) -> Dict[str, Any]:
             return _ANALYSES[key]
     result = _analyse(world_dir, digest)
     with _ANALYSES_LOCK:
+        # A renamed or rebuilt world cannot use its previous full-grid analysis.
+        for stale in [other for other in _ANALYSES if other[0] == key[0] and other != key]:
+            del _ANALYSES[stale]
         _ANALYSES[key] = result
         while len(_ANALYSES) > _ANALYSES_KEPT:
             _ANALYSES.popitem(last=False)

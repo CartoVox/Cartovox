@@ -1374,6 +1374,21 @@ def _live_frames(world_dir: str, rid: str, level: str, plan: Mapping[str, Any],
     return offer
 
 
+def _build_new_procedural_tile(task):
+    # An unbuilt procedural tile has no old inputs to compare. Its worker
+    # keeps the new reference alongside the tile before the parent publishes
+    # either. This bounds live input grids by the number of running workers.
+    reference = task.get("new_reference")
+    if reference is None:
+        return rs.run_nested_tile(task)
+    task = dict(task)
+    del task["new_reference"]
+    result = rs.run_nested_tile(task)
+    reads = task_reads(task)
+    write_reads(reference, reads)
+    return {**result, "reads_key": reads["key"]}
+
+
 def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, workers, room,
               window, budget_bytes, preview) -> Dict[str, Any]:
     """:func:`generate`'s build."""
@@ -1569,9 +1584,12 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
             # Its reads within their tolerance of those it was last built
             # from (a survey's, of those its tile's ground was built from).
             survey = mode == "survey"
-            return reads_hold(inputs_path(world_dir, rid, level, sf.step,
-                                          "build" if survey else mode, tile_id),
-                              held_reads[(mode, tile_id)], same_key=not survey)
+            matched = reads_hold(inputs_path(world_dir, rid, level, sf.step,
+                                             "build" if survey else mode, tile_id),
+                                 held_reads[(mode, tile_id)], same_key=not survey)
+            if matched and mode in ("water", "surface"):
+                del held_reads[(mode, tile_id)]
+            return matched
 
         def keep_reads(mode, tile_id):
             write_reads(inputs_path(world_dir, rid, level, sf.step, mode, tile_id),
@@ -1668,7 +1686,9 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
 
         # -- the step's tiles: those whose reads moved ----------------------
         build_tasks = {task["tile"]["id"]: task for task in tasks_for("build", sf.tiles, scales)}
-        keys = {tile_id: key_of("build", task) for tile_id, task in build_tasks.items()}
+        new_procedural = set(build_tasks).difference(candidates) if procedural else set()
+        keys = {tile_id: key_of("build", task) for tile_id, task in build_tasks.items()
+                if tile_id not in new_procedural}
         kept: Dict[str, Dict[str, Any]] = {}
         for tile_id, tile in candidates.items():
             if tile.get("key") != keys.get(tile_id):
@@ -1694,6 +1714,9 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
                 tiles_by_id[tile_id]["survey"] = survey
         publish()
         todo = [build_tasks[t["id"]] for t in sf.tiles if t["id"] not in kept]
+        for tile_id in new_procedural:
+            build_tasks[tile_id]["new_reference"] = inputs_path(
+                world_dir, rid, level, sf.step, "build", tile_id)
         clock = time.perf_counter()
         built: List[Dict[str, Any]] = []
         ground_share = 0.5 if routed else 0.9
@@ -1707,9 +1730,11 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
             tile.update({key_: result[key_] for key_ in
                          ("digest", "bytes", "cells", "land_cells", "solved_cells", "seconds",
                           "peak_rss_bytes")})
-            tile["key"] = keys[result["id"]]
+            tile["key"] = (result["reads_key"] if result["id"] in new_procedural
+                           else keys[result["id"]])
             tile["edits"] = len(build_tasks[result["id"]].get("edits") or [])
-            keep_reads("build", result["id"])
+            if result["id"] not in new_procedural:
+                keep_reads("build", result["id"])
             if procedural:
                 tile["unjoined_digest"] = result["digest"]
                 unjoined = unjoined_path(world_dir, rid, level, sf.step, result["id"])
@@ -1740,7 +1765,8 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
                     confine_seeds[tile_id] = seed_cells
         count = pool(len(todo))
         try:
-            cg._run_all(todo, count, built_one, stop, log, runner=runner)
+            cg._run_all(todo, count, built_one, stop, log,
+                        runner=_build_new_procedural_tile if new_procedural else runner)
         finally:
             entry["build_seconds"] = round(time.perf_counter() - clock, 3)
             entry["workers"] = int(count)
