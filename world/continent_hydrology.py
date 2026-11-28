@@ -254,16 +254,16 @@ def assemble(window: TileWindow, crop: WorldCrop, archives: Sequence[Tuple[str, 
             owner[here][owned] = k
             for name in names:
                 if name in data.files:
-                    out[name][here][owned] = np.asarray(data[name][there], dtype=np.float64)[owned]
+                    np.copyto(out[name][here], data[name][there], where=owned, casting="unsafe")
     missing = owner < 0
     if missing.any():
         row, col = crop.cell_of(window.lat, window.lon)
+        rows, cols = row[missing], col[missing]
         for name in names:
             if name in crop.fields:
-                world = np.asarray(crop.fields[name], dtype=np.float64)[row, col]
-                out[name] = np.where(missing, world, out[name])
+                out[name][missing] = crop.fields[name][rows, cols]
         if not window.reached.all():
-            out["land"] = np.where(window.reached, out["land"], 0.0)
+            out["land"][~window.reached] = 0.0
     out["land"] = out["land"] > 0.5
     out["owner"] = owner
     return out

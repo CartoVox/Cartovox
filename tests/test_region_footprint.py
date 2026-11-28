@@ -27,6 +27,24 @@ FACTOR = 8
 SIDE = 1010
 
 
+def test_adjacent_tiles_reuse_parent_fields_until_the_archive_is_replaced(tmp_path):
+    from world import region_steps
+
+    path = tmp_path / "ground.npz"
+    other = tmp_path / "other.npz"
+    field = np.arange(16, dtype=np.int32)
+    np.savez(path, height=field)
+    np.savez(other, height=-field)
+    reader = region_steps.ParentTileReader(max_bytes=field.nbytes)
+    first = reader(path, ("height",))
+    assert reader(path, ("height",)) is first
+    np.testing.assert_array_equal(reader(other, ("height",))["height"], -field)
+    assert reader(path, ("height",)) is not first
+    other.replace(path)
+    np.testing.assert_array_equal(reader(path, ("height",))["height"], -field)
+    assert reader.bytes == field.nbytes
+
+
 def _task(mode="build", tile_id="0-0"):
     frame = LAEAFrame(90.0, 0.0, CELL_KM, SIDE, SIDE, RADIUS_KM)
     row, col = (int(v) for v in tile_id.split("-"))

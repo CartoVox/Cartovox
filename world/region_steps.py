@@ -42,6 +42,7 @@ tiles build in any order on any number of workers to the same bytes.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import math
 import os
 import time
@@ -244,8 +245,38 @@ def decode(arrays: Mapping[str, np.ndarray]) -> Dict[str, np.ndarray]:
     return out
 
 
+def read_tile_fields(path, names):
+    with np.load(path, allow_pickle=False) as data:
+        return {name: data[name] for name in names if name in data.files}
+
+
+class ParentTileReader:
+    """Reuse decoded parent fields across adjacent tiles during planning of one step."""
+
+    def __init__(self, max_bytes=96 * 1024 ** 2):
+        self.max_bytes = max_bytes
+        self.bytes = 0
+        self.entries = OrderedDict()
+
+    def __call__(self, path, names):
+        stamp = os.stat(path)
+        key = (path, stamp.st_dev, stamp.st_ino, stamp.st_mtime_ns, stamp.st_size, names)
+        if key in self.entries:
+            self.entries.move_to_end(key)
+            return self.entries[key][0]
+        fields = read_tile_fields(path, names)
+        size = sum(field.nbytes for field in fields.values())
+        if 0 < size <= self.max_bytes:
+            while self.bytes + size > self.max_bytes:
+                _, (_, removed) = self.entries.popitem(last=False)
+                self.bytes -= removed
+            self.entries[key] = (fields, size)
+            self.bytes += size
+        return fields
+
+
 def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
-                names: Sequence[str]) -> tuple:
+                names: Sequence[str], *, reader=read_tile_fields) -> tuple:
     """Fields ``names`` over the frame's rows and columns ``bounds``
     (``[r0, r1, c0, c1]``, which may reach past the frame), stitched from the
     stored cells of ``tiles`` (each with its ``path``, its water archive's
@@ -254,6 +285,8 @@ def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
     r0, r1, c0, c1 = (int(v) for v in bounds)
     shape = (r1 - r0, c1 - c0)
     known = np.zeros(shape, dtype=bool)
+    wanted = tuple(dict.fromkeys(("owned", "window", "elevation_q", "elevation_offset",
+                                  "elevation_step", *names)))
     out: Dict[str, np.ndarray] = {}
     for tile in tiles:
         tr0, tr1, tc0, tc1 = (int(v) for v in tile["bounds"])
@@ -268,11 +301,7 @@ def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
         for path in (tile.get("water"), tile["path"], tile.get("surface")):
             if not path or not os.path.isfile(path):
                 continue
-            with np.load(path, allow_pickle=False) as data:
-                raw.update({name: np.asarray(data[name]) for name in
-                            ("owned", "window", "elevation_q", "elevation_offset",
-                             "elevation_step", *names)
-                            if name in data.files and name not in raw})
+            raw.update(reader(path, tuple(name for name in wanted if name not in raw)))
         arrays = decode(raw)
         if HEIGHT_STEP_FIELD in names and "elevation_step" in raw:
             # The height step a procedural tile stores its heights to, at
@@ -290,8 +319,7 @@ def read_window(tiles: Sequence[Mapping[str, Any]], bounds: Sequence[int],
             value = arrays[name]
             if name not in out:
                 out[name] = np.zeros(shape, dtype=value.dtype)
-            target = out[name][dst]
-            target[part] = value[src][part]
+            np.copyto(out[name][dst], value[src], where=part, casting="unsafe")
         known[dst] |= part
     return out, known
 
@@ -1151,7 +1179,7 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     from .allocator import release_freed_blocks
     from .config import load_saved_config
     from .continent_climate import tile_climate
-    from .continent_generation import (SURVEY_BINS, _peak_rss_bytes, detail_bytes,
+    from .continent_generation import (SURVEY_BINS, _peak_rss_bytes, detail_bytes, owned_fields,
                                        write_archive)
     from .continent_terrain import survey_power, tile_ground
     from .frames import LAEAFrame
@@ -1235,12 +1263,7 @@ def run_nested_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         # Its water is routed once every tile of the step is built (mode
         # "water"), on the ground they all stored.
         merged = {**ground, **geology, **climate}
-        for name, dtype in nested_types().items():
-            value = np.asarray(merged[name])
-            if dtype == np.float16:
-                value = np.clip(value, -65000.0, 65000.0)
-            value = value.astype(dtype)
-            arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
+        arrays.update(owned_fields(merged, nested_types(), owned))
     else:
         clock = time.perf_counter()
         carried = carry_water(window, above_water, ground, boundary, cfg, task["seed"],

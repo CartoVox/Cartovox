@@ -244,8 +244,8 @@ def read_tile(path: str, names: Optional[Iterable[str]] = None) -> Dict[str, np.
     ``window`` and ``owned`` placing them), so a view reading one field does
     not inflate the rest."""
     with np.load(path, allow_pickle=False) as data:
-        wanted = data.files if names is None else [
-            name for name in data.files if name in set(names) | {"window", "owned"}]
+        selected = None if names is None else set(names) | {"window", "owned"}
+        wanted = data.files if selected is None else [name for name in data.files if name in selected]
         return {name: np.asarray(data[name]) for name in wanted}
 
 
@@ -436,7 +436,7 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
     ``path_for(tile_id)`` is where each tile's ground is written and
     ``water_for(tile_id)`` its water (by default the continent's Standard
     tiles; a region's first step passes its own). A water task (``mode``
-    "water") also names every tile's ground archive, which it reads round
+    "water") names the overlapping tiles' ground archives round
     its window; a surface task (``mode`` "surface") its ground and water
     archives. ``edits`` are the strokes painted on continent maps
     (world/continent_sculpt.py); each ground task carries those reaching
@@ -456,6 +456,9 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
     if water_for is None:
         def water_for(tile_id):
             return water_path(world_dir, number, tile_id)
+    # Water and surface read only the windows that meet this tile. Keep the
+    # same neighbour order for ownership along a shared edge.
+    adjacent = neighbours(cf) if mode in ("water", "surface") else {}
     out = []
     for tile in tiles:
         window = TileWindow(frame, cf.factor, tile, cf.reach_km)
@@ -481,12 +484,10 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
             "edits": laid,
             "water": dict(inputs.get("water") or {},
                           world_seed=int(inputs["config"].get("seed") or 0),
-                          archives=[(t["id"], path_for(t["id"]))
-                                    for t in cf.tiles] if mode == "water" else []),
-            "surface": {"archives": [(t["id"], path_for(t["id"]))
-                                     for t in cf.tiles],
-                        "water_archives": [(t["id"], water_for(t["id"]))
-                                           for t in cf.tiles]} if mode == "surface" else {},
+                          archives=[(tid, path_for(tid)) for tid in adjacent[tile["id"]]]
+                          if mode == "water" else []),
+            "surface": {"archives": [(tid, path_for(tid)) for tid in adjacent[tile["id"]]],
+                        "water_archives": [(tid, water_for(tid)) for tid in adjacent[tile["id"]]]} if mode == "surface" else {},
         })
         if mode == "build" and inputs.get("crisp_edges"):
             # A crisp island's edge is the tile's coast (world/crisp_coasts.py).
@@ -525,6 +526,23 @@ def _peak_rss_bytes() -> Optional[int]:
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # Linux counts kilobytes, macOS bytes.
     return int(peak) if os.uname().sysname == "Darwin" else int(peak) * 1024
+
+
+def owned_fields(fields, dtypes, owned):
+    """Pack each tile field once, leaving a zero at cells stored by its neighbour."""
+    complete = owned.all()
+    arrays = {}
+    for name, dtype in dtypes.items():
+        value = np.asarray(fields[name])
+        if dtype == np.float16:
+            value = np.clip(value, -65000.0, 65000.0)
+        if complete and value.shape == owned.shape:
+            arrays[name] = value.astype(dtype, copy=False)
+        else:
+            output = np.zeros(owned.shape, dtype=dtype)
+            np.copyto(output, value, where=owned, casting="unsafe")
+            arrays[name] = output
+    return arrays
 
 
 def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
@@ -592,14 +610,7 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
         # first step, world/region_generation.py), so maps can say so.
         arrays["detail"] = detail_bytes(task["detail"])
     merged = {**ground, **geology, **climate}
-    for name, dtype in ground_fields().items():
-        value = np.asarray(merged[name])
-        if dtype == np.float16:
-            value = np.clip(value, -65000.0, 65000.0)
-        value = value.astype(dtype)
-        # Cells another tile stores are left out of this one (zero packs to
-        # almost nothing).
-        arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
+    arrays.update(owned_fields(merged, ground_fields(), owned))
     clock = time.perf_counter()
     digest = write_archive(task["path"], arrays)
     timings["write"] = round(time.perf_counter() - clock, 4)
@@ -643,12 +654,7 @@ def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, An
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,
                                   window.factor], dtype=np.int64)}
-    for name, dtype in WATER_FIELDS.items():
-        value = np.asarray(result[name])
-        if dtype == np.float16:
-            value = np.clip(value, -65000.0, 65000.0)
-        value = value.astype(dtype)
-        arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
+    arrays.update(owned_fields(result, WATER_FIELDS, owned))
     clock = time.perf_counter()
     digest = write_archive(task["path"], arrays)
     timings["write"] = round(time.perf_counter() - clock, 4)
@@ -838,7 +844,7 @@ def task_key(task: Mapping[str, Any], ground: Optional[Mapping[str, Optional[str
             continue
         value = np.ascontiguousarray(crop["fields"][name])
         digest.update(f"|{name}|{value.dtype.str}|{value.shape}|".encode("utf-8"))
-        digest.update(value.tobytes())
+        digest.update(value)
     if ground is not None:
         digest.update(json.dumps(sorted(ground.items())).encode("utf-8"))
     return digest.hexdigest()
@@ -1330,8 +1336,12 @@ def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         # Only the world's fields on its own grid stand in where no tile
         # stores a cell (a half-resolution seasonal frame does not).
-        world = {name: np.asarray(data[name]) for name in names if name in data.files
-                 and np.shape(data[name]) == (grid.h, grid.w)}
+        world = {}
+        for name in names:
+            if name in data.files:
+                field = data[name]
+                if field.shape == (grid.h, grid.w):
+                    world[name] = field
     crop = WorldCrop(grid.h, grid.w, float(grid.radius_km), 0, grid.h, 0, grid.w, world)
     lat = np.nan_to_num(frame.lat_deg)
     lon = np.nan_to_num(frame.lon_deg)

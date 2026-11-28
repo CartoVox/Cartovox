@@ -128,6 +128,22 @@ def test_the_noise_is_the_continents_and_agrees_in_any_window():
     assert not np.array_equal(whole, ct.coordinate_fbm(6, y, x, 56.0, 5, 0.72))
 
 
+@pytest.mark.parametrize("latitude,longitude", [(0, 179), (88, -179)])
+def test_crop_samples_match_the_full_tile_at_its_edges(latitude, longitude):
+    from world.frames import LAEAFrame
+
+    frame = LAEAFrame(latitude, longitude, 300.0, 117, 101, RADIUS)
+    tile = {"halo": [0, 101, 0, 117]}
+    window = ct.TileWindow(frame, 8, tile, 2 * RADIUS)
+    sampled_lat, sampled_lon = window.sample_points(step=9)
+    assert "_fine_grid" not in vars(window)
+    rows = np.unique(np.r_[np.arange(0, window.shape[0], 9), window.shape[0] - 1])
+    cols = np.unique(np.r_[np.arange(0, window.shape[1], 9), window.shape[1] - 1])
+    np.testing.assert_array_equal(sampled_lat, window.lat[np.ix_(rows, cols)])
+    np.testing.assert_array_equal(sampled_lon, window.lon[np.ix_(rows, cols)])
+    assert not window.reached.all()
+
+
 def test_tile_archives_are_the_same_bytes_and_load(tmp_path):
     arrays = {"elevation": np.arange(12, dtype=np.float32).reshape(3, 4),
               "land": np.eye(3, 4, dtype=bool)}
@@ -139,6 +155,8 @@ def test_tile_archives_are_the_same_bytes_and_load(tmp_path):
     loaded = gen.read_tile(str(tmp_path / "a.npz"))
     assert np.array_equal(loaded["elevation"], arrays["elevation"])
     assert loaded["land"].dtype == np.bool_
+    selected = gen.read_tile(str(tmp_path / "a.npz"), iter(["land"]))
+    assert list(selected) == ["land"]
 
 
 def test_a_continent_is_generated_faithful_to_its_world_and_leaves_the_world_alone(

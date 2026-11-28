@@ -629,7 +629,7 @@ def run_surface(task: Mapping[str, Any], window: TileWindow, crop: WorldCrop, ow
     """Classify one tile's surface on the ground and water every tile stored
     and write its surface archive."""
     from .allocator import release_freed_blocks
-    from .continent_generation import _peak_rss_bytes, write_archive
+    from .continent_generation import _peak_rss_bytes, owned_fields, write_archive
     from .continent_hydrology import assemble
     surface = task["surface"]
     clock = time.perf_counter()
@@ -655,12 +655,7 @@ def run_surface(task: Mapping[str, Any], window: TileWindow, crop: WorldCrop, ow
     arrays = {"owned": owned,
               "window": np.array([window.row0, window.row1, window.col0, window.col1,
                                   window.factor], dtype=np.int64)}
-    for name, dtype in TILE_FIELDS.items():
-        value = np.asarray(result[name])
-        if dtype == np.float16:
-            value = np.clip(value, -65000.0, 65000.0)
-        value = value.astype(dtype)
-        arrays[name] = np.where(owned, value, np.zeros((), dtype=dtype)).astype(dtype)
+    arrays.update(owned_fields(result, TILE_FIELDS, owned))
     clock = time.perf_counter()
     digest = write_archive(task["path"], arrays)
     timings["write"] = round(time.perf_counter() - clock, 4)

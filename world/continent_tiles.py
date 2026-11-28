@@ -24,6 +24,7 @@ they are built in.
 
 from __future__ import annotations
 
+from functools import cached_property
 import math
 from typing import Any, Iterable, Mapping, Optional, Tuple
 
@@ -330,14 +331,6 @@ class TileWindow:
         self.cols = np.arange(self.col0, self.col1)
         self.x_km = frame.x_min_km + (self.cols + 0.5) * self.cell_km
         self.y_km = frame.y_max_km - (self.rows + 0.5) * self.cell_km
-        x, y = np.meshgrid(self.x_km, self.y_km)
-        lat, lon = frame.inverse_km(x, y)
-        reached = np.isfinite(lat) & np.isfinite(lon)
-        #: Cells with a point of the sphere (not past the antipode's circle).
-        self.reached = reached
-        self.inside = reached & (np.hypot(x, y) <= self.reach_km)
-        self.lat = np.where(reached, lat, _UNREACHED_LAT)
-        self.lon = np.where(reached, lon, 0.0)
         # The parent blocks' centres.
         crows = np.arange(self.row0 // f, self.row1 // f)
         ccols = np.arange(self.col0 // f, self.col1 // f)
@@ -349,6 +342,33 @@ class TileWindow:
         self.coarse_reached = creached
         self.coarse_lat = np.where(creached, clat, _UNREACHED_LAT)
         self.coarse_lon = np.where(creached, clon, 0.0)
+
+    def _project(self, x_axis, y_axis):
+        x, y = np.meshgrid(x_axis, y_axis)
+        lat, lon = self.frame.inverse_km(x, y)
+        reached = np.isfinite(lat) & np.isfinite(lon)
+        return np.where(reached, lat, _UNREACHED_LAT), np.where(reached, lon, 0.0), reached
+
+    @cached_property
+    def _fine_grid(self):
+        # Workers solve the full window. The task planner needs only a sparse footprint.
+        return self._project(self.x_km, self.y_km)
+
+    @property
+    def lat(self):
+        return self._fine_grid[0]
+
+    @property
+    def lon(self):
+        return self._fine_grid[1]
+
+    @property
+    def reached(self):
+        return self._fine_grid[2]
+
+    @cached_property
+    def inside(self):
+        return self.reached & (np.hypot(self.x_km[None, :], self.y_km[:, None]) <= self.reach_km)
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -362,7 +382,10 @@ class TileWindow:
         """Latitude and longitude of every ``step``-th cell and the border."""
         rows = np.unique(np.r_[np.arange(0, self.shape[0], step), self.shape[0] - 1])
         cols = np.unique(np.r_[np.arange(0, self.shape[1], step), self.shape[1] - 1])
-        return self.lat[np.ix_(rows, cols)], self.lon[np.ix_(rows, cols)]
+        if "_fine_grid" in self.__dict__:
+            return self.lat[np.ix_(rows, cols)], self.lon[np.ix_(rows, cols)]
+        lat, lon, _ = self._project(self.x_km[cols], self.y_km[rows])
+        return lat, lon
 
     def ownership(self, crop: WorldCrop, listed: Iterable[str],
                   tile_cells: int = TILE_CELLS) -> np.ndarray:

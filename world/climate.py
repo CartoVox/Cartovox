@@ -1021,7 +1021,7 @@ def _area_quantile(field, cell_area_km2, share):
     order = np.argsort(values, kind="stable")
     cumulative = np.cumsum(weights[order])
     index = int(np.searchsorted(cumulative, share * cumulative[-1]))
-    return float(values[order][min(index, values.size - 1)])
+    return float(values[order[min(index, values.size - 1)]])
 
 
 def stress_equivalent_wind(weights, u, v, gust=0.0):
@@ -1283,9 +1283,16 @@ class Climate:
         # temperature on the planet. Defining it this way makes the swing
         # average to zero by construction, so the annual mean is exactly the
         # level and the two definitions can never drift apart again.
-        seasonal_stack = np.stack([
-            self._profile(self.insolation(self.declination(p), p))
-            for p in phases])
+        # The annual mean has consumed these twelve flux planes. Replace each
+        # with its temperature profile, keeping the same plane order for the
+        # weighted reduction and the same profile precision as np.stack.
+        first_profile = self._profile(q_stack[0])
+        seasonal_stack = (q_stack if first_profile.dtype == q_stack.dtype
+                          else np.empty(q_stack.shape, dtype=first_profile.dtype))
+        seasonal_stack[0] = first_profile
+        del first_profile
+        for index in range(1, len(phases)):
+            seasonal_stack[index] = self._profile(q_stack[index])
         self._seasonal_ref = np.tensordot(
             orbital_weights, seasonal_stack, axes=(0, 0))
 

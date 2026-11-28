@@ -750,7 +750,7 @@ def _near_deltas(task: Mapping[str, Any], deltas: Sequence[Mapping[str, float]])
     return out
 
 
-def _above_window(task: Mapping[str, Any]):
+def _above_window(task: Mapping[str, Any], reader=rs.read_tile_fields):
     """What a finer step's tile reads of the step above: its ground, water
     and surface under the tile's window's parent blocks and the ring of them
     its water reads."""
@@ -765,7 +765,7 @@ def _above_window(task: Mapping[str, Any]):
                                  *(parent.get("water_names") or ())]))
     if parent.get("kind") == "procedural":
         names += (rs.HEIGHT_STEP_FIELD,)
-    return rs.read_window(parent["tiles"], need, names)
+    return rs.read_window(parent["tiles"], need, names, reader=reader)
 
 
 #: A step keeps the yardstick it was built with while the one measured now is
@@ -915,7 +915,8 @@ def _outside_cleared(value: np.ndarray, footprint: np.ndarray) -> np.ndarray:
     return np.where(footprint, value, np.asarray(fill).astype(value.dtype)).astype(value.dtype)
 
 
-def task_reads(task: Mapping[str, Any], own: Optional[Mapping[str, Optional[str]]] = None
+def task_reads(task: Mapping[str, Any], own: Optional[Mapping[str, Optional[str]]] = None,
+               *, parent_reader=rs.read_tile_fields
                ) -> Dict[str, Any]:
     """What one tile's pass reads, split in two: ``key``, a digest of what
     must hold exactly (the frame, rules, seed, yardsticks and strokes, which
@@ -963,7 +964,7 @@ def task_reads(task: Mapping[str, Any], own: Optional[Mapping[str, Optional[str]
                            "tiles": [{k: v for k, v in tile.items()
                                       if k not in ("path", "water", "surface")}
                                      for tile in parent["tiles"]]}
-        above, known = _above_window(task)
+        above, known = _above_window(task, parent_reader)
         fields.update({f"above/{name}": value for name, value in above.items()})
     for name, value in fields.items():
         value = np.asarray(value)
@@ -1106,9 +1107,9 @@ def _all_held(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepFrame
     return True
 
 
-def _anchor_key(task, native_basis):
+def _anchor_key(task, native_basis, current_key):
     """A stroke can blend into a saved tile built on the same native ground."""
-    base = task_reads({**task, "edits": []})["key"]
+    base = task_reads({**task, "edits": []})["key"] if task.get("edits") else current_key
     return _key(base, native_basis) if native_basis else base
 
 
@@ -1127,7 +1128,7 @@ def _changes_kept_local(here: str, sf: rm.StepFrame, tasks: Sequence[Mapping[str
         reference = os.path.join(here, INPUTS_DIR, "build", f"{tile_id}{cg.TILE_SUFFIX}")
         if record.get("key") == reads["key"] and reads_hold(reference, reads):
             continue
-        if rcf.seeds(here, sf, task, reads, _anchor_key(task, native_basis),
+        if rcf.seeds(here, sf, task, reads, _anchor_key(task, native_basis, reads["key"]),
                      planet_radius_km) is None:
             return False
         local = True
@@ -1555,11 +1556,12 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
             return _with_drawing(out, drawing)
 
         held_reads: Dict[tuple, Dict[str, Any]] = {}
+        parent_reader = rs.ParentTileReader()
 
         def key_of(mode, task, own=None):
             # What the pass reads (task_reads), kept until it has run. ``own``:
             # the archives of this step it reads (water, surface), by digest.
-            reads = task_reads(task, own)
+            reads = task_reads(task, own, parent_reader=parent_reader)
             held_reads[(mode, task["tile"]["id"])] = reads
             return reads["key"]
 
@@ -1731,7 +1733,7 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
         if routed:
             for task in todo:
                 tile_id = task["tile"]["id"]
-                base_keys[tile_id] = _anchor_key(task, native_basis)
+                base_keys[tile_id] = _anchor_key(task, native_basis, keys[tile_id])
                 seed_cells = rcf.seeds(here, sf, task, held_reads[("build", tile_id)],
                                        base_keys[tile_id], float(plan["grid"].radius_km))
                 if seed_cells is not None:
