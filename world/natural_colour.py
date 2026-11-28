@@ -159,8 +159,11 @@ def open_water(elevation):
     return np.asarray(SHALLOW_WATER_RGB) * (1.0 - depth) + np.asarray(DEEP_WATER_RGB) * depth
 
 
-def native_rgb(data, season="annual", *, radius_km, spec=None):
-    """Unshaded native-grid RGB; source arrays are never changed."""
+def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True):
+    """Unshaded native-grid RGB; source arrays are never changed. ``sea_ice``
+    False leaves the sea open water (the Library card: a world read at a
+    glance, where a frozen ocean drawn white read as a broken picture)."""
+    sea_ice_wanted = bool(sea_ice)
     spec = spec or source_spec(data)
     if season != "annual" and season not in spec["seasons"]:
         raise ValueError("Season is unavailable; choose annual or a saved temperature season")
@@ -203,7 +206,9 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
         banks &= land & ~lake & ~river
         rgb[banks] = rgb[banks] * .88 + np.array((54., 111., 61.)) * .12
     sea_ice = np.zeros(land.shape)
-    if temperature is not None:
+    if not sea_ice_wanted:
+        pass
+    elif temperature is not None:
         # Saline sea and fresh lakes freeze at different temperatures. This
         # is explicitly a thermal appearance proxy, not solved seasonal ice.
         sea_ice[~land] = np.clip((-1.8 - temperature[~land]) / 5., 0., 1.)

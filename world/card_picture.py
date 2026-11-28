@@ -38,7 +38,7 @@ SIZES = (720, 1600, 2560)
 #: Width over height, the card's own (web/styles.css ``.card-media``).
 ASPECT = 2.0
 #: Bumped when the drawing changes, so kept pictures are drawn again.
-VERSION = 1
+VERSION = 2
 CONTENT_TYPE = "image/webp"
 WEBP_QUALITY = 86
 #: What stands behind any part of a picture the world does not cover (a
@@ -206,7 +206,10 @@ def _fields_picture(world_dir: str, width: int, height: int, *, flat: bool):
     radius_km = saved_radius_km(world_dir)
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         spec = source_spec(data)
-        rgb = native_rgb(data, radius_km=radius_km, spec=spec).astype(np.float32)
+        # Cards show the sea as open water: a cold world's saved ice cover
+        # turned whole oceans white (an older world drew a frozen sea with a
+        # warm rectangle in it), where its biome sheet showed blue sea.
+        rgb = native_rgb(data, radius_km=radius_km, spec=spec, sea_ice=False).astype(np.float32)
         elevation = np.asarray(data["elevation"], dtype=np.float32)
         land = np.asarray(data["land"], dtype=bool)
         names = set(data.files)
