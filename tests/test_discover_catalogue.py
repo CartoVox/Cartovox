@@ -219,6 +219,11 @@ def test_the_page_filters_by_every_chosen_tag_and_rarity():
     const covers = discover.COLLECTIONS.map(group => rows.find(row => row.id === group.cover))
       .map(row => row.picture || row.previews.map);
     assert.equal(new Set(covers).size, discover.COLLECTIONS.length);
+    // A shelf's badge counts what the catalogue holds, never a fixed number.
+    const counts = discover.shelfCounts(catalogue);
+    assert.equal(counts.world, catalogue.worlds.length);
+    assert.equal(counts.style, catalogue.entries.filter(row => row.kind === 'style').length);
+    assert.deepEqual(discover.shelfCounts({{worlds: [{{}}], entries: [{{kind: 'ship'}}, {{kind: 'ship'}}]}}), {{world: 1, ship: 2}});
     assert.equal(discover.kindLabel(undefined), 'World');
     assert.equal(discover.kindLabel('style'), 'Style pack');
     assert.deepEqual(discover.searchRows(rows, 'BRASS  dOwRy').map(row => row.id), ['the-brass-dowry']);

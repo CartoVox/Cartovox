@@ -21,13 +21,21 @@
   /* The shelves and the search across them share one row. */
   #discover .discover-shelf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-block: var(--space-3); }
   #discover .discover-shelves { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
-  #discover .discover-shelf { min-height: var(--control-h-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--sheet-2); color: var(--ink-2); font: 550 var(--text-xs)/1.2 var(--sans); white-space: nowrap; cursor: pointer; }
+  /* The shelves are the page's main navigation: a step larger than the
+     filters below them, each with its count boxed beside its name, and the
+     chosen one outlined and underlined in brass. */
+  #discover .discover-shelf { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--control-h); padding: var(--space-1) var(--space-3); border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--sheet-2); color: var(--ink-2); font: 550 var(--text-sm)/1.2 var(--sans); white-space: nowrap; cursor: pointer; }
   #discover .discover-shelf:hover { background: var(--sheet-3); color: var(--ink); }
-  #discover .discover-shelf[aria-selected="true"] { border-color: var(--state-selected-line); background: var(--state-selected-tint); color: var(--state-selected-ink); }
+  #discover .discover-shelf-count { padding: 0 var(--space-1); border: 1px solid var(--rule); border-radius: var(--r-sm); color: var(--ink-3); font: var(--text-2xs)/1.5 var(--mono); }
+  #discover .discover-shelf[aria-selected="true"] { border-color: var(--brass); box-shadow: inset 0 -2px 0 var(--brass); color: var(--ink); }
+  #discover .discover-shelf[aria-selected="true"] .discover-shelf-count { border-color: var(--brass-line); color: var(--brass); }
   #discover .discover-search { display: flex; flex: 1 1 12em; justify-content: flex-end; min-width: 0; }
   #discover-search { width: min(100%, 18em); }
   #discover-selection { margin-block: var(--space-3); }
   #discover .discover-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-3); }
+  /* The label stands level with the first row of filters when they wrap. */
+  #discover .discover-filter-group { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+  #discover .discover-filter-label { flex: none; color: var(--ink-2); font-size: var(--text-xs); line-height: var(--control-h-sm); }
   #discover .discover-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
   #discover .discover-tag { min-height: var(--control-h-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--sheet-2); color: var(--ink-2); font: 550 var(--text-xs)/1.2 var(--sans); cursor: pointer; }
   #discover .discover-tag:hover { background: var(--sheet-3); color: var(--ink); }

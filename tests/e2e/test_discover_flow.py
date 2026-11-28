@@ -85,7 +85,13 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
     # shelf of their own. Every shelf is a tab in sight.
     offered = shelves.get_by_role("tab").evaluate_all("tabs => tabs.map(tab => tab.dataset.discoverShelf)")
     assert offered == ["world", "region", "disc", "flat", "city", "dungeon", "ship", "scene", "tabletop", "style"]
-    expect(shelves.get_by_role("tab", selected=True)).to_have_text("Worlds")
+    # Each tab names its shelf with the count in its badge, read as one name.
+    expect(shelves.get_by_role("tab", selected=True)).to_have_accessible_name(f"Worlds, {len(CATALOGUE['worlds'])}")
+    for kind in offered[1:]:
+        expect(shelves.locator(f'[data-discover-shelf="{kind}"] .discover-shelf-count')).to_have_text(
+            str(sum(row["kind"] == kind for row in CATALOGUE["entries"])))
+    # Kind and Rarity say what each group of filters below the shelves picks.
+    expect(page.locator("#discover .discover-filter-label")).to_have_text("Kind")
     # The arrow keys move along the shelves and show each one.
     shelves.get_by_role("tab", selected=True).focus()
     page.keyboard.press("ArrowRight")
@@ -156,7 +162,8 @@ def test_featured_collections_and_search_work_across_shelves(atlas_page):
     page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
     # The tablist's own name changes language too, so it is found by id.
     expect(page.locator("#discover-shelf")).to_have_attribute("aria-label", "Regale in Entdecken")
-    expect(page.locator('#discover-shelf [role="tab"][aria-selected="true"]')).to_have_text("Stilpakete")
+    styles = sum(row["kind"] == "style" for row in CATALOGUE["entries"])
+    expect(page.locator('#discover-shelf [role="tab"][aria-selected="true"]')).to_have_accessible_name(f"Stilpakete, {styles}")
     expect(portolan.locator("strong")).to_have_text("Portolankarte")
     expect(pirate.locator(".discover-pick-name")).to_have_text("Eine Piratenkampagne")
     expect(pirate.locator(".discover-pick-meta")).to_have_text("5 Einträge")

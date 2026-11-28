@@ -38,6 +38,14 @@
     }[kind || 'world'] || kind;
   }
 
+  /** How many rows each shelf holds, read from the catalogue itself so a
+      shelf's badge stays right as entries are added. */
+  function shelfCounts(catalogue) {
+    const counts = {world: (catalogue?.worlds || []).length};
+    for (const row of catalogue?.entries || []) counts[row.kind] = (counts[row.kind] || 0) + 1;
+    return counts;
+  }
+
   function dailyPicks(rows, date = new Date()) {
     // Shuffle a stable catalogue order with one seed per UTC calendar day.
     let seed = Math.floor(date.getTime() / 86400000) >>> 0;
@@ -295,16 +303,19 @@
     /* Every shelf is a tab in sight. A collection or a search reads across
        shelves, so no tab is chosen while one is showing. Only the chosen
        tab (or the first) is in the Tab order; the arrow keys move along the
-       row (modal-focus.js). */
+       row (modal-focus.js). Each tab carries its shelf's count in a badge;
+       a hidden comma makes the tab read as "Worlds, 47". */
     function renderShelves() {
-      const kinds = new Set((catalogue.entries || []).map(row => row.kind));
+      const counts = shelfCounts(catalogue);
       const across = Boolean(collection || node('discover-search').value.trim());
-      const ids = Object.keys(shelves).filter(id => id === 'world' || kinds.has(id));
+      const ids = Object.keys(shelves).filter(id => id === 'world' || counts[id]);
       node('discover-shelf').innerHTML = ids.map((id, index) => {
         const chosen = !across && id === shelf;
         const reachable = across ? index === 0 : chosen;
         return `<button type="button" role="tab" class="discover-shelf" data-discover-shelf="${id}"
-          aria-selected="${chosen}" aria-controls="discover-grid" tabindex="${reachable ? 0 : -1}">${esc(t(shelves[id]))}</button>`;
+          aria-selected="${chosen}" aria-controls="discover-grid" tabindex="${reachable ? 0 : -1}"><span
+          class="discover-shelf-name">${esc(t(shelves[id]))}</span><span class="sr-only">, </span><span
+          class="discover-shelf-count">${counts[id] || 0}</span></button>`;
       }).join('');
     }
 
@@ -568,5 +579,5 @@
       state: () => ({ catalogue, filters, opened }) };
   }
 
-  return { create, filtered, dailyPicks, searchRows, COLLECTIONS, timeText, diskText, rarityLabel, tagLabel, kindLabel, RARITIES };
+  return { create, filtered, shelfCounts, dailyPicks, searchRows, COLLECTIONS, timeText, diskText, rarityLabel, tagLabel, kindLabel, RARITIES };
 }));
