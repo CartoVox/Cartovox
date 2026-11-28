@@ -8084,6 +8084,17 @@ class MapEditor {
     });
   }
 
+  addCataclysmEdits(operations) {
+    // One physical event and one undo, even when the ordinary brush mirrors strokes.
+    const bucket = 'elevation_nudges';
+    const values = operations.map(operation => window.AtlasSculptPreview.prepareOperation(bucket, operation));
+    this.pendingEdits[bucket].push(...values);
+    this.history.push({type: 'pending-group', bucket, values: structuredClone(values)});
+    this.redoStack = [];
+    this.updateEditsBadge();
+    this.renderPendingList();
+  }
+
   addTerrainOperation(lat, lon, options) {
     const operation = Object.assign({
       lat: lat,

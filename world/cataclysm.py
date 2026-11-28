@@ -69,7 +69,7 @@ PICTURE_WIDTH = 1440
 #: Each control: (low, high, default, decimals).
 CONTROLS = {
     "eruption": {"volume_km3": (1.0, 5000.0, 1000.0, 0)},
-    "impact": {"diameter_m": (50.0, 20000.0, 1000.0, 0),
+    "impact": {"diameter_m": (10.0, 20000.0, 1000.0, 0),
                "velocity_kms": (11.0, 72.0, 20.0, 1),
                "angle_deg": (15.0, 90.0, 45.0, 0)},
     "megathrust": {"magnitude": (7.5, 9.6, 9.0, 1)},
@@ -565,6 +565,11 @@ class World:
             radius = 6371.0
         self.radius_km = radius if math.isfinite(radius) and radius > 0 else 6371.0
         self.gravity = world_gravity_ms2(world_dir)
+        try:
+            pressure = float(config.get("surface_pressure_bar", 1.0))
+        except (TypeError, ValueError):
+            pressure = 1.0
+        self.pressure_bar = pressure if math.isfinite(pressure) and pressure >= 0 else 1.0
         h, w = self.full_shape
         wc = min(w, SOLVE_WIDTH)
         hc = max(2, int(round(h * wc / w)))
@@ -761,6 +766,16 @@ def _impact(world: World, event: Mapping[str, Any]) -> Dict[str, Any]:
     mass = density * math.pi * size ** 3 / 6.0
     energy = 0.5 * mass * speed ** 2
     depth = world.depth_at(lat, lon)
+    # Small stony bodies can fragment high above the ground, as observed at
+    # Chelyabinsk (Popova et al., Science 342, 2013, doi:10.1126/science.1242642).
+    # This is a categorical atlas approximation: a larger atmospheric column
+    # encounters a greater share of the body's mass on a shallow trajectory.
+    column = world.pressure_bar * 9.81 / gravity / math.sin(angle)
+    breakup_size = 30.0 * math.sqrt(column) * (3000.0 / density) * (speed / 20000.0)
+    if size <= min(100.0, breakup_size):
+        return {"facts": {"airburst": True, "at_sea": depth > 0, "crater_km": 0.0,
+                          "water_depth_m": depth, "sound_front_km": 4 * 60 * 0.33}, "wave": None, "terrain": None,
+                "distance_km": g.distance_km(lat, lon), "unit": "minutes", "end": 4.0}
     scale = size ** 0.78 * gravity ** -0.22 * math.sin(angle) ** (1.0 / 3.0)
     ground_speed = speed
     wave = None
@@ -818,7 +833,13 @@ def _impact(world: World, event: Mapping[str, Any]) -> Dict[str, Any]:
         unit, end = "hours", wave["end_h"]
     else:
         unit, end = "minutes", max(1.0, math.sqrt(2.0 * max(reach_km, 1.0) * 1000.0 / gravity) / 60.0)
-    return {"facts": facts, "wave": wave, "ejecta_m": ejecta, "distance_km": distance,
+    # Senel et al., Nat. Geosci. 16 (2023), doi:10.1038/s41561-023-01290-4:
+    # fine silicate dust can cool a Chicxulub-scale world by around 15 C.
+    # Between that end member and a local impact there is no universal
+    # energy-to-climate law. This bounded interpolation is an atlas scenario.
+    cooling = min(15.0, 15.0 * math.sqrt(energy / 3.0e23))
+    winter = _winter_curve(world, lat, cooling, 1.0 + cooling / 6.0, None) if cooling >= 0.1 else None
+    return {"facts": facts, "wave": wave, "winter": winter, "ejecta_m": ejecta, "distance_km": distance,
             "crater_km": final / 1000.0, "terrain": terrain, "unit": unit, "end": end}
 
 
@@ -881,7 +902,17 @@ def _megathrust(world: World, event: Mapping[str, Any]) -> Dict[str, Any]:
     facts = {"magnitude": magnitude, "length_km": length, "width_km": width,
              "slip_m": slip, "uplift_m": uplift, "strike_deg": strike,
              "seam_km": seam_km, "on_seam": seam_km is not None and seam_km <= 400.0}
-    return {"facts": facts, "wave": wave, "unit": "hours",
+    # Two opposing, tapered lobes approximate the vertical displacement
+    # across the rupture. Their scale comes from the slip and rupture above;
+    # their shape is illustrative, not an elastic dislocation solution.
+    from .brief_placement import destination
+    edits = []
+    for side, delta in ((-1, uplift), (1, -uplift / 2)):
+        centre = destination((lat, lon), strike + side * 90, width / 2, world.radius_km)
+        edits.append({"mode": "delta", "delta_m": round(delta, 3), "radius_km": round(width / 2, 2),
+                      "aspect": round(min(8.0, length / width), 2), "bearing_deg": round(strike, 2),
+                      "lat": round(centre[0], 4), "lon": round(centre[1], 4)})
+    return {"facts": facts, "wave": wave, "unit": "hours", "world_edits": edits,
             "end": wave["end_h"] if wave else 6.0, "terrain": None,
             "rupture": sources}
 
@@ -902,9 +933,14 @@ def _winter(world: World, lat: float, volume: float, ash_m: Optional[np.ndarray]
     it where the summer falls below 10 C; ash ruins it for that year (fully
     under 10 cm, half under 1 cm) and harms the next.
     """
-    g = world.grid
     peak = 0.5 * (volume / 10.0) ** 0.3
     tau = (volume / 10.0) ** 0.1
+    return _winter_curve(world, lat, peak, tau, ash_m)
+
+
+def _winter_curve(world: World, lat: float, peak: float, tau: float,
+                  ash_m: Optional[np.ndarray]) -> Dict[str, Any]:
+    g = world.grid
     years = np.arange(WINTER_YEARS)
     curve = (years + 0.5) / tau * np.exp(1.0 - (years + 0.5) / tau)
     phi = np.radians(g.lat)[:, None]
@@ -1064,8 +1100,12 @@ def _flood(world: World, event: Mapping[str, Any]) -> Dict[str, Any]:
     lost = float(area[world.land_full & (drowns < rise)].sum())
     facts = {"rise_m": rise, "land_lost_km2": lost,
              "land_lost_share": lost / land_km2 if land_km2 else 0.0}
+    from .sea_level_scenario import stage_rise
+    # A closer map is a window. Permanent sea level must be chosen with
+    # the whole-world coast and basins visible, not just one local window.
+    edits = [] if world.closer else stage_rise(world.elevation_full, world.land_full, rise, drowns < rise)
     return {"facts": facts, "wave": None, "unit": "metres", "end": rise,
-            "terrain": None, "drowns": drowns}
+            "terrain": None, "world_edits": edits, "drowns": drowns}
 
 
 # ---------------------------------------------------------------------------
@@ -1203,6 +1243,7 @@ def reading(world_dir: str, event: Mapping[str, Any], subject: str = "") -> Dict
             "worst_year": winter["worst_year"]},
         "places": result["places"],
         "terrain": result.get("terrain"),
+        "world_edits": result.get("world_edits", []),
         "layers": layers,
         "solve_grid": [world.grid.w, world.grid.h],
         "area": _event_area(world, result),
@@ -1225,7 +1266,7 @@ def _event_area(world: World, result: Mapping[str, Any]) -> Optional[List[List[f
         distance = g.distance_km(event["lat"], event["lon"])
     if event["kind"] == "eruption":
         mask = result["ash"]["final_m"] >= 0.1
-    elif event["kind"] == "impact":
+    elif event["kind"] == "impact" and result.get("ejecta_m") is not None:
         mask = result["ejecta_m"] >= 0.1
     elif result.get("wave") is not None:
         mask = result["wave"]["runup_m"] >= 3.0
@@ -1298,6 +1339,16 @@ def _layer_rgba(world: World, result: Mapping[str, Any], layer: str, index: int)
         rgba[fresh] = (150, 235, 245, 235)
         return rgba
     rgba = np.zeros((g.h, g.w, 4))
+
+    if result["facts"].get("airburst"):
+        # A propagating sound front, not an overpressure or damage contour.
+        distance = result["distance_km"]
+        front = clock * 60.0 * 0.33
+        ring = np.abs(distance - front) <= max(3.0, g.dlat_km * 0.5)
+        row, col = g.cell(result["event"]["lat"], result["event"]["lon"])
+        ring[row, col] = True
+        rgba[ring] = (250, 199, 114, 210)
+        return rgba
 
     def over(layer_rgba: np.ndarray, mask: np.ndarray) -> None:
         alpha = layer_rgba[..., 3:4] / 255.0 * mask[..., None]

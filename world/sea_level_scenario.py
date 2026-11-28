@@ -53,6 +53,33 @@ def scenario_coast(elevation: np.ndarray, canonical_land: np.ndarray,
     return canonical_land.copy()
 
 
+def stage_rise(elevation: np.ndarray, land: np.ndarray, rise_m: float,
+               connected: np.ndarray) -> list[dict[str, Any]]:
+    """Encode an explicitly accepted scenario as ordinary undoable Sculpt edits.
+
+    Saved terrain uses sea level zero. Lowering every height by the rise gives
+    the new datum at any build resolution. Preserve enclosed low basins that
+    the event's water could not enter as low land above that datum.
+    """
+    from .terrain_footprint import MAX_SPANS, encode_mask
+    rise = float(rise_m)
+    if not np.isfinite(rise) or not 1 <= rise <= 300:
+        raise ValueError("Choose a rise between 1 and 300 metres.")
+    scenario_land = scenario_coast(elevation, land, rise)
+    operation = {"mode": "footprint_delta", "strength": 1.0,
+                 "action": "sea_level_rise", "delta_m": -rise,
+                 "footprint": encode_mask(np.ones((1, 1), dtype=bool))}
+    dry_basins = land & ~scenario_land & ~connected
+    edits = [operation]
+    if np.any(dry_basins):
+        footprint = encode_mask(dry_basins)
+        spans = footprint["spans"]
+        for start in range(0, len(spans), MAX_SPANS):
+            edits.append({**operation, "delta_m": 0.0, "floor_m": 0.1,
+                          "footprint": {**footprint, "spans": spans[start:start + MAX_SPANS]}})
+    return edits
+
+
 def scenario_fields(elevation: np.ndarray, canonical_land: np.ndarray,
                     delta_m: float) -> dict[str, np.ndarray]:
     """Calculate a monotonic what-if coastline without changing canon.

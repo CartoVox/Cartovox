@@ -276,3 +276,38 @@ def test_a_flat_world_is_refused(tmp_path):
     atomic_write_json(str(tmp_path / "world_config.json"), {"seed": 7, "world_shape": "flat"})
     with pytest.raises(ValueError):
         cataclysm.reading(str(tmp_path), {"kind": "flood", "rise_m": 10})
+
+
+def test_small_meteor_breaks_up_and_large_impacts_cool_the_world_without_writing(world):
+    import hashlib
+    from pathlib import Path
+    archive = Path(world) / 'world_data.npz'
+    before = hashlib.sha256(archive.read_bytes()).digest()
+    event = {'kind': 'impact', 'lat': _lat(30), 'lon': _lon(70), 'velocity_kms': 20}
+    small = cataclysm.reading(world, {**event, 'diameter_m': 20})
+    assert small['facts']['airburst'] and small['facts']['crater_km'] == 0
+    assert not small['terrain'] and not small['tsunami'] and not small['winter']
+    assert small['facts']['sound_front_km'] == pytest.approx(79.2)
+    moderate = cataclysm.reading(world, {**event, 'diameter_m': 1000})
+    large = cataclysm.reading(world, {**event, 'diameter_m': 10000})
+    assert 0 < moderate['winter']['peak_c'] < large['winter']['peak_c'] <= 15
+    assert large['layers'] == ['event', 'winter', 'harvest']
+    assert max(year['harvest_lost'] for year in large['winter']['years']) > 0
+    assert hashlib.sha256(archive.read_bytes()).digest() == before
+
+
+def test_a_kept_flood_and_quake_are_ordinary_replayable_terrain_edits(world):
+    from world.override import apply_elevation_nudges
+    from world.sphere import Grid
+    observed = cataclysm.world_for(world)
+    grid = Grid(W, H, observed.radius_km)
+    elevation = observed.elevation_full
+    flood = cataclysm.simulate(world, {'kind': 'flood', 'rise_m': 60})
+    saved = apply_elevation_nudges(grid, elevation, flood['world_edits'])
+    assert np.array_equal(observed.land_full & (saved <= 0), flood['drowns'] < 60)
+    assert np.array_equal(apply_elevation_nudges(grid, elevation, []), elevation)
+    quake = cataclysm.reading(world, {'kind': 'megathrust', 'lat': _lat(30), 'lon': _lon(70), 'magnitude': 9.4})
+    up, down = quake['world_edits']
+    assert up['delta_m'] > 0 > down['delta_m']
+    assert abs(up['bearing_deg'] - quake['facts']['strike_deg']) < 1
+    assert (up['lat'], up['lon']) != (down['lat'], down['lon'])

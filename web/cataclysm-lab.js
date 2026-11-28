@@ -33,7 +33,7 @@
         Object.freeze({ id: 'volume_km3', label: 'Erupted volume', min: 1, max: 5000, value: 1000, log: true, unit: 'volume-km3', digits: 0 }),
       ]) }),
       Object.freeze({ id: 'impact', label: 'Asteroid', place: true, controls: Object.freeze([
-        Object.freeze({ id: 'diameter_m', label: 'Asteroid diameter', min: 50, max: 20000, value: 1000, log: true, unit: 'length-m', digits: 0 }),
+        Object.freeze({ id: 'diameter_m', label: 'Asteroid diameter', min: 10, max: 20000, value: 1000, log: true, unit: 'length-m', digits: 0 }),
         Object.freeze({ id: 'velocity_kms', label: 'Speed (km/s)', min: 11, max: 72, value: 20, step: 1 }),
         Object.freeze({ id: 'angle_deg', label: 'Angle from the ground (°)', min: 15, max: 90, value: 45, step: 1 }),
       ]) }),
@@ -566,12 +566,17 @@
           add(t('Under 10 cm of ash or more'), displayUnit('area-km2', facts.ash_km2_10cm, 0));
           if (facts.caldera_km > 0) add(t('Caldera'), displayUnit('distance-km', facts.caldera_km, 0));
         } else if (reading.kind === 'impact') {
-          add(t('Energy'), t('{megatons} megatons of TNT', { megatons: Math.round(facts.energy_mt).toLocaleString() }));
-          if (facts.crater_km > 0) add(t('Crater'), displayUnit('distance-km', facts.crater_km, 1));
-          else add(t('Crater'), t('None: the sea is too deep for it to reach the floor'));
-          if (facts.ejecta_reach_km > 0) add(t('Ejecta reach'), displayUnit('distance-km', facts.ejecta_reach_km, 0));
-          add(t('Shakes like a quake of'), t('magnitude {magnitude}', { magnitude: decimal(facts.magnitude, 1) }));
-          if (facts.at_sea) add(t('Sea depth there'), displayUnit('length-m', facts.water_depth_m, 0));
+          if (facts.airburst) {
+            add(t('Impact'), t('Atmospheric airburst above the surface. The sound front spreads from the skyfall.'));
+            add(t('Sound front after four minutes'), displayUnit('distance-km', facts.sound_front_km, 1));
+          } else {
+            add(t('Energy'), t('{megatons} megatons of TNT', { megatons: Math.round(facts.energy_mt).toLocaleString() }));
+            if (facts.crater_km > 0) add(t('Crater'), displayUnit('distance-km', facts.crater_km, 1));
+            else add(t('Crater'), t('None: the sea is too deep for it to reach the floor'));
+            if (facts.ejecta_reach_km > 0) add(t('Ejecta reach'), displayUnit('distance-km', facts.ejecta_reach_km, 0));
+            add(t('Shakes like a quake of'), t('magnitude {magnitude}', { magnitude: decimal(facts.magnitude, 1) }));
+            if (facts.at_sea) add(t('Sea depth there'), displayUnit('length-m', facts.water_depth_m, 0));
+          }
         } else if (reading.kind === 'megathrust') {
           add(t('Rupture'), t('{length} long, {width} wide', {
             length: displayUnit('distance-km', facts.length_km, 0),
@@ -592,7 +597,7 @@
           add(t('Coast struck by over 1 m'), displayUnit('distance-km', tsunami.coast_km_over_1m, 0));
           if (tsunami.first_landfall_h != null) add(t('First landfall'), timeLabel('hours', tsunami.first_landfall_h));
           add(t('Land flooded'), displayUnit('area-km2', tsunami.flooded_km2, 0));
-        } else if (['impact', 'megathrust'].includes(reading.kind) && (reading.facts?.at_sea || reading.kind === 'megathrust')) {
+        } else if (!facts.airburst && ['impact', 'megathrust'].includes(reading.kind) && (reading.facts?.at_sea || reading.kind === 'megathrust')) {
           add(t('Tsunami'), t('None: no sea over the source'));
         }
         return rows;
@@ -605,7 +610,7 @@
         host.hidden = false;
         const layers = node('cataclysm-layer');
         if (layers) {
-          layers.innerHTML = reading.layers.map(id => `<option value="${id}">${escapeHtml(t(LAYERS[id]))}</option>`).join('');
+          layers.innerHTML = reading.layers.map(id => `<option value="${id}">${escapeHtml(t(reading.kind === 'impact' && id === 'winter' ? 'Impact winter' : LAYERS[id]))}</option>`).join('');
           layers.value = lab.layer;
           layers.closest('label').hidden = reading.layers.length < 2;
         }
@@ -623,7 +628,7 @@
           winter.hidden = !reading.winter;
           if (reading.winter) {
             const most = Math.max(0.01, ...reading.winter.years.map(row => row.harvest_lost));
-            winter.innerHTML = `<caption>${escapeHtml(t('Volcanic winter, year by year'))}</caption>
+            winter.innerHTML = `<caption>${escapeHtml(t(reading.kind === 'impact' ? 'Impact winter, year by year' : 'Volcanic winter, year by year'))}</caption>
               <thead><tr><th scope="col">${escapeHtml(t('Year'))}</th><th scope="col">${escapeHtml(t('Colder by'))}</th><th scope="col">${escapeHtml(t('Harvest lost'))}</th></tr></thead>
               <tbody>${reading.winter.years.map(row => `<tr><th scope="row">${row.year + 1}</th>
                 <td>${escapeHtml(displayUnit('temperature-delta-c', row.cooling_c, 1))}</td>
@@ -645,7 +650,16 @@
           }).join('') : `<li>${escapeHtml(t('No named place is struck.'))}</li>`;
         }
         const terrain = node('cataclysm-terrain-row');
-        if (terrain) terrain.hidden = !reading.terrain;
+        if (terrain) {
+          terrain.hidden = !reading.terrain && !reading.world_edits?.length;
+          const label = terrain.querySelector?.('span');
+          if (label) {
+            const key = reading.world_edits?.length ? 'Also stage the change on the World map for review and rebuilding'
+              : 'Also add its crater to Sculpt terrain, to apply with a rebuild';
+            label.dataset.i18n = key;
+            label.textContent = t(key);
+          }
+        }
         const crater = node('cataclysm-keep-terrain');
         if (crater) crater.checked = Boolean(reading.terrain);
         const title = node('cataclysm-title');
@@ -675,10 +689,17 @@
         if (!reading || worldId !== state.activeWorldId) return;
         const title = String(node('cataclysm-title')?.value || '').trim();
         const year = String(node('cataclysm-year')?.value || '').trim();
+        if (!/^[+-]?\d+$/.test(year)) {
+          status(t('Give the year it happened as a whole number.'));
+          node('cataclysm-year')?.focus();
+          return;
+        }
         const button = node('btn-cataclysm-keep');
         if (button) button.disabled = true;
         status(t('Writing it into the Chronicle…'));
         try {
+          const stageWorld = reading.world_edits?.length && node('cataclysm-keep-terrain')?.checked;
+          if (stageWorld && !win.mapEditor?.addCataclysmEdits) throw new Error(t('Open the World map to stage this change.'));
           const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/cataclysm/chronicle`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -693,6 +714,10 @@
           if (worldId !== state.activeWorldId) return;
           const said = [t('Kept in the Chronicle under {era}, year {year}. Undo in the Chronicle takes it back.', {
             era: data.era_title || t('Cataclysms'), year: data.year })];
+          if (stageWorld) {
+            win.mapEditor.addCataclysmEdits(reading.world_edits);
+            said.push(t('The change is waiting in World map Sculpt. Review and rebuild to apply it.'));
+          }
           if (reading.terrain && node('cataclysm-keep-terrain')?.checked) {
             const maps = ownMap();
             if (maps) {

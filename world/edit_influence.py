@@ -471,6 +471,8 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                                 "the whole world's river mouths"))
         if reading.get("vegetation") or reading.get("wetland"):
             ground_cover |= mask
+    if any(op.get("action") == "sea_level_rise" for op in pending_nudges):
+        block("sea_level_rise", Text("a permanent sea-level rise changes the whole world's coasts"))
     if any(str(op.get("mode") or "") == "island_move" for op in pending_nudges):
         block("island_move", Text("a moved island takes its coast, its rain and its rivers to "
                                   "another part of the world, which the whole planet's air and "
