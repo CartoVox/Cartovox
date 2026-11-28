@@ -121,7 +121,7 @@
        the update card ("Take the tour", update-card.js), never opened by
        itself: after an update the card is the one thing that shows. */
     const WHATS_NEW_KEY = 'cartovox.whatsNewSeen.v1';
-    const WHATS_NEW_EDITION = '1.0.2';
+    const WHATS_NEW_EDITION = '1.1';
 
     /* What a launch of `version` opens with: the welcome tour for someone
        new, the update card for an author who last ran an earlier build, or

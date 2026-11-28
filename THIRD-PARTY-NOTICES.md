@@ -34,7 +34,7 @@ govern that component.
 
 This file is incorporated into the End User License Agreement by reference.
 
-**CartoVox version:** CartoVox 1.0.2 (in development)
+**CartoVox version:** CartoVox 1.1
 **Inventory generated:** 29 September 2026
 
 ---

@@ -1,0 +1,406 @@
+CartoVox 1.1 — 28 November 2026
+
+CartoVox 1.1 follows CartoVox 1.0.1, released on 25 November 2026.
+
+## Highlights
+
+- Discover: 47 hand-picked worlds, each built in one click.
+- An Underworld under every world, and a Cataclysm Lab for disasters.
+- Fly over your maps in 3D; cut canals, dam valleys and watch a plague spread.
+- Props, ships and dungeons for the table; a story canvas for the book.
+- Search everything with Cmd/Ctrl+K; pick a focus that puts your tools first.
+
+## Create
+
+- Return to the example world’s build progress from the welcome or Library. If another window has already built the example, the same button opens it. Choosing Describe, Candidates or Build now clears the starter chooser so the step’s controls are usable.
+
+- Browse 47 hand-picked globe worlds in Discover. Filter by kind, climate (hot, cold,
+  dry, wet, or extreme day and night) or rarity, compare four pictures and the build
+  estimate, then build the same world in your Library. Search all shelves by name, pitch
+  or tag, or start with three daily picks, each marked with what it is, and themed
+  collections, each with its own picture and a count of what it holds.
+
+- Discover also offers region, disc and flat worlds, cities, ships, dungeons, scenes,
+  tabletops and downloadable style packs, each shelf a tab in sight beside the search
+  with a count of what it holds. Compare the looks on a real map. Recipes, pictures and descriptions are available
+  offline in all six languages. Changing language updates the open shelf and world
+  details in place.
+
+- Give someone a creation with Share to Discover. Check the four pictures, title, pitch,
+  credit and consent, then save a .cvxshare file to send yourself or offer for the
+  catalogue on Discord. Open a shared file in Discover or Library to preview the credit
+  before rebuilding it locally or trying the style on a saved world.
+
+- Give a planet rings or a second sun. Set the rings’ width, thickness and colour and
+  see their shadows in the climate, almanac and sky. Choose a close binary or a distant
+  companion and check the orbital warnings before building.
+
+- Explore a tidally locked planet’s permanent storm, equatorial winds and open eye of
+  ocean. Atmospheric thickness changes the contrast between its hot day side and frozen
+  night side, with rainfall, ice and vegetation to match.
+
+- Choose a flat world from the Library or Create. The starting cards explain the
+  available routes and what the flat world’s light, seasons and dimensions control. Deep
+  Time shows the starting coastlines before a cycle and explains what is needed to run
+  one.
+
+- Create guides you from a starting choice through candidate search, Story placement and
+  the finished map. Applying a local feature worldwide honours your choice. Search
+  status, the first-world tutorial, filters and the translated Open the map button
+  follow the current step on laptop and phone.
+
+## Imported and drawn worlds
+
+- Build long, narrow flat worlds and find habitable region sites when climate and
+  latitude are left at Any. The mildest sites come first, with alternatives when the
+  planet has little suitable ground.
+
+- An imported world keeps the name entered at Build. Map cleanup and biome switches show
+  their state, and an active candidate search offers the choice to wait or stop.
+
+- Sculpt finer keeps the whole drawing’s land count. Coastline review recognises rivers
+  drawn by hand, and the canvas instructions and saved-draft messages fit on narrow
+  screens.
+
+## Editing a built world
+
+- On a flat world, draw a dam across a valley to see its reservoir and monthly flow. Dams and canals follow the edges and seams of your sheet.
+
+- Follow the sound front of a small skyfall or the winters after a major impact. Keep a rising sea or a quake’s uplift and subsidence as undoable terrain edits.
+
+- In Cataclysm Lab, place an eruption, impact, earthquake or rising sea on the world,
+  continent or region map. Scrub the event over local terrain and waters, see which
+  towns are struck, and export GIF, WebP, MP4 or WebM. Keep a dated event in the
+  Chronicle, or send a crater or caldera to Sculpt for review and rebuilding.
+
+- Draw a canal between waters to open a shipping route. Draw a dam across a valley to
+  flood a reservoir and see which places and roads change. Applied edits reports
+  seasonal flow below the dam. Select a saved waterwork on the map to inspect, edit or
+  find it again.
+
+- Drag a realm or province boundary, coast, river, road or sea lane in the direct vector
+  editor. Snap to ridges and rivers, undo changes and read updated area and population.
+  Roads and borders change immediately. River and coast edits indicate when the terrain
+  needs rebuilding.
+
+- Landform stamps retain their shape at continent and region scale. Tepuis keep their
+  cliffs and small cenotes, maars and crater lakes retain their rims and fill where the
+  climate permits.
+
+- Describe a region offers terrain phrases you can select. Sculpt keeps status messages
+  above the toolbar, groups its live views and explains biome-edit limits and the effect
+  of discarding a draft in your language. Restoring a saved revision opens the build
+  progress window.
+
+- On phones, fold Map tasks or the elevation key for more map space. Class filters start
+  visible where relevant and the key remembers your choice.
+
+## Render Studio
+
+- Design compass roses, patterned borders and title cartouches with your own inks,
+  points, ticks, lettering, frames and optional arms. Keep designs with the world and
+  reuse them on atlas plates. Height colours can use a saved ramp.
+
+- Choose a realm palette for political maps, vectors, atlas plates and renders.
+  Individually assigned nation colours take precedence.
+
+- Download a finished render as a layered Photoshop file with named layers, opacity,
+  blend modes and transparency up to 8K. Tiled 16K renders remain available as ZIP.
+
+- Import a Wonderdraft symbol folder or ZIP with its original anchor points, radius and
+  tint modes. Imported symbols can be placed alongside built-in art.
+
+- A new sheet or scene opens with a clear selection and leaves the map toolbar
+  reachable. Adding a caption preserves the selected drawing and its active ring so you
+  can copy its boundary.
+
+## Saving, updating and the Library
+
+- Every world now has one picture, drawn the same way for globes, disc worlds, regions and flat worlds: natural colour with relief shading, filling its Library card and the Continue band edge to edge, with a disc shown whole on a soft backdrop of itself. It no longer changes when you change the map's look or view, only when the world itself is rebuilt or sculpted. A chosen showcase cover still takes its place, and worlds made before this update get their picture the first time the Library shows them.
+
+- Release history and update notices show minor releases as 1.1 and patches as 1.1.1. Older notes keep their place in the archive.
+
+- Link worlds in the Library’s Series hub. Diagram star sectors, planar transit or sea
+  routes with travel times, export SVG or PDF, synchronise calendars and write [[World
+  name::Place]] links across books and dossiers. A world may belong to several series.
+
+- Linux can update and restart from the app. The Debian package requests administrator
+  approval and can hand the update to the system installer. The portable folder keeps a
+  working copy if the replacement fails to launch and explains disk or permission
+  problems.
+
+- Continue your world shows a fitted cover and names the world you chose. The Library
+  adapts covers and action rows to the available width. An empty Library offers a local
+  example build, and an empty Series hub starts with naming the first series.
+
+## Campaigns and the tabletop
+
+- If two windows edit the same campaign profile, you can load the saved version or review your draft and save again. A damaged campaign file or a full disk now explains how to recover.
+
+- Ships and airships have curved hull walls on every deck. Their room floors follow the hull and their walls block sight and movement in Foundry and Universal VTT.
+
+- Print a character’s letter or diary, a port’s cargo manifest, or a marked map fragment. Props follow the interface language and use your bestiary silhouettes or saved tokens.
+
+- Make transparent VTT tokens and printable medallions from portraits, heraldry,
+  creature silhouettes or monograms in a world script. Add rings, banners and facing
+  marks. Save them for wanted posters, charters and the tabletop, export a PNG or print
+  a PDF sheet.
+
+- Arrange notes, linked dossiers, factions, map crops and pictures on a story canvas.
+  Join cards with labelled arrows, group them into frames, pan, zoom and undo. Check the
+  player view before sharing. Export PNG, SVG, PDF or Obsidian canvas, or exchange
+  editable boards as JSON.
+
+- Print a town broadsheet with its news, markets and weather, a sealed charter, treaty,
+  warrant, wanted poster or naturalist’s plate in Props Studio. Choose fonts and paper,
+  make a GM screen or fold-up standees, and save A4 or Letter PDF or PNG. Treasure maps
+  keep their local names and script legible.
+
+- Build ships, airships, keeps and dungeons deck by deck or floor by floor in Scene
+  Studio. Linked stairs, doors, room keys, encounters and working lights carry into
+  play. Moor a ship to an existing harbour scene. Print a one-page dungeon with a
+  separate player copy.
+
+- Export scenes to Foundry, Fantasy Grounds Unity, Owlbear Rodeo and Roll20, including
+  walls, doors, lights, hotspots, room numbers and optional notes. Built-world exports
+  use the world name, identify place pins and explain failures.
+
+- Draw a campaign’s history with the War animator. Set dates, sides, movements, sieges
+  and blockades, then play them against the roads and sea lanes. Export a sharp, dated
+  video or GIF with battle losses and a legend.
+
+- Stamp points of interest and terrain on a hexcrawl map. Whole-world sheets fit the
+  default print size, and keys too long to print are supplied as Markdown. Stamps and
+  terrain overrides survive rebuilding, with undo. The hex key and VTT choices fit
+  compact displays.
+
+- The tabletop resumes the campaign’s last scene. Ambience makes local sound from scene,
+  time and weather. Forage can create the first suggested foraging table. Player view
+  fills the display, including after reopening on a phone, and the party appears at its
+  battle-map position. Battle reports open at the outcome, with legible losses. Roll
+  table choices separate biomes, realms and regions.
+
+- Start a campaign from the main New campaign action or a template. Travel puts the
+  elevation profile below the route with legible high and low points, local weather and
+  translated goods and prices.
+
+## Settings and the app
+
+- Discover shelf names and featured picks wrap on narrow screens. Make tutorial buttons wrap at larger text sizes.
+
+- Books and research attachments keep portable filenames. Map sheet captions
+  use a bundled serif at full size when the system typeface is missing. On
+  Windows, map tiles adapt to installed memory and continent builds report
+  peak worker memory.
+
+- Linux returns large buffers after repeated builds. Rebuilt continent tiles
+  keep identical coast distances and runoff, and exported map keys fit their
+  labels without extra line breaks.
+
+- The Mac installer is smaller to download. Installed copies also take up less space on every platform.
+
+- Combine two workspace focuses to put their tools, map layers and campaign panels first. Choosing Everything restores the original order.
+
+- Make has eight short guides to the maps, handouts, sites, styles and collections you can create. Each opens the tool and points to its controls.
+
+- Find a tool or world detail with Ctrl/⌘ K, including map tools, Compendium studios,
+  caverns, streets, shopkeepers, characters, events and chapters. Results open at the
+  match, maps keep aligned picture frames, and commands and descriptions follow your
+  language. Ctrl/⌘ 1–6 moves between workspaces.
+
+- Choose Novelist, Game master, Cartographer or Worldbuilder in Workspace focus to put
+  relevant tools and exports first. Everything keeps the general order. The welcome card
+  offers a short, keyboard-accessible tour of the selected work and a local example
+  build if your Library is empty.
+
+- After an update, a one-time title card shows translated highlights and opens eleven
+  illustrated What’s new cards with a Show me action. See everything new includes
+  intervening versions when you skip an update. With the title screen disabled, the card
+  appears in the app window. The newcomer welcome appears for first-time users. Welcome,
+  update details and support controls fit small screens.
+
+- Search the illustrated Help manual for 1.0.2 tasks and workspace paths. The reference
+  manual gives longer steps for keeping, undoing, printing and sharing work.
+
+- All sounds controls title music, tabletop ambience and spoken names. Follow system
+  theme explains the light/dark choice, and the workspace layout search stays visible
+  while scrolling. Performance and memory settings have clearer icons and controls.
+
+- The example world is built from its recipe on request, making the installer about 71
+  MB smaller. A workspace retries a missing file when opening. Make waits for the world
+  you choose, and Scene Studio distinguishes blank cities from settlements in existing
+  worlds.
+
+- Panels, tabs and dialogs share readable headings, square close buttons and visible
+  keyboard focus. Disabled controls dim, sliders have straight tracks and square grips,
+  confirmations open above the current dialog and repeated notifications share one
+  place. Empty lists explain how to get started.
+
+- World tools take focus when opened and return it to the menu on Escape. Enter at the
+  keyboard map cursor places points. Keyboard controls also reach chart tabs, realm
+  pins, travel weather, story canvas buttons and tours. Screen readers announce panes,
+  show/hide controls and changing tour steps. Reduce motion shows the cataclysm outcome
+  before playback.
+
+- Large text, long translated labels and phone layouts leave room for navigation, panel
+  headings, settings, the Library search, world names and Chronicle titles. Map
+  instructions wrap, Search avoids duplicating the command field and the drawing stays
+  put when changing brushes.
+
+- More map tools, exports, accessibility labels, Make choices, dates, build times,
+  weather, geology, trade, Create limits and naming controls follow the interface
+  language from launch. Counts use the right singular and plural forms, including
+  Polish. Create identifies which descriptions it reads in English. English labels use
+  British spelling.
+
+- Discover and Make open directly, Campaign and Scene Studio use consistent names, and
+  the Library links to City builder. Manage your fonts from App settings, Manuscript,
+  the cover builder or Render Studio.
+
+## Maps and exports
+
+- Use a saved continent or region as a live Story canvas crop, print a creature’s range on that sheet, or frame a realm’s dialect survey around it. Open style packs and colour ramps from the closer map.
+
+- Find maps by name first in the Maps drawer. Read translated evidence, scale and
+  limitations, including after changing language. Tools, Map appearance, Grid, regional
+  exports and floating panels fit narrow screens and leave the map controls reachable.
+
+- Browse map looks on real-world previews. Sketch symbols on a grid, build colour ramps
+  with stops in real units and exchange a world’s look, ramps, map furniture, symbols
+  and fonts as a .cvxstyle file. Fonts travel when their licences allow it, and missing
+  fonts are named. Preview changes before applying and undo them together.
+
+- Use True size to compare a familiar landmass at the map’s scale. Turn view temporarily
+  and restore it with Fit, or save a central meridian for compatible projections and
+  exported plates. Escape also puts down Explain climate and finishes with the Stamp
+  sketcher.
+
+- Measure a line or area and choose Cutaway for a labelled block of ground, soil, rock,
+  water and deeper geology. Set depth, relief and layers, then save SVG, PNG or PDF.
+
+- Continent and region maps now show canyons, tepuis, tower karst, mesas, inselbergs and
+  badlands in their finer terrain. Tools groups viewing and measuring together. Use
+  Explore in 3D to fly over a closer map or built city, save viewpoints and export a
+  flight in MP4 or WebM up to 4K.
+
+- Explore a city above and below ground. Underground shows sewers, cisterns, catacombs
+  and tunnels. Split or join plots, change individual buildings and protect locked
+  landmarks. Search the gazetteer by street, address, keeper or trade, fly to the
+  result, and save Markdown or CSV. Saved city gazetteers join the World Bible.
+
+- Sky & planet includes an orrery with moving planets, suns and an asteroid belt. Export
+  a seamless spinning globe with rings as video, GIF or animated WebP. Planet pictures
+  and exported animations use their subject’s name.
+
+- Read the Underworld at three depths. Follow underground rivers, seas, tunnels and
+  caverns back to their surface entrances. Named features are searchable alongside
+  places above ground.
+
+- Export a World website with a zoomable map, searchable linked dossiers, timeline and
+  relationship diagrams. Open it locally or place it on a static host. Player and
+  offline web maps use translated controls and preserve custom campaign titles.
+
+- Print a paper globe from 12 or 24 gores with optional polar caps. For a relief model,
+  divide a world, continent or region into square or hex interlocking tiles. Check
+  printer fit, base thickness and joint clearance before downloading numbered STL files,
+  a combined 3MF and an assembly sheet.
+
+- Draw a schematic network of roads, rail, sea lanes, trade routes, ley lines or a saved
+  city’s arterial streets. Export editable SVG or printable PDF.
+
+- Import and preview TrueType or OpenType fonts for map labels, book covers and rendered
+  sheets. Rename or remove your fonts from the same manager.
+
+- Atlas reports fitted zoom and offers one refresh for labelled sheets. Edit plate
+  clears a selected stamp on Escape before closing and returning focus. Review
+  identifies the lettering, World facts uses a readable zero and Coast Lab lists missing
+  records together.
+
+## Speed and memory
+
+- The installed app reads the Library interface straight from the part of the pack it needs. On the test Mac, the first page took 3 ms to read, down from 50 ms.
+
+- Opening a large world and building its most detailed region maps now use less memory. CartoVox also frees saved river paths when the app is idle.
+
+- Find places reads the terrain archive once per search catalogue. Map packs trace a globe’s coastline once for their GeoJSON and GeoPackage files. Vector maps keep river coordinates in compact arrays. Fixed hazard legends open without calculating a full grid.
+
+- Continent and region tile builds project just the points needed to plan each tile and read nearby ground archives when routing rivers and classifying terrain. Finer region builds reuse parent fields across adjacent tiles.
+
+- The Library keeps unopened writing desks and print sheets out of the live page, prepares the likely first map list in the background, and checks fewer files when opening the creation guide.
+
+- Starting the app, reopening a world, opening the Library and searching commands
+  require less waiting. The map, archive and lore panels reuse work they have already
+  done. Large rebuilds leave the window responsive, and campaign turns save faster.
+
+- Illustrated plates draw about twice as fast. A Quick publication atlas used about 3.9
+  GB at peak in the measured build, down from 4.6 GB. Continent, region and disc tiles
+  also build faster.
+
+- Web map exports draw several tiles at a time. A measured small world took about four
+  minutes instead of more than ten. The City builder checks available memory before
+  committing to a very large plan.
+
+## Writing, lore and history
+
+- The chapter list and Chronicle sidebar can be folded on their first visit. The multi-track timeline opens directly from Chronicle.
+
+- Restore recently deleted story canvases, project their frames as player-safe slides, and crop saved continent and region plates. PNG and PDF keep headings, bold and italic type.
+
+- Review a renamed place across every chapter and book. See each change in context,
+  preserve capitals and possessives, skip dialogue or past scenes and undo the batch.
+  Wiki links keep place names as written, and smart quotes follow the book language.
+
+- Refresh embedded maps, journeys, calendars and weather illustrations after a rebuild,
+  restyle or rename. Their original crop and settings are retained, with one undo.
+
+- Exchange beta-reader DOCX files and review returned insertions, deletions and
+  comments. Build a full-wrap KDP, IngramSpark or Lulu cover from page count and paper,
+  with spine, barcode space, bleed and a print-ready 300 DPI PDF.
+
+- Book tools group imports, cover tools and Rulebook preview. Switching chapters or
+  books keeps edits with the right chapter. Side-by-side chapters and the Plan panel
+  leave writing room on laptops and phones.
+
+- Open a realm dashboard for urban and rural population, estimated ages and classes,
+  harvests, military upkeep and trade. Compare local forms of words on its dialect map.
+  Export the figures as PDF, SVG or Markdown or bind them into the World Bible. Realm
+  and town dossiers also describe cuisine and material culture from local produce and
+  trade.
+
+- Chart dynasties, marriages, reigns and branches. Choose a succession law, see why a
+  person is heir, check continuity in a manuscript, carry birthplaces through GEDCOM and
+  print a family poster.
+
+- Work across five lanes in the Chronicle’s multi-track timeline. Connect causes,
+  compare scenes with places and ages, and inspect warnings about travel or founding
+  dates. Event numbers match map and list. Timeline, calendar design and playback stay
+  on the Chronicle bar with clear first and last dates.
+
+- Design a magic system, pantheon or faction organisation chart in Your lore. Entries
+  have searchable dossiers, linked diagrams and World Bible export. The Compendium
+  sidebar groups studios and searches all pages. Import and export are clearly
+  separated, and the World Bible is available as PDF or EPUB.
+
+- Draw signs, export a tongue’s script as a font, edit its grammar and trace roots and
+  sound changes through daughter tongues. Hear names, lexicon roots and phrases spoken
+  locally. Name Forge finds and copies compound meanings in your language, including in
+  CSV.
+
+- Convert dates between cultures and read festivals, seasons, moon phases and planetary
+  events. A character’s birthplace and date produce a natal sky you can explore without
+  editing the dossier and save as SVG or PDF.
+
+- Realm links in the Web of relations stay attached while dossiers refresh. The Flag
+  maker keeps Save, Randomise and download within reach on a phone.
+
+## The living world
+
+- Rumours fall quiet as people meet others who have already heard them. For an idea, choose how many neighbours must adopt it before another town follows.
+
+- In the Contagion map, start a plague, heresy, invention or rumour in a town and follow
+  its spread along local routes on the whole world, a continent or a region. Inspect
+  arrival dates and keep the outbreak and its milestones as an undoable Chronicle era.
+
+- Explore a biome’s food web from a biome, species, the Species editor or the Campaign
+  Bestiary. Change feeding links and estimate what follows if a species arrives or
+  disappears. Your edits leave the species’ geographic ranges intact.

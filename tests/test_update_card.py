@@ -63,18 +63,18 @@ def test_who_gets_the_card():
         return tour.welcomeFor(version, storage);
       };
       process.stdout.write(JSON.stringify({
-        newcomer: ask(null, '1.0.2', null),
-        same: ask('1.0.2', '1.0.2'),
-        older: ask('1.0.1', '1.0.2'),
+        newcomer: ask(null, '1.1', null),
+        same: ask('1.1', '1.1'),
+        older: ask('1.0.1', '1.1'),
         minor: ask('1.0.1', '1.1'), patch: ask('1.1', '1.1.1'),
-        skipped: ask('1.0.0', '1.0.2'),
+        skipped: ask('1.0.0', '1.1'),
         tenth: ask('1.0.9', '1.0.10'),
         // An older build opened again is not an update.
-        downgrade: ask('1.0.2', '1.0.1'),
+        downgrade: ask('1.1', '1.0.1'),
         // Nothing to compare against: nothing to say.
-        unknown: ask('unknown', '1.0.2'),
+        unknown: ask('unknown', '1.1'),
         // A Delta author updating gets the card too: the tour is offered on it.
-        delta: ask('0.9.18', '1.0.2', null),
+        delta: ask('0.9.18', '1.1', null),
       }));
     """)
     assert result == {"newcomer": "tour", "same": None, "older": "updated",
@@ -89,13 +89,13 @@ def test_it_is_offered_once_per_version_and_never_with_the_welcome():
       records.set(tour.SEEN_KEY, '1.0.0');
       records.set(tour.WHATS_NEW_KEY, '1.0');
       const first = make();
-      const offered = first.offer('1.0.2');
+      const offered = first.offer('1.1');
       const welcome = first.isOpen() || root.hasAttribute(tour.WELCOME_ATTRIBUTE);
-      const again = make().offer('1.0.2');
+      const again = make().offer('1.1');
       // Someone new is welcomed and never told about an update.
       records.clear();
       const fresh = make();
-      const newcomer = fresh.offer('1.0.2');
+      const newcomer = fresh.offer('1.1');
       process.stdout.write(JSON.stringify({ offered, welcome, again, updates,
         newcomer, newcomerOpen: fresh.isOpen() }));
     """)
@@ -103,8 +103,8 @@ def test_it_is_offered_once_per_version_and_never_with_the_welcome():
     assert result["welcome"] is False
     assert result["again"] is False
     # The card is told the build last run, so it can list what came since,
-    # and that it offers the tour: the 1.0 tour was seen, 1.0.2's was not.
-    assert result["updates"] == [["1.0.0", "1.0.2", True]]
+    # and that it offers the tour: the 1.0 tour was seen, 1.1's was not.
+    assert result["updates"] == [["1.0.0", "1.1", True]]
     assert result["newcomer"] is True and result["newcomerOpen"] is True
 
 
@@ -114,10 +114,10 @@ def test_without_the_card_an_update_is_quiet_and_counted_seen():
       records.set(tour.SEEN_KEY, '1.0.1');
       records.set(tour.WHATS_NEW_KEY, '1.0');
       const quiet = tour.create({ document, storage });
-      const offered = quiet.offer('1.0.2');
+      const offered = quiet.offer('1.1');
       process.stdout.write(JSON.stringify({ offered, seen: records.get(tour.SEEN_KEY) }));
     """)
-    assert result == {"offered": False, "seen": "1.0.2"}
+    assert result == {"offered": False, "seen": "1.1"}
 
 
 @needs_node
@@ -131,7 +131,7 @@ def test_skipped_versions_list_every_notes_file_between():
       const releases = {shipped};
       process.stdout.write(JSON.stringify({{
         since: card.releasesSince(releases, '0.9.16', {json.dumps(APP_VERSION)}).map(n => n.version),
-        one: card.releasesSince(releases, '1.0.1', '1.0.2').map(n => n.version),
+        one: card.releasesSince(releases, '1.0.1', '1.1').map(n => n.version),
         none: card.releasesSince(releases, {json.dumps(APP_VERSION)}, {json.dumps(APP_VERSION)}).length,
         order: ['1.0.10', '1.0.9', '1.0.9', '0.9.18'].map((v, i, all) => card.compareVersions(v, all[(i + 1) % 4])),
       }}));
@@ -141,7 +141,7 @@ def test_skipped_versions_list_every_notes_file_between():
                     if (0, 9, 16) < version_tuple(path.stem) <= current), key=version_tuple, reverse=True)
     assert result["since"] == files
     assert len(result["since"]) >= 4
-    assert result["one"] == ["1.0.2"]
+    assert result["one"] == ["1.1"]
     assert result["none"] == 0
     assert result["order"] == [1, 0, 1, -1]
 
@@ -150,7 +150,7 @@ def test_skipped_versions_list_every_notes_file_between():
 def test_highlights_come_from_the_newest_version_that_has_them():
     result = _node("""
       const list = [{ version: '1.0.3', highlights: [] },
-                    { version: '1.0.2', highlights: ['a', 'b', 'c', 'd', 'e', 'f'] },
+                    { version: '1.1', highlights: ['a', 'b', 'c', 'd', 'e', 'f'] },
                     { version: '1.0.1', highlights: ['old'] }];
       process.stdout.write(JSON.stringify({
         borrowed: card.highlightsFor(list),

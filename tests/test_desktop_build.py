@@ -124,8 +124,9 @@ def test_web_shell_uses_the_shared_app_icon_assets():
 def test_release_metadata_is_installer_safe():
     assert APP_DISPLAY_NAME == "CartoVox"
     assert APP_BUNDLE_ID == "io.github.harsit14.cartovox"
+    # A minor release has two numbers (1.1), a patch three (1.1.1).
     parts = APP_VERSION.split(".")
-    assert len(parts) == 3
+    assert len(parts) in (2, 3)
     assert all(part.isdigit() for part in parts)
 
 
@@ -135,7 +136,8 @@ def test_windows_resource_uses_central_version(tmp_path, monkeypatch):
     assert f"StringStruct('FileDescription', '{APP_DISPLAY_NAME}')" in resource
     assert "CartoVox fantasy world generator" not in resource
     assert f"StringStruct('ProductVersion', '{APP_VERSION}')" in resource
-    expected_file_version = ", ".join(APP_VERSION.split("."))
+    numbers = (APP_VERSION.split(".") + ["0"])[:3]
+    expected_file_version = ", ".join(numbers)
     assert f"filevers=({expected_file_version}, 0)" in resource
 
 
