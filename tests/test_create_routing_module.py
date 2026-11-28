@@ -250,3 +250,17 @@ def test_app_commands_use_injected_controllers():
         ('openCreateRouteChooser', 'openCreateRouteChooser', []),
         ('skipCreateRoute', 'skipCreateRoute', []),
     ])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_selecting_a_creation_step_dismisses_the_starter_chooser():
+    result = _run("""
+      const controller = routingModule.create(base);
+      controller.setupCreateRoute();
+      controller.setCreateRouteSurface('asking');
+      const tab = nodes['tab-explorer'];
+      tab.listeners.click({target:{closest:selector=>selector.startsWith('li[data-create-step]') ? {} : null}});
+      process.stdout.write(JSON.stringify({
+        mode:tab.dataset.createRouteState, hidden:nodes['create-start'].classList.contains('hidden')}));
+    """)
+    assert result == {"mode": "manual", "hidden": True}

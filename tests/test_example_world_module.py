@@ -194,7 +194,7 @@ def test_one_delegated_listener_serves_a_card_the_library_replaced():
     """)
     # GET on init, POST from the replaced button, GET to confirm.
     assert result["methods"] == ["GET", "POST", "GET"]
-    assert result["label"] == "Building the example world…"
+    assert result["label"] == "View build progress"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -261,7 +261,7 @@ def test_an_accepted_build_joins_the_standard_generation_job_ui():
     # The tier and finish the server's recipe builds, not "Publication".
     assert result["subtitle"] == "Example world · Quick simulation · Draft atlas"
     assert "Example world ready" in result["doneText"]
-    assert result["labels"] == ["Building the example world…"] * 2
+    assert result["labels"] == ["View build progress"] * 2
     assert result["hooks"] == {
         "complete": "function", "failure": "function", "cancel": "function"}
 

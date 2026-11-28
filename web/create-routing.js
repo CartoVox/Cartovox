@@ -434,6 +434,9 @@
         listen(elements.skip, 'click', skipCreateRoute);
         listen(elements.change, 'click', openCreateRouteChooser);
         listen(elements.tab, 'click', event => {
+          if (route.surfaceMode === 'asking' && event.target.closest?.('li[data-create-step] > button')) {
+            skipCreateRoute();
+          }
           const button = event.target.closest?.('[data-route-step]');
           if (!button) return;
           context.switchTab?.(button.dataset.routeStep);

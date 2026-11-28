@@ -4787,8 +4787,8 @@ Show me what it collected	Zeig mir, was gesammelt wurde	Montrez-moi ce qui a ét
 Save this report	Bericht speichern	Enregistrer ce rapport	Guardar este informe	Guardar este relatório	Zapisz ten raport
 Welcome to CartoVox	Willkommen bei CartoVox	Bienvenue dans CartoVox	Te damos la bienvenida a CartoVox	Bem-vindo ao CartoVox	Witamy w CartoVox
 A world, not a picture of one	Eine Welt, nicht nur ihr Bild	Un monde, pas une image de monde	Un mundo, no un dibujo de uno	Um mundo, não a imagem de um	Świat, a nie jego obrazek
-a dry place	ein trockener Ort	un endroit sec	un lugar seco	um lugar seco	suche miejsce
-a wet place	ein feuchter Ort	un endroit humide	un lugar húmedo	um lugar húmido	wilgotne miejsce
+a dry place	einen trockenen Ort	un endroit sec	un lugar seco	um lugar seco	suche miejsce
+a wet place	einen feuchten Ort	un endroit humide	un lugar húmedo	um lugar húmido	wilgotne miejsce
 Essentials tucks the specialist labs behind More.	Grundlagen verstaut die Fachlabore unter Mehr.	Essentiel range les labos spécialisés sous Plus.	Esenciales guarda los laboratorios especializados en Más.	Essenciais guarda os laboratórios especializados em Mais.	Podstawowe chowają specjalistyczne laboratoria pod Więcej.
 Skip	Überspringen	Passer	Omitir	Saltar	Pomiń
 Start my own world	Eigene Welt beginnen	Commencer mon monde	Empezar mi propio mundo	Começar o meu mundo	Zacznij własny świat
@@ -35601,3 +35601,6 @@ Load saved profile	Gespeichertes Profil laden	Charger le profil enregistré	Carg
 The disk is full. Free some space and save again.	Der Datenträger ist voll. Gib Speicherplatz frei und speichere erneut.	Le disque est plein. Libérez de l’espace, puis enregistrez à nouveau.	El disco está lleno. Libera espacio y vuelve a guardar.	O disco está cheio. Libere espaço e salve novamente.	Dysk jest pełny. Zwolnij miejsce i zapisz ponownie.
 Review my draft	Meinen Entwurf prüfen	Relire mon brouillon	Revisar mi borrador	Revisar meu rascunho	Przejrzyj mój szkic
 Review your draft and save again to replace the saved profile.	Prüfe deinen Entwurf und speichere erneut, um das gespeicherte Profil zu ersetzen.	Relisez votre brouillon et enregistrez-le à nouveau pour remplacer le profil enregistré.	Revisa tu borrador y vuelve a guardarlo para sustituir el perfil guardado.	Revise o rascunho e salve novamente para substituir o perfil salvo.	Przejrzyj szkic i zapisz go ponownie, aby zastąpić zapisany profil.
+View build progress	Baufortschritt anzeigen	Voir la progression	Ver el progreso	Ver o progresso	Pokaż postęp tworzenia
+Example world · {tier} simulation	Beispielwelt · Simulation: {tier}	Monde d’exemple · simulation : {tier}	Mundo de ejemplo · simulación: {tier}	Mundo de exemplo · simulação: {tier}	Świat przykładowy · symulacja: {tier}
+Example world · {tier} simulation · {quality} atlas	Beispielwelt · Simulation: {tier} · Atlas: {quality}	Monde d’exemple · simulation : {tier} · atlas : {quality}	Mundo de ejemplo · simulación: {tier} · atlas: {quality}	Mundo de exemplo · simulação: {tier} · atlas: {quality}	Świat przykładowy · symulacja: {tier} · atlas: {quality}

@@ -19,6 +19,7 @@ import io
 import math
 import os
 import re
+import threading
 from typing import Any, Optional
 from uuid import uuid4
 
@@ -1521,19 +1522,32 @@ def post_generate(body: Body, context: Context,
         started_response={"seed": seed}))
 
 
-def post_example_world(_body: Body, context: Context) -> JsonResponse:
+_EXAMPLE_LAUNCH_LOCK = threading.Lock()
+
+
+def post_example_world(body: Body, context: Context) -> JsonResponse:
     """Build the example world, or point at the one that already exists.
 
     It is built on this computer when the author asks: the reference Studio
     needed about 80 seconds and 310 MB for the saved example and its Draft
     plates (``COST`` in world/example_world.py).
     """
-    from world.example_world import MANIFEST_KEY, RECIPE, find_example
+    # A second window can arrive before the accepted job has its marker.
+    # The build itself runs on the job registry's worker after this handoff.
+    with _EXAMPLE_LAUNCH_LOCK:
+        return _open_or_start_example(body, context)
+
+
+def _open_or_start_example(body: Body, context: Context) -> JsonResponse:
+    from world.example_world import MANIFEST_KEY, RECIPE, example_state
     from world.manifest import ensure_manifest, update_manifest
 
     worlds_root = str(_context(context, "worlds_root")())
-    existing = find_example(worlds_root)
+    state = example_state(worlds_root)
+    existing = state.get("world_id")
     if existing is not None:
+        if body.get("open_existing") is True:
+            return JsonResponse(state)
         return JsonResponse(
             {"status": "exists", "world_id": existing,
              **error_body(Text("This library already has an example world. Delete it first if you want a "

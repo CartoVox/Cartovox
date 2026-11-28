@@ -110,5 +110,8 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
     expect(page.locator("#dock-step")).to_have_text(
         "Carving example coastlines")
     expect(page.locator("#archive-grid [data-example-world-action]")).to_have_text(
-        "Building the example world…")
+        "View build progress")
+    page.locator("#archive-grid [data-example-world-action]").click()
+    expect(page.locator("#generation-modal")).to_be_visible()
+    expect(page.locator("#generation-dock")).to_contain_text("Carving example coastlines")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

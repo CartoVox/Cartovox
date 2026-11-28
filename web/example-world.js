@@ -99,8 +99,8 @@
         const tier = { sketch: 'Sketch', quick: 'Quick', full: 'Full' }[recipe?.tier] || 'Quick';
         const quality = recipe?.atlas_options?.quality === 'publication' ? 'Publication' : 'Draft';
         return recipe?.atlas === false
-          ? `Example world · ${tier} simulation`
-          : `Example world · ${tier} simulation · ${quality} atlas`;
+          ? t('Example world · {tier} simulation', { tier: t(tier) })
+          : t('Example world · {tier} simulation · {quality} atlas', { tier: t(tier), quality: t(quality) });
       }
 
       function costNote(cost) {
@@ -132,8 +132,9 @@
           /* A card re-rendered while the example is opening must not wipe
              the "Opening…" state; the busy state restores the label itself. */
           if (action.classList?.contains?.('is-busy')) return;
-          action.disabled = copy.disabled;
-          action.textContent = t(copy.label);
+          const canFollow = status === 'building' && state?.world_id && startJob;
+          action.disabled = Boolean(copy.disabled && !canFollow);
+          action.textContent = canFollow ? t('View build progress') : t(copy.label);
         });
         notes().forEach(message => { message.textContent = note; });
       }
@@ -169,6 +170,20 @@
         }
       }
 
+      function followBuild(state) {
+        try {
+          startJob?.(state.world_id, {
+            kind: 'generation',
+            startText: t('Starting the example world…'),
+            subtitle: exampleSubtitle(state.recipe),
+            doneText: t('Example world ready — maps, illustrated plates, dossier, and lore vault are saved.'),
+            onComplete: refresh, onFailure: refresh, onCancel: refresh,
+          });
+        } catch (_) {
+          // The card keeps polling if the progress window is unavailable.
+        }
+      }
+
       async function activate() {
         const state = latest;
         if (state?.status === 'ready' && state.world_id) {
@@ -182,7 +197,10 @@
           reviewUnusable(state.world_id);
           return;
         }
-        if (state?.status === 'building') return;
+        if (state?.status === 'building') {
+          if (state.world_id) followBuild(state);
+          return;
+        }
         startedAt = Date.now();
         buttons().forEach(action => {
           action.disabled = true;
@@ -192,14 +210,14 @@
           const response = await request('/api/example-world', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: '{}',
+            body: JSON.stringify({ open_existing: true }),
           });
           const body = await response.json().catch(() => ({}));
           if (!response.ok) {
             startedAt = 0;
             await refresh();
             notes().forEach(message => {
-              message.textContent = body.error
+              message.textContent = globalThis.AtlasInterfaceLanguage?.say?.(body.i18n?.error, body.error) || body.error
                 || t('The example world could not be started just now.');
             });
             return;
@@ -213,22 +231,14 @@
             });
             return;
           }
-          render({ ...body, status: 'building' });
-          try {
-            startJob?.(body.world_id, {
-              kind: 'generation',
-              startText: t('Starting the example world…'),
-              subtitle: exampleSubtitle(state?.recipe),
-              doneText: t('Example world ready — maps, illustrated plates, dossier, and lore vault are saved.'),
-              onComplete: () => refresh(),
-              onFailure: () => refresh(),
-              onCancel: () => refresh(),
-            });
-          } catch (_error) {
-            /* The card's own status polling remains a safe fallback. The job
-               is already running, so a UI handoff failure must never invite
-               a duplicate server request. */
+          if (['ready', 'unusable'].includes(body.status)) {
+            startedAt = 0;
+            render(body);
+            await activate();
+            return;
           }
+          render({ ...body, status: 'building' });
+          followBuild({ ...body, recipe: body.recipe || state?.recipe });
         } catch (_error) {
           startedAt = 0;
           await refresh();

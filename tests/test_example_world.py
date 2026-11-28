@@ -117,6 +117,36 @@ def test_a_second_example_is_refused_with_the_one_that_exists(tmp_path):
     assert "already has an example world" in response.body["error"]
 
 
+def test_second_window_can_follow_the_same_example_without_building_another(tmp_path):
+    _world(tmp_path, "world_a", example=True, status="generating", revision=None)
+    with patch("studio_routes.jobs.post_generate") as generate:
+        result = post_example_world({"open_existing": True}, _context(tmp_path))
+        assert result.status == 200 and result.body["status"] == "building"
+        assert result.body["world_id"] == "world_a"
+        update_manifest(str(tmp_path / "world_a"), {"project_status": "completed", "active_revision": "r0001"})
+        result = post_example_world({"open_existing": True}, _context(tmp_path))
+        assert result.status == 200 and result.body["status"] == "ready"
+        generate.assert_not_called()
+
+
+def test_simultaneous_welcome_clicks_launch_one_example(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    together = Barrier(2)
+
+    def open_from_window(_):
+        together.wait(timeout=5)
+        return post_example_world({"open_existing": True}, _context(tmp_path))
+
+    started = JsonResponse({"status": "started", "world_id": "world_new"}, 200)
+    with patch("studio_routes.jobs.post_generate", return_value=started) as generate, ThreadPoolExecutor(2) as pool:
+        replies = list(pool.map(open_from_window, range(2)))
+    assert sorted(reply.body["status"] for reply in replies) == ["building", "started"]
+    assert all(reply.status == 200 and reply.body["world_id"] == "world_new" for reply in replies)
+    generate.assert_called_once()
+
+
 def test_the_route_builds_the_fixed_recipe_and_marks_it_for_the_runner(
         tmp_path):
     started = JsonResponse({"status": "started", "world_id": "world_new"}, 200)
