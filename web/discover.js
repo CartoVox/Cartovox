@@ -197,15 +197,19 @@
       const needsWorld = ['scene', 'tabletop', 'style'].includes(row.kind) && !context.activeWorld?.();
       const previews = row.previews ? Object.values(row.previews).map(path =>
         `<img src="${ASSETS}${esc(path)}" alt="" loading="lazy">`).join('') : '';
-      return `<li class="discover-card">
+      // The actions sit at the foot of the card, so a row of cards shares
+      // one line of buttons however long each description is.
+      return `<li class="discover-card" data-kind="${esc(row.kind)}">
         <span class="discover-card-picture"><img src="${esc(row.picture)}" alt="" loading="lazy"></span>
         <div class="discover-card-body"><strong>${esc(t(row.name))}</strong><p>${esc(t(row.pitch))}</p>
           ${row.credit ? `<span>${esc(t('Shared by {name}', {name:row.credit}))}</span>` : ''}
           ${row.special ? `<p>${esc(t(row.special))}</p>` : ''}
           ${previews ? `<details><summary>${esc(t('Pictures'))}</summary>${previews}</details>` : ''}
-          ${needsWorld ? `<p>${esc(t('Open a saved world first.'))}</p>` : ''}
-          ${row.style_file ? `<a class="btn" href="${esc(row.style_file)}" download>${esc(t('Download style pack'))}</a>` : ''}
-          <button type="button" class="btn" data-discover-use="${esc(row.id)}">${esc(t(needsWorld ? 'Open the Library' : 'Use this'))}</button>
+          <div class="discover-card-actions">
+            ${needsWorld ? `<p>${esc(t('Open a saved world first.'))}</p>` : ''}
+            ${row.style_file ? `<a class="btn" href="${esc(row.style_file)}" download>${esc(t('Download style pack'))}</a>` : ''}
+            <button type="button" class="btn" data-discover-use="${esc(row.id)}">${esc(t(needsWorld ? 'Open the Library' : 'Use this'))}</button>
+          </div>
         </div></li>`;
     }
 
