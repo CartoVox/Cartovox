@@ -489,7 +489,7 @@ def _radius_km(world_dir: str) -> float | None:
 
 
 def get_geojson(world_id: str, world_dir: str, _query: Query,
-                _params: Mapping[str, str], *, features=None) -> RouteResponse:
+                _params: Mapping[str, str], *, features: Callable[[str], dict] | None = None) -> RouteResponse:
     terrain = os.path.join(world_dir, "world_data.npz")
     from world.disc_worlds import disc_of
     disc = disc_of(world_dir) is not None
@@ -525,7 +525,7 @@ def get_geojson(world_id: str, world_dir: str, _query: Query,
 
 
 def get_geopackage(world_id: str, world_dir: str, _query: Query,
-                   _params: Mapping[str, str], *, features=None) -> RouteResponse:
+                   _params: Mapping[str, str], *, features: Callable[[str], dict] | None = None) -> RouteResponse:
     """The mapped features as a GeoPackage: one layer per kind, own CRS."""
     from world.geopackage import write
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):

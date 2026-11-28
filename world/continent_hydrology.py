@@ -880,6 +880,8 @@ def low_coast(receiver: np.ndarray, flowing: np.ndarray, routing: np.ndarray,
     flat = routing.ravel()
     target = receiver.ravel()
     sea = np.asarray(waters).ravel() == 0
+    if not sea.any():
+        return np.zeros(shape, dtype=bool)
     ahead = np.maximum(target, 0)
     rows, cols = np.indices(shape)
     step_km = np.hypot(rows.ravel() - ahead // shape[1], cols.ravel() - ahead % shape[1]) * cell_km

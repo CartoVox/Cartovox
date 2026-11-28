@@ -19,8 +19,9 @@ def drawing(**options):
 
 
 def node(code, value):
-    script="const api=require('./web/render-curves.js'),value=JSON.parse(process.argv[1]);"+code
-    result=subprocess.run(['node','-e',script,json.dumps(value)],cwd=ROOT,text=True,capture_output=True,check=True)
+    script = "const api=require('./web/render-curves.js'),value=JSON.parse(require('node:fs').readFileSync(0, 'utf8'));" + code
+    result = subprocess.run(['node', '-e', script], input=json.dumps(value), cwd=ROOT,
+                            text=True, capture_output=True, check=True)
     return json.loads(result.stdout)
 
 

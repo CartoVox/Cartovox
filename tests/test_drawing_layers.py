@@ -64,11 +64,18 @@ def test_layer_mask_aggregate_limits_and_copy_independence():
     too_dense = [dict(raw[0], id='base' if i == 0 else f'layer-{i}',
                       masks=[dict(stroke, points=[[50, 50]] * 128)] * 32) for i in range(3)]
     module = str(Path(__file__).parents[1]/'web/render-objects.js')
-    script = "const a=require(process.argv[1]);for(const v of JSON.parse(process.argv[2])){try{a.validateLayers(v);process.exit(1)}catch(e){}}"
+    script = """
+        const api = require(process.argv[1]);
+        for (const value of JSON.parse(require('node:fs').readFileSync(0, 'utf8'))) {
+            try { api.validateLayers(value); } catch (error) { continue; }
+            throw new Error('Accepted an oversized mask');
+        }
+    """
     for value in (too_many, too_dense):
         with pytest.raises(ValueError, match='256 strokes and 8192 points'):
             objects.clean_layers(value, [])
-    subprocess.run([shutil.which('node'), '-e', script, module, json.dumps([too_many, too_dense])], check=True)
+    subprocess.run([shutil.which('node'), '-e', script, module],
+                   input=json.dumps([too_many, too_dense]), text=True, check=True)
 
 
 def test_order_flags_and_browser_server_parity():

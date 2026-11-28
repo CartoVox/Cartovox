@@ -34,7 +34,7 @@ from typing import Any, Dict, Mapping
 
 import numpy as np
 
-from .continent_tiles import TileWindow, WorldCrop, coordinate_fbm
+from .continent_tiles import TileWindow, WorldCrop, coordinate_fbm, tile_distance_km
 from .tectonics import ARC, COLLIDE, RIFT, SUBDUCT
 
 #: The world's own fields a tile's geology reads.
@@ -146,15 +146,6 @@ def max_descent(z: np.ndarray, cell_km: float) -> np.ndarray:
     return best
 
 
-def _edt_km(source: np.ndarray, cell_km: float) -> np.ndarray:
-    """Distance from every cell to the nearest ``source`` cell, km."""
-    import cv2
-    if not source.any():
-        return np.full(source.shape, np.inf)
-    return cv2.distanceTransform((~source).astype(np.uint8), cv2.DIST_L2,
-                                 cv2.DIST_MASK_PRECISE).astype(float) * cell_km
-
-
 def _joined_distance(fine_km: np.ndarray, world_km: np.ndarray, limit_km: float) -> np.ndarray:
     """A distance measured on the fine cells where the tile holds it (within
     its halo), and the world's beyond."""
@@ -226,7 +217,7 @@ def tile_geology(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
         filled = np.where(filled == 0, _shift(btype, dy, dx), filled)
     out["boundary_type"] = np.where(edge, filled[row, col], 0).astype(np.int8)
     out["plate_boundary_distance_km"] = _joined_distance(
-        _edt_km(edge, cell_km), smooth("_plate_boundary_km"), halo_km).astype(np.float32)
+        tile_distance_km(edge, cell_km), smooth("_plate_boundary_km"), halo_km).astype(np.float32)
     out["boundary_intensity"] = smooth("boundary_intensity").astype(np.float32)
 
     # -- crust ------------------------------------------------------------------
@@ -324,7 +315,7 @@ def tile_geology(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     out["ridge_skeleton"] = skeleton
 
     # -- natural regions ----------------------------------------------------------
-    sea_km = _joined_distance(_edt_km(~land, cell_km), smooth("_sea_km"), halo_km)
+    sea_km = _joined_distance(tile_distance_km(~land, cell_km), smooth("_sea_km"), halo_km)
     landform = classify_landform(None, z, land, np.maximum(relief, 0.0), sea_km,
                                  dict(landform_thresholds))
     out["landform"] = landform.astype(np.int8)

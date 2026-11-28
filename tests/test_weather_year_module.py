@@ -692,16 +692,16 @@ def test_the_live_loop_films_into_the_first_video_the_window_offers():
     assert result == ["video/webm", "video/mp4", None, None]
 
 
-WEBKIT_FILMS = r'''
+DESKTOP_ENGINE_FILMS = r'''
 import json, sys
 from pathlib import Path
-from playwright.sync_api import sync_playwright, Error
+from playwright.sync_api import sync_playwright
 web = Path(sys.argv[1])
 with sync_playwright() as runtime:
-    try:
-        browser = runtime.webkit.launch()
-    except Error:
+    engine = getattr(runtime, sys.argv[2])
+    if not Path(engine.executable_path).is_file():
         sys.exit(77)
+    browser = engine.launch()
     page = browser.new_page()
     page.set_content('<html><body><canvas id="out" width="320" height="180"></canvas></body></html>')
     for name in ('shared-helpers.js', 'weather-year.js'):
@@ -730,16 +730,15 @@ with sync_playwright() as runtime:
 '''
 
 
-def test_the_live_loop_films_in_webkit():
-    """Record the live loop in WebKit (Playwright's build, the engine of the
-    macOS app's window): the type recordingType picks is one WebKit films a
-    canvas into, with the recorder set as recordLoop sets it."""
+def test_the_live_loop_films_in_the_desktop_browser_engine():
+    """Exercise the recorder in the engine used by this platform's window."""
     pytest.importorskip("playwright.sync_api")
     import sys
-    result = subprocess.run([sys.executable, "-c", WEBKIT_FILMS, str(WEB)],
+    engine = "webkit" if sys.platform == "darwin" else "chromium"
+    result = subprocess.run([sys.executable, "-c", DESKTOP_ENGINE_FILMS, str(WEB), engine],
                             capture_output=True, text=True, timeout=120)
     if result.returncode == 77:
-        pytest.skip("Playwright's WebKit is not installed")
+        pytest.skip(f"Playwright's {engine} is not installed")
     assert result.returncode == 0, result.stderr
     filmed = json.loads(result.stdout.strip().splitlines()[-1])
     assert filmed["type"] in ("video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4")

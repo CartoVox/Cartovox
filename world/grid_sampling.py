@@ -87,14 +87,19 @@ def linear_grid(field, shape):
     fy, fx = (y - r)[:, None], (x - c)[None, :]
     # Normalize so very large finite magnitudes cannot overflow intermediate
     # sums; the convex result remains within the original source bounds.
-    magnitude = max(float(np.max(np.abs(source))), np.finfo(float).tiny)
+    minimum, maximum = float(source.min()), float(source.max())
+    magnitude = max(abs(minimum), abs(maximum), np.finfo(float).tiny)
     values = source / magnitude
     left, right = c % w, (c + 1) % w
     lower = np.minimum(r + 1, h - 1)
     top = values[np.ix_(r, left)] * (1 - fx) + values[np.ix_(r, right)] * fx
     bottom = values[np.ix_(lower, left)] * (1 - fx) + values[np.ix_(lower, right)] * fx
     out = top * (1 - fy) + bottom * fy
-    return np.clip(out, values.min(), values.max()) * magnitude
+    # Bound before restoring units to avoid overflow at the largest float,
+    # then apply the original bounds: rescaling can round up by one ULP.
+    np.clip(out, -1.0, 1.0, out=out)
+    out *= magnitude
+    return np.clip(out, minimum, maximum, out=out)
 
 
 def overlapping_mask(mask, shape):

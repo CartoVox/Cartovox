@@ -19,9 +19,20 @@ def donut(**values):
     return item(kind='polygon', points=[], rings=[rect(-1,-1,2,2),rect(-.25,-.25,.5,.5)], **values)
 
 
-def module_call(name,method,*args):
-    script="const m=require(process.argv[1]);try{console.log(JSON.stringify({result:m[process.argv[2]](...JSON.parse(process.argv[3]))}));}catch(e){console.log(JSON.stringify({error:e.message}));}"
-    return json.loads(subprocess.run(['node','-e',script,str(ROOT/'web'/name),method,json.dumps(args)],capture_output=True,text=True,check=True).stdout)
+def module_call(name, method, *args):
+    script = """
+        const mod = require(process.argv[1]);
+        try {
+            const args = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+            console.log(JSON.stringify({result: mod[process.argv[2]](...args)}));
+        } catch (error) {
+            console.log(JSON.stringify({error: error.message}));
+        }
+    """
+    result = subprocess.run(
+        ['node', '-e', script, str(ROOT / 'web' / name), method],
+        input=json.dumps(args), capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
 
 
 def validate_js(value):

@@ -18,6 +18,7 @@ import threading
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import cache
 from typing import Any
 
 ENV = "ATLAS_ALLOC"
@@ -58,12 +59,33 @@ def cache_limit_bytes(total_memory_bytes: int) -> int:
     return max(MIN_CACHE_BYTES, min(MAX_CACHE_BYTES, share))
 
 
+@cache
+def _configure_linux_heap() -> None:
+    """Return large transient simulation buffers to Linux when they are freed."""
+    if not sys.platform.startswith("linux"):
+        return
+    if ("MALLOC_MMAP_THRESHOLD_" in os.environ or
+            "glibc.malloc.mmap_threshold=" in os.environ.get("GLIBC_TUNABLES", "")):
+        return
+    import ctypes
+    try:
+        tune = ctypes.CDLL(None).mallopt
+    except (AttributeError, OSError):
+        return  # Non-glibc allocators manage their own large-block policy.
+    # glibc's adaptive cutoff grows up to 32 MiB. Repeated builds then leave
+    # large freed planes spread across partially occupied thread arenas.
+    # M_MMAP_THRESHOLD (-3 in malloc.h) keeps those planes independently
+    # releasable while leaving small allocations in the normal heap.
+    tune(-3, 1 << 20)
+
+
 def install(*, force: bool = False) -> dict[str, Any]:
     """Install the cache if the platform wants it and the extension is built.
 
     Returns a record with ``active`` and a ``reason`` an author can read in a
     log line.  Safe to call more than once.
     """
+    _configure_linux_heap()
     extension = _extension()
     if extension is not None and extension.active():
         return status()

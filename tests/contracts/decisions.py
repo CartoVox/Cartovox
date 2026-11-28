@@ -679,9 +679,9 @@ RENAMED: dict[str, tuple[str, str]] = {
         "field is already the World brief; the id, the routes and the "
         "thesis-reading machinery keep their names."),
     "GET /api/worlds/{world_id}/file/01_relief.png": (
-        "GET /api/worlds/{world_id}/file/02_biomes.png",
-        "Delta V5 (06570f62): Library cards always show the stretched biomes "
-        "map, so the card image is read from 02_biomes.png, not 01_relief.png."),
+        "GET /api/worlds/{world_id}/card-picture",
+        "Library thumbnails moved from the relief sheet to the biome sheet in Delta V5 "
+        "(06570f62). Since 1.0.2 the card-picture route supplies the Library thumbnail."),
     "data:button:data-tool=valley": (
         "data:button:data-tool=paint-sea",
         "v0.9.2 live sculpting: Carve strait was a single round brush; "

@@ -288,7 +288,11 @@ WINDOWS_MAX_PATH = 259
 
 def too_long_for_windows(path: PathLike) -> bool:
     """Whether this machine is Windows and ``path`` is longer than it opens."""
-    return WINDOWS and len(os.path.abspath(os.fspath(path))) > WINDOWS_MAX_PATH
+    if not WINDOWS:
+        return False
+    absolute = os.fsdecode(os.path.abspath(path))
+    # Win32 counts UTF-16 code units. A non-BMP letter takes two of them.
+    return len(absolute.encode("utf-16-le", errors="surrogatepass")) // 2 > WINDOWS_MAX_PATH
 
 
 def process_alive(pid: int) -> bool:

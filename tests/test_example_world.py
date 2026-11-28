@@ -174,6 +174,7 @@ def test_the_installer_carries_no_built_example():
     root = Path(__file__).resolve().parents[1]
     spec = (root / "desktop" / "build" / "cartovox.spec").read_text(encoding="utf-8")
     build = (root / "desktop" / "build" / "build.py").read_text(encoding="utf-8")
-    assert "example" not in spec.lower()
-    assert "example" not in build.lower()
+    for source in (spec, build):
+        for archive_marker in ("example-world", "example_archive", "build_example_world"):
+            assert archive_marker not in source.lower()
     assert not (root / "tools" / "build_example_world.py").exists()

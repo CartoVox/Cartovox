@@ -17,6 +17,21 @@ from world.sphere import Grid
 RADIUS = 6100.0
 
 
+def test_tile_distance_is_the_same_across_simd_rounding_paths(monkeypatch):
+    import cv2
+    rows, cols = np.indices((32, 64))
+    source = (rows == 4) & (cols == 11)
+    expected = np.sqrt((rows - 4) ** 2 + (cols - 11) ** 2).astype(np.float32)
+    # Model an x86 vector lane that returns an adjacent float for sqrt(2).
+    adjacent = expected.copy()
+    diagonal = (rows == 5) & (cols == 12)
+    adjacent[diagonal] = np.nextafter(adjacent[diagonal], np.float32(np.inf))
+    monkeypatch.setattr(cv2, "distanceTransform", lambda *args: adjacent)
+    np.testing.assert_array_equal(ct.tile_distance_km(source, 1.25),
+                                  expected.astype(float) * 1.25)
+    assert np.isinf(ct.tile_distance_km(source & False, 1.25)).all()
+
+
 @pytest.fixture
 def small_tiles(monkeypatch):
     """48-cell tiles, so a small world's continent spans several of them."""

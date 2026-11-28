@@ -92,6 +92,20 @@ def test_word_count_treats_hyphens_apostrophes_and_unicode_as_one_word():
 # Books and chapters
 # --------------------------------------------------------------------------
 
+def test_book_names_remain_distinct_across_filesystems(tmp_path):
+    world = str(_world(tmp_path))
+    create_book(world, "Café")
+    create_book(world, "Draft")
+    with pytest.raises(ManuscriptError, match="already exists"):
+        rename_book(world, "Draft", "CAFE\u0301")
+    rename_book(world, "Draft", "DRAFT")
+    trash = delete_book(world, "Café")
+    create_book(world, "CAFÉ")
+    with pytest.raises(ManuscriptError, match="Cannot restore"):
+        restore_trash(world, Path(trash["trash"]).name)
+    assert (Path(world) / trash["trash"]).is_dir()
+
+
 def test_book_and_chapter_lifecycle_keeps_order_across_rename(tmp_path):
     world = str(_world(tmp_path))
     book = create_book(world, "The Long Road")

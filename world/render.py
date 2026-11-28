@@ -16,7 +16,7 @@ import os
 import shutil
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter
 
 # Keep the headless backend without loading pyplot and its font cache here.
 import matplotlib
@@ -1215,11 +1215,9 @@ def _save_captioned(captioned, out_path, title, pnginfo=None, *, clean):
 
 
 def _caption(img, text):
+    from .presentation import sheet_caption_font
     d = ImageDraw.Draw(img, "RGBA")
-    try:
-        font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Times New Roman.ttf", 26)
-    except Exception:
-        font = ImageFont.load_default()
+    font = sheet_caption_font()
     d.rectangle([0, 0, img.size[0], CAPTION_HEIGHT], fill=(0, 0, 0, 110))
     d.text((14, 8), text, fill=(240, 238, 230, 255), font=font)
 

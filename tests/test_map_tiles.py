@@ -1167,3 +1167,13 @@ def test_relief_raster_keeps_only_unchanged_sampled_footprints(world, monkeypatc
     (world / "world_summary.json").write_text('{"changed":false}')
     assert tile(2).read_bytes() == expected_east
     assert len(calls) == 5
+
+
+def test_render_workers_use_installed_ram_without_sysconf(monkeypatch):
+    from world import plate_memory
+
+    monkeypatch.delattr(map_tiles.os, "sysconf", raising=False)
+    monkeypatch.setattr(map_tiles.os, "cpu_count", lambda: 16)
+    for gib, expected in ((4, 1), (16, 4), (0, 2)):
+        monkeypatch.setattr(plate_memory, "machine_memory", lambda: (0, gib * 2**30))
+        assert map_tiles._render_workers() == expected

@@ -44,8 +44,9 @@ def stamp(kind="range", **extra):
             "scale_jitter": .3, "snow": 2, **({"asset": "art-1"} if kind == "art" else {}), **extra}
 
 
-def node(script, *args):
-    result = subprocess.run([NODE, "-e", script, str(MODULE), *args], check=True, capture_output=True, text=True)
+def node(script, *args, stdin=None):
+    result = subprocess.run([NODE, "-e", script, str(MODULE), *args], input=stdin,
+                            check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
 
 
@@ -107,9 +108,9 @@ def test_browser_and_server_paint_the_same_pixels(ratio, size):
                eraser(), brush(id="dot", points=[[80, 80, 1]], size=6, hardness=1)]
     theirs = node(
         "const p=require(process.argv[1]);const s=JSON.parse(process.argv[2]);const [w,h,r]=JSON.parse(process.argv[3]);"
-        "const px=Uint8ClampedArray.from(JSON.parse(process.argv[4]));"
+        "const px=Uint8ClampedArray.from(JSON.parse(require('node:fs').readFileSync(0,'utf8')));"
         "for(const x of s)p.paintStroke(px,w,h,x,w,h,r);process.stdout.write(JSON.stringify(Array.from(px)))",
-        json.dumps(strokes), json.dumps([width, height, ratio]), json.dumps(start.ravel().tolist()))
+        json.dumps(strokes), json.dumps([width, height, ratio]), stdin=json.dumps(start.ravel().tolist()))
     ours = start.copy()
     for stroke in strokes:
         painting.paint_stroke(ours, stroke, width, height, ratio)
@@ -162,8 +163,8 @@ def test_bad_painting_is_refused_by_both_sides(bad):
     with pytest.raises(ValueError):
         cartography.clean_appearance({"painting": bad, "assets": [png_asset()]}, rs.LAYER_IDS)
     if NODE:
-        subprocess.run([NODE, "-e", "try{require(process.argv[1]).validate(JSON.parse(process.argv[2]),['base'],['art-1']);process.exit(1)}catch(e){}",
-                        str(MODULE), json.dumps(bad)], check=True)
+        subprocess.run([NODE, "-e", "try{require(process.argv[1]).validate(JSON.parse(require('node:fs').readFileSync(0,'utf8')),['base'],['art-1']);process.exit(1)}catch(e){}",
+                        str(MODULE)], input=json.dumps(bad), text=True, check=True)
 
 
 @needs_node

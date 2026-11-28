@@ -38,7 +38,7 @@ from typing import Dict, Mapping, Optional, Sequence
 
 import numpy as np
 
-from .continent_tiles import TileWindow, WorldCrop
+from .continent_tiles import TileWindow, WorldCrop, tile_distance_km
 
 SEASONS = ("midwinter", "spring", "midsummer", "autumn")
 
@@ -240,7 +240,6 @@ def tile_climate(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     """The climate fields of one tile's window, on its finished ground."""
     from . import downscale as ds
     from .allocator import release_freed_blocks
-    import cv2
     fields = crop.fields
     z = np.asarray(ground["elevation"], dtype=float)
     land = np.asarray(ground["land"], dtype=bool)
@@ -258,8 +257,7 @@ def tile_climate(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
     lifted = (surface - smooth("elevation").clip(min=sea_level)) / 1000.0
     radius = max(1, int(round(POOL_RADIUS_KM / cell_km)))
     hollow = np.where(land, np.maximum(_box_mean(surface, radius) - surface, 0.0) / 1000.0, 0.0)
-    distance = cv2.distanceTransform(land.astype(np.uint8), cv2.DIST_L2,
-                                     cv2.DIST_MASK_PRECISE).astype(float) * cell_km
+    distance = tile_distance_km(~land, cell_km)
     coastal = np.where(land, COAST_MODERATION * np.exp(-distance / COAST_E_FOLD_KM), 0.0)
     annual_world = smooth("temp_annual")
     has_seasons = all(f"_season_{s}_temperature" in fields for s in SEASONS)

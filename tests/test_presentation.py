@@ -25,6 +25,22 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NODE = shutil.which("node")
 
 
+def test_caption_uses_a_full_size_bundled_face_without_the_system_font(monkeypatch):
+    from PIL import ImageFont
+
+    load = ImageFont.truetype
+
+    def without_system_font(path, *args, **kwargs):
+        if str(path).startswith("/System/Library/Fonts/"):
+            raise OSError("unavailable")
+        return load(path, *args, **kwargs)
+
+    monkeypatch.setattr(ImageFont, "truetype", without_system_font)
+    font = pr.sheet_caption_font()
+    assert font.size == 26
+    assert "Newsreader" in font.getname()[0]
+
+
 def _png_bytes(width=360, height=180, colour=(10, 20, 200), caption=None):
     image = Image.new("RGB", (width, height), colour)
     info = PngImagePlugin.PngInfo()

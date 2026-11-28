@@ -480,3 +480,11 @@ def test_the_guard_sees_each_shape(tmp_path):
     found = [row.split(" ", 1)[1] for row in _bare_calls(source, tmp_path)]
     assert found == ["os.replace", "os.rename", "shutil.move", "shutil.rmtree", "os.kill(pid, 0)",
                      "Path.replace", "Path.rename"]
+
+
+def test_windows_path_budget_counts_supplementary_characters(tmp_path, monkeypatch):
+    path = tmp_path / "𐐀.md"
+    monkeypatch.setattr(windows_safe, "WINDOWS", True)
+    monkeypatch.setattr(windows_safe, "WINDOWS_MAX_PATH", len(str(path)))
+    assert windows_safe.too_long_for_windows(path)
+    assert not windows_safe.too_long_for_windows(tmp_path / "A.md")

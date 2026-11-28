@@ -49,6 +49,23 @@ _UNREACHED_LAT = 0.0
 _M64 = np.uint64(0xFFFFFFFFFFFFFFFF)
 
 
+def tile_distance_km(source: np.ndarray, cell_km: float) -> np.ndarray:
+    """Euclidean distance to a source cell on a continent tile's square grid."""
+    import cv2
+    if not source.any():
+        return np.full(source.shape, np.inf)
+    distance = cv2.distanceTransform((~source).astype(np.uint8), cv2.DIST_L2,
+                                     cv2.DIST_MASK_PRECISE).astype(np.float64)
+    # On x86 the SIMD and scalar square roots can disagree by one float32
+    # ULP. Squared pixel distances are integers, and tile windows are small
+    # enough to recover that integer exactly. Round once to the grid's usual
+    # float32 precision before converting pixels to km.
+    np.square(distance, out=distance)
+    np.rint(distance, out=distance)
+    np.sqrt(distance, out=distance)
+    return np.multiply(distance.astype(np.float32), cell_km, dtype=np.float64)
+
+
 # ---------------------------------------------------------------------------
 # Continent-wide noise
 # ---------------------------------------------------------------------------

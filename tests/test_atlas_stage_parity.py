@@ -54,6 +54,7 @@ import tempfile
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -217,13 +218,13 @@ def test_every_stage_renders_pixel_identical_to_the_recorded_plates(tmp_path):
             tmp_path / f"{name}.png", mode=case["mode"],
             companion=tmp_path / f"{name}-unlabelled.png",
             region=case["region"])
-    environments = json.loads(FIXTURE.read_text(encoding="utf-8")).get("environments", {})
-    key = _environment()
+    key = _platform_environment()
     if os.environ.get("ATLAS_WRITE_PARITY") == "1":
+        environments = json.loads(FIXTURE.read_text(encoding="utf-8")).get("environments", {})
         environments[key] = results
         FIXTURE.write_text(json.dumps({"environments": environments}, indent=2,
                                       sort_keys=True) + "\n", encoding="utf-8")
-    expected = environments.get(key)
+    expected = recorded_plates()
     assert expected is not None, (
         f"No parity plates are recorded for {key}. Imaging libraries draw "
         "different pixels from version to version; record this environment "
@@ -239,8 +240,7 @@ def test_banded_arithmetic_draws_the_same_pixels_at_any_band_height(
     and the one-row halo of every gradient, inside each recorded plate."""
     from world import atlas_stages
     monkeypatch.setattr(atlas_stages, "BAND_ROWS", 7)
-    environments = json.loads(FIXTURE.read_text(encoding="utf-8")).get("environments", {})
-    expected = environments.get(_environment())
+    expected = recorded_plates()
     if expected is None:
         pytest.skip("no parity plates are recorded for this imaging environment")
     for name, case in CASES.items():
@@ -257,6 +257,19 @@ def _environment() -> str:
     return (f"Pillow {PIL.__version__}, NumPy {np.__version__}, "
             f"FreeType {features.version('freetype2')}, "
             f"Matplotlib {matplotlib.__version__}")
+
+
+def recorded_plates():
+    environments = json.loads(FIXTURE.read_text(encoding="utf-8"))["environments"]
+    return environments.get(_platform_environment(), environments.get(_environment()))
+
+
+def _platform_environment() -> str:
+    # Some Pillow wheels include a different shaping engine at the same
+    # FreeType version. Older generic recordings remain exact-pixel fallbacks.
+    from PIL import features
+    shaping = features.version("raqm") or "basic"
+    return f"{platform.system()} {platform.machine()}, layout {shaping}, {_environment()}"
 
 
 def test_stage_diagnostics_are_recorded_beside_the_label_audit(tmp_path):

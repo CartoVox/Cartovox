@@ -18,6 +18,8 @@ it used to, and the per-plate deferral that keeps the finished world.
 import dataclasses
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,6 +54,24 @@ class AllocationFailureContractTests(unittest.TestCase):
     """The assumption the `except MemoryError` clauses rest on."""
 
     def test_numpy_allocation_failure_is_a_memory_error(self):
+        if sys.platform.startswith("linux"):
+            # Fail a modest real allocation in a disposable process. Asking for
+            # a petabyte can terminate a translated Linux process inside malloc.
+            subprocess.run([sys.executable, "-c", """
+import resource
+import numpy as np
+with open("/proc/self/statm", encoding="ascii") as handle:
+    virtual = int(handle.read().split()[0]) * resource.getpagesize()
+_, hard = resource.getrlimit(resource.RLIMIT_AS)
+resource.setrlimit(resource.RLIMIT_AS, (virtual + 8 * 1024**2, hard))
+try:
+    np.empty(128 * 1024**2, dtype=np.uint8)
+except MemoryError:
+    pass
+else:
+    raise AssertionError("NumPy allocated beyond the address-space limit")
+"""], check=True)
+            return
         with self.assertRaises(MemoryError):
             np.empty((10 ** 7, 10 ** 7, 3), dtype=np.float32)
 
@@ -464,11 +484,9 @@ class DeferralRecordTests(unittest.TestCase):
         self.assertNotIn("deferred_reason", record)
 
     def test_the_note_carries_the_numpy_shape_when_there_is_one(self):
-        try:
-            np.empty((10 ** 7, 10 ** 7, 3), dtype=np.float32)
-        except MemoryError as exc:
-            note = out_of_memory_note(exc)
-        self.assertIn("Unable to allocate", note)
+        detail = "Unable to allocate 1.89 GiB for an array with shape (13422, 12600, 3)"
+        note = out_of_memory_note(MemoryError(detail))
+        self.assertIn(detail, note)
         self.assertIn("Draft", note)
         self.assertIn("not enough memory", out_of_memory_note(MemoryError()))
 

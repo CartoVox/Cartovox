@@ -24,6 +24,18 @@ needs_extension = pytest.mark.skipif(
     EXTENSION is None, reason="the atlas_alloc extension is not built here")
 
 
+@pytest.mark.parametrize(("setting", "value"), [
+    ("MALLOC_MMAP_THRESHOLD_", "524288"),
+    ("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=524288"),
+])
+def test_linux_heap_respects_an_explicit_cutoff(monkeypatch, setting, value):
+    import ctypes
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv(setting, value)
+    monkeypatch.setattr(ctypes, "CDLL", lambda *_: pytest.fail("overrode the configured allocator"))
+    allocator._configure_linux_heap.__wrapped__()
+
+
 def test_the_cache_is_wanted_on_windows_and_switchable_by_environment():
     assert allocator.wanted(platform="win32", env="") is True
     assert allocator.wanted(platform="darwin", env="") is False

@@ -30,7 +30,12 @@ def _metres(values):
 #: a float cannot move them).
 GLOBE_BEFORE = {"seed": "1fe600e1f68e2a51", "dist_m": "3d36914df0992638",
                 "shore_m": "3772f9efe10c88e1", "exclude": "d28614d982b5d84d",
-                "gaps_m": "8a39e6c15502bdcc", "great_circle_m": "82940be387bf2b2f"}
+                "great_circle_m": "82940be387bf2b2f"}
+
+# The historical float32 dot products and arccos on 5709d71f3 yield these
+# two exact gap matrices with the Mac arm64 and Linux x86-64 math libraries.
+# The 11 landmass labels match; the largest distance difference is 2.4 m.
+GLOBE_GAPS_BEFORE = {"8a39e6c15502bdcc", "d4fc7b9e4ae49dd5"}
 
 
 def test_the_globe_reads_exactly_as_it_did():
@@ -42,10 +47,11 @@ def test_the_globe_reads_exactly_as_it_did():
     civ.g = grid
     civ._exclude(work, 10 * grid.w + 7, 1500.0)
     gaps = np.nan_to_num(Landmasses(grid, land).gap_km, posinf=-1)
+    assert _hash(_metres(gaps)) in GLOBE_GAPS_BEFORE
     assert {
         "seed": _hash(seed), "dist_m": _hash(_metres(dist)),
         "shore_m": _hash(_metres(shore_distance_km(grid, land, dist, seed))),
-        "exclude": _hash(work.astype(bool)), "gaps_m": _hash(_metres(gaps)),
+        "exclude": _hash(work.astype(bool)),
         "great_circle_m": _hash(_metres(_great_circle_km(grid, 5, 11))),
     } == GLOBE_BEFORE
 

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import time
+import unicodedata
 from typing import Any, Iterable, Mapping
 from ..manifest import atomic_write_json, read_json
 from ..ui_text import Text
@@ -197,11 +198,27 @@ def _deepest_history(book_dir: str, stem: str) -> str:
     return os.path.join(book_dir, HISTORY_DIR, stem, _stamp() + "-99.md")
 
 
+def _book_name_taken(target: str, current: str | None = None) -> bool:
+    """Keep books distinct even after copying a world to a case-insensitive disk."""
+    root, stem = os.path.split(target)
+    key = unicodedata.normalize("NFC", stem).casefold()
+    try:
+        entries = os.scandir(root)
+    except FileNotFoundError:
+        return False
+    with entries:
+        for entry in entries:
+            if unicodedata.normalize("NFC", entry.name).casefold() == key:
+                if current is None or entry.is_symlink() or not os.path.samefile(entry.path, current):
+                    return True
+    return False
+
+
 @locked_write
 def create_book(world_dir: str, title: Any, page_size: Any = None) -> dict[str, Any]:
     stem = _portable(clean_title(title, what="Book"), "Book")
     book_dir = _book_dir(world_dir, stem, must_exist=False)
-    if os.path.exists(book_dir):
+    if _book_name_taken(book_dir):
         raise ManuscriptError("A book with that name already exists")
     os.makedirs(book_dir)
     now = int(time.time())
@@ -225,7 +242,7 @@ def rename_book(world_dir: str, book: Any, title: Any) -> dict[str, Any]:
     if os.path.realpath(target) != os.path.realpath(book_dir):
         # On a disk that ignores case (Windows, macOS) the new name of a
         # change of case only already "exists": it is this book.
-        if os.path.exists(target) and not os.path.samefile(target, book_dir):
+        if _book_name_taken(target, current=book_dir):
             raise ManuscriptError("A book with that name already exists")
         rename_path(book_dir, target)
         book_dir = target
@@ -553,7 +570,7 @@ def restore_trash(world_dir: str, item: Any) -> dict[str, Any]:
     if kind == "book" or os.path.isfile(os.path.join(folder, MANIFEST_NAME)):
         book = clean_title(meta.get("book") or _load_manifest(folder)["title"], what="Book")
         target = _book_dir(world_dir, book, must_exist=False)
-        if os.path.exists(target):
+        if _book_name_taken(target):
             raise ManuscriptError(f'Cannot restore “{book}” because a book with that name exists')
         move_path(folder, target)
         meta_path = os.path.join(target, TRASH_META)

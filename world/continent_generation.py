@@ -519,13 +519,12 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
 # ---------------------------------------------------------------------------
 
 def _peak_rss_bytes() -> Optional[int]:
+    from .process_memory import peak_rss_mb
+
     try:
-        import resource
-    except ImportError:  # Windows: no getrusage
+        return int(peak_rss_mb() * 1024 ** 2)
+    except (OSError, ValueError):
         return None
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    # Linux counts kilobytes, macOS bytes.
-    return int(peak) if os.uname().sysname == "Darwin" else int(peak) * 1024
 
 
 def owned_fields(fields, dtypes, owned):

@@ -82,10 +82,10 @@ def test_browser_accepts_the_same_original_references_as_the_server():
             map_art.clean_assets([row])
     module = Path(__file__).resolve().parents[1]/'web/render-art.js'
     result = subprocess.run([shutil.which('node'), '-e', """
-      const api=require(process.argv[1]), rows=JSON.parse(process.argv[2]);
+      const api=require(process.argv[1]), rows=JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
       const verdict=rows.map(row=>{try{api.validate([row]);return true;}catch(_){return false;}});
       process.stdout.write(JSON.stringify(verdict));
-    """, str(module), json.dumps([good, *bad])], text=True, capture_output=True, check=True)
+    """, str(module)], input=json.dumps([good, *bad]), text=True, capture_output=True, check=True)
     assert json.loads(result.stdout) == [True, False, False, False]
 
 

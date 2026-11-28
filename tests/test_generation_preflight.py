@@ -57,7 +57,18 @@ def test_city_map_choice_is_visible_with_or_without_atlas(tmp_path):
     assert preflight(cfg=CONFIG, tier='full', atlas=False)['city_maps'] is True
 
 
-def test_publication_preflight_resolves_every_cost_lever(tmp_path):
+@pytest.fixture
+def roomy_machine(monkeypatch):
+    """Compare publication costs with enough memory and disk for every tier."""
+    from types import SimpleNamespace
+    from world import generation_preflight, read_caches
+    gib = 1024 ** 3
+    monkeypatch.setattr(read_caches, "room_for_work", lambda: (32 * gib, 48 * gib))
+    monkeypatch.setattr(generation_preflight.shutil, "disk_usage", lambda _: SimpleNamespace(
+        total=512 * gib, used=64 * gib, free=448 * gib))
+
+
+def test_publication_preflight_resolves_every_cost_lever(tmp_path, roomy_machine):
     result = preflight(
         cfg=CONFIG, tier="full", atlas=True, atlas_options=ALL_SHEETS,
         history=[], storage_path=tmp_path)
@@ -279,7 +290,7 @@ def test_a_flag_is_read_the_same_way_however_the_caller_spells_it():
     assert query_flag({"quick": ["banana"]}, "quick", default=True) is True
 
 
-def test_checklist_preflight_resolves_the_run_the_caller_asked_for():
+def test_checklist_preflight_resolves_the_run_the_caller_asked_for(roomy_machine):
     """The end-to-end symptom: three different shapes, three different costs."""
 
     def plan(tier="full", **query):

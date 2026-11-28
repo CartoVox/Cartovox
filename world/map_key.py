@@ -13,6 +13,7 @@ one. The map itself is untouched.
 from __future__ import annotations
 
 import io
+import math
 import os
 from typing import Any, Iterable, List, Mapping, Optional, Sequence, Tuple
 
@@ -276,7 +277,7 @@ def _plan(draw: ImageDraw.ImageDraw, key: Mapping[str, Any], size: int, availabl
         limit = max(size * 4, available - swatch - gap)
 
         def columns(rows):
-            return [int(swatch + gap + min(limit, max(widths[start:start + rows])))
+            return [math.ceil(swatch + gap + min(limit, max(widths[start:start + rows])))
                     for start in range(0, count, rows)]
         if max_height is not None:
             rows = max(1, min(count, (max_height - y - len(note_lines) * line) // line))

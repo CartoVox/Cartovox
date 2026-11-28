@@ -121,3 +121,12 @@ process.stdout.write(JSON.stringify([r.findItem(book, 'salt map')?.file, r.findI
     out = json.loads(subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True,
                                     check=True).stdout)
     assert out == ["Salt map.png", "Salt map.png", "Salt map.png", None]
+
+
+def test_device_named_research_can_move_between_platforms(tmp_path):
+    world = _book(tmp_path)
+    first = _do(world, action="add_research", title="NUL", text="First")["research"]
+    second = _do(world, action="add_research", title="NUL_", text="Second")["research"]
+    assert [first["file"], second["file"]] == ["NUL_.md", "NUL_ 2.md"]
+    renamed = _do(world, action="rename_research", file=first["file"], title="COM1")["research"]
+    assert renamed["file"] == "COM1_.md"

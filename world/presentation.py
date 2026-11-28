@@ -30,7 +30,7 @@ from .windows_safe import replace_file
 
 PRESENTATION_FILE = "presentation.json"
 #: Bump when the warp or caption handling changes, so kept copies are rebuilt.
-PRESENTATION_CACHE_VERSION = 8
+PRESENTATION_CACHE_VERSION = 9
 DEFAULT_PROJECTION = "equal-earth"
 
 #: The projections a world's sheets can be shown in, in the order the studio
@@ -984,14 +984,25 @@ def project_image(image: Image.Image, projection: str, *,
     return sheet
 
 
+def sheet_caption_font():
+    """The 26-pixel serif caption used on original and projected sheets."""
+    from PIL import ImageFont
+    from .paths import resource_path
+
+    for face in ("/System/Library/Fonts/Supplemental/Times New Roman.ttf",
+                 resource_path("web", "vendor", "fonts", "Newsreader-Variable.ttf")):
+        try:
+            return ImageFont.truetype(face, 26)
+        except OSError:
+            continue
+    return ImageFont.load_default(size=26)
+
+
 def _draw_caption(image: Image.Image, text: str) -> None:
     """The data sheets' caption, in their own style, on a projected sheet."""
-    from PIL import ImageDraw, ImageFont
+    from PIL import ImageDraw
     draw = ImageDraw.Draw(image, "RGBA")
-    try:
-        font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Times New Roman.ttf", 26)
-    except Exception:
-        font = ImageFont.load_default()
+    font = sheet_caption_font()
     try:
         width = int(draw.textlength(text, font=font)) + 28
     except Exception:

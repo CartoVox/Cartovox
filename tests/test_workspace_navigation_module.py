@@ -234,6 +234,7 @@ def test_workspace_navigation_composition_prepares_assets_and_forwards_commands(
     from app_composition_probe import run_app_section
     result=run_app_section('shell', """
       const calls=[];let config;
+      Object.defineProperty(globalThis, 'localStorage', {value: {getItem: () => null}});
       services.workspaceAssets={prepareTab:tab=>{calls.push(['prepare',tab]);return Promise.resolve();}};
       window.AtlasWorkspaceNavigation={create:context=>{config=context;return {
         init:()=>calls.push(['init']),switchTab:(tab,options)=>calls.push(['tab',tab,options]),

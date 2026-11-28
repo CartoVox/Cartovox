@@ -57,7 +57,10 @@ def built(tmp_path_factory):
     frame = cv._frame(world, number)
     rid = rm.create_region(world, {"kind": "centre", "lat": frame.lat0, "lon": frame.lon0,
                                    "width": 300, "height": 240}, "Probe")["id"]
-    rg.generate(world, rid, "standard", workers=1)
+    # The catalogue needs a fixed, small map; other tests exercise admission
+    # against low RAM. The free memory of concurrent test workers varies.
+    from test_region_maps import _room
+    rg.generate(world, rid, "standard", workers=1, room=_room())
     yield {"world": world, "number": number, "rid": rid}
     patch.undo()
     cc.clear()

@@ -22,7 +22,7 @@ from world.config import CONFIG, apply_dict_overrides, load_saved_config
 from world.sphere import Grid
 
 #: classify() on `_world` at the default config, before the lines were rules.
-EARTH_DIGEST = "f616d9bc01779b60278e29d0d53a7f4d7227de17e73b1cb37e0e6405d2a75881"
+EARTH_DIGEST = "9edef350de4c36449566a7505125aa7e3b9e5aaa31677a7f13af99e91971f561"
 
 
 def _world(width=96, height=48):
@@ -65,7 +65,9 @@ def _empty_slots():
 def test_earth_lines_keep_every_biome_byte_for_byte():
     (biome, canopy, aridity), _ = _classify()
     digest = hashlib.sha256()
-    for array in (biome, canopy, aridity):
+    # Saved worlds store canopy as float32. The synthetic elevation uses
+    # sin(), whose last double-precision bits differ across math libraries.
+    for array in (biome, canopy.astype("<f4"), aridity):
         digest.update(np.ascontiguousarray(array).tobytes())
     assert digest.hexdigest() == EARTH_DIGEST
     assert not np.isin(biome, custom_biomes.slot_ids()).any()

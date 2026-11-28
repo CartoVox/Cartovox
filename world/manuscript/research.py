@@ -19,7 +19,7 @@ import time
 from typing import Any
 
 from ..lore_import import ATTACHMENT_SIGNATURES, MAX_ATTACHMENT_BYTES
-from ..windows_safe import rename_path, replace_file
+from ..windows_safe import rename_path, replace_file, windows_safe_name
 from .base import ManuscriptError, ManuscriptNotFound
 from .storage import (_atomic_write_text, _book_dir, _inside, _load_manifest, _save_manifest, clean_title,
                       locked_write)
@@ -81,6 +81,7 @@ def _item_path(book_dir: str, file: Any) -> str:
 def _free_name(book_dir: str, title: str, extension: str, keep: str = "") -> str:
     """``title`` + ``extension``, or ``title 2`` …, no other item's name."""
     taken = {row["title"].casefold() for row in list_research(book_dir) if row["file"] != keep}
+    title = windows_safe_name(title)
     name, number = title, 2
     while name.casefold() in taken:
         marker = f" {number}"

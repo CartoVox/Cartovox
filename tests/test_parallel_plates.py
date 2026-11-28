@@ -17,8 +17,7 @@ from world.brushes import BrushLibrary
 
 def test_plates_drawn_side_by_side_match_the_recorded_plates(tmp_path):
     import test_atlas_stage_parity as parity
-    expected = json.loads(parity.FIXTURE.read_text(encoding="utf-8"))["environments"].get(
-        parity._environment())
+    expected = parity.recorded_plates()
     if expected is None:
         pytest.skip("no parity plates recorded for this imaging environment")
     atlas._LIB_CACHE.clear()          # every plate races to build the same stamps

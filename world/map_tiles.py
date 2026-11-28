@@ -145,7 +145,10 @@ def _render_workers() -> int:
     try:
         memory_gb = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
     except (AttributeError, OSError, ValueError):
-        memory_gb = 8.0
+        # Windows has no sysconf. Use the same physical RAM reading as plates.
+        from .plate_memory import machine_memory
+        _, installed = machine_memory()
+        memory_gb = installed / 2 ** 30 if installed else 8.0
     return max(1, min(4, cores, int(memory_gb // 4)))
 
 

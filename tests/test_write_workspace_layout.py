@@ -38,6 +38,8 @@ def page(browser):
     markup = re.sub(r"<link\b[^>]*>", "", markup)
     page.route("**/*", lambda route: route.abort())
     page.set_content(markup)
+    page.add_script_tag(path=str(WEB / "workspace-assets.js"))
+    page.evaluate("""() => AtlasWorkspaceAssets.create({document}).ensure('manuscript')""")
     for path in styles:
         page.add_style_tag(content=(WEB / path.lstrip("/")).read_text())
     page.add_style_tag(content="""

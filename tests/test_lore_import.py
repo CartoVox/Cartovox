@@ -318,7 +318,7 @@ def test_location_route_and_geographic_export(tmp_path):
     assert.deepEqual(json.features[0].geometry.coordinates,[-20,10]);
     assert.equal(json.features[0].properties.codex_page,'codex/Imported lore/batch/A.md');
     """
-    subprocess.run(['/opt/homebrew/bin/node','-e',script],cwd=Path(__file__).resolve().parents[1],check=True)
+    subprocess.run(['node','-e',script],cwd=Path(__file__).resolve().parents[1],check=True)
 
 
 

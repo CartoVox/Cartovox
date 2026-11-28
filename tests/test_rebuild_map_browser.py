@@ -5,9 +5,15 @@ import subprocess
 import pytest
 
 
-def bins(entries,view=(-180,-90,360,180)):
-    code="const m=require('./web/rebuild-map-browser.js');console.log(JSON.stringify(m.cluster("+json.dumps(entries)+","+json.dumps(view)+")));"
-    return json.loads(subprocess.check_output(['/opt/homebrew/bin/node','-e',code],text=True,cwd=Path(__file__).resolve().parents[1]))
+def bins(entries, view=(-180, -90, 360, 180)):
+    script = """
+        const map = require('./web/rebuild-map-browser.js');
+        const [entries, view] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+        console.log(JSON.stringify(map.cluster(entries, view)));
+    """
+    output = subprocess.check_output(['node', '-e', script], input=json.dumps([entries, view]),
+                                     text=True, cwd=Path(__file__).resolve().parents[1])
+    return json.loads(output)
 
 
 def test_dense_map_keeps_all_five_thousand_choices_in_bounded_clusters():

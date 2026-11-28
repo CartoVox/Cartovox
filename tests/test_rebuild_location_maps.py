@@ -70,7 +70,7 @@ def test_snapshot_does_not_change_keys_and_survives_pairing_acceptance_backup_re
 @pytest.mark.parametrize('points,expected_width', [([[[0,179.8],[0,-179.8]]],2), ([[[90,0]]],10), ([],360), ([[[-90,-180]]],10)])
 def test_browser_projection_handles_dateline_poles_and_missing_geometry(points,expected_width):
     script="const m=require('./web/rebuild-location-maps.js');const p="+json.dumps(points)+";const f=m.fit(p);console.log(JSON.stringify({f,lines:m.project(p,f[0]+f[2]/2)}));"
-    result=json.loads(subprocess.check_output(['/opt/homebrew/bin/node','-e',script],text=True,cwd=Path(__file__).resolve().parents[1]))
+    result=json.loads(subprocess.check_output(['node','-e',script],text=True,cwd=Path(__file__).resolve().parents[1]))
     x,y,w,h=result['f'];assert w==expected_width and h==w/2 and -90<=y<=90-h
     for line in result['lines']:
         for px,py in line: assert x<=px<=x+w and y<=py<=y+h
@@ -78,7 +78,7 @@ def test_browser_projection_handles_dateline_poles_and_missing_geometry(points,e
 
 def test_long_route_fit_does_not_crop_the_continuous_path():
     script="const m=require('./web/rebuild-location-maps.js');console.log(JSON.stringify(m.fit([[[0,0],[0,170],[0,-170],[0,0]]])));"
-    result=json.loads(subprocess.check_output(['/opt/homebrew/bin/node','-e',script],text=True,cwd=Path(__file__).resolve().parents[1]))
+    result=json.loads(subprocess.check_output(['node','-e',script],text=True,cwd=Path(__file__).resolve().parents[1]))
     assert result[2:]==[360,180]
 
 
@@ -89,7 +89,7 @@ def test_sheet_preview_paths_cross_only_joined_edges():
       console.log(JSON.stringify([sheetPaths(line,false),sheetPaths(line,true),fitSheet(line)]));
     """
     open_paths, wrapped, view = json.loads(subprocess.check_output(
-        ['/opt/homebrew/bin/node','-e',script], text=True, cwd=Path(__file__).resolve().parents[1]))
+        ['node','-e',script], text=True, cwd=Path(__file__).resolve().parents[1]))
     assert open_paths == [[[179,-88],[-179,88]]]
     assert len(wrapped) == 4
     for (x0,y0),(x1,y1) in wrapped:
