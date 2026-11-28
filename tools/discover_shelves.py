@@ -113,6 +113,20 @@ def refresh_entry(studio, row, folder, keep=False):
     if kind in SHAPES:
         refresh_world(studio, row, folder, keep)
         return
+    if kind == "style" and "manifest" in row["recipe"]:
+        # A shared style is pictured by the swatch of its map look.
+        from world.web_assets import WebAssets
+        started = time.monotonic()
+        style = row["recipe"]["manifest"]
+        swatch = WebAssets.default().read("assets/map-looks/" + style["map_look"]["map_style"] + ".webp")
+        with Image.open(io.BytesIO(swatch[0])) as image:
+            save_picture(image, folder.parents[1] / row["picture"])
+        row["measured_seconds"] = round(time.monotonic() - started, 3)
+        return
+    if kind == "style":
+        if not (folder.parents[1] / row["picture"]).is_file():
+            raise ValueError("Missing map look swatch: " + row["picture"])
+        return
     started = time.monotonic()
     if kind == "city":
         data = city_picture(studio, row, folder)

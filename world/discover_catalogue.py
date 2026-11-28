@@ -116,9 +116,16 @@ def validate(catalogue: Any) -> List[str]:
             if not isinstance(row, Mapping) or not ENTRY_ID.fullmatch(row["id"]) or row["id"] in seen:
                 raise ValueError("Invalid or repeated shelf entry id")
             seen.add(row["id"])
-            if not all(isinstance(row.get(k), str) and row[k].strip() for k in ("name", "pitch", "special")):
+            # A built-in style says what it is in its pitch, and shows the
+            # swatch of its map look (web/assets/map-looks), as the Style
+            # packs window does; every other entry has a picture of its own.
+            style = row["kind"] == "style" and "preset" in row["recipe"]
+            texts = ("name", "pitch") if style else ("name", "pitch", "special")
+            if not all(isinstance(row.get(k), str) and row[k].strip() for k in texts):
                 raise ValueError(f"{row['id']} lacks its name, pitch or what makes it special")
-            if row["picture"] != f"assets/discover/{row['id']}/map.webp":
+            own = f"assets/discover/{row['id']}/map.webp"
+            if row["picture"] != own and not (
+                    style and re.fullmatch(r"assets/map-looks/[a-z0-9_-]+\.webp", row["picture"])):
                 raise ValueError(f"{row['id']} has no picture of its own")
             if row["kind"] in SHAPES and row.get("previews") != {
                     kind: f"{row['id']}/{kind}.webp" for kind in ("map", "plate", "globe", "card")}:

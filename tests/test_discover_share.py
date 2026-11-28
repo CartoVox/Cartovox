@@ -8,7 +8,7 @@ from PIL import Image
 import pytest
 
 from tools.add_discover_submission import import_file
-from world import discover_share as share
+from world import discover_share as share, style_packs
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
@@ -24,6 +24,8 @@ def record(kind):
         recipe.pop("name", None)
         if kind in {"scene", "tabletop"}:
             recipe["appearance"] = json.loads((WEB / recipe.pop("scene")).read_text())
+        if kind == "style":
+            recipe = style_packs.preset("woodcut")
     return {"format": "cvxshare", "version": 1, "kind": kind, "title": "The Salt Road",
             "credit": "Rook", "pitch": "A road across the salt.", "special": "An old ferry.", "consent": True,
             "recipe": recipe}
@@ -75,17 +77,16 @@ def test_rejects_oversize_picture_before_decoding():
         share.unpack(data.getvalue())
 
 
-def test_owner_rebuilds_a_dungeon_and_credits_it_once(tmp_path, monkeypatch):
-    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "library"))
+def test_owner_rebuilds_a_style_and_credits_it_once(tmp_path):
     folder = tmp_path / "catalogue"
     folder.mkdir()
     (folder / "catalogue.json").write_text(json.dumps(CATALOGUE))
     file = tmp_path / "offer.cvxshare"
-    file.write_bytes(share.pack(record("dungeon"), pictures()))
+    file.write_bytes(share.pack(record("style"), pictures()))
     identifier = import_file(file, folder=folder, port=8557)
     row = json.loads((folder / "catalogue.json").read_text())["entries"][-1]
     assert row["credit"] == "Rook" and row["id"] == identifier
-    assert row["recipe"]["kind"] == next(r for r in CATALOGUE["entries"] if r["kind"] == "dungeon")["recipe"]["kind"]
+    assert row["recipe"]["manifest"]["map_look"]["map_style"] == "woodcut"
     rebuilt = (folder / identifier / "map.webp").read_bytes()
     assert Image.open(io.BytesIO(rebuilt)).size != (24, 16)
     with pytest.raises(ValueError, match="already in Discover"):

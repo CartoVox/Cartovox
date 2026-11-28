@@ -77,10 +77,10 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
     page = atlas_page.page
     page.locator("#discover-open").click()
     shelf = page.locator("#discover-shelf")
-    # Themes, map looks and style packs live in Settings and Map appearance,
-    # not on a shelf of their own.
+    # Themes and map looks live in Settings and Map appearance, not on a
+    # shelf of their own.
     offered = shelf.locator("option").evaluate_all("options => options.map(option => option.value)")
-    assert offered == ["world", "region", "disc", "flat", "city", "dungeon", "ship", "scene", "tabletop"]
+    assert offered == ["world", "region", "disc", "flat", "city", "dungeon", "ship", "scene", "tabletop", "style"]
     for kind in offered[1:]:
         shelf.select_option(kind)
         expect(page.locator("#discover-grid .discover-card")).to_have_count(
@@ -89,6 +89,10 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
     page.get_by_role("button", name="Open the Library").first.click()
     atlas_page.open_fixture_world()
     page.locator("#discover-open").click()
+    shelf.select_option("style")
+    page.locator('[data-discover-use="style-portolan"]').click()
+    expect(page.locator("#style-packs-preview")).to_be_visible()
+    page.keyboard.press("Escape")
     shelf.select_option("city")
     page.locator('[data-discover-use="willow-ford"]').click()
     frame = page.frame_locator('iframe[src*="city-builder.html"]')

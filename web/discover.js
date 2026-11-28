@@ -78,7 +78,8 @@
     const filters = { tags: new Set(), rarity: '' };
     let shelf = 'world';
     const shelves = {world: 'Worlds', region: 'Regions', disc: 'Disc worlds', flat: 'Flat worlds',
-      city: 'Cities', dungeon: 'Dungeons', ship: 'Ships', scene: 'Scenes', tabletop: 'Tabletop'};
+      city: 'Cities', dungeon: 'Dungeons', ship: 'Ships', scene: 'Scenes', tabletop: 'Tabletop',
+      style: 'Style packs'};
     let catalogue = null;
     let loading = null;
     let opened = null;
@@ -142,7 +143,7 @@
     }
 
     function shelfCard(row) {
-      const needsWorld = ['scene', 'tabletop'].includes(row.kind) && !context.activeWorld?.();
+      const needsWorld = ['scene', 'tabletop', 'style'].includes(row.kind) && !context.activeWorld?.();
       const previews = row.previews ? Object.values(row.previews).map(path =>
         `<img src="${ASSETS}${esc(path)}" alt="" loading="lazy">`).join('') : '';
       return `<li class="discover-card">
@@ -159,7 +160,7 @@
     async function useEntry(row, trigger) {
       if (!row || building) return;
       const worldId = context.activeWorld?.();
-      if (['scene', 'tabletop'].includes(row.kind) && !worldId) {
+      if (['scene', 'tabletop', 'style'].includes(row.kind) && !worldId) {
         context.switchTab('archive');
         return;
       }
@@ -177,6 +178,9 @@
       try {
         if (row.kind === 'city') {
           await context.openPage('/city-builder.html?discover=' + encodeURIComponent(row.id));
+        } else if (row.kind === 'style') {
+          await context.prepareWorld();
+          await globalThis.AtlasStylePacks.instance.open({trigger, preset: recipe.preset, discoverEntry: recipe.manifest ? row.id : ''});
         } else if (row.kind === 'ship' || row.kind === 'dungeon') {
           const body = {...recipe, name: row.name};
           const preview = await post('/api/scenes/site', {...body, action: 'preview'});

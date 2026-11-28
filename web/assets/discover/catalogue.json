@@ -6132,6 +6132,86 @@
    },
    "picture": "assets/discover/the-velvet-court/map.webp",
    "measured_seconds": 0.2
+  },
+  {
+   "kind": "style",
+   "id": "style-portolan",
+   "name": "Portolan chart",
+   "pitch": "Warm vellum, a web of winds from a great rose, red and green inks and pen-drawn hills.",
+   "recipe": {
+    "preset": "portolan"
+   },
+   "picture": "assets/map-looks/portolan.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-pen-and-ink",
+   "name": "Pen and ink",
+   "pitch": "Black ink on rice paper: grey washes for height, fine ruled borders and line-art symbols.",
+   "recipe": {
+    "preset": "pen_and_ink"
+   },
+   "picture": "assets/map-looks/ink_wash.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-victorian-survey",
+   "name": "Victorian survey",
+   "pitch": "Hand-tinted districts on buff paper, a sixteen-point rose with degree ticks and a chequered frame.",
+   "recipe": {
+    "preset": "victorian_survey"
+   },
+   "picture": "assets/map-looks/vintage.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-orbital-telemetry",
+   "name": "Orbital telemetry",
+   "pitch": "The world seen from orbit, read in cold false colour, with a reticle for a compass.",
+   "recipe": {
+    "preset": "orbital_telemetry"
+   },
+   "picture": "assets/map-looks/satellite.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-woodcut",
+   "name": "Woodcut",
+   "pitch": "Bold black lines cut into cream paper, a red second ink and a vine running round the frame.",
+   "recipe": {
+    "preset": "woodcut"
+   },
+   "picture": "assets/map-looks/woodcut.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-night-atlas",
+   "name": "Night atlas",
+   "pitch": "Slate land on near-black water, gilt furniture and bright names for dark rooms and screens.",
+   "recipe": {
+    "preset": "night_atlas"
+   },
+   "picture": "assets/map-looks/night.webp"
+  },
+  {
+   "id": "style-adventure",
+   "kind": "style",
+   "name": "Illustrated adventure atlas",
+   "pitch": "Luminous water, storybook terrain, warm ink and confident display lettering.",
+   "picture": "assets/map-looks/illustrated.webp",
+   "recipe": {
+    "preset": "adventure"
+   }
+  },
+  {
+   "id": "style-hydrographic",
+   "kind": "style",
+   "name": "Admiralty chart",
+   "pitch": "Deep navy water and cool blue terrain for pale survey linework.",
+   "picture": "assets/map-looks/admiralty.webp",
+   "recipe": {
+    "preset": "hydrographic"
+   }
   }
  ]
 }

@@ -61,7 +61,7 @@ CARD_PX = 400
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", nargs="*", default=[], help="rebuild only these entry ids or shelf kinds (world, flat, region, disc, city, dungeon, ship, scene, tabletop)")
+    parser.add_argument("--only", nargs="*", default=[], help="rebuild only these entry ids or shelf kinds (world, flat, region, disc, city, dungeon, ship, scene, tabletop, style)")
     parser.add_argument("--catalogue-dir", type=Path, help="stage rebuilt entries in this catalogue folder")
     parser.add_argument("--port", type=int, default=8267)
     parser.add_argument("--sandbox", type=Path, help="the throwaway library (default: a new temporary folder)")

@@ -574,6 +574,12 @@ def source(body: Mapping[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any], Dic
     """A request's style: a built-in ``preset`` or a ``file`` (base64)."""
     import base64
     import binascii
+    if body.get("discover_entry"):
+        from .discover_catalogue import entry, load
+        row = entry(load(), body["discover_entry"])
+        if row.get("kind") != "style" or "manifest" not in row["recipe"]:
+            raise ValueError(Text("Unknown style preset"))
+        return clean_manifest(row["recipe"]["manifest"]), {}, {}, "discover"
     if body.get("preset"):
         return preset(str(body["preset"])), {}, {}, f"preset:{body['preset']}"
     data = body.get("file")
