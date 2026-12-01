@@ -1,5 +1,6 @@
 """Build the optional local Metal bridge; never compiled during app startup."""
 import argparse
+import platform
 from pathlib import Path
 from desktop.version import MACOS_MINIMUM_VERSION
 import subprocess
@@ -14,7 +15,7 @@ def main():
     output=args.output.resolve()
     if output.exists():parser.error('Choose a new output; existing binaries are not overwritten.')
     output.parent.mkdir(parents=True,exist_ok=True)
-    subprocess.run(['xcrun','clang++','-std=c++17','-mmacosx-version-min='+MACOS_MINIMUM_VERSION,'-O2','-fobjc-arc','-dynamiclib','-framework','Foundation','-framework','Metal',
+    subprocess.run(['xcrun','clang++','-arch',platform.machine(),'-std=c++17','-mmacosx-version-min='+MACOS_MINIMUM_VERSION,'-O2','-fobjc-arc','-dynamiclib','-framework','Foundation','-framework','Metal',
                     str(ROOT/'native/atlas_metal/atlas_metal.mm'),'-o',str(output)],check=True)
     print(output)
 

@@ -94,11 +94,11 @@ def macos_application(directory: Path) -> Path:
     app = directory / f"{APP_DISPLAY_NAME}.app"
     binary = app / "Contents" / "MacOS" / APP_DISPLAY_NAME
     binary.parent.mkdir(parents=True, exist_ok=True)
-    binary.write_bytes(b"frozen application")
+    import struct
+    binary.write_bytes(struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 0, 0, 0, 0))
     binary.chmod(0o755)
     bundled_payload(app / "Contents" / "Resources")
-    # The floor the spec writes; the fake binary is not Mach-O, so nothing
-    # inside claims a newer one.
+    # The stub executable has no minimum-version load command.
     import plistlib
     from desktop.version import MACOS_MINIMUM_VERSION
     (app / "Contents" / "Info.plist").write_bytes(plistlib.dumps({

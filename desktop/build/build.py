@@ -132,6 +132,7 @@ def _compile_transport_kernel_cc(source: Path, library: Path) -> str | None:
         # Without an explicit floor the library declares the build host's own
         # macOS, and verify_frozen_macos_floor rejects the bundle.
         command = ["cc", "-O3", "-fPIC", "-dynamiclib", "-ffp-contract=off",
+                   "-arch", platform.machine(),
                    f"-mmacosx-version-min={MACOS_MINIMUM_VERSION}",
                    "-o", str(library), str(source)]
     else:
@@ -698,6 +699,37 @@ def macho_macos_minimum(path: Path) -> tuple[int, ...] | None:
     return max(found) if found else None
 
 
+def verify_macos_architecture(app: Path, tag: str) -> None:
+    """Require the named CPU in every loadable Mach-O, including native data assets."""
+    import struct
+    cpu_type = {"arm64": 0x0100000C, "x64": 0x01000007}[tag]
+    executable = app / "Contents" / "MacOS" / APP_DISPLAY_NAME
+    checked_executable = False
+    for path in (app / "Contents").rglob("*"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        with path.open("rb") as stream:
+            header = stream.read(8)
+            magic = header[:4]
+            if magic in _MACHO_THIN:
+                architectures = {struct.unpack("<I", header[4:])[0]}
+            elif magic in _MACHO_FAT:
+                count = struct.unpack(">I", header[4:])[0]
+                if count > 32:  # Java class files share the magic.
+                    continue
+                entry_size = _MACHO_FAT[magic]
+                architectures = {struct.unpack_from(">I", stream.read(entry_size))[0]
+                                 for _ in range(count)}
+            else:
+                continue
+        if cpu_type not in architectures:
+            raise RuntimeError(f"{path.relative_to(app)} has no {tag} macOS slice")
+        if path == executable:
+            checked_executable = True
+    if not checked_executable:
+        raise RuntimeError(f"Missing Mach-O application executable: {executable}")
+
+
 def verify_frozen_macos_floor(app: Path) -> tuple[int, ...]:
     """The bundle's declared macOS floor covers every library inside it.
 
@@ -812,6 +844,15 @@ def freeze() -> Path:
     """Create the platform-native one-folder application bundle."""
     prepare_windows_build_output()
     transport_kernel = build_transport_kernel(TRANSPORT_BUILD_DIR)
+    if sys.platform == "darwin":
+        bridge = BUILD_ROOT / "metal-bridge" / "libcartovox_metal.dylib"
+        bridge.unlink(missing_ok=True)
+        if shutil.which("xcrun"):
+            try:
+                run([sys.executable, "-m", "scripts.build_gpu", "--output", str(bridge)])
+            except subprocess.CalledProcessError as exc:
+                bridge.unlink(missing_ok=True)
+                print(f"Optional Metal bridge unavailable ({exc}); the app will use the CPU.")
     if sys.platform.startswith("win"):
         # Local builds must include the same accelerator as CI builds. It is
         # this checkout's own source, so there is no archive to check against
@@ -871,6 +912,7 @@ def _macos_installer() -> Path:
         raise FileNotFoundError(f"Build the application first: {app}")
     INSTALLER_DIST.mkdir(parents=True, exist_ok=True)
     architecture = macos_architecture_tag()
+    verify_macos_architecture(app, architecture)
     destination = INSTALLER_DIST / (
         f"{installer_stem()}-macOS-{architecture}.dmg"
     )

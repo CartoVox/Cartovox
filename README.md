@@ -97,6 +97,7 @@ installers; they are not downloads yet.
 | Platform | Installer |
 | --- | --- |
 | macOS (Apple Silicon) | `CartoVox-1.1.1-macOS-arm64.dmg` (upcoming) |
+| macOS (Intel) | `CartoVox-1.1.1-macOS-x64.dmg` (upcoming) |
 | Windows x64 | `CartoVox-1.1.1-Windows-Setup.exe` (upcoming) |
 | Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.1.1-Linux-x64.deb` (upcoming) |
 | Other glibc 2.34+ x86-64 | `CartoVox-1.1.1-Linux-x64-glibc2.34-portable.tar.gz` (upcoming) |

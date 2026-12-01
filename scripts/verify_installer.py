@@ -82,6 +82,7 @@ from desktop.build.build import (
     macos_architecture_tag,
     verify_frozen_licence_documents,
     verify_frozen_macos_floor,
+    verify_macos_architecture,
     verify_frozen_qt_binding,
     _version_text,
     verify_frozen_linux_python,
@@ -677,6 +678,10 @@ def verify_macos(installer: Path, *, app: Path | None, scratch: Path) -> Report:
     verify_payload(report, app)
 
     with _as_verification_failure():
+        tag = installer.stem.rsplit("-", 1)[-1]
+        if tag not in {"arm64", "x64"}:
+            raise VerificationError(f"Unknown macOS installer architecture: {installer.name}")
+        verify_macos_architecture(app, tag)
         highest = verify_frozen_macos_floor(app)
     report.passed(
         "the declared macOS floor covers every bundled library (the highest "

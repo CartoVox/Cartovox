@@ -471,9 +471,15 @@ def current_platform_asset_names(
     if portable and system != "linux":
         raise ReleaseError("--portable is valid only for the Linux build")
     if system == "darwin":
-        if machine not in {"arm64", "aarch64"}:
-            raise ReleaseError("CartoVox releases support Apple Silicon macOS only")
-        return [f"{installer_stem(version)}-macOS-arm64.dmg"]
+        from desktop.build.build import macos_architecture_tag
+        try:
+            arch = macos_architecture_tag(machine)
+        except RuntimeError as exc:
+            raise ReleaseError(str(exc)) from exc
+        name = f"{installer_stem(version)}-macOS-{arch}.dmg"
+        if name not in desktop_matrix_names(version):
+            raise ReleaseError(f"CartoVox {version} has no installer for {machine} macOS")
+        return [name]
     if system == "windows":
         if machine not in {"amd64", "x86_64"}:
             raise ReleaseError("CartoVox Windows releases require x64 Windows")

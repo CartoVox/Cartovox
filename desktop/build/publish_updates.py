@@ -85,6 +85,11 @@ def prepare(args):
     args.minimum_version = wire_version(args.minimum_version)
     version_parts(args.wire)
     version_parts(args.minimum_version)
+    intel_dmg = args.mac_intel_dmg
+    if version_tuple(args.version) >= (1, 1, 1) or intel_dmg is not None:
+        expected = f"{installer_stem(args.version)}-macOS-x64.dmg"
+        if intel_dmg is None or intel_dmg.name != expected or not intel_dmg.is_file():
+            raise ValueError(f"Choose the Intel Mac installer {expected}.")
     key = _read_key()
     supplied = {
         "macos-arm64": args.mac_dmg, "windows-x64": args.windows,
@@ -107,12 +112,24 @@ def prepare(args):
     wire = sign_release(args.wire, args.minimum_version, args.date, assets, key)
     manifest.write_bytes(wire)
     release = verify_manifest(wire, ReleaseSource(), PUBLIC_KEY)
+    # Released 1.0 and 1.1 clients verify the exact five signed updater keys.
+    # The Intel installer is a separate manual download in the same release.
+    files = list(assets.values())
+    hashes = {asset.name: asset.sha256 for asset in release.assets.values()}
+    if intel_dmg is not None:
+        target = args.output / intel_dmg.name
+        if target in files:
+            raise ValueError("Every release file needs a distinct filename.")
+        shutil.copyfile(intel_dmg, target)
+        files.append(target)
+        with target.open("rb") as stream:
+            hashes[target.name] = hashlib.file_digest(stream, "sha256").hexdigest()
     checksums = args.output / "SHA256SUMS.txt"
     checksums.write_text(
-        "".join(f"{asset.sha256}  {asset.name}\n" for asset in sorted(release.assets.values(), key=lambda row: row.name))
+        "".join(f"{hashes[name]}  {name}\n" for name in sorted(hashes))
         + f"{hashlib.sha256(wire).hexdigest()}  {manifest.name}\n", encoding="ascii",
     )
-    return [*assets.values(), checksums, manifest]
+    return [*files, checksums, manifest]
 
 
 def main(argv=None):
@@ -123,6 +140,7 @@ def main(argv=None):
     parser.add_argument("--output", required=True, type=Path)
     for argument in ("mac-app", "mac-dmg", "windows", "linux-deb", "linux-portable"):
         parser.add_argument(f"--{argument}", required=True, type=Path)
+    parser.add_argument("--mac-intel-dmg", type=Path, help="Intel Mac installer, required from 1.1.1")
     parser.add_argument("--notes", type=Path)
     parser.add_argument("--publish", action="store_true")
     args = parser.parse_args(argv)

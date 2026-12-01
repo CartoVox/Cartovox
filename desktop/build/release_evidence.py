@@ -22,7 +22,7 @@ from desktop.build.release_checksums import (
     desktop_matrix_names,
     portable_linux_name,
 )
-from desktop.version import RELEASE_VERSION_RE, APP_VERSION
+from desktop.version import RELEASE_VERSION_RE, APP_VERSION, version_tuple
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -509,6 +509,10 @@ def _artifact_verification(root: Path, report_path: Path, artifact: dict,
               and verification.get("kind") == native_kind
               and isinstance(verification.get("checks"), list) and bool(verification["checks"])
               and all(isinstance(check, str) and check.strip() for check in verification["checks"]))
+    if artifact["name"].endswith(".dmg") and version_tuple(version) >= (1, 1, 1):
+        machine = (build_record.get("builder") or {}).get("architecture")
+        expected = "x86_64" if artifact["name"].endswith("-x64.dmg") else "arm64"
+        native = native and machine == expected
     valid = (
         payload.get("kind") == "cartovox-artifact-verification"
         and payload.get("passed") is True

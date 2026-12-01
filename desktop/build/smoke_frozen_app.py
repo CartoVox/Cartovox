@@ -313,7 +313,9 @@ def verify_fixture_journeys(base_url: str, html: bytes,
     ids = {row.get("id") for row in worlds.get("worlds", [])}
     if world_id not in ids:
         raise RuntimeError(f"Fixture world {world_id} is not in the library")
-    detail = fetch_json(base_url, f"api/worlds/{world_id}")
+    # This first full record starts the map stack on a cold installation.
+    # Under Rosetta its imports alone can exceed the usual 15-second read limit.
+    detail = fetch_json(base_url, f"api/worlds/{world_id}", timeout=40.0)
     if detail.get("id") != world_id:
         raise RuntimeError("World detail did not return the fixture")
     catalog = fetch_json(base_url, f"api/worlds/{world_id}/maps")

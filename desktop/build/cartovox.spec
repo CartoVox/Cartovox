@@ -48,7 +48,7 @@ PLATFORM_DATA.append((str(DESKTOP / "legal" / "contextual" / "*.txt"), "third-pa
 # Only the library this build compiled is bundled (build.py builds it into
 # .build/transport-kernel and clears it first), never one an earlier build
 # left in the checkout.
-METAL_BRIDGE = ROOT / "native" / "atlas_metal" / "libcartovox_metal.dylib"
+METAL_BRIDGE = DESKTOP / ".build" / "metal-bridge" / "libcartovox_metal.dylib"
 PLATFORM_BINARIES = [(str(METAL_BRIDGE), "native/atlas_metal")] if IS_MAC and METAL_BRIDGE.is_file() else []
 TRANSPORT_LIBRARY = DESKTOP / ".build" / "transport-kernel" / (
     "libcartovox_transport.dylib" if IS_MAC else

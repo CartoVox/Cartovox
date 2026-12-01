@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from desktop.version import APP_VERSION, installer_stem
+from desktop.version import APP_VERSION, installer_stem, version_tuple
 
 
 MANIFEST_NAME = "SHA256SUMS.txt"
@@ -22,11 +22,14 @@ SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def desktop_matrix_names(version: str = APP_VERSION) -> set[str]:
-    return {
+    names = {
         f"{installer_stem(version)}-macOS-arm64.dmg",
         f"{installer_stem(version)}-Windows-Setup.exe",
         f"{installer_stem(version)}-Linux-x64.deb",
     }
+    if version_tuple(version) >= (1, 1, 1):
+        names.add(f"{installer_stem(version)}-macOS-x64.dmg")
+    return names
 
 
 def portable_linux_name(version: str = APP_VERSION) -> str:

@@ -864,11 +864,12 @@ def test_installers_are_named_for_the_release_not_its_number():
     assert installer_stem("0.9.2") == "CartoVox-0.9.2"
 
 
-def test_release_matrix_supports_apple_silicon_macos_only():
+def test_release_matrix_includes_both_macos_installers_from_1_1_1():
     names = desktop_matrix_names()
 
     assert f"{installer_stem()}-macOS-arm64.dmg" in names
-    assert f"{installer_stem()}-macOS-x64.dmg" not in names
+    assert f"{installer_stem()}-macOS-x64.dmg" in names
+    assert "CartoVox-1.1-macOS-x64.dmg" not in desktop_matrix_names("1.1")
     assert f"{installer_stem()}-Windows-Setup.exe" in names
     assert f"{installer_stem()}-Linux-x64.deb" in names
 
@@ -1392,6 +1393,21 @@ def _thin_macho(minos: tuple[int, int, int], *, legacy: bool = False) -> bytes:
     header = struct.pack("<IiiIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, 1,
                          len(command), 0, 0)
     return header + command
+
+
+def test_intel_bundle_rejects_an_arm_only_extension(tmp_path):
+    import struct
+    from desktop.build.build import verify_macos_architecture
+    app = tmp_path / "CartoVox.app"
+    root = app / "Contents" / "MacOS"
+    root.mkdir(parents=True)
+    arm = _thin_macho((14, 0, 0))
+    executable = root / "CartoVox"
+    executable.write_bytes(arm[:4] + struct.pack("<I", 0x01000007) + arm[8:])
+    verify_macos_architecture(app, "x64")
+    (root / "extension.so").write_bytes(arm)
+    with pytest.raises(RuntimeError, match="extension.so has no x64"):
+        verify_macos_architecture(app, "x64")
 
 
 def _fake_bundle(tmp_path, declared, libraries):
