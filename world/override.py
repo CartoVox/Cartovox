@@ -4820,7 +4820,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
         # checks, writer and index read it, and let go after: the float32
         # copies are not all held at once (manifest._MadeWhenRead).
         atomic_savez_compressed(
-            f"{o}/world_data.npz",
+            f"{o}/world_data.npz", wait_for_readers=True,
             archive_schema_version=np.array(ARCHIVE_SCHEMA_VERSION, dtype=np.int16),
             seasonal_frame_version=np.array(SEASONAL_FRAME_VERSION, dtype=np.int16),
             climate_coupling_schema=np.array(sim.published["climate_coupling"]["schema_version"], dtype=np.int16),

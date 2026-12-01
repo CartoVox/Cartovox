@@ -195,12 +195,12 @@ def atomic_write_text(target: PathLike, text: str, *, encoding: str = "utf-8",
 
 
 def open_shared(path: PathLike, mode: str = "rb", *, encoding: str | None = None,
-                newline: str | None = None):
+                newline: str | None = None, buffering: int = -1):
     """``open`` for reading; on Windows the handle also shares deletion, so
     a writer can replace or remove the file while it is being read."""
     if not WINDOWS or mode not in ("r", "rt", "rb"):
-        return open(path, mode, encoding=encoding, newline=newline)
-    return open(_shared_descriptor(path), mode, encoding=encoding, newline=newline)
+        return open(path, mode, encoding=encoding, newline=newline, buffering=buffering)
+    return open(_shared_descriptor(path), mode, encoding=encoding, newline=newline, buffering=buffering)
 
 
 def read_bytes(path: PathLike) -> bytes:

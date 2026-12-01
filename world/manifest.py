@@ -34,7 +34,7 @@ from collections.abc import Mapping
 from typing import Any, Dict, Iterable, Optional
 
 from .ui_text import Joined, Text
-from .windows_safe import open_shared, replace_file
+from .windows_safe import WINDOWS, open_shared, replace_file
 
 
 SCHEMA_VERSION = 1
@@ -215,7 +215,7 @@ class _MadeWhenRead(Mapping):
         return len(self._members)
 
 
-def atomic_savez_compressed(path: str, **arrays: Any) -> None:
+def atomic_savez_compressed(path: str, *, wait_for_readers: bool = False, **arrays: Any) -> None:
     """Write a ``.npz`` archive without ever truncating the one on disk.
 
     A member may be given as a call that makes it (``name=lambda: ...``):
@@ -247,7 +247,14 @@ def atomic_savez_compressed(path: str, **arrays: Any) -> None:
             savez_compressed(handle, arrays)
             handle.flush()
             os.fsync(handle.fileno())
-        replace_file(tmp, path)
+        if wait_for_readers and WINDOWS:
+            # A background rebuild swaps only after live HTTP readers have
+            # released their handles, including file downloads in progress.
+            from .folder_access import moving
+            with moving(parent):
+                replace_file(tmp, path)
+        else:
+            replace_file(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -628,18 +635,25 @@ def shared_reads(names: Optional[Iterable[str]] = None, *, frozen: bool = False)
         yield
         return
     _shared.cache = {}
+    _shared.archive_stack = contextlib.ExitStack()
     _shared.names = None if names is None else frozenset(names)
     _shared.frozen = bool(frozen)
     try:
         yield
     finally:
-        archives = [value for slot, value in _shared.cache.items()
-                    if isinstance(slot, tuple) and slot[:1] == ("archive",)]
         _shared.cache = None
         _shared.names = None
         _shared.frozen = False
-        for opened in archives:
-            opened.close()
+        _shared.archive_stack.close()
+
+
+@contextlib.contextmanager
+def _open_archive(path):
+    import numpy as np
+    # NumPy does not own a caller-supplied stream. Close both when the last
+    # scoped reader finishes, and allow Windows to replace the archive meanwhile.
+    with open_shared(path, "rb") as stream, np.load(stream, allow_pickle=False) as archive:
+        yield archive
 
 
 @contextlib.contextmanager
@@ -651,16 +665,15 @@ def saved_archive(path: str | os.PathLike):
     its hundred views, and reading the directory of its 240 members each
     time came to a tenth of a second. Its arrays are read afresh each time.
     """
-    import numpy as np
     cache = getattr(_shared, "cache", None)
     if cache is None:
-        with np.load(path, allow_pickle=False) as data:
+        with _open_archive(path) as data:
             yield data
         return
     stat = os.stat(path)
     slot = ("archive", os.path.realpath(path), stat.st_size, stat.st_mtime_ns, stat.st_ino)
     if slot not in cache:
-        cache[slot] = np.load(path, allow_pickle=False)
+        cache[slot] = _shared.archive_stack.enter_context(_open_archive(path))
     yield cache[slot]
 
 

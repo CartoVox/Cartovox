@@ -21,7 +21,7 @@ from .ui_text import Figure, Joined, Text, sidecars
 from . import sheet_density
 from world.dynamic_map_controls import dynamic_map_spec
 from .allocator import release_freed_blocks
-from .manifest import read_json
+from .manifest import read_json, saved_archive
 from .map_frame import plate_frame
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
 from .sheet_files import find_sheet, is_sheet, png_name, sheet_name, sheet_stem
@@ -1619,7 +1619,8 @@ def _saved_grid_context(world_dir: str) -> dict:
         try:
             # Supplying the handle ourselves also closes it when NumPy rejects
             # a truncated ZIP before returning an NpzFile context manager.
-            with open(data_path, "rb") as archive_handle:
+            from .windows_safe import open_shared
+            with open_shared(data_path, "rb") as archive_handle:
                 with np.load(archive_handle, allow_pickle=False) as data:
                     fields = frozenset(data.files)
                     elevation = np.asarray(data["elevation"])
@@ -1876,7 +1877,7 @@ def _relief_scale(world_dir: str) -> dict | None:
     if not os.path.isfile(data_path):
         return None
     try:
-        with np.load(data_path, allow_pickle=False) as data:
+        with saved_archive(data_path) as data:
             if "elevation" not in data.files:
                 return None
             elevation = np.asarray(data["elevation"], dtype=float)

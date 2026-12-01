@@ -13,6 +13,8 @@ import threading
 
 import numpy as np
 
+from .windows_safe import open_shared
+
 TILE_SIZE = 32
 MAX_CACHE_BYTES = 16 * 1024 * 1024
 MAX_CACHE_ENTRIES = 4096
@@ -205,7 +207,7 @@ def open_cell_data(path):
     path_before = _path_stamp(path)
     # A buffered reader may satisfy the second digest from bytes retained before
     # an in-place rewrite, especially for small archives. Always reread the file.
-    with open(path, 'rb', buffering=0) as stream:
+    with open_shared(path, 'rb', buffering=0) as stream:
         before = _stamp(os.fstat(stream.fileno()))
         digest = _digest(stream)
         if _stamp(os.fstat(stream.fileno())) != before:
@@ -257,7 +259,7 @@ def pinned_cell_data(path):
     path = os.path.abspath(path)
     revision = _revision_token(path)
     path_before = _path_stamp(path)
-    with open(path, 'rb', buffering=0) as stream:
+    with open_shared(path, 'rb', buffering=0) as stream:
         before = _stamp(os.fstat(stream.fileno()))
         digest = _digest(stream)
         if _stamp(os.fstat(stream.fileno())) != before:

@@ -189,3 +189,56 @@ def test_an_archive_is_opened_once_inside_the_scope(tmp_path, monkeypatch):
     assert len(opened) == 2
     # Closed with the scope.
     assert held.zip is None or held.fid is None
+
+
+def test_open_map_can_read_old_archive_while_rebuild_publishes_the_new_one(tmp_path):
+    import numpy as np
+    path = tmp_path / "world_data.npz"
+    np.savez(path, realm=np.array([1]))
+    with manifest.shared_reads():
+        with manifest.saved_archive(path) as old:
+            manifest.atomic_savez_compressed(str(path), realm=np.array([2]))
+            assert old["realm"].tolist() == [1]
+            with manifest.saved_archive(path) as new:
+                assert new["realm"].tolist() == [2]
+
+
+def test_rebuild_swap_waits_for_the_http_reader_and_preserves_a_refused_save(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import contextmanager
+    from threading import Event
+    import numpy as np
+    import pytest
+    from world import folder_access
+
+    path = tmp_path / "world_data.npz"
+    np.savez(path, realm=[1])
+    original = path.read_bytes()
+    reached_swap = Event()
+    real_moving = folder_access.moving
+
+    @contextmanager
+    def observed_move(directory):
+        reached_swap.set()
+        with real_moving(directory):
+            yield
+
+    def simulate_refusal(*_):
+        raise PermissionError("Access is denied")
+
+    monkeypatch.setattr(manifest, "WINDOWS", True)
+    monkeypatch.setattr(folder_access, "moving", observed_move)
+    with ThreadPoolExecutor(1) as pool:
+        with folder_access.reading(str(tmp_path)):
+            future = pool.submit(manifest.atomic_savez_compressed, str(path), wait_for_readers=True, realm=[2])
+            assert reached_swap.wait(5)
+            assert path.read_bytes() == original
+        future.result(timeout=5)
+    with manifest.saved_archive(path) as archive:
+        assert archive["realm"].tolist() == [2]
+
+    published = path.read_bytes()
+    monkeypatch.setattr(manifest, "replace_file", simulate_refusal)
+    with pytest.raises(PermissionError, match="Access is denied"):
+        manifest.atomic_savez_compressed(str(path), wait_for_readers=True, realm=[3])
+    assert path.read_bytes() == published
