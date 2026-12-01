@@ -23,7 +23,7 @@
           refreshLoreMap: async () => { state.loreMapData = null; await actions.loadWorldExploration({force: true}); },
           pauseMapDrawing: () => services.mapDetailDomain.pause(),
           announceInteraction: actions.announceInteraction,
-          followJob: () => actions.restoreGenerationState(),
+          followJob: (worldId, options) => actions.pollGenerationLogs(worldId, options),
           answersRead: () => services.codexContentDomain.syncAnswerActions(),
           refreshAtlasLabels: options => services.atlasPlateBrowserDomain.refreshLabels({ ...options, background: true }),
           openExternal: actions.openAppFile,

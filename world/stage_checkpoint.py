@@ -774,7 +774,7 @@ def _frame_input(previous_summary: Mapping[str, Any]) -> Any:
 #: them leaves the simulation as it was, so it is not part of the key: turning
 #: generated lore off on a saved world rebuilds the story, not the planet.
 PUBLISH_ONLY_FIELDS = frozenset({
-    "generated_lore",
+    "generated_lore", "generated_languages",
     # Read only by world/names.NameForge, which runs in the publishing half.
     "name_max_syllables", "name_apostrophe_policy", "name_family_min",
     "name_family_max", "name_family_relation", "name_allowed_families",

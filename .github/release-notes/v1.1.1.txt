@@ -8,6 +8,20 @@ CartoVox 1.1.1 follows CartoVox 1.1, released on 28 November 2026.
 - Rough edges smoothed across the app.
 - Translations and layouts checked again.
 
+## Create
+
+- Before building from a Deep Time era, review the settings inherited from Create and choose whether this world gets suggested lore.
+
+## Writing, lore and history
+
+- Open Remove suggested lore directly from the Compendium. The editor explains what it keeps and shows any rebuild failure beside the action so you can retry.
+- Removing lore keeps saved road endpoints when only some settlement names are edited.
+
+## Editing a built world
+
+- On the world dashboard, one choice clears generated settlements, realms, languages and suggested lore together while keeping the terrain and your own creations.
+- Rebuilding the peoples on Windows lets map readers finish before replacing the saved world archive.
+
 ## Maps and exports
 
 - Choose All, Just rivers or Just outline when downloading a world’s GeoJSON.

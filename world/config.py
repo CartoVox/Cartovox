@@ -766,6 +766,7 @@ class PlanetConfig:
     # author who brings their own lore. It is read after the simulation, so
     # changing it on a saved world rebuilds the story only.
     generated_lore: str = "suggestions"
+    generated_languages: bool = True
     n_cradles: int = 7                         # primary hearths
     n_secondary: int = 14                      # secondary centres
     n_towns: int = 420                         # third tier, only on close-in plates
@@ -1406,6 +1407,7 @@ def clamp_field(name, value):
 # controls that the current runtime does not read). Keeping legacy fields in the
 # dataclass preserves old config files without pretending they affect a run.
 _HIDDEN_IN_STUDIO = {
+    "generated_languages",  # The saved-world authorship choice on the dashboard.
     "seed", "out_dir", "save_npz", "save_json", "geologic_foundation_path",
     "terrain_heightmap_path", "terrain_complete_world", "terrain_completion_fill", "tectonic_intent_path",
     # Studio owns these through its explicit Preview, Quick, and Full quality

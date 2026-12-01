@@ -2171,9 +2171,12 @@ def post_generated_lore(world_id: str, world_dir: str, body: Body,
                               "rebuilt without rebuilding a different world.")),
             "reason": "no_seed",
         }, 409)
-    if str(saved.get("generated_lore") or "suggestions") == mode:
-        return JsonResponse({**error_body(Text("This world already has that setting")),
-                             "mode": mode, "reason": "unchanged"}, 409)
+    if str(saved.get("generated_lore") or "suggestions") == mode and not body.get("retry"):
+        published = read_json(os.path.join(world_dir, "world_lore.json"), None)
+        if published is None or (isinstance(published, dict)
+                                 and published.get("generated_lore", "suggestions") == mode):
+            return JsonResponse({**error_body(Text("This world already has that setting")),
+                                 "mode": mode, "reason": "unchanged"}, 409)
     manifest = load_manifest(world_dir) or {}
     preset = manifest.get("preset") or "balanced"
     label = (Text("Generated lore removed") if mode == "none"
@@ -2346,6 +2349,11 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
             error_body(Text("This world has no saved configuration to rebuild from")), 400)
     current = _realms_choice(saved)
     wanted = dict(current)
+    if body.get("authored_world") is True:
+        current.update(generated_lore=saved.get("generated_lore", "suggestions"),
+                       generated_languages=saved.get("generated_languages", True))
+        wanted.update(civilisation="authored", realm_source="authored", build_realms=True,
+                      generated_lore="none", generated_languages=False)
     if "civilisation" in body:
         mode = str(body.get("civilisation") or "").strip().lower()
         if mode not in CIVILISATION_LABELS:
@@ -2408,6 +2416,8 @@ def post_civilisation(world_id: str, world_dir: str, body: Body,
         # The Sculptor's Realm tool: the realms drawn onto the realm roster
         # are founded by rebuilding the peoples, the settings as they are.
         label = Text("The realms you drew founded")
+    elif body.get("authored_world") is True:
+        label = Text("Keep terrain and use my own peoples and lore")
     elif body.get("clear"):
         label = Text("Generated realms cleared")
     elif body.get("keep"):

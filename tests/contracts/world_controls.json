@@ -530,6 +530,7 @@
     "flat-world-download": "NESTED:map-viewport",
     "flat-world-night": "NESTED:map-viewport",
     "flat-world-sculpt": "NESTED:map-viewport",
+    "geojson-features": "MODE:export",
     "keyboard-map-control": "PERSISTENT",
     "keyboard-map-kind": "NESTED:map-viewport",
     "keyboard-map-next": "NESTED:map-viewport",

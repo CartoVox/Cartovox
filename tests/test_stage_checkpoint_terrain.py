@@ -364,6 +364,99 @@ def _realm_grid(world):
         return data["realm"].copy(), data["elevation"].copy()
 
 
+def test_lore_and_authored_world_controls_reopen_the_published_world(library):
+    from unittest.mock import Mock
+    from studio_routes.jobs import post_civilisation, post_generated_lore
+    from studio_routes.world_manuscript_reads import get_gazetteer
+    from world.lore_override import get_lore_overrides, save_lore_overrides
+    from world.manager import worlds_dir
+
+    root = Path(worlds_dir())
+    assert root.is_relative_to(library.root)
+    world = root / "saved-control-test"
+    shutil.copytree(library.first, world)
+    saved = json.loads((world / "world_summary.json").read_text())
+    assert saved["names"]["cities"] and saved["lore"]["story_hooks"]
+    edits = get_lore_overrides(str(world))
+    edits["story_hooks"]["append"] = [{"title": "My own story", "synopsis": "An authored hook."}]
+    save_lore_overrides(str(world), edits)
+
+    def perform(route, body):
+        launcher = _Launcher()
+        reply = route(world.name, str(world), body, {"launch": launcher})
+        assert reply.status == 200, reply.body
+        handle = Mock()
+        launcher.launches[0].runner(handle)
+        assert not handle.fail.called, handle.fail.call_args
+        handle.complete.assert_called_once()
+        return json.loads((world / "world_summary.json").read_text())
+
+    story = perform(post_generated_lore, {"mode": "none"})
+    assert [row["title"] for row in story["lore"]["story_hooks"]] == ["My own story"]
+    assert story["names"]["cities"] == saved["names"]["cities"]
+    after = perform(post_civilisation, {"authored_world": True})
+    assert [row["title"] for row in after["lore"]["story_hooks"]] == ["My own story"]
+    assert not any(after["names"][k] for k in ("cities", "realms", "languages", "tongues"))
+    assert np.array_equal(_realm_grid(world)[1], _realm_grid(library.first)[1])
+    realm, elevation = _realm_grid(world)
+    assert (realm[elevation > 0] < 0).all()
+    vectors = json.loads((world / "world_features.geojson").read_text())
+    types = {feature["properties"].get("type") for feature in vectors["features"]}
+    assert "Land" in types and "Capital City" not in types
+    index = get_gazetteer(world.name, str(world), {}, {})
+    assert index.status == 200, index.body
+    assert not any(row["kind"] in {"cities", "realms", "tongues"} for row in index.body["entries"])
+
+    # Start writing on the cleared terrain and reopen the map and Gazetteer.
+    seat = saved["cradles"][0]
+    from world.names import family_order
+    family = family_order()[0]
+    nation = {"realms": [{"id": "realm_ember", "name": "Ember", "capital": "Ashfall",
+                         "language_family": family, "language_family_mode": "lock",
+                         "homeland": {"lat": seat["lat"], "lon": seat["lon"],
+                                      "radius_km": 600, "pinned": True}}]}
+    (world / "nation_brief.json").write_text(json.dumps(nation))
+    authored = perform(post_civilisation, {"found_drawn": True})
+    assert list(authored["names"]["cities"].values()) == ["Ashfall"]
+    assert list(authored["names"]["realms"].values()) == ["Ember"]
+    assert set(authored["names"]["tongues"]) == {family}
+    assert np.array_equal(_realm_grid(world)[1], _realm_grid(library.first)[1])
+    reopened = get_gazetteer(world.name, str(world), {}, {}).body
+    assert {"Ashfall", "Ember"} <= {row["name"] for row in reopened["entries"]}
+
+
+def test_refused_peoples_archive_swap_preserves_the_open_world(library, monkeypatch):
+    from unittest.mock import Mock
+    from studio_routes.jobs import post_civilisation
+    from world import manifest
+    from world.manager import worlds_dir
+
+    world = Path(worlds_dir()) / "refused-peoples-test"
+    assert world.is_relative_to(library.root)
+    shutil.copytree(library.first, world)
+    files = ["world_data.npz", "world_summary.json", "world_lore.json", "world_config.json"]
+    previous = {name: (world / name).read_bytes() for name in files}
+    replace = manifest.replace_file
+    denied = []
+
+    def refuse_publication(source, target):
+        if Path(target) == world / "world_data.npz" and not denied:
+            denied.append(target)
+            raise PermissionError("[WinError 5] Access is denied")
+        return replace(source, target)
+
+    monkeypatch.setattr(manifest, "replace_file", refuse_publication)
+    launcher = _Launcher()
+    reply = post_civilisation(world.name, str(world), {"authored_world": True}, {"launch": launcher})
+    assert reply.status == 200
+    handle = Mock()
+    launcher.launches[0].runner(handle)
+    assert denied
+    handle.fail.assert_called_once()
+    assert handle.fail.call_args.kwargs["world_unchanged"] is True
+    assert {name: (world / name).read_bytes() for name in files} == previous
+
+
 def test_clearing_generated_realms_keeps_the_towns_and_founds_no_realm(library):
     """"Clear generated realms" with nothing drawn: every town, no realm."""
     before = json.loads((library.first / "world_summary.json").read_text())

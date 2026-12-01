@@ -234,7 +234,7 @@ def test_the_route_guard_opens_the_regions_and_nations_and_rebuilds_their_edits(
     for tail in ("nation-operation", "own-regions", "feature-route-operation"):
         assert opened(intercept("world_actions", WORLD_ACTION_ROUTES,
                                 f"/api/worlds/{world_id}/{tail}", None, root)), tail
-    assert ("jobs", "resimulate") in FLAT_JOBS and ("jobs", "civilisation") in FLAT_JOBS
+    assert all(("jobs", action) in FLAT_JOBS for action in ("resimulate", "civilisation", "generated-lore"))
 
 
 def test_a_flat_resimulate_refuses_ground_edits_and_keeps_the_peoples_edits(built, tmp_path,
@@ -448,3 +448,38 @@ def test_render_studio_draws_a_flat_world_on_its_sheet(built, tmp_path):
     assert window["resolution"]["height"] == int(round(600 * sheet_h / sheet_w))
     out = render_studio.preview(folder, str(tmp_path / "sheet.png"), width=600, layers=layers)
     assert (out["width"], out["height"]) == (600, plan["resolution"]["height"])
+
+
+def test_flat_authorship_jobs_keep_the_sheet_and_its_written_story(built, tmp_path, monkeypatch):
+    from unittest.mock import Mock
+    from studio_routes.flat_world_edits import post_flat_civilisation, post_flat_generated_lore
+    from world.lore_override import get_lore_overrides, save_lore_overrides
+    from world import manager
+
+    _, _, source, _ = built
+    world = tmp_path / "written-sheet"
+    shutil.copytree(source, world)
+    monkeypatch.setattr(manager, "rebuild_index", lambda: None)
+    overrides = get_lore_overrides(str(world))
+    overrides["story_hooks"]["append"] = [{"title": "A tale on the sheet", "synopsis": "Mine."}]
+    save_lore_overrides(str(world), overrides)
+    with np.load(world / "world_data.npz") as data:
+        ground = data["elevation"].copy()
+    for route, body in ((post_flat_generated_lore, {"mode": "none"}),
+                        (post_flat_civilisation, {"authored_world": True})):
+        jobs = []
+
+        def launch(job):
+            jobs.append(job)
+            return dict(job.started_response), 200
+
+        assert route(world.name, str(world), body, {"launch": launch}).status == 200
+        handle = Mock()
+        jobs[0].runner(handle)
+        assert not handle.fail.called, handle.fail.call_args
+        handle.complete.assert_called_once()
+        summary = _read(world, "world_summary.json")
+        assert [hook["title"] for hook in summary["lore"]["story_hooks"]] == ["A tale on the sheet"]
+    assert not any(summary["names"][key] for key in ("cities", "realms", "tongues", "languages"))
+    with np.load(world / "world_data.npz") as data:
+        assert np.array_equal(data["elevation"], ground)

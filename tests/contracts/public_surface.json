@@ -931,6 +931,7 @@
     "id:btn-open-render": "button",
     "id:btn-open-sculptor": "button",
     "id:btn-open-series": "button",
+    "id:btn-open-suggested-lore": "button",
     "id:btn-open-token-composer": "button",
     "id:btn-open-tongue-studio": "button",
     "id:btn-open-voxels": "button",

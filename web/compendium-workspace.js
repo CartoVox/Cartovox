@@ -367,6 +367,12 @@
           if (section) showSection(section);
         }
       });
+      doc.getElementById('btn-open-suggested-lore')?.addEventListener('click', () => {
+        syncSections();
+        showSection(targets.get('le-generated-lore'));
+        editor.open = true;
+        doc.getElementById('le-generated-lore-toggle')?.focus();
+      });
       syncSections(); headSize();
       sayings.push(syncSections);
     }

@@ -610,6 +610,8 @@ function renderLoreRecords() {
 /* Generated lore: off for an author who brings their own. The switch is a
    saved setting and a story rebuild, so it goes through the job dock like
    any other rebuild; the author's own edits are applied again on top. */
+let failedLoreChange = null;
+
 function generatedLoreIsOff() {
   return leLore()?.generated_lore === 'none';
 }
@@ -618,8 +620,14 @@ function syncGeneratedLore() {
   const button = document.getElementById('le-generated-lore-toggle');
   const note = document.getElementById('le-generated-lore-note');
   if (!button) return;
-  const off = generatedLoreIsOff();
-  button.textContent = off ? t('Suggest lore again') : t('Remove suggested lore');
+  const retry = failedLoreChange?.worldId === state.activeWorldId ? failedLoreChange : null;
+  const off = retry ? retry.mode === 'suggestions' : generatedLoreIsOff();
+  const label = off ? 'Suggest lore again' : 'Remove suggested lore';
+  for (const control of [button, document.getElementById('btn-open-suggested-lore')]) {
+    if (!control) continue;
+    control.setAttribute?.('data-i18n', label);
+    control.textContent = t(label);
+  }
   if (note) {
     note.textContent = off
       ? t('No suggested lore; histories, faiths and hooks are yours to add.')
@@ -631,15 +639,16 @@ async function toggleGeneratedLore() {
   const worldId = state.activeWorldId;
   const status = document.getElementById('le-generated-lore-status');
   const button = document.getElementById('le-generated-lore-toggle');
-  if (!worldId || !button) return;
-  const mode = generatedLoreIsOff() ? 'suggestions' : 'none';
+  if (!worldId || !button || (state.isGenerating && state.activeJobId === worldId)) return;
+  const retry = failedLoreChange?.worldId === worldId;
+  const mode = retry ? failedLoreChange.mode : generatedLoreIsOff() ? 'suggestions' : 'none';
   button.disabled = true;
   if (status) status.textContent = t('Starting the story rebuild…');
   try {
     const response = await request(
       `/api/worlds/${encodeURIComponent(worldId)}/generated-lore`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode }) });
+        body: JSON.stringify({ mode, retry }) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || t('the rebuild could not start'));
     if (status) {
@@ -648,7 +657,22 @@ async function toggleGeneratedLore() {
         : t('Rebuilding the story with suggested lore.');
     }
     announceInteraction(status?.textContent || '');
-    followJob();
+    await followJob(worldId, {
+      kind: 'lore',
+      onComplete: async () => {
+        if (state.activeWorldId !== worldId) return;
+        failedLoreChange = null;
+        if (status) status.textContent = '';
+        await refreshWorldData({ redrawLabels: false });
+      },
+      onFailure: async job => {
+        if (state.activeWorldId !== worldId) return;
+        failedLoreChange = { worldId, mode };
+        syncGeneratedLore();
+        if (status) status.textContent = job.error || t('The story rebuild failed. You can try again.');
+        await refreshWorldData({ redrawLabels: false });
+      },
+    });
   } catch (error) {
     if (status) status.textContent = error.message;
   } finally {

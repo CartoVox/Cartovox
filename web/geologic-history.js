@@ -2149,6 +2149,7 @@
             seed, elements.headerPresetSelect.value || 'balanced', {
               foundationHistoryId: history.id,
               worldName: review.name,
+              generatedLore: review.generatedLore,
             });
         });
 
@@ -2201,9 +2202,22 @@
             item.textContent = text;
             list.append(item);
           }
+          const loreField = doc.createElement('label');
+          loreField.className = 'field';
+          const loreCaption = doc.createElement('span');
+          loreCaption.textContent = say('Generated lore');
+          const lore = doc.createElement('select');
+          for (const [value, label] of [['suggestions', say('Suggest lore for me')], ['none', say('None: I bring my own')]]) {
+            const option = doc.createElement('option');
+            option.value = value;
+            option.textContent = label;
+            lore.append(option);
+          }
+          lore.value = inputs.overrides?.generated_lore || inputs.brief?.civilisation?.lore || 'suggestions';
+          loreField.append(loreCaption, lore);
           const note = doc.createElement('small');
-          note.textContent = say('All but the era come from Create. To change them, cancel and set them in Create’s Build step; this history stays as it is.');
-          box.append(field, heading, list, note);
+          note.textContent = say('Detail, atlas, brief and advanced settings come from Create. You can change generated lore for this world here.');
+          box.append(field, heading, list, note, loreField);
           const pending = confirm({
             eyebrow: say('Deep Time'),
             title: say('The world you’re about to make'),
@@ -2216,7 +2230,7 @@
           name.focus?.();
           const answer = await pending;
           if (!answer) return null;
-          return { name: name.value.split(/\s+/).filter(Boolean).join(' ').slice(0, 120) };
+          return { generatedLore: lore.value, name: name.value.split(/\s+/).filter(Boolean).join(' ').slice(0, 120) };
         };
 
         keepSoon = () => {

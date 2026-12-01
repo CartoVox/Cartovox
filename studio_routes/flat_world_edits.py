@@ -71,6 +71,20 @@ def _unavailable():
     return {key: value for key, value in unavailable().items() if key != "i18n"}
 
 
+def post_flat_generated_lore(world_id: str, world_dir: str, body: Mapping[str, Any],
+                             context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
+    from .jobs import post_generated_lore
+
+    def launch(job: JobLaunch) -> tuple[dict[str, Any], int]:
+        settings = {"generated_lore": job.started_response["mode"]}
+        return context["launch"](dataclasses.replace(
+            job, exclusive=True,
+            runner=lambda handle: _rebuild(handle, world_dir, kind="generated_lore", label=job.first_step,
+                                           settings=settings, extra={"generated_lore_settings": settings})))
+
+    return post_generated_lore(world_id, world_dir, body, {**context, "launch": launch})
+
+
 def post_flat_civilisation(world_id: str, world_dir: str, body: Mapping[str, Any],
                            context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
     """``POST /api/worlds/<id>/civilisation`` on a flat world: the Realms &
@@ -84,6 +98,8 @@ def post_flat_civilisation(world_id: str, world_dir: str, body: Mapping[str, Any
                   "realm_source": started["realm_source"],
                   "build_realms": started["build_realms"],
                   **ROAD_SETTINGS[started["roads"]], **LANE_SETTINGS[started["sea_lanes"]]}
+        if body.get("authored_world") is True:
+            wanted.update(generated_lore="none", generated_languages=False)
         return context["launch"](dataclasses.replace(
             job, exclusive=True,
             runner=lambda handle: run_flat_settings(handle, world_dir, wanted, job.first_step)))

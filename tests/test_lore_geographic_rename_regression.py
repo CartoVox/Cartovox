@@ -342,3 +342,38 @@ def test_world_rename_does_not_rebuild_author_owned_route_list(geographic_world)
     assert route['name'] == 'Valestria author road'
     assert route['origin'] == 'Valestria author quay'
     assert authored[0]['origin'] == 'Sacria author quay'
+
+
+def test_partial_lore_name_edit_keeps_every_recorded_road_endpoint(geographic_world):
+    from world.lore_override import _rewrite_exports
+    root, _forge, _lore, _summary = geographic_world
+    source = root / 'transport_source.json'
+    before = json.loads(source.read_text())
+    cities = before['names']['cities']
+    key, old = next(iter(cities.items()))
+    _rewrite_exports(str(root), {old: 'New Harbour'}, {'cities': {key: 'New Harbour'}})
+    after = json.loads(source.read_text())
+    assert after['names']['cities'] == {**cities, key: 'New Harbour'}
+    assert after['settlement'] == before['settlement']
+
+
+@pytest.mark.parametrize("matching_cell", [True, False])
+def test_incomplete_s15_label_requires_a_matching_saved_settlement(geographic_world, matching_cell):
+    from world.transport_facts import read_transport_source
+    root, _, _, summary = geographic_world
+    path = root / "transport_source.json"
+    transport = json.loads(path.read_text())
+    transport["settlement"]["road_ends"][0][1] = "s15"
+    transport["settlement"]["route_places"] = {"s15": [1, 7]}
+    path.write_text(json.dumps(transport))
+    summary["names"]["cities"]["s15"] = "Ford"
+    summary["secondary_centres"] = [{} for _ in range(14)] + [{"row": 1, "col": 7 if matching_cell else 6}]
+    (root / "world_summary.json").write_text(json.dumps(summary))
+    if matching_cell:
+        assert read_transport_source(root)["names"]["cities"]["s15"] == "Ford"
+        from world.lore_override import _rewrite_exports
+        _rewrite_exports(str(root), {}, summary["names"])
+        assert json.loads(path.read_text())["names"]["cities"]["s15"] == "Ford"
+    else:
+        with pytest.raises(ValueError, match="unsaved settlement: 's15'"):
+            read_transport_source(root)

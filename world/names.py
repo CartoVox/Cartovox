@@ -2467,6 +2467,8 @@ class NameForge:
                 if family in available and family not in preferred:
                     preferred.append(family)
 
+        self.requested_tongues = set(locked + preferred)
+
         # Realm requests can explicitly add an optional family to the pool;
         # bound the range against that completed pool rather than the six.
         lo, hi = requested_lo, requested_hi
@@ -3442,6 +3444,12 @@ class NameForge:
         # What each tongue is, for the gazetteer's lexicon appendix and the
         # Compendium's Tongues page. Only the families actually spoken here.
         spoken = {lg.key for lg in self.languages_in_use()}
+        if not getattr(self.cfg, "generated_languages", True):
+            # Keep authored tongues even before their first settlement exists.
+            spoken = self.requested_tongues.union(installed_specs(), _LEXICON_SPECS.get() or {})
+            for choice in self.realm_tongues.values():
+                spoken.update(choice[field] for field in ("family", "also") if choice.get(field))
+            out["languages"] = {seat: key for seat, key in out["languages"].items() if key in spoken}
         out["tongues"] = {}
         specs = family_specs()
         for k in family_order():

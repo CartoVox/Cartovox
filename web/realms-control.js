@@ -281,6 +281,7 @@
             ${nationsButton()}
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="change" aria-expanded="${state.open}" data-i18n="Change">Change</button>
             ${hierarchyButton()}
+            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="authored-world"${busy ? ' disabled' : ''} data-i18n="Keep terrain and use my own peoples and lore">Keep terrain and use my own peoples and lore</button>
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}
               title="Towns, roads and ports stay; only your own realms are founded" data-i18n="Clear generated realms" data-i18n-attrs="title">Clear generated realms</button>
           </div>
@@ -421,7 +422,12 @@
           state.open = false;
           state.status = `${data.label}. ${costText(data.price)}`;
           announce('loading', data.label, costText(data.price));
-          followed = await followJob(id) === true;
+          followed = await followJob(id, job => {
+            if (worldId() !== id) return;
+            state.applied = null;
+            state.status = job.error || t('The rebuild could not finish.');
+            render();
+          }) === true;
           return data;
         } catch (error) {
           state.status = error.message;
@@ -436,6 +442,16 @@
 
       const clear = () => apply({ clear: true }, 'Clear generated realms');
       const keep = () => apply({ keep: true }, 'Keep generated realms');
+
+      async function useOwnPeoples() {
+        const id = worldId();
+        const title = t('Keep terrain and use my own peoples and lore');
+        const confirmed = await context.requestConfirmation?.({
+          title, description: t('Remove generated settlements, realms, languages and suggested lore. Keep the terrain and your own creations.'),
+          confirmLabel: t('Rebuild the peoples'),
+        });
+        if (confirmed && worldId() === id) await apply({ authored_world: true }, title);
+      }
 
       function applyDraft() {
         const setting = current();
@@ -465,6 +481,7 @@
         if (!control || control.disabled) return;
         const action = control.dataset.realmsAction;
         if (action === 'change') open(!state.open);
+        else if (action === 'authored-world') useOwnPeoples();
         else if (action === 'clear') clear();
         else if (action === 'keep') keep();
         else if (action === 'apply') applyDraft();

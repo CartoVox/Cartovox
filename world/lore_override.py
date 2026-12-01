@@ -876,7 +876,7 @@ def _rewrite_derived_exports(world_dir: str, subs: Dict[str, str],
 
 
 def _rewrite_exports(world_dir: str, subs: Dict[str, str], names: Optional[Dict[str, Any]]) -> None:
-    from .transport_facts import (is_transport_feature, transport_records,
+    from .transport_facts import (is_transport_feature, resolve_transport_source, transport_records,
                                    validate_transport_source)
     # Validate and calculate every native label before touching ANY export.
     # Corrupt source evidence is a refusal, not permission to rewrite prose.
@@ -887,9 +887,9 @@ def _rewrite_exports(world_dir: str, subs: Dict[str, str], names: Optional[Dict[
     held_transport_names = None
     if os.path.isfile(transport_path):
         from types import SimpleNamespace
-        source = read_json(transport_path)
-        validate_transport_source(source)
-        held_transport_names = source.get("names")
+        saved = load_json(transport_path)
+        source = resolve_transport_source(world_dir, saved)
+        held_transport_names = saved.get("names")
         if names is not None and isinstance(names.get("cities"), dict):
             # An unrelated world/realm rename must not rename a city merely
             # because its literal label contains the former world/realm name.
@@ -897,7 +897,11 @@ def _rewrite_exports(world_dir: str, subs: Dict[str, str], names: Optional[Dict[
                                      if label == source["names"]["cities"].get(key)
                                      and _replace_text(label, subs) != label
                                      and not any(label in old for old in subs)]
-            source["names"] = {"cities": copy.deepcopy(names["cities"])}
+            # This is a label edit. The saved network owns its membership,
+            # including endpoints omitted from a partial naming registry.
+            source["names"] = {"cities": {
+                key: names["cities"].get(key, old) for key, old in source["names"]["cities"].items()
+            }}
             validate_transport_source(source)
         from .transport_facts import saved_grid
         records = transport_records(SimpleNamespace(**source["settlement"]), source["names"],

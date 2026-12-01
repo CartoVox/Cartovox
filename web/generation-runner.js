@@ -862,7 +862,10 @@
         // candidate search and every preview are drawn from, so the world
         // built is the one its card showed. The server composes them.
         const inputs = context.generationInputs?.() || {};
-        const overrides = inputs.overrides || {};
+        const overrides = { ...inputs.overrides };
+        if (options.foundationHistoryId && options.generatedLore) {
+          overrides.generated_lore = options.generatedLore;
+        }
         const overrideCount = Object.keys(overrides).length;
         const candidate = context.chosenCandidate?.(seed) || null;
         const discoveryBox = node('collection-discover');

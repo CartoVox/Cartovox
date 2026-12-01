@@ -23,12 +23,43 @@ from .read_cache import ReadCache
 VERSION = 1
 
 
+class MissingSettlementLabel(ValueError):
+    """A recorded endpoint has no entry in the transport name table."""
+
+
 def read_transport_source(world_dir):
     """Modern recorded paths take precedence over optional illustrated inputs."""
     path = Path(world_dir) / "transport_source.json"
     if not path.exists():
         return None
-    return validate_transport_source(json.loads(path.read_text(encoding="utf-8")))
+    return resolve_transport_source(world_dir, load_json(path))
+
+
+def resolve_transport_source(world_dir, source):
+    """Use an independently saved settlement identity to fill a partial label table."""
+    try:
+        return validate_transport_source(source)
+    except MissingSettlementLabel:
+        # Some saved label tables are partial. Recover only identities
+        # corroborated by both the town's saved grid cell and its saved name.
+        from .manifest import read_shared_json
+        summary = read_shared_json(str(Path(world_dir) / "world_summary.json"), {}) or {}
+        if not isinstance(summary, dict) or not isinstance(summary.get("names"), dict):
+            raise
+        labels = summary["names"].get("cities") or {}
+        cells = source["settlement"].get("route_places") or {}
+        if not isinstance(labels, dict) or not isinstance(cells, dict):
+            raise
+        cities = dict(source["names"]["cities"])
+        for prefix, key in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns")):
+            for number, row in enumerate(summary.get(key) or [], 1):
+                role = f"{prefix}{number}"
+                if not isinstance(row, dict) or role in cities or not labels.get(role):
+                    continue
+                cell = [row.get("row"), row.get("col")]
+                if all(type(n) is int for n in cell) and cells.get(role) == cell:
+                    cities[role] = labels[role]
+        return validate_transport_source({**source, "names": {**source["names"], "cities": cities}})
 
 
 def validate_transport_source(source):
@@ -79,7 +110,7 @@ def validate_transport_source(source):
                 raise ValueError(f"Saved {kind} endpoints must contain two roles")
             for role in pair:
                 if role is not None and role != "" and (not isinstance(role, str) or role not in cities):
-                    raise ValueError(f"Saved {kind} endpoint names an unsaved settlement: {role!r}")
+                    raise MissingSettlementLabel(f"Saved {kind} endpoint names an unsaved settlement: {role!r}")
     for key in ("road_class", "road_kind", "railway_class"):
         if key in settlement and not isinstance(settlement[key], list):
             raise ValueError(f"Saved transport {key} must be a list")

@@ -29,3 +29,36 @@ def test_an_unsaved_author_note_survives_closing_the_app(atlas_page):
     page.locator("#le-reload-latest").click()
     expect(page.locator("#lore-editor-status")).to_contain_text("reloaded the latest lore")
     assert page.evaluate("Object.keys(localStorage).filter(key => key.startsWith('cartovox.loreEditorDraft.v1:')).length") == 0
+
+
+def test_saved_world_lore_shortcut_shows_the_failed_job_and_retries(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_panel()
+    page.locator('#world-realms [data-realms-action="authored-world"]').click()
+    dialog = page.locator("#text-input-modal")
+    expect(dialog).to_contain_text("Remove generated settlements, realms, languages and suggested lore.")
+    dialog.locator("button[data-cancel-text-input]").filter(has_text="Cancel").click()
+    atlas_page.open_workspace("write", "dossier")
+    page.locator("#btn-open-suggested-lore").click()
+    toggle = page.locator("#le-generated-lore-toggle")
+    expect(toggle).to_be_focused()
+    expect(toggle).to_have_text("Remove suggested lore")
+    expect(page.locator("#le-generated-lore-note")).to_be_visible()
+    posts = []
+
+    def change(route):
+        posts.append(route.request.post_data_json)
+        route.fulfill(json={"status": "started", "mode": "none"})
+
+    error = "Saved road endpoint names an unsaved settlement: 's15'"
+    page.route("**/generated-lore", change)
+    page.route("**/api/generate/status?**", lambda route: route.fulfill(
+        json={"kind": "lore", "status": "failed", "error": error, "logs": []}))
+    toggle.click()
+    expect(page.locator("#le-generated-lore-status")).to_have_text(error, timeout=15000)
+    expect(page.locator("#le-generated-lore-status")).to_be_visible()
+    expect(toggle).to_have_text("Remove suggested lore")
+    toggle.click()
+    expect(page.locator("#le-generated-lore-status")).to_have_text(error, timeout=15000)
+    assert posts == [{"mode": "none", "retry": False}, {"mode": "none", "retry": True}]

@@ -759,6 +759,7 @@ def _flat_edits(name: str) -> Callable[..., Any]:
 # P6: the edits of a flat world's peoples and its Realms & settlements
 # choices, rebuilt by the flat build (studio_routes/flat_world_edits.py).
 FLAT_JOBS[("jobs", "resimulate")] = _flat_edits("post_flat_resimulate")
+FLAT_JOBS[("jobs", "generated-lore")] = _flat_edits("post_flat_generated_lore")
 FLAT_JOBS[("jobs", "civilisation")] = _flat_edits("post_flat_civilisation")
 # Section 15: the nations' chosen languages renamed by a flat rebuild.
 FLAT_JOBS[("jobs", "nation-tongues")] = _flat_edits("post_flat_nation_tongues")
