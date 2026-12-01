@@ -155,22 +155,13 @@ def _record(_world_id: str, world_dir: str, _query: Mapping, _body: Any) -> Json
 
 
 def _geojson(_world_id: str, world_dir: str, _query: Mapping, _body: Any):
-    import json
     from world.flat_library import geojson
-    from world.manifest import atomic_write_json
     from world.ui_text import Text, error_body
-    from world.world_ids import export_stem
-    from .parsers import FileResponse
+    from .world_exports import geojson_download, _query_value
     try:
-        document = geojson(world_dir)
-        directory = os.path.join(world_dir, "exports")
-        os.makedirs(directory, exist_ok=True)
-        target = os.path.join(directory, "world_features.geojson")
-        atomic_write_json(target, json.loads(json.dumps(document, allow_nan=False)))
+        return geojson_download(world_dir, geojson(world_dir), _query_value(_query, "features", "all"))
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not export GeoJSON: {error}", error=str(exc))), 400)
-    return FileResponse(target, download_name=f"{export_stem(world_dir)}_features.geojson",
-                        content_type="application/geo+json")
 
 
 def get_flat_world(_world_id: str, world_dir: str, _query: Mapping, _params: Mapping

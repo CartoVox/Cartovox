@@ -1601,6 +1601,7 @@
     "id:gallery-lightbox-full": "a",
     "id:gallery-sort": "select",
     "id:gallery-world": "select",
+    "id:geojson-features": "select",
     "id:globe-gores-caps": "input",
     "id:globe-gores-count": "select",
     "id:globe-gores-fit": "select",

@@ -384,3 +384,20 @@ def test_free_reader_download_is_standalone_and_rejects_redirected_export_folder
     (world / 'exports').symlink_to(outside, target_is_directory=True)
     refused = _dispatch(tmp_path, 'export/free-reader')
     assert refused.status == 400 and list(outside.iterdir()) == []
+
+
+def test_geojson_download_filters_mixed_geometries_without_changing_the_source(tmp_path):
+    import json
+    from studio_routes.world_exports import get_geojson
+    properties = [{"type": "Land"}, {"type": "River Reach"}, {"kind": "river"},
+                  {"type": "Road"}, {"kind": "place"}]
+    source = {"type": "FeatureCollection", "name": "My map", "features": [
+        {"type": "Feature", "properties": props, "geometry": None} for props in properties]}
+    path = tmp_path / "world_features.geojson"
+    path.write_text(json.dumps(source))
+    for choice, indices in (("rivers", [1, 2]), ("outline", [0]), ("all", list(range(5)))):
+        result = get_geojson("example", str(tmp_path), {"features": [choice]}, {})
+        assert json.loads(Path(result.path).read_text()) == {
+            **source, "features": [source["features"][index] for index in indices]}
+    assert get_geojson("map", str(tmp_path), {"features": ["unknown"]}, {}).status == 400
+    assert json.loads(path.read_text()) == source

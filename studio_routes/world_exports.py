@@ -488,40 +488,56 @@ def _radius_km(world_dir: str) -> float | None:
         return None
 
 
-def get_geojson(world_id: str, world_dir: str, _query: Query,
+def geojson_download(world_dir: str, document: dict, selection: str) -> RouteResponse:
+    """Keep the coordinate system and other collection metadata for every subset."""
+    if selection not in {"all", "rivers", "outline"}:
+        return JsonResponse(error_body(Text("Choose All, Just rivers or Just outline.")), 400)
+    name = "features"
+    if selection != "all":
+        kinds = ({"river reach", "river", "rivers"} if selection == "rivers"
+                 else {"land", "landmass", "world_outline", "rim"})
+
+        def selected(feature):
+            properties = feature.get("properties") or {}
+            return any(str(properties.get(key, "")).lower() in kinds for key in ("kind", "type"))
+
+        document = {**document, "features": [f for f in document["features"] if selected(f)]}
+        name = selection
+    import tempfile
+    directory = os.path.join(world_dir, "exports")
+    os.makedirs(directory, exist_ok=True)
+    target = os.path.join(directory, f"world_{name}.geojson")
+    fd, temp = tempfile.mkstemp(dir=directory, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(document, stream, allow_nan=False)
+        replace_file(temp, target)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+    return FileResponse(target, download_name=f"{_stem(world_dir)}_{name}.geojson",
+                        content_type="application/geo+json")
+
+
+def get_geojson(world_id: str, world_dir: str, query: Query,
                 _params: Mapping[str, str], *, features: Callable[[str], dict] | None = None) -> RouteResponse:
-    terrain = os.path.join(world_dir, "world_data.npz")
-    from world.disc_worlds import disc_of
-    disc = disc_of(world_dir) is not None
-    if os.path.isfile(terrain):
-        try:
-            if disc:
-                # A disc is flat: its features in km from its hub, never
-                # its hidden globe's degrees (world/disc_worlds.py).
-                from world.disc_worlds import geojson
-                document = geojson(world_dir)
-            else:
-                document = (features or _features_document)(world_dir)
-            import tempfile
-            directory = os.path.join(world_dir, 'exports')
-            os.makedirs(directory, exist_ok=True)
-            target = os.path.join(directory, 'world_features.geojson')
-            fd, temporary = tempfile.mkstemp(dir=directory, suffix='.tmp')
-            try:
-                with os.fdopen(fd, 'w', encoding='utf-8') as stream:
-                    json.dump(document, stream, allow_nan=False)
-                replace_file(temporary, target)
-            finally:
-                if os.path.exists(temporary):
-                    os.unlink(temporary)
-            return FileResponse(target, download_name=f"{_stem(world_dir)}_features.geojson",
-                                content_type="application/geo+json")
-        except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
-            return JsonResponse(error_body(Text("Could not export GeoJSON: {error}", error=str(exc))), 400)
-    return _saved_file(
-        world_id, world_dir, "world_features.geojson",
-        download_name=f"{_stem(world_dir)}_features.geojson",
-        content_type="application/geo+json", missing_message="GeoJSON not found")
+    from world.disc_worlds import disc_of, geojson
+    selection = _query_value(query, "features", "all")
+    try:
+        if os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+            document = (geojson(world_dir) if disc_of(world_dir) is not None
+                        else (features or _features_document)(world_dir))
+        else:
+            saved = _saved_file(world_id, world_dir, "world_features.geojson",
+                                download_name=f"{_stem(world_dir)}_features.geojson",
+                                content_type="application/geo+json", missing_message="GeoJSON not found")
+            if selection == "all" or isinstance(saved, JsonResponse):
+                return saved
+            with open(saved.path, encoding="utf-8") as stream:
+                document = json.load(stream)
+        return geojson_download(world_dir, document, selection)
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
+        return JsonResponse(error_body(Text("Could not export GeoJSON: {error}", error=str(exc))), 400)
 
 
 def get_geopackage(world_id: str, world_dir: str, _query: Query,

@@ -35607,3 +35607,7 @@ Example world · {tier} simulation · {quality} atlas	Beispielwelt · Simulation
 Fixes from your reports after CartoVox 1.1.	Korrekturen nach euren Meldungen zu CartoVox 1.1.	Des corrections issues de vos signalements après CartoVox 1.1.	Correcciones a partir de vuestros informes tras CartoVox 1.1.	Correções a partir dos vossos relatos depois do CartoVox 1.1.	Poprawki po waszych zgłoszeniach do CartoVox 1.1.
 Rough edges smoothed across the app.	Ecken und Kanten in der ganzen App geglättet.	Des aspérités polies dans toute l’application.	Asperezas pulidas en toda la aplicación.	Arestas limadas em toda a aplicação.	Wygładzone niedociągnięcia w całej aplikacji.
 Translations and layouts checked again.	Übersetzungen und Layouts erneut geprüft.	Traductions et mises en page vérifiées à nouveau.	Traducciones y diseños revisados de nuevo.	Traduções e disposições verificadas outra vez.	Tłumaczenia i układy sprawdzone ponownie.
+GeoJSON features	GeoJSON-Objekte	Éléments GeoJSON	Elementos GeoJSON	Elementos GeoJSON	Obiekty GeoJSON
+Just rivers	Nur Flüsse	Rivières uniquement	Solo ríos	Apenas rios	Tylko rzeki
+Just outline	Nur Umriss	Contour uniquement	Solo el contorno	Apenas o contorno	Tylko zarys
+Choose All, Just rivers or Just outline.	Wähle „Alle“, „Nur Flüsse“ oder „Nur Umriss“.	Choisissez « Tous », « Rivières uniquement » ou « Contour uniquement ».	Elige «Todos», «Solo ríos» o «Solo el contorno».	Escolha «Todos», «Apenas rios» ou «Apenas o contorno».	Wybierz „Wszystkie”, „Tylko rzeki” lub „Tylko zarys”.

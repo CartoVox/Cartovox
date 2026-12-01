@@ -216,6 +216,10 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     table = menu.get_by_role("group", name="Games and tabletop", exact=True)
     assert table.locator("#btn-dl-world-bible, #btn-dl-world-website, #btn-dl-interactive").count() == 0
     assert menu.get_by_role("group", name="GIS and data", exact=True).locator("#btn-dl-map-pack").count() == 1
+    features = menu.get_by_label("GeoJSON features")
+    assert features.locator("option").all_text_contents() == ["All", "Just rivers", "Just outline"]
+    features.select_option("rivers")
+    assert features.input_value() == "rivers"
     for control, name in (
         # Delta V9: the Mercator chip says it is the square Web Mercator
         # sheet, not the 3:2 Mercator on screen; Stretched joined the chips.

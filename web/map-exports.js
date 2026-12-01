@@ -2863,8 +2863,10 @@
           t('GeoJSON export needs a saved world'),
           t('Open or generate a committed world before exporting it.'));
         if (worldId) {
+          const selection = node('geojson-features')?.value;
+          const query = ['rivers', 'outline'].includes(selection) ? '?features=' + selection : '';
           exportWork('the GeoJSON features',
-            () => openExternal(`/api/worlds/${worldId}/export/geojson`, '_blank'));
+            () => openExternal(`/api/worlds/${worldId}/export/geojson${query}`, '_blank'));
         }
       }
 
