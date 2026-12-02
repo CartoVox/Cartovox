@@ -363,7 +363,7 @@
     /* A click on the map while placing marks puts one down there instead of
        opening the cell inspector. */
     function onClick(event) {
-      if (!placing || !open()) return;
+      if (!placing || !open() || win.AtlasMapInteractions?.mapEventTargetsInterface(event)) return;
       const image = el('active-map-img');
       if (!image || !event.target?.closest?.('#map-viewport')) return;
       if (pressed && Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > CLICK_SLOP_PX) return;

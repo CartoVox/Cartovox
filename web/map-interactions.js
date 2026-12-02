@@ -16,6 +16,7 @@
       ? require('./map-key-view.js') : globalThis.AtlasMapKeyView;
 
     const MAP_INTERFACE_SELECTOR = [
+      '.continent-panel',
       '.map-fullscreen-toggle',
       '.cell-inspector',
       '.lore-marker',
@@ -37,6 +38,10 @@
       '#keyboard-map-control',
       '.map-dock-resolution',
     ].join(', ');
+
+    function mapEventTargetsInterface(event) {
+      return Boolean(event.target?.closest?.(MAP_INTERFACE_SELECTOR));
+    }
 
     /* How much one wheel event zooms, in proportion to how far it scrolled.
        A mouse notch (100 pixels, or 3 lines) is the 1.15x step it always
@@ -241,10 +246,6 @@
       function currentGeoRect(event = null) {
         return geometry.geoRectForImage?.(
           elements.activeMapImg, currentGeoFrame(), event) || null;
-      }
-
-      function mapEventTargetsInterface(event) {
-        return Boolean(event.target?.closest?.(MAP_INTERFACE_SELECTOR));
       }
 
       function syncMobileMapAspect() {
@@ -1261,5 +1262,5 @@
       return controller;
     }
 
-    return { create, MAP_INTERFACE_SELECTOR, wheelZoomFactor };
+    return { create, MAP_INTERFACE_SELECTOR, mapEventTargetsInterface, wheelZoomFactor };
   }));

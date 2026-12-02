@@ -24,6 +24,7 @@ CartoVox 1.1.1 follows CartoVox 1.1, released on 28 November 2026.
 
 ## Maps and exports
 
+- Spinning globe and Large map now respond when you click their settings. Scrolling or dragging inside an export panel leaves the map in place.
 - Choose All, Just rivers or Just outline when downloading a world’s GeoJSON.
 
 ## Saving, updating and the Library

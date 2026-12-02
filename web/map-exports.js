@@ -1432,6 +1432,8 @@
          map, offering the World map's projections and opening on the one
          on screen -- the polyhedral sheet turned for the fewest cuts too. */
       let largeMap = null;
+      let turntable = null;
+      let worldExportRequest = 0;
       async function largeMapJson(url, options) {
         const response = await request(url, options);
         let body = {};
@@ -1446,6 +1448,7 @@
         const host = node('map-viewport');
         const exporter = globalThis.AtlasLargeMapExport;
         if (!worldId || !host || !exporter) return null;
+        const requestId = ++worldExportRequest;
         closeMenu();
         // The panel stands where the Map layers drawer opens over it: the
         // drawer goes, as it does for Render Studio.
@@ -1478,10 +1481,12 @@
         // Views and layers come from the plan; the relief opens first.
         const { ok, body } = await largeMapJson(
           `/api/worlds/${encodeURIComponent(worldId)}/large-map/plan?scope=world&projection=${encodeURIComponent(shown)}&size=4k&view=relief&layers=none`);
+        if (requestId !== worldExportRequest || state.activeWorldId !== worldId) return null;
         if (!ok) {
           context.announce?.(body.error || t('The large map could not be planned.'));
           return null;
         }
+        turntable?.close();
         largeMap.open({
           worldId, subject: { kind: 'world', projection: shown }, name: t('The whole world'),
           views: (body.views || []).map(view => ({ ...view, title: t(view.title) })),
@@ -1492,7 +1497,6 @@
 
       /* Export › Spinning globe (globe-turntable.js): the Planet card's
          globe turned once round, its panel over the map as Large map's. */
-      let turntable = null;
       function openTurntable(event) {
         event?.preventDefault?.();
         const worldId = requireWorld(t('A spinning globe needs a saved world'),
@@ -1500,6 +1504,8 @@
         const host = node('map-viewport');
         const maker = globalThis.AtlasGlobeTurntable;
         if (!worldId || !host || !maker) return null;
+        worldExportRequest += 1;
+        largeMap?.close();
         closeMenu();
         context.closeMapLibrary?.();
         if (!turntable) {
