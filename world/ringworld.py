@@ -17,6 +17,9 @@ DEFAULTS = {"flat_width_km": 12000, "flat_height_km": 2000, "gravity": 9.80665,
             "stellar_irradiance_wm2": 700, "target_land_fraction": 0.35}
 
 
+LANDFORMS = ("continental", "archipelago", "spine", "strait", "braided")
+
+
 def settings(raw):
     from .config import LIMITS
     out = {"world_shape": "flat", "flat_edge": "ring", "flat_outline": "rectangle",
@@ -29,11 +32,24 @@ def settings(raw):
         out[key] = float(value)
     if out["flat_height_km"] > out["flat_width_km"] / 2:
         raise ValueError(Text("The belt width must be at most half its circumference."))
+    for key, low, high in (
+            ("ring_pattern_strength", 0, 1), ("craton_warp", 0, 0.5),
+            ("max_orogeny_m", 500, 12000), ("flat_wind_turn_deg", -85, 85)):
+        if key in raw:
+            value = raw[key]
+            if type(value) not in (int, float) or not low <= value <= high:
+                raise ValueError(Text("A ringworld setting is outside its allowed range."))
+            out[key] = float(value)
+    sectors = raw.get("ring_sectors", 4)
+    if type(sectors) is not int or not 1 <= sectors <= 24:
+        raise ValueError(Text("A ringworld setting is outside its allowed range."))
+    out["ring_sectors"] = sectors
     screens = raw.get("ring_screens", 1)
     if type(screens) is not int or not 1 <= screens <= 32:
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
     out["ring_screens"] = screens
-    for key, allowed in (("rotation_direction", ("prograde", "retrograde")),
+    for key, allowed in (("ring_landform", LANDFORMS),
+                         ("rotation_direction", ("prograde", "retrograde")),
                          ("generated_lore", ("suggestions", "none")),
                          ("civilisation", ("full", "authored", "none")),
                          ("realm_source", ("generated", "authored"))):
@@ -48,10 +64,62 @@ def settings(raw):
     return out
 
 
+def shape_continents(score, grid, cfg, coast_noise):
+    """Bias continental crust before sea-level selection, periodic at the seam."""
+    if cfg.ring_landform == "continental" or not cfg.ring_pattern_strength:
+        return score
+    phase = math.tau * ((cfg.seed * 0.618033988749895) % 1)
+    angle = math.tau * grid.x2d_km / grid.width_km
+    across = 2 * grid.y2d_km / grid.height_km
+    wave = np.sin(cfg.ring_sectors * angle + phase)
+    centre = 0.28 * wave + 0.22 * coast_noise
+    if cfg.ring_landform == "archipelago":
+        pattern = 0.9 * np.cos(cfg.ring_sectors * angle + phase) - 2 * (across - centre) ** 2
+    elif cfg.ring_landform == "braided":
+        pattern = -3 * np.minimum(abs(across - 0.62 * wave), abs(across + 0.62 * wave))
+    elif cfg.ring_landform == "strait":
+        pattern = 1.6 * abs(across - centre)
+    else:  # a meandering continental spine
+        pattern = -2.4 * abs(across - centre)
+    return (1 - 0.8 * cfg.ring_pattern_strength) * score + cfg.ring_pattern_strength * pattern
+
+
+def candidate(request):
+    """Render the same first terrain stage as a build, without creating a project."""
+    import base64
+    import dataclasses
+    import io
+    from .composition import compose
+    from .flat_tectonics import build
+    from .flat_world import live_picture
+    from .generation_quality import enforce_studio_quality
+    from .planar_grid import planar_grid_for
+
+    cfg = compose(None, None, request["overrides"], preset=request["preset"])["config"]
+    cfg, _ = enforce_studio_quality(dataclasses.replace(cfg, seed=request["seed"]), tier=request["tier"])
+    grid = planar_grid_for(cfg)
+    tectonics = build(grid, cfg, np.random.default_rng(cfg.seed))
+    land = tectonics.land
+    # Count each cell edge once, including the longitudinal seam but neither rim.
+    edges = np.count_nonzero(land != np.roll(land, 1, axis=1)) + np.count_nonzero(land[1:] != land[:-1])
+    picture = live_picture(grid, "relief", {"land": land, "elevation": tectonics.elevation})
+    picture.thumbnail((720, 300))
+    def png(image):
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    relief = picture.convert("RGB")
+    return {"seed": cfg.seed, "land_fraction": float(land.mean()),
+            "coast_km": round(edges * grid.cell_km), "peak_m": round(float(tectonics.elevation.max())),
+            "image": png(relief), "portrait": png(portrait(relief, cfg))}
+
+
 def properties(cfg):
     radius = cfg.flat_width_km / math.tau
     speed = math.sqrt(cfg.gravity * radius * 1000)
-    return {"radius_km": radius, "circumference_km": cfg.flat_width_km,
+    return {"landform": cfg.ring_landform, "sectors": cfg.ring_sectors,
+            "pattern_strength": cfg.ring_pattern_strength, "radius_km": radius, "circumference_km": cfg.flat_width_km,
             "width_km": cfg.flat_height_km, "gravity_ms2": cfg.gravity,
             "speed_kms": speed / 1000, "rotation_hours": cfg.flat_width_km / (3.6 * speed),
             "rim_height_m": cfg.ring_rim_height_m, "daylight_fraction": cfg.ring_daylight,

@@ -35641,3 +35641,34 @@ Ringworld · {width} × {height} km	Ringwelt · {width} × {height} km	Monde-ann
 Generate languages	Sprachen generieren	Générer des langues	Generar lenguas	Gerar línguas	Generuj języki
 Shadow screens	Schattenschirme	Écrans d’ombrage	Pantallas de sombra	Painéis de sombra	Ekrany zacieniające
 Hour at the map centre	Uhrzeit in der Kartenmitte	Heure au centre de la carte	Hora en el centro del mapa	Hora no centro do mapa	Godzina w środku mapy
+Ringworld workshop	Ringwelt-Werkstatt	Atelier de monde-anneau	Taller de mundos anillo	Oficina de mundos em anel	Warsztat światów pierścieniowych
+Generation	Erzeugung	Génération	Generación	Geração	Generowanie
+Garden belt	Gartengürtel	Ceinture-jardin	Cinturón jardín	Cinturão-jardim	Pas ogrodowy
+Ocean belt	Ozeangürtel	Ceinture océanique	Cinturón oceánico	Cinturão oceânico	Pas oceaniczny
+Highland belt	Hochlandgürtel	Ceinture de hautes terres	Cinturón de tierras altas	Cinturão de terras altas	Pas wyżynny
+Twilight belt	Dämmerungsgürtel	Ceinture crépusculaire	Cinturón crepuscular	Cinturão crepuscular	Pas zmierzchu
+Braided belt	Verflochtener Gürtel	Ceinture tressée	Cinturón trenzado	Cinturão trançado	Pas warkoczowy
+Terrain pattern	Geländemuster	Motif du relief	Patrón del terreno	Padrão do terreno	Układ terenu
+Continental belt	Kontinentalgürtel	Ceinture continentale	Cinturón continental	Cinturão continental	Pas kontynentalny
+Island chains	Inselketten	Chaînes d’îles	Cadenas de islas	Cadeias de ilhas	Łańcuchy wysp
+Continental spine	Kontinentalrücken	Dorsale continentale	Dorsal continental	Dorsal continental	Grzbiet kontynentalny
+Central strait	Zentrale Meerenge	Détroit central	Estrecho central	Estreito central	Cieśnina środkowa
+Braided ridges	Verflochtene Rücken	Crêtes entrelacées	Crestas entrelazadas	Cristas entrelaçadas	Splecione grzbiety
+Repeats around the belt	Wiederholungen pro Umlauf	Répétitions sur le pourtour	Repeticiones por vuelta	Repetições por volta	Powtórzenia na obwodzie
+Pattern strength (0–1)	Musterstärke (0–1)	Intensité du motif (0–1)	Intensidad del patrón (0–1)	Intensidade do padrão (0–1)	Siła wzoru (0–1)
+Coastline distortion (0–0.5)	Küstenverformung (0–0,5)	Déformation du littoral (0–0,5)	Distorsión de la costa (0–0,5)	Distorção do litoral (0–0,5)	Zniekształcenie wybrzeża (0–0,5)
+Mountain uplift (m)	Gebirgshebung (m)	Soulèvement des montagnes (m)	Elevación de montañas (m)	Soerguimento das montanhas (m)	Wypiętrzenie gór (m)
+Wind deflection (°)	Windablenkung (°)	Déviation du vent (°)	Desviación del viento (°)	Desvio do vento (°)	Odchylenie wiatru (°)
+Stop search	Suche anhalten	Arrêter la recherche	Detener búsqueda	Parar pesquisa	Zatrzymaj wyszukiwanie
+Sort by	Sortieren nach	Trier par	Ordenar por	Ordenar por	Sortuj według
+Find more candidates	Weitere Kandidaten suchen	Chercher d’autres candidats	Buscar más candidatos	Buscar mais candidatos	Znajdź więcej kandydatów
+Selected seed {seed}	Gewählter Startwert {seed}	Graine sélectionnée {seed}	Semilla seleccionada {seed}	Semente selecionada {seed}	Wybrane ziarno {seed}
+Build directly or choose a candidate.	Direkt erzeugen oder einen Kandidaten wählen.	Lancez la génération ou choisissez un candidat.	Genera el mundo directamente o elige un candidato.	Gere o mundo diretamente ou escolha um candidato.	Wygeneruj świat od razu lub wybierz kandydata.
+Search for belts to compare their terrain.	Suche nach Gürteln, um ihr Gelände zu vergleichen.	Cherchez des ceintures pour comparer leur relief.	Busca cinturones para comparar su terreno.	Busque cinturões para comparar o relevo.	Wyszukaj pasy, aby porównać ich rzeźbę terenu.
+Candidates found: {count}	Gefundene Kandidaten: {count}	Candidats trouvés : {count}	Candidatos encontrados: {count}	Candidatos encontrados: {count}	Znalezieni kandydaci: {count}
+Unrolled belt	Abgerollter Gürtel	Ceinture déroulée	Cinturón desplegado	Cinturão desenrolado	Rozwinięty pas
+Ring view	Ringansicht	Vue de l’anneau	Vista del anillo	Vista do anel	Widok pierścienia
+Minimum coastline (km)	Mindestküstenlänge (km)	Longueur minimale du littoral (km)	Longitud mínima de costa (km)	Comprimento mínimo do litoral (km)	Minimalna długość wybrzeża (km)
+Minimum peak elevation (m)	Mindestgipfelhöhe (m)	Altitude minimale du point culminant (m)	Altitud mínima del pico más alto (m)	Altitude mínima do pico mais alto (m)	Minimalna wysokość najwyższego szczytu (m)
+{matches} of {count} match	Treffer: {matches} von {count}	Correspondances : {matches} sur {count}	Coincidencias: {matches} de {count}	Correspondências: {matches} de {count}	Liczba dopasowań: {matches} z {count}
+Filters	Filter	Filtres	Filtros	Filtros	Filtry

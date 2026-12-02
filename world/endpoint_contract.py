@@ -465,7 +465,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
 
 READ_COMPUTE_POSTS = frozenset({
     "/api/celestial-summary", "/api/creation-checklist", "/api/edit-plan", "/api/scan",
-    "/api/geologic-history/initial-plates",
+    "/api/geologic-history/initial-plates", "/api/ringworld/candidate",
     "/api/search", "/api/search/pace", "/api/settings-help", "/api/config", "/api/tectonic-intent/check",
     "/api/tectonic-director/preflight", "/api/planet-classes/resolve",
     "/api/preview", "/api/preview/strait", "/api/setting-preview/map", "/api/variations", "/api/import-workshop/inspect",
@@ -846,6 +846,9 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
 
 def _pattern_regex(pattern: str) -> re.Pattern[str]:
     escaped = re.escape(pattern)
+    if pattern == "/api/worlds/{world_id}/file/{path}":
+        # World artifacts include nested paths such as maps/ringworld.png.
+        escaped = escaped.removesuffix(re.escape("{path}")) + ".+"
     escaped = re.sub(r"\\\{[^}]+\\\}", r"[^/]+", escaped)
     return re.compile(f"^{escaped}$")
 

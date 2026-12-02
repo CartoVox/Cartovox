@@ -73,6 +73,8 @@
     return [
       [t('Sheet'), t('{width} × {height} km', { width: grouped(sheet[0]), height: grouped(sheet[1]) })],
       ...(card.ringworld ? [
+        [t('Terrain pattern'), t(({continental: 'Continental belt', archipelago: 'Island chains',
+          spine: 'Continental spine', strait: 'Central strait', braided: 'Braided ridges'})[card.ringworld.landform] || 'Continental belt')],
         [t('Circumference (km)'), grouped(card.ringworld.circumference_km)],
         [t('Belt width (km)'), grouped(card.ringworld.width_km)],
         [t('Surface gravity (m/s²)'), grouped(card.ringworld.gravity_ms2, 2)],

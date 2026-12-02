@@ -10,7 +10,7 @@ CartoVox 1.1.1 follows CartoVox 1.1, released on 28 November 2026.
 
 ## Create
 
-- Build a Ringworld from Create or the Library. Set its dimensions, spin gravity, rims and lighting, then explore the unrolled inner belt and see the terrain on the ring.
+- Build a Ringworld from Create or the Library. Choose among five habitat presets, compare and shortlist candidate maps, or build directly from a seed. Tune the terrain pattern, mountains, coastlines, winds, spin gravity, rims and lighting, then explore the unrolled inner belt and see the terrain on the ring.
 
 - Before building from a Deep Time era, review the settings inherited from Create and choose whether this world gets suggested lore.
 

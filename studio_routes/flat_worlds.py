@@ -96,7 +96,7 @@ def generate_body(body: Mapping[str, Any]) -> dict[str, Any]:
         settings = sheet_settings(body)
     return {
         "seed": seed, "preset": "balanced", "atlas": False,
-        "tier": detail if detail in DETAILS else "sketch",
+        "tier": detail if detail in DETAILS or (ring and detail == "full") else "sketch",
         "overrides": settings,
         "name": name or (f"Ringworld {seed}" if ring else f"Flat world {seed}"),
     }
@@ -118,6 +118,17 @@ def region_host_settings(body: Mapping[str, Any], size: Mapping[str, Any]) -> di
     for name, default in (("flat_width_km", 6000.0), ("flat_height_km", 4000.0)):
         values[name] = clamp_field(name, max(float(values.get(name, default)), side))[0]
     return values
+
+
+def post_ringworld_candidate(body: Mapping[str, Any]) -> JsonResponse:
+    """One seed per request allows a search to stop between candidates."""
+    from world.ringworld import candidate
+    from world.ui_text import error_body
+    try:
+        request = generate_body(dict(body, kind="ringworld"))
+    except ValueError as exc:
+        return JsonResponse(error_body(exc.args[0]), 400)
+    return JsonResponse(candidate(request))
 
 
 def post_flat_world_build(body: Mapping[str, Any], context: Mapping[str, Callable[..., Any]]

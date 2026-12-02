@@ -239,6 +239,9 @@ def build(grid, cfg, rng: np.random.Generator) -> FlatTectonics:
     score += 0.35 * grid.fbm(noise, 4, float(cfg.craton_gulf_scale), 2.0, 0.5, offset=77.0)
     if sinks:
         score -= 2.0 * np.clip(1.0 - edge_km / (2.0 * sink_km), 0.0, 1.0)
+    if grid.edge == "ring":
+        from .ringworld import shape_continents
+        score = shape_continents(score, grid, cfg, cy)
     held = score[inside]
     cut = float(np.quantile(held, 1.0 - crust_area / grid.world_area_km2))
     crust = (score > cut) & inside

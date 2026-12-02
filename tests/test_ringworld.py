@@ -77,3 +77,28 @@ def test_portrait_shows_the_open_centre_even_on_a_wide_belt(width):
     h, w = portrait.shape[:2]
     assert portrait[h // 2, w // 2, 3] == 0
     assert np.any((portrait[..., 1] == 128) & (portrait[..., 3] == 255))
+
+
+def test_pattern_changes_are_periodic_and_classic_preserves_old_terrain():
+    grid = PlanarGrid(72, 12, 50, edge="ring")
+    noise = np.zeros((12, 72))
+    cfg = PlanetConfig(**ringworld.settings({}))
+    assert ringworld.shape_continents(noise, grid, cfg, noise) is noise
+    patterns = []
+    for landform in ringworld.LANDFORMS[1:]:
+        cfg.ring_landform = landform
+        field = ringworld.shape_continents(noise, grid, cfg, noise)
+        assert np.allclose(field, np.roll(field, 18, axis=1))
+        assert all(not np.allclose(field, other) for other in patterns)
+        patterns.append(field)
+    cfg.ring_pattern_strength = 0
+    assert ringworld.shape_continents(noise, grid, cfg, noise) is noise
+
+
+def test_candidate_validation_and_build_tiers():
+    from studio_routes.flat_worlds import post_ringworld_candidate
+    for settings in ({"ring_sectors": 2.5}, {"ring_landform": "bad"}, {"ring_pattern_strength": 1.1},
+                     {"max_orogeny_m": True}, {"flat_wind_turn_deg": -99}, {"craton_warp": -0.1}):
+        assert post_ringworld_candidate({"settings": settings}).status == 400
+    assert generate_body({"kind": "ringworld", "detail": "full"})["tier"] == "full"
+    assert generate_body({"detail": "full"})["tier"] == "sketch"
