@@ -581,7 +581,7 @@ SAFE_GRAPHICS_QUESTION = (
 )
 
 
-def _windows_yes_no(title: str, text: str) -> bool:
+def windows_yes_no(title: str, text: str) -> bool:
     import ctypes
 
     MB_YESNO, MB_ICONQUESTION, MB_SETFOREGROUND, IDYES = 0x4, 0x20, 0x10000, 6
@@ -617,7 +617,7 @@ def choose_graphics(trail: StartupTrail, app_data_dir: Path, logger: logging.Log
     if not linux and not safe and not reason and trail.previous_failed() \
             and trail.previous_reached("window"):
         try:
-            agreed = (ask or _windows_yes_no)(SAFE_GRAPHICS_TITLE, SAFE_GRAPHICS_QUESTION)
+            agreed = (ask or windows_yes_no)(SAFE_GRAPHICS_TITLE, SAFE_GRAPHICS_QUESTION)
         except Exception:  # noqa: BLE001 - no question box, no change
             logger.exception("Could not ask about safe graphics")
             agreed = False

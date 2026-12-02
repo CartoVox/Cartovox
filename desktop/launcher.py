@@ -108,10 +108,34 @@ def _webview_start_options() -> dict:
     """Select the backend bundled by each platform build.
 
     Linux packages include Qt WebEngine so they do not depend on a particular
-    distribution's Python GTK bindings. macOS and Windows retain pywebview's
-    native Cocoa/WebView2 selection.
+    distribution's Python GTK bindings. Windows needs WebView2 for the UI.
     """
+    if sys.platform == "win32":
+        return {"gui": "edgechromium"}
     return {"gui": "qt"} if sys.platform.startswith("linux") else {}
+
+
+def _windows_renderer_ready(backend) -> bool:
+    """Even when Edge is requested, WinForms can return its MSHTML fallback."""
+    if backend.renderer != "mshtml":
+        return True
+    import ctypes
+    import locale
+    import webbrowser
+    from world.ui_text import catalog
+
+    url = "https://developer.microsoft.com/en-us/microsoft-edge/webview2/"
+    logging.getLogger(LOGGER_NAME).error(
+        "Windows selected MSHTML instead of WebView2. Runtime setup: %s", url)
+    words = catalog(locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), "en"))
+    message = ("CartoVox could not open Microsoft Edge WebView2. Install or repair the Evergreen Runtime, "
+               "then reopen CartoVox. Open Microsoft's download page?")
+    if startup_watch.windows_yes_no(APP_TITLE, words.get(message, message) + "\n\n" + url):
+        try:
+            webbrowser.open(url)
+        except OSError:
+            logging.getLogger(LOGGER_NAME).exception("Could not open the WebView2 download page")
+    return False
 
 
 def _error_html(message: str, log_path: Optional[Path]) -> str:
@@ -1070,10 +1094,18 @@ def main() -> int:
         # there are now (desktop/window_geometry.py). Linux is not asked: the
         # question would choose a GUI backend before Qt is chosen, and its
         # compositors place windows themselves.
+        backend = None
+        if sys.platform == "win32":
+            # Asking webview.screens first would select the default renderer.
+            backend = webview.initialize("edgechromium")
+            if not _windows_renderer_ready(backend):
+                if trail is not None:
+                    trail.closed()
+                return 1
         screens = []
         if not sys.platform.startswith("linux"):
             try:
-                screens = list(webview.screens)
+                screens = list(backend.get_screens() if backend is not None else webview.screens)
             except Exception:
                 screens = []
         saved_geometry = window_geometry.read(session.app_data_dir)

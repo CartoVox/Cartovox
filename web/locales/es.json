@@ -3946,6 +3946,7 @@
     "CartoVox could not check for updates. Try again later.": "CartoVox no pudo buscar actualizaciones. Inténtalo más tarde.",
     "CartoVox could not complete the update action. Try again.": "CartoVox no pudo completar la acción de actualización. Inténtalo de nuevo.",
     "CartoVox could not finish loading": "CartoVox no pudo terminar de cargarse",
+    "CartoVox could not open Microsoft Edge WebView2. Install or repair the Evergreen Runtime, then reopen CartoVox. Open Microsoft's download page?": "CartoVox no ha podido abrir Microsoft Edge WebView2. Instala o repara el entorno de ejecución Evergreen y vuelve a abrir CartoVox. ¿Quieres abrir la página de descargas de Microsoft?",
     "CartoVox could not reach the saved map catalogue.": "CartoVox no pudo acceder al catálogo de mapas guardados.",
     "CartoVox could not save this choice on this computer.": "CartoVox no pudo guardar esta elección en este ordenador.",
     "CartoVox could not save your acceptance on this computer.": "CartoVox no pudo guardar tu aceptación en este ordenador.",
