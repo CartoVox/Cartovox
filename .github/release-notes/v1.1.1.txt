@@ -40,6 +40,8 @@ CartoVox 1.1.1 follows CartoVox 1.1, released on 28 November 2026.
 
 ## Saving, updating and the Library
 
+- Opening CartoVox replaces the startup screen in the window history. If Windows restores that screen during a session, it reconnects to the running app automatically.
+
 - Windows setup checks for Microsoft Edge WebView2. If it is missing, choose
   Yes to download and install it before opening CartoVox. If Windows later
   falls back to its legacy browser, CartoVox offers the official WebView2

@@ -305,6 +305,16 @@ def _splash_html() -> str:
     after installing, while the system checks the new files). It opens at
     once now, on the same dark ground the app paints first.
     """
+    import locale
+    from world.ui_text import catalog
+    words = catalog(locale.getlocale()[0] or "en")
+    def message(key: str) -> str:
+        return html.escape(words.get(key, key).replace("{name}", APP_TITLE))
+
+    slow = message("Still opening {name}")
+    retry = message("Try again")
+    bridge_wait = message("The native bridge is not ready yet.")
+    failed = message("CartoVox could not start.")
     release = html.escape(RELEASE_NAME)
     return f"""<!doctype html>
 <html><head><meta charset='utf-8'><title>{APP_TITLE}</title><style>
@@ -317,15 +327,58 @@ p {{ margin:0; color:#8d94a1; font-size:13px; min-height:1.5em; text-align:cente
 .bar span {{ display:block; width:40%; height:100%; background:#e9c46a;
             animation:slide 1.2s ease-in-out infinite; }}
 @keyframes slide {{ from {{ transform:translateX(-100%); }} to {{ transform:translateX(250%); }} }}
+button {{ border:1px solid #e9c46a; border-radius:4px; padding:6px 13px; color:#e9e4da;
+          background:#191c22; cursor:pointer; font:inherit; }}
+button:focus-visible {{ outline:2px solid #e9c46a; outline-offset:3px; }}
+#result:empty {{ display:none; }}
 @media (prefers-reduced-motion: reduce) {{ .bar span {{ animation:none; width:100%; opacity:.5; }} }}
 </style></head><body><main role='status' aria-live='polite'>
 <h1>{APP_TITLE}</h1><div class='bar' role='progressbar' aria-label='Opening {APP_TITLE}'><span></span></div>
-<p>{release}</p><p id='slow'></p>
+<p>{release}</p><p id='slow' hidden>{slow}</p>
+<button id='retry' type='button' hidden>{retry}</button>
+<p id='result' data-wait='{bridge_wait}' data-failed='{failed}'></p>
 </main><script>
-setTimeout(function () {{
-  document.getElementById('slow').textContent =
-    'Still opening. The first start after installing or updating takes longer.';
-}}, 5000);
+// Navigate only from this document. A restored splash can rejoin the same
+// desktop session without restarting its worker or navigating a live editor.
+var checking = false;
+var leaving = false;
+var statusLine = document.getElementById('result');
+var retry = document.getElementById('retry');
+function enter(url) {{
+  if (url && !leaving) {{
+    leaving = true;
+    window.location.replace(url);
+  }}
+}}
+window.cartovoxResumeSplash = function () {{
+  var api = window.pywebview && window.pywebview.api;
+  if (!api || !api.splash_destination) return false;
+  if (checking || leaving) return true;
+  checking = true;
+  api.splash_destination().then(function (url) {{
+    enter(url);
+  }}).then(function () {{ checking = false; }}, function () {{ checking = false; }});
+  return true;
+}};
+window.addEventListener('pageshow', function (event) {{
+  if (event.persisted) {{ checking = false; leaving = false; }}
+  window.cartovoxResumeSplash();
+}});
+window.addEventListener('pywebviewready', function () {{ window.cartovoxResumeSplash(); }});
+setInterval(window.cartovoxResumeSplash, 5000);
+retry.addEventListener('click', function () {{
+  var api = window.pywebview && window.pywebview.api;
+  if (!api || !api.start_app) {{ statusLine.textContent = statusLine.dataset.wait; return; }}
+  retry.disabled = true;
+  statusLine.textContent = '';
+  api.start_app().then(function (result) {{
+    if (result && result.ok) {{ leaving = false; enter(result.url); }}
+    else statusLine.textContent = (result && result.error) || statusLine.dataset.failed;
+  }}).catch(function () {{ statusLine.textContent = statusLine.dataset.failed; }})
+    .then(function () {{ retry.disabled = false; }});
+}});
+setTimeout(function () {{ document.getElementById('slow').hidden = false; }}, 5000);
+setTimeout(function () {{ retry.hidden = false; }}, 15000);
 </script></body></html>"""
 
 
@@ -339,12 +392,22 @@ def _start_behind_splash(window, session: DesktopSession, api: "WindowApi",
     """
     log = logging.getLogger(LOGGER_NAME)
     try:
-        session.start()
+        api._start_session()
         api._startup_problem = None
         if trail is not None:
             # The next page to load is the app (_note_page_loaded).
             trail.reach("service")
-        window.load_url(session.window_url)
+        # Replace the splash's history entry. A late startup callback must
+        # leave an application page that already opened alone.
+        evaluate = getattr(window, "evaluate_js", None)
+        try:
+            handled = evaluate and evaluate(
+                "typeof window.cartovoxResumeSplash === 'function' ? "
+                "window.cartovoxResumeSplash() : location.protocol === 'http:'")
+        except Exception:
+            handled = False
+        if not handled:
+            window.load_url(session.window_url)
         return True
     except BaseException as exc:
         log.exception("Startup behind the splash failed")
@@ -412,8 +475,23 @@ class WindowApi(DesktopApi):
         super().__init__(session)
         # Set while the window shows the startup problem page (_start_behind_splash).
         self._startup_problem: Optional[_StartupProblemApi] = None
+        self._splash_ready = False
+        self._start_lock = threading.Lock()
         # The launch's steps (desktop/startup_watch.py), when main keeps them.
         self._trail: Optional[startup_watch.StartupTrail] = None
+
+    def _start_session(self) -> None:
+        # A manual retry can arrive while the startup thread is still waiting.
+        with self._start_lock:
+            self._splash_ready = False
+            self._session.start()
+            self._splash_ready = True
+
+    def splash_destination(self) -> Optional[str]:
+        """Only an accepted, ready desktop session can hand off to its app."""
+        if self._splash_ready and self._session.running and not self._licence_is_due():
+            return self._session.window_url
+        return None
 
     def startup_problem(self, action: str) -> dict:
         """The startup problem page's four buttons, while that page is shown."""
@@ -466,7 +544,7 @@ class WindowApi(DesktopApi):
         if self._licence_is_due():
             return {"ok": False, "error": "Accept the licence terms before opening CartoVox."}
         try:
-            self._session.start()
+            self._start_session()
             if self._trail is not None:
                 # The licence page goes to the app next (_note_page_loaded).
                 self._trail.reach("service")

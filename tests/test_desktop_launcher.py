@@ -617,3 +617,59 @@ def test_a_service_that_did_not_start_is_noted_in_the_trail(tmp_path):
     assert _start_behind_splash(window, session, api, trail) is False
     assert trail.last_step == "launched"
     assert "port in use" in StartupTrail(tmp_path / "logs").describe_previous()
+
+
+def test_splash_handoff_waits_for_the_licensed_live_session(tmp_path, monkeypatch):
+    from desktop.launcher import WindowApi, _start_behind_splash
+
+    window, session = SplashWindow(), SplashSession(tmp_path)
+    api = WindowApi(session)
+    session.running = True
+    monkeypatch.setattr(api, "_licence_is_due", lambda: False)
+    assert api.splash_destination() is None
+    scripts = []
+    window.evaluate_js = lambda script: scripts.append(script) or True
+    assert _start_behind_splash(window, session, api)
+    assert "cartovoxResumeSplash" in scripts[0]
+    assert window.loaded == []
+    assert api.splash_destination() == session.window_url
+    monkeypatch.setattr(api, "_licence_is_due", lambda: True)
+    assert api.splash_destination() is None
+    session.running = False
+    monkeypatch.setattr(api, "_licence_is_due", lambda: False)
+    assert api.splash_destination() is None
+
+
+def test_restored_splash_reconnects_without_leaving_a_back_entry(playwright_browser):
+    from desktop.launcher import _splash_html
+
+    page = playwright_browser.new_page()
+    host = "http://cartovox.test"
+    target = host + "/world"
+    ready = False
+    manual_calls = []
+    try:
+        page.route(host + "/**", lambda route: route.fulfill(
+            content_type="text/html", body=_splash_html() if route.request.url.endswith("/splash")
+            else "<title>CartoVox world</title>"))
+        page.expose_function("splashDestination", lambda: target if ready else None)
+        page.expose_function("manualStart", lambda: manual_calls.append(True) or {"ok": False, "error": "Service unavailable"})
+        page.add_init_script("window.pywebview = {api: {splash_destination: () => window.splashDestination(),"
+                             " start_app: () => window.manualStart()}}")
+        page.clock.install()
+        page.goto(host + "/previous")
+        page.goto(host + "/splash")
+        page.clock.fast_forward(16000)
+        page.get_by_role("button").click()
+        page.get_by_text("Service unavailable").wait_for()
+        ready = True
+        page.clock.fast_forward(5000)
+        page.wait_for_url(target)
+        page.go_back()
+        assert page.url == host + "/previous"
+        # A newly restored copy of the bootstrap document can also rejoin.
+        page.goto(host + "/splash", wait_until="commit")
+        page.wait_for_url(target)
+        assert manual_calls == [True]
+    finally:
+        page.close()
