@@ -701,6 +701,7 @@ async function refreshWorldData({ redrawLabels = true, labelJob, viewReady } = {
   const worldId = state.activeWorldId;
   const saveAtStart = saveCount;
   const previousNames = state.activeWorldData?.summary?.names;
+  const previousNamesRevision = state.activeWorldData?.names_revision;
   const previousLettering = state.activeWorldData?.manifest?.health?.labels_changed;
   const res = await request(`/api/worlds/${worldId}`);
   const world = await res.json();
@@ -715,6 +716,9 @@ async function refreshWorldData({ redrawLabels = true, labelJob, viewReady } = {
     if (state.activeWorldId !== worldId) return;
   }
   state.activeWorldData = world;
+  if (world.names_revision !== previousNamesRevision) {
+    document.dispatchEvent?.(new Event('cartovox:map-names-changed'));
+  }
   elements.activeWorldTitle.textContent = world.name;
   updateActiveWorldBadge(world);
   // Region names live in the physiography report, so the Lands cache is

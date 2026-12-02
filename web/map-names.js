@@ -812,8 +812,9 @@
       if (enabled) render();
     }
 
-    /* A region drawn, renamed or hidden: the names are placed again. */
-    function regionsChanged() {
+    /* A saved rename or region edit can change lettering at every zoom. */
+    function invalidateNames() {
+      token += 1;
       zoomsHeld.clear();
       nameReads.clear();
       revision = null;
@@ -826,7 +827,8 @@
       listen(node('map-names-toggle'), 'change', event => setEnabled(event.target.checked));
       listen(node('map-names-heights'), 'change', event => setHeights(event.target.checked));
       listen(node('map-names-regions'), 'change', event => setRegions(event.target.checked));
-      listen(doc, 'cartovox:regions-changed', regionsChanged);
+      listen(doc, 'cartovox:regions-changed', invalidateNames);
+      listen(doc, 'cartovox:map-names-changed', invalidateNames);
       // The lettering switches (Text, Text size) govern these names too.
       listen(node('map-lettering-text'), 'change', () => setTimer(sync, 0));
       listen(node('map-lettering-textSize'), 'change', () => setTimer(sync, 0));

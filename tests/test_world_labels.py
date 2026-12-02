@@ -138,6 +138,20 @@ def test_a_world_names_its_ocean_continents_and_range_along_its_crest(world):
     assert land.shape == (90, 180)
 
 
+def test_saved_range_rename_survives_a_generated_registry_label(world):
+    summary_path = world / "world_summary.json"
+    summary = json.loads(summary_path.read_text())
+    summary["names"]["ranges"]["M1"] = "Apside Mountain Range"
+    summary_path.write_text(json.dumps(summary))
+    (world / "name_registry.json").write_text(json.dumps({"records": [{
+        "type": "ranges", "feature_id": "M1",
+        "canonical": "The Cloudwall of Ishoka", "generated": "The Cloudwall of Ishoka",
+    }]}))
+    features, _ = world_labels.world_features(str(world))
+    crest = next(feature for feature in features if feature["id"] == "M1")
+    assert crest["name"]["name"] == "Apside Mountain Range"
+
+
 def test_map_names_a_continent_with_a_kept_number_above_eight(world):
     summary_path = world / "world_summary.json"
     summary = json.loads(summary_path.read_text())

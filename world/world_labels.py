@@ -65,7 +65,8 @@ from . import continent_labels
 #: 9: names for every saved continent number, including kept numbers beyond eight.
 #: 10: keep continent labels on their own land when the usual anchor will not fit.
 #: 11: compact Fit lettering follows thin continents and clears open-water shores.
-VERSION = 11
+#: 12: retain a saved rename when a registry still holds the generated label.
+VERSION = 12
 #: Natural regions lettered on the World map: the largest this many, each
 #: at least this large; a smaller one first shows at a deeper zoom, where
 #: its ground holds its name. A mountain or desert region is its range's or
@@ -146,6 +147,12 @@ def current_names(world_dir: str, summary: Mapping[str, Any]) -> Dict[str, Any]:
         bucket, ident = str(record.get("type") or ""), str(record.get("feature_id") or "")
         canonical = record.get("canonical")
         if not canonical:
+            continue
+        table = names.get(bucket)
+        if (record.get("status", "generated") == "generated" and canonical == record.get("generated")
+                and isinstance(table, dict) and table.get(ident)):
+            # Older saves can have the author's name in the summary while
+            # the registry still repeats the original name.
             continue
         if bucket == "continents" and ident in continent_ids:
             names.setdefault(bucket, {})[ident] = str(canonical)
