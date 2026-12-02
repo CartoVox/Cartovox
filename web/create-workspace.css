@@ -74,7 +74,7 @@ body.create-workspace-ready {
 :where(body.create-workspace-ready) #tab-explorer .create-route-segment {
   display: inline-flex;
   align-items: center;
-  /* Five ways in and the route's name share the laptop's strip. */
+  /* The route names share this strip with the numbered steps. */
   gap: 6px;
   min-height: 0;
   height: 30px;
@@ -92,6 +92,14 @@ body.create-workspace-ready {
 :where(body.create-workspace-ready) #tab-explorer .create-route-segment .icon {
   width: 14px;
   height: 14px;
+}
+
+/* At laptop widths the six labels already identify the routes. Give their
+   decorative icons' space to the current route and keep the preview tall. */
+@media (min-width: 900px) and (max-width: 1350px) {
+  :where(body.create-workspace-ready) #tab-explorer .create-route-segment .icon {
+    display: none;
+  }
 }
 
 /* Hover only lifts the words: with the same tone as the chosen route, a

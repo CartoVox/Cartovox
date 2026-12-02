@@ -1926,10 +1926,9 @@ def test_choose_fits_the_laptop_without_the_sheet_scrolling(browser):
         assert not scroll["sheet"] and not scroll["stage"]
         picture = _rect(page, ".create-choose-map")
         column = _rect(page, ".create-build-preview")
+        assert _rect(page, "#create-strip")["height"] <= 60
+        assert picture["width"] >= column["width"] - 18
         strip = _rect(page, "#create-choose-neighbours")
-        # The 2:1 map fills its column until the visible candidate row limits its height.
-        available_height = strip["y"] - picture["y"]
-        assert picture["width"] >= min(column["width"], 2 * available_height) - 18
         foot = _rect(page, "#create-stage-build > .create-stage-foot")
         assert strip["y"] + strip["height"] <= min(foot["y"], column["y"] + column["height"]), (
             "the whole candidate row is visible without scrolling the preview pane"
