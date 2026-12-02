@@ -96,7 +96,7 @@ body.create-workspace-ready {
 
 /* At laptop widths the six labels already identify the routes. Give their
    decorative icons' space to the current route and keep the preview tall. */
-@media (min-width: 900px) and (max-width: 1350px) {
+@media (min-width: 900px) and (max-width: 1400px) {
   :where(body.create-workspace-ready) #tab-explorer .create-route-segment .icon {
     display: none;
   }
