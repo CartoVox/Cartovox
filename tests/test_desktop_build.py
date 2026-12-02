@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import stat
+import subprocess
 import sys
 from types import SimpleNamespace
 from urllib.error import URLError
@@ -160,6 +161,49 @@ def test_windows_installer_fallback_matches_central_version():
     assert "FindWindow" not in script
     assert "/SD IDCANCEL IDRETRY atlas_running" in script
     assert "fully close CartoVox" in script
+
+
+def test_windows_setup_offers_only_a_verified_webview2_download():
+    script = desktop_build.NSIS_SCRIPT.read_text(encoding="utf-8")
+    detection = script.split("Function HasWebView2\n")[1].split("FunctionEnd")[0]
+    assert "SetRegView 32" in detection
+    for hive in ("HKCU", "HKLM"):
+        assert f'ReadRegStr $0 {hive} "${{WEBVIEW2_CLIENT}}" "pv"' in detection
+    offer = script.split("Function OfferWebView2\n")[1].split("FunctionEnd")[0]
+    consent, transfer = offer.split("URLDownloadToFileW")
+    assert "IfSilent done" in consent
+    assert "Call HasWebView2" in consent and "StrCmp $0 1 done" in consent
+    assert "IDNO done" in consent
+    verification, install = transfer.split(" /silent /install")
+    assert "Get-AuthenticodeSignature" in verification
+    assert "$$s.Status -ne 'Valid'" in verification
+    assert "-ne 'Microsoft Corporation'" in verification
+    assert "StrCmp $0 0 install failed" in verification
+    assert "Call HasWebView2" in install and "IDRETRY download" in install
+    assert script.index("Call OfferWebView2") < script.index('File /r "${SOURCE_DIR}')
+
+
+def test_windows_setup_compiles_with_nsis(tmp_path):
+    compiler = shutil.which("makensis")
+    if not compiler:
+        pytest.skip("NSIS compiler unavailable")
+    app = tmp_path / "frozen app"
+    internal = app / "_internal"
+    internal.mkdir(parents=True)
+    (app / "CartoVox.exe").write_bytes(b"installer compile fixture")
+    licence = internal / "EULA.md"
+    licence.write_text("Test licence", encoding="utf-8")
+    (internal / "THIRD-PARTY-NOTICES.md").write_text("Test notices", encoding="utf-8")
+    icon = tmp_path / "CartoVox.ico"
+    render_icon(64).save(icon)
+    output = tmp_path / "Windows Setup.exe"
+    flag = "/" if os.name == "nt" else "-"
+    subprocess.run([
+        compiler, f"{flag}WX", f"{flag}DSOURCE_DIR={app}", f"{flag}DOUTPUT_FILE={output}",
+        f"{flag}DICON_FILE={icon}", f"{flag}DLICENSE_FILE={licence}",
+        str(desktop_build.NSIS_SCRIPT),
+    ], check=True)
+    assert output.read_bytes().startswith(b"MZ")
 
 
 def test_windows_rebuild_clears_only_its_previous_bundle(tmp_path, monkeypatch):

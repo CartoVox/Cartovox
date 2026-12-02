@@ -40,7 +40,9 @@ CartoVox 1.1.1 follows CartoVox 1.1, released on 28 November 2026.
 
 ## Saving, updating and the Library
 
-- If Windows falls back to its legacy browser, CartoVox offers the official
-  WebView2 download before opening the licence screen.
+- Windows setup checks for Microsoft Edge WebView2. If it is missing, choose
+  Yes to download and install it before opening CartoVox. If Windows later
+  falls back to its legacy browser, CartoVox offers the official WebView2
+  download before opening the licence screen.
 
 - Intel Macs running macOS 14 or later have their own installer. Choose the x64 disk image for an Intel processor.

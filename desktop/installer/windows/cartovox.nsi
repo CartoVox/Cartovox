@@ -1,5 +1,10 @@
 Unicode True
 !include "MUI2.nsh"
+!include "WordFunc.nsh"
+
+!define WEBVIEW2_CLIENT "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+!define WEBVIEW2_URL "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+!define WEBVIEW2_SETUP "MicrosoftEdgeWebview2Setup.exe"
 
 !ifndef APP_VERSION
   !define APP_VERSION "1.1.1"
@@ -65,8 +70,69 @@ Function .onInit
   atlas_ready:
 FunctionEnd
 
+; Return 1 if either Evergreen registration has a version greater than zero.
+Function HasWebView2
+  SetRegView 32
+  ReadRegStr $0 HKCU "${WEBVIEW2_CLIENT}" "pv"
+  ${VersionCompare} "$0" "0.0.0.0" $1
+  StrCmp $1 1 present
+  ReadRegStr $0 HKLM "${WEBVIEW2_CLIENT}" "pv"
+  ${VersionCompare} "$0" "0.0.0.0" $1
+  StrCmp $1 1 present
+  Push 0
+  Return
+  present:
+    Push 1
+FunctionEnd
+
+Function OfferWebView2
+  ; Silent updates must work offline and cannot ask for download consent.
+  IfSilent done
+  Call HasWebView2
+  Pop $0
+  StrCmp $0 1 done
+  MessageBox MB_YESNO|MB_ICONQUESTION \
+    "CartoVox needs Microsoft Edge WebView2 to display its windows. Download and install the runtime from Microsoft now?$\r$\n$\r$\nChoose No to finish CartoVox setup and install WebView2 later." IDNO done
+
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  download:
+    Delete "$PLUGINSDIR\${WEBVIEW2_SETUP}"
+    DetailPrint "Downloading Microsoft Edge WebView2 setup..."
+    System::Call 'urlmon::URLDownloadToFileW(p 0, w "${WEBVIEW2_URL}", w "$PLUGINSDIR\${WEBVIEW2_SETUP}", i 0, p 0) i .r0'
+    StrCpy $2 "The download from Microsoft failed. Check your internet connection."
+    StrCmp $0 0 verify failed
+  verify:
+    ; A relative literal path keeps the user's temp directory out of PowerShell code.
+    StrCpy $2 "Windows could not verify the Microsoft signature on the download."
+    ClearErrors
+    ExecWait `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NoLogo -NonInteractive -WindowStyle Hidden -Command "$$ErrorActionPreference = 'Stop'; $$s = Get-AuthenticodeSignature -LiteralPath '.\${WEBVIEW2_SETUP}'; if ($$s.Status -ne 'Valid' -or $$s.SignerCertificate.GetNameInfo('SimpleName', $$false) -ne 'Microsoft Corporation') { exit 1 }; exit 0"` $0
+    IfErrors failed
+    StrCmp $0 0 install failed
+  install:
+    DetailPrint "Installing Microsoft Edge WebView2..."
+    ClearErrors
+    ExecWait '"$PLUGINSDIR\${WEBVIEW2_SETUP}" /silent /install' $3
+    IfErrors launch_failed
+    Call HasWebView2
+    Pop $0
+    StrCmp $0 1 done
+    StrCpy $2 "WebView2 is still missing after Microsoft setup finished (exit code $3)."
+    Goto failed
+  launch_failed:
+    StrCpy $2 "Windows could not start Microsoft WebView2 setup."
+  failed:
+    DetailPrint "$2"
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
+      "$2$\r$\n$\r$\nChoose Retry to try again or Cancel to stop CartoVox setup." IDRETRY download
+    SetErrorLevel 1602
+    Abort
+  done:
+FunctionEnd
+
 Section "CartoVox" SEC_MAIN
   SetShellVarContext current
+  Call OfferWebView2
   SetOutPath "$INSTDIR"
   File /r "${SOURCE_DIR}\*"
   ; The frozen build already carries EULA.md and THIRD-PARTY-NOTICES.md under
