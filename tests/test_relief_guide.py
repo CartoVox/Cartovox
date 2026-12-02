@@ -113,6 +113,9 @@ def test_the_guide_keeps_the_coast_and_the_shape_but_not_the_brush():
         == {"land": "guide", "sea": "guide"}
     assert mapping["relief_basis"].startswith("author image followed as a guide")
     assert mapping["relief_guide"]["strength"] == 0.5
+    from world.depression_hierarchy import native_drainage
+    receivers = native_drainage(grid, guided.elevation, guided.land).receiver
+    assert (receivers[guided.land] >= 0).all()
 
 
 def test_the_drawn_range_stays_the_high_ground():

@@ -98,3 +98,66 @@ def test_the_interview_asks_a_heightmap_and_typed_heights_mean_metres():
                                     "terrain_height_range": "metres"}
     chosen = resolve_answers({"height_range": "full"}, interview)
     assert chosen["settings"] == {"terrain_height_range": "full"}
+
+
+def test_a_shallow_winding_imported_valley_carries_a_river_to_the_sea(tmp_path):
+    from world.hydrology import Hydrology
+
+    y, x = np.indices((H, W))
+    valley = np.rint(23 + 4 * np.sin(np.arange(W) / 8)).astype(int)
+    island = (x > 5) & (x < W - 6) & (y > 3) & (y < H - 4)
+    values = np.where(island, 35000 + W - x + 8 * np.abs(y - valley[x]), 1000)
+    values[6:9, 12:18] = 60000  # A distant summit sets the image's range.
+    stream = io.BytesIO()
+    Image.fromarray(values.astype(np.uint16)).save(stream, format="PNG")
+    prepared = iw.prepare_generation(stream.getvalue(), "valley.png", kind="heightfield",
+                                     sea_level=0.5)
+    path = tmp_path / "foundation.png"
+    path.write_bytes(prepared["data"])
+    cfg = replace(CONFIG, width=W, height=H, out_dir=str(tmp_path), terrain_heightmap_path=str(path),
+                  terrain_image_mode="heightfield", terrain_sea_level_auto=False,
+                  terrain_sea_level_fraction=prepared["terrain_sea_level_fraction"],
+                  terrain_ground="as_supplied", terrain_height_range="raw")
+    grid = Grid(W, H, cfg.radius_km)
+    result = import_heightfield(cfg, grid, reference_elevation=np.zeros_like(values))
+    assert result.report["mapping"]["height_sources"]["land"]["source"] == "picture"
+    np.testing.assert_array_equal(result.land, island)
+    hydro = Hydrology(grid, cfg, result.elevation, result.land,
+                      np.full(values.shape, 1500.), np.full(values.shape, 15.)).run(erosion_passes=0)
+    # Follow the actual channel through the valley's bends to its mouth.
+    xs = np.arange(22, W - 6)
+    ys = valley[xs]
+    cells = ys * W + xs
+    assert hydro.is_river[ys[0], xs[0]]
+    np.testing.assert_array_equal(hydro.channel_downstream.ravel()[cells[:-1]], cells[1:])
+    assert not result.land.ravel()[hydro.channel_downstream.ravel()[cells[-1]]]
+    assert any(r["terminal_kind"] == "ocean" and cells[0] in r["path"]
+               for r in hydro.river_branches)
+
+
+def test_a_placed_high_precision_heightmap_keeps_its_coverage_and_coast(tmp_path):
+    field, _ = _ramp()
+    stream = io.BytesIO()
+    Image.fromarray(np.rint(field * 65535).astype(np.uint16)).save(stream, format="PNG")
+    prepared = iw.prepare_generation(stream.getvalue(), "hill.png", kind="heightfield",
+                                     sea_level=0.45, complete_world=True)
+    path = tmp_path / "foundation.png"
+    path.write_bytes(prepared["data"])
+    with Image.open(path) as im:
+        size = (W, H)
+        pixels = np.asarray(im)
+        coverage = Image.fromarray(pixels != im.info["transparency"])
+        land = Image.fromarray(pixels > 65535 * prepared["terrain_sea_level_fraction"])
+        covered = np.asarray(coverage.resize(size, Image.Resampling.NEAREST))
+        expected_land = np.asarray(land.resize(size, Image.Resampling.NEAREST))
+    cfg = replace(CONFIG, width=W, height=H, out_dir=str(tmp_path), terrain_heightmap_path=str(path),
+                  terrain_image_mode="heightfield", terrain_complete_world=True,
+                  terrain_completion_fill="ocean", terrain_sea_level_auto=False,
+                  terrain_sea_level_fraction=prepared["terrain_sea_level_fraction"])
+    grid = Grid(W, H, cfg.radius_km)
+    result = import_heightfield(cfg, grid, reference_elevation=np.full((H, W), -400.))
+    assert covered.any() and not covered.all()
+    np.testing.assert_array_equal(result.coverage, covered)
+    np.testing.assert_array_equal(result.land[covered], expected_land[covered])
+    reread = iw.read_source(prepared["data"], "placed.png")
+    assert not reread["alpha"][0, 0] and np.any(reread["alpha"])

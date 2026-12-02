@@ -155,6 +155,20 @@ def test_only_systems_with_a_great_basin_are_drawn_on_a_world_map(monkeypatch):
     assert len(unknown) == 1
 
 
+def test_drawn_tributary_keeps_its_outlet_to_the_mouth_at_map_scale():
+    feeder = dict(_reach([5, 120, 160]), id=6, lake_outlet_reach=3)
+    outlet = dict(_reach([5, 12, 15]), id=3, downstream_reach=8)
+    mouth = dict(_reach([15, 130, 180]), id=8)
+    brook = dict(_reach([15, 20]), id=4)
+    shown = rd.drawn_reaches([mouth, brook, feeder, outlet], 100)
+    assert [reach["id"] for reach in shown] == [8, 6, 3]
+    assert shown[0] is mouth and shown[2] is outlet
+    assert len(shown[1]["geometry_xy"]) < len(feeder["geometry_xy"])
+
+    arrays = {"reach_drainage_km2": [180, 20, 160, 15], "reach_downstream": [-1, -1, 3, 0]}
+    assert rd.drawn_lines(arrays, 1.0).tolist() == [True, False, True, True]
+
+
 def test_a_reach_reads_its_whole_basin_off_the_saved_basins():
     basin_id = np.array([[1, 1, 2, 0], [1, 1, 2, 0]])
     drainage = np.array([[10.0, 30.0, 5.0, 0.0], [20.0, 900.0, 40.0, 0.0]])

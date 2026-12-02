@@ -164,6 +164,7 @@ def read_guide(data: bytes, filename: str, main_source: Mapping[str, Any],
     return {
         "kind": kind,
         "label": label,
+        "source_precision": source.get("source_precision"),
         "field": cleaned["field"],
         "rgb": cleaned["rgb"],
         "alpha": cleaned.get("alpha"),

@@ -19,8 +19,8 @@ pixel, so every zoom step of two admits basins and channels a quarter the
 size. A river's upper course below the threshold is left out, so it begins
 where it has gathered enough water to be drawn, as on a printed map; its
 lower course and every reach downstream of a drawn one are always drawn,
-since drainage only grows downstream. Natural Earth's tiered river sets
-are the yardstick (docs/scientific-evidence/river-density-2026-10-29).
+by following the channel network through confluences and open lakes. Natural
+Earth's tiered river sets are the yardstick (docs/scientific-evidence/river-density-2026-10-29).
 
 **Mouths.** A river's last routed cell is the sea cell it flows into, so the
 course used to run half a cell past the shore into open water, and wherever
@@ -180,9 +180,13 @@ def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
     Returned reaches are shallow copies; a cut one carries its shortened
     ``geometry_xy``.
     """
-    shown = []
+    from .hydrology_metrics import network_downstream
+
     reaches = list(reaches)
     threshold = float(threshold_km2)
+    if threshold <= 0 and basin_km2 <= 0:
+        return reaches
+    shown = {}
     systems = [reach_basin(reach, basins) for reach in reaches] if basin_km2 > 0.0 else []
     if systems:
         basin_km2 = basin_floor(systems, basin_km2)
@@ -193,7 +197,7 @@ def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
                 continue
         area = path_drainage(reach, drainage)
         if area is None or area.size == 0 or threshold <= 0.0:
-            shown.append(reach)
+            shown[index] = reach
             continue
         # Drainage only grows downstream along a channel; a lake it passes
         # can dip it, so read it as its running maximum.
@@ -202,26 +206,41 @@ def drawn_reaches(reaches: Iterable[Dict[str, Any]], threshold_km2: float, *,
             continue
         first = int(np.argmax(area >= threshold))
         if first == 0:
-            shown.append(reach)
+            shown[index] = reach
             continue
         if first >= area.size - 1:
             continue
         geometry = reach.get("geometry_xy")
         if geometry is None:
-            shown.append(reach)
+            shown[index] = reach
             continue
         points = np.asarray(geometry, dtype=float)
         legs = area.size - 1
         samples = (len(points) - 1) // legs if legs else 0
         if samples < 1 or samples * legs != len(points) - 1:
-            shown.append(reach)
+            shown[index] = reach
             continue
         cut = dict(reach)
         cut["geometry_xy"] = points[first * samples:]
         # Its own feeders are not drawn, so it starts narrow.
         cut["upstream_reaches"] = []
-        shown.append(cut)
-    return shown
+        shown[index] = cut
+    # An open lake can restart the drainage count, and a diversion can
+    # split it. Once a feeder is visible, draw the connected outlet from
+    # its actual start even if its local area alone would hide or trim it.
+    by_id = {int(row["id"]): index for index, row in enumerate(reaches) if "id" in row}
+    pending = list(shown)
+    followed = set()
+    while pending:
+        index = pending.pop()
+        if index in followed:
+            continue
+        followed.add(index)
+        onward = by_id.get(network_downstream(reaches[index]))
+        if onward is not None:
+            shown[onward] = reaches[onward]
+            pending.append(onward)
+    return [shown[index] for index in range(len(reaches)) if index in shown]
 
 
 def reaches_at(reaches: Iterable[Dict[str, Any]], km_per_px: float, *,
@@ -258,7 +277,13 @@ def drawn_lines(arrays: Dict[str, np.ndarray], km_per_px: float, *, spacing_px: 
         for step in walk:
             basin[step] = largest
     least = basin_floor(basin, basin_threshold_km2(km_per_px))
-    return (drainage >= drawn_threshold_km2(km_per_px, spacing_px)) & (basin >= least)
+    shown = (drainage >= drawn_threshold_km2(km_per_px, spacing_px)) & (basin >= least)
+    for start in np.flatnonzero(shown):
+        cursor = int(downstream[start])
+        while 0 <= cursor < count and not shown[cursor]:
+            shown[cursor] = True
+            cursor = int(downstream[cursor])
+    return shown
 
 
 def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,

@@ -417,7 +417,7 @@ def tone_evidence(field: np.ndarray, mask: np.ndarray) -> dict[str, Any]:
 
 
 def side_evidence(field: np.ndarray, land: np.ndarray,
-                  within: np.ndarray | None = None) -> dict[str, dict[str, Any]]:
+                  within: np.ndarray | None = None, *, precise: bool = False) -> dict[str, dict[str, Any]]:
     """:func:`tone_evidence` for each side of the coast, away from the shore."""
     land = np.asarray(land, dtype=bool)
     band = max(2, int(round(land.shape[1] * SHORE_BAND_SHARE)))
@@ -427,14 +427,19 @@ def side_evidence(field: np.ndarray, land: np.ndarray,
             mask = mask & np.asarray(within, dtype=bool)
         interior = mask & (coast_distance_cells(mask, band + 1) > band)
         # A coast of islets has no interior; judge the whole side then.
-        out[side] = tone_evidence(field, interior if interior.sum() >= 64 else mask)
+        sample = interior if interior.sum() >= 64 else mask
+        out[side] = tone_evidence(field, sample)
+        if precise and sample.any():
+            # A surveyed floodplain can span less than one 8-bit grey level.
+            # A varying scalar heightfield is evidence even on that scale.
+            out[side]["one_flat_tone"] = bool(np.ptp(field[sample]) == 0)
     return out
 
 
 def side_sources(cfg, field: np.ndarray, land: np.ndarray,
-                 within: np.ndarray | None = None) -> dict[str, dict[str, Any]]:
+                 within: np.ndarray | None = None, *, precise: bool = False) -> dict[str, dict[str, Any]]:
     """Where each side of the coastline takes its heights from, and why."""
-    evidence = side_evidence(field, land, within)
+    evidence = side_evidence(field, land, within, precise=precise)
     out: dict[str, dict[str, Any]] = {}
     for side, setting in (("land", getattr(cfg, "terrain_land_heights", "auto")),
                           ("sea", getattr(cfg, "terrain_sea_floor", "auto"))):
@@ -581,6 +586,30 @@ def _stored_tone_span(image) -> Optional[Tuple[float, float]]:
     return (low, high) if 0.0 <= low < high <= 1.0 else None
 
 
+def scalar_height_samples(image, size, *, smooth=True):
+    """Read native greys at grid centres and filter heights over covered pixels."""
+    raw = np.asarray(image)
+    clear = image.info.get("transparency")
+    mask = raw != clear if isinstance(clear, int) else None
+    values = raw.astype(np.float32)
+    if mask is not None:
+        values[~mask] = 0
+    covered = (np.ones(size[::-1], dtype=bool) if mask is None else
+               np.asarray(Image.fromarray(mask).resize(size, Image.Resampling.NEAREST)))
+    if image.size == size:
+        return values, values, covered
+    tones = Image.fromarray(values)
+    centres = np.asarray(tones.resize(size, Image.Resampling.NEAREST))
+    if not smooth:
+        return centres, centres, covered
+    filtered = np.asarray(tones.resize(size, Image.Resampling.BILINEAR))
+    if mask is not None:
+        weights = np.asarray(Image.fromarray(mask.astype(np.float32)).resize(
+            size, Image.Resampling.BILINEAR))
+        filtered = np.divide(filtered, weights, out=np.zeros_like(filtered), where=weights > 0)
+    return centres, filtered, covered
+
+
 def import_heightfield(cfg, grid, reference_elevation=None,
                        mountain_guide=None) -> TerrainImport:
     """Load, map, archive, and describe an author-supplied heightfield.
@@ -693,13 +722,22 @@ def import_heightfield(cfg, grid, reference_elevation=None,
                 # A grid cell reads the coast and coverage at its centre.
                 # Averaging the ocean colour with adjacent land can move
                 # either shore by a whole cell before height calibration.
-                source_rgba = image.convert("RGBA")
                 size = (grid.w, grid.h)
-                centres = (source_rgba if source_rgba.size == size else
-                           source_rgba.resize(size, Image.Resampling.NEAREST))
-                rgba = np.asarray(centres, dtype=np.float32) / 255.0
-                rgb = rgba[..., :3]
-                coverage = rgba[..., 3] >= 0.5
+                scalar = image.mode.startswith("I;16")
+                if scalar:
+                    # Pillow clips 16-bit greys above 255 when converting to
+                    # RGB. Keep float tones through both resampling passes.
+                    centres, filtered, coverage = scalar_height_samples(image, size)
+                    centres = centres / 65535.0
+                    rgb = np.broadcast_to(centres[..., None], centres.shape + (3,))
+                    filtered = filtered / 65535.0
+                else:
+                    source_image = image.convert("RGBA")
+                    centres = (source_image if source_image.size == size else
+                               source_image.resize(size, Image.Resampling.NEAREST))
+                    rgba = np.asarray(centres, dtype=np.float32) / 255.0
+                    rgb = rgba[..., :3]
+                    coverage = rgba[..., 3] >= 0.5
         except (OSError, ValueError) as exc:
             raise ValueError(f"Could not read heightfield image: {exc}") from exc
 
@@ -736,10 +774,15 @@ def import_heightfield(cfg, grid, reference_elevation=None,
         hypsometric = (requested_mode == "hypsometric-map"
                        or detected_kind == "hypsometric-map")
         relief_rgb = rgb
-        if source_rgba.size != size and (hypsometric or not categorical):
-            filtered = source_rgba.resize(size, Image.Resampling.BILINEAR)
-            relief_rgb = np.asarray(filtered, dtype=np.float32)[..., :3] / 255.0
-        del source_rgba, centres
+        if source_shape != (grid.h, grid.w) and (hypsometric or not categorical):
+            if scalar:
+                relief_rgb = np.broadcast_to(filtered[..., None], filtered.shape + (3,))
+            else:
+                filtered = source_image.resize(size, Image.Resampling.BILINEAR)
+                relief_rgb = np.asarray(filtered, dtype=np.float32)[..., :3] / 255.0
+        if not scalar:
+            del source_image
+        del centres
         interpretation = None
         height_sources = None
         guide_mapping = None
@@ -779,12 +822,13 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             normalized = np.where(categorical_land, 0.72, 0.16).astype(np.float32)
             applied_mode = "land-water"
         else:
-            centre_tone = (rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587
-                           + rgb[..., 2] * 0.114)
+            centre_tone = rgb[..., 0] if scalar else (
+                rgb[..., 0] * 0.299 + rgb[..., 1] * 0.587 + rgb[..., 2] * 0.114)
             normalized = centre_tone
             if relief_rgb is not rgb:
-                normalized = (relief_rgb[..., 0] * 0.299 + relief_rgb[..., 1] * 0.587
-                              + relief_rgb[..., 2] * 0.114)
+                normalized = relief_rgb[..., 0] if scalar else (
+                    relief_rgb[..., 0] * 0.299 + relief_rgb[..., 1] * 0.587
+                    + relief_rgb[..., 2] * 0.114)
             applied_mode = "heightfield"
         del relief_rgb
 
@@ -884,7 +928,7 @@ def import_heightfield(cfg, grid, reference_elevation=None,
             # sculpted ocean depths, but the land stayed flat". That side is
             # given the relief a mask gets instead; the other keeps the
             # picture's own shading.
-            sources = (side_sources(cfg, normalized, land, coverage)
+            sources = (side_sources(cfg, normalized, land, coverage, precise=scalar or as_supplied)
                        if not categorical else None)
             generated = [side for side, row in (sources or {}).items()
                          if row["source"] == "generated"]
@@ -984,7 +1028,8 @@ def import_heightfield(cfg, grid, reference_elevation=None,
                     "applied": False,
                     "reason": ("your map's own heights place the ground, so the "
                                "mountain guide has no ground of CartoVox's to build on")}
-        if borrowed_land and not as_supplied:
+        guided_land = (height_sources or {}).get("land", {}).get("source") == "guide"
+        if (borrowed_land or guided_land) and not as_supplied:
             # Relief borrowed into the author's coast keeps the generated
             # world's hollows, and nothing the author drew put them there. No
             # lake may stand on the author's land, so each one was a dry pit

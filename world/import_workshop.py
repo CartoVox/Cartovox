@@ -525,14 +525,21 @@ def read_source(data: bytes, filename: str = "", *,
                                  Image.Resampling.NEAREST if categorical else Image.Resampling.BILINEAR,
                                  reducing_gap=None if categorical else 2.0)
                 values = np.asarray(scalar, dtype=np.float64)
-                finite = values[np.isfinite(values)]
+                alpha = np.ones(values.shape, dtype=bool)
+                transparent = image.info.get("transparency")
+                if isinstance(transparent, int):
+                    # A placed 16-bit foundation stores its coverage as PNG
+                    # transparency. Ignore that sample when stretching tones.
+                    from .terrain_import import scalar_height_samples
+                    _, values, alpha = scalar_height_samples(image, scalar.size, smooth=not categorical)
+                finite = values[alpha & np.isfinite(values)]
                 if not finite.size:
                     raise ValueError("A heightmap must contain finite values")
                 lo, hi = np.percentile(finite, [0.1, 99.9])
                 luminance = np.clip(
                     (values - lo) / max(float(hi - lo), 1e-12), 0.0, 1.0)
+                luminance[~alpha] = 0.0
                 rgb = np.repeat(luminance[..., None], 3, axis=2)
-                alpha = np.ones(luminance.shape, dtype=float)
                 return {
                     "kind": "image", "field": luminance, "rgb": rgb,
                     "alpha": alpha, "shape": shape,
@@ -1205,6 +1212,7 @@ def apply_operations(source: Mapping[str, Any],
             rejected.append({"op": name, "reason": str(exc)})
 
     return {"field": field, "rgb": rgb, "alpha": alpha, "applied": applied,
+            "source_precision": source.get("source_precision"),
             "rejected": rejected,
             **({"authored_land": authored_land} if authored_land is not None else {}),
             **({"mosaic": source["mosaic"]} if source.get("mosaic") else {}),
@@ -2219,7 +2227,7 @@ def height_evidence(cleaned: Mapping[str, Any], land: np.ndarray,
     if field is None or np.shape(field) != land.shape:
         return None
     from .terrain_import import side_evidence
-    return side_evidence(field, land)
+    return side_evidence(field, land, precise=cleaned.get("source_precision") == "high-bit-depth grayscale")
 
 
 def inspect(data: bytes, filename: str = "",
@@ -3468,7 +3476,8 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
                                max_source_bytes=max_source_bytes)
             if layer == "height":
                 field, kind, level, composed = compose_heights(land, guide)
-                result.update(kind=kind, cleaned={**cleaned, "field": field, "rgb": None},
+                result.update(kind=kind, cleaned={**cleaned, "field": field, "rgb": None,
+                                                  "source_precision": guide.get("source_precision")},
                               sea_level=level)
                 result["reports"]["height"] = {
                     **guide["report"], **composed,
@@ -3740,22 +3749,32 @@ def prepare_generation(data: bytes, filename: str = "",
             if unknown_gaps:
                 coverage = _mosaic_coverage(coverage, known, completion, coverage_fraction,
                                             centre_latitude, trim)
-        pixels = np.rint(field * 255.0).astype(np.uint8)
-        # Regional placement filters heights; rounding to PNG can also move
-        # a grey across the confirmed water line. Encode the nearest legal
-        # grey on its own side, including where the author cleaned the mask.
-        greys = np.arange(256, dtype=np.float32) / 255.0
-        luminance = greys * 0.299 + greys * 0.587 + greys * 0.114
+        # Keep shallow valleys present in a high-precision heightmap. Turning
+        # them into broad equal-height steps changes the drainage network.
+        precise = output_kind == "heightfield" and (
+            output_cleaned.get("source_precision") == "high-bit-depth grayscale")
+        levels = 65535 if precise else 255
+        pixels = np.rint(field * levels).astype(np.uint16 if precise else np.uint8)
+        # The reader samples the coast by nearest neighbour. Round each pixel
+        # to a legal grey on the side the author confirmed in the workshop.
+        greys = np.arange(levels + 1, dtype=np.float32) / levels
+        luminance = greys if precise else greys * 0.299 + greys * 0.587 + greys * 0.114
         first_land = int(np.searchsorted(luminance, guided["sea_level"], side="right"))
-        if 0 < first_land < 256:
+        if 0 < first_land <= levels:
             pixels = np.where(prepared_land, np.maximum(pixels, first_land),
                               np.minimum(pixels, first_land - 1))
+        png_options = {}
         if coverage is not None:
-            pixels = np.dstack((pixels, pixels, pixels,
-                                coverage.astype(np.uint8) * 255))
-            image_mode = "RGBA"
-        else:
-            image_mode = "L"
+            if precise:
+                # Reserve an end of the scale for unplaced pixels. Keep its
+                # neighbouring tone on the same side of the confirmed coast.
+                clear = 65535 if first_land < 65535 else 0
+                opaque = np.minimum(pixels, 65534) if clear else np.maximum(pixels, 1)
+                pixels = np.where(coverage, opaque, clear)
+                png_options["transparency"] = clear
+            else:
+                pixels = np.dstack((pixels, pixels, pixels,
+                                    coverage.astype(np.uint8) * 255))
         stored = None
         span = source.get("tone_span")
         if output_kind == "heightfield" and span and not guided["reports"].get("height"):
@@ -3765,8 +3784,8 @@ def prepare_generation(data: bytes, filename: str = "",
             from .terrain_import import STORED_TONE_SPAN_KEY
             stored = PngInfo()
             stored.add_text(STORED_TONE_SPAN_KEY, f"{float(span[0]):.6f},{float(span[1]):.6f}")
-        Image.fromarray(pixels, mode=image_mode).save(
-            output, format="PNG", optimize=True,
+        Image.fromarray(pixels).save(
+            output, format="PNG", optimize=True, **png_options,
             **({"pnginfo": stored} if stored is not None else {}))
         extension = ".png"
         terrain_mode = "heightfield"

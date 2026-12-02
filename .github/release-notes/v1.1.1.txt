@@ -14,6 +14,9 @@ CartoVox 1.1.1 follows CartoVox 1.1, released on 28 November 2026.
 
 ## Create
 
+- Region builds now reserve disk space according to the estimated size of the build. A 1.1 GB region can fit with 67 GB free on a 2 TB drive.
+- Importing a high-precision heightmap now preserves shallow valleys for rivers to follow. Generated terrain that follows a height guide gets drainage outlets, and maps keep visible rivers connected to their downstream channels across scale changes.
+
 - Build a Ringworld from Create or the Library. Choose among five habitat presets, compare and shortlist candidate maps, or build directly from a seed. Tune the terrain pattern, mountains, coastlines, winds, spin gravity, rims and lighting, then explore the unrolled inner belt and see the terrain on the ring.
 
 - Follow a Ringworld continuously east or west in Map appearance. Its map ink stops at the rims, seam-crossing continents stay inside the exported sheet, and new habitats can have seas along both rims.

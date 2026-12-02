@@ -197,6 +197,21 @@ def _room(disk_gb=500.0, memory_gb=32.0):
             "memory_available_bytes": int(memory_gb * 1024 ** 3), "cpus": 12}
 
 
+def test_disk_preflight_uses_the_job_size_and_distinguishes_full_from_unknown():
+    steps = _frames({"kind": "centre", "lat": 30, "lon": 10, "width": 3000,
+                     "height": 1950}, "ultra")[2]
+    room = dict(_room(disk_gb=67.2, memory_gb=64), disk_total_bytes=2_000_000_000_000)
+    estimate = rm.estimate(steps, room)
+    assert rm._gb(estimate["disk_bytes"]) == "1.1 GB"
+    assert estimate["fits"]
+    needed = estimate["disk_bytes"] + rm.DISK_RESERVE_BYTES
+    assert rm.estimate(steps, dict(room, disk_free_bytes=needed))["fits"]
+    for free in (needed - 1, 0):
+        refusal = rm.estimate(steps, dict(room, disk_free_bytes=free))["refusal"]
+        assert refusal["reason"] == "disk" and refusal["needed_bytes"] == needed
+    assert rm.estimate(steps, dict(room, disk_free_bytes=0, disk_total_bytes=0))["fits"]
+
+
 def test_the_estimate_is_honest_and_a_level_that_does_not_fit_is_refused():
     shape, chain, steps = _frames({"kind": "centre", "lat": 30, "lon": 10, "width": 80,
                                    "height": 80}, "ultra")

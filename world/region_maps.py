@@ -223,7 +223,7 @@ SECONDS_TO_READ_WORLD = 7.0
 SURVEY_TILES = 8
 #: What the survey costs per solved cell, against a build.
 SURVEY_SHARE = 0.35
-#: Disk kept free after a build: the larger of these.
+#: Leave 2 GiB free, or 5% of the estimated output for very large builds.
 DISK_RESERVE_BYTES = 2 * 1024 ** 3
 DISK_RESERVE_SHARE = 0.05
 ESTIMATE_BASIS = ("Estimated from region tiles built on the reference Mac: time per solved "
@@ -814,11 +814,11 @@ def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, A
                      "workers": workers, "seconds": round(step_seconds, 1), "disk_bytes": stored,
                      "peak_bytes_per_worker": each})
     free = int(room.get("disk_free_bytes") or 0)
-    reserve = max(DISK_RESERVE_BYTES, int(DISK_RESERVE_SHARE * int(room.get("disk_total_bytes")
-                                                                      or 0)))
+    reserve = max(DISK_RESERVE_BYTES, int(DISK_RESERVE_SHARE * disk))
+    disk_measured = free > 0 or int(room.get("disk_total_bytes") or 0) > 0
     available = int(room.get("memory_available_bytes") or 0)
     refusal = None
-    if free and disk + reserve > free:
+    if disk_measured and disk + reserve > free:
         refusal = {"reason": "disk", "needed_bytes": int(disk + reserve), "free_bytes": free,
                    "message": (f"This level needs about {_gb(disk)} on disk, and "
                                f"{_gb(free)} is free with {_gb(reserve)} to keep spare. "
