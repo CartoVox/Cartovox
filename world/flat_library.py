@@ -122,12 +122,15 @@ def record(world_dir: str) -> Dict[str, Any]:
     if "ringworld" in flat:
         card["ringworld"] = flat["ringworld"]
     config = _config(world_dir)
-    if flat.get("edge") == "ring":
+    if flat.get("outline") != "mask":
+        from .flat_workshop import SHEET_FIELDS
         from .generation_quality import tier_for_grid
-        from .ringworld import DEFAULTS
-        fields = (*DEFAULTS, "ring_landform", "ring_sectors", "ring_pattern_strength",
-                  "rotation_direction", "ring_screens", "craton_warp", "max_orogeny_m",
-                  "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")
+        fields = SHEET_FIELDS
+        if flat.get("edge") == "ring":
+            from .ringworld import DEFAULTS
+            fields = (*DEFAULTS, "ring_landform", "ring_sectors", "ring_pattern_strength",
+                      "rotation_direction", "ring_screens", "craton_warp", "max_orogeny_m",
+                      "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")
         card["workshop"] = {"seed": flat.get("seed"), "detail": tier_for_grid(config.get("width")),
                             "settings": {key: config[key] for key in fields if key in config}}
     card["sun_height_km"] = flat.get("ringworld", {}).get("radius_km", config.get("flat_sun_height_km"))

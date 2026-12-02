@@ -110,34 +110,9 @@ def finish_rims(grid, cfg, elevation, coast_noise):
 
 
 def candidate(request):
-    """Render the same first terrain stage as a build, without creating a project."""
-    import base64
-    import dataclasses
-    import io
-    from .composition import compose
-    from .flat_tectonics import build
-    from .flat_world import live_picture
-    from .generation_quality import enforce_studio_quality
-    from .planar_grid import planar_grid_for
-
-    cfg = compose(None, None, request["overrides"], preset=request["preset"])["config"]
-    cfg, _ = enforce_studio_quality(dataclasses.replace(cfg, seed=request["seed"]), tier=request["tier"])
-    grid = planar_grid_for(cfg)
-    tectonics = build(grid, cfg, np.random.default_rng(cfg.seed))
-    land = tectonics.land
-    # Count each cell edge once, including the longitudinal seam but neither rim.
-    edges = np.count_nonzero(land != np.roll(land, 1, axis=1)) + np.count_nonzero(land[1:] != land[:-1])
-    picture = live_picture(grid, "relief", {"land": land, "elevation": tectonics.elevation})
-    picture.thumbnail((720, 300))
-    def png(image):
-        buffer = io.BytesIO()
-        image.save(buffer, format="PNG")
-        return "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
-
-    relief = picture.convert("RGB")
-    return {"seed": cfg.seed, "land_fraction": float(land.mean()),
-            "coast_km": round(edges * grid.cell_km), "peak_m": round(float(tectonics.elevation.max())),
-            "image": png(relief), "portrait": png(portrait(relief, cfg))}
+    """Draw a Ringworld candidate from its normalized workshop request."""
+    from .flat_workshop import candidate as draw_candidate
+    return draw_candidate(request)
 
 
 def properties(cfg):

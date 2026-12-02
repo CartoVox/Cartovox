@@ -101,7 +101,7 @@ def test_candidate_validation_and_build_tiers():
                      {"max_orogeny_m": True}, {"flat_wind_turn_deg": -99}, {"craton_warp": -0.1}):
         assert post_ringworld_candidate({"settings": settings}).status == 400
     assert generate_body({"kind": "ringworld", "detail": "full"})["tier"] == "full"
-    assert generate_body({"detail": "full"})["tier"] == "sketch"
+    assert generate_body({"detail": "full"})["tier"] == "full"
 
 
 def test_rim_seas_bound_continents_and_leave_the_walls_above_water():

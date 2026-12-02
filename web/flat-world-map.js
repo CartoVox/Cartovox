@@ -193,7 +193,9 @@
         title.textContent = t(title.dataset.i18n);
       }
       const variant = el('ringworld-new-from-settings');
-      if (variant) variant.hidden = !card?.workshop;
+      if (variant) variant.hidden = !card?.workshop || !card.ringworld;
+      const flatVariant = el('flat-world-new-from-settings');
+      if (flatVariant) flatVariant.hidden = !card?.workshop || Boolean(card.ringworld);
       const picture = el('ringworld-portrait');
       if (picture) {
         picture.hidden = !card.ringworld;

@@ -1,13 +1,4 @@
-/* CartoVox Create › Flat world (experimental) (docs/design/flat-worlds.md,
-   P1-P2; world/flat_world.py).
-
-   The door in Create's import and draw stage opens a sheet of a flat world's
-   settings: its shape and size, its edge, its sun, how far the winds turn,
-   its land share, detail, seed and name. Build posts them to
-   POST /api/flat-world/build, which starts an ordinary generation job of a
-   flat world into the Library; the sheet closes and the job is followed in
-   the generation dialog and dock like any build, whose View world opens it
-   on the World map (flat-world-map.js). Loads with the Create workspace. */
+/* Flat worlds use the sheet's own geometry, terrain and climate engines. */
 (function attachAtlasFlatWorldCreate(root, factory) {
   'use strict';
   const api = factory();
@@ -15,28 +6,34 @@
   if (root) root.AtlasFlatWorldCreate = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function flatWorldCreateModule() {
   'use strict';
-  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
-    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
-  const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english) ?? english;
+  const numeric = ['flat_width_km', 'flat_height_km', 'flat_sun_height_km', 'flat_sun_reach',
+    'flat_season_swing', 'flat_wind_turn_deg', 'flat_spin_gradient', 'target_land_fraction',
+    'craton_warp', 'max_orogeny_m', 'stellar_irradiance_wm2', 'year_length_days',
+    'atmospheric_greenhouse_c', 'global_mean_precip_mm'];
+  const choices = ['flat_outline', 'flat_edge', 'flat_sun', 'civilisation', 'realm_source', 'generated_lore'];
+  const continental = {flat_outline: 'rectangle', flat_edge: 'sea', flat_sun: 'circling',
+    target_land_fraction: .3, craton_warp: .115, max_orogeny_m: 6100, flat_wind_turn_deg: 0};
+  const recipes = {
+    continental,
+    islands: {...continental, target_land_fraction: .15, craton_warp: .35, max_orogeny_m: 3200},
+    highland: {...continental, flat_edge: 'walled', target_land_fraction: .65, max_orogeny_m: 9500},
+    twins: {...continental, flat_outline: 'ellipse', flat_sun: 'twin', target_land_fraction: .45},
+    wrapped: {...continental, flat_edge: 'wrap', flat_wind_turn_deg: 35, target_land_fraction: .4},
+  };
+  const terrainFields = new Set(['flat_outline', 'flat_edge', 'flat_width_km', 'flat_height_km',
+    'target_land_fraction', 'craton_warp', 'max_orogeny_m', 'detail', 'seed', 'recipe']);
 
-  const NUMBER_FIELDS = Object.freeze(['flat_width_km', 'flat_height_km', 'flat_sun_height_km',
-    'flat_sun_reach', 'flat_season_swing', 'flat_wind_turn_deg', 'flat_spin_gradient',
-    'target_land_fraction']);
-  const CHOICE_FIELDS = Object.freeze(['flat_outline', 'flat_edge', 'flat_sun']);
-
-  /* The sheet's request from its form's values (a plain name → value map). */
   function request(values) {
     const settings = {};
-    for (const name of CHOICE_FIELDS) {
-      if (values[name]) settings[name] = String(values[name]);
+    for (const name of choices) if (values[name]) settings[name] = values[name];
+    for (const name of numeric) {
+      const value = values[name];
+      if (value != null && value !== '' && Number.isFinite(Number(value))) settings[name] = Number(value);
     }
-    for (const name of NUMBER_FIELDS) {
-      const number = Number(values[name]);
-      if (values[name] !== '' && values[name] != null && Number.isFinite(number)) settings[name] = number;
-    }
-    const body = { settings, detail: values.detail === 'quick' ? 'quick' : 'sketch' };
+    if (values.generated_languages != null) settings.generated_languages = values.generated_languages === 'yes';
+    const body = {settings, detail: ['quick', 'full'].includes(values.detail) ? values.detail : 'sketch'};
     const seed = Number(values.seed);
-    if (values.seed !== '' && values.seed != null && Number.isInteger(seed) && seed >= 0) body.seed = seed;
+    if (values.seed != null && values.seed !== '' && Number.isInteger(seed) && seed >= 0) body.seed = seed;
     const name = String(values.name || '').trim();
     if (name) body.name = name.slice(0, 120);
     return body;
@@ -44,82 +41,80 @@
 
   function create(doc, win) {
     const el = id => doc.getElementById(id);
-    let busy = false;
-
-    function status(text, tone = '') {
-      const line = el('flat-world-status');
-      if (!line) return;
-      line.textContent = text || '';
-      if (tone) line.dataset.tone = tone; else delete line.dataset.tone;
+    let workshop;
+    let template;
+    function prepare(dialog, source) {
+      const form = dialog.querySelector('form');
+      const fields = form.elements;
+      for (const select of form.querySelectorAll('label > select')) {
+        const caption = select.parentElement.querySelector('span');
+        caption.id = select.id + '-label';
+        select.setAttribute('aria-labelledby', caption.id);
+      }
+      const brief = form.querySelector('.ringworld-brief');
+      const controls = win.AtlasPlanarWorkshop.attach({ring: false, dialog, form, brief,
+        results: form.querySelector('.ringworld-results'), footer: form.querySelector('.ringworld-footer'),
+        close: dialog.querySelector('[data-panel-close]'), submit: form.querySelector('[type=submit]'), batch: fields.count,
+        status: form.querySelector('[role=status]'), payload: () => request(Object.fromEntries(new win.FormData(form)))});
+      function refresh() {
+        const wrap = fields.flat_edge.querySelector('[value="wrap"]');
+        wrap.disabled = fields.flat_outline.value !== 'rectangle';
+        if (wrap.disabled && fields.flat_edge.value === 'wrap') fields.flat_edge.value = 'sea';
+        for (const [field, disabled] of [[fields.flat_season_swing, fields.flat_sun.value === 'fixed'],
+          [fields.flat_spin_gradient, Number(fields.flat_wind_turn_deg.value) === 0]]) {
+          field.disabled = disabled;
+          field.closest('label').hidden = disabled;
+        }
+      }
+      brief.addEventListener('input', event => {
+        const key = event.target.name;
+        if (key === 'recipe' && recipes[fields.recipe.value]) {
+          for (const [setting, value] of Object.entries(recipes[fields.recipe.value])) fields[setting].value = value;
+        } else if (Object.hasOwn(continental, key)) fields.recipe.value = 'custom';
+        refresh();
+        if (terrainFields.has(key)) controls.reset();
+      });
+      if (source) {
+        const values = {...source.settings, seed: source.seed, detail: source.detail, recipe: 'custom'};
+        for (const [key, value] of Object.entries(values)) {
+          if (!fields[key] || value == null) continue;
+          if (fields[key].type === 'number' && key !== 'seed') fields[key].step = 'any';
+          fields[key].value = key === 'generated_languages' ? (value ? 'yes' : 'no') : value;
+        }
+      }
+      refresh();
+      dialog.querySelector('[data-panel-close]').addEventListener('click', () => dialog.close());
+      return controls;
     }
-
-    async function build() {
-      if (busy) return;
-      const form = el('flat-world-form');
-      if (!form) return;
-      const values = Object.fromEntries(new win.FormData(form).entries());
-      busy = true;
-      const button = el('flat-world-build');
-      if (button) button.disabled = true;
-      status(t('Building the flat world…'));
-      try {
-        const response = await win.fetch('/api/flat-world/build', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(request(values)),
-        });
-        let body = {};
-        try { body = await response.json(); } catch (_error) { body = {}; }
-        if (!response.ok) {
-          status(say(body.i18n?.error, body.error) || t('The flat world could not be built.'), 'error');
-          return;
-        }
-        const seedField = form.elements?.namedItem?.('seed');
-        if (seedField && seedField.value === '') seedField.value = String(body.seed ?? '');
-        status(t('Building the flat world into your Library…'));
-        el('flat-world-dialog')?.close?.();
-        const attach = win.AtlasEditorBridge?.attachJob;
-        if (body.world_id && attach) {
-          attach(body.world_id, {
-            kind: 'generation',
-            startText: t('Building the flat world…'),
-            subtitle: t('Flat world (experimental)'),
-            doneText: t('The flat world is in your Library. View world opens it on the World map.'),
-          });
-        } else {
-          win.AtlasEditorBridge?.followJob?.();
-        }
-      } catch (_error) {
-        status(t('The flat world could not be built.'), 'error');
-      } finally {
-        busy = false;
-        if (button) button.disabled = false;
+    function open(source = null) {
+      const original = el('flat-world-dialog');
+      if (!original) return;
+      template ??= original.cloneNode(true);
+      if (source) {
+        if (el('flat-world-variant-dialog')) return;
+        const copy = template.cloneNode(true);
+        copy.id = 'flat-world-variant-dialog';
+        for (const child of copy.querySelectorAll('[id]')) child.id += '-variant';
+        copy.setAttribute('aria-labelledby', 'flat-world-title-variant');
+        doc.body.append(copy);
+        prepare(copy, source);
+        copy.addEventListener('close', () => copy.remove(), {once: true});
+        copy.showModal();
+      } else if (!original.open) {
+        workshop ??= prepare(original, null);
+        original.showModal();
       }
     }
-
     function init() {
-      const dialog = el('flat-world-dialog');
-      el('btn-flat-world')?.addEventListener('click', () => {
-        if (dialog && !dialog.open) dialog.showModal?.();
-      });
-      el('flat-world-close')?.addEventListener('click', () => dialog?.close?.());
-      el('flat-world-form')?.addEventListener('submit', event => {
-        event.preventDefault();
-        build();
-      });
+      el('btn-flat-world')?.addEventListener('click', () => open());
     }
-
-    return Object.freeze({ init, build, state: () => ({ busy }) });
+    return {init, open, build: () => el('flat-world-form')?.requestSubmit(), state: () => ({busy: Boolean(workshop?.busy())})};
   }
-
-  const api = { create, request };
+  const api = {create, request};
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
-    const instance = create(document, window);
-    api.instance = instance;
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
-    } else {
-      instance.init();
-    }
+    api.instance = create(document, window);
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', api.instance.init, {once: true});
+    else api.instance.init();
   }
   return Object.freeze(api);
 }));

@@ -13,7 +13,11 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     page = atlas_page.page
     page.locator('[data-open-ringworld]').click()
     form = page.locator('#ringworld-dialog form')
-    form.get_by_role('button', name='Cancel').click()
+    dialog = page.locator('#ringworld-dialog')
+    assert dialog.get_by_role('button', name='Cancel', exact=True).count() == 0
+    close = dialog.locator('header').get_by_role('button', name='Close Ringworld workshop', exact=True)
+    assert close.bounding_box()['x'] > dialog.bounding_box()['x'] + dialog.bounding_box()['width'] / 2
+    close.click()
     page.locator('[data-create-segment="ringworld"]:visible, [data-route-door="ringworld"]:visible').first.click()
     form.locator('[name=name]').fill('Meridian Ring')
     form.locator('[name=seed]').fill('2144')
@@ -47,7 +51,11 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     page.locator('#ringworld-dialog').screenshot(path=tmp_path / 'ringworld-workshop.png')
     form.locator('[name=generated_lore]').select_option('none')
     measures = second.locator('dd').all_text_contents()
-    form.get_by_role('button', name='Cancel').click()
+    dialog = page.locator('#ringworld-dialog')
+    assert dialog.get_by_role('button', name='Cancel', exact=True).count() == 0
+    close = dialog.locator('header').get_by_role('button', name='Close Ringworld workshop', exact=True)
+    assert close.bounding_box()['x'] > dialog.bounding_box()['x'] + dialog.bounding_box()['width'] / 2
+    close.click()
     page.locator('[data-create-segment="ringworld"]:visible, [data-route-door="ringworld"]:visible').first.click()
     assert '2145' in form.locator('.ringworld-footer output').inner_text()
     with page.expect_response(lambda response: response.url.endswith('/api/flat-world/build')) as started:
@@ -131,7 +139,7 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         assert variant.locator('[name=ring_landform]').input_value() == 'archipelago'
         assert variant.locator('[name=generated_lore]').input_value() == 'none'
         assert variant.locator('[name=ring_rim_sea_percent]').input_value() == '2'
-        variant.get_by_role('button', name='Cancel').click()
+        variant.get_by_role('button', name='Close Ringworld workshop', exact=True).click()
     finally:
         if (world_dir / 'flat_world.json').exists():
             shutil.rmtree(world_dir)

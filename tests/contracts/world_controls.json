@@ -528,6 +528,7 @@
     "flat-sculpt-rebuild": "NESTED:map-viewport",
     "flat-sculpt-undo": "NESTED:map-viewport",
     "flat-world-download": "NESTED:map-viewport",
+    "flat-world-new-from-settings": "NESTED:map-viewport",
     "flat-world-night": "NESTED:map-viewport",
     "flat-world-sculpt": "NESTED:map-viewport",
     "geojson-features": "MODE:export",

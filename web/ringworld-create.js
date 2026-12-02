@@ -44,7 +44,10 @@
     function field(name, title, input) {
       const label = element('label');
       input.name = name;
-      label.append(element('span', title), input);
+      const caption = element('span', title);
+      caption.id = dialogId + '-' + name + '-label';
+      input.setAttribute('aria-labelledby', caption.id);
+      label.append(caption, input);
       group.append(label);
       return input;
     }
@@ -129,72 +132,23 @@
         radius: Math.round(radius).toLocaleString(), hours: period.toFixed(2),
       }) : '';
     }
-    const cards = element('div');
-    cards.className = 'ringworld-cards';
-    const status = element('p');
-    status.setAttribute('role', 'status');
-    const candidates = [];
-    let selected = null;
-    let nextSeed;
-    let searching = false;
-    let stopped = false;
-    let revision = 0;
-    let building = false;
-    const search = button('Find candidates', runSearch);
-    const stop = button('Stop search', () => {
-      stopped = true;
-      stop.disabled = true;
-      status.textContent = t('Stopping…');
-    });
-    const sort = element('select');
-    for (const [value, title] of [['seed', 'Seed'], ['coast_km', 'Coastline'], ['peak_m', 'Highest point'],
-      ['land_fraction', 'Land share']]) sort.add(new Option(t(title), value));
-    const sortLabel = element('label', 'Sort by');
-    sortLabel.append(sort);
-    const view = element('select');
-    for (const [value, label] of [['image', 'Unrolled belt'], ['portrait', 'Ring view']]) {
-      view.add(new Option(t(label), value));
-    }
-    view.setAttribute('aria-label', t('Preview'));
-    view.addEventListener('change', render);
-    const filters = element('details');
-    filters.className = 'ringworld-filters';
-    filters.append(element('summary', 'Filters'));
-    function minimum(label) {
-      const field = element('label', label);
-      const input = element('input');
-      Object.assign(input, {type: 'number', min: 0, step: 1, placeholder: '0'});
-      field.append(input);
-      filters.append(field);
-      input.addEventListener('input', render);
-      return input;
-    }
-    const coast = minimum('Minimum coastline (km)');
-    const peak = minimum('Minimum peak elevation (m)');
-    const matches = element('output');
-    filters.append(matches);
-    const inspect = element('figure');
-    inspect.className = 'ringworld-inspect';
-    const shortlist = button('Shortlist', () => {
-      shortlist.setAttribute('aria-pressed', String(shortlist.getAttribute('aria-pressed') !== 'true'));
-      render();
-    });
-    shortlist.setAttribute('aria-pressed', 'false');
-    sort.addEventListener('change', render);
+    const header = element('header');
+    header.className = 'panel-title-row';
+    const close = button('Close', () => dialog.close());
+    close.className = 'icon-btn';
+    close.setAttribute('data-panel-close', '');
+    close.setAttribute('aria-label', t('Close Ringworld workshop'));
+    close.title = t('Close Ringworld workshop');
+    close.textContent = '×';
+    header.append(heading, close);
     const submit = element('button', 'Build ringworld');
     submit.type = 'submit';
     submit.className = 'btn btn-primary';
-    const chosen = element('output');
-    const close = button('Cancel', () => dialog.close());
-    const tools = element('div');
-    tools.className = 'ringworld-toolbar';
-    tools.append(search, stop, sortLabel, view, shortlist);
-    results.append(element('h3', 'Search results'), tools, filters, status, inspect, cards);
     const footer = element('div');
     footer.className = 'ringworld-footer';
-    footer.append(chosen, close, submit);
+    footer.append(submit);
     form.append(brief, results, footer);
-    dialog.append(heading, description, reading, form);
+    dialog.append(header, description, reading, form);
     document.body.append(dialog);
 
     function payload() {
@@ -209,101 +163,8 @@
       return {kind: 'ringworld', name, detail, settings, ...(seed === '' ? {} : {seed: Number(seed)})};
     }
 
-    const headers = {'Content-Type': 'application/json'};
-    async function readResponse(response, errorKey) {
-      const result = await response.json().catch(() => { throw new Error(t(errorKey)); });
-      if (!response.ok) throw new Error(window.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error)
-        || result.error || t(errorKey));
-      return result;
-    }
-
-    function controls() {
-      search.disabled = searching || building;
-      search.textContent = t(candidates.length ? 'Find more candidates' : 'Find candidates');
-      stop.hidden = !searching;
-      submit.disabled = searching || building;
-      chosen.textContent = selected ? t('Selected seed {seed}', {seed: selected.seed}) : t('Build directly or choose a candidate.');
-    }
-
-    function render() {
-      const focused = document.activeElement;
-      const matching = candidates.filter(row => row.coast_km >= (coast.valueAsNumber || 0)
-        && row.peak_m >= (peak.valueAsNumber || 0));
-      matches.textContent = t('{matches} of {count} match', {matches: matching.length, count: candidates.length});
-      const visible = matching.filter(row => shortlist.getAttribute('aria-pressed') !== 'true' || row.kept);
-      if (sort.value !== 'seed') visible.sort((a, b) => b[sort.value] - a[sort.value]);
-      else visible.sort((a, b) => a.seed - b.seed);
-      inspect.hidden = !selected;
-      inspect.replaceChildren();
-      if (selected) {
-        const image = element('img');
-        image.src = selected[view.value];
-        image.alt = t('Seed {seed}', {seed: selected.seed});
-        const caption = element('figcaption');
-        caption.textContent = t('Selected seed {seed}', {seed: selected.seed});
-        inspect.append(image, caption);
-      }
-      cards.replaceChildren();
-      for (const row of visible) {
-        const card = element('article');
-        const img = element('img');
-        img.src = row[view.value];
-        img.alt = t('Seed {seed}', {seed: row.seed});
-        const title = element('h4');
-        title.textContent = t('Seed {seed}', {seed: row.seed});
-        const facts = element('dl');
-        for (const [key, value] of [['Land share', (row.land_fraction * 100).toFixed(1) + '%'],
-          ['Coastline', row.coast_km.toLocaleString() + ' km'], ['Highest point', row.peak_m.toLocaleString() + ' m']]) {
-          const fact = element('dd');
-          fact.textContent = value;
-          facts.append(element('dt', key), fact);
-        }
-        const select = button(row === selected ? 'Selected' : 'Select', () => { selected = row; render(); });
-        const keep = button('Favourite', () => { row.kept = !row.kept; render(); });
-        for (const [node, pressed, action] of [[select, row === selected, 'select'], [keep, row.kept, 'keep']]) {
-          node.setAttribute('aria-pressed', String(Boolean(pressed)));
-          node.dataset.control = action + row.seed;
-        }
-        card.dataset.selected = String(row === selected);
-        card.append(img, title, facts, select, keep);
-        cards.append(card);
-      }
-      if (!visible.length) cards.append(element('p', candidates.length ? 'No candidates match this filter' :
-        'Search for belts to compare their terrain.'));
-      if (focused?.dataset.control) cards.querySelector('[data-control="' + focused.dataset.control + '"]')?.focus();
-      controls();
-    }
-
-    async function runSearch() {
-      if (searching || building || !form.reportValidity()) return;
-      const body = payload();
-      const requested = Number(batch.value);
-      nextSeed ??= body.seed ?? (crypto.getRandomValues(new Uint32Array(1))[0] % 2147483648);
-      const version = revision;
-      searching = true;
-      stopped = stop.disabled = false;
-      controls();
-      let completed = 0;
-      status.textContent = t('Finding candidates…');
-      try {
-        for (; completed < requested && !stopped; completed++) {
-          const response = await fetch('/api/ringworld/candidate', {method: 'POST', headers,
-            body: JSON.stringify({...body, seed: nextSeed})});
-          const row = await readResponse(response, 'The candidates could not be drawn.');
-          if (version !== revision) return;
-          nextSeed = (row.seed + 1) % 2147483648;
-          candidates.push(row);
-          render();
-          status.textContent = t('Candidates found: {count}', {count: candidates.length});
-        }
-      } catch (error) {
-        if (version === revision) status.textContent = error.message || t('The candidates could not be drawn.');
-      } finally {
-        searching = false;
-        controls();
-      }
-    }
-
+    const workshop = window.AtlasPlanarWorkshop.attach({ring: true, dialog, form, results, brief, footer,
+      close, submit, batch, status: element('p'), payload});
     brief.addEventListener('input', event => {
       if (event.target === recipe && recipes[recipe.value]) {
         for (const [key, value] of Object.entries(recipes[recipe.value])) form.elements[key].value = value;
@@ -312,43 +173,9 @@
       if (['name', 'count', 'civilisation', 'realm_source', 'generated_languages', 'generated_lore',
         'gravity', 'rotation_direction', 'ring_daylight', 'ring_screens', 'custom_daylight',
         'stellar_irradiance_wm2', 'day_length_hours', 'flat_wind_turn_deg'].includes(event.target.name)) return;
-      revision++;
-      stopped = true;
-      candidates.length = 0;
-      selected = nextSeed = null;
-      status.textContent = '';
-      shortlist.setAttribute('aria-pressed', 'false');
-      render();
+      workshop.reset();
     });
-    form.addEventListener('submit', async event => {
-      event.preventDefault();
-      if (searching || building) return;
-      const body = payload();
-      if (selected) body.seed = selected.seed;
-      building = true;
-      brief.inert = true;
-      results.inert = true;
-      close.disabled = true;
-      controls();
-      try {
-        const response = await fetch('/api/flat-world/build', {method: 'POST', headers, body: JSON.stringify(body)});
-        const result = await readResponse(response, 'The ringworld could not be built.');
-        dialog.close();
-        dialog.remove();
-        window.AtlasEditorBridge.attachJob(result.world_id, {kind: 'generation',
-          startText: t('Building the ringworld…'), subtitle: t('Ringworld')});
-      } catch (error) {
-        status.textContent = error.message || t('The ringworld could not be built.');
-      } finally {
-        building = close.disabled = brief.inert = results.inert = false;
-        controls();
-      }
-    });
-    dialog.addEventListener('cancel', event => { if (building) event.preventDefault(); });
-    dialog.addEventListener('close', () => {
-      stopped = true;
-      if (source) dialog.remove();
-    });
+    if (source) dialog.addEventListener('close', () => dialog.remove(), {once: true});
     if (source) {
       const values = {...source.settings, seed: source.seed, detail: source.detail, recipe: 'custom'};
       values.generated_languages = values.generated_languages === false ? 'no' : 'yes';
@@ -361,7 +188,6 @@
       }
     }
     refresh();
-    render();
     dialog.showModal();
   }
   window.AtlasRingworldCreate = Object.freeze({open});

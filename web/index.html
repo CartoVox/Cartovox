@@ -2134,59 +2134,130 @@
                 <button type="button" class="btn btn-ghost btn-sm btn-block" id="btn-flat-world"
                         aria-controls="flat-world-dialog" data-i18n="Open the flat world sheet">Open the flat world sheet</button>
               </div>
-              <dialog id="flat-world-dialog" class="flat-world-dialog" aria-labelledby="flat-world-title">
+              <dialog id="flat-world-dialog" class="flat-world-dialog ringworld-workshop" aria-labelledby="flat-world-title">
                 <header class="panel-title-row">
-                  <h3 id="flat-world-title" data-i18n="Flat world (experimental)">Flat world (experimental)</h3>
+                  <h3 id="flat-world-title" data-i18n="Flat world workshop">Flat world workshop</h3>
                   <button type="button" id="flat-world-close" class="icon-btn" data-panel-close
                           aria-label="Close Flat world" data-i18n-attrs="aria-label">&times;</button>
                 </header>
                 <p class="side-note" data-i18n="An early look at flat worlds: the plates, sea, sunlight, temperature, winds, rain, rivers and biomes of a world that is a plane. It is saved in your Library and opens on the World map.">An early look at flat worlds: the plates, sea, sunlight, temperature, winds, rain, rivers and biomes of a world that is a plane. It is saved in your Library and opens on the World map.</p>
-                <form id="flat-world-form" class="flat-world-form">
-                  <label><span data-i18n="Shape">Shape</span>
-                    <select id="flat-world-flat-outline" name="flat_outline">
-                      <option value="rectangle" selected data-i18n="A rectangle">A rectangle</option>
-                      <option value="ellipse" data-i18n="An ellipse">An ellipse</option>
-                    </select></label>
-                  <label><span data-i18n="Width, km">Width, km</span>
-                    <input type="number" id="flat-world-flat-width-km" name="flat_width_km" min="500" max="40000" step="100" value="6000" inputmode="decimal"></label>
-                  <label><span data-i18n="Height, km">Height, km</span>
-                    <input type="number" id="flat-world-flat-height-km" name="flat_height_km" min="500" max="40000" step="100" value="4000" inputmode="decimal"></label>
-                  <label><span data-i18n="The edge">The edge</span>
-                    <select id="flat-world-flat-edge" name="flat_edge">
-                      <option value="sea" selected data-i18n="Open sea all round">Open sea all round</option>
-                      <option value="walled" data-i18n="A wall at the world's end">A wall at the world's end</option>
-                      <option value="wrap" data-i18n="Wraps round, east to west and north to south">Wraps round, east to west and north to south</option>
-                    </select></label>
-                  <label><span data-i18n="The sun">The sun</span>
-                    <select id="flat-world-flat-sun" name="flat_sun">
-                      <option value="circling" selected data-i18n="A sun that circles above">A sun that circles above</option>
-                      <option value="fixed" data-i18n="A sun that stands still">A sun that stands still</option>
-                      <option value="twin" data-i18n="Two suns circling">Two suns circling</option>
-                    </select></label>
-                  <label title="How high the sun rides over the plane. A low sun warms the ground beneath it far more than the rest; a high one lights the world evenly." data-i18n-attrs="title"><span data-i18n="Sun height, km">Sun height, km</span>
-                    <input type="number" id="flat-world-flat-sun-height-km" name="flat_sun_height_km" min="100" max="40000" step="100" value="3000" inputmode="decimal"></label>
-                  <label title="How far the sunlight falls, as a share of half the sheet's diagonal. Past it is night; a short reach makes long nights and cold edges." data-i18n-attrs="title"><span data-i18n="How far the light reaches">How far the light reaches</span>
-                    <input type="number" id="flat-world-flat-sun-reach" name="flat_sun_reach" min="0.3" max="4" step="0.1" value="1.2" inputmode="decimal"></label>
-                  <label title="How far the circling sun moves in and out over the year: 0 has no seasons, 0.9 sweeps from the middle almost to the edges." data-i18n-attrs="title"><span data-i18n="Season swing">Season swing</span>
-                    <input type="number" id="flat-world-flat-season-swing" name="flat_season_swing" min="0" max="0.9" step="0.05" value="0.35" inputmode="decimal"></label>
-                  <label title="The spin you give a world with no turning globe: how far its winds are turned from blowing straight from high pressure to low. 0 does not spin; positive turns them clockwise." data-i18n-attrs="title"><span data-i18n="Wind turn, degrees">Wind turn, degrees</span>
-                    <input type="number" id="flat-world-flat-wind-turn-deg" name="flat_wind_turn_deg" min="-90" max="90" step="5" value="0" inputmode="decimal"></label>
-                  <label title="How much the spin strengthens toward the top of the sheet. 0 keeps it even, so the gyres turn evenly; higher crowds the strongest currents against the western shores; past 1 the spin turns the other way toward the foot. Read only when the winds are turned." data-i18n-attrs="title"><span data-i18n="Spin gradient">Spin gradient</span>
-                    <input type="number" id="flat-world-flat-spin-gradient" name="flat_spin_gradient" min="0" max="2" step="0.1" value="0.5" inputmode="decimal"></label>
-                  <label title="The share of the world that is land, from 0.05 to 0.9." data-i18n-attrs="title"><span data-i18n="Land share">Land share</span>
-                    <input type="number" id="flat-world-target-land-fraction" name="target_land_fraction" min="0.05" max="0.9" step="0.05" value="0.3" inputmode="decimal"></label>
-                  <label><span data-i18n="Detail">Detail</span>
-                    <select id="flat-world-detail" name="detail">
-                      <option value="sketch" selected data-i18n="Sketch">Sketch</option>
-                      <option value="quick" data-i18n="Quick">Quick</option>
-                    </select></label>
-                  <label><span data-i18n="Seed">Seed</span>
-                    <input type="number" id="flat-world-seed" name="seed" min="0" step="1" value="" inputmode="numeric" placeholder="Leave blank for a random seed" data-i18n-attrs="placeholder"></label>
-                  <label><span data-i18n="Name">Name</span>
-                    <input type="text" id="flat-world-name" name="name" maxlength="120" value="" autocomplete="off" placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder"></label>
-                  <div class="flat-world-actions">
-                    <button type="submit" class="btn btn-primary btn-sm" id="flat-world-build" data-i18n="Build the flat world">Build the flat world</button>
+                <form id="flat-world-form" class="ringworld-layout">
+                  <div class="ringworld-brief">
+                    <fieldset>
+                      <legend data-i18n="Geography">Geography</legend>
+                      <label><span data-i18n="Preset">Preset</span>
+                        <select name="recipe" id="flat-world-recipe">
+                          <option value="continental" data-i18n="Continental">Continental</option>
+                          <option value="islands" data-i18n="Islands">Islands</option>
+                          <option value="highland" data-i18n="Highland plateau">Highland plateau</option>
+                          <option value="twins" data-i18n="Twin-sun basin">Twin-sun basin</option>
+                          <option value="wrapped" data-i18n="Seamless plain">Seamless plain</option>
+                          <option value="custom" data-i18n="Custom">Custom</option>
+                        </select></label>
+                      <label><span data-i18n="Shape">Shape</span>
+                        <select id="flat-world-flat-outline" name="flat_outline">
+                          <option value="rectangle" selected data-i18n="A rectangle">A rectangle</option>
+                          <option value="ellipse" data-i18n="An ellipse">An ellipse</option>
+                        </select></label>
+                      <label><span data-i18n="Width, km">Width, km</span>
+                        <input type="number" id="flat-world-flat-width-km" name="flat_width_km" min="500" max="40000" step="100" value="6000" inputmode="decimal"></label>
+                      <label><span data-i18n="Height, km">Height, km</span>
+                        <input type="number" id="flat-world-flat-height-km" name="flat_height_km" min="500" max="40000" step="100" value="4000" inputmode="decimal"></label>
+                      <label><span data-i18n="The edge">The edge</span>
+                        <select id="flat-world-flat-edge" name="flat_edge">
+                          <option value="sea" selected data-i18n="Open sea all round">Open sea all round</option>
+                          <option value="walled" data-i18n="A wall at the world's end">A wall at the world's end</option>
+                          <option value="wrap" data-i18n="Wraps round, east to west and north to south">Wraps round, east to west and north to south</option>
+                        </select></label>
+                    </fieldset>
+                    <fieldset>
+                      <legend data-i18n="Terrain">Terrain</legend>
+                      <label title="The share of the world that is land, from 0.05 to 0.9." data-i18n-attrs="title"><span data-i18n="Land share">Land share</span>
+                        <input type="number" id="flat-world-target-land-fraction" name="target_land_fraction" min="0.05" max="0.9" step="0.05" value="0.3" inputmode="decimal"></label>
+                      <label><span data-i18n="Coastline distortion (0–0.5)">Coastline distortion (0–0.5)</span>
+                        <input id="flat-world-craton-warp" name="craton_warp" type="number" min="0" max="0.5" step="any" value="0.115" required></label>
+                      <label><span data-i18n="Mountain uplift (m)">Mountain uplift (m)</span>
+                        <input id="flat-world-max-orogeny-m" name="max_orogeny_m" type="number" min="500" max="12000" step="any" value="6100" required></label>
+                    </fieldset>
+                    <fieldset>
+                      <legend data-i18n="Lighting">Lighting</legend>
+                      <label><span data-i18n="The sun">The sun</span>
+                        <select id="flat-world-flat-sun" name="flat_sun">
+                          <option value="circling" selected data-i18n="A sun that circles above">A sun that circles above</option>
+                          <option value="fixed" data-i18n="A sun that stands still">A sun that stands still</option>
+                          <option value="twin" data-i18n="Two suns circling">Two suns circling</option>
+                        </select></label>
+                      <label title="How high the sun rides over the plane. A low sun warms the ground beneath it far more than the rest; a high one lights the world evenly." data-i18n-attrs="title"><span data-i18n="Sun height, km">Sun height, km</span>
+                        <input type="number" id="flat-world-flat-sun-height-km" name="flat_sun_height_km" min="100" max="40000" step="100" value="3000" inputmode="decimal"></label>
+                      <label title="How far the sunlight falls, as a share of half the sheet's diagonal. Past it is night; a short reach makes long nights and cold edges." data-i18n-attrs="title"><span data-i18n="How far the light reaches">How far the light reaches</span>
+                        <input type="number" id="flat-world-flat-sun-reach" name="flat_sun_reach" min="0.3" max="4" step="0.1" value="1.2" inputmode="decimal"></label>
+                      <label title="How far the circling sun moves in and out over the year: 0 has no seasons, 0.9 sweeps from the middle almost to the edges." data-i18n-attrs="title"><span data-i18n="Season swing">Season swing</span>
+                        <input type="number" id="flat-world-flat-season-swing" name="flat_season_swing" min="0" max="0.9" step="0.05" value="0.35" inputmode="decimal"></label>
+                      <label><span data-i18n="Stellar irradiance (W/m²)">Stellar irradiance (W/m²)</span>
+                        <input id="flat-world-stellar-irradiance-wm2" name="stellar_irradiance_wm2" type="number" min="50" max="6000" step="any" value="1361" required></label>
+                    </fieldset>
+                    <fieldset>
+                      <legend data-i18n="Climate">Climate</legend>
+                      <label title="The spin you give a world with no turning globe: how far its winds are turned from blowing straight from high pressure to low. 0 does not spin; positive turns them clockwise." data-i18n-attrs="title"><span data-i18n="Wind turn, degrees">Wind turn, degrees</span>
+                        <input type="number" id="flat-world-flat-wind-turn-deg" name="flat_wind_turn_deg" min="-90" max="90" step="5" value="0" inputmode="decimal"></label>
+                      <label title="How much the spin strengthens toward the top of the sheet. 0 keeps it even, so the gyres turn evenly; higher crowds the strongest currents against the western shores; past 1 the spin turns the other way toward the foot. Read only when the winds are turned." data-i18n-attrs="title"><span data-i18n="Spin gradient">Spin gradient</span>
+                        <input type="number" id="flat-world-flat-spin-gradient" name="flat_spin_gradient" min="0" max="2" step="0.1" value="0.5" inputmode="decimal"></label>
+                      <label><span data-i18n="Year length (days)">Year length (days)</span>
+                        <input id="flat-world-year-length-days" name="year_length_days" type="number" min="1" max="100000" step="any" value="402" required></label>
+                      <label><span data-i18n="Greenhouse warming (°C)">Greenhouse warming (°C)</span>
+                        <input id="flat-world-atmospheric-greenhouse-c" name="atmospheric_greenhouse_c" type="number" min="-80" max="120" step="any" value="0" required></label>
+                      <label><span data-i18n="Annual rainfall (mm)">Annual rainfall (mm)</span>
+                        <input id="flat-world-global-mean-precip-mm" name="global_mean_precip_mm" type="number" min="25" max="10000" step="any" value="1100" required></label>
+                    </fieldset>
+                    <fieldset>
+                      <legend data-i18n="Peoples">Peoples</legend>
+                      <label><span data-i18n="Settlements">Settlements</span>
+                        <select name="civilisation" id="flat-world-civilisation">
+                          <option value="full" data-i18n="Generated towns">Generated towns</option>
+                          <option value="authored" data-i18n="Only the places I place">Only the places I place</option>
+                          <option value="none" data-i18n="No peoples — a physical world">No peoples — a physical world</option>
+                        </select></label>
+                      <label><span data-i18n="Realms">Realms</span>
+                        <select name="realm_source" id="flat-world-realm-source">
+                          <option value="generated" data-i18n="Generated realms">Generated realms</option>
+                          <option value="authored" data-i18n="Only the realms I draw">Only the realms I draw</option>
+                        </select></label>
+                      <label><span data-i18n="Languages">Languages</span>
+                        <select name="generated_languages" id="flat-world-generated-languages">
+                          <option value="yes" data-i18n="Generate languages">Generate languages</option>
+                          <option value="no" data-i18n="None">None</option>
+                        </select></label>
+                      <label><span data-i18n="Suggested lore">Suggested lore</span>
+                        <select name="generated_lore" id="flat-world-generated-lore">
+                          <option value="suggestions" data-i18n="Suggest lore for me">Suggest lore for me</option>
+                          <option value="none" data-i18n="None: I bring my own lore">None: I bring my own lore</option>
+                        </select></label>
+                    </fieldset>
+                    <fieldset>
+                      <legend data-i18n="Generation">Generation</legend>
+                      <label><span data-i18n="Detail">Detail</span>
+                        <select id="flat-world-detail" name="detail">
+                          <option value="sketch" selected data-i18n="Sketch">Sketch</option>
+                          <option value="quick" data-i18n="Quick">Quick</option>
+                          <option value="full" data-i18n="Full">Full</option>
+                        </select></label>
+                      <label><span data-i18n="Seed">Seed</span>
+                        <input type="number" id="flat-world-seed" name="seed" min="0" max="2147483647" step="1" value="" inputmode="numeric" placeholder="Leave blank for a random seed" data-i18n-attrs="placeholder"></label>
+                      <label><span data-i18n="Search depth">Search depth</span>
+                        <select name="count" id="flat-world-count">
+                          <option value="3">3</option>
+                          <option value="6">6</option>
+                          <option value="9">9</option>
+                        </select></label>
+                      <label><span data-i18n="Name">Name</span>
+                        <input type="text" id="flat-world-name" name="name" maxlength="120" value="" autocomplete="off" placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder"></label>
+                    </fieldset>
+                  </div>
+                  <section class="ringworld-results">
                     <p id="flat-world-status" class="side-note" role="status" aria-live="polite"></p>
+                  </section>
+                  <div class="ringworld-footer">
+                    <button type="submit" class="btn btn-primary" id="flat-world-build" data-i18n="Build the flat world">Build the flat world</button>
                   </div>
                 </form>
               </dialog>
@@ -5405,6 +5476,8 @@
               <img id="ringworld-portrait" width="300" height="170" hidden alt="" />
               <button id="ringworld-new-from-settings" class="btn btn-ghost btn-sm" type="button" hidden
                       data-i18n="New ring from these settings">New ring from these settings</button>
+              <button id="flat-world-new-from-settings" class="btn btn-ghost btn-sm" type="button" hidden
+                      data-i18n="New flat world from these settings">New flat world from these settings</button>
               <dl id="flat-world-card-facts" class="flat-world-facts"></dl>
               <a id="flat-world-download" class="btn btn-ghost btn-sm btn-block" download
                  data-i18n="Download this map (PNG)">Download this map (PNG)</a>
@@ -13080,6 +13153,7 @@
   <script src="import-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="create-remembered.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="region-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="planar-workshop.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="ringworld-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="flat-world-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="candidate-why.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>

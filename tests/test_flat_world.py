@@ -176,8 +176,8 @@ def test_the_sheet_route_starts_a_library_build(monkeypatch):
     assert overrides["flat_width_km"] == 40000.0
     assert "flat_outline" not in overrides
     assert overrides["flat_edge"] == "walled" and overrides["flat_sun"] == "fixed"
-    # An unknown detail is a Sketch.
-    assert flat_worlds.generate_body({"detail": "full", "seed": 1})["tier"] == "sketch"
+    assert flat_worlds.generate_body({"detail": "unknown", "seed": 1})["tier"] == "sketch"
+    assert flat_worlds.generate_body({"detail": "full", "seed": 1})["tier"] == "full"
 
 
 @pytest.mark.parametrize("width_km,height_km", [(40000.0, 500.0), (500.0, 20000.0)])
@@ -195,3 +195,32 @@ def test_a_long_narrow_sheet_builds(tmp_path, width_km, height_km):
     assert world["world_shape"] == "flat"
     fields = np.load(os.path.join(cfg.out_dir, "flat_world.npz"))
     assert np.isfinite(fields["temperature_c"]).all()
+
+
+@pytest.mark.parametrize(("edge", "expected"), [("sea", 2), ("walled", 2), ("ring", 3), ("wrap", 4)])
+def test_candidate_coastline_counts_only_connected_terrain_cells(edge, expected):
+    from world.flat_workshop import _coast_edges
+
+    grid = PlanarGrid(4, 3, 10, edge=edge)
+    land = np.zeros_like(grid.inside)
+    land[0, 0] = True
+    assert _coast_edges(grid, land) == expected
+    grid.inside[0, 0] = False
+    assert _coast_edges(grid, land) == 0
+
+
+def test_workshop_settings_reach_candidate_and_build(monkeypatch):
+    from studio_routes import flat_worlds, jobs
+    from world import flat_workshop
+
+    body = {"detail": "full", "seed": 9, "settings": {
+        "flat_outline": "ellipse", "flat_sun": "twin", "craton_warp": .42,
+        "max_orogeny_m": 8400, "stellar_irradiance_wm2": 800, "year_length_days": 500,
+        "atmospheric_greenhouse_c": -5, "global_mean_precip_mm": 850,
+        "civilisation": "authored", "realm_source": "authored", "generated_lore": "none",
+        "generated_languages": False}}
+    monkeypatch.setattr(flat_workshop, "candidate", lambda request: request)
+    monkeypatch.setattr(jobs, "post_generate", lambda request, context: request)
+    preview = flat_worlds.post_flat_world_candidate(body).body
+    assert preview == flat_worlds.post_flat_world_build(body, {})
+    assert preview["tier"] == "full" and preview["overrides"] == dict(body["settings"], world_shape="flat")

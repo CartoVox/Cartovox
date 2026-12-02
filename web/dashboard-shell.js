@@ -368,6 +368,7 @@
     Promise.resolve(window.switchTab ? window.switchTab('explorer') : openTab('explorer'))
       .then(() => {
         if (ringworld) window.AtlasRingworldCreate?.open(recipe);
+        else if (recipe) window.AtlasFlatWorldCreate?.instance?.open(recipe);
         else document.getElementById('btn-flat-world')?.click();
       });
   }
@@ -421,9 +422,10 @@
         openBlankCanvas();
         return;
       }
-      if (event.target.closest('#ringworld-new-from-settings')) {
+      if (event.target.closest('#flat-world-new-from-settings, #ringworld-new-from-settings')) {
         event.preventDefault();
-        openHabitatSheet(true, window.AtlasFlatWorldMap?.instance?.workshopRecipe());
+        openHabitatSheet(Boolean(event.target.closest('#ringworld-new-from-settings')),
+          window.AtlasFlatWorldMap?.instance?.workshopRecipe());
         return;
       }
       if (event.target.closest('[data-open-ringworld]')) {

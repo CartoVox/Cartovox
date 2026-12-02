@@ -4,6 +4,8 @@ CartoVox 1.1.1 follows CartoVox 1.1, released on 28 November 2026.
 
 ## Highlights
 
+- Flat worlds now have a candidate workshop with five editable presets, terrain previews, favourites, climate and peoples controls, and Sketch, Quick or Full builds.
+- The Ringworld workshop now closes from its upper-right corner.
 - Fixes from your reports after CartoVox 1.1.
 - Rough edges smoothed across the app.
 - Translations and layouts checked again.

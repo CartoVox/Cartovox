@@ -32,19 +32,16 @@ import time
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, Callable
 
+from world.flat_workshop import SHEET_FIELDS
+
 from .parsers import JsonResponse
 
 if TYPE_CHECKING:
     from world.jobs import JobHandle, JobLaunch
     from world.planar_grid import Sheet
 
-#: The sheet's settings, as the config names them.
-SHEET_FIELDS = ("flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_sun",
-                "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
-                "flat_wind_turn_deg", "flat_spin_gradient", "target_land_fraction")
-#: The sheet's details, as the build's tiers: Sketch is about 360 x 180
-#: cells' worth of the sheet, Quick 720 x 360.
-DETAILS = ("sketch", "quick")
+#: Search and build both use the selected studio quality tier.
+DETAILS = ("sketch", "quick", "full")
 
 _WORLD_PATH = re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/(?P<rest>.+)$")
 
@@ -58,10 +55,14 @@ def sheet_settings(body: Mapping[str, Any]) -> dict[str, Any]:
         if name not in settings:
             continue
         raw = settings[name]
+        if name == "generated_languages":
+            if isinstance(raw, bool):
+                values[name] = raw
+            continue
         if name in SETTING_CHOICES:
             allowed = {key for key, _label in SETTING_CHOICES[name]}
             # A custom outline needs a picture the sheet does not take yet.
-            if raw in allowed and raw not in ("mask", "ring"):
+            if isinstance(raw, str) and raw in allowed and raw not in ("mask", "ring"):
                 values[name] = raw
             continue
         try:
@@ -69,6 +70,12 @@ def sheet_settings(body: Mapping[str, Any]) -> dict[str, Any]:
         except (TypeError, ValueError):
             continue
         if math.isfinite(number):
+            if name == "craton_warp":
+                number = max(0, min(.5, number))
+            elif name == "max_orogeny_m":
+                number = max(500, min(12000, number))
+            elif name == "global_mean_precip_mm":
+                number = max(25, min(10000, number))
             values[name] = clamp_field(name, number)[0]
     return values
 
@@ -96,7 +103,7 @@ def generate_body(body: Mapping[str, Any]) -> dict[str, Any]:
         settings = sheet_settings(body)
     return {
         "seed": seed, "preset": "balanced", "atlas": False,
-        "tier": detail if detail in DETAILS or (ring and detail == "full") else "sketch",
+        "tier": detail if detail in DETAILS else "sketch",
         "overrides": settings,
         "name": name or (f"Ringworld {seed}" if ring else f"Flat world {seed}"),
     }
@@ -118,6 +125,11 @@ def region_host_settings(body: Mapping[str, Any], size: Mapping[str, Any]) -> di
     for name, default in (("flat_width_km", 6000.0), ("flat_height_km", 4000.0)):
         values[name] = clamp_field(name, max(float(values.get(name, default)), side))[0]
     return values
+
+
+def post_flat_world_candidate(body: Mapping[str, Any]) -> JsonResponse:
+    from world.flat_workshop import candidate
+    return JsonResponse(candidate(generate_body(dict(body, kind="flat"))))
 
 
 def post_ringworld_candidate(body: Mapping[str, Any]) -> JsonResponse:
