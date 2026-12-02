@@ -102,3 +102,32 @@ def test_candidate_validation_and_build_tiers():
         assert post_ringworld_candidate({"settings": settings}).status == 400
     assert generate_body({"kind": "ringworld", "detail": "full"})["tier"] == "full"
     assert generate_body({"detail": "full"})["tier"] == "sketch"
+
+
+def test_rim_seas_bound_continents_and_leave_the_walls_above_water():
+    from world.flat_tectonics import build, edge_distance_km
+    grid = PlanarGrid(240, 40, 50, edge='ring')
+    cfg = PlanetConfig(seed=1855323404, **ringworld.settings({}))
+    terrain = build(grid, cfg, np.random.default_rng(cfg.seed))
+    distance = edge_distance_km(grid) - grid.cell_km / 2 - .04 * grid.height_km
+    water = (distance >= 0) & (distance <= max(grid.cell_km, .02 * grid.height_km))
+    assert water.any() and not terrain.land[water].any()
+    assert np.allclose(terrain.elevation[[0, -1]], cfg.ring_rim_height_m)
+    assert terrain.land[grid.h // 2].any()
+    cfg.ring_rim_sea_percent = 0
+    without_seas = build(grid, cfg, np.random.default_rng(cfg.seed))
+    assert np.allclose(without_seas.elevation[[0, -1]], cfg.ring_rim_height_m)
+    assert PlanetConfig().ring_rim_sea_percent == 0
+
+
+def test_ring_export_splits_seam_continent_and_preserves_its_area_and_hole():
+    from world.flat_library import _polygons, _ring_area
+    grid = PlanarGrid(12, 8, 10, edge='ring')
+    land = np.zeros((8, 12), dtype=bool)
+    land[1:7, :4] = land[1:7, -3:] = True
+    land[3:5, 1:3] = False
+    parts = _polygons(land, grid)
+    assert len(parts) == 2
+    assert sorted(len(p) for p in parts) == [1, 2]
+    assert sum(abs(_ring_area(p[0])) - sum(abs(_ring_area(h)) for h in p[1:]) for p in parts) == land.sum() * 100
+    assert all(-60 <= x <= 60 and -40 <= y <= 40 for p in parts for ring in p for x, y in ring)

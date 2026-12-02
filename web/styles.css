@@ -3204,6 +3204,11 @@ input[type=range]::-moz-range-thumb {
    runs on for ever in both directions. It sits exactly over the plate the
    image element occupies, takes no pointer events, and leaves hit testing,
    overlays and every measurement registered against that element. */
+/* Rim lines are above the map ink, including on rings saved before rim seas. */
+.map-canvas-container.has-ring-frame::after {
+  content: ""; position: absolute; inset: var(--ring-frame); z-index: 5;
+  border-block: 1px solid var(--line-strong); pointer-events: none;
+}
 .map-turned-sheet {
   position: absolute; display: none; z-index: 0;
   background-repeat: repeat-x;
@@ -13057,7 +13062,7 @@ body.flat-world-open .finder-map { display: none; }
 #flat-world-card a[aria-disabled="true"] { pointer-events: none; opacity: .5; }
 .flat-sculpt-overlay { position: absolute; pointer-events: none; overflow: visible; z-index: 2; }
 .flat-sculpt-overlay[hidden] { display: none; }
-.flat-night-overlay { position: absolute; pointer-events: none; z-index: 1; }
+.flat-night-overlay { background-repeat: repeat-x; background-size: 100% 100%; position: absolute; pointer-events: none; z-index: 1; }
 .flat-night-overlay[hidden] { display: none; }
 .flat-sculpt-mark { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .flat-sculpt-mark[data-pending="true"] { stroke-dasharray: 6 4; }

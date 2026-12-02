@@ -8,18 +8,19 @@
     return node;
   };
 
-  function open() {
-    const existing = document.getElementById('ringworld-dialog');
+  function open(source = null) {
+    const dialogId = source ? 'ringworld-variant-dialog' : 'ringworld-dialog';
+    const existing = document.getElementById(dialogId);
     if (existing) {
       if (!existing.open) existing.showModal();
       return;
     }
     const dialog = element('dialog');
-    dialog.id = 'ringworld-dialog';
+    dialog.id = dialogId;
     dialog.className = 'flat-world-dialog ringworld-workshop';
-    dialog.setAttribute('aria-labelledby', 'ringworld-title');
+    dialog.setAttribute('aria-labelledby', dialogId + '-title');
     const heading = element('h2', 'Ringworld workshop');
-    heading.id = 'ringworld-title';
+    heading.id = dialogId + '-title';
     const description = element('p', 'The inner belt wraps from east to west. Its two rims bound the map.');
     const form = element('form');
     form.className = 'ringworld-layout';
@@ -78,6 +79,7 @@
     const gravity = number('gravity', 'Surface gravity (m/s²)', 9.80665, 0.5, 40, 'any');
     choice('rotation_direction', 'Spin direction', [['prograde', 'Prograde'], ['retrograde', 'Retrograde']]);
     number('ring_rim_height_m', 'Rim height (m)', 1500, 0, 8000, 'any');
+    number('ring_rim_sea_percent', 'Sea inside each rim (% of belt width)', 2, 0, 8, 'any');
     section('Lighting');
     number('stellar_irradiance_wm2', 'Central lamp flux (W/m²)', 700, 50, 6000, 'any');
     choice('ring_daylight', 'Lighting', [
@@ -343,7 +345,21 @@
       }
     });
     dialog.addEventListener('cancel', event => { if (building) event.preventDefault(); });
-    dialog.addEventListener('close', () => { stopped = true; });
+    dialog.addEventListener('close', () => {
+      stopped = true;
+      if (source) dialog.remove();
+    });
+    if (source) {
+      const values = {...source.settings, seed: source.seed, detail: source.detail, recipe: 'custom'};
+      values.generated_languages = values.generated_languages === false ? 'no' : 'yes';
+      if (![0.25, 0.5, 0.75, 1].includes(values.ring_daylight)) {
+        values.custom_daylight = values.ring_daylight;
+        values.ring_daylight = 'custom';
+      }
+      for (const [key, value] of Object.entries(values)) {
+        if (form.elements[key] && value != null) form.elements[key].value = value;
+      }
+    }
     refresh();
     render();
     dialog.showModal();

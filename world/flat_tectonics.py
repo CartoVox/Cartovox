@@ -299,9 +299,9 @@ def build(grid, cfg, rng: np.random.Generator) -> FlatTectonics:
     if top > 0.0:
         above = elevation > 0.0
         elevation[above] = top * (elevation[above] / top) ** HYPSOMETRY_POWER
-    if grid.edge == "ring" and cfg.ring_rim_height_m > 0:
-        rise = np.clip(1 - (edge_km - grid.cell_km / 2) / (0.04 * short_km), 0, 1)
-        elevation = np.where(rise > 0, np.maximum(elevation, cfg.ring_rim_height_m * rise), elevation)
+    if grid.edge == "ring":
+        from .ringworld import finish_rims
+        elevation = finish_rims(grid, cfg, elevation, cy)
     land = (elevation > 0.0) & inside
     return FlatTectonics(elevation=elevation, land=land, plate_id=plate_id, btype=btype,
                          continental=crust, vel_e=vel_e, vel_n=vel_n, sea_level_m=level,

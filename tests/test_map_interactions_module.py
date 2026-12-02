@@ -108,8 +108,8 @@ def test_init_is_idempotent_and_dispose_removes_every_listener_and_observer():
         # contextmenu: a right-drag that panned does not open the menu.
         # keydown/keyup/blur: Space held turns a press into a hand, and
         # Ctrl+Space into a zoom, with any tool (tester round 2026-09-23).
-        "viewport": [["mousedown", 1], ["contextmenu", 1], ["wheel", 1]],
-        "window": [["resize", 3], ["keydown", 1], ["keyup", 1], ["blur", 1],
+        "viewport": [["keydown", 1], ["mousedown", 1], ["contextmenu", 1], ["wheel", 1]],
+        "window": [["resize", 3], ["atlas:preferences-changed", 1], ["keydown", 1], ["keyup", 1], ["blur", 1],
                    ["mouseup", 1], ["mousemove", 1]],
         "document": [["visibilitychange", 1]],
         "buttons": [1, 1, 1, 1],

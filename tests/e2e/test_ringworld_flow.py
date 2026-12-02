@@ -64,6 +64,8 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
             coast_edges = np.count_nonzero(land != np.roll(land, 1, axis=1)) + np.count_nonzero(land[1:] != land[:-1])
             assert measures == [f'{land.mean() * 100:.1f}%', f'{round(coast_edges * 12000 / land.shape[1]):,} km',
                                 f"{round(float(terrain['elevation'].max())):,} m"]
+        with np.load(world_dir / 'world_data.npz') as data:
+            assert not data['landmass_id'][[0, -1]].any()
         export = page.request.get(f'{atlas_server.url}api/worlds/{world_id}/export/geojson?features=outline')
         assert export.ok
         document = export.json()
@@ -75,10 +77,61 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         assert page.locator('#flat-world-card-title').inner_text() == 'Ringworld'
         page.wait_for_function("""() => document.querySelector('#ringworld-portrait')?.naturalWidth > 0""")
         (tmp_path / 'ringworld.png').write_bytes((world_dir / 'maps' / 'ringworld.png').read_bytes())
+        night_group = page.locator('#flat-world-night')
+        night_group.locator('summary').click()
+        page.locator('#flat-night-show').check()
+        page.wait_for_function("() => document.querySelector('#flat-night-overlay')?.style.backgroundImage.includes('/night?')")
+        page.locator('#map-view-menu > summary').click()
+        loop = page.locator('#ringworld-loop-toggle')
+        loop.check()
+        assert page.evaluate("window.atlasAppSettings.get().appearance.ringworldLoop")
+        page.locator('#map-view-menu > summary').click()
+        surface = page.locator('#map-viewport')
+        surface.focus()
+        for _ in range(9):
+            surface.press('Shift+ArrowRight')
+        assert page.evaluate('AtlasMapProjection.centreLongitude()') == 45
+        assert page.locator('.map-turned-sheet').is_visible()
+        def inspect_belt():
+            return page.evaluate('''() => {
+              const image = document.getElementById('active-map-img');
+              const geo = AtlasMapGeometry;
+              const rect = geo.geoRectForImage(image, null);
+              const x = rect.left + rect.width / 2;
+              return [geo.pointToLatLon(rect, x, rect.top + rect.height / 2).lon,
+                geo.pointToLatLon(rect, x, rect.top - 10),
+                getComputedStyle(document.getElementById('map-container')).clipPath];
+            }''')
+        centre, outside, clip = inspect_belt()
+        assert centre == 45 and outside is None and clip.startswith('inset(')
+        assert page.locator('#flat-night-overlay').evaluate("el => parseFloat(el.style.backgroundPositionX) < 0")
+        # A sideways wheel can cross arbitrarily many seams in one event.
+        surface.evaluate('''el => {
+            const width = AtlasMapGeometry.geoRectInLayout(document.querySelector('#active-map-img'), null).width;
+            el.dispatchEvent(new WheelEvent('wheel', {deltaX: 3.25 * width, bubbles: true, cancelable: true}));
+        }''')
+        assert page.evaluate('AtlasMapProjection.centreLongitude()') == pytest.approx(135)
+        for _ in range(3):
+            surface.press('Shift+ArrowLeft')
+        assert page.evaluate('AtlasMapProjection.centreLongitude()') == 0
+        surface.press('ArrowLeft')
+        assert page.locator('.map-turned-sheet').is_visible()
+        page.locator('#map-view-menu > summary').click()
+        loop.uncheck()
+        assert page.evaluate('AtlasMapProjection.centreLongitude()') == 0
+        assert not page.locator('.map-turned-sheet').is_visible()
         facts = page.locator('#flat-world-card-facts').inner_text()
         assert '0.75' in facts and 'Retrograde' in facts
         assert page.locator('#flat-world-card-facts dt', has_text='Shadow screens').locator(
             'xpath=following-sibling::dd[1]').inner_text() == '4'
+        page.locator('#map-view-menu > summary').click()
+        page.locator('#ringworld-new-from-settings').click()
+        variant = page.locator('#ringworld-variant-dialog')
+        assert variant.locator('[name=seed]').input_value() == '2145'
+        assert variant.locator('[name=ring_landform]').input_value() == 'archipelago'
+        assert variant.locator('[name=generated_lore]').input_value() == 'none'
+        assert variant.locator('[name=ring_rim_sea_percent]').input_value() == '2'
+        variant.get_by_role('button', name='Cancel').click()
     finally:
         if (world_dir / 'flat_world.json').exists():
             shutil.rmtree(world_dir)

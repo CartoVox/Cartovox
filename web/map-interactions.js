@@ -89,6 +89,8 @@
          frame), and each one used to re-measure the plate, rewrite the
          transform and ask for sharper tiles; now an event only records where
          the hand is, and one frame callback applies the newest of them. */
+      let loopEnabled = false;
+      let lastTurnX = 0;
       let viewFrame = false;
       let pendingPointer = null;
       let pendingWheel = null;
@@ -136,6 +138,21 @@
         listen(win, 'resize', syncMobileMapAspect, { passive: true });
         listen(win, 'resize', handleDetailResize, { passive: true });
         listen(image, 'load', handleOverlaySync);
+        loopEnabled = Boolean(win.atlasAppSettings?.get?.().appearance.ringworldLoop);
+        listen(node('ringworld-loop-toggle'), 'change', event => {
+          win.atlasAppSettings?.set({appearance: {ringworldLoop: event.target.checked}});
+        });
+        listen(win, 'atlas:preferences-changed', event => {
+          loopEnabled = Boolean(event.detail?.preferences?.appearance?.ringworldLoop);
+          if (ringView() && !ringLoop() && wrap?.centre?.()) turnTo(0);
+          syncRingFrame();
+        });
+        listen(surface, 'keydown', event => {
+          if (event.target !== surface || !ringLoop() || event.altKey || event.ctrlKey || event.metaKey) return;
+          if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+          event.preventDefault();
+          turnTo(wrap.centre() + (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 45 : 5));
+        });
         listen(win, 'resize', handleOverlaySync, { passive: true });
         listen(doc, 'visibilitychange', handleOverlaySync);
         listen(surface, 'mousedown', handleMouseDown);
@@ -314,6 +331,7 @@
         // be re-laid whenever the plate moves -- a new map, a resize, a
         // return from a hidden tab.
         wrap?.adopt?.();
+        syncRingFrame();
         setTurnArmed(state.mapTurnArmed);
         context.syncMapOverlays?.();
         syncMapPointOverlay();
@@ -502,6 +520,7 @@
           return;
         }
         state.isPanning = true;
+        lastTurnX = event.clientX;
         state.panPointerStart = { x: event.clientX, y: event.clientY };
         state.panStart = {
           x: event.clientX - state.mapPan.x,
@@ -600,8 +619,8 @@
         // that quietly reprojected every overlay on the map made panning
         // feel like the map was fighting back.
         if (turnArmed()) {
-          const moved = pointer.x - state.panPointerStart.x;
-          state.panPointerStart.x = pointer.x;
+          const moved = pointer.x - lastTurnX;
+          lastTurnX = pointer.x;
           turnSheet(moved, { settled: false });
         } else {
           state.mapPan.x = pointer.x - state.panStart.x;
@@ -613,9 +632,36 @@
         updateTransform({ detail: false });
       }
 
+      function ringView() {
+        return currentMapView()?.flat === true && state.activeWorldData?.flat_world?.edge === 'ring';
+      }
+
+      function ringLoop() {
+        return ringView() && loopEnabled;
+      }
+
+      function syncRingFrame() {
+        const ring = ringView();
+        const control = node('ringworld-loop-control');
+        if (control) control.hidden = !ring;
+        const toggle = node('ringworld-loop-toggle');
+        if (toggle) toggle.checked = ringLoop();
+        const stage = elements.mapContainer;
+        if (!stage?.style) return;
+        const rect = ring && plateRect();
+        // Clip all map ink in the stage's layout coordinates, before pan and zoom.
+        const edges = rect ? [rect.top, stage.clientWidth - rect.left - rect.width,
+          stage.clientHeight - rect.top - rect.height, rect.left]
+          .map(n => Math.max(0, n) + 'px').join(' ') : '';
+        stage.style.clipPath = edges ? `inset(${edges})` : '';
+        if (edges) stage.style.setProperty('--ring-frame', edges);
+        else stage.style.removeProperty?.('--ring-frame');
+        stage.classList?.toggle('has-ring-frame', Boolean(edges));
+      }
+
       function turnArmed() {
         return Boolean(
-          state.mapTurnArmed && turnableView() && wrap?.available?.());
+          (ringView() ? ringLoop() : state.mapTurnArmed && turnableView()) && wrap?.available?.());
       }
 
       /* Turn the sheet by a drag in screen pixels, then keep every overlay

@@ -457,6 +457,7 @@ MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
     ("ringworld", "ring_sectors"): "tectonics",
     ("ringworld", "ring_pattern_strength"): "tectonics",
     ("ringworld", "ring_rim_height_m"): "tectonics",
+    ("ringworld", "ring_rim_sea_percent"): "tectonics",
     ("plates", "plate_width_world"): "atlas",
     ("plates", "plate_width_continent"): "atlas",
     ("plates", "plate_width_region"): "atlas",

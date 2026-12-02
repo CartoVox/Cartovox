@@ -515,7 +515,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             "appearance": {"theme": "system", "density": "compact",
                            "language": "de",
                            "textScale": 1.25, "motion": "reduced",
-                           "units": "imperial", "explanations": "always"},
+                           "units": "imperial", "explanations": "always", "ringworldLoop": True},
             "workspace": {"startup": "create", "rememberWorkspaceTabs": False,
                           "surface": "essentials", "focus": "gm", "titleScreen": False,
                           "titleSounds": True, "sounds": False},
@@ -548,7 +548,7 @@ class PreferenceSchemaTests(unittest.TestCase):
         self.assertEqual(result, {"theme": "system", "density": "compact",
                                   "language": "en",
                                   "textScale": 1.25, "motion": "reduced",
-                                  "units": "metric", "explanations": "folded"})
+                                  "units": "metric", "explanations": "folded", "ringworldLoop": False})
 
     def test_unknown_and_future_values_fall_back_but_are_not_destroyed(self):
         result = _run_settings("""
@@ -979,7 +979,7 @@ class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
         self.assertIn("accessibility: { appearance: ['textScale', 'motion'] }",
                       block)
         self.assertIn(
-            "appearance: { appearance: ['theme', 'density', 'units', 'language'] }", block)
+            "appearance: { appearance: ['theme', 'density', 'units', 'language', 'ringworldLoop'] }", block)
 
     def test_resume_reads_the_destination_before_anything_navigates(self):
         # The shell's first sync sets `home`, so reading the remembered

@@ -833,6 +833,8 @@
     "render-style-opacity": "NESTED:render-object-style-controls",
     "render-symbol-pack": "MODE:render",
     "render-tree-group-name": "MODE:render",
+    "ringworld-loop-toggle": "MODE:view",
+    "ringworld-new-from-settings": "NESTED:map-viewport",
     "sculpt-affect-all": "MODE:sculpt",
     "sculpt-affect-land": "MODE:sculpt",
     "sculpt-affect-sea": "MODE:sculpt",

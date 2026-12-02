@@ -139,8 +139,8 @@
       const image = el('active-map-img');
       const sheet = globalThis.AtlasFlatSheet;
       if (!image?.naturalWidth || !sheet) return null;
-      const rect = image.getBoundingClientRect();
-      return rect.width > 0 ? { kmPerPixel: sheet.width_km / rect.width, lat: NaN } : null;
+      const rect = geometry()?.geoRectForImage?.(image, null);
+      return rect?.width > 0 ? { kmPerPixel: sheet.width_km / rect.width, lat: NaN } : null;
     }
 
     function useScale(on) {
@@ -192,6 +192,8 @@
         title.dataset.i18n = card.ringworld ? 'Ringworld' : 'Flat world';
         title.textContent = t(title.dataset.i18n);
       }
+      const variant = el('ringworld-new-from-settings');
+      if (variant) variant.hidden = !card?.workshop;
       const picture = el('ringworld-portrait');
       if (picture) {
         picture.hidden = !card.ringworld;
@@ -243,10 +245,9 @@
       if (!parent) return null;
       let picture = el('flat-night-overlay');
       if (!picture) {
-        picture = doc.createElement('img');
+        picture = doc.createElement('div');
         picture.id = 'flat-night-overlay';
         picture.className = 'flat-night-overlay';
-        picture.alt = '';
         picture.setAttribute('aria-hidden', 'true');
         parent.appendChild(picture);
       }
@@ -279,9 +280,11 @@
       });
       const hour = Number(el('flat-night-hour')?.value) || 0;
       const url = `/api/worlds/${encodeURIComponent(world.id)}/flat-world/night?month=${month}&hour=${hour}`;
+      const centre = card?.ringworld ? win.AtlasMapProjection?.centreLongitude?.() || 0 : 0;
+      picture.style.backgroundPositionX = `${-centre * rect.width / 360}px`;
       if (fetch || picture.dataset.src !== url) {
         picture.dataset.src = url;
-        picture.src = url;
+        picture.style.backgroundImage = `url("${url}")`;
       }
     }
 
@@ -353,13 +356,23 @@
             ? { x: Number(mark.x_km), y: Number(mark.y_km) }
             : geometry()?.sheetPointKm?.({ lat: mark.lat, lon: mark.lon });
           if (!at) continue;
-          const ring = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
-          ring.setAttribute('cx', String(at.x));
-          ring.setAttribute('cy', String(-at.y));
-          ring.setAttribute('r', String(Number(mark.radius_km) || 0));
-          ring.setAttribute('class', `flat-sculpt-mark flat-sculpt-${mark.mode}`);
-          if (!saved.includes(mark)) ring.dataset.pending = 'true';
-          svg.appendChild(ring);
+          const radius = Number(mark.radius_km) || 0;
+          const period = sheet.width_km;
+          const centre = win.AtlasMapProjection?.centreLongitude?.() || 0;
+          const x = sheet.edge === 'ring'
+            ? at.x - period * centre / 360 : at.x;
+          const wrapped = x - period * Math.floor((x + halfW) / period);
+          const copies = sheet.edge === 'ring' ? [wrapped - period, wrapped, wrapped + period] : [x];
+          for (const east of copies) {
+            if (east + radius < -halfW || east - radius > halfW) continue;
+            const circle = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+            circle.setAttribute('cx', String(east));
+            circle.setAttribute('cy', String(-at.y));
+            circle.setAttribute('r', String(radius));
+            circle.setAttribute('class', `flat-sculpt-mark flat-sculpt-${mark.mode}`);
+            if (!saved.includes(mark)) circle.dataset.pending = 'true';
+            svg.appendChild(circle);
+          }
         }
       }
       const count = el('flat-sculpt-status');
@@ -487,6 +500,9 @@
     }
 
     function init() {
+      doc.addEventListener?.('cartovox:map-turned', () => {
+        if (card?.ringworld) { renderMarks(); renderNight(); }
+      });
       el('flat-sculpt-place')?.addEventListener('click', () => setPlacing(!placing));
       el('flat-sculpt-undo')?.addEventListener('click', () => {
         added.pop();
@@ -535,6 +551,7 @@
 
     return Object.freeze({
       init, worldOpened, rebuild, setPlacing, comparisonSubmission, worldId: () => world?.id,
+      workshopRecipe: () => card?.workshop,
       state: () => ({ open: open(), putAway, placing, busy, saved: [...saved], added: [...added] }),
     });
   }

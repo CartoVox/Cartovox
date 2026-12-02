@@ -245,8 +245,8 @@
         }
         const style = node.style;
         const offset = `${-backgroundOffset(centre()) * rect.width}px`;
+        style.display = 'block';
         if (laid !== rect.key || node.dataset?.source !== source) {
-          style.display = 'block';
           style.left = `${rect.left}px`;
           style.top = `${rect.top}px`;
           style.width = `${rect.width}px`;

@@ -5403,6 +5403,8 @@
                         data-panel-close aria-label="Close flat world" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </div>
               <img id="ringworld-portrait" width="300" height="170" hidden alt="" />
+              <button id="ringworld-new-from-settings" class="btn btn-ghost btn-sm" type="button" hidden
+                      data-i18n="New ring from these settings">New ring from these settings</button>
               <dl id="flat-world-card-facts" class="flat-world-facts"></dl>
               <a id="flat-world-download" class="btn btn-ghost btn-sm btn-block" download
                  data-i18n="Download this map (PNG)">Download this map (PNG)</a>
@@ -6798,6 +6800,9 @@
                       </select>
                     </label>
                   </div>
+                  <label id="ringworld-loop-control" class="map-detail-control" hidden>
+                    <input id="ringworld-loop-toggle" type="checkbox"><span data-i18n="Loop the ringworld map">Loop the ringworld map</span>
+                  </label>
                   <label id="map-projection-control" class="map-detail-control map-projection-control"
                          title="Stretched is the simulation's own grid; the others keep land's shape" data-i18n-attrs="title">
                     <span data-i18n="Projection">Projection</span>

@@ -13,7 +13,7 @@ import numpy as np
 from .ui_text import Text
 
 DEFAULTS = {"flat_width_km": 12000, "flat_height_km": 2000, "gravity": 9.80665,
-            "ring_rim_height_m": 1500, "ring_daylight": 0.5, "day_length_hours": 24,
+            "ring_rim_height_m": 1500, "ring_rim_sea_percent": 2.0, "ring_daylight": 0.5, "day_length_hours": 24,
             "stellar_irradiance_wm2": 700, "target_land_fraction": 0.35}
 
 
@@ -82,6 +82,31 @@ def shape_continents(score, grid, cfg, coast_noise):
     else:  # a meandering continental spine
         pattern = -2.4 * abs(across - centre)
     return (1 - 0.8 * cfg.ring_pattern_strength) * score + cfg.ring_pattern_strength * pattern
+
+
+def wall_profile(grid):
+    """Fraction of full wall height across a rim, highest at the last cell."""
+    inset = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km)
+    return np.clip(1 - inset / (0.04 * grid.height_km), 0, 1)
+
+
+def finish_rims(grid, cfg, elevation, coast_noise):
+    """Shape the two physical ends while keeping the longitudinal seam open."""
+    wall = wall_profile(grid)
+    if cfg.ring_rim_sea_percent > 0:
+        wall_width = .04 * grid.height_km if cfg.ring_rim_height_m > 0 else 0
+        sea = max(grid.cell_km, grid.height_km * cfg.ring_rim_sea_percent / 100)
+        inset = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - wall_width
+        # Keep the requested minimum channel, then taper the coast at a
+        # varying distance from the wall using the belt's own periodic noise.
+        shore = sea * (1 + np.clip(0.5 + 2 * coast_noise, 0, 1))
+        blend = np.clip((inset - shore) / (2 * sea), 0, 1)
+        blend = blend**2 * (3 - 2 * blend)
+        elevation = np.minimum(elevation, -450) * (1 - blend) + elevation * blend
+    if cfg.ring_rim_height_m > 0:
+        elevation = np.where(wall > 0, (1 - wall) * np.maximum(elevation, 0)
+                             + cfg.ring_rim_height_m * wall, elevation)
+    return elevation
 
 
 def candidate(request):

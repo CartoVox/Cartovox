@@ -35672,3 +35672,10 @@ Minimum coastline (km)	Mindestküstenlänge (km)	Longueur minimale du littoral (
 Minimum peak elevation (m)	Mindestgipfelhöhe (m)	Altitude minimale du point culminant (m)	Altitud mínima del pico más alto (m)	Altitude mínima do pico mais alto (m)	Minimalna wysokość najwyższego szczytu (m)
 {matches} of {count} match	Treffer: {matches} von {count}	Correspondances : {matches} sur {count}	Coincidencias: {matches} de {count}	Correspondências: {matches} de {count}	Liczba dopasowań: {matches} z {count}
 Filters	Filter	Filtres	Filtros	Filtros	Filtry
+Ringworld map	Ringweltkarte	Carte du monde-anneau	Mapa del mundo anillo	Mapa do mundo em anel	Mapa świata pierścieniowego
+Drag or scroll sideways to follow the belt through any number of laps.	Ziehe oder scrolle seitwärts, um den Gürtel beliebig oft zu umrunden.	Faites glisser ou défiler la carte horizontalement pour parcourir la ceinture sur plusieurs tours.	Arrastra o desplázate de lado para dar tantas vueltas al cinturón como quieras.	Arraste ou role para os lados para dar quantas voltas quiser no cinturão.	Przeciągaj lub przewijaj w bok, aby wielokrotnie okrążać pas.
+Single sheet	Einzelnes Kartenblatt	Feuille unique	Hoja única	Folha única	Pojedynczy arkusz
+Continuous loop	Endlos umlaufen	Boucle continue	Bucle continuo	Volta contínua	Ciągła pętla
+Loop the ringworld map	Ringweltkarte endlos durchlaufen	Faire défiler le monde-anneau en boucle	Recorrer el mapa del anillo en bucle	Percorrer o mapa do anel em loop	Zapętl mapę świata pierścieniowego
+Sea inside each rim (% of belt width)	Meer an jedem Rand (% der Gürtelbreite)	Mer le long de chaque rebord (% de la largeur de la ceinture)	Mar junto a cada borde (% del ancho del cinturón)	Mar junto a cada borda (% da largura do cinturão)	Morze przy każdej krawędzi (% szerokości pasa)
+New ring from these settings	Neuen Ring aus diesen Einstellungen erzeugen	Nouvel anneau avec ces réglages	Nuevo anillo con estos ajustes	Novo anel com estas configurações	Nowy pierścień z tymi ustawieniami

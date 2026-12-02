@@ -96,6 +96,7 @@
       motion: 'system',
       units: 'metric',
       explanations: 'folded',
+      ringworldLoop: false,
     }),
     workspace: Object.freeze({
       startup: 'library',
@@ -118,6 +119,7 @@
     'appearance.textScale': TEXT_SCALES,
     'appearance.motion': MOTIONS,
     'appearance.units': UNIT_SYSTEMS,
+    'appearance.ringworldLoop': [true, false],
     'appearance.explanations': EXPLANATIONS,
     'workspace.startup': STARTUPS,
     'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
@@ -728,7 +730,7 @@
          accessibility defaults" a button that did nothing. */
       resetSection(name) {
         const OWNS = {
-          appearance: { appearance: ['theme', 'density', 'units', 'language'] },
+          appearance: { appearance: ['theme', 'density', 'units', 'language', 'ringworldLoop'] },
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
                                    'surface', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
@@ -1445,6 +1447,7 @@
       set('text-scale', String(prefs.appearance.textScale));
       set('ui-motion', prefs.appearance.motion);
       set('unit-system', prefs.appearance.units);
+      set('ringworld-loop', prefs.appearance.ringworldLoop ? 'on' : 'off');
       set('explanations', prefs.appearance.explanations);
       set('startup', prefs.workspace.startup);
       set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
@@ -1882,6 +1885,7 @@
         'ui-density': () => ({ appearance: { density: input.value } }),
         'text-scale': () => ({ appearance: { textScale: Number(input.value) } }),
         'ui-motion': () => ({ appearance: { motion: input.value } }),
+        'ringworld-loop': () => ({ appearance: { ringworldLoop: input.value === 'on' } }),
         'unit-system': () => ({ appearance: { units: input.value } }),
         explanations: () => ({ appearance: { explanations: input.value } }),
         'startup': () => ({ workspace: { startup: input.value } }),

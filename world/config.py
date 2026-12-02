@@ -164,6 +164,7 @@ class PlanetConfig:
     flat_height_km: float = 4000.0     # the sheet, north to south
     flat_edge: str = "sea"             # sea, walled, or wrap (a torus)
     flat_mask_path: str = ""           # the outline picture: light is the world
+    ring_rim_sea_percent: float = 0.0  # older saved rings keep their original shoreline
     ring_rim_height_m: float = 1500.0
     ring_landform: str = "continental"
     ring_sectors: int = 4               # repeats around a patterned belt
@@ -1144,6 +1145,7 @@ LIMITS = {
     "disc_climate_scale": (0.4, 6.0),
     "disc_cold_ring_deg": (0.0, 70.0),
     "ring_rim_height_m": (0.0, 8000.0),
+    "ring_rim_sea_percent": (0.0, 8.0),
     "ring_daylight": (0.1, 1.0),
     "ring_screens": (1, 32),
     "ring_sectors": (1, 24),
@@ -1440,7 +1442,7 @@ _HIDDEN_IN_STUDIO = {
     "disc_cold_ring_deg",
     # A flat world's sheet sets these (docs/design/flat-worlds.md).
     "flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_mask_path",
-    "ring_rim_height_m", "ring_daylight", "ring_screens",
+    "ring_rim_sea_percent", "ring_rim_height_m", "ring_daylight", "ring_screens",
     "ring_landform", "ring_sectors", "ring_pattern_strength",
     "flat_sun", "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
     "flat_wind_turn_deg", "flat_spin_gradient",

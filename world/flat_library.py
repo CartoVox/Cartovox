@@ -122,6 +122,14 @@ def record(world_dir: str) -> Dict[str, Any]:
     if "ringworld" in flat:
         card["ringworld"] = flat["ringworld"]
     config = _config(world_dir)
+    if flat.get("edge") == "ring":
+        from .generation_quality import tier_for_grid
+        from .ringworld import DEFAULTS
+        fields = (*DEFAULTS, "ring_landform", "ring_sectors", "ring_pattern_strength",
+                  "rotation_direction", "ring_screens", "craton_warp", "max_orogeny_m",
+                  "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")
+        card["workshop"] = {"seed": flat.get("seed"), "detail": tier_for_grid(config.get("width")),
+                            "settings": {key: config[key] for key in fields if key in config}}
     card["sun_height_km"] = flat.get("ringworld", {}).get("radius_km", config.get("flat_sun_height_km"))
     card["wind_turn_deg"] = config.get("flat_wind_turn_deg")
     card["season_swing"] = config.get("flat_season_swing")
@@ -201,7 +209,7 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
     for view in views:
         view.update({
             "inspectable": True, "layout": "world-map", "kind": "flat", "flat": True,
-            "turnable": False,
+            "turnable": flat.get("edge") == "ring",
             "projection": {"id": "flat_sheet", "frame": "sheet",
                            "label": Text("The flat sheet, drawn as it is")},
             "resolution": {"mode": "original", "km_per_cell": cell_km,
@@ -530,7 +538,9 @@ def _inside_ring(point, ring) -> bool:
 
 
 def _polygons(mask, grid) -> List[List[List[List[float]]]]:
-    if not grid.wraps or np.all(mask):
+    # Keep both pieces of a seam-crossing ring continent in the same feature,
+    # each in its displayed position on the single exported lap.
+    if grid.edge == "ring" or not grid.wraps or np.all(mask):
         return _patch_polygons(mask, grid, 0, 0)
     from .planar_grid import torus_components
     polygons = []
