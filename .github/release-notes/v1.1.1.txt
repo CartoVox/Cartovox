@@ -1,4 +1,4 @@
-CartoVox 1.1.1 — in development
+CartoVox 1.1.1 — 2 December 2026
 
 CartoVox 1.1.1 follows CartoVox 1.1, released on 28 November 2026.
 
