@@ -204,7 +204,7 @@ def _deposits(world_dir: str, sheet: Mapping[str, Any]) -> Dict[str, str]:
         if cell["land_share"] < .5:
             continue
         if sheet.get("sheet_km"):
-            row, col = _sheet_cells(cell["latitude"], cell["longitude"], kinds.shape, sheet["wraps"])
+            row, col = _sheet_cells(cell["latitude"], cell["longitude"], kinds.shape, sheet["wraps"], sheet.get("wraps_y"))
         else:
             row = min(height - 1, max(0, int((90 - cell["latitude"]) / 180 * height)))
             col = int((cell["longitude"] + 180) % 360 / 360 * width) % width

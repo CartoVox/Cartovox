@@ -561,7 +561,7 @@ def sheet_degrees(sheet, lat0: float, lon0: float, x, y):
     lat = lat0 + np.asarray(y, dtype=float) / sheet.height_km * 180.0
     lon = lon0 + np.asarray(x, dtype=float) / sheet.width_km * 360.0
     if sheet.wraps:
-        lat = (lat + 90.0) % 180.0 - 90.0
+        lat = (lat + 90.0) % 180.0 - 90.0 if sheet.wraps_y else np.clip(lat, -90.0, 90.0)
         lon = (lon + 180.0) % 360.0 - 180.0
     else:
         lat = np.clip(lat, -90.0 + _EDGE_DEG, 90.0 - _EDGE_DEG)

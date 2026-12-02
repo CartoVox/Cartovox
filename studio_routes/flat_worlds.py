@@ -61,7 +61,7 @@ def sheet_settings(body: Mapping[str, Any]) -> dict[str, Any]:
         if name in SETTING_CHOICES:
             allowed = {key for key, _label in SETTING_CHOICES[name]}
             # A custom outline needs a picture the sheet does not take yet.
-            if raw in allowed and raw != "mask":
+            if raw in allowed and raw not in ("mask", "ring"):
                 values[name] = raw
             continue
         try:
@@ -84,11 +84,21 @@ def generate_body(body: Mapping[str, Any]) -> dict[str, Any]:
     seed = max(0, min(seed, 2 ** 31 - 1))
     name = body.get("name")
     name = " ".join(name.split())[:120] if isinstance(name, str) else ""
+    ring = body.get("kind") == "ringworld"
+    if ring:
+        from world.ringworld import settings as ring_settings
+        options = body.get("settings", {})
+        if not isinstance(options, Mapping):
+            from world.ui_text import Text
+            raise ValueError(Text("A ringworld setting is outside its allowed range."))
+        settings = ring_settings(options)
+    else:
+        settings = sheet_settings(body)
     return {
         "seed": seed, "preset": "balanced", "atlas": False,
         "tier": detail if detail in DETAILS else "sketch",
-        "overrides": sheet_settings(body),
-        "name": name or f"Flat world {seed}",
+        "overrides": settings,
+        "name": name or (f"Ringworld {seed}" if ring else f"Flat world {seed}"),
     }
 
 
@@ -114,7 +124,12 @@ def post_flat_world_build(body: Mapping[str, Any], context: Mapping[str, Callabl
                           ) -> JsonResponse:
     """Build a flat world from Create's sheet into the Library, as a job."""
     from .jobs import post_generate
-    return post_generate(generate_body(body), context)
+    from world.ui_text import error_body
+    try:
+        request = generate_body(body)
+    except ValueError as exc:
+        return JsonResponse(error_body(exc.args[0]), 400)
+    return post_generate(request, context)
 
 
 # ---------------------------------------------------------------------------

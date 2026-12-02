@@ -321,7 +321,7 @@
     let dy = b.y - a.y;
     if (sheet.wraps) {
       dx -= sheet.width_km * Math.round(dx / sheet.width_km);
-      dy -= sheet.height_km * Math.round(dy / sheet.height_km);
+      if (sheet.edge !== 'ring' && sheet.wraps_y !== false) dy -= sheet.height_km * Math.round(dy / sheet.height_km);
     }
     return Math.hypot(dx, dy);
   }

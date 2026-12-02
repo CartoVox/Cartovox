@@ -103,7 +103,7 @@ def waterwork_cells(points, shape, grid=None):
     height, width = shape
     plane = getattr(grid, "plane", False)
     torus = plane and grid.wraps
-    cells = river_cells(points, width, height, wrap_x=not plane or torus, wrap_y=torus)
+    cells = river_cells(points, width, height, wrap_x=not plane or torus, wrap_y=torus and getattr(grid, "wraps_y", True))
     return edge_joined(cells, width)
 
 
@@ -155,7 +155,7 @@ def waterwork_neighbours(row, col, shape, grid=None):
     torus = plane and grid.wraps
     for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
         r, c = row + dr, col + dc
-        if torus:
+        if torus and getattr(grid, "wraps_y", True):
             r %= height
         if not plane or torus:
             c %= width

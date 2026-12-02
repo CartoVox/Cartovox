@@ -246,7 +246,7 @@ class SymbolFields:
         grid = getattr(self.frame, "grid", None)
         self.plane = grid if getattr(grid, "plane", False) else None
         self.wraps = self.plane.wraps if self.plane is not None else self.frame.wraps
-        self.wraps_y = self.plane is not None and self.plane.wraps
+        self.wraps_y = self.plane is not None and getattr(self.plane, "wraps_y", self.plane.wraps)
         if seed is None:
             config = source.json("world_config.json", {}) or {}
             seed = int(config.get("seed", 0) or 0)

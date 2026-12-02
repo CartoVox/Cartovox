@@ -1714,7 +1714,8 @@ def _generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settle
         out.append({"id": f"market_{market['id']}", "settlement": market["id"], "name": market["name"],
                     "radius_km": float(radius_km),
                     **({"sheet": [current_sheet().width_km, current_sheet().height_km,
-                                  current_sheet().wraps]} if current_sheet() is not None else {}),
+                                  current_sheet().wraps, *([False] if current_sheet().wraps and not current_sheet().wraps_y else [])]}
+                       if current_sheet() is not None else {}),
                     "realm_id": realm_of.get(market["id"], ""), "tier": "great market" if market["tier"] == 0 else "market",
                     "lat": round(market["lat"], 4), "lon": round(market["lon"], 4), "port": market["port"],
                     "towns": [key for key in catchment[market["id"]] if key != market["id"]],
@@ -2186,7 +2187,7 @@ def apply(lore: Dict[str, Any], overrides: Any, names: Optional[Mapping[str, Any
         saved = next((row.get("sheet") for row in lore.get("markets") or []
                       if isinstance(row, _MappingBase) and row.get("sheet")), None)
         if isinstance(saved, (list, tuple)) and len(saved) >= 3:
-            sheet = Sheet(*saved[:3])
+            sheet = Sheet(*saved[:4])
     if sheet is not None:
         from .planar_grid import measuring
         with measuring(sheet):

@@ -24,7 +24,7 @@
     let east = (b[0] - a[0]) / 360 * sheet.width_km, north = (b[1] - a[1]) / 180 * sheet.height_km;
     if (sheet.wraps) {
       east -= sheet.width_km * Math.round(east / sheet.width_km);
-      north -= sheet.height_km * Math.round(north / sheet.height_km);
+      if (sheet.edge !== 'ring') north -= sheet.height_km * Math.round(north / sheet.height_km);
     }
     return [east, north];
   }
@@ -173,7 +173,8 @@
     const sheet = summary?.planet?.sheet_km;
     if (Array.isArray(sheet) && sheet[0] > 0 && sheet[1] > 0) {
       return {sheet: {width_km: Number(sheet[0]), height_km: Number(sheet[1]),
-        wraps: summary?.flat_world?.edge === 'wrap'}};
+        wraps: ['wrap', 'ring'].includes(summary?.flat_world?.edge),
+        ...(summary?.flat_world?.edge === 'ring' ? {edge: 'ring'} : {})}};
     }
     return planet?.radius_km || EARTH_RADIUS_KM;
   }

@@ -50,7 +50,7 @@ def split_longitude(points) -> list[list[list[float]]]:
     return output
 
 
-def split_sheet_line(points, periods):
+def split_sheet_line(points, periods, *, wrap_rows=True):
     """Cut a torus route at either edge, in travel order, retaining both sides.
 
     Input vertices are native cell centres in coordinates centred on the
@@ -62,6 +62,8 @@ def split_sheet_line(points, periods):
     periods = np.asarray(periods, dtype=float)
     segments = np.diff(points, axis=0)
     turns = np.rint(segments / periods).astype(int)
+    if not wrap_rows:
+        turns[:, 1] = 0
     runs = []
     head = points[0]
     first = 1

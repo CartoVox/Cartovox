@@ -54,6 +54,7 @@
       { id: 'draw', segment: 'own' },
       { id: 'region', segment: 'region', label: 'Region world', icon: 'i-target' },
       { id: 'disc', segment: 'disc', label: 'Disc world', icon: 'i-disc' },
+      { id: 'ringworld', segment: 'ringworld', label: 'Ringworld', icon: 'i-disc', door: 'ringworld' },
       { id: 'flat', segment: 'flat', label: 'Flat world', icon: 'i-map', door: 'btn-flat-world', depth: 'advanced' },
       { id: 'deep_time' },
     ]);
@@ -351,7 +352,8 @@
         // for the pair opens them and lets the author answer. A door with
         // no route (the flat world) opens its own sheet, as its card does.
         listen(button, 'click', () => {
-          if (segment.door) node(segment.door)?.click();
+          if (segment.id === 'ringworld') globalThis.AtlasRingworldCreate?.open();
+          else if (segment.door) node(segment.door)?.click();
           else if (segment.paths.length === 1) chooseSegment(segment.paths[0]);
           else openDoor(null);
         });

@@ -81,7 +81,7 @@ def _columns_span(grid, cols) -> tuple:
 
 def _rows_span(grid, rows) -> tuple:
     """As :func:`_columns_span`, down the sheet (a torus joins north and south)."""
-    if not getattr(grid, "wraps", False):
+    if not getattr(grid, "wraps_y", grid.wraps):
         return int(np.min(rows)), int(np.max(rows)) - int(np.min(rows)) + 1
     from .continents import lon_span
     occupied = np.zeros(grid.h, dtype=bool)
@@ -99,7 +99,7 @@ def box_centre(grid, mask) -> tuple:
     rows, cols = np.nonzero(np.asarray(mask, dtype=bool))
     r0, nr = _rows_span(grid, rows)
     c0, nc = _columns_span(grid, cols)
-    row = (r0 + nr / 2.0) % grid.h if getattr(grid, "wraps", False) else r0 + nr / 2.0
+    row = (r0 + nr / 2.0) % grid.h if getattr(grid, "wraps_y", grid.wraps) else r0 + nr / 2.0
     col = (c0 + nc / 2.0) % grid.w if getattr(grid, "wraps", False) else c0 + nc / 2.0
     return 90.0 - row * 180.0 / grid.h, -180.0 + col * 360.0 / grid.w
 
@@ -199,6 +199,9 @@ def sheet_shape(extent: Mapping[str, Any], sheet: Sheet, radius_km: float):
             np.clip(outline[:, 0], -sheet.width_km / 2.0 - cx, sheet.width_km / 2.0 - cx),
             np.clip(outline[:, 1], -sheet.height_km / 2.0 - cy, sheet.height_km / 2.0 - cy),
         ], axis=1)
+    if sheet.wraps and not sheet.wraps_y:
+        cy = lat0 / 180 * sheet.height_km
+        outline[:, 1] = np.clip(outline[:, 1], -sheet.height_km / 2 - cy, sheet.height_km / 2 - cy)
     x0, x1 = float(outline[:, 0].min()), float(outline[:, 0].max())
     y0, y1 = float(outline[:, 1].min()), float(outline[:, 1].max())
     if x1 - x0 <= 0.0 or y1 - y0 <= 0.0:
@@ -238,7 +241,7 @@ def missing_figures(world_dir: str | None) -> frozenset:
 def sheet_record(sheet: Sheet) -> dict:
     """A sheet as the browser and a region's record keep it."""
     return {"width_km": round(sheet.width_km, 6), "height_km": round(sheet.height_km, 6),
-            "wraps": bool(sheet.wraps)}
+            "wraps": bool(sheet.wraps), **({"wraps_y": False} if sheet.wraps != sheet.wraps_y else {})}
 
 
 def with_sheet(frame, described: dict) -> dict:
@@ -271,7 +274,7 @@ def sheet_centres(sheet: Sheet, spacing_km: float, width_km: float = 0.0,
     torus (a window there would lie partly off the world)."""
     spacing = max(float(spacing_km), 1e-6)
     half_w = 0.0 if sheet.wraps else min(width_km / 2.0, sheet.width_km / 2.0)
-    half_h = 0.0 if sheet.wraps else min(height_km / 2.0, sheet.height_km / 2.0)
+    half_h = 0.0 if sheet.wraps_y else min(height_km / 2.0, sheet.height_km / 2.0)
     ys = np.arange(-sheet.height_km / 2.0 + half_h + spacing / 2.0,
                    sheet.height_km / 2.0 - half_h, spacing)
     if ys.size == 0:

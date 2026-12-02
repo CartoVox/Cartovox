@@ -89,6 +89,9 @@ def _flux(grid, sun_x: float, sun_y: float, height_km: float, reach_km: float):
 
 def sunlight(grid, cfg) -> FlatSunlight:
     """The flat world's sunlight for its sun model, month by month."""
+    if grid.edge == "ring":
+        from . import ringworld
+        return ringworld.sunlight(grid, cfg)
     model = clean_sun(getattr(cfg, "flat_sun", "circling"))
     height_km = max(1.0, float(getattr(cfg, "flat_sun_height_km", 3000.0)))
     half_diagonal = 0.5 * math.hypot(grid.width_km, grid.height_km)

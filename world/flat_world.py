@@ -176,8 +176,10 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
         out_dir, preview_callback, fields=False,
         draw=lambda stage, values: lp.numbered_picture(out_dir, "flat",
                                                        live_picture(grid, stage, values)))
-    say(f"flat world (experimental): {grid.w}x{grid.h} cells of {grid.cell_km:.1f} km, "
-        f"{grid.edge} edge, {flat_sun.clean_sun(cfg.flat_sun)} sun")
+    kind = "ringworld" if grid.edge == "ring" else "flat world (experimental)"
+    sun_model = "central" if grid.edge == "ring" else flat_sun.clean_sun(cfg.flat_sun)
+    say(f"{kind}: {grid.w}x{grid.h} cells of {grid.cell_km:.1f} km, "
+        f"{grid.edge} edge, {sun_model} sun")
     progress(0.05, "plates")
     rng = np.random.default_rng(int(cfg.seed))
     t = time.time()
@@ -276,6 +278,9 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
     os.makedirs(os.path.join(out_dir, "projection_sources"), exist_ok=True)
     for name, image in draw_maps(grid, tec, sun, clim, peoples=peoples).items():
         image.save(os.path.join(out_dir, "maps", f"{name}.png"), optimize=True)
+        if name == "relief" and grid.edge == "ring":
+            from .ringworld import portrait
+            portrait(image, cfg).save(os.path.join(out_dir, "maps", "ringworld.png"))
         if name in CARD_SHEETS:
             image.save(os.path.join(out_dir, CARD_SHEETS[name]), optimize=True)
             # The clean copy the players' handout, the interactive page and
@@ -285,6 +290,9 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
                        optimize=True)
     t = lap("maps", t)
     summary = _summary(cfg, grid, tec, sun, clim)
+    if grid.edge == "ring":
+        from .ringworld import properties
+        summary["ringworld"] = properties(cfg)
     summary["sculpt_marks"] = len(marks)
     summary["ground"] = flat_ground.measures(ground)
     summary["peoples"] = {"counts": peoples.summary["counts"], "named": peoples.summary["named"]}
@@ -867,7 +875,7 @@ def _draw_transport(grid, image, settle, civ):
         if not grid.wraps:
             return [[tuple(point) for point in centres * scale]] if len(centres) > 1 else []
         return [[tuple(point) for point in run * scale]
-                for run in sheet_line_runs(centres, (grid.w, grid.h), (0, 0, grid.w, grid.h), True)
+                for run in sheet_line_runs(centres, (grid.w, grid.h), (0, 0, grid.w, grid.h), True, grid.wraps_y)
                 if len(run) > 1]
 
     for path in getattr(settle, "sea_lanes", []) or []:

@@ -93,6 +93,8 @@ def continent_count(grid) -> int:
 def edge_distance_km(grid) -> np.ndarray | None:
     """Every cell's distance to the world's edge: the sheet's edge for a
     rectangle, the void for an outline; None on a torus, which has none."""
+    if grid.edge == "ring":
+        return grid.height_km / 2.0 - np.abs(grid.y2d_km)
     if grid.wraps:
         return None
     if grid.inside.all():
@@ -294,6 +296,9 @@ def build(grid, cfg, rng: np.random.Generator) -> FlatTectonics:
     if top > 0.0:
         above = elevation > 0.0
         elevation[above] = top * (elevation[above] / top) ** HYPSOMETRY_POWER
+    if grid.edge == "ring" and cfg.ring_rim_height_m > 0:
+        rise = np.clip(1 - (edge_km - grid.cell_km / 2) / (0.04 * short_km), 0, 1)
+        elevation = np.where(rise > 0, np.maximum(elevation, cfg.ring_rim_height_m * rise), elevation)
     land = (elevation > 0.0) & inside
     return FlatTectonics(elevation=elevation, land=land, plate_id=plate_id, btype=btype,
                          continental=crust, vel_e=vel_e, vel_n=vel_n, sea_level_m=level,

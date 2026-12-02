@@ -83,6 +83,7 @@ def validate_transport_source(source):
         if (not isinstance(plane, dict) or type(plane.get("cell_km")) not in (int, float)
                 or not math.isfinite(plane["cell_km"]) or plane["cell_km"] <= 0
                 or type(plane.get("wraps", False)) is not bool
+                or type(plane.get("wraps_y", False)) is not bool
                 or type(plane.get("adjacency_version", 1)) is not int
                 or plane.get("adjacency_version", 1) not in (1, 2)):
             raise ValueError("Saved transport sheet dimensions or edge mode are invalid")
@@ -151,6 +152,8 @@ def write_transport_source(world_dir, settlement, grid, names):
     if getattr(grid, "plane", False):
         # A flat world's sheet: its routes are measured in straight steps.
         saved_grid["plane"] = {"cell_km": float(grid.cell_km), "wraps": bool(grid.wraps), "adjacency_version": 2}
+        if grid.wraps and not getattr(grid, "wraps_y", True):
+            saved_grid["plane"]["wraps_y"] = False
     source = {
         "schema_version": VERSION, "grid": saved_grid,
         "coordinate_units": "grid row, column", "settlement": payload,
@@ -251,7 +254,7 @@ def transport_features(settlement, names, *, grid) -> list[dict]:
         points = cell_centres(grid, getattr(settlement, paths[kind])[index])
         if getattr(grid, "plane", False):
             from .line_geometry import split_sheet_line
-            lines = split_sheet_line(points, (360., 180.)) if grid.wraps else [points.round(6).tolist()]
+            lines = split_sheet_line(points, (360., 180.), wrap_rows=getattr(grid, "wraps_y", True)) if grid.wraps else [points.round(6).tolist()]
             geometry = ({"type": "LineString", "coordinates": lines[0]} if len(lines) == 1
                         else {"type": "MultiLineString", "coordinates": lines})
         else:
@@ -331,7 +334,7 @@ def saved_grid(source):
     if plane is not None:
         return SimpleNamespace(w=grid["width"], h=grid["height"], radius_km=grid["radius_km"],
                                plane=True, cell_km=float(plane["cell_km"]),
-                               wraps=bool(plane.get("wraps")))
+                               wraps=bool(plane.get("wraps")), wraps_y=plane.get("wraps_y", bool(plane.get("wraps"))))
     return SimpleNamespace(w=grid["width"], h=grid["height"], radius_km=grid["radius_km"])
 
 

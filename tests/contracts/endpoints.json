@@ -143,6 +143,7 @@
     "GET /api/worlds/{world_id}/facts",
     "GET /api/worlds/{world_id}/feature-selection",
     "GET /api/worlds/{world_id}/file/WORLDBOOK.md",
+    "GET /api/worlds/{world_id}/file/maps/ringworld.png",
     "GET /api/worlds/{world_id}/file/orbital_forcing.json",
     "GET /api/worlds/{world_id}/file/tectonic_provenance.json",
     "GET /api/worlds/{world_id}/file/{path}",

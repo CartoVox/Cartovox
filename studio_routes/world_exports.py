@@ -497,7 +497,7 @@ def geojson_download(world_dir: str, document: dict, selection: str) -> RouteRes
         kinds = ({"river reach", "river", "rivers"} if selection == "rivers"
                  else {"land", "landmass", "world_outline", "rim"})
 
-        def selected(feature):
+        def selected(feature: Mapping[str, Any]) -> bool:
             properties = feature.get("properties") or {}
             return any(str(properties.get(key, "")).lower() in kinds for key in ("kind", "type"))
 

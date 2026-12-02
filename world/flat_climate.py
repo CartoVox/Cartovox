@@ -237,7 +237,11 @@ class ClimateGrid:
         values = np.asarray(values, dtype=float)
         lead = values.ndim - 2
         mode = "wrap" if self.fine.wraps else "edge"
-        padded = np.pad(values, self._padding(lead), mode=mode)
+        padding = self._padding(lead)
+        if self.fine.edge == "ring":
+            values = np.pad(values, [(0, 0)] * lead + [padding[-2], (0, 0)], mode="edge")
+            padding = [(0, 0)] * (lead + 1) + [padding[-1]]
+        padded = np.pad(values, padding, mode=mode)
         shape = values.shape[:lead] + (self.grid.h, self.k, self.grid.w, self.k)
         blocks = padded.reshape(shape)
         plain = blocks.mean(axis=(-3, -1))
@@ -257,6 +261,8 @@ class ClimateGrid:
         hc, wc = self.grid.h, self.grid.w
         y = (np.arange(self.fine.h) + 0.5) / self.k - 0.5
         x = (np.arange(self.fine.w) + 0.5) / self.k - 0.5
+        if not self.fine.wraps_y:
+            y = np.clip(y, 0.0, hc - 1.0)
         if self.fine.wraps:
             r0 = np.floor(y).astype(np.int64)
             c0 = np.floor(x).astype(np.int64)
@@ -302,15 +308,15 @@ def climate_grid(grid, cells: Optional[int] = None) -> ClimateGrid:
     probe.grid = type("Size", (), {"h": hc, "w": wc})()
     inside = probe.down(grid.inside.astype(float)) > 0.0
     coarse = PlanarGrid(wc, hc, grid.cell_km * k, edge=grid.edge, inside=inside)
-    return ClimateGrid(fine=grid, k=k, grid=coarse, stencil=stencil(hc, wc, grid.wraps))
+    return ClimateGrid(fine=grid, k=k, grid=coarse, stencil=stencil(hc, wc, grid.wraps, grid.wraps_y))
 
 
-def label_four(mask, wraps: bool) -> np.ndarray:
+def label_four(mask, wraps: bool, wraps_y: bool | None = None) -> np.ndarray:
     """Four-connected parts of ``mask`` numbered from 1 by size (largest
     first), 0 outside it; joined across the edges on a torus."""
     mask = np.asarray(mask, dtype=bool)
     h, w = mask.shape
-    st = stencil(h, w, wraps)
+    st = stencil(h, w, wraps, wraps_y)
     n = h * w
     flat = mask.reshape(-1)
     labels = np.where(flat, np.arange(n), n)
@@ -387,6 +393,8 @@ def _carried_heat(grid, psi, land_share):
     psi = np.where(grid.inside, psi, 0.0)
 
     def padded(values):
+        if grid.edge == "ring":
+            return np.pad(np.pad(values, ((0, 0), (1, 1)), mode="wrap"), ((1, 1), (0, 0)))
         if grid.wraps:
             out = np.pad(values, ((1, 0), (1, 0)), mode="wrap")
             out = np.concatenate([out, out[:1]], axis=0)
@@ -551,14 +559,14 @@ def edge_held(grid, u, v):
     void's), so the air the edge stops turns along it instead of piling
     into its last row of cells. A torus has no edge."""
     from .flat_tectonics import edge_distance_km
-    if grid.wraps:
+    if grid.wraps_y:
         return u, v
     if grid.inside.all():
         # A rectangle: the wind into each side fades toward it, so the
         # corners, where two sides meet, take no wind into them either.
         across_e = np.clip((grid.width_km / 2.0 - np.abs(grid.x2d_km)) / EDGE_LAYER_KM, 0.0, 1.0)
         across_n = np.clip((grid.height_km / 2.0 - np.abs(grid.y2d_km)) / EDGE_LAYER_KM, 0.0, 1.0)
-        return u * across_e, v * across_n
+        return (u if grid.wraps else u * across_e), v * across_n
     distance = edge_distance_km(grid)
     de, dn = grid.gradient(distance)
     length = np.maximum(np.hypot(de, dn), 1e-9)
@@ -576,6 +584,7 @@ def _held(grid, u, v):
     if grid.edge == "walled":
         u[..., :, 0] = np.maximum(u[..., :, 0], 0.0)
         u[..., :, -1] = np.minimum(u[..., :, -1], 0.0)
+    if grid.edge in {"ring", "walled"}:
         v[..., 0, :] = np.minimum(v[..., 0, :], 0.0)
         v[..., -1, :] = np.maximum(v[..., -1, :], 0.0)
     return u, v

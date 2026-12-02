@@ -345,24 +345,25 @@ class LoreForge:
         if len(size) != 2:
             return None
         flat = self.stats.get("flat_world") or {}
-        return float(size[0]), float(size[1]), flat.get("edge") == "wrap"
+        return float(size[0]), float(size[1]), flat.get("edge") in ("ring", "wrap"), flat.get("edge") == "wrap"
 
     def _distance_km(self, left, right) -> float:
         """The ground distance between two (lat, lon) points: a great circle,
         or straight across a flat world's sheet."""
         if self.sheet is None:
             return spherical_distance_km(left, right, self.radius_km)
-        width, height, wraps = self.sheet
+        width, height, wraps, wraps_y = self.sheet
         east = (float(right[1]) - float(left[1])) / 360.0 * width
         north = (float(right[0]) - float(left[0])) / 180.0 * height
         if wraps:
             east -= width * round(east / width)
+        if wraps_y:
             north -= height * round(north / height)
         return math.hypot(east, north)
 
     def _sheet_where(self, lat: float, lon: float) -> str:
         """Where a point lies on a flat world's sheet, in km from its middle."""
-        width, height, _wraps = self.sheet
+        width, height = self.sheet[:2]
         east, north = lon / 360.0 * width, lat / 180.0 * height
         return (f"{abs(east):,.0f} km {'east' if east >= 0 else 'west'}, "
                 f"{abs(north):,.0f} km {'north' if north >= 0 else 'south'} of the middle")

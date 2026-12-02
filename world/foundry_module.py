@@ -197,7 +197,7 @@ def point(lat, lon, bounds, width, height, *, sheet=None):
     x = lon - west
     if sheet is None or sheet.wraps:
         x %= 360
-    if sheet and sheet.wraps:
+    if sheet and sheet.wraps_y:
         lat = north - ((north - lat) % 180)
     span = east - west
     if not south <= lat <= north or not 0 <= x <= span:
@@ -224,7 +224,7 @@ def _crop(data, bounds, sheet=None):
     lon = west + (np.arange(width) + .5) / width * (east - west)
     rows = np.floor((90 - lat) / 180 * array.shape[0]).astype(int)
     cols = np.floor((lon + 180) / 360 * array.shape[1]).astype(int)
-    rows = rows % array.shape[0] if sheet and sheet.wraps else rows.clip(0, array.shape[0] - 1)
+    rows = rows % array.shape[0] if sheet and sheet.wraps_y else rows.clip(0, array.shape[0] - 1)
     cols = cols.clip(0, array.shape[1] - 1) if sheet and not sheet.wraps else cols % array.shape[1]
     output = io.BytesIO()
     Image.fromarray(array[rows][:, cols]).save(output, format='PNG')

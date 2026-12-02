@@ -119,8 +119,10 @@ def record(world_dir: str) -> Dict[str, Any]:
             "elevation_m", "insolation_wm2", "temperature_c", "rain_mm", "wind_ms",
             "river_cells", "lake_cells", "largest_discharge_m3s", "sculpt_marks")
     card = {key: flat.get(key) for key in keys if key in flat}
+    if "ringworld" in flat:
+        card["ringworld"] = flat["ringworld"]
     config = _config(world_dir)
-    card["sun_height_km"] = config.get("flat_sun_height_km")
+    card["sun_height_km"] = flat.get("ringworld", {}).get("radius_km", config.get("flat_sun_height_km"))
     card["wind_turn_deg"] = config.get("flat_wind_turn_deg")
     card["season_swing"] = config.get("flat_season_swing")
     card["spin_gradient"] = config.get("flat_spin_gradient")
@@ -532,7 +534,7 @@ def _polygons(mask, grid) -> List[List[List[List[float]]]]:
         return _patch_polygons(mask, grid, 0, 0)
     from .planar_grid import torus_components
     polygons = []
-    for _, drawing in torus_components(mask):
+    for _, drawing in torus_components(mask, grid.wraps_y):
         row0, col0 = drawing.min(axis=0)
         rows, cols = (drawing - (row0, col0)).T
         patch = np.zeros((rows.max() + 1, cols.max() + 1), bool)
@@ -621,9 +623,9 @@ def geojson(world_dir: str) -> Dict[str, Any]:
             if abs(c1 - c0) > 1 or abs(r1 - r0) > 1:
                 if grid.wraps:
                     dr, dc = abs(r1 - r0), abs(c1 - c0)
-                    if min(dr, grid.h - dr) <= 1 and min(dc, grid.w - dc) <= 1:
+                    if (min(dr, grid.h - dr) if grid.wraps_y else dr) <= 1 and min(dc, grid.w - dc) <= 1:
                         endpoints = [(grid.x_km[c0], grid.y_km[r0]), (grid.x_km[c1], grid.y_km[r1])]
-                        segments.extend(split_sheet_line(endpoints, (grid.width_km, grid.height_km)))
+                        segments.extend(split_sheet_line(endpoints, (grid.width_km, grid.height_km), wrap_rows=grid.wraps_y))
                 continue
             segments.append([[round(float(grid.x_km[c0]), 3), round(float(grid.y_km[r0]), 3)],
                              [round(float(grid.x_km[c1]), 3), round(float(grid.y_km[r1]), 3)]])
@@ -650,7 +652,7 @@ def geojson(world_dir: str) -> Dict[str, Any]:
             "name": names.get("world") or world_summary.get("world_name") or None,
             "coordinate_system": dict(PLANE_CRS, sheet_km=flat.get("sheet_km"),
                                       cell_km=round(grid.cell_km, 3), edge=grid.edge,
-                                      **({"wrap_period_km": [grid.width_km, grid.height_km]}
+                                      **({"wrap_period_km": [grid.width_km, grid.height_km if grid.wraps_y else None]}
                                          if grid.wraps else {})),
             "features": features}
 
@@ -684,7 +686,7 @@ def _people_features(world_dir, grid, fields, names) -> List[Dict[str, Any]]:
         for row in transport_records(settlement, names, grid=transport_grid(source)):
             cells = np.asarray(paths[row["kind"]][row["index"]], dtype=int)
             points = np.column_stack((grid.x_km[cells[:, 1]], grid.y_km[cells[:, 0]]))
-            coordinates = (split_sheet_line(points, (grid.width_km, grid.height_km))
+            coordinates = (split_sheet_line(points, (grid.width_km, grid.height_km), wrap_rows=grid.wraps_y)
                            if grid.wraps else [np.round(points, 3).tolist()])
             if not coordinates:
                 continue

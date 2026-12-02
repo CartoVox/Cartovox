@@ -59,7 +59,7 @@ def native_route_issues(source, land=None, lake=None):
             # path validation. They keep their original readable contract.
             if plane is None or plane.get("wraps") or plane.get("adjacency_version", 1) == 1:
                 delta[:, 1] = np.minimum(delta[:, 1], width - delta[:, 1])
-            if plane is not None and plane.get("wraps"):
+            if plane is not None and plane.get("wraps_y", plane.get("wraps")):
                 delta[:, 0] = np.minimum(delta[:, 0], height - delta[:, 0])
             if np.any(delta > 1) or np.any(np.max(delta, axis=1) == 0):
                 issues.append(f"{identity}: missing, repeated or nonadjacent path cells")

@@ -362,11 +362,14 @@
 
   /* The flat world's sheet is Create's too (flat-world-create.js binds its
      door when Create's workspace loads), so the card opens Create first. */
-  function openFlatWorld() {
+  function openHabitatSheet(ringworld = false) {
     const button = document.querySelector('.tab-btn[data-tab="explorer"]');
     if (button) setActiveWorkspace(button.dataset.workspace);
     Promise.resolve(window.switchTab ? window.switchTab('explorer') : openTab('explorer'))
-      .then(() => window.setTimeout(() => document.getElementById('btn-flat-world')?.click(), 0));
+      .then(() => {
+        if (ringworld) window.AtlasRingworldCreate?.open();
+        else document.getElementById('btn-flat-world')?.click();
+      });
   }
 
   function resetWorkspaceScroll(workspaceId) {
@@ -418,9 +421,14 @@
         openBlankCanvas();
         return;
       }
+      if (event.target.closest('[data-open-ringworld]')) {
+        event.preventDefault();
+        openHabitatSheet(true);
+        return;
+      }
       if (event.target.closest('[data-open-flat-world]')) {
         event.preventDefault();
-        openFlatWorld();
+        openHabitatSheet();
         return;
       }
       if (event.target.closest('.tab-btn')) {

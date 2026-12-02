@@ -402,11 +402,13 @@ def terrain_of(biome_key: str, land_share: float, highest_m: float, relief_m: fl
     return base
 
 
-def _local_range(elevation: np.ndarray, *, open_edges: bool = False) -> np.ndarray:
+def _local_range(elevation: np.ndarray, *, open_edges: bool = False, ring: bool = False) -> np.ndarray:
     """Highest minus lowest ground in each cell's 3 × 3 neighbourhood (land only)."""
     high = elevation.copy()
     low = np.where(elevation > 0, elevation, np.inf)
     padded = np.pad(elevation, 1, mode="edge") if open_edges else None
+    if ring:
+        padded = np.pad(np.pad(elevation, ((1, 1), (0, 0)), mode="edge"), ((0, 0), (1, 1)), mode="wrap")
     h, w = elevation.shape
     for dr in (-1, 0, 1):
         for dc in (-1, 0, 1):
@@ -512,7 +514,8 @@ class Reading:
         # a cell reads the cell it is in and a larger one reads across itself.
         spread = self._spread(cells)
         if self.refined is None:
-            relief = _local_range(elevation, open_edges=bool(sheet.get("sheet_km") and not sheet["wraps"]))
+            relief = _local_range(elevation, open_edges=bool(sheet.get("sheet_km") and not sheet["wraps"]),
+                                  ring=sheet.get("wraps_y") is False and sheet.get("wraps", False))
             ground = spread
         else:
             # A refined child map's own ground: its relief (``_world_reach``:
@@ -589,7 +592,7 @@ class Reading:
         height, width = self.grid_shape
         lats, lons = np.asarray(lats, dtype=float), np.asarray(lons, dtype=float)
         if self.sheet.get("sheet_km"):
-            return hexcrawl._sheet_cells(lats, lons, self.grid_shape, self.sheet["wraps"])
+            return hexcrawl._sheet_cells(lats, lons, self.grid_shape, self.sheet["wraps"], self.sheet.get("wraps_y"))
         rr = np.clip(((90.0 - lats) / 180.0 * height).astype(int), 0, height - 1)
         cc = (((lons + 180.0) % 360 / 360.0 * width).astype(int)) % width
         return rr, cc

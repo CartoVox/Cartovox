@@ -379,7 +379,7 @@ def join_islands(grid, realm, land, naval=None, exclude=()):
     if not land.any() or not (realm[land] >= 0).any():
         return realm, 0
     # A flat world's sheet joins its east and west edges only as a torus.
-    masses = (label_landmasses(land, wrap=bool(grid.wraps), wrap_rows=bool(grid.wraps)) if _on_plane(grid)
+    masses = (label_landmasses(land, wrap=bool(grid.wraps), wrap_rows=bool(getattr(grid, "wraps_y", grid.wraps))) if _on_plane(grid)
               else label_landmasses(land))
     count = int(masses.max()) + 1
     area = np.bincount(masses[land], weights=np.asarray(grid.cell_area_km2)[land],
@@ -982,7 +982,8 @@ class Settlements:
         periods = (np.array([g.width_km, g.height_km]) / chord_radius
                    if _on_plane(g) and g.wraps else None)
         pairs = candidate_pairs(chords, labels, major_count=major_count,
-            radius_km=chord_radius, max_link_km=cfg.road_max_link_km, removed=removed, periods=periods)
+            radius_km=chord_radius, max_link_km=cfg.road_max_link_km, removed=removed, periods=periods,
+            wrap_rows=getattr(g, "wraps_y", True))
         if self.held is not None:
             # A local rebuild: away from the edit the roads join the places
             # they joined (world/local_peoples.py).
@@ -1412,7 +1413,7 @@ class Settlements:
             owner, dist = realm_flood(
                 cc, starts, weight, ceiling, claims=claims, mine_cost=mine_cost,
                 theirs_cost=theirs_cost, powers=powers, sea=sea_c, barrier=barrier_c,
-                wrap_rows=_on_plane(g) and g.wraps, wrap_columns=not _on_plane(g) or g.wraps)
+                wrap_rows=_on_plane(g) and getattr(g, "wraps_y", g.wraps), wrap_columns=not _on_plane(g) or g.wraps)
             return owner, dist, absorbed
 
         # How far a capital's writ runs, in kilometres.

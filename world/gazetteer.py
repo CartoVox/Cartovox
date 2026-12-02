@@ -691,7 +691,7 @@ class _World:
                    or self.manifest.get("name") or "This world")
 
     @cached_property
-    def sheet(self) -> Optional[Tuple[float, float, bool]]:
+    def sheet(self) -> Optional[Tuple[float, float, bool, bool]]:
         """A flat world's sheet, (width km, height km, whether it wraps), or
         None. Its points are frame degrees (world/planar_grid.py): a place on
         a plane, measured and given in km, never a latitude."""
@@ -699,7 +699,7 @@ class _World:
         size = flat.get("sheet_km") if isinstance(flat, Mapping) else None
         if not isinstance(size, list) or len(size) != 2 or not all(_num(v) for v in size):
             return None
-        return float(size[0]), float(size[1]), flat.get("edge") == "wrap"
+        return float(size[0]), float(size[1]), flat.get("edge") in ("ring", "wrap"), flat.get("edge") == "wrap"
 
     @cached_property
     def radius_km(self) -> float:
@@ -713,11 +713,12 @@ class _World:
     def _sheet_offset(self, lat1: float, lon1: float, lat2: float, lon2: float
                       ) -> Tuple[float, float]:
         """(east, north) km from the first point to the second on the sheet."""
-        width, height, wraps = self.sheet
+        width, height, wraps, wraps_y = self.sheet
         east = (float(lon2) - float(lon1)) / 360.0 * width
         north = (float(lat2) - float(lat1)) / 180.0 * height
         if wraps:
             east -= width * round(east / width)
+        if wraps_y:
             north -= height * round(north / height)
         return east, north
 

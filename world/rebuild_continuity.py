@@ -20,7 +20,8 @@ def metric_record(config):
     """Persist the original world's measure for later identity decisions."""
     sheet = sheet_of(config)
     if sheet is not None:
-        return {"sheet": {"width_km": sheet.width_km, "height_km": sheet.height_km, "wraps": sheet.wraps}}
+        return {"sheet": {"width_km": sheet.width_km, "height_km": sheet.height_km, "wraps": sheet.wraps,
+                          **({"wraps_y": False} if sheet.wraps != sheet.wraps_y else {})}}
     radius = _number(config.get("radius_km")) if isinstance(config, dict) else None
     return {"radius_km": radius if radius and radius > 0 else None}
 
@@ -31,7 +32,7 @@ def saved_metric(record):
         if isinstance(sheet, dict) and type(sheet.get("wraps")) is bool:
             width, height = _number(sheet.get("width_km")), _number(sheet.get("height_km"))
             if width and height and min(width, height) > 0:
-                return Sheet(width, height, sheet["wraps"])
+                return Sheet(width, height, sheet["wraps"], sheet.get("wraps_y"))
         raise ValueError("Invalid saved sheet dimensions for the comparison")
     radius = _number(record.get("radius_km"))
     return radius if radius and radius > 0 else None

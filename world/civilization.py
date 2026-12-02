@@ -255,6 +255,7 @@ def _plane_shore_distance_km(grid, land, coast_dist, nearest_sea):
     dy = (sj - rows).astype(float)
     if grid.wraps:
         dx = dx - w * np.round(dx / w)
+    if getattr(grid, "wraps_y", grid.wraps):
         dy = dy - h * np.round(dy / h)
     dx, dy = dx * grid.cell_km, dy * grid.cell_km
     norm = np.maximum(np.hypot(dx, dy), 1e-9)

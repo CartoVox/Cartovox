@@ -28,7 +28,7 @@ LOOP_NEIGHBOURS = 4
 LOOP_DETOUR = 1.6
 
 
-def candidate_pairs(xyz, labels, *, major_count, radius_km, max_link_km, removed=(), periods=None):
+def candidate_pairs(xyz, labels, *, major_count, radius_km, max_link_km, removed=(), periods=None, wrap_rows=True):
     """Deterministic endpoint pairs; native routing still supplies every path.
 
     Boruvka group joining scans one distance row at a time. Memory is linear
@@ -74,7 +74,9 @@ def candidate_pairs(xyz, labels, *, major_count, radius_km, max_link_km, removed
     def distances(a):
         delta = xyz - xyz[a]
         if periods is not None:
-            delta[:, :2] -= periods * np.rint(delta[:, :2] / periods)
+            delta[:, 0] -= periods[0] * np.rint(delta[:, 0] / periods[0])
+            if wrap_rows:
+                delta[:, 1] -= periods[1] * np.rint(delta[:, 1] / periods[1])
         squared = np.einsum('ij,ij->i', delta, delta)
         legal = ((labels > 0) & (labels == labels[a]) & (squared <= bound)
                  & np.any(delta != 0, axis=1))

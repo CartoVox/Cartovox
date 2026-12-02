@@ -113,7 +113,7 @@ class WindowCells:
         # Beside a pole the window has no margin rows there to trim, only
         # the pole (downscale ``_pole_margins``), as its own fields have.
         top, bottom = ds._pole_margins(result["bounds"], height, self.lat_step, ds.MARGIN_CELLS)
-        if sheet is not None and sheet.wraps:
+        if sheet is not None and sheet.wraps_y:
             # Joined north and south edges supply the rest of the margin.
             self.row0 -= ds.MARGIN_CELLS - top
             self.rows = np.arange(self.row0, row1 + ds.MARGIN_CELLS - bottom) % height
@@ -160,7 +160,8 @@ class WindowCells:
         rows, cols = self.rows - dy, self.cols - dx
         h, w = self.world_shape
         if self.sheet is None or self.sheet.wraps:
-            rows, cols = rows % h, cols % w
+            rows = rows % h if self.sheet is None or self.sheet.wraps_y else rows.clip(0, h - 1)
+            cols = cols % w
         else:
             rows, cols = rows.clip(0, h - 1), cols.clip(0, w - 1)
         from .downscale import _expand
@@ -1092,7 +1093,7 @@ def settlement_lines(world_dir: str, geography: Mapping[str, Any]) -> Dict[str, 
         """Visible copies of a route or site in the window's pixel frame."""
         if sheet is not None:
             bounds = (west - margin_lon, south - margin_lat, east + margin_lon, north + margin_lat)
-            for run in sheet_line_runs(points, (360., 180.), bounds, sheet.wraps):
+            for run in sheet_line_runs(points, (360., 180.), bounds, sheet.wraps, sheet.wraps_y):
                 yield np.column_stack(((run[:, 0] - west) * width / (east - west),
                                        (north - run[:, 1]) * height / (north - south)))
             return

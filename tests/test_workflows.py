@@ -38,7 +38,7 @@ class CatalogueTests(unittest.TestCase):
         block = shell[shell.index("const START_DOORS"):shell.index("]);", shell.index("const START_DOORS"))]
         doors = re.findall(r"\bid: '(\w+)'", block)
         paths = [row["id"] for row in wf.PATHS]
-        expected = paths[:paths.index("deep_time")] + ["flat"] + paths[paths.index("deep_time"):]
+        expected = paths[:paths.index("deep_time")] + ["ringworld", "flat"] + paths[paths.index("deep_time"):]
         self.assertEqual(doors, expected)
         routing = (WEB / "create-routing.js").read_text(encoding="utf-8")
         self.assertIn("AtlasCreateWorkspace?.START_DOORS", routing)

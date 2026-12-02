@@ -36,10 +36,10 @@
   const MODES = Object.freeze(['raise', 'lower', 'land', 'sea']);
   const EDGE_WORDS = Object.freeze({
     sea: 'Open sea all round', walled: "A wall at the world's end",
-    wrap: 'Wraps round, east to west and north to south',
+    ring: 'Ringworld', wrap: 'Wraps round, east to west and north to south',
   });
   const SUN_WORDS = Object.freeze({
-    circling: 'A sun that circles above', fixed: 'A sun that stands still', twin: 'Two suns circling',
+    central: 'Central lamp', circling: 'A sun that circles above', fixed: 'A sun that stands still', twin: 'Two suns circling',
   });
   /* The card stands in the planet card's place, so closing it is putting
      the planet away (world-panel-manager.js keeps the same preference). */
@@ -59,7 +59,7 @@
     const width = Number(size[0]);
     const height = Number(size[1]);
     if (!(width > 0) || !(height > 0)) return null;
-    return Object.freeze({ width_km: width, height_km: height, wraps: card.edge === 'wrap',
+    return Object.freeze({ width_km: width, height_km: height, wraps: ['wrap', 'ring'].includes(card.edge),
       edge: card.edge || 'sea' });
   }
 
@@ -72,6 +72,17 @@
     const grid = card.grid || {};
     return [
       [t('Sheet'), t('{width} × {height} km', { width: grouped(sheet[0]), height: grouped(sheet[1]) })],
+      ...(card.ringworld ? [
+        [t('Circumference (km)'), grouped(card.ringworld.circumference_km)],
+        [t('Belt width (km)'), grouped(card.ringworld.width_km)],
+        [t('Surface gravity (m/s²)'), grouped(card.ringworld.gravity_ms2, 2)],
+        [t('Spin period (hours)'), grouped(card.ringworld.rotation_hours, 2)],
+        [t('Spin direction'), t(card.ringworld.rotation_direction === 'retrograde' ? 'Retrograde' : 'Prograde')],
+        [t('Shadow screens'), grouped(card.ringworld.daylight_fraction === 1 ? 0 : card.ringworld.screens)],
+        [t('Rim height (m)'), grouped(card.ringworld.rim_height_m)],
+        [t('Lighting cycle (hours)'), grouped(card.ringworld.cycle_hours)],
+        [t('Daylight fraction'), grouped(card.ringworld.daylight_fraction, 2)],
+      ] : []),
       [t('The edge'), t(EDGE_WORDS[card.edge] || EDGE_WORDS.sea)],
       [t('The sun'), t(SUN_WORDS[card.sun] || SUN_WORDS.circling)],
       [t('Cells'), t('{columns} × {rows}, {km} km each', {
@@ -167,10 +178,24 @@
       const toggle = el('btn-toggle-flat-world');
       if (toggle) {
         toggle.hidden = !open();
+        const heading = card?.ringworld ? 'Ringworld' : 'Flat world';
+        toggle.textContent = t(heading);
+        toggle.dataset.i18n = heading;
         toggle.setAttribute('aria-pressed', String(open() && !putAway));
       }
       section.hidden = !open() || putAway;
       if (section.hidden) return;
+      const title = el('flat-world-card-title');
+      if (title) {
+        title.dataset.i18n = card.ringworld ? 'Ringworld' : 'Flat world';
+        title.textContent = t(title.dataset.i18n);
+      }
+      const picture = el('ringworld-portrait');
+      if (picture) {
+        picture.hidden = !card.ringworld;
+        if (card.ringworld) picture.src = `/api/worlds/${encodeURIComponent(world.id)}/file/maps/ringworld.png`;
+        else picture.removeAttribute('src');
+      }
       const list = el('flat-world-card-facts');
       if (list) {
         list.replaceChildren();
@@ -238,8 +263,9 @@
       const line = el('flat-night-status');
       const month = Number(el('flat-night-month')?.value) || 0;
       if (line) {
-        line.textContent = open() ? t('Month {month}, {time} on the north edge', {
-          month: month + 1, time: nightClock() }) : '';
+        if (!open()) line.textContent = '';
+        else if (card.ringworld) line.textContent = nightClock();
+        else line.textContent = t('Month {month}, {time} on the north edge', {month: month + 1, time: nightClock()});
       }
       if (!picture) return;
       const image = el('active-map-img');
@@ -258,6 +284,20 @@
     }
 
     function syncNightClock() {
+      const ring = Boolean(card?.ringworld);
+      const monthLabel = el('flat-night-month')?.closest?.('label');
+      if (monthLabel) monthLabel.hidden = ring;
+      const hourLabel = el('flat-night-hour')?.closest?.('label')?.querySelector('span');
+      const note = el('flat-world-night')?.querySelector?.('p.side-note');
+      const hourWord = ring ? 'Hour at the map centre' : "Hour, by the north edge's clock";
+      const noteWord = ring ? 'A central lamp lights the inner belt. The lighting cycle is independent of spin.'
+        : 'Where it is night on the sheet at a month and hour, as the sun or suns stand.';
+      for (const [node, key] of [[hourLabel, hourWord], [note, noteWord]]) {
+        if (node) {
+          node.dataset.i18n = key;
+          node.textContent = t(key);
+        }
+      }
       const hour = el('flat-night-hour');
       const day = Number(card?.day_hours);
       if (hour && day > 0) {

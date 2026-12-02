@@ -44,7 +44,7 @@ from functools import cached_property
 
 import numpy as np
 
-EDGES = ("sea", "walled", "wrap")
+EDGES = ("sea", "walled", "wrap", "ring")
 OUTLINES = ("rectangle", "ellipse", "mask")
 #: A flat world's sheet, km on a side.
 SIDE_KM_RANGE = (500.0, 40000.0)
@@ -59,7 +59,7 @@ def clean_edge(edge, outline: str = "rectangle") -> str:
     value = str(edge or "sea")
     if value not in EDGES:
         value = "sea"
-    if value == "wrap" and outline != "rectangle":
+    if value in {"wrap", "ring"} and outline != "rectangle":
         return "sea"
     return value
 
@@ -94,7 +94,8 @@ class PlanarGrid:
         self.edge = clean_edge(edge)
         self.width_km = self.w * self.cell_km
         self.height_km = self.h * self.cell_km
-        self.wraps = self.edge == "wrap"
+        self.wraps = self.edge in {"wrap", "ring"}
+        self.wraps_y = self.edge == "wrap"
         self.gpu_backend = None
         # Read by the globe grid's readers as the cell size, pi * r / h.
         self.radius_km = self.cell_km * self.h / math.pi
@@ -183,7 +184,7 @@ class PlanarGrid:
         edge cell repeated."""
         a = np.asarray(a)
         n = int(n)
-        if self.wraps:
+        if self.wraps_y or (axis == -1 and self.wraps):
             return np.roll(a, n, axis=axis)
         size = a.shape[axis]
         if n == 0 or size == 0:
@@ -262,9 +263,9 @@ class PlanarGrid:
 
     # -- distance ----------------------------------------------------------
 
-    def _nearest(self, d, period):
+    def _nearest(self, d, period, *, north=False):
         """A coordinate difference brought to its nearest image on a torus."""
-        if not self.wraps:
+        if not (self.wraps_y if north else self.wraps):
             return d
         return d - period * np.round(d / period)
 
@@ -272,7 +273,7 @@ class PlanarGrid:
         """Every cell's (east, north) offset in km from a sheet point (the
         planar ``sphere.ground_offsets_km``)."""
         east = self._nearest(self.x2d_km - float(x_km), self.width_km)
-        north = self._nearest(self.y2d_km - float(y_km), self.height_km)
+        north = self._nearest(self.y2d_km - float(y_km), self.height_km, north=True)
         return east, north
 
     def distance_km(self, xa, ya, xb, yb):
@@ -280,7 +281,7 @@ class PlanarGrid:
         dx = self._nearest(np.asarray(xb, dtype=float) - np.asarray(xa, dtype=float),
                            self.width_km)
         dy = self._nearest(np.asarray(yb, dtype=float) - np.asarray(ya, dtype=float),
-                           self.height_km)
+                           self.height_km, north=True)
         return np.hypot(dx, dy)
 
     def great_circle_km(self, xyz_a, xyz_b):
@@ -320,7 +321,7 @@ class PlanarGrid:
         col = int(math.floor((float(x_km) + self.width_km / 2.0) / self.cell_km))
         row = int(math.floor((self.height_km / 2.0 - float(y_km)) / self.cell_km))
         if self.wraps:
-            return row % self.h, col % self.w
+            return (row % self.h if self.wraps_y else min(max(row, 0), self.h - 1)), col % self.w
         return min(max(row, 0), self.h - 1), min(max(col, 0), self.w - 1)
 
     def distance_to(self, mask, labels=None):
@@ -346,7 +347,7 @@ class PlanarGrid:
         seed_c = np.where(mask, cols, -1)
 
         def gap(sr, sc):
-            dr = self._nearest((sr - rows).astype(float), float(h))
+            dr = self._nearest((sr - rows).astype(float), float(h), north=True)
             dc = self._nearest((sc - cols).astype(float), float(w))
             far = (sr < 0)
             d2 = dr * dr + dc * dc
@@ -394,6 +395,8 @@ class PlanarGrid:
         wy = y / self.height_km
         here = sample(self.xyz)
         east = sample(self.points(self.x2d_km - self.width_km, self.y2d_km))
+        if not self.wraps_y:
+            return (here * (1 - wx) + east * wx) / np.hypot(1 - wx, wx)
         south = sample(self.points(self.x2d_km, self.y2d_km + self.height_km))
         both = sample(self.points(self.x2d_km - self.width_km, self.y2d_km + self.height_km))
         blended = (here * (1 - wx) * (1 - wy) + east * wx * (1 - wy)
@@ -530,15 +533,17 @@ class Sheet:
     it always did.
     """
 
-    __slots__ = ("width_km", "height_km", "wraps")
+    __slots__ = ("width_km", "height_km", "wraps", "wraps_y")
 
-    def __init__(self, width_km: float, height_km: float, wraps: bool = False):
+    def __init__(self, width_km: float, height_km: float, wraps: bool = False, wraps_y: bool | None = None):
         self.width_km = float(width_km)
         self.height_km = float(height_km)
         self.wraps = bool(wraps)
+        self.wraps_y = self.wraps if wraps_y is None else bool(wraps_y)
 
     def __repr__(self) -> str:
-        return f"Sheet({self.width_km:g}, {self.height_km:g}, wraps={self.wraps})"
+        axes = ", wraps_y=False" if self.wraps != self.wraps_y else ""
+        return f"Sheet({self.width_km:g}, {self.height_km:g}, wraps={self.wraps}{axes})"
 
     def __eq__(self, other) -> bool:
         return isinstance(other, Sheet) and self.key() == other.key()
@@ -548,7 +553,8 @@ class Sheet:
 
     def key(self) -> tuple:
         """What a memo keys a sheet's reading by."""
-        return ("sheet", self.width_km, self.height_km, self.wraps)
+        key = ("sheet", self.width_km, self.height_km, self.wraps)
+        return (*key, "ring") if self.wraps != self.wraps_y else key
 
     def offsets(self, lat1, lon1, lat2, lon2):
         """(east, north) km from the first frame point to the second."""
@@ -556,6 +562,7 @@ class Sheet:
         north = (np.asarray(lat2, dtype=float) - np.asarray(lat1, dtype=float)) / 180.0 * self.height_km
         if self.wraps:
             east = east - self.width_km * np.round(east / self.width_km)
+        if self.wraps_y:
             north = north - self.height_km * np.round(north / self.height_km)
         return east, north
 
@@ -596,7 +603,7 @@ class Sheet:
         return self.dx_km(width) * self.dy_km(height)
 
 
-def torus_components(mask):
+def torus_components(mask, wrap_rows=True):
     """Yield each connected patch's native cells and a continuous drawing frame.
 
     Use the smallest interval containing its rows and columns. Where a patch
@@ -604,7 +611,7 @@ def torus_components(mask):
     """
     from .contact import label_landmasses
     mask = np.asarray(mask, dtype=bool)
-    labels = label_landmasses(mask, wrap_rows=True)
+    labels = label_landmasses(mask, wrap_rows=wrap_rows)
     indices = np.flatnonzero(mask)
     if not indices.size:
         return
@@ -614,6 +621,8 @@ def torus_components(mask):
     for native in np.split(cells, np.flatnonzero(np.diff(ids[order])) + 1):
         drawing = native.copy()
         for axis, length in enumerate(mask.shape):
+            if axis == 0 and not wrap_rows:
+                continue
             values = np.unique(native[:, axis])
             gaps = np.diff(values, append=values[0] + length)
             if gaps[-1] == gaps.max():
@@ -628,7 +637,7 @@ def torus_components(mask):
 def torus_parts(grid, mask, min_area_km2=0.0):
     """Components measured in the same frame in which a seam-crossing patch is drawn."""
     parts = []
-    for cells, drawing in torus_components(mask):
+    for cells, drawing in torus_components(mask, grid.wraps_y):
         area = len(cells) * grid.cell_km ** 2
         if area < min_area_km2:
             continue
@@ -644,7 +653,7 @@ def torus_parts(grid, mask, min_area_km2=0.0):
     return sorted(parts, key=lambda part: -part["area_km2"])
 
 
-def sheet_line_runs(points, periods, bounds, wraps):
+def sheet_line_runs(points, periods, bounds, wraps, wraps_y=True):
     """A sheet polyline in a rectangular viewport, including each visible torus copy.
 
     Points and periods use the same x/y units. Bounds are xmin, ymin, xmax, ymax.
@@ -657,9 +666,13 @@ def sheet_line_runs(points, periods, bounds, wraps):
     periods = np.asarray(periods, dtype=float)
     low, high = np.asarray(bounds[:2]), np.asarray(bounds[2:])
     if wraps:
-        line = np.unwrap(line / periods, axis=0, period=1.0) * periods
+        line = line.copy()
+        axes = slice(None) if wraps_y else slice(0, 1)
+        line[:, axes] = np.unwrap(line[:, axes] / periods[axes], axis=0, period=1.0) * periods[axes]
         first = np.ceil((low - line.max(axis=0)) / periods).astype(int)
         last = np.floor((high - line.min(axis=0)) / periods).astype(int)
+        if not wraps_y:
+            first[1] = last[1] = 0
     else:
         first = last = (0, 0)
     for x in range(first[0], last[0] + 1):
@@ -677,7 +690,7 @@ def sheet_grid(sheet: "Sheet", height: int, width: int) -> PlanarGrid:
     world/species_ranges.py ``Habitat``) handed only the sheet: its cells,
     and its east and west edges joined only on a torus."""
     return PlanarGrid(int(width), int(height), sheet.dx_km(width),
-                      edge="wrap" if sheet.wraps else "sea")
+                      edge="wrap" if sheet.wraps_y else "ring" if sheet.wraps else "sea")
 
 
 def sheet_of(source) -> "Sheet | None":
@@ -688,7 +701,7 @@ def sheet_of(source) -> "Sheet | None":
     if source is None:
         return None
     if getattr(source, "plane", False) and hasattr(source, "width_km"):
-        return Sheet(source.width_km, source.height_km, getattr(source, "wraps", False))
+        return Sheet(source.width_km, source.height_km, getattr(source, "wraps", False), getattr(source, "wraps_y", None))
     from .grid_for import is_flat, world_config
     if not is_flat(source):
         return None
@@ -699,7 +712,7 @@ def sheet_of(source) -> "Sheet | None":
         get = lambda name, default: (config.get(name, default)  # noqa: E731
                                      if config.get(name) is not None else default)
     width_km, height_km, _outline, edge = _sheet_settings(get)
-    return Sheet(width_km, height_km, edge == "wrap")
+    return Sheet(width_km, height_km, edge in {"wrap", "ring"}, edge == "wrap")
 
 
 _MEASURING: contextvars.ContextVar = contextvars.ContextVar("planar_sheet", default=None)

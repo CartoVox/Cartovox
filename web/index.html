@@ -5402,6 +5402,7 @@
                 <button id="btn-close-flat-world" class="icon-btn" type="button"
                         data-panel-close aria-label="Close flat world" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </div>
+              <img id="ringworld-portrait" width="300" height="170" hidden alt="" />
               <dl id="flat-world-card-facts" class="flat-world-facts"></dl>
               <a id="flat-world-download" class="btn btn-ghost btn-sm btn-block" download
                  data-i18n="Download this map (PNG)">Download this map (PNG)</a>
@@ -9434,6 +9435,10 @@
                 <svg class="icon"><use href="#i-disc"/></svg>
                 <span><strong data-i18n="A disc world">A disc world</strong></span>
               </button>
+              <button type="button" class="home-start-card" data-open-ringworld>
+                <svg class="icon"><use href="#i-disc"/></svg>
+                <span><strong data-i18n="Ringworld">Ringworld</strong></span>
+              </button>
               <!-- A flat world is its own start (flat-world-create.js, its own
                    sheet and build), experimental, so it follows the depth. -->
               <button type="button" class="home-start-card" data-open-flat-world data-depth="advanced">
@@ -13070,6 +13075,7 @@
   <script src="import-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="create-remembered.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="region-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="ringworld-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="flat-world-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="candidate-why.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="settings-questions.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>

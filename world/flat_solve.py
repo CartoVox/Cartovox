@@ -60,18 +60,21 @@ class Stencil:
         return out
 
 
-def stencil(h: int, w: int, wraps: bool) -> Stencil:
+def stencil(h: int, w: int, wraps: bool, wraps_y: bool | None = None) -> Stencil:
     """The neighbour table of a ``h x w`` sheet; row 0 is the north edge."""
     n = h * w
     rows, cols = np.divmod(np.arange(n), w)
     table = np.empty((4, n), dtype=np.int64)
+    if wraps_y is None:
+        wraps_y = wraps
     for d, (dr, dc) in enumerate(((0, 1), (0, -1), (-1, 0), (1, 0))):
         r, c = rows + dr, cols + dc
         if wraps:
-            table[d] = (r % h) * w + (c % w)
-        else:
-            ok = (r >= 0) & (r < h) & (c >= 0) & (c < w)
-            table[d] = np.where(ok, np.clip(r, 0, h - 1) * w + np.clip(c, 0, w - 1), n)
+            c %= w
+        if wraps_y:
+            r %= h
+        ok = (r >= 0) & (r < h) & (c >= 0) & (c < w)
+        table[d] = np.where(ok, r * w + c, n)
     return Stencil(h=h, w=w, neighbour=table)
 
 

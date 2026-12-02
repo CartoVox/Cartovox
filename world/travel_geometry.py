@@ -78,11 +78,12 @@ class SheetTravelGrid(TravelGrid):
 
     plane = True
 
-    def __init__(self, width, height, cell_km, wraps=False):
+    def __init__(self, width, height, cell_km, wraps=False, wraps_y=None):
         cell_km = float(cell_km)
         super().__init__(width, height, cell_km * int(height) / math.pi)
         self.cell_km = cell_km
         self.wraps = bool(wraps)
+        self.wraps_y = self.wraps if wraps_y is None else wraps_y
         self.width_km = self.w * cell_km
         self.height_km = self.h * cell_km
         self.x_km = (np.arange(self.w) + 0.5) * cell_km - self.width_km / 2.0
@@ -90,13 +91,13 @@ class SheetTravelGrid(TravelGrid):
         self.xyz = _SheetPoints(self)
         self.dlat_km = cell_km
 
-    def _nearest(self, d, period):
-        return d - period * np.round(d / period) if self.wraps else d
+    def _nearest(self, d, period, *, north=False):
+        return d - period * np.round(d / period) if (self.wraps_y if north else self.wraps) else d
 
     def great_circle_km(self, xyz_a, xyz_b):
         xyz_a, xyz_b = np.asarray(xyz_a, dtype=float), np.asarray(xyz_b, dtype=float)
         east = self._nearest(xyz_b[..., 0] - xyz_a[..., 0], self.width_km)
-        north = self._nearest(xyz_b[..., 1] - xyz_a[..., 1], self.height_km)
+        north = self._nearest(xyz_b[..., 1] - xyz_a[..., 1], self.height_km, north=True)
         return np.hypot(east, north)
 
     def bearing(self, start, end):
@@ -104,7 +105,7 @@ class SheetTravelGrid(TravelGrid):
         r, c = start
         rr, cc = end
         east = float(self._nearest(self.x_km[cc] - self.x_km[c], self.width_km))
-        north = float(self._nearest(self.y_km[rr] - self.y_km[r], self.height_km))
+        north = float(self._nearest(self.y_km[rr] - self.y_km[r], self.height_km, north=True))
         norm = math.hypot(east, north) or 1.
         return east / norm, north / norm
 
@@ -116,7 +117,7 @@ def travel_grid_for(config, width: int, height: int, radius_km: float) -> Travel
     sheet = sheet_of(config)
     if sheet is None:
         return TravelGrid(width, height, radius_km)
-    return SheetTravelGrid(width, height, sheet.dx_km(width), wraps=sheet.wraps)
+    return SheetTravelGrid(width, height, sheet.dx_km(width), wraps=sheet.wraps, wraps_y=sheet.wraps_y)
 
 
 def travel_router(grid, mask, radius_km=None, **kwargs):

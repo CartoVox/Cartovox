@@ -202,7 +202,7 @@ def preview(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     # `Settlements.build_realms` measures it.
     plain = np.array([1.0 if seat["cradle"] else REALM_MINOR_COST for seat in rows])
     flat = getattr(grid, "plane", False)
-    edges = {"wrap_rows": flat and grid.wraps, "wrap_columns": not flat or grid.wraps}
+    edges = {"wrap_rows": flat and getattr(grid, "wraps_y", grid.wraps), "wrap_columns": not flat or grid.wraps}
     owner, dist = realm_flood(cc, starts, plain, **edges)
     places = [{"row": seat["row"], "col": seat["col"]} for seat in rows]
     rates = settle._cost_per_km(owner, dist, [(place, True) for place in places], k, land_c, walk_km)

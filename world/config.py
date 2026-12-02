@@ -164,6 +164,9 @@ class PlanetConfig:
     flat_height_km: float = 4000.0     # the sheet, north to south
     flat_edge: str = "sea"             # sea, walled, or wrap (a torus)
     flat_mask_path: str = ""           # the outline picture: light is the world
+    ring_rim_height_m: float = 1500.0
+    ring_screens: int = 1             # evenly spaced shadows along the belt
+    ring_daylight: float = 0.5         # fraction of a lighting cycle exposed to the central lamp
     flat_sun: str = "circling"         # circling, fixed, or twin
     flat_sun_height_km: float = 3000.0  # how high the sun rides over the plane
     flat_sun_reach: float = 1.2        # how far its light falls, x the sheet's half-diagonal
@@ -940,6 +943,7 @@ SETTING_CHOICES = {
     "flat_edge": (
         ("sea", "Open sea all round"),
         ("walled", "A wall at the world's end"),
+        ("ring", "Ringworld"),
         ("wrap", "Wraps round, east to west and north to south"),
     ),
     "flat_sun": (
@@ -1136,6 +1140,9 @@ LIMITS = {
     "disc_warm_ring_deg": (0.0, 90.0),
     "disc_climate_scale": (0.4, 6.0),
     "disc_cold_ring_deg": (0.0, 70.0),
+    "ring_rim_height_m": (0.0, 8000.0),
+    "ring_daylight": (0.1, 1.0),
+    "ring_screens": (1, 32),
     "flat_width_km": (500.0, 40000.0),
     "flat_height_km": (500.0, 40000.0),
     "flat_sun_height_km": (100.0, 40000.0),
@@ -1428,6 +1435,7 @@ _HIDDEN_IN_STUDIO = {
     "disc_cold_ring_deg",
     # A flat world's sheet sets these (docs/design/flat-worlds.md).
     "flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_mask_path",
+    "ring_rim_height_m", "ring_daylight", "ring_screens",
     "flat_sun", "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
     "flat_wind_turn_deg", "flat_spin_gradient",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",

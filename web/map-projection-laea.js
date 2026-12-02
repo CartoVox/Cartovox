@@ -78,7 +78,7 @@
     let y = (lat - lat0) / 180 * sheet.height_km;
     if (sheet.wraps) {
       x -= sheet.width_km * Math.round(x / sheet.width_km);
-      y -= sheet.height_km * Math.round(y / sheet.height_km);
+      if (sheet.edge !== 'ring' && sheet.wraps_y !== false) y -= sheet.height_km * Math.round(y / sheet.height_km);
     }
     return { x, y };
   }
@@ -87,7 +87,7 @@
     let lat = lat0 + y / sheet.height_km * 180;
     let lon = lon0 + x / sheet.width_km * 360;
     if (sheet.wraps) {
-      lat = ((((lat + 90) % 180) + 180) % 180) - 90;
+      lat = sheet.edge === 'ring' || sheet.wraps_y === false ? Math.max(-90, Math.min(90, lat)) : ((((lat + 90) % 180) + 180) % 180) - 90;
       lon = wrap(lon);
     } else {
       lat = Math.max(-90, Math.min(90, lat));

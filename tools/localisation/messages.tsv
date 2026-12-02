@@ -35616,3 +35616,28 @@ GeoJSON features	GeoJSON-Objekte	Éléments GeoJSON	Elementos GeoJSON	Elementos 
 Just rivers	Nur Flüsse	Rivières uniquement	Solo ríos	Apenas rios	Tylko rzeki
 Just outline	Nur Umriss	Contour uniquement	Solo el contorno	Apenas o contorno	Tylko zarys
 Choose All, Just rivers or Just outline.	Wähle „Alle“, „Nur Flüsse“ oder „Nur Umriss“.	Choisissez « Tous », « Rivières uniquement » ou « Contour uniquement ».	Elige «Todos», «Solo ríos» o «Solo el contorno».	Escolha «Todos», «Apenas rios» ou «Apenas o contorno».	Wybierz „Wszystkie”, „Tylko rzeki” lub „Tylko zarys”.
+Ringworld	Ringwelt	Monde-anneau	Mundo anillo	Mundo anel	Świat pierścieniowy
+The inner belt wraps from east to west. Its two rims bound the map.	Das innere Band schließt sich von Ost nach West. Seine beiden Ränder begrenzen die Karte.	La bande intérieure se referme d’est en ouest. Ses deux rebords délimitent la carte.	La banda interior se une de este a oeste. Sus dos bordes delimitan el mapa.	A faixa interna dá a volta de leste a oeste. As suas duas bordas delimitam o mapa.	Wewnętrzny pas zamyka się ze wschodu na zachód. Jego dwa obrzeża wyznaczają granice mapy.
+Circumference (km)	Umfang (km)	Circonférence (km)	Circunferencia (km)	Circunferência (km)	Obwód (km)
+Belt width (km)	Bandbreite (km)	Largeur de la bande (km)	Anchura de la banda (km)	Largura da faixa (km)	Szerokość pasa (km)
+Rim height (m)	Randhöhe (m)	Hauteur des rebords (m)	Altura de los bordes (m)	Altura das bordas (m)	Wysokość obrzeży (m)
+Central lamp flux (W/m²)	Bestrahlungsstärke der zentralen Lampe (W/m²)	Éclairement de la lampe centrale (W/m²)	Irradiancia de la lámpara central (W/m²)	Irradiância da lâmpada central (W/m²)	Natężenie promieniowania lampy centralnej (W/m²)
+Equal day and night	Gleich lange Tage und Nächte	Jours et nuits de même durée	Día y noche de igual duración	Dia e noite de igual duração	Dzień i noc tej samej długości
+Long nights	Lange Nächte	Nuits longues	Noches largas	Noites longas	Długie noce
+Long days	Lange Tage	Jours longs	Días largos	Dias longos	Długie dni
+Continuous daylight	Dauerhaftes Tageslicht	Jour permanent	Luz diurna continua	Luz diurna contínua	Wieczny dzień
+Daylight fraction	Tageslichtanteil	Fraction éclairée du cycle	Fracción del ciclo con luz	Fração do ciclo com luz	Udział dnia w cyklu
+Lighting cycle (hours)	Lichtzyklus (Stunden)	Cycle d’éclairage (heures)	Ciclo de iluminación (horas)	Ciclo de iluminação (horas)	Cykl oświetlenia (godziny)
+Radius {radius} km · spin period {hours} h	Radius {radius} km · Rotationsdauer {hours} h	Rayon {radius} km · période de rotation {hours} h	Radio {radius} km · periodo de rotación {hours} h	Raio {radius} km · período de rotação {hours} h	Promień {radius} km · okres obrotu {hours} h
+Build ringworld	Ringwelt erstellen	Créer le monde-anneau	Crear mundo anillo	Criar mundo anel	Utwórz świat pierścieniowy
+Building the ringworld…	Ringwelt wird erstellt…	Création du monde-anneau…	Creando el mundo anillo…	A criar o mundo anel…	Tworzenie świata pierścieniowego…
+The ringworld could not be built.	Die Ringwelt konnte nicht erstellt werden.	Le monde-anneau n’a pas pu être créé.	No se pudo crear el mundo anillo.	Não foi possível criar o mundo anel.	Nie udało się utworzyć świata pierścieniowego.
+Central lamp	Zentrale Lampe	Lampe centrale	Lámpara central	Lâmpada central	Lampa centralna
+Spin period (hours)	Rotationsdauer (Stunden)	Période de rotation (heures)	Periodo de rotación (horas)	Período de rotação (horas)	Okres obrotu (godziny)
+A ringworld setting is outside its allowed range.	Eine Einstellung der Ringwelt liegt außerhalb des zulässigen Bereichs.	Un réglage du monde-anneau dépasse les limites autorisées.	Un ajuste del mundo anillo está fuera del intervalo permitido.	Uma definição do mundo anel está fora do intervalo permitido.	Ustawienie świata pierścieniowego jest poza dozwolonym zakresem.
+The belt width must be at most half its circumference.	Die Bandbreite darf höchstens die Hälfte des Umfangs betragen.	La largeur de la bande ne peut dépasser la moitié de sa circonférence.	La anchura de la banda no puede superar la mitad de su circunferencia.	A largura da faixa não pode exceder metade da circunferência.	Szerokość pasa nie może przekraczać połowy obwodu.
+A central lamp lights the inner belt. The lighting cycle is independent of spin.	Eine zentrale Lampe beleuchtet das innere Band. Der Lichtzyklus ist von der Rotation unabhängig.	Une lampe centrale éclaire la bande intérieure. Le cycle d’éclairage est indépendant de la rotation.	Una lámpara central ilumina la banda interior. El ciclo de iluminación es independiente de la rotación.	Uma lâmpada central ilumina a faixa interna. O ciclo de iluminação é independente da rotação.	Centralna lampa oświetla wewnętrzny pas. Cykl oświetlenia jest niezależny od obrotu.
+Ringworld · {width} × {height} km	Ringwelt · {width} × {height} km	Monde-anneau · {width} × {height} km	Mundo anillo · {width} × {height} km	Mundo anel · {width} × {height} km	Świat pierścieniowy · {width} × {height} km
+Generate languages	Sprachen generieren	Générer des langues	Generar lenguas	Gerar línguas	Generuj języki
+Shadow screens	Schattenschirme	Écrans d’ombrage	Pantallas de sombra	Painéis de sombra	Ekrany zacieniające
+Hour at the map centre	Uhrzeit in der Kartenmitte	Heure au centre de la carte	Hora en el centro del mapa	Hora no centro do mapa	Godzina w środku mapy

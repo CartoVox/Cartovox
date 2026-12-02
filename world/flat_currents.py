@@ -83,7 +83,7 @@ def basins(grid, sea):
     """The seas of the sheet, four-connected (wrapping on a torus), numbered
     from 1 by size; 0 on land and in the void."""
     from .flat_climate import label_four
-    return label_four(sea, grid.wraps)
+    return label_four(sea, grid.wraps, grid.wraps_y)
 
 
 def wind_stress(u_monthly, v_monthly):
@@ -102,11 +102,13 @@ def islands(grid, sea):
     largest; smaller ones stay at the coast's ``psi = 0``."""
     from .flat_climate import label_four
     land = ~sea & grid.inside
-    labels = label_four(land, grid.wraps)
+    labels = label_four(land, grid.wraps, grid.wraps_y)
     if not labels.max():
         return labels
     fixed = np.zeros(int(labels.max()) + 1, dtype=bool)
-    if grid.wraps:
+    if grid.edge == "ring":
+        fixed[np.unique(labels[[0, -1], :])] = True
+    elif grid.wraps:
         fixed[1] = True
     else:
         rim = np.zeros(land.shape, dtype=bool)

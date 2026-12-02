@@ -106,7 +106,7 @@ class Landmasses:
         land = np.asarray(land, dtype=bool)
         plane = bool(getattr(grid, "plane", False))
         self.labels = label_landmasses(land, wrap=not plane or bool(grid.wraps),
-                                       wrap_rows=bool(plane and grid.wraps))
+                                       wrap_rows=bool(plane and getattr(grid, "wraps_y", grid.wraps)))
         self.count = int(self.labels.max()) + 1 if self.labels.size else 0
         if self.count:
             area = np.broadcast_to(grid.cell_area_km2, land.shape)

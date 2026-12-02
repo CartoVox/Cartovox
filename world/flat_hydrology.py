@@ -140,10 +140,11 @@ def neighbour_table(grid):
     for dr, dc in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
         r, c = rows + dr, cols + dc
         if grid.wraps:
-            table.append((r % h) * w + (c % w))
-        else:
-            ok = (r >= 0) & (r < h) & (c >= 0) & (c < w)
-            table.append(np.where(ok, np.clip(r, 0, h - 1) * w + np.clip(c, 0, w - 1), -1))
+            c %= w
+        if grid.wraps_y:
+            r %= h
+        ok = (r >= 0) & (r < h) & (c >= 0) & (c < w)
+        table.append(np.where(ok, r * w + c, -1))
     return np.stack(table, axis=1)
 
 

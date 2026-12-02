@@ -230,7 +230,9 @@
         const doors = globalThis.AtlasCreateWorkspace?.START_DOORS || [];
         const cards = [];
         for (const door of doors) {
-          const row = door.door ? { ...door, ...FLAT_CARD } : paths.find(path => path.id === door.id);
+          const row = door.id === 'ringworld' ? { ...door, name: 'Ringworld',
+            summary: 'The inner belt wraps from east to west. Its two rims bound the map.', detail: '' }
+            : door.door ? { ...door, ...FLAT_CARD } : paths.find(path => path.id === door.id);
           if (row) cards.push(row);
         }
         return cards.concat(paths.filter(path => !doors.some(door => door.id === path.id)));
@@ -260,13 +262,13 @@
         const rows = question.backVisible ? question.rows : startCards(question.rows);
         const cards = rows.map(row => {
           const door = row.door
-            ? `data-route-door="${escapeHtml(row.id)}" data-depth="${escapeHtml(row.depth)}"`
+            ? `data-route-door="${escapeHtml(row.id)}" ${row.depth ? `data-depth="${escapeHtml(row.depth)}"` : ''}`
             : `data-route-choice="${escapeHtml(row.id)}"`;
           return `
           <button type="button" class="create-choice" ${door}>
             <strong data-i18n="${escapeHtml(row.name)}">${escapeHtml(t(row.name))}</strong>
             <span data-i18n="${escapeHtml(row.summary)}">${escapeHtml(t(row.summary))}</span>
-            <em data-i18n="${escapeHtml(row.detail)}">${escapeHtml(t(row.detail))}</em>
+            ${row.detail ? `<em data-i18n="${escapeHtml(row.detail)}">${escapeHtml(t(row.detail))}</em>` : ''}
           </button>`;
         });
         elements.choices.innerHTML = cards.join('');
@@ -410,6 +412,10 @@
         if (!elements.start) return false;
         initialized = true;
         listen(elements.choices, 'click', async event => {
+          if (event.target.closest?.('[data-route-door="ringworld"]')) {
+            globalThis.AtlasRingworldCreate?.open();
+            return;
+          }
           if (event.target.closest?.('[data-route-door="flat"]')) {
             node('btn-flat-world')?.click();
             return;

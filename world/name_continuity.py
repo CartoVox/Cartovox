@@ -1287,7 +1287,7 @@ def on_sheet(grid: Any):
     if not getattr(grid, "plane", False):
         yield
         return
-    token = _SHEET.set((float(grid.width_km), float(grid.height_km), bool(grid.wraps)))
+    token = _SHEET.set((float(grid.width_km), float(grid.height_km), bool(grid.wraps), getattr(grid, "wraps_y", grid.wraps)))
     try:
         yield
     finally:
@@ -1297,11 +1297,12 @@ def on_sheet(grid: Any):
 def _km(a: List[float], b: List[float], radius: float) -> float:
     sheet = _SHEET.get()
     if sheet is not None:
-        width, height, wraps = sheet
+        width, height, wraps, wraps_y = sheet
         east = (b[1] - a[1]) / 360.0 * width
         north = (b[0] - a[0]) / 180.0 * height
         if wraps:
             east -= width * round(east / width)
+        if wraps_y:
             north -= height * round(north / height)
         return math.hypot(east, north)
     p1, p2 = math.radians(a[0]), math.radians(b[0])

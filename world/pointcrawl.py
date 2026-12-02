@@ -291,7 +291,7 @@ def _km(node, lat, lon, radius, grid=None) -> float:
     if getattr(grid, "plane", False):
         # Straight across a flat world's sheet (world/travel_geometry.py).
         east = grid._nearest((lon - node["lon"]) / 360.0 * grid.width_km, grid.width_km)
-        north = grid._nearest((lat - node["lat"]) / 180.0 * grid.height_km, grid.height_km)
+        north = grid._nearest((lat - node["lat"]) / 180.0 * grid.height_km, grid.height_km, north=True)
         return float(math.hypot(east, north))
     a, b = math.radians(node["lat"]), math.radians(lat)
     d = math.radians(lon - node["lon"])

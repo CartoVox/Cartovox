@@ -186,13 +186,13 @@ def _centre(column, row, size_km):
 FIELDS = ("elevation", "land", "biome_id", "is_river", "lake", "realm")
 
 
-def _sheet_cells(lats, lons, shape, wraps):
+def _sheet_cells(lats, lons, shape, wraps, wraps_y=None):
     """Native sheet cell for each frame point, including either side of a seam."""
     h, w = shape
     r = np.floor((90 - np.asarray(lats)) * (h / 180)).astype(int)
     c = np.floor((np.asarray(lons) + 180) * (w / 360)).astype(int)
     if wraps:
-        return r % h, c % w
+        return (r % h if wraps_y is not False else np.clip(r, 0, h - 1)), c % w
     return np.clip(r, 0, h - 1), np.clip(c, 0, w - 1)
 
 
@@ -271,7 +271,7 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
     cols_in = cols_in[np.argsort(offsets[cols_in])]
     grid_r, grid_c = np.meshgrid(rows_in, cols_in, indexing="ij")
     if outline is not None:
-        outline_rows, outline_cols = _sheet_cells(lats[grid_r], lons[grid_c], outline.shape, plane.wraps)
+        outline_rows, outline_cols = _sheet_cells(lats[grid_r], lons[grid_c], outline.shape, plane.wraps, plane.wraps_y)
         keep = outline[outline_rows, outline_cols]
         grid_r, grid_c = grid_r[keep], grid_c[keep]
     x_km = offsets[grid_c] * km_per_degree * squeeze
@@ -335,7 +335,7 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
         lat = min(north, max(south, lat))
         lon = min(east, max(west, lon))
         if outline is not None:
-            rr, cc = _sheet_cells(lat, lon, outline.shape, plane.wraps)
+            rr, cc = _sheet_cells(lat, lon, outline.shape, plane.wraps, plane.wraps_y)
             if not outline[rr, cc]:
                 continue
         members = groups.get(row * 1_000_000 + column)
@@ -343,7 +343,7 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
             # A hex smaller than a cell reads the cell under its middle.
             rr, cc = fine_cells(refined["window"], (height, width), [lat], [lon])
         elif members is None and plane:
-            rr, cc = _sheet_cells(np.array([lat]), np.array([lon]), (height, width), plane.wraps)
+            rr, cc = _sheet_cells(np.array([lat]), np.array([lon]), (height, width), plane.wraps, plane.wraps_y)
         elif members is None:
             rr = np.array([min(height - 1, max(0, int((90.0 - lat) / 180.0 * height)))])
             cc = np.array([int((lon + 180.0) % 360 / 360.0 * width) % width])
@@ -356,7 +356,8 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
                       "poi": "", "colour": ""})
     return {"size_km": float(size_km), "radius_km": radius, "region": shape["region"], "grid": grid,
             "numbering": numbering,
-            **({"sheet_km": sheet_km, "wraps": plane.wraps} if plane else {}),
+            **({"sheet_km": sheet_km, "wraps": plane.wraps,
+                **({"wraps_y": False} if plane.wraps != plane.wraps_y else {})} if plane else {}),
             "middle_latitude": shape["middle_latitude"], "columns": shape["columns"], "rows": shape["rows"],
             "hexes": hexes, "world": str(summary.get("world_name") or names.get("world") or "")}
 

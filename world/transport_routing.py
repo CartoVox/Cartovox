@@ -316,7 +316,7 @@ class PlanarRouter(NativeRouter):
     def __init__(self, mask, grid, *, diagonal_links=None, wraps=None, wrap_rows=None):
         mask = np.asarray(mask, dtype=bool)
         self.wraps = bool(grid.wraps if wraps is None else wraps)
-        self.wrap_rows = self.wraps if wrap_rows is None else bool(wrap_rows)
+        self.wrap_rows = getattr(grid, "wraps_y", self.wraps) if wrap_rows is None else bool(wrap_rows)
         self.cell_km = float(grid.cell_km)
         super().__init__(mask, max(grid.width_km, grid.height_km) * 1.0e6,
                          diagonal_links=diagonal_links)
