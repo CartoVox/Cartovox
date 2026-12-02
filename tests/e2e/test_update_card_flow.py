@@ -142,15 +142,15 @@ def test_an_update_opens_on_its_card_once(atlas_page):
     notice.locator("[data-update-card-close]").click()
     expect(page.locator("#update-card")).to_have_count(0)
 
-    # The 1.0 tour was seen, this version's was not: Take the tour puts the
-    # card away and opens What's new over the title screen, and only then.
+    # A patch can offer the previous minor edition's tour to a returning author.
     page = launch_updated(atlas_page)
     card = page.locator("#update-card")
     card.locator("[data-update-card-tour]").click()
     expect(page.locator("#whats-new-modal")).to_be_visible()
     expect(page.locator("#update-card")).to_have_count(0)
-    expect(page.locator("#whats-new-eyebrow")).to_contain_text(version)
-    assert page.evaluate("key => localStorage.getItem(key)", WHATS_NEW) == version
+    edition = page.evaluate("CartoVoxFirstRunTour.WHATS_NEW_EDITION")
+    expect(page.locator("#whats-new-eyebrow")).to_have_text(f"What’s new in CartoVox {edition}")
+    assert page.evaluate("key => localStorage.getItem(key)", WHATS_NEW) == edition
     page.keyboard.press("Escape")
     expect(page.locator("#whats-new-modal")).to_be_hidden()
 
