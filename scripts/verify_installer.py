@@ -63,6 +63,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import shlex
 import shutil
 import subprocess
 import sys
@@ -267,6 +268,7 @@ def run(
     report: Report,
     command: list,
     *,
+    cwd: Path = ROOT,
     capture: bool = False,
     check: bool = True,
     extra_env: dict[str, str] | None = None,
@@ -290,7 +292,7 @@ def run(
         with open(log, "w", encoding="utf-8") as output:
             return _checked(words, subprocess.run(
                 words,
-                cwd=ROOT,
+                cwd=cwd,
                 env=environment,
                 stdout=output,
                 stderr=subprocess.STDOUT,
@@ -298,7 +300,7 @@ def run(
             ), check=check, capture=False)
     result = subprocess.run(
         words,
-        cwd=ROOT,
+        cwd=cwd,
         env=environment,
         capture_output=capture,
         text=capture,
@@ -953,6 +955,41 @@ def verify_linux_portable(archive: Path, *, scratch: Path) -> Report:
 # ---------------------------------------------------------------------------
 
 
+def verify_linux_appimage(image: Path, *, scratch: Path) -> Report:
+    """Inspect the shipped filesystem and open a world through the single-file runtime."""
+    from desktop.build.linux_appimage import runtime_command
+    image = image.resolve()
+    if not os.access(image, os.X_OK):
+        raise VerificationError(f"The AppImage lacks its executable bit: {image}")
+    with image.open("rb") as stream:
+        header = stream.read(20)
+    if (header[:6] != b"\x7fELF\x02\x01" or header[8:11] != b"AI\x02"
+            or header[18:20] != b"\x3e\x00"):
+        raise VerificationError("Expected a type-2 x86-64 AppImage")
+    report = Report(image, "Linux AppImage")
+    command = runtime_command(image)
+    run(report, [*command, "--appimage-extract"], cwd=scratch, log=scratch / "extract.log")
+    appdir = scratch / "squashfs-root"
+    executable = appdir / "usr/lib/cartovox" / APP_DISPLAY_NAME
+    if (not executable.is_file() or (appdir / "AppRun").resolve() != executable
+            or not (appdir / "cartovox.desktop").is_file() or not (appdir / "cartovox.png").is_file()):
+        raise VerificationError("The AppImage lacks its application entry point, desktop file or icon")
+    run(report, [sys.executable, VERIFY_LINUX_COMPAT, executable.parent, "--max-glibc", LINUX_PORTABLE_GLIBC])
+    verify_system_libraries_left_out(report, executable)
+    verify_payload(report, executable)
+    # No FUSE device or privileged container is needed. Drive this very file,
+    # including its runtime and argument forwarding, through the packaged smoke.
+    launcher = scratch / "launch-appimage"
+    launcher.write_text("#!/bin/sh\nexec " + shlex.join([str(x) for x in command])
+                        + ' --appimage-extract-and-run "$@"\n', encoding="utf-8")
+    launcher.chmod(0o755)
+    run(report, [sys.executable, SMOKE, "--executable", launcher, "--timeout", "180"])
+    report.passed("the single-file runtime opened the packaged smoke world and served its exports")
+    verify_graphical_startup(report, appdir / "AppRun", scratch / "desktop",
+                             label="The AppImage desktop", extra_env=HEADLESS_STARTUP_ENVIRONMENT)
+    return report
+
+
 def verify_installer(
     artifact: Path | None = None,
     *,
@@ -970,7 +1007,11 @@ def verify_installer(
         Path(report_path).unlink(missing_ok=True)
 
     with scratch_directory(scratch) as workspace:
-        if portable:
+        if artifact.suffix == ".AppImage":
+            if sys.platform != "linux":
+                raise VerificationError("Verify the Linux AppImage on Linux")
+            report = verify_linux_appimage(artifact, scratch=workspace)
+        elif portable:
             if not sys.platform.startswith("linux"):
                 raise VerificationError(
                     "The portable Linux bundle is verified on Linux; "

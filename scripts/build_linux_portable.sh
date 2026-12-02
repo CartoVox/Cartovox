@@ -18,7 +18,7 @@
 # job count is taken from the machine instead of frozen at the runner's.
 #
 # Usage:
-#   scripts/build_linux_portable.sh [--skip-verify] [--jobs N] [--tag vX.Y.Z]
+#   scripts/build_linux_portable.sh [--appimage] [--skip-verify] [--jobs N] [--tag vX.Y.Z]
 #
 # Publishing is deliberately not here. The workflow's publish step pushed to
 # GitHub Releases and to the beta portal repository; where releases live is
@@ -37,12 +37,14 @@ UBUNTU="ubuntu:24.04"
 PYTHON_VERSION=3.14.8
 PYTHON_SHA256=a65b20a728f169f4e66ae143f40b1bd3d33c38d770251663f627c9767b79b210
 
+APPIMAGE=0
 SKIP_VERIFY=0
 RELEASE_TAG=""
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 2)"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --appimage) APPIMAGE=1; shift ;;
     --skip-verify) SKIP_VERIFY=1; shift ;;
     --jobs) JOBS="$2"; shift 2 ;;
     --tag) RELEASE_TAG="$2"; shift 2 ;;
@@ -75,6 +77,19 @@ if [[ -n "$RELEASE_TAG" ]]; then
   python3 desktop/build/build.py --check-release-tag "$RELEASE_TAG"
 fi
 
+# Only this optional format needs the pinned packaging tools.
+APPIMAGE_ARGS=()
+if [[ "$APPIMAGE" == 1 ]]; then
+  : "${CARTOVOX_APPIMAGETOOL:?See docs/reference/installing.md for the pinned packaging tool}"
+  : "${CARTOVOX_APPIMAGE_RUNTIME:?Set this to the pinned type-2 runtime file}"
+  APPIMAGE_ARGS+=(--volume "$CARTOVOX_APPIMAGETOOL:/tools/appimagetool:ro"
+    --volume "$CARTOVOX_APPIMAGE_RUNTIME:/tools/runtime:ro"
+    --env CARTOVOX_APPIMAGETOOL=/tools/appimagetool --env CARTOVOX_APPIMAGE_RUNTIME=/tools/runtime)
+  if [[ -n "${CARTOVOX_APPIMAGE_EMULATOR:-}" ]]; then
+    APPIMAGE_ARGS+=(--volume "$CARTOVOX_APPIMAGE_EMULATOR:/tools/emulator:ro" --env CARTOVOX_APPIMAGE_EMULATOR=/tools/emulator)
+  fi
+fi
+
 echo "==> Stage 1/2: freezing on the manylinux glibc 2.34 baseline (make -j$JOBS)"
 docker run --rm --platform linux/amd64 \
   --env HOME=/tmp/atlas-home \
@@ -86,6 +101,8 @@ docker run --rm --platform linux/amd64 \
   --env ATLAS_BUILD_SOURCE_DIRTY="$CARTOVOX_SOURCE_DIRTY" \
   --env PYTHON_VERSION="$PYTHON_VERSION" \
   --env PYTHON_SHA256="$PYTHON_SHA256" \
+  --env BUILD_APPIMAGE="$APPIMAGE" \
+  ${APPIMAGE_ARGS[@]+"${APPIMAGE_ARGS[@]}"} \
   --volume "$ROOT:/workspace" \
   --workdir /workspace \
   "$MANYLINUX" \
@@ -147,6 +164,9 @@ docker run --rm --platform linux/amd64 \
       cp -L "/usr/lib64/$LIBRARY" "$INTERNAL/"
     done
     "$VENV/bin/python" desktop/build/build.py --linux-portable --skip-freeze
+    if [[ "$BUILD_APPIMAGE" == 1 ]]; then
+      "$VENV/bin/python" desktop/build/build.py --linux-appimage --skip-freeze
+    fi
     test -f "desktop/dist/app/CartoVox/_internal/libpython3.14.so.1.0"
   '
 
@@ -172,6 +192,8 @@ docker run --rm --platform linux/amd64 \
   --env ATLAS_HOST_UID="$(id -u)" \
   --env ATLAS_HOST_GID="$(id -g)" \
   --env DEBIAN_FRONTEND=noninteractive \
+  --env BUILD_APPIMAGE="$APPIMAGE" \
+  ${APPIMAGE_ARGS[@]+"${APPIMAGE_ARGS[@]}"} \
   --volume "$ROOT:/workspace" \
   --workdir /workspace \
   "$UBUNTU" \
@@ -229,6 +251,13 @@ print(portable_linux_name())")"
       "$VENV/bin/python" scripts/verify_installer.py --portable "$ARCHIVE" \
       --scratch /tmp/atlas-verification --report "$REPORT"
     cp "$REPORT" "desktop/dist/installers/$(basename "$ARCHIVE").verification.json"
+    if [[ "$BUILD_APPIMAGE" == 1 ]]; then
+      IMAGE="desktop/dist/installers/$("$VENV/bin/python" -c "from desktop.build.release_checksums import linux_appimage_name; print(linux_appimage_name())")"
+      REPORT="/tmp/$(basename "$IMAGE").verification.json"
+      runuser -u atlas -- env HOME=/tmp/atlas-home "$VENV/bin/python" scripts/verify_installer.py "$IMAGE" \
+        --scratch /tmp/atlas-appimage-verification --report "$REPORT"
+      cp "$REPORT" "$IMAGE.verification.json"
+    fi
   '
 
 echo

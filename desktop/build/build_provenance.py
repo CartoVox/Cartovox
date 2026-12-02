@@ -233,10 +233,15 @@ def _artifact_names(version: str, system: str, machine: str) -> list[str]:
     if system_key == "windows":
         return [f"{installer_stem(version)}-Windows-Setup.exe"]
     if system_key == "linux":
-        return [
+        from desktop.build.release_checksums import linux_appimage_name
+        from desktop.version import version_tuple
+        names = [
             f"{installer_stem(version)}-Linux-x64.deb",
             f"{installer_stem(version)}-Linux-x64-glibc2.34-portable.tar.gz",
         ]
+        if version_tuple(version) >= (1, 1, 1):
+            names.append(linux_appimage_name(version))
+        return names
     return []
 
 

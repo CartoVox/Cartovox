@@ -35,6 +35,10 @@ def platform_asset(system=None, machine=None, executable=None):
             return "windows-x64"
         if system.startswith("linux"):
             where = Path(executable or sys.executable)
+            # The mounted AppImage updates by replacing the single file. Older
+            # clients require the signed manifest's existing set of asset keys.
+            if where.parts[-4:] == ("usr", "lib", "cartovox", "CartoVox") and (where.parents[3] / "AppRun").is_file():
+                return None
             return "linux-x64-deb" if where.is_relative_to("/opt/cartovox") else "linux-x64-portable"
     return None
 

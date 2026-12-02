@@ -1194,6 +1194,8 @@ def main(argv: list[str] | None = None) -> int:
         "--skip-freeze", action="store_true",
         help="reuse an existing frozen app when creating an installer",
     )
+    parser.add_argument("--linux-appimage", action="store_true",
+                        help="package the x86-64 glibc 2.34 freeze as a type-2 AppImage")
     parser.add_argument(
         "--linux-portable", action="store_true",
         help=(
@@ -1234,6 +1236,9 @@ def main(argv: list[str] | None = None) -> int:
         artifact = installer()
         print(f"Built installer: {artifact}")
         verify_installer_artifact(artifact)
+    if args.linux_appimage:
+        from desktop.build.linux_appimage import build as build_appimage
+        print(f"Built Linux AppImage: {build_appimage()}")
     if args.linux_portable:
         artifact = _linux_portable()
         print(f"Built portable Linux bundle: {artifact}")

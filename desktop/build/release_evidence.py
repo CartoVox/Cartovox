@@ -502,6 +502,7 @@ def _artifact_verification(root: Path, report_path: Path, artifact: dict,
         (("Windows-",), "Windows installer") if artifact["name"].endswith("-Windows-Setup.exe") else
         (("macOS-", "Darwin-"), "macOS disk image") if artifact["name"].endswith(".dmg") else
         (("Linux-",), "Debian package") if artifact["name"].endswith(".deb") else
+        (("Linux-",), "Linux AppImage") if artifact["name"].endswith(".AppImage") else
         (("Linux-",), "portable Linux bundle")
     )
     native = (isinstance(host, dict) and isinstance(verification, dict)

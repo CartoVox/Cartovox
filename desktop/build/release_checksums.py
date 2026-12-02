@@ -28,8 +28,12 @@ def desktop_matrix_names(version: str = APP_VERSION) -> set[str]:
         f"{installer_stem(version)}-Linux-x64.deb",
     }
     if version_tuple(version) >= (1, 1, 1):
-        names.add(f"{installer_stem(version)}-macOS-x64.dmg")
+        names.update({f"{installer_stem(version)}-macOS-x64.dmg", linux_appimage_name(version)})
     return names
+
+
+def linux_appimage_name(version: str = APP_VERSION) -> str:
+    return f"{installer_stem(version)}-Linux-x86_64.AppImage"
 
 
 def portable_linux_name(version: str = APP_VERSION) -> str:

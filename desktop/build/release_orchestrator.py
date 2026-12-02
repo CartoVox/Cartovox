@@ -33,7 +33,7 @@ if str(ROOT) not in sys.path:
 from desktop.build.release_checksums import (
     MANIFEST_NAME,
     desktop_matrix_names,
-    portable_linux_name,
+    portable_linux_name, linux_appimage_name,
     verify_manifest,
     write_manifest,
 )
@@ -465,9 +465,12 @@ def current_platform_asset_names(
     system: str | None = None,
     machine: str | None = None,
     portable: bool = False,
+    appimage: bool = False,
 ) -> list[str]:
     system = (system or platform.system()).lower()
     machine = (machine or platform.machine()).lower()
+    if appimage and (system != "linux" or portable or linux_appimage_name(version) not in desktop_matrix_names(version)):
+        raise ReleaseError("--appimage requires a supported Linux release and a separate build from --portable")
     if portable and system != "linux":
         raise ReleaseError("--portable is valid only for the Linux build")
     if system == "darwin":
@@ -487,6 +490,8 @@ def current_platform_asset_names(
     if system == "linux":
         if machine not in {"amd64", "x86_64"}:
             raise ReleaseError("CartoVox Linux releases require x64 Linux")
+        if appimage:
+            return [linux_appimage_name(version)]
         if portable:
             return [portable_linux_name(version)]
         return [f"{installer_stem(version)}-Linux-x64.deb"]
@@ -499,6 +504,7 @@ def build_current_platform(
     *,
     portable: bool,
     skip_freeze: bool,
+    appimage: bool = False,
 ) -> list[Path]:
     source_commit = validate_source_checkout(
         context,
@@ -510,12 +516,12 @@ def build_current_platform(
     ensure_release_state(
         context, source_commit, persist=not runner.dry_run
     )
-    names = current_platform_asset_names(context.version, portable=portable)
+    names = current_platform_asset_names(context.version, portable=portable, appimage=appimage)
     command: list[str | Path] = [
         sys.executable,
         ROOT / "desktop" / "build" / "build.py",
     ]
-    command.append("--linux-portable" if portable else "--installer")
+    command.append("--linux-appimage" if appimage else "--linux-portable" if portable else "--installer")
     if skip_freeze:
         command.append("--skip-freeze")
     runner.run(command, mutating=True)
@@ -529,6 +535,8 @@ def build_current_platform(
         raise ReleaseError(
             "The platform build did not create: " + ", ".join(map(str, missing))
         )
+    if appimage:
+        runner.run([sys.executable, ROOT / "scripts" / "verify_installer.py", built[0]], mutating=True)
     if portable:
         runner.run(
             [
@@ -659,7 +667,9 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--scoped-gate-report", type=Path, help="passing merge gate for the complete diff on the tag")
 
     build = subparsers.add_parser("build", help="build and stage this host platform")
-    build.add_argument("--portable", action="store_true")
+    linux_format = build.add_mutually_exclusive_group()
+    linux_format.add_argument("--portable", action="store_true")
+    linux_format.add_argument("--appimage", action="store_true")
     build.add_argument("--skip-freeze", action="store_true")
 
     stage = subparsers.add_parser("stage", help="copy existing installers into the release")
@@ -724,7 +734,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             staged = build_current_platform(
                 context,
                 runner,
-                portable=args.portable,
+                portable=args.portable, appimage=args.appimage,
                 skip_freeze=args.skip_freeze,
             )
             for path in staged:
