@@ -958,6 +958,7 @@ def verify_linux_portable(archive: Path, *, scratch: Path) -> Report:
 def verify_linux_appimage(image: Path, *, scratch: Path) -> Report:
     """Inspect the shipped filesystem and open a world through the single-file runtime."""
     from desktop.build.linux_appimage import runtime_command
+    from desktop.build.smoke_frozen_app import make_data_root, verify_transport_kernel_loaded
     image = image.resolve()
     if not os.access(image, os.X_OK):
         raise VerificationError(f"The AppImage lacks its executable bit: {image}")
@@ -983,7 +984,10 @@ def verify_linux_appimage(image: Path, *, scratch: Path) -> Report:
     launcher.write_text("#!/bin/sh\nexec " + shlex.join([str(x) for x in command])
                         + ' --appimage-extract-and-run "$@"\n', encoding="utf-8")
     launcher.chmod(0o755)
-    run(report, [sys.executable, SMOKE, "--executable", launcher, "--timeout", "180"])
+    smoke_data = scratch / "smoke"
+    run(report, [sys.executable, SMOKE, "--executable", launcher, "--timeout", "120",
+                 "--keep-data", smoke_data])
+    verify_transport_kernel_loaded(executable, make_data_root(smoke_data) / "logs")
     report.passed("the single-file runtime opened the packaged smoke world and served its exports")
     verify_graphical_startup(report, appdir / "AppRun", scratch / "desktop",
                              label="The AppImage desktop", extra_env=HEADLESS_STARTUP_ENVIRONMENT)
