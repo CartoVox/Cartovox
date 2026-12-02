@@ -84,9 +84,10 @@ def portrait(relief, cfg):
     from PIL import Image
     texture = np.asarray(relief.convert("RGB"))
     width, height = 600, 340
-    tilt = math.radians(26)
-    cs, sn = math.cos(tilt), math.sin(tilt)
     half_belt = math.pi * cfg.flat_height_km / cfg.flat_width_km
+    # Keep a clear sightline through the opening even on the widest belts.
+    tilt = math.atan(half_belt + 0.65)
+    cs, sn = math.cos(tilt), math.sin(tilt)
     scale = min((width - 16) / 2, (height - 16) / (2 * (sn + cs * half_belt)))
     py, px = np.indices((height, width))
     x = (px + .5 - width / 2) / scale

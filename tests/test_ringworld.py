@@ -67,3 +67,13 @@ def test_create_request_keeps_author_choices_and_rejects_invalid_geometry():
         assert post_flat_world_build({"kind": "ringworld", "settings": bad}, {}).status == 400
     assert generate_body({"kind": "ringworld"})["name"].startswith("Ringworld ")
     assert "ring_daylight" not in generate_body({})["overrides"]
+
+
+@pytest.mark.parametrize("width", [500, 2000, 6000])
+def test_portrait_shows_the_open_centre_even_on_a_wide_belt(width):
+    from PIL import Image
+    cfg = PlanetConfig(**ringworld.settings({"flat_height_km": width}))
+    portrait = np.asarray(ringworld.portrait(Image.new("RGB", (100, 10), "green"), cfg))
+    h, w = portrait.shape[:2]
+    assert portrait[h // 2, w // 2, 3] == 0
+    assert np.any((portrait[..., 1] == 128) & (portrait[..., 3] == 255))
