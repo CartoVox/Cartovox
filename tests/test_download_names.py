@@ -176,7 +176,6 @@ def test_download_formats_are_named_by_the_apps_table_not_the_platforms(monkeypa
 #: computed are named for where they come from.
 ROUTE_NAMES = {
     # A flat world's features in km (world/flat_library.py).
-    ("flat_worlds.py", "_geojson"): ["f'{export_stem(world_dir)}_features.geojson'"],
     ("animation_exports.py", "get_animation"): ["_saved_as(path, query_value(query, 'name', ''))"],
     # Named with its extension when made (world/large_maps.py run_export).
     ("large_maps.py", "_download"): ["name"],
@@ -203,7 +202,7 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_globe_gores"): ["f\"{_stem(world_dir)}_globe_gores.{result['format']}\""],
     # The schematic network map, named with the format it was made in.
     ("world_exports.py", "get_schematic_map"): ["f\"{_stem(world_dir)}_schematic_map.{result['format']}\""],
-    ("world_exports.py", "get_geojson"): ["f'{_stem(world_dir)}_features.geojson'"],
+    ("world_exports.py", "geojson_download"): ["f'{_stem(world_dir)}_{name}.geojson'"],
     ("world_exports.py", "get_geopackage"): ["f'{_stem(world_dir)}_features.gpkg'"],
     ("world_exports.py", "get_foundry_module"): ["f'{_stem(world_dir)}_foundry_module.zip'"],
     ("world_exports.py", "get_free_reader"): ["FILENAME"],
