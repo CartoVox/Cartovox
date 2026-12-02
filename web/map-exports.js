@@ -451,6 +451,8 @@
           downloadMapProvenance);
         listen(node('btn-dl-svg'), 'click', exportSvg);
         listen(node('btn-dl-geojson'), 'click', exportGeoJson);
+        listen(node('btn-dl-geojson-rivers'), 'click', event => exportGeoJson(event, 'rivers'));
+        listen(node('btn-dl-geojson-outline'), 'click', event => exportGeoJson(event, 'outline'));
         listen(node('btn-dl-kml'), 'click', exportKml);
         listen(node('btn-dl-gpkg'), 'click', exportGeoPackage);
         listen(node('btn-dl-interactive'), 'click', exportInteractive);
@@ -2863,13 +2865,12 @@
         }
       }
 
-      function exportGeoJson(event) {
+      function exportGeoJson(event, selection = 'all') {
         event?.preventDefault?.();
         const worldId = requireWorld(
           t('GeoJSON export needs a saved world'),
           t('Open or generate a committed world before exporting it.'));
         if (worldId) {
-          const selection = node('geojson-features')?.value;
           const query = ['rivers', 'outline'].includes(selection) ? '?features=' + selection : '';
           exportWork('the GeoJSON features',
             () => openExternal(`/api/worlds/${worldId}/export/geojson${query}`, '_blank'));

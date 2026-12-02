@@ -216,10 +216,8 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     table = menu.get_by_role("group", name="Games and tabletop", exact=True)
     assert table.locator("#btn-dl-world-bible, #btn-dl-world-website, #btn-dl-interactive").count() == 0
     assert menu.get_by_role("group", name="GIS and data", exact=True).locator("#btn-dl-map-pack").count() == 1
-    features = menu.get_by_label("GeoJSON features")
-    assert features.locator("option").all_text_contents() == ["All", "Just rivers", "Just outline"]
-    features.select_option("rivers")
-    assert features.input_value() == "rivers"
+    features = menu.get_by_role("group", name="GeoJSON features")
+    assert features.get_by_role("menuitem").all_text_contents() == ["All", "Just rivers", "Just outline"]
     for control, name in (
         # Delta V9: the Mercator chip says it is the square Web Mercator
         # sheet, not the 3:2 Mercator on screen; Stretched joined the chips.
@@ -237,7 +235,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         ("btn-dl-svg", "Vector map, quick", "SVG"),
         # Renamed with the export itself: its polygons now enclose land rather
         # than tracing the line between land and sea.
-        ("btn-dl-geojson", "Coastlines and GIS features", "GeoJSON"),
+        ("geojson-features", "Coastlines and GIS features", "GeoJSON"),
         ("btn-dl-kml", "Places, roads and deposits", "KML"),
         ("btn-dl-print-stl", "Printable terrain or globe", "STL"),
         ("btn-dl-vector-zip", "Vector bundle", "ZIP"),
@@ -271,7 +269,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # with the schematic network map and the props, GM screen and standees;
     # 55 with the interlocking map tiles beside the terrain kit, and 56 with
     # the style pack (7593bb692).
-    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 56
+    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 58
     assert menu.locator("#btn-dl-style-pack").count() == 1
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"

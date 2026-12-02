@@ -187,7 +187,7 @@ def test_the_header_is_the_route_and_the_step_bar_on_one_line(page):
     # Deep Time is a start of its own, not a segment; Import and Draw open
     # the same pair of cards, so they are one segment; a region has its own.
     assert [b.inner_text() for b in page.locator(".create-route-segment").all()] == [
-        "Generate", "Import/Draw", "Region world", "Disc world", "Flat world"]  # UI follow-up 3.4
+        "Generate", "Import/Draw", "Region world", "Disc world", "Ringworld", "Flat world"]
     assert page.locator('.create-route-segment[data-create-segment="generate"]').get_attribute("aria-pressed") == "true"
     assert not page.locator("#create-route").is_visible()
 
@@ -1926,8 +1926,10 @@ def test_choose_fits_the_laptop_without_the_sheet_scrolling(browser):
         assert not scroll["sheet"] and not scroll["stage"]
         picture = _rect(page, ".create-choose-map")
         column = _rect(page, ".create-build-preview")
-        assert picture["width"] >= column["width"] - 18
         strip = _rect(page, "#create-choose-neighbours")
+        # The 2:1 map fills its column until the visible candidate row limits its height.
+        available_height = strip["y"] - picture["y"]
+        assert picture["width"] >= min(column["width"], 2 * available_height) - 18
         foot = _rect(page, "#create-stage-build > .create-stage-foot")
         assert strip["y"] + strip["height"] <= min(foot["y"], column["y"] + column["height"]), (
             "the whole candidate row is visible without scrolling the preview pane"

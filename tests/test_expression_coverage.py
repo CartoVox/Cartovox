@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
+import inspect
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -24,6 +25,7 @@ from world.custom_biomes import SIGNATURE_GROUND_FIELDS
 from world.orbit import saved_illumination, write_orbital_provenance
 from world.moisture import SOURCE_FIELD_NAMES
 from world.ridge_skeleton import RIDGE_FIELD_NAMES
+from world.manifest import atomic_savez_compressed
 from world import soil_water
 from world.snow_reflection import FIELDS as SNOW_REFLECTION_FIELDS, ANNUAL_FIELD as SNOW_REFLECTION_ANNUAL, VERSION_FIELD as SNOW_REFLECTION_VERSION
 from world.scientific_export import (_CATEGORICAL, _METADATA_FILES,
@@ -242,6 +244,10 @@ SOIL_WATER_FIELDS = frozenset((*soil_water.ANNUAL_FIELDS, soil_water.VERSION_FIE
 def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
     tree, call = _save_call(relative_path)
     fields = {keyword.arg for keyword in call.keywords if keyword.arg is not None}
+    if isinstance(call.func, ast.Name) and call.func.id == "atomic_savez_compressed":
+        # The writer consumes its own keyword-only controls before forwarding **arrays.
+        fields.difference_update(p.name for p in inspect.signature(atomic_savez_compressed).parameters.values()
+                                 if p.kind == inspect.Parameter.KEYWORD_ONLY)
     expansions = set()
     for keyword in call.keywords:
         if keyword.arg is not None:

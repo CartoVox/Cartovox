@@ -164,6 +164,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "planar_grid": "tectonics",
     "grid_for": "tectonics",
     "flat_tectonics": "tectonics",
+    "flat_workshop": "tectonics",
     "flat_sun": "orbit",
     "ringworld": "orbit",
     "flat_almanac": "orbit",

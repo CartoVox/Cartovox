@@ -380,6 +380,8 @@ LOGIC = frozenset({
     "test_diplomacy_flow.py",
     "test_disabled_reasons.py",
     "test_disc_world_flow.py",
+    "test_flat_workshop.py",
+    "test_ringworld_flow.py",
     "test_disclosure_chevron_flow.py",
     "test_divisions_flow.py",
     "test_drainage_escape_flow.py",

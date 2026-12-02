@@ -51,17 +51,17 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     cards = page.locator('#archive-grid .world-card')
     expect(cards).to_have_count(count)
     expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'collection')
-    # Seven ways in at Everything, the flat world among them (UI audit 4.4).
-    assert page.locator('.home-start-actions button:visible').count() == 7
+    # Everything includes both Ringworld and Flat world.
+    assert page.locator('.home-start-actions button:visible').count() == 8
     expect(page.locator('.home-start-card small')).to_have_count(0)
     assert page.locator('.home-start-card').evaluate_all(
         'rows => rows.every(el => el.getBoundingClientRect().height <= 48 && !el.title)')
     starts = page.locator('.home-start-actions button:visible').evaluate_all(
         'rows => rows.map(el => ({y:el.getBoundingClientRect().y, width:el.getBoundingClientRect().width}))')
-    # Seven ways in: one row from 1201 px at text scale 1, each card sized
+    # All routes share one row from 1201 px at text scale 1, each card sized
     # to its name, so a laptop's first screen reaches the author's other
     # worlds (test_library_returning_flow); even rows of three below it and
-    # at larger text, with Deep Time on a row of its own.
+    # at larger text.
     if atlas_page.viewport['width'] >= 1100:
         lines = len({round(item['y']) for item in starts})
         one_row = atlas_page.viewport['width'] > 1200 and appearance[2] == 1
@@ -94,7 +94,7 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
             page.set_viewport_size({'width': width, 'height': 1000})
             rows = page.locator('.home-start-card:visible').evaluate_all(
                 'items => new Set(items.map(el => Math.round(el.getBoundingClientRect().y))).size')
-            assert rows == -(-7 // columns)
+            assert rows == -(-len(starts) // columns)
             assert page.locator('.home-start-actions').evaluate('el => el.scrollWidth <= el.clientWidth')
         page.set_viewport_size({'width': atlas_page.viewport['width'], 'height': atlas_page.viewport['height']})
     page.locator('.home-hero').screenshot(path=str(tmp_path / 'start-options.png'))

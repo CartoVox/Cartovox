@@ -34,7 +34,7 @@ def _run(script):
         'btn-download-map-provenance','hexcrawl-modal','hexcrawl-size','hexcrawl-region',
         'hexcrawl-format','hexcrawl-vtt-map','hexcrawl-vtt-source','hexcrawl-plan',
         'hexcrawl-pixels','hexcrawl-illustrated','btn-hexcrawl-export',
-        'btn-dl-geojson','btn-dl-kml','btn-dl-gpkg','btn-dl-stl','btn-dl-obj','btn-dl-glb','btn-dl-atlas-pdf-quick','btn-dl-atlas-pdf',
+        'btn-dl-geojson','btn-dl-geojson-rivers','btn-dl-geojson-outline','btn-dl-kml','btn-dl-gpkg','btn-dl-stl','btn-dl-obj','btn-dl-glb','btn-dl-atlas-pdf-quick','btn-dl-atlas-pdf',
         'atlas-pdf-modal','atlas-pdf-page','atlas-pdf-labels','atlas-pdf-edges','atlas-pdf-plan-title',
         'atlas-pdf-plan-summary','atlas-pdf-plan-sheets','atlas-pdf-plan-size',
         'atlas-pdf-plan-density','atlas-pdf-limitations','atlas-pdf-status',
@@ -639,7 +639,7 @@ def test_terrain_export_controls_use_the_active_world_and_require_one():
     result = _run("""
       const controller=exportsModule.create(base);controller.init();
       const event={preventDefault(){}};
-      for (const id of ['btn-dl-geojson','btn-dl-kml','btn-dl-stl','btn-dl-obj','btn-dl-terrain-kit']) {
+      for (const id of ['btn-dl-geojson','btn-dl-geojson-rivers','btn-dl-geojson-outline','btn-dl-kml','btn-dl-stl','btn-dl-obj','btn-dl-terrain-kit']) {
         [...nodes.get(id).listeners.get('click')][0](event);
       }
       state.activeWorldId=null;
@@ -650,6 +650,8 @@ def test_terrain_export_controls_use_the_active_world_and_require_one():
     """)
     assert result == [
         ["open", "/api/worlds/world-a/export/geojson", "_blank"],
+        ["open", "/api/worlds/world-a/export/geojson?features=rivers", "_blank"],
+        ["open", "/api/worlds/world-a/export/geojson?features=outline", "_blank"],
         ["open", "/api/worlds/world-a/export/kml", "_blank"],
         ["open", "/api/worlds/world-a/export/stl", "_blank"],
         ["open", "/api/worlds/world-a/export/obj", "_blank"],

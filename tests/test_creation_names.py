@@ -52,3 +52,9 @@ def test_rings_and_a_second_star_still_name_their_world_apart():
     assert key != recipe_key(replace(cfg, rings_enabled=True))
     assert key != recipe_key(replace(cfg, star_system='circumbinary'))
     assert key != recipe_key(replace(cfg, ring_colour='#ffffff'))
+
+
+def test_nondefault_ringworld_and_language_choices_still_distinguish_recipes():
+    ring = PlanetConfig(seed=42, world_shape="flat", flat_edge="ring")
+    assert recipe_key(ring) != recipe_key(replace(ring, ring_landform="archipelago"))
+    assert recipe_key(ring) != recipe_key(replace(ring, generated_languages=False))

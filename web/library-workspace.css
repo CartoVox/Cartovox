@@ -415,7 +415,7 @@
 #app .home-start-card { min-height: 42px; padding-block: var(--space-2); }
 #app .home-hero.is-compact .home-start-actions {
   display: grid;
-  /* Six ways in: two rows of three, one row of six on wide screens. */
+  /* Three routes across until the wider single-row layout fits. */
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   padding-top: 0;
@@ -441,11 +441,7 @@
 #app .home-hero.is-compact .home-start-card:nth-child(4) { --library-route-colour: var(--ok); }
 #app .home-hero.is-compact .home-start-card:nth-child(5) { --library-route-colour: var(--info); }
 #app .home-hero.is-compact .home-start-card:nth-child(6) { --library-route-colour: var(--info); }
-#app .home-hero.is-compact .home-start-card:nth-child(7) { --library-route-colour: var(--warning); }
-/* Seven ways in with the flat world (Everything only): in rows of three or
-   two the seventh, Deep Time, takes a row of its own rather than standing
-   alone in its first column. */
-#app:not([data-surface="essentials"]) .home-start-card:nth-child(7):last-child { grid-column: 1 / -1; }
+#app .home-hero.is-compact .home-start-card[data-open-tab="history"] { --library-route-colour: var(--warning); }
 #app .home-hero.is-compact .home-start-card::before { display: none; }
 #app .home-hero.is-compact .home-start-card .icon {
   display: block; width: 20px; height: 20px; color: var(--library-route-colour);
@@ -755,46 +751,21 @@
 }
 }
 
-/* A returning author's six ways in stand in one row from 1201 px at text
-   scale 1, each card as wide as its name and the row's spare room shared
-   out: two rows of three put the author's other worlds below the first
-   screen of a laptop (1280 x 720). Equal cards would need about 1,330 px
-   for "A region as its own world" on one line; sized to their names the six
-   need about 1,000. A name that still finds too little room (a longer
-   language) wraps inside its card; larger text keeps three a row. */
+/* Keep the returning author's shelf in view. Each visible route gets a
+   content-sized column; a hidden route takes no space at Essentials depth. */
 @media (min-width: 1201px) {
 @layer workspaces {
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app[data-surface="essentials"] .home-hero.is-compact .home-start-actions {
-    grid-template-columns: repeat(6, auto);
-  }
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app[data-surface="essentials"] .home-hero.is-compact .home-start-card {
-    grid-template-columns: 20px auto;
-  }
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app[data-surface="essentials"] .home-hero.is-compact .home-start-card::after {
-    display: none;
-  }
-}
-}
-
-/* Everything's seven, with the flat world, sized to their names need
-   about 1,080 px at the cards' usual padding; a little less padding and a
-   narrower gap fit them in one row from 1201 px too (about 20 px to spare
-   there, in the bundled face), so a laptop still reaches the author's
-   other worlds on its first screen. */
-@media (min-width: 1201px) {
-@layer workspaces {
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app:not([data-surface="essentials"]) .home-hero.is-compact .home-start-actions {
-    grid-template-columns: repeat(7, auto);
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-actions {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: auto;
     gap: var(--space-1);
   }
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app:not([data-surface="essentials"]) .home-hero.is-compact .home-start-card {
-    grid-template-columns: 20px auto;
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-card {
+    grid-template-columns: 20px minmax(0, auto);
     padding-inline: var(--space-2);
   }
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app:not([data-surface="essentials"]) .home-hero.is-compact .home-start-card:nth-child(7) {
-    grid-column: auto;
-  }
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app:not([data-surface="essentials"]) .home-hero.is-compact .home-start-card::after {
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-card::after {
     display: none;
   }
 }

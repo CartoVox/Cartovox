@@ -4,15 +4,14 @@ CartoVox 1.1.1 follows CartoVox 1.1, released on 28 November 2026.
 
 ## Highlights
 
-- Linux x86-64 users can run CartoVox as a single AppImage on glibc 2.34 or newer.
-
-- Flat worlds now have a candidate workshop with five editable presets, terrain previews, favourites, climate and peoples controls, and Sketch, Quick or Full builds.
-- The Ringworld workshop now closes from its upper-right corner.
-- Fixes from your reports after CartoVox 1.1.
-- Rough edges smoothed across the app.
-- Translations and layouts checked again.
+- Compare terrain candidates before building a Ringworld or flat world.
+- Keep the terrain and clear generated peoples and lore.
+- Export just the rivers or land outline as GeoJSON.
+- Run CartoVox on Linux x86-64 from a single AppImage file.
 
 ## Create
+
+- Flat worlds now have a candidate workshop with five editable presets, terrain previews, favourites, climate and peoples controls, and Sketch, Quick or Full builds.
 
 - Region builds now reserve disk space according to the estimated size of the build. A 1.1 GB region can fit with 67 GB free on a 2 TB drive.
 - Importing a high-precision heightmap now preserves shallow valleys for rivers to follow. Generated terrain that follows a height guide gets drainage outlets, and maps keep visible rivers connected to their downstream channels across scale changes.

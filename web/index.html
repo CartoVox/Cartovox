@@ -6703,15 +6703,16 @@
                             </section>
                             <section class="export-group" role="group" aria-labelledby="export-group-gis">
                               <h3 class="export-group-title" id="export-group-gis" role="presentation" data-i18n="GIS and data">GIS and data</h3>
-                              <label class="field"><span data-i18n="GeoJSON features">GeoJSON features</span>
-                                <select id="geojson-features"><option value="all" data-i18n="All">All</option><option value="rivers" data-i18n="Just rivers">Just rivers</option><option value="outline" data-i18n="Just outline">Just outline</option></select>
-                              </label>
-                              <a href="#" id="btn-dl-geojson" class="export-item" role="menuitem">
-                                <span class="export-item-text">
-                                  <span class="export-item-title" data-i18n="Coastlines and GIS features">Coastlines and GIS features</span>
-                                </span>
+                              <div class="export-item export-chooser" role="group" id="geojson-features"
+                                   aria-label="GeoJSON features" data-i18n-attrs="aria-label">
+                                <span class="export-item-text"><span class="export-item-title" data-i18n="Coastlines and GIS features">Coastlines and GIS features</span></span>
                                 <span class="export-badge">GeoJSON</span>
-                              </a>
+                                <span class="export-chips" role="none">
+                                  <a href="#" id="btn-dl-geojson" class="export-chip" role="menuitem" data-i18n="All">All</a>
+                                  <a href="#" id="btn-dl-geojson-rivers" class="export-chip" role="menuitem" data-i18n="Just rivers">Just rivers</a>
+                                  <a href="#" id="btn-dl-geojson-outline" class="export-chip" role="menuitem" data-i18n="Just outline">Just outline</a>
+                                </span>
+                              </div>
                               <a href="#" id="btn-dl-gpkg" class="export-item" role="menuitem">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Map features in layers">Map features in layers</span>
