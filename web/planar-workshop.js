@@ -16,7 +16,66 @@
     return node;
   }
 
+  const fieldHelp = {
+    recipe: "Apply a starting set of settings, then adjust individual values.",
+    circumference: "Distance around the inner belt. A longer belt gives the ring a larger radius.",
+    beltWidth: "Distance across the habitable surface from one rim to the other.",
+    gravity: "Stronger gravity requires a faster spin at the same radius.",
+    rotation_direction: "Reverse the spin to reverse the direction shadows travel around the belt.",
+    ring_rim_height_m: "Height of the walls along both rims. Set to zero for a belt without raised walls.",
+    ring_rim_sea_percent: "Minimum width of the water between each rim and the continents, as a percentage of belt width.",
+    stellar_irradiance_wm2: "Incoming light energy per square metre. Higher values supply more heat.",
+    ring_daylight: "Choose how much of each lighting cycle the central lamp is visible.",
+    ring_screens: "More screens cast more evenly spaced bands of shadow around the ring.",
+    custom_daylight: "A value of 0.25 gives six hours of light in a 24-hour cycle.",
+    day_length_hours: "Duration of a full light and shadow cycle, independent of the ring’s spin period.",
+    ring_landform: "Choose the broad arrangement of land along the belt, such as island chains or a central strait.",
+    ring_sectors: "Number of times the terrain pattern repeats in one trip around the ring.",
+    ring_pattern_strength: "Higher values make the chosen pattern stand out more against the underlying terrain.",
+    craton_warp: "Increase this to make continental outlines more irregular.",
+    max_orogeny_m: "Maximum uplift from mountain building. Higher values can produce taller ranges.",
+    flat_wind_turn_deg: "Angle by which winds turn away from the pressure gradient. Zero leaves them unturned.",
+    target_land_fraction: "Target fraction of the surface above sea level. For example, 0.35 means about 35% land.",
+    civilisation: "Choose whether the world starts with generated towns, your own places, or physical geography alone.",
+    realm_source: "Generate political realms or leave their borders for you to draw.",
+    generated_languages: "Choose whether to generate languages for this world’s peoples.",
+    generated_lore: "Start with suggested stories or leave the writing to you.",
+    detail: "Higher levels use a finer terrain grid and take longer to generate.",
+    seed: "Reuse a seed with the same settings to recreate terrain. Leave blank for a random seed.",
+    count: "Number of new seeds to preview each time you search.",
+    name: "Name shown in your Library after the world is built.",
+    flat_outline: "Choose a rectangular or elliptical world boundary.",
+    flat_width_km: "Physical distance from the western edge of the sheet to its eastern edge.",
+    flat_height_km: "Physical distance from the northern edge of the sheet to its southern edge.",
+    flat_edge: "Choose open water, a boundary wall, or connected opposite edges on a rectangular sheet.",
+    flat_sun: "Choose a stationary sun, one orbiting sun, or two orbiting suns.",
+    flat_sun_height_km: "Distance between the sun and the plane of the map.",
+    flat_sun_reach: "How far sunlight spreads, measured in half-diagonals of the sheet.",
+    flat_season_swing: "How far the sun’s path shifts inward and outward during the year.",
+    flat_spin_gradient: "How much wind deflection changes from the centre of the sheet toward its edges.",
+    year_length_days: "Number of days in one full seasonal cycle.",
+    atmospheric_greenhouse_c: "Temperature adjustment from greenhouse warming, in degrees Celsius.",
+    global_mean_precip_mm: "Target annual rainfall averaged over the whole world.",
+    sort: "Order the candidates by seed or by a terrain measurement.",
+    view: "Choose the map image shown for each candidate.",
+    coast: "Show candidates with at least this much coastline.",
+    peak: "Show candidates with a peak at least this high.",
+  };
+
+  function explain(control, key) {
+    const message = fieldHelp[key];
+    const owner = control.closest('label') || control;
+    owner.dataset.tip = message;
+    control.setAttribute('aria-description', t(message));
+  }
+
   function attach({ring, form, dialog, results, brief, footer, close, submit, batch, status, payload}) {
+    for (const control of brief.querySelectorAll('[name]')) {
+      let key = control.name;
+      if (ring && key === 'flat_width_km') key = 'circumference';
+      if (ring && key === 'flat_height_km') key = 'beltWidth';
+      explain(control, key);
+    }
     const views = ring ? [['image', 'Unrolled belt'], ['portrait', 'Ring view']]
       : [['image', 'Relief'], ['outline', 'Land and water']];
     const buildError = ring ? 'The ringworld could not be built.' : 'The flat world could not be built.';
@@ -62,6 +121,9 @@
     }
     const coast = minimum('Minimum coastline (km)');
     const peak = minimum('Minimum peak elevation (m)');
+    for (const [control, key] of [[sort, 'sort'], [view, 'view'], [coast, 'coast'], [peak, 'peak']]) {
+      explain(control, key);
+    }
     const matches = element('output');
     filters.append(matches);
     const inspect = element('figure');
@@ -94,6 +156,77 @@
       chosen.textContent = selected ? t('Selected seed {seed}', {seed: selected.seed}) : t('Build directly or choose a candidate.');
     }
 
+    function openMap(row, opener) {
+      const viewer = element('dialog');
+      viewer.className = 'planar-map-viewer';
+      const heading = element('h2');
+      heading.id = dialog.id + '-candidate-heading';
+      heading.textContent = t('Seed {seed}', {seed: row.seed}) + ' · ' + view.selectedOptions[0].textContent;
+      viewer.setAttribute('aria-labelledby', heading.id);
+      const header = element('header');
+      header.className = 'panel-title-row';
+      const dismiss = button('Close', () => viewer.close());
+      header.append(heading, dismiss);
+      const stage = element('div');
+      stage.className = 'planar-map-stage';
+      stage.tabIndex = 0;
+      stage.setAttribute('role', 'region');
+      stage.setAttribute('aria-labelledby', heading.id);
+      const image = element('img');
+      image.alt = heading.textContent;
+      stage.append(image);
+      let zoom = 1;
+      const minus = button('Zoom out', () => changeZoom(zoom / 2));
+      const fit = button('Fit map', () => changeZoom(1));
+      const plus = button('Zoom in', () => changeZoom(zoom * 2));
+      const tools = element('div');
+      tools.className = 'ringworld-toolbar';
+      tools.append(minus, fit, plus);
+      function resize() {
+        if (!image.naturalWidth || !stage.clientWidth) return;
+        const scale = Math.min(stage.clientWidth / image.naturalWidth, stage.clientHeight / image.naturalHeight);
+        image.style.width = Math.max(1, Math.floor(image.naturalWidth * scale * zoom)) + 'px';
+        minus.disabled = fit.disabled = zoom === 1;
+        plus.disabled = zoom === 32;
+      }
+      function changeZoom(value) {
+        const cx = (stage.scrollLeft + stage.clientWidth / 2) / stage.scrollWidth;
+        const cy = (stage.scrollTop + stage.clientHeight / 2) / stage.scrollHeight;
+        zoom = value;
+        resize();
+        stage.scrollLeft = cx * stage.scrollWidth - stage.clientWidth / 2;
+        stage.scrollTop = cy * stage.scrollHeight - stage.clientHeight / 2;
+      }
+      image.addEventListener('load', resize);
+      image.src = row[view.value];
+      viewer.append(header, tools, stage);
+      document.body.append(viewer);
+      viewer.showModal();
+      const observer = new ResizeObserver(resize);
+      observer.observe(stage);
+      const closeWithWorkshop = () => viewer.close();
+      dialog.addEventListener('close', closeWithWorkshop);
+      viewer.addEventListener('close', () => {
+        observer.disconnect();
+        dialog.removeEventListener('close', closeWithWorkshop);
+        viewer.remove();
+        if (dialog.open) (results.querySelector('[data-control="' + opener.dataset.control + '"]') || search).focus();
+      }, {once: true});
+    }
+
+    function mapButton(row, origin) {
+      const opener = button('', () => openMap(row, opener));
+      opener.className = 'planar-preview-button';
+      opener.dataset.control = origin + row.seed;
+      opener.setAttribute('aria-haspopup', 'dialog');
+      opener.setAttribute('aria-label', t('Enlarge candidate map for seed {seed}', {seed: row.seed}));
+      const image = element('img');
+      image.alt = '';
+      image.src = row[view.value];
+      opener.append(image);
+      return opener;
+    }
+
     function render() {
       const focused = document.activeElement;
       const matching = candidates.filter(row => row.coast_km >= (coast.valueAsNumber || 0)
@@ -105,19 +238,13 @@
       inspect.hidden = !selected;
       inspect.replaceChildren();
       if (selected) {
-        const image = element('img');
-        image.src = selected[view.value];
-        image.alt = t('Seed {seed}', {seed: selected.seed});
         const caption = element('figcaption');
         caption.textContent = t('Selected seed {seed}', {seed: selected.seed});
-        inspect.append(image, caption);
+        inspect.append(mapButton(selected, 'inspect'), caption);
       }
       cards.replaceChildren();
       for (const row of visible) {
         const card = element('article');
-        const img = element('img');
-        img.src = row[view.value];
-        img.alt = t('Seed {seed}', {seed: row.seed});
         const title = element('h4');
         title.textContent = t('Seed {seed}', {seed: row.seed});
         const facts = element('dl');
@@ -134,12 +261,16 @@
           node.dataset.control = action + row.seed;
         }
         card.dataset.selected = String(row === selected);
-        card.append(img, title, facts, select, keep);
+        const preview = mapButton(row, 'preview');
+        card.append(preview, title, facts, select, keep);
+        card.addEventListener('click', event => {
+          if (!event.target.closest('button') && !window.getSelection()?.toString()) preview.click();
+        });
         cards.append(card);
       }
       if (!visible.length) cards.append(element('p', candidates.length ? 'No candidates match this filter' :
         (ring ? 'Search for belts to compare their terrain.' : 'Search for flat worlds to compare their terrain.')));
-      if (focused?.dataset.control) cards.querySelector('[data-control="' + focused.dataset.control + '"]')?.focus();
+      if (focused?.dataset.control && dialog.matches(':modal')) results.querySelector('[data-control="' + focused.dataset.control + '"]')?.focus();
       controls();
     }
 

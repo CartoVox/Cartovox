@@ -45,7 +45,8 @@ def candidate(request):
     terrain = build(grid, cfg, np.random.default_rng(cfg.seed))
     land = terrain.land
     relief = live_picture(grid, "relief", {"land": land, "elevation": terrain.elevation})
-    relief.thumbnail((720, 300))
+    # The workshop reuses this image in its zoomable candidate viewer.
+    relief.thumbnail((2048, 2048))
     row = {"seed": cfg.seed, "land_fraction": float(land[grid.inside].mean()),
            "coast_km": round(_coast_edges(grid, land) * grid.cell_km),
            "peak_m": round(float(terrain.elevation[grid.inside].max())), "image": _png(relief)}
@@ -58,6 +59,6 @@ def candidate(request):
         pixels[:, :, :3] = np.where(land[:, :, None], (195, 180, 134), (43, 86, 112))
         pixels[:, :, 3] = grid.inside * 255
         outline = Image.fromarray(pixels)
-        outline.thumbnail((720, 300))
+        outline.thumbnail((2048, 2048), Image.Resampling.NEAREST)
         row["outline"] = _png(outline)
     return row

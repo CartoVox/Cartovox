@@ -143,3 +143,58 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     finally:
         if (world_dir / 'flat_world.json').exists():
             shutil.rmtree(world_dir)
+
+
+@pytest.mark.viewports('desktop')
+def test_inspect_workshop_settings_and_wide_candidates(atlas_page):
+    from playwright.sync_api import expect
+
+    page = atlas_page.page
+    for kind, launcher, alternate in [
+        ('ringworld', '[data-open-ringworld]', 'portrait'),
+        ('flat-world', '[data-create-segment="flat"]:visible, [data-route-door="flat"]:visible', 'outline'),
+    ]:
+        page.locator(launcher).first.click()
+        workshop = page.locator(f'#{kind}-dialog')
+        assert workshop.locator('.ringworld-brief [name]').evaluate_all("""controls =>
+          controls.every(c => c.closest('label').dataset.tip && c.getAttribute('aria-description'))""")
+        width = workshop.locator('[name=flat_width_km]')
+        width.hover()
+        tip = workshop.get_by_role('tooltip')
+        expect(tip).to_be_visible()
+        expect(tip).to_have_text(width.get_attribute('aria-description'))
+        width.fill('18000')
+        workshop.locator('[name=flat_height_km]').fill('1000')
+        workshop.locator('[name=seed]').fill('701')
+        workshop.get_by_role('button', name='Find candidates', exact=True).click()
+        cards = workshop.locator('.ringworld-cards article')
+        expect(cards).to_have_count(3, timeout=120000)
+        preview = workshop.get_by_role('combobox', name='Preview', exact=True)
+        expect(preview).to_have_value('image')
+        opener = cards.first.get_by_role('button', name='Enlarge candidate map for seed 701')
+        opener.focus()
+        opener.press('Enter')
+        viewer = page.locator('.planar-map-viewer')
+        image = viewer.locator('img')
+        expect(viewer).to_be_visible()
+        expect(viewer.get_by_role('button', name='Zoom in')).to_be_enabled()
+        box = image.bounding_box()
+        assert box['width'] > 4 * opener.bounding_box()['width']
+        assert 17 < box['width'] / box['height'] < 19
+        viewer.get_by_role('button', name='Zoom in').click()
+        assert image.bounding_box()['width'] > 1.8 * box['width']
+        stage = viewer.get_by_role('region')
+        assert stage.evaluate('el => { el.scrollLeft = el.scrollWidth; return el.scrollLeft > 0; }')
+        viewer.get_by_role('button', name='Fit map').click()
+        assert image.bounding_box()['width'] == pytest.approx(box['width'], abs=1)
+        page.keyboard.press('Escape')
+        expect(viewer).to_have_count(0)
+        expect(opener).to_be_focused()
+        expect(cards.first.get_by_role('button', name='Select', exact=True)).to_be_visible()
+        cards.first.get_by_role('button', name='Select', exact=True).click()
+        preview.select_option(alternate)
+        workshop.locator('.ringworld-inspect button').click()
+        expect(viewer.locator('img')).to_have_attribute('src', cards.first.locator('img').get_attribute('src'))
+        viewer.get_by_role('button', name='Close', exact=True).click()
+        expect(workshop.locator('.ringworld-footer output')).to_contain_text('701')
+        workshop.locator('[data-panel-close]').click()
