@@ -52,7 +52,7 @@ SCHEMA_VERSION = 1
 #: ``{"schema_version", "gaps"}``; see ``mosaic_marker``.
 MOSAIC_PNG_KEY = "cartovox-mosaic"
 GAP_MODES = ("unknown", "sea")
-BLEND_MODES = ("feather", "best")
+BLEND_MODES = ("feather", "best", "stack")
 
 MAX_SECTIONS = 12
 #: Long side of the copy features are found on. Enough for a scanned
@@ -926,14 +926,15 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
 
     ``blend`` "feather" weights each section by how far inside itself a pixel
     sits, so seams fade; "best" takes each pixel from the sharpest,
-    highest-resolution section covering it. Where no section reaches, the
+    highest-resolution section covering it; "stack" composites the first file
+    over the ones below it using each image's alpha. Where no section reaches, the
     picture is transparent and marked ``gaps`` ("unknown" or "sea").
     """
     import cv2
     if gaps not in GAP_MODES:
         raise ValueError("Gaps between sections are unknown or sea")
     if blend not in BLEND_MODES:
-        raise ValueError("Overlaps are blended or taken from the sharpest section")
+        raise ValueError("Unknown overlap mode")
     chosen = [s for s in sections if s.get("include", True) is not False]
     if not chosen:
         raise ValueError("Include at least one section in the combined map")
@@ -1007,6 +1008,16 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
                                       flags=cv2.INTER_LINEAR, borderValue=(0, 0, 0, 0))
                 weight = cv2.warpAffine(entry["weight"], strip[:2], (width, rows),
                                         flags=cv2.INTER_LINEAR, borderValue=0)
+            if blend == "stack":
+                # Accumulate front to back. Only the uncovered fraction of a
+                # lower sheet contributes, including through translucent ink.
+                contribution = (1.0 - total) * (rgba[..., 3].astype(np.float32) / 255.0)
+                colour += rgba[..., :3] * contribution[..., None]
+                total += contribution
+                dominant = (contribution > 0) & (contribution > best)
+                owner[dominant] = number
+                best = np.maximum(best, contribution)
+                continue
             present = (rgba[..., 3] >= 128) & (weight > 0)
             if not present.any():
                 continue
@@ -1027,7 +1038,7 @@ def build_mosaic(sections: Sequence[Mapping[str, Any]], *,
         strip_rgb = np.zeros((rows, width, 3), dtype=np.uint8)
         strip_rgb[known] = np.clip(np.rint(colour[known] / total[known][:, None]), 0, 255)
         picture[top:top + rows, :, :3] = strip_rgb
-        picture[top:top + rows, :, 3] = known.astype(np.uint8) * 255
+        picture[top:top + rows, :, 3] = (np.rint(total * 255) if blend == "stack" else known * 255)
         owners[top:top + rows] = owner
     del reduced
     known = picture[..., 3] > 0

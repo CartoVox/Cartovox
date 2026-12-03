@@ -3,10 +3,13 @@ and read as a single map by the ordinary import."""
 
 from __future__ import annotations
 
+import base64
+import io
 import os
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from playwright.sync_api import expect
 
 from tests.e2e.clipped_text import format_rows, scan
@@ -21,7 +24,10 @@ SHOTS = Path(os.environ.get("ATLAS_MOSAIC_SHOTS", "/tmp/mosaic-ui"))
 
 def _sections(tmp_path):
     rgb, _land = relief_map()
-    west, east = rgb[:, :900], rgb[:, 700:]
+    west, east = rgb[:, :900].copy(), rgb[:, 700:].copy()
+    # A different survey mark at the same location on each sheet.
+    west[300:340, 780:820] = [255, 0, 255]
+    east[300:340, 80:120] = [0, 255, 0]
     paths = []
     for name, part in (("west-half.jpg", west), ("east-half.jpg", east)):
         path = tmp_path / name
@@ -78,19 +84,40 @@ def test_two_overlapping_files_become_one_map(atlas_page, tmp_path, viewport):
     window.locator('[data-mosaic-nudge="left"]').click()
     assert page.evaluate("importMosaicDomain.sections[0].transform.x") == pytest.approx(before)
 
+    # The first listed file should win even after another one is selected.
+    window.locator('[data-mosaic-select="1"]').click()
+    window.get_by_role("button", name="Move file up").click()
+    expect(window.locator('[data-mosaic-select="0"]')).to_contain_text("east-half.jpg")
+    expect(window.get_by_role("button", name="Move file up")).to_be_disabled()
+    window.locator('[data-mosaic-select="1"]').click()
+    expect(window.locator('[data-mosaic-blend][value="stack"]')).to_be_checked()
+    page.wait_for_function("""() => {
+      const canvas = document.querySelector('[data-mosaic-canvas]');
+      const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      let green = 0, magenta = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] < 15 && pixels[i+1] > 240 && pixels[i+2] < 15) green++;
+        if (pixels[i] > 240 && pixels[i+1] < 15 && pixels[i+2] > 240) magenta++;
+      }
+      return green > 10 && magenta === 0;
+    }""")
+
     with page.expect_response("**/api/import-workshop/mosaic", timeout=60_000) as built, \
             page.expect_response("**/api/import-workshop/inspect", timeout=90_000) as inspected:
         window.locator("[data-mosaic-build]").click()
     combined = built.value.json()
     assert combined["name"] == "combined-map.png"
-    assert [s["name"] for s in combined["arrangement"]["sections"]] == ["west-half.jpg", "east-half.jpg"]
+    with Image.open(io.BytesIO(base64.b64decode(combined["data_url"].split(",", 1)[1]))) as image:
+        red, green, blue = image.convert("RGB").getpixel((800, 320))
+    assert green > 240 and max(red, blue) < 15
+    assert [s["name"] for s in combined["arrangement"]["sections"]] == ["east-half.jpg", "west-half.jpg"]
     review = inspected.value.json()
     expect(window).to_be_hidden()
     # One map, the size of the whole it was cut from.
     height, width = review["source"]["shape"]
     assert abs(height - shape[0]) <= 3 and abs(width - shape[1]) <= 3
     assert review["using_kind"] != "transparent-mask"
-    assert [part["name"] for part in review["mosaic"]["sections"]] == ["west-half.jpg", "east-half.jpg"]
+    assert [part["name"] for part in review["mosaic"]["sections"]] == ["east-half.jpg", "west-half.jpg"]
     assert 0.3 < review["after"]["land_share"] < 0.8
 
     panel = page.locator("#import-workshop")
@@ -107,6 +134,8 @@ def test_two_overlapping_files_become_one_map(atlas_page, tmp_path, viewport):
     panel.locator("[data-import-arrange]").click()
     expect(window).to_be_visible()
     expect(window.locator(".import-mosaic-item")).to_have_count(2)
+    expect(window.locator('[data-mosaic-select="0"]')).to_contain_text("east-half.jpg")
+    expect(window.locator('[data-mosaic-blend][value="stack"]')).to_be_checked()
     window.locator("[data-mosaic-close]").click()
     expect(window).to_be_hidden()
     confirm.click()

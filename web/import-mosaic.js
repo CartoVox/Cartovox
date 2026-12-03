@@ -265,6 +265,7 @@
       const listeners = [];
       let initialized = false;
       let preparationSequence = 0;
+      let preparing = false;
       let openingSequence = 0;
       let rendered = false;
       let frame = null;
@@ -335,6 +336,10 @@
                 <p class="import-mosaic-status" data-mosaic-status role="status" aria-live="polite"></p>
                 <ol class="import-mosaic-pairs" data-mosaic-pairs aria-label="Which files overlap" data-i18n-attrs="aria-label"></ol>
                 <ul class="import-mosaic-list" data-mosaic-list aria-label="Map files" data-i18n-attrs="aria-label"></ul>
+                <div class="import-mosaic-fields">
+                  <button type="button" class="btn btn-ghost btn-sm" data-mosaic-stack="-1" data-i18n="Move file up">Move file up</button>
+                  <button type="button" class="btn btn-ghost btn-sm" data-mosaic-stack="1" data-i18n="Move file down">Move file down</button>
+                </div>
                 <div class="import-mosaic-fine" data-mosaic-fine></div>
               </aside>
             </div>
@@ -348,6 +353,7 @@
               <fieldset class="import-mosaic-choice">
                 <legend data-i18n="Where files overlap">Where files overlap</legend>
                 <label data-i18n="Blend smoothly"><input type="radio" name="mosaic-blend" value="feather" checked data-mosaic-blend> Blend smoothly</label>
+                <label data-i18n="Use list order (top file in front)"><input type="radio" name="mosaic-blend" value="stack" data-mosaic-blend> Use list order (top file in front)</label>
                 <label data-i18n="Keep the sharper file"><input type="radio" name="mosaic-blend" value="best" data-mosaic-blend> Keep the sharper file</label>
               </fieldset>
               <label class="import-mosaic-check" data-i18n="Ignore margins and the table around paper"
@@ -395,7 +401,7 @@
           size: number(entry.size, entry.data_url.length), data_url: entry.data_url,
           image, width, height, paper_sheet: preview?.paper_sheet || null,
           transform: normaliseTransform(entry.transform || IDENTITY),
-          include: entry.include !== false, opacity: number(entry.opacity, 0.85),
+          include: entry.include !== false, opacity: number(entry.opacity, 1),
           method: entry.placed_by || entry.method || 'new',
           bounds: normaliseBounds(entry.bounds) ? { ...entry.bounds } : null,
         };
@@ -458,6 +464,8 @@
       async function refreshPreparedSections(trim = state.trim) {
         state.trim = trim; state.pairs = null;
         const sequence = ++preparationSequence;
+        preparing = true;
+        syncStackControls();
         const sections = [...state.sections];
         const current = () => state.open && sequence === preparationSequence
           && state.trim === trim && sections.length === state.sections.length
@@ -479,6 +487,8 @@
         } catch (error) {
           if (current()) setStatus(error.message, 'warn');
           return false;
+        } finally {
+          if (sequence === preparationSequence) { preparing = false; syncStackControls(); }
         }
       }
 
@@ -500,6 +510,7 @@
           const control = part(selector);
           if (control) control.disabled = busy || !state.sections.length;
         }
+        syncStackControls();
         syncCoordinates();
       }
 
@@ -664,8 +675,9 @@
         ctx.clearRect(0, 0, size.width, size.height);
         const drawn = state.sections.map((section, index) => ({ section, index }))
           .filter(({ section }) => section.include);
-        // The selected file on top, so its edges can be judged against the rest.
-        drawn.sort((a, b) => (a.index === state.selected) - (b.index === state.selected));
+        // Manual stacks use the same top-first list as the compositor.
+        if (state.blend === 'stack') drawn.reverse();
+        else drawn.sort((a, b) => (a.index === state.selected) - (b.index === state.selected));
         for (const { section } of drawn) {
           const m = multiply(viewMatrix(), transformMatrix(section.transform));
           ctx.save();
@@ -751,8 +763,7 @@
         }
         const [px, py] = planePoint(screen);
         const order = state.sections.map((_s, i) => i).filter(i => state.sections[i].include);
-        // Topmost first: the selected file is drawn last.
-        order.sort((a, b) => (b === state.selected) - (a === state.selected) || b - a);
+        if (state.blend !== 'stack') order.sort((a, b) => (b === state.selected) - (a === state.selected) || b - a);
         const found = order.find(i => pointInSection(state.sections[i], px, py));
         return found === undefined ? { index: -1, mode: 'pan' } : { index: found, mode: 'move' };
       }
@@ -980,7 +991,31 @@
           <button type="button" class="text-btn" data-mosaic-remove data-i18n="Remove this file">Remove this file</button>`;
       }
 
+      function syncStackControls() {
+        for (const step of [-1, 1]) {
+          const button = part(`[data-mosaic-stack="${step}"]`);
+          const next = state.selected + step;
+          if (button) button.disabled = state.busy || preparing || state.selected < 0 || next < 0 || next >= state.sections.length;
+        }
+      }
+
+      function moveSelectedFile(step) {
+        const from = state.selected, to = from + step;
+        if (state.busy || preparing || from < 0 || to < 0 || to >= state.sections.length) return;
+        [state.sections[from], state.sections[to]] = [state.sections[to], state.sections[from]];
+        const remap = index => index === from ? to : index === to ? from : index;
+        for (const pair of state.pairs || []) {
+          pair.a = remap(pair.a);
+          pair.b = remap(pair.b);
+        }
+        state.selected = to;
+        state.blend = 'stack';
+        part('[data-mosaic-blend][value="stack"]').checked = true;
+        refresh();
+      }
+
       function renderSide() {
+        syncStackControls();
         renderList();
         renderPairs();
         renderFine();
@@ -1055,6 +1090,7 @@
       async function open(options = {}) {
         const opening = ++openingSequence;
         preparationSequence++;
+        preparing = false;
         init();
         render();
         const root = modal();
@@ -1167,6 +1203,8 @@
             schedule();
             return;
           }
+          const stack = target.closest?.('[data-mosaic-stack]');
+          if (stack) { moveSelectedFile(Number(stack.dataset.mosaicStack)); return; }
           const push = target.closest?.('[data-mosaic-nudge]');
           if (push) {
             const s = event.shiftKey ? 10 : 1;
@@ -1235,7 +1273,7 @@
             return;
           }
           if (data.mosaicGaps !== undefined) state.gaps = target.value === 'sea' ? 'sea' : 'unknown';
-          if (data.mosaicBlend !== undefined) state.blend = target.value === 'best' ? 'best' : 'feather';
+          if (data.mosaicBlend !== undefined) { state.blend = target.value; schedule(); }
           if (data.mosaicTrim !== undefined) refreshPreparedSections(target.checked);
           if (data.mosaicSnap !== undefined) state.snap = target.checked;
         });

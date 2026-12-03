@@ -122,6 +122,26 @@ def test_overlapping_quarters_are_placed_within_two_pixels_and_half_a_degree():
     assert abs(abs(turned["rotation"]) - ROTATION) < 0.5
 
 
+def test_manual_stack_respects_order_alpha_and_excluded_files():
+    front = np.full((60, 80, 4), [240, 0, 0, 255], dtype=np.uint8)
+    front[:, :20, 3] = 0
+    front[:, 20:40, 3] = 128
+    back = np.full_like(front, [0, 0, 240, 255])
+    first = section(0, encode(front))
+    last = section(1, encode(back))
+    excluded = dict(last, include=False)
+
+    def combined(parts):
+        result = mosaic.build_mosaic(parts, blend="stack", trim=False)
+        with Image.open(io.BytesIO(result["png"])) as image:
+            return np.array(image)
+
+    pixels = combined([excluded, first, last])
+    np.testing.assert_array_equal(pixels[30, [10, 30, 60], :3],
+                                  [[0, 0, 240], [120, 0, 120], [240, 0, 0]])
+    np.testing.assert_array_equal(combined([last, first])[30, 60, :3], [0, 0, 240])
+
+
 def test_the_combined_picture_matches_the_original():
     sections, rgb, land, truths = overlapping_quarters()
     result = mosaic.match_sections(sections)
@@ -369,7 +389,7 @@ def test_a_generated_world_keeps_the_files_and_its_recipe_can_arrange_them_again
     # Real hashes, as the route computes them.
     built = mosaic.build_mosaic([
         {"index": 0, "name": "west.png", "data": west, "transform": {"x": 0, "y": 0}},
-        {"index": 1, "name": "east.png", "data": east, "transform": {"x": 350, "y": 0}}])
+        {"index": 1, "name": "east.png", "data": east, "transform": {"x": 350, "y": 0}}], blend="stack")
     to_url = lambda data: "data:image/png;base64," + base64.b64encode(data).decode()
     stale = encode(rgb[:10, :10])
     upload = {
@@ -409,6 +429,7 @@ def test_a_generated_world_keeps_the_files_and_its_recipe_can_arrange_them_again
     checked = wr.normalise_recipe(recipe)
     assert [p["name"] for p in checked["recipe"]["terrain_import"]["mosaic"]["sections"]] == \
         ["west.png", "east.png"]
+    assert checked["recipe"]["terrain_import"]["mosaic"]["options"]["blend"] == "stack"
     tight = wr.normalise_recipe(recipe, max_terrain_bytes=len(built["png"]) + 10)
     carried = tight["recipe"]["terrain_import"]["mosaic"]["sections"]
     assert all("data_url" not in part for part in carried)

@@ -1,5 +1,3 @@
 CartoVox — in development
 
-The next release is CartoVox 1.1.1, which follows CartoVox 1.1. What it
-brings is listed under CartoVox 1.1.1; it is shared once every installer has
-passed its final checks.
+CartoVox 1.1.2 is in development. Its changes are listed under CartoVox 1.1.2.

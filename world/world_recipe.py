@@ -683,7 +683,7 @@ def _normalise_mosaic(raw: Any, notes: List[str], max_bytes: int) -> Optional[Di
     (world/import_mosaic.py): placements always, the files themselves while
     they fit ``max_bytes`` together. The foundation is the combined picture
     either way, so a rebuild never depends on them."""
-    from .import_mosaic import MAX_SECTIONS, normalise_bounds, normalise_transform
+    from .import_mosaic import BLEND_MODES, MAX_SECTIONS, normalise_bounds, normalise_transform
     if not isinstance(raw, Mapping) or not isinstance(raw.get("sections"), list):
         return None
     room = int(max_bytes)
@@ -720,10 +720,11 @@ def _normalise_mosaic(raw: Any, notes: List[str], max_bytes: int) -> Optional[Di
         notes.append("Some of the map files the foundation was combined from are too large "
                      "to carry; the combined map is kept, so the world rebuilds the same.")
     options = raw.get("options") if isinstance(raw.get("options"), Mapping) else {}
+    blend = options.get("blend") or raw.get("blend")
     return {
         "sections": sections,
         "options": {"gaps": "sea" if (options.get("gaps") or raw.get("gaps")) == "sea" else "unknown",
-                    "blend": "best" if (options.get("blend") or raw.get("blend")) == "best" else "feather",
+                    "blend": blend if blend in BLEND_MODES else "feather",
                     "trim_margins": (options.get("trim_margins", raw.get("trim_margins")) is not False)},
         **({"extent": normalise_bounds(raw.get("extent"))} if normalise_bounds(raw.get("extent")) else {}),
         **({"known_share": float(raw["known_share"])}
