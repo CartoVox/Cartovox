@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import math
 import os
+from functools import cached_property
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -295,6 +296,48 @@ class WorldSubject:
 
     # -- the raster ---------------------------------------------------------
 
+    @cached_property
+    def _land_surface(self):
+        """Extend heights ashore before finding the live map's relief envelope.
+        An ocean trench beside a flat island must not give it mountains."""
+        from .map_tiles import _extend
+        from .relief_detail import envelope
+        wrap = self.sheet is None or self.sheet.wraps
+        surface = _extend(self.field("elevation"), self.field("land"), wrap=wrap)
+        return surface, *envelope(surface, wrap=wrap)
+
+    def _relief_at_pixels(self, sampled, lon, lat, ground, scale):
+        """Light the bounded fine surface in geographic coordinates so tiles
+        meet and even a cut or rotated projection has the same light."""
+        from . import relief_detail, relief_light
+        from .map_tiles import _sample_points
+        rows, columns = self.grid
+        x = (lon[ground] + 180.0) * (columns / 360.0) - 0.5
+        y = (90.0 - lat[ground]) * (rows / 180.0) - 0.5
+        surface, low, high = self._land_surface
+
+        def height(gx, gy):
+            if self.sheet is not None and not self.sheet.wraps:
+                gx = np.clip(gx, 0, columns - 1)
+            gy = np.clip(gy, 0, rows - 1)
+            noise = relief_detail.detail(gx, gy, columns, scale)
+            return relief_detail.add(_sample_points(surface, gx, gy), noise,
+                                     _sample_points(low, gx, gy), _sample_points(high, gx, gy),
+                                     relief_detail.LAND_SHARE)
+
+        step = 1.0 / scale
+        z = height(x, y)
+        if self.sheet is None:
+            km_x = (2 * math.pi * self.radius_km / columns
+                    * np.maximum(np.cos(np.deg2rad(lat[ground])), 1e-6))
+            km_y = math.pi * self.radius_km / rows
+        else:
+            km_x, km_y = self.sheet.width_km / columns, self.sheet.height_km / rows
+        east = (height(x + step, y) - z) / (1000 * step * km_x)
+        south = (height(x, y + step) - z) / (1000 * step * km_y)
+        sampled["elevation"][ground] = z
+        sampled["_shade"][ground] = relief_light.hillshade(east, south)
+
     def paint_pixels(self, layout, view: str, season: Optional[str], names: Sequence[str],
                      y0: int, rows_px: int, x0: int, width: int) -> np.ndarray:
         """RGB uint8 of a block of export pixels, sampled through the projection."""
@@ -310,6 +353,14 @@ class WorldSubject:
         land = sampled["_signed"] > 0
         if "elevation" not in sampled:
             sampled["elevation"] = sampled["_signed"]
+        if view == "relief":
+            from .relief_detail import shows
+            if shows(layout.scale):
+                ground = valid & land
+                if "lake" in sampled:
+                    ground &= ~sampled["lake"].astype(bool)
+                if ground.any():
+                    self._relief_at_pixels(sampled, lon, lat, ground, layout.scale)
         rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=self.map_style,
                         shallows=self.shallows)
         if "lake" in sampled:
@@ -479,4 +530,6 @@ class WorldSubject:
 
     def fields_bytes(self, names: Sequence[str]) -> int:
         height, width = self.grid
-        return int(height * width * 4 * (len(names) + 4))
+        # Land heights and their two bounds are kept for a detailed relief.
+        relief_fields = 3 if "_sea_floor" in names else 0
+        return int(height * width * 4 * (len(names) + 4 + relief_fields))

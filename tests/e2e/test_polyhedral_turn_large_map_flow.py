@@ -59,6 +59,10 @@ def test_turn_the_polyhedral_map_then_export_the_whole_world(atlas_page):
     # The whole world carries the World map's names through its projection,
     # the turned polyhedral one too (a9b6987af).
     assert page.locator("[data-large-map-layer][value='labels']").count() == 1
+    page.locator("#large-map-size").select_option("8k")
+    page.wait_for_function("""() =>
+        document.querySelector('#large-map-estimate')?.textContent.includes('8,192') &&
+        document.querySelector('#large-map-detail')?.textContent.includes('zoomed map')""")
     page.locator("#large-map-size").select_option("custom")
     page.locator("#large-map-custom").fill("1024")
     page.wait_for_function("""() => document.getElementById('world-large-map')?.dataset.plan === 'fits'

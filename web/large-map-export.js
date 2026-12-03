@@ -104,9 +104,14 @@
       : t('{size} m', { size: metres < 10 ? decimalText(metres.toFixed(1)) : Math.round(metres) });
   }
 
-  /* Said when the size asked is above the map's own detail: the picture is
-     the map enlarged, and a finer region level would fill it. */
-  function detailText(detail) {
+  function detailText(detail, pixelKm) {
+    if (detail?.grid_km != null) {
+      const scale = t('Image scale ≈ {pixel} per pixel. Saved world grid ≈ {cell} per cell.', {
+        pixel: cellText(pixelKm), cell: cellText(detail.grid_km) });
+      return detail.fine_relief
+        ? `${scale} ${t('Land relief is drawn at the export size using the zoomed map’s terrain detail.')}`
+        : scale;
+    }
     if (!detail?.enlarged) return '';
     const said = t('Drawn from {cell} detail; sizes above {px} px are enlarged.', {
       cell: cellText(detail.cell_km), px: deviceNumber(Number(detail.native_px)) });
@@ -479,7 +484,7 @@
         : (sum.refusal?.message || t('This map will not fit on this machine.'));
       const detail = el('#large-map-detail');
       if (detail) {
-        detail.textContent = detailText(body.detail);
+        detail.textContent = detailText(body.detail, body.km_per_px);
         detail.hidden = !detail.textContent;
       }
       start.disabled = !sum.fits;

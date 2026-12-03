@@ -86,6 +86,38 @@ def test_the_whole_world_in_the_icosahedron_is_drawn_through_the_projection(worl
     assert result["counts"]["coast"] > 0 and result["counts"]["borders"] > 0
 
 
+@pytest.mark.parametrize("size", [8192, 16384])
+def test_large_relief_has_subcell_detail_across_tile_edges(tmp_path, size, monkeypatch):
+    from world import relief_detail
+    from PIL import ImageFilter
+
+    # A saved grid with 45 km cells and a mountain range across a tile edge.
+    row, col = np.mgrid[:72, :144]
+    elevation = (1800 + 900 * np.sin(col) * np.cos(row)).astype(np.float32)
+    np.savez(tmp_path / "world_data.npz", elevation=elevation, land=elevation > 0)
+    (tmp_path / "world_config.json").write_text(json.dumps({"radius_km": 45 * 144 / (2 * np.pi)}))
+    subject = wl.WorldSubject(str(tmp_path), "equirectangular")
+    layout = lm.Layout(subject.frame, size, 1)
+    names = lm.view_fields(subject, "relief", None)
+    x, y = size // 16 - 32, size // 4 - 45
+
+    def draw(x0, y0, w, h):
+        return subject.paint_pixels(layout, "relief", None, names, y0, h, x0, w)
+
+    pixels = draw(x, y, 96, 80)
+    np.testing.assert_array_equal(draw(x + 32, y + 45, 64, 35), pixels[45:, 32:])
+    # Compare with the old enlarged grid at exactly the same coordinates.
+    monkeypatch.setattr(relief_detail, "shows", lambda scale: False)
+    enlarged = draw(x, y, 96, 80)
+
+    def contrast(image):
+        channel = image[..., 0].astype(float)
+        blurred = Image.fromarray(image[..., 0]).filter(ImageFilter.GaussianBlur(2))
+        return np.std(channel - np.asarray(blurred))
+
+    assert contrast(pixels) > contrast(enlarged) + 0.5
+
+
 def test_lines_are_cut_where_the_sheet_is_cut(world):
     subject = wl.WorldSubject(str(world), "icosahedron")
     width = subject.frame.w * subject.frame.cell_km
@@ -124,7 +156,8 @@ def test_the_plan_offers_the_world_maps_projections(world):
     assert {row["id"] for row in body["projections"]} >= {"equirectangular", "icosahedron", "mollweide"}
     assert body["layers"] == list(wl.WORLD_LAYERS)
     assert any(view["id"] == "relief" for view in body["views"])
-    assert body["detail"]["enlarged"]
+    assert body["detail"]["enlarged"] and body["detail"]["fine_relief"]
+    assert body["detail"]["grid_km"] == pytest.approx(2 * np.pi * 6100 / _fields()["elevation"].shape[1])
     for bad in ({"subject": {"kind": "world", "projection": "orthographic"}},
                 {"subject": {"kind": "world", "projection": "icosahedron-turn-p1"}}):
         with pytest.raises(lm.LargeMapError):

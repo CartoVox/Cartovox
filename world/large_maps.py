@@ -2134,6 +2134,10 @@ def detail(world_dir: str, subject: Subject, long_px: int) -> Dict[str, Any]:
     out = {"native_px": native, "cell_km": round(float(frame.cell_km), 6),
            "enlarged": int(long_px) > native, "times": round(int(long_px) / max(native, 1), 2),
            "fills": None, "finer": None}
+    if subject.kind == "world":
+        # Frame units depend on the projection. The saved world grid does not.
+        out["grid_km"] = round((subject.sheet.width_km if subject.sheet is not None
+                                else 2 * math.pi * subject.radius_km) / subject.grid[1], 6)
     if isinstance(subject, ContinentSubject):
         # A continent's finer detail is drawn where it is built: its finest
         # level's cells along the same side.
@@ -2178,7 +2182,9 @@ def plan(world_dir: str, body: Mapping[str, Any], room: Optional[Mapping[str, in
             "estimate": estimate(layout, request["format"], room,
                                  fields_bytes=_fields_bytes(subject, names), kind=subject.kind)}
     if subject.kind == "world":
+        from .relief_detail import shows
         from .world_large_map import projections
+        out["detail"]["fine_relief"] = request["view"] == "relief" and shows(layout.scale)
         out["projections"] = projections()
         if getattr(subject, "sheet", None) is not None:
             # A flat world's sheet has no projection to choose.
