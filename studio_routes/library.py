@@ -222,7 +222,18 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
     # (each world's folder is its id inside this one).
     from world.manager import worlds_dir
     root = worlds_dir()
-    return JsonResponse({"worlds": [_with_cover(world, root) for world in list_worlds()],
+    worlds = list_worlds()
+    if query_flag(_query, "terrain_globes"):
+        rows = []
+        for world in worlds:
+            if not world.get("ready") or world.get("flat_world") or world.get("region_world"):
+                continue
+            folder = os.path.join(root, world["id"])
+            config = read_json(os.path.join(folder, "world_config.json"), {}) or {}
+            if config.get("world_shape", "globe") == "globe" and os.path.isfile(os.path.join(folder, "world_data.npz")):
+                rows.append({"id": world["id"], "name": world.get("name") or world["id"]})
+        return JsonResponse({"worlds": rows})
+    return JsonResponse({"worlds": [_with_cover(world, root) for world in worlds],
                          "folder": os.path.realpath(root),
                          "separator": os.sep})
 

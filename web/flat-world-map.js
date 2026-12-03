@@ -39,7 +39,7 @@
     ring: 'Ringworld', wrap: 'Wraps round, east to west and north to south',
   });
   const SUN_WORDS = Object.freeze({
-    central: 'Central lamp', circling: 'A sun that circles above', fixed: 'A sun that stands still', twin: 'Two suns circling',
+    orbital: 'Orbiting a star', distributed: 'Local lighting infrastructure', central: 'Central lamp', circling: 'A sun that circles above', fixed: 'A sun that stands still', twin: 'Two suns circling',
   });
   /* The card stands in the planet card's place, so closing it is putting
      the planet away (world-panel-manager.js keeps the same preference). */
@@ -70,18 +70,31 @@
       : '—');
     const sheet = card.sheet_km || [0, 0];
     const grid = card.grid || {};
+    const settings = card.workshop?.settings || {};
     return [
       [t('Sheet'), t('{width} × {height} km', { width: grouped(sheet[0]), height: grouped(sheet[1]) })],
       ...(card.ringworld ? [
-        [t('Terrain pattern'), t(({continental: 'Continental belt', archipelago: 'Island chains',
-          spine: 'Continental spine', strait: 'Central strait', braided: 'Braided ridges'})[card.ringworld.landform] || 'Continental belt')],
+        ...(settings.ring_globe ? [
+          [t('Terrain source'), settings.ring_globe],
+          [t('Great-circle inclination (°)'), grouped(settings.ring_inclination_deg, 2)],
+          [t('Ascending node longitude (°)'), grouped(settings.ring_node_deg, 2)],
+        ] : [[t('Terrain pattern'), t(({continental: 'Continental belt', archipelago: 'Island chains',
+          spine: 'Continental spine', strait: 'Central strait', braided: 'Braided ridges'})[card.ringworld.landform] || 'Continental belt')]]),
         [t('Circumference (km)'), grouped(card.ringworld.circumference_km)],
         [t('Belt width (km)'), grouped(card.ringworld.width_km)],
         [t('Surface gravity (m/s²)'), grouped(card.ringworld.gravity_ms2, 2)],
         [t('Spin period (hours)'), grouped(card.ringworld.rotation_hours, 2)],
+        [t('Radius (km)'), grouped(card.ringworld.radius_km, 1)],
+        ...(card.ringworld.rpm == null ? [] : [
+          [t('Revolutions per minute'), grouped(card.ringworld.rpm, 5)],
+          [t('Rim speed (km/s)'), grouped(card.ringworld.speed_kms, 3)],
+          [t('Gravity from spin (m/s²)'), grouped(card.ringworld.spin_gravity_ms2, 3)],
+        ]),
+        ...(card.ringworld.physics_note ? [[t('Lore explanation (optional)'), card.ringworld.physics_note]] : []),
         [t('Spin direction'), t(card.ringworld.rotation_direction === 'retrograde' ? 'Retrograde' : 'Prograde')],
-        [t('Shadow screens'), grouped(card.ringworld.daylight_fraction === 1 ? 0 : card.ringworld.screens)],
+        [t('Shadow screens'), grouped(card.sun === 'orbital' || card.ringworld.daylight_fraction === 1 ? 0 : card.ringworld.screens)],
         [t('Rim height (m)'), grouped(card.ringworld.rim_height_m)],
+        [t('Incident light (W/m²)'), grouped(card.ringworld.lamp_wm2)],
         [t('Lighting cycle (hours)'), grouped(card.ringworld.cycle_hours)],
         [t('Daylight fraction'), grouped(card.ringworld.daylight_fraction, 2)],
       ] : []),
@@ -258,8 +271,8 @@
 
     function nightClock() {
       const hours = Number(el('flat-night-hour')?.value) || 0;
-      const whole = Math.floor(hours);
-      return `${whole}:${String(Math.round((hours - whole) * 60)).padStart(2, '0')}`;
+      const minutes = Math.round(hours * 60);
+      return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
     }
 
     function renderNight({ fetch = false } = {}) {
@@ -297,7 +310,9 @@
       const hourLabel = el('flat-night-hour')?.closest?.('label')?.querySelector('span');
       const note = el('flat-world-night')?.querySelector?.('p.side-note');
       const hourWord = ring ? 'Hour at the map centre' : "Hour, by the north edge's clock";
-      const noteWord = ring ? 'A central lamp lights the inner belt. The lighting cycle is independent of spin.'
+      const ringNote = {orbital: 'An orbiting habitat faces the distant star for half of each spin.',
+        distributed: 'Local lamps light the floor on the selected cycle.'};
+      const noteWord = ring ? ringNote[card.sun] || 'A central lamp lights the inner belt. The lighting cycle is independent of spin.'
         : 'Where it is night on the sheet at a month and hour, as the sun or suns stand.';
       for (const [node, key] of [[hourLabel, hourWord], [note, noteWord]]) {
         if (node) {
@@ -309,6 +324,7 @@
       const day = Number(card?.day_hours);
       if (hour && day > 0) {
         hour.max = String(day);
+        hour.step = String(Math.min(0.25, day / 96));
         if (Number(hour.value) > day) hour.value = String(day / 2);
       }
     }
@@ -474,6 +490,114 @@
       }
     }
 
+    function openFoldedBelt() {
+      if (!card?.ringworld || el('folded-belt')) return;
+      const [width, height] = card.sheet_km;
+      const rows = Math.ceil(height / 2000);
+      const side = height / rows;
+      const columns = Math.ceil(width / side);
+      const dialog = doc.createElement('dialog');
+      dialog.id = 'folded-belt';
+      dialog.className = 'flat-world-dialog folded-belt';
+      dialog.setAttribute('aria-labelledby', 'folded-belt-title');
+      const header = doc.createElement('header');
+      header.className = 'panel-title-row';
+      const title = doc.createElement('h2');
+      title.id = 'folded-belt-title';
+      title.textContent = t('Folded belt');
+      function button(label, action) {
+        const control = doc.createElement('button');
+        control.type = 'button';
+        control.textContent = t(label);
+        control.className = 'btn btn-ghost';
+        control.addEventListener('click', action);
+        return control;
+      }
+      header.append(title, button('Close', () => dialog.close()));
+      const note = doc.createElement('p');
+      note.textContent = t('Follow the belt from left to right across each line. Select a sector to edit on the map or generate finer detail.');
+      const sectors = doc.createElement('div');
+      sectors.className = 'belt-sectors';
+      const toolbar = doc.createElement('div');
+      toolbar.className = 'ringworld-toolbar';
+      const status = doc.createElement('output');
+      let selected;
+      let active;
+      const focusMap = button('Open on map', () => {
+        const rect = geometry()?.geoRectInLayout(el('active-map-img'), null);
+        const stage = el('map-container');
+        if (!rect || !stage || !selected) return;
+        const centre = win.AtlasMapProjection?.centreLongitude?.() || 0;
+        const x = ((selected.lon - centre + 540) % 360) / 360;
+        const point = {x: rect.left + rect.width * x, y: rect.top + rect.height * (0.5 - selected.lat / 180)};
+        dialog.close();
+        win.AtlasEditorBridge.frameMapPoint(point, Math.max(1, Math.min(
+          stage.clientWidth / (rect.width * selected.width / width),
+          stage.clientHeight / (rect.height * selected.height / height))));
+      });
+      const detail = button('Choose sector detail', async () => {
+        if (!selected || detail.disabled) return;
+        detail.disabled = true;
+        const extent = selected;
+        try {
+          const region = await win.AtlasRegionMaps.instance.make(extent);
+          if (!dialog.open) return;
+          if (!region) {
+            status.textContent = el('region-maps-status')?.textContent || t('That region could not be made.');
+            return;
+          }
+          dialog.close();
+          if (el('continents-panel').classList.contains('hidden')) el('btn-continents').click();
+          const card = el('region-maps-body').querySelector('[data-region-map="' + CSS.escape(region.id) + '"]');
+          card?.scrollIntoView({block: 'nearest'});
+          card?.querySelector('button')?.focus({preventScroll: true});
+        } catch {
+          if (dialog.open) status.textContent = t('That region could not be made.');
+        } finally {
+          detail.disabled = false;
+        }
+      });
+      toolbar.append(status, focusMap, detail);
+      const url = '/api/worlds/' + encodeURIComponent(world.id) + '/file/maps/relief.png?rev='
+        + encodeURIComponent(world.active_revision || '');
+      for (let col = 0; col < columns; col++) {
+        const stack = doc.createElement('div');
+        stack.className = 'belt-column';
+        const sectorWidth = Math.min(side, width - col * side);
+        stack.style.setProperty('--column-share', String(sectorWidth / side));
+        for (let row = 0; row < rows; row++) {
+          const extent = {kind: 'centre', lat: 90 - 180 * (row + 0.5) / rows,
+            lon: -180 + 360 * (col * side + sectorWidth / 2) / width,
+            width: sectorWidth, height: side, unit: 'km'};
+          const label = t('Sector {column} · {row}', {column: col + 1, row: row + 1});
+          const tile = button('', () => {
+            active?.setAttribute('aria-pressed', 'false');
+            tile.setAttribute('aria-pressed', 'true');
+            selected = extent;
+            active = tile;
+            status.textContent = label + ' · ' + t('{width} × {height} km', {width: grouped(sectorWidth), height: grouped(side)});
+          });
+          tile.className = 'belt-sector';
+          tile.setAttribute('aria-pressed', 'false');
+          tile.setAttribute('aria-label', label);
+          const caption = doc.createElement('span');
+          caption.textContent = (col + 1) + ' · ' + (row + 1);
+          tile.append(caption);
+          tile.style.backgroundImage = 'url("' + url + '")';
+          tile.style.backgroundSize = (100 * width / sectorWidth) + '% ' + (100 * rows) + '%';
+          tile.style.backgroundPosition = (100 * col * side / (width - sectorWidth)) + '% '
+            + (rows === 1 ? 0 : 100 * row / (rows - 1)) + '%';
+          stack.append(tile);
+          if (!active) tile.click();
+        }
+        sectors.append(stack);
+      }
+      dialog.append(header, note, toolbar, sectors);
+      dialog.addEventListener('close', () => dialog.remove(), {once: true});
+      doc.body.append(dialog);
+      dialog.showModal();
+    }
+
     /* Called as any world opens (app-library.js openWorldNow). */
     function worldOpened(record) {
       const previousId = world?.id;
@@ -482,11 +606,15 @@
       const sheet = flat ? sheetOf(flat) : null;
       world = flat && sheet ? record : null;
       card = world ? flat : null;
+      const folded = el('ringworld-folded-view');
+      if (folded) folded.hidden = !card?.ringworld;
       putAway = world ? storedPutAway() : false;
       saved = world ? [...(flat.sculpt?.marks || [])] : [];
       added = [];
       win.AtlasRebuildDrafts?.placePanel?.();
       if (previousId !== world?.id || previousRevision !== world?.active_revision) {
+        const foldedView = el('folded-belt');
+        if (foldedView?.open) foldedView.close();
         win.AtlasRebuildDrafts?.worldChanged?.();
       }
       globalThis.AtlasFlatSheet = world ? sheet : null;
@@ -505,6 +633,7 @@
       doc.addEventListener?.('cartovox:map-turned', () => {
         if (card?.ringworld) { renderMarks(); renderNight(); }
       });
+      el('ringworld-folded-view')?.addEventListener('click', openFoldedBelt);
       el('flat-sculpt-place')?.addEventListener('click', () => setPlacing(!placing));
       el('flat-sculpt-undo')?.addEventListener('click', () => {
         added.pop();

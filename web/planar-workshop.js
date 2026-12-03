@@ -17,6 +17,18 @@
   }
 
   const fieldHelp = {
+    controls: "Advanced settings include spin, gravity and exact light intensity.",
+    physics: "Link radius, spin and gravity, or set independent values for a fictional habitat.",
+    radius: "Distance from the spin axis to the floor. In linked mode this also changes circumference.",
+    period: "Hours per full rotation. A longer period produces weaker spin gravity.",
+    rpm: "Full rotations per minute. Editing this also changes the spin period.",
+    speed: "Speed of the floor around the spin axis in kilometres per second.",
+    ring_physics_note: "Describe what supplies the extra gravity, or leave this blank.",
+    ring_light_source: "Choose a central lamp, a distant star, or lamps along the floor.",
+    brightness: "Illustrative incoming power per square metre. Weather and sun angle affect what you feel.",
+    ring_globe: "Copy a belt of elevation from a saved globe. The original globe stays in your Library.",
+    ring_inclination_deg: "Zero follows the equator. At 90° the belt crosses both poles.",
+    ring_node_deg: "Longitude where the centreline crosses the equator heading north.",
     recipe: "Apply a starting set of settings, then adjust individual values.",
     circumference: "Distance around the inner belt. A longer belt gives the ring a larger radius.",
     beltWidth: "Distance across the habitable surface from one rim to the other.",

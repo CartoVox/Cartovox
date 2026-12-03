@@ -1,5 +1,12 @@
 CartoVox 1.1.2 — in development
 
+## Ringworlds
+
+- Choose a central lamp, an orbiting habitat lit by a star, or lights along the floor. Start with familiar light levels or enter the incoming power yourself.
+- Open Advanced to edit radius, rotation period, RPM or rim speed. Author override allows a slow-spinning habitat with Earth gravity and keeps your explanation with the world.
+- Build a ring from a great-circle belt on a saved globe. Choose the inclination and longitude, preview the terrain and keep the globe in your Library.
+- Ring maps loop by default. Map appearance → Folded belt lays long maps out in numbered sectors. Open one on the map or choose how much regional detail to generate there.
+
 ## Maps and imports
 
 - Hover over a Ringworld or Flat world workshop setting for an explanation. Click a candidate map to open a larger preview, then zoom and scroll along wide belts.

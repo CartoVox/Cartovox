@@ -181,7 +181,7 @@ def _bump(d, width):
     return np.exp(-(d / width) ** 2)
 
 
-def build(grid, cfg, rng: np.random.Generator) -> FlatTectonics:
+def build(grid, cfg, rng: np.random.Generator, *, destination=None) -> FlatTectonics:
     """The flat world's plates, crust and relief, re-datumed to its sea."""
     noise = Noise3D(int(cfg.seed) + 101)
     inside = grid.inside
@@ -215,6 +215,17 @@ def build(grid, cfg, rng: np.random.Generator) -> FlatTectonics:
         spin = math.radians(turn) * 0.1
         vel_e[mine] = (speed * math.cos(heading) - spin * north)[mine]
         vel_n[mine] = (speed * math.sin(heading) + spin * east)[mine]
+
+    if grid.edge == "ring" and cfg.ring_globe:
+        from .ringworld import finish_rims, globe_belt
+        elevation = globe_belt(grid, cfg, destination)
+        crust = elevation > 0
+        btype, _, _ = _boundaries(grid, plate_id, vel_e, vel_n, crust)
+        rim_noise = grid.fbm(noise, 5, 3.0, 2.05, 0.55, offset=351.0)
+        elevation = finish_rims(grid, cfg, elevation, rim_noise)
+        return FlatTectonics(elevation=elevation, land=(elevation > 0) & inside,
+                             plate_id=plate_id, btype=btype, continental=crust,
+                             vel_e=vel_e, vel_n=vel_n, sea_level_m=0.0, plates=plates)
 
     # 2. Continental crust: warped blobs, sized for the land asked for.
     land_share = float(np.clip(float(cfg.target_land_fraction), 0.02, 0.95))

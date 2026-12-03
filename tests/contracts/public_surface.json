@@ -2481,6 +2481,7 @@
     "id:review-source-continuity": "button",
     "id:review-source-naming": "button",
     "id:review-source-questions": "button",
+    "id:ringworld-folded-view": "button",
     "id:ringworld-loop-toggle": "input",
     "id:ringworld-new-from-settings": "button",
     "id:rules-code": "input",

@@ -548,7 +548,7 @@ class PreferenceSchemaTests(unittest.TestCase):
         self.assertEqual(result, {"theme": "system", "density": "compact",
                                   "language": "en",
                                   "textScale": 1.25, "motion": "reduced",
-                                  "units": "metric", "explanations": "folded", "ringworldLoop": False})
+                                  "units": "metric", "explanations": "folded", "ringworldLoop": True})
 
     def test_unknown_and_future_values_fall_back_but_are_not_destroyed(self):
         result = _run_settings("""

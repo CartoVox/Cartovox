@@ -128,7 +128,8 @@ def record(world_dir: str) -> Dict[str, Any]:
         fields = SHEET_FIELDS
         if flat.get("edge") == "ring":
             from .ringworld import DEFAULTS
-            fields = (*DEFAULTS, "ring_landform", "ring_sectors", "ring_pattern_strength",
+            fields = (*DEFAULTS, "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
+                      "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_landform", "ring_sectors", "ring_pattern_strength",
                       "rotation_direction", "ring_screens", "craton_warp", "max_orogeny_m",
                       "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")
         card["workshop"] = {"seed": flat.get("seed"), "detail": tier_for_grid(config.get("width")),
@@ -137,7 +138,7 @@ def record(world_dir: str) -> Dict[str, Any]:
     card["wind_turn_deg"] = config.get("flat_wind_turn_deg")
     card["season_swing"] = config.get("flat_season_swing")
     card["spin_gradient"] = config.get("flat_spin_gradient")
-    card["day_hours"] = config.get("day_length_hours")
+    card["day_hours"] = flat.get("ringworld", {}).get("cycle_hours", config.get("day_length_hours"))
     from .flat_world import SCULPT_MODES, sculpt_marks
     card["sculpt"] = {"modes": list(SCULPT_MODES), "marks": sculpt_marks(world_dir)}
     return card

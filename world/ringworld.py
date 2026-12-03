@@ -32,6 +32,19 @@ def settings(raw):
         out[key] = float(value)
     if out["flat_height_km"] > out["flat_width_km"] / 2:
         raise ValueError(Text("The belt width must be at most half its circumference."))
+    for key in ("ring_spin_hours", "ring_radius_km", "ring_inclination_deg", "ring_node_deg"):
+        value = raw.get(key, 0.0)
+        low, high = LIMITS[key]
+        if type(value) not in (float, int) or not low <= value <= high:
+            raise ValueError(Text("A ringworld setting is outside its allowed range."))
+        if key in ("ring_spin_hours", "ring_radius_km") and 0 < value < 1e-6:
+            raise ValueError(Text("A ringworld setting is outside its allowed range."))
+        out[key] = value
+    for key, size in (("ring_physics_note", 500), ("ring_globe", 180)):
+        value = raw.get(key, "")
+        if not isinstance(value, str) or len(value) > size:
+            raise ValueError(Text("A ringworld setting is outside its allowed range."))
+        out[key] = value.strip()
     for key, low, high in (
             ("ring_pattern_strength", 0, 1), ("craton_warp", 0, 0.5),
             ("max_orogeny_m", 500, 12000), ("flat_wind_turn_deg", -85, 85)):
@@ -49,6 +62,7 @@ def settings(raw):
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
     out["ring_screens"] = screens
     for key, allowed in (("ring_landform", LANDFORMS),
+                         ("ring_light_source", ("central", "orbital", "distributed")),
                          ("rotation_direction", ("prograde", "retrograde")),
                          ("generated_lore", ("suggestions", "none")),
                          ("civilisation", ("full", "authored", "none")),
@@ -109,6 +123,64 @@ def finish_rims(grid, cfg, elevation, coast_noise):
     return elevation
 
 
+def globe_belt(grid, cfg, destination=None):
+    """Sample the band around an oriented great circle. A built ring keeps
+    its own elevation source so renaming or removing the globe cannot change a rebuild."""
+    from pathlib import Path
+    from zipfile import BadZipFile
+    from .manifest import read_json
+    from .map_tiles import _sample_points
+    from .paths import worlds_root
+    from .windows_safe import open_shared, replacing
+
+    source_id = cfg.ring_globe
+    if not source_id or source_id in (".", "..") or any(c in source_id for c in "/\\:") or Path(source_id).name != source_id:
+        raise ValueError(Text("Choose a saved globe with terrain."))
+    snapshot = Path(destination) / "ring-globe-source.npz" if destination else None
+    elevation = None
+    if snapshot is not None and snapshot.is_file():
+        with np.load(snapshot, allow_pickle=False) as kept:
+            if str(kept["source_id"]) == source_id:
+                elevation = kept["elevation"]
+    if elevation is None:
+        root = worlds_root().resolve()
+        folder = (root / source_id).resolve()
+        data = (folder / "world_data.npz").resolve()
+        config = (folder / "world_config.json").resolve()
+        if (folder.parent != root or data.parent != folder or config.parent != folder
+                or not data.is_file() or (read_json(str(config), {}) or {}).get("world_shape", "globe") != "globe"):
+            raise ValueError(Text("Choose a saved globe with terrain."))
+        try:
+            with open_shared(data, "rb") as handle, np.load(handle, allow_pickle=False) as archive:
+                elevation = np.asarray(archive["elevation"], dtype=np.float32)
+                if elevation.ndim != 2 or not elevation.size or not np.isfinite(elevation).all():
+                    raise ValueError
+                if "land" in archive:
+                    land = archive["land"]
+                    if land.shape != elevation.shape:
+                        raise ValueError
+                    elevation = np.where(land, np.maximum(elevation, 0.5), np.minimum(elevation, -0.5))
+        except (OSError, KeyError, BadZipFile, ValueError) as error:
+            raise ValueError(Text("Choose a saved globe with terrain.")) from error
+        if snapshot is not None:
+            with replacing(snapshot, suffix=".npz") as temporary:
+                np.savez_compressed(temporary, source_id=source_id, elevation=elevation)
+
+    # Rotate an equatorial band about its ascending node. The two ends
+    # coincide, including for meridians passing through both poles.
+    along = grid.x2d_km * math.tau / grid.width_km
+    across = grid.y2d_km * math.tau / grid.width_km
+    tilt = math.radians(cfg.ring_inclination_deg)
+    x = np.cos(across) * np.cos(along)
+    y = np.cos(across) * np.sin(along)
+    z = np.sin(across)
+    lat = np.arcsin(np.clip(y * math.sin(tilt) + z * math.cos(tilt), -1, 1))
+    lon = np.arctan2(y * math.cos(tilt) - z * math.sin(tilt), x) + math.radians(cfg.ring_node_deg)
+    rows, columns = elevation.shape
+    return _sample_points(elevation, (lon / math.tau + 0.5) * columns - 0.5,
+                          (0.5 - lat / math.pi) * rows - 0.5)
+
+
 def candidate(request):
     """Draw a Ringworld candidate from its normalized workshop request."""
     from .flat_workshop import candidate as draw_candidate
@@ -116,30 +188,43 @@ def candidate(request):
 
 
 def properties(cfg):
-    radius = cfg.flat_width_km / math.tau
-    speed = math.sqrt(cfg.gravity * radius * 1000)
+    radius = cfg.ring_radius_km or cfg.flat_width_km / math.tau
+    hours = cfg.ring_spin_hours or math.tau * math.sqrt(radius * 1000 / cfg.gravity) / 3600
+    speed = math.tau * radius * 1000 / (hours * 3600)
     return {"landform": cfg.ring_landform, "sectors": cfg.ring_sectors,
             "pattern_strength": cfg.ring_pattern_strength, "radius_km": radius, "circumference_km": cfg.flat_width_km,
             "width_km": cfg.flat_height_km, "gravity_ms2": cfg.gravity,
-            "speed_kms": speed / 1000, "rotation_hours": cfg.flat_width_km / (3.6 * speed),
-            "rim_height_m": cfg.ring_rim_height_m, "daylight_fraction": cfg.ring_daylight,
-            "screens": cfg.ring_screens, "rotation_direction": cfg.rotation_direction,
-            "cycle_hours": cfg.day_length_hours, "lamp_wm2": cfg.stellar_irradiance_wm2}
+            "speed_kms": speed / 1000, "rotation_hours": hours, "rpm": 1 / (hours * 60),
+            "spin_gravity_ms2": speed ** 2 / (radius * 1000), "physics_note": cfg.ring_physics_note,
+            "light_source": cfg.ring_light_source,
+            "rim_height_m": cfg.ring_rim_height_m, "daylight_fraction": 0.5 if cfg.ring_light_source == "orbital" else cfg.ring_daylight,
+            "screens": 0 if cfg.ring_light_source == "orbital" else cfg.ring_screens,
+            "rotation_direction": cfg.rotation_direction,
+            "cycle_hours": hours if cfg.ring_light_source == "orbital" else cfg.day_length_hours, "lamp_wm2": cfg.stellar_irradiance_wm2}
 
 
 def sunlight(grid, cfg):
     from .flat_sun import FlatSunlight, MONTHS
-    radius = grid.width_km / math.tau
-    incidence = radius / np.hypot(radius, grid.y2d_km)
-    flux = cfg.stellar_irradiance_wm2 * incidence ** 3 * cfg.ring_daylight
+    habitat = properties(cfg)
+    radius = habitat["radius_km"]
+    if cfg.ring_light_source == "orbital":
+        # A distant sun 45 degrees above the ring plane. The projected
+        # positive half-cosine averages to 1/pi over a full rotation.
+        gain = math.cos(math.pi / 4) / math.pi
+    elif cfg.ring_light_source == "distributed":
+        gain = cfg.ring_daylight
+    else:
+        gain = (radius / np.hypot(radius, grid.y2d_km)) ** 3 * cfg.ring_daylight
+    flux = cfg.stellar_irradiance_wm2 * gain
     shape = (MONTHS, grid.h, grid.w)
-    return FlatSunlight(np.broadcast_to(flux, shape), np.full(shape, cfg.ring_daylight),
-                        "central", (0.0,) * MONTHS)
+    return FlatSunlight(np.broadcast_to(flux, shape), np.full(shape, habitat["daylight_fraction"]),
+                        cfg.ring_light_source, (0.0,) * MONTHS)
 
 
 def clock_offset(cfg, x_fraction):
     direction = -1 if cfg.rotation_direction == "retrograde" else 1
-    return direction * cfg.ring_screens * x_fraction
+    screens = 1 if cfg.ring_light_source == "orbital" else cfg.ring_screens
+    return direction * screens * x_fraction
 
 
 def lit_at(x_fraction, clock_fraction, daylight):
@@ -152,7 +237,8 @@ def portrait(relief, cfg):
     from PIL import Image
     texture = np.asarray(relief.convert("RGB"))
     width, height = 600, 340
-    half_belt = math.pi * cfg.flat_height_km / cfg.flat_width_km
+    radius = cfg.ring_radius_km or cfg.flat_width_km / math.tau
+    half_belt = cfg.flat_height_km / (2 * radius)
     # Keep a clear sightline through the opening even on the widest belts.
     tilt = math.atan(half_belt + 0.65)
     cs, sn = math.cos(tilt), math.sin(tilt)

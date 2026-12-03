@@ -6616,6 +6616,15 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .planar-preview-button {
     display: block; width: 100%; padding: 0; border: 0; background: var(--bg); cursor: zoom-in;
   }
+  .folded-belt { width: min(92vw, 72rem); max-height: 90vh; box-sizing: border-box; }
+  .folded-belt[open] { display: flex; flex-direction: column; gap: var(--space-2); }
+  .folded-belt :is(h2, p) { margin: 0; }
+  .belt-sectors { display: flex; flex-wrap: wrap; align-content: start; gap: var(--space-1); overflow: auto; }
+  .belt-column { flex: 0 0 calc(min(12rem, 38vw) * var(--column-share)); min-width: 0; }
+  .belt-sector { display: flex; align-items: end; width: 100%; aspect-ratio: var(--column-share);
+    background-repeat: no-repeat; border: 1px solid var(--line); padding: 0; cursor: pointer; }
+  .belt-sector[aria-pressed=true], .belt-sector:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .belt-sector span { background: var(--bg); color: var(--ink); font-size: var(--text-sm); }
   .planar-map-viewer {
     width: min(96vw, 1800px); height: 88vh; max-width: 96vw; max-height: 92vh; box-sizing: border-box;
     padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md);

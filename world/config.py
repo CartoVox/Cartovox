@@ -169,6 +169,13 @@ class PlanetConfig:
     ring_landform: str = "continental"
     ring_sectors: int = 4               # repeats around a patterned belt
     ring_pattern_strength: float = 0.75
+    ring_light_source: str = "central"
+    ring_spin_hours: float = 0.0       # zero derives spin from surface gravity
+    ring_radius_km: float = 0.0        # zero derives radius from floor length
+    ring_physics_note: str = ""
+    ring_globe: str = ""
+    ring_inclination_deg: float = 0.0
+    ring_node_deg: float = 0.0
     ring_screens: int = 1             # evenly spaced shadows along the belt
     ring_daylight: float = 0.5         # fraction of a lighting cycle exposed to the central lamp
     flat_sun: str = "circling"         # circling, fixed, or twin
@@ -1147,6 +1154,10 @@ LIMITS = {
     "ring_rim_height_m": (0.0, 8000.0),
     "ring_rim_sea_percent": (0.0, 8.0),
     "ring_daylight": (0.1, 1.0),
+    "ring_spin_hours": (0.0, 1e9),
+    "ring_radius_km": (0.0, 1e9),
+    "ring_inclination_deg": (0.0, 180.0),
+    "ring_node_deg": (-180.0, 180.0),
     "ring_screens": (1, 32),
     "ring_sectors": (1, 24),
     "ring_pattern_strength": (0.0, 1.0),
@@ -1444,6 +1455,8 @@ _HIDDEN_IN_STUDIO = {
     "flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_mask_path",
     "ring_rim_sea_percent", "ring_rim_height_m", "ring_daylight", "ring_screens",
     "ring_landform", "ring_sectors", "ring_pattern_strength",
+    "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
+    "ring_globe", "ring_inclination_deg", "ring_node_deg",
     "flat_sun", "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
     "flat_wind_turn_deg", "flat_spin_gradient",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",

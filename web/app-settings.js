@@ -96,7 +96,7 @@
       motion: 'system',
       units: 'metric',
       explanations: 'folded',
-      ringworldLoop: false,
+      ringworldLoop: true,
     }),
     workspace: Object.freeze({
       startup: 'library',

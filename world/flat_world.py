@@ -177,13 +177,13 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
         draw=lambda stage, values: lp.numbered_picture(out_dir, "flat",
                                                        live_picture(grid, stage, values)))
     kind = "ringworld" if grid.edge == "ring" else "flat world (experimental)"
-    sun_model = "central" if grid.edge == "ring" else flat_sun.clean_sun(cfg.flat_sun)
+    sun_model = cfg.ring_light_source if grid.edge == "ring" else flat_sun.clean_sun(cfg.flat_sun)
     say(f"{kind}: {grid.w}x{grid.h} cells of {grid.cell_km:.1f} km, "
         f"{grid.edge} edge, {sun_model} sun")
     progress(0.05, "plates")
     rng = np.random.default_rng(int(cfg.seed))
     t = time.time()
-    tec = flat_tectonics.build(grid, cfg, rng)
+    tec = flat_tectonics.build(grid, cfg, rng, destination=out_dir)
     marks = sculpt_marks(out_dir)
     if marks:
         tec.elevation = apply_sculpt(grid, tec.elevation, marks)

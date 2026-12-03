@@ -131,3 +131,59 @@ def test_ring_export_splits_seam_continent_and_preserves_its_area_and_hole():
     assert sorted(len(p) for p in parts) == [1, 2]
     assert sum(abs(_ring_area(p[0])) - sum(abs(_ring_area(h)) for h in p[1:]) for p in parts) == land.sum() * 100
     assert all(-60 <= x <= 60 and -40 <= y <= 40 for p in parts for ring in p for x, y in ring)
+
+
+def test_authored_spin_and_light_models():
+    grid = PlanarGrid(24, 4, 500, edge="ring")
+    cfg = PlanetConfig(**ringworld.settings({"ring_light_source": "orbital", "ring_radius_km": 900,
+                                            "ring_spin_hours": 48, "ring_physics_note": "Floor generators",
+                                            "ring_screens": 9, "ring_daylight": .75}))
+    spec = ringworld.properties(cfg)
+    assert spec["radius_km"] == 900
+    assert spec["rpm"] == pytest.approx(1 / 2880)
+    assert spec["cycle_hours"] == 48
+    assert spec["spin_gravity_ms2"] < .01 < spec["gravity_ms2"]
+    assert spec["physics_note"] == "Floor generators"
+    assert spec["daylight_fraction"] == .5 and ringworld.clock_offset(cfg, .25) == .25
+    assert np.allclose(flat_sun.sunlight(grid, cfg).annual, 700 * math.cos(math.pi / 4) / math.pi)
+    setup = dict(grid=grid, cfg=cfg, day_hours=48, model="orbital")
+    assert flat_almanac.sun_day(setup, 0, 0, 0)["daylight_hours"] == 24
+    assert flat_almanac.light_at(setup, 0, 24).mean() == .5
+    cfg.ring_light_source = "distributed"
+    assert np.allclose(flat_sun.sunlight(grid, cfg).annual, 700 * .75)
+    assert ringworld.properties(cfg)["cycle_hours"] == 24
+
+
+def test_globe_belt_orientation_and_independent_copy(tmp_path, monkeypatch):
+    from world import paths
+    from world.flat_tectonics import build
+    root = tmp_path / "worlds"
+    source = root / "globe"
+    source.mkdir(parents=True)
+    monkeypatch.setattr(paths, "worlds_root", lambda: root)
+    # A latitude ramp has a flat equator and a pronounced polar crest.
+    lat = 90 - (np.arange(180) + .5)
+    elevation = np.broadcast_to(lat[:, None] * 10, (180, 360))
+    longitude_wave = np.cos(np.radians(np.arange(360) + .5 - 180))
+    np.savez_compressed(source / "world_data.npz", elevation=elevation + longitude_wave)
+    (source / "world_config.json").write_text('{"world_shape":"globe"}')
+    cfg = PlanetConfig(**ringworld.settings({"ring_globe": "globe", "ring_rim_height_m": 0,
+                                            "ring_rim_sea_percent": 0}))
+    grid = PlanarGrid(64, 8, 100, edge="ring")
+    direct = ringworld.globe_belt(grid, cfg)
+    assert np.ptp(direct, axis=1).max() < 2.1
+    cfg.ring_node_deg = 90
+    assert np.allclose(ringworld.globe_belt(grid, cfg), np.roll(direct, -grid.w // 4, axis=1))
+    cfg.ring_node_deg = 0
+    cfg.ring_inclination_deg = 90
+    destination = tmp_path / "ring"
+    destination.mkdir()
+    tilted = ringworld.globe_belt(grid, cfg, destination)
+    assert tilted.max() > 850 and tilted.min() < -850
+    (source / "world_data.npz").unlink()
+    assert np.allclose(build(grid, cfg, np.random.default_rng(12), destination=destination).elevation, tilted)
+    with pytest.raises(ValueError):
+        ringworld.globe_belt(grid, cfg)
+    cfg.ring_globe = "../outside"
+    with pytest.raises(ValueError):
+        ringworld.globe_belt(grid, cfg, destination)

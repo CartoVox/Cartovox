@@ -138,9 +138,9 @@ def post_ringworld_candidate(body: Mapping[str, Any]) -> JsonResponse:
     from world.ui_text import error_body
     try:
         request = generate_body(dict(body, kind="ringworld"))
+        return JsonResponse(candidate(request))
     except ValueError as exc:
         return JsonResponse(error_body(exc.args[0]), 400)
-    return JsonResponse(candidate(request))
 
 
 def post_flat_world_build(body: Mapping[str, Any], context: Mapping[str, Callable[..., Any]]

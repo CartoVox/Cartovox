@@ -20,6 +20,16 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     close.click()
     page.locator('[data-create-segment="ringworld"]:visible, [data-route-door="ringworld"]:visible').first.click()
     form.locator('[name=name]').fill('Meridian Ring')
+    assert not form.locator('[name=rpm]').is_visible()
+    form.locator('[name=controls]').select_option('advanced')
+    form.locator('[name=physics]').select_option('override')
+    form.locator('[name=period]').fill('48')
+    form.locator('[name=ring_physics_note]').fill('Gravity generators under the floor')
+    form.locator('[name=ring_light_source]').select_option('orbital')
+    assert not form.locator('[name=day_length_hours]').is_visible()
+    form.locator('[name=brightness]').select_option('1000')
+    assert form.locator('[name=stellar_irradiance_wm2]').input_value() == '1000'
+    form.locator('[name=ring_light_source]').select_option('distributed')
     form.locator('[name=seed]').fill('2144')
     form.locator('[name=recipe]').select_option('ocean')
     assert form.locator('[name=ring_landform]').input_value() == 'archipelago'
@@ -27,6 +37,9 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     form.locator('[name=ring_daylight]').select_option('0.75')
     form.locator('[name=ring_screens]').fill('4')
     form.locator('[name=rotation_direction]').select_option('retrograde')
+    form.locator('[name=ring_globe]').select_option(atlas_server.world_dir.name)
+    form.locator('[name=ring_inclination_deg]').fill('60')
+    form.locator('[name=ring_node_deg]').fill('23')
     with page.expect_response(lambda r: '/api/ringworld/candidate' in r.url) as first:
         form.get_by_role('button', name='Find candidates', exact=True).click()
     assert first.value.ok, first.value.text()
@@ -66,7 +79,9 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     try:
         page.locator('#generation-modal.is-revealed #btn-view-generated-world').wait_for(timeout=300000)
         cfg = json.loads((world_dir / 'world_config.json').read_text())
-        assert (cfg['seed'], cfg['ring_landform'], cfg['ring_sectors']) == (2145, 'archipelago', 6)
+        assert (cfg['seed'], cfg['ring_globe'], cfg['ring_inclination_deg'], cfg['ring_node_deg']) == (
+            2145, atlas_server.world_dir.name, 60, 23)
+        assert (world_dir / 'ring-globe-source.npz').is_file()
         with np.load(world_dir / 'flat_world.npz') as terrain:
             land = terrain['land']
             coast_edges = np.count_nonzero(land != np.roll(land, 1, axis=1)) + np.count_nonzero(land[1:] != land[:-1])
@@ -91,6 +106,24 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         page.wait_for_function("() => document.querySelector('#flat-night-overlay')?.style.backgroundImage.includes('/night?')")
         page.locator('#map-view-menu > summary').click()
         loop = page.locator('#ringworld-loop-toggle')
+        assert loop.is_checked()
+        page.locator('#ringworld-folded-view').click()
+        folded = page.locator('#folded-belt')
+        cells = folded.locator('.belt-sector')
+        assert cells.count() == 6
+        cells.nth(2).click()
+        assert 'Sector 3' in folded.locator('output').inner_text()
+        assert not list((world_dir / 'regions').glob('*/region.json'))
+        folded.get_by_role('button', name='Choose sector detail').click()
+        page.locator('#region-maps-body [data-region-map]').first.wait_for()
+        assert len(list((world_dir / 'regions').glob('*/region.json'))) == 1
+        page.locator('#btn-close-continents').click()
+        if not page.locator('#ringworld-folded-view').is_visible():
+            page.locator('#map-view-menu > summary').click()
+        page.locator('#ringworld-folded-view').click()
+        folded.get_by_role('button', name='Open on map').click()
+        if not loop.is_visible():
+            page.locator('#map-view-menu > summary').click()
         loop.check()
         assert page.evaluate("window.atlasAppSettings.get().appearance.ringworldLoop")
         page.locator('#map-view-menu > summary').click()
@@ -115,13 +148,13 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         assert page.locator('#flat-night-overlay').evaluate("el => parseFloat(el.style.backgroundPositionX) < 0")
         # A sideways wheel can cross arbitrarily many seams in one event.
         surface.evaluate('''el => {
-            const width = AtlasMapGeometry.geoRectInLayout(document.querySelector('#active-map-img'), null).width;
+            const width = AtlasMapGeometry.geoRectForImage(document.querySelector('#active-map-img'), null).width;
             el.dispatchEvent(new WheelEvent('wheel', {deltaX: 3.25 * width, bubbles: true, cancelable: true}));
         }''')
         assert page.evaluate('AtlasMapProjection.centreLongitude()') == pytest.approx(135)
         for _ in range(3):
             surface.press('Shift+ArrowLeft')
-        assert page.evaluate('AtlasMapProjection.centreLongitude()') == 0
+        assert page.evaluate('AtlasMapProjection.centreLongitude()') == pytest.approx(0, abs=1e-9)
         surface.press('ArrowLeft')
         assert page.locator('.map-turned-sheet').is_visible()
         page.locator('#map-view-menu > summary').click()
@@ -135,12 +168,15 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         page.locator('#map-view-menu > summary').click()
         page.locator('#ringworld-new-from-settings').click()
         variant = page.locator('#ringworld-variant-dialog')
+        assert variant.locator('[name=period]').input_value() == '48'
+        assert variant.locator('[name=ring_physics_note]').input_value() == 'Gravity generators under the floor'
         assert variant.locator('[name=seed]').input_value() == '2145'
-        assert variant.locator('[name=ring_landform]').input_value() == 'archipelago'
+        assert variant.locator('[name=ring_globe]').input_value() == atlas_server.world_dir.name
         assert variant.locator('[name=generated_lore]').input_value() == 'none'
         assert variant.locator('[name=ring_rim_sea_percent]').input_value() == '2'
         variant.get_by_role('button', name='Close Ringworld workshop', exact=True).click()
     finally:
+        atlas_page.leave()
         if (world_dir / 'flat_world.json').exists():
             shutil.rmtree(world_dir)
 

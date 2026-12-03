@@ -454,6 +454,10 @@ MODULE_SYSTEM: Dict[str, str] = {
 # simulation inputs. Keep the exceptional field/module edge explicit while
 # the general case remains source-measured.
 MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
+    ("ringworld", "ring_globe"): "tectonics",
+    ("ringworld", "ring_inclination_deg"): "tectonics",
+    ("ringworld", "ring_node_deg"): "tectonics",
+    ("ringworld", "ring_physics_note"): "atlas",
     ("ringworld", "ring_landform"): "tectonics",
     ("ringworld", "ring_sectors"): "tectonics",
     ("ringworld", "ring_pattern_strength"): "tectonics",
