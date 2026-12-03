@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from desktop import updates
 from desktop.build.build import verify_update_licences
 from desktop.build.publish_updates import sign_release
-from desktop.update_install import _unpack_app, windows_handoff
+from desktop.update_install import _unpack_app, _windows_shared_install, windows_handoff
 from desktop.update_manifest import (
     ASSET_SUFFIXES, MANIFEST_URL, ReleaseSource, UpdateError, download, verify_frozen_crypto, verify_manifest,
 )
@@ -287,6 +287,30 @@ def test_verified_download_waits_until_work_finishes_and_rechecks_before_restart
     assert updater.snapshot()["phase"] == "closing"
 
 
+def test_windows_update_matches_registered_shared_folder(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    shared = tmp_path / "Shared Programs" / "CartoVox"
+    user = tmp_path / "Current user" / "CartoVox"
+
+    def open_key(hive, path, reserved, flags):
+        assert (hive, path, flags) == ("machine", r"Software\CartoVox", 3)
+        return nullcontext("scope key")
+
+    registry = SimpleNamespace(HKEY_LOCAL_MACHINE="machine", KEY_READ=1, KEY_WOW64_32KEY=2,
+                               OpenKey=open_key, QueryValueEx=lambda key, name: (str(shared), 1))
+    monkeypatch.setitem(sys.modules, "winreg", registry)
+    assert _windows_shared_install(shared / "CartoVox.exe")
+    assert not _windows_shared_install(user / "CartoVox.exe")
+
+    def missing(*args):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(registry, "OpenKey", missing)
+    assert not _windows_shared_install(user / "CartoVox.exe")
+
+
 def test_windows_handoff_waits_checks_sha_and_uses_nsis_silent_flag():
     digest = "a" * 64
     argv = windows_handoff(r"C:\Users\O'Neil\Update.exe", r"C:\Program Files\CartoVox.exe", digest, 4321)
@@ -301,6 +325,11 @@ def test_windows_handoff_waits_checks_sha_and_uses_nsis_silent_flag():
     assert "if ($exitCode -eq 0)" in script
     installer = Path(__file__).resolve().parents[1] / "desktop/installer/windows/cartovox.nsi"
     assert "RequestExecutionLevel user" in installer.read_text()
+    assert "-Verb RunAs" not in script
+    admin = windows_handoff("update.exe", "CartoVox.exe", digest, 4321, all_users=True)
+    shared_script = base64.b64decode(admin[-1]).decode("utf-16-le")
+    assert "-ArgumentList '/AllUsers /S' -Verb RunAs -PassThru -Wait" in shared_script
+    assert shared_script.index("Get-FileHash") < shared_script.index("-Verb RunAs")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Mac bundle permissions and symbolic links")

@@ -69,17 +69,32 @@ def _environment():
     return env
 
 
-def windows_handoff(installer, executable, digest, wait_pid):
+def _windows_shared_install(executable):
+    """Match the running copy to the machine registration written by NSIS."""
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"Software\CartoVox", 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_32KEY) as key:
+            directory, _ = winreg.QueryValueEx(key, "InstallDirectory")
+    except FileNotFoundError:
+        return False
+    return Path(executable).parent.resolve() == Path(directory).resolve()
+
+
+def windows_handoff(installer, executable, digest, wait_pid, *, all_users=False):
     """The command waits, verifies the file again, then runs NSIS silently."""
     def quoted(value):
         return "'" + str(value).replace("'", "''") + "'"
 
+    setup_options = "-ArgumentList '/AllUsers /S' -Verb RunAs" if all_users else "-ArgumentList '/S'"
     command = (
+        "$ErrorActionPreference = 'Stop'; "
         f"$parent = Get-Process -Id {int(wait_pid)} -ErrorAction SilentlyContinue; "
         "if ($parent) { Wait-Process -InputObject $parent -ErrorAction Stop }; "
         f"$installer = {quoted(installer)}; "
         f"if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ine {quoted(digest)}) {{ exit 1 }}; "
-        "$exitCode = (Start-Process -FilePath $installer -ArgumentList '/S' -PassThru -Wait).ExitCode; "
+        f"$exitCode = (Start-Process -FilePath $installer {setup_options} -PassThru -Wait).ExitCode; "
         f"if ($exitCode -eq 0) {{ Start-Process -FilePath {quoted(executable)} }}; exit $exitCode"
     )
     encoded = base64.b64encode(command.encode("utf-16-le")).decode("ascii")
@@ -94,7 +109,8 @@ def start_handoff(plan, executable=sys.executable):
         asset = plan.release.assets["windows-x64"]
         verify_asset(plan.archive, asset)
         return subprocess.Popen(
-            windows_handoff(plan.archive, executable, asset.sha256, os.getpid()),
+            windows_handoff(plan.archive, executable, asset.sha256, os.getpid(),
+                            all_users=_windows_shared_install(executable)),
             env=_environment(), creationflags=subprocess.CREATE_NO_WINDOW,
         )
     if sys.platform.startswith("linux"):

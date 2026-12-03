@@ -183,7 +183,7 @@ def test_windows_setup_offers_only_a_verified_webview2_download():
     assert script.index("Call OfferWebView2") < script.index('File /r "${SOURCE_DIR}')
 
 
-def test_windows_setup_compiles_with_nsis(tmp_path):
+def compile_windows_setup(tmp_path):
     compiler = shutil.which("makensis")
     if not compiler:
         pytest.skip("NSIS compiler unavailable")
@@ -203,7 +203,75 @@ def test_windows_setup_compiles_with_nsis(tmp_path):
         f"{flag}DICON_FILE={icon}", f"{flag}DLICENSE_FILE={licence}",
         str(desktop_build.NSIS_SCRIPT),
     ], check=True)
-    assert output.read_bytes().startswith(b"MZ")
+    return output
+
+
+def test_windows_setup_compiles_with_nsis(tmp_path):
+    assert compile_windows_setup(tmp_path).read_bytes().startswith(b"MZ")
+
+
+@pytest.mark.skipif(sys.platform != "win32" or os.environ.get("CARTOVOX_WINDOWS_SANDBOX_TEST") != "1",
+                    reason="requires an explicitly enabled, clean, elevated Windows Sandbox")
+def test_windows_shared_install_lifecycle(tmp_path):
+    import ctypes
+    import winreg
+
+    assert ctypes.windll.shell32.IsUserAnAdmin()
+    setup = compile_windows_setup(tmp_path)
+    machine = winreg.HKEY_LOCAL_MACHINE
+    personal = winreg.HKEY_CURRENT_USER
+
+    def registered(hive):
+        try:
+            with winreg.OpenKey(hive, r"Software\CartoVox", 0,
+                                winreg.KEY_READ | winreg.KEY_WOW64_32KEY) as key:
+                return Path(winreg.QueryValueEx(key, "InstallDirectory")[0])
+        except FileNotFoundError:
+            return None
+
+    # Run only in a disposable test environment without a prior install.
+    assert registered(machine) is None and registered(personal) is None
+    program_files = Path(os.environ.get("ProgramW6432") or os.environ["ProgramFiles"]) / "CartoVox"
+    assert not program_files.exists()
+    user_dir = tmp_path / "Personal CartoVox"
+    # NSIS parses an unquoted trailing /D= or _?= as the remainder of the line.
+    subprocess.run(f'"{setup}" /S /D={user_dir}', check=True)
+    assert registered(personal) == user_dir
+    for destination in (program_files, tmp_path / "Shared programs" / "CartoVox"):
+        override = "" if destination == program_files else f" /D={destination}"
+        subprocess.run(f'"{setup}" /AllUsers /S{override}', check=True)
+        assert registered(machine) == destination
+        assert (destination / "CartoVox.exe").is_file()
+        with winreg.OpenKey(machine, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox",
+                            0, winreg.KEY_READ | winreg.KEY_WOW64_32KEY) as entry:
+            assert str(destination) in winreg.QueryValueEx(entry, "UninstallString")[0]
+        acl = json.loads(subprocess.check_output(
+            ["powershell.exe", "-NoProfile", "-Command",
+             "$acl = Get-Acl -LiteralPath $env:CARTOVOX_TEST_PROGRAM_DIR; "
+             "$sid = [System.Security.Principal.SecurityIdentifier]; "
+             "$users = $acl.GetAccessRules($true,$true,$sid) | "
+             "Where-Object { $_.IdentityReference.Value -eq 'S-1-5-32-545' }; "
+             "@{owner=$acl.GetOwner($sid).Value; protected=$acl.AreAccessRulesProtected; "
+             "rights=[int]$users.FileSystemRights} | ConvertTo-Json -Compress"],
+            env={**os.environ, "CARTOVOX_TEST_PROGRAM_DIR": str(destination)}, text=True))
+        assert acl["owner"] == "S-1-5-32-544" and acl["protected"]
+        assert acl["rights"] & 0x20 and not acl["rights"] & 0x2  # Execute, no WriteData
+        # The silent updater supplies scope only. It must recover a custom path.
+        subprocess.run(f'"{setup}" /AllUsers /S', check=True)
+        assert registered(machine) == destination
+        sentinel = destination / "keep-me.txt"
+        sentinel.write_text("Unrelated file", encoding="utf-8")
+        uninstaller = destination / "Uninstall CartoVox.exe"
+        subprocess.run(f'"{uninstaller}" /S _?={destination}', check=True)
+        assert registered(machine) is None and registered(personal) == user_dir
+        assert not (destination / "CartoVox.exe").exists() and sentinel.is_file()
+        assert (user_dir / "CartoVox.exe").is_file()
+        sentinel.unlink()
+        # _?= keeps the uninstaller in place so the test can wait for it.
+        uninstaller.unlink(missing_ok=True)
+        destination.rmdir()
+    subprocess.run(f'"{user_dir / "Uninstall CartoVox.exe"}" /S _?={user_dir}', check=True)
+    assert registered(personal) is None
 
 
 def test_windows_rebuild_clears_only_its_previous_bundle(tmp_path, monkeypatch):
@@ -1915,9 +1983,9 @@ def test_every_installer_opens_a_double_clicked_project_in_cartovox():
     nsi = (ROOT / "desktop" / "installer" / "windows" / "cartovox.nsi").read_text(
         encoding="utf-8")
     install, uninstall = nsi.split('Section "Uninstall"')
-    assert r'WriteRegStr HKCU "Software\Classes\.cartovox" "" "CartoVox.Project"' in install
+    assert r'WriteRegStr SHCTX "Software\Classes\.cartovox" "" "CartoVox.Project"' in install
     assert r"""'"$INSTDIR\CartoVox.exe" "%1"'""" in install
-    assert r'DeleteRegKey HKCU "Software\Classes\CartoVox.Project"' in uninstall
+    assert r'DeleteRegKey SHCTX "Software\Classes\CartoVox.Project"' in uninstall
     assert "SHChangeNotify" in install and "SHChangeNotify" in uninstall
     # The launcher takes the file from its arguments (Windows, Linux) or from
     # Finder's open-documents event (macOS).
