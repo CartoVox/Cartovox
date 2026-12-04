@@ -236,14 +236,21 @@
     varying vec3 vWorld;
     varying float vWet;
     float footprint;
+    float rough;
     ${RING_LIT}
     ${SHORE_AT}
-    /* One travelling ripple's slope, faded out as it shrinks below a couple
-       of pixels so the far water does not shimmer. */
-    vec2 ripple(vec2 p, vec2 dir, float k, float speed, float t) {
+    /* One travelling ripple's slope (amp its height), faded out from about
+       sixty pixels a wave to twenty: kept whole down to a dozen pixels, a
+       few regular waves tilted the sharp glint to and fro and drew it as
+       stripes (a habitat's lamp overhead, a ring's far sea). What is
+       faded out is not lost: its share of the slopes' spread (rough)
+       widens the glint as a rougher sea would (Toksvig), so the far water
+       shines as one soft sheen. */
+    vec2 ripple(vec2 p, vec2 dir, float k, float speed, float t, float amp) {
       float phase = dot(p, dir) * k + t * speed;
-      float fade = clamp(1.6 - footprint * k * 1.2, 0.0, 1.0);
-      return dir * cos(phase) * k * fade;
+      float fade = 1.0 - smoothstep(0.1, 0.3, footprint * k);
+      rough += 0.5 * (1.0 - fade * fade) * (k * amp * 0.035) * (k * amp * 0.035);
+      return dir * cos(phase) * k * fade * amp;
     }
     void main() {
       #include <logdepthbuf_fragment>
@@ -258,13 +265,14 @@
         p = vec2(atan(vWorld.x, uRingRadius - vWorld.y) * uRingRadius, vWorld.z) / uScale;
       }
       footprint = max(length(dFdx(p)), length(dFdy(p)));
-      vec2 slope = ripple(p, vec2(0.80, 0.60), 0.21, 0.35, uTime) * 2.2
-        + ripple(p, vec2(-0.47, 0.88), 0.53, 0.62, uTime) * 1.1
-        + ripple(p, vec2(0.96, -0.28), 1.00, 1.10, uTime)
-        + ripple(p, vec2(-0.71, -0.70), 1.73, 1.45, uTime) * 0.55
-        + ripple(p, vec2(0.17, -0.99), 2.91, 2.05, uTime) * 0.35
-        + ripple(p, vec2(-0.93, 0.36), 4.67, 2.70, uTime) * 0.22
-        + ripple(p, vec2(0.58, 0.81), 7.39, 3.40, uTime) * 0.12;
+      rough = 0.0;
+      vec2 slope = ripple(p, vec2(0.80, 0.60), 0.21, 0.35, uTime, 2.2)
+        + ripple(p, vec2(-0.47, 0.88), 0.53, 0.62, uTime, 1.1)
+        + ripple(p, vec2(0.96, -0.28), 1.00, 1.10, uTime, 1.0)
+        + ripple(p, vec2(-0.71, -0.70), 1.73, 1.45, uTime, 0.55)
+        + ripple(p, vec2(0.17, -0.99), 2.91, 2.05, uTime, 0.35)
+        + ripple(p, vec2(-0.93, 0.36), 4.67, 2.70, uTime, 0.22)
+        + ripple(p, vec2(0.58, 0.81), 7.39, 3.40, uTime, 0.12);
       vec3 local = vec3(-slope.x * 0.035, 1.0, -slope.y * 0.035);
       vec3 normal = normalize(along * local.x + up * local.y + vec3(0.0, 0.0, local.z));
       vec3 eye = normalize(cameraPosition - vWorld);
@@ -275,7 +283,10 @@
       vec3 colour = mix(uDeep, sky, fresnel);
       // A ring's lamp stands at its axis: each wave sees it its own way.
       vec3 sun = uRingLampOn > 0.0 ? vec3(-vWorld.x, uRingRadius - vWorld.y, -vWorld.z) : uSun;
-      float glint = pow(max(dot(reflected, normalize(sun)), 0.0), 220.0) * step(0.0, dot(sun, up));
+      // The glint's sharpness, eased by the faded ripples' spread (rough)
+      // so it keeps its light as it widens.
+      float sharp = 220.0 / (1.0 + 4.0 * 220.0 * rough);
+      float glint = pow(max(dot(reflected, normalize(sun)), 0.0), sharp) * (sharp / 220.0) * step(0.0, dot(sun, up));
       colour += uSunColour * glint * 2.5;
       if (uRingNight.w > 0.0) {
         // A ring's sea is dark under the screens' night, as dark as its
