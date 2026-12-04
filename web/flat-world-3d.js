@@ -149,6 +149,9 @@
           return response.arrayBuffer();
         },
         loadPicture: ({ view, maxSide, signal }) => pictureOf(view || 'relief', maxSide, signal),
+        // The saved maps that paint the river cells (world/flat_world.py
+        // draw_maps): the viewer gives them back to the ground beside them.
+        paintsRivers: view => view === 'relief' || view === 'biomes',
         pins: () => placePins(),
         onClose: where => {
           if (world?.id === opened.id && where) frame(where);

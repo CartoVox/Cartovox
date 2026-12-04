@@ -404,8 +404,14 @@ def test_rivers_travel_as_lines_on_the_nodes_and_leave_the_water_nodes_to_the_la
     assert main[-1, :2] == pytest.approx([39.5 * 16 / 40, 9.5 * 12 / 30], abs=1e-4)
     # Thinned to two points a node at most.
     assert (np.hypot(*np.diff(main[:, :2], axis=0).T)[:-1] >= 0.5 - 1e-4).all()
-    # Its width from its flow (world/city_site.py river_width_m).
-    assert main[-1, 2] == pytest.approx(80.0)
+    # Its width from its flow (world/city_site.py river_width_m, 80 m),
+    # but the largest river at least a quarter of a 500 m cell, and the
+    # tributary (25 m3/s, 20 m) a quarter of a cell times the root of its
+    # share of that flow.
+    assert main[-1, 2] == pytest.approx(flythrough.MAP_WIDTH_SHARE * 500.0)
+    assert points[starts[2] - 1, 2] == pytest.approx(flythrough.MAP_WIDTH_SHARE * 500.0 * 0.25)
+    lines = flythrough.river_lines(ground.rivers, 40, 30, 17, 13)
+    assert lines["points"][lines["starts"][1] - 1, 2] == pytest.approx(80.0)
     # Narrowing to the source; the tributary starts where no line ends,
     # so it narrows too, and both are whole at their mouths.
     assert main[0, 3] == pytest.approx(flythrough.SOURCE_SHARE) and main[-1, 3] == 1.0
@@ -510,3 +516,76 @@ def test_rivers_are_cut_by_chunk_and_lie_on_the_ground_as_drawn():
         assert twins and all(abs(b[2] - a[2]) < 1e-4 and abs(b[3] - a[3]) < 1e-4 for b in twins)
         assert all(abs(b[4] - a[4]) < 1e-3 for b in twins)
     assert result["floor1"] == 0 and result["floor16"] > 12
+
+
+def test_a_flat_ground_carries_its_river_cells_after_its_lines():
+    # A flat world's map pictures paint its river cells; the viewer takes
+    # them out of the picture it lays on the ground (the lines are the
+    # rivers), so they travel a bit a cell after the lines.
+    cells = np.zeros((30, 40), dtype=bool)
+    cells[5, 3:29] = True
+    cells[29, 39] = True
+    lines = flythrough.river_lines([{"cols": [3.0, 28.0], "rows": [5.0, 5.0], "discharge_m3s": 9.0}],
+                                   40, 30, 17, 13)
+    heights = np.zeros((13, 17), dtype=np.float32)
+    lakes = np.zeros_like(cells)
+    lakes[20:23, 10:14] = True
+    body = flythrough._pack({"width": 17, "height": 13}, heights, np.zeros((13, 17), np.uint8), lines, cells, lakes)
+    header, starts, points, _water = _rivers(body[:len(body) - 300])
+    assert header["river_cells"] == [40, 30]
+    # The river cells, then the lake cells.
+    bits = np.unpackbits(np.frombuffer(body[-300:], dtype=np.uint8), bitorder="little").reshape(2, 30, 40)
+    assert (bits[0] == cells).all() and (bits[1] == lakes).all()
+    # Without lines there are none to take out.
+    plain = flythrough._pack({"width": 17, "height": 13}, heights, np.zeros((13, 17), np.uint8), None, cells)
+    assert b"river_cells" not in plain
+
+
+def test_a_flat_worlds_picture_gives_its_river_cells_back_to_the_ground():
+    # A flat world's map picture paints its river cells in the river's ink
+    # (world/flat_world.py RIVER_RGB), a cell wide; under the ribbons they
+    # read as a second river, so the viewer paints them as the ground
+    # beside them, the lakes' ink taken out of the colours it reads beside
+    # them. Lakes keep their ink.
+    result = run_commonjs(CORE, r'''
+      const cw = 12, ch = 8, scale = 5, width = cw * scale, height = ch * scale;
+      const ink = [52, 110, 184], land = [120, 160, 90], lake = 5 * cw + 9;
+      const cellColour = k => (Math.floor(k / cw) === 3 && k % cw >= 2 && k % cw <= 7) || k === lake ? ink : land;
+      const out = {};
+      for (const blocky of [true, false]) {
+        const rgba = new Uint8ClampedArray(width * height * 4);
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+          let colour;
+          if (blocky) colour = cellColour(Math.floor(y / scale) * cw + Math.floor(x / scale));
+          else {
+            // Bilinear between the cells' centres, as the saved relief is.
+            const fx = Math.max(0, Math.min(cw - 1, (x + 0.5) / scale - 0.5)), fy = Math.max(0, Math.min(ch - 1, (y + 0.5) / scale - 0.5));
+            const c0 = Math.min(cw - 2, Math.floor(fx)), r0 = Math.min(ch - 2, Math.floor(fy)), u = fx - c0, v = fy - r0;
+            colour = [0, 1, 2].map(n => cellColour(r0 * cw + c0)[n] * (1 - u) * (1 - v) + cellColour(r0 * cw + c0 + 1)[n] * u * (1 - v)
+              + cellColour((r0 + 1) * cw + c0)[n] * (1 - u) * v + cellColour((r0 + 1) * cw + c0 + 1)[n] * u * v);
+          }
+          rgba.set([...colour, 255], 4 * (y * width + x));
+        }
+        const bits = new Uint8Array(Math.ceil(cw * ch / 8));
+        const flag = k => { bits[k >> 3] |= 1 << (k & 7); };
+        for (let c = 2; c <= 7; c++) flag(3 * cw + c);
+        flag(1 * cw + 1);  // a river cell the picture does not ink
+        const lakes = new Uint8Array(bits.length);
+        lakes[lake >> 3] |= 1 << (lake & 7);
+        const changed = api.unpaintRivers(rgba, width, height, { width: cw, height: ch, rivers: bits, lakes });
+        const px = (x, y) => Array.from(rgba.slice(4 * (y * width + x), 4 * (y * width + x) + 3));
+        let blue = 0;
+        for (let y = 2 * scale; y < 5 * scale; y++) for (let x = 0; x < 9 * scale; x++) {
+          const [r, g, b] = px(x, y);
+          blue = Math.max(blue, b - g);
+        }
+        out[blocky ? 'blocky' : 'smooth'] = { changed, blue, lake: px(9 * scale + 2, 5 * scale + 2), still: px(1 * scale + 2, 1 * scale + 2) };
+      }
+      return out;
+    ''')
+    for row in result.values():
+        assert row["changed"] == 7
+        # No river ink left where the river was: the land's own colour.
+        assert row["blue"] <= 0
+        assert row["still"] == [120, 160, 90]
+    assert result["blocky"]["lake"] == [52, 110, 184]

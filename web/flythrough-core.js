@@ -34,10 +34,13 @@
 
   // -- the ground -----------------------------------------------------------
 
-  /* world/flythrough.py's packed ground: {header, heights, water, rivers};
-     rivers (null without) holds each line's first point and the end
-     (`starts`) and four numbers a point (`points`: x and y in nodes, the
-     width in metres, the narrowing toward the source). */
+  /* world/flythrough.py's packed ground: {header, heights, water, rivers,
+     riverCells}; rivers (null without) holds each line's first point and
+     the end (`starts`) and four numbers a point (`points`: x and y in
+     nodes, the width in metres, the narrowing toward the source);
+     riverCells (null without: a flat world's or a ring's) the map's river
+     and lake cells, {width, height, rivers, lakes} a bit a cell
+     (unpaintRivers). */
   function decodeGround(buffer) {
     const bytes = new Uint8Array(buffer);
     const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
@@ -49,14 +52,22 @@
     if (buffer.byteLength < start + count * 5) throw new Error(t('The 3D ground arrived cut short.'));
     const heights = new Float32Array(buffer.slice(start, start + count * 4));
     const water = new Uint8Array(buffer.slice(start + count * 4, start + count * 5));
-    let rivers = null;
+    let rivers = null, riverCells = null;
     const lines = header.rivers?.lines || 0, points = header.rivers?.points || 0;
     if (lines > 0) {
       const at = start + count * 5 + (4 - count % 4) % 4, end = at + (lines + 1) * 4;
       if (buffer.byteLength < end + points * 16) throw new Error(t('The 3D ground arrived cut short.'));
       rivers = { starts: new Uint32Array(buffer.slice(at, end)), points: new Float32Array(buffer.slice(end, end + points * 16)) };
+      const [cw, ch] = header.river_cells || [0, 0];
+      if (cw > 0 && ch > 0) {
+        // The river cells, then the lake cells, a bit a cell each.
+        const from = end + points * 16, size = Math.ceil(cw * ch / 8);
+        if (buffer.byteLength < from + 2 * size) throw new Error(t('The 3D ground arrived cut short.'));
+        riverCells = { width: cw, height: ch, rivers: new Uint8Array(buffer.slice(from, from + size)),
+          lakes: new Uint8Array(buffer.slice(from + size, from + 2 * size)) };
+      }
     }
-    return { header, heights, water, rivers };
+    return { header, heights, water, rivers, riverCells };
   }
 
   /* A ground from a plain grid (a city's), with the header the viewer reads. */
@@ -427,6 +438,120 @@
       index: Uint32Array.from(tris) };
   }
 
+  /* world/flat_world.py RIVER_RGB: the ink a flat world's map pictures
+     paint its river cells (and its lakes) in. */
+  const RIVER_INK = Object.freeze([52, 110, 184]);
+
+  /* A flat world's map picture (`rgba`, `width` x `height` pixels, its
+     cells scaled up to it, smoothly or not) without its rivers. `cells`
+     (decodeGround's riverCells) holds the map's river cells and its lake
+     cells, a bit a cell. Each river cell takes the colour of the ground
+     beside it (its neighbours that are not water, cell by cell inward
+     where a river is wider than a cell), and the pixels it reaches are
+     drawn again from the cells round them, as the picture was scaled.
+     Scaled smoothly, a pixel by a river holds some of the river's ink, so
+     each cell's own colour is read with the water's share taken out. The
+     ribbons are the rivers in 3D: painted too, the cell-wide bands read as
+     a second, blurred river beside each line. Lakes keep their ink. The
+     number of cells changed. */
+  function unpaintRivers(rgba, width, height, cells) {
+    const cw = cells.width, ch = cells.height, count = cw * ch;
+    const bit = (bits, k) => (bits[k >> 3] >> (k & 7)) & 1;
+    const river = k => bit(cells.rivers, k), water = k => river(k) || (cells.lakes ? bit(cells.lakes, k) : 0);
+    const sx = width / cw, sy = height / ch;
+    const pixelAt = (x, y) => [Math.max(0, Math.min(width - 1, Math.floor(x))), Math.max(0, Math.min(height - 1, Math.floor(y)))];
+    let pending = 0;
+    for (let k = 0; k < count; k++) if (river(k)) pending += 1;
+    if (!pending) return 0;
+    // Scaled up smoothly (a relief) or cell by cell (a biomes map): cells'
+    // pixels all alike say the second.
+    let alike = 0, seen = 0;
+    if (sx >= 3 && sy >= 3) {
+      for (let k = 0; k < count && seen < 400; k += Math.max(1, Math.floor(count / 400))) {
+        const r = Math.floor(k / cw), c = k - r * cw;
+        const [ax, ay] = pixelAt((c + 0.5) * sx, (r + 0.5) * sy), [bx, by] = pixelAt((c + 0.2) * sx, (r + 0.8) * sy);
+        const a = 4 * (ay * width + ax), b = 4 * (by * width + bx);
+        seen += 1;
+        if (rgba[a] === rgba[b] && rgba[a + 1] === rgba[b + 1] && rgba[a + 2] === rgba[b + 2]) alike += 1;
+      }
+    }
+    const blocky = seen > 0 && alike > 0.9 * seen;
+    // Each cell's colour at the pixel nearest its middle, less the share
+    // of the water's ink the smooth scaling mixed into it there.
+    const colour = new Float32Array(count * 3);
+    for (let r = 0; r < ch; r++) {
+      for (let c = 0; c < cw; c++) {
+        const k = r * cw + c, [x, y] = pixelAt((c + 0.5) * sx, (r + 0.5) * sy), p = 4 * (y * width + x);
+        let ink = 0;
+        if (!blocky && !water(k)) {
+          const fx = (x + 0.5) / sx - 0.5, fy = (y + 0.5) / sy - 0.5;
+          const c0 = Math.floor(fx), r0 = Math.floor(fy), u = fx - c0, v = fy - r0;
+          for (const [cc, rr, weight] of [[c0, r0, (1 - u) * (1 - v)], [c0 + 1, r0, u * (1 - v)], [c0, r0 + 1, (1 - u) * v], [c0 + 1, r0 + 1, u * v]]) {
+            const q = Math.max(0, Math.min(ch - 1, rr)) * cw + Math.max(0, Math.min(cw - 1, cc));
+            if (q !== k && water(q)) ink += weight;
+          }
+        }
+        for (let n = 0; n < 3; n++) {
+          colour[3 * k + n] = ink > 0 && ink < 0.8 ? Math.max(0, Math.min(255, (rgba[p + n] - ink * RIVER_INK[n]) / (1 - ink))) : rgba[p + n];
+        }
+      }
+    }
+    // 0 kept, 1 to fill, 2 filled.
+    const state = new Uint8Array(count);
+    for (let k = 0; k < count; k++) if (river(k)) state[k] = 1;
+    const filled = [];
+    for (let pass = 0; pass < 64 && pending; pass++) {
+      const now = [];
+      for (let k = 0; k < count; k++) {
+        if (state[k] !== 1) continue;
+        const r = Math.floor(k / cw), c = k - r * cw;
+        let n = 0, red = 0, green = 0, blue = 0;
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const rr = r + dr, cc = c + dc;
+            if ((!dr && !dc) || rr < 0 || rr >= ch || cc < 0 || cc >= cw) continue;
+            const q = rr * cw + cc;
+            if (state[q] === 2 || (state[q] === 0 && !water(q))) {
+              n += 1; red += colour[3 * q]; green += colour[3 * q + 1]; blue += colour[3 * q + 2];
+            }
+          }
+        }
+        if (n) now.push([k, red / n, green / n, blue / n]);
+      }
+      if (!now.length) break;
+      for (const [k, red, green, blue] of now) {
+        colour[3 * k] = red; colour[3 * k + 1] = green; colour[3 * k + 2] = blue;
+        state[k] = 2; pending -= 1; filled.push(k);
+      }
+    }
+    const at = (c, r, n) => colour[3 * (Math.max(0, Math.min(ch - 1, r)) * cw + Math.max(0, Math.min(cw - 1, c))) + n];
+    for (const k of filled) {
+      const r = Math.floor(k / cw), c = k - r * cw;
+      // The pixels the cell reaches: its own, or (smooth) as far as the
+      // middles of the cells round it.
+      const x0 = Math.max(0, Math.floor((blocky ? c : c - 0.5) * sx)), x1 = Math.min(width, Math.ceil((blocky ? c + 1 : c + 1.5) * sx));
+      const y0 = Math.max(0, Math.floor((blocky ? r : r - 0.5) * sy)), y1 = Math.min(height, Math.ceil((blocky ? r + 1 : r + 1.5) * sy));
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const p = 4 * (y * width + x);
+          if (blocky) {
+            if (Math.floor(x / sx) !== c || Math.floor(y / sy) !== r) continue;
+            for (let n = 0; n < 3; n++) rgba[p + n] = colour[3 * k + n];
+            continue;
+          }
+          const fx = (x + 0.5) / sx - 0.5, fy = (y + 0.5) / sy - 0.5;
+          const c0 = Math.floor(fx), r0 = Math.floor(fy), u = fx - c0, v = fy - r0;
+          for (let n = 0; n < 3; n++) {
+            const top = at(c0, r0, n) * (1 - u) + at(c0 + 1, r0, n) * u;
+            const bottom = at(c0, r0 + 1, n) * (1 - u) + at(c0 + 1, r0 + 1, n) * u;
+            rgba[p + n] = Math.round(top * (1 - v) + bottom * v);
+          }
+        }
+      }
+    }
+    return filled.length;
+  }
+
   /* A chunk's middle and half its diagonal, in the scene, for choosing its step. */
   function chunkBounds(ground, chunk, exaggeration = 1) {
     const h = ground.header;
@@ -745,7 +870,7 @@
     CHUNK, STEPS, LAND, SEA, INLAND,
     decodeGround, makeGround, nodeX, nodeZ, lift, heightAt, surfaceAt,
     chunkLayout, sideNodes, buildChunk, drawnAt, buildInlandWater, chunkBounds, boxDistance, stepFor,
-    riverIndex, riverFloor, buildRivers,
+    riverIndex, riverFloor, buildRivers, unpaintRivers,
     pose, cameraPath, frameCount, frameTime,
     sunDirection, skyFor, createQuality, flySpeed, pinOpacity, hidden,
     readGlb, groundFromGrid, mergeModels, districtPins,

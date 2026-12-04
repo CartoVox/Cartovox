@@ -20,8 +20,13 @@ north first) and the water classes (uint8); with the header's ``rivers``
 (``lines`` and ``points``), padding to four bytes, each line's first
 point and the end (uint32, ``lines`` + 1) and the points (float32, four
 each: x and y in nodes, the river's width in metres and its narrowing
-toward its source, 0 to 1). Nothing is generated: every value is read
-from what the map saved.
+toward its source, 0 to 1); and with the header's ``river_cells``
+(columns and rows: a flat world's or a ring's, whose map pictures paint
+their river cells), the map's river cells and then its lake cells, a bit
+a cell, row by row (numpy ``packbits``, least significant bit first), so
+the viewer takes the rivers out of the picture the ground wears (the
+lines are the rivers) and the lakes' ink out of the ground beside them.
+Nothing is generated: every value is read from what the map saved.
 """
 from __future__ import annotations
 
@@ -50,6 +55,12 @@ MAX_RIVER_POINTS = 400_000
 SOURCE_TAPER_NODES = 3.0
 #: The narrowest share of its width a river keeps at its source.
 SOURCE_SHARE = 0.15
+#: The largest river is drawn at least this share of a map cell wide, the
+#: others by the square root of their share of its flow (as a river's own
+#: width goes): on a coarse sheet (a Sketch flat world's cells are 10 to
+#: 20 km) a great river is a few hundred metres across and was a hairline
+#: from any height, where the map draws it a cell wide.
+MAP_WIDTH_SHARE = 0.25
 #: 1-2-1 passes easing a flat world's river along its cells, as a
 #: continent's reaches are (world/continent_views.py ``_eased``).
 EASE_PASSES = 3
@@ -150,7 +161,7 @@ def _width_m(discharge: np.ndarray) -> np.ndarray:
 
 
 def river_lines(rivers, cols: int, rows: int, across: int, down: int,
-                wrap: bool = False) -> Optional[Dict[str, np.ndarray]]:
+                wrap: bool = False, cell_m: float = 0.0) -> Optional[Dict[str, np.ndarray]]:
     """The map's rivers (engine_pack ``Ground.rivers``: each line's cell
     positions ``cols``/``rows``, a cell's centre at whole numbers, source
     first, with its flow ``discharge`` a point or ``discharge_m3s``) on
@@ -163,8 +174,11 @@ def river_lines(rivers, cols: int, rows: int, across: int, down: int,
     runs on past it, so it stays one line. Points closer than half a node
     are thinned;
     a line starting where no other ends (a source, not a confluence)
-    narrows to it. The largest rivers first, up to ``MAX_RIVER_POINTS``.
-    None when there are none."""
+    narrows to it. A river is as wide as its flow (world/city_site.py
+    ``river_width_m``), and at least ``MAP_WIDTH_SHARE`` of a ``cell_m``
+    cell times the root of its share of the largest river's flow. The
+    largest rivers first, up to ``MAX_RIVER_POINTS``. None when there are
+    none."""
     ends = set()
     lines = []
     for river in rivers or ():
@@ -185,6 +199,7 @@ def river_lines(rivers, cols: int, rows: int, across: int, down: int,
     lines = _chains(lines, cols, wrap)
     sx, sy = (across - 1) / cols, (down - 1) / rows
     lines.sort(key=lambda line: -float(np.nanmax(line[2])))
+    most = max(float(np.nan_to_num(np.nanmax(lines[0][2]))), 1e-9)
     starts, points, total = [0], [], 0
     for c, r, flow in lines:
         x, y = (c + 0.5) * sx, (r + 0.5) * sy
@@ -197,7 +212,8 @@ def river_lines(rivers, cols: int, rows: int, across: int, down: int,
             continue
         if total + keep.size > MAX_RIVER_POINTS:
             break
-        width = _width_m(flow[keep])
+        width = np.maximum(_width_m(flow[keep]), MAP_WIDTH_SHARE * float(cell_m)
+                           * np.sqrt(np.clip(np.nan_to_num(flow[keep]) / most, 0.0, 1.0)))
         if keep.size > 2:
             # The last point is the confluence or the mouth it flows into:
             # the river's own flow, not the water it joins.
@@ -296,9 +312,14 @@ def flat_rivers(world_dir: str, river: np.ndarray, wrap: bool = False):
 
 
 def _pack(header: Dict[str, Any], heights: np.ndarray, classes: np.ndarray,
-          lines: Optional[Dict[str, np.ndarray]]) -> bytes:
+          lines: Optional[Dict[str, np.ndarray]], cells: Optional[np.ndarray] = None,
+          lakes: Optional[np.ndarray] = None) -> bytes:
     if lines is not None:
         header["rivers"] = {"lines": int(lines["starts"].size - 1), "points": int(lines["points"].shape[0])}
+    if lines is None:
+        cells = None
+    if cells is not None:
+        header["river_cells"] = [int(cells.shape[1]), int(cells.shape[0])]
     text = json.dumps(header, ensure_ascii=False).encode("utf-8")
     pad = (-(8 + len(text))) % 4
     parts = [MAGIC, struct.pack("<I", len(text) + pad), text, b" " * pad,
@@ -308,6 +329,11 @@ def _pack(header: Dict[str, Any], heights: np.ndarray, classes: np.ndarray,
         parts.append(b"\0" * ((-classes.size) % 4))
         parts.append(np.ascontiguousarray(lines["starts"], dtype="<u4").tobytes())
         parts.append(np.ascontiguousarray(lines["points"], dtype="<f4").tobytes())
+    if cells is not None:
+        cells = np.asarray(cells, dtype=bool)
+        lakes = np.zeros_like(cells) if lakes is None else np.asarray(lakes, dtype=bool)
+        for mask in (cells, lakes):
+            parts.append(np.packbits(mask.reshape(-1), bitorder="little").tobytes())
     return b"".join(parts)
 
 
@@ -321,7 +347,8 @@ def payload(ground, nodes: int, axial_tilt_deg: float) -> bytes:
     where it has them (its lakes alone as water), else as water nodes."""
     rows, cols = np.asarray(ground.elevation).shape
     across, down = node_shape(cols, rows, nodes)
-    lines = river_lines(ground.rivers, cols, rows, across, down) if ground.lake is not None else None
+    lines = (river_lines(ground.rivers, cols, rows, across, down, cell_m=float(ground.cell_m))
+             if ground.lake is not None else None)
     built = grid(ground.elevation, ground.land, ground.lake if lines is not None else ground.water, nodes)
     heights, water = built["heights"], built["water"]
     down, across = heights.shape
@@ -380,7 +407,10 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
     rows, cols = elevation.shape
     nodes = choose_nodes(nodes)
     across, down = node_shape(cols, rows, nodes)
-    lines = (river_lines(flat_rivers(world_dir, river, wrap=ring), cols, rows, across, down, wrap=ring)
+    width_m = float(cfg.flat_width_km) * 1000.0
+    height_m = float(cfg.flat_height_km) * 1000.0
+    lines = (river_lines(flat_rivers(world_dir, river, wrap=ring), cols, rows, across, down, wrap=ring,
+                         cell_m=width_m / cols)
              if river is not None else None)
     water = lake
     if lines is None and river is not None:
@@ -388,8 +418,6 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
     built = grid(elevation, land, water, nodes, wrap=ring)
     heights, classes = built["heights"], built["water"]
     down, across = heights.shape
-    width_m = float(cfg.flat_width_km) * 1000.0
-    height_m = float(cfg.flat_height_km) * 1000.0
     header = {
         "schema": 1, "name": str(read_json(os.path.join(world_dir, "world.json"), {}).get("name") or ""),
         "scope": "ring" if ring else "flat",
@@ -411,4 +439,4 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
             "direction": -1 if cfg.rotation_direction == "retrograde" else 1,
             "cycle_hours": float(habitat["cycle_hours"]),
         }
-    return _pack(header, heights, classes, lines)
+    return _pack(header, heights, classes, lines, river, lake)

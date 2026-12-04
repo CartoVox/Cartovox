@@ -240,8 +240,10 @@
   /* A river (core.buildRivers): its line laid on the ground, pushed
      across itself here by half its width, and never by less than half
      uMinPixels at its distance, so a river far off is still a line and
-     not a broken one; a river drawn wider than it is is drawn fainter
-     (vShow). It lies on the finest ground, so a line crossing between
+     not a broken one. It is the lakes' water (WATER_FRAGMENT), as clear
+     and as lit, darkening with them under a ring's night: drawn fainter
+     where widened, it was a grey thread beside the lakes. It lies on the
+     finest ground, so a line crossing between
      chunks drawn at different steps is one line; it is drawn nearer the
      eye (its ray is the same, so it stays where the map has it) by what
      its chunk's coarser facets stand over it (aLack, as far along the
@@ -261,7 +263,6 @@
     varying vec3 vWorld;
     varying float vWet;
     varying float vAcross;
-    varying float vShow;
     void main() {
       vec4 world = modelMatrix * vec4(position, 1.0);
       vec4 placed = projectionMatrix * viewMatrix * world;
@@ -274,7 +275,6 @@
       float seen = length((beside.xy / beside.w - placed.xy / placed.w) * 0.5 * uViewSize);
       float least = 0.5 * uMinPixels * pixel / clamp(seen, 1.0 / 6.0, 1.0);
       float wide = max(aHalf, least) * aTaper;
-      vShow = clamp(aHalf / max(least, 1e-6), 0.9, 1.0);
       world.xyz += across * aSide * wide;
       vWorld = world.xyz;
       vWet = 1.0;
@@ -311,7 +311,6 @@
     varying float vWet;
     #ifdef RIVER
     varying float vAcross;
-    varying float vShow;
     #endif
     float footprint;
     float rough;
@@ -400,7 +399,7 @@
       }
       #ifdef RIVER
       // A river's banks: its ribbon's edges, smooth over a pixel.
-      edge = clamp((1.0 - abs(vAcross)) / max(fwidth(vAcross), 1e-4), 0.0, 1.0) * vShow;
+      edge = clamp((1.0 - abs(vAcross)) / max(fwidth(vAcross), 1e-4), 0.0, 1.0);
       #endif
       if (edge <= 0.0) discard;
       // The mapped sea hides the ground under it (RING_SHORE_CUT cuts it
@@ -635,6 +634,8 @@
         packing, or a ground (AtlasFlythroughCore.makeGround);
       views [{value, label}], view, season;
       loadPicture({view, season, maxSide, signal, onProgress}) → a canvas;
+      paintsRivers(view) → whether that picture paints the ground's river
+        cells (a flat world's: they are given back to the land, withoutRivers);
       pins() → [{id, name, kind, fx, fy}] (fx, fy: shares of the frame);
       card(id) → the card's HTML, or null;
       models() → [{name, positions, index, colour}] standing on the ground.} */
@@ -1111,6 +1112,19 @@
       installGround();
       if (models) models.scale.y = exaggeration();
       updateDetail(true);
+    }
+
+    /* A flat world's map picture paints its rivers' cells, a cell wide and
+       blurred; the ribbons are its rivers here, so the cells are given
+       back to the ground beside them (core.unpaintRivers), or the two
+       read as two rivers side by side. Lakes keep their colour. */
+    function withoutRivers(source, view) {
+      if (!ground?.riverCells || !subject.paintsRivers?.(view) || typeof source?.getContext !== 'function') return source;
+      const context = source.getContext('2d');
+      if (!context) return source;
+      const image = context.getImageData(0, 0, source.width, source.height);
+      if (core.unpaintRivers(image.data, source.width, source.height, ground.riverCells)) context.putImageData(image, 0, 0);
+      return source;
     }
 
     function setPicture(source) {
@@ -1666,7 +1680,7 @@
         const result = await subject.loadPicture({ view: $('view')?.value || subject.view, season: season(),
           maxSide: max, signal: controller.signal, onProgress: share => { $('loading').value = share; } });
         if (controller !== pictureController || disposed) return;
-        setPicture(result);
+        setPicture(withoutRivers(result, $('view')?.value || subject.view));
         status('');
       } catch (error) {
         if (error.name !== 'AbortError' && controller === pictureController) status(error.message);
