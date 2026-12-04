@@ -222,9 +222,11 @@
      crossed; then a binomial blur a node wide rounds the map's staircase
      coasts into curves, every node kept on its own side (a tenth of a
      node in), so the coast still passes between the nodes the map's does
-     and every one-node pond or islet stays. */
-  function shoreDistance(sea, width, height, reach = 8) {
-    const along = Math.max(1, width - 1), far = reach + 1;
+     and every one-node pond or islet stays. `wrap` false for a flat
+     sheet: every column its own, the distance stopping at the edges. */
+  function shoreDistance(sea, width, height, reach = 8, { wrap = true } = {}) {
+    const along = wrap ? Math.max(1, width - 1) : width, far = reach + 1;
+    const column = i => (wrap ? (i % along + along) % along : Math.max(0, Math.min(along - 1, i)));
     const toLand = new Float32Array(along * height), toSea = new Float32Array(along * height);
     for (let j = 0; j < height; j++) {
       for (let i = 0; i < along; i++) {
@@ -237,10 +239,9 @@
     const relax = (field, i, j, sign) => {
       let best = field[j * along + i];
       for (const [di, dj, cost] of steps) {
-        const jj = j + dj * sign;
-        if (jj < 0 || jj >= height) continue;
-        const ii = ((i + di * sign) % along + along) % along;
-        best = Math.min(best, field[jj * along + ii] + cost);
+        const jj = j + dj * sign, ii = i + di * sign;
+        if (jj < 0 || jj >= height || (!wrap && (ii < 0 || ii >= along))) continue;
+        best = Math.min(best, field[jj * along + column(ii)] + cost);
       }
       field[j * along + i] = best;
     };
@@ -257,7 +258,7 @@
     for (let j = 0; j < height; j++) {
       for (let i = 0; i < along; i++) {
         let sum = 0;
-        for (let t = 0; t < 5; t++) sum += taps[t] * signed[j * along + ((i + t - 2) % along + along) % along];
+        for (let t = 0; t < 5; t++) sum += taps[t] * signed[j * along + column(i + t - 2)];
         across[j * along + i] = sum;
       }
     }
@@ -271,7 +272,7 @@
     const out = new Float32Array(width * height);
     for (let j = 0; j < height; j++) {
       for (let i = 0; i < width; i++) {
-        const k = j * along + (i % along);
+        const k = j * along + column(i);
         const value = signed[k] > 0 ? Math.max(0.1, blurred[k]) : Math.min(-0.1, blurred[k]);
         out[j * width + i] = Math.max(-reach, Math.min(reach, value));
       }

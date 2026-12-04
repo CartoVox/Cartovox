@@ -162,14 +162,15 @@
       float edge = max(soft, pixel * 1.5);
       return 1.0 - smoothstep(-edge, edge, abs(phase - 0.5) - night.z * 0.5);
     }`;
-  /* A ring's distance from its coast (.x) and from its lakes' and
+  /* The ground's distance from its coast (.x) and from its lakes' and
      rivers' shores (.y) at a point of its node grid, in nodes, positive in
      the water (uSeaMap a texel a node, 128 the shore and 16 a node;
-     uSeaGrid.xy its texels across and down, .zw the circumference and the
-     width), Catmull-Rom between the sixteen nodes round it: the shore it
+     uSeaGrid.xy its texels across and down, .zw the ground's extent: a
+     ring's circumference and width, its seam's column once), Catmull-Rom between the sixteen nodes round it: the shore it
      draws passes every node's own distance and bends smoothly between
      them, where a bilinear read ran straight from node to node.
-     shoreNode finds the node under a point of the ring's scene. */
+     shoreNode finds the node under a point of the scene (a ring's when
+     radius is above 0, else a flat sheet's). */
   const SHORE_AT = `
     uniform sampler2D uSeaMap;
     uniform vec4 uSeaGrid;
@@ -191,8 +192,10 @@
       return (sum * 255.0 - 128.0) / 16.0;
     }
     vec2 shoreNode(vec3 p, float radius) {
+      float down = (p.z / uSeaGrid.w + 0.5) * (uSeaGrid.y - 1.0);
+      if (radius <= 0.0) return vec2((p.x / uSeaGrid.z + 0.5) * (uSeaGrid.x - 1.0), down);
       float share = atan(p.x, radius - p.y) / 6.283185307 + 0.5;
-      return vec2(share * uSeaGrid.x, (p.z / uSeaGrid.w + 0.5) * (uSeaGrid.y - 1.0));
+      return vec2(share * uSeaGrid.x, down);
     }`;
   const WATER_VERTEX = `
     #include <common>
@@ -296,17 +299,21 @@
       }
       float distance = length(cameraPosition - vWorld);
       float haze = smoothstep(uFogNear, uFogFar, distance);
-      // A lake's or river's edge fades into the ground between nodes.
-      float edge = smoothstep(0.35, 0.75, vWet);
-      if (uRingRadius > 0.0) {
-        // On a ring the sea shell (wet 2) is one cylinder: its coast is
-        // the ground's own (shoreAt .x), so the shore is the map's and not
-        // where a far, coarse piece of floor dips under it; a lake's or
-        // river's shore is the ground's lakes' (.y). The distance is cut at 0 over a
-        // pixel (or a tenth of a node up close): a smooth line at any
-        // distance, by day and by night.
+      // vWet: a ring's sea shell 2, lakes and rivers 3 to 4 (3 plus each
+      // node's wetness), any other water 1. Without the shores' map (a
+      // city's ground) a lake's or river's edge fades into the ground
+      // between nodes.
+      bool lake = vWet > 2.5, shell = uRingRadius > 0.0 && vWet > 1.5 && !lake;
+      float edge = smoothstep(0.35, 0.75, lake ? vWet - 3.0 : vWet);
+      if (shell || (lake && uSeaGrid.x > 1.5)) {
+        // A ring's sea shell is one cylinder: its coast is the ground's
+        // own (shoreAt .x), so the shore is the map's and not where a far,
+        // coarse piece of floor dips under it. A lake's or river's shore
+        // is the ground's lakes' (.y), wherever the water lies. The
+        // distance is cut at 0 over a pixel (or a tenth of a node up
+        // close): a smooth line at any distance, by day and by night.
         vec2 shores = shoreAt(shoreNode(vWorld, uRingRadius));
-        float shore = vWet > 1.5 ? shores.x : shores.y;
+        float shore = shell ? shores.x : shores.y;
         float blur = max(fwidth(shore), 0.1);
         edge = clamp(shore / blur + 0.5, 0.0, 1.0);
       }
@@ -314,7 +321,7 @@
       // A ring's sea shell hides the floor under it (RING_SHORE_CUT cuts
       // it away), so it is opaque: through it would show the rim walls'
       // feet and the sky outside the ring.
-      float clear = uRingRadius > 0.0 && vWet > 1.5 ? 1.0 : mix(0.88, 1.0, fresnel);
+      float clear = shell ? 1.0 : mix(0.88, 1.0, fresnel);
       gl_FragColor = vec4(mix(colour, uFog, haze), clear * edge);
       #include <colorspace_fragment>
     }`;
@@ -685,6 +692,11 @@
         sea.name = 'flythrough-sea';
         sea.visible = $('water-on').checked && h.min_m < 0;
         scene.add(sea);
+        // Its lakes' and rivers' shores (a city's ground has none to read).
+        seaMap?.dispose();
+        seaMap = rings ? seaTexture(false) : null;
+        waterMaterial.uniforms.uSeaMap.value = seaMap;
+        waterMaterial.uniforms.uSeaGrid.value.splice(0, 4, seaMap ? h.width : 1, h.height, h.extent_m[0], h.extent_m[1]);
       }
       waterMaterial.uniforms.uScale.value = 8;
       waterMaterial.uniforms.uRingRadius.value = ring ? ring.radius : 0;
@@ -832,15 +844,16 @@
     }
 
     /* The ground's distance from its coast and from its lakes' and rivers'
-       shores (web/flythrough-ring.js shoreDistance), a texel a node, the
-       seam's column once: 128 the shore, 16 a node. Round the ring it
-       repeats, so the shaders read across the seam as anywhere else. */
-    function seaTexture() {
-      const h = ground.header, count = h.width * h.height, along = h.width - 1;
+       shores (web/flythrough-ring.js shoreDistance), a texel a node: 128
+       the shore, 16 a node. Round a ring (`wrap`) the seam's column is
+       there once and the texture repeats, so the shaders read across the
+       seam as anywhere else; a flat sheet's stops at its edges. */
+    function seaTexture(wrap = true) {
+      const h = ground.header, count = h.width * h.height, along = wrap ? h.width - 1 : h.width;
       const shores = [1, 2].map(kind => {
         const wet = new Uint8Array(count);
         for (let k = 0; k < count; k++) wet[k] = ground.water[k] === kind ? 1 : 0;
-        return rings.shoreDistance(wet, h.width, h.height, SHORE_REACH);
+        return rings.shoreDistance(wet, h.width, h.height, SHORE_REACH, { wrap });
       });
       // RGBA: the bundled renderer (web/vendor/three.min.js) carries no
       // one-channel format.
@@ -857,7 +870,7 @@
       // The shader blends the nodes itself (shoreAt).
       map.minFilter = T.NearestFilter;
       map.magFilter = T.NearestFilter;
-      map.wrapS = T.RepeatWrapping;
+      map.wrapS = wrap ? T.RepeatWrapping : T.ClampToEdgeWrapping;
       map.needsUpdate = true;
       return map;
     }
@@ -875,9 +888,22 @@
       geometry.computeBoundingSphere();
       const mesh = new T.Mesh(geometry, terrainMaterial);
       let water = null;
-      // Near the camera lakes and rivers are water at every node; farther
-      // off the map's own picture shows them.
-      const inland = step <= 2 ? core.buildInlandWater(ground, entry.chunk, 1, exaggeration()) : null;
+      // Lakes and rivers are water at every node at every distance, their
+      // shores the map's (WATER_FRAGMENT). Built only near the camera, they
+      // ended in a straight line where the chunks went coarser; and lying
+      // flat at the water's height, the ground's facets (coarser, and on a
+      // ring standing off the curve, the farther they are) rose through
+      // them in straight edges. Each corner lies a little over the ground
+      // as this chunk draws it, so only the shore bounds the water.
+      const ex = exaggeration(), spacing = ground.header.spacing_m[0];
+      const margin = Math.max(1, ex) + 0.002 * step * spacing;
+      const inland = core.buildInlandWater(ground, entry.chunk, 1, ex, { floor: (i, j) => {
+        const drawn = core.drawnAt(ground, entry.chunk, step, i, j, ex);
+        // A ring's facet is a chord, standing off the curve toward the axis.
+        const chord = ring ? drawn.u * (1 - drawn.u) * (drawn.span * spacing) ** 2 / (2 * ring.radius) : 0;
+        return drawn.height + chord + margin;
+      } });
+      if (inland) for (let k = 0; k < inland.wet.length; k++) inland.wet[k] += 3;
       if (inland && ring) rings.bendMesh(ring, inland);
       if (inland) {
         const shape = new T.BufferGeometry();

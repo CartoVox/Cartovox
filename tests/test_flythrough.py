@@ -90,6 +90,62 @@ def test_chunk_edges_share_their_vertices_at_one_step_and_sit_on_the_grid():
     assert steps["1"] > steps["2"] > steps["4"] > steps["8"] > steps["16"]
 
 
+def test_lake_water_lies_over_the_ground_as_a_coarse_chunk_draws_it():
+    # web/flythrough.js builds every chunk's lakes and rivers at every step
+    # and lifts each corner over the chunk's own facets, so the ground
+    # never rises through the water in straight edges and the shore the
+    # water's shader draws is the only edge it has.
+    result = run_commonjs(CORE, GROUND + r'''
+      const chunk = api.chunkLayout(width, height)[0], out = {};
+      for (const step of [1, 4, 16]) {
+        const mesh = api.buildChunk(ground, chunk, step);
+        const xs = api.sideNodes(chunk.x0, chunk.x1, step), zs = api.sideNodes(chunk.y0, chunk.y1, step);
+        // At every coarse node the drawn height is the node's own; between
+        // them it lies on the chunk's facet.
+        let atNodes = 0;
+        for (const j of zs) for (const i of xs) {
+          atNodes = Math.max(atNodes, Math.abs(api.drawnAt(ground, chunk, step, i, j).height - heights[j * width + i]));
+        }
+        const p = mesh.positions, n = xs.length;
+        let onFacets = 0;
+        for (let b = 0; b < zs.length - 1; b++) for (let a = 0; a < n - 1; a++) {
+          const corner = (aa, bb) => p[3 * (bb * n + aa) + 1];
+          for (const [i, j] of [[xs[a], zs[b]], [xs[a + 1], zs[b + 1]], [(xs[a] + xs[a + 1]) / 2, zs[b]]]) {
+            if (!Number.isInteger(i)) continue;
+            const u = (i - xs[a]) / (xs[a + 1] - xs[a]), v = (j - zs[b]) / (zs[b + 1] - zs[b]);
+            const want = u + v <= 1
+              ? corner(a, b) + u * (corner(a + 1, b) - corner(a, b)) + v * (corner(a, b + 1) - corner(a, b))
+              : corner(a + 1, b + 1) + (1 - u) * (corner(a, b + 1) - corner(a + 1, b + 1)) + (1 - v) * (corner(a + 1, b) - corner(a + 1, b + 1));
+            onFacets = Math.max(onFacets, Math.abs(api.drawnAt(ground, chunk, step, i, j).height - want));
+          }
+        }
+        const floor = (i, j) => api.drawnAt(ground, chunk, step, i, j).height + 2;
+        const plain = api.buildInlandWater(ground, chunk, 1);
+        const lifted = api.buildInlandWater(ground, chunk, 1, 1, { floor });
+        let under = 0, below = 0, crack = 0;
+        const seen = new Map();
+        for (let v = 0; v < lifted.positions.length / 3; v++) {
+          const key = `${lifted.positions[3 * v]},${lifted.positions[3 * v + 2]}`;
+          if (seen.has(key)) crack = Math.max(crack, Math.abs(seen.get(key) - lifted.positions[3 * v + 1]));
+          seen.set(key, lifted.positions[3 * v + 1]);
+          const i = Math.round((lifted.positions[3 * v] + ground.header.extent_m[0] / 2) / 90);
+          const j = Math.round((lifted.positions[3 * v + 2] + ground.header.extent_m[1] / 2) / 110);
+          under = Math.max(under, floor(i, j) - lifted.positions[3 * v + 1]);
+          below = Math.max(below, plain.positions[3 * v + 1] - lifted.positions[3 * v + 1]);
+        }
+        out[step] = { atNodes, onFacets, under, below, crack, quads: lifted.index.length / 6, same: plain.index.length / 6 };
+      }
+      return out;
+    ''')
+    for row in result.values():
+        assert row["atNodes"] < 1e-3 and row["onFacets"] < 1e-3
+        # Every corner over the drawn ground, none lower than the flat water.
+        assert row["under"] <= 1e-3 and row["below"] <= 1e-3
+        # Quads meeting at a node meet at one height: no crack between them.
+        assert row["crack"] == 0
+        assert row["quads"] == row["same"] > 0
+
+
 def test_detail_falls_with_distance_and_the_bias_coarsens_it():
     result = run_commonjs(CORE, r'''
       const near = [0, 100, 1000, 5000, 20000, 1e6].map(d => api.stepFor(d, 1000));

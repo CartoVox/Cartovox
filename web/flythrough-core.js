@@ -181,26 +181,57 @@
     return { positions, normals, uvs, index, surface, step };
   }
 
+  /* Where node (i, j) of a chunk drawn at `step` stands on that chunk's
+     facets (buildChunk's: each quad split from its north-east corner to
+     its south-west one), between the coarse nodes round it: the height in
+     the scene, and its share `u` of the way along the coarse quad east to
+     west and that quad's width in nodes `span` (a ring bends the floor
+     along x, so its facets stand off the curve there). */
+  function drawnAt(ground, chunk, step, i, j, exaggeration = 1) {
+    const h = ground.header, w = h.width;
+    // The coarse nodes either side of n (sideNodes' own: every step from
+    // the first, and the last however near).
+    const bracket = (first, last, n) => {
+      let from = first + Math.floor((n - first) / step) * step;
+      if (from >= last) from = last - step;
+      const to = Math.min(from + step, last);
+      return [from, to, (n - from) / (to - from)];
+    };
+    const [a0, a1, u] = bracket(chunk.x0, chunk.x1, i), [b0, b1, v] = bracket(chunk.y0, chunk.y1, j);
+    const at = (a, b) => lift(ground.heights[b * w + a], exaggeration);
+    const h00 = at(a0, b0), h10 = at(a1, b0), h01 = at(a0, b1), h11 = at(a1, b1);
+    const height = u + v <= 1
+      ? h00 + u * (h10 - h00) + v * (h01 - h00)
+      : h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
+    return { height, u, span: a1 - a0 };
+  }
+
   /* Lakes and rivers in a chunk: a quad wherever a corner is inland water,
-     lying just above the highest water corner, with each corner's wetness
-     (1 water, 0 dry ground) so the water fades out between a wet node and a
-     dry one instead of ending in a square. Null when the chunk holds none. */
-  function buildInlandWater(ground, chunk, step, exaggeration = 1) {
+     each corner just above the highest water node round it (so the quads
+     meeting at a node meet there, with no crack between them), with each
+     corner's wetness (1 water, 0 dry ground) so the water fades out
+     between a wet node and a dry one instead of ending in a square.
+     `floor(i, j)`, when given, is the lowest a corner may lie (the chunk's
+     own ground as drawn at a coarser step, which would hide water at the
+     nodes' own heights). Null when the chunk holds none. */
+  function buildInlandWater(ground, chunk, step, exaggeration = 1, { floor = null } = {}) {
     const h = ground.header, w = h.width;
     const xs = sideNodes(chunk.x0, chunk.x1, step), zs = sideNodes(chunk.y0, chunk.y1, step);
     const positions = [], wet = [], index = [];
     for (let b = 0; b < zs.length - 1; b++) {
       for (let a = 0; a < xs.length - 1; a++) {
         const corners = [[xs[a], zs[b]], [xs[a + 1], zs[b]], [xs[a], zs[b + 1]], [xs[a + 1], zs[b + 1]]];
-        let top = -Infinity;
-        for (const [i, j] of corners) {
-          if (ground.water[j * w + i] === INLAND) top = Math.max(top, ground.heights[j * w + i]);
-        }
-        if (top === -Infinity) continue;
-        const y = lift(top, exaggeration) + Math.max(1, exaggeration);
+        if (!corners.some(([i, j]) => ground.water[j * w + i] === INLAND)) continue;
         const base = positions.length / 3;
         for (const [i, j] of corners) {
-          positions.push(nodeX(h, i), y, nodeZ(h, j));
+          let top = -Infinity;
+          for (let jj = Math.max(0, j - step); jj <= Math.min(h.height - 1, j + step); jj += step) {
+            for (let ii = Math.max(0, i - step); ii <= Math.min(w - 1, i + step); ii += step) {
+              if (ground.water[jj * w + ii] === INLAND) top = Math.max(top, ground.heights[jj * w + ii]);
+            }
+          }
+          const y = lift(top, exaggeration) + Math.max(1, exaggeration);
+          positions.push(nodeX(h, i), floor ? Math.max(y, floor(i, j)) : y, nodeZ(h, j));
           wet.push(ground.water[j * w + i] === INLAND ? 1 : 0);
         }
         index.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
@@ -527,7 +558,7 @@
   return {
     CHUNK, STEPS, LAND, SEA, INLAND,
     decodeGround, makeGround, nodeX, nodeZ, lift, heightAt, surfaceAt,
-    chunkLayout, sideNodes, buildChunk, buildInlandWater, chunkBounds, boxDistance, stepFor,
+    chunkLayout, sideNodes, buildChunk, drawnAt, buildInlandWater, chunkBounds, boxDistance, stepFor,
     pose, cameraPath, frameCount, frameTime,
     sunDirection, skyFor, createQuality, flySpeed, pinOpacity, hidden,
     readGlb, groundFromGrid, mergeModels, districtPins,

@@ -322,3 +322,17 @@ def test_the_shore_distance_keeps_every_node_on_its_side_and_wraps_the_seam():
     assert np.all(np.abs(crossings - stepped) < 1.0)
     inner = crossings[2:-2]
     assert np.max(np.abs(np.diff(inner))) < 0.9
+
+
+def test_a_flat_sheets_shore_distance_stops_at_its_edges():
+    # A flat world's lakes are read the same way, without the ring's seam:
+    # a lake against the west edge says nothing at the east edge.
+    result = run_commonjs(RING, r'''
+      const width = 30, height = 10, sea = new Uint8Array(width * height);
+      for (let j = 3; j < 7; j++) { sea[j * width] = 1; sea[j * width + 1] = 1; }
+      return Array.from(api.shoreDistance(sea, width, height, 8, { wrap: false }));
+    ''')
+    d = np.array(result).reshape(10, 30)
+    assert np.all(d[3:7, :2] >= 0.1) and np.all(d[:, 2:] <= -0.1) and np.all(d[:3] <= -0.1)
+    assert d[5, 29] == pytest.approx(-8)
+    assert d[5, 2] > d[5, 3] > d[5, 4]
