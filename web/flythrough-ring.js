@@ -211,6 +211,74 @@
     return Math.max(0, Math.hypot(point[0] - sphere.centre[0], point[1] - sphere.centre[1], point[2] - sphere.centre[2]) - sphere.radius);
   }
 
+  /* How far each node of the floor stands from the coast, in nodes, up to
+     `reach`: positive at sea, negative ashore, the coast (0) between a sea
+     node and the land node beside it. The sea's shore is drawn along it
+     at any level of detail (a smooth curve through it, web/flythrough.js
+     SHORE_AT), where the plain sea-or-not mask stepped at every node.
+     `sea[k]` true where node k is the open sea; the first and last columns
+     are both the seam, and the distance runs round it. Two chamfer passes
+     (steps of 1 and the square root of 2) each way, twice so the seam is
+     crossed; then a binomial blur a node wide rounds the map's staircase
+     coasts into curves, every node kept on its own side (a tenth of a
+     node in), so the coast still passes between the nodes the map's does
+     and every one-node pond or islet stays. */
+  function shoreDistance(sea, width, height, reach = 8) {
+    const along = Math.max(1, width - 1), far = reach + 1;
+    const toLand = new Float32Array(along * height), toSea = new Float32Array(along * height);
+    for (let j = 0; j < height; j++) {
+      for (let i = 0; i < along; i++) {
+        const wet = Boolean(sea[j * width + i]);
+        toLand[j * along + i] = wet ? far : 0;
+        toSea[j * along + i] = wet ? 0 : far;
+      }
+    }
+    const steps = [[-1, -1, Math.SQRT2], [0, -1, 1], [1, -1, Math.SQRT2], [-1, 0, 1]];
+    const relax = (field, i, j, sign) => {
+      let best = field[j * along + i];
+      for (const [di, dj, cost] of steps) {
+        const jj = j + dj * sign;
+        if (jj < 0 || jj >= height) continue;
+        const ii = ((i + di * sign) % along + along) % along;
+        best = Math.min(best, field[jj * along + ii] + cost);
+      }
+      field[j * along + i] = best;
+    };
+    for (let round = 0; round < 2; round++) {
+      for (const field of [toLand, toSea]) {
+        for (let j = 0; j < height; j++) for (let i = 0; i < along; i++) relax(field, i, j, 1);
+        for (let j = height - 1; j >= 0; j--) for (let i = along - 1; i >= 0; i--) relax(field, i, j, -1);
+      }
+    }
+    const signed = new Float32Array(along * height);
+    for (let k = 0; k < signed.length; k++) signed[k] = toLand[k] > 0 ? toLand[k] - 0.5 : 0.5 - toSea[k];
+    const taps = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];
+    const across = new Float32Array(along * height), blurred = new Float32Array(along * height);
+    for (let j = 0; j < height; j++) {
+      for (let i = 0; i < along; i++) {
+        let sum = 0;
+        for (let t = 0; t < 5; t++) sum += taps[t] * signed[j * along + ((i + t - 2) % along + along) % along];
+        across[j * along + i] = sum;
+      }
+    }
+    for (let j = 0; j < height; j++) {
+      for (let i = 0; i < along; i++) {
+        let sum = 0;
+        for (let t = 0; t < 5; t++) sum += taps[t] * across[Math.max(0, Math.min(height - 1, j + t - 2)) * along + i];
+        blurred[j * along + i] = sum;
+      }
+    }
+    const out = new Float32Array(width * height);
+    for (let j = 0; j < height; j++) {
+      for (let i = 0; i < width; i++) {
+        const k = j * along + (i % along);
+        const value = signed[k] > 0 ? Math.max(0.1, blurred[k]) : Math.min(-0.1, blurred[k]);
+        out[j * width + i] = Math.max(-reach, Math.min(reach, value));
+      }
+    }
+    return out;
+  }
+
   /* One rim wall, flat, bent by the caller: an inner face standing at the
      belt's edge from `bottom` (below the deepest floor) to `top`, a cap
      `thickness` thick and the outer face down again, round the whole ring
@@ -382,7 +450,7 @@
   return {
     TAU, PIECE, ARCS, SCREEN_RADIUS, PENUMBRA, CEILING, ARCH_EYE,
     ringOf, limits, wrapX, deltaX, angleOf, bend, unbend, frameAt, turn, bendMesh, cellToScene, sceneToCell,
-    chunkLayout, chunkSphere, sphereDistance, wallStrip, cylinder, ribbon,
+    chunkLayout, chunkSphere, sphereDistance, shoreDistance, wallStrip, cylinder, ribbon,
     clockOffset, litAt, lightAt, nightBands, starDirection, archElevation, archPose,
   };
 }));

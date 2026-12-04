@@ -274,3 +274,51 @@ def test_a_small_habitat_scales_its_camera_from_its_radius():
     wall = result["wall"]
     assert abs(wall["zOut"] - wall["z"]) == pytest.approx(radius * 0.05)
     assert wall["top"] > result["ceiling"]
+
+
+def test_the_shore_distance_keeps_every_node_on_its_side_and_wraps_the_seam():
+    # A coast stepping a node across every two rows, a one-node pond inland
+    # and a one-node bay at the seam: web/flythrough.js draws the ring's
+    # sea shore where this distance crosses 0 (and cuts the floor there).
+    result = run_commonjs(RING, r'''
+      const width = 41, height = 16, along = width - 1, sea = new Uint8Array(width * height);
+      for (let j = 0; j < height; j++) {
+        for (let i = 0; i < along; i++) sea[j * width + i] = i >= 8 && i < 14 + (j >> 1) ? 1 : 0;
+        sea[j * width + along] = sea[j * width];
+      }
+      sea[3 * width + 30] = 1;
+      sea[12 * width + 0] = 1; sea[12 * width + along] = 1;
+      const d = api.shoreDistance(sea, width, height, 8);
+      // Where each row's coast (east of the sea) crosses 0, between nodes.
+      const crossings = [];
+      for (let j = 0; j < height; j++) {
+        for (let i = 9; i < 30; i++) {
+          const a = d[j * width + i], b = d[j * width + i + 1];
+          if (a > 0 && b <= 0) { crossings.push(i + a / (a - b)); break; }
+        }
+      }
+      return {d: Array.from(d), sea: Array.from(sea), width, height, crossings};
+    ''')
+    width, height = result["width"], result["height"]
+    d = np.array(result["d"]).reshape(height, width)
+    sea = np.array(result["sea"]).reshape(height, width).astype(bool)
+    # Every node keeps the map's side, a tenth of a node in at least: the
+    # coast passes between the nodes the map's coast passes between.
+    assert np.all(d[sea] >= 0.1) and np.all(d[~sea] <= -0.1)
+    assert np.all(np.abs(d) <= 8)
+    # The seam's two columns are one, and the distance runs round it: the
+    # bay at column 0 is as near the column before the seam as the one after.
+    assert np.array_equal(d[:, 0], d[:, width - 1])
+    assert d[12, width - 2] == pytest.approx(d[12, 1], abs=1e-6)
+    assert d[12, 1] > d[2, 1]
+    # The one-node pond stays.
+    assert d[3, 30] > 0
+    # The staircase coast comes out as a slope: each row's crossing within
+    # a node of the map's (halfway between its last sea and first land
+    # node), and no two neighbouring rows a full node apart as the steps are.
+    crossings = np.array(result["crossings"])
+    assert len(crossings) == height
+    stepped = np.array([13 + (j >> 1) + 0.5 for j in range(height)])
+    assert np.all(np.abs(crossings - stepped) < 1.0)
+    inner = crossings[2:-2]
+    assert np.max(np.abs(np.diff(inner))) < 0.9
