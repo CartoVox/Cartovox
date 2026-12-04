@@ -26,7 +26,7 @@ CartoVox 1.1.2 — in development
 
 - Export → Large map now draws finer ridges and gullies on whole-world relief maps at 8K and 16K. The export panel shows the approximate distance per image pixel alongside the saved world’s grid spacing.
 
-- Tools → Explore in 3D draws coasts and lakes with the map's own smooth shores at any distance, on flat worlds as on rings, continents and regions; rivers run as unbroken water where the map draws them, as wide as their flow (a great river on a coarse flat world or ring stays wide enough to see from height, and the map's blurred river bands no longer show under it), narrowing to their sources and meeting their lakes and the sea, instead of rows of dots; and the sun's glint on the water is softer instead of breaking into stripes.
+- Tools → Explore in 3D draws coasts and lakes with the map's own smooth shores at any distance, on flat worlds as on rings, continents and regions; rivers run as unbroken water where the map draws them, as wide as their flow (a great river on a coarse flat world or ring stays wide enough to see from height, and the map's blurred river bands no longer show under it), narrowing to their sources and meeting their lakes and the sea, instead of rows of dots; lakes and coasts no longer wear a pale blue fringe past their shores; the ground has no faint dotted lines where its pieces meet; and the sun's glint on the water is softer instead of breaking into stripes.
 
 - In Combine several files, select a map and use Move file up or Move file down to change which file covers the others. The first file in the list is on top, and reopening the arrangement keeps your order.
 

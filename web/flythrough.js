@@ -512,6 +512,20 @@
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       ${RING_SHORE_CUT}`);
   }
+  /* The ground is lit by its own normals on both faces. Two-sided (its
+     chunks' skirts hang both ways), a face seen from behind turned its
+     normal away and went dark; where a chunk meets one drawn at another
+     step, the far chunk's skirt hangs over the near one's edge at the
+     same depth and won a pixel here and there, a dotted dark line along
+     every chunk edge. Lit as the ground beside it (the same normal, the
+     same picture), a skirt that wins a pixel is not seen. */
+  function litFromAbove(shader) {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+      #if defined( DOUBLE_SIDED ) && !defined( FLAT_SHADED )
+        normal = normalize( vNormal );
+        nonPerturbedNormal = normal;
+      #endif`);
+  }
   function ringNightShader(shader, uniforms, { shore = false } = {}) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -634,8 +648,9 @@
         packing, or a ground (AtlasFlythroughCore.makeGround);
       views [{value, label}], view, season;
       loadPicture({view, season, maxSide, signal, onProgress}) → a canvas;
-      paintsRivers(view) → whether that picture paints the ground's river
-        cells (a flat world's: they are given back to the land, withoutRivers);
+      paintsRivers(view) → whether that picture paints the ground's river,
+        lake and sea cells (a flat world's: they are given back to the
+        land while the water shows, withoutWater);
       pins() → [{id, name, kind, fx, fy}] (fx, fy: shares of the frame);
       card(id) → the card's HTML, or null;
       models() → [{name, positions, index, colour}] standing on the ground.} */
@@ -657,6 +672,8 @@
     const stage = $('stage');
 
     let ground = null, picture = null, renderer = null, scene = null, camera = null;
+    // The map's picture as loaded, and without its water (withoutWater).
+    let pictures = null;
     let terrainMaterial = null, waterMaterial = null, riverMaterial = null, skyMaterial = null, texture = null;
     // The ground's rivers filed by chunk (core.riverIndex), null without.
     let riverIndex = null;
@@ -788,8 +805,13 @@
       extent = Math.max(h.extent_m[0], h.extent_m[1]);
       terrainMaterial?.dispose();
       terrainMaterial = new T.MeshStandardMaterial({ map: texture, roughness: 0.92, metalness: 0, side: T.DoubleSide });
-      if (ring) terrainMaterial.onBeforeCompile = shader => ringNightShader(shader, ringUniforms, { shore: true });
-      else if (rings) terrainMaterial.onBeforeCompile = shader => shoreCutShader(shader, ringUniforms);
+      terrainMaterial.onBeforeCompile = shader => {
+        if (ring) ringNightShader(shader, ringUniforms, { shore: true });
+        else if (rings) shoreCutShader(shader, ringUniforms);
+        litFromAbove(shader);
+      };
+      const kind = ring ? 'ring' : rings ? 'sheet' : 'plain';
+      terrainMaterial.customProgramCacheKey = () => `flythrough-terrain-${kind}`;
       chunks = ring
         ? rings.chunkLayout(h.width, h.height).chunks.map(chunk => ({
           chunk, sphere: rings.chunkSphere(ring, ground, chunk, exaggeration()), step: 0, mesh: null, water: null, built: new Map(),
@@ -1114,17 +1136,31 @@
       updateDetail(true);
     }
 
-    /* A flat world's map picture paints its rivers' cells, a cell wide and
-       blurred; the ribbons are its rivers here, so the cells are given
-       back to the ground beside them (core.unpaintRivers), or the two
-       read as two rivers side by side. Lakes keep their colour. */
-    function withoutRivers(source, view) {
-      if (!ground?.riverCells || !subject.paintsRivers?.(view) || typeof source?.getContext !== 'function') return source;
-      const context = source.getContext('2d');
-      if (!context) return source;
-      const image = context.getImageData(0, 0, source.width, source.height);
-      if (core.unpaintRivers(image.data, source.width, source.height, ground.riverCells)) context.putImageData(image, 0, 0);
-      return source;
+    /* A flat world's map picture paints its rivers', lakes' and sea's
+       cells whole, and blurred; the ribbons are its rivers here and the
+       water's surface its lakes and sea, each with its own smooth shore,
+       so a copy gives the cells back to the ground beside them
+       (core.unpaintWater): painted, a river read as two side by side and
+       a lake or a coast wore a pale blue fringe past its shore. Null when
+       the picture paints none. */
+    function withoutWater(source, view) {
+      if (!ground?.riverCells || !subject.paintsRivers?.(view) || typeof source?.getContext !== 'function') return null;
+      const copy = doc.createElement('canvas');
+      copy.width = source.width; copy.height = source.height;
+      const context = copy.getContext('2d');
+      if (!context) return null;
+      context.drawImage(source, 0, 0);
+      const image = context.getImageData(0, 0, copy.width, copy.height);
+      if (!core.unpaintWater(image.data, copy.width, copy.height, ground.riverCells)) return null;
+      context.putImageData(image, 0, 0);
+      return copy;
+    }
+
+    /* The picture the ground wears: the map's own, or without its water
+       while the water shows (withoutWater). */
+    function showPicture() {
+      if (!pictures) return;
+      setPicture(pictures.dry && $('water-on').checked ? pictures.dry : pictures.plain);
     }
 
     function setPicture(source) {
@@ -1680,7 +1716,8 @@
         const result = await subject.loadPicture({ view: $('view')?.value || subject.view, season: season(),
           maxSide: max, signal: controller.signal, onProgress: share => { $('loading').value = share; } });
         if (controller !== pictureController || disposed) return;
-        setPicture(withoutRivers(result, $('view')?.value || subject.view));
+        pictures = { plain: result, dry: withoutWater(result, $('view')?.value || subject.view) };
+        showPicture();
         status('');
       } catch (error) {
         if (error.name !== 'AbortError' && controller === pictureController) status(error.message);
@@ -2075,6 +2112,7 @@
     listen($('water-on'), 'change', () => {
       const on = $('water-on').checked;
       if (sea) sea.visible = on && ground.header.min_m < 0;
+      showPicture();
       cutUnderSea();
       for (const entry of chunks) {
         if (!entry.water) continue;

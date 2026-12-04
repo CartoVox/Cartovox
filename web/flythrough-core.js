@@ -38,9 +38,9 @@
      riverCells}; rivers (null without) holds each line's first point and
      the end (`starts`) and four numbers a point (`points`: x and y in
      nodes, the width in metres, the narrowing toward the source);
-     riverCells (null without: a flat world's or a ring's) the map's river
-     and lake cells, {width, height, rivers, lakes} a bit a cell
-     (unpaintRivers). */
+     riverCells (null without: a flat world's or a ring's) the map's river,
+     lake and sea cells, {width, height, rivers, lakes, sea} a bit a cell
+     (unpaintWater). */
   function decodeGround(buffer) {
     const bytes = new Uint8Array(buffer);
     const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
@@ -60,11 +60,11 @@
       rivers = { starts: new Uint32Array(buffer.slice(at, end)), points: new Float32Array(buffer.slice(end, end + points * 16)) };
       const [cw, ch] = header.river_cells || [0, 0];
       if (cw > 0 && ch > 0) {
-        // The river cells, then the lake cells, a bit a cell each.
+        // The river cells, the lake cells and the sea's, a bit a cell each.
         const from = end + points * 16, size = Math.ceil(cw * ch / 8);
-        if (buffer.byteLength < from + 2 * size) throw new Error(t('The 3D ground arrived cut short.'));
-        riverCells = { width: cw, height: ch, rivers: new Uint8Array(buffer.slice(from, from + size)),
-          lakes: new Uint8Array(buffer.slice(from + size, from + 2 * size)) };
+        if (buffer.byteLength < from + 3 * size) throw new Error(t('The 3D ground arrived cut short.'));
+        const mask = i => new Uint8Array(buffer.slice(from + i * size, from + (i + 1) * size));
+        riverCells = { width: cw, height: ch, rivers: mask(0), lakes: mask(1), sea: mask(2) };
       }
     }
     return { header, heights, water, rivers, riverCells };
@@ -443,26 +443,42 @@
   const RIVER_INK = Object.freeze([52, 110, 184]);
 
   /* A flat world's map picture (`rgba`, `width` x `height` pixels, its
-     cells scaled up to it, smoothly or not) without its rivers. `cells`
-     (decodeGround's riverCells) holds the map's river cells and its lake
-     cells, a bit a cell. Each river cell takes the colour of the ground
-     beside it (its neighbours that are not water, cell by cell inward
-     where a river is wider than a cell), and the pixels it reaches are
-     drawn again from the cells round them, as the picture was scaled.
-     Scaled smoothly, a pixel by a river holds some of the river's ink, so
-     each cell's own colour is read with the water's share taken out. The
-     ribbons are the rivers in 3D: painted too, the cell-wide bands read as
-     a second, blurred river beside each line. Lakes keep their ink. The
-     number of cells changed. */
-  function unpaintRivers(rgba, width, height, cells) {
+     cells scaled up to it, smoothly or not) without its water. `cells`
+     (decodeGround's riverCells) holds the map's river cells, its lake
+     cells and its sea's, a bit a cell. Each takes the colour of the
+     ground beside it (its neighbours that are not water, cell by cell
+     inward where the water is wider than a cell), and the pixels round it
+     are drawn again from the cells round them, as the picture was scaled:
+     a river's and the sea's own pixels and the land's, not a lake's (its
+     surface covers its cells and half a cell more, world/flythrough.py
+     ``grid``, so under it the picture keeps the lake's colour; the sea
+     keeps the map's coast, opaque, and past it its cells read as land). Scaled
+     smoothly, a pixel by the water holds some of the water's colour, so
+     each cell's own colour is first read back with the scaling undone
+     (the rivers' and lakes' ink known, the sea's read like the land's).
+     The ribbons are the rivers in 3D and the water's surface the lakes
+     and the sea, each with its own smooth shore: painted too, a river's
+     cell-wide band read as a second, blurred river beside its line, and a
+     lake's or the sea's colour bled past its shore as a pale blue fringe.
+     The number of cells given the ground's colour. */
+  function unpaintWater(rgba, width, height, cells) {
     const cw = cells.width, ch = cells.height, count = cw * ch;
     const bit = (bits, k) => (bits[k >> 3] >> (k & 7)) & 1;
-    const river = k => bit(cells.rivers, k), water = k => river(k) || (cells.lakes ? bit(cells.lakes, k) : 0);
+    const has = (bits, k) => (bits ? bit(bits, k) : 0);
+    // The rivers and lakes are painted in RIVER_INK, the sea in its depths;
+    // a lake's own pixels stay (under: its surface covers them).
+    const inked = new Uint8Array(count), wet = new Uint8Array(count), under = new Uint8Array(count);
+    let pending = 0;
+    for (let k = 0; k < count; k++) {
+      inked[k] = has(cells.rivers, k) || has(cells.lakes, k);
+      under[k] = has(cells.lakes, k) && !has(cells.sea, k);
+      wet[k] = inked[k] || has(cells.sea, k);
+      pending += wet[k];
+    }
+    if (!pending) return 0;
+    const water = k => wet[k];
     const sx = width / cw, sy = height / ch;
     const pixelAt = (x, y) => [Math.max(0, Math.min(width - 1, Math.floor(x))), Math.max(0, Math.min(height - 1, Math.floor(y)))];
-    let pending = 0;
-    for (let k = 0; k < count; k++) if (river(k)) pending += 1;
-    if (!pending) return 0;
     // Scaled up smoothly (a relief) or cell by cell (a biomes map): cells'
     // pixels all alike say the second.
     let alike = 0, seen = 0;
@@ -476,64 +492,104 @@
       }
     }
     const blocky = seen > 0 && alike > 0.9 * seen;
-    // Each cell's colour at the pixel nearest its middle, less the share
-    // of the water's ink the smooth scaling mixed into it there.
-    const colour = new Float32Array(count * 3);
+    // Each cell's colour at the pixel nearest its middle; scaled smoothly,
+    // that pixel mixes the cell (most) with the cells round it, so the
+    // mixing is undone a few times over (Jacobi), the inked cells held at
+    // their ink.
+    const colour = new Float32Array(count * 3), sample = new Float32Array(count * 3);
+    const mix = [];
     for (let r = 0; r < ch; r++) {
       for (let c = 0; c < cw; c++) {
         const k = r * cw + c, [x, y] = pixelAt((c + 0.5) * sx, (r + 0.5) * sy), p = 4 * (y * width + x);
-        let ink = 0;
-        if (!blocky && !water(k)) {
-          const fx = (x + 0.5) / sx - 0.5, fy = (y + 0.5) / sy - 0.5;
-          const c0 = Math.floor(fx), r0 = Math.floor(fy), u = fx - c0, v = fy - r0;
-          for (const [cc, rr, weight] of [[c0, r0, (1 - u) * (1 - v)], [c0 + 1, r0, u * (1 - v)], [c0, r0 + 1, (1 - u) * v], [c0 + 1, r0 + 1, u * v]]) {
-            const q = Math.max(0, Math.min(ch - 1, rr)) * cw + Math.max(0, Math.min(cw - 1, cc));
-            if (q !== k && water(q)) ink += weight;
-          }
+        for (let n = 0; n < 3; n++) sample[3 * k + n] = colour[3 * k + n] = inked[k] && !blocky ? RIVER_INK[n] : rgba[p + n];
+        if (blocky || inked[k]) continue;
+        const fx = (x + 0.5) / sx - 0.5, fy = (y + 0.5) / sy - 0.5;
+        const c0 = Math.floor(fx), r0 = Math.floor(fy), u = fx - c0, v = fy - r0;
+        let own = 0;
+        const others = [];
+        for (const [cc, rr, weight] of [[c0, r0, (1 - u) * (1 - v)], [c0 + 1, r0, u * (1 - v)], [c0, r0 + 1, (1 - u) * v], [c0 + 1, r0 + 1, u * v]]) {
+          const q = Math.max(0, Math.min(ch - 1, rr)) * cw + Math.max(0, Math.min(cw - 1, cc));
+          if (q === k) own += weight;
+          else if (weight > 0) others.push(q, weight);
         }
-        for (let n = 0; n < 3; n++) {
-          colour[3 * k + n] = ink > 0 && ink < 0.8 ? Math.max(0, Math.min(255, (rgba[p + n] - ink * RIVER_INK[n]) / (1 - ink))) : rgba[p + n];
-        }
+        if (others.length && own > 0.5) mix.push(k, own, others);
       }
     }
-    // 0 kept, 1 to fill, 2 filled.
-    const state = new Uint8Array(count);
-    for (let k = 0; k < count; k++) if (river(k)) state[k] = 1;
-    const filled = [];
-    for (let pass = 0; pass < 64 && pending; pass++) {
-      const now = [];
-      for (let k = 0; k < count; k++) {
-        if (state[k] !== 1) continue;
-        const r = Math.floor(k / cw), c = k - r * cw;
-        let n = 0, red = 0, green = 0, blue = 0;
-        for (let dr = -1; dr <= 1; dr++) {
-          for (let dc = -1; dc <= 1; dc++) {
-            const rr = r + dr, cc = c + dc;
-            if ((!dr && !dc) || rr < 0 || rr >= ch || cc < 0 || cc >= cw) continue;
-            const q = rr * cw + cc;
-            if (state[q] === 2 || (state[q] === 0 && !water(q))) {
-              n += 1; red += colour[3 * q]; green += colour[3 * q + 1]; blue += colour[3 * q + 2];
-            }
-          }
+    for (let round = 0; round < 4 && mix.length; round++) {
+      const next = colour.slice();
+      for (let i = 0; i < mix.length; i += 3) {
+        const k = mix[i], own = mix[i + 1], others = mix[i + 2];
+        for (let n = 0; n < 3; n++) {
+          let rest = sample[3 * k + n];
+          for (let j = 0; j < others.length; j += 2) rest -= others[j + 1] * colour[3 * others[j] + n];
+          next[3 * k + n] = Math.max(0, Math.min(255, rest / own));
         }
+      }
+      colour.set(next);
+    }
+    // 0 kept, 1 to fill, 2 filled: from the shore inward, a ring of cells
+    // a pass. The water hides all but its shore's cells, so eight rings
+    // are enough (the far ground's smaller pictures, its mipmaps, mix
+    // a few cells): past them a lake or the sea keeps its colour.
+    const state = new Uint8Array(count);
+    for (let k = 0; k < count; k++) if (water(k)) state[k] = 1;
+    const filled = [];
+    const neighbours = (k, visit) => {
+      const r = Math.floor(k / cw), c = k - r * cw;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const rr = r + dr, cc = c + dc;
+          if ((dr || dc) && rr >= 0 && rr < ch && cc >= 0 && cc < cw) visit(rr * cw + cc);
+        }
+      }
+    };
+    let front = [];
+    for (let k = 0; k < count; k++) {
+      if (state[k] !== 1) continue;
+      let dry = false;
+      neighbours(k, q => { if (state[q] === 0) dry = true; });
+      if (dry) front.push(k);
+    }
+    for (let pass = 0; pass < 8 && front.length; pass++) {
+      const now = [];
+      for (const k of front) {
+        let n = 0, red = 0, green = 0, blue = 0;
+        neighbours(k, q => {
+          if (state[q] === 1) return;
+          n += 1; red += colour[3 * q]; green += colour[3 * q + 1]; blue += colour[3 * q + 2];
+        });
         if (n) now.push([k, red / n, green / n, blue / n]);
       }
       if (!now.length) break;
+      const next = new Set();
       for (const [k, red, green, blue] of now) {
         colour[3 * k] = red; colour[3 * k + 1] = green; colour[3 * k + 2] = blue;
-        state[k] = 2; pending -= 1; filled.push(k);
+        state[k] = 2; filled.push(k);
       }
+      for (const [k] of now) neighbours(k, q => { if (state[q] === 1) next.add(q); });
+      front = [...next];
     }
     const at = (c, r, n) => colour[3 * (Math.max(0, Math.min(ch - 1, r)) * cw + Math.max(0, Math.min(cw - 1, c))) + n];
-    for (const k of filled) {
+    // The pixels to draw again: each filled cell's own, or (smooth) every
+    // pixel whose mix reaches a filled cell or a cell read back.
+    let redraw = filled.filter(k => !under[k]);
+    if (!blocky) {
+      const marked = new Uint8Array(count);
+      for (const k of filled) {
+        marked[k] = 1;
+        neighbours(k, q => { if (state[q] === 0) marked[q] = 1; });
+      }
+      redraw = [];
+      for (let k = 0; k < count; k++) if (marked[k]) redraw.push(k);
+    }
+    for (const k of redraw) {
       const r = Math.floor(k / cw), c = k - r * cw;
-      // The pixels the cell reaches: its own, or (smooth) as far as the
-      // middles of the cells round it.
       const x0 = Math.max(0, Math.floor((blocky ? c : c - 0.5) * sx)), x1 = Math.min(width, Math.ceil((blocky ? c + 1 : c + 1.5) * sx));
       const y0 = Math.max(0, Math.floor((blocky ? r : r - 0.5) * sy)), y1 = Math.min(height, Math.ceil((blocky ? r + 1 : r + 1.5) * sy));
       for (let y = y0; y < y1; y++) {
         for (let x = x0; x < x1; x++) {
           const p = 4 * (y * width + x);
+          if (under[Math.min(ch - 1, Math.floor(y / sy)) * cw + Math.min(cw - 1, Math.floor(x / sx))]) continue;
           if (blocky) {
             if (Math.floor(x / sx) !== c || Math.floor(y / sy) !== r) continue;
             for (let n = 0; n < 3; n++) rgba[p + n] = colour[3 * k + n];
@@ -870,7 +926,7 @@
     CHUNK, STEPS, LAND, SEA, INLAND,
     decodeGround, makeGround, nodeX, nodeZ, lift, heightAt, surfaceAt,
     chunkLayout, sideNodes, buildChunk, drawnAt, buildInlandWater, chunkBounds, boxDistance, stepFor,
-    riverIndex, riverFloor, buildRivers, unpaintRivers,
+    riverIndex, riverFloor, buildRivers, unpaintWater,
     pose, cameraPath, frameCount, frameTime,
     sunDirection, skyFor, createQuality, flySpeed, pinOpacity, hidden,
     readGlb, groundFromGrid, mergeModels, districtPins,

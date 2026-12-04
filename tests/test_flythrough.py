@@ -530,27 +530,33 @@ def test_a_flat_ground_carries_its_river_cells_after_its_lines():
     heights = np.zeros((13, 17), dtype=np.float32)
     lakes = np.zeros_like(cells)
     lakes[20:23, 10:14] = True
-    body = flythrough._pack({"width": 17, "height": 13}, heights, np.zeros((13, 17), np.uint8), lines, cells, lakes)
-    header, starts, points, _water = _rivers(body[:len(body) - 300])
+    sea = np.zeros_like(cells)
+    sea[25:, :8] = True
+    body = flythrough._pack({"width": 17, "height": 13}, heights, np.zeros((13, 17), np.uint8), lines,
+                            cells, lakes, sea)
+    header, starts, points, _water = _rivers(body[:len(body) - 450])
     assert header["river_cells"] == [40, 30]
-    # The river cells, then the lake cells.
-    bits = np.unpackbits(np.frombuffer(body[-300:], dtype=np.uint8), bitorder="little").reshape(2, 30, 40)
-    assert (bits[0] == cells).all() and (bits[1] == lakes).all()
+    # The river cells, the lake cells, then the sea's.
+    bits = np.unpackbits(np.frombuffer(body[-450:], dtype=np.uint8), bitorder="little").reshape(3, 30, 40)
+    assert (bits[0] == cells).all() and (bits[1] == lakes).all() and (bits[2] == sea).all()
     # Without lines there are none to take out.
     plain = flythrough._pack({"width": 17, "height": 13}, heights, np.zeros((13, 17), np.uint8), None, cells)
     assert b"river_cells" not in plain
 
 
-def test_a_flat_worlds_picture_gives_its_river_cells_back_to_the_ground():
-    # A flat world's map picture paints its river cells in the river's ink
-    # (world/flat_world.py RIVER_RGB), a cell wide; under the ribbons they
-    # read as a second river, so the viewer paints them as the ground
-    # beside them, the lakes' ink taken out of the colours it reads beside
-    # them. Lakes keep their ink.
+def test_a_flat_worlds_picture_gives_its_water_cells_back_to_the_ground():
+    # A flat world's map picture paints its river and lake cells in the
+    # river's ink (world/flat_world.py RIVER_RGB) and its sea in its
+    # depths, cells whole and bled further where scaled smoothly; under
+    # the ribbons and the water's own smooth shores they read as a second
+    # river and a blue fringe, so the viewer paints them as the ground
+    # beside them, with the water the scaling mixed into that ground taken
+    # out.
     result = run_commonjs(CORE, r'''
       const cw = 12, ch = 8, scale = 5, width = cw * scale, height = ch * scale;
-      const ink = [52, 110, 184], land = [120, 160, 90], lake = 5 * cw + 9;
-      const cellColour = k => (Math.floor(k / cw) === 3 && k % cw >= 2 && k % cw <= 7) || k === lake ? ink : land;
+      const ink = [52, 110, 184], land = [120, 160, 90], deep = [30, 70, 140], lake = 5 * cw + 9;
+      const isSea = k => Math.floor(k / cw) >= 6 && k % cw <= 3;
+      const cellColour = k => isSea(k) ? deep : (Math.floor(k / cw) === 3 && k % cw >= 2 && k % cw <= 7) || k === lake ? ink : land;
       const out = {};
       for (const blocky of [true, false]) {
         const rgba = new Uint8ClampedArray(width * height * 4);
@@ -572,20 +578,56 @@ def test_a_flat_worlds_picture_gives_its_river_cells_back_to_the_ground():
         flag(1 * cw + 1);  // a river cell the picture does not ink
         const lakes = new Uint8Array(bits.length);
         lakes[lake >> 3] |= 1 << (lake & 7);
-        const changed = api.unpaintRivers(rgba, width, height, { width: cw, height: ch, rivers: bits, lakes });
+        const sea = new Uint8Array(bits.length);
+        for (let k = 0; k < cw * ch; k++) if (isSea(k)) sea[k >> 3] |= 1 << (k & 7);
+        const changed = api.unpaintWater(rgba, width, height, { width: cw, height: ch, rivers: bits, lakes, sea });
         const px = (x, y) => Array.from(rgba.slice(4 * (y * width + x), 4 * (y * width + x) + 3));
         let blue = 0;
         for (let y = 2 * scale; y < 5 * scale; y++) for (let x = 0; x < 9 * scale; x++) {
           const [r, g, b] = px(x, y);
           blue = Math.max(blue, b - g);
         }
-        out[blocky ? 'blocky' : 'smooth'] = { changed, blue, lake: px(9 * scale + 2, 5 * scale + 2), still: px(1 * scale + 2, 1 * scale + 2) };
+        // The land's pixels by the lake and the sea, and the sea's (its
+        // coast the map's); under the lake's surface its own colour stays.
+        const under = (x, y) => Math.floor(y / scale) * cw + Math.floor(x / scale) === lake;
+        let shore = 0;
+        for (let y = 4 * scale; y < height; y++) for (let x = 0; x < 11 * scale; x++) {
+          if (!under(x, y)) shore = Math.max(shore, ...px(x, y).map((value, n) => Math.abs(value - land[n])));
+        }
+        out[blocky ? 'blocky' : 'smooth'] = { changed, blue, shore, still: px(1 * scale + 2, 1 * scale + 2),
+          lake: px(9 * scale + 2, 5 * scale + 2), sea: px(1 * scale + 2, 7 * scale + 2) };
       }
       return out;
     ''')
     for row in result.values():
-        assert row["changed"] == 7
-        # No river ink left where the river was: the land's own colour.
-        assert row["blue"] <= 0
+        assert row["changed"] == 16
+        # No ink left where the river and the sea were, nor bled round
+        # them or the lake: the land's own colour.
+        assert row["blue"] <= 0 and row["shore"] <= 1
         assert row["still"] == [120, 160, 90]
+    # Under the lake's surface, its own colour.
     assert result["blocky"]["lake"] == [52, 110, 184]
+
+
+def test_lake_water_reaches_every_node_touching_a_lake_cell():
+    # Nodes stand on the cells' corners (a frame of n cells has n + 1);
+    # read from the nearest cell (a tie rounds to even), a lake's nodes
+    # fell half a cell short of its painted cells on alternate sides, so
+    # its blue showed past the water's shore.
+    lake = np.zeros((6, 8), dtype=bool)
+    lake[2:4, 3:5] = True
+    reach = flythrough.touching(lake, 9, 7)
+    assert reach.sum() == 9 and reach[2:5, 3:6].all()
+    land = np.ones((6, 8), dtype=bool)
+    spread = flythrough.grid(np.ones((6, 8)), land, lake, 9, spread=True)["water"]
+    assert ((spread == flythrough.INLAND) == reach).all()
+    # The sea keeps the map's coast: an island of one cell still stands.
+    coast = np.zeros((6, 8), dtype=bool)
+    coast[2, 2] = True
+    island = flythrough.grid(np.ones((6, 8)), coast, None, 9, spread=True)["water"]
+    assert (island == flythrough.LAND).sum() == 4
+    # Round a ring the first and last columns are one meridian.
+    edge = np.zeros((6, 8), dtype=bool)
+    edge[2, 7] = True
+    ring = flythrough.touching(edge, 9, 7, wrap=True)
+    assert ring[2, 0] and ring[2, 8] and ring[2, 7]

@@ -22,10 +22,11 @@ point and the end (uint32, ``lines`` + 1) and the points (float32, four
 each: x and y in nodes, the river's width in metres and its narrowing
 toward its source, 0 to 1); and with the header's ``river_cells``
 (columns and rows: a flat world's or a ring's, whose map pictures paint
-their river cells), the map's river cells and then its lake cells, a bit
-a cell, row by row (numpy ``packbits``, least significant bit first), so
-the viewer takes the rivers out of the picture the ground wears (the
-lines are the rivers) and the lakes' ink out of the ground beside them.
+their river cells), the map's river cells, its lake cells and its sea's,
+a bit a cell each, row by row (numpy ``packbits``, least significant bit
+first), so the viewer takes the water out of the picture the ground wears
+(the lines are the rivers, the water's surface the lakes and the sea) and
+its colour out of the ground beside it.
 Nothing is generated: every value is read from what the map saved.
 """
 from __future__ import annotations
@@ -134,10 +135,39 @@ def nearest(values: np.ndarray, across: int, down: int, wrap: bool = False) -> n
     return values[ys][:, xs]
 
 
+def touching(values: np.ndarray, across: int, down: int, wrap: bool = False) -> np.ndarray:
+    """Whether any cell a node touches is set: the cell it stands in, or
+    both cells where it stands on their shared edge (a node on a corner
+    touches four). Round the seam with ``wrap``."""
+    values = np.asarray(values, dtype=bool)
+    rows, cols = values.shape
+
+    def sides(cells, count, seam):
+        at = _positions(cells, count) + 0.5
+        pair = [np.floor(at - 1e-6).astype(np.int64), np.floor(at + 1e-6).astype(np.int64)]
+        return [p % cells if seam else np.clip(p, 0, cells - 1) for p in pair]
+
+    ys, xs = sides(rows, down, False), sides(cols, across, wrap)
+    out = np.zeros((down, across), dtype=bool)
+    for y in ys:
+        for x in xs:
+            out |= values[y][:, x]
+    return out
+
+
 def grid(elevation: np.ndarray, land: np.ndarray, water: Optional[np.ndarray],
-         nodes: int, wrap: bool = False) -> Dict[str, np.ndarray]:
+         nodes: int, wrap: bool = False, spread: bool = False) -> Dict[str, np.ndarray]:
     """The node grid of a ground: heights (metres, sea below zero) and the
-    water class of each node."""
+    water class of each node. With ``spread`` every land node touching a
+    ``water`` cell is water (:func:`touching`), so the water's shore (half
+    way to the next node, web/flythrough-ring.js ``shoreDistance``) lies
+    at or past the map's own: a flat world's map pictures paint the
+    water's cells whole, bled half a cell further where scaled smoothly,
+    and the viewer gives the bled part back to the land
+    (web/flythrough-core.js ``unpaintWater``), so the water's surface must
+    cover all of that. The sea keeps the map's coast (spread, a one-cell
+    island would sink): its cells are given back to the land whole, and
+    the opaque sea hides them past its coast."""
     from .continent_views import signed_height
     elevation = np.asarray(elevation, dtype=np.float32)
     land = np.asarray(land, dtype=bool)
@@ -150,7 +180,11 @@ def grid(elevation: np.ndarray, land: np.ndarray, water: Optional[np.ndarray],
     classes = np.where(land, LAND, SEA).astype(np.uint8)
     if water is not None:
         classes = np.where(np.asarray(water, dtype=bool) & land, INLAND, classes).astype(np.uint8)
-    return {"heights": heights, "water": nearest(classes, across, down, wrap)}
+    out = nearest(classes, across, down, wrap)
+    if water is not None and spread:
+        reach = touching(np.asarray(water, dtype=bool) & land, across, down, wrap)
+        out = np.where(reach & (out == LAND), INLAND, out).astype(np.uint8)
+    return {"heights": heights, "water": out}
 
 
 def _width_m(discharge: np.ndarray) -> np.ndarray:
@@ -313,7 +347,7 @@ def flat_rivers(world_dir: str, river: np.ndarray, wrap: bool = False):
 
 def _pack(header: Dict[str, Any], heights: np.ndarray, classes: np.ndarray,
           lines: Optional[Dict[str, np.ndarray]], cells: Optional[np.ndarray] = None,
-          lakes: Optional[np.ndarray] = None) -> bytes:
+          lakes: Optional[np.ndarray] = None, sea: Optional[np.ndarray] = None) -> bytes:
     if lines is not None:
         header["rivers"] = {"lines": int(lines["starts"].size - 1), "points": int(lines["points"].shape[0])}
     if lines is None:
@@ -332,7 +366,8 @@ def _pack(header: Dict[str, Any], heights: np.ndarray, classes: np.ndarray,
     if cells is not None:
         cells = np.asarray(cells, dtype=bool)
         lakes = np.zeros_like(cells) if lakes is None else np.asarray(lakes, dtype=bool)
-        for mask in (cells, lakes):
+        sea = np.zeros_like(cells) if sea is None else np.asarray(sea, dtype=bool)
+        for mask in (cells, lakes, sea):
             parts.append(np.packbits(mask.reshape(-1), bitorder="little").tobytes())
     return b"".join(parts)
 
@@ -415,7 +450,7 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
     water = lake
     if lines is None and river is not None:
         water = river if lake is None else lake | river
-    built = grid(elevation, land, water, nodes, wrap=ring)
+    built = grid(elevation, land, water, nodes, wrap=ring, spread=lines is not None)
     heights, classes = built["heights"], built["water"]
     down, across = heights.shape
     header = {
@@ -439,4 +474,4 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
             "direction": -1 if cfg.rotation_direction == "retrograde" else 1,
             "cycle_hours": float(habitat["cycle_hours"]),
         }
-    return _pack(header, heights, classes, lines, river, lake)
+    return _pack(header, heights, classes, lines, river, lake, ~land)
