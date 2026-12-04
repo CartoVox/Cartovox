@@ -101,3 +101,55 @@ def test_painted_starting_speeds_survive_authoring_and_real_run(atlas_page, tmp_
         model_to_painted = manifest['painted_plate_motion']['model_to_painted_plate']
         assert speeds[model_to_painted.index(1)] == .2
         assert speeds[model_to_painted.index(2)] == 1.2
+
+
+@pytest.mark.viewports('desktop')
+def test_clear_all_resets_and_restores_the_entire_drawing(atlas_page):
+    from playwright.sync_api import expect
+
+    page = atlas_page.page
+    canvas = open_editor(page)
+    canvas.scroll_into_view_if_needed()
+    size = canvas.bounding_box()
+    centre = {'x': size['width'] * .5, 'y': size['height'] * .5}
+    page.locator('#history-generated').click()
+    expect(page.locator('#history-mask-state')).to_have_text('Generated outline')
+    canvas.click(position=centre)
+    speed = page.locator('#history-plate-speed')
+    speed.fill('0.7')
+    speed.press('Tab')
+    page.locator('#history-place-plates').click()
+    canvas.scroll_into_view_if_needed()
+    box = canvas.bounding_box()
+    page.mouse.move(box['x'] + centre['x'], box['y'] + centre['y'])
+    page.mouse.down()
+    page.mouse.move(box['x'] + centre['x'] + 30, box['y'] + centre['y'], steps=3)
+    page.mouse.up()
+    expect(page.locator('#history-plate-layer .plate-arrow')).to_have_count(1)
+
+    def drawing():
+        return page.evaluate("""() => ({
+          crust: document.querySelector('#history-mask-canvas').toDataURL(),
+          plates: document.querySelector('#history-plate-canvas').toDataURL(),
+          markers: document.querySelector('#history-plate-layer').innerHTML,
+        })""")
+
+    before = drawing()
+    clear = page.locator('#history-clear-all')
+    clear.click()
+    page.locator('#text-input-modal .modal-foot').get_by_role('button', name='Cancel', exact=True).click()
+    assert drawing() == before
+    clear.click()
+    page.locator('#text-input-submit').click()
+    expect(page.locator('#history-land-share')).to_have_text('0%')
+    expect(page.locator('#history-plates-painted')).to_have_text('none')
+    expect(page.locator('#history-plate-count')).to_have_text('none')
+    blank = drawing()
+    page.evaluate('async () => { await AtlasPersistentUndo.store().flush(); }')
+    atlas_page.reload()
+    open_editor(page)
+    page.locator('#history-undo').click()
+    assert drawing() == before
+    expect(speed).to_have_value('0.7')
+    page.locator('#history-redo').click()
+    assert drawing() == blank

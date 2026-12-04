@@ -22,6 +22,8 @@ CartoVox 1.1.2 — in development
 
 ## Maps and imports
 
+- In the Deep Time drawing editor, Clear all removes the continents, painted plates and placed plate markers in one step. Undo restores the whole drawing, including plate speeds and headings.
+
 - Hover over a Ringworld or Flat world workshop setting for an explanation. Click a candidate map to open a larger preview, then zoom and scroll along wide belts.
 
 - Export → Large map now draws finer ridges and gullies on whole-world relief maps at 8K and 16K. The export panel shows the approximate distance per image pixel alongside the saved world’s grid spacing.

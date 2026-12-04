@@ -1708,6 +1708,7 @@
     "id:history-brush": "button",
     "id:history-brush-size": "input",
     "id:history-clear": "button",
+    "id:history-clear-all": "button",
     "id:history-compare": "select",
     "id:history-compare-split": "input",
     "id:history-duration": "select",

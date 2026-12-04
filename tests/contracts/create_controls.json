@@ -375,6 +375,7 @@
       "history-brush": "MODE:mask",
       "history-brush-size": "MODE:mask",
       "history-clear": "MODE:mask",
+      "history-clear-all": "MODE:mask",
       "history-climate-settings": "PERSISTENT",
       "history-compare": "MODE:playback",
       "history-compare-split": "MODE:playback",
