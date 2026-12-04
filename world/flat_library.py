@@ -119,9 +119,9 @@ def record(world_dir: str) -> Dict[str, Any]:
             "elevation_m", "insolation_wm2", "temperature_c", "rain_mm", "wind_ms",
             "river_cells", "lake_cells", "largest_discharge_m3s", "sculpt_marks")
     card = {key: flat.get(key) for key in keys if key in flat}
-    if "ringworld" in flat:
-        card["ringworld"] = flat["ringworld"]
     config = _config(world_dir)
+    if "ringworld" in flat:
+        card["ringworld"] = dict(flat["ringworld"], **_ring_engineering(world_dir, flat["ringworld"], config))
     if flat.get("outline") != "mask":
         from .flat_workshop import SHEET_FIELDS
         from .generation_quality import tier_for_grid
@@ -131,6 +131,7 @@ def record(world_dir: str) -> Dict[str, Any]:
             fields = (*DEFAULTS, "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
                       "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_landform", "ring_sectors", "ring_pattern_strength",
                       "rotation_direction", "ring_screens", "craton_warp", "max_orogeny_m",
+                      "ring_spill_mountains", "ring_transit_kmh",
                       "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")
         card["workshop"] = {"seed": flat.get("seed"), "detail": tier_for_grid(config.get("width")),
                             "settings": {key: config[key] for key in fields if key in config}}
@@ -142,6 +143,28 @@ def record(world_dir: str) -> Dict[str, Any]:
     from .flat_world import SCULPT_MODES, sculpt_marks
     card["sculpt"] = {"modes": list(SCULPT_MODES), "marks": sculpt_marks(world_dir)}
     return card
+
+
+def _ring_engineering(world_dir: str, spec: Dict[str, Any], config: Dict[str, Any]) -> Dict[str, Any]:
+    """A built ring's engineering, read now from its saved ground: the air
+    its walls hold at its own mean temperature, the gravity on its highest
+    peak (the walls left out) and the rest of world/ringworld.py
+    ``engineering``. A ring built before these readings gets them too."""
+    from .ringworld import DEFAULT_TRANSIT_KMH, NOMINAL_SURFACE_K, engineering, wall_profile
+    temperature_k, peak_m = NOMINAL_SURFACE_K, None
+    try:
+        fields = _fields(world_dir, ("elevation", "temp_annual", "flat_inside"))
+        grid = saved_grid(world_dir, fields)
+        floor = grid.inside & (wall_profile(grid) == 0)
+        if "elevation" in fields and floor.any():
+            peak_m = float(fields["elevation"][floor].max())
+        if "temp_annual" in fields and floor.any():
+            temperature_k = float(fields["temp_annual"][floor].mean()) + 273.15
+    except (OSError, ValueError, KeyError):
+        pass
+    transit = config.get("ring_transit_kmh")
+    transit = DEFAULT_TRANSIT_KMH if not isinstance(transit, (int, float)) else float(transit)
+    return engineering(spec, float(spec.get("rim_height_m") or 0.0), temperature_k, peak_m, transit)
 
 
 def library_card(world_dir: str) -> Optional[Dict[str, Any]]:

@@ -122,6 +122,15 @@ BLOCK_MAX = 0.85
 BREEZE_MS = 3.0
 BREEZE_REACH_KM = 40.0
 BREEZE_NET_SHARE = 0.5
+#: A ring's rim walls (world/ringworld.py): the air cools with height only up
+#: to the tropopause, m, then holds its temperature; the cold layer draining
+#: down a wall's face is this share of its height deep, at most the second
+#: number, m, and its flow fades this far out across the floor, km (at most a
+#: quarter of the belt's width).
+TROPOPAUSE_M = 11000.0
+KATABATIC_DEPTH_SHARE = 0.01
+KATABATIC_DEPTH_MAX_M = 250.0
+KATABATIC_REACH_KM = 150.0
 
 #: Column vapour the air holds at 15 °C, kg/m2.
 COLUMN_CAPACITY_15 = 30.0
@@ -614,6 +623,41 @@ def pressure_winds(grid, air, f, elevation):
     return pressure, u, v
 
 
+def rim_wind_speed(rim_m, gravity, belt_c):
+    """The katabatic wind at a rim wall's foot, m/s, for a belt whose air is
+    ``belt_c`` (°C): :func:`rim_winds` explains it."""
+    cooling = LAPSE_C_PER_KM * min(rim_m, TROPOPAUSE_M) / 1000.0
+    depth = min(KATABATIC_DEPTH_SHARE * rim_m, KATABATIC_DEPTH_MAX_M)
+    return np.minimum(np.sqrt(gravity * depth * cooling / np.maximum(np.asarray(belt_c) + 273.15, 150.0)),
+                      MAX_WIND_MS)
+
+
+def rim_winds(grid, cfg, belt_c):
+    """Each month's cold air draining off a ring's rim walls, m/s north.
+
+    The air against a wall's upper face is colder than the belt's by the
+    lapse rate over the wall's height (to the tropopause); denser, it runs
+    down the face and out across the floor as a katabatic wind. Its speed is
+    the cold layer's buoyant one, U = sqrt(g' D) with g' = g dT / T (``belt_c``
+    the belt's mean air each month, °C) and D the layer's depth
+    (:data:`KATABATIC_DEPTH_SHARE` of the wall, at most
+    :data:`KATABATIC_DEPTH_MAX_M`), full on the wall and fading over
+    :data:`KATABATIC_REACH_KM` beyond its foot. It runs across the belt,
+    parallel to the spin axis, where the spin's Coriolis force is nil. Zero
+    off a ring or without walls."""
+    rim = float(getattr(cfg, "ring_rim_height_m", 0.0) or 0.0)
+    out = np.zeros((MONTHS, grid.h, grid.w))
+    if grid.edge != "ring" or rim <= 0:
+        return out
+    from .ringworld import wall_profile
+    speed = rim_wind_speed(rim, float(cfg.gravity), np.asarray(belt_c, dtype=float))
+    foot = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - 0.04 * grid.height_km
+    reach = min(KATABATIC_REACH_KM, grid.height_km / 4)
+    fade = np.where(wall_profile(grid) > 0, 1.0, np.exp(-np.maximum(foot, 0.0) / reach))
+    toward_middle = -np.sign(grid.y2d_km) * fade
+    return speed[:, None, None] * toward_middle[None]
+
+
 def sea_breeze(grid, land, sun_monthly):
     """Each month's net onshore sea breeze, m/s: by day the land draws air
     in from the sea, the more the brighter the sun, and the night's land
@@ -914,6 +958,11 @@ def snow_share(monthly_c, monthly_mm):
 # The whole climate
 # ---------------------------------------------------------------------------
 
+def _belt_air(grid, air):
+    """The months' mean air over the world, °C."""
+    return np.asarray(air).reshape(MONTHS, -1)[:, grid.inside.reshape(-1)].mean(axis=1)
+
+
 def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     """The flat world's climate, water and biomes."""
     import time
@@ -951,12 +1000,18 @@ def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     # The energy balance without the currents, the winds and currents it
     # makes, then the balance again with the heat those currents carry.
     balance = energy_balance(eg, cfg, sun_e, energy_land)
-    _p, u_c, v_c = pressure_winds(coarse, air_on_climate_grid(balance), f_c, ground_c)
+    first_air = air_on_climate_grid(balance)
+    _p, u_c, v_c = pressure_winds(coarse, first_air, f_c, ground_c)
+    if grid.edge == "ring":
+        u_c, v_c = _held(coarse, u_c, v_c + rim_winds(coarse, cfg, _belt_air(coarse, first_air)))
     currents = flat_currents.solve(cg, 1.0 - land_share, u_c, v_c, f0, beta)
     carried = eg.down(cg.up(currents.psi))
     balance = energy_balance(eg, cfg, sun_e, energy_land, currents=carried)
     air = air_on_climate_grid(balance)
     pressure_c, u_c, v_c = pressure_winds(coarse, air, f_c, ground_c)
+    belt_c = _belt_air(coarse, air)
+    if grid.edge == "ring":
+        u_c, v_c = _held(coarse, u_c, v_c + rim_winds(coarse, cfg, belt_c))
     currents = flat_currents.solve(cg, 1.0 - land_share, u_c, v_c, f0, beta)
     lap("energy_winds_currents")
 
@@ -968,13 +1023,19 @@ def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     lap("moisture")
 
     # Back on the sheet's own cells.
-    height = np.where(land, np.maximum(elevation, 0.0), 0.0) / 1000.0 * LAPSE_C_PER_KM
+    ground = np.where(land, np.maximum(elevation, 0.0), 0.0)
+    if grid.edge == "ring":
+        # A rim wall's top stands above the tropopause, where the air stops cooling.
+        ground = np.minimum(ground, TROPOPAUSE_M)
+    height = ground / 1000.0 * LAPSE_C_PER_KM
     monthly = np.where(land[None], land_t, sea_t) - height[None]
     annual = monthly.mean(axis=0)
     u = cg.up(u_c)
     v = cg.up(v_c)
     u, v = blocked(grid, u, v, elevation)
     breeze = sea_breeze(grid, land, sun.monthly)
+    if grid.edge == "ring":
+        v = v + rim_winds(grid, cfg, belt_c)
     u, v = _held(grid, u + breeze[0], v + breeze[1])
     pressure = cg.up(pressure_c)
     month_s = year_seconds(cfg) / MONTHS

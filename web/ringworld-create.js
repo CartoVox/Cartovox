@@ -7,6 +7,48 @@
     if (text) node.textContent = t(text);
     return node;
   };
+  /* The habitat's engineering, as world/ringworld.py reckons it for a built
+     ring (air_retained, engineering): the share of an isothermal
+     atmosphere below the rim walls' tops in the spin's falling gravity, and
+     the specific strength the spinning floor's hoop tension asks (rim speed
+     squared). Create assumes a 15 °C belt before the ring is built. */
+  const AIR_MOLAR_KG = 0.0289644;
+  const GAS_CONSTANT = 8.314462618;
+  const AIR_HELD_WARNING = 0.99;
+  const NOMINAL_SURFACE_K = 288.15;
+  const MATERIALS = [['steel', 2.5e5], ['kevlar', 2.5e6], ['carbon_fibre', 3.5e6], ['nanotubes', 4.7e7]];
+  const MATERIAL_WORDS = {
+    steel: 'High-strength steel', kevlar: 'Aramid fibre', carbon_fibre: 'Carbon fibre',
+    nanotubes: 'Carbon nanotubes', beyond: 'Beyond known materials',
+  };
+  function habitatPhysics({radius_km, gravity, rim_m, speed_kms, temperature_k = NOMINAL_SURFACE_K}) {
+    const radius = radius_km * 1000;
+    const rst = GAS_CONSTANT * temperature_k / AIR_MOLAR_KG;
+    let held = 0;
+    if (rim_m >= radius) held = 1;
+    else if (rim_m > 0) {
+      const potential = gravity * (rim_m - rim_m * rim_m / (2 * radius));
+      held = -Math.expm1(-potential / rst) / -Math.expm1(-gravity * radius / (2 * rst));
+    }
+    const need = (speed_kms * 1000) ** 2;
+    return {
+      air_retained: held, air_warning: held < AIR_HELD_WARNING, closed_ends: rim_m >= radius,
+      scale_height_km: rst / gravity / 1000, hoop_specific_strength_jkg: need,
+      material: (MATERIALS.find(([, strength]) => strength >= need) || ['beyond'])[0],
+    };
+  }
+  /* Rings by size. A habitat cylinder a few km across, lit through its sky
+     windows; a ring a few thousand km round; and the largest ring the map
+     holds, with what the simulation can and cannot show at that size. */
+  const SCALES = {
+    habitat: {flat_width_km: 25.1327412, flat_height_km: 12, gravity: 9.80665, ring_rim_height_m: 4000,
+      ring_light_source: 'distributed', max_orogeny_m: 500, ring_transit_kmh: 120, ring_rim_sea_percent: 2},
+    ring: {flat_width_km: 12000, flat_height_km: 2000, gravity: 9.80665, ring_rim_height_m: 50000,
+      ring_light_source: 'central', max_orogeny_m: 6100, ring_transit_kmh: 600, ring_rim_sea_percent: 2},
+    huge: {flat_width_km: 40000, flat_height_km: 8000, gravity: 9.80665, ring_rim_height_m: 50000,
+      ring_light_source: 'central', max_orogeny_m: 9000, ring_transit_kmh: 3000, ring_rim_sea_percent: 2},
+  };
+  const DETAIL_CELLS = {sketch: 360 * 180, quick: 720 * 360, full: 1440 * 720};
 
   function open(source = null) {
     const dialogId = source ? 'ringworld-variant-dialog' : 'ringworld-dialog';
@@ -68,22 +110,28 @@
     section('Workshop settings');
     const depth = choice('controls', 'Settings', [['simple', 'Simple'], ['advanced', 'Advanced']]);
     section('Habitat');
+    const scale = choice('scale', 'Habitat scale', [['ring', 'Mid-sized ring'], ['habitat', 'Small habitat cylinder'],
+      ['huge', 'Huge ring']]);
+    const scaleNote = element('p');
+    scaleNote.className = 'field-note';
+    scaleNote.setAttribute('aria-live', 'polite');
+    group.append(scaleNote);
     const recipes = {
       garden: {ring_landform: 'continental', target_land_fraction: .35, ring_daylight: '0.5',
-        ring_screens: 1, ring_rim_height_m: 1500, stellar_irradiance_wm2: 700},
+        ring_screens: 1, stellar_irradiance_wm2: 700},
       ocean: {ring_landform: 'archipelago', target_land_fraction: .18, ring_daylight: '0.5',
-        ring_screens: 2, ring_rim_height_m: 800, stellar_irradiance_wm2: 760},
+        ring_screens: 2, stellar_irradiance_wm2: 760},
       highland: {ring_landform: 'spine', target_land_fraction: .64, ring_daylight: '0.75',
-        ring_screens: 3, ring_rim_height_m: 3600, stellar_irradiance_wm2: 520},
+        ring_screens: 3, stellar_irradiance_wm2: 520},
       twilight: {ring_landform: 'strait', target_land_fraction: .45, ring_daylight: '0.25',
-        ring_screens: 8, ring_rim_height_m: 2400, stellar_irradiance_wm2: 1100},
+        ring_screens: 8, stellar_irradiance_wm2: 1100},
       braided: {ring_landform: 'braided', target_land_fraction: .42, ring_daylight: '0.5',
-        ring_screens: 4, ring_rim_height_m: 1000, stellar_irradiance_wm2: 720},
+        ring_screens: 4, stellar_irradiance_wm2: 720},
     };
     const recipe = choice('recipe', 'Habitat preset', [['garden', 'Garden belt'], ['ocean', 'Ocean belt'],
       ['highland', 'Highland belt'], ['twilight', 'Twilight belt'], ['braided', 'Braided belt'], ['custom', 'Custom']]);
-    const circumference = number('flat_width_km', 'Circumference (km)', 12000, 1000, 40000, 'any');
-    const width = number('flat_height_km', 'Belt width (km)', 2000, 500, 20000, 'any');
+    const circumference = number('flat_width_km', 'Circumference (km)', 12000, 5, 40000, 'any');
+    const width = number('flat_height_km', 'Belt width (km)', 2000, 5, 20000, 'any');
     const gravity = number('gravity', 'Surface gravity (m/s²)', 9.80665, 0.5, 40, 'any');
     const physics = choice('physics', 'Habitat physics', [['linked', 'Linked dimensions and spin'], ['override', 'Author override']]);
     const radiusInput = number('radius', 'Radius (km)', '', 0.000001, 1e9, 'any');
@@ -94,8 +142,9 @@
     const note = field('ring_physics_note', 'Lore explanation (optional)', element('input'));
     note.maxLength = 500;
     choice('rotation_direction', 'Spin direction', [['prograde', 'Prograde'], ['retrograde', 'Retrograde']]);
-    number('ring_rim_height_m', 'Rim height (m)', 1500, 0, 8000, 'any');
+    const rim = number('ring_rim_height_m', 'Rim height (m)', 50000, 0, 2000000, 'any');
     number('ring_rim_sea_percent', 'Sea inside each rim (% of belt width)', 2, 0, 8, 'any');
+    const transit = number('ring_transit_kmh', 'Rim transit speed (km/h)', 600, 0, 20000, 'any');
     section('Lighting');
     const light = choice('ring_light_source', 'Light source', [['central', 'Central lamp'], ['orbital', 'Orbiting a star'], ['distributed', 'Local lighting infrastructure']]);
     const brightness = choice('brightness', 'Light intensity', [['custom', 'Custom'], ['400', 'Arctic summer light · 400 W/m²'],
@@ -137,6 +186,7 @@
       ['archipelago', 'Island chains'], ['spine', 'Continental spine'], ['strait', 'Central strait'],
       ['braided', 'Braided ridges']]);
     const sectors = number('ring_sectors', 'Repeats around the belt', 4, 1, 24, 1);
+    choice('ring_spill_mountains', 'Spill mountains', [['no', 'None'], ['yes', 'Sediment piled against the rim walls']]);
     const strength = number('ring_pattern_strength', 'Pattern strength (0–1)', .75, 0, 1, 'any');
     number('craton_warp', 'Coastline distortion (0–0.5)', .115, 0, .5, 'any');
     number('max_orogeny_m', 'Mountain uplift (m)', 6100, 500, 12000, 'any');
@@ -157,11 +207,17 @@
 
     const reading = element('output');
     reading.setAttribute('aria-live', 'polite');
+    const engineering = element('output');
+    engineering.className = 'ringworld-engineering';
+    engineering.setAttribute('aria-live', 'polite');
     const advancedFields = [physics, radiusInput, periodInput, rpm, speed, gravity,
-      brief.querySelector('[name=rotation_direction]'), flux, brief.querySelector('[name=ring_rim_sea_percent]'),
+      brief.querySelector('[name=rotation_direction]'), flux, brief.querySelector('[name=ring_rim_sea_percent]'), transit,
       ...['craton_warp', 'max_orogeny_m', 'flat_wind_turn_deg'].map(key => brief.querySelector('[name=' + key + ']'))];
     // The form is assembled below; find controls through the brief until then.
     function refresh(changed) {
+      if (changed === scale) {
+        for (const [key, value] of Object.entries(SCALES[scale.value])) form.elements[key].value = value;
+      }
       const advanced = depth.value === 'advanced';
       for (const input of advancedFields) input.parentElement.hidden = !advanced;
       const overridden = physics.value === 'override';
@@ -228,6 +284,32 @@
           spin: format(acceleration), gravity: format(gravity.valueAsNumber),
         });
       }
+      const cells = DETAIL_CELLS[form.elements.detail?.value] || DETAIL_CELLS.sketch;
+      const cell = Math.sqrt(circumference.valueAsNumber * width.valueAsNumber / cells);
+      scaleNote.textContent = cell < 1 ? t('Each map cell spans about {cell} m at this detail.', {cell: format(cell * 1000)})
+        : t('Each map cell spans about {cell} km at this detail.', {cell: format(cell)});
+      if (scale.value === 'habitat') {
+        scaleNote.textContent += ' ' + t('The map is the whole inner floor of a cylinder lit through its sky windows. Its mountains are landscaped hills and its weather one air mass; end walls as tall as the radius close it and hold all its air.');
+      } else if (scale.value === 'huge') {
+        scaleNote.textContent += ' ' + t('This is the most floor the map holds. Coasts, valleys and towns finer than a cell are averaged, the weather is solved on a coarser grid and one lighting cycle serves the whole belt. A ring round a star is far larger: treat this map as one stretch of it and set its radius under Author override.');
+      }
+      const habitat = habitatPhysics({radius_km: radius, gravity: gravity.valueAsNumber, rim_m: rim.valueAsNumber,
+        speed_kms: tau * radius / (3600 * hours)});
+      const percent = value => (value * 100).toLocaleString(undefined, {maximumFractionDigits: 2});
+      const lines = [t('Air held by the rim walls: {share}% at 15 °C', {share: percent(habitat.air_retained)})];
+      if (habitat.air_warning) {
+        lines.push(t('The rim walls are too low to hold the air: {lost}% spills over the rims. Raise them to about {needed} m.', {
+          lost: percent(1 - habitat.air_retained),
+          needed: (Math.ceil(habitat.scale_height_km * Math.log(100) / 5) * 5000).toLocaleString(),
+        }));
+      }
+      lines.push(t('Floor material needed: {strength} MJ/kg ({material})', {
+        strength: format(habitat.hoop_specific_strength_jkg / 1e6), material: t(MATERIAL_WORDS[habitat.material]),
+      }));
+      if (light.value === 'central') lines.push(t('A ring round its own sun drifts off-centre without station-keeping thrusters.'));
+      if (overridden) lines.push(t('Gravity is the author’s, not the spin’s alone; these readings use it.'));
+      engineering.textContent = Number.isFinite(habitat.hoop_specific_strength_jkg) ? lines.join(' · ') : '';
+      engineering.dataset.warning = habitat.air_warning ? 'air' : '';
     }
     const header = element('header');
     header.className = 'panel-title-row';
@@ -245,18 +327,18 @@
     footer.className = 'ringworld-footer';
     footer.append(submit);
     form.append(brief, results, footer);
-    dialog.append(header, description, reading, form);
+    dialog.append(header, description, reading, engineering, form);
     document.body.append(dialog);
 
     function payload() {
-      const {name, seed, detail, custom_daylight, recipe, count, controls, brightness, physics, radius, period, rpm, speed, ...settings} = Object.fromEntries(new FormData(form));
+      const {name, seed, detail, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics, radius, period, rpm, speed, ...settings} = Object.fromEntries(new FormData(form));
       if (physics === 'override') {
         settings.ring_spin_hours = Number(period);
         settings.ring_radius_km = Number(radius);
       } else settings.ring_physics_note = '';
       if (settings.ring_daylight === 'custom') settings.ring_daylight = custom_daylight;
       for (const key of Object.keys(settings)) {
-        if (key === 'generated_languages') settings[key] = settings[key] === 'yes';
+        if (key === 'generated_languages' || key === 'ring_spill_mountains') settings[key] = settings[key] === 'yes';
         else if (!['generated_lore', 'civilisation', 'realm_source', 'rotation_direction', 'ring_landform', 'ring_globe', 'ring_light_source', 'ring_physics_note'].includes(key)) {
           settings[key] = Number(settings[key]);
         }
@@ -274,7 +356,7 @@
       refresh(event.target);
       if (['controls', 'physics', 'ring_physics_note', 'brightness', 'ring_light_source', 'period', 'rpm', 'speed', 'name', 'count', 'civilisation', 'realm_source', 'generated_languages', 'generated_lore',
         'gravity', 'rotation_direction', 'ring_daylight', 'ring_screens', 'custom_daylight',
-        'stellar_irradiance_wm2', 'day_length_hours', 'flat_wind_turn_deg'].includes(event.target.name)) return;
+        'stellar_irradiance_wm2', 'day_length_hours', 'flat_wind_turn_deg', 'ring_transit_kmh'].includes(event.target.name)) return;
       workshop.reset();
     });
     if (source) dialog.addEventListener('close', () => dialog.remove(), {once: true});
@@ -286,6 +368,9 @@
       if (values.ring_radius_km) values.radius = values.ring_radius_km;
       if (values.ring_globe) globe.add(new Option(values.ring_globe, values.ring_globe));
       values.generated_languages = values.generated_languages === false ? 'no' : 'yes';
+      values.ring_spill_mountains = values.ring_spill_mountains ? 'yes' : 'no';
+      const floor = Number(values.flat_width_km) || 12000;
+      values.scale = floor < 500 ? 'habitat' : floor >= 30000 ? 'huge' : 'ring';
       if (![0.25, 0.5, 0.75, 1].includes(values.ring_daylight)) {
         values.custom_daylight = values.ring_daylight;
         values.ring_daylight = 'custom';
@@ -299,5 +384,5 @@
     dialog.addEventListener('refresh-globes', listGlobes);
     listGlobes();
   }
-  window.AtlasRingworldCreate = Object.freeze({open});
+  window.AtlasRingworldCreate = Object.freeze({open, physics: habitatPhysics});
 })();

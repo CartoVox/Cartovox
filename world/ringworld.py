@@ -12,8 +12,13 @@ import numpy as np
 
 from .ui_text import Text
 
+#: The rim walls a new ring gets: tall enough to hold 99 % of an Earth-like
+#: atmosphere even on a warm belt (:func:`air_retained`); the 1.5 km walls
+#: rings had before held about a sixth of it.
+DEFAULT_RIM_M = 50000
+
 DEFAULTS = {"flat_width_km": 12000, "flat_height_km": 2000, "gravity": 9.80665,
-            "ring_rim_height_m": 1500, "ring_rim_sea_percent": 2.0, "ring_daylight": 0.5, "day_length_hours": 24,
+            "ring_rim_height_m": DEFAULT_RIM_M, "ring_rim_sea_percent": 2.0, "ring_daylight": 0.5, "day_length_hours": 24,
             "stellar_irradiance_wm2": 700, "target_land_fraction": 0.35}
 
 
@@ -75,6 +80,15 @@ def settings(raw):
     if not isinstance(languages, bool):
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
     out["generated_languages"] = languages
+    spill = raw.get("ring_spill_mountains", False)
+    if not isinstance(spill, bool):
+        raise ValueError(Text("A ringworld setting is outside its allowed range."))
+    out["ring_spill_mountains"] = spill
+    transit = raw.get("ring_transit_kmh", DEFAULT_TRANSIT_KMH)
+    low, high = LIMITS["ring_transit_kmh"]
+    if isinstance(transit, bool) or not isinstance(transit, (int, float)) or not low <= transit <= high:
+        raise ValueError(Text("A ringworld setting is outside its allowed range."))
+    out["ring_transit_kmh"] = float(transit)
     return out
 
 
@@ -117,6 +131,9 @@ def finish_rims(grid, cfg, elevation, coast_noise):
         blend = np.clip((inset - shore) / (2 * sea), 0, 1)
         blend = blend**2 * (3 - 2 * blend)
         elevation = np.minimum(elevation, -450) * (1 - blend) + elevation * blend
+    if getattr(cfg, "ring_spill_mountains", False) and cfg.ring_rim_height_m > 0:
+        spill = spill_mountains(grid, cfg, coast_noise)
+        elevation = np.where(spill > 0, np.maximum(elevation, spill), elevation)
     if cfg.ring_rim_height_m > 0:
         elevation = np.where(wall > 0, (1 - wall) * np.maximum(elevation, 0)
                              + cfg.ring_rim_height_m * wall, elevation)
@@ -201,6 +218,170 @@ def properties(cfg):
             "screens": 0 if cfg.ring_light_source == "orbital" else cfg.ring_screens,
             "rotation_direction": cfg.rotation_direction,
             "cycle_hours": hours if cfg.ring_light_source == "orbital" else cfg.day_length_hours, "lamp_wm2": cfg.stellar_irradiance_wm2}
+
+
+#: The rim transit a new ring's Journey Lab offers, km/h (a maglev's pace),
+#: and the spacing of its spokes across the belt, km.
+DEFAULT_TRANSIT_KMH = 600
+TRANSIT_SPOKE_KM = 200
+
+#: Air: molar mass (kg/mol) and the gas constant (J/(mol K)).
+AIR_MOLAR_KG = 0.0289644
+GAS_CONSTANT = 8.314462618
+#: Below this share of its air held by the rims, a ring's readout warns.
+AIR_HELD_WARNING = 0.99
+#: The surface temperature Create assumes before a ring is built (15 °C).
+NOMINAL_SURFACE_K = 288.15
+
+#: Specific strength (tensile strength over density, J/kg) of the materials a
+#: ring's floor could be spun from, weakest first: high-strength steel
+#: (~2 GPa at 7.9 g/cm3), aramid fibre such as Kevlar 49 (~3.6 GPa at 1.44),
+#: carbon fibre (~6.4 GPa at 1.8) and carbon nanotubes as measured in single
+#: tubes (~63 GPa at 1.34). Anything stronger is beyond known materials.
+MATERIALS = (("steel", 2.5e5), ("kevlar", 2.5e6), ("carbon_fibre", 3.5e6),
+             ("nanotubes", 4.7e7))
+
+
+def scale_height_km(gravity, temperature_k):
+    """The isothermal atmosphere's scale height H = R T / (M g), km."""
+    return GAS_CONSTANT * temperature_k / (AIR_MOLAR_KG * gravity) / 1000
+
+
+def air_retained(rim_m, gravity, radius_km, temperature_k):
+    """The share of an isothermal atmosphere's mass below the rim walls' tops.
+
+    On a spinning floor of radius R with gravity g, the air at height h feels
+    the centrifugal potential Phi(h) = g (h - h**2 / 2R) (gravity falls
+    linearly to nothing on the axis). The isothermal barometric law gives a
+    density proportional to exp(-Phi / (R_s T)) with R_s = R / M, and the
+    column narrows with the cylinder as (R - h), so the mass below h is
+    exactly proportional to 1 - exp(-Phi(h) / (R_s T)). Over the whole
+    column to the axis, Phi(R) = g R / 2:
+
+        retained = (1 - exp(-Phi(h_wall) / R_s T)) / (1 - exp(-g R / 2 R_s T))
+
+    For walls far lower than the radius this is the familiar
+    1 - exp(-h / H) with H = R_s T / g; walls as tall as the radius close
+    the cylinder's ends and hold all of it. The air above the walls' tops is
+    the air that spills off the rims into space.
+    """
+    radius_m = radius_km * 1000
+    if rim_m >= radius_m:
+        return 1.0
+    if rim_m <= 0:
+        return 0.0
+    rst = GAS_CONSTANT * temperature_k / AIR_MOLAR_KG
+    potential = gravity * (rim_m - rim_m * rim_m / (2 * radius_m))
+    return -math.expm1(-potential / rst) / -math.expm1(-gravity * radius_m / (2 * rst))
+
+
+def gravity_at(height_m, gravity, radius_km):
+    """Spin gravity at a height above the floor: it falls in proportion to
+    the distance from the axis, g (R - h) / R."""
+    return gravity * max(0.0, 1 - height_m / (radius_km * 1000))
+
+
+def weight_change(ground_kmh, speed_kms, radius_km, gravity):
+    """A traveller's weight on the floor at a ground speed along the spin, as
+    shares of their weight at rest: (spinward, antispinward). Moving with the
+    spin adds to their speed round the axis, (V + u)**2 / R; against it
+    takes from it."""
+    u = ground_kmh / 3.6
+    v = speed_kms * 1000
+    radius_m = radius_km * 1000
+    return (((v + u) ** 2 - v * v) / radius_m / gravity,
+            ((v - u) ** 2 - v * v) / radius_m / gravity)
+
+
+def engineering(spec, rim_m, temperature_k=NOMINAL_SURFACE_K, peak_m=None, transit_kmh=DEFAULT_TRANSIT_KMH):
+    """What holding the habitat together asks: its air, its floor's material,
+    its stability, its gravity with height and a traveller's weight.
+
+    ``spec`` is :func:`properties`. The floor's hoop stress: a thin ring
+    spinning at rim speed v carries a tension whose specific strength
+    (strength over density) must be at least v**2 (J/kg), before the weight
+    of the soil, seas and air it holds up. An author's override (another
+    source of gravity) is reported, never refused."""
+    radius = spec["radius_km"]
+    gravity = spec["gravity_ms2"]
+    held = air_retained(rim_m, gravity, radius, temperature_k)
+    need = (spec["speed_kms"] * 1000) ** 2
+    material = next((name for name, strength in MATERIALS if strength >= need), "beyond")
+    belt = spec["width_km"]
+    out = {
+        "air_retained": held, "air_warning": held < AIR_HELD_WARNING,
+        "closed_ends": rim_m >= radius * 1000,
+        "scale_height_km": scale_height_km(gravity, temperature_k),
+        "air_temperature_c": temperature_k - 273.15, "rim_height_m": rim_m,
+        "hoop_specific_strength_jkg": need, "material": material,
+        "materials": [{"material": name, "specific_strength_jkg": strength, "enough": strength >= need}
+                      for name, strength in MATERIALS],
+        # A ring round its own sun drifts off-centre unless thrusters hold it
+        # (Niven's ring is unstable in the ring's plane); a free-flying one
+        # orbits as one body.
+        "encircles_star": spec["light_source"] == "central",
+        # A thin cylinder spins steadily about its axis only while that axis
+        # has the largest moment of inertia: R**2 > R**2 / 2 + L**2 / 12.
+        "spin_axis_stable": belt < math.sqrt(6) * radius,
+        "author_override": bool(spec.get("physics_note")) or abs(spec["spin_gravity_ms2"] - gravity) > 1e-6 * gravity,
+        "transit_kmh": transit_kmh,
+        "sediment_trapped": True,
+    }
+    spinward, antispinward = weight_change(transit_kmh, spec["speed_kms"], radius, gravity)
+    out["transit_weight_change"] = {"spinward": spinward, "antispinward": antispinward}
+    if transit_kmh > 0:
+        out["transit_hours_round"] = spec["circumference_km"] / transit_kmh
+    if peak_m is not None:
+        out["peak_m"] = peak_m
+        out["peak_gravity_ms2"] = gravity_at(peak_m, gravity, radius)
+    return out
+
+
+def rim_transit_zones(config, shape):
+    """Where a saved ring's rim transit runs, and the rim seas a traveller
+    crosses by boat to reach it, as (h, w) masks for ``config`` (its saved
+    settings), with its pace (km/h): the line runs along each rim wall's
+    band, with spokes straight across the belt every
+    :data:`TRANSIT_SPOKE_KM` (bridged over the seas) so no town is more than
+    half that from a station; the boats cross the seas inside the walls.
+    None off a ring or without a transit."""
+    if config.get("world_shape") != "flat" or config.get("flat_edge") != "ring":
+        return None
+    speed = config.get("ring_transit_kmh", DEFAULT_TRANSIT_KMH)
+    if not isinstance(speed, (int, float)) or speed <= 0:
+        return None
+    rows, columns = shape
+    height_km = float(config.get("flat_height_km") or DEFAULTS["flat_height_km"])
+    cell_km = height_km / rows
+    y_km = height_km / 2 - (np.arange(rows) + 0.5) * cell_km
+    inset = (height_km - cell_km) / 2 - np.abs(y_km)
+    wall = 0.04 * height_km
+    sea = height_km * float(config.get("ring_rim_sea_percent") or 0.0) / 100
+    width_km = float(config.get("flat_width_km") or DEFAULTS["flat_width_km"])
+    spacing = max(1, round(min(TRANSIT_SPOKE_KM, width_km / 8) / (width_km / columns)))
+    spokes = np.arange(columns) % spacing == 0
+    line = (inset < max(wall, cell_km / 2))[:, None] | spokes[None, :]
+    ferry = inset < wall + max(3 * sea, 2 * cell_km)
+    return line, np.broadcast_to(ferry[:, None], shape).copy(), float(speed)
+
+
+def spill_mountains(grid, cfg, coast_noise):
+    """Mountains of sediment pumped up from the seas and spilled against the
+    foot of each rim wall: what keeps a ring's soil from silting its seas up
+    for good, since nothing eroded can drain off the floor. A row of peaks
+    along each rim, periodic round the ring, as high as a third of the walls
+    and no higher than the tallest ranges."""
+    wall_width = .04 * grid.height_km
+    inset = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - wall_width
+    reach = max(2 * grid.cell_km, .05 * grid.height_km)
+    count = max(3, round(grid.width_km / max(4 * reach, grid.cell_km)))
+    phase = math.tau * ((cfg.seed * 0.754877666246693) % 1)
+    north = np.where(grid.y2d_km > 0, 0.5, 0.0)
+    along = np.cos(count * math.tau * grid.x2d_km / grid.width_km + phase + math.pi * north)
+    peaks = np.clip(along, 0, 1) ** 4
+    height = min(cfg.ring_rim_height_m / 3, cfg.max_orogeny_m)
+    profile = np.clip(1 - (np.maximum(inset, 0) / (2 * reach)) ** 2, 0, 1) ** 2
+    return height * peaks * profile * np.clip(0.8 + 0.4 * coast_noise, 0.4, 1.2)
 
 
 def sunlight(grid, cfg):

@@ -63,6 +63,60 @@
       edge: card.edge || 'sea' });
   }
 
+  const MATERIAL_WORDS = Object.freeze({
+    steel: 'High-strength steel', kevlar: 'Aramid fibre', carbon_fibre: 'Carbon fibre',
+    nanotubes: 'Carbon nanotubes', beyond: 'Beyond known materials',
+  });
+
+  /* What holding a ring together asks (world/ringworld.py engineering):
+     its air, its floor's material, its stability, gravity with height and a
+     traveller's weight on the rim transit. Shown beside the spin, never
+     refusing an author's override. */
+  function engineeringFacts(ring) {
+    if (ring?.air_retained == null) return [];
+    const percent = value => grouped(value * 100, 2);
+    const signed = value => (value >= 0 ? '+' : '−') + grouped(Math.abs(value) * 100, 2);
+    const rows = [
+      [t('Air held by the rim walls'), t('{share}% (scale height {height} km at {temperature} °C)', {
+        share: percent(ring.air_retained), height: grouped(ring.scale_height_km, 1),
+        temperature: grouped(ring.air_temperature_c, 1) })],
+    ];
+    if (ring.air_warning) {
+      rows.push([t('Air warning'), t('The rim walls are too low to hold the air: {lost}% spills over the rims. Raise them to about {needed} m.', {
+        lost: percent(1 - ring.air_retained),
+        needed: grouped(Math.ceil(ring.scale_height_km * Math.log(100) / 5) * 5000),
+      })]);
+    }
+    rows.push(
+      [t('Floor material needed'), t('{strength} MJ/kg: {material}', {
+        strength: grouped(ring.hoop_specific_strength_jkg / 1e6, 2), material: t(MATERIAL_WORDS[ring.material] || ring.material) })],
+      [t('Stability'), t(ring.encircles_star
+        ? 'A ring round its own sun drifts off-centre without station-keeping thrusters.'
+        : 'A free-flying habitat orbits as one body.')],
+    );
+    if (ring.spin_axis_stable === false) {
+      rows.push([t('Spin axis'), t('Longer than its spin can steady: it tumbles unless paired with a counter-spinning twin.')]);
+    }
+    if (ring.author_override) {
+      rows.push([t('Author override'), t('Gravity is the author’s, not the spin’s alone; these readings use it.')]);
+    }
+    if (ring.peak_gravity_ms2 != null) {
+      rows.push([t('Gravity on the highest peak (m/s²)'), t('{gravity} at {height} m', {
+        gravity: grouped(ring.peak_gravity_ms2, 3), height: grouped(ring.peak_m) })]);
+    }
+    if (ring.transit_kmh > 0) {
+      rows.push(
+        [t('Rim transit'), t('Round the ring in {hours} h at {speed} km/h', {
+          hours: grouped(ring.transit_hours_round, 1), speed: grouped(ring.transit_kmh) })],
+        [t('Weight on the rim transit'), t('{spinward}% spinward, {antispinward}% antispinward', {
+          spinward: signed(ring.transit_weight_change.spinward),
+          antispinward: signed(ring.transit_weight_change.antispinward) })],
+      );
+    }
+    rows.push([t('Sediment'), t('Nothing eroded can drain off the floor: it settles in the seas unless it is pumped up into spill mountains at the rims.')]);
+    return rows;
+  }
+
   /* The card's facts, as [label, value] rows. */
   function facts(card) {
     const range = (stat, unit, digits = 0) => (stat
@@ -90,6 +144,7 @@
           [t('Rim speed (km/s)'), grouped(card.ringworld.speed_kms, 3)],
           [t('Gravity from spin (m/s²)'), grouped(card.ringworld.spin_gravity_ms2, 3)],
         ]),
+        ...engineeringFacts(card.ringworld),
         ...(card.ringworld.physics_note ? [[t('Lore explanation (optional)'), card.ringworld.physics_note]] : []),
         [t('Spin direction'), t(card.ringworld.rotation_direction === 'retrograde' ? 'Retrograde' : 'Prograde')],
         [t('Shadow screens'), grouped(card.sun === 'orbital' || card.ringworld.daylight_fraction === 1 ? 0 : card.ringworld.screens)],

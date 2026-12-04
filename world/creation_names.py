@@ -26,7 +26,11 @@ LATER_DEFAULTS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0,
                   "ring_rim_sea_percent": 0.0, "ring_rim_height_m": 1500.0,
                   "ring_landform": "continental", "ring_sectors": 4,
                   "ring_pattern_strength": 0.75, "ring_screens": 1,
-                  "ring_daylight": 0.5, "generated_languages": True}
+                  "ring_daylight": 0.5, "generated_languages": True,
+                  "ring_spill_mountains": False, "ring_transit_kmh": 600.0,
+                  "ring_light_source": "central", "ring_spin_hours": 0.0, "ring_radius_km": 0.0,
+                  "ring_physics_note": "", "ring_globe": "", "ring_inclination_deg": 0.0,
+                  "ring_node_deg": 0.0}
 
 
 def recipe_key(config, *, brief=None, nation_brief=None, tectonic_intent=None,

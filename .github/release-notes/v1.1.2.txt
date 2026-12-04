@@ -6,6 +6,12 @@ CartoVox 1.1.2 — in development
 - Open Advanced to edit radius, rotation period, RPM or rim speed. Author override allows a slow-spinning habitat with Earth gravity and keeps your explanation with the world.
 - Build a ring from a great-circle belt on a saved globe. Choose the inclination and longitude, preview the terrain and keep the globe in your Library.
 - Ring maps loop by default. Map appearance → Folded belt lays long maps out in numbered sectors. Open one on the map or choose how much regional detail to generate there.
+- New rings have 50 km rim walls, tall enough to hold their air. The ringworld workshop and the ring's card show how much atmosphere the walls hold and warn when it spills over the rims, including on rings built with the old 1.5 km walls.
+- The ring's card and the workshop show the floor material its spin needs, from steel to beyond known materials, and whether the ring needs thrusters to stay centred on its sun. An author override is shown, never refused.
+- Spin gravity weakens with height: the card gives the gravity on the highest peak, and the cell inspector and a place's almanac give it for each place. The card also shows how much heavier or lighter a traveller is when riding with or against the spin.
+- Cold air drains off the rim walls as a steady wind across the belt, shown on the winds map. Choose Spill mountains to pile eroded sediment against the walls.
+- Choose a habitat scale: a cylinder a few kilometres across lit through its sky windows, a mid-sized ring, or the largest ring the map holds, with a note on what each map cell can show.
+- The Journey Lab offers Rim transit on rings: a maglev along both rims with spokes across the belt, at a speed you set in the workshop. Coastal routes on a ring no longer treat its two rims as joined.
 
 ## Maps and imports
 

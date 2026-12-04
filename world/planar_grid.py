@@ -47,7 +47,7 @@ import numpy as np
 EDGES = ("sea", "walled", "wrap", "ring")
 OUTLINES = ("rectangle", "ellipse", "mask")
 #: A flat world's sheet, km on a side.
-SIDE_KM_RANGE = (500.0, 40000.0)
+SIDE_KM_RANGE = (5.0, 40000.0)
 #: The world's middle sits on a fraction of a noise lattice cell off the
 #: lattice plane, so a sample is never taken on the plane where every
 #: gradient's height component is wasted.

@@ -859,6 +859,8 @@
               ['Place', cellValue(civ.settlement?.name || s.built_island?.name || nr.name || nr.label || e.biome)],
               ...(wall ? [['Wall', wallValue]] : []),
               [s.ice_thickness_m > 0 ? 'Ground under the ice' : elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
+              ...(s.ring_gravity_ms2 != null ? [['Gravity here', cellValue(s.ring_gravity_ms2, ' m/s²', 3),
+                'Spin gravity weakens toward the ring’s axis, so high ground is lighter than the shore.']] : []),
               ['Climate', cellValue(climateBrief)],
               ['Biome', cellValue(e.biome)],
               ['Water', cellValue(waterBrief)],

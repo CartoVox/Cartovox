@@ -83,6 +83,23 @@ def _setup(world_dir: str):
     }
 
 
+def _ring_place(world_dir: str, setup, x_km: float, y_km: float) -> Dict[str, float]:
+    """A place on a ring: its ground's height and the spin gravity there
+    (world/ringworld.py ``gravity_at``)."""
+    from .flat_library import _fields
+    from .ringworld import gravity_at, properties
+    spec = properties(setup["cfg"])
+    row, col = setup["grid"].cell_at(x_km, y_km)
+    try:
+        height = float(_fields(world_dir, ("elevation",))["elevation"][row, col])
+    except (OSError, KeyError, IndexError, FileNotFoundError):
+        height = 0.0
+    height = max(height, 0.0)
+    gravity = gravity_at(height, spec["gravity_ms2"], spec["radius_km"])
+    return {"height_m": round(height, 1), "gravity_ms2": round(gravity, 4),
+            "lighter_percent": round(100 * (1 - gravity / spec["gravity_ms2"]), 3)}
+
+
 def year_marks(model: str, swing: float, year_days: float) -> list[dict]:
     """The two turns of a moving sun's path, on days counted from zero."""
     if model in ("fixed", "orbital", "central", "distributed") or swing <= 0.0:
@@ -230,6 +247,13 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
         notes.append(Text("The sun circles over this flat world once a day: it rises here as it "
                           "comes within {reach} km, the reach of its light, and sets as it "
                           "passes beyond.", reach=f"{setup['reach_km']:,.0f}"))
+    if grid.edge == "ring":
+        ring = _ring_place(world_dir, setup, x_km, y_km)
+        out["ring"] = ring
+        if ring["lighter_percent"] >= 0.01:
+            notes.append(Text("Gravity here is {gravity} m/s², {share}% less than at sea level: spin "
+                              "gravity weakens toward the ring's axis.",
+                              gravity=f"{ring['gravity_ms2']:.3f}", share=f"{ring['lighter_percent']:.2f}"))
     if setup["model"] == "twin":
         notes.append(Text("The second sun rides half a day behind the first: it rises and sets "
                           "about local midnight."))

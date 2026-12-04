@@ -187,3 +187,131 @@ def test_globe_belt_orientation_and_independent_copy(tmp_path, monkeypatch):
     cfg.ring_globe = "../outside"
     with pytest.raises(ValueError):
         ringworld.globe_belt(grid, cfg, destination)
+
+
+def test_rim_walls_hold_air_by_the_rotating_barometric_law():
+    radius = 12000 / math.tau
+    held = ringworld.air_retained(1500, 9.80665, radius, 288.15)
+    scale = ringworld.scale_height_km(9.80665, 288.15)
+    assert scale == pytest.approx(8.43, abs=0.01)
+    # Walls far lower than the radius: the familiar 1 - exp(-h/H).
+    assert held == pytest.approx(1 - math.exp(-1.5 / scale), rel=2e-3)
+    assert held < 0.2
+    assert ringworld.air_retained(ringworld.DEFAULT_RIM_M, 9.80665, radius, 313.15) > ringworld.AIR_HELD_WARNING
+    # End walls as tall as the radius close a habitat cylinder.
+    assert ringworld.air_retained(4000, 9.80665, 4.0, 288.15) == 1.0
+    assert ringworld.air_retained(0, 9.80665, radius, 288.15) == 0.0
+    # Warmer air and weaker gravity both stand taller and spill more.
+    assert ringworld.air_retained(20000, 9.8, radius, 320) < ringworld.air_retained(20000, 9.8, radius, 260)
+    assert ringworld.air_retained(20000, 5, radius, 288) < ringworld.air_retained(20000, 9.8, radius, 288)
+    cfg = PlanetConfig(**ringworld.settings({}))
+    assert cfg.ring_rim_height_m == ringworld.DEFAULT_RIM_M
+    assert cfg.ring_transit_kmh == ringworld.DEFAULT_TRANSIT_KMH and cfg.ring_spill_mountains is False
+    for bad in ({"ring_spill_mountains": "yes"}, {"ring_transit_kmh": -1}, {"ring_transit_kmh": True}):
+        with pytest.raises(ValueError):
+            ringworld.settings(bad)
+
+
+def test_engineering_readout_materials_stability_and_gravity_with_height():
+    cfg = PlanetConfig(**ringworld.settings({}))
+    spec = ringworld.properties(cfg)
+    out = ringworld.engineering(spec, 1500, 288.15, peak_m=6000, transit_kmh=600)
+    assert out["air_warning"] and not out["closed_ends"]
+    assert out["hoop_specific_strength_jkg"] == pytest.approx((spec["speed_kms"] * 1000) ** 2)
+    assert out["material"] == "nanotubes" and [row["enough"] for row in out["materials"]] == [False] * 3 + [True]
+    assert out["encircles_star"] and out["spin_axis_stable"] and not out["author_override"]
+    assert out["peak_gravity_ms2"] == pytest.approx(cfg.gravity * (1 - 6 / spec["radius_km"]))
+    change = out["transit_weight_change"]
+    assert change["spinward"] > 0 > change["antispinward"] and change["spinward"] > -change["antispinward"]
+    assert out["transit_hours_round"] == pytest.approx(20)
+    small = PlanetConfig(**ringworld.settings({"flat_width_km": 8 * math.pi, "flat_height_km": 12,
+                                               "ring_rim_height_m": 4000, "ring_light_source": "distributed"}))
+    habitat = ringworld.engineering(ringworld.properties(small), 4000)
+    assert habitat["closed_ends"] and habitat["air_retained"] == 1 and habitat["material"] == "steel"
+    assert not habitat["encircles_star"] and not habitat["spin_axis_stable"]
+    huge = ringworld.properties(PlanetConfig(**ringworld.settings({"flat_width_km": 40000, "flat_height_km": 8000})))
+    assert ringworld.engineering(huge, 50000)["material"] == "beyond"
+    override = PlanetConfig(**ringworld.settings({"ring_radius_km": 900, "ring_spin_hours": 48,
+                                                  "ring_physics_note": "Floor generators"}))
+    assert ringworld.engineering(ringworld.properties(override), 50000)["author_override"]
+    assert ringworld.gravity_at(1000, 9.8, 1) == 0 and ringworld.gravity_at(0, 9.8, 1) == 9.8
+
+
+def test_spill_mountains_are_optional_periodic_and_leave_default_rims_alone():
+    from world.flat_tectonics import build
+    grid = PlanarGrid(240, 40, 50, edge="ring")
+    cfg = PlanetConfig(seed=1855323404, **ringworld.settings({}))
+    plain = build(grid, cfg, np.random.default_rng(cfg.seed)).elevation
+    cfg.ring_spill_mountains = True
+    spilled = build(grid, cfg, np.random.default_rng(cfg.seed)).elevation
+    assert np.array_equal(spilled[[0, -1]], plain[[0, -1]])
+    foot = np.abs(np.abs(grid.y2d_km[:, 0]) - (grid.height_km / 2 - .04 * grid.height_km)) < 2 * grid.cell_km
+    assert (spilled[foot] - plain[foot]).max() > 1000
+    assert np.array_equal(spilled[grid.h // 2], plain[grid.h // 2])
+    hills = ringworld.spill_mountains(grid, cfg, np.zeros((grid.h, grid.w)))
+    assert 0 < hills.max() <= min(cfg.ring_rim_height_m / 3, cfg.max_orogeny_m)
+    assert not hills[grid.h // 2].any()
+    # The peaks come round evenly: the seam is no different from anywhere else.
+    step = np.abs(np.diff(hills, axis=1)).max()
+    assert np.abs(hills[:, 0] - hills[:, -1]).max() <= step + 1e-9
+
+
+def test_rim_winds_drain_toward_the_middle_only_on_rings():
+    from world.flat_climate import KATABATIC_DEPTH_MAX_M, MAX_WIND_MS, rim_wind_speed, rim_winds
+    cfg = PlanetConfig(**ringworld.settings({"ring_rim_height_m": 3000}))
+    belt = np.full(12, 15.0)
+    ring = rim_winds(PlanarGrid(60, 20, 100, edge="ring"), cfg, belt)
+    assert ring.shape == (12, 20, 60)
+    assert (ring[:, :10] < 0).all() and (ring[:, 10:] > 0).all()
+    assert abs(ring[0, 0, 0]) == pytest.approx(rim_wind_speed(3000, cfg.gravity, 15.0))
+    assert abs(ring[0, 0, 0]) > abs(ring[0, 6, 0]) > abs(ring[0, 9, 0])
+    assert np.allclose(ring, np.roll(ring, 7, axis=2))
+    assert not rim_winds(PlanarGrid(60, 20, 100, edge="wrap"), cfg, belt).any()
+    cfg.ring_rim_height_m = 0
+    assert not rim_winds(PlanarGrid(60, 20, 100, edge="ring"), cfg, belt).any()
+    # Taller and colder walls blow harder, up to the wind cap.
+    assert rim_wind_speed(1500, 9.8, 15) < rim_wind_speed(15000, 9.8, 15) <= MAX_WIND_MS
+    expected = math.sqrt(9.8 * KATABATIC_DEPTH_MAX_M * 6.5 * 11 / 288.15)
+    assert rim_wind_speed(50000, 9.8, 15) == pytest.approx(min(expected, MAX_WIND_MS))
+
+
+
+def test_ring_gravity_in_the_cell_reading_and_engineering_on_the_card(tmp_path):
+    import json
+    from world.cell_inspector import _ring_gravity
+    from world.flat_library import _ring_engineering
+    settings = ringworld.settings({})
+    (tmp_path / "world_config.json").write_text(json.dumps({**settings, "world_shape": "flat"}))
+    spec = ringworld.properties(PlanetConfig(**settings))
+    assert _ring_gravity(str(tmp_path), 0) == pytest.approx(settings["gravity"], abs=1e-3)
+    assert _ring_gravity(str(tmp_path), 9000) < _ring_gravity(str(tmp_path), 100)
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "world_config.json").write_text(json.dumps({"world_shape": "globe"}))
+    assert _ring_gravity(str(tmp_path / "other"), 9000) is None
+    # A ring whose fields are gone still reads its engineering at 15 °C.
+    card = _ring_engineering(str(tmp_path), {**spec, "rim_height_m": 1500}, {})
+    assert card["air_warning"] and card["transit_kmh"] == ringworld.DEFAULT_TRANSIT_KMH and "peak_m" not in card
+
+
+def test_create_panel_physics_matches_the_server(tmp_path):
+    import json
+    from pathlib import Path
+    from tests.node_helpers import run_node
+    module = Path(__file__).resolve().parents[1] / "web" / "ringworld-create.js"
+    cases = [(1909.86, 9.80665, 1500, 4.37), (1909.86, 9.80665, 50000, 4.37), (4.0, 9.8, 4000, .2),
+             (6366.2, 3.0, 20000, 4.3)]
+    script = f"""
+      global.window = {{}};
+      require({json.dumps(str(module))});
+      const rows = {json.dumps(cases)}.map(([r, g, h, v]) => window.AtlasRingworldCreate.physics(
+        {{radius_km: r, gravity: g, rim_m: h, speed_kms: v}}));
+      process.stdout.write(JSON.stringify(rows));
+    """
+    rows = run_node(script)
+    for (radius, gravity, rim, speed), row in zip(cases, rows):
+        assert row["air_retained"] == pytest.approx(ringworld.air_retained(rim, gravity, radius, 288.15), rel=1e-9)
+        assert row["scale_height_km"] == pytest.approx(ringworld.scale_height_km(gravity, 288.15))
+        spec = {"radius_km": radius, "gravity_ms2": gravity, "speed_kms": speed, "width_km": 1,
+                "light_source": "central", "spin_gravity_ms2": gravity, "circumference_km": 1}
+        assert row["material"] == ringworld.engineering(spec, rim)["material"]
+

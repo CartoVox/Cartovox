@@ -1822,6 +1822,25 @@ def inspect_world_cell(world_dir: str, latitude: float,
             result["hazards"] = cell_hazards(world_dir, row, col)
         except (OSError, KeyError, LookupError, ValueError):
             result["hazards"] = {}
+        ring_gravity = _ring_gravity(world_dir, ground_m)
+        if ring_gravity is not None:
+            result["surface"]["ring_gravity_ms2"] = ring_gravity
         from .why_here import build_why_here
         result["why_here"] = build_why_here(result)
         return result
+
+
+def _ring_gravity(world_dir: str, ground_m) -> Optional[float]:
+    """On a ringworld, the spin gravity at this cell's ground, m/s2: it
+    weakens toward the axis, so a peak is lighter than the shore
+    (world/ringworld.py ``gravity_at``). None on any other world."""
+    from .manifest import read_json
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if config.get("world_shape") != "flat" or config.get("flat_edge") != "ring":
+        return None
+    from .config import load_saved_config
+    from .ringworld import gravity_at, properties
+    cfg, _report = load_saved_config(config)
+    spec = properties(cfg)
+    return _round(gravity_at(max(float(ground_m or 0.0), 0.0), spec["gravity_ms2"], spec["radius_km"]), 3)
+

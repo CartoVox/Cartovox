@@ -178,6 +178,8 @@ class PlanetConfig:
     ring_node_deg: float = 0.0
     ring_screens: int = 1             # evenly spaced shadows along the belt
     ring_daylight: float = 0.5         # fraction of a lighting cycle exposed to the central lamp
+    ring_spill_mountains: bool = False  # sediment piled against the rim walls (world/ringworld.py)
+    ring_transit_kmh: float = 600.0    # the rim transit's pace in the Journey Lab; 0 is none
     flat_sun: str = "circling"         # circling, fixed, or twin
     flat_sun_height_km: float = 3000.0  # how high the sun rides over the plane
     flat_sun_reach: float = 1.2        # how far its light falls, x the sheet's half-diagonal
@@ -1151,7 +1153,8 @@ LIMITS = {
     "disc_warm_ring_deg": (0.0, 90.0),
     "disc_climate_scale": (0.4, 6.0),
     "disc_cold_ring_deg": (0.0, 70.0),
-    "ring_rim_height_m": (0.0, 8000.0),
+    "ring_rim_height_m": (0.0, 2000000.0),
+    "ring_transit_kmh": (0.0, 20000.0),
     "ring_rim_sea_percent": (0.0, 8.0),
     "ring_daylight": (0.1, 1.0),
     "ring_spin_hours": (0.0, 1e9),
@@ -1161,8 +1164,10 @@ LIMITS = {
     "ring_screens": (1, 32),
     "ring_sectors": (1, 24),
     "ring_pattern_strength": (0.0, 1.0),
-    "flat_width_km": (500.0, 40000.0),
-    "flat_height_km": (500.0, 40000.0),
+    # A flat sheet is at least 500 km a side (studio_routes/flat_worlds.py);
+    # a ring may be a habitat cylinder a few km round (world/ringworld.py).
+    "flat_width_km": (5.0, 40000.0),
+    "flat_height_km": (5.0, 40000.0),
     "flat_sun_height_km": (100.0, 40000.0),
     "flat_sun_reach": (0.3, 4.0),
     "flat_season_swing": (0.0, 0.9),
@@ -1456,7 +1461,7 @@ _HIDDEN_IN_STUDIO = {
     "ring_rim_sea_percent", "ring_rim_height_m", "ring_daylight", "ring_screens",
     "ring_landform", "ring_sectors", "ring_pattern_strength",
     "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
-    "ring_globe", "ring_inclination_deg", "ring_node_deg",
+    "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_spill_mountains", "ring_transit_kmh",
     "flat_sun", "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
     "flat_wind_turn_deg", "flat_spin_gradient",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",

@@ -76,6 +76,9 @@ def sheet_settings(body: Mapping[str, Any]) -> dict[str, Any]:
                 number = max(500, min(12000, number))
             elif name == "global_mean_precip_mm":
                 number = max(25, min(10000, number))
+            elif name in ("flat_width_km", "flat_height_km"):
+                # Only a ring may be smaller (a habitat cylinder).
+                number = max(500, number)
             values[name] = clamp_field(name, number)[0]
     return values
 
