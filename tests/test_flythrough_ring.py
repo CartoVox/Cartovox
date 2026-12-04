@@ -1,0 +1,219 @@
+"""Explore in 3D on a ringworld (web/flythrough-ring.js, world/flythrough.py
+``flat_payload``, the ring's day-and-night animation): a cell bent onto the
+cylinder comes back as the same cell, the floor's chunks cover the ring
+exactly once, the Arch rises from the horizon to overhead half a turn away,
+the browser's light matches world/ringworld.py, and the packed floor closes
+round its seam."""
+import json
+import math
+import os
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from node_helpers import WEB, run_commonjs
+from world import animation_exports as animations
+from world import flythrough, ringworld
+from world.config import PlanetConfig
+
+RING = WEB / "flythrough-ring.js"
+
+#: A ring 12,000 km round and 2,000 km wide, with four shadow screens.
+HEADER = r'''
+  const header = {extent_m: [12000000, 2000000], width: 73, height: 13,
+    ring: {radius_m: 12000000 / (2 * Math.PI), rim_height_m: 1500, light: 'central',
+           daylight: 0.6, screens: 4, direction: 1, cycle_hours: 24}};
+  const ring = api.ringOf(header);
+'''
+
+
+def _ring_world(root, **raw):
+    """A tiny saved ringworld: its settings, heights and relief map."""
+    os.makedirs(root / "maps")
+    with open(root / "world_config.json", "w", encoding="utf-8") as handle:
+        json.dump(ringworld.settings({"ring_screens": 4, "ring_daylight": 0.6, **raw}), handle)
+    with open(root / "world.json", "w", encoding="utf-8") as handle:
+        json.dump({"name": "Hoop"}, handle)
+    rows, cols = 12, 72
+    yy, xx = np.mgrid[0:rows, 0:cols]
+    elevation = (np.sin(xx / 5.0) * 800 + yy * 20 + 100).astype(np.float32)
+    np.savez(root / "world_data.npz", elevation=elevation, land=elevation > 0,
+             lake=np.zeros((rows, cols), bool), flat_inside=np.ones((rows, cols), bool))
+    Image.new("RGB", (cols * 4, rows * 4), (90, 140, 80)).save(root / "maps" / "relief.png")
+    return root
+
+
+def _header(body):
+    length = int.from_bytes(body[4:8], "little")
+    return json.loads(body[8:8 + length]), 8 + length
+
+
+def test_a_cell_bent_onto_the_ring_comes_back_as_the_same_cell():
+    result = run_commonjs(RING, HEADER + r'''
+      const columns = 624, rows = 104, misses = [];
+      let worstRadius = 0;
+      for (const column of [0, 1, 155, 311, 312, 500, 623]) {
+        for (const row of [0, 17, 52, 103]) {
+          for (const height of [-3000, 0, 4200]) {
+            const p = api.cellToScene(ring, columns, rows, column, row, height);
+            const back = api.sceneToCell(ring, columns, rows, p[0], p[1], p[2]);
+            if (back.column !== column || back.row !== row || Math.abs(back.height - height) > 1e-3) {
+              misses.push([column, row, height, back]);
+            }
+            // The floor is the inside of the cylinder: higher ground sits nearer the axis.
+            worstRadius = Math.max(worstRadius, Math.abs(Math.hypot(p[0], ring.radius - p[1]) - (ring.radius - height)));
+          }
+        }
+      }
+      return {misses, worstRadius, radius: ring.radius};
+    ''')
+    assert result["misses"] == []
+    assert result["worstRadius"] < 1e-6 * result["radius"]
+
+
+def test_a_direction_turned_with_the_floor_stays_unit_and_up_points_at_the_axis():
+    result = run_commonjs(RING, HEADER + r'''
+      const out = [];
+      for (const x of [-5000000, -1, 0, 2500000, 5999999]) {
+        const up = api.turn(ring, x, 0, 1, 0);
+        const foot = api.bend(ring, x, 0, 0);
+        const toAxis = [-foot[0], ring.radius - foot[1]];
+        const length = Math.hypot(toAxis[0], toAxis[1]);
+        out.push({dot: (up[0] * toAxis[0] + up[1] * toAxis[1]) / length, size: Math.hypot(...up)});
+      }
+      return out;
+    ''')
+    for row in result:
+        assert row["dot"] == pytest.approx(1.0, abs=1e-9)
+        assert row["size"] == pytest.approx(1.0, abs=1e-12)
+
+
+@pytest.mark.parametrize("width,height", [(625, 105), (1025, 173), (73, 13), (2049, 345), (20, 9)])
+def test_the_floor_chunks_cover_the_ring_exactly_once(width, height):
+    result = run_commonjs(RING, f'''
+      const width = {width}, height = {height};
+      const layout = api.chunkLayout(width, height);
+      const counts = new Uint8Array((width - 1) * (height - 1));
+      for (const chunk of layout.chunks) {{
+        for (let j = chunk.y0; j < chunk.y1; j++) for (let i = chunk.x0; i < chunk.x1; i++) counts[j * (width - 1) + i] += 1;
+      }}
+      let min = 255, max = 0;
+      for (const value of counts) {{ min = Math.min(min, value); max = Math.max(max, value); }}
+      const longest = Math.max(...layout.chunks.map(c => c.y1 - c.y0));
+      return {{arcs: layout.arcs, bands: layout.bands, chunks: layout.chunks.length, min, max, longest}};
+    ''')
+    assert result["min"] == 1 and result["max"] == 1
+    assert result["chunks"] == result["arcs"] * result["bands"]
+    assert result["longest"] <= 64
+    if width - 1 >= 12:
+        assert 12 <= result["arcs"] <= 24
+    else:
+        assert result["arcs"] == width - 1
+
+
+def test_the_arch_rises_from_the_horizon_to_overhead_half_a_turn_away():
+    result = run_commonjs(RING, HEADER + r'''
+      const C = ring.circumference;
+      const shares = [0.001, 0.05, 0.125, 0.25, 0.375, 0.5 - 1e-9];
+      return {
+        rising: shares.map(share => api.archElevation(ring, share * C)),
+        behind: api.archElevation(ring, -0.25 * C),
+        pose: api.archPose(ring, {header}, 0.75 * C, 5e6, 1, 200),
+      };
+    ''')
+    rising = result["rising"]
+    assert all(a < b for a, b in zip(rising, rising[1:]))
+    assert rising[0] == pytest.approx(0.0, abs=0.01)
+    # The inscribed angle: a point a share s round the ring stands pi * s high.
+    assert rising[3] == pytest.approx(math.pi / 4, abs=1e-9)
+    assert rising[-1] == pytest.approx(math.pi / 2, abs=1e-6)
+    # Behind the viewer the floor climbs the same way.
+    assert result["behind"] == pytest.approx(math.pi / 4, abs=1e-9)
+    pose = result["pose"]
+    assert pose["x"] == pytest.approx(-0.25 * 12000000)
+    assert pose["z"] == pytest.approx(1000000)
+    assert pose["eyeHeight"] == 200 and 0 < pose["pitch"] < math.pi / 2
+
+
+@pytest.mark.parametrize("light,direction", [("central", 1), ("distributed", -1), ("orbital", 1)])
+def test_the_viewer_lights_the_floor_as_the_ringworld_does(light, direction):
+    cfg = PlanetConfig(**ringworld.settings({
+        "ring_screens": 4, "ring_daylight": 0.6, "ring_light_source": light,
+        "rotation_direction": "retrograde" if direction < 0 else "prograde"}))
+    daylight = 0.5 if light == "orbital" else 0.6
+    xs = np.linspace(-0.5, 0.5, 97, endpoint=False)
+    hours = [0.0, 3.5, 11.0, 17.25]
+    result = run_commonjs(RING, HEADER + f'''
+      ring.light = {json.dumps(light)}; ring.direction = {direction};
+      const xs = {json.dumps(xs.tolist())}, hours = {json.dumps(hours)};
+      return hours.map(hour => xs.map(share => {{
+        const x = share * ring.circumference;
+        const lit = api.litAt(ring, x, hour);
+        const inBand = api.nightBands(ring, hour).some(band =>
+          Math.abs(api.wrapX(ring, x - band.centre * ring.radius)) < band.half * ring.radius - 1);
+        return [lit, api.lightAt(ring, x, hour, 1e-9) > 0.5, inBand];
+      }}));
+    ''')
+    for hour, row in zip(hours, result):
+        expected = ringworld.lit_at(ringworld.clock_offset(cfg, xs), hour / 24.0, daylight)
+        assert [cell[0] for cell in row] == expected.tolist()
+        assert [cell[1] for cell in row] == expected.tolist()
+        # Every point inside a night band is dark.
+        assert not any(cell[2] and cell[0] for cell in row)
+
+
+def test_the_packed_floor_closes_round_its_seam_and_carries_the_ring(tmp_path):
+    world = _ring_world(tmp_path / "hoop")
+    body = flythrough.flat_payload(str(world), 257)
+    header, start = _header(body)
+    assert body[:4] == flythrough.MAGIC and header["scope"] == "ring"
+    across, down = header["width"], header["height"]
+    heights = np.frombuffer(body, dtype="<f4", count=across * down, offset=start).reshape(down, across)
+    water = np.frombuffer(body, dtype=np.uint8, count=across * down, offset=start + 4 * across * down).reshape(down, across)
+    assert np.array_equal(heights[:, 0], heights[:, -1])
+    assert np.array_equal(water[:, 0], water[:, -1])
+    ring = header["ring"]
+    assert ring["radius_m"] == pytest.approx(header["extent_m"][0] / (2 * math.pi), rel=1e-6)
+    assert ring["screens"] == 4 and ring["daylight"] == pytest.approx(0.6)
+    assert ring["light"] == "central" and ring["direction"] == 1
+
+
+def test_a_flat_sheet_does_not_wrap_and_a_world_without_heights_says_so(tmp_path):
+    world = _ring_world(tmp_path / "sheet")
+    config = json.loads((world / "world_config.json").read_text(encoding="utf-8"))
+    config["flat_edge"] = "edge"
+    (world / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
+    header, _start = _header(flythrough.flat_payload(str(world), 257))
+    assert header["scope"] == "flat" and "ring" not in header
+    os.remove(world / "world_data.npz")
+    with pytest.raises(FileNotFoundError, match="no saved heights"):
+        flythrough.flat_payload(str(world))
+
+
+def test_the_terrain_route_answers_for_flat_worlds():
+    from studio_routes import flat_worlds
+    assert ("world_read", "flat-world/terrain3d") in flat_worlds.FLAT_ANSWERS
+
+
+def test_the_ring_night_animation_steps_through_one_lighting_cycle(tmp_path):
+    world = _ring_world(tmp_path / "hoop")
+    spec = animations.prepare(str(world), str(tmp_path / "out"), "night1",
+                              {"kind": animations.RING_NIGHT, "format": "gif", "width": 640, "frames": 6, "fps": 4})
+    frames = list(animations.source_frames(spec, lambda: None))
+    assert len(frames) == 6
+    assert len({frame.size for frame in frames}) == 1
+    pixels = [np.asarray(frame.convert("RGB"), dtype=np.int32) for frame in frames]
+    # The night moves: no two hours look alike.
+    assert all(np.abs(a - b).sum() > 0 for a, b in zip(pixels, pixels[1:]))
+    with pytest.raises(ValueError):
+        animations.prepare(str(world), str(tmp_path / "out"), "night2", {"kind": animations.RING_NIGHT, "frames": 2})
+
+
+def test_the_ring_night_animation_needs_a_ringworld(tmp_path):
+    world = _ring_world(tmp_path / "sheet")
+    config = json.loads((world / "world_config.json").read_text(encoding="utf-8"))
+    config["flat_edge"] = "edge"
+    (world / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(ValueError, match="ringworld"):
+        animations.prepare(str(world), str(tmp_path / "out"), "night", {"kind": animations.RING_NIGHT})
