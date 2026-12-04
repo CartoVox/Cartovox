@@ -352,6 +352,13 @@
       el.weather.classList.remove('hidden');
       [el.departure, el.weatherSeed, el.weatherRandomize]
         .forEach(control => { if (control) control.disabled = false; });
+      // A flat world or a ring reads no weather along a route yet (its
+      // route is refused, studio_routes/flat_worlds.py): the quiet line,
+      // not a refused request and its message as an error.
+      if (state.activeWorldData?.flat_world) {
+        if (el.weatherNote) el.weatherNote.textContent = t('Not on flat worlds yet');
+        return;
+      }
       if (el.weatherNote) el.weatherNote.textContent = t('Reading the weather along the way…');
       try {
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/weather-year/route`, {
@@ -1181,18 +1188,25 @@
         profile: el.profile?.value || 'balanced', party_size: Number(el.partySize?.value || 4),
         year: el.year?.value || '', history_branch: el.historyBranch?.value || 'canon',
         departure_day: el.setOut?.value || '', stops: routeStops(),
-        ...(el.mode?.value === 'rim' && el.rimSpeed?.value ? { rim_kmh: Number(el.rimSpeed.value) } : {}),
+        ...(ridesRim() && el.rimSpeed?.value ? { rim_kmh: Number(el.rimSpeed.value) } : {}),
       };
     }
 
+    /* Whether any leg rides the rim transit: the last by the Mode, the
+       others by their stop rows' Getting there. */
+    function ridesRim() {
+      return travelElements().mode?.value === 'rim' || routeStops().some(stop => stop.mode === 'rim');
+    }
+
     /* A ring's rim transit runs at the world's own pace unless this journey
-       sets another (world/travel.py rim_transit_pace). The field shows only
-       for the rim transit and starts from the world's pace. */
+       sets another (world/travel.py rim_transit_pace, every leg of an
+       itinerary that rides it). The field shows only while a leg rides the
+       rim transit and starts from the world's pace. */
     function syncRimSpeed() {
       const el = travelElements();
       if (!el.rimSpeedField || !el.rimSpeed) return;
       const pace = state.travelCatalog?.rim_kmh;
-      el.rimSpeedField.hidden = el.mode?.value !== 'rim' || !pace;
+      el.rimSpeedField.hidden = !ridesRim() || !pace;
       if (pace && el.rimSpeed.dataset.worldPace !== String(pace)) {
         el.rimSpeed.dataset.worldPace = String(pace);
         el.rimSpeed.value = String(Math.round(pace));
@@ -1249,6 +1263,7 @@
       const el = travelElements();
       if (el.stops) el.stops.innerHTML = '';
       if (el.addStop) el.addStop.disabled = !state.travelCatalog || Boolean(regionCatalog());
+      syncRimSpeed();
     }
 
     function routeInputKey() {

@@ -6,7 +6,8 @@ Explore in 3D opens the floor bent into its cylinder over that spot, cut
 into arcs and culled to the ones in view. Flying a long way spinward and
 leaving the 3D view centres the map where the camera was. Tools › View the
 Arch stands on the floor looking up along the ring, and its picture is
-saved as a PNG.
+saved as a PNG. The Journey Lab's Rim transit speed shows while a leg rides
+the rim transit and goes with the journey and its stops.
 
 On a phone (390 x 844) the ring's card starts put away, so a tap on the
 map opens the place inspector, and its View the Arch row opens the Arch.
@@ -138,6 +139,71 @@ def _journey(atlas_page, tmp_path):
     assert saved.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     page.locator('#flythrough-dialog [data-fly="close"]').click()
     page.locator("#flythrough-dialog").wait_for(state="hidden")
+
+    _rim_transit(atlas_page)
+
+
+def _setup(page):
+    if not page.locator('#travel-solve').is_visible():
+        page.locator('#travel-setup-toggle').click()
+    page.locator('#travel-solve').wait_for(state="visible")
+
+
+def _solve(page, path):
+    _setup(page)
+    with page.expect_response(lambda response: response.request.method == "POST"
+                              and response.url.split("?")[0].endswith(path)) as answer:
+        page.locator('#travel-solve').click()
+    return answer.value.request.post_data_json, answer.value.json()
+
+
+def _rim_transit(atlas_page):
+    """Journey Lab's Rim transit speed: shown only while a leg rides the rim
+    transit (the Mode, or a stop's Getting there), starting at the world's
+    pace, and sent with the journey or the itinerary."""
+    page = atlas_page.page
+    atlas_page.open_workspace("world", "travel")
+    # The Lab opens on a suggested journey's result; the setup is a click away.
+    page.locator('#travel-route-overlay .travel-route-line').first.wait_for(state="attached")
+    _setup(page)
+    rim = page.evaluate("() => state.travelCatalog.places.filter(p => p.modes.includes('rim')).map(p => p.id)")
+    page.locator('#travel-start').select_option(rim[0])
+    page.locator('#travel-end').select_option(rim[-1])
+    field = page.locator('#travel-rim-speed-field')
+    page.locator('#travel-mode').select_option('foot')
+    expect(field).to_be_hidden()
+    page.locator('#travel-mode').select_option('rim')
+    expect(field).to_be_visible()
+    expect(page.locator('#travel-rim-speed')).to_have_value("600")
+    sent, first = _solve(page, "/travel/route")
+    assert sent["rim_kmh"] == 600
+    _setup(page)
+    page.locator('#travel-rim-speed').fill("1200")
+    sent, second = _solve(page, "/travel/route")
+    assert sent["rim_kmh"] == 1200 and second["travel_days"] < first["travel_days"]
+
+    # Stops on the way: a round trip out by the rim to the nearest place and
+    # home on foot, so only a stop's leg rides the rim transit.
+    _setup(page)
+    near = page.evaluate("""(start) => {
+      const places = state.travelCatalog.places, home = places.find(p => p.id === start);
+      return places.filter(p => p.id !== start && p.modes.includes('rim') && p.modes.includes('foot'))
+        .sort((a, b) => Math.hypot(a.row - home.row, a.col - home.col) - Math.hypot(b.row - home.row, b.col - home.col))[0].id;
+    }""", rim[0])
+    page.locator('#travel-end').select_option(rim[0])
+    page.locator('#travel-mode').select_option('foot')
+    expect(field).to_be_hidden()
+    page.locator('#travel-itinerary > summary').click()
+    page.locator('#travel-add-stop').click()
+    page.locator('[data-travel-stop-place]').last.select_option(near)
+    stop = page.locator('[data-travel-stop-mode]').last
+    stop.select_option('rim')
+    expect(field).to_be_visible()
+    sent, _ = _solve(page, "/travel/itinerary")
+    assert sent["rim_kmh"] == 1200
+    _setup(page)
+    page.locator('[data-travel-stop-remove]').last.click()
+    expect(field).to_be_hidden()
 
 
 @pytest.mark.viewports('desktop', reason='one habitat build and a WebGL view; the layout is not the point')

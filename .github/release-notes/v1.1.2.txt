@@ -11,7 +11,7 @@ CartoVox 1.1.2 — in development
 - Spin gravity weakens with height: the card gives the gravity on the highest peak, and the cell inspector and a place's almanac give it for each place. The card also shows how much heavier or lighter a traveller is when riding with or against the spin.
 - Cold air drains off the rim walls as a steady wind across the belt, shown on the winds map. Choose Spill mountains to pile eroded sediment against the walls.
 - Choose a habitat scale: a cylinder a few kilometres across lit through its sky windows, a mid-sized ring, or the largest ring the map holds, with a note on what each map cell can show.
-- The Journey Lab offers Rim transit on rings: a maglev along both rims with spokes across the belt, at the speed set in the workshop, or another for one journey under Rim transit speed. Coastal routes on a ring no longer treat its two rims as joined.
+- The Journey Lab offers Rim transit on rings: a maglev along both rims with spokes across the belt, at the speed set in the workshop, or another for one journey under Rim transit speed, which also sets the pace of any stop on the way reached by Rim transit. Coastal routes on a ring no longer treat its two rims as joined.
 - A place's almanac on a ring gives how often the ring turns and how fast its floor moves, the distance and height of the nearest rim wall, and how bright the light is and how much of each cycle it shines.
 - Habitat cylinders no longer get rain in thin stripes across the floor: hills and sea breezes narrower than about a kilometre no longer wring rain out of the air.
 - Discover has a habitat cylinder: The Orchard Drum, a garden world 25 km round whose far side hangs overhead.
