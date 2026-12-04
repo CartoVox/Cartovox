@@ -1,7 +1,7 @@
 {
  "kind": "cartovox-discover-catalogue",
  "schema_version": 1,
- "generator_epoch": 216,
+ "generator_epoch": 217,
  "worlds": [
   {
    "id": "supercontinent",
@@ -9571,6 +9571,39 @@
    },
    "measured_seconds": 6.5,
    "measured_bytes": 49326679
+  },
+  {
+   "id": "the-orchard-drum",
+   "kind": "flat",
+   "name": "The Orchard Drum",
+   "pitch": "A garden cylinder twenty-five kilometres round, lit through its sky windows.",
+   "special": "Look up and the far side of the world hangs overhead. Low hills, scattered lakes and end walls four kilometres tall hold every breath of its air.",
+   "recipe": {
+    "kind": "ringworld",
+    "seed": 52817,
+    "detail": "sketch",
+    "settings": {
+     "flat_width_km": 25.1327412,
+     "flat_height_km": 12,
+     "gravity": 9.80665,
+     "ring_rim_height_m": 4000,
+     "ring_light_source": "distributed",
+     "max_orogeny_m": 500,
+     "ring_transit_kmh": 120,
+     "ring_rim_sea_percent": 2,
+     "target_land_fraction": 0.7,
+     "global_rainfall_change_pct": 80
+    }
+   },
+   "picture": "assets/discover/the-orchard-drum/map.webp",
+   "previews": {
+    "map": "the-orchard-drum/map.webp",
+    "plate": "the-orchard-drum/plate.webp",
+    "globe": "the-orchard-drum/globe.webp",
+    "card": "the-orchard-drum/card.webp"
+   },
+   "measured_seconds": 6.3,
+   "measured_bytes": 20152208
   }
  ]
 }

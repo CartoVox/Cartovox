@@ -96,8 +96,23 @@ def _ring_place(world_dir: str, setup, x_km: float, y_km: float) -> Dict[str, fl
         height = 0.0
     height = max(height, 0.0)
     gravity = gravity_at(height, spec["gravity_ms2"], spec["radius_km"])
+    # The nearest rim wall stands at the belt's edge, half its width away
+    # from the middle line.
+    rim_km = max(setup["grid"].height_km / 2.0 - abs(y_km), 0.0)
     return {"height_m": round(height, 1), "gravity_ms2": round(gravity, 4),
-            "lighter_percent": round(100 * (1 - gravity / spec["gravity_ms2"]), 3)}
+            "lighter_percent": round(100 * (1 - gravity / spec["gravity_ms2"]), 3),
+            "rotation_hours": round(spec["rotation_hours"], 3), "speed_kms": round(spec["speed_kms"], 3),
+            "rim_km": round(rim_km, 1), "rim_height_m": round(float(spec["rim_height_m"]), 0),
+            "lamp_wm2": round(float(spec["lamp_wm2"]), 0),
+            "daylight_percent": round(100 * float(spec["daylight_fraction"]), 0),
+            "cycle_hours": round(float(spec["cycle_hours"]), 2)}
+
+
+def _hours(value: float) -> str:
+    """A span of hours as a reader says it: minutes under an hour."""
+    if value < 1.0:
+        return f"{value * 60:.0f} min"
+    return f"{value:,.1f} h" if value < 100 else f"{value:,.0f} h"
 
 
 def year_marks(model: str, swing: float, year_days: float) -> list[dict]:
@@ -254,6 +269,13 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
             notes.append(Text("Gravity here is {gravity} m/s², {share}% less than at sea level: spin "
                               "gravity weakens toward the ring's axis.",
                               gravity=f"{ring['gravity_ms2']:.3f}", share=f"{ring['lighter_percent']:.2f}"))
+        notes.append(Text("The ring turns once every {turn}, its floor racing round at {speed} km/s. "
+                          "The nearest rim wall stands {rim} km away and {wall} km tall.",
+                          turn=_hours(ring["rotation_hours"]), speed=f"{ring['speed_kms']:,.2f}",
+                          rim=f"{ring['rim_km']:,.1f}", wall=f"{ring['rim_height_m'] / 1000:,.1f}"))
+        notes.append(Text("The light gives {flux} W/m² at its brightest and lights {share}% of each "
+                          "{cycle} cycle.", flux=f"{ring['lamp_wm2']:,.0f}",
+                          share=f"{ring['daylight_percent']:.0f}", cycle=_hours(ring["cycle_hours"])))
     if setup["model"] == "twin":
         notes.append(Text("The second sun rides half a day behind the first: it rises and sets "
                           "about local midnight."))

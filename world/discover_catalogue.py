@@ -34,8 +34,9 @@ CATALOGUE_PATH = "assets/discover/catalogue.json"
 RARITIES = ("common", "uncommon", "rare", "legendary", "mythic")
 PREVIEW_KINDS = ("globe", "map", "plate", "card")
 #: 47 worlds, ten entries per ordinary shelf and ten downloadable styles.
-#: Their real previews and recipes use 10,414,949 bytes, rounded up to the next quarter MiB.
-MAX_CATALOGUE_BYTES = 10 * 1024 * 1024
+#: Raised to 12 MiB in 1.1.2 when the shelves reached 10.4 MB, leaving room for
+#: further entries without a new decision each time.
+MAX_CATALOGUE_BYTES = 12 * 1024 * 1024
 ENTRY_ID = re.compile(r"[a-z0-9][a-z0-9-]{1,47}")
 MAX_TAGS = 4
 #: Every tag a world may carry; web/discover.js ``tagLabel`` names each one.

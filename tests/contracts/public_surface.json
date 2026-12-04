@@ -2676,6 +2676,7 @@
     "id:travel-profile": "select",
     "id:travel-result-close": "button",
     "id:travel-result-toggle": "button",
+    "id:travel-rim-speed": "input",
     "id:travel-save-campaign": "button",
     "id:travel-scope-planet": "button",
     "id:travel-scope-region": "button",

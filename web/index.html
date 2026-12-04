@@ -7415,6 +7415,9 @@
             <label class="travel-field"><span data-i18n="Mode">Mode</span>
               <select id="travel-mode" disabled><option value="" data-i18n="Open a world first">Open a world first</option></select>
             </label>
+            <label class="travel-field" id="travel-rim-speed-field" hidden><span data-i18n="Rim transit speed (km/h)">Rim transit speed (km/h)</span>
+              <input id="travel-rim-speed" type="number" min="10" max="20000" step="10" inputmode="numeric">
+            </label>
             <!-- Stops on the way (travel.js stopRow): a journey of several legs,
                  each reached by its own way of travel with days of rest there;
                  the last leg goes by the Mode above (world/travel.py

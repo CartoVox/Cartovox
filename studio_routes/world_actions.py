@@ -411,6 +411,7 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
             profile=str(body.get("profile") or "balanced"),
             party_size=body.get("party_size") or 4,
             departure_day=body.get("departure_day"),
+            rim_kmh=body.get("rim_kmh"),
             **({"year": body.get("year"), "history_branch": body.get("history_branch") or "canon"}
                if body.get("year") not in (None, "") else
                {"history_branch": body['history_branch']} if body.get('history_branch') and body['history_branch'] != 'canon' else {}),

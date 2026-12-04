@@ -84,18 +84,22 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
         "profiles": [{"id": key, **value} for key, value in PROFILES.items()],
         "history_branches": choices(world_dir),
         "history": history.metadata if history else None,
+        # The world's own rim-transit pace, which a journey may change.
+        "rim_kmh": float(ringed) if ringed else None,
         "note": note,
         "i18n": {"note": note.message()},
     }
 
 
-def _rim_transit(world_dir: str) -> bool:
-    """Whether the world is a ring with a rim transit (world/ringworld.py)."""
+def _rim_transit(world_dir: str) -> float:
+    """The pace (km/h) of the world's rim transit (world/ringworld.py), or 0
+    off a ring or without one."""
     from .ringworld import DEFAULT_TRANSIT_KMH
     config = _load_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     speed = config.get("ring_transit_kmh", DEFAULT_TRANSIT_KMH)
-    return (config.get("world_shape") == "flat" and config.get("flat_edge") == "ring"
-            and isinstance(speed, (int, float)) and speed > 0)
+    ringed = (config.get("world_shape") == "flat" and config.get("flat_edge") == "ring"
+              and isinstance(speed, (int, float)) and speed > 0)
+    return float(speed) if ringed else 0.0
 
 
 def _dated_places(history) -> Tuple[list, bool]:

@@ -288,7 +288,7 @@ def test_rim_transit_runs_along_the_walls_only_on_rings(tmp_path):
     assert ringworld.rim_transit_zones({**config, "ring_transit_kmh": 0}, (40, 100)) is None
     assert ringworld.rim_transit_zones({**config, "flat_edge": "wrap"}, (40, 100)) is None
     (tmp_path / "world_config.json").write_text(json.dumps(config))
-    assert _rim_transit(str(tmp_path))
+    assert _rim_transit(str(tmp_path)) == ringworld.DEFAULT_TRANSIT_KMH
     (tmp_path / "world_config.json").write_text(json.dumps({**config, "flat_edge": "sea"}))
     assert not _rim_transit(str(tmp_path))
 
@@ -353,6 +353,44 @@ def test_rim_transit_going_is_the_authors_pace_on_the_line_and_a_walk_off_it():
     assert surface["cost"][20, 3] >= pace / MODES["foot"]["speed_km_day"]
     assert surface["cost"][3, 3] == pytest.approx(pace / MODES["ship"]["speed_km_day"])
     assert surface["passable"][:, 0].all() and not surface["passable"][8, 3]
+    # A journey may run the line at its own pace, held to the setting's range.
+    from world.travel import rim_transit_pace
+    assert mode_surface(ground, "rim", rim_kmh=300)["cost"][0, 3] == pytest.approx(pace / (300 * 24))
+    assert mode_surface(ground, "rim", rim_kmh=300)["cost"][20, 3] == surface["cost"][20, 3]
+    assert rim_transit_pace(1) == 10.0 and rim_transit_pace(1e9) == 20000.0
+    with pytest.raises(ValueError):
+        rim_transit_pace("fast")
     ground.config["flat_edge"] = "wrap"
     with pytest.raises(ValueError):
         mode_surface(ground, "rim")
+
+
+def test_habitat_floor_rain_is_not_striped_by_its_tiny_cells():
+    """A habitat cylinder's 70 m cells: its hills and sea breezes lift rain
+    only over relief the moist air feels, so the floor's rain does not swing
+    row by row as the rim wind crosses each bump (world/flat_climate.py
+    LIFTING_RELIEF_KM). Sheets of usual size keep their ground as it is."""
+    from world.flat_climate import LIFTING_RELIEF_KM, _felt_ground
+    rng = np.random.default_rng(3)
+    bumps = rng.normal(0, 200, (60, 120))
+    fine = PlanarGrid(120, 60, 0.07, edge="ring")
+    assert fine.cell_km < LIFTING_RELIEF_KM
+    felt = _felt_ground(fine, bumps)
+    assert np.abs(np.diff(felt, axis=0)).mean() < 0.2 * np.abs(np.diff(bumps, axis=0)).mean()
+    usual = PlanarGrid(120, 60, 20.0, edge="ring")
+    assert _felt_ground(usual, bumps) is bumps
+
+
+def test_ring_almanac_reads_spin_rim_and_light(tmp_path):
+    import json
+    settings = ringworld.settings({})
+    (tmp_path / "world_config.json").write_text(json.dumps({**settings, "world_shape": "flat"}))
+    grid = PlanarGrid(120, 20, settings["flat_height_km"] / 20, edge="ring")
+    setup = {"cfg": PlanetConfig(**settings), "grid": grid}
+    spec = ringworld.properties(PlanetConfig(**settings))
+    place = flat_almanac._ring_place(str(tmp_path), setup, 0.0, setup["grid"].height_km / 2 - 50)
+    assert place["rim_km"] == pytest.approx(50, abs=0.1)
+    assert place["rotation_hours"] == pytest.approx(spec["rotation_hours"], rel=1e-3)
+    assert place["speed_kms"] == pytest.approx(spec["speed_kms"], rel=1e-3)
+    assert place["daylight_percent"] == pytest.approx(100 * spec["daylight_fraction"], abs=0.5)
+    assert flat_almanac._hours(0.5) == "30 min" and flat_almanac._hours(200) == "200 h"

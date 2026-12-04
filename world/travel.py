@@ -13,6 +13,7 @@ separate owners; this module coordinates one saved or dated journey.
 from __future__ import annotations
 
 import copy
+import math
 import os
 import threading
 from collections import OrderedDict
@@ -302,11 +303,27 @@ def _river_flow(ground: SimpleNamespace, navigable: np.ndarray):
     return flow_u, flow_v
 
 
-def mode_surface(ground: SimpleNamespace, mode: str) -> Dict[str, Any]:
+def rim_transit_pace(value) -> float:
+    """A journey's own rim-transit pace, km/h, held to the world setting's
+    range (world/config.py ``ring_transit_kmh``) and above a walk."""
+    from .config import LIMITS
+    low, high = LIMITS["ring_transit_kmh"]
+    try:
+        kmh = float(value)
+    except (TypeError, ValueError):
+        raise ValueError("The rim transit's speed must be a number of km/h") from None
+    if not math.isfinite(kmh):
+        raise ValueError("The rim transit's speed must be a number of km/h")
+    return float(min(max(kmh, max(low, 10.0)), high))
+
+
+def mode_surface(ground: SimpleNamespace, mode: str, rim_kmh=None) -> Dict[str, Any]:
     """Where a mode can go and its going: ``passable`` and ``cost`` (the
     multiple of the mode's own pace each cell's ground asks), and for
     flyers and boats the directional planes of the sailing search with the
-    step multiplier the planner applies (``edge_factor``)."""
+    step multiplier the planner applies (``edge_factor``). ``rim_kmh``
+    runs a ring's rim transit at that pace for this journey instead of the
+    world's own (``ring_transit_kmh``)."""
     land, lakes = ground.land, ground.lakes
     result = {"edge_factor": None, "min_factor": 1., "planes": None, "scale": None}
     if mode == "ship":
@@ -353,6 +370,8 @@ def mode_surface(ground: SimpleNamespace, mode: str) -> Dict[str, Any]:
         if zones is None:
             raise ValueError("This world has no rim transit")
         line, ferry, kmh = zones
+        if rim_kmh is not None:
+            kmh = rim_transit_pace(rim_kmh)
         pace = MODES["rim"]["speed_km_day"]
         walk = _overland_cost(ground, RIM_WALK) * (pace / MODES[RIM_WALK]["speed_km_day"])
         sea = ferry & ~land
@@ -555,7 +574,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                        profile: str = "balanced",
                        party_size: int = 4, *, year=None, history_branch="canon",
                        year_turns=None, departure_day=None, alternatives: bool = True,
-                       brief: bool = False, context: "RoutingContext | None" = None) -> Dict[str, Any]:
+                       brief: bool = False, context: "RoutingContext | None" = None,
+                       rim_kmh=None) -> Dict[str, Any]:
     """Solve and explain a route between two named saved-world settlements.
 
     ``alternatives`` False leaves out the other objectives' routes (an
@@ -619,7 +639,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
 
     # A run of journeys (a book's Checks) shares one context's ground,
     # going, routers and costs, the current world's and each year's.
-    run = context
+    # A journey's own rim pace has its own going, so it reads no shared run.
+    rim_kmh = rim_kmh if mode == "rim" and rim_kmh not in (None, "") else None
+    run = context if rim_kmh is None else None
     ground = run.ground(season, when) if run else load_ground(world_dir, season, temporal=temporal)
     config, radius, grid = ground.config, ground.radius, ground.grid
     land, lakes, elevation, biome = ground.land, ground.lakes, ground.elevation, ground.biome
@@ -650,7 +672,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     def overland_cost(gait):
         return _overland_cost(ground, gait)
 
-    surface = run.surface(season, mode, when) if run else mode_surface(ground, mode)
+    surface = run.surface(season, mode, when) if run else mode_surface(ground, mode, rim_kmh)
     passable, cell_cost = surface["passable"], surface["cost"]
     edge_factor, min_factor = surface["edge_factor"], surface["min_factor"]
 
@@ -777,7 +799,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             ground_k = run.ground(season, when_k) if run else load_ground(world_dir, season, temporal=later)
             if mode == "rail" and not ground_k.rails.any():
                 raise ValueError(f"No railway is established in year {turn_year}, when this journey is still under way")
-            surface_k = run.surface(season, mode, when_k) if run else mode_surface(ground_k, mode)
+            surface_k = run.surface(season, mode, when_k) if run else mode_surface(ground_k, mode, rim_kmh)
             cell = leg["path"][at]
             if not surface_k["passable"][cell]:
                 break

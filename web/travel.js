@@ -235,6 +235,8 @@
         pickEnd: doc.getElementById('travel-pick-end'),
         assumptionsSummary: doc.getElementById('travel-assumptions-summary'),
         mode: doc.getElementById('travel-mode'),
+        rimSpeedField: doc.getElementById('travel-rim-speed-field'),
+        rimSpeed: doc.getElementById('travel-rim-speed'),
         season: doc.getElementById('travel-season'),
         profile: doc.getElementById('travel-profile'),
         partySize: doc.getElementById('travel-party-size'),
@@ -1179,7 +1181,22 @@
         profile: el.profile?.value || 'balanced', party_size: Number(el.partySize?.value || 4),
         year: el.year?.value || '', history_branch: el.historyBranch?.value || 'canon',
         departure_day: el.setOut?.value || '', stops: routeStops(),
+        ...(el.mode?.value === 'rim' && el.rimSpeed?.value ? { rim_kmh: Number(el.rimSpeed.value) } : {}),
       };
+    }
+
+    /* A ring's rim transit runs at the world's own pace unless this journey
+       sets another (world/travel.py rim_transit_pace). The field shows only
+       for the rim transit and starts from the world's pace. */
+    function syncRimSpeed() {
+      const el = travelElements();
+      if (!el.rimSpeedField || !el.rimSpeed) return;
+      const pace = state.travelCatalog?.rim_kmh;
+      el.rimSpeedField.hidden = el.mode?.value !== 'rim' || !pace;
+      if (pace && el.rimSpeed.dataset.worldPace !== String(pace)) {
+        el.rimSpeed.dataset.worldPace = String(pace);
+        el.rimSpeed.value = String(Math.round(pace));
+      }
     }
 
     /* --- stops on the way --------------------------------------------------------
@@ -1451,6 +1468,7 @@
       }).join('');
       const keep = [...el.mode.options].find(option => option.value === prior && !option.disabled);
       el.mode.value = keep ? prior : ([...el.mode.options].find(option => !option.disabled)?.value || '');
+      syncRimSpeed();
       // A round trip comes back to where it began by way of its stops.
       if (el.solve) el.solve.disabled = solving || !start || !end || !el.mode.value
         || (start.id === end.id && !routeStops().length);
@@ -2381,7 +2399,7 @@
       pickStart: () => setPicking(picking === 'start' ? null : 'start'),
       pickEnd: () => setPicking(picking === 'end' ? null : 'end'),
       assumptions: () => { syncAssumptions(); syncResultState(); },
-      mode: () => syncResultState(),
+      mode: () => { syncRimSpeed(); syncResultState(); },
       history: () => {
         // A repeated change event for the same year must not discard a route
         // being solved against the catalog that is already loaded or loading.
@@ -2523,6 +2541,7 @@
       el.season?.addEventListener('change', handlers.assumptions);
       el.profile?.addEventListener('change', handlers.assumptions);
       el.partySize?.addEventListener('input', handlers.assumptions);
+      el.rimSpeed?.addEventListener('input', handlers.assumptions);
       el.year?.addEventListener('change', handlers.history);
       el.setOut?.addEventListener('input', handlers.assumptions);
       el.historyBranch?.addEventListener('change', handlers.history);
@@ -2566,6 +2585,7 @@
       el.season?.removeEventListener('change', handlers.assumptions);
       el.profile?.removeEventListener('change', handlers.assumptions);
       el.partySize?.removeEventListener('input', handlers.assumptions);
+      el.rimSpeed?.removeEventListener('input', handlers.assumptions);
       el.year?.removeEventListener('change', handlers.history);
       el.setOut?.removeEventListener('input', handlers.assumptions);
       el.historyBranch?.removeEventListener('change', handlers.history);

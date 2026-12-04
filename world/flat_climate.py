@@ -552,7 +552,7 @@ def blocked(grid, u, v, elevation):
     height (:data:`BLOCK_HEIGHT_M`): the air is turned along the range and
     the lee lies in its shelter."""
     ground = np.maximum(np.asarray(elevation, dtype=float), 0.0)
-    de, dn = grid.gradient(grid.smooth(ground, 1))
+    de, dn = grid.gradient(_felt_ground(grid, grid.smooth(ground, 1)))
     slope = np.hypot(de, dn)
     steep = slope > 1.0                                  # 1 m per km
     ne = np.where(steep, de / np.maximum(slope, 1e-9), 0.0)
@@ -681,13 +681,32 @@ def column_capacity(t_c):
     return COLUMN_CAPACITY_15 * saturation(t_c) / saturation(15.0)
 
 
+#: The narrowest relief that lifts the moist air as a whole, km, and the
+#: narrowest front a sea breeze gathers it on. Air flows round or over a
+#: hill much narrower than this in lee waves, and the column's rain-out does
+#: not feel it. Every cell of a sheet of usual size
+#: is wider; it matters on a sheet a few kilometres across, such as a habitat
+#: cylinder's floor, where a steady rim wind otherwise climbed every 70 m
+#: bump at many metres a second and striped the rain row by row.
+LIFTING_RELIEF_KM = 1.0
+
+
+def _felt_ground(grid, ground):
+    """``ground`` (or a breeze's convergence) as the moist air feels it:
+    unchanged on cells at least :data:`LIFTING_RELIEF_KM` wide, smoothed to
+    that width on finer ones."""
+    if grid.cell_km >= LIFTING_RELIEF_KM:
+        return ground
+    return grid.smooth_km(ground, LIFTING_RELIEF_KM)
+
+
 def _rain_rates(grid, u, v, elevation):
     """The steady rain-out rate (s^-1) and the orographic one from the wind
     climbing the ground, per month."""
     divergence = grid.divergence(u, v) / 1000.0
     stability = np.clip(1.0 - divergence / DIVERGENCE_REF, 0.25, 4.0)
     base = stability / (RAIN_DAYS * SECONDS_PER_DAY)
-    de, dn = grid.gradient(np.maximum(np.asarray(elevation, dtype=float), 0.0))
+    de, dn = grid.gradient(_felt_ground(grid, np.maximum(np.asarray(elevation, dtype=float), 0.0)))
     climb = np.maximum(u * de + v * dn, 0.0) / 1000.0     # m/s
     return base, OROGRAPHIC_EFFICIENCY * climb / VAPOUR_HEIGHT_M
 
@@ -817,10 +836,10 @@ def fine_rain(cg, moist: Moisture, u, v, breeze, elevation):
     grid = cg.fine
     base = cg.up(moist.base_rate)
     # The ground as the air feels it: a cell's own bumps lift no rain.
-    ground = grid.smooth(np.maximum(np.asarray(elevation, dtype=float), 0.0), 2)
+    ground = _felt_ground(grid, grid.smooth(np.maximum(np.asarray(elevation, dtype=float), 0.0), 2))
     de, dn = grid.gradient(ground)
     climb = np.maximum(u * de + v * dn, 0.0) / 1000.0
-    converging = np.maximum(-grid.divergence(breeze[0], breeze[1]) / 1000.0, 0.0)
+    converging = _felt_ground(grid, np.maximum(-grid.divergence(breeze[0], breeze[1]) / 1000.0, 0.0))
     rate = base + OROGRAPHIC_EFFICIENCY * climb / VAPOUR_HEIGHT_M + converging
     # A slope takes at most :data:`FINE_SHARE` times its block's rain: the
     # block's air cannot all rain on one cell of it.
