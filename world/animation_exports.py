@@ -68,6 +68,10 @@ FLYTHROUGH_SECONDS = (2, 180)
 FLYTHROUGH_FORMATS = ("mp4", "webm")
 #: The kinds whose frames the page draws and streams here.
 STREAMED = (TURNTABLE, WAR, FLYTHROUGH)
+#: A ringworld's Day & night played through one lighting cycle: the shadow
+#: screens' night bands sweeping over its saved relief map
+#: (world/ringworld.py ``clock_offset`` and ``lit_at``, as the map shows them).
+RING_NIGHT = "ring-night"
 
 
 def integer(value, default, low, high, label):
@@ -109,6 +113,8 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
         return prepare_war(source_dir, output_root, animation_id, body)
     if kind == FLYTHROUGH:
         return prepare_flythrough(source_dir, output_root, animation_id, body)
+    if kind == RING_NIGHT:
+        return prepare_ring_night(source_dir, output_root, animation_id, body)
     if kind not in KINDS or fmt not in FORMATS:
         raise ValueError("Choose Deep Time, realm growth, Chronicle borders or weather year, and GIF, WebP, MP4 or WebM.")
     width = integer(body.get("width"), 960, 640, 1280, "Width")
@@ -288,6 +294,48 @@ def prepare_flythrough(source_dir, output_root, animation_id, body) -> Animation
                "title": title.strip()}
     return AnimationSpec(str(source_dir), str(output_root), animation_id, FLYTHROUGH, fmt, width,
                          fps, seconds * fps, options, (), fingerprint(source_dir, ()))
+
+
+def prepare_ring_night(source_dir, output_root, animation_id, body) -> AnimationSpec:
+    """A ringworld's lighting cycle over its relief map, at evenly spaced
+    hours from midnight at the map's middle."""
+    fmt = _choice(body, "format", "gif", FORMATS, "Choose GIF, WebP, MP4 or WebM.")
+    width = integer(body.get("width"), 960, 640, 1280, "Width")
+    if width not in WIDTHS:
+        raise ValueError("Choose 640, 960 or 1280 pixels wide.")
+    fps = integer(body.get("fps"), 6, 1, 12, "Frames per second")
+    frames = integer(body.get("frames"), 24, 4, MAX_FRAMES, "Frame count")
+    config = read_json(os.path.join(source_dir, "world_config.json"), {}) or {}
+    if config.get("flat_edge") != "ring" or not os.path.isfile(os.path.join(source_dir, "maps", "relief.png")):
+        raise ValueError("Open a built ringworld to export its day and night.")
+    inputs = ("world_data.npz", "world_config.json", "maps/relief.png")
+    return AnimationSpec(str(source_dir), str(output_root), animation_id, RING_NIGHT, fmt, width,
+                         fps, frames, {}, inputs, fingerprint(source_dir, inputs))
+
+
+def _ring_night_frames(spec, check):
+    """The relief map with the night laid over it as the map's Day & night
+    lays it (world/flat_almanac.py ``light_at``), hour by hour."""
+    from .flat_almanac import NIGHT_ALPHA, NIGHT_RGB, _setup, light_at
+    setup = _setup(spec.source_dir)
+    cycle = float(setup["day_hours"])
+    with Image.open(Path(spec.source_dir) / "maps" / "relief.png") as picture:
+        base = picture.convert("RGBA")
+    for index in range(spec.frames):
+        check()
+        hour = cycle * index / spec.frames
+        dark = 1.0 - light_at(setup, 0, hour)
+        alpha = np.round(255.0 * NIGHT_ALPHA * dark * setup["grid"].inside).astype(np.uint8)
+        night = np.zeros((*alpha.shape, 4), dtype=np.uint8)
+        night[..., :3] = NIGHT_RGB
+        night[..., 3] = alpha
+        layer = Image.fromarray(night, "RGBA").resize(base.size, Image.Resampling.BILINEAR)
+        frame = base.copy()
+        frame.alpha_composite(layer)
+        # As wide as the belt is long, rounded to even rows for video.
+        aspect = spec.width / (2 * math.ceil(spec.width * base.height / base.width / 2))
+        yield caption(frame, spec.width, f"Day and night | hour {hour:.2f} of {cycle:g} at the map's middle"
+                      f" | {index + 1}/{spec.frames}", aspect=aspect)
 
 
 def axial_tilt(source_dir):
@@ -531,10 +579,11 @@ def assert_current(spec):
         raise ValueError("The saved source changed during export. Start a fresh export; no animation was published.")
 
 
-def caption(image, width, text, subtitle=None):
+def caption(image, width, text, subtitle=None, aspect=2.0):
     """Fixed size preserves the full source aspect; the caption travels with
-    it, and a subtitle (a Chronicle frame's events) under it."""
-    height = round(width / 2)
+    it, and a subtitle (a Chronicle frame's events) under it. A frame is two
+    wide to one high unless ``aspect`` says otherwise (a ring's long belt)."""
+    height = round(width / aspect)
     band = 76 if subtitle is not None else 48
     canvas = Image.new("RGB", (width, height + band), "#18202c")
     image = image.convert("RGB")
@@ -561,6 +610,9 @@ def source_frames(spec, check=lambda: None):
     """Yield captured numerical reads or real saved frames, one frame at a time."""
     if spec.kind in STREAMED:
         yield from _turntable_frames(spec, check)
+        return
+    if spec.kind == RING_NIGHT:
+        yield from _ring_night_frames(spec, check)
         return
     if spec.kind == "deep-time":
         view = spec.options.get("view") or "climate"
