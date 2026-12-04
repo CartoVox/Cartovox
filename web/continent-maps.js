@@ -5523,6 +5523,12 @@
         worldId: current.worldId,
         season: current.season || 'midsummer',
         view: current.view,
+        // Over the middle of the map as it is framed; on leaving, the map
+        // is centred where the camera was (the grid spans the map's frame).
+        start: { fx: current.camera.cx / info.frame.width, fy: current.camera.cy / info.frame.height },
+        onClose: where => {
+          if (open === current && where) flyTo(where.fx, where.fy, current.camera.scale, 0);
+        },
         views: (info.views || []).map(row => ({ value: row.id, label: row.title, seasonal: Boolean(row.seasonal) })),
         async loadGround({ nodes, signal }) {
           const response = await win.fetch(`${subjectRoute(current, 'terrain3d')}&nodes=${nodes}`, { signal });
