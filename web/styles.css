@@ -4186,6 +4186,14 @@ g.plate-mark * { vector-effect: none; }
 .cell-inspector-head > .world-tool-ledge { grid-area: pin; }
 .cell-inspector-actions { grid-area: actions; display: flex; align-items: center; gap: 6px; }
 .cell-inspector-head .icon-btn { font-size: var(--text-xl); line-height: 1; }
+/* A flat world's or a ring's cell opens in 3D from here (flat-world-3d.js). */
+.cell-inspector-3d {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: var(--space-2) 14px 0;
+}
+.cell-inspector-3d[hidden] { display: none; }
 .cell-inspector-body {
   max-height: calc(100vh - 260px);
   overflow-y: auto;
@@ -11384,6 +11392,8 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #btn-erosion-lab { --icn: var(--icn-erosion); }
 #btn-report-map { --icn: var(--icn-report); }
 #btn-turn-world { --icn: var(--icn-turn); }
+#btn-flat-explore3d { --icn: var(--icn-voxels); }
+#btn-ringworld-arch { --icn: var(--icn-arch); }
 #btn-export-dropdown { --icn: var(--icn-export); }
 #btn-export-dropdown > .icon:not(.icon-caret) { display: none; }
 

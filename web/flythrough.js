@@ -60,6 +60,8 @@
   ]);
   const MAX_VIEWS = 24;
   const MAX_PINS = 90;
+  /* How high the eye stands over the floor in the Arch view, metres drawn. */
+  const ARCH_EYE = 200;
   const STATUS_POLL_MS = 600;
   /* Chunk meshes built in one frame while flying: the rest wait a frame. */
   const BUILDS_PER_FRAME = 6;
@@ -149,10 +151,16 @@
     #include <common>
     #include <logdepthbuf_pars_vertex>
     attribute float aWet;
+    uniform float uRingRadius;
     varying vec3 vWorld;
     varying float vWet;
     void main() {
       vec4 world = modelMatrix * vec4(position, 1.0);
+      if (uRingRadius > 0.0) {
+        // A ring's far water sinks a little, more the farther it is, so the
+        // depth buffer never mistakes low land for sea across the Arch.
+        world.xy += normalize(vec2(world.x, world.y - uRingRadius)) * length(cameraPosition - world.xyz) * 4e-5;
+      }
       vWorld = world.xyz;
       vWet = aWet;
       gl_Position = projectionMatrix * viewMatrix * world;
@@ -174,6 +182,10 @@
     uniform vec3 uFog;
     uniform float uFogNear;
     uniform float uFogFar;
+    uniform float uRingRadius;
+    uniform vec4 uRingNight;
+    uniform float uRingSoft;
+    uniform float uRingLampOn;
     varying vec3 vWorld;
     varying float vWet;
     float footprint;
@@ -186,7 +198,16 @@
     }
     void main() {
       #include <logdepthbuf_fragment>
+      // On a ring the water's up is toward the axis and its ripples run
+      // along the floor (web/flythrough-ring.js); elsewhere up is y.
+      vec3 up = vec3(0.0, 1.0, 0.0);
+      vec3 along = vec3(1.0, 0.0, 0.0);
       vec2 p = vWorld.xz / uScale;
+      if (uRingRadius > 0.0) {
+        up = vec3(normalize(vec2(-vWorld.x, uRingRadius - vWorld.y)), 0.0);
+        along = vec3(up.y, -up.x, 0.0);
+        p = vec2(atan(vWorld.x, uRingRadius - vWorld.y) * uRingRadius, vWorld.z) / uScale;
+      }
       footprint = max(length(dFdx(p)), length(dFdy(p)));
       vec2 slope = ripple(p, vec2(0.80, 0.60), 0.21, 0.35, uTime) * 2.2
         + ripple(p, vec2(-0.47, 0.88), 0.53, 0.62, uTime) * 1.1
@@ -195,15 +216,24 @@
         + ripple(p, vec2(0.17, -0.99), 2.91, 2.05, uTime) * 0.35
         + ripple(p, vec2(-0.93, 0.36), 4.67, 2.70, uTime) * 0.22
         + ripple(p, vec2(0.58, 0.81), 7.39, 3.40, uTime) * 0.12;
-      vec3 normal = normalize(vec3(-slope.x * 0.035, 1.0, -slope.y * 0.035));
+      vec3 local = vec3(-slope.x * 0.035, 1.0, -slope.y * 0.035);
+      vec3 normal = normalize(along * local.x + up * local.y + vec3(0.0, 0.0, local.z));
       vec3 eye = normalize(cameraPosition - vWorld);
       float facing = clamp(dot(normal, eye), 0.0, 1.0);
       float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
       vec3 reflected = reflect(-eye, normal);
-      vec3 sky = mix(uHorizon, uSky, clamp(reflected.y * 1.6, 0.0, 1.0));
+      vec3 sky = mix(uHorizon, uSky, clamp(dot(reflected, up) * 1.6, 0.0, 1.0));
       vec3 colour = mix(uDeep, sky, fresnel);
-      float glint = pow(max(dot(reflected, normalize(uSun)), 0.0), 220.0) * step(0.0, uSun.y);
+      // A ring's lamp stands at its axis: each wave sees it its own way.
+      vec3 sun = uRingLampOn > 0.0 ? vec3(-vWorld.x, uRingRadius - vWorld.y, -vWorld.z) : uSun;
+      float glint = pow(max(dot(reflected, normalize(sun)), 0.0), 220.0) * step(0.0, dot(sun, up));
       colour += uSunColour * glint * 2.5;
+      if (uRingNight.w > 0.0) {
+        // A ring's sea is dark under the screens' night, as its floor is.
+        float phase = fract(uRingNight.x + uRingNight.y * atan(vWorld.x, uRingRadius - vWorld.y) / 6.283185307);
+        float lit = 1.0 - smoothstep(-uRingSoft, uRingSoft, abs(phase - 0.5) - uRingNight.z * 0.5);
+        colour *= mix(0.22, 1.0, lit);
+      }
       float distance = length(cameraPosition - vWorld);
       float haze = smoothstep(uFogNear, uFogFar, distance);
       // A lake's or river's edge fades into the ground between nodes.
@@ -219,22 +249,89 @@
       vec4 placed = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       gl_Position = placed.xyww;
     }`;
-  /* The sky: zenith to horizon by height, the sun's disc and its glow. */
+  /* The sky: zenith to horizon by height above the camera's own horizon
+     (on a ring, up is toward the axis), the sun's disc and its glow. */
   const SKY_FRAGMENT = `
     uniform vec3 uZenith;
     uniform vec3 uHorizon;
     uniform vec3 uSun;
     uniform vec3 uSunColour;
+    uniform vec3 uUp;
     varying vec3 vDirection;
     void main() {
       vec3 d = normalize(vDirection);
-      float up = clamp(d.y, -0.2, 1.0);
+      float up = clamp(dot(d, uUp), -0.2, 1.0);
       vec3 colour = mix(uHorizon, uZenith, pow(clamp(up, 0.0, 1.0), 0.55));
       float toward = max(dot(d, normalize(uSun)), 0.0);
       colour += uSunColour * (pow(toward, 900.0) * 6.0 + pow(toward, 12.0) * 0.25);
       gl_FragColor = vec4(colour, 1.0);
       #include <colorspace_fragment>
     }`;
+
+  /* The rim walls' tops as lines a few pixels wide at any distance
+     (web/flythrough-ring.js ``ribbon``): each point pushed aside on the
+     screen, across the line toward its next point. */
+  const RIM_VERTEX = `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    attribute vec3 aNext;
+    attribute float aSide;
+    uniform vec2 uViewport;
+    uniform float uWidth;
+    void main() {
+      vec4 here = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      vec4 next = projectionMatrix * modelViewMatrix * vec4(aNext, 1.0);
+      vec2 a = here.xy / max(abs(here.w), 1e-6) * uViewport;
+      vec2 b = next.xy / max(abs(next.w), 1e-6) * uViewport;
+      vec2 along = length(b - a) > 1e-6 ? normalize(b - a) : vec2(1.0, 0.0);
+      vec2 aside = vec2(-along.y, along.x) * aSide * uWidth;
+      here.xy += aside / uViewport * here.w;
+      gl_Position = here;
+      #include <logdepthbuf_vertex>
+    }`;
+  const RIM_FRAGMENT = `
+    #include <common>
+    #include <logdepthbuf_pars_fragment>
+    uniform vec3 uColour;
+    void main() {
+      #include <logdepthbuf_fragment>
+      gl_FragColor = vec4(uColour, 0.9);
+      #include <colorspace_fragment>
+    }`;
+
+  /* A ring's floor in the lamp's day and the screens' night. A central
+     lamp (or the floor's own lamps) stands at the axis and lights each
+     point from there (uRingLamp, its colour and strength; the bundled
+     renderer has no point light); its light, and most of the sky's, fade
+     where world/ringworld.py ``lit_at`` puts the night (web/flythrough-ring.js
+     ``lightAt``), with the screens' soft edge. uRingNight: the clock (a
+     share of the cycle), the screens' rate round the ring (direction times
+     screens), the daylight share, and 1 to apply it. */
+  function ringNightShader(shader, uniforms) {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n      varying vec3 vRingWorld;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n      vRingWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+      varying vec3 vRingWorld;
+      uniform vec4 uRingNight;
+      uniform float uRingRadius;
+      uniform float uRingSoft;
+      uniform float uRingNightSky;
+      uniform vec3 uRingLamp;`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      if (uRingNight.w > 0.0) {
+        float share = atan(vRingWorld.x, uRingRadius - vRingWorld.y) / 6.283185307;
+        float phase = fract(uRingNight.x + uRingNight.y * share);
+        float lit = 1.0 - smoothstep(-uRingSoft, uRingSoft, abs(phase - 0.5) - uRingNight.z * 0.5);
+        vec3 toLamp = normalize((viewMatrix * vec4(-vRingWorld.x, uRingRadius - vRingWorld.y, -vRingWorld.z, 0.0)).xyz);
+        reflectedLight.directDiffuse += uRingLamp * max(dot(normal, toLamp), 0.0) * BRDF_Lambert(diffuseColor.rgb);
+        reflectedLight.directDiffuse *= lit;
+        reflectedLight.directSpecular *= lit;
+        reflectedLight.indirectDiffuse *= mix(uRingNightSky, 1.0, lit);
+      }`);
+  }
 
   function markup(subject) {
     const options = (rows, chosen, label = row => t(row.label)) => rows.map(row =>
@@ -266,7 +363,10 @@
               <select data-fly="mode">
                 <option value="free">${escapeHtml(t('Fly freely'))}</option>
                 <option value="orbit">${escapeHtml(t('Orbit a point'))}</option>
+                ${subject.kind === 'ring' ? `<option value="arch">${escapeHtml(t('View the Arch'))}</option>` : ''}
               </select></label>
+            <label class="flythrough-field"><span>${escapeHtml(t('Field of view'))} <output data-fly="fov-value"></output></span>
+              <input type="range" data-fly="fov" min="30" max="120" step="1" value="${subject.mode === 'arch' ? 100 : 55}"></label>
             <label class="flythrough-field"><span>${escapeHtml(t('Height'))} <output data-fly="exaggeration-value"></output></span>
               <input type="range" data-fly="exaggeration" min="1" max="10" step="0.5" value="${subject.kind === 'city' ? 1 : 2}"></label>
             ${views.length ? `<label class="flythrough-field"><span>${escapeHtml(t('Ground shows'))}</span>
@@ -277,7 +377,7 @@
               <select data-fly="picture">${options(PICTURES, 2048)}</select></label>`}
             <label class="flythrough-field"><span>${escapeHtml(t('Time of day'))} <output data-fly="hour-value"></output></span>
               <input type="range" data-fly="hour" min="0" max="24" step="0.25" value="10.5"></label>
-            <label class="flythrough-field"><span>${escapeHtml(t('Season'))}</span>
+            <label class="flythrough-field"${subject.kind === 'ring' ? ' hidden' : ''}><span>${escapeHtml(t('Season'))}</span>
               <select data-fly="season">${options(SEASONS, subject.season || 'midsummer')}</select></label>
             <label class="flythrough-check"><input type="checkbox" data-fly="pins-on" checked> ${escapeHtml(t('Place pins'))}</label>
             <label class="flythrough-check"><input type="checkbox" data-fly="water-on" checked> ${escapeHtml(t('Water'))}</label>
@@ -309,6 +409,9 @@
               <button type="button" class="btn btn-primary btn-sm" data-fly="export">${escapeHtml(t('Export video'))}</button>
               <button type="button" class="btn btn-ghost btn-sm" data-fly="stop" hidden>${escapeHtml(t('Stop'))}</button>
             </div>
+            <div class="flythrough-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-fly="still">${escapeHtml(t('Save this view as PNG'))}</button>
+            </div>
             <progress data-fly="export-progress" max="1" value="0" hidden></progress>
             <p class="flythrough-note" data-fly="export-status" role="status" aria-live="polite"></p>
             <a class="flythrough-download" data-fly="download" href="#" hidden></a>
@@ -330,6 +433,7 @@
   function createViewer(subject, { document: doc = root.document, window: win = root, request = null } = {}) {
     const T = win.THREE;
     const core = win.AtlasFlythroughCore;
+    const rings = win.AtlasFlythroughRing;
     const fetcher = request || win.fetch.bind(win);
     const dialog = doc.createElement('dialog');
     dialog.className = 'flythrough';
@@ -347,6 +451,8 @@
     let terrainMaterial = null, waterMaterial = null, skyMaterial = null, texture = null;
     let terrain = null, sea = null, sky = null, sun = null, ambient = null, models = null;
     let chunks = [], pins = [], extent = 1;
+    // A ringworld's floor is bent into its cylinder (web/flythrough-ring.js).
+    let ring = null, ringParts = null, ringUniforms = null, rimMaterial = null, screens = [];
     let raf = 0, last = 0, clock = 0, idleSince = 0, frameIndex = 0;
     let disposed = false, contextLost = false, exporting = null, flight = null;
     let loadController = null, pictureController = null;
@@ -368,6 +474,7 @@
       $('message').hidden = !text;
     }
     const exaggeration = () => Number($('exaggeration').value) || 1;
+    const mode = () => $('mode').value;
     const hour = () => Number($('hour').value);
     const season = () => $('season').value;
 
@@ -389,11 +496,18 @@
       sun = new T.DirectionalLight(0xffffff, 3);
       ambient = new T.HemisphereLight(0xbfd6ee, 0x5a5348, 1);
       scene.add(sun, ambient, sun.target);
+      // A ring's lamp at the axis lights its floor in the floor's shader:
+      // its colour and strength (uRingLamp), not fading with distance (the
+      // floor is all one distance from it).
+      ringUniforms = { uRingNight: { value: [0, 1, 0.5, 0] }, uRingRadius: { value: 0 },
+        uRingSoft: { value: rings?.PENUMBRA ?? 0.004 }, uRingNightSky: { value: 0.3 },
+        uRingLamp: { value: new T.Color(0, 0, 0) } };
       skyMaterial = new T.ShaderMaterial({
         vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: T.BackSide,
         depthWrite: false, depthTest: false,
         uniforms: { uZenith: { value: new T.Color() }, uHorizon: { value: new T.Color() },
-          uSun: { value: new T.Vector3(0, 1, 0) }, uSunColour: { value: new T.Color() } },
+          uSun: { value: new T.Vector3(0, 1, 0) }, uSunColour: { value: new T.Color() },
+          uUp: { value: new T.Vector3(0, 1, 0) } },
       });
       sky = new T.Mesh(new T.SphereGeometry(1, 32, 16), skyMaterial);
       sky.renderOrder = -10; sky.frustumCulled = false;
@@ -405,7 +519,8 @@
           uTime: { value: 0 }, uScale: { value: 40 }, uSun: { value: new T.Vector3(0, 1, 0) },
           uSunColour: { value: new T.Color() }, uSky: { value: new T.Color() }, uHorizon: { value: new T.Color() },
           uDeep: { value: new T.Color(0.02, 0.08, 0.13) }, uFog: { value: new T.Color() },
-          uFogNear: { value: 1e5 }, uFogFar: { value: 1e6 },
+          uFogNear: { value: 1e5 }, uFogFar: { value: 1e6 }, uRingRadius: { value: 0 },
+          uRingNight: ringUniforms.uRingNight, uRingSoft: ringUniforms.uRingSoft, uRingLampOn: { value: 0 },
         },
       });
       scene.fog = new T.Fog(0xffffff, 1e5, 1e6);
@@ -423,6 +538,15 @@
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      rimViewport();
+    }
+
+    /* The rim lines' widths are in the drawing buffer's pixels. */
+    function rimViewport() {
+      if (!rimMaterial || !renderer) return;
+      const size = renderer.getDrawingBufferSize(new T.Vector2());
+      rimMaterial.uniforms.uViewport.value.set(size.x / 2, size.y / 2);
+      rimMaterial.uniforms.uWidth.value = Math.max(1.2, size.y / 700);
     }
 
     function disposeObject(object) {
@@ -442,17 +566,127 @@
       extent = Math.max(h.extent_m[0], h.extent_m[1]);
       terrainMaterial?.dispose();
       terrainMaterial = new T.MeshStandardMaterial({ map: texture, roughness: 0.92, metalness: 0, side: T.DoubleSide });
-      chunks = core.chunkLayout(h.width, h.height).map(chunk => ({
-        chunk, bounds: core.chunkBounds(ground, chunk, exaggeration()), step: 0, mesh: null, water: null, built: new Map(),
-      }));
-      // The sea: one sheet at sea level well past the map's edges.
+      if (ring) terrainMaterial.onBeforeCompile = shader => ringNightShader(shader, ringUniforms);
+      chunks = ring
+        ? rings.chunkLayout(h.width, h.height).chunks.map(chunk => ({
+          chunk, sphere: rings.chunkSphere(ring, ground, chunk, exaggeration()), step: 0, mesh: null, water: null, built: new Map(),
+        }))
+        : core.chunkLayout(h.width, h.height).map(chunk => ({
+          chunk, bounds: core.chunkBounds(ground, chunk, exaggeration()), step: 0, mesh: null, water: null, built: new Map(),
+        }));
       disposeObject(sea);
-      sea = new T.Mesh(wholeWater(new T.PlaneGeometry(extent * 6, extent * 6)), waterMaterial);
-      sea.rotation.x = -Math.PI / 2;
+      if (ring) installRing();
+      else {
+        // The sea: one sheet at sea level well past the map's edges.
+        sea = new T.Mesh(wholeWater(new T.PlaneGeometry(extent * 6, extent * 6)), waterMaterial);
+        sea.rotation.x = -Math.PI / 2;
+        sea.name = 'flythrough-sea';
+        sea.visible = $('water-on').checked && h.min_m < 0;
+        scene.add(sea);
+      }
+      waterMaterial.uniforms.uScale.value = 8;
+      waterMaterial.uniforms.uRingRadius.value = ring ? ring.radius : 0;
+      ringUniforms.uRingRadius.value = ring ? ring.radius : 0;
+    }
+
+    /* A ring's furniture: its sea, a cylinder at the floor's sea level;
+       the rim walls, standing from below the deepest floor to above the
+       rim so no sea or mountain meets them with a gap, and a line along
+       each wall's top that the Arch is traced by; the hull outside; and,
+       under a central lamp, the lamp at the axis and the shadow screens
+       circling between it and the floor. */
+    function installRing() {
+      disposeRing();
+      const h = ground.header, R = ring.radius, W = ring.width;
+      const group = ringParts = new T.Group();
+      group.name = 'flythrough-ring';
+      // The sea's facets lie on the floor's own columns of nodes, a little
+      // under sea level, so low land between them is never under water.
+      sea = new T.Mesh(wholeWater(cylinderGeometry(rings.cylinder(ring, R + Math.max(2, exaggeration()), -W / 2, W / 2,
+        h.width - 1))), waterMaterial);
+      sea.renderOrder = 1;
+      sea.frustumCulled = false;
       sea.name = 'flythrough-sea';
       sea.visible = $('water-on').checked && h.min_m < 0;
       scene.add(sea);
-      waterMaterial.uniforms.uScale.value = 8;
+      const wallMaterial = new T.MeshStandardMaterial({ color: 0x9a9b94, roughness: 0.85, metalness: 0.15, side: T.DoubleSide });
+      wallMaterial.onBeforeCompile = shader => ringNightShader(shader, ringUniforms);
+      rimMaterial = new T.ShaderMaterial({ vertexShader: RIM_VERTEX, fragmentShader: RIM_FRAGMENT, transparent: true,
+        depthWrite: false, uniforms: { uViewport: { value: new T.Vector2(1, 1) }, uWidth: { value: 1.4 },
+          uColour: { value: new T.Color(0.96, 0.94, 0.88) } } });
+      const step = Math.max(1, Math.round((h.width - 1) / 1024));
+      let bottom = 0, thick = 0;
+      for (const side of [-1, 1]) {
+        const wall = rings.wallStrip(ring, ground, side, { exaggeration: exaggeration(), step });
+        const shape = new T.BufferGeometry();
+        shape.setAttribute('position', new T.BufferAttribute(wall.positions, 3));
+        shape.setIndex(new T.BufferAttribute(wall.index, 1));
+        shape.computeVertexNormals();
+        const mesh = new T.Mesh(shape, wallMaterial);
+        mesh.name = side < 0 ? 'flythrough-rim-north' : 'flythrough-rim-south';
+        const count = wall.positions.length / 12;
+        const band = rings.ribbon(wall.positions.slice(3 * count, 6 * count));
+        const line = new T.BufferGeometry();
+        line.setAttribute('position', new T.BufferAttribute(band.positions, 3));
+        line.setAttribute('aNext', new T.BufferAttribute(band.next, 3));
+        line.setAttribute('aSide', new T.BufferAttribute(band.side, 1));
+        line.setIndex(new T.BufferAttribute(band.index, 1));
+        const rim = new T.Mesh(line, rimMaterial);
+        rim.frustumCulled = false;
+        rim.renderOrder = 3;
+        group.add(mesh, rim);
+        bottom = Math.min(bottom, wall.bottom);
+        thick = Math.abs(wall.zOut - wall.z);
+      }
+      const hull = new T.Mesh(cylinderGeometry(rings.cylinder(ring, R - bottom, -W / 2 - thick, W / 2 + thick, 512)),
+        new T.MeshStandardMaterial({ color: 0x40454c, roughness: 0.6, metalness: 0.4, side: T.DoubleSide }));
+      hull.name = 'flythrough-hull';
+      group.add(hull);
+      screens = [];
+      if (ring.light === 'central') {
+        const sunDisc = new T.Mesh(new T.SphereGeometry(R * 0.006, 32, 16),
+          new T.MeshBasicMaterial({ color: 0xfff4dc, fog: false, toneMapped: false }));
+        const halo = new T.Mesh(new T.SphereGeometry(R * 0.011, 32, 16), new T.MeshBasicMaterial({
+          color: 0xffe2a8, transparent: true, opacity: 0.16, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
+        sunDisc.position.set(0, R, 0);
+        halo.position.set(0, R, 0);
+        sunDisc.name = 'flythrough-lamp';
+        group.add(sunDisc, halo);
+        // A screen at a share of the radius casts its own angle on the
+        // floor; its width along the axis is the belt's at that share.
+        const screenMaterial = new T.MeshBasicMaterial({ color: 0x1b1f27, side: T.DoubleSide });
+        const reach = R * rings.SCREEN_RADIUS;
+        for (const band of rings.nightBands(ring, hour())) {
+          const half = W * rings.SCREEN_RADIUS * 0.52;
+          const mesh = new T.Mesh(cylinderGeometry(rings.cylinder(ring, reach, -half, half, 24,
+            { from: -band.half, to: band.half, onAxis: true })), screenMaterial);
+          mesh.position.set(0, R, 0);
+          mesh.name = 'flythrough-screen';
+          screens.push(mesh);
+          group.add(mesh);
+        }
+      }
+      scene.add(group);
+      rimViewport();
+    }
+
+    function cylinderGeometry(shape) {
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute('position', new T.BufferAttribute(shape.positions, 3));
+      geometry.setAttribute('normal', new T.BufferAttribute(shape.normals, 3));
+      geometry.setAttribute('uv', new T.BufferAttribute(shape.uvs, 2));
+      geometry.setIndex(new T.BufferAttribute(shape.index, 1));
+      geometry.computeBoundingSphere();
+      return geometry;
+    }
+
+    function disposeRing() {
+      if (!ringParts) return;
+      ringParts.traverse(child => { child.geometry?.dispose?.(); child.material?.dispose?.(); });
+      ringParts.parent?.remove(ringParts);
+      ringParts = null;
+      rimMaterial = null;
+      screens = [];
     }
 
     /* Water that is water all over: every vertex wet. */
@@ -466,6 +700,7 @@
       let built = entry.built.get(step);
       if (built) return built;
       const data = core.buildChunk(ground, entry.chunk, step, { exaggeration: exaggeration() });
+      if (ring) rings.bendMesh(ring, data);
       const geometry = new T.BufferGeometry();
       geometry.setAttribute('position', new T.BufferAttribute(data.positions, 3));
       geometry.setAttribute('normal', new T.BufferAttribute(data.normals, 3));
@@ -477,6 +712,7 @@
       // Near the camera lakes and rivers are water at every node; farther
       // off the map's own picture shows them.
       const inland = step <= 2 ? core.buildInlandWater(ground, entry.chunk, 1, exaggeration()) : null;
+      if (inland && ring) rings.bendMesh(ring, inland);
       if (inland) {
         const shape = new T.BufferGeometry();
         shape.setAttribute('position', new T.BufferAttribute(inland.positions, 3));
@@ -498,7 +734,9 @@
       const eye = [camera.position.x, camera.position.y, camera.position.z];
       let builds = 0;
       for (const entry of chunks) {
-        const step = core.stepFor(core.boxDistance(entry.bounds, eye), entry.bounds.size, quality.state.bias);
+        const step = ring
+          ? core.stepFor(rings.sphereDistance(entry.sphere, eye), entry.sphere.size, quality.state.bias)
+          : core.stepFor(core.boxDistance(entry.bounds, eye), entry.bounds.size, quality.state.bias);
         if (step === entry.step) continue;
         if (!entry.built.has(step)) {
           if (!force && builds >= BUILDS_PER_FRAME && entry.mesh) continue;
@@ -570,6 +808,10 @@
     /* The sun, sky, light and haze for the hour and the season. */
     function lighting() {
       if (!renderer || !ground) return;
+      if (ring) { ringLighting(); return; }
+      waterMaterial.uniforms.uRingLampOn.value = 0;
+      ambient.groundColor.set(0x5a5348);
+      skyMaterial.uniforms.uUp.value.set(0, 1, 0);
       const direction = core.sunDirection({ latitude: ground.header.latitude ?? 45,
         tilt: ground.header.axial_tilt_deg ?? 23.5, season: season(), hour: hour() });
       const look = core.skyFor(direction.elevation);
@@ -596,6 +838,54 @@
       $('hour-value').value = `${String(Math.floor(hour()) % 24).padStart(2, '0')}:${String(Math.round((hour() % 1) * 60)).padStart(2, '0')}`;
     }
 
+    /* A ring's light at the hour of its cycle (world/ringworld.py): a
+       central lamp or local lamps light the floor from overhead everywhere,
+       and the night is where the screens' bands fall; an orbiting ring
+       faces its distant star for half of each turn. The sky at the camera
+       is the day's or the night's as its own spot of floor is lit. */
+    function ringLighting() {
+      const now = hour();
+      const clock = now / ring.cycleHours;
+      const here = rings.lightAt(ring, cam.x, now, 0.02);
+      const look = core.skyFor(-0.3 + 1.35 * here);
+      const up = rings.frameAt(ring, cam.x).up;
+      let toward;
+      if (ring.light === 'orbital') {
+        const star = rings.starDirection(ring, now);
+        sun.position.set(star[0] * ring.radius * 3, ring.radius + star[1] * ring.radius * 3, star[2] * ring.radius * 3);
+        sun.target.position.set(0, ring.radius, 0);
+        sun.intensity = 3.2;
+        ringUniforms.uRingLamp.value.setRGB(0, 0, 0);
+        ringUniforms.uRingNight.value.splice(0, 4, clock, ring.direction, 0.5, 1);
+        toward = new T.Vector3(...star);
+      } else {
+        sun.intensity = 0;
+        ringUniforms.uRingLamp.value.setRGB(3.1, 2.95, 2.7);
+        ringUniforms.uRingNight.value.splice(0, 4, clock, ring.direction * ring.screens, ring.daylight, 1);
+        toward = new T.Vector3(-camera.position.x, ring.radius - camera.position.y, -camera.position.z).normalize();
+      }
+      const bands = rings.nightBands(ring, now);
+      screens.forEach((mesh, index) => { mesh.rotation.z = bands[index]?.centre ?? 0; });
+      ambient.intensity = 0.35 + 1.1 * look.ambient;
+      ambient.color.setRGB(...look.zenith.map(value => Math.min(1, value * 1.2 + 0.25)));
+      ambient.groundColor.copy(ambient.color);
+      skyMaterial.uniforms.uZenith.value.setRGB(...look.zenith);
+      skyMaterial.uniforms.uHorizon.value.setRGB(...look.horizon);
+      skyMaterial.uniforms.uSun.value.copy(toward);
+      skyMaterial.uniforms.uSunColour.value.setRGB(...look.sun.map(value => value * (ring.light === 'central' ? 0.35 : 1)));
+      skyMaterial.uniforms.uUp.value.set(...up);
+      const uniforms = waterMaterial.uniforms;
+      uniforms.uSun.value.copy(toward);
+      uniforms.uRingLampOn.value = ring.light === 'orbital' ? 0 : 1;
+      uniforms.uSunColour.value.setRGB(...look.sun.map(value => value * (ring.light === 'orbital' ? here : 1)));
+      uniforms.uSky.value.setRGB(...look.zenith);
+      uniforms.uHorizon.value.setRGB(...look.horizon);
+      uniforms.uFog.value.setRGB(...look.horizon);
+      scene.fog.color.setRGB(...look.horizon);
+      const minutes = Math.round(now * 60);
+      $('hour-value').value = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+    }
+
     // -- the camera ---------------------------------------------------------
 
     function forward(yaw, pitch) {
@@ -607,6 +897,18 @@
     }
 
     function keepAboveGround() {
+      if (ring) {
+        // Round and round the ring; out past the walls to see it whole,
+        // but never across the axis.
+        cam.x = rings.wrapX(ring, cam.x);
+        const beyond = ring.width / 2 + ring.radius * 3;
+        cam.z = Math.max(-beyond, Math.min(beyond, cam.z));
+        const ground0 = core.surfaceAt(ground, cam.x, cam.z, exaggeration());
+        if (mode() === 'arch') cam.y = ground0 + ARCH_EYE;
+        cam.y = Math.max(ground0 + 3, Math.min(cam.y, ring.radius * 0.97));
+        cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch));
+        return;
+      }
       const floor = core.surfaceAt(ground, cam.x, cam.z, exaggeration()) + 3;
       if (cam.y < floor) cam.y = floor;
       const bound = extent * 1.5;
@@ -619,6 +921,20 @@
     /* The point the camera looks at, on the ground (or as far as the map). */
     function lookPoint() {
       const [fx, fy, fz] = forward(cam.yaw, cam.pitch);
+      if (ring) {
+        // Along the straight sight line in the ring's scene, each step
+        // read back onto the floor it passes over.
+        const from = rings.bend(ring, cam.x, cam.y, cam.z);
+        const way = rings.turn(ring, cam.x, fx, fy, fz);
+        let travelled = 0;
+        const stride = Math.max(5, clearance() * 0.05);
+        while (travelled < ring.radius * 2.2) {
+          travelled += stride + travelled * 0.02;
+          const at = rings.unbend(ring, from[0] + way[0] * travelled, from[1] + way[1] * travelled, from[2] + way[2] * travelled);
+          if (at.y <= core.surfaceAt(ground, at.x, at.z, exaggeration())) return { x: at.x, y: at.y, z: at.z, distance: travelled };
+        }
+        return { x: cam.x + fx * ring.width * 0.2, y: cam.y, z: cam.z + fz * ring.width * 0.2, distance: ring.width * 0.2 };
+      }
       let travelled = 0;
       const stride = Math.max(5, clearance() * 0.05);
       while (travelled < extent * 2) {
@@ -641,18 +957,33 @@
 
     function applyCamera() {
       const [fx, fy, fz] = forward(cam.yaw, cam.pitch);
-      camera.position.set(cam.x, cam.y, cam.z);
-      camera.up.set(0, 1, 0);
-      camera.lookAt(cam.x + fx, cam.y + fy, cam.z + fz);
       const height = Math.max(1, clearance());
+      camera.fov = Number($('fov').value) || 55;
+      if (ring) {
+        // The camera keeps its flat pose; the ring's scene turns it with
+        // the floor under it, up toward the axis.
+        const at = rings.bend(ring, cam.x, cam.y, cam.z);
+        const way = rings.turn(ring, cam.x, fx, fy, fz);
+        const up = rings.frameAt(ring, cam.x).up;
+        camera.position.set(at[0], at[1], at[2]);
+        camera.up.set(up[0], up[1], up[2]);
+        camera.lookAt(at[0] + way[0], at[1] + way[1], at[2] + way[2]);
+        camera.far = ring.radius * 8;
+      } else {
+        camera.position.set(cam.x, cam.y, cam.z);
+        camera.up.set(0, 1, 0);
+        camera.lookAt(cam.x + fx, cam.y + fy, cam.z + fz);
+        camera.far = Math.max(extent * 8, cam.y * 20);
+      }
       camera.near = Math.max(0.5, Math.min(height * 0.25, 50));
-      camera.far = Math.max(extent * 8, cam.y * 20);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       sky.position.copy(camera.position);
       sky.scale.setScalar(camera.far * 0.5);
-      // Haze: thin from overhead, deeper toward a low horizon.
-      const near = Math.max(height * 2, extent * 0.08), far = Math.max(extent * 1.4, height * 30);
+      // Haze: thin from overhead, deeper toward a low horizon; on a ring
+      // thin enough that the Arch shows through it.
+      const near = ring ? ring.radius * 0.25 : Math.max(height * 2, extent * 0.08);
+      const far = ring ? ring.radius * 9 : Math.max(extent * 1.4, height * 30);
       scene.fog.near = near; scene.fog.far = far;
       waterMaterial.uniforms.uFogNear.value = near;
       waterMaterial.uniforms.uFogFar.value = far;
@@ -660,6 +991,14 @@
 
     function overview() {
       const h = ground.header;
+      if (ring) {
+        // From beside the ring, out past its south wall, the whole ring
+        // standing as a hoop.
+        Object.assign(cam, { x: 0, y: ring.radius * 0.97, z: ring.width / 2 + ring.radius * 2.3, yaw: 0, pitch: 0 });
+        $('mode').value = 'free';
+        keepAboveGround();
+        return;
+      }
       const top = Math.max(0, h.max_m) * exaggeration();
       Object.assign(cam, { x: 0, y: top + extent * 0.38, z: extent * 0.72, yaw: 0, pitch: -0.5 });
       keepAboveGround();
@@ -726,7 +1065,7 @@
         host.appendChild(node);
         // The first dozen (the capitals and cities, the largest features)
       // show from anywhere over the map; the rest as the camera nears.
-      const reach = (index < 12 ? 3 : PIN_REACH[row.kind] ?? (row.rank <= 1 ? 1.1 : 0.6)) * extent;
+      const reach = (index < 12 ? 3 : PIN_REACH[row.kind] ?? (row.rank <= 1 ? 1.1 : 0.6)) * (ring ? ring.width : extent);
         return { ...row, x, z, node, reach, hidden: false };
       });
     }
@@ -741,11 +1080,18 @@
       const eye = [cam.x, cam.y, cam.z];
       const point = new T.Vector3();
       for (const pin of pins) {
-        const y = core.surfaceAt(ground, pin.x, pin.z, exaggeration()) + Math.max(4, extent * 0.002);
-        point.set(pin.x, y, pin.z);
+        const lift = ring ? Math.max(4, ring.width * 0.002) : Math.max(4, extent * 0.002);
+        const y = core.surfaceAt(ground, pin.x, pin.z, exaggeration()) + lift;
+        if (ring) point.set(...rings.bend(ring, pin.x, y, pin.z));
+        else point.set(pin.x, y, pin.z);
         const distance = point.distanceTo(camera.position);
         let opacity = core.pinOpacity(distance, pin.reach);
-        if (opacity > 0 && check) pin.hidden = core.hidden(ground, eye, [pin.x, y, pin.z], exaggeration());
+        // On a ring the floor is checked for hills between only nearby,
+        // where it is still flat; farther pins stand up the Arch.
+        const near = !ring || Math.abs(rings.deltaX(ring, cam.x, pin.x)) < ring.width * 0.5;
+        if (opacity > 0 && check) {
+          pin.hidden = near && core.hidden(ground, eye, [ring ? cam.x + rings.deltaX(ring, cam.x, pin.x) : pin.x, y, pin.z], exaggeration());
+        }
         point.project(camera);
         Object.assign(projected, point);
         if (projected.z > 1 || projected.z < -1 || pin.hidden) opacity = 0;
@@ -830,6 +1176,94 @@
       syncViews();
     }
 
+    // -- where the camera is on the map -------------------------------------
+
+    /* The camera's spot on the map, as shares of its frame (0 the west and
+       north edges): where the 2D map is centred on leaving. */
+    function where() {
+      if (!ground) return null;
+      const h = ground.header;
+      const x = ring ? rings.wrapX(ring, cam.x) : cam.x;
+      return { fx: Math.max(0, Math.min(1, x / h.extent_m[0] + 0.5)), fy: Math.max(0, Math.min(1, cam.z / h.extent_m[1] + 0.5)) };
+    }
+
+    /* Open over a spot of the map (`start` {fx, fy, mode}): low over it
+       looking along the ring (or north), or, for the Arch, standing on it.
+       On a ring the hour is the spot's noon. */
+    function startAt(start) {
+      const h = ground.header;
+      const share = value => (Number.isFinite(Number(value)) ? Math.max(0, Math.min(1, Number(value))) : 0.5);
+      const fx = share(start.fx), fy = share(start.fy);
+      cam.x = (fx - 0.5) * h.extent_m[0];
+      cam.z = (fy - 0.5) * h.extent_m[1];
+      const ground0 = core.surfaceAt(ground, cam.x, cam.z, exaggeration());
+      if (ring) {
+        const noon = ((0.5 - rings.clockOffset(ring, cam.x)) % 1 + 1) % 1 * ring.cycleHours;
+        $('hour').value = String(noon);
+      }
+      if (ring && start.mode === 'arch') {
+        $('mode').value = 'arch';
+        enterArch();
+        return;
+      }
+      const span = Math.min(h.extent_m[0], h.extent_m[1]);
+      Object.assign(cam, { y: ground0 + span * 0.04, yaw: ring ? Math.PI / 2 : 0, pitch: -0.22 });
+      keepAboveGround();
+    }
+
+    /* The Arch: standing on the floor here, facing the farther rim and
+       looking up, wide, so the ring rises from both horizons overhead. */
+    function enterArch() {
+      if (!ring) return;
+      const pose = rings.archPose(ring, ground, cam.x, cam.z, exaggeration(), ARCH_EYE);
+      Object.assign(cam, { x: pose.x, z: pose.z, yaw: pose.yaw, pitch: pose.pitch });
+      $('fov').value = '100';
+      $('fov-value').value = '100°';
+      // The places' pins would cover the sky; they come back with a click.
+      $('pins-on').checked = false;
+      keepAboveGround();
+    }
+
+    /* The view as it stands, drawn at the Video size and saved as a PNG
+       (the Arch makes a cover). */
+    async function savePicture() {
+      if (!renderer || !ground || exporting) return null;
+      const size = SIZES.find(row => row.value === $('size').value) || SIZES[1];
+      const limit = Math.min(renderer.capabilities.maxTextureSize || 4096,
+        ...(renderer.getContext().getParameter(renderer.getContext().MAX_VIEWPORT_DIMS) || [4096]));
+      if (Math.max(size.width, size.height) > limit) {
+        exportStatus(t('This graphics device cannot draw frames this large. Choose a smaller size.'));
+        return null;
+      }
+      exporting = { still: true };
+      exportStatus(t('Drawing the picture…'));
+      try {
+        renderer.setPixelRatio(1);
+        renderer.setSize(size.width, size.height, false);
+        camera.aspect = size.width / size.height;
+        rimViewport();
+        applyCamera();
+        lighting();
+        updateDetail(true);
+        render();
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) throw new Error(t('The 3D view could not draw this picture.'));
+        const stem = String(subject.title || subject.kind).toLowerCase().normalize('NFC')
+          .replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-+|-+$/g, '') || subject.kind;
+        const name = `${stem}-${mode() === 'arch' ? 'arch' : 'view'}.png`;
+        win.AtlasHelpers?.saveBlob?.(blob, name);
+        exportStatus(t('Saved {name}', { name }));
+        return blob;
+      } catch (error) {
+        exportStatus(error.message);
+        return null;
+      } finally {
+        exporting = null;
+        applyPixelRatio();
+        resize();
+      }
+    }
+
     // -- the loop -----------------------------------------------------------
 
     function render() {
@@ -856,6 +1290,7 @@
       if (resting && frameIndex % 3) return;
       waterMaterial.uniforms.uTime.value = clock;
       applyCamera();
+      if (ring) ringLighting();
       updateDetail(false);
       placePins();
       try { render(); } catch (error) { message(error.message); return; }
@@ -902,11 +1337,21 @@
         const loaded = await subject.loadGround({ nodes, signal: controller.signal });
         if (controller !== loadController || disposed) return;
         ground = loaded instanceof ArrayBuffer ? core.decodeGround(loaded) : loaded;
+        ring = rings ? rings.ringOf(ground.header) : null;
         const first = !picture;
         if (first) setPicture(heightPicture(ground));
+        if (first && ring) {
+          // The hour slider runs over the ring's own lighting cycle.
+          const slider = $('hour');
+          slider.max = String(ring.cycleHours);
+          slider.step = String(Math.min(0.25, ring.cycleHours / 96));
+        }
         installGround();
+        if (first) {
+          if (subject.start) startAt(subject.start);
+          else overview();
+        }
         lighting();
-        if (first) overview();
         applyCamera();
         updateDetail(true);
         if (subject.models && !models) installModels(await subject.models());
@@ -1005,6 +1450,7 @@
         renderer.setPixelRatio(1);
         renderer.setSize(size.width, size.height, false);
         camera.aspect = size.width / size.height;
+        rimViewport();
         for (let index = 0; index < frames; index += 1) {
           if (run.stopped || contextLost) break;
           const blob = await filmFrame(route, core.frameTime(index, fps), size.width, size.height);
@@ -1079,6 +1525,7 @@
         for (const meshes of entry.built.values()) { meshes.mesh.geometry.dispose(); meshes.water?.geometry.dispose(); }
       }
       chunks = [];
+      disposeRing();
       disposeObject(terrain); disposeObject(sea); disposeObject(models); disposeObject(sky);
       terrain = null; sea = null; models = null; sky = null;
       texture?.dispose(); texture = null;
@@ -1179,6 +1626,7 @@
 
     function close() {
       if (disposed) return;
+      const left = where();
       disposed = true;
       loadController?.abort(); pictureController?.abort();
       if (exporting) stopExport();
@@ -1188,7 +1636,7 @@
       dropGpu();
       if (dialog.open) dialog.close();
       dialog.remove();
-      subject.onClose?.();
+      subject.onClose?.(left);
       if (current === api) current = null;
     }
 
@@ -1227,7 +1675,13 @@
     listen($('play'), 'click', playFlight);
     listen($('export'), 'click', exportVideo);
     listen($('stop'), 'click', stopExport);
-    listen($('mode'), 'change', () => { if ($('mode').value === 'orbit') { startOrbit(); cam.pitch = Math.min(-0.05, cam.pitch); } });
+    listen($('mode'), 'change', () => {
+      if (mode() === 'orbit') { startOrbit(); cam.pitch = Math.min(-0.05, cam.pitch); }
+      else if (mode() === 'arch') enterArch();
+      else if ($('fov').value === '100') { $('fov').value = '55'; $('fov-value').value = '55°'; }
+    });
+    listen($('fov'), 'input', () => { $('fov-value').value = `${$('fov').value}°`; idleSince = win.performance.now(); });
+    listen($('still'), 'click', savePicture);
     listen($('exaggeration'), 'input', () => {
       $('exaggeration-value').value = `${exaggeration()}×`;
       if (!ground) return;
@@ -1259,6 +1713,7 @@
     observer?.observe(stage);
 
     $('exaggeration-value').value = `${exaggeration()}×`;
+    $('fov-value').value = `${$('fov').value}°`;
     dialog.showModal();
     syncViews();
     raf = win.requestAnimationFrame(loop);
@@ -1269,7 +1724,10 @@
       close, dialog, keep: () => $('keep').click(), exportVideo, stopExport,
       state: () => ({ ready: dialog.dataset.ready === 'true', views: views.length, camera: { ...cam },
         chunks: chunks.length, steps: chunks.map(entry => entry.step), pins: pins.length,
-        exporting: Boolean(exporting), contextLost, quality: { ...quality.state } }),
+        exporting: Boolean(exporting), contextLost, quality: { ...quality.state },
+        ring: Boolean(ring), mode: mode(), where: where(),
+        drawn: chunks.filter(entry => entry.mesh?.visible !== false && entry.mesh).length }),
+      savePicture,
       look: pose => { setPose({ ...cam, ...pose }); keepAboveGround(); },
     });
     return api;

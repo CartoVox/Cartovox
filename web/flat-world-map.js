@@ -191,6 +191,9 @@
     let measuring = false;
     let pressed = null;
     let putAway = false;
+    let ringNight = { key: '', url: '' };
+    let playing = null;
+    let nightExport = null;
 
     function status(text, tone = '') {
       const line = el('flat-sculpt-status');
@@ -324,10 +327,49 @@
       return picture;
     }
 
+    /* The hour shown: the slider's, or while the day plays, the play's own
+       (finer than the slider's steps). */
+    function nightHour() {
+      return playing ? playing.hour : Number(el('flat-night-hour')?.value) || 0;
+    }
+
     function nightClock() {
-      const hours = Number(el('flat-night-hour')?.value) || 0;
+      const hours = nightHour();
       const minutes = Math.round(hours * 60);
       return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+    }
+
+    /* A ringworld's night needs no picture from the server: the shadow
+       screens' bands run straight across the belt, so a strip one pixel
+       high, stretched over the map, holds it (world/ringworld.py
+       ``clock_offset`` and ``lit_at``, as world/flat_almanac.py draws it),
+       turned with the map. */
+    function ringNightUrl(hour) {
+      const ring = card.ringworld;
+      const orbital = card.sun === 'orbital';
+      const screens = orbital ? 1 : Math.max(1, Number(ring.screens) || 1);
+      const daylight = orbital ? 0.5 : Number(ring.daylight_fraction) || 0.5;
+      const direction = ring.rotation_direction === 'retrograde' ? -1 : 1;
+      const cycle = Number(ring.cycle_hours) || Number(card.day_hours) || 24;
+      const turn = (win.AtlasMapProjection?.centreLongitude?.() || 0) / 360;
+      const key = [hour, turn, screens, daylight, direction, cycle].join('|');
+      if (ringNight.key === key) return ringNight.url;
+      const width = 720;
+      const canvas = doc.createElement('canvas');
+      canvas.width = width;
+      canvas.height = 1;
+      const context = canvas.getContext('2d');
+      const strip = context.createImageData(width, 1);
+      for (let i = 0; i < width; i++) {
+        // The sheet's x over its width, -0.5 at the west edge, as shown turned.
+        const share = (((i + 0.5) / width + turn) % 1 + 1) % 1 - 0.5;
+        const phase = ((hour / cycle + direction * screens * share) % 1 + 1) % 1;
+        const night = Math.abs(phase - 0.5) > daylight / 2;
+        strip.data.set([12, 22, 40, night ? Math.round(255 * 0.74) : 0], 4 * i);
+      }
+      context.putImageData(strip, 0, 0);
+      ringNight = { key, url: canvas.toDataURL('image/png') };
+      return ringNight.url;
     }
 
     function renderNight({ fetch = false } = {}) {
@@ -348,10 +390,18 @@
       Object.assign(picture.style, {
         left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px`,
       });
-      const hour = Number(el('flat-night-hour')?.value) || 0;
+      const hour = nightHour();
+      if (card.ringworld) {
+        const strip = ringNightUrl(hour);
+        picture.style.backgroundPositionX = '0px';
+        if (picture.dataset.src !== strip) {
+          picture.dataset.src = strip;
+          picture.style.backgroundImage = `url("${strip}")`;
+        }
+        return;
+      }
       const url = `/api/worlds/${encodeURIComponent(world.id)}/flat-world/night?month=${month}&hour=${hour}`;
-      const centre = card?.ringworld ? win.AtlasMapProjection?.centreLongitude?.() || 0 : 0;
-      picture.style.backgroundPositionX = `${-centre * rect.width / 360}px`;
+      picture.style.backgroundPositionX = '0px';
       if (fetch || picture.dataset.src !== url) {
         picture.dataset.src = url;
         picture.style.backgroundImage = `url("${url}")`;
@@ -360,6 +410,11 @@
 
     function syncNightClock() {
       const ring = Boolean(card?.ringworld);
+      const play = el('flat-night-play');
+      if (play) play.hidden = !ring;
+      const exporter = el('ring-night-animation-export');
+      if (exporter) exporter.hidden = !ring;
+      if (!ring && playing) setPlaying(false);
       const monthLabel = el('flat-night-month')?.closest?.('label');
       if (monthLabel) monthLabel.hidden = ring;
       const hourLabel = el('flat-night-hour')?.closest?.('label')?.querySelector('span');
@@ -382,6 +437,53 @@
         hour.step = String(Math.min(0.25, day / 96));
         if (Number(hour.value) > day) hour.value = String(day / 2);
       }
+    }
+
+    /* Play the day: a ringworld's night bands sweep over the map through one
+       lighting cycle in twelve seconds, and round again until stopped. With
+       reduced motion it steps an hour at a time instead of gliding. */
+    function setPlaying(on) {
+      const button = el('flat-night-play');
+      if (playing) {
+        win.cancelAnimationFrame?.(playing.frame);
+        win.clearTimeout?.(playing.timer);
+      }
+      playing = null;
+      if (button) {
+        button.setAttribute('aria-pressed', String(Boolean(on)));
+        button.dataset.i18n = on ? 'Stop the day' : 'Play the day';
+        button.textContent = t(button.dataset.i18n);
+      }
+      if (!on || !card?.ringworld) return;
+      const show = el('flat-night-show');
+      if (show && !show.checked) show.checked = true;
+      const slider = el('flat-night-hour');
+      const cycle = Number(slider?.max) || 24;
+      const still = Boolean(win.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+      const advance = hours => {
+        if (!slider || !playing) return;
+        playing.hour = (playing.hour + hours) % cycle;
+        slider.value = String(playing.hour);
+        renderNight();
+        const line = el('flat-night-status');
+        if (line) line.textContent = nightClock();
+      };
+      playing = { frame: 0, timer: 0, last: 0, hour: Number(slider?.value) || 0 };
+      if (still) {
+        const step = () => {
+          advance(Math.max(1, cycle / 24));
+          if (playing) playing.timer = win.setTimeout(step, 1200);
+        };
+        playing.timer = win.setTimeout(step, 1200);
+        return;
+      }
+      const glide = now => {
+        if (!playing) return;
+        if (playing.last) advance(cycle * Math.min(0.1, (now - playing.last) / 1000) / 12);
+        playing.last = now;
+        playing.frame = win.requestAnimationFrame(glide);
+      };
+      playing.frame = win.requestAnimationFrame(glide);
     }
 
     function allMarks() {
@@ -674,6 +776,7 @@
       }
       globalThis.AtlasFlatSheet = world ? sheet : null;
       doc.body?.classList?.toggle('flat-world-open', Boolean(world));
+      if (playing && previousId !== world?.id) setPlaying(false);
       if (!world) {
         setPlacing(false);
         const night = el('flat-night-overlay');
@@ -682,6 +785,7 @@
       useScale(Boolean(world));
       renderCard();
       win.AtlasMapScale?.instance?.schedule?.();
+      win.AtlasFlatWorld3d?.instance?.worldOpened?.(world, card);
     }
 
     function init() {
@@ -707,10 +811,22 @@
         event.preventDefault();
         setPutAway(true);
       });
-      el('flat-night-show')?.addEventListener('change', () => renderNight());
+      el('flat-night-show')?.addEventListener('change', () => {
+        if (!el('flat-night-show').checked && playing) setPlaying(false);
+        renderNight();
+      });
+      el('flat-night-play')?.addEventListener('click', () => setPlaying(!playing));
+      // Export animation: the same night through one cycle over the relief
+      // map, encoded by the server (world/animation_exports.py ring-night).
+      const Animations = win.AtlasAnimationExports;
+      nightExport = Animations?.create({ document: doc, window: win, fetch: (...args) => win.fetch(...args),
+        id: 'ring-night-animation-export', source: () => ({ kind: 'ring-night', world_id: world?.id || '' }) });
+      nightExport?.init();
       for (const id of ['flat-night-month', 'flat-night-hour']) {
-        // The readout follows the slider; the picture is asked for once it rests.
+        // The readout follows the slider; the picture is asked for once it
+        // rests (a ring's night is drawn here, so it follows at once).
         el(id)?.addEventListener('input', () => {
+          if (card?.ringworld) { renderNight(); return; }
           const line = el('flat-night-status');
           if (line) line.textContent = t('Month {month}, {time} on the north edge', {
             month: (Number(el('flat-night-month')?.value) || 0) + 1, time: nightClock() });
@@ -737,6 +853,7 @@
 
     return Object.freeze({
       init, worldOpened, rebuild, setPlacing, comparisonSubmission, worldId: () => world?.id,
+      opened: () => ({ world, card }),
       workshopRecipe: () => card?.workshop,
       state: () => ({ open: open(), putAway, placing, busy, saved: [...saved], added: [...added] }),
     });

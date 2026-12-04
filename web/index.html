@@ -5490,6 +5490,25 @@
                 <label><span data-i18n="Hour, by the north edge's clock">Hour, by the north edge's clock</span>
                   <input id="flat-night-hour" type="range" min="0" max="24" step="0.25" value="12"></label>
                 <p id="flat-night-status" class="side-note" role="status" aria-live="polite"></p>
+                <button id="flat-night-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false" hidden
+                        data-i18n="Play the day">Play the day</button>
+                <details id="ring-night-animation-export" class="animation-export" hidden>
+                  <summary data-i18n="Export animation">Export animation</summary>
+                  <p class="side-note" data-i18n="The shadow screens’ night sweeping over the relief map through one lighting cycle, from midnight at the map’s middle.">The shadow screens’ night sweeping over the relief map through one lighting cycle, from midnight at the map’s middle.</p>
+                  <div class="animation-export-options">
+                    <label data-i18n="Format">Format <select id="ring-night-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="webp" data-i18n="Animated WebP">Animated WebP</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
+                    <label data-i18n="Width">Width <select id="ring-night-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
+                    <label data-i18n="Frames">Frames <input id="ring-night-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
+                    <label data-i18n="Frames / second">Frames / second <input id="ring-night-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
+                  </div>
+                  <div class="animation-export-actions">
+                    <button id="ring-night-animation-export-start" data-animation-start type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved frames">Export saved frames</button>
+                    <button id="ring-night-animation-export-stop" data-animation-stop type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Stop export">Stop export</button>
+                    <a id="ring-night-animation-export-download" data-animation-download class="btn btn-ghost btn-sm" download hidden data-i18n="Download animation">Download animation</a>
+                    <a id="ring-night-animation-export-info" data-animation-info class="btn btn-ghost btn-sm" download hidden data-i18n="Export details">Export details</a>
+                  </div>
+                  <p data-animation-status class="side-note" role="status" aria-live="polite" data-i18n="Choose settings, then export the saved frames.">Choose settings, then export the saved frames.</p>
+                </details>
               </details>
               <details id="flat-world-sculpt" class="flat-world-sculpt">
                 <summary data-i18n="Sculpt">Sculpt</summary>
@@ -5633,6 +5652,10 @@
                     <button id="btn-close-cell-inspector" class="icon-btn" type="button" data-panel-close
                             aria-label="Close cell inspector" data-i18n-attrs="aria-label">×</button>
                   </div>
+                </div>
+                <div id="cell-inspector-3d" class="cell-inspector-3d" hidden>
+                  <button id="btn-cell-explore3d" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="Explore here in 3D">Explore here in 3D</button>
+                  <button id="btn-cell-arch" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="View the Arch from here">View the Arch from here</button>
                 </div>
                 <div id="cell-inspector-body" class="cell-inspector-body world-drawer-body">
                   <p data-i18n="Reading the saved simulation fields…">Reading the saved simulation fields…</p>
@@ -6988,6 +7011,12 @@
                   <button id="btn-day-night" class="hud-action" type="button"
                           aria-haspopup="dialog" aria-controls="sky-observatory"
                           title="Sky &amp; planet: day and night, twilight and polar day over this world, through its year" data-i18n="Sky &amp; planet" data-i18n-attrs="title">Sky &amp; planet</button>
+                  <!-- A flat world's or a ringworld's map in 3D, and the Arch seen
+                       from a ring's floor (flat-world-3d.js). -->
+                  <button id="btn-flat-explore3d" class="hud-action" type="button" hidden aria-haspopup="dialog"
+                          title="Fly over this map in 3D, from the middle of the view" data-i18n="Explore in 3D" data-i18n-attrs="title">Explore in 3D</button>
+                  <button id="btn-ringworld-arch" class="hud-action" type="button" hidden aria-haspopup="dialog"
+                          title="Stand on the ring at the middle of the view and look up at the Arch" data-i18n="View the Arch" data-i18n-attrs="title">View the Arch</button>
                   <button id="btn-director-audit" class="hud-action" type="button"
                           aria-expanded="false" aria-controls="director-audit-panel"
                           title="This world's plates and boundaries" data-i18n="Tectonics" data-i18n-attrs="title">Tectonics</button>
@@ -13032,7 +13061,9 @@
   <script src="engine-pack.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="print-tiles.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="flythrough-core.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="flythrough-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="flythrough.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="flat-world-3d.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-text.js" defer></script>
   <script src="manuscript-store.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
