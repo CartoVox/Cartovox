@@ -34,7 +34,10 @@
 
   // -- the ground -----------------------------------------------------------
 
-  /* world/flythrough.py's packed ground: {header, heights, water}. */
+  /* world/flythrough.py's packed ground: {header, heights, water, rivers};
+     rivers (null without) holds each line's first point and the end
+     (`starts`) and four numbers a point (`points`: x and y in nodes, the
+     width in metres, the narrowing toward the source). */
   function decodeGround(buffer) {
     const bytes = new Uint8Array(buffer);
     const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
@@ -46,7 +49,14 @@
     if (buffer.byteLength < start + count * 5) throw new Error(t('The 3D ground arrived cut short.'));
     const heights = new Float32Array(buffer.slice(start, start + count * 4));
     const water = new Uint8Array(buffer.slice(start + count * 4, start + count * 5));
-    return { header, heights, water };
+    let rivers = null;
+    const lines = header.rivers?.lines || 0, points = header.rivers?.points || 0;
+    if (lines > 0) {
+      const at = start + count * 5 + (4 - count % 4) % 4, end = at + (lines + 1) * 4;
+      if (buffer.byteLength < end + points * 16) throw new Error(t('The 3D ground arrived cut short.'));
+      rivers = { starts: new Uint32Array(buffer.slice(at, end)), points: new Float32Array(buffer.slice(end, end + points * 16)) };
+    }
+    return { header, heights, water, rivers };
   }
 
   /* A ground from a plain grid (a city's), with the header the viewer reads. */
@@ -239,6 +249,182 @@
     }
     if (!index.length) return null;
     return { positions: Float32Array.from(positions), wet: Float32Array.from(wet), index: Uint32Array.from(index) };
+  }
+
+  // -- the rivers -------------------------------------------------------------
+
+  /* Nodes a side of the squares the rivers' segments are filed under. */
+  const RIVER_BIN = 32;
+  /* A river's samples along its line, a share of the chunk's step apart. */
+  const RIVER_SAMPLE = 0.5;
+
+  /* The ground's rivers (decodeGround's) filed for cutting by chunk:
+     segment k runs from point k to point k + 1 of its line; `wrap` (a
+     ring's nodes round, else 0) is the period a line crossing the seam
+     repeats at. `width` is each line's widest (its mouth's), and `widths`
+     every line's, narrowest first (for keeping the larger ones far off).
+     Null without rivers. */
+  function riverIndex(ground, { wrap = 0 } = {}) {
+    const rivers = ground.rivers;
+    if (!rivers || rivers.starts.length < 2) return null;
+    const { starts, points } = rivers;
+    const lines = starts.length - 1, count = points.length / 4;
+    const lineOf = new Uint32Array(count), width = new Float32Array(lines);
+    const bins = new Map();
+    const key = (bx, by) => (bx + 4096) * 8192 + by + 4096;
+    for (let line = 0; line < lines; line++) {
+      for (let k = starts[line]; k < starts[line + 1]; k++) {
+        lineOf[k] = line;
+        width[line] = Math.max(width[line], points[4 * k + 2]);
+        if (k + 1 >= starts[line + 1]) continue;
+        const ax = points[4 * k], ay = points[4 * k + 1], bx = points[4 * k + 4], by = points[4 * k + 5];
+        for (let gx = Math.floor(Math.min(ax, bx) / RIVER_BIN); gx <= Math.floor(Math.max(ax, bx) / RIVER_BIN); gx++) {
+          for (let gy = Math.floor(Math.min(ay, by) / RIVER_BIN); gy <= Math.floor(Math.max(ay, by) / RIVER_BIN); gy++) {
+            const id = key(gx, gy);
+            if (!bins.has(id)) bins.set(id, []);
+            bins.get(id).push(k);
+          }
+        }
+      }
+    }
+    const widths = Float32Array.from(width).sort();
+    /* The segments that may cross nodes [x0, x1] x [y0, y1], each with
+       the shift (round a ring) that brings it there. */
+    function near({ x0, x1, y0, y1 }) {
+      const found = [];
+      for (const shift of wrap ? [0, -wrap, wrap] : [0]) {
+        const seen = new Set();
+        for (let gx = Math.floor((x0 - shift) / RIVER_BIN); gx <= Math.floor((x1 - shift) / RIVER_BIN); gx++) {
+          for (let gy = Math.floor(y0 / RIVER_BIN); gy <= Math.floor(y1 / RIVER_BIN); gy++) {
+            for (const k of bins.get(key(gx, gy)) || []) seen.add(k);
+          }
+        }
+        for (const k of [...seen].sort((a, b) => a - b)) found.push({ k, shift });
+      }
+      return found;
+    }
+    return { ground, wrap, lines, lineOf, width, widths, near };
+  }
+
+  /* The widest share of the rivers (by their mouths' widths) a chunk at
+     `step` keeps: every one close by, the larger ones farther off. */
+  const RIVER_SHARE = Object.freeze({ 1: 1, 2: 1, 4: 1, 8: 0.7, 16: 0.4 });
+  function riverFloor(index, step) {
+    const share = RIVER_SHARE[step] ?? 0.2, widths = index.widths;
+    return share >= 1 ? 0 : widths[Math.min(widths.length - 1, Math.floor((1 - share) * widths.length))];
+  }
+
+  /* The rivers in a chunk drawn at `step`, as ribbons: each line cut at
+     the chunk's edges (a line leaving one chunk enters the next at the
+     same point, with the same direction, so the pieces meet), sampled
+     every half a step along itself and laid on the finest ground (the
+     nodes' own facets, the same whichever chunk asks, so where a line
+     crosses from one chunk to the next its pieces meet), over its middle
+     and its banks. `height(i, j)` (fractional nodes) is the chunk's own
+     ground as drawn: where that stands higher, its facets would hide the
+     line, so `lack` says by how much and the shader draws the line that
+     much nearer the eye (RIVER_VERTEX), where it shows, without moving it.
+     Each sample is two vertices at the line, pushed across it by the
+     shader (`aside`, horizontal across the line, 1 long but longer at a
+     bend; `side` -1 and 1) by `half` its width (metres) times `taper` (its narrowing to its
+     source). Lines narrower at the mouth than `least` metres are left out.
+     Null when the chunk has none. */
+  function buildRivers(index, chunk, step, { height = null, least = 0, exaggeration = 1 } = {}) {
+    if (!index) return null;
+    const ground = index.ground, h = ground.header, points = ground.rivers.points;
+    const sx = h.spacing_m[0], sz = h.spacing_m[1];
+    const whole = { x0: 0, x1: h.width - 1, y0: 0, y1: h.height - 1 };
+    const fine = (i, j) => Math.max(0, drawnAt(ground, whole, 1, i, j, exaggeration).height) + Math.max(1, exaggeration);
+    const laid = height || fine;
+    const clip = (ax, ay, bx, by) => {
+      // Liang-Barsky against the chunk's nodes.
+      let t0 = 0, t1 = 1;
+      const dx = bx - ax, dy = by - ay;
+      for (const [p, q] of [[-dx, ax - chunk.x0], [dx, chunk.x1 - ax], [-dy, ay - chunk.y0], [dy, chunk.y1 - ay]]) {
+        if (p === 0) { if (q < 0) return null; continue; }
+        const r = q / p;
+        if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+      }
+      return t0 < t1 || (t0 === t1 && dx === 0 && dy === 0) ? [t0, t1] : null;
+    };
+    const starts = ground.rivers.starts;
+    // Segment k's way in metres, unit length; null past its line's ends.
+    const direction = (k, line = index.lineOf[k]) => {
+      if (k < starts[line] || k + 1 >= starts[line + 1]) return null;
+      const dx = (points[4 * k + 4] - points[4 * k]) * sx, dz = (points[4 * k + 5] - points[4 * k + 1]) * sz;
+      const along = Math.hypot(dx, dz) || 1;
+      return [dx / along, dz / along];
+    };
+    const strips = [];
+    let strip = null, last = null;
+    for (const { k, shift } of index.near(chunk)) {
+      if (index.width[index.lineOf[k]] < least) continue;
+      const ax = points[4 * k] + shift, ay = points[4 * k + 1], bx = points[4 * k + 4] + shift, by = points[4 * k + 5];
+      const cut = clip(ax, ay, bx, by);
+      if (!cut) continue;
+      const [t0, t1] = cut;
+      // Joined to the piece before when this segment follows it on its
+      // line and both run through the chunk's edge-free inside there.
+      const joined = strip && last && last.k === k - 1 && last.shift === shift && last.t1 === 1 && t0 === 0
+        && index.lineOf[k] === index.lineOf[k - 1];
+      if (!joined) { strip = []; strips.push(strip); }
+      const length = Math.hypot(bx - ax, by - ay) * (t1 - t0);
+      const pieces = Math.max(1, Math.ceil(length / (RIVER_SAMPLE * step)));
+      const own = direction(k);
+      for (let n = joined ? 1 : 0; n <= pieces; n++) {
+        const t = t0 + (t1 - t0) * n / pieces;
+        const mix = (a, b) => a + (b - a) * t;
+        // The line's way here: its segment's, and at a point of the line
+        // the two segments' meeting there, so whichever chunk draws a
+        // point (a line cut at a chunk's edge) turns it the same way; the
+        // bend pushed out as far as keeps the river's width through it.
+        let way = own;
+        if (t === 0 || t === 1) {
+          const other = direction(t === 0 ? k - 1 : k + 1, index.lineOf[k]);
+          if (other) {
+            const sum = [own[0] + other[0], own[1] + other[1]];
+            const long = Math.max(1e-6, Math.hypot(sum[0], sum[1])), bend = Math.min(2.5, 2 / long);
+            way = [sum[0] / long * bend, sum[1] / long * bend];
+          }
+        }
+        strip.push([mix(ax, bx), mix(ay, by), mix(points[4 * k + 2], points[4 * k + 6]), mix(points[4 * k + 3], points[4 * k + 7]), way]);
+      }
+      last = { k, shift, t1 };
+    }
+    const positions = [], aside = [], side = [], half = [], taper = [], lack = [], tris = [];
+    for (const line of strips) {
+      if (line.length < 2) continue;
+      const base = positions.length / 3;
+      for (let n = 0; n < line.length; n++) {
+        // Across the line, as long as its bend asks (1 on a straight).
+        const [i, j, width, narrow, [dx, dz]] = line[n];
+        const long = Math.hypot(dx, dz) || 1, bend = Math.max(1, long);
+        const ux = -dz / long * bend, uz = dx / long * bend;
+        // Over the finest ground at its middle and its banks (as far as two
+        // nodes out), which every chunk reads alike.
+        const reach = Math.min(width / 2, 2 * Math.max(sx, sz));
+        const at = (di, dj) => fine(Math.max(0, Math.min(h.width - 1, i + di)), Math.max(0, Math.min(h.height - 1, j + dj)));
+        const y = Math.max(at(0, 0), at(ux * reach / sx, uz * reach / sz), at(-ux * reach / sx, -uz * reach / sz));
+        const short = Math.max(0, laid(i, j) - y);
+        const x = i * sx - h.extent_m[0] / 2, z = j * sz - h.extent_m[1] / 2;
+        for (const s of [-1, 1]) {
+          positions.push(x, y, z);
+          aside.push(ux, 0, uz);
+          side.push(s);
+          half.push(width / 2);
+          taper.push(narrow);
+          lack.push(short);
+        }
+        if (n > 0) {
+          const p = base + 2 * (n - 1);
+          tris.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
+        }
+      }
+    }
+    if (!tris.length) return null;
+    return { positions: Float32Array.from(positions), normals: Float32Array.from(aside), side: Float32Array.from(side),
+      half: Float32Array.from(half), taper: Float32Array.from(taper), lack: Float32Array.from(lack),
+      index: Uint32Array.from(tris) };
   }
 
   /* A chunk's middle and half its diagonal, in the scene, for choosing its step. */
@@ -559,6 +745,7 @@
     CHUNK, STEPS, LAND, SEA, INLAND,
     decodeGround, makeGround, nodeX, nodeZ, lift, heightAt, surfaceAt,
     chunkLayout, sideNodes, buildChunk, drawnAt, buildInlandWater, chunkBounds, boxDistance, stepFor,
+    riverIndex, riverFloor, buildRivers,
     pose, cameraPath, frameCount, frameTime,
     sunDirection, skyFor, createQuality, flySpeed, pinOpacity, hidden,
     readGlb, groundFromGrid, mergeModels, districtPins,

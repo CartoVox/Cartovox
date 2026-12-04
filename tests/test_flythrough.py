@@ -368,3 +368,145 @@ def test_the_route_takes_a_flight_with_or_without_a_world(library):
         assert response.status in (200, 202), response.body
         assert response.body["frames"] == 60 and "axial_tilt_deg" not in response.body
         registry.request_cancel(response.body["world_id"])
+
+
+def _rivers(body):
+    length = struct.unpack("<I", body[4:8])[0]
+    header = json.loads(body[8:8 + length])
+    count = header["width"] * header["height"]
+    at = 8 + length + 5 * count
+    at += (-count) % 4
+    lines, points = header["rivers"]["lines"], header["rivers"]["points"]
+    starts = np.frombuffer(body[at:at + 4 * (lines + 1)], dtype="<u4")
+    values = np.frombuffer(body[at + 4 * (lines + 1):], dtype="<f4").reshape(points, 4)
+    water = np.frombuffer(body[8 + length + 4 * count:8 + length + 5 * count], dtype=np.uint8)
+    return header, starts, values, water
+
+
+def test_rivers_travel_as_lines_on_the_nodes_and_leave_the_water_nodes_to_the_lakes():
+    # A river read from its cells a node apart was a row of dots: it is
+    # packed as its line, on the node grid, narrowing to its source, and
+    # only the lakes are water nodes.
+    ground = _ground()
+    lake = np.zeros_like(ground.land)
+    lake[20:22, 30:33] = True
+    ground = replace(ground, water=ground.water | lake, lake=lake, rivers=[
+        {"id": "main", "cols": [12.0, 20.0, 30.0, 39.0], "rows": [5.0, 6.0, 8.0, 9.0],
+         "discharge_m3s": 400.0},
+        {"id": "trib", "cols": [25.0, 30.0], "rows": [20.0, 8.0], "discharge_m3s": 25.0}])
+    header, starts, points, water = _rivers(flythrough.payload(ground, 17, 21.0))
+    assert header["rivers"] == {"lines": 2, "points": int(starts[-1])}
+    assert starts[0] == 0 and (np.diff(starts) >= 2).all()
+    # The largest first; a cell's centre at (col + 0.5) of the frame's
+    # 40 cells over its 16 quads.
+    main = points[starts[0]:starts[1]]
+    assert main[0, :2] == pytest.approx([12.5 * 16 / 40, 5.5 * 12 / 30], abs=1e-4)
+    assert main[-1, :2] == pytest.approx([39.5 * 16 / 40, 9.5 * 12 / 30], abs=1e-4)
+    # Thinned to two points a node at most.
+    assert (np.hypot(*np.diff(main[:, :2], axis=0).T)[:-1] >= 0.5 - 1e-4).all()
+    # Its width from its flow (world/city_site.py river_width_m).
+    assert main[-1, 2] == pytest.approx(80.0)
+    # Narrowing to the source; the tributary starts where no line ends,
+    # so it narrows too, and both are whole at their mouths.
+    assert main[0, 3] == pytest.approx(flythrough.SOURCE_SHARE) and main[-1, 3] == 1.0
+    assert points[starts[1], 3] < 1.0 and points[starts[2] - 1, 3] == 1.0
+    water = water.reshape(header["height"], header["width"])
+    assert (water == flythrough.INLAND).sum() > 0
+    # Only the lakes' nodes are water: the river cells' are not.
+    plain = flythrough.grid(ground.elevation, ground.land, lake, 17)["water"]
+    assert (water == plain).all()
+
+
+def test_a_ring_river_crossing_the_seam_is_one_line():
+    lines = flythrough.river_lines([{"cols": [37.0, 39.0, 1.0, 3.0], "rows": [5.0, 5.0, 5.0, 5.0],
+                                     "discharge_m3s": 9.0}], 40, 30, 41, 31, wrap=True)
+    x = lines["points"][:, 0]
+    # Unwrapped past the seam, not jumping back across the whole ring.
+    assert (np.diff(x) > 0).all() and x[-1] == pytest.approx(43.5)
+
+
+def test_a_flat_world_draws_its_reaches_from_source_to_mouth(tmp_path):
+    # A flat world's rivers are its reaches (world/flat_atlas.py), from
+    # its receivers and flows, eased; a confluence does not narrow.
+    rows, cols = 6, 8
+    river = np.zeros((rows, cols), dtype=bool)
+    down = np.full(rows * cols, -1, dtype=np.int32)
+    flow = np.zeros(rows * cols, dtype=np.float32)
+    for c in range(1, 6):
+        river[2, c] = True
+        down[2 * cols + c] = 2 * cols + c + 1
+        flow[2 * cols + c] = 10.0 * c
+    river[0, 3] = river[1, 3] = True
+    down[0 * cols + 3], down[1 * cols + 3] = 1 * cols + 3, 2 * cols + 3
+    np.savez(tmp_path / "world_data.npz", channel_receiver=down, discharge_mean_m3s=flow)
+    reaches = flythrough.flat_rivers(str(tmp_path), river)
+    assert len(reaches) == 3
+    lines = flythrough.river_lines(reaches, cols, rows, cols + 1, rows + 1)
+    # The main stem runs on through the confluence as one line, from its
+    # source (2, 1) to the mouth cell (2, 6); the tributary ends on it.
+    assert lines["starts"].tolist() == [0, lines["starts"][1], lines["starts"][2]]
+    main = lines["points"][:lines["starts"][1]]
+    trib = lines["points"][lines["starts"][1]:]
+    assert main[0, :2] == pytest.approx([1.5, 2.5]) and main[-1, :2] == pytest.approx([6.5, 2.5])
+    assert trib[0, :2] == pytest.approx([3.5, 0.5]) and trib[-1, :2] == pytest.approx([3.5, 2.5])
+    # Both start at sources, so both narrow to them.
+    assert main[0, 3] < 1.0 and trib[0, 3] < 1.0
+
+
+def test_rivers_are_cut_by_chunk_and_lie_on_the_ground_as_drawn():
+    # web/flythrough-core.js cuts each river at the chunks' edges, samples
+    # it every half a step and lays it on the finest ground, so the pieces
+    # meet at one point at one height whatever step each chunk is drawn
+    # at; where its chunk's own facets stand higher, `lack` says by how
+    # much (the shader draws it that much nearer the eye). Far off it
+    # keeps the larger ones.
+    result = run_commonjs(CORE, GROUND + r'''
+      const xs = [], points = [];
+      for (let n = 0; n <= 60; n++) points.push(10 + n * 2, 20 + n * 0.9 + 3 * Math.sin(n / 4), 30 + n, n < 4 ? 0.15 + 0.2 * n : 1);
+      points.push(60, 5, 12, 0.15, 60, 30, 12, 1);
+      ground.rivers = { starts: Uint32Array.from([0, 61, 63]), points: Float32Array.from(points) };
+      const index = api.riverIndex(ground);
+      const out = { lines: index.lines, floor16: api.riverFloor(index, 16), floor1: api.riverFloor(index, 1) };
+      const chunks = api.chunkLayout(width, height);
+      const ends = [];
+      let under = 0, samples = 0;
+      for (const chunk of chunks) {
+        for (const step of [1, 4]) {
+          const height = (i, j) => api.drawnAt(ground, chunk, step, i, j).height + 2;
+          const built = api.buildRivers(index, chunk, step, { height });
+          if (!built) continue;
+          const p = built.positions;
+          for (let v = 0; v < p.length / 3; v++) {
+            const i = (p[3 * v] + ground.header.extent_m[0] / 2) / 90, j = (p[3 * v + 2] + ground.header.extent_m[1] / 2) / 110;
+            under = Math.max(under, height(i, j) - p[3 * v + 1] - built.lack[v]);
+            if (i < chunk.x0 - 1e-6 || i > chunk.x1 + 1e-6 || j < chunk.y0 - 1e-6 || j > chunk.y1 + 1e-6) out.outside = true;
+            // Level, across the line: 1 long, longer at a bend.
+            const a = built.normals, long = Math.hypot(a[3 * v], a[3 * v + 2]);
+            if (long < 1 - 1e-5 || long > 2.5 + 1e-5 || a[3 * v + 1] !== 0) out.aside = true;
+          }
+          if (step === (chunk.cx % 2 ? 4 : 1)) {
+            if (step === 1) samples += p.length / 6;
+            for (let v = 0; v < p.length / 3; v += 2) {
+              const i = (p[3 * v] + ground.header.extent_m[0] / 2) / 90;
+              if (Math.abs(i - chunk.x1) < 1e-6 || Math.abs(i - chunk.x0) < 1e-6) ends.push([i, p[3 * v + 2], built.normals[3 * v], built.normals[3 * v + 2], p[3 * v + 1]]);
+            }
+          }
+        }
+      }
+      out.under = under; out.samples = samples; out.ends = ends;
+      const far = api.buildRivers(index, chunks[0], 16, { least: out.floor16 });
+      out.farLines = far ? new Set(Array.from(far.half)).size : 0;
+      return out;
+    ''')
+    assert result["lines"] == 2 and not result.get("outside") and not result.get("aside")
+    assert result["under"] <= 1e-3
+    # About two samples a node along the main line (about 2.3 nodes a segment).
+    assert result["samples"] > 60 * 2.3 * 2 * 0.9 * 0.3
+    # Where the line leaves one chunk it enters the next at the same point,
+    # pointing the same way.
+    ends = result["ends"]
+    for a in ends:
+        twins = [b for b in ends if b is not a and abs(b[0] - a[0]) < 1e-6 and abs(b[1] - a[1]) < 1e-3]
+        assert twins and all(abs(b[2] - a[2]) < 1e-4 and abs(b[3] - a[3]) < 1e-4 for b in twins)
+        assert all(abs(b[4] - a[4]) < 1e-3 for b in twins)
+    assert result["floor1"] == 0 and result["floor16"] > 12

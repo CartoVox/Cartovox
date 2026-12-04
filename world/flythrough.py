@@ -9,12 +9,19 @@ a grid of nodes no more than ``nodes`` a side, and packed for the browser:
   so the map's own tile pictures lie on it with no offset;
 * heights in metres, signed by the saved land (sea below zero, land above:
   world/continent_views.py ``signed_height``);
-* a water class per node: 0 land, 1 sea, 2 a lake or river.
+* a water class per node: 0 land, 1 sea, 2 a lake (or a river, where
+  the map has no river lines);
+* the rivers as lines (:func:`river_lines`), where the map draws them as
+  lines: read from the river cells a node apart, a river was a row of dots.
 
 The body is ``CVXT``, the header's length (uint32, little-endian), the
 header as JSON, padding to four bytes, the heights (float32, row by row,
-north first) and the water classes (uint8). Nothing is generated: every
-value is read from what the map saved.
+north first) and the water classes (uint8); with the header's ``rivers``
+(``lines`` and ``points``), padding to four bytes, each line's first
+point and the end (uint32, ``lines`` + 1) and the points (float32, four
+each: x and y in nodes, the river's width in metres and its narrowing
+toward its source, 0 to 1). Nothing is generated: every value is read
+from what the map saved.
 """
 from __future__ import annotations
 
@@ -34,6 +41,18 @@ MAGIC = b"CVXT"
 LAND, SEA, INLAND = 0, 1, 2
 #: A latitude for a map whose frame has none (a flat world's sheet).
 FLAT_LATITUDE = 45.0
+#: A river's points kept a node at most (its line eased first, then thinned).
+RIVER_POINTS_PER_NODE = 2.0
+#: The most river points a ground carries, the largest rivers first.
+MAX_RIVER_POINTS = 400_000
+#: How far (nodes along the line, at most half the line) a river narrows
+#: to its source.
+SOURCE_TAPER_NODES = 3.0
+#: The narrowest share of its width a river keeps at its source.
+SOURCE_SHARE = 0.15
+#: 1-2-1 passes easing a flat world's river along its cells, as a
+#: continent's reaches are (world/continent_views.py ``_eased``).
+EASE_PASSES = 3
 
 
 def choose_nodes(value: Any) -> int:
@@ -123,17 +142,189 @@ def grid(elevation: np.ndarray, land: np.ndarray, water: Optional[np.ndarray],
     return {"heights": heights, "water": nearest(classes, across, down, wrap)}
 
 
+def _width_m(discharge: np.ndarray) -> np.ndarray:
+    """world/city_site.py ``river_width_m`` of each flow."""
+    from .city_site import RIVER_WIDTH_PER_ROOT_Q
+    flow = np.nan_to_num(np.asarray(discharge, dtype=np.float64), nan=0.0)
+    return np.clip(RIVER_WIDTH_PER_ROOT_Q * np.sqrt(np.maximum(flow, 0.0)), 3.0, 2500.0)
+
+
+def river_lines(rivers, cols: int, rows: int, across: int, down: int,
+                wrap: bool = False) -> Optional[Dict[str, np.ndarray]]:
+    """The map's rivers (engine_pack ``Ground.rivers``: each line's cell
+    positions ``cols``/``rows``, a cell's centre at whole numbers, source
+    first, with its flow ``discharge`` a point or ``discharge_m3s``) on
+    the node grid: ``starts`` (each line's first point, and the end) and
+    ``points`` (x and y in nodes, the width in metres, the narrowing to the
+    source). A river's reaches (split at every confluence) are joined into
+    one line through each confluence with the larger stream flowing in
+    (:func:`_chains`), so the river turns there as one line and not two
+    ends cut across it. Round a ring (``wrap``) a line crossing the seam
+    runs on past it, so it stays one line. Points closer than half a node
+    are thinned;
+    a line starting where no other ends (a source, not a confluence)
+    narrows to it. The largest rivers first, up to ``MAX_RIVER_POINTS``.
+    None when there are none."""
+    ends = set()
+    lines = []
+    for river in rivers or ():
+        c = np.asarray(river.get("cols", ()), dtype=np.float64)
+        r = np.asarray(river.get("rows", ()), dtype=np.float64)
+        if c.size < 2 or c.size != r.size:
+            continue
+        if wrap:
+            step = np.diff(c)
+            c = c[0] + np.concatenate(([0.0], np.cumsum(step - cols * np.round(step / cols))))
+        flow = river.get("discharge")
+        flow = (np.asarray(flow, dtype=np.float64) if flow is not None and len(flow) == c.size
+                else np.full(c.size, float(river.get("discharge_m3s") or 0.0)))
+        lines.append((c, r, flow))
+        ends.add(_key(c[-1], r[-1], cols, wrap))
+    if not lines:
+        return None
+    lines = _chains(lines, cols, wrap)
+    sx, sy = (across - 1) / cols, (down - 1) / rows
+    lines.sort(key=lambda line: -float(np.nanmax(line[2])))
+    starts, points, total = [0], [], 0
+    for c, r, flow in lines:
+        x, y = (c + 0.5) * sx, (r + 0.5) * sy
+        gap = np.hypot(np.diff(x), np.diff(y))
+        along = np.concatenate(([0.0], np.cumsum(gap)))
+        # Thinned to about RIVER_POINTS_PER_NODE a node, both ends kept.
+        keep = np.unique(np.searchsorted(along, np.arange(0.0, along[-1], 1.0 / RIVER_POINTS_PER_NODE)))
+        keep = np.union1d(keep, [0, x.size - 1])
+        if keep.size < 2 or along[-1] <= 0.0:
+            continue
+        if total + keep.size > MAX_RIVER_POINTS:
+            break
+        width = _width_m(flow[keep])
+        if keep.size > 2:
+            # The last point is the confluence or the mouth it flows into:
+            # the river's own flow, not the water it joins.
+            width[-1] = width[-2]
+        taper = np.ones(keep.size)
+        if _key(c[0], r[0], cols, wrap) not in ends:
+            reach = min(SOURCE_TAPER_NODES, 0.5 * along[-1])
+            share = np.clip(along[keep] / max(reach, 1e-6), 0.0, 1.0)
+            taper = SOURCE_SHARE + (1.0 - SOURCE_SHARE) * share * share * (3.0 - 2.0 * share)
+        points.append(np.stack([x[keep], y[keep], width, taper], axis=1))
+        total += keep.size
+        starts.append(total)
+    if not points:
+        return None
+    return {"starts": np.asarray(starts, dtype=np.uint32),
+            "points": np.concatenate(points).astype(np.float32)}
+
+
+def _key(col: float, row: float, cols: int, wrap: bool) -> tuple:
+    return (round(float(col) % cols if wrap else float(col), 3), round(float(row), 3))
+
+
+def _chains(lines, cols: int, wrap: bool):
+    """Reaches (``(cols, rows, flows)``, source or confluence first)
+    joined into rivers: a reach runs on into the reach starting where it
+    ends when it is the largest of the streams ending there, so each river
+    is one line from its source to its mouth and its tributaries end on
+    it."""
+    starting: Dict[tuple, list] = {}
+    ending: Dict[tuple, list] = {}
+    for index, (c, r, flow) in enumerate(lines):
+        starting.setdefault(_key(c[0], r[0], cols, wrap), []).append(index)
+        ending.setdefault(_key(c[-1], r[-1], cols, wrap), []).append(index)
+    onward: Dict[int, int] = {}
+    for key, downstream in starting.items():
+        upstream = ending.get(key)
+        if upstream and len(downstream) == 1:
+            # The largest by its own flow (its last point is the confluence's).
+            onward[max(upstream, key=lambda k: float(np.nan_to_num(lines[k][2][-2])))] = downstream[0]
+    fed = set(onward.values())
+    out, used = [], set()
+    for head in [k for k in range(len(lines)) if k not in fed] + [k for k in fed]:
+        if head in used:
+            continue
+        c, r, flow = (np.copy(a) for a in lines[head])
+        used.add(head)
+        k = head
+        while k in onward and onward[k] not in used:
+            k = onward[k]
+            used.add(k)
+            nc, nr, nf = lines[k]
+            shift = cols * np.round((c[-1] - nc[0]) / cols) if wrap else 0.0
+            c = np.concatenate((c, nc[1:] + shift))
+            r = np.concatenate((r, nr[1:]))
+            flow = np.concatenate((flow, nf[1:]))
+        out.append((c, r, flow))
+    return out
+
+
+def flat_rivers(world_dir: str, river: np.ndarray, wrap: bool = False):
+    """A flat world's rivers as the map draws them: each reach (world/flat_atlas.py
+    ``river_reaches``, from a source or a confluence to the next one or its
+    mouth, ending on the cell it flows into) through its cells' centres,
+    eased along itself. Its receivers and flows are its archive's
+    (``channel_receiver``, ``discharge_mean_m3s``), else its flat_world.npz's."""
+    from .flat_atlas import river_reaches
+    rows, cols = river.shape
+    found = {}
+    for name, keys in (("world_data.npz", ("channel_receiver", "discharge_mean_m3s")),
+                       ("flat_world.npz", ("downstream", "discharge_m3s"))):
+        path = os.path.join(world_dir, name)
+        if len(found) == 2 or not os.path.isfile(path):
+            continue
+        with np.load(path, allow_pickle=False) as archive:
+            for role, key in zip(("down", "flow"), keys):
+                if role not in found and key in archive.files and archive[key].size == river.size:
+                    found[role] = np.asarray(archive[key])
+    if len(found) < 2 or not river.any():
+        return []
+    reaches = river_reaches(river, found["down"], np.zeros(river.size), found["flow"])
+    flow = np.asarray(found["flow"], dtype=np.float64).reshape(-1)
+    out = []
+    for reach in reaches:
+        path = np.asarray(reach["path"], dtype=np.int64)
+        r, c = np.divmod(path, cols)
+        r, c = r.astype(np.float64), c.astype(np.float64)
+        if wrap:
+            step = np.diff(c)
+            c = c[0] + np.concatenate(([0.0], np.cumsum(step - cols * np.round(step / cols))))
+        if path.size >= 3:
+            for _ in range(EASE_PASSES):
+                c[1:-1] = 0.25 * c[:-2] + 0.5 * c[1:-1] + 0.25 * c[2:]
+                r[1:-1] = 0.25 * r[:-2] + 0.5 * r[1:-1] + 0.25 * r[2:]
+        out.append({"cols": c, "rows": r, "discharge": flow[path]})
+    return out
+
+
+def _pack(header: Dict[str, Any], heights: np.ndarray, classes: np.ndarray,
+          lines: Optional[Dict[str, np.ndarray]]) -> bytes:
+    if lines is not None:
+        header["rivers"] = {"lines": int(lines["starts"].size - 1), "points": int(lines["points"].shape[0])}
+    text = json.dumps(header, ensure_ascii=False).encode("utf-8")
+    pad = (-(8 + len(text))) % 4
+    parts = [MAGIC, struct.pack("<I", len(text) + pad), text, b" " * pad,
+             np.ascontiguousarray(heights, dtype="<f4").tobytes(),
+             np.ascontiguousarray(classes, dtype=np.uint8).tobytes()]
+    if lines is not None:
+        parts.append(b"\0" * ((-classes.size) % 4))
+        parts.append(np.ascontiguousarray(lines["starts"], dtype="<u4").tobytes())
+        parts.append(np.ascontiguousarray(lines["points"], dtype="<f4").tobytes())
+    return b"".join(parts)
+
+
 def _latitude(frame: Mapping[str, Any]) -> float:
     value = frame.get("lat0")
     return float(value) if isinstance(value, (int, float)) and math.isfinite(value) else FLAT_LATITUDE
 
 
 def payload(ground, nodes: int, axial_tilt_deg: float) -> bytes:
-    """The packed ground of an engine-pack ``Ground``."""
-    built = grid(ground.elevation, ground.land, ground.water, nodes)
+    """The packed ground of an engine-pack ``Ground``: its rivers as lines
+    where it has them (its lakes alone as water), else as water nodes."""
+    rows, cols = np.asarray(ground.elevation).shape
+    across, down = node_shape(cols, rows, nodes)
+    lines = river_lines(ground.rivers, cols, rows, across, down) if ground.lake is not None else None
+    built = grid(ground.elevation, ground.land, ground.lake if lines is not None else ground.water, nodes)
     heights, water = built["heights"], built["water"]
     down, across = heights.shape
-    rows, cols = np.asarray(ground.elevation).shape
     width_m = cols * float(ground.cell_m)
     height_m = rows * float(ground.cell_m)
     header = {
@@ -147,11 +338,7 @@ def payload(ground, nodes: int, axial_tilt_deg: float) -> bytes:
         "axial_tilt_deg": round(float(axial_tilt_deg), 3),
         "flat": "lat0" not in ground.frame,
     }
-    text = json.dumps(header, ensure_ascii=False).encode("utf-8")
-    pad = (-(8 + len(text))) % 4
-    return b"".join((MAGIC, struct.pack("<I", len(text) + pad), text, b" " * pad,
-                     np.ascontiguousarray(heights, dtype="<f4").tobytes(),
-                     np.ascontiguousarray(water, dtype=np.uint8).tobytes()))
+    return _pack(header, heights, water, lines)
 
 
 def continent_payload(world_dir: str, number: int, nodes: Any = None) -> bytes:
@@ -187,16 +374,20 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
     with np.load(data_path, allow_pickle=False) as archive:
         elevation = np.asarray(archive["elevation"], dtype=np.float32)
         land = np.asarray(archive["land"], dtype=bool)
-        water = None
-        for name in ("lake", "is_river"):
-            if name in archive.files:
-                found = np.asarray(archive[name], dtype=bool)
-                water = found if water is None else water | found
+        lake = np.asarray(archive["lake"], dtype=bool) if "lake" in archive.files else None
+        river = np.asarray(archive["is_river"], dtype=bool) if "is_river" in archive.files else None
     ring = str(getattr(cfg, "flat_edge", "")) == "ring"
-    built = grid(elevation, land, water, choose_nodes(nodes), wrap=ring)
+    rows, cols = elevation.shape
+    nodes = choose_nodes(nodes)
+    across, down = node_shape(cols, rows, nodes)
+    lines = (river_lines(flat_rivers(world_dir, river, wrap=ring), cols, rows, across, down, wrap=ring)
+             if river is not None else None)
+    water = lake
+    if lines is None and river is not None:
+        water = river if lake is None else lake | river
+    built = grid(elevation, land, water, nodes, wrap=ring)
     heights, classes = built["heights"], built["water"]
     down, across = heights.shape
-    rows, cols = elevation.shape
     width_m = float(cfg.flat_width_km) * 1000.0
     height_m = float(cfg.flat_height_km) * 1000.0
     header = {
@@ -220,8 +411,4 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
             "direction": -1 if cfg.rotation_direction == "retrograde" else 1,
             "cycle_hours": float(habitat["cycle_hours"]),
         }
-    text = json.dumps(header, ensure_ascii=False).encode("utf-8")
-    pad = (-(8 + len(text))) % 4
-    return b"".join((MAGIC, struct.pack("<I", len(text) + pad), text, b" " * pad,
-                     np.ascontiguousarray(heights, dtype="<f4").tobytes(),
-                     np.ascontiguousarray(classes, dtype=np.uint8).tobytes()))
+    return _pack(header, heights, classes, lines)

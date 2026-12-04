@@ -95,6 +95,9 @@ class Ground:
     snow_mm: Optional[np.ndarray] = None
     ice: Optional[np.ndarray] = None
     water: Optional[np.ndarray] = None
+    #: The lakes alone (``water`` holds the river cells too), where known:
+    #: Explore in 3D draws the rivers as lines from ``rivers`` instead.
+    lake: Optional[np.ndarray] = None
     #: The latitude of each row (the World map's sheet, whose cells narrow
     #: toward the poles), or None on an equal-area plane.
     row_lat: Optional[np.ndarray] = None
@@ -712,6 +715,7 @@ def continent_ground(world_dir: str, number: int) -> Ground:
         land=np.asarray(fields["land"], dtype=bool), cell_m=cell_m,
         biome_id=fields.get("biome_id"), canopy=fields.get("canopy"),
         snow_mm=fields.get("snowpack_mm"), ice=fields.get("land_ice"), water=_water(fields),
+        lake=fields.get("lake"),
         rivers=_reach_rivers(reaches_path(world_dir, number), frame),
         places=places, simulated_m=world_m,
         detail_notes=[
@@ -775,6 +779,7 @@ def region_ground(world_dir: str, rid: str, level: str) -> Ground:
         land=np.asarray(fields["land"], dtype=bool), cell_m=cell_m,
         biome_id=fields.get("biome_id"), canopy=fields.get("canopy"),
         snow_mm=fields.get("snowpack_mm"), ice=fields.get("land_ice"), water=_water(fields),
+        lake=fields.get("lake"),
         rivers=rivers, places=places, simulated_m=simulated_m, detail_notes=notes,
         frame={**_frame_facts(frame), "detail": level})
 

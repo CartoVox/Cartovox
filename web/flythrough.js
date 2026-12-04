@@ -66,6 +66,9 @@
   const STATUS_POLL_MS = 600;
   /* Chunk meshes built in one frame while flying: the rest wait a frame. */
   const BUILDS_PER_FRAME = 6;
+  /* The narrowest a river is drawn, in the page's pixels: a line, not a
+     thread, however far off. */
+  const RIVER_PIXELS = 3;
   /* How far a pin of each kind is seen, as a share of the map's width. */
   const PIN_REACH = Object.freeze({ capital: 1.4, city: 0.9, town: 0.5, village: 0.28, hamlet: 0.18, district: 2 });
 
@@ -145,6 +148,24 @@
       image.data[4 * k + 2] = colour[2]; image.data[4 * k + 3] = 255;
     }
     context.putImageData(image, 0, 0);
+    // The rivers as lines (world/flythrough.py river_lines), round a ring
+    // drawn again a turn either way where they cross the seam.
+    if (ground.rivers) {
+      const { starts, points } = ground.rivers;
+      context.strokeStyle = 'rgb(60, 110, 150)';
+      context.lineWidth = 1;
+      context.lineJoin = 'round';
+      for (const shift of h.ring ? [0, -(h.width - 1), h.width - 1] : [0]) {
+        context.beginPath();
+        for (let line = 0; line + 1 < starts.length; line++) {
+          for (let k = starts[line]; k < starts[line + 1]; k++) {
+            const x = points[4 * k] + shift + 0.5, y = points[4 * k + 1] + 0.5;
+            if (k === starts[line]) context.moveTo(x, y); else context.lineTo(x, y);
+          }
+        }
+        context.stroke();
+      }
+    }
     return canvas;
   }
 
@@ -216,6 +237,56 @@
       gl_Position = projectionMatrix * viewMatrix * world;
       #include <logdepthbuf_vertex>
     }`;
+  /* A river (core.buildRivers): its line laid on the ground, pushed
+     across itself here by half its width, and never by less than half
+     uMinPixels at its distance, so a river far off is still a line and
+     not a broken one; a river drawn wider than it is is drawn fainter
+     (vShow). It lies on the finest ground, so a line crossing between
+     chunks drawn at different steps is one line; it is drawn nearer the
+     eye (its ray is the same, so it stays where the map has it) by what
+     its chunk's coarser facets stand over it (aLack, as far along the
+     ray as that rises), by as much as it is drawn wider than it is (its
+     widened banks lie over the valley's sides) and a little more. */
+  const RIVER_VERTEX = `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    attribute vec3 aAside;
+    attribute float aSide;
+    attribute float aHalf;
+    attribute float aTaper;
+    attribute float aLack;
+    uniform float uRingRadius;
+    uniform float uMinPixels;
+    uniform vec2 uViewSize;
+    varying vec3 vWorld;
+    varying float vWet;
+    varying float vAcross;
+    varying float vShow;
+    void main() {
+      vec4 world = modelMatrix * vec4(position, 1.0);
+      vec4 placed = projectionMatrix * viewMatrix * world;
+      // Metres a pixel at its distance, and across the line as it lies
+      // (seen aslant, a level line is narrower on the screen than it is
+      // wide; at most six times, where the eye looks along it).
+      vec3 across = mat3(modelMatrix) * aAside;
+      float pixel = 2.0 * abs(placed.w) / (projectionMatrix[1][1] * uViewSize.y);
+      vec4 beside = projectionMatrix * viewMatrix * vec4(world.xyz + normalize(across) * pixel, 1.0);
+      float seen = length((beside.xy / beside.w - placed.xy / placed.w) * 0.5 * uViewSize);
+      float least = 0.5 * uMinPixels * pixel / clamp(seen, 1.0 / 6.0, 1.0);
+      float wide = max(aHalf, least) * aTaper;
+      vShow = clamp(aHalf / max(least, 1e-6), 0.9, 1.0);
+      world.xyz += across * aSide * wide;
+      vWorld = world.xyz;
+      vWet = 1.0;
+      vAcross = aSide;
+      vec3 toEye = cameraPosition - world.xyz;
+      float far = length(toEye);
+      vec3 up = uRingRadius > 0.0 ? vec3(normalize(vec2(-world.x, uRingRadius - world.y)), 0.0) : vec3(0.0, 1.0, 0.0);
+      float rise = max(abs(dot(toEye, up)) / max(far, 1e-6), 0.03);
+      world.xyz += toEye / max(far, 1e-6) * min(far * 0.002 + max(wide - aHalf * aTaper, 0.0) + aLack / rise, far * 0.5);
+      gl_Position = projectionMatrix * viewMatrix * world;
+      #include <logdepthbuf_vertex>
+    }`;
   /* Moving water: two sets of travelling ripples bend the normal; the sky
      is mirrored by Fresnel's law and the sun leaves a glint; haze as the
      ground's. Cheap: no textures, a handful of sines a pixel. */
@@ -238,6 +309,10 @@
     uniform float uRingLampOn;
     varying vec3 vWorld;
     varying float vWet;
+    #ifdef RIVER
+    varying float vAcross;
+    varying float vShow;
+    #endif
     float footprint;
     float rough;
     ${RING_LIT}
@@ -323,6 +398,10 @@
         float blur = max(fwidth(shore), 0.1);
         edge = clamp(shore / blur + 0.5, 0.0, 1.0);
       }
+      #ifdef RIVER
+      // A river's banks: its ribbon's edges, smooth over a pixel.
+      edge = clamp((1.0 - abs(vAcross)) / max(fwidth(vAcross), 1e-4), 0.0, 1.0) * vShow;
+      #endif
       if (edge <= 0.0) discard;
       // The mapped sea hides the ground under it (RING_SHORE_CUT cuts it
       // away), so it is opaque: through it would show a ring's rim walls'
@@ -577,7 +656,9 @@
     const stage = $('stage');
 
     let ground = null, picture = null, renderer = null, scene = null, camera = null;
-    let terrainMaterial = null, waterMaterial = null, skyMaterial = null, texture = null;
+    let terrainMaterial = null, waterMaterial = null, riverMaterial = null, skyMaterial = null, texture = null;
+    // The ground's rivers filed by chunk (core.riverIndex), null without.
+    let riverIndex = null;
     let terrain = null, sea = null, sky = null, sun = null, ambient = null, models = null;
     let chunks = [], pins = [], extent = 1;
     // A ringworld's floor is bent into its cylinder (web/flythrough-ring.js).
@@ -593,6 +674,7 @@
     const orbit = { x: 0, y: 0, z: 0, distance: 1000 };
     let drag = null, speedFactor = 1;
     const quality = core.createQuality({ target: 60 });
+    const drawn = new T.Vector2();
     const listeners = [];
 
     function listen(element, name, handler, options) {
@@ -655,6 +737,12 @@
           uRingNight: ringUniforms.uRingNight, uRingSoft: ringUniforms.uRingSoft, uRingLampOn: { value: 0 },
           uSeaMap: ringUniforms.uSeaMap, uSeaGrid: ringUniforms.uSeaGrid,
         },
+      });
+      // The rivers are the same water, laid as ribbons (RIVER_VERTEX).
+      riverMaterial = new T.ShaderMaterial({
+        vertexShader: RIVER_VERTEX, fragmentShader: WATER_FRAGMENT, defines: { RIVER: '' }, transparent: true,
+        side: T.DoubleSide, depthWrite: false,
+        uniforms: { ...waterMaterial.uniforms, uMinPixels: { value: 2.5 }, uViewSize: { value: new T.Vector2(1, 1) } },
       });
       scene.fog = new T.Fog(0xffffff, 1e5, 1e6);
       resize();
@@ -726,6 +814,7 @@
         waterMaterial.uniforms.uSeaGrid.value.splice(0, 4, seaMap ? h.width : 1, h.height, h.extent_m[0], h.extent_m[1]);
         cutUnderSea();
       }
+      riverIndex = core.riverIndex(ground, { wrap: ring ? h.width - 1 : 0 });
       waterMaterial.uniforms.uScale.value = 8;
       waterMaterial.uniforms.uRingRadius.value = ring ? ring.radius : 0;
       ringUniforms.uRingRadius.value = ring ? ring.radius : 0;
@@ -928,12 +1017,13 @@
       // as this chunk draws it, so only the shore bounds the water.
       const ex = exaggeration(), spacing = ground.header.spacing_m[0];
       const margin = Math.max(1, ex) + 0.002 * step * spacing;
-      const inland = core.buildInlandWater(ground, entry.chunk, 1, ex, { floor: (i, j) => {
-        const drawn = core.drawnAt(ground, entry.chunk, step, i, j, ex);
+      const laid = (i, j) => {
+        const at = core.drawnAt(ground, entry.chunk, step, i, j, ex);
         // A ring's facet is a chord, standing off the curve toward the axis.
-        const chord = ring ? drawn.u * (1 - drawn.u) * (drawn.span * spacing) ** 2 / (2 * ring.radius) : 0;
-        return drawn.height + chord + margin;
-      } });
+        const chord = ring ? at.u * (1 - at.u) * (at.span * spacing) ** 2 / (2 * ring.radius) : 0;
+        return at.height + chord + margin;
+      };
+      const inland = core.buildInlandWater(ground, entry.chunk, 1, ex, { floor: laid });
       if (inland) for (let k = 0; k < inland.wet.length; k++) inland.wet[k] += 3;
       if (inland && ring) rings.bendMesh(ring, inland);
       if (inland) {
@@ -942,12 +1032,44 @@
         shape.setAttribute('aWet', new T.BufferAttribute(inland.wet, 1));
         shape.setIndex(new T.BufferAttribute(inland.index, 1));
         shape.computeBoundingSphere();
-        water = new T.Mesh(shape, waterMaterial);
-        water.renderOrder = 2;
+        water = new T.Group();
+        const lakes = new T.Mesh(shape, waterMaterial);
+        lakes.renderOrder = 2;
+        water.add(lakes);
+      }
+      // The rivers as the map draws them, lines from source to mouth
+      // (world/flythrough.py river_lines): read from the river nodes they
+      // were rows of dots. Laid on this chunk's ground as drawn, never
+      // under the sea's level (they run on into it at their mouths); far
+      // off only the larger ones (core.riverFloor).
+      const flow = core.buildRivers(riverIndex, entry.chunk, step, { exaggeration: ex,
+        least: riverIndex ? core.riverFloor(riverIndex, step) : 0, height: (i, j) => Math.max(laid(i, j), margin) });
+      if (flow) {
+        if (ring) rings.bendMesh(ring, flow);
+        const shape = new T.BufferGeometry();
+        shape.setAttribute('position', new T.BufferAttribute(flow.positions, 3));
+        shape.setAttribute('aAside', new T.BufferAttribute(flow.normals, 3));
+        shape.setAttribute('aSide', new T.BufferAttribute(flow.side, 1));
+        shape.setAttribute('aHalf', new T.BufferAttribute(flow.half, 1));
+        shape.setAttribute('aTaper', new T.BufferAttribute(flow.taper, 1));
+        shape.setAttribute('aLack', new T.BufferAttribute(flow.lack, 1));
+        shape.setIndex(new T.BufferAttribute(flow.index, 1));
+        shape.computeBoundingSphere();
+        // The shader widens it: a little room round its line.
+        shape.boundingSphere.radius += 4 * step * spacing;
+        const rivers = new T.Mesh(shape, riverMaterial);
+        rivers.renderOrder = 2;
+        rivers.name = 'flythrough-river';
+        water ??= new T.Group();
+        water.add(rivers);
       }
       built = { mesh, water };
       entry.built.set(step, built);
       return built;
+    }
+
+    function dropWater(object) {
+      object?.traverse?.(child => child.geometry?.dispose?.());
     }
 
     /* Each chunk at the step its distance asks for: a few built a frame
@@ -971,7 +1093,7 @@
         // Only the step shown and the one before it stay built.
         for (const [kept, meshes] of entry.built) {
           if (kept !== step && kept !== entry.step) {
-            meshes.mesh.geometry.dispose(); meshes.water?.geometry.dispose();
+            meshes.mesh.geometry.dispose(); dropWater(meshes.water);
             entry.built.delete(kept);
           }
         }
@@ -984,7 +1106,7 @@
     /* Built again from scratch at a new height: the old steps are let go. */
     function rebuildGround() {
       for (const entry of chunks) {
-        for (const meshes of entry.built.values()) { meshes.mesh.geometry.dispose(); meshes.water?.geometry.dispose(); }
+        for (const meshes of entry.built.values()) { meshes.mesh.geometry.dispose(); dropWater(meshes.water); }
       }
       installGround();
       if (models) models.scale.y = exaggeration();
@@ -1492,6 +1614,10 @@
     // -- the loop -----------------------------------------------------------
 
     function render() {
+      // A river's least width is in the page's pixels (RIVER_PIXELS),
+      // however many the drawing buffer has to each.
+      riverMaterial.uniforms.uViewSize.value.copy(renderer.getDrawingBufferSize(drawn));
+      riverMaterial.uniforms.uMinPixels.value = RIVER_PIXELS * renderer.getPixelRatio();
       renderer.render(scene, camera);
     }
 
@@ -1752,7 +1878,7 @@
 
     function dropGpu() {
       for (const entry of chunks) {
-        for (const meshes of entry.built.values()) { meshes.mesh.geometry.dispose(); meshes.water?.geometry.dispose(); }
+        for (const meshes of entry.built.values()) { meshes.mesh.geometry.dispose(); dropWater(meshes.water); }
       }
       chunks = [];
       disposeRing();
@@ -1760,7 +1886,7 @@
       disposeObject(terrain); disposeObject(sea); disposeObject(models); disposeObject(sky);
       terrain = null; sea = null; models = null; sky = null;
       texture?.dispose(); texture = null;
-      terrainMaterial?.dispose(); waterMaterial?.dispose(); skyMaterial?.dispose();
+      terrainMaterial?.dispose(); waterMaterial?.dispose(); riverMaterial?.dispose(); skyMaterial?.dispose();
       terrainMaterial = null;
       renderer?.dispose(); renderer = null;
     }
@@ -1956,6 +2082,7 @@
       close, dialog, keep: () => $('keep').click(), exportVideo, stopExport,
       state: () => ({ ready: dialog.dataset.ready === 'true', views: views.length, camera: { ...cam },
         chunks: chunks.length, steps: chunks.map(entry => entry.step), pins: pins.length,
+        rivers: riverIndex?.lines || 0,
         exporting: Boolean(exporting), contextLost, quality: { ...quality.state },
         ring: Boolean(ring), mode: mode(), where: where(), limits: ringLimits ? { ...ringLimits } : null,
         drawn: chunks.filter(entry => entry.mesh?.visible !== false && entry.mesh).length }),
