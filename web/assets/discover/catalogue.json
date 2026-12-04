@@ -9545,6 +9545,32 @@
    },
    "picture": "assets/discover/style-shell-merchant/map.webp",
    "style_file": "assets/discover/style-shell-merchant/style-shell-merchant.cvxstyle"
+  },
+  {
+   "id": "the-lamplit-hoop",
+   "kind": "flat",
+   "name": "The Lamplit Hoop",
+   "pitch": "A spinning ring under a lamp that never sets.",
+   "special": "Fifty-kilometre walls hold the air in, cold winds pour off them across the belt, and mountains of spilled silt stand at their feet.",
+   "recipe": {
+    "kind": "ringworld",
+    "seed": 40961,
+    "detail": "sketch",
+    "settings": {
+     "ring_spill_mountains": true,
+     "target_land_fraction": 0.42,
+     "ring_landform": "braided"
+    }
+   },
+   "picture": "assets/discover/the-lamplit-hoop/map.webp",
+   "previews": {
+    "map": "the-lamplit-hoop/map.webp",
+    "plate": "the-lamplit-hoop/plate.webp",
+    "globe": "the-lamplit-hoop/globe.webp",
+    "card": "the-lamplit-hoop/card.webp"
+   },
+   "measured_seconds": 6.5,
+   "measured_bytes": 49326679
   }
  ]
 }

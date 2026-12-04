@@ -28,8 +28,10 @@ def world_pictures(row, folder, world):
     from world.collection_artwork import render_card
     from world.manifest import load_manifest
     if row["kind"] == "flat":
+        # A ring's globe picture is its portrait, the belt seen through its opening.
+        portrait = world / "maps/ringworld.png"
         files = {"map": world / "maps/biomes.png", "plate": world / "maps/relief.png",
-                 "globe": world / "maps/sunlight.png"}
+                 "globe": portrait if portrait.is_file() else world / "maps/sunlight.png"}
     else:
         from world.region_worlds import MANIFEST_KEY, card_paths
         record = load_manifest(str(world))[MANIFEST_KEY]
