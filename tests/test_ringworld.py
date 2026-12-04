@@ -275,6 +275,23 @@ def test_rim_winds_drain_toward_the_middle_only_on_rings():
     assert rim_wind_speed(50000, 9.8, 15) == pytest.approx(min(expected, MAX_WIND_MS))
 
 
+def test_rim_transit_runs_along_the_walls_only_on_rings(tmp_path):
+    import json
+    from world.travel_inputs import _rim_transit
+    config = {"world_shape": "flat", "flat_edge": "ring", "flat_height_km": 2000, "ring_rim_sea_percent": 2}
+    line, ferry, speed = ringworld.rim_transit_zones(config, (40, 100))
+    assert speed == ringworld.DEFAULT_TRANSIT_KMH
+    assert line[0].all() and line[-1].all()
+    # Spokes cross the belt every 200 km (12,000 km in 100 columns: every second one).
+    assert line[20].sum() == 50 and line[:, 0].all() and not line[5:-5, 1].any()
+    assert (ferry[:, 1] >= line[:, 1]).all() and ferry[:, 1].sum() > line[:, 1].sum() and not ferry[20].any()
+    assert ringworld.rim_transit_zones({**config, "ring_transit_kmh": 0}, (40, 100)) is None
+    assert ringworld.rim_transit_zones({**config, "flat_edge": "wrap"}, (40, 100)) is None
+    (tmp_path / "world_config.json").write_text(json.dumps(config))
+    assert _rim_transit(str(tmp_path))
+    (tmp_path / "world_config.json").write_text(json.dumps({**config, "flat_edge": "sea"}))
+    assert not _rim_transit(str(tmp_path))
+
 
 def test_ring_gravity_in_the_cell_reading_and_engineering_on_the_card(tmp_path):
     import json
@@ -315,3 +332,27 @@ def test_create_panel_physics_matches_the_server(tmp_path):
                 "light_source": "central", "spin_gravity_ms2": gravity, "circumference_km": 1}
         assert row["material"] == ringworld.engineering(spec, rim)["material"]
 
+
+def test_rim_transit_going_is_the_authors_pace_on_the_line_and_a_walk_off_it():
+    from types import SimpleNamespace
+    from world.travel import mode_surface
+    from world.travel_settings import MODES
+    shape = (40, 100)
+    land = np.zeros(shape, bool)
+    land[10:30] = True
+    zeros = np.zeros(shape)
+    ground = SimpleNamespace(
+        land=land, lakes=np.zeros(shape, bool), slope=zeros, rockiness=zeros, biome=np.zeros(shape, int),
+        temperature=np.full(shape, 15.0), runoff=zeros, season="annual", road_code=np.full(shape, -1),
+        config={"world_shape": "flat", "flat_edge": "ring", "flat_height_km": 2000, "flat_width_km": 12000,
+                "ring_rim_sea_percent": 2, "ring_transit_kmh": 1200})
+    surface = mode_surface(ground, "rim")
+    pace = MODES["rim"]["speed_km_day"]
+    # Twice the default's pace on the line, a walker's on land, a boat's on the rim seas.
+    assert surface["cost"][0, 3] == pytest.approx(pace / (1200 * 24))
+    assert surface["cost"][20, 3] >= pace / MODES["foot"]["speed_km_day"]
+    assert surface["cost"][3, 3] == pytest.approx(pace / MODES["ship"]["speed_km_day"])
+    assert surface["passable"][:, 0].all() and not surface["passable"][8, 3]
+    ground.config["flat_edge"] = "wrap"
+    with pytest.raises(ValueError):
+        mode_surface(ground, "rim")

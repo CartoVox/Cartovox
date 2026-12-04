@@ -39,6 +39,11 @@ MODES = {
     # the portals.
     "underworld": {"label": "Through the Underworld", "speed_km_day": 14.0, "road": 1.0,
                    "underground": True},
+    # A ring's rim transit (world/ringworld.py): a maglev along each rim
+    # wall at the pace the author set for the world (``ring_transit_kmh``;
+    # this is the default's day), on foot to and from the line and by boat
+    # across the rim seas. Offered only on a ring.
+    "rim": {"label": "Rim transit", "speed_km_day": 600.0 * 24, "road": 1.0},
     # Mounts and craft of the air: they fly over sea and land alike, turn
     # aside from peaks above their ceiling, and the season's winds help or
     # hinder them. Speed is cruising pace times hours aloft a day.
@@ -68,6 +73,9 @@ def is_flying(mode: str) -> bool:
 
 #: The overland mode a rail journey walks at off the line.
 RAIL_WALK = "foot"
+
+#: The overland mode a rim-transit journey walks at off the line.
+RIM_WALK = "foot"
 
 #: How a door-to-door sea journey reaches its first port and leaves its last.
 APPROACH_WALK = "foot"

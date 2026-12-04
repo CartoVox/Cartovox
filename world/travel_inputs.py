@@ -57,6 +57,7 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
         kept = _current_places(world_dir, town_limit, wanted)
         _PLACES.put(key, kept)
     places, railed = kept
+    ringed = _rim_transit(world_dir)
     history = None
     if historical_year is not None:
         # A solver already captured its complete dated state. Reuse that same
@@ -71,13 +72,14 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
             keep = getattr(history, "kept", None)
             kept_places, railed = (keep("travel_places", lambda: _dated_places(history))
                                    if callable(keep) else _dated_places(history))
-            places = [{**row, "modes": list(row["modes"])} for row in kept_places]
+            places = [{**row, "modes": list(row["modes"]) + (["rim"] if ringed else [])}
+                      for row in kept_places]
     note = Text("Routes use the saved physical simulation and are story-scale estimates, "
                 "not turn-by-turn navigation.")
     return {
         "places": places,
         "modes": [{"id": key, **value} for key, value in MODES.items()
-                  if key != "rail" or railed],
+                  if (key != "rail" or railed) and (key != "rim" or ringed)],
         "seasons": [{"id": key, "label": value} for key, value in SEASONS.items()],
         "profiles": [{"id": key, **value} for key, value in PROFILES.items()],
         "history_branches": choices(world_dir),
@@ -85,6 +87,15 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
         "note": note,
         "i18n": {"note": note.message()},
     }
+
+
+def _rim_transit(world_dir: str) -> bool:
+    """Whether the world is a ring with a rim transit (world/ringworld.py)."""
+    from .ringworld import DEFAULT_TRANSIT_KMH
+    config = _load_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    speed = config.get("ring_transit_kmh", DEFAULT_TRANSIT_KMH)
+    return (config.get("world_shape") == "flat" and config.get("flat_edge") == "ring"
+            and isinstance(speed, (int, float)) and speed > 0)
 
 
 def _dated_places(history) -> Tuple[list, bool]:
@@ -122,6 +133,7 @@ def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
 
     rows = list(_place_rows(summary))
     railed = _has_railways(world_dir)
+    ringed = _rim_transit(world_dir)
     # The summary's settlement rows carry no realm; the saved territory does.
     realm_map = None
     boat_water = None
@@ -187,6 +199,8 @@ def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
         # journey's to say (world/travel.py).
         modes.append("underworld")
         modes.extend(FLYING)
+        if ringed:
+            modes.append("rim")
         places.append({
             "id": place_id,
             "name": str(city_names.get(place_id) or row.get("name") or place_id),

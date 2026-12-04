@@ -63,6 +63,7 @@ from world.travel_settings import (
     PORTAGE_KM_DAY,
     PROFILES,
     RAIL_WALK,
+    RIM_WALK,
     RESOURCE_TRADE_GOODS,
     SEASONS,
     _land,
@@ -344,6 +345,20 @@ def mode_surface(ground: SimpleNamespace, mode: str) -> Dict[str, Any]:
         # upstream two-thirds of it.
         result["planes"] = (flow_u * 12., flow_v * 12., flow_u, flow_v)
         result["navigable"] = navigable
+    elif mode == "rim":
+        # On the line at the author's pace, in this mode's terms; off it the
+        # walk's pace and, across the rim seas, a boat's.
+        from .ringworld import rim_transit_zones
+        zones = rim_transit_zones(ground.config, land.shape)
+        if zones is None:
+            raise ValueError("This world has no rim transit")
+        line, ferry, kmh = zones
+        pace = MODES["rim"]["speed_km_day"]
+        walk = _overland_cost(ground, RIM_WALK) * (pace / MODES[RIM_WALK]["speed_km_day"])
+        sea = ferry & ~land
+        cell_cost = np.where(line, pace / (kmh * 24.0),
+                             np.where(sea, pace / MODES["ship"]["speed_km_day"], walk))
+        passable = (land & ~lakes) | line | sea
     else:
         passable = land & ~lakes
         # A rail journey walks to and from the line.
@@ -629,6 +644,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     if mode == "rail" and not rails.any():
         raise ValueError("No railway is established in this historical year" if temporal else
                          "This world has no railway; draw one with the Road tool")
+    if mode == "rim" and "rim" not in start_place["modes"]:
+        raise ValueError("This world has no rim transit")
 
     def overland_cost(gait):
         return _overland_cost(ground, gait)
@@ -674,7 +691,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         coastal_reach = max(50., grid.dlat_km)
         if getattr(grid, "plane", False):
             from .planar_grid import PlanarGrid
-            sheet = PlanarGrid(w, h, grid.cell_km, edge="wrap" if grid.wraps else "sea")
+            # A ring wraps round its length only; its rims are walls.
+            edge = ("wrap" if grid.wraps_y else "ring") if grid.wraps else "sea"
+            sheet = PlanarGrid(w, h, grid.cell_km, edge=edge)
             coast_distance = sheet.distance_to(land)[0]
             coast_distance = np.where(coast_distance <= coastal_reach, coast_distance, np.inf)
         else:
