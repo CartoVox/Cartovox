@@ -145,6 +145,20 @@
     return canvas;
   }
 
+  /* How lit a point of a ring's scene is under the screens' night
+     (web/flythrough-ring.js ``lightAt``): uRingNight the clock, the
+     screens' rate round the ring, the daylight share. The screens' soft
+     edge is a few km wide, under a pixel across the Arch, so it is widened
+     to a pixel and a half wherever it is finer: the terminator is one
+     smooth line over land and sea at any distance, not a stair of facets. */
+  const RING_LIT = `
+    float ringLit(vec3 p, vec4 night, float radius, float soft) {
+      vec2 fromAxis = vec2(p.x, radius - p.y);
+      float phase = fract(night.x + night.y * atan(fromAxis.x, fromAxis.y) / 6.283185307);
+      float pixel = length(fwidth(p.xy)) / max(length(fromAxis), 1.0) / 6.283185307 * abs(night.y);
+      float edge = max(soft, pixel * 1.5);
+      return 1.0 - smoothstep(-edge, edge, abs(phase - 0.5) - night.z * 0.5);
+    }`;
   const WATER_VERTEX = `
     #include <common>
     #include <logdepthbuf_pars_vertex>
@@ -184,9 +198,12 @@
     uniform vec4 uRingNight;
     uniform float uRingSoft;
     uniform float uRingLampOn;
+    uniform sampler2D uSeaMap;
+    uniform vec4 uSeaGrid;
     varying vec3 vWorld;
     varying float vWet;
     float footprint;
+    ${RING_LIT}
     /* One travelling ripple's slope, faded out as it shrinks below a couple
        of pixels so the far water does not shimmer. */
     vec2 ripple(vec2 p, vec2 dir, float k, float speed, float t) {
@@ -227,15 +244,25 @@
       float glint = pow(max(dot(reflected, normalize(sun)), 0.0), 220.0) * step(0.0, dot(sun, up));
       colour += uSunColour * glint * 2.5;
       if (uRingNight.w > 0.0) {
-        // A ring's sea is dark under the screens' night, as its floor is.
-        float phase = fract(uRingNight.x + uRingNight.y * atan(vWorld.x, uRingRadius - vWorld.y) / 6.283185307);
-        float lit = 1.0 - smoothstep(-uRingSoft, uRingSoft, abs(phase - 0.5) - uRingNight.z * 0.5);
-        colour *= mix(0.22, 1.0, lit);
+        // A ring's sea is dark under the screens' night, as dark as its
+        // floor (ringNightShader): lighter, the land's facets that rise
+        // through the far water stood out of it as black squares.
+        colour *= mix(0.08, 1.0, ringLit(vWorld, uRingNight, uRingRadius, uRingSoft));
       }
       float distance = length(cameraPosition - vWorld);
       float haze = smoothstep(uFogNear, uFogFar, distance);
-      // A lake's or river's edge fades into the ground between nodes.
-      float edge = smoothstep(0.35, 0.75, vWet);
+      // A lake's or river's edge fades into the ground between nodes. A
+      // ring's sea shell (wet 2) is one cylinder: its coast is the ground's
+      // own sea at every node (uSeaMap, uSeaGrid: the nodes across and
+      // down, the circumference and the width), so the shore is the map's
+      // and not where a far, coarse piece of floor dips under it.
+      float wet = vWet;
+      if (vWet > 1.5) {
+        float share = atan(vWorld.x, uRingRadius - vWorld.y) / 6.283185307 + 0.5;
+        vec2 node = vec2(share * (uSeaGrid.x - 1.0), (vWorld.z / uSeaGrid.w + 0.5) * (uSeaGrid.y - 1.0));
+        wet = texture2D(uSeaMap, (node + 0.5) / uSeaGrid.xy).r;
+      }
+      float edge = smoothstep(0.35, 0.75, wet);
       if (edge <= 0.0) discard;
       gl_FragColor = vec4(mix(colour, uFog, haze), mix(0.88, 1.0, fresnel) * edge);
       #include <colorspace_fragment>
@@ -317,12 +344,11 @@
       uniform float uRingRadius;
       uniform float uRingSoft;
       uniform float uRingNightSky;
-      uniform vec3 uRingLamp;`)
+      uniform vec3 uRingLamp;
+      ${RING_LIT}`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       if (uRingNight.w > 0.0) {
-        float share = atan(vRingWorld.x, uRingRadius - vRingWorld.y) / 6.283185307;
-        float phase = fract(uRingNight.x + uRingNight.y * share);
-        float lit = 1.0 - smoothstep(-uRingSoft, uRingSoft, abs(phase - 0.5) - uRingNight.z * 0.5);
+        float lit = ringLit(vRingWorld, uRingNight, uRingRadius, uRingSoft);
         vec3 toLamp = normalize((viewMatrix * vec4(-vRingWorld.x, uRingRadius - vRingWorld.y, -vRingWorld.z, 0.0)).xyz);
         reflectedLight.directDiffuse += uRingLamp * max(dot(normal, toLamp), 0.0) * BRDF_Lambert(diffuseColor.rgb);
         reflectedLight.directDiffuse *= lit;
@@ -452,7 +478,7 @@
     // A ringworld's floor is bent into its cylinder (web/flythrough-ring.js).
     let ring = null, ringParts = null, ringUniforms = null, rimMaterial = null, screens = [];
     // Its camera's distances, scaled from its radius (web/flythrough-ring.js limits).
-    let ringLimits = null;
+    let ringLimits = null, seaMap = null;
     let raf = 0, last = 0, clock = 0, idleSince = 0, frameIndex = 0;
     let disposed = false, contextLost = false, exporting = null, flight = null;
     let loadController = null, pictureController = null;
@@ -521,6 +547,7 @@
           uDeep: { value: new T.Color(0.02, 0.08, 0.13) }, uFog: { value: new T.Color() },
           uFogNear: { value: 1e5 }, uFogFar: { value: 1e6 }, uRingRadius: { value: 0 },
           uRingNight: ringUniforms.uRingNight, uRingSoft: ringUniforms.uRingSoft, uRingLampOn: { value: 0 },
+          uSeaMap: { value: null }, uSeaGrid: { value: [1, 1, 1, 1] },
         },
       });
       scene.fog = new T.Fog(0xffffff, 1e5, 1e6);
@@ -603,7 +630,11 @@
       // The sea's facets lie on the floor's own columns of nodes, a little
       // under sea level, so low land between them is never under water.
       sea = new T.Mesh(wholeWater(cylinderGeometry(rings.cylinder(ring, R + Math.max(2, exaggeration()), -W / 2, W / 2,
-        h.width - 1))), waterMaterial);
+        h.width - 1)), 2), waterMaterial);
+      seaMap?.dispose();
+      seaMap = seaTexture();
+      waterMaterial.uniforms.uSeaMap.value = seaMap;
+      waterMaterial.uniforms.uSeaGrid.value.splice(0, 4, h.width, h.height, ring.circumference, W);
       sea.renderOrder = 1;
       sea.frustumCulled = false;
       sea.name = 'flythrough-sea';
@@ -689,11 +720,28 @@
       screens = [];
     }
 
-    /* Water that is water all over: every vertex wet. */
-    function wholeWater(geometry) {
+    /* Water that is water all over: every vertex wet (2: a ring's sea
+       shell, wet where the ground's sea is). */
+    function wholeWater(geometry, wet = 1) {
       const count = geometry.getAttribute('position').count;
-      geometry.setAttribute('aWet', new T.BufferAttribute(new Float32Array(count).fill(1), 1));
+      geometry.setAttribute('aWet', new T.BufferAttribute(new Float32Array(count).fill(wet), 1));
       return geometry;
+    }
+
+    /* The ground's sea, a texel a node, filtered between them; round the
+       ring it repeats, so the seam's two columns meet. */
+    function seaTexture() {
+      const h = ground.header, count = h.width * h.height;
+      // RGBA: the bundled renderer (web/vendor/three.min.js) carries no
+      // one-channel format.
+      const sea = new Uint8Array(count * 4);
+      for (let k = 0; k < count; k++) sea[4 * k] = ground.water[k] === 1 ? 255 : 0;
+      const map = new T.DataTexture(sea, h.width, h.height, T.RGBAFormat);
+      map.minFilter = T.LinearFilter;
+      map.magFilter = T.LinearFilter;
+      map.wrapS = T.RepeatWrapping;
+      map.needsUpdate = true;
+      return map;
     }
 
     function chunkMeshes(entry, step) {
@@ -1533,6 +1581,7 @@
       }
       chunks = [];
       disposeRing();
+      seaMap?.dispose(); seaMap = null;
       disposeObject(terrain); disposeObject(sea); disposeObject(models); disposeObject(sky);
       terrain = null; sea = null; models = null; sky = null;
       texture?.dispose(); texture = null;
