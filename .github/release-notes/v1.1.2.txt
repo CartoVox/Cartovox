@@ -18,6 +18,7 @@ CartoVox 1.1.2 — in development
 - Tools → Explore in 3D flies over a ringworld's or flat world's own map. On a ring the floor curves up into its cylinder ahead and behind, between its rim walls, under the lamp and its shadow screens, with night falling where the screens pass. It opens over the middle of the map as you framed it, and closing it centres the map where you flew to; continent and region maps now do the same.
 - Tools → View the Arch stands on a ring's floor and looks up as the ring climbs the sky to meet overhead. The place inspector offers it for any spot, and Save this view as PNG keeps the picture.
 - In Day & night, Play the day sweeps the shadow screens' night across a ring's map, and Export animation saves one lighting cycle as a GIF, WebP, MP4 or WebM.
+- On a phone, a ringworld's or flat world's card now starts put away, so a tap on the map opens the place inspector and its View the Arch row; Map appearance → Ringworld (or Flat world) brings the card back.
 
 ## Maps and imports
 

@@ -655,6 +655,9 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   overflow: visible;
   box-shadow: inset 0 0 0 1px var(--dock-line), var(--shadow-instrument);
 }
+/* A flat world or a ring has no planet: its card stands in the planet's
+   place (styles.css), and the pill sat over that card's close. */
+body.flat-world-open #app #tab-studio #world-planet.is-folded { display: none; }
 #app #tab-studio #world-planet.is-folded > .planet-pill { display: inline-flex; height: 100%; white-space: nowrap; }
 #app #tab-studio #world-planet.is-folded > :not(.planet-pill, .panel-head) { display: none; }
 #app #tab-studio #world-planet.is-folded > .panel-head,

@@ -8,6 +8,9 @@ leaving the 3D view centres the map where the camera was. Tools › View the
 Arch stands on the floor looking up along the ring, and its picture is
 saved as a PNG.
 
+On a phone (390 x 844) the ring's card starts put away, so a tap on the
+map opens the place inspector, and its View the Arch row opens the Arch.
+
 A small habitat cylinder (4 km radius, rims reaching its axis) flies inside
 its own radius: the view opens low over the spot, never climbs past the
 axis, and stands a few tens of metres up for the Arch.
@@ -17,6 +20,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
 
@@ -196,5 +200,38 @@ def _habitat(atlas_page):
     state = _state(page)
     assert state["mode"] == "arch" and state["camera"]["pitch"] > 0.5
     assert state["camera"]["y"] < limits["ceiling"]
+    page.locator('#flythrough-dialog [data-fly="close"]').click()
+    page.locator("#flythrough-dialog").wait_for(state="hidden")
+
+
+@pytest.mark.viewports('compact', reason='the phone layout, where the ring card covered the map')
+def test_a_tap_on_a_ring_map_opens_the_inspector_and_the_arch_on_a_phone(atlas_page):
+    world_dir = _build_ring()
+    try:
+        _phone(atlas_page)
+    finally:
+        atlas_page.leave()
+        shutil.rmtree(world_dir, ignore_errors=True)
+
+
+def _phone(atlas_page):
+    page = _open(atlas_page, WORLD_NAME)
+    # The card is put away (its toggle brings it back), and the Planet pill
+    # a ring has no use for no longer sits over the map.
+    expect(page.locator('#flat-world-card')).to_be_hidden()
+    expect(page.locator('#world-planet')).to_be_hidden()
+    # A tap in the middle of the map, where the card stood.
+    image = page.locator('#active-map-img')
+    box = image.bounding_box()
+    centre = page.locator('#map-container').bounding_box()
+    y = min(max(centre["y"] + centre["height"] / 2, box["y"] + 4), box["y"] + box["height"] - 4)
+    image.click(position={"x": box["width"] / 2, "y": y - box["y"]})
+    expect(page.locator('#cell-inspector')).to_be_visible()
+    arch = page.locator('#btn-cell-arch')
+    expect(arch).to_be_visible()
+    arch.click()
+    _ready(page)
+    state = _state(page)
+    assert state["ring"] and state["mode"] == "arch"
     page.locator('#flythrough-dialog [data-fly="close"]').click()
     page.locator("#flythrough-dialog").wait_for(state="hidden")

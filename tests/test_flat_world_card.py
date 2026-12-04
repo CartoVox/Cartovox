@@ -75,3 +75,46 @@ def test_a_flat_worlds_atlas_form_offers_no_stretched_twin():
     assert "flat-world-open" in sync and "option.hidden = flat" in sync
     assert "format.value = 'projected'" in sync
     assert "syncFlatWorldFormats();" in source[source.index("Helpers.notOnFlatWorld?.(data)"):]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_on_a_phone_the_card_starts_put_away_until_shown():
+    """At 390 px the card covered the map, so a tap met the card and the place
+    inspector never opened: on the compact layout it starts put away, and an
+    author's own choice (either way) still holds."""
+    module = json.dumps((ROOT / "web" / "flat-world-map.js").as_posix())
+    script = f"""
+      const element = id => ({{ id, hidden: false, attrs: {{}}, listeners: {{}}, dataset: {{}},
+        classList: {{ toggle() {{}} }},
+        setAttribute(name, value) {{ this.attrs[name] = String(value); }},
+        removeAttribute(name) {{ delete this.attrs[name]; }},
+        getAttribute(name) {{ return this.attrs[name]; }},
+        addEventListener(type, handler) {{ this.listeners[type] = handler; }},
+        replaceChildren() {{}}, append() {{}}, focus() {{}}, getBoundingClientRect: () => ({{width: 0}}) }});
+      const nodes = {{}};
+      const doc = {{ getElementById: id => (nodes[id] = nodes[id] || element(id)),
+        createElement: tag => element(tag), body: {{ classList: {{ toggle() {{}} }} }} }};
+      const store = {{}};
+      let compact = true;
+      const win = {{ localStorage: {{ getItem: key => (key in store ? store[key] : null),
+                                     setItem: (key, value) => {{ store[key] = String(value); }} }},
+        matchMedia: query => ({{ matches: compact && query === '(max-width: 899px)' }}),
+        addEventListener() {{}} }};
+      const api = require({module});
+      const map = api.create(doc, win);
+      map.init();
+      const record = {{ id: 'w', flat_world: {{ sheet_km: [4000, 2000], edge: 'sea', grid: {{}} }} }};
+      map.worldOpened(record);
+      const out = {{ phone: nodes['flat-world-card'].hidden, toggle: nodes['btn-toggle-flat-world'].hidden }};
+      compact = false;
+      map.worldOpened(record);
+      out.desktop = nodes['flat-world-card'].hidden;
+      compact = true;
+      store['cartovox.worldPlanetVisible'] = 'true';
+      map.worldOpened(record);
+      out.shownOnPhone = nodes['flat-world-card'].hidden;
+      process.stdout.write(JSON.stringify(out));
+    """
+    result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == {"phone": True, "toggle": False, "desktop": False, "shownOnPhone": False}

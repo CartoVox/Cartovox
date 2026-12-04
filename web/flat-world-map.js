@@ -44,6 +44,11 @@
   /* The card stands in the planet card's place, so closing it is putting
      the planet away (world-panel-manager.js keeps the same preference). */
   const PLANET_VISIBLE_KEY = 'cartovox.worldPlanetVisible';
+  /* The phone and narrow-window layout (as map-interactions.js has it):
+     there the card, 300 px of a stage barely wider, covered the map, so a
+     tap on the map met the card and the place inspector never opened. It
+     starts put away there until the author shows it. */
+  const COMPACT_QUERY = '(max-width: 899px)';
   /* A press that moves further than this is a pan of the map, not a mark. */
   const CLICK_SLOP_PX = 5;
 
@@ -226,12 +231,17 @@
       }
     }
 
+    /* Put away as the author last left it; never chosen, put away only
+       on a compact layout. */
     function storedPutAway() {
+      let stored = null;
       try {
-        return win.localStorage?.getItem(PLANET_VISIBLE_KEY) === 'false';
+        stored = win.localStorage?.getItem(PLANET_VISIBLE_KEY) ?? null;
       } catch (_error) {
-        return false;
+        stored = null;
       }
+      if (stored === 'false' || stored === 'true') return stored === 'false';
+      return Boolean(win.matchMedia?.(COMPACT_QUERY)?.matches);
     }
 
     /* Close and the View bar's Flat world button, as the planet card's. */
