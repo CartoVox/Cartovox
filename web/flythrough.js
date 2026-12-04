@@ -761,14 +761,35 @@
         group.add(sunDisc, halo);
         // A screen at a share of the radius casts its own angle on the
         // floor; its width along the axis is the belt's at that share.
-        const screenMaterial = new T.MeshBasicMaterial({ color: 0x1b1f27, side: T.DoubleSide });
+        // Seen from the floor it hangs between the eye and the Arch: drawn
+        // solid, its unlit face blacked out whole stretches of the far
+        // floor in hard rectangles that read as missing ground. It is a
+        // smoked pane with a dark frame, so the Arch and the night its
+        // shadow lays on the floor (ringNightShader) show through it.
+        const screenMaterial = new T.MeshBasicMaterial({ color: 0x1b1f27, side: T.DoubleSide,
+          transparent: true, opacity: 0.38, depthWrite: false, fog: false });
+        const frameMaterial = new T.ShaderMaterial({ vertexShader: RIM_VERTEX, fragmentShader: RIM_FRAGMENT,
+          transparent: true, depthWrite: false, uniforms: { uViewport: rimMaterial.uniforms.uViewport,
+            uWidth: rimMaterial.uniforms.uWidth, uColour: { value: new T.Color(0.1, 0.11, 0.14) } } });
         const reach = R * rings.SCREEN_RADIUS;
         for (const band of rings.nightBands(ring, hour())) {
           const half = W * rings.SCREEN_RADIUS * 0.52;
-          const mesh = new T.Mesh(cylinderGeometry(rings.cylinder(ring, reach, -half, half, 24,
-            { from: -band.half, to: band.half, onAxis: true })), screenMaterial);
+          const pane = rings.cylinder(ring, reach, -half, half, 24, { from: -band.half, to: band.half, onAxis: true });
+          const mesh = new T.Mesh(cylinderGeometry(pane), screenMaterial);
           mesh.position.set(0, R, 0);
+          mesh.renderOrder = 2;
           mesh.name = 'flythrough-screen';
+          const edge = rings.ribbon(rings.outline(pane));
+          const line = new T.BufferGeometry();
+          line.setAttribute('position', new T.BufferAttribute(edge.positions, 3));
+          line.setAttribute('aNext', new T.BufferAttribute(edge.next, 3));
+          line.setAttribute('aSide', new T.BufferAttribute(edge.side, 1));
+          line.setIndex(new T.BufferAttribute(edge.index, 1));
+          const frame = new T.Mesh(line, frameMaterial);
+          frame.frustumCulled = false;
+          frame.renderOrder = 3;
+          frame.name = 'flythrough-screen-frame';
+          mesh.add(frame);
           screens.push(mesh);
           group.add(mesh);
         }

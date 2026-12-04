@@ -343,6 +343,18 @@
     return { positions, normals, uvs, index };
   }
 
+  /* The edge of a strip `cylinder` built, once round and closed: along
+     its first side, back along its second. */
+  function outline(strip) {
+    const p = strip.positions, count = p.length / 6, order = [];
+    for (let k = 0; k < count; k++) order.push(2 * k);
+    for (let k = count - 1; k >= 0; k--) order.push(2 * k + 1);
+    order.push(0);
+    const points = new Float32Array(order.length * 3);
+    order.forEach((v, n) => points.set(p.subarray(3 * v, 3 * v + 3), 3 * n));
+    return points;
+  }
+
   /* A line through `points` (a flat Float32Array of scene points) as a
      ribbon the viewer widens on the screen: every point twice, one a side
      (aSide -1 and 1), each knowing the point after it (aNext; the last the
@@ -450,7 +462,7 @@
   return {
     TAU, PIECE, ARCS, SCREEN_RADIUS, PENUMBRA, CEILING, ARCH_EYE,
     ringOf, limits, wrapX, deltaX, angleOf, bend, unbend, frameAt, turn, bendMesh, cellToScene, sceneToCell,
-    chunkLayout, chunkSphere, sphereDistance, shoreDistance, wallStrip, cylinder, ribbon,
+    chunkLayout, chunkSphere, sphereDistance, shoreDistance, wallStrip, cylinder, outline, ribbon,
     clockOffset, litAt, lightAt, nightBands, starDirection, archElevation, archPose,
   };
 }));
