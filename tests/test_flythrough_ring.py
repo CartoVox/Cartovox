@@ -336,3 +336,26 @@ def test_a_flat_sheets_shore_distance_stops_at_its_edges():
     assert np.all(d[3:7, :2] >= 0.1) and np.all(d[:, 2:] <= -0.1) and np.all(d[:3] <= -0.1)
     assert d[5, 29] == pytest.approx(-8)
     assert d[5, 2] > d[5, 3] > d[5, 4]
+
+
+def test_a_river_running_diagonally_stays_one_line():
+    # Lakes and rivers are read joined corner to corner (web/flythrough.js
+    # seaTexture): a river stepping diagonally across the grid is one line
+    # of water, not a row of dots, and every river node stays in it.
+    result = run_commonjs(RING, r'''
+      const width = 20, height = 20, river = new Uint8Array(width * height);
+      for (let k = 2; k < 17; k++) river[k * width + k] = 1;
+      const joined = api.shoreDistance(river, width, height, 8, { wrap: false, keep: 0.2, bridge: true });
+      const apart = api.shoreDistance(river, width, height, 8, { wrap: false });
+      // Halfway between two diagonal river nodes, where a bilinear read of
+      // the four nodes round it lands.
+      const mid = (d, k) => (d[k * width + k] + d[(k + 1) * width + k + 1] + d[k * width + k + 1] + d[(k + 1) * width + k]) / 4;
+      return {
+        joined: Array.from({length: 13}, (_, n) => mid(joined, n + 3)),
+        apart: Array.from({length: 13}, (_, n) => mid(apart, n + 3)),
+        nodes: Array.from({length: 15}, (_, n) => joined[(n + 2) * width + n + 2]),
+      };
+    ''')
+    assert min(result["joined"]) > 0
+    assert max(result["apart"]) < 0
+    assert min(result["nodes"]) >= 0.2

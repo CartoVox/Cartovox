@@ -223,17 +223,30 @@
      coasts into curves, every node kept on its own side (a tenth of a
      node in), so the coast still passes between the nodes the map's does
      and every one-node pond or islet stays. `wrap` false for a flat
-     sheet: every column its own, the distance stopping at the edges. */
-  function shoreDistance(sea, width, height, reach = 8, { wrap = true } = {}) {
+     sheet: every column its own, the distance stopping at the edges.
+     `keep` how far in a water node is kept at least: a river a node wide
+     is that wide again. `bridge` joins water that only touches corner to
+     corner (a river running diagonally across the grid) through one of
+     the two dry nodes between, or the river broke into a row of dots. */
+  function shoreDistance(sea, width, height, reach = 8, { wrap = true, keep = 0.1, bridge = false } = {}) {
     const along = wrap ? Math.max(1, width - 1) : width, far = reach + 1;
     const column = i => (wrap ? (i % along + along) % along : Math.max(0, Math.min(along - 1, i)));
-    const toLand = new Float32Array(along * height), toSea = new Float32Array(along * height);
-    for (let j = 0; j < height; j++) {
-      for (let i = 0; i < along; i++) {
-        const wet = Boolean(sea[j * width + i]);
-        toLand[j * along + i] = wet ? far : 0;
-        toSea[j * along + i] = wet ? 0 : far;
+    const water = new Uint8Array(along * height);
+    for (let j = 0; j < height; j++) for (let i = 0; i < along; i++) water[j * along + i] = sea[j * width + i] ? 1 : 0;
+    if (bridge) {
+      const source = water.slice();
+      for (let j = 0; j + 1 < height; j++) {
+        for (let i = 0; i < (wrap ? along : along - 1); i++) {
+          const a = j * along + i, b = j * along + column(i + 1), c = a + along, d = b + along;
+          if (source[a] && source[d] && !source[b] && !source[c]) water[b] = 1;
+          else if (source[b] && source[c] && !source[a] && !source[d]) water[a] = 1;
+        }
       }
+    }
+    const toLand = new Float32Array(along * height), toSea = new Float32Array(along * height);
+    for (let k = 0; k < water.length; k++) {
+      toLand[k] = water[k] ? far : 0;
+      toSea[k] = water[k] ? 0 : far;
     }
     const steps = [[-1, -1, Math.SQRT2], [0, -1, 1], [1, -1, Math.SQRT2], [-1, 0, 1]];
     const relax = (field, i, j, sign) => {
@@ -273,7 +286,7 @@
     for (let j = 0; j < height; j++) {
       for (let i = 0; i < width; i++) {
         const k = j * along + column(i);
-        const value = signed[k] > 0 ? Math.max(0.1, blurred[k]) : Math.min(-0.1, blurred[k]);
+        const value = signed[k] > 0 ? Math.max(keep, blurred[k]) : Math.min(-0.1, blurred[k]);
         out[j * width + i] = Math.max(-reach, Math.min(reach, value));
       }
     }
