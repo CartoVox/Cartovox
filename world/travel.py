@@ -1182,10 +1182,12 @@ def _rest_days(value: Any) -> int:
 
 def solve_itinerary(world_dir: str, stops: Any, legs: Any, *, season: str = "annual",
                     profile: str = "balanced", party_size: int = 4, year=None,
-                    history_branch: str = "canon", departure_day=None) -> Dict[str, Any]:
+                    history_branch: str = "canon", departure_day=None,
+                    rim_kmh=None) -> Dict[str, Any]:
     """A journey of several legs in order, each with its own way of travel
     and the days rested where it ends: "ride to Kelmar, ship to Saltmere,
-    walk the pass".
+    walk the pass". ``rim_kmh`` is the journey's own rim-transit pace for
+    every leg that rides it.
 
     Each leg is solved as a journey of its own (:func:`solve_travel_route`),
     setting out the day the last leg's rest ended, so a dated itinerary's
@@ -1221,7 +1223,8 @@ def solve_itinerary(world_dir: str, stops: Any, legs: Any, *, season: str = "ann
             dated.update(year=year, history_branch=history_branch)
         try:
             result = solve_travel_route(world_dir, a, b, mode=mode, season=season, profile=profile,
-                                        party_size=party_size, alternatives=False, **dated)
+                                        party_size=party_size, alternatives=False,
+                                        rim_kmh=rim_kmh, **dated)
         except ValueError as exc:
             reason = exc.args[0] if exc.args else str(exc)
             raise ValueError(Text("Leg {leg}: {why}", leg=index + 1, why=reason)) from None

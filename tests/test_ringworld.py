@@ -394,3 +394,20 @@ def test_ring_almanac_reads_spin_rim_and_light(tmp_path):
     assert place["speed_kms"] == pytest.approx(spec["speed_kms"], rel=1e-3)
     assert place["daylight_percent"] == pytest.approx(100 * spec["daylight_fraction"], abs=0.5)
     assert flat_almanac._hours(0.5) == "30 min" and flat_almanac._hours(200) == "200 h"
+
+
+def test_itinerary_legs_ride_the_journeys_own_rim_pace(monkeypatch):
+    from world import travel
+    seen = []
+
+    def fake(world_dir, a, b, **kw):
+        seen.append(kw.get("rim_kmh"))
+        return {"journal": [{"day": 1, "until": 1, "text": ""}], "travel_days": 1.0, "distance_km": 10.0,
+                "route": {"coordinates": [[0, 0], [1, 1]]}, "mode": kw.get("mode")}
+    monkeypatch.setattr(travel, "solve_travel_route", fake)
+    monkeypatch.setattr(travel, "departure_day_of_year", lambda *_a: (None, 360))
+    try:
+        travel.solve_itinerary("w", ["a", "b", "c"], [{"mode": "rim"}, {"mode": "foot"}], rim_kmh=900)
+    except Exception:
+        pass  # only the legs' requests are read here
+    assert seen and seen[0] == 900
