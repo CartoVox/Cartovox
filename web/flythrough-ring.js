@@ -35,6 +35,13 @@
   const SCREEN_RADIUS = 0.2;
   /* The screens' soft edge, as a share of the lighting cycle. */
   const PENUMBRA = 0.004;
+  /* The highest anything stands over the floor, the camera too, as a share
+     of the radius: past the axis a point comes out on the far side. A
+     small habitat's rims reach the axis (its end walls). */
+  const CEILING = 0.97;
+  /* How high the eye stands over the floor in the Arch view, metres drawn,
+     on a ring large enough (`limits`). */
+  const ARCH_EYE = 200;
 
   /* The ring a ground is bent into, from its header (null on a flat ground). */
   function ringOf(header) {
@@ -67,7 +74,7 @@
 
   /* A flat point (x east, y drawn height, z south) on the ring. */
   function bend(ring, x, y, z, out = [0, 0, 0], at = 0) {
-    const angle = x / ring.radius, reach = ring.radius - y;
+    const angle = x / ring.radius, reach = Math.max(ring.radius - y, ring.radius * (1 - CEILING));
     out[at] = reach * Math.sin(angle);
     out[at + 1] = ring.radius - reach * Math.cos(angle);
     out[at + 2] = z;
@@ -106,6 +113,30 @@
       bend(ring, x, p[k + 1], p[k + 2], p, k);
     }
     return mesh;
+  }
+
+  /* The viewer's distances for a ring of this size, from its radius and
+     width: rings thousands of km round keep the values they were tuned
+     with, and a habitat a few km across gets its own (a 200 m eye or a
+     2 km thick wall on a 4 km radius was a fifth of the way to the axis).
+     `top` the highest height the ground holds (the rims, header.max_m).
+       ceiling: the highest the camera flies, metres over sea level;
+       wall: a rim wall's thickness; eye: the Arch's eye height;
+       start: how high the view opens over the spot;
+       exaggeration: the relief's opening exaggeration (1 to 2), so the
+         rims stand at most half way to the axis where they can. */
+  function limits(ring, top = ring.rimHeight) {
+    const R = ring.radius, W = ring.width;
+    const span = Math.min(ring.circumference, W);
+    const highest = Math.max(1, Number(top) || 0);
+    return {
+      ceiling: R * CEILING,
+      wall: Math.min(Math.max(2000, W * 0.004), R * 0.05),
+      eye: Math.min(ARCH_EYE, R * 0.01),
+      // A twentieth of the radius at most: the 40,000 km preset opens where it did.
+      start: Math.min(span * 0.04, R * 0.051),
+      exaggeration: Math.max(1, Math.min(2, Math.floor(R / highest) / 2)),
+    };
   }
 
   /* A map cell (column, row of a `columns` x `rows` sheet, centres at whole
@@ -188,7 +219,7 @@
     const h = ground.header;
     const edge = side < 0 ? 0 : h.height - 1;
     const z = (side < 0 ? -1 : 1) * h.extent_m[1] / 2;
-    const thick = thickness ?? Math.max(2000, h.extent_m[1] * 0.004);
+    const thick = thickness ?? limits(ring).wall;
     const zOut = z + side * thick;
     let edgeTop = 0;
     for (let i = 0; i < h.width; i++) edgeTop = Math.max(edgeTop, ground.heights[edge * h.width + i]);
@@ -342,15 +373,15 @@
      facing spinward along the ring (east on the map, yaw a quarter turn as
      web/flythrough.js turns it) and looking up, so the floor ahead climbs
      the sky with a rim wall's line down each side. */
-  function archPose(ring, ground, x, z, exaggeration = 1, eye = 2) {
+  function archPose(ring, ground, x, z, exaggeration = 1, eye = limits(ring).eye) {
     const h = ground.header;
     const zz = Math.max(-h.extent_m[1] / 2, Math.min(h.extent_m[1] / 2, z));
     return { x: wrapX(ring, x), z: zz, eyeHeight: eye, yaw: Math.PI / 2, pitch: 0.95 };
   }
 
   return {
-    TAU, PIECE, ARCS, SCREEN_RADIUS, PENUMBRA,
-    ringOf, wrapX, deltaX, angleOf, bend, unbend, frameAt, turn, bendMesh, cellToScene, sceneToCell,
+    TAU, PIECE, ARCS, SCREEN_RADIUS, PENUMBRA, CEILING, ARCH_EYE,
+    ringOf, limits, wrapX, deltaX, angleOf, bend, unbend, frameAt, turn, bendMesh, cellToScene, sceneToCell,
     chunkLayout, chunkSphere, sphereDistance, wallStrip, cylinder, ribbon,
     clockOffset, litAt, lightAt, nightBands, starDirection, archElevation, archPose,
   };

@@ -7,6 +7,10 @@ into arcs and culled to the ones in view. Flying a long way spinward and
 leaving the 3D view centres the map where the camera was. Tools › View the
 Arch stands on the floor looking up along the ring, and its picture is
 saved as a PNG.
+
+A small habitat cylinder (4 km radius, rims reaching its axis) flies inside
+its own radius: the view opens low over the spot, never climbs past the
+axis, and stands a few tens of metres up for the Arch.
 """
 import dataclasses
 import shutil
@@ -18,9 +22,14 @@ pytestmark = pytest.mark.e2e
 
 WORLD_ID = "e2e-ring-arch"
 WORLD_NAME = "E2E Ring Arch"
+HABITAT_ID = "e2e-ring-habitat"
+HABITAT_NAME = "E2E Ring Habitat"
+#: web/ringworld-create.js SCALES.habitat: 25.13 km round (radius 4 km).
+HABITAT = {"flat_width_km": 25.1327412, "flat_height_km": 12, "ring_rim_height_m": 4000,
+           "ring_light_source": "distributed", "max_orogeny_m": 500, "ring_transit_kmh": 120}
 
 
-def _build_ring():
+def _build_ring(world_id=WORLD_ID, name=WORLD_NAME, **scale):
     from e2e.prebuilt import build_world
     from world.generation_quality import enforce_studio_quality
     from world.manager import rebuild_index
@@ -29,14 +38,14 @@ def _build_ring():
     from world.presets import get_preset_config
     from world.ringworld import settings
 
-    world_dir = Path(worlds_root()) / WORLD_ID
+    world_dir = Path(worlds_root()) / world_id
     if not (world_dir / "world_data.npz").exists():
         cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
-        ring = settings({"ring_screens": 4, "ring_daylight": 0.6, "ring_landform": "archipelago"})
+        ring = settings({"ring_screens": 4, "ring_daylight": 0.6, "ring_landform": "archipelago", **scale})
         cfg = dataclasses.replace(cfg, **ring, seed=4242, out_dir=str(world_dir))
         build_world(cfg, atlas_enabled=False, prepare_deferred_atlas=False)
-        ensure_manifest(str(world_dir), world_id=WORLD_ID, seed=4242,
-                        name=WORLD_NAME, project_status="completed")
+        ensure_manifest(str(world_dir), world_id=world_id, seed=4242,
+                        name=name, project_status="completed")
         record_revision(str(world_dir), kind="generate", label="Sketch",
                         resolved_config=read_json(str(world_dir / "world_config.json"), {}))
     rebuild_index()
@@ -68,13 +77,18 @@ def test_a_ringworld_is_explored_in_3d_and_hands_back_to_the_map(atlas_page, tmp
         shutil.rmtree(world_dir, ignore_errors=True)
 
 
-def _journey(atlas_page, tmp_path):
+def _open(atlas_page, name):
     page = atlas_page.page
     atlas_page.reload()
-    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.get_by_role("button", name=f"Open {name}", exact=True).click()
     page.wait_for_function("() => document.body.classList.contains('flat-world-open')"
                            " && AtlasFlatWorld3d.instance.state().ring", timeout=240_000)
     atlas_page.wait_for_map_ready()
+    return page
+
+
+def _journey(atlas_page, tmp_path):
+    page = _open(atlas_page, WORLD_NAME)
 
     # Frame a spot west of the middle; 3D opens over it.
     spot = page.evaluate("""() => {
@@ -118,5 +132,69 @@ def _journey(atlas_page, tmp_path):
     saved = tmp_path / download.value.suggested_filename
     download.value.save_as(saved)
     assert saved.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
+    page.locator('#flythrough-dialog [data-fly="close"]').click()
+    page.locator("#flythrough-dialog").wait_for(state="hidden")
+
+
+@pytest.mark.viewports('desktop', reason='one habitat build and a WebGL view; the layout is not the point')
+def test_a_small_habitat_cylinder_is_flown_inside_its_radius(atlas_page):
+    world_dir = _build_ring(HABITAT_ID, HABITAT_NAME, **HABITAT)
+    try:
+        _habitat(atlas_page)
+    finally:
+        atlas_page.leave()
+        shutil.rmtree(world_dir, ignore_errors=True)
+
+
+def _habitat(atlas_page):
+    page = _open(atlas_page, HABITAT_NAME)
+    # Framed over land on the far side of the sheet's middle; 3D opens there.
+    page.evaluate("""() => {
+      const rect = AtlasMapGeometry.geoRectInLayout(document.getElementById('active-map-img'), null);
+      const turn = AtlasMapProjection?.centreLongitude?.() || 0;
+      AtlasEditorBridge.frameMapPoint(AtlasFlatWorld3d.layoutFromShare({fx: 0.85, fy: 0.5}, rect, turn, true), 3);
+    }""")
+    _tool(page, '#btn-flat-explore3d')
+    _ready(page)
+    state = _state(page)
+    limits = state["limits"]
+    # Scaled from its 4 km radius: never past the axis, a 40 m Arch eye, and
+    # the relief true to scale (its rims reach the axis).
+    assert limits["ceiling"] == pytest.approx(3880, abs=1)
+    assert limits["eye"] == pytest.approx(40, abs=0.01)
+    assert page.locator('#flythrough-dialog [data-fly="exaggeration"]').input_value() == "1"
+    assert state["where"]["fx"] == pytest.approx(0.85, abs=0.01)
+    assert state["camera"]["y"] < 1000 and 0 < state["drawn"] <= state["chunks"]
+
+    # Holding E climbs to the ceiling and no further; Home's overview, out
+    # past the end wall, stays on this side of the axis too.
+    canvas = page.locator('#flythrough-dialog [data-fly="canvas"]')
+    canvas.focus()
+    page.keyboard.down("KeyE")
+    try:
+        page.wait_for_function("() => AtlasFlythrough.current().state().camera.y >= 3000", timeout=30_000)
+    finally:
+        page.keyboard.up("KeyE")
+    page.evaluate("() => AtlasFlythrough.current().look({y: 1e6})")
+    assert _state(page)["camera"]["y"] == pytest.approx(limits["ceiling"])
+    page.keyboard.press("Home")
+    page.wait_for_function("() => AtlasFlythrough.current().state().camera.yaw === 0")
+    assert _state(page)["camera"]["y"] <= limits["ceiling"]
+
+    # A tenth of the way round and back to the map there.
+    page.evaluate("() => AtlasFlythrough.current().look({x: 8796 + 2513, z: 0, y: 300})")
+    moved = _state(page)["where"]
+    assert moved["fx"] == pytest.approx(0.95, abs=0.01)
+    page.locator('#flythrough-dialog [data-fly="close"]').click()
+    page.locator("#flythrough-dialog").wait_for(state="hidden")
+    back = page.evaluate("() => AtlasFlatWorld3d.instance.viewCentre()")
+    assert back["fx"] == pytest.approx(moved["fx"], abs=0.01)
+
+    # The Arch from the map's middle: standing 40 m over the floor.
+    _tool(page, '#btn-ringworld-arch')
+    _ready(page)
+    state = _state(page)
+    assert state["mode"] == "arch" and state["camera"]["pitch"] > 0.5
+    assert state["camera"]["y"] < limits["ceiling"]
     page.locator('#flythrough-dialog [data-fly="close"]').click()
     page.locator("#flythrough-dialog").wait_for(state="hidden")

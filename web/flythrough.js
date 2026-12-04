@@ -60,8 +60,6 @@
   ]);
   const MAX_VIEWS = 24;
   const MAX_PINS = 90;
-  /* How high the eye stands over the floor in the Arch view, metres drawn. */
-  const ARCH_EYE = 200;
   const STATUS_POLL_MS = 600;
   /* Chunk meshes built in one frame while flying: the rest wait a frame. */
   const BUILDS_PER_FRAME = 6;
@@ -453,6 +451,8 @@
     let chunks = [], pins = [], extent = 1;
     // A ringworld's floor is bent into its cylinder (web/flythrough-ring.js).
     let ring = null, ringParts = null, ringUniforms = null, rimMaterial = null, screens = [];
+    // Its camera's distances, scaled from its radius (web/flythrough-ring.js limits).
+    let ringLimits = null;
     let raf = 0, last = 0, clock = 0, idleSince = 0, frameIndex = 0;
     let disposed = false, contextLost = false, exporting = null, flight = null;
     let loadController = null, pictureController = null;
@@ -904,8 +904,10 @@
         const beyond = ring.width / 2 + ring.radius * 3;
         cam.z = Math.max(-beyond, Math.min(beyond, cam.z));
         const ground0 = core.surfaceAt(ground, cam.x, cam.z, exaggeration());
-        if (mode() === 'arch') cam.y = ground0 + ARCH_EYE;
-        cam.y = Math.max(ground0 + 3, Math.min(cam.y, ring.radius * 0.97));
+        if (mode() === 'arch') cam.y = ground0 + ringLimits.eye;
+        // The ceiling wins: past the belt, or by rims reaching the axis,
+        // the ground there may stand higher.
+        cam.y = Math.min(Math.max(cam.y, ground0 + 3), ringLimits.ceiling);
         cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch));
         return;
       }
@@ -994,7 +996,7 @@
       if (ring) {
         // From beside the ring, out past its south wall, the whole ring
         // standing as a hoop.
-        Object.assign(cam, { x: 0, y: ring.radius * 0.97, z: ring.width / 2 + ring.radius * 2.3, yaw: 0, pitch: 0 });
+        Object.assign(cam, { x: 0, y: ringLimits.ceiling, z: ring.width / 2 + ring.radius * 2.3, yaw: 0, pitch: 0 });
         $('mode').value = 'free';
         keepAboveGround();
         return;
@@ -1207,7 +1209,7 @@
         return;
       }
       const span = Math.min(h.extent_m[0], h.extent_m[1]);
-      Object.assign(cam, { y: ground0 + span * 0.04, yaw: ring ? Math.PI / 2 : 0, pitch: -0.22 });
+      Object.assign(cam, { y: ground0 + (ring ? ringLimits.start : span * 0.04), yaw: ring ? Math.PI / 2 : 0, pitch: -0.22 });
       keepAboveGround();
     }
 
@@ -1215,7 +1217,7 @@
        looking up, wide, so the ring rises from both horizons overhead. */
     function enterArch() {
       if (!ring) return;
-      const pose = rings.archPose(ring, ground, cam.x, cam.z, exaggeration(), ARCH_EYE);
+      const pose = rings.archPose(ring, ground, cam.x, cam.z, exaggeration(), ringLimits.eye);
       Object.assign(cam, { x: pose.x, z: pose.z, yaw: pose.yaw, pitch: pose.pitch });
       $('fov').value = '100';
       $('fov-value').value = '100°';
@@ -1338,9 +1340,14 @@
         if (controller !== loadController || disposed) return;
         ground = loaded instanceof ArrayBuffer ? core.decodeGround(loaded) : loaded;
         ring = rings ? rings.ringOf(ground.header) : null;
+        ringLimits = ring ? rings.limits(ring, ground.header.max_m) : null;
         const first = !picture;
         if (first) setPicture(heightPicture(ground));
         if (first && ring) {
+          // A small habitat's relief opens true to scale (its rims reach
+          // its axis); a large ring's at twice.
+          $('exaggeration').value = String(ringLimits.exaggeration);
+          $('exaggeration-value').value = `${exaggeration()}×`;
           // The hour slider runs over the ring's own lighting cycle.
           const slider = $('hour');
           slider.max = String(ring.cycleHours);
@@ -1725,7 +1732,7 @@
       state: () => ({ ready: dialog.dataset.ready === 'true', views: views.length, camera: { ...cam },
         chunks: chunks.length, steps: chunks.map(entry => entry.step), pins: pins.length,
         exporting: Boolean(exporting), contextLost, quality: { ...quality.state },
-        ring: Boolean(ring), mode: mode(), where: where(),
+        ring: Boolean(ring), mode: mode(), where: where(), limits: ringLimits ? { ...ringLimits } : null,
         drawn: chunks.filter(entry => entry.mesh?.visible !== false && entry.mesh).length }),
       savePicture,
       look: pose => { setPose({ ...cam, ...pose }); keepAboveGround(); },

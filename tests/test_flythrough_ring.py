@@ -217,3 +217,60 @@ def test_the_ring_night_animation_needs_a_ringworld(tmp_path):
     (world / "world_config.json").write_text(json.dumps(config), encoding="utf-8")
     with pytest.raises(ValueError, match="ringworld"):
         animations.prepare(str(world), str(tmp_path / "out"), "night", {"kind": animations.RING_NIGHT})
+
+
+#: The create panel's scales (web/ringworld-create.js SCALES): a small
+#: habitat cylinder, the 12,000 km ring and the 40,000 km one, with their
+#: rims (header.max_m holds the rims' tops).
+SCALES = {
+    "habitat": {"circumference": 25132.7412, "width": 12000, "rim": 4000},
+    "ring": {"circumference": 12000000, "width": 2000000, "rim": 50000},
+    "huge": {"circumference": 40000000, "width": 8000000, "rim": 50000},
+}
+
+
+def _limits(scale):
+    row = SCALES[scale]
+    return run_commonjs(RING, f'''
+      const header = {{extent_m: [{row["circumference"]}, {row["width"]}], width: 73, height: 13,
+        ring: {{radius_m: {row["circumference"]} / (2 * Math.PI), rim_height_m: {row["rim"]}}}}};
+      const ring = api.ringOf(header);
+      const limits = api.limits(ring, {row["rim"]});
+      // The floor's highest point and the camera's ceiling bent and read back.
+      const top = api.bend(ring, 0, {row["rim"]} * 10, 0);
+      return {{...limits, radius: ring.radius, width: ring.width,
+               topReach: Math.hypot(top[0], ring.radius - top[1]),
+               wall: api.wallStrip(ring, {{header: {{...header, height: 2, min_m: -2000,
+                 spacing_m: [header.extent_m[0] / 72, header.extent_m[1]]}}, heights: new Float32Array(146)}}, 1),
+               arch: api.archPose(ring, {{header}}, 0, 0)}};
+    ''')
+
+
+@pytest.mark.parametrize("scale", ["ring", "huge"])
+def test_large_rings_keep_the_camera_they_were_tuned_with(scale):
+    row, result = SCALES[scale], _limits(scale)
+    radius = result["radius"]
+    assert result["ceiling"] == pytest.approx(radius * 0.97)
+    assert result["eye"] == 200
+    assert result["start"] == pytest.approx(min(row["circumference"], row["width"]) * 0.04)
+    assert result["exaggeration"] == 2
+    wall = result["wall"]
+    assert abs(wall["zOut"] - wall["z"]) == pytest.approx(max(2000, row["width"] * 0.004))
+    assert result["arch"]["eyeHeight"] == 200
+
+
+def test_a_small_habitat_scales_its_camera_from_its_radius():
+    result = _limits("habitat")
+    radius = result["radius"]
+    assert radius == pytest.approx(4000, rel=1e-6)
+    # Its rims reach its axis: the relief opens true to scale, and nothing
+    # drawn, the camera neither, crosses the axis to the far side.
+    assert result["exaggeration"] == 1
+    assert result["ceiling"] == pytest.approx(radius * 0.97)
+    assert result["topReach"] == pytest.approx(radius * 0.03)
+    # The Arch's eye, the opening height and the walls are shares of the radius.
+    assert result["eye"] == pytest.approx(radius * 0.01) and result["arch"]["eyeHeight"] == result["eye"]
+    assert result["start"] == pytest.approx(radius * 0.051)
+    wall = result["wall"]
+    assert abs(wall["zOut"] - wall["z"]) == pytest.approx(radius * 0.05)
+    assert wall["top"] > result["ceiling"]
