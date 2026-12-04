@@ -370,6 +370,8 @@ WORLD_READ_ROUTES = (
     _world_route('/api/worlds/{world_id}/flat-world', 'flat-world', _flat_world_card),
     # A flat world's night at a month and hour, laid over its map.
     _world_route('/api/worlds/{world_id}/flat-world/night', 'flat-world/night', _flat_world_night),
+    # A flat world's whole sheet as ground for Explore in 3D (a ring's bent).
+    _world_route('/api/worlds/{world_id}/flat-world/terrain3d', 'flat-world/terrain3d', _flat_world_night),
     # The ground along a measured line, and what a tower on it sees.
     _world_route('/api/worlds/{world_id}/terrain-profile', 'terrain-profile', get_terrain_profile),
     # A block diagram cut out of the ground under a measured line or box.

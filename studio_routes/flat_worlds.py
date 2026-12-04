@@ -229,6 +229,21 @@ def _night(_world_id: str, world_dir: str, query: Mapping, _body: Any):
     return BinaryResponse(body, "image/png", cache_control="no-store")
 
 
+def _terrain3d(_world_id: str, world_dir: str, query: Mapping, _body: Any):
+    """The whole sheet as ground for Explore in 3D, a ringworld's bent into
+    its cylinder by the viewer (world/flythrough.py ``flat_payload``)."""
+    from world.flythrough import flat_payload
+    from world.ui_text import error_body
+    from .parsers import BinaryResponse
+    try:
+        body = flat_payload(world_dir, (query.get("nodes") or [None])[0])
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+    except (OSError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 404)
+    return BinaryResponse(body, "application/octet-stream", cache_control="no-store")
+
+
 def _sharpen(world_id: str, world_dir: str, query: Mapping, _body: Any):
     """Draw a built map where it covers the window, otherwise refine the sheet."""
     from world.downscale import MAP_STYLES
@@ -286,6 +301,7 @@ FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_read", "place-finder"): _places,
     ("world_read", "flat-world"): _record,
     ("world_read", "flat-world/night"): _night,
+    ("world_read", "flat-world/terrain3d"): _terrain3d,
     ("world_read", "downscale/sharpen"): _sharpen,
     ("world_exports", "export/geojson"): _geojson,
 }
