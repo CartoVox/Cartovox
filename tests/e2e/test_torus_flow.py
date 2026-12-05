@@ -135,4 +135,4 @@ def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path)
     finally:
         atlas_page.leave()
         if (world_dir / 'flat_world.json').exists():
-            shutil.rmtree(world_dir)
+            shutil.rmtree(world_dir, ignore_errors=True)

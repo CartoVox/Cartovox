@@ -315,8 +315,18 @@ def test_generating_a_world_city_plans_the_people_the_author_set(atlas_page):
     page.locator('#city-population').fill('2400')
     page.get_by_role('button', name='Generate city', exact=True).click()
     # Planned again (not the first plan's status): the plan's own target is the form's.
-    page.wait_for_function(f'!{BUILDER}.state.busy && {BUILDER}.state.doc?.header?.population?.target === 2400'
-                           ' && /^Planned /.test(document.getElementById("city-status").textContent)', timeout=180000)
+    try:
+        page.wait_for_function(f'!{BUILDER}.state.busy && {BUILDER}.state.doc?.header?.population?.target === 2400'
+                               ' && /^Planned /.test(document.getElementById("city-status").textContent)', timeout=180000)
+    except Exception:
+        # Only the sharded gate has seen this wait run out, never a run alone; say
+        # where the page stood so the next time explains itself.
+        state = page.evaluate(f'''() => ({{busy: {BUILDER}.state.busy, editorBusy: {BUILDER}.editor.busy,
+          status: document.getElementById("city-status").textContent,
+          target: {BUILDER}.state.doc?.header?.population?.target,
+          form: document.getElementById("city-population").value,
+          tool: {BUILDER}.editor.tool}})''')
+        raise AssertionError(f'the second plan never settled: {state}') from None
     assert page.locator('#city-population').input_value() == '2400'
     assert page.evaluate(f'{BUILDER}.state.doc.header.population.target') == 2400
 

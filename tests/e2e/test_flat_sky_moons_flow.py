@@ -52,5 +52,8 @@ def test_a_flat_world_gets_a_moon_and_maps_it(atlas_page, atlas_server):
         page.wait_for_function("""() => { const canvas = document.getElementById('sky-bm-canvas');
           return canvas && canvas.width > 0 && canvas.checkVisibility(); }""", timeout=120000)
     finally:
+        # Close the world first: the maps it drew may still be writing
+        # into its folder, and a straggler must not fail the journey.
+        atlas_page.leave()
         if (world_dir / 'flat_world.json').exists():
-            shutil.rmtree(world_dir)
+            shutil.rmtree(world_dir, ignore_errors=True)
