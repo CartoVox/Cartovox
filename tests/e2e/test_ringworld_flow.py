@@ -103,7 +103,7 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         page.wait_for_function("""() => document.querySelector('#ringworld-portrait')?.naturalWidth > 0""")
         (tmp_path / 'ringworld.png').write_bytes((world_dir / 'maps' / 'ringworld.png').read_bytes())
         night_group = page.locator('#flat-world-night')
-        night_group.locator('summary').click()
+        night_group.locator(':scope > summary').click()
         page.locator('#flat-night-show').check()
         page.wait_for_function("() => document.querySelector('#flat-night-overlay')?.style.backgroundImage.includes('/night?')")
         page.locator('#map-view-menu > summary').click()
