@@ -12734,6 +12734,7 @@
     "Lakes and salt pans": "Lakes and salt pans",
     "Lakes and watersheds keep their identities across distant edits; changing kept terrain rebuilds safely from its saved heights.": "Lakes and watersheds keep their identities across distant edits; changing kept terrain rebuilds safely from its saved heights.",
     "Lakes at one level that share a crest settle with their rivers instead of drawing water from storage.": "Lakes at one level that share a crest settle with their rivers instead of drawing water from storage.",
+    "Lakes draining into a river partway along now show their short outflow on every map.": "Lakes draining into a river partway along now show their short outflow on every map.",
     "Lakes evaporate by air, sun and wind; overflowing humid basins cut their outlets and drain; dry basins keep closed lakes.": "Lakes evaporate by air, sun and wind; overflowing humid basins cut their outlets and drain; dry basins keep closed lakes.",
     "Lakes near a coast no longer carry the sea's tide, so ponds lose their metres of tidal range.": "Lakes near a coast no longer carry the sea's tide, so ponds lose their metres of tidal range.",
     "Lakes receive rain and modeled snowmelt over their actual water footprint; rebuilding may change lakes, downstream rivers and ecology.": "Lakes receive rain and modeled snowmelt over their actual water footprint; rebuilding may change lakes, downstream rivers and ecology.",
