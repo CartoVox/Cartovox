@@ -342,6 +342,8 @@ COMPUTED_PAGE_NAMES = {
     ("tabletop.js", "destination.name"): "an imported attachment's own file name",
     ("world-hotspots.js", "target.name"): "an imported attachment's own file name",
     ("world-canvas-files.js", "result.name"): "'drawn-world.png'",
+    ("sky-observatory.js", "`orrery.${format}`"): "format is svg or pdf (world/orrery_chart.py FORMATS)",
+    ("weather-year.js", "`wind-map.${format}`"): "format is png or svg (world/wind_map.py FORMATS)",
     ("generation-jobs.js", "file.name"):
         "a finished large map's name, which world/large_maps.py gives through download_name() and its format",
     ("world-recipe.js", "fileName(recipe)"): "ends '.atlas-recipe.json'",
