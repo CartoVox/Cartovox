@@ -20,6 +20,7 @@
     let saved = null;
     const gpuSelect=document.getElementById('settings-gpu-backend');
     const gpuNote=document.getElementById('settings-gpu-note');
+    const gpuPrecision = document.getElementById('settings-gpu-precision');
     let savedGpu='cpu';
     const describe = value => {
       const machine = value.installed_gb
@@ -40,8 +41,14 @@
         ...steps.sort((a, b) => a - b).map(step => new Option(`${step} GB`, String(step))));
       select.value = saved ? String(saved) : '';
       describe(value);
-      if(gpuSelect && gpuNote) {
-        const gpu=value.gpu || {};savedGpu=value.gpu_backend || 'cpu';
+      if (gpuSelect && gpuNote && gpuPrecision) {
+        const gpu = value.gpu;
+        gpuSelect.hidden = gpuPrecision.hidden = !gpu.supported_platform;
+        if (!gpu.supported_platform) {
+          gpuNote.textContent = t('GPU acceleration is available only on Macs. Your CPU builds the same worlds.');
+          return;
+        }
+        savedGpu=value.gpu_backend || 'cpu';
         gpuSelect.value=gpu.environment_override ? gpu.requested : savedGpu;gpuSelect.disabled=Boolean(gpu.environment_override);
         gpuSelect.querySelector('[value="metal"]').disabled=!gpu.available;
         gpuNote.textContent=gpu.environment_override ? t('Acceleration was set for this session.') : gpu.available

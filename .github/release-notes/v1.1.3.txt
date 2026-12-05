@@ -19,3 +19,5 @@ CartoVox 1.1.3 follows CartoVox 1.1.2, released on 6 December 2026.
 - On a Mac, the experimental Metal setting (Settings › Performance) no longer slows a build down.
   It used to solve the climate one season at a time, which made a Full build about a fifth
   slower. Now the seasons run side by side, as they do on the CPU.
+- On Windows and Linux, Settings › Performance now explains that GPU acceleration is Mac-only
+  and that the CPU builds the same worlds.

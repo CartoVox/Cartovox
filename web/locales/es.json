@@ -10030,6 +10030,7 @@
     "GM session notes": "Notas de sesión del DJ",
     "GM’s world book": "Libro del mundo del DJ",
     "GPU acceleration": "Aceleración GPU",
+    "GPU acceleration is available only on Macs. Your CPU builds the same worlds.": "La aceleración por GPU solo está disponible en Mac. Tu CPU genera los mismos mundos.",
     "GPU acceleration is unavailable on this computer. CPU remains available.": "La aceleración por GPU no está disponible en este equipo. La CPU sigue disponible.",
     "Gabbro": "Gabro",
     "Gale": "Temporal",

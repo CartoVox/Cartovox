@@ -59,8 +59,9 @@ def _load():
 
 
 def status():
-    lib=_load() if sys.platform=='darwin' else None
-    return {'requested':choice(),'available':bool(lib),'device':lib.cvx_gpu_name().decode('utf-8','replace') if lib else None,
+    supported_platform = sys.platform == 'darwin'
+    lib = _load() if supported_platform else None
+    return {'requested':choice(),'supported_platform':supported_platform,'available':bool(lib),'device':lib.cvx_gpu_name().decode('utf-8','replace') if lib else None,
             'precision':'experimental float32; CPU is float64','minimum_cells':MIN_CELLS,
             'environment_override':ENV in os.environ,**_stats}
 

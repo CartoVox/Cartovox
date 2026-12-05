@@ -10030,6 +10030,7 @@
     "GM session notes": "Sitzungsnotizen der Spielleitung",
     "GM’s world book": "Weltbuch der Spielleitung",
     "GPU acceleration": "GPU-Beschleunigung",
+    "GPU acceleration is available only on Macs. Your CPU builds the same worlds.": "GPU-Beschleunigung gibt es nur auf Macs. Ihre CPU erzeugt dieselben Welten.",
     "GPU acceleration is unavailable on this computer. CPU remains available.": "GPU-Beschleunigung ist auf diesem Rechner nicht verfügbar. Die CPU bleibt verfügbar.",
     "Gabbro": "Gabbro",
     "Gale": "Sturmwind",
