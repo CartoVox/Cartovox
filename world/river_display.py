@@ -319,6 +319,11 @@ def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,
     by_id = {int(reach.get("id", index)): reach for index, reach in enumerate(rows)}
     out = []
     for reach in rows:
+        if "lake_outflow_into" in reach and not _lake_shown(reach, cell, shown_water, width):
+            # A lake's own short outflow to the river it joins
+            # (world/river_course.py ``lake_outflow_reaches``) is left out
+            # with the lake: it would be a spur off the river to nothing.
+            continue
         target = by_id.get(int(reach.get("lake_outlet_reach", -1)))
         bridge = None
         if target is not None and target is not reach:
@@ -336,6 +341,21 @@ def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,
         out.append(dict(reach, geometry_xy=np.vstack([points, bridge]),
                         through_hidden_lake=True))
     return out
+
+
+def _lake_shown(reach: Dict[str, Any], cell: float,
+                shown_water: Callable[[np.ndarray], np.ndarray],
+                width: Optional[float]) -> bool:
+    """Whether a drawing paints the lake a lake's outflow reach leaves: its
+    path's first cell, the lake's. Shown where the drawing's width is not
+    known, which leaves its simulation cells unknown too."""
+    path = reach.get("path")
+    if path is None or not width or cell <= 0.0 or len(path) < 1:
+        return True
+    columns = int(round(float(width) / float(cell)))
+    row, column = divmod(int(path[0]), max(columns, 1))
+    centre = np.array([[(column + 0.5) * cell, (row + 0.5) * cell]], dtype=float)
+    return bool(np.asarray(shown_water(centre), dtype=bool)[0])
 
 
 #: The longest join, in simulation cells, across a lake a drawing hides. A

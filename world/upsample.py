@@ -2703,7 +2703,7 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
     Standard world).
     """
     from .manifest import read_json
-    from .river_course import courses_for_reaches, walk_receivers
+    from .river_course import courses_for_reaches, lake_outflow_reaches, walk_receivers
     from .river_display import reach_basin
 
     scale = validate_scale(scale)
@@ -2785,6 +2785,9 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
         dlat_km=float(getattr(grid, "dlat_km", 1.0)),
         meander_scale=float(config.get("channel_meander_scale", 1.0)),
         seed=int(config.get("seed", 0) or 0), receiver=fields.get("channel_receiver"))
+    # What finds the lakes whose outflow joins a river part-way along.
+    outflow_fields = (fields.get("water"), fields.get("channel_receiver"),
+                      fields.get("land"), fields.get("drainage"))
     key = _course_key(rebuilt, width, height, settings)
     drawn = _held_courses(key)
     if drawn is None:
@@ -2805,6 +2808,15 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
                                          if crossing is not None and scale != 1 else crossing)
         reach["geometry_terrain_fallback"] = fallback
         reach["geometry_terrain_fallback_legs"] = fallback_legs
+    if select is None:
+        # A lake no river feeds whose outflow joins a river part-way along
+        # drains by a short reach of its own, numbered after the rest
+        # (world/river_course.py ``lake_outflow_reaches``). A selection may
+        # leave out the reaches that tell a join from a river passing by.
+        standing, receiver, ground, drainage = outflow_fields
+        rebuilt.extend(lake_outflow_reaches(rebuilt, width, height, standing, receiver,
+                                            land=ground, drainage=drainage, scale=float(scale)))
+    del outflow_fields
     for reach in rebuilt:
         if as_lists:
             reach["geometry_xy"] = [[float(x), float(y)] for x, y in reach["geometry_xy"]]

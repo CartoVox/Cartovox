@@ -1830,6 +1830,190 @@ def _lake_shore_plan(rows, by_id, width: int, height: int, standing: np.ndarray,
             for key, value in plan.items()}
 
 
+#: What a lake's outflow (``lake_outflow_reaches``) does not take from the
+#: river it joins: that river's links, its name and its own drawing.
+_OUTFLOW_NOT_INHERITED = frozenset({
+    "lake_outlet_reach", "through_lakes", "lake_inflow_reaches", "source_lakes",
+    "lake_crossing_xy", "through_hidden_lake", "course", "culvert", "culvert_outlet_reach",
+    "culvert_inflow_reaches", "distributary_of", "delta_index", "point_drainage",
+    "end_mean_discharge_m3s"})
+
+
+def lake_outflow_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: int,
+                         standing: Optional[np.ndarray], receiver: Optional[np.ndarray], *,
+                         land: Optional[np.ndarray] = None,
+                         drainage: Optional[np.ndarray] = None,
+                         scale: float = 1.0,
+                         samples_per_cell: int = SAMPLES_PER_CELL) -> List[Dict[str, Any]]:
+    """A drawn reach for each lake whose outflow joins a river part-way
+    along one of its reaches, not at a junction: the short line from the
+    lake's shore to the point where it meets that river.
+
+    Hydrology splits a reach where the outflow of a lake rivers feed meets
+    it (world/hydrology.py ``_link_reaches_through_lakes``), and a lake
+    draining into a reach's first cell is drawn on to it
+    (``_meet_lake_shores``), but a lake no river feeds keeps the reach
+    whole, so its outflow belonged to no reach and no line left the lake.
+    Each is a reach of its own for drawing only, numbered after every
+    reach (``reaches`` with their ``geometry_xy``, scaled by ``scale``), so
+    the river it joins and every other course keep their lines and
+    numbers: ``lake_outflow_into`` names the river, ``downstream_reach`` is
+    -1 so no drawing treats it as a feeder that shows or widens the river,
+    and it is drawn wherever the river is drawn at the join
+    (``path_drainage_km2`` and ``basin_km2`` are the river's there). Its
+    ``path`` is the lake cell and the routed cells down to the join, and it
+    is as wide as the share of the river's water the lake gives at the join.
+    """
+    rows = [reach for reach in reaches
+            if reach.get("path") is not None and np.size(reach["path"]) >= 2
+            and reach.get("geometry_xy") is not None and len(reach["geometry_xy"]) >= 2]
+    if standing is None or receiver is None or not rows:
+        return []
+    flat = np.asarray(standing, dtype=bool).reshape(-1)
+    if flat.size != width * height or np.size(receiver) != flat.size or not flat.any():
+        return []
+    onward = np.asarray(receiver, dtype=np.int64).reshape(-1)
+    ground = (np.asarray(land, dtype=bool).reshape(-1) if land is not None
+              and np.size(land) == flat.size else np.ones(flat.size, dtype=bool))
+    area = (np.asarray(drainage, dtype=float).reshape(-1) if drainage is not None
+            and np.size(drainage) == flat.size else None)
+    starts = set()
+    owner: Dict[int, Tuple[Dict[str, Any], int]] = {}
+    for reach in rows:
+        path = np.asarray(reach["path"], dtype=np.int64).reshape(-1)
+        starts.add(int(path[0]))
+        for index, cell in enumerate(path[1:].tolist(), start=1):
+            owner.setdefault(int(cell), (reach, index))
+    standing_grid = flat.reshape(height, width)
+    best: Dict[Tuple[int, int], Tuple[Tuple[int, int, int], List[int]]] = {}
+    wet = np.flatnonzero(flat & (onward >= 0) & (onward < flat.size))
+    out = onward[wet]
+    leaving = ground[out] & ~flat[out]
+    for water, first in zip(wet[leaving].tolist(), out[leaving].tolist()):
+        # The outflow's route, as _lake_shore_plan walks it.
+        route = [first]
+        cursor = first
+        while cursor not in starts and cursor not in owner \
+                and len(route) <= LAKE_OUTLET_ROUTE_CELLS:
+            cursor = int(onward[cursor])
+            if not (0 <= cursor < flat.size) or flat[cursor] or cursor in route:
+                break
+            # It may meet the river at its mouth, the sea cell it ends on.
+            if not ground[cursor] and cursor not in owner:
+                break
+            route.append(cursor)
+        join = route[-1]
+        if join in starts or join not in owner:
+            continue
+        row0, col0 = divmod(first, width)
+        row1, col1 = divmod(water, width)
+        rank = (len(route), int(row0 != row1 and col0 != col1), water)
+        key = (id(owner[join][0]), join)
+        if key not in best or rank < best[key][0]:
+            best[key] = (rank, [water] + route)
+    if not best:
+        return []
+    next_id = 1 + max(int(reach.get("id", index)) for index, reach in enumerate(reaches))
+    made = []
+    for _rank, cells in sorted(best.values()):
+        water, route = cells[0], cells[1:]
+        reach, index = owner[route[-1]]
+        drawn = np.asarray(reach["geometry_xy"], dtype=float)
+        course = drawn / float(scale)
+        path = np.asarray(reach["path"], dtype=np.int64).reshape(-1)
+        legs = len(path) - 1
+        row, column = divmod(route[-1], width)
+        if (len(course) - 1) % legs == 0:
+            # The river's point at the join cell: its course keeps a
+            # routed cell's place among its samples.
+            at = index * ((len(course) - 1) // legs)
+        else:
+            gap = course - np.array([column + 0.5, row + 0.5])
+            gap[:, 0] -= width * np.round(gap[:, 0] / width)
+            at = int(np.argmin(np.hypot(gap[:, 0], gap[:, 1])))
+        meet = course[at].copy()
+        rows_, columns = np.divmod(np.asarray(route, dtype=np.int64), int(width))
+        centres = np.column_stack((_unwrap(columns, int(width)), rows_ + 0.5))
+        centres[:, 0] += width * round((meet[0] - centres[-1, 0]) / width)
+        outlet = centres[0].copy()
+        centres[-1] = meet
+        toward = outlet - (centres[1] if len(centres) > 1 else meet)
+        if float(np.hypot(*toward)) < 1e-6:
+            # The river passes the join cell's centre: aim at the lake.
+            wr, wc = divmod(water, width)
+            toward = np.array([(wc - column + width // 2) % width - width // 2, wr - row],
+                              dtype=float)
+        offset = _shore_offset(route[0], water, width, standing_grid, toward)
+        if offset is None:
+            continue
+        anchors = np.vstack([outlet + offset, centres])
+        samples = max(2, int(samples_per_cell))
+        line = (_catmull_rom(anchors, samples) if len(anchors) > 2
+                else _resampled(anchors, samples + 1))
+        line[:, 0] = np.mod(line[:, 0], width)
+        line[:, 1] = np.clip(line[:, 1], 0.0, float(height))
+        line = line * float(scale) if scale != 1.0 else line
+        # It ends on the river's own point, to the bit.
+        line[-1] = drawn[at]
+        stub = {name: value for name, value in reach.items() if name not in _OUTFLOW_NOT_INHERITED}
+        # The share of the river's water at the join the lake gives.
+        share = 1.0
+        if area is not None and area[route[-1]] > 0.0:
+            share = float(np.clip(area[water] / area[route[-1]], 0.0, 1.0))
+        for name in ("mean_discharge_m3s", "minimum_discharge_m3s", "peak_discharge_m3s"):
+            if name in stub:
+                stub[name] = float(stub[name] or 0.0) * share
+        river_area = (np.asarray(reach["path_drainage_km2"], dtype=float)
+                      if reach.get("path_drainage_km2") is not None
+                      else (area[path] if area is not None else None))
+        if river_area is not None and len(river_area) == len(path):
+            stub["path_drainage_km2"] = np.full(
+                len(cells), float(np.maximum.accumulate(river_area)[index]))
+        elif "path_drainage_km2" in stub:
+            stub["path_drainage_km2"] = None
+        stub.update({
+            "id": next_id,
+            "lake_outflow_into": int(reach.get("id", -1)),
+            "upstream_reaches": [],
+            "downstream_reach": -1,
+            "stream_order": 1,
+            "path": np.asarray(cells, dtype=np.int64),
+            "ends_in_sea": not bool(ground[route[-1]]),
+            "length_km": float(reach.get("length_km", 0.0) or 0.0) * len(route) / max(legs, 1),
+            "geometry_xy": line,
+            "geometry_terrain_fallback": False,
+            "geometry_terrain_fallback_legs": 0,
+        })
+        made.append(stub)
+        next_id += 1
+    return made
+
+
+def with_lake_outflows(hydro: Any) -> List[Dict[str, Any]]:
+    """A water stage's drawn reaches with its lakes' outflows that join a
+    river part-way along (``lake_outflow_reaches``), for the sheets and
+    vector exports a build draws from its own simulation. Reaches rebuilt
+    from a saved world already carry them (world/upsample.py
+    ``saved_river_reaches``) and are returned as they are."""
+    reaches = list(getattr(hydro, "river_reaches", None) or [])
+    if not reaches or any("lake_outflow_into" in reach for reach in reaches):
+        return reaches
+    if float(getattr(hydro, "drawing_scale", 1) or 1) != 1.0:
+        return reaches
+    lake = getattr(hydro, "lake", None)
+    receiver = getattr(hydro, "channel_downstream", None)
+    if lake is None or receiver is None or np.ndim(lake) != 2:
+        return reaches
+    standing = np.asarray(lake, dtype=bool)
+    salt = getattr(hydro, "salt_pan", None)
+    if salt is not None and np.shape(salt) == standing.shape:
+        standing = standing | np.asarray(salt, dtype=bool)
+    height, width = standing.shape
+    return reaches + lake_outflow_reaches(
+        reaches, width, height, standing, receiver, land=getattr(hydro, "land", None),
+        drainage=getattr(hydro, "drainage_km2", None))
+
+
 def _water_beside(path: np.ndarray, width: int, height: int,
                   standing: np.ndarray) -> Optional[int]:
     """The standing-water neighbour of a reach's last cell that its last leg

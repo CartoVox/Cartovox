@@ -100,7 +100,7 @@ def ship(source, names):
 #: field they read. Anything else they read sends the sheet back to the
 #: build's process (:class:`Shipped`).
 SHEET_FIELDS = {
-    "hydro": ("channel_exclusion_mask", "delta_detail_scale", "delta_plain", "delta_sites",
+    "hydro": ("channel_downstream", "channel_exclusion_mask", "delta_detail_scale", "delta_plain", "delta_sites",
               "deltas", "displayed_delta_fan", "displayed_lakes", "drainage_basin_id",
               "drainage_km2", "drawing_scale", "finite_hydrology_schema",
               "finite_river_display", "lake", "lake_depth", "lake_id", "lake_nodes",

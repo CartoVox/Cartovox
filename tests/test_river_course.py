@@ -655,3 +655,130 @@ def test_a_lake_draining_into_a_junction_is_drawn_on_to_it_and_nothing_else_move
     assert np.array_equal(feeders[1][-1], junction)
     assert any(np.array_equal(point, junction) for point in course[1:-1])
     assert np.array_equal(course[-rc.SAMPLES_PER_CELL * 5:], before[-rc.SAMPLES_PER_CELL * 5:])
+
+
+def _part_way_world():
+    """A river east along row 4 from (4, 2) to (4, 17), fed by nothing, and
+    a lake on rows 1-2, columns 8-9 whose water leaves by (3, 9) into the
+    river's cell (4, 9), part-way along its one reach."""
+    width, height = 20, 10
+    land = np.ones((height, width), dtype=bool)
+    lake = np.zeros((height, width), dtype=bool)
+    lake[1:3, 8:10] = True
+    receiver = np.full(width * height, -1, dtype=np.int64)
+    river = _cells([(4, c) for c in range(2, 18)], width)
+    for here, there in zip(river[:-1], river[1:]):
+        receiver[here] = there
+    reaches = [{"id": 0, "path": np.asarray(river), "upstream_reaches": [],
+                "downstream_reach": -1, "stream_order": 2, "mean_discharge_m3s": 80.0,
+                "length_km": 150.0, "morphology": "meandering",
+                "path_drainage_km2": np.linspace(100.0, 400.0, len(river))}]
+    drainage = np.zeros((height, width))
+    drainage[lake] = 60.0
+    drainage.reshape(-1)[river] = np.linspace(100.0, 400.0, len(river))
+    return width, height, land, lake, receiver, reaches, drainage
+
+
+def test_a_lake_draining_into_a_river_part_way_along_has_a_short_reach_of_its_own():
+    # Its outflow met the river part-way along a reach, not at a junction:
+    # no reach owned it and no map drew a line from the lake (Quick seed
+    # 4242: 55 such lakes).
+    width, height, land, lake, receiver, reaches, drainage = _part_way_world()
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver)
+    assert rc.lake_outflow_reaches(reaches, width, height, lake, receiver, land=land) == []
+    river = np.array(reaches[0]["geometry_xy"])
+    receiver[2 * width + 9] = 3 * width + 9
+    receiver[3 * width + 9] = 4 * width + 9
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver)
+    # The river's own line does not move.
+    assert np.array_equal(reaches[0]["geometry_xy"], river)
+    made = rc.lake_outflow_reaches(reaches, width, height, lake, receiver, land=land,
+                                   drainage=drainage)
+    assert len(made) == 1
+    stub = made[0]
+    assert stub["id"] == 1 and stub["lake_outflow_into"] == 0
+    assert stub["downstream_reach"] == -1 and stub["upstream_reaches"] == []
+    assert stub["stream_order"] == 1 and stub["ends_in_sea"] is False
+    assert stub["path"].tolist() == [2 * width + 9, 3 * width + 9, 4 * width + 9]
+    line = stub["geometry_xy"]
+    assert len(line) == 2 * rc.SAMPLES_PER_CELL + 1
+    # From the lake's shore, outside it, on to the river's own point at
+    # (4, 9), the eighth cell of its reach.
+    assert _beside_lake(line[0], lake) < 0.01
+    assert not lake[int(line[0][1]), int(line[0][0])]
+    assert np.array_equal(line[-1], river[7 * rc.SAMPLES_PER_CELL])
+    # As wide as the lake's share of the river's water there, and drawn
+    # wherever the river is drawn at the join.
+    share = 60.0 / drainage[4, 9]
+    assert stub["mean_discharge_m3s"] == pytest.approx(80.0 * share)
+    assert stub["path_drainage_km2"].tolist() == [drainage[4, 9]] * 3
+    assert stub["morphology"] == "meandering"
+    assert stub["length_km"] == pytest.approx(150.0 * 2 / 15)
+
+
+def test_a_lake_draining_into_a_reach_start_or_off_the_map_has_no_outflow_reach():
+    width, height, land, lake, receiver, reaches, drainage = _part_way_world()
+    # Into the reach's first cell: that reach is drawn from the lake itself.
+    receiver[2 * width + 9] = 3 * width + 9
+    receiver[3 * width + 9] = 4 * width + 2
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver)
+    assert rc.lake_outflow_reaches(reaches, width, height, lake, receiver, land=land) == []
+    # Further than an outflow is drawn from a lake: nothing joins.
+    receiver[3 * width + 9] = 3 * width + 10
+    assert rc.lake_outflow_reaches(reaches, width, height, lake, receiver, land=land) == []
+
+
+def test_a_lake_outflow_meets_the_river_at_its_mouth_and_on_a_larger_sheet():
+    width, height, land, lake, receiver, reaches, drainage = _part_way_world()
+    land[:, 17:] = False
+    receiver[2 * width + 9] = 3 * width + 9
+    receiver[3 * width + 9] = 4 * width + 9
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver,
+                           scale=4.0)
+    made = rc.lake_outflow_reaches(reaches, width, height, lake, receiver, land=land, scale=4.0)
+    assert len(made) == 1
+    line = made[0]["geometry_xy"]
+    assert np.array_equal(line[-1], reaches[0]["geometry_xy"][7 * rc.SAMPLES_PER_CELL])
+    assert _beside_lake(line[0] / 4.0, lake) < 0.01
+    # One whose water reaches the river only on the sea cell it ends on.
+    receiver[2 * width + 9] = -1
+    lake[2, 16] = True
+    receiver[2 * width + 16] = 3 * width + 16
+    receiver[3 * width + 16] = 4 * width + 17
+    made = rc.lake_outflow_reaches(reaches, width, height, lake, receiver, land=land, scale=4.0)
+    assert len(made) == 1 and made[0]["ends_in_sea"] is True
+
+
+def test_a_build_draws_its_lake_outflows_and_a_saved_world_keeps_its_own():
+    from types import SimpleNamespace
+    width, height, land, lake, receiver, reaches, drainage = _part_way_world()
+    receiver[2 * width + 9] = 3 * width + 9
+    receiver[3 * width + 9] = 4 * width + 9
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver)
+    hydro = SimpleNamespace(river_reaches=reaches, lake=lake, salt_pan=np.zeros_like(lake),
+                            channel_downstream=receiver, land=land, drainage_km2=drainage)
+    drawn = rc.with_lake_outflows(hydro)
+    assert [row["id"] for row in drawn] == [0, 1]
+    assert drawn[0] is reaches[0] and len(hydro.river_reaches) == 1
+    # Reaches that already carry them (a saved world's) are drawn as they are.
+    hydro.river_reaches = drawn
+    assert rc.with_lake_outflows(hydro) == drawn
+
+
+def test_a_lake_outflow_is_left_out_with_a_lake_the_drawing_hides():
+    from world.river_display import through_hidden_lakes
+    width, height, land, lake, receiver, reaches, drainage = _part_way_world()
+    receiver[2 * width + 9] = 3 * width + 9
+    receiver[3 * width + 9] = 4 * width + 9
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver)
+    rows = reaches + rc.lake_outflow_reaches(reaches, width, height, lake, receiver, land=land)
+
+    def painted(mask):
+        return lambda points: mask[np.clip(points[:, 1].astype(int), 0, height - 1),
+                                   np.clip(points[:, 0].astype(int), 0, width - 1)]
+
+    shown = through_hidden_lakes(rows, cell=1.0, shown_water=painted(lake), width=width)
+    assert [row["id"] for row in shown] == [0, 1]
+    hidden = through_hidden_lakes(rows, cell=1.0, shown_water=painted(np.zeros_like(lake)),
+                                  width=width)
+    assert [row["id"] for row in hidden] == [0]

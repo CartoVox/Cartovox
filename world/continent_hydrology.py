@@ -2143,7 +2143,8 @@ def reach_graph(frame, fields: Mapping[str, np.ndarray],
     closed basin's sink or the frame's edge. Each reach is a polyline of its
     cells' centres in the frame's plane (km), ending on the water it meets;
     a river leaving a lake begins on it (``lake_sources``), and a lake
-    draining straight into a junction drains by a short reach to it.
+    draining straight into a junction, or into a river part-way along a
+    reach, drains by a short reach to it.
     ``owner`` (which tile stores each cell) lets the summary say whether a
     river that ends on dry land ends at a tile's edge.
 
@@ -2180,6 +2181,8 @@ def reach_graph(frame, fields: Mapping[str, np.ndarray],
     at_seam = 0
     cycles = 0
     visited = np.zeros(river.size, dtype=bool)
+    # The reach each cell below a reach's first lies on.
+    along: Dict[int, int] = {}
     for start in starts.tolist():
         path = [start]
         cursor = start
@@ -2229,6 +2232,8 @@ def reach_graph(frame, fields: Mapping[str, np.ndarray],
         reach_a.append(float(drainage[own[-1]]))
         first_cells.append(path[0])
         last_cells.append(path[-1])
+        for c in path[1:]:
+            along.setdefault(c, len(first_cells) - 1)
     # A reach ending at a junction flows on in the reach starting there.
     by_first = {cell: k for k, cell in enumerate(first_cells)}
     downstream = [by_first.get(last, -1) if end == REACH_ENDS["junction"] else -1
@@ -2251,6 +2256,23 @@ def reach_graph(frame, fields: Mapping[str, np.ndarray],
         reach_q.append(float(discharge[lake_cell]))
         reach_a.append(float(drainage[lake_cell]))
         downstream.append(by_first[start])
+        ends["junction"] += 1
+    # A lake whose water runs into a river part-way along a reach drains by
+    # a reach of its own on to that river's cell, after the rest again; it
+    # flows on in the reach it meets, which keeps its points.
+    for cell, lake_cell in sorted(sources.items()):
+        if upstream[cell] != 1 or cell not in along:
+            continue
+        reach_start.append(len(points))
+        for c in (lake_cell, cell):
+            r, k = divmod(c, width)
+            points.append((float(x_km[k]), float(y_km[r])))
+        reach_count.append(2)
+        reach_end.append(REACH_ENDS["junction"])
+        reach_order.append(max(1, int(order[lake_cell])))
+        reach_q.append(float(discharge[lake_cell]))
+        reach_a.append(float(drainage[lake_cell]))
+        downstream.append(along[cell])
         ends["junction"] += 1
     arrays = {
         "points_km": np.asarray(points, dtype=np.float32).reshape(-1, 2),

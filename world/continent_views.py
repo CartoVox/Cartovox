@@ -1961,13 +1961,17 @@ OWN_RIVER_ZOOMS = (1, 2, 4, 8, 16, 32)
 EASE_PASSES = 3
 
 
-def _eased(points: np.ndarray, starts, counts) -> np.ndarray:
+def _eased(points: np.ndarray, starts, counts, downstream=None) -> np.ndarray:
     """Each reach's points (``points[start:start + count]``) eased along
     itself by ``EASE_PASSES`` passes of 1-2-1 weights, its first and last
     point (a source, a confluence shared with the reach it joins, a mouth)
     held. The reach graph runs through its fine cells' centres, eight ways
     only: drawn as it is, a small stream crossing the cells at a slant was
-    a stair of steps square and diagonal to the grid."""
+    a stair of steps square and diagonal to the grid.
+
+    Given each reach's ``downstream`` reach, one that joins it part-way
+    along (a lake's outflow, world/continent_hydrology ``reach_graph``)
+    ends on the point it meets there as eased, not the cell's centre."""
     out = points.copy()
     for start, count in zip(np.asarray(starts).tolist(), np.asarray(counts).tolist()):
         if count < 3:
@@ -1975,6 +1979,19 @@ def _eased(points: np.ndarray, starts, counts) -> np.ndarray:
         line = out[start:start + count]
         for _ in range(EASE_PASSES):
             line[1:-1] = 0.25 * line[:-2] + 0.5 * line[1:-1] + 0.25 * line[2:]
+    if downstream is not None:
+        starts = np.asarray(starts, dtype=np.int64)
+        counts = np.asarray(counts, dtype=np.int64)
+        for k, below in enumerate(np.asarray(downstream).tolist()):
+            if below < 0 or below >= starts.size or counts[k] < 2:
+                continue
+            last = points[starts[k] + counts[k] - 1]
+            span = points[starts[below]:starts[below] + counts[below]]
+            if not len(span) or np.array_equal(span[0], last):
+                continue
+            hits = np.flatnonzero((span == last).all(axis=1))
+            if hits.size:
+                out[starts[k] + counts[k] - 1] = out[starts[below] + int(hits[0])]
     return out
 
 
@@ -1997,7 +2014,7 @@ def own_rivers(path: str, frame, *, region: bool = False) -> Optional[List[Dict[
             return None
         arrays = {name: np.asarray(data[name]) for name in names}
     points = _eased(arrays["points_km"].astype(float), arrays["reach_start"],
-                    arrays["reach_count"])
+                    arrays["reach_count"], arrays["reach_downstream"])
     whole_km_per_px = max(frame.w, frame.h) * float(frame.cell_km) / OVERLAY_VIEW_PX
     zoom = np.zeros(arrays["reach_start"].size)
     levels = (0.25, 0.5, 0.75, *OWN_RIVER_ZOOMS) if region else OWN_RIVER_ZOOMS

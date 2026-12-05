@@ -440,6 +440,63 @@ def test_a_lake_draining_into_a_junction_drains_by_a_reach_of_its_own(tmp_path):
             arrays["points_km"][start + 1])
 
 
+def test_a_lake_draining_into_a_river_part_way_along_drains_by_a_reach_of_its_own(tmp_path):
+    # Its water ran into a river cell part-way along a reach, not at a
+    # junction, and no line left the lake. The reaches already there keep
+    # their points, numbers and orders.
+    from world.continent_hydrology import reach_graph
+    from world.continent_views import _eased
+    shape = (9, 9)
+    fields = _lake_outflow_fields(shape)
+    fields["lake"][4, 1:3] = False
+    fields["flow_direction"][4, 1:3] = -1
+    for c in range(1, 3):                          # the river begins at (4, 1)
+        fields["is_river"][4, c] = True
+        fields["flow_direction"][4, c] = _code(0, 1)
+        fields["drainage_km2"][4, c] = 40.0 + c
+    fields["lake"][2:4, 4] = True                  # a lake north of (4, 4)
+    fields["flow_direction"][2, 4] = _code(1, 0)
+    fields["flow_direction"][3, 4] = _code(1, 0)
+    fields["drainage_km2"][3, 4] = 12.0
+    fields["drainage_km2"][4, 4] = 66.0
+    fields["discharge_mean_m3s"] = fields["drainage_km2"] / 10.0
+    closed = {key: np.array(value) for key, value in fields.items()}
+    closed["flow_direction"][3, 4] = -1
+    region = rs.trace_reaches([_tile(tmp_path, "0-0", (0, 9, 0, 9), fields, shape)], _Frame(shape))
+    for drawn, plain in ((region,
+                          rs.trace_reaches([_tile(tmp_path, "0-1", (0, 9, 0, 9), closed, shape)],
+                                           _Frame(shape))),
+                         (reach_graph(_Frame(shape), fields), reach_graph(_Frame(shape), closed))):
+        arrays, before = drawn[0], plain[0]
+        old = before["reach_start"].size
+        assert arrays["reach_start"].size == old + 1
+        count = before["reach_start"][-1] + before["reach_count"][-1]
+        assert np.array_equal(arrays["points_km"][:count], before["points_km"][:count])
+        for name in ("reach_downstream", "reach_order", "reach_count"):
+            assert np.array_equal(arrays[name][:old], before[name][:old])
+        start = arrays["reach_start"][-1]
+        assert arrays["reach_count"][-1] == 2 and arrays["reach_order"][-1] == 1
+        # From the lake cell (3, 4) to the river's cell (4, 4), a point of
+        # the reach it flows on in.
+        assert arrays["points_km"][start] == pytest.approx((4.5 * 0.04, (9 - 3.5) * 0.04))
+        assert arrays["points_km"][start + 1] == pytest.approx((4.5 * 0.04, (9 - 4.5) * 0.04))
+        river = arrays["reach_downstream"][-1]
+        span = arrays["points_km"][arrays["reach_start"][river]:
+                                   arrays["reach_start"][river] + arrays["reach_count"][river]]
+        assert (span == arrays["points_km"][start + 1]).all(axis=1).sum() == 1
+        # Eased as a map draws it, it still ends on the river's line.
+        eased = _eased(arrays["points_km"].astype(float), arrays["reach_start"],
+                       arrays["reach_count"], arrays["reach_downstream"])
+        at = int(np.flatnonzero((span == arrays["points_km"][start + 1]).all(axis=1))[0])
+        assert np.array_equal(eased[start + 1], eased[arrays["reach_start"][river] + at])
+        assert np.array_equal(eased[:count], _eased(arrays["points_km"].astype(float),
+                                                    arrays["reach_start"],
+                                                    arrays["reach_count"])[:count])
+    # The region's reach carries the lake's own water: what the river
+    # gathers at (4, 4) beyond the cell above it.
+    assert region[0]["reach_drainage_km2"][-1] == pytest.approx(66.0 - 53.0)
+
+
 # ---------------------------------------------------------------------------
 # The step above's divides
 # ---------------------------------------------------------------------------

@@ -186,7 +186,10 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     river_order = (named.get("feature_order") or {}).get("rivers") \
         if isinstance(named.get("feature_order"), dict) else None
     number_of = course_numbers(hydro, river_order)
-    for reach in getattr(hydro, "river_reaches", []):
+    from .river_course import with_lake_outflows
+    # A lake that drains into a river part-way along has a short reach of
+    # its own to it (``lake_outflow_into``).
+    for reach in with_lake_outflows(hydro):
         geometry = _reach_geojson_geometry(
             grid, np.asarray(reach.get("geometry_xy", []), dtype=float))
         if not geometry.get("coordinates"):
@@ -223,6 +226,8 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                 "upstream_reaches": [int(value) for value in
                                      reach.get("upstream_reaches", [])],
                 "downstream_reach": int(reach.get("downstream_reach", -1)),
+                **({"lake_outflow_into": int(reach["lake_outflow_into"])}
+                   if "lake_outflow_into" in reach else {}),
                 **river,
             },
         })
@@ -732,7 +737,8 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     # Layer 4: Hydrology V2 canonical river geometry
     svg.append('  <!-- Layer 4: Directed river reaches -->')
     svg.append('  <g id="layer-rivers">')
-    for reach in getattr(hydro, "river_reaches", []):
+    from .river_course import with_lake_outflows
+    for reach in with_lake_outflows(hydro):
         points = np.asarray(reach.get("geometry_xy", []), dtype=float)
         if len(points) < 2:
             continue

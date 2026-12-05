@@ -993,6 +993,40 @@ def test_a_windows_lake_draining_into_a_junction_has_a_line_to_it():
     assert np.allclose(joined[0]["points"][1], trunk["points"][0])
 
 
+def test_a_windows_lake_draining_into_a_river_part_way_along_has_a_line_to_it():
+    # A lake on rows 4-5 beside a river along row 6, its water running from
+    # (5, 9) into the river's cell (6, 9), part-way along its one run.
+    height, width = 12, 20
+    receiver = np.full(height * width, -1, dtype=np.int64)
+    lake = np.zeros((height, width), dtype=bool)
+    lake[4:6, 8:10] = True
+    rivers = np.zeros((height, width), dtype=bool)
+    rivers[6, 2:18] = True
+    cells = 6 * width + np.arange(2, 19)
+    receiver[cells[:-1]] = cells[1:]
+    flow = np.where(rivers, 900.0, 0.0)
+    flow[lake] = 300.0
+    land = np.ones((height, width), dtype=bool)
+    land[:, 18:] = False
+    result = {"is_river": rivers, "receiver": receiver.reshape(height, width), "lake": lake,
+              "flow_accumulation_km2": flow, "land": land,
+              "elevation": 100.0 - np.indices((height, width))[1] * 4.0,
+              "km_per_cell": 2.0, "extent": [10.0, 5.0, 20.0, 27.5]}
+    before = ds.river_lines(result)
+    receiver[5 * width + 9] = 6 * width + 9
+    lines = ds.river_lines(dict(result, receiver=receiver.reshape(height, width)))
+    assert len(lines) == len(before) + 1
+    for line, old in zip(lines, before):
+        assert np.array_equal(line["points"], old["points"])
+    joined = lines[-1]
+    assert np.allclose(joined["points"][0], (9.5, 5.5))
+    assert joined["flow_km2"] == 300.0
+    # On to the river's own point at (6, 9).
+    river = lines[0]["points"]
+    assert any(np.array_equal(joined["points"][1], point) for point in river[1:-1])
+    assert np.hypot(*(joined["points"][1] - (9.5, 6.5))) < 0.5
+
+
 def test_a_held_course_lends_its_channel_to_the_cells_it_crosses():
     # One course east along world row 2 of a window starting at row 0,
     # column 0, drawn at four fine cells a world cell.

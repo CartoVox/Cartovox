@@ -473,7 +473,9 @@ def _sheet_river_reaches(grid, hydro, land, target, shown_water=None):
     from .river_display import (basin_field, basin_threshold_km2, drawn_reaches,
                                 drawn_threshold_km2, ends_in_sea, mask_sea, meet_the_sea,
                                 through_hidden_lakes)
-    reaches = list(getattr(hydro, "river_reaches", None) or [])
+    from .river_course import with_lake_outflows
+    # With the short outflows of lakes that join a river part-way along.
+    reaches = with_lake_outflows(hydro)
     if not reaches:
         return []
     km_per_px = float(grid.dlat_km) * grid.h / max(int(target[1]), 1)

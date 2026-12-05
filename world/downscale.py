@@ -2418,7 +2418,8 @@ def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
     of its sea cell, stops at the drawn coast and meets it square on
     (world/river_display.py). A river runs on to the centre of the lake
     cell it drains into, and one leaving a lake starts on it; a lake
-    draining straight into a junction has a line of its own to it.
+    draining straight into a junction, or into a river part-way along a
+    run, has a line of its own to it.
 
     ``threshold_km2`` leaves out the channels draining less, so a river is
     drawn from where it has gathered that much (``window_geography``)."""
@@ -2469,6 +2470,7 @@ def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
             chains.append(chain)
     courses = _window_courses(result, chains, flow, width, height)
     lines = []
+    drawn = []
     for chain, course in zip(chains, courses):
         if course is None:
             points = np.column_stack((np.array(chain) % width + 0.5,
@@ -2487,12 +2489,33 @@ def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
         if is_sea is not None and (mouth or bool(is_sea(points[-1:])[0])):
             points = meet_the_sea(points, is_sea, 1.0, mouth=mouth)
         lines.append({"points": points, "flow_km2": float(flow[foot])})
+        drawn.append(points)
         if upstream[chain[0]] and chain[0] in sources:
             # A lake draining straight into a junction other rivers feed
             # drains by a line of its own on to the junction's point.
             wet = sources[chain[0]]
             shore = np.array([[wet % width + 0.5, wet // width + 0.5], points[0]], dtype=float)
             lines.append({"points": shore, "flow_km2": float(flow[wet])})
+    # A lake whose water runs into a river part-way along one of its runs
+    # drains by a line of its own on to the river's point at that cell,
+    # after the rest so none of them moves.
+    along = {}
+    for index, chain in enumerate(chains):
+        for cell in chain[1:]:
+            along.setdefault(cell, index)
+    for onto, wet in sorted(sources.items()):
+        if upstream[onto] != 1 or onto not in along:
+            continue
+        chain, points = chains[along[onto]], drawn[along[onto]]
+        legs = len(chain) - 1
+        if (len(points) - 1) % legs == 0:
+            # A run's course keeps each cell's place among its samples.
+            meet = points[chain.index(onto) * ((len(points) - 1) // legs)]
+        else:
+            centre = np.array([onto % width + 0.5, onto // width + 0.5])
+            meet = points[int(np.argmin(np.hypot(*(points - centre).T)))]
+        shore = np.array([[wet % width + 0.5, wet // width + 0.5], meet], dtype=float)
+        lines.append({"points": shore, "flow_km2": float(flow[wet])})
     return lines
 
 

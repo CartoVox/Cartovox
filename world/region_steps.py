@@ -1665,7 +1665,8 @@ def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
     upstream = np.bincount(down[down >= 0], minlength=count)
     starts = np.flatnonzero(upstream != 1)
     # A river leaving a lake begins on it, as one entering a lake ends on
-    # it; a lake draining into a junction drains by a reach of its own.
+    # it; a lake draining into a junction, or into a river part-way along,
+    # drains by a reach of its own.
     sources = dict(zip(starts.tolist(), _lake_sources(tiles, rows[starts], cols[starts],
                                                       height, width).tolist()))
     x_km = frame.x_min_km + (cols + 0.5) * frame.cell_km
@@ -1679,6 +1680,8 @@ def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
     at_seam = 0
     cycles = 0
     visited = np.zeros(count, dtype=bool)
+    # The reach each cell below a reach's first lies on.
+    along = np.full(count, -1, dtype=np.int64)
     for start in starts.tolist():
         path = [start]
         cursor = start
@@ -1721,6 +1724,8 @@ def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
         reach_a.append(float(area[own[-1]]))
         first.append(path[0])
         last.append(path[-1])
+        tail = np.asarray(path[1:], dtype=np.int64)
+        along[tail[along[tail] < 0]] = len(first) - 1
     by_first = {cell: k for k, cell in enumerate(first)}
     downstream = [by_first.get(tail, -1) if end == REACH_ENDS["junction"] else -1
                   for tail, end in zip(last, reach_end)]
@@ -1745,6 +1750,27 @@ def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
         reach_q.append(max(float(flow[start]) - sum(reach_q[k] for k in fed), 0.0))
         reach_a.append(max(float(area[start]) - sum(reach_a[k] for k in fed), 0.0))
         downstream.append(trunk)
+        ends["junction"] += 1
+    # A lake whose water runs into a river part-way along a reach drains by
+    # a reach of its own on to that river's cell, after the rest again; its
+    # water is what the river gathers there beyond the cell above.
+    middle = np.flatnonzero((upstream == 1) & (along >= 0))
+    lakes = _lake_sources(tiles, rows[middle], cols[middle], height, width)
+    above = np.full(count, -1, dtype=np.int64)
+    fed = np.flatnonzero(down >= 0)
+    above[down[fed]] = fed
+    for cell, lake_cell in zip(middle[lakes >= 0].tolist(), lakes[lakes >= 0].tolist()):
+        sr, sc = divmod(lake_cell, width)
+        reach_start.append(len(points))
+        points.append((frame.x_min_km + (sc + 0.5) * frame.cell_km,
+                       frame.y_max_km - (sr + 0.5) * frame.cell_km))
+        points.append((float(x_km[cell]), float(y_km[cell])))
+        reach_count.append(2)
+        reach_end.append(REACH_ENDS["junction"])
+        upper = int(above[cell])
+        reach_q.append(max(float(flow[cell]) - (float(flow[upper]) if upper >= 0 else 0.0), 0.0))
+        reach_a.append(max(float(area[cell]) - (float(area[upper]) if upper >= 0 else 0.0), 0.0))
+        downstream.append(int(along[cell]))
         ends["junction"] += 1
     arrays = {
         "points_km": np.asarray(points, dtype=np.float32).reshape(-1, 2),
