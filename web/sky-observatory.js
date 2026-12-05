@@ -401,7 +401,9 @@
    // The server's English limits (world/sky_observatory.py), a sentence at a time.
    node('sky-limits').textContent=String(data.limits||'').split(/(?<=\.)\s+(?=[A-Z])/).map(sentence=>t(sentence)).join(' ');
    node('sky-moon-study').hidden=Boolean(data.flat_sheet||data.disc||(!data.host&&!data.moons.length));
-   node('sky-body-maps').hidden=Boolean(data.flat_sheet||(!data.host&&!(data.moons||[]).length&&!(data.planets||[]).length));
+   // A flat world has no moon of its own: it maps the Sky setup's moons and planets, if any.
+   node('sky-body-maps').hidden=data.flat_sheet?!((data.setup?.moons||[]).length||(data.setup?.planets||[]).length)
+    :!data.host&&!(data.moons||[]).length&&!(data.planets||[]).length;
    if(study&&study.revision!==data.revision)resetStudy();
    renderStudy();
   }

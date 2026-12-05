@@ -530,6 +530,8 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
         "observatory", "observatory/constellations", "observatory/constellations/lore",
         "observatory/eclipses", "star-chart", "map-symbols", "bestiary", "bestiary/range", "wildlife",
+        # The author's moons and planets, mapped (world/body_maps.py).
+        "body-maps", "body-maps/file",
         "food-web", "food-web/cascade", "foodways/file", "realm-dashboard", "realm-dashboard/file",
         "calendar", "calendars", "calendars/sheet", "calendars/dates", "calendars/foundry",
         "calendars/calendarium", "sky-dates", "sky-dates/day", "natal-sky",
@@ -544,7 +546,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
                                 "export/xyz-tiles", "recipe",
                                 "codex/zip", "export/story-canvas"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
-        "observatory", "observatory/constellations", "observatory/constellations/lore",
+        "observatory", "observatory/constellations", "observatory/constellations/lore", "body-maps",
         "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "colour-ramps", "furniture-designs", "presentation", "manuscript", "lore_overrides",
         "lore_overrides/merge", "weather-year/sheet",
         # Renaming in the Naming studio, one name or a batch (P5b).

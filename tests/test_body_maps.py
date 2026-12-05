@@ -242,3 +242,93 @@ def test_every_word_an_answer_says_is_in_the_catalogue(world):
     source = Path(bm.__file__).read_text(encoding='utf-8')
     said |= {filed(key) for key in re.findall(r"Text\(\s*'((?:[^'\\]|\\.)*)'", source)}
     assert said and not sorted(said - catalogue)
+
+
+def test_no_dot_or_name_covers_another():
+    # A smaller feature's dot was drawn over a larger neighbour's name.
+    names, dots = [], []
+    placed = []
+    for x, y in ((100.0, 100.0), (112.0, 101.0), (101.0, 116.0), (160.0, 100.0)):
+        spot = bm.place_label(x, y, 40.0, 12.0, names, dots)
+        placed.append(spot)
+        if spot is None:
+            continue
+        dots.append(spot[0])
+        if spot[1] is not None:
+            names.append(spot[1])
+    # The first keeps its name to the right; the second's dot would sit on
+    # it and is left out; the third, just below, keeps a name clear of both.
+    assert placed[0][2][0] > 100.0
+    assert placed[1] is None
+    assert placed[2] is not None and placed[2][1] is not None and placed[2][2][1] > 116.0
+    boxes = names + dots
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1:]:
+            assert not bm._overlaps(a, b)
+
+
+def test_a_name_at_the_pictures_edge_goes_where_it_is_not_cut_off():
+    spot = bm.place_label(95.0, 50.0, 40.0, 12.0, [], [], (0.0, 0.0, 100.0, 100.0))
+    assert spot[1][2] <= 100.0 and spot[2][0] < 95.0
+
+
+def test_the_viewer_places_names_by_the_same_rule():
+    import shutil
+    import subprocess
+    from pathlib import Path
+    node = shutil.which('node')
+    if node is None:
+        pytest.skip('node runs the web modules')
+    path = (Path(__file__).resolve().parents[1] / 'web' / 'body-maps.js').as_posix()
+    script = (f"const m = require({json.dumps(path)}); const names = [], dots = [], out = [];"
+              "for (const [x, y] of [[100, 100], [112, 101], [101, 116], [160, 100]]) {"
+              " const s = m.placeLabel(x, y, 40, 12, names, dots, [0, 0, 150, 200]); out.push(s);"
+              " if (!s) continue; dots.push(s.dot); if (s.box) names.push(s.box); }"
+              "process.stdout.write(JSON.stringify(out));")
+    found = json.loads(subprocess.run([node, '-e', script], capture_output=True, text=True,
+                                      check=True, timeout=60).stdout)
+    names, dots = [], []
+    for (x, y), spot in zip(((100, 100), (112, 101), (101, 116), (160, 100)), found):
+        expected = bm.place_label(float(x), float(y), 40.0, 12.0, names, dots, (0.0, 0.0, 150.0, 200.0))
+        assert (spot is None) == (expected is None)
+        if expected is None:
+            continue
+        dots.append(expected[0])
+        assert spot['dot'] == pytest.approx(list(expected[0]))
+        if expected[1] is not None:
+            names.append(expected[1])
+            assert spot['box'] == pytest.approx(list(expected[1]))
+        else:
+            assert spot['box'] is None
+
+
+def test_a_flat_world_maps_the_moons_and_planets_its_author_added(world):
+    path = os.path.join(world, 'world_config.json')
+    saved = json.load(open(path))
+    saved['world_shape'] = 'flat'
+    with open(path, 'w') as handle:
+        json.dump(saved, handle)
+    ids = [row['id'] for row in bm.body_list(world)['bodies']]
+    # No moon of its own (a flat world has no orbit), only the Sky setup's.
+    assert ids == ['moon-1', 'planet-1']
+    assert bm.build(world, 'moon-1')['type'] == 'airless'
+
+
+def test_a_two_sided_disc_maps_its_moons(world):
+    path = os.path.join(world, 'world_config.json')
+    saved = json.load(open(path))
+    saved.update(world_shape='disc', disc_faces=2)
+    with open(path, 'w') as handle:
+        json.dump(saved, handle)
+    ids = [row['id'] for row in bm.body_list(world)['bodies']]
+    assert 'moon-1' in ids and 'planet-1' in ids
+    assert bm.build(world, 'planet-1')['type'] == 'desert'
+
+
+def test_the_routes_pass_a_flat_world_through_and_say_they_write_a_cache():
+    from studio_routes.flat_worlds import PASS_THROUGH
+    from world.endpoint_contract import _side_effect
+    assert {'body-maps', 'body-maps/file'} <= PASS_THROUGH['world_read']
+    assert 'body-maps' in PASS_THROUGH['world_mutations']
+    for tail in ('body-maps', 'body-maps/file'):
+        assert _side_effect('GET', f'/api/worlds/{{world_id}}/{tail}') == 'local-cache-write'

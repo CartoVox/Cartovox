@@ -66,6 +66,34 @@
     return [(Number(lon) + 180) / 360 * width, (90 - Number(lat)) / 180 * height];
   }
 
+  const DOT_RADIUS = 2.5;
+  const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+  /* Where a feature's dot and name go among the names (``names``) and dots
+     (``dots``) already drawn, each a box [left, top, right, bottom]: null
+     when its dot would sit on a name or a dot, else its dot's box and, if one side
+     of the dot is clear of every name and dot (and inside ``bounds``, the
+     picture's box, when given), its name's box and the text's baseline
+     start (``box`` null when none is). Right of the dot first, then left,
+     above and below. Exported for tests. */
+  function placeLabel(x, y, across, size, names, dots, bounds = null) {
+    const reach = DOT_RADIUS + 1.5;
+    const dot = [x - reach, y - reach, x + reach, y + reach];
+    if (names.some(other => overlaps(dot, other)) || dots.some(other => overlaps(dot, other))) return null;
+    const gap = DOT_RADIUS + 2.5;
+    const sides = [[x + gap, y + size * 0.35], [x - gap - across, y + size * 0.35],
+      [x - across / 2, y - gap - size * 0.25 - 1], [x - across / 2, y + gap + size * 0.8]];
+    for (const [left, base] of sides) {
+      const box = [left - 1, base - size * 0.8 - 1, left + across + 1, base + size * 0.25 + 1];
+      const inside = !bounds || (box[0] >= bounds[0] && box[1] >= bounds[1] && box[2] <= bounds[2] && box[3] <= bounds[3]);
+      if (inside && !names.some(other => overlaps(box, other)) && !dots.some(other => overlaps(box, other))
+          && !overlaps(box, dot)) {
+        return {dot, box, x: left, y: base};
+      }
+    }
+    return {dot, box: null};
+  }
+
   /* The orthographic view centred on (lat0, lon0): where a point falls,
      in units of the disc's radius, or null on the far side. */
   function globePoint(lat, lon, lat0, lon0) {
@@ -267,27 +295,31 @@
       return {ctx, width: box.width, height: box.height};
     }
 
-    /* One name at its dot, unless it would sit on a name already drawn:
-       the gazetteer lists the largest first, so the larger feature keeps
-       its name and the smaller one keeps only its dot. */
+    /* One feature's dot and name, placed so nothing covers anything else:
+       the gazetteer lists the largest first, so a smaller feature whose dot
+       would sit on a larger one's name or dot is left out, and its name goes
+       beside its dot on whichever side is clear of every name and dot
+       already drawn, or is left out when none is (``placeLabel``). */
     let placed = [];
+    let dots = [];
+    // The canvas's box: a name is never cut off at its edge.
+    let stage = null;
     function label(ctx, text, x, y) {
-      const across = ctx.measureText(text).width;
       const size = parseFloat(ctx.font) || 12;
-      const box = [x + 3, y + 4 - size, x + 7 + across, y + 7];
-      const free = !placed.some(other => box[0] < other[2] && other[0] < box[2]
-        && box[1] < other[3] && other[1] < box[3]);
+      const spot = placeLabel(x, y, ctx.measureText(text).width, size, placed, dots, stage);
+      if (!spot) return;
+      dots.push(spot.dot);
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(0,0,0,0.75)';
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(x, y, 2.5, 0, 2 * Math.PI);
+      ctx.arc(x, y, DOT_RADIUS, 0, 2 * Math.PI);
       ctx.fill();
       ctx.stroke();
-      if (!free) return;
-      placed.push(box);
-      ctx.strokeText(text, x + 5, y + 4);
-      ctx.fillText(text, x + 5, y + 4);
+      if (!spot.box) return;
+      placed.push(spot.box);
+      ctx.strokeText(text, spot.x, spot.y);
+      ctx.fillText(text, spot.x, spot.y);
     }
 
     async function draw() {
@@ -307,6 +339,8 @@
       if (token !== version) return;
       ctx.clearRect(0, 0, width, height);
       placed = [];
+      dots = [];
+      stage = [0, 0, width, height];
       if (view === 'disc') {
         const side = Math.min(width, height) * zoom;
         const left = (width - side) / 2 + pan[0];
@@ -608,5 +642,5 @@
     return Object.freeze({open, close, dispose, isOpen: () => opened});
   }
 
-  return {create, bodyName, featureNote, mapPoint, globePoint};
+  return {create, bodyName, featureNote, mapPoint, globePoint, placeLabel};
 }));

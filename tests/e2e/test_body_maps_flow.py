@@ -1,10 +1,16 @@
 """Map a moon from Sky & planet and export its named features."""
 import json
+import os
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
 
+from e2e.clipped_text import format_rows, scan
+
 pytestmark = pytest.mark.e2e
+#: Where a run keeps its screenshots, when asked (never in the repository).
+SHOTS = Path(os.environ["ATLAS_E2E_ARTIFACTS"]) if os.environ.get("ATLAS_E2E_ARTIFACTS") else None
 
 
 @pytest.mark.viewports("desktop", reason="one real map drawn on request")
@@ -29,6 +35,32 @@ def test_a_moon_is_mapped_from_the_sky_and_exported(atlas_page):
     expect(page.locator("#sky-bm-title")).to_contain_text("Lantern")
     expect(page.locator("#sky-bm-why")).to_contain_text("craters")
     expect(page.locator("#sky-bm-features li").first).to_be_visible()
+    # The author's choices, a specialist's: at Everything they show, and each
+    # draws the map again; nothing in the panel is clipped.
+    page.evaluate("atlasAppSettings.set({workspace: {surface: 'everything'}})")
+    adjust = page.locator("#sky-bm-adjust")
+    adjust.locator("summary").click()
+    expect(adjust.locator('[data-bm-choice="crater_age_gyr"]')).to_be_visible()
+    adjust.locator('[data-bm-choice="type"]').select_option("airless")
+    for name, value in (("crater_age_gyr", "3.2"), ("crater_density", "1.5"), ("mare_share", "25")):
+        adjust.locator(f'[data-bm-choice="{name}"]').fill(value)
+    near = adjust.locator('[data-bm-choice="near_side"]')
+    with page.expect_response(lambda res: res.request.method == "PATCH" and "body-maps" in res.url,
+                              timeout=60000) as applied:
+        page.locator("#sky-bm-apply").click()
+    chosen = applied.value.json()["body"]["choices"]
+    assert chosen["crater_age_gyr"] == 3.2 and chosen["mare_share"] == 0.25 and chosen["type"] == "airless"
+    revision = applied.value.json()["revision"]
+    with page.expect_response(lambda res: res.request.method == "PATCH" and "body-maps" in res.url,
+                              timeout=60000) as rolled:
+        page.locator("#sky-bm-reroll").click()
+    assert rolled.value.json()["revision"] != revision and "seed" in rolled.value.json()["body"]["choices"]
+    expect(near).to_be_attached()
+    adjust.scroll_into_view_if_needed()
+    if SHOTS:
+        page.locator("#sky-body-map").screenshot(path=str(SHOTS / "body-map-adjust.png"))
+    clipped = [row for row in scan(page) if "sky-bm" in row["selector"]]
+    assert not clipped, format_rows(clipped)
     page.locator('[data-bm-view="globe"]').click()
     expect(page.locator('[data-bm-view="globe"]')).to_have_attribute("aria-pressed", "true")
     page.locator("#sky-bm-export-what").select_option("geojson")

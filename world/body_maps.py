@@ -259,7 +259,11 @@ def catalogue(world_dir) -> Tuple[Any, List[Dict[str, Any]]]:
 
     bodies: List[Dict[str, Any]] = []
     primary = None
-    if float(cfg.moon_mass_lunar) > 0:
+    # A flat world is built with no orbit and no moon of its own
+    # (world/flat_almanac.py): only the moons and planets its author added
+    # in the Sky setup are mapped there.
+    flat = cfg.world_shape == 'flat'
+    if float(cfg.moon_mass_lunar) > 0 and not flat:
         primary = {'id': 'moon', 'name': 'Dominant moon',
                    'mass_earth': float(cfg.moon_mass_lunar) * LUNAR_MASS_EARTH,
                    'radius_km': float(setup['primary_radius_km']), 'albedo': 0.12,
@@ -267,7 +271,7 @@ def catalogue(world_dir) -> Tuple[Any, List[Dict[str, Any]]]:
     for row in moons_of(world, setup['moons'], 'moon', primary):
         bodies.append(_physics(row, insolation=home_light, distance_au=home_au))
     from .exomoon import enabled
-    if enabled(cfg):
+    if enabled(cfg) and not flat:
         from .exomoon import HOST_BOND_ALBEDO, HOST_DAY_HOURS, _Orbit, host_kind
         orbit = _Orbit(cfg)
         host = {'name': 'Giant host', 'mass_earth': orbit.host_mass, 'radius_km': orbit.host_radius_km}
@@ -1774,17 +1778,67 @@ def geojson(answer) -> str:
                        'features': features}, ensure_ascii=False, indent=1)
 
 
+#: A feature's dot on a map, its radius in pixels; the SVG's names'
+#: size and an average letter's width in ems, for placing them.
+DOT_RADIUS = 2.5
+SVG_FONT_PX = 12.0
+LABEL_EM = 0.6
+
+
+def _overlaps(a, b) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def place_label(x: float, y: float, across: float, size: float, names, dots, bounds=None):
+    """Where a feature's dot and name go among the names and dots already
+    drawn (boxes ``(left, top, right, bottom)``), largest feature first:
+    None when its dot would sit on a name or a dot, else ``(dot, box,
+    (x, y))``, its name's box and baseline start beside its dot on the first
+    side clear of every name and dot (and inside ``bounds``, the picture's
+    box, when given), right, left, above then below, or ``box`` None when
+    none is. The viewer places them the same way
+    (web/body-maps.js ``placeLabel``)."""
+    reach = DOT_RADIUS + 1.5
+    dot = (x - reach, y - reach, x + reach, y + reach)
+    if any(_overlaps(dot, other) for other in names) or any(_overlaps(dot, other) for other in dots):
+        return None
+    gap = DOT_RADIUS + 2.5
+    sides = ((x + gap, y + size * 0.35), (x - gap - across, y + size * 0.35),
+             (x - across / 2, y - gap - size * 0.25 - 1), (x - across / 2, y + gap + size * 0.8))
+    for left, base in sides:
+        box = (left - 1, base - size * 0.8 - 1, left + across + 1, base + size * 0.25 + 1)
+        inside = bounds is None or (box[0] >= bounds[0] and box[1] >= bounds[1]
+                                    and box[2] <= bounds[2] and box[3] <= bounds[3])
+        if inside and not any(_overlaps(box, other) for other in names) \
+                and not any(_overlaps(box, other) for other in dots) and not _overlaps(box, dot):
+            return dot, box, (left, base)
+    return dot, None, None
+
+
 def svg(answer, png: bytes) -> str:
     """The map with its feature names over it, as SVG text an artist can restyle."""
     import base64
     from xml.sax.saxutils import escape
     width, height = answer['size']
     rows = []
+    names: List[Tuple[float, float, float, float]] = []
+    dots: List[Tuple[float, float, float, float]] = []
     for row in answer['features']:
         x = (row['lon'] + 180.0) / 360.0 * width
         y = (90.0 - row['lat']) / 180.0 * height
-        rows.append(f'<g class="feature {escape(row["kind"])}"><circle cx="{x:.1f}" cy="{y:.1f}" r="2.5"/>'
-                    f'<text x="{x + 5:.1f}" y="{y + 4:.1f}">{escape(row.get("name", ""))}</text></g>')
+        name = str(row.get('name', ''))
+        spot = place_label(x, y, LABEL_EM * SVG_FONT_PX * len(name), SVG_FONT_PX, names, dots,
+                           (0.0, 0.0, float(width), float(height)))
+        if spot is None:
+            continue
+        dot, box, at = spot
+        dots.append(dot)
+        text = ''
+        if box is not None:
+            names.append(box)
+            text = f'<text x="{at[0]:.1f}" y="{at[1]:.1f}">{escape(name)}</text>'
+        rows.append(f'<g class="feature {escape(row["kind"])}"><circle cx="{x:.1f}" cy="{y:.1f}" r="{DOT_RADIUS}"/>'
+                    f'{text}</g>')
     picture = base64.b64encode(png).decode('ascii')
     return (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
             f'width="{width}" height="{height}" viewBox="0 0 {width} {height}">'

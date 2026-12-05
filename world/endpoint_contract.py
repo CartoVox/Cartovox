@@ -526,9 +526,11 @@ def _side_effect(method: str, pattern: str) -> str:
             return "derived-artifact-write"
         if any(marker in pattern for marker in (
                 "/scaled-map", "/map-tile", "/map-thumbnail", "/styles/", "/deposits", "/continents",
-                "/continent-")):
+                "/continent-", "/body-maps")):
             # A continent's record is a derived cache, written when missing;
-            # an open continent map reads it (world/continent_views.py).
+            # an open continent map reads it (world/continent_views.py). A
+            # moon's or planet's map is drawn into body_maps/ when its cache
+            # is missing or stale (world/body_maps.py).
             return "local-cache-write"
         if ("/region-maps/{path}/" in pattern or "/region-atlas" in pattern
                 or pattern.endswith("/region-weather")):
