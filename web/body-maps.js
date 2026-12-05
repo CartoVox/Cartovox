@@ -25,7 +25,9 @@
   const KINDS = {
     crater: 'Crater', basin: 'Basin', mare: 'Mare', oceanus: 'Oceanus', mons: 'Mons',
     linea: 'Linea', sulcus: 'Sulcus', regio: 'Regio', sulci: 'Tiger stripes', patera: 'Patera',
-    plume: 'Plume', planitia: 'Planitia', planum: 'Planum', chasma: 'Chasma', undae: 'Dune field',
+    plume: 'Plume', planitia: 'Planitia', planum: 'Planum', valles: 'Valles', vallis: 'Vallis',
+    labyrinthus: 'Labyrinthus', chaos: 'Chaos', fossae: 'Fossae', undae: 'Dune field',
+    catena: 'Catena', dorsum: 'Dorsum', rupes: 'Rupes', facula: 'Facula', montes: 'Montes',
     corona: 'Corona', terra: 'Terra', tessera: 'Tessera', oval: 'Storm',
   };
   const MORPHOLOGY = {

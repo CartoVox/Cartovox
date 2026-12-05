@@ -54,6 +54,9 @@ from .orbit import AU_KM, EARTH_GRAVITY_MS2, EARTH_RADIUS_KM, LUNAR_MASS_EARTH
 from .ui_text import Text
 
 VERSION = 1
+#: The drawing's revision, in every map's cache key: a new one draws every
+#: cached map again.
+DRAWING = 2
 #: The author's choices for each body; a world file the build never reads.
 FILE = 'body_maps.json'
 #: Built maps, one folder per body (world/storage.py CACHE_DIRS).
@@ -500,6 +503,122 @@ def _smoothstep(x):
     return x * x * (3.0 - 2.0 * x)
 
 
+def _unit(lat: float, lon: float):
+    p, l = math.radians(lat), math.radians(lon)
+    return np.array([math.cos(p) * math.cos(l), math.cos(p) * math.sin(l), math.sin(p)])
+
+
+def _destination(lat, lon, bearing, dist):
+    """The point ``dist`` radians from (lat, lon) along ``bearing`` radians
+    (clockwise from north), in degrees; any argument may be an array."""
+    p1, l1 = np.radians(lat), np.radians(lon)
+    p2 = np.arcsin(np.clip(np.sin(p1) * np.cos(dist) + np.cos(p1) * np.sin(dist) * np.cos(bearing), -1, 1))
+    l2 = l1 + np.arctan2(np.sin(bearing) * np.sin(dist) * np.cos(p1), np.cos(dist) - np.sin(p1) * np.sin(p2))
+    return np.degrees(p2), (np.degrees(l2) + 180.0) % 360.0 - 180.0
+
+
+def _bearing(lat1, lon1, lat2, lon2) -> float:
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dl = math.radians(lon2 - lon1)
+    return math.atan2(math.sin(dl) * math.cos(p2),
+                      math.cos(p1) * math.sin(p2) - math.sin(p1) * math.cos(p2) * math.cos(dl))
+
+
+def _bowl(radius_px: float, stretch: float):
+    """A small bowl crater's shape, 1 deep, ``radius_px`` across its rim and
+    ``stretch`` times wider east-west, averaged over each pixel."""
+    import cv2
+    fine = 4
+    half_y = int(math.ceil(2.0 * radius_px)) + 1
+    half_x = int(math.ceil(2.0 * radius_px * stretch)) + 1
+    y = (np.arange(-half_y * fine, (half_y + 1) * fine) + 0.5 - fine / 2) / fine
+    x = (np.arange(-half_x * fine, (half_x + 1) * fine) + 0.5 - fine / 2) / fine
+    r = np.sqrt((x[None, :] / stretch) ** 2 + y[:, None] ** 2) / max(radius_px, 1e-3)
+    shape = np.where(r < 1.0, -1.0 + 1.18 * r * r,
+                     0.18 * np.clip(r, 1.0, None) ** -3.0 * (1.0 - _smoothstep(r - 1.0)))
+    return cv2.resize(shape.astype(np.float32), (2 * half_x + 1, 2 * half_y + 1), interpolation=cv2.INTER_AREA)
+
+
+#: Pit sizes are drawn in bins of these pixel diameters, and the map in
+#: bands of latitude, each with its own east-west stretch.
+PIT_BINS = (0.8, 1.3, 2.0, 3.2, 5.0, 8.0, 13.0)
+PIT_BANDS = 16
+
+
+def _pits(sphere: Sphere, lat, lon, diameter_km, depth_m):
+    """Many small bowl craters at once, as a height field (m): each is an
+    impulse at its pixel spread into a bowl of its size, stretched by one
+    over the cosine of its latitude so it stays round on the sphere."""
+    import cv2
+    out = np.zeros((sphere.height, sphere.width), dtype=np.float32)
+    if not len(lat):
+        return out
+    rows = np.clip(((90.0 - np.asarray(lat)) / 180.0 * sphere.height).astype(int), 0, sphere.height - 1)
+    cols = ((np.asarray(lon) + 180.0) / 360.0 * sphere.width).astype(int) % sphere.width
+    size = np.asarray(diameter_km) / sphere.km_px
+    band_rows = np.linspace(0, sphere.height, PIT_BANDS + 1).astype(int)
+    for low, high in zip(PIT_BINS[:-1], PIT_BINS[1:]):
+        members = (size >= low) & (size < high)
+        if not members.any():
+            continue
+        impulse = np.zeros_like(out)
+        np.add.at(impulse, (rows[members], cols[members]), np.asarray(depth_m, dtype=np.float32)[members])
+        radius = 0.25 * math.sqrt(low * high)
+        for top, bottom in zip(band_rows[:-1], band_rows[1:]):
+            middle = 90.0 - (0.5 * (top + bottom)) / sphere.height * 180.0
+            kernel = _bowl(radius, min(1.0 / max(math.cos(math.radians(middle)), 1e-3), 8.0))
+            ky, kx = kernel.shape[0] // 2, kernel.shape[1] // 2
+            first, last = max(0, top - ky), min(sphere.height, bottom + ky)
+            strip = impulse[first:last]
+            if not strip.any():
+                continue
+            strip = cv2.copyMakeBorder(strip, 0, 0, kx, kx, cv2.BORDER_WRAP)
+            spread = cv2.filter2D(strip, -1, kernel, borderType=cv2.BORDER_CONSTANT)
+            out[top:bottom] += spread[top - first:bottom - first, kx:kx + sphere.width]
+    return out
+
+
+#: Topographic diffusion wears craters down: micrometeorites and later
+#: impacts creep regolith downslope (Fassett & Thomson 2014). At a map's
+#: kilometre scales the effective diffusivity is larger than theirs for
+#: kilometre craters, as they found it grows with crater size; km^2/Gyr,
+#: set so a 20 km crater on 3.9 Gyr lunar highlands keeps half its relief.
+#: Mars's early water and wind wore its craters faster (Craddock & Maxwell
+#: 1993); sublimation wears icy moons' small craters (Moore et al. 1999).
+KAPPA_KM2_GYR = {'airless': 3.2, 'desert': 10.0, 'icy': 2.0}
+#: Ice's density, kg/m^3, for viscous relaxation.
+ICE_DENSITY = 920.0
+GYR_S = 3.15576e16
+
+
+def diffusion_relief(kappa: float):
+    """The share of a crater's relief left after diffusion for ``age``
+    Gyr: a Gaussian bump of width D/4 flattens as 1 / (1 + 32 kappa t / D^2)."""
+    return lambda diameter, age: 1.0 / (1.0 + 32.0 * kappa * np.asarray(age) / np.maximum(diameter, 1e-3) ** 2)
+
+
+def ice_viscosity(t_eq_k: float, heat_wm2: float) -> float:
+    """An icy crust's effective viscosity, Pa s: warmer ice and a larger heat
+    flow from below make it flow more easily. Set so a 100 km crater on a
+    cold, quiet Callisto keeps half its relief over 4 Gyr while one on a
+    once tidally heated Ganymede sags nearly flat (Dombard & McKinnon 2006;
+    Bland et al. 2017)."""
+    warmth = float(np.clip((t_eq_k - 60.0) / 60.0, 0.0, 1.0))
+    heated = float(np.clip(math.log10(max(heat_wm2, 1e-6) / 1e-4), 0.0, 2.0))
+    return 10.0 ** (26.0 - 1.5 * warmth - 0.25 * heated)
+
+
+def relaxation_relief(viscosity: float, gravity_ms2: float):
+    """The share of a crater's relief left after viscous relaxation: a
+    wavelength of twice the diameter relaxes in 4 pi eta / (rho g lambda)
+    (Parmentier & Head 1981), so the larger the crater the faster it sags."""
+    def relief(diameter, age):
+        wavelength = 2.0 * np.maximum(diameter, 1e-3) * 1000.0
+        tau = 4.0 * math.pi * viscosity / (ICE_DENSITY * max(gravity_ms2, 0.01) * wavelength)
+        return np.exp(-np.asarray(age) * GYR_S / tau)
+    return relief
+
+
 # ---------------------------------------------------------------------------
 # Craters
 # ---------------------------------------------------------------------------
@@ -579,6 +698,37 @@ def crater_population(rng, sphere: Sphere, *, age_gyr: float, density: float = 1
     return {key: value[order] for key, value in rows.items()}
 
 
+def small_craters(sphere: Sphere, rng, *, age_gyr: float, density: float, largest_km: float,
+                  relief, weight=None, max_count: int = 30000):
+    """The equilibrium population below the craters stamped one by one:
+    N(>D) = K D^-2 from one pixel up to ``largest_km``, each with an age
+    from the chronology and worn by ``relief(D, age)``. On the oldest
+    ground they are at saturation, so most are old and shallow (Gault 1970;
+    Hartmann 1984). ``weight`` (0..1 per pixel) thins them on younger ground."""
+    area = 4.0 * math.pi * sphere.radius ** 2
+    k = crater_density(age_gyr, density)
+    smallest = sphere.km_px
+    if k <= 0.0 or largest_km <= smallest:
+        return np.zeros((sphere.height, sphere.width), dtype=np.float32), 0
+    expected = k * area * (smallest ** -SFD_SLOPE - largest_km ** -SFD_SLOPE)
+    if expected > max_count:
+        smallest = (max_count / (k * area) + largest_km ** -SFD_SLOPE) ** (-1.0 / SFD_SLOPE)
+        expected = float(max_count)
+    count = int(rng.poisson(expected))
+    u = rng.random(count)
+    diameter = (smallest ** -SFD_SLOPE - u * (smallest ** -SFD_SLOPE - largest_km ** -SFD_SLOPE)) \
+        ** (-1.0 / SFD_SLOPE)
+    lat, lon = sphere.random_points(rng, count)
+    produced = min(float(chronology(age_gyr)), float(chronology(SATURATION_AGE_GYR)))
+    age = np.minimum(chronology_age(rng.random(count) * produced), age_gyr)
+    depth = SIMPLE_DEPTH * diameter * 1000.0 * relief(diameter, age)
+    if weight is not None and count:
+        rows = np.clip(((90.0 - lat) / 180.0 * sphere.height).astype(int), 0, sphere.height - 1)
+        cols = ((lon + 180.0) / 360.0 * sphere.width).astype(int) % sphere.width
+        depth = depth * np.asarray(weight)[rows, cols]
+    return _pits(sphere, lat, lon, diameter, depth), count
+
+
 def measured_slope(diameter_km, smallest: float) -> float:
     """The cumulative power-law slope of a crater list above ``smallest``,
     by maximum likelihood (Clauset, Shalizi & Newman 2009)."""
@@ -629,23 +779,84 @@ def crater_shape(diameter_km: float, transition: float, gravity_ms2: float):
     return morph, depth, min(rim, 0.4 * depth)
 
 
+#: Secondary craters: the largest are about 4% of their primary's diameter
+#: (Allen 1979) and shallower than primaries (Pike & Wilhelms 1978); they
+#: fall in chains and clusters from about one to several basin radii
+#: beyond the rim (Melosh 1989, ch. 6).
+SECONDARY_SHARE = (0.015, 0.04)
+SECONDARY_DEPTH = 0.1
+#: A relaxed crater whose relief has sagged below this share is a
+#: palimpsest: a bright, flat ghost of its rim (Jones et al. 2003).
+PALIMPSEST_RELIEF = 0.3
+
+
 def stamp_craters(sphere: Sphere, height, bright, craters, *, transition: float, gravity_ms2: float,
-                  surface_age: float, rays: bool = True, ray_bright=None, seed: int = 0):
+                  surface_age: float, rays: bool = True, ray_bright=None, seed: int = 0,
+                  relief=None, relax=None, basins: bool = False,
+                  palimpsest=None) -> Dict[str, List[Dict[str, Any]]]:
     """Press each crater into the height (m) and brightness fields, oldest
     first: a younger crater erases what was under its floor, older ones are
     subdued by the impacts since, young ones keep bright ejecta, and those
-    younger than about a billion years keep their rays."""
+    younger than about a billion years keep their rays.
+
+    ``relief(D, age)`` is the share of a crater's relief that diffusion
+    leaves, and ``relax(D, age)`` the share viscous relaxation leaves on
+    warm ice. With ``basins`` the largest craters throw out a blanket of
+    ejecta grooved toward them and chains of secondary craters. A complex
+    crater relaxed nearly flat leaves a bright disc in ``palimpsest``.
+    Returns the chains and palimpsests."""
     rng = np.random.default_rng([seed, len(craters['diameter'])])
+    found: Dict[str, List[Dict[str, Any]]] = {'catenae': [], 'palimpsests': []}
+    pits: List[Tuple[float, float, float, float]] = []
     for lat, lon, diameter, age in zip(craters['lat'], craters['lon'], craters['diameter'], craters['age']):
         morph, depth, rim = crater_shape(float(diameter), transition, gravity_ms2)
         radius = 0.5 * float(diameter) / sphere.radius
         rows, cols, dist, bearing = sphere.window(float(lat), float(lon), min(3.0 * radius, math.pi))
         x = dist / radius
-        subdued = 1.0 - 0.55 * (float(age) / max(surface_age, 4.5)) ** 1.5
-        profile = crater_profile(x, morph, depth, rim) * subdued
+        if relief is None:
+            subdued = 1.0 - 0.55 * (float(age) / max(surface_age, 4.5)) ** 1.5
+        else:
+            subdued = float(relief(float(diameter), float(age)))
+        sagged = float(relax(float(diameter), float(age))) if relax is not None else 1.0
+        subdued *= sagged
+        profile = crater_profile(x, morph, depth, rim)
+        big = basins and float(diameter) >= PEAK_RING * transition
+        if big:
+            # Ejecta scours radial grooves and ridges into the blanket round
+            # a basin, like the Imbrium sculpture (Wilhelms 1987).
+            twist = float(rng.uniform(0.0, 2.0 * math.pi))
+            grooves = np.cos(48.0 * bearing + 2.5 * np.sin(3.0 * bearing + twist))
+            blanket = (x > 1.0) * np.clip(x, 1.0, None) ** -2.0 * (1.0 - _smoothstep((x - 1.8) / 0.8))
+            profile = profile + 0.5 * rim * grooves * blanket
+        profile = profile * subdued
         erase = 0.85 * (1.0 - _smoothstep((x - 0.85) / 0.35))
         patch = height[rows, cols]
         height[rows, cols] = patch * (1.0 - erase) + profile
+        if palimpsest is not None and morph != 'simple' and sagged < PALIMPSEST_RELIEF:
+            ghost = (1.0 - _smoothstep((x - 0.9) / 0.4)) * (1.0 - sagged / PALIMPSEST_RELIEF)
+            palimpsest[rows, cols] = np.maximum(palimpsest[rows, cols], ghost)
+            found['palimpsests'].append({'kind': 'facula', 'lat': round(float(lat), 2),
+                                         'lon': round(float(lon), 2), 'size_km': round(float(diameter), 1),
+                                         'age_gyr': round(float(age), 2)})
+        if big and morph == 'multi_ring':
+            for _chain in range(int(rng.integers(8, 15))):
+                heading = float(rng.uniform(0.0, 2.0 * math.pi))
+                size = float(diameter) * float(rng.uniform(*SECONDARY_SHARE))
+                if size < 0.8 * sphere.km_px:
+                    continue
+                start = float(diameter) * 0.5 * float(rng.uniform(1.8, 3.5))
+                count = int(rng.integers(4, 10))
+                along = start + size * np.arange(count) * rng.uniform(0.8, 1.2, count)
+                reach = np.minimum(along / sphere.radius, 0.9 * math.pi)
+                drift = heading + rng.normal(0.0, 0.01, count)
+                plat, plon = _destination(float(lat), float(lon), drift, reach)
+                share = relief(size, float(age)) if relief is not None else subdued
+                for a, b in zip(plat, plon):
+                    pits.append((float(a), float(b), size, SECONDARY_DEPTH * size * 1000.0 * float(share)))
+                mid = count // 2
+                found['catenae'].append({'kind': 'catena', 'lat': round(float(plat[mid]), 2),
+                                         'lon': round(float(plon[mid]), 2),
+                                         'size_km': round(float(along[-1] - along[0] + size), 1)})
         fresh = math.exp(-float(age) / FRESH_GYR)
         if fresh > 0.02:
             glow = fresh * 0.35 * np.where(x < 1.0, 0.6, np.clip(x, 1.0, None) ** -2.0) * (x < 2.5)
@@ -667,6 +878,10 @@ def stamp_craters(sphere: Sphere, height, bright, craters, *, transition: float,
             streak *= (x > 1.0) * np.clip(x, 1.0, None) ** -0.8 * 0.45 * strength
             target = bright if ray_bright is None else ray_bright
             target[rows, cols] = target[rows, cols] + streak
+    if pits:
+        plat, plon, size, depth = (np.array(column) for column in zip(*pits))
+        height += _pits(sphere, plat, plon, size, depth)
+    return found
 
 
 def ages_of(craters, younger: bool, cut: float):
@@ -777,30 +992,106 @@ def _weighted_quantile(values, weights, share_above: float) -> float:
     return float(np.interp(1.0 - share_above, cumulative, v))
 
 
+#: Global contraction: a rocky one-plate planet shrinks as it cools, and
+#: the more so the larger it is and the larger its iron core. Mercury has
+#: shrunk by up to 7 km in radius and the Moon by about 100 m (Watters et
+#: al. 2009, 2010; Byrne et al. 2014). The scarps' relief is about half
+#: their throw, which is some 0.7% of their length (Watters et al. 2000).
+SCARP_RELIEF_PER_LENGTH = 3.5e-3
+MERCURY_RADIUS_KM = 2439.7
+
+
+def contraction(body) -> float:
+    """How strongly an airless rock has contracted, 0 (the Moon) to 1
+    (Mercury), from its size or its density (its core's share)."""
+    radius_m = body['radius_km'] * 1000.0
+    density = body['mass_earth'] * EARTH_MASS_KG / (4.0 / 3.0 * math.pi * radius_m ** 3) / 1000.0
+    by_size = (body['radius_km'] - 1800.0) / (MERCURY_RADIUS_KM - 1800.0)
+    by_core = (density - 3.8) / 1.6
+    return float(np.clip(max(by_size, by_core), 0.0, 1.0))
+
+
+def _scarps(sphere: Sphere, height, rng, strength: float) -> List[Dict[str, Any]]:
+    """Lobate scarps: arcs of thrust fault where the crust was pushed over
+    itself, a steep face on one side and a gentle back slope on the other,
+    highest in the middle. Near the equator they run mostly north-south, as
+    Mercury's do (Watters et al. 2015)."""
+    count = int(np.clip(round(40.0 * strength * (sphere.radius / MERCURY_RADIUS_KM) ** 2), 0, 60))
+    radius = sphere.radius
+    found = []
+    for _ in range(count):
+        lat, lon = (float(v[0]) for v in sphere.random_points(rng, 1))
+        length = min(float(rng.uniform(200.0, 900.0)), 0.8 * radius)
+        azimuth = float(rng.normal(0.0, 0.35)) if abs(lat) < 50.0 else float(rng.uniform(0.0, math.pi))
+        arc = length / radius
+        rho = arc / float(rng.uniform(0.3, 0.8))
+        side = 1.0 if rng.random() < 0.5 else -1.0
+        relief = strength * SCARP_RELIEF_PER_LENGTH * length * 1000.0 * float(rng.uniform(0.6, 1.2))
+        back = max(0.12 * length, 2.5 * sphere.km_px)
+        middle = _unit(lat, lon)
+        p, l = math.radians(lat), math.radians(lon)
+        north = np.array([-math.sin(p) * math.cos(l), -math.sin(p) * math.sin(l), math.cos(p)])
+        east = np.array([-math.sin(l), math.cos(l), 0.0])
+        along_dir = north * math.cos(azimuth) + east * math.sin(azimuth)
+        pole = middle * math.cos(rho) + side * np.cross(middle, along_dir) * math.sin(rho)
+        u = middle - middle.dot(pole) * pole
+        u /= np.linalg.norm(u)
+        v = np.cross(pole, u)
+        half = 0.5 * arc / max(math.sin(rho), 1e-3)
+        rows, cols, _dist, _ = sphere.window(lat, lon, min(0.5 * arc + (back + 2.0 * sphere.km_px) / radius,
+                                                           math.pi))
+        points = sphere.xyz[rows][:, cols]
+        inward = (rho - np.arccos(np.clip(points @ pole.astype(np.float32), -1.0, 1.0))) * radius
+        around = np.arctan2(points @ v.astype(np.float32), points @ u.astype(np.float32))
+        taper = np.sqrt(np.clip(1.0 - (around / half) ** 2, 0.0, 1.0))
+        face = _smoothstep((inward + 0.7 * sphere.km_px) / (1.4 * sphere.km_px))
+        slope = np.clip(1.0 - np.maximum(inward, 0.0) / back, 0.0, 1.0) ** 1.5
+        height[rows, cols] += (relief * taper * face * slope).astype(np.float32)
+        found.append({'kind': 'rupes', 'lat': round(lat, 2), 'lon': round(lon, 2),
+                      'size_km': round(length, 1), 'height_m': round(relief)})
+    return sorted(found, key=lambda row: -row['size_km'])
+
+
 def airless(sphere: Sphere, body, choices, rng, seed) -> Surface:
-    """Moon- or Mercury-like: highlands saturated with craters, dark
-    basalt in the oldest low basins."""
+    """Moon- or Mercury-like: highlands saturated with craters worn soft by
+    age, basins wrapped in grooved ejecta and chains of secondaries, dark
+    basalt wrinkled by ridges in the oldest low basins, and on a large or
+    iron-rich body the lobate scarps of a shrinking planet."""
     g = body['gravity_ms2']
     age = float(choices.get('crater_age_gyr', 4.4))
+    density = choices.get('crater_density', 1.0)
     transition = transition_km(g)
-    height = (fbm(sphere, seed, 2.0, 5) * 1500.0).astype(np.float32)
+    # Only the longest waves are left to the crust's uneven thickness:
+    # every shorter shape is an impact or a fault.
+    height = (fbm(sphere, seed, 1.2, 3) * 1200.0).astype(np.float32)
     bright = (0.05 * fbm(sphere, seed + 1, 6.0, 4)).astype(np.float32)
-    craters = crater_population(rng, sphere, age_gyr=age, density=choices.get('crater_density', 1.0))
+    craters = crater_population(rng, sphere, age_gyr=age, density=density)
+    relief = diffusion_relief(KAPPA_KM2_GYR['airless'])
     default_share = MARE_SHARE * float(np.clip((sphere.radius - 500.0) / 1000.0, 0.0, 1.0))
     mare_share = float(choices.get('mare_share', default_share))
     if age < MARE_AGE_GYR + 0.2:
         mare_share = float(choices.get('mare_share', 0.0))
     near = bool(choices.get('near_side', body.get('locked', False))) and bool(body.get('locked'))
     old = ages_of(craters, False, MARE_AGE_GYR)
-    stamp_craters(sphere, height, bright, old, transition=transition, gravity_ms2=g, surface_age=age,
-                  seed=seed)
+    found = stamp_craters(sphere, height, bright, old, transition=transition, gravity_ms2=g, surface_age=age,
+                          seed=seed, relief=relief, basins=True)
     mare = np.zeros(height.shape, dtype=bool)
+    ridges = np.zeros(height.shape, dtype=bool)
     if mare_share > 0.0:
-        mare = _flood(sphere, height, old, transition, mare_share, near, seed)
+        mare, ridges = _flood(sphere, height, old, transition, mare_share, near, seed)
+    strength = contraction(body)
+    scarps = _scarps(sphere, height, rng, strength) if strength > 0.0 else []
     young = ages_of(craters, True, MARE_AGE_GYR)
     bright_young = np.zeros_like(bright)
-    stamp_craters(sphere, height, bright_young, young, transition=transition, gravity_ms2=g,
-                  surface_age=age, seed=seed + 1)
+    later = stamp_craters(sphere, height, bright_young, young, transition=transition, gravity_ms2=g,
+                          surface_age=age, seed=seed + 1, relief=relief, basins=True)
+    # Below the craters drawn one by one, the equilibrium crowd of small
+    # ones; the maria have gathered only what fell after they cooled.
+    smallest = float(craters['diameter'].min()) if len(craters['diameter']) else 2.5 * sphere.km_px
+    since = min(1.0, float(chronology(MARE_AGE_GYR) / chronology(max(age, MARE_AGE_GYR))))
+    pitted, small = small_craters(sphere, rng, age_gyr=age, density=density, largest_km=smallest,
+                                  relief=relief, weight=np.where(mare, since, 1.0))
+    height += pitted
     tint = fbm(sphere, seed + 2, 4.0, 3)
     highland = _mix(_rgb((176, 172, 164)), _rgb((196, 190, 178)), 0.5 + 0.5 * tint)
     # Titanium-rich basalt is bluer and darker, poorer flows redder
@@ -814,6 +1105,10 @@ def airless(sphere: Sphere, body, choices, rng, seed) -> Surface:
     if seas and seas[0]['share'] > 0.04:
         seas[0]['kind'] = 'oceanus'
     features += seas
+    features += _regions(sphere, ridges, 0.0002, 'dorsum', 3)
+    features += scarps[:4]
+    chains = sorted(found['catenae'] + later['catenae'], key=lambda row: -row['size_km'])
+    features += chains[:3]
     features += [{'kind': 'mons', 'lat': round(a, 2), 'lon': round(b, 2), 'size_km': 0.0}
                  for a, b in _peaks(sphere, height, 3)]
     legend = [('#c0bbb0', Text('Cratered highlands')), ('#5a5a60', Text('Dark mare basalt')),
@@ -828,76 +1123,159 @@ def airless(sphere: Sphere, body, choices, rng, seed) -> Surface:
              'near_mare_share': round(near_share, 4), 'far_mare_share': round(far_share, 4),
              'smallest_km': round(float(craters['diameter'].min()), 1) if len(craters['diameter']) else 0.0,
              'slope': round(measured_slope(craters['diameter'], float(craters['diameter'].min())), 3)
-             if len(craters['diameter']) > 20 else None}
+             if len(craters['diameter']) > 20 else None,
+             'small_craters': small, 'saturated': age >= SATURATION_AGE_GYR,
+             'catenae': len(chains), 'wrinkle_ridges': bool(ridges.any()),
+             'scarps': len(scarps), 'contraction': round(strength, 3)}
     return Surface(colour, height, features, legend, facts)
+
+
+#: Wrinkle ridges ring a flooded basin at about two thirds of its radius,
+#: where the sagging load of lava is compressed (Solomon & Head 1980), and
+#: wind across the open maria; they stand a few hundred metres high
+#: (Watters 1988).
+WRINKLE_M = 220.0
 
 
 def _flood(sphere: Sphere, height, craters, transition, share, near, seed):
     """Dark basalt fills the lowest ground of the old basins until it covers
     ``share`` of the surface; on a locked moon with near-side maria the
     thinner crust facing the host lets it through there first, as on the
-    Moon (Wieczorek et al. 2006)."""
+    Moon (Wieczorek et al. 2006). Returns the maria and their wrinkle ridges."""
     import cv2
     smooth = sphere.blur(height, max(2.0, sphere.width / 120.0))
     mean = float((smooth * sphere.weight).sum() / sphere.weight.sum())
     spread = float(np.sqrt((((smooth - mean) ** 2) * sphere.weight).sum() / sphere.weight.sum())) or 1.0
     basins = np.zeros(height.shape, dtype=np.float32)
+    rings = np.zeros(height.shape, dtype=np.float32)
     for lat, lon, diameter in zip(craters['lat'], craters['lon'], craters['diameter']):
         if diameter < PEAK_RING * transition:
             continue
         radius = 0.5 * float(diameter) / sphere.radius
-        rows, cols, dist, _ = sphere.window(float(lat), float(lon), radius)
-        basins[rows, cols] = np.maximum(basins[rows, cols], (dist < 0.9 * radius).astype(np.float32))
+        rows, cols, dist, bearing = sphere.window(float(lat), float(lon), radius)
+        x = dist / radius
+        basins[rows, cols] = np.maximum(basins[rows, cols], (x < 0.9).astype(np.float32))
+        wobble = 0.06 * np.sin(5.0 * bearing + float(lat) + float(lon))
+        rings[rows, cols] = np.maximum(rings[rows, cols], np.exp(-((x - 0.68 - wobble) / 0.04) ** 2))
     score = -(smooth - mean) / spread + 1.2 * basins + 0.8 * fbm(sphere, seed + 11, 3.0, 4)
     if near:
         score = score + 3.0 * sphere.xyz[..., 0]
     level = _weighted_quantile(score, sphere.weight, share)
     mare = (score >= level).astype(np.uint8)
     mare = cv2.morphologyEx(mare, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)).astype(bool)
+    ridge = np.zeros(height.shape, dtype=np.float32)
     count, labels = cv2.connectedComponents(mare.astype(np.uint8), connectivity=8)
     if count > 1:
         sums = np.bincount(labels.ravel(), weights=height.ravel(), minlength=count)
         sizes = np.maximum(np.bincount(labels.ravel(), minlength=count), 1)
         floor = (sums / sizes)[labels] - 0.3 * spread
-        wrinkles = 40.0 * fbm(sphere, seed + 12, 24.0, 2)
-        height[mare] = (floor + wrinkles)[mare]
-    return mare
+        sinuous = 1.0 - _smoothstep(np.abs(fbm(sphere, seed + 12, 5.0, 3)) / 0.03)
+        ridge = np.maximum(0.8 * sinuous, rings)
+        height[mare] = (floor + WRINKLE_M * ridge)[mare]
+    return mare, (ridge > 0.5) & mare
+
+
+#: A big icy moon whose tides heat it by more than this, W/m^2, but not
+#: enough to keep it active today was heated in the past: a resonance
+#: passage is thought to have cracked Ganymede into its bright, grooved
+#: lanes (Showman & Malhotra 1997). Callisto, never heated, has none.
+PAST_ICE_HEAT = 1e-3
+#: Bright grooved terrain lies a few hundred metres below the dark
+#: (Pappalardo et al. 2004); furrows in the dark terrain are the arcs of
+#: an ancient impact, some 50 km apart (Galileo Regio, Schenk & McKinnon 1987).
+BRIGHT_DROP_M = 300.0
+FURROW_KM = 55.0
+#: Europa: chaos covers about a fifth of its surface (Figueredo & Greeley
+#: 2004), rafts of ridged plains adrift in a lumpy matrix that stands a
+#: little above the plains (Schmidt et al. 2011); double ridges some
+#: 100-300 m high cover the plains between (Kattenhorn & Hurford 2009).
+CHAOS_SHARE = 0.2
+CHAOS_LIFT_M = 150.0
+RIDGED_M = 60.0
+
+
+def _two_nearest(points, centres):
+    """For each point, the nearest and second-nearest of ``centres`` and
+    the angular distance to the boundary between them (radians)."""
+    dots = points @ centres.T.astype(np.float32)
+    first = np.argmax(dots, axis=-1)
+    best = np.take_along_axis(dots, first[..., None], -1)[..., 0]
+    np.put_along_axis(dots, first[..., None], -np.inf, -1)
+    second = np.argmax(dots, axis=-1)
+    runner = np.take_along_axis(dots, second[..., None], -1)[..., 0]
+    gap = np.linalg.norm(centres[first] - centres[second], axis=-1)
+    return first, second, (best - runner) / np.maximum(gap, 1e-6)
 
 
 def icy(sphere: Sphere, body, choices, rng, seed) -> Surface:
-    """Europa, Ganymede, Callisto or Enceladus: water ice cracked into
-    ridges where tides heat it, belts of grooves on a big moon's old crust,
-    few craters on a young surface, tiger stripes on a small active moon."""
+    """Europa, Ganymede, Callisto or Enceladus: on a tidally flexed crust,
+    ridged plains broken by chaos and cut by long lineae; on a once-heated
+    big moon, bright grooved lanes between polygons of dark, furrowed,
+    cratered crust; on a cold quiet one, craters everywhere, the largest
+    relaxed flat on warm ice; tiger stripes on a small active moon."""
     import cv2
     g = body['gravity_ms2']
     heat = float(body.get('tidal_heat_wm2', 0.0))
     active = heat >= ACTIVE_ICE_HEAT
     default_age = 0.1 if heat >= 3 * ACTIVE_ICE_HEAT else (1.0 if active else 4.0)
     age = float(choices.get('crater_age_gyr', default_age))
+    density = choices.get('crater_density', 1.0)
     transition = transition_km(g, icy=True)
-    height = (fbm(sphere, seed, 2.5, 5) * 600.0).astype(np.float32)
+    height = (fbm(sphere, seed, 1.5, 3) * 500.0).astype(np.float32)
     bright = np.zeros(height.shape, dtype=np.float32)
-    grooved = sphere.radius > 1000.0 and not active
+    grooved = sphere.radius > 1000.0 and not active and heat >= PAST_ICE_HEAT
+    stripes = active and sphere.radius < 400.0
+    europan = active and not stripes
     ice_share = float(choices.get('ice_share', 0.6 if grooved else (0.9 if active else 0.3)))
-    craters = crater_population(rng, sphere, age_gyr=age, density=choices.get('crater_density', 1.0))
+    craters = crater_population(rng, sphere, age_gyr=age, density=density)
+    viscosity = ice_viscosity(body['t_eq_k'], heat)
+    relief = diffusion_relief(KAPPA_KM2_GYR['icy'])
+    sag = relaxation_relief(viscosity, g)
     clean = np.zeros(height.shape, dtype=np.float32)
+    ridged = np.zeros(height.shape, dtype=np.float32)
     features: List[Dict[str, Any]] = []
     if grooved:
-        # Bright lanes of younger, grooved ice wind between polygons of the
-        # dark old crust; each set of grooves runs its own way, and sets
-        # meet at angles, as on Ganymede (Pappalardo et al. 2004).
-        lanes = fbm(sphere, seed + 21, 2.2, 5)
-        cut = _weighted_quantile(lanes, sphere.weight, ice_share)
-        clean = _smoothstep((lanes - cut) / 0.04).astype(np.float32)
-        centres = rng.normal(size=(30, 3)).astype(np.float32)
+        # Bright lanes of younger, grooved ice run along the edges of
+        # polygons of the dark old crust; each swath of grooves runs along
+        # its lane, turned a little its own way, so sets meet at angles
+        # (Pappalardo et al. 2004).
+        centres = rng.normal(size=(24, 3))
         centres /= np.linalg.norm(centres, axis=1, keepdims=True)
-        cell = np.argmax(sphere.xyz @ centres.T, axis=-1)
+        first, second, edge = _two_nearest(sphere.xyz, centres)
+        edge = edge + 0.08 * fbm(sphere, seed + 21, 4.0, 4)
+        cut = _weighted_quantile(edge, sphere.weight, 1.0 - ice_share)
+        clean = _smoothstep((cut - edge) / 0.012).astype(np.float32)
+        swaths = rng.normal(size=(60, 3))
+        swaths /= np.linalg.norm(swaths, axis=1, keepdims=True)
+        swath = np.argmax(sphere.xyz @ swaths.T.astype(np.float32), axis=-1)
+        turn = rng.uniform(-0.6, 0.6, 60)[swath][..., None]
+        across = centres[second] - centres[first]
+        across /= np.maximum(np.linalg.norm(across, axis=-1, keepdims=True), 1e-6)
+        axis = swaths[swath]
+        turned = (across * np.cos(turn) + np.cross(axis, across) * np.sin(turn)
+                  + axis * (axis * across).sum(-1, keepdims=True) * (1.0 - np.cos(turn)))
+        phase = np.einsum('hwk,hwk->hw', sphere.xyz, turned.astype(np.float32))
         wave = max(4.0 * sphere.km_px, 8.0) / sphere.radius
-        dirs = rng.normal(size=(30, 3)).astype(np.float32)
-        dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
-        phase = np.einsum('hwk,hwk->hw', sphere.xyz, dirs[cell])
         swell = 0.5 + 0.5 * fbm(sphere, seed + 22, 6.0, 3)
-        height += clean * swell * 150.0 * np.sin(2.0 * math.pi * phase / wave).astype(np.float32)
+        height += clean * (swell * 90.0 * np.sin(2.0 * math.pi * phase / wave) - BRIGHT_DROP_M)
+        # Furrows: the arcs of an ancient impact, kept only in the dark
+        # terrain, which the bright lanes later cut.
+        dark_centres = [c for c in centres
+                        if clean[sphere.pixel(math.degrees(math.asin(c[2])),
+                                              math.degrees(math.atan2(c[1], c[0])))] < 0.5]
+        if dark_centres:
+            c = dark_centres[0]
+            flat, flon = math.degrees(math.asin(c[2])), math.degrees(math.atan2(c[1], c[0]))
+            towards = float(rng.uniform(0.0, 2.0 * math.pi))
+            rows, cols, dist, bearing = sphere.window(flat, flon, 0.7)
+            spacing = FURROW_KM / sphere.radius
+            ring = np.abs((dist / spacing) % 1.0 - 0.5) * 2.0
+            arcs = _smoothstep((ring - 0.75) / 0.25) * (dist > 0.15) * (1.0 - _smoothstep((dist - 0.55) / 0.15))
+            arcs = arcs * _smoothstep((np.cos(bearing - towards) + 0.2) / 0.4)
+            height[rows, cols] -= (200.0 * arcs * (1.0 - clean[rows, cols])).astype(np.float32)
+            alat, alon = _destination(flat, flon, towards, 0.35)
+            features.append({'kind': 'fossae', 'lat': round(float(alat), 2), 'lon': round(float(alon), 2),
+                             'size_km': round(0.8 * sphere.radius, 1)})
         # The grooved belts are younger than the dark crust: only craters
         # younger than about two billion years survive on them.
         if len(craters['lat']):
@@ -908,8 +1286,27 @@ def icy(sphere: Sphere, body, choices, rng, seed) -> Surface:
         features += [dict(row, kind='regio') for row in _regions(sphere, clean < 0.5, 0.02, 'regio', 3)]
     else:
         clean[:] = ice_share
-    stamp_craters(sphere, height, bright, craters, transition=transition, gravity_ms2=g, surface_age=age,
-                  seed=seed)
+    if europan:
+        # Ridged plains: set after set of ridges, each set dominant over
+        # its own patches of the crust.
+        wave = max(4.0 * sphere.km_px, 8.0) / sphere.radius
+        warp = fbm(sphere, seed + 23, 3.0, 3)
+        for k in range(4):
+            d = rng.normal(size=3).astype(np.float32)
+            d /= np.linalg.norm(d)
+            u = (sphere.xyz @ d) / wave + 0.5 * warp * (k + 1)
+            crest = np.abs(u % 1.0 - 0.5) * 2.0
+            domain = _smoothstep(2.5 * fbm(sphere, seed + 24 + k, 2.0, 2) + 0.5)
+            ridged = np.maximum(ridged, _smoothstep((crest - 0.8) / 0.2) * domain)
+        height += ridged * RIDGED_M
+    palimpsest = np.zeros(height.shape, dtype=np.float32)
+    found = stamp_craters(sphere, height, bright, craters, transition=transition, gravity_ms2=g,
+                          surface_age=age, seed=seed, relief=relief, relax=sag, basins=True,
+                          palimpsest=palimpsest)
+    smallest = float(craters['diameter'].min()) if len(craters['diameter']) else 2.5 * sphere.km_px
+    pitted, small = small_craters(sphere, rng, age_gyr=age, density=density, largest_km=smallest,
+                                  relief=relief, weight=1.0 - 0.8 * clean if grooved else None)
+    height += pitted
     lines = np.zeros((sphere.height, sphere.width), dtype=np.uint8)
     # Lineae crack only a crust the tides still flex (Hoppa et al. 1999).
     count = 40 if active else 0
@@ -934,7 +1331,6 @@ def icy(sphere: Sphere, body, choices, rng, seed) -> Surface:
         arcs.append({'kind': 'linea', 'lat': round(float(lat[mid]), 2), 'lon': round(float(lon[mid]), 2),
                      'size_km': round(length * sphere.radius, 1)})
     features += sorted(arcs, key=lambda row: -row['size_km'])[:6]
-    stripes = active and sphere.radius < 400.0
     if stripes:
         n = np.array([1.0, 0.0, 0.0])
         m = np.array([0.0, 1.0, 0.0])
@@ -951,22 +1347,49 @@ def icy(sphere: Sphere, body, choices, rng, seed) -> Surface:
         features.append({'kind': 'sulci', 'lat': -88.0, 'lon': 0.0, 'size_km': 130.0})
     ridge = cv2.GaussianBlur(lines.astype(np.float32) / 255.0, (0, 0), 0.8)
     height += ridge * 200.0
+    chaos = np.zeros(height.shape, dtype=np.float32)
+    if europan:
+        # Chaos, last of all: the crust breaks over warm ice into rafts that
+        # keep their ridges, adrift in a lumpy matrix that buries the rest.
+        share = float(np.clip(CHAOS_SHARE * (1.0 + 0.5 * math.log10(heat / (5 * ACTIVE_ICE_HEAT))), 0.05, 0.4))
+        patches = fbm(sphere, seed + 31, 3.5, 5)
+        level = _weighted_quantile(patches, sphere.weight, share)
+        chaos = _smoothstep((patches - level) / 0.03).astype(np.float32)
+        rafts = _smoothstep((fbm(sphere, seed + 32, 16.0, 2) - 0.15) / 0.05)
+        matrix = CHAOS_LIFT_M + 60.0 * fbm(sphere, seed + 33, 30.0, 2)
+        loose = chaos * (1.0 - rafts)
+        height = (height * (1.0 - loose) + matrix * loose + CHAOS_LIFT_M * chaos * rafts).astype(np.float32)
+        ridge = ridge * (1.0 - loose)
+        features += [dict(row, kind='chaos') for row in _regions(sphere, chaos > 0.5, 0.001, 'chaos', 3)]
     tint = fbm(sphere, seed + 3, 5.0, 4)
     old = _mix(_rgb((128, 116, 104)), _rgb((150, 140, 128)), 0.5 + 0.5 * tint)
     ice = _mix(_rgb((200, 204, 210)), _rgb((214, 208, 196)), 0.5 + 0.5 * tint)
     colour = _mix(old, ice, sphere.blur(clean, 1.0))
     colour = _mix(colour, _rgb((150, 96, 70)), np.clip(ridge * 0.9, 0, 1))
+    if europan:
+        colour = _mix(colour, _rgb((166, 122, 98)), np.clip(sphere.blur(loose, 1.0) * 0.75, 0, 1))
     if stripes:
         polar = sphere.lat[:, None] < -78
         colour = _mix(colour, _rgb((132, 160, 190)), np.clip(ridge * 1.2, 0, 1) * polar)
+    # A palimpsest is brighter than the crust round it: fresh ice welled up
+    # as the crater sagged (Jones et al. 2003).
+    colour = _mix(colour, _rgb((214, 212, 204)), np.clip(palimpsest * 0.55, 0, 1))
     colour = colour * (1.0 + bright[..., None])
     features += _largest_craters(craters, transition, 8, 4.0 * sphere.km_px)
+    ghosts = sorted(found['palimpsests'], key=lambda row: -row['size_km'])
+    features += ghosts[:3]
+    features += sorted(found['catenae'], key=lambda row: -row['size_km'])[:2]
     legend = [('#e4e6e8', Text('Clean ice')), ('#8a7c6e', Text('Older, darker crust')),
               ('#966046', Text('Lineae: ridges and cracks'))]
+    if europan:
+        legend.append(('#a67a62', Text('Chaos: rafts in a lumpy matrix')))
     if stripes:
         legend.append(('#84a0be', Text('Tiger stripes')))
     facts = {'craters': int(len(craters['diameter'])), 'age_gyr': age, 'active': active,
-             'grooved': grooved, 'tiger_stripes': stripes, 'transition_km': transition}
+             'grooved': grooved, 'tiger_stripes': stripes, 'transition_km': transition,
+             'chaos_share': round(sphere.share(chaos > 0.5), 4), 'ridged_plains': europan,
+             'palimpsests': len(ghosts), 'viscosity_pa_s': viscosity, 'small_craters': small,
+             'relaxed': bool(sag(100.0, age) < 0.5)}
     return Surface(colour, height, features, legend, facts)
 
 
@@ -1074,91 +1497,293 @@ def volcanic(sphere: Sphere, body, choices, rng, seed) -> Surface:
     return Surface(colour, height, features, legend, facts)
 
 
+#: Smith et al. (1999): MOLA found the northern lowlands some 3-6 km below
+#: the southern highlands, and the boundary no line of latitude but the
+#: rim of a giant northern basin, an ellipse about 10,600 by 8,500 km
+#: (Andrews-Hanna et al. 2008): here a cap some 60 degrees across, its
+#: centre 55-75 degrees north.
+DICHOTOMY_M = 4500.0
+#: Tharsis: a rise some 5,000 km across and 7 km above its surroundings,
+#: on the dichotomy boundary, with three shields in a line across its crest,
+#: the tallest volcano off its flank and a broad low one to the north
+#: (Carr 2006). Valles Marineris runs radially away from it for 4,000 km
+#: and up to 7 km deep; radial graben ring it (Banerdt et al. 1992).
+RISE_M = 7000.0
+CANYON_M = 7000.0
+GRABEN_M = 400.0
+#: Outflow channels: floods from collapsed ground at the canyon's end cut
+#: channels 1-2 km deep down into the lowlands (Baker 1982; Carr 2006).
+CHANNEL_M = 2000.0
+#: Polar layered deposits: domes of ice and dust some 3 km thick, cut by
+#: spiral troughs that winds turned by the planet's spin carve (Smith &
+#: Holt 2010).
+LAYERED_M = 3000.0
+TROUGH_M = 450.0
+#: Hellas and Argyre: the two great basins of the southern highlands, as a
+#: share of the planet's radius in diameter.
+GREAT_BASINS = ((0.68, -40.0, 180.0), (0.53, -48.0, 60.0))
+
+
+def _descend(sphere: Sphere, guide, lowland, lat: float, lon: float, steps: int = 500):
+    """The path water takes from (lat, lon) down ``guide`` (a smoothed
+    height): always to the lowest unvisited neighbour, straight on across a
+    hollow, until it has run well into the lowlands."""
+    row, col = sphere.pixel(lat, lon)
+    seen = {(row, col)}
+    path = [(row, col)]
+    heading = (1, 0)
+    inside = 0
+    for _ in range(steps):
+        best = None
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                r, c = row + dr, (col + dc) % sphere.width
+                if (dr or dc) and 0 <= r < sphere.height and (r, c) not in seen:
+                    if best is None or guide[r, c] < guide[best]:
+                        best = (r, c)
+        if best is None:
+            break
+        if guide[best] > guide[row, col]:
+            r, c = row + heading[0], (col + heading[1]) % sphere.width
+            if 0 <= r < sphere.height and (r, c) not in seen:
+                best = (r, c)
+        heading = (best[0] - row, (best[1] - col + sphere.width // 2) % sphere.width - sphere.width // 2)
+        row, col = best
+        seen.add(best)
+        path.append(best)
+        inside = inside + 1 if lowland[row, col] > 0.97 else 0
+        if inside > 15:
+            break
+    rows, cols = np.array(path).T
+    return sphere.lat[rows], sphere.lon[cols]
+
+
+def _trace(image, sphere: Sphere, lat, lon, widest_px: float, value: int = 255, taper=None):
+    """Draw a path of points as segments whose width follows ``taper``
+    (0..1 along it; by default widest in the middle)."""
+    count = len(lat)
+    for start in range(0, count - 1, 10):
+        part = slice(start, min(start + 11, count))
+        middle = min(start + 5, count - 1) / max(count - 1, 1)
+        share = math.sin(math.pi * middle) ** 0.6 if taper is None else taper(middle)
+        _polyline(image, sphere, lat[part], lon[part], value, max(1, int(round(widest_px * share))))
+
+
 def desert(sphere: Sphere, body, choices, rng, seed) -> Surface:
-    """Mars: old cratered highlands, smooth northern lowlands, a volcanic
-    rise with shields, a canyon down its flank, dark dunes and polar ice."""
+    """Mars: smooth northern lowlands below old cratered southern highlands,
+    a volcanic rise on the boundary with its shields and radial graben, a
+    canyon system running away from it, outflow channels from its end into
+    the lowlands, layered polar domes cut by spiral troughs, and dunes in
+    the basins."""
     import cv2
     g = body['gravity_ms2']
     age = float(choices.get('crater_age_gyr', 4.0))
+    density = choices.get('crater_density', 1.0)
     transition = transition_km(g)
+    radius = sphere.radius
     warp = fbm(sphere, seed, 1.5, 4)
-    boundary = 25.0 + 15.0 * warp
-    lowland = _smoothstep((sphere.lat[:, None] - boundary + 8.0) / 16.0)
-    height = (fbm(sphere, seed + 1, 3.0, 5) * 1200.0 - lowland * 4000.0).astype(np.float32)
-    lon0 = float(rng.uniform(-180, 180))
-    rise_lat = float(rng.uniform(-10, 10))
-    rows, cols, dist, _ = sphere.window(rise_lat, lon0, math.pi)
-    height[rows, cols] += (7000.0 * np.exp(-(dist / 0.45) ** 2)).astype(np.float32)
+    # The dichotomy: a giant northern basin.
+    north_lat, north_lon = float(rng.uniform(55.0, 75.0)), float(rng.uniform(-180.0, 180.0))
+    reach = float(rng.uniform(1.05, 1.2))
+    apart = np.arccos(np.clip(sphere.xyz @ _unit(north_lat, north_lon).astype(np.float32), -1.0, 1.0))
+    lowland = _smoothstep((reach + 0.15 * warp - apart) / 0.12 + 0.5)
+    height = (fbm(sphere, seed + 1, 2.0, 4) * 900.0 * (1.0 - 0.75 * lowland)
+              - DICHOTOMY_M * lowland).astype(np.float32)
+    # The volcanic rise, on the boundary.
+    rise_lat, rise_lon = (float(v) for v in _destination(north_lat, north_lon,
+                                                          math.pi + float(rng.uniform(-0.5, 0.5)), reach - 0.05))
+    _rows, _cols, rise_dist, _ = sphere.window(rise_lat, rise_lon, math.pi)
+    height += (RISE_M * np.exp(-(rise_dist / 0.45) ** 2)).astype(np.float32)
+    upslope = _bearing(rise_lat, rise_lon, north_lat, north_lon)
     tallest = min(22000.0 * 3.71 / max(g, 0.3), 40000.0)
+    line = upslope + float(rng.uniform(-0.7, 0.7))
+    side = 1.0 if rng.random() < 0.5 else -1.0
+    vents = [(line, k * 0.2, float(rng.uniform(380.0, 500.0)), tallest * float(rng.uniform(0.5, 0.7)), False)
+             for k in (-1, 0, 1)]
+    vents.append((upslope - side * float(rng.uniform(1.3, 1.9)), 0.42, 600.0, tallest, True))
+    vents.append((upslope + float(rng.uniform(-0.3, 0.3)), 0.45, 1000.0, 0.3 * tallest, False))
     shields = []
-    for k in range(4):
-        a = rise_lat + float(rng.uniform(-12, 12))
-        b = lon0 + (k - 1.5) * 9.0 + float(rng.uniform(-3, 3))
-        size = float(rng.uniform(250.0, 600.0)) if k else 600.0
-        tall = tallest * (1.0 if k == 0 else float(rng.uniform(0.4, 0.7)))
-        rows, cols, dist, _ = sphere.window(a, b, size / sphere.radius)
-        x = dist * sphere.radius / (0.5 * size)
-        cone = tall * np.clip(1.0 - x, 0.0, None) ** 1.5 - 0.15 * tall * (x < 0.12)
+    for heading, away, size, tall, escarped in vents:
+        a, b = (float(v) for v in _destination(rise_lat, rise_lon, heading, away))
+        size = min(size, radius)
+        rows, cols, dist, _ = sphere.window(a, b, size / radius)
+        x = dist * radius / (0.5 * size)
+        cone = tall * np.clip(1.0 - x, 0.0, None) ** 1.3
+        if escarped:
+            # The tallest stands on a cliff several kilometres high, as
+            # Olympus Mons does.
+            cone = cone + 0.25 * tall * _smoothstep((1.0 - x) / 0.05)
+        cone = cone - 0.12 * tall * (1.0 - _smoothstep((x - 0.07) / 0.03))
         height[rows, cols] += cone.astype(np.float32)
-        shields.append({'kind': 'mons', 'lat': round(a, 2), 'lon': round(((b + 180) % 360) - 180, 2),
+        shields.append({'kind': 'mons', 'lat': round(a, 2), 'lon': round(b, 2),
                         'size_km': round(size, 1), 'height_m': round(tall)})
-    canyon = np.zeros((sphere.height, sphere.width), dtype=np.uint8)
-    length = min(0.2 * 2.0 * math.pi * sphere.radius, 4500.0)
-    span = math.degrees(length / sphere.radius)
-    # A rift system down the rise's flank, as Valles Marineris runs from
-    # Tharsis: parallel troughs, widest in the middle, meandering a little.
-    along = np.linspace(0.0, 1.0, 200)
-    clat = rise_lat - 8.0 + along * rng.uniform(-6, 6) + 1.5 * np.sin(along * 7.0 + rng.uniform(0, 6))
-    clon = lon0 + 20.0 + along * span
-    widest = max(2.0, 250.0 / sphere.km_px)
-    for offset, share in ((0.0, 1.0), (2.2, 0.5), (-2.0, 0.4)):
-        for start in range(0, 200, 20):
-            part = slice(start, min(start + 21, 200))
-            middle = along[min(start + 10, 199)]
-            thick = max(1, int(round(widest * share * math.sin(math.pi * middle) ** 0.6)))
-            _polyline(canyon, sphere, clat[part] + offset, ((clon[part] + 180) % 360) - 180, 255, thick)
-    trough = cv2.GaussianBlur(canyon.astype(np.float32) / 255.0, (0, 0), 2.0)
-    height -= trough * 7000.0
-    craters = crater_population(rng, sphere, age_gyr=age, density=choices.get('crater_density', 1.0),
-                                air_cutoff_km=0.0)
+    shields.sort(key=lambda row: -row['height_m'])
+    # Craters: buried on the lowlands and the young lavas of the rise; the
+    # larger buried ones still show as faint rings (Frey et al. 2002).
+    craters = crater_population(rng, sphere, age_gyr=age, density=density)
+    for share, lat, turn in GREAT_BASINS:
+        a = lat + float(rng.uniform(-6.0, 6.0))
+        b = (rise_lon + turn + float(rng.uniform(-25.0, 25.0)) + 180.0) % 360.0 - 180.0
+        for key, value in (('lat', a), ('lon', b), ('diameter', share * radius), ('age', min(age, 4.05))):
+            craters[key] = np.concatenate([[value], craters[key]])
+    order = np.argsort(-craters['age'], kind='stable')
+    craters = {key: value[order] for key, value in craters.items()}
+    relief = diffusion_relief(KAPPA_KM2_GYR['desert'])
+    ghosts = {key: np.zeros(0) for key in craters}
     if len(craters['lat']):
         where = np.array([sphere.pixel(a, b) for a, b in zip(craters['lat'], craters['lon'])])
-        buried = lowland[where[:, 0], where[:, 1]] > 0.5
-        keep = ~buried | (rng.random(len(buried)) < chronology(3.0) / chronology(age))
-        craters = {key: value[keep] for key, value in craters.items()}
+        flooded = np.maximum(lowland[where[:, 0], where[:, 1]],
+                             (rise_dist[where[:, 0], where[:, 1]] < 0.4).astype(np.float32)) > 0.5
+        since = chronology(3.0) / chronology(max(age, 3.0))
+        buried = flooded & (rng.random(len(flooded)) >= since)
+        large = craters['diameter'] >= 6.0 * sphere.km_px
+        ghosts = {key: value[buried & large] for key, value in craters.items()}
+        craters = {key: value[~buried] for key, value in craters.items()}
     bright = np.zeros(height.shape, dtype=np.float32)
-    stamp_craters(sphere, height, bright, craters, transition=transition, gravity_ms2=g,
-                  surface_age=age, rays=False, seed=seed)
-    dark = np.clip(fbm(sphere, seed + 4, 3.5, 5) * 2.2, 0, 1)
-    colour = _mix(_rgb((196, 120, 76)), _rgb((168, 96, 62)), 0.5 + 0.5 * fbm(sphere, seed + 5, 8.0, 3))
-    colour = _mix(colour, _rgb((96, 72, 62)), dark * 0.8)
+    stamp_craters(sphere, height, bright, ghosts, transition=transition, gravity_ms2=g, surface_age=age,
+                  rays=False, seed=seed + 2, relief=lambda d, a: 0.12 * relief(d, a))
+    # The lowland plains are the smoothest ground on the planet
+    # (Kreslavsky & Head 2000).
+    height = (height * (1.0 - 0.8 * lowland) + sphere.blur(height, 3.0) * 0.8 * lowland).astype(np.float32)
+    found = stamp_craters(sphere, height, bright, craters, transition=transition, gravity_ms2=g,
+                          surface_age=age, rays=False, seed=seed, relief=relief, basins=True)
+    smallest = float(craters['diameter'].min()) if len(craters['diameter']) else 2.5 * sphere.km_px
+    young = np.maximum(lowland, np.exp(-(rise_dist / 0.4) ** 2))
+    pitted, small = small_craters(sphere, rng, age_gyr=age, density=density, largest_km=smallest,
+                                  relief=relief, weight=1.0 - 0.85 * young)
+    height += pitted
+    # Water runs down the regional slope toward the northern basin, round
+    # the craters and not into the canyon cut later.
+    guide = sphere.blur(height, 8.0) + 800.0 * apart + 500.0 * fbm(sphere, seed + 6, 6.0, 3)
+    # Radial graben round the rise.
+    graben = np.zeros((sphere.height, sphere.width), dtype=np.uint8)
+    for _ in range(14):
+        heading = float(rng.uniform(0.0, 2.0 * math.pi))
+        glat, glon = _destination(rise_lat, rise_lon, heading, np.linspace(0.3, float(rng.uniform(0.6, 0.9)), 60))
+        _polyline(graben, sphere, glat, glon, 255, 1)
+    height -= cv2.GaussianBlur(graben.astype(np.float32) / 255.0, (0, 0), 0.7) * GRABEN_M
+    fossae_lat, fossae_lon = (float(v) for v in _destination(rise_lat, rise_lon, upslope + math.pi, 0.6))
+    # The canyon system, radial to the rise: parallel troughs widest in the
+    # middle, a labyrinth of short ones where it starts.
+    canyon = np.zeros((sphere.height, sphere.width), dtype=np.uint8)
+    maze = np.zeros_like(canyon)
+    heading = upslope + side * (0.5 * math.pi + float(rng.uniform(0.1, 0.35)))
+    length = min(0.2 * 2.0 * math.pi * radius, 4500.0) / radius
+    along = np.linspace(0.0, 1.0, 200)
+    out = 0.2 + along * length
+    turn = heading + 0.05 * np.sin(along * 7.0 + float(rng.uniform(0.0, 6.0)))
+    widest = max(2.0, 250.0 / sphere.km_px)
+    for offset, share, first, last in ((0.0, 1.0, 0, 200), (1.0, 0.5, 40, 160), (-0.9, 0.4, 60, 150)):
+        lateral = offset * 1.3 * widest * sphere.km_px / radius / np.maximum(np.sin(out), 0.2)
+        clat, clon = _destination(rise_lat, rise_lon, turn + lateral, out)
+        _trace(canyon, sphere, clat[first:last], clon[first:last], widest * share)
+    clat, clon = _destination(rise_lat, rise_lon, turn, out)
+    for _ in range(10):
+        start_lat, start_lon = _destination(float(clat[0]), float(clon[0]), float(rng.uniform(0, 2 * math.pi)),
+                                            float(rng.uniform(0.0, 0.08)))
+        mlat, mlon = _destination(float(start_lat), float(start_lon), float(rng.uniform(0, 2 * math.pi)),
+                                  np.linspace(0.0, float(rng.uniform(0.03, 0.08)), 20))
+        _polyline(maze, sphere, mlat, mlon, 255, int(rng.integers(1, 3)))
+    trough = cv2.GaussianBlur(canyon.astype(np.float32) / 255.0, (0, 0), 2.0)
+    maze_trough = cv2.GaussianBlur(maze.astype(np.float32) / 255.0, (0, 0), 1.2)
+    height -= trough * CANYON_M + maze_trough * 0.5 * CANYON_M
+    # Floods burst from the canyon's end and from collapsed ground beside
+    # it, and ran down into the lowlands.
+    end_lat, end_lon = float(clat[-1]), float(clon[-1])
+    rows, cols, dist, _ = sphere.window(end_lat, end_lon, 0.08)
+    height[rows, cols] -= (1200.0 * np.exp(-(dist / 0.05) ** 2)).astype(np.float32)
+    channels = np.zeros_like(canyon)
+    floods = []
+    sources = [(end_lat, end_lon)] + [tuple(float(v) for v in _destination(
+        end_lat, end_lon, float(rng.uniform(0, 2 * math.pi)), float(rng.uniform(0.08, 0.15)))) for _ in range(2)]
+    channel_px = max(2.0, 120.0 / sphere.km_px)
+    for a, b in sources:
+        flat, flon = _descend(sphere, guide, lowland, a, b)
+        if len(flat) < 8:
+            continue
+        for jitter in (0.0, 0.6, -0.6):
+            _trace(channels, sphere, flat + jitter * sphere.km_px / radius * 57.3 * 0.8, flon,
+                   channel_px * (0.6 if jitter else 1.0), taper=lambda t: 0.4 + 0.6 * t)
+        mid = len(flat) // 2
+        floods.append({'kind': 'vallis', 'lat': round(float(flat[mid]), 2), 'lon': round(float(flon[mid]), 2),
+                       'size_km': round(len(flat) * sphere.km_px, 1)})
+    carved = cv2.GaussianBlur(channels.astype(np.float32) / 255.0, (0, 0), 0.7)
+    height -= carved * CHANNEL_M
+    # Polar layered domes with their spiral troughs, and ice on top.
     t_eq = body['t_eq_k']
     cap = float(np.clip(8.0 * (210.0 / max(t_eq, 50.0)) ** 3, 3.0, 40.0))
     cap *= float(choices.get('ice_share', 0.5)) / 0.5 if 'ice_share' in choices else 1.0
+    dome_deg = min(1.4 * cap, 45.0)
+    colat = 90.0 - np.abs(sphere.lat)[:, None]
+    spin = np.where(sphere.lat[:, None] > 0, 2.0, -2.0)
+    dome = LAYERED_M * np.sqrt(np.clip(1.0 - (colat / max(dome_deg, 1e-3)) ** 2, 0.0, 1.0)) * np.sqrt(cap / 8.0)
+    dome = np.minimum(dome, LAYERED_M * 1.5) * np.where(sphere.lat[:, None] > 0, 1.0, 0.9)
+    phase = 2.0 * math.pi * colat / max(dome_deg / 3.0, 1e-3) + spin * sphere.lam[None, :]
+    spiral = _smoothstep((np.cos(phase) - 0.7) / 0.3) * (colat > 0.15 * dome_deg) * (colat < 0.95 * dome_deg)
+    layered = (dome > 1.0).astype(np.float32)
+    # The domes are young and bury the craters under them.
+    buried = _smoothstep(dome / (0.2 * LAYERED_M))
+    height = height * (1.0 - buried) + sphere.blur(height, 6.0) * buried
+    height = (height + dome - TROUGH_M * spiral * layered).astype(np.float32)
+    # Dark sand: the dunes round the north cap, and dunes on the floors of
+    # basins and large craters in the highlands.
+    floors = (sphere.blur(height, 2.0) < sphere.blur(height, 24.0) - 1200.0) & (lowland < 0.5) \
+        & (np.abs(sphere.lat)[:, None] < 70.0)
     cap_edge = 90.0 - cap + 2.0 * warp
-    ice = _smoothstep((np.abs(sphere.lat)[:, None] - cap_edge) / 2.0)
-    ice = ice * np.where(sphere.lat[:, None] > 0, 1.0, 0.7)
     ripple = 0.5 + 0.5 * np.sin(sphere.lam[None, :] * 260.0 + 6.0 * warp)
     band = _smoothstep((sphere.lat[:, None] - (cap_edge - 8.0)) / 2.0) * (1.0 - _smoothstep(
         (sphere.lat[:, None] - (cap_edge - 1.0)) / 2.0))
-    dunes = band * (0.6 + 0.4 * ripple)
+    basin_sand = sphere.blur(floors.astype(np.float32), 1.5)
+    dunes = np.maximum(band, basin_sand) * (0.6 + 0.4 * ripple)
+    ice = _smoothstep((np.abs(sphere.lat)[:, None] - cap_edge) / 2.0)
+    ice = ice * np.where(sphere.lat[:, None] > 0, 1.0, 0.7)
+    dark = np.clip(fbm(sphere, seed + 4, 3.5, 5) * 2.2, 0, 1) * (1.0 - 0.5 * lowland)
+    dusty = np.exp(-(rise_dist / 0.5) ** 2)
+    colour = _mix(_rgb((196, 120, 76)), _rgb((168, 96, 62)), 0.5 + 0.5 * fbm(sphere, seed + 5, 8.0, 3))
+    colour = _mix(colour, _rgb((96, 72, 62)), dark * 0.8 * (1.0 - dusty))
+    colour = _mix(colour, _rgb((214, 150, 104)), dusty * 0.5)
     colour = _mix(colour, _rgb((60, 52, 50)), dunes * 0.8)
-    colour = _mix(colour, _rgb((210, 112, 70)) * 0.8, trough * 0.6)
+    colour = _mix(colour, _rgb((210, 112, 70)) * 0.8, np.clip(trough + maze_trough, 0, 1) * 0.6)
+    colour = _mix(colour, _rgb((136, 88, 64)), carved * 0.6)
+    colour = _mix(colour, _rgb((222, 196, 168)), layered * 0.85)
+    colour = _mix(colour, _rgb((150, 116, 96)), spiral * layered * 0.7)
     colour = _mix(colour, _rgb((244, 244, 240)), ice)
-    features = [{'kind': 'planitia', 'lat': 55.0, 'lon': round((lon0 % 360.0) - 180.0, 2),
-                 'size_km': round(math.sqrt(sphere.share(lowland > 0.5) * 4 * math.pi) * sphere.radius, 1)}]
-    features.append({'kind': 'planum', 'lat': round(rise_lat, 2), 'lon': round(lon0, 2), 'size_km': 0.0})
+    features = [{'kind': 'planitia', 'lat': round(north_lat, 2), 'lon': round(north_lon, 2),
+                 'size_km': round(math.sqrt(sphere.share(lowland > 0.5) * 4 * math.pi) * radius, 1)}]
+    features.append({'kind': 'planum', 'lat': round(rise_lat, 2), 'lon': round(rise_lon, 2), 'size_km': 0.0})
     features += shields
     mid = len(clat) // 2
-    features.append({'kind': 'chasma', 'lat': round(float(clat[mid]), 2),
-                     'lon': round(float(((clon[mid] + 180) % 360) - 180), 2), 'size_km': round(length, 1)})
+    features.append({'kind': 'valles', 'lat': round(float(clat[mid]), 2), 'lon': round(float(clon[mid]), 2),
+                     'size_km': round(length * radius, 1)})
+    features.append({'kind': 'labyrinthus', 'lat': round(float(clat[0]), 2), 'lon': round(float(clon[0]), 2),
+                     'size_km': round(0.16 * radius, 1)})
+    features += floods
+    features.append({'kind': 'chaos', 'lat': round(end_lat, 2), 'lon': round(end_lon, 2),
+                     'size_km': round(0.1 * radius, 1)})
+    features.append({'kind': 'fossae', 'lat': round(fossae_lat, 2), 'lon': round(fossae_lon, 2),
+                     'size_km': round(0.6 * radius, 1)})
+    for north in (True, False):
+        features.append({'kind': 'planum', 'lat': 87.0 if north else -87.0, 'lon': round(north_lon, 2),
+                         'size_km': round(2.0 * math.radians(dome_deg) * radius, 1)})
     if band.max() > 0.2:
-        features.append({'kind': 'undae', 'lat': round(85.0 - cap, 2), 'lon': round(lon0, 2), 'size_km': 0.0})
+        features.append({'kind': 'undae', 'lat': round(85.0 - cap, 2), 'lon': round(rise_lon, 2), 'size_km': 0.0})
+    features += [dict(row, kind='undae') for row in _regions(sphere, basin_sand > 0.5, 0.0005, 'undae', 1)]
     features += _largest_craters(craters, transition, 10, 4.0 * sphere.km_px)
+    features += sorted(found['catenae'], key=lambda row: -row['size_km'])[:1]
     legend = [('#c4784c', Text('Dusty plains')), ('#60483e', Text('Dark sand and dunes')),
-              ('#f4f4f0', Text('Polar ice')), ('#a85a38', Text('Canyon'))]
+              ('#f4f4f0', Text('Polar ice')), ('#a85a38', Text('Canyon')),
+              ('#dec4a8', Text('Layered polar deposits'))]
+    north_mean = float((height * sphere.weight)[: sphere.height // 2].sum() / sphere.weight[: sphere.height // 2].sum())
+    south_mean = float((height * sphere.weight)[sphere.height // 2:].sum() / sphere.weight[sphere.height // 2:].sum())
     facts = {'craters': int(len(craters['diameter'])), 'age_gyr': age, 'cap_deg': round(cap, 1),
-             'transition_km': transition}
+             'transition_km': transition, 'lowland_share': round(sphere.share(lowland > 0.5), 4),
+             'lowland_mean_m': round(float((height * sphere.weight * (lowland > 0.5)).sum()
+                                           / max((sphere.weight * (lowland > 0.5)).sum(), 1e-9))),
+             'highland_mean_m': round(float((height * sphere.weight * (lowland < 0.5)).sum()
+                                            / max((sphere.weight * (lowland < 0.5)).sum(), 1e-9))),
+             'north_mean_m': round(north_mean), 'south_mean_m': round(south_mean),
+             'tallest_m': round(tallest), 'channels': len(floods), 'small_craters': small,
+             'dune_share': round(sphere.share(basin_sand > 0.5), 4)}
     return Surface(colour, height, features, legend, facts)
 
 
@@ -1240,34 +1865,168 @@ def cloudy(sphere: Sphere, body, choices, rng, seed) -> Surface:
     return Surface(clouds, height, features, legend, facts, radar=radar_rgb)
 
 
+#: Sea floor deepens with its age away from a ridge: 2.6 km + 365 m times
+#: the square root of its age in Myr for the first 20 Myr, then flattening
+#: toward 5.65 km as the plate stops cooling (Stein & Stein 1992's GDH1,
+#: after Parsons & Sclater 1977), spread at a half-rate of 30 km/Myr.
+RIDGE_DEPTH_M = 2600.0
+SUBSIDENCE_M = 365.0
+ABYSS_M = 5651.0
+HALF_SPREAD_KM_MYR = 30.0
+
+
+def ocean_depth_m(age_myr):
+    """Stein & Stein (1992)'s GDH1 depth of sea floor ``age_myr`` old."""
+    age = np.asarray(age_myr, dtype=np.float32)
+    young = RIDGE_DEPTH_M + SUBSIDENCE_M * np.sqrt(age)
+    old = ABYSS_M - 2473.0 * np.exp(-0.0278 * age)
+    return np.where(age < 20.0, young, old)
+#: Continental shelves: about 130 m deep and 80 km wide on average, then a
+#: slope some 150 km wide down to the deep floor (Shepard 1963).
+SHELF_M = 130.0
+SHELF_KM = 80.0
+SLOPE_KM = 150.0
+#: A belt of mountains along a converging plate edge, about 250 km wide
+#: and up to 6 km high (the Andes, the Himalaya).
+BELT_RAD = 0.04
+BELT_M = 6000.0
+#: Annual mean temperatures: ice holds the ground below -10 C and the sea
+#: below about -8 C (where it stays frozen through the summer); air cools
+#: 6.5 K per km of height.
+LAND_ICE_K = 263.0
+SEA_ICE_K = 265.0
+LAPSE_K_PER_M = 6.5e-3
+
+
+def _wrap_distance(mask, km_px: float):
+    """Each pixel's distance to the nearest pixel of ``mask``, km, wrapping
+    round the longitudes."""
+    import cv2
+    pad = mask.shape[1] // 8
+    padded = cv2.copyMakeBorder((~mask).astype(np.uint8), 0, 0, pad, pad, cv2.BORDER_WRAP)
+    return cv2.distanceTransform(padded, cv2.DIST_L2, 5)[:, pad:-pad] * km_px
+
+
 def temperate(sphere: Sphere, body, choices, rng, seed) -> Surface:
-    """Thick air under gentle sunlight: seas and continents, deserts under
-    the subtropical highs, forest and grass between, and ice where the
-    poles are cold enough."""
-    ground = fbm(sphere, seed, 1.6, 6)
+    """Thick air under gentle sunlight: plates whose collisions raise
+    mountain belts along the edges of continents and whose ridges split
+    the ocean floor; shelves round the coasts; and a climate of ice at the
+    poles, deserts near 30 degrees and behind mountains, and green belts in
+    the wet tropics and mid-latitudes."""
+    import cv2
+    half = sphere.xyz[::2, ::2]
+    plates = int(rng.integers(9, 15))
+    centres = rng.normal(size=(plates, 3))
+    centres /= np.linalg.norm(centres, axis=1, keepdims=True)
+    # Each plate turns about its own Euler pole (as plates do); the plate
+    # edges wander a little.
+    spins = rng.normal(size=(plates, 3)) * rng.uniform(0.5, 1.5, (plates, 1))
+    bias = rng.uniform(-1.0, 1.0, plates)
+    lon = sphere.lam[::2][None, :]
+    lat = sphere.phi[::2][:, None]
+    east = np.stack(np.broadcast_arrays(-np.sin(lon), np.cos(lon), np.zeros_like(lat * lon)), -1)
+    north = np.stack(np.broadcast_arrays(-np.sin(lat) * np.cos(lon), -np.sin(lat) * np.sin(lon),
+                                         np.cos(lat) + 0 * lon), -1)
+    small = Sphere(sphere.radius, sphere.width // 2, sphere.height // 2)
+    shove = 0.12 * (fbm(small, seed + 3, 2.0, 4)[..., None] * east + fbm(small, seed + 4, 2.0, 4)[..., None] * north)
+    moved = half + shove.astype(np.float32)
+    moved /= np.linalg.norm(moved, axis=-1, keepdims=True)
+    first, second, gap = _two_nearest(moved, centres)
+    across = centres[second] - centres[first]
+    across = across - (across * moved).sum(-1, keepdims=True) * moved
+    across /= np.maximum(np.linalg.norm(across, axis=-1, keepdims=True), 1e-6)
+    closing = (np.cross(spins[first], moved) - np.cross(spins[second], moved)) * across
+    closing = closing.sum(-1)
+    closing /= max(float(np.percentile(np.abs(closing), 95)), 1e-6)
+    near = np.exp(-(gap / BELT_RAD) ** 2)
+    collide = near * np.clip(closing, 0.0, 1.0)
+    part = np.exp(-(gap / (0.5 * BELT_RAD)) ** 2) * np.clip(-closing, 0.0, 1.0)
+
+    def full(field):
+        return cv2.resize(np.asarray(field, dtype=np.float32), (sphere.width, sphere.height),
+                          interpolation=cv2.INTER_LINEAR)
+
+    # A plate's share of light crust fades across its edges rather than
+    # stopping at them.
+    collide, part = full(collide), full(part)
+    plate_bias = full(cv2.GaussianBlur(bias[first].astype(np.float32), (0, 0), 4.0))
+    # Continents: a plate rich in light crust carries more of them, and
+    # collisions thicken the crust along their edges.
+    ridged = 1.0 - np.abs(fbm(sphere, seed + 5, 9.0, 3))
+    crust = 0.55 * fbm(sphere, seed, 1.4, 5) + 0.3 * plate_bias + 0.35 * collide * (0.3 + 0.7 * ridged)
     ocean = float(rng.uniform(0.5, 0.8))
-    level = _weighted_quantile(ground, sphere.weight, 1.0 - ocean)
-    land = ground > level
-    height = np.where(land, (ground - level) * 6000.0, (ground - level) * 9000.0).astype(np.float32)
-    lat = np.abs(sphere.lat)[:, None]
-    dry = np.exp(-((lat - 25.0) / 9.0) ** 2)
-    moisture = np.clip(0.55 + 0.6 * fbm(sphere, seed + 1, 4.0, 4) - dry * 0.7, 0, 1)
-    green = _mix(_rgb((92, 122, 64)), _rgb((48, 92, 52)), _smoothstep(1.0 - lat / 60.0))
-    colour = _mix(_rgb((196, 170, 120)), green, moisture)
-    colour = _mix(colour, _rgb((128, 120, 104)), _smoothstep((lat - 55.0) / 15.0))
-    sea = _mix(_rgb((22, 54, 98)), _rgb((48, 98, 140)), _smoothstep((ground - level + 0.08) / 0.08))
-    colour = np.where(land[..., None], colour, sea)
+    level = _weighted_quantile(crust, sphere.weight, 1.0 - ocean)
+    land = crust > level
+    mountains = np.where(land, collide * (0.45 + 0.55 * ridged ** 2) * BELT_M, 0.0)
+    land_height = 150.0 + 2500.0 * (crust - level) + mountains - 800.0 * part
+    # The sea floor: shelf, slope, then a floor that deepens with its age
+    # away from the ridges, and trenches where plates dive.
+    coast_km = _wrap_distance(land, sphere.km_px)
+    ridges = (part > 0.2) & ~land
+    if ridges.any():
+        age_myr = _wrap_distance(ridges, sphere.km_px) / HALF_SPREAD_KM_MYR
+        floor = ocean_depth_m(age_myr)
+    else:
+        floor = np.full(land.shape, 0.9 * ABYSS_M, dtype=np.float32)
+    depth = SHELF_M + (floor - SHELF_M) * _smoothstep((coast_km - SHELF_KM) / SLOPE_KM)
+    depth = depth + 3000.0 * collide * np.exp(-(coast_km / 150.0) ** 2) * (coast_km > SHELF_KM)
+    height = np.where(land, land_height, -depth).astype(np.float32)
+    # Climate: the ice line where the body's warmth puts it, temperature
+    # falling poleward and with height.
     t_eq = body['t_eq_k']
     colat = float(np.clip(20.0 * (255.0 / max(t_eq, 100.0)) ** 4, 4.0, 85.0))
     if 'ice_share' in choices:
         colat = float(np.clip(90.0 * float(choices['ice_share']), 0.0, 90.0))
-    ice = _smoothstep((lat - (90.0 - colat) + 4.0 * fbm(sphere, seed + 2, 5.0, 4)) / 3.0)
+    edge = math.radians(90.0 - colat)
+    wobble = 4.0 * fbm(sphere, seed + 2, 5.0, 4)
+    phi = np.radians(np.clip(np.abs(sphere.lat)[:, None] + wobble, 0.0, 90.0))
+    temperature = LAND_ICE_K + 45.0 * (math.sin(edge) ** 2 - np.sin(phi) ** 2) \
+        - LAPSE_K_PER_M * np.maximum(height, 0.0)
+    # Rain: wet under the rising air of the tropics and the mid-latitude
+    # storm tracks, dry under the sinking air near 30 degrees (the Hadley
+    # cells) and at the poles, drier far inland and in the lee of
+    # mountains -- downwind of them, east of a range in the westerlies and
+    # west of one in the trade winds.
+    absolute = np.abs(sphere.lat)[:, None]
+    rain = (0.3 + 0.9 * np.exp(-(absolute / 12.0) ** 2) + 0.75 * np.exp(-((absolute - 50.0) / 14.0) ** 2)
+            - 0.75 * np.exp(-((absolute - 27.0) / 8.0) ** 2))
+    inland = _wrap_distance(~land, sphere.km_px)
+    rain = rain * (0.5 + 0.5 * np.exp(-inland / 1500.0))
+    tall = np.clip(mountains / 3000.0, 0.0, 1.0).astype(np.float32)
+    westerly = ((absolute > 30.0) & (absolute < 60.0)).astype(np.float32)
+    step = max(1, int(round(100.0 / sphere.km_px)))
+    shadow = np.zeros_like(tall)
+    for k in range(1, 13):
+        upwind = np.roll(tall, k * step, axis=1) * westerly + np.roll(tall, -k * step, axis=1) * (1.0 - westerly)
+        shadow = np.maximum(shadow, upwind * 0.9 ** k)
+    moisture = np.clip(rain - 0.6 * shadow + 0.25 * fbm(sphere, seed + 1, 5.0, 3), 0.0, 1.0)
+    warmth = _smoothstep((temperature - 275.0) / 25.0)
+    wet = _mix(_rgb((52, 82, 58)), _rgb((36, 90, 46)), warmth)
+    grass = _mix(_rgb((118, 128, 78)), _rgb((150, 148, 82)), warmth)
+    dry = _mix(_rgb((150, 140, 116)), _rgb((212, 186, 130)), warmth)
+    colour = np.where((moisture < 0.5)[..., None], _mix(dry, grass, moisture / 0.5),
+                      _mix(grass, wet, (moisture - 0.5) / 0.5))
+    colour = _mix(colour, _rgb((128, 124, 108)), _smoothstep((271.0 - temperature) / 5.0))
+    colour = _mix(colour, _rgb((122, 114, 104)), _smoothstep((height - 2500.0) / 1500.0) * land)
+    sea = _mix(_rgb((14, 38, 80)), _rgb((26, 64, 112)), _smoothstep((ABYSS_M - depth) / (ABYSS_M - RIDGE_DEPTH_M)))
+    sea = _mix(sea, _rgb((52, 110, 150)), _smoothstep((600.0 - depth) / 470.0))
+    colour = np.where(land[..., None], colour, sea)
+    ice = np.where(land, _smoothstep((LAND_ICE_K - temperature) / 3.0),
+                   _smoothstep((SEA_ICE_K - temperature) / 3.0) * 0.85)
     colour = _mix(colour, _rgb((240, 244, 248)), ice)
     features = [dict(row, kind='terra') for row in _regions(sphere, land, 0.01, 'terra', 4)]
     features += [dict(row, kind='oceanus') for row in _regions(sphere, ~land, 0.05, 'oceanus', 2)]
-    legend = [('#163662', Text('Ocean')), ('#305c34', Text('Forest and grass')),
-              ('#c4aa78', Text('Desert')), ('#f0f4f8', Text('Ice'))]
-    facts = {'ocean_share': round(ocean, 3), 'ice_colatitude_deg': round(colat, 1), 'craters': 0}
+    features += [dict(row, kind='montes') for row in _regions(sphere, mountains > 2000.0, 0.0005, 'montes', 3)]
+    legend = [('#163662', Text('Ocean')), ('#34708e', Text('Continental shelf')),
+              ('#305c34', Text('Forest and grass')), ('#c4aa78', Text('Desert')),
+              ('#7a7268', Text('Mountain belts')), ('#f0f4f8', Text('Ice'))]
+    arid = land & (moisture < 0.25) & (ice < 0.5)
+    desert_share = sphere.share(arid) / max(sphere.share(land), 1e-9)
+    weights = sphere.weight * arid
+    desert_lat = float((weights * absolute).sum() / max(weights.sum(), 1e-9))
+    facts = {'ocean_share': round(ocean, 3), 'ice_colatitude_deg': round(colat, 1), 'craters': 0,
+             'plates': plates, 'mountain_share': round(sphere.share(mountains > 2000.0), 4),
+             'desert_share': round(desert_share, 4), 'desert_lat_deg': round(desert_lat, 1)}
     return Surface(colour, height, features, legend, facts)
 
 
@@ -1400,9 +2159,21 @@ MEANINGS = {
     'patera': ((('fire', 'pit'), 'Fire Pit'), (('forge',), 'Forge'), (('smoke',), 'Smoke')),
     'plume': ((('fountain',), 'Fountain'), (('breath',), 'Breath'), (('red', 'rain'), 'Red Rain')),
     'planitia': ((('low', 'plain'), 'Low Plain'),),
-    'planum': ((('high', 'plain'), 'High Plain'),),
-    'chasma': ((('great', 'rift'), 'Great Rift'),),
-    'undae': ((('dune', 'sea'), 'Dune Sea'),),
+    'planum': ((('high', 'plain'), 'High Plain'), (('ice', 'plain'), 'Ice Plain'),
+               (('white', 'plain'), 'White Plain')),
+    'valles': ((('great', 'rift'), 'Great Rift'),),
+    'vallis': ((('flood',), 'Flood'), (('dry', 'river'), 'Dry River'), (('torrent',), 'Torrent')),
+    'labyrinthus': ((('night', 'maze'), 'Night Maze'),),
+    'chaos': ((('broken', 'ground'), 'Broken Ground'), (('raft',), 'Rafts'), (('jumble',), 'Jumble')),
+    'fossae': ((('long', 'ditch'), 'Long Ditches'), (('furrow',), 'Furrows')),
+    'undae': ((('dune', 'sea'), 'Dune Sea'), (('black', 'sand'), 'Black Sands')),
+    'catena': ((('chain',), 'Chain'), (('bead', 'string'), 'String of Beads'), (('stepping', 'stone'), 'Stepping Stones')),
+    'dorsum': ((('wrinkle',), 'Wrinkle'), (('spine',), 'Spine'), (('fold',), 'Fold')),
+    'rupes': ((('far', 'ship'), 'Far Ship'), (('sail',), 'Sail'), (('high', 'cliff'), 'High Cliff'),
+              (('step',), 'Step')),
+    'facula': ((('pale', 'ring'), 'Pale Ring'), (('ghost',), 'Ghost'), (('old', 'ring'), 'Old Ring')),
+    'montes': ((('grey', 'mountain'), 'Grey Mountains'), (('snow', 'mountain'), 'Snow Mountains'),
+               (('spine', 'world'), 'Spine of the World')),
     'corona': ((('crown',), 'Crown'), (('ring', 'fire'), 'Fire Ring'), (('wreath',), 'Wreath')),
     'terra': ((('high', 'land'), 'High Land'), (('gold', 'land'), 'Gold Land'),
               (('far', 'land'), 'Far Land'), (('green', 'land'), 'Green Land')),
@@ -1458,8 +2229,9 @@ def _key(cfg, body, choices, names) -> str:
     numbers = {key: (round(value, 6) if isinstance(value, float) and math.isfinite(value) else value)
                for key, value in body.items() if key not in ('host',)}
     numbers['host'] = body.get('host')
-    return digest({'version': VERSION, 'size': [WIDTH, HEIGHT, DISC_PIXELS], 'seed': int(cfg.seed or 0),
-                   'body': numbers, 'choices': choices, 'names': names}, default=str)
+    return digest({'version': VERSION, 'drawing': DRAWING, 'size': [WIDTH, HEIGHT, DISC_PIXELS],
+                   'seed': int(cfg.seed or 0), 'body': numbers, 'choices': choices, 'names': names},
+                  default=str)
 
 
 def body_seed(cfg, body_id: str, choices) -> int:
@@ -1681,6 +2453,16 @@ def why(body, kind: str, facts: Mapping[str, Any], choices: Mapping[str, Any]) -
         if facts.get('near_side'):
             said.append(Text('Most maria face {host}: the crust is thinner on the near side, so lava reached the surface there, as on the Moon.',
                              host=host_text))
+        if facts.get('saturated'):
+            said.append(Text('The oldest highlands are saturated: each new crater erases older ones as fast as they form, so most small craters are old and worn shallow.'))
+        said.append(Text('Micrometeorites and later impacts slowly creep loose dust downslope, so the older and smaller a crater is, the softer its rim.'))
+        if facts.get('catenae'):
+            said.append(Text('The largest basins are wrapped in ejecta grooved toward them, with chains of secondary craters running out from them.'))
+        if facts.get('wrinkle_ridges'):
+            said.append(Text('As the lava in the maria cooled and sank, its surface buckled into wrinkle ridges.'))
+        if facts.get('scarps'):
+            said.append(Text('Its large iron core cooled and shrank, so the crust buckled into {count} long lobate scarps: cliffs where one side was thrust up over the other.',
+                             count=facts['scarps']))
     elif kind == 'icy':
         said.append(Text('Beyond the ice line: sunlight warms it only to about {temp} K, so its crust is water ice.', temp=temp))
         if facts.get('active'):
@@ -1688,10 +2470,21 @@ def why(body, kind: str, facts: Mapping[str, Any], choices: Mapping[str, Any]) -
                              host=host_text, heat=heat))
         if facts.get('tiger_stripes'):
             said.append(Text('Small and tidally heated: jets of vapour rise from four parallel fractures near its south pole.'))
+        if facts.get('ridged_plains'):
+            said.append(Text('Double ridges, raised along cracks the daily tide works open and shut, cover its plains set over set.'))
+        if facts.get('chaos_share'):
+            said.append(Text('Over warm ice below, the crust has broken into chaos: rafts of ridged plains adrift in a lumpy matrix, over {share}% of the surface.',
+                             share=round(100 * facts['chaos_share'])))
         if facts.get('grooved'):
             said.append(Text('Old tectonics pulled the bright ice into belts of parallel grooves; the dark crust between is older and cratered.'))
+            said.append(Text('A resonance with a neighbour once heated it: the bright lanes cut the dark terrain into polygons, and arcs of furrows in the dark terrain are all that is left of an ancient impact.'))
         if not facts.get('active') and not facts.get('grooved'):
             said.append(Text('Cold and quiet for billions of years: craters cover its dark, dirty ice.'))
+        if facts.get('palimpsests'):
+            said.append(Text('Its ice is warm enough to flow very slowly: its largest old craters have sagged flat, {count} of them to bright ghost rings.',
+                             count=facts['palimpsests']))
+        elif facts.get('relaxed'):
+            said.append(Text('Its ice is warm enough to flow very slowly, so its largest old craters have sagged.'))
     elif kind == 'volcanic':
         said.append(Text('Tides from {host} heat it by {heat} W/m²: lava and sulfur bury craters faster than they form.',
                          host=host_text, heat=heat))
@@ -1700,8 +2493,15 @@ def why(body, kind: str, facts: Mapping[str, Any], choices: Mapping[str, Any]) -
     elif kind == 'desert':
         said.append(Text('Its escape speed of {speed} km/s barely holds a thin atmosphere at this distance from its star.',
                          speed=round(body['escape_kms'], 2)))
-        said.append(Text('Wind gathers dark sand into dunes; the cold poles keep caps of ice.'))
         said.append(Text('Old southern highlands keep their craters; the northern lowlands were resurfaced and are smoother.'))
+        if facts.get('highland_mean_m') is not None and facts.get('lowland_mean_m') is not None:
+            said.append(Text('The lowlands lie about {depth} km below the highlands, on the floor of a giant ancient basin.',
+                             depth=round((facts['highland_mean_m'] - facts['lowland_mean_m']) / 1000.0, 1)))
+        said.append(Text('A volcanic rise straddles the boundary, crowned by shield volcanoes up to {height} km high and ringed by cracks; a canyon system splits away from it.',
+                         height=round(float(facts.get('tallest_m') or 0.0) / 1000.0)))
+        if facts.get('channels'):
+            said.append(Text('Floods once burst from the canyon’s end and ran down outflow channels into the lowlands.'))
+        said.append(Text('Layers of ice and dust build domes at the poles, cut by spiral troughs that the winds carve; dark dunes gather on basin floors.'))
     elif kind == 'cloudy':
         if facts.get('hazy'):
             said.append(Text('Cold, yet heavy enough to keep a thick, hazy atmosphere: orange smog hides the ground.'))
@@ -1711,7 +2511,8 @@ def why(body, kind: str, facts: Mapping[str, Any], choices: Mapping[str, Any]) -
         said.append(Text('The radar view shows the ground: volcanic plains and a few craters, all younger than about {age} billion years.',
                          age=age))
     elif kind == 'temperate':
-        said.append(Text('Thick air and gentle sunlight: seas and land, deserts under the subtropical highs, and ice where the poles are cold enough.'))
+        said.append(Text('Plates drift over a hot mantle: where they collide, mountain belts rise along the edges of continents; where they part, ridges split the ocean floor, which deepens as it ages away from them.'))
+        said.append(Text('Shallow shelves fringe the coasts. Deserts lie near 30° under the sinking air at the edge of the tropics, far inland and in the lee of mountains; rain keeps the tropics and mid-latitudes green, and ice holds the poles.'))
     elif kind == 'giant':
         said.append(Text('A giant: no solid surface, only decks of cloud.'))
         said.append(Text('It turns once every {hours} hours: fast rotation stretches its weather into {bands} bands each side of the equator.',
