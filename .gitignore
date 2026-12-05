@@ -56,6 +56,7 @@ outputs/
 !/docs/design/disc-worlds.md
 !/docs/design/flat-worlds.md
 !/docs/design/ringworlds.md
+!/docs/design/torus-worlds.md
 !/docs/design/one-map-shell.md
 !/docs/design/1.0-polish-plan.md
 # Players joining a table over the local network: design and security review.
