@@ -127,7 +127,7 @@ def extra_memory(cfg, workers):
     return max(0, int(workers) - 1) * season_bytes(cfg)
 
 
-def workers_for(cfg, *, memory=None, cpus=None, backend=None, limit=None):
+def workers_for(cfg, *, memory=None, cpus=None, limit=None):
     """Seasons to solve at once now: as many as spare memory and cores allow.
 
     ``memory`` is the serial run's estimate against the memory free now
@@ -137,12 +137,8 @@ def workers_for(cfg, *, memory=None, cpus=None, backend=None, limit=None):
     requested = current_limit() if limit is None else max(1, min(MAX_WORKERS, int(limit)))
     if requested == 1:
         return 1
-    if backend is None:
-        from .gpu_acceleration import choice
-        backend = choice()
-    # GPU kernels already share one device queue and its separate memory budget.
-    if backend != 'cpu':
-        return 1
+    # Metal does not change this: its kernels are a few per cent of a build,
+    # and solving the seasons one at a time cost Full builds ~20% (1.1.3 Q1).
     if memory is None:
         from .generation_preflight import memory_estimate
         memory = memory_estimate(cfg, workers=1)

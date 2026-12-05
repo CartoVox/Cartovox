@@ -72,19 +72,18 @@ def test_parallel_seasons_match_serial_fields_and_diagnostics(monkeypatch, terra
         same(value, parallel.__dict__[key])
 
 
-def test_workers_are_limited_by_cpu_spare_memory_and_processor(monkeypatch):
+def test_workers_are_limited_by_cpu_and_spare_memory(monkeypatch):
     from world import transport_kernel
     monkeypatch.setattr(transport_kernel, 'available', lambda: False)
     cfg = CONFIG
     memory = {'estimate_bytes': 4 * 1024**3, 'available_bytes': 48 * 1024**3}
-    assert workers_for(cfg, memory=memory, cpus=8, backend='cpu') == 4
-    assert workers_for(cfg, memory=memory, cpus=8, backend='cpu', limit=2) == 2
+    assert workers_for(cfg, memory=memory, cpus=8) == 4
+    assert workers_for(cfg, memory=memory, cpus=8, limit=2) == 2
     with worker_limit(1):
-        assert workers_for(cfg, memory=memory, cpus=8, backend='cpu') == 1
-    assert workers_for(cfg, memory=memory, cpus=2, backend='cpu') == 2
-    assert workers_for(cfg, memory={**memory, 'available_bytes': 5 * 1024**3}, cpus=8, backend='cpu') == 1
-    assert workers_for(cfg, memory={}, cpus=8, backend='cpu') == 1
-    assert workers_for(cfg, memory=memory, cpus=8, backend='metal') == 1
+        assert workers_for(cfg, memory=memory, cpus=8) == 1
+    assert workers_for(cfg, memory=memory, cpus=2) == 2
+    assert workers_for(cfg, memory={**memory, 'available_bytes': 5 * 1024**3}, cpus=8) == 1
+    assert workers_for(cfg, memory={}, cpus=8) == 1
     assert extra_memory(cfg, 4) == 3 * season_bytes(cfg)
     # Not a setting: a saved world cannot carry another machine's count here.
     assert not hasattr(CONFIG, 'climate_workers')
@@ -135,7 +134,7 @@ def test_a_machine_short_of_memory_now_solves_seasons_it_can_afford(monkeypatch)
         monkeypatch.setattr('world.read_caches.room_for_work',
                             lambda free=available: (free, 8 * 1024**3))
         serial = memory_estimate(quick, workers=1)
-        workers = workers_for(quick, memory=serial, cpus=8, backend='cpu')
+        workers = workers_for(quick, memory=serial, cpus=8)
         assert workers == expected_workers
         estimate = memory_estimate(quick, workers=workers)
         assert estimate['estimate_bytes'] < available and estimate['fits'] is True

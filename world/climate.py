@@ -3884,7 +3884,7 @@ class Climate:
 
         from copy import copy
         from .generation_performance import workers_for
-        workers = workers_for(cfg, backend=getattr(g, 'gpu_backend', 'cpu'))
+        workers = workers_for(cfg)
         self.execution_workers = workers
         # Local to this invocation, rebuilt for every run/configuration. Only
         # seeded spatial perturbations are shared; each season retains its
