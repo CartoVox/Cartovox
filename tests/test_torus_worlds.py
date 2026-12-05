@@ -91,6 +91,12 @@ def test_the_saved_world_reads_as_a_doughnut(worlds):
     assert crs["edge"] == "torus" and None not in crs["wrap_period_km"]
     assert crs["torus"]["major_radius_km"] == pytest.approx(6366.0)
 
+    from studio_routes.flat_worlds import FLAT_ANSWERS, _svg
+    assert FLAT_ANSWERS[("world_exports", "export/vector-map/svg")] is _svg
+    sheet = flat_library.svg(world_dir)
+    assert sheet.startswith("<svg") or sheet.startswith("<?xml")
+    assert "Inner equator" in sheet and "North pole of the tube" in sheet
+
     year = flat_almanac.almanac(world_dir, 89.5, 10.0)
     assert year["torus"]["side"] == "inner"
     assert max(row.get("shadow_hours") or 0 for row in year["rows"]) > 0

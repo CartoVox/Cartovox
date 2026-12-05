@@ -338,6 +338,9 @@ FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_read", "downscale/sharpen"): _sharpen,
     ("world_exports", "export/geojson"): _geojson,
     ("world_exports", "export/svg"): _svg,
+    # Export -> SVG asks for the globe's vector map; a flat world answers
+    # with its own sheet rather than refusing.
+    ("world_exports", "export/vector-map/svg"): _svg,
 }
 
 #: The climate's readers a flat world opens (P3, and the almanac in P4): it saves the four seasons

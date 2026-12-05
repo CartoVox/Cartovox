@@ -44,6 +44,10 @@ CartoVox 1.1.2 — in development
 
 - Sky & planet can map your world's moons and the other planets in its system. Choose Map this body to draw a surface that fits each body's physics: a cratered airless rock with dark maria on a locked moon's near side, cracked ice, an Io-like volcanic moon, a dusty desert, a cloud-covered world with a radar view of its ground, or a banded giant. Each map has a disc that shows a locked moon's near face, a globe you can turn, features named in your world's tongues, a short reason for its look, and PNG, SVG, height-field and GeoJSON exports.
 
+- A doughnut planet's map loops both ways: drag or use the arrow keys to travel round the hole or round the tube forever. Map appearance → Equators and tube poles names the outer equator, the inner equator and the tube's poles, and Doughnut view turns the map on the real shape. Each place's almanac and the place inspector give its gravity, sunlight and the hours it spends in the ring's shadow.
+
+- Export → SVG saves a flat world's, ringworld's or doughnut planet's map as a vector sheet, with coasts, rivers and peaks carried across the seams. GeoJSON from a doughnut planet records both of its periods.
+
 ## Create
 
 - Starred candidates stay on the Candidates grid when you search again with the same description and settings, so a world that came close is no longer lost at the next roll.
@@ -53,6 +57,8 @@ CartoVox 1.1.2 — in development
 - Create's Setup checks now warn before you build when a planet's starlight, distance, air and greenhouse would boil its seas away or freeze it solid, say what to change, and catch a stellar flux typed as the light the planet itself receives (as Universe Sandbox shows it), which counted the orbit twice. A very eccentric orbit or a year far from what its orbit gives is explained. Such worlds now build honestly: a frozen or boiling planet has almost no rain instead of an Earth's worth, and no temperature falls below absolute zero.
 
 - Create › Planet has a new switch, Let the seas boil away (runaway greenhouse). A planet past about 1.1 times Earth's sunlight (a little more for heavier planets, less round red dwarfs) would lose its oceans; with the switch on it is built that way instead of keeping its seas. Choose how far it has gone: a moist greenhouse, its seas drawn back to half their area under hot, wet air; a steam world whose seas have just boiled away, leaving dry basins crusted with salt; or Venus, under 92 bar of air at well over 400 °C. Rivers, lakes and ice vanish, the land is bare, and no peoples are placed unless Realms & settlements is set to Only the places I place. Setup checks and the Planet panel offer the switch when a planet is past the edge, and Sky & planet › Compared with Earth explains what happened. The switch is off unless you turn it on.
+
+- Create and the Library offer a Doughnut planet beside Disc world and Ringworld: a torus-shaped world held together by its own gravity, after Anders Sandberg's Torus-Earth. Pick Earthlike torus, Thin ring, Fat torus or Inner sea, or set the radius, aspect, density, tilt and starlight yourself. The workshop works out the day from the shape, shows felt gravity from the outer to the inner equator, warns when a ring is too thin to stay whole, and draws candidates as a strip and on the doughnut.
 
 ## Editing a built world
 
