@@ -15,6 +15,8 @@
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) =>
         Object.hasOwn(values, name) ? String(values[name]) : match);
+    // Completed searches in one sitting before the step offers other ways in.
+    const SHAPE_HINT_AFTER = 3;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -71,6 +73,7 @@
         doc.getElementById?.('candidate-search-options')?.addEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-search-depth')?.addEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-seed-use-last')?.addEventListener?.('click', useLastSeedSource);
+        doc.getElementById?.('candidate-shape-hint')?.addEventListener?.('click', onShapeHint);
         SeedControls.sync(doc,{busy:state.isScanning,last:state.searchResult});
         variations.sync();
         if (!currentWorlds().length && !state.searchResult) render();
@@ -85,6 +88,7 @@
         doc.getElementById?.('candidate-search-options')?.removeEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-search-depth')?.removeEventListener?.('change', onSearchSettings);
         doc.getElementById?.('candidate-seed-use-last')?.removeEventListener?.('click', useLastSeedSource);
+        doc.getElementById?.('candidate-shape-hint')?.removeEventListener?.('click', onShapeHint);
         searchVersion += 1;
         curationVersion += 1;
         if (activeSearch) {
@@ -284,6 +288,48 @@
           Object.assign({}, item, { label: names.get(index) }));
       }
 
+      /* The starred cards of the set a new search replaces, after its
+         matches; a name the new set already holds gets a numeral. */
+      function withStarred(rows, starred) {
+        const keys = new Set(rows.map(row => candidateKey(row)));
+        const taken = new Set(rows.map(row => row.label));
+        const kept = [];
+        for (const row of starred) {
+          if (keys.has(candidateKey(row))) continue;
+          const label = ownName({ name: row.label }, taken, row.label);
+          taken.add(label);
+          kept.push(Object.assign({}, row, { label }));
+        }
+        return [...rows, ...kept];
+      }
+
+      /* Someone with a particular world in mind can search again and again
+         without landing it ("generation limbo"): each search rolls new
+         worlds. After a few searches in one sitting, the step names the
+         ways that do land a picture: draw it, bring it in as a map, or star
+         what comes close and vary it. Not now hides it for the session. */
+      function syncShapeHint() {
+        const hint = doc.getElementById?.('candidate-shape-hint');
+        if (!hint) return false;
+        const path = doc.getElementById?.('tab-explorer')?.dataset?.createPath || '';
+        const show = Number(state.candidateFreshSearches) >= SHAPE_HINT_AFTER
+          && !state.candidateShapeHintDismissed && !state.isScanning
+          && !state.candidateCompareOpen && !state.candidateVariationPanelOpen
+          && !['import', 'draw'].includes(path) && currentWorlds().length > 0;
+        hint.hidden = !show;
+        return show;
+      }
+
+      function onShapeHint(event) {
+        const action = event.target?.closest?.('[data-shape-hint]')?.dataset?.shapeHint;
+        if (!action) return;
+        if (action === 'draw' || action === 'import') {
+          globalThis.AtlasCreateWorkspaceController?.chooseSegment?.(action);
+        }
+        state.candidateShapeHintDismissed = true;
+        syncShapeHint();
+      }
+
       /* A selection or a comparison that names a world no longer in either
          set says nothing true, so it goes with the set. */
       function pruneToPool() {
@@ -408,6 +454,15 @@
         }
         const version = ++searchVersion;
         const submittedBrief = briefSignature();
+        // A new search of the same brief used to drop the starred cards from
+        // the grid, so a world that came close was lost at the next roll.
+        // They stay beside the new matches; a changed brief would build them
+        // differently, so they stay only in Recent searches then.
+        const starred = baseSeed === null && state.createCandidateBrief === submittedBrief
+          ? (Array.isArray(state.candidateWorlds) ? state.candidateWorlds : []).filter(row => {
+            const decision = state.candidateCuration?.[String(candidateKey(row))];
+            return decision?.favorite && !decision.rejected;
+          }) : [];
         // The variations replace the grid the panel was covering.
         if (baseSeed !== null) state.candidateVariationPanelOpen = false;
         if (history) {
@@ -471,6 +526,7 @@
               return Object.assign({}, row, { label: names.get(seed) });
             });
           } else rows = nameResults(rows, resultName);
+          if (starred.length) rows = withStarred(rows, starred);
           if (baseSeed === null) {
             // Which seed field the search started from, beside the seed it
             // was searched with (search_seed): the next search reads both.
@@ -611,6 +667,7 @@
           }
           if (!initialized || version !== searchVersion) return null;
           state.candidateCompareOpen = false;
+          if (baseSeed === null) state.candidateFreshSearches = (Number(state.candidateFreshSearches) || 0) + 1;
           publish(data);
           const summary = doc.getElementById?.('candidate-search-summary');
           if (summary) summary.textContent = searchSummary(data);
@@ -686,6 +743,7 @@
             elements.seedScanStatus?.classList?.add('hidden');
             elements.seedGrid?.setAttribute?.('aria-busy', 'false');
             history?.renderHistory();
+            syncShapeHint();
             onChange();
             SeedControls.sync(doc,{busy:false,last:state.searchResult});
             variations.sync(false);
@@ -1114,6 +1172,7 @@
          screen is always the one the step is showing. */
       function render() {
         renderSearchSeed();
+        syncShapeHint();
         const worlds = currentWorlds();
         const grid = elements.seedGrid;
         grid?.removeAttribute?.('role');
@@ -1440,6 +1499,7 @@
         applyVariationChoices: raw => variations.apply(raw),
         cardMarkup,
         render,
+        syncShapeHint,
         markSelected,
         toggleCompare,
         curate,

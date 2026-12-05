@@ -1490,8 +1490,8 @@
     }
 
     function explainer() {
-      return `<p class="nations-explainer" data-i18n="Names and colours change at once. New nations, painted ground, removals and merges wait in a list until you apply them together.">Names and colours change at once. New nations, painted ground,
-        removals and merges wait in a list until you apply them together.</p>
+      return `<p class="nations-explainer" data-i18n="Click a nation to rename, remove or merge it. Names and colours change at once. New nations, painted ground, removals and merges wait under Waiting for the rebuild until you press its Apply button.">Click a nation to rename, remove or merge it. Names and colours change at once.
+        New nations, painted ground, removals and merges wait under Waiting for the rebuild until you press its Apply button.</p>
         <details class="nations-why"><summary data-i18n="Why do some edits wait?">Why do some edits wait?</summary>
           <p data-i18n="A nation is the ground its capital’s people reach, so CartoVox grows every nation again from its capital, with its roads, towns, names and lore. That is a rebuild of the peoples only: the terrain, climate and rivers are kept from the last build.">A nation is the ground its capital’s people reach, so CartoVox grows every nation again
           from its capital, with its roads, towns, names and lore. That is a rebuild of the peoples only:

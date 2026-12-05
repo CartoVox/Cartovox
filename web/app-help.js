@@ -207,16 +207,22 @@
         // pinned to, so it is kept clear on every step, not only the ones that
         // point at it -- and on a step that points at nothing.
         const dock = document.querySelector('.map-hud')?.getBoundingClientRect();
+        // A menu the step opened -- the dock's Tools grid, the Export menu --
+        // stands above the dock, outside its box, so the card sat on the very
+        // tools it was describing. Each open one is kept clear too.
+        const menus = [...(document.querySelectorAll?.(
+          '#map-tools-menu[open] > :not(summary), #export-dropdown-menu:not(.hidden)') || [])]
+          .map(menu => menu.getBoundingClientRect());
         const viewport = { width: window.innerWidth, height: window.innerHeight };
         if (!placement || !rect || (!rect.width && !rect.height)) {
           panel.dataset.corner = placement
-            ? placement.bestCorner({ width: card.width, height: card.height }, [dock], viewport, inset).corner
+            ? placement.bestCorner({ width: card.width, height: card.height }, [dock, ...menus], viewport, inset).corner
             : 'bottom-right';
           panel.classList.remove('is-stood-aside');
           return;
         }
         const chosen = placement.bestCorner(
-          { width: card.width, height: card.height }, [rect, dock], viewport, inset);
+          { width: card.width, height: card.height }, [rect, dock, ...menus], viewport, inset);
         panel.dataset.corner = chosen.corner;
         // A target as big as the workspace -- the map itself, an open library --
         // cannot be dodged by moving a card around inside it. Thin the card out

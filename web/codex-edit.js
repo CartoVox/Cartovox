@@ -117,7 +117,12 @@
     // The world-scope writing action lives in the Overview's own lore section.
     overview: [['open-lore', 'Your lore']],
     notes: [['lore-new', 'Write a new entry'], ['open-lore', 'Your lore, by category']],
-    realms: [['describe-all', 'Describe every realm']],
+    // Adding or removing a realm is a rebuild of the peoples, done in the
+    // World map's Nations tool; people looked for it here, where they read
+    // the realms, and found only their descriptions.
+    realms: [['describe-all', 'Describe every realm'],
+      ['open-nations', 'Add or remove nations',
+        'Opens Nations on the World map. Add a nation or remove one, then apply the rebuild it waits for.']],
     cultures: [['describe-all', 'Describe every culture']],
     religions: [['describe-all', 'Answer every faith question']],
     places_of_power: [['describe-all', 'Describe every place of power']],
@@ -169,8 +174,9 @@
         bar.setAttribute('data-codex-page-actions', view);
         bar.setAttribute('role', 'group');
         bar.setAttribute('aria-label', t('Change this page'));
-        for (const [action, label] of actions) {
-          bar.append(button(t(label), { class: 'btn btn-ghost btn-sm', 'data-codex-page-action': action }));
+        for (const [action, label, tip] of actions) {
+          bar.append(button(t(label), { class: 'btn btn-ghost btn-sm', 'data-codex-page-action': action,
+            ...(tip ? { 'data-tip': t(tip) } : {}) }));
         }
         const title = host.querySelector?.('h1');
         if (title) title.after(bar); else host.prepend?.(bar);
@@ -247,6 +253,7 @@
       else if (action === 'edit-trade') context.openDescribe?.({ bucket: 'trade', id: 'trade', from: from(view) });
       else if (action === 'add-event') context.openLoreEditor?.('le-era-select');
       else if (action === 'add-hook') context.openLoreEditor?.('le-hook-title');
+      else if (action === 'open-nations') context.openNations?.();
     }
 
     function init(host) {

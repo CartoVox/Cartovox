@@ -293,6 +293,8 @@
         if (compare) compare.hidden = !compareOpen;
         const panel = node('candidate-variation-panel');
         if (panel) panel.hidden = !variationsOpen;
+        // The tip about other ways in belongs to the grid, not to its views.
+        results.syncShapeHint?.();
       }
 
       function renderRail(view, compareOpen) {

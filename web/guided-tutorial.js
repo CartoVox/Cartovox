@@ -993,18 +993,23 @@
         if (inset) card.style.setProperty('--guide-left', `${inset.left}px`);
         const box = card.getBoundingClientRect();
         const dock = query('.map-hud')?.getBoundingClientRect?.();
+        // An open Tools grid or Export menu stands above the dock, outside
+        // its box; the card kept clear of the dock but sat on the menu.
+        const menus = [...(doc.querySelectorAll?.(
+          '#map-tools-menu[open] > :not(summary), #export-dropdown-menu:not(.hidden)') || [])]
+          .map(menu => menu.getBoundingClientRect());
         const viewport = { width: win.innerWidth || 1280, height: win.innerHeight || 800 };
         if (!placement || !rect || (!rect.width && !rect.height)) {
           // Nothing outlined: the step's own corner, else the first corner
           // clear of the map dock, whose Tools button the bottom-right covered.
           card.dataset.corner = (!finished && step()?.corner?.(probe))
-            || (placement ? placement.bestCorner({ width: box.width, height: box.height }, [dock], viewport, inset).corner
+            || (placement ? placement.bestCorner({ width: box.width, height: box.height }, [dock, ...menus], viewport, inset).corner
               : 'bottom-right');
           card.classList.remove('is-stood-aside');
           return;
         }
         const chosen = placement.bestCorner(
-          { width: box.width, height: box.height }, [rect, dock], viewport, inset);
+          { width: box.width, height: box.height }, [rect, dock, ...menus], viewport, inset);
         card.dataset.corner = chosen.corner;
         card.classList.toggle('is-stood-aside', !chosen.clear);
       }

@@ -830,3 +830,72 @@ def test_native_comparison_localizes_live_without_changing_authored_names_or_foc
     assert result['restores'] >= 5
     assert result['activeEvents'] == 1 and result['remainingEvents'] == 0
     assert result['unchanged']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_starred_worlds_stay_through_a_new_search_of_the_same_brief_only():
+    """"Generation limbo": a search again used to drop the world that came
+    close. A starred card stays beside the new matches while the brief is
+    unchanged; a changed brief would build it differently, so it does not."""
+    workspace_module = (WEB / 'candidate-workspace.js').as_posix()
+    result = _run(f"""
+      (async()=>{{
+      const workspace=require({json.dumps(workspace_module)});
+      const state={{candidateWorlds:[],candidateCuration:{{}},compareSeeds:new Set(),
+        candidateFilter:'all',candidateSort:'score'}};
+      const history=workspace.create({{document,state}});
+      let signature='brief A';let calls=0;
+      const controller=candidateResults.create({{document,state,elements,history,
+        briefSignature:()=>signature,generationSeedValue:()=>60613,
+        saveWorkspace:()=>history.save(),
+        fetch:async()=>{{calls+=1;return {{ok:true,json:async()=>({{status:'completed',budget:24,
+          results:[{{seed:calls*10+1}},{{seed:calls*10+2}}]}})}};}}}});
+      controller.init();
+      await controller.search();
+      state.candidateCuration['12']={{favorite:true}};
+      state.candidateCuration['11']={{favorite:true,rejected:true}};
+      await controller.search();
+      const kept=state.candidateWorlds.map(row=>[row.seed,row.label]);
+      signature='brief B';
+      await controller.search();
+      process.stdout.write(JSON.stringify({{kept,changed:state.candidateWorlds.map(row=>row.seed)}}));
+      }})().catch(error=>{{process.stderr.write(error.stack);process.exitCode=1;}});
+    """)
+    # The starred World B stays after the new pair; its name was taken, so
+    # it gets a numeral. A rejected card does not come along.
+    assert result['kept'] == [[21, 'World A'], [22, 'World B'], [12, 'World B II']]
+    assert result['changed'] == [31, 32]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_after_three_searches_the_step_offers_drawing_or_importing_until_not_now():
+    result = _run("""
+      (async()=>{
+      const hint=node('candidate-shape-hint');hint.hidden=true;
+      let onHint=null;hint.addEventListener=(type,handler)=>{onHint=handler;};
+      controls['candidate-shape-hint']=hint;
+      const opened=[];
+      globalThis.AtlasCreateWorkspaceController={chooseSegment:path=>opened.push(path)};
+      const state={candidateWorlds:[],candidateCuration:{},compareSeeds:new Set(),
+        candidateFilter:'all',candidateSort:'score'};
+      let calls=0;
+      const controller=candidateResults.create({document,state,elements,
+        briefSignature:()=>'brief',generationSeedValue:()=>7,
+        fetch:async()=>{calls+=1;return {ok:true,json:async()=>({status:'completed',budget:24,
+          results:[{seed:calls}]})};}});
+      controller.init();
+      const shown=[];
+      for (let i=0;i<3;i+=1) {await controller.search();shown.push(!hint.hidden);}
+      state.candidateCompareOpen=true;controller.syncShapeHint();const inCompare=!hint.hidden;
+      state.candidateCompareOpen=false;controller.syncShapeHint();
+      const button={dataset:{shapeHint:'draw'}};
+      onHint({target:{closest:()=>button}});
+      const afterDraw=!hint.hidden;
+      await controller.search();
+      process.stdout.write(JSON.stringify({shown,inCompare,opened,afterDraw,later:!hint.hidden}));
+      })().catch(error=>{process.stderr.write(error.stack);process.exitCode=1;});
+    """)
+    assert result['shown'] == [False, False, True]
+    assert result['inCompare'] is False
+    assert result['opened'] == ['draw']
+    assert result['afterDraw'] is False and result['later'] is False

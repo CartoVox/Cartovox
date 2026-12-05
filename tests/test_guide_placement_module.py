@@ -159,6 +159,9 @@ def test_the_panel_is_wired_to_the_tour():
       const target={left:20,top:30,width:80,height:44},dock={left:900,top:700,width:300,height:100};
       document.getElementById=id=>id==='capability-tour'?panel:id==='chosen'?{getBoundingClientRect:()=>target}:null;
       document.querySelector=selector=>{calls.push(['selector',selector]);return {getBoundingClientRect:()=>dock};};
+      // The open Tools grid: kept clear as the dock is.
+      const menu={left:600,top:100,width:600,height:500};
+      document.querySelectorAll=selector=>selector.includes('#map-tools-menu[open]')?[{getBoundingClientRect:()=>menu}]:[];
       window.innerWidth=1440;window.innerHeight=900;
       window.AtlasGuidePlacement={bestCorner:(...args)=>{calls.push(['place',...args]);return {corner:'top-left',clear:false};},
         insetFor:()=>({top:56,right:18,bottom:18,left:94})};
@@ -170,12 +173,13 @@ def test_the_panel_is_wired_to_the_tour():
     # points at nothing still keeps the map dock clear.
     inset = {'top': 56, 'right': 18, 'bottom': 18, 'left': 94}
     dock = {'left': 900, 'top': 700, 'width': 300, 'height': 100}
+    menu = {'left': 600, 'top': 100, 'width': 600, 'height': 500}
     assert result == {'calls': [['style', '--guide-left', '94px'], ['selector', '.map-hud'],
                                ['place', {'width': 300, 'height': 180},
-                               [{'left': 20, 'top': 30, 'width': 80, 'height': 44}, dock],
+                               [{'left': 20, 'top': 30, 'width': 80, 'height': 44}, dock, menu],
                                {'width': 1440, 'height': 900}, inset], ['class', 'is-stood-aside', True],
                                ['style', '--guide-left', '94px'], ['selector', '.map-hud'],
-                               ['place', {'width': 300, 'height': 180}, [dock], {'width': 1440, 'height': 900}, inset],
+                               ['place', {'width': 300, 'height': 180}, [dock, menu], {'width': 1440, 'height': 900}, inset],
                                ['remove', 'is-stood-aside']], 'chosen': 'top-left', 'fallback': 'top-left'}
     css = (WEB / 'dashboard-shell.css').read_text(encoding='utf-8')
     for corner in ('bottom-right', 'bottom-left', 'top-right', 'top-left'):

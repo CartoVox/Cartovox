@@ -237,6 +237,7 @@
           openDescribe: target => openDescribeSheet(target),
           openLore: options => services.loreCatalogDomain.show(options),
           openLoreEditor: fieldId => openLoreEditorAt(fieldId),
+          openNations: () => actions.openNationsPanel(),
         });
       }
 

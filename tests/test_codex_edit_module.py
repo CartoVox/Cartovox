@@ -214,3 +214,38 @@ def test_the_pages_are_wired_where_the_codex_renders_them():
                               ['describe', {'bucket': 'realms', 'id': 'r1', 'from': None}],
                               ['lore', {'scope': 'realm'}], ['scroll', {'block': 'center'}], ['focus']],
                       'editorOpen': True, 'shared': True}
+
+
+def test_the_realms_page_opens_the_nations_tool_to_add_or_remove_a_realm():
+    """People looked for adding and removing realms on the Compendium's Realms
+    page, which offered only descriptions; the page now leads to Nations."""
+    result = _run("""
+      function element(tag) {
+        const node = {tagName: tag.toUpperCase(), attributes: {}, children: [], textContent: '',
+          setAttribute(name, value) { this.attributes[name] = String(value); },
+          getAttribute(name) { return this.attributes[name] ?? null; },
+          append(...items) { this.children.push(...items); },
+          closest(selector) {
+            const name = selector.slice(1, -1);
+            return name in this.attributes ? this : null;
+          }};
+        return node;
+      }
+      const title = element('h1');
+      let bar = null;
+      title.after = node => { bar = node; };
+      const host = {querySelector: selector => selector === 'h1' ? title : null,
+        querySelectorAll: () => [], addEventListener(type, handler) { this.handler = handler; }};
+      const calls = [];
+      const controller = edit.create({document: {createElement: element},
+        state: {activeWorldId: 'w', activeCodexView: 'realms', activeWorldData: {lore}},
+        describe: sheet, openNations: () => calls.push('nations')});
+      controller.init(host);
+      controller.decorate(host, 'realms');
+      const nations = bar.children.find(node => node.getAttribute('data-codex-page-action') === 'open-nations');
+      host.handler({target: nations, preventDefault() {}});
+      return {labels: bar.children.map(node => node.textContent), tip: nations.getAttribute('data-tip'), calls};
+    """)
+    assert result["labels"] == ["Describe every realm", "Add or remove nations"]
+    assert "apply the rebuild" in result["tip"]
+    assert result["calls"] == ["nations"]

@@ -2342,6 +2342,17 @@
             <div class="candidate-board create-frame">
               <div class="candidate-main create-frame-main create-frame-pane">
                 <div id="seed-scan-status" class="scan-status hidden" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="scan-status-text" data-i18n="Looking for worlds that fit…">Looking for worlds that fit…</span></div>
+                <!-- After a few searches in one sitting (candidate-results.js
+                     syncShapeHint): the ways that land a world already pictured. -->
+                <aside id="candidate-shape-hint" class="candidate-shape-hint" role="note" hidden>
+                  <p><strong data-i18n="Have a particular world in mind?">Have a particular world in mind?</strong>
+                    <span data-i18n="Each search rolls new worlds. A coastline you can already picture is quicker to draw or import. Star any world that comes close: starred worlds stay when you search again, and you can find variations of the one you choose.">Each search rolls new worlds. A coastline you can already picture is quicker to draw or import. Star any world that comes close: starred worlds stay when you search again, and you can find variations of the one you choose.</span></p>
+                  <div class="candidate-shape-hint-actions">
+                    <button type="button" id="candidate-shape-hint-draw" class="btn btn-ghost btn-sm" data-shape-hint="draw" data-i18n="Draw the land">Draw the land</button>
+                    <button type="button" id="candidate-shape-hint-import" class="btn btn-ghost btn-sm" data-shape-hint="import" data-i18n="Import a map">Import a map</button>
+                    <button type="button" id="candidate-shape-hint-dismiss" class="text-btn" data-shape-hint="dismiss" data-i18n="Not now">Not now</button>
+                  </div>
+                </aside>
                 <div id="seed-grid" class="card-grid candidate-grid" role="region"
                      aria-labelledby="create-candidates-title"><div class="empty-state"><h3 data-i18n="Find worlds for your story">Find worlds for your story</h3><p data-i18n="Choose a search depth above, then find 12 matches. Your recent searches will stay available here.">Choose a search depth above, then find 12 matches. Your recent searches will stay available here.</p></div></div>
                 <!-- Compare: two to six candidates side by side, the same
