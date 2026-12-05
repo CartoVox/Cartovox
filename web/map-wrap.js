@@ -22,7 +22,12 @@
    The image element stays exactly where it was, laid out and measured as
    before, because that is what every overlay's geometry is registered
    against. It is simply not the thing you are looking at while the sheet is
-   turned. */
+   turned.
+
+   A doughnut planet's sheet wraps north to south as well (its top and
+   bottom edges are both the inner equator), so it also turns that way: the
+   same background repeats vertically, offset by the frame latitude at the
+   middle (`turnLatitude`). */
 (function attachAtlasMapWrap(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -41,8 +46,8 @@
     /* Where a turn of `centre` degrees puts the background, in plate widths.
        Kept in [0, 1) so the offset never grows without bound over a long
        drag and the repeat has something to repeat into on both sides. */
-    function backgroundOffset(centre) {
-      const turns = ((Number(centre) || 0) / 360) % 1;
+    function backgroundOffset(centre, period = 360) {
+      const turns = ((Number(centre) || 0) / period) % 1;
       return turns < 0 ? turns + 1 : turns;
     }
 
@@ -150,6 +155,28 @@
         return true;
       }
 
+      /* Turn a doughnut's sheet north to south: `latitude` (frame degrees)
+         at the middle. */
+      function turnLatitude(latitude) {
+        if (!projection?.setCentreLatitude) return 0;
+        const applied = projection.setCentreLatitude(latitude);
+        const Announce = context.CustomEvent || (typeof CustomEvent === 'function' ? CustomEvent : null);
+        if (Announce) doc.dispatchEvent?.(new Announce('cartovox:map-turned', { detail: { centre: centre(), latitude: applied } }));
+        if (tiles()) render();
+        return applied;
+      }
+
+      /* Dragging down brings the ground north of the middle into it. */
+      function turnByPixelsY(pixels, plateHeight, zoom) {
+        const height = Number(plateHeight) * (Number(zoom) || 1);
+        if (!(height > 0)) return latitude();
+        return turnLatitude(latitude() + Number(pixels || 0) * 180 / height);
+      }
+
+      function latitude() {
+        return projection?.centreLatitude?.() || 0;
+      }
+
       function turnBy(degrees, options) {
         return turn((projection?.centreLongitude?.() || 0)
           + Number(degrees || 0), options);
@@ -184,7 +211,7 @@
       }
 
       function turned() {
-        return available() && Math.abs(centre()) > 1e-9;
+        return available() && (Math.abs(centre()) > 1e-9 || Math.abs(latitude()) > 1e-9);
       }
 
       /* A sheet has just loaded. Decide whether it is the one we want.
@@ -257,6 +284,9 @@
           laid = rect.key;
         }
         style.backgroundPositionX = offset;
+        // A doughnut's sheet turned north to south repeats both ways.
+        style.backgroundRepeat = latitude() ? 'repeat' : '';
+        style.backgroundPositionY = latitude() ? `${backgroundOffset(latitude(), 180) * rect.height}px` : '';
         // The picture keeps its box -- every overlay is measured against it --
         // and stops being the thing on screen.
         picture.style.opacity = '0';
@@ -264,6 +294,7 @@
       }
 
       function reset() {
+        if (latitude()) turnLatitude(0);
         return turn(0);
       }
 
@@ -276,6 +307,7 @@
 
       return Object.freeze({
         available, tiles, turn, turnBy, turnByPixels, centre, turned,
+        turnLatitude, turnByPixelsY, latitude,
         render, adopt, forget, repaint, reset, dispose,
       });
     }

@@ -430,6 +430,7 @@
     <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-disks" viewBox="0 0 24 24"><circle cx="7" cy="12" r="5" vector-effect="non-scaling-stroke"/><circle cx="17" cy="12" r="5" vector-effect="non-scaling-stroke"/><circle cx="7" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="17" cy="12" r="1.25" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" vector-effect="non-scaling-stroke"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-torus" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9.5" ry="5.5" vector-effect="non-scaling-stroke"/><path d="M7.5 11.5c2.6 2 6.4 2 9 0M8.6 12.4c2-1.3 4.8-1.3 6.8 0" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-disc" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4.5" vector-effect="non-scaling-stroke"/><path d="M3 12v1.6c0 2.5 4 4.5 9 4.5s9-2 9-4.5V12" vector-effect="non-scaling-stroke" opacity=".5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="3" vector-effect="non-scaling-stroke"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-voxels" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" vector-effect="non-scaling-stroke"/><path d="M12 12l8-4.5M12 12 4 7.5M12 12v9" vector-effect="non-scaling-stroke"/></symbol>
@@ -5488,6 +5489,8 @@
               <img id="ringworld-portrait" width="300" height="170" hidden alt="" />
               <button id="ringworld-new-from-settings" class="btn btn-ghost btn-sm" type="button" hidden
                       data-i18n="New ring from these settings">New ring from these settings</button>
+              <button id="torus-new-from-settings" class="btn btn-ghost btn-sm" type="button" hidden
+                      data-i18n="New doughnut from these settings">New doughnut from these settings</button>
               <button id="flat-world-new-from-settings" class="btn btn-ghost btn-sm" type="button" hidden
                       data-i18n="New flat world from these settings">New flat world from these settings</button>
               <dl id="flat-world-card-facts" class="flat-world-facts"></dl>
@@ -6910,9 +6913,13 @@
                     </label>
                   </div>
                   <label id="ringworld-loop-control" class="map-detail-control" hidden>
-                    <input id="ringworld-loop-toggle" type="checkbox"><span data-i18n="Loop the ringworld map">Loop the ringworld map</span>
+                    <input id="ringworld-loop-toggle" type="checkbox"><span id="ringworld-loop-label" data-i18n="Loop the ringworld map">Loop the ringworld map</span>
                   </label>
                   <button id="ringworld-folded-view" type="button" class="btn btn-ghost" hidden data-i18n="Folded belt">Folded belt</button>
+                  <button id="torus-doughnut-view" type="button" class="btn btn-ghost" hidden data-i18n="Doughnut view">Doughnut view</button>
+                  <label id="torus-key-control" class="map-detail-control" hidden>
+                    <input id="torus-key-toggle" type="checkbox" checked><span data-i18n="Equators and tube poles">Equators and tube poles</span>
+                  </label>
                   <label id="map-projection-control" class="map-detail-control map-projection-control"
                          title="Stretched is the simulation's own grid; the others keep land's shape" data-i18n-attrs="title">
                     <span data-i18n="Projection">Projection</span>
@@ -9562,6 +9569,10 @@
               <button type="button" class="home-start-card" data-open-ringworld>
                 <svg class="icon"><use href="#i-disc"/></svg>
                 <span><strong data-i18n="Ringworld">Ringworld</strong></span>
+              </button>
+              <button type="button" class="home-start-card" data-open-torus>
+                <svg class="icon"><use href="#i-torus"/></svg>
+                <span><strong data-i18n="Doughnut planet">Doughnut planet</strong></span>
               </button>
               <!-- A flat world is its own start (flat-world-create.js, its own
                    sheet and build), experimental, so it follows the depth. -->
@@ -13077,6 +13088,7 @@
   <script src="flythrough-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="flythrough.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="flat-world-3d.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="torus-map.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-text.js" defer></script>
   <script src="manuscript-store.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
@@ -13204,6 +13216,7 @@
   <script src="region-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="planar-workshop.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="ringworld-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
+  <script src="torus-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="flat-world-create.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="candidate-why.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>
   <script src="settings-questions.js" defer type="application/x-cartovox-workspace" data-workspace-asset="create"></script>

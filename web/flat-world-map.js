@@ -37,9 +37,10 @@
   const EDGE_WORDS = Object.freeze({
     sea: 'Open sea all round', walled: "A wall at the world's end",
     ring: 'Ringworld', wrap: 'Wraps round, east to west and north to south',
+    torus: 'Wraps round the hole and round the tube',
   });
   const SUN_WORDS = Object.freeze({
-    orbital: 'Orbiting a star', distributed: 'Local lighting infrastructure', central: 'Central lamp', circling: 'A sun that circles above', fixed: 'A sun that stands still', twin: 'Two suns circling',
+    orbital: 'Orbiting a star', torus: 'A star, shaded by the ring', distributed: 'Local lighting infrastructure', central: 'Central lamp', circling: 'A sun that circles above', fixed: 'A sun that stands still', twin: 'Two suns circling',
   });
   /* The card stands in the planet card's place, so closing it is putting
      the planet away (world-panel-manager.js keeps the same preference). */
@@ -64,8 +65,8 @@
     const width = Number(size[0]);
     const height = Number(size[1]);
     if (!(width > 0) || !(height > 0)) return null;
-    return Object.freeze({ width_km: width, height_km: height, wraps: ['wrap', 'ring'].includes(card.edge),
-      edge: card.edge || 'sea' });
+    return Object.freeze({ width_km: width, height_km: height, wraps: ['wrap', 'ring', 'torus'].includes(card.edge),
+      wraps_y: ['wrap', 'torus'].includes(card.edge), edge: card.edge || 'sea' });
   }
 
   const MATERIAL_WORDS = Object.freeze({
@@ -122,6 +123,38 @@
     return rows;
   }
 
+  /* A doughnut planet's own facts (world/torus_world.py properties). */
+  const TORUS_LANDFORMS = Object.freeze({ continental: 'Continents anywhere',
+    inner_sea: 'A sea round the inner equator', outer_band: 'A band round the outer equator',
+    archipelago: 'Island chains' });
+  function torusFacts(torus) {
+    if (!torus) return [];
+    const g = torus.gravity || {};
+    const sun = torus.sunlight_wm2 || {};
+    const earths = value => grouped((Number(value) || 0) / 9.80665, 2);
+    return [
+      [t('Terrain pattern'), t(TORUS_LANDFORMS[torus.landform] || TORUS_LANDFORMS.continental)],
+      [t('Major radius R (km)'), grouped(torus.major_km)],
+      [t('Tube radius r (km)'), grouped(torus.minor_km)],
+      [t('Aspect R / r'), grouped(torus.aspect, 2)],
+      [t('Outer equator (km round)'), grouped(torus.outer_circumference_km)],
+      [t('Inner equator (km round)'), grouped(torus.inner_circumference_km)],
+      [t('Round the tube (km)'), grouped(torus.tube_circumference_km)],
+      [t('Mass'), t('{mass} Earth masses', { mass: grouped(torus.mass_earths, 3) })],
+      [t('Day length (hours)'), grouped(torus.spin_hours, 2)],
+      [t('Gravity'), t('Outer equator {outer} g · poles {poles} g · inner equator {inner} g · strongest {most} g at {at}° round the tube', {
+        outer: earths(g.outer), poles: earths(g.poles), inner: earths(g.inner), most: earths(g.most),
+        at: grouped(g.most_at_deg) })],
+      [t('Sunlight (W/m², year mean)'), t('Outer equator {outer} · poles {poles} · inner equator {inner}', {
+        outer: grouped(sun.outer), poles: grouped(sun.poles), inner: grouped(sun.inner) })],
+      [t('Inner equator in the ring’s shadow'), t('{hours} h a day, on average', { hours: grouped(torus.inner_shadow_hours, 2) })],
+      [t('Axial tilt (°)'), grouped(torus.tilt_deg, 2)],
+      ...(torus.bead_unstable ? [[t('Stability'), t('Thinner than R / r = 3, a real ring would bead into moons (Dyson 1893). The map holds it together.')]] : []),
+      ...(torus.author_override ? [[t('Spin'), t('The author’s, not the shape’s own: the doughnut’s own spin is {hours} h.', { hours: grouped(torus.equilibrium_hours, 2) })]] : []),
+      ...(torus.physics_note ? [[t('Lore explanation (optional)'), torus.physics_note]] : []),
+    ];
+  }
+
   /* The card's facts, as [label, value] rows. */
   function facts(card) {
     const range = (stat, unit, digits = 0) => (stat
@@ -158,6 +191,7 @@
         [t('Lighting cycle (hours)'), grouped(card.ringworld.cycle_hours)],
         [t('Daylight fraction'), grouped(card.ringworld.daylight_fraction, 2)],
       ] : []),
+      ...torusFacts(card.torus),
       [t('The edge'), t(EDGE_WORDS[card.edge] || EDGE_WORDS.sea)],
       [t('The sun'), t(SUN_WORDS[card.sun] || SUN_WORDS.circling)],
       [t('Cells'), t('{columns} × {rows}, {km} km each', {
@@ -261,7 +295,7 @@
       const toggle = el('btn-toggle-flat-world');
       if (toggle) {
         toggle.hidden = !open();
-        const heading = card?.ringworld ? 'Ringworld' : 'Flat world';
+        const heading = card?.ringworld ? 'Ringworld' : card?.torus ? 'Doughnut planet' : 'Flat world';
         toggle.textContent = t(heading);
         toggle.dataset.i18n = heading;
         toggle.setAttribute('aria-pressed', String(open() && !putAway));
@@ -270,17 +304,23 @@
       if (section.hidden) return;
       const title = el('flat-world-card-title');
       if (title) {
-        title.dataset.i18n = card.ringworld ? 'Ringworld' : 'Flat world';
+        title.dataset.i18n = card.ringworld ? 'Ringworld' : card.torus ? 'Doughnut planet' : 'Flat world';
         title.textContent = t(title.dataset.i18n);
       }
       const variant = el('ringworld-new-from-settings');
       if (variant) variant.hidden = !card?.workshop || !card.ringworld;
       const flatVariant = el('flat-world-new-from-settings');
-      if (flatVariant) flatVariant.hidden = !card?.workshop || Boolean(card.ringworld);
+      if (flatVariant) flatVariant.hidden = !card?.workshop || Boolean(card.ringworld || card.torus);
+      const torusVariant = el('torus-new-from-settings');
+      if (torusVariant) torusVariant.hidden = !card?.workshop || !card.torus;
+      const badge = el('flat-world-card')?.querySelector?.('.flat-world-badge');
+      if (badge) badge.hidden = Boolean(card.torus);
       const picture = el('ringworld-portrait');
       if (picture) {
-        picture.hidden = !card.ringworld;
-        if (card.ringworld) picture.src = `/api/worlds/${encodeURIComponent(world.id)}/file/maps/ringworld.png`;
+        const id = encodeURIComponent(world.id);
+        picture.hidden = !card.ringworld && !card.torus;
+        if (card.ringworld) picture.src = `/api/worlds/${id}/file/maps/ringworld.png`;
+        else if (card.torus) picture.src = `/api/worlds/${id}/file/maps/torus.png`;
         else picture.removeAttribute('src');
       }
       const list = el('flat-world-card-facts');
@@ -412,6 +452,16 @@
       }
       const url = `/api/worlds/${encodeURIComponent(world.id)}/flat-world/night?month=${month}&hour=${hour}`;
       picture.style.backgroundPositionX = '0px';
+      if (card.torus) {
+        // A doughnut's sheet may be turned both ways (map-wrap.js): the
+        // night turns with it, repeating round both seams.
+        const projection = win.AtlasMapProjection;
+        const lon = projection?.centreLongitude?.() || 0;
+        const lat = projection?.centreLatitude?.() || 0;
+        picture.style.backgroundRepeat = 'repeat';
+        picture.style.backgroundPositionX = `${-(((lon / 360) % 1 + 1) % 1) * rect.width}px`;
+        picture.style.backgroundPositionY = `${(((lat / 180) % 1 + 1) % 1) * rect.height}px`;
+      }
       if (fetch || picture.dataset.src !== url) {
         picture.dataset.src = url;
         picture.style.backgroundImage = `url("${url}")`;
@@ -775,6 +825,8 @@
       card = world ? flat : null;
       const folded = el('ringworld-folded-view');
       if (folded) folded.hidden = !card?.ringworld;
+      const doughnut = el('torus-doughnut-view');
+      if (doughnut) doughnut.hidden = !card?.torus;
       putAway = world ? storedPutAway() : false;
       saved = world ? [...(flat.sculpt?.marks || [])] : [];
       added = [];
@@ -796,11 +848,12 @@
       renderCard();
       win.AtlasMapScale?.instance?.schedule?.();
       win.AtlasFlatWorld3d?.instance?.worldOpened?.(world, card);
+      win.AtlasTorusMap?.instance?.worldOpened?.(world, card);
     }
 
     function init() {
       doc.addEventListener?.('cartovox:map-turned', () => {
-        if (card?.ringworld) { renderMarks(); renderNight(); }
+        if (card?.ringworld || card?.torus) { renderMarks(); renderNight(); }
       });
       el('ringworld-folded-view')?.addEventListener('click', openFoldedBelt);
       el('flat-sculpt-place')?.addEventListener('click', () => setPlacing(!placing));

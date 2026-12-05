@@ -871,10 +871,39 @@
      cut. Every overlay already asks this module where a degree lands, so
      they all turn with it. */
   let centre = 0;
+  /* A doughnut planet's sheet wraps north to south too (its top and bottom
+     edges are the inner equator), so it can also be turned that way: the
+     frame latitude at the middle of the sheet. Zero on every other sheet. */
+  let centreLat = 0;
 
   function wrapLongitude(value) {
     const lon = Number(value) || 0;
     return ((lon + 180) % 360 + 360) % 360 - 180;
+  }
+  /* Frame latitude folded into [-90, 90): the sheet's top edge and its
+     bottom edge are one line on a doughnut. */
+  function wrapLatitude(value) {
+    const lat = Number(value) || 0;
+    return ((lat + 90) % 180 + 180) % 180 - 90;
+  }
+  /* Whether a step crosses the shown top and bottom edge of a sheet turned
+     north to south, taken the short way round. */
+  function crossesRow(latA, latB) {
+    if (!centreLat) return false;
+    const start = wrapLatitude(Number(latA) - centreLat);
+    const end = start + wrapLatitude(Number(latB) - Number(latA));
+    return end < -90 || end >= 90;
+  }
+  function rowSplit(lonA, latA, lonB, latB) {
+    if (!crossesRow(latA, latB)) return [];
+    const start = wrapLatitude(Number(latA) - centreLat);
+    const span = wrapLatitude(Number(latB) - Number(latA));
+    const edge = start + span >= 90 ? 90 : -90;
+    const t = span ? (edge - start) / span : 0;
+    const lonSpan = foldLongitude(Number(lonB) - Number(lonA));
+    const lon = foldLongitude(Number(lonA) + lonSpan * t);
+    const inside = edge - Math.sign(edge) * SEAM_INSET;
+    return [[{ lon, lat: wrapLatitude(inside + centreLat) }, { lon, lat: wrapLatitude(-inside + centreLat) }]];
   }
 
   function setActive(id) {
@@ -886,6 +915,7 @@
       // picture at one meridian and every marker on it at another.
       active = next;
       centre = 0;
+      centreLat = 0;
       // Overlays drawn in degrees (the map grid) redraw in the new lens even
       // when no new picture arrives to tell them.
       const doc = typeof document !== 'undefined' ? document : null;
@@ -898,6 +928,9 @@
   function activeId() { return active; }
   function setCentre(lon) { centre = wrapLongitude(lon); return centre; }
   function centreLongitude() { return centre; }
+  function setCentreLatitude(lat) { centreLat = wrapLatitude(lat); return centreLat; }
+  function centreLatitude() { return centreLat; }
+  const shiftLat = lat => (centreLat ? wrapLatitude(Number(lat) - centreLat) : lat);
   /* Only an equirectangular sheet tiles when turned: its edges are one
      meridian. Shaped sheets are redrawn by the server. */
   function canTurn() { return base(active) === 'equirectangular'; }
@@ -908,7 +941,7 @@
     const degrees = Math.round(Math.abs(centre));
     return `${degrees}°${centre > 0 ? 'E' : 'W'} at the centre · ${text}`;
   }
-  function isActive() { return active !== 'equirectangular' || centre !== 0; }
+  function isActive() { return active !== 'equirectangular' || centre !== 0 || centreLat !== 0; }
   /* The meridian at the middle of the flat sheet on screen, turn included;
      0 on sheets not cut at a meridian. */
   function activeMeridian() {
@@ -916,15 +949,17 @@
     return foldLongitude(meridianOf(active) + centre);
   }
   function activeToFraction(lon, lat) {
-    return toFraction(active, Number(lon) - centre, lat);
+    return toFraction(active, Number(lon) - centre, shiftLat(lat));
   }
   function activeOutlines() { return outlines(active); }
   function activeTears(lonA, latA, lonB, latB) {
+    if (crossesRow(latA, latB)) return true;
     const seam = activeMeridian();
     if (seam) return crossesSeam(seam, lonA, lonB);
     return tears(active, Number(lonA) - centre, latA, Number(lonB) - centre, latB);
   }
   function activeSplitStep(lonA, latA, lonB, latB) {
+    if (crossesRow(latA, latB)) return rowSplit(lonA, latA, lonB, latB);
     const seam = activeMeridian();
     if (seam) {
       return seamSplit(seam, lonA, latA, lonB, latB)
@@ -933,7 +968,27 @@
     return splitStep(active, Number(lonA) - centre, latA, Number(lonB) - centre, latB)
       .map(pair => pair.map(point => ({ lon: wrapLongitude(point.lon + centre), lat: point.lat })));
   }
+  /* Runs parted where they cross a north-south turned sheet's shown edge. */
+  function rowRuns(runs) {
+    if (!centreLat) return runs;
+    return runs.flatMap(whole => {
+      const parts = [[whole[0]]];
+      for (let i = 1; i < whole.length; i += 1) {
+        const a = whole[i - 1];
+        const b = whole[i];
+        for (const [before, after] of rowSplit(a.lon, a.lat, b.lon, b.lat)) {
+          parts[parts.length - 1].push(before);
+          parts.push([after]);
+        }
+        parts[parts.length - 1].push(b);
+      }
+      return parts.filter(part => part.length > 1);
+    });
+  }
   function activeLineRuns(points, step) {
+    return rowRuns(shiftedLineRuns(points, step));
+  }
+  function shiftedLineRuns(points, step) {
     const seam = activeMeridian();
     if (seam) return lineRuns(base(active), points, step, seam);
     const shifted = (points || []).map(point => [Number(point?.[0]) - centre, Number(point?.[1])]);
@@ -941,11 +996,12 @@
       .map(run => run.map(point => ({ lon: wrapLongitude(point.lon + centre), lat: point.lat })));
   }
   function activeRingPieces(ring, step) {
-    return ringPieces(active, (ring || []).map(point => [Number(point?.[0]) - centre, Number(point?.[1])]), step);
+    return ringPieces(active, (ring || []).map(point => [Number(point?.[0]) - centre, shiftLat(Number(point?.[1]))]), step);
   }
   function activeFromFraction(fx, fy) {
     const point = fromFraction(active, fx, fy);
-    return point ? { lon: wrapLongitude(point.lon + centre), lat: point.lat } : point;
+    return point ? { lon: wrapLongitude(point.lon + centre),
+      lat: centreLat ? wrapLatitude(point.lat + centreLat) : point.lat } : point;
   }
   /* Project a decoded north-up, 2:1 world preview. At any Equal Earth
      latitude longitude is linear, so one scanline can use the shared
@@ -982,6 +1038,7 @@
     normaliseMeridian, meridianId, meridianOf, activeMeridian,
     setActive, activeId, isActive, activeToFraction, activeFromFraction,
     setCentre, centreLongitude, canTurn, wrapLongitude, turnHint,
+    setCentreLatitude, centreLatitude, wrapLatitude,
     outlines, activeOutlines, paintEqualEarthPreview,
     faceOf, tears, splitStep, activeTears, activeSplitStep,
     lineRuns, ringPieces, activeLineRuns, activeRingPieces,

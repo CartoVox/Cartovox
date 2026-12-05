@@ -91,6 +91,7 @@
          the hand is, and one frame callback applies the newest of them. */
       let loopEnabled = false;
       let lastTurnX = 0;
+      let lastTurnY = 0;
       let viewFrame = false;
       let pendingPointer = null;
       let pendingWheel = null;
@@ -144,14 +145,24 @@
         });
         listen(win, 'atlas:preferences-changed', event => {
           loopEnabled = Boolean(event.detail?.preferences?.appearance?.ringworldLoop);
-          if (ringView() && !ringLoop() && wrap?.centre?.()) turnTo(0);
+          if (ringView() && !ringLoop() && (wrap?.centre?.() || wrap?.latitude?.())) {
+            wrap?.turnLatitude?.(0);
+            turnTo(0);
+          }
           syncRingFrame();
         });
         listen(surface, 'keydown', event => {
           if (event.target !== surface || !ringLoop() || event.altKey || event.ctrlKey || event.metaKey) return;
+          const step = event.shiftKey ? 45 : 5;
+          // A doughnut loops north to south too: Up and Down move round the tube.
+          if (torusView() && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+            event.preventDefault();
+            turnLatitudeTo(wrap.latitude() + (event.key === 'ArrowUp' ? 1 : -1) * step);
+            return;
+          }
           if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
           event.preventDefault();
-          turnTo(wrap.centre() + (event.key === 'ArrowRight' ? 1 : -1) * (event.shiftKey ? 45 : 5));
+          turnTo(wrap.centre() + (event.key === 'ArrowRight' ? 1 : -1) * step);
         });
         listen(win, 'resize', handleOverlaySync, { passive: true });
         listen(doc, 'visibilitychange', handleOverlaySync);
@@ -521,6 +532,7 @@
         }
         state.isPanning = true;
         lastTurnX = event.clientX;
+        lastTurnY = event.clientY;
         state.panPointerStart = { x: event.clientX, y: event.clientY };
         state.panStart = {
           x: event.clientX - state.mapPan.x,
@@ -625,15 +637,42 @@
         } else {
           state.mapPan.x = pointer.x - state.panStart.x;
         }
-        state.mapPan.y = pointer.y - state.panStart.y;
+        if (turnArmed() && torusView()) {
+          // A doughnut's sheet turns north to south under the drag too.
+          const rect = plateRect();
+          const movedY = pointer.y - lastTurnY;
+          lastTurnY = pointer.y;
+          if (rect?.height > 0) {
+            wrap.turnByPixelsY(movedY, rect.height, state.mapZoom);
+            scheduleTurnSync(false);
+          }
+        } else {
+          state.mapPan.y = pointer.y - state.panStart.y;
+        }
         clampPan();
         // Neither a pan nor a turn asks for sharper tiles while the hand is
         // down; the release does, once (handleMouseUp).
         updateTransform({ detail: false });
       }
 
+      /* A sheet that loops: a ringworld's belt round its length, a doughnut
+         planet's both ways (the same Loop preference, appearance.ringworldLoop). */
       function ringView() {
-        return currentMapView()?.flat === true && state.activeWorldData?.flat_world?.edge === 'ring';
+        return currentMapView()?.flat === true
+          && ['ring', 'torus'].includes(state.activeWorldData?.flat_world?.edge);
+      }
+
+      function torusView() {
+        return ringView() && state.activeWorldData?.flat_world?.edge === 'torus';
+      }
+
+      function turnLatitudeTo(latitude) {
+        if (!wrap?.turnLatitude) return 0;
+        const applied = wrap.turnLatitude(latitude);
+        context.syncMapOverlays?.();
+        context.renderMapInteractionPoints?.(currentMapView());
+        announceTurn();
+        return applied;
       }
 
       function ringLoop() {
@@ -657,6 +696,13 @@
         if (edges) stage.style.setProperty('--ring-frame', edges);
         else stage.style.removeProperty?.('--ring-frame');
         stage.classList?.toggle('has-ring-frame', Boolean(edges));
+        stage.classList?.toggle('is-torus-frame', Boolean(edges) && torusView());
+        const label = node('ringworld-loop-label');
+        if (label) {
+          const words = torusView() ? 'Loop the doughnut map both ways' : 'Loop the ringworld map';
+          label.dataset.i18n = words;
+          label.textContent = t(words);
+        }
       }
 
       function turnArmed() {
@@ -751,6 +797,7 @@
         // than leaving an armed control over a map it must not touch.
         setTurnArmed(state.mapTurnArmed && turnableView());
         if (!wrap?.available?.()) return 0;
+        wrap.turnLatitude?.(0);
         const applied = wrap.turn(0);
         announceTurn();
         return applied;
@@ -792,9 +839,15 @@
         if (!readout) return;
         if (showAtlasRectangleHint()) return;
         const centre = Math.round(wrap?.centre?.() || 0);
-        const at = centre
+        let at = centre
           ? t(centre > 0 ? '{degrees}°E at the centre' : '{degrees}°W at the centre', { degrees: Math.abs(centre) })
           : '';
+        const across = torusView() ? Math.round(wrap?.latitude?.() || 0) : 0;
+        if (across) {
+          // Round the tube: the frame's 180 degrees are the tube's 360.
+          const round = t('{degrees}° round the tube at the centre', { degrees: across * 2 });
+          at = at ? `${at} · ${round}` : round;
+        }
         if (state.mapTurnArmed) {
           readout.textContent = at
             ? t('{at} · drag sideways to turn the world', { at })
@@ -876,6 +929,7 @@
 
       function resetZoom() {
         applyView(workspace.resetView?.());
+        wrap?.turnLatitude?.(0);
         turnTo(0);
       }
 

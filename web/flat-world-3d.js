@@ -134,7 +134,7 @@
       const start = { ...(share || viewCentre()), mode: ring() && mode === 'arch' ? 'arch' : 'free' };
       return win.AtlasFlythrough.open({
         kind: ring() ? 'ring' : 'flat',
-        title: opened.name || (ring() ? t('Ringworld') : t('Flat world')),
+        title: opened.name || (ring() ? t('Ringworld') : card?.torus ? t('Doughnut planet') : t('Flat world')),
         worldId: opened.id,
         mode: start.mode,
         start,

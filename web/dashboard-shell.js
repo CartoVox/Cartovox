@@ -367,7 +367,8 @@
     if (button) setActiveWorkspace(button.dataset.workspace);
     Promise.resolve(window.switchTab ? window.switchTab('explorer') : openTab('explorer'))
       .then(() => {
-        if (ringworld) window.AtlasRingworldCreate?.open(recipe);
+        if (ringworld === 'torus') window.AtlasTorusCreate?.open(recipe);
+        else if (ringworld) window.AtlasRingworldCreate?.open(recipe);
         else if (recipe) window.AtlasFlatWorldCreate?.instance?.open(recipe);
         else document.getElementById('btn-flat-world')?.click();
       });
@@ -422,10 +423,16 @@
         openBlankCanvas();
         return;
       }
-      if (event.target.closest('#flat-world-new-from-settings, #ringworld-new-from-settings')) {
+      if (event.target.closest('#flat-world-new-from-settings, #ringworld-new-from-settings, #torus-new-from-settings')) {
         event.preventDefault();
-        openHabitatSheet(Boolean(event.target.closest('#ringworld-new-from-settings')),
-          window.AtlasFlatWorldMap?.instance?.workshopRecipe());
+        openHabitatSheet(event.target.closest('#torus-new-from-settings') ? 'torus'
+          : Boolean(event.target.closest('#ringworld-new-from-settings')),
+        window.AtlasFlatWorldMap?.instance?.workshopRecipe());
+        return;
+      }
+      if (event.target.closest('[data-open-torus]')) {
+        event.preventDefault();
+        openHabitatSheet('torus');
         return;
       }
       if (event.target.closest('[data-open-ringworld]')) {

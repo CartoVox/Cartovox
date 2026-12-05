@@ -3213,6 +3213,8 @@ input[type=range]::-moz-range-thumb {
   content: ""; position: absolute; inset: var(--ring-frame); z-index: 5;
   border-block: 1px solid var(--line-strong); pointer-events: none;
 }
+/* A doughnut's sheet is clipped to its plate like a ring's, but it has no rims. */
+.map-canvas-container.has-ring-frame.is-torus-frame::after { content: none; }
 .map-turned-sheet {
   position: absolute; display: none; z-index: 0;
   background-repeat: repeat-x;
@@ -13078,6 +13080,15 @@ body.flat-world-open .finder-map { display: none; }
 .flat-sculpt-overlay[hidden] { display: none; }
 .flat-night-overlay { background-repeat: repeat-x; background-size: 100% 100%; position: absolute; pointer-events: none; z-index: 1; }
 .flat-night-overlay[hidden] { display: none; }
+/* A doughnut planet's key (torus-map.js): its equators and tube poles across the strip. */
+.torus-key-overlay { position: absolute; pointer-events: none; z-index: 2; }
+.torus-key-overlay[hidden] { display: none; }
+.torus-key-line { position: absolute; inset-inline: 0; height: 0; border-top: 1px dashed var(--ink-2); }
+.torus-key-equator { border-top-style: solid; border-top-color: var(--accent); }
+.torus-key-inner { border-top-color: var(--info); }
+.torus-key-line span { position: absolute; inset-inline-start: var(--space-1); bottom: 2px; padding: 0 var(--space-1);
+  background: var(--bg); color: var(--ink); font-size: var(--text-xs); border-radius: var(--r-sm); white-space: nowrap; }
+.torus-key-line[data-edge="top"] span { bottom: auto; top: 2px; }
 .flat-sculpt-mark { fill: none; stroke-width: 2px; vector-effect: non-scaling-stroke; }
 .flat-sculpt-mark[data-pending="true"] { stroke-dasharray: 6 4; }
 .flat-sculpt-raise { stroke: var(--danger); }

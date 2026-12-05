@@ -1,4 +1,5 @@
-/* Candidate comparison and build controls shared by the two planar workshops. */
+/* Candidate comparison and build controls shared by the planar workshops: the
+   flat world's, the ringworld's and the doughnut planet's. */
 (() => {
   'use strict';
   const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t(key, values) ?? key;
@@ -75,6 +76,18 @@
     view: "Choose the map image shown for each candidate.",
     coast: "Show candidates with at least this much coastline.",
     peak: "Show candidates with a peak at least this high.",
+    torus_preset: "Apply a starting doughnut, then adjust individual values.",
+    torus_major_km: "Distance from the doughnut’s centre to the middle of its tube. The long way round is 2π times this.",
+    torus_aspect: "The major radius over the tube’s radius. Near 1 the hole almost closes; above 3 a real ring would bead into moons.",
+    torus_density_gcc: "Mean density of the rock. Denser doughnuts pull harder and must spin faster to hold their shape.",
+    torus_spin: "Spin at the rate that holds the doughnut’s shape, or set your own day.",
+    torus_spin_hours: "Hours per rotation. Faster than the doughnut’s own spin flings the outer equator lighter.",
+    torus_star: "Brighten the star until the ground gets Earth’s mean sunlight, or set the star’s light yourself.",
+    axial_tilt_deg: "Tilt of the spin axis to the orbit. Without tilt the inner equator never sees the sun.",
+    torus_year_earth_days: "Length of the year in Earth days. The almanac counts it in the doughnut’s own short days.",
+    torus_landform: "Choose the broad arrangement of land round the doughnut.",
+    torus_pattern_strength: "Higher values make the chosen arrangement stand out more against the underlying terrain.",
+    torus_physics_note: "Describe what keeps an author’s spin from tearing the doughnut apart, or leave this blank.",
   };
 
   function explain(control, key) {
@@ -84,16 +97,32 @@
     control.setAttribute('aria-description', t(message));
   }
 
-  function attach({ring, form, dialog, results, brief, footer, close, submit, batch, status, payload}) {
+  /* What each kind of workshop calls its views, its search route and its
+     build's progress. */
+  const KINDS = {
+    flat: {views: [['image', 'Relief'], ['outline', 'Land and water']],
+      buildError: 'The flat world could not be built.', empty: 'Search for flat worlds to compare their terrain.',
+      building: 'Building the flat world…', subtitle: 'Flat world (experimental)'},
+    ring: {views: [['image', 'Unrolled belt'], ['portrait', 'Ring view']],
+      buildError: 'The ringworld could not be built.', empty: 'Search for belts to compare their terrain.',
+      building: 'Building the ringworld…', subtitle: 'Ringworld'},
+    torus: {views: [['image', 'Strip'], ['portrait', 'Doughnut view']],
+      buildError: 'The doughnut planet could not be built.', empty: 'Search for doughnut planets to compare their terrain.',
+      building: 'Building the doughnut planet…', subtitle: 'Doughnut planet'},
+  };
+
+  function attach({ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload}) {
+    const kind = KINDS[torus ? 'torus' : ring ? 'ring' : 'flat'];
+    // A ringworld or a doughnut is built once and its workshop closed.
+    const once = Boolean(ring || torus);
     for (const control of brief.querySelectorAll('[name]')) {
       let key = control.name;
       if (ring && key === 'flat_width_km') key = 'circumference';
       if (ring && key === 'flat_height_km') key = 'beltWidth';
       explain(control, key);
     }
-    const views = ring ? [['image', 'Unrolled belt'], ['portrait', 'Ring view']]
-      : [['image', 'Relief'], ['outline', 'Land and water']];
-    const buildError = ring ? 'The ringworld could not be built.' : 'The flat world could not be built.';
+    const views = kind.views;
+    const buildError = kind.buildError;
     const cards = element('div');
     cards.className = 'ringworld-cards';
     status.setAttribute('role', 'status');
@@ -263,8 +292,15 @@
         const title = element('h4');
         title.textContent = t('Seed {seed}', {seed: row.seed});
         const facts = element('dl');
-        for (const [key, value] of [['Land share', (row.land_fraction * 100).toFixed(1) + '%'],
-          ['Coastline', row.coast_km.toLocaleString() + ' km'], ['Highest point', row.peak_m.toLocaleString() + ' m']]) {
+        const rows = [['Land share', (row.land_fraction * 100).toFixed(1) + '%'],
+          ['Coastline', row.coast_km.toLocaleString() + ' km'], ['Highest point', row.peak_m.toLocaleString() + ' m']];
+        if (row.torus) {
+          const gravity = row.torus.gravity;
+          const g = value => (value / 9.80665).toLocaleString(undefined, {maximumFractionDigits: 2});
+          rows.push(['Day', t('{hours} h', {hours: row.torus.spin_hours.toLocaleString(undefined, {maximumFractionDigits: 2})})],
+            ['Gravity', t('{least}–{most} g', {least: g(Math.min(gravity.outer, gravity.inner)), most: g(gravity.most)})]);
+        }
+        for (const [key, value] of rows) {
           const fact = element('dd');
           fact.textContent = value;
           facts.append(element('dt', key), fact);
@@ -284,7 +320,7 @@
         cards.append(card);
       }
       if (!visible.length) cards.append(element('p', candidates.length ? 'No candidates match this filter' :
-        (ring ? 'Search for belts to compare their terrain.' : 'Search for flat worlds to compare their terrain.')));
+        kind.empty));
       if (focused?.dataset.control && dialog.matches(':modal')) results.querySelector('[data-control="' + focused.dataset.control + '"]')?.focus();
       controls();
     }
@@ -303,8 +339,10 @@
       try {
         for (; completed < requested && !stopped; completed++) {
           const json = JSON.stringify({...body, seed: nextSeed});
-          const response = ring ? await fetch('/api/ringworld/candidate', {method: 'POST', headers, body: json})
-            : await fetch('/api/flat-world/candidate', {method: 'POST', headers, body: json});
+          // Each route spelled out, so the endpoint contract sees it.
+          const response = torus ? await fetch('/api/torus/candidate', {method: 'POST', headers, body: json})
+            : ring ? await fetch('/api/ringworld/candidate', {method: 'POST', headers, body: json})
+              : await fetch('/api/flat-world/candidate', {method: 'POST', headers, body: json});
           const row = await readResponse(response, 'The candidates could not be drawn.');
           if (version !== revision) return;
           nextSeed = (row.seed + 1) % 2147483648;
@@ -342,15 +380,14 @@
       try {
         const response = await fetch('/api/flat-world/build', {method: 'POST', headers, body: JSON.stringify(body)});
         const result = await readResponse(response, buildError);
-        if (!ring && form.elements.seed.value === '') form.elements.seed.value = result.seed ?? body.seed ?? '';
+        if (!once && form.elements.seed.value === '') form.elements.seed.value = result.seed ?? body.seed ?? '';
         dialog.close();
-        if (ring) dialog.remove();
+        if (once) dialog.remove();
         else reset();
         const bridge = window.AtlasEditorBridge;
         if (result.world_id && bridge?.attachJob) {
-          const job = {kind: 'generation', startText: t(ring ? 'Building the ringworld…' : 'Building the flat world…'),
-            subtitle: t(ring ? 'Ringworld' : 'Flat world (experimental)')};
-          if (!ring) job.doneText = t('The flat world is in your Library. View world opens it on the World map.');
+          const job = {kind: 'generation', startText: t(kind.building), subtitle: t(kind.subtitle)};
+          if (!once) job.doneText = t('The flat world is in your Library. View world opens it on the World map.');
           bridge.attachJob(result.world_id, job);
         } else bridge?.followJob?.();
       } catch (error) {

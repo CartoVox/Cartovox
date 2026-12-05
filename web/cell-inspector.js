@@ -859,7 +859,16 @@
               ['Place', cellValue(civ.settlement?.name || s.built_island?.name || nr.name || nr.label || e.biome)],
               ...(wall ? [['Wall', wallValue]] : []),
               [s.ice_thickness_m > 0 ? 'Ground under the ice' : elevationLabel, cellMeasurement('length-m', s.elevation_m, 0)],
-              ...(s.ring_gravity_ms2 != null ? [['Gravity here', cellValue(s.ring_gravity_ms2, ' m/s²', 3),
+              ...(data.torus ? [
+                ['On the doughnut', cellValue(t(({ outer: 'The outer equator’s band', inner: 'The inner equator’s band',
+                  north: 'The tube’s top', south: 'The tube’s underside' })[data.torus.side] || data.torus.side))
+                  + ' · ' + escapeHtml(t('{degrees}° round the tube', { degrees: Math.round(data.torus.v_deg) }))],
+                ['Gravity here', cellValue(data.torus.gravity_ms2, ' m/s²', 3),
+                  'The doughnut’s own pull with its spin’s outward fling: lightest on the outer equator, strongest just hubward of the poles.'],
+                ['Sunlight', cellValue(data.torus.sunlight_wm2, ' W/m²', 0)],
+                ['In the ring’s shadow', escapeHtml(t('{hours} h a day, on average', { hours: Number(data.torus.shadow_hours).toFixed(2) })),
+                  'Hours each day the sun is up but hidden behind the far side of the ring.'],
+              ] : s.ring_gravity_ms2 != null ? [['Gravity here', cellValue(s.ring_gravity_ms2, ' m/s²', 3),
                 'Spin gravity weakens toward the ring’s axis, so high ground is lighter than the shore.']] : []),
               ['Climate', cellValue(climateBrief)],
               ['Biome', cellValue(e.biome)],
