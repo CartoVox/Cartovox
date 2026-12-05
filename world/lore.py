@@ -970,12 +970,23 @@ class LoreForge:
             names = ", ".join(listed) + (f" and {more} more" if more else "")
             count = f"{len(others)} realm{'s' if len(others) != 1 else ''}"
             if out_of_contact:
-                realm["known_world"] = (
-                    f"Knows nothing of the {count} beyond the open ocean ({names}); "
-                    "no ship has crossed it either way.")
+                if getattr(contact, "faces", False):
+                    # A two-sided disc's faces (world/disc_faces.py): the
+                    # other face is past the Edge, a tale and no more.
+                    realm["known_world"] = (
+                        f"Knows nothing of the {count} on the far face of the world ({names}); "
+                        "to its people the other side is a myth told of what lies past the Edge.")
+                else:
+                    realm["known_world"] = (
+                        f"Knows nothing of the {count} beyond the open ocean ({names}); "
+                        "no ship has crossed it either way.")
                 realm["out_of_contact_ids"] = [realms[j]["id"] for j in others]
                 apart.update((i, j) for j in others)
                 apart.update((j, i) for j in others)
+            elif getattr(contact, "faces", False):
+                realm["known_world"] = (
+                    f"Knows the {count} on the far face of the world ({names}) only by "
+                    "rumour and the rare crossing of the Edge; their tongues are strange to it.")
             else:
                 realm["known_world"] = (
                     f"Knows the {count} beyond the open ocean ({names}) only by "

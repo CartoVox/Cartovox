@@ -19,6 +19,10 @@ Open ocean wider than that divides an old world from a new one, and the
 
 Everything here reads the land mask alone, so the shores and worlds of a
 saved world are the ones its build used.
+
+On a two-sided disc (world/disc_faces.py) the Edge divides as an ocean
+does, however narrow the sea over it: each face's peoples are a world of
+their own (``faces``), and out of contact neither knows the other exists.
 """
 from __future__ import annotations
 
@@ -220,11 +224,23 @@ class Contact:
     """
 
     def __init__(self, grid: Any, land: np.ndarray, mode: str = DEFAULT_CONTACT,
-                 places: Sequence[Dict[str, Any]] = ()):
+                 places: Sequence[Dict[str, Any]] = (), back: Optional[np.ndarray] = None):
         self.mode = mode if mode in CONTACT_CHOICES else DEFAULT_CONTACT
         self.masses = Landmasses(grid, land)
         self.shore_of_mass = self.masses.joined(SHORE_LINK_KM)
         world_of_mass = self.masses.joined(DIVIDE_GAP_KM)
+        #: ``back`` marks a two-sided disc's back (its cells south of the
+        #: equator): the Edge divides its peoples from the front's, so the
+        #: two faces are never one world.
+        self.faces = back is not None
+        if self.faces and self.masses.count:
+            land_cells = self.masses.labels >= 0
+            on_back = np.bincount(self.masses.labels[land_cells],
+                                  weights=np.asarray(back, dtype=float)[land_cells],
+                                  minlength=self.masses.count)
+            cells = np.bincount(self.masses.labels[land_cells], minlength=self.masses.count)
+            face = (on_back * 2 > cells).astype(np.int64)
+            world_of_mass = world_of_mass.astype(np.int64) * 2 + face
         settled = set()
         for place in places:
             mass = landmass_near(self.masses, place["row"], place["col"])
@@ -301,12 +317,17 @@ class Contact:
 
 
 def build_contact(grid: Any, land: np.ndarray, cfg: Any, civ: Any) -> Contact:
-    """The contact map of one build, from its land and its settled places."""
+    """The contact map of one build, from its land and its settled places.
+    A two-sided disc's faces are divided at the Edge (world/disc_faces.py)."""
     places: List[Dict[str, Any]] = []
     for attribute in ("cradles", "secondary", "towns"):
         places.extend(place for place in (getattr(civ, attribute, None) or [])
                       if place.get("row") is not None and place.get("col") is not None)
-    return Contact(grid, land, contact_mode(cfg), places)
+    from .disc_shape import two_sided
+    back = None
+    if two_sided(cfg) and getattr(grid, "lat2d", None) is not None:
+        back = np.broadcast_to(np.asarray(grid.lat2d) < 0.0, np.shape(land))
+    return Contact(grid, land, contact_mode(cfg), places, back=back)
 
 
 def largest_two_gap_km(grid: Any, land: np.ndarray) -> Optional[float]:
