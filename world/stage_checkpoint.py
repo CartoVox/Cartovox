@@ -145,6 +145,9 @@ READ: Dict[str, frozenset] = {
         "spit_density", "reef_kind", "reef_density", "cay_density",
         # The lake outlets humid basins cut (world/basin_outlets.py).
         "outlet_incision_m",
+        # A lake's outflow drawn on to a river it joins part-way along
+        # (world/river_course.py with_lake_outflows) follows the routing.
+        "channel_downstream",
         'groundwater_recharge_mm_yr', 'groundwater_baseflow_mm_yr',
         'surface_liquid_season_names', 'surface_liquid_seasonal_mm', 'surface_liquid_annual_mm',
         "terrain_slope_m_m",
