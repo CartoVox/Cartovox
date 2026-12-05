@@ -17,7 +17,10 @@ from world import deposits, markets
 
 FUELS = ("petroleum", "natural_gas")
 #: The minerals added after (Delta V14), additive in the same way.
-MODERN = ("uranium", "lithium", "rare_earths", "bauxite", "geothermal")
+MODERN = ("uranium", "lithium", "rare_earths", "bauxite", "geothermal",
+          # And a modern economy's rest (CartoVox 1.1.2), additive the same way.
+          "nickel", "cobalt", "platinum", "chromium", "manganese", "tungsten", "molybdenum",
+          "titanium", "graphite", "helium", "fluorite", "gypsum", "kaolin", "silica_sand")
 
 #: sha256 (first 16) of the synthetic world's deposits under the rules before
 #: oil and gas existed (main at 65810e50), by seed; pinned again at rules 7,

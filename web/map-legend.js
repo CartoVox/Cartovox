@@ -873,8 +873,19 @@
         }
         target.innerHTML = entries.map(([colour, label]) =>
           `<span><i style="--swatch:${colour}"></i>${escape(say(label))}</span>`
-        ).join('');
+        ).join('') + (legendKey === 'resources' ? depositsHint() : '');
+        target.querySelector?.('[data-open-deposits]')?.addEventListener('click', () =>
+          target.ownerDocument.getElementById('btn-deposits')?.click());
         target.classList.remove('hidden');
+      }
+
+      /* The prospectivity map paints provinces; the single named sites are
+         the Deposits tool's. A Discord author found them only after asking
+         ("I only see the classes"), so the key says where they are. */
+      function depositsHint() {
+        if (!target?.ownerDocument?.getElementById('btn-deposits')) return '';
+        return `<p class="map-legend-deposits">${escape(t('These are provinces. Each named deposit, from tin and nickel to helium, is in Deposits.'))}
+          <button type="button" class="text-btn" data-open-deposits>${escape(t('Open Deposits'))}</button></p>`;
       }
 
       return Object.freeze({

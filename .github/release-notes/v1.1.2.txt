@@ -38,6 +38,8 @@ CartoVox 1.1.2 — in development
 
 - In the City builder, Generate city keeps the ground you drew with the Terrain tool: a city planned again stands on your coasts, rivers and hills, a castle on its own is placed on your drawn ground, and a shape you left open is finished first. If a world settlement is chosen while you drew on blank ground, the builder asks whether to plan on your drawing instead of setting it aside.
 
+- Deposits adds fourteen kinds for modern-day maps, each placed in the rock that makes it: nickel, cobalt, platinum-group metals, chromite, manganese, tungsten, molybdenum, titanium, graphite, helium, fluorite, gypsum, kaolin and silica sand. Every existing deposit keeps its place and name. The Resource prospectivity map's key now says that it shows provinces and opens Deposits for the single named sites.
+
 ## Create
 
 - Starred candidates stay on the Candidates grid when you search again with the same description and settings, so a world that came close is no longer lost at the next roll.

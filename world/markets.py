@@ -452,7 +452,13 @@ _DEPOSITS_DECIDE = frozenset({"iron", "copper", "bullion", "salt", "coal", "sulp
 DEPOSIT_GOODS = {"petroleum": "pitch", "natural_gas": None,
                  # The modern minerals had no use and no market before industry.
                  "uranium": None, "lithium": None, "rare_earths": None, "bauxite": None,
-                 "geothermal": None}
+                 "geothermal": None,
+                 # Nor the rest of a modern economy's (world/deposits.py rules 12):
+                 # no town's market changes with them.
+                 **{mineral: None for mineral in (
+                     "nickel", "cobalt", "platinum", "chromium", "manganese", "tungsten",
+                     "molybdenum", "titanium", "graphite", "helium", "fluorite", "gypsum",
+                     "kaolin", "silica_sand")}}
 _FIBRES = ("wool", "cotton", "linen", "flax", "silk")
 _DYES = ("dyes", "purple_dye", "saffron")
 #: What wood is cooked to cellulose pulp with: sulphur for a sulphite liquor,

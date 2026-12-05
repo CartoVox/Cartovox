@@ -107,7 +107,7 @@ def _provinces(records, mineral):
 # ---------------------------------------------------------------- the rules
 
 def test_every_mineral_has_a_group_colour_reason_and_name():
-    assert len(deposits.MINERAL_IDS) == len(set(deposits.MINERAL_IDS)) == 36
+    assert len(deposits.MINERAL_IDS) == len(set(deposits.MINERAL_IDS)) == 50
     for spec in deposits.MINERALS:
         assert spec["group"] in deposits.GROUP_LABELS
         assert spec["rarity"] in deposits.DENSITY
@@ -208,7 +208,13 @@ def test_deposits_away_from_changed_ground_keep_their_sites():
     def sites(records):
         return {(row["mineral"], row["row"], row["col"]) for row in records}
 
-    assert len(sites(before) - sites(after)) <= 3
+    moved = sites(before) - sites(after)
+    assert len([site for site in moved if site[0] not in ECONOMY]) <= 3
+    # The minerals of ophiolites and stable shields answer the new arc cell,
+    # and only round it.
+    edit = (rows[len(rows) // 2], cols[len(rows) // 2])
+    assert all(abs(r - edit[0]) <= 10 and abs(c - edit[1]) <= 10
+               for mineral, r, c in moved if mineral in ECONOMY), moved
 
 
 def test_sites_of_one_mineral_keep_their_distance_and_are_sub_cell_points():
@@ -394,3 +400,43 @@ def test_a_summary_rewritten_only_in_its_lore_keeps_the_deposits(tmp_path, monke
     assert len(calls) == 2
     deposits._MEMORY.clear()
     assert not deposits.keep(world), "nothing held, nothing placed"
+
+
+ECONOMY = ("nickel", "cobalt", "platinum", "chromium", "manganese", "tungsten", "molybdenum",
+           "titanium", "graphite", "helium", "fluorite", "gypsum", "kaolin", "silica_sand")
+
+
+def test_a_modern_economys_minerals_land_in_their_own_rock():
+    """Discord (3-4 Nov): a modern-day map asked for nickel, cobalt, platinum,
+    chromium, manganese, tungsten, titanium, graphite, helium and the rest."""
+    from world.tectonics import COLLIDE, RIFT
+    records = _placed()
+    where = {mineral: set(_provinces(records, mineral)) for mineral in ECONOMY}
+    # The ancient shield holds the layered intrusions, greenstone and anorthosite.
+    for mineral in ("nickel", "platinum", "chromium", "titanium", "graphite"):
+        assert where[mineral] == {"craton"}, (mineral, where[mineral])
+    assert where["molybdenum"] == {"arc"} and where["gypsum"] == {"basin"}
+    assert where["manganese"] == {"basin"}
+    # No gas, no rift and no collision on this world: no helium, cobalt or tungsten.
+    assert not where["helium"] and not where["cobalt"] and not where["tungsten"]
+    fields = _fields()
+    fields["boundary_type"][:, 30] = RIFT
+    fields["boundary_type"][:, 118] = COLLIDE
+    fields["resource_hydrocarbons"] = np.where(fields["land"] & (np.arange(COLS)[None, :] < 55),
+                                               0.6, 0.0).astype(np.float32)
+    records = deposits.place(fields, seed=991)
+    helium = [row for row in records if row["mineral"] == "helium"]
+    assert helium and {row["setting"] for row in helium} == {"gas_field"}
+    assert [row for row in records if row["mineral"] == "fluorite"]
+
+
+def test_the_new_minerals_are_named_explained_and_translated_and_sell_nothing():
+    from world import markets
+    catalog = (Path(__file__).resolve().parents[1] / "tools/localisation/messages.tsv").read_text(encoding="utf-8")
+    rows = {row["id"]: row for row in deposits.catalogue()}
+    for mineral in ECONOMY:
+        assert f"\n{rows[mineral]['name']}\t" in catalog, mineral
+        assert f"\n{rows[mineral]['note']}\t" in catalog, mineral
+        assert markets.DEPOSIT_GOODS[mineral] is None
+    assert deposits.MINERAL_IDS[-len(ECONOMY):] == ECONOMY
+    assert deposits.RULES_VERSION == 12

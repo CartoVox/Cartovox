@@ -182,7 +182,10 @@ SCHEMA_VERSION = 1
 #: 11: a world built from a Deep Time era keeps its history's ore belts and
 #:     old seas: copper of quiet arcs and failed rifts, gold of worn-down
 #:     collision belts, jade of old sutures, limestone of ancient warm seas.
-RULES_VERSION = 11
+#: 12: nickel, cobalt, platinum-group metals, chromite, manganese, tungsten,
+#:     molybdenum, titanium, graphite, helium, fluorite, gypsum, kaolin and
+#:     silica sand.
+RULES_VERSION = 12
 CACHE_DIR = ".deposits-cache"
 CACHE_FILE = "deposits.json"
 
@@ -515,6 +518,127 @@ MINERALS += (
          "plume": "heat from a mantle plume under the ground",
      },
      "generics": ("Hot Springs", "Steam Field", "Geyser Field")},
+)
+# The rest of a modern economy's minerals (``RULES_VERSION`` 12), appended so
+# that every mineral above keeps its stream, its sites and its ids. They read
+# the saved bedrock, plate boundaries, crust age and climate, as the older
+# rules do; a world that saved no bedrock gets none of the rock-hosted ones.
+MINERALS += (
+    {"id": "nickel", "name": "Nickel", "group": "metals", "rarity": "uncommon", "colour": "#7f9a7a",
+     "mountain": False,
+     "note": "Laterite over ultramafic rock in the wet tropics, and sulphide ore in flood basalts and greenstone belts.",
+     "settings": {
+         "laterite": "nickel laterite weathered from ultramafic rock in the wet tropics",
+         "sulphide": "nickel sulphide where flood basalt rose through old crust",
+         "komatiite": "nickel sulphide in the komatiite lavas of an ancient greenstone belt",
+     },
+     "generics": ("Nickel Mine", "Nickel Pits", "Nickel Works")},
+    {"id": "cobalt", "name": "Cobalt", "group": "metals", "rarity": "rare", "colour": "#2f5fa8",
+     "mountain": False,
+     "note": "With copper in rift-basin shale, with nickel in tropical laterite and in magmatic sulphide.",
+     "settings": {
+         "copperbelt": "cobalt with copper in the shale of a rift basin",
+         "laterite": "cobalt in nickel laterite weathered from ultramafic rock",
+         "sulphide": "cobalt in nickel sulphide where flood basalt rose through old crust",
+     },
+     "generics": ("Cobalt Mine", "Cobalt Works", "Cobalt Pits")},
+    {"id": "platinum", "name": "Platinum-group metals", "group": "metals", "rarity": "rare",
+     "colour": "#c9c9d6", "mountain": False,
+     "note": "Layered intrusions in ancient cratons, sulphide ore in flood basalts, and river gravels below them.",
+     "settings": {
+         "layered": "platinum in a layered intrusion of an ancient craton",
+         "sulphide": "platinum with nickel sulphide where flood basalt rose through old crust",
+         "placer": "platinum grains washed down a river from ultramafic rock",
+     },
+     "generics": ("Platinum Mine", "Platinum Reef", "Platinum Diggings")},
+    {"id": "chromium", "name": "Chromite", "group": "metals", "rarity": "uncommon", "colour": "#5b7f63",
+     "note": "Chromium ore in ophiolites, sea floor thrust onto land, and in layered intrusions of ancient cratons.",
+     "settings": {
+         "ophiolite": "chromite pods in an ophiolite, old sea floor thrust onto the land",
+         "layered": "chromite seams in a layered intrusion of an ancient craton",
+     },
+     "generics": ("Chrome Mine", "Chromite Pits", "Chrome Hills")},
+    {"id": "manganese", "name": "Manganese", "group": "metals", "rarity": "uncommon", "colour": "#6b4f6e",
+     "mountain": False,
+     "note": "Sedimentary manganese with banded iron and on shallow sea margins, and weathered crusts in the tropics.",
+     "settings": {
+         "banded": "manganese beds laid down with banded iron in an early ocean",
+         "marine": "manganese laid down on the margin of a shallow sea",
+         "laterite": "manganese crust weathered on old ground in the wet tropics",
+     },
+     "generics": ("Manganese Mine", "Manganese Field", "Manganese Pits")},
+    {"id": "tungsten", "name": "Tungsten", "group": "metals", "rarity": "uncommon", "colour": "#7d7f8c",
+     "note": "Skarn where granite met limestone, and greisen veins with tin in old granite.",
+     "settings": {
+         "skarn": "tungsten skarn where granite met limestone in a collision belt",
+         "greisen": "tungsten in greisen veins with tin in old granite country",
+         "granite": "tungsten veins in granite where two plates collided",
+     },
+     "generics": ("Tungsten Mine", "Wolfram Mine", "Tungsten Works")},
+    {"id": "molybdenum", "name": "Molybdenum", "group": "metals", "rarity": "uncommon", "colour": "#8a9bb3",
+     "note": "Porphyry ore under arc volcanoes, with copper, and in granite stocks of continental rifts.",
+     "settings": {
+         "porphyry": "molybdenum with copper in the roots of a volcanic arc",
+         "rift_granite": "molybdenum in a granite stock of a continental rift",
+     },
+     "generics": ("Molybdenum Mine", "Moly Works", "Molybdenum Hill")},
+    {"id": "titanium", "name": "Titanium (ilmenite)", "group": "metals", "rarity": "uncommon",
+     "colour": "#3f3a3a", "mountain": False,
+     "note": "Heavy mineral sands on stable coasts below granite and basalt, and ilmenite in the anorthosite of old shields.",
+     "settings": {
+         "sands": "ilmenite and rutile in heavy mineral sands on a stable coast",
+         "anorthosite": "ilmenite in the anorthosite of an ancient shield",
+     },
+     "generics": ("Mineral Sands", "Ilmenite Mine", "Black Sands")},
+    {"id": "graphite", "name": "Graphite", "group": "other", "rarity": "uncommon", "colour": "#4a4a52",
+     "note": "Old organic-rich sediment baked in mountain belts and ancient shields.",
+     "settings": {
+         "flake": "flake graphite in schist that was once organic mud, folded in a mountain belt",
+         "vein": "vein graphite in the gneiss of an ancient shield",
+     },
+     "generics": ("Graphite Mine", "Plumbago Pits", "Graphite Works")},
+    {"id": "helium", "name": "Helium", "group": "other", "rarity": "rare", "colour": "#f2b8d8",
+     "mountain": False,
+     "note": "Helium gathered with natural gas over old granite basement, and in rifts through old crust.",
+     "settings": {
+         "gas_field": "helium in natural gas over old granite basement",
+         "rift": "helium seeping up the faults of a rift through old crust",
+     },
+     "generics": ("Helium Field", "Helium Wells", "Gas Wells")},
+    {"id": "fluorite", "name": "Fluorite", "group": "other", "rarity": "uncommon", "colour": "#8e6fc4",
+     "note": "Veins round granite in collision belts and rifts, limestone-hosted ore, and rift carbonatites.",
+     "settings": {
+         "vein": "fluorite veins round granite in a collision belt or a rift",
+         "carbonate": "fluorspar in limestone at the edge of a mountain belt",
+         "carbonatite": "fluorite in a carbonatite where a continent was stretched",
+     },
+     "generics": ("Fluorspar Mine", "Fluorite Veins", "Spar Mines")},
+    {"id": "gypsum", "name": "Gypsum", "group": "other", "rarity": "common", "colour": "#efe6d2",
+     "mountain": False,
+     "note": "Evaporite beds of dried seas, coastal salt flats and desert pans.",
+     "settings": {
+         "evaporite": "gypsum beds of a dried inland sea",
+         "sabkha": "gypsum crust on a dry coastal salt flat",
+         "pan": "gypsum on a desert salt pan",
+     },
+     "generics": ("Gypsum Quarry", "Plaster Pits", "Alabaster Hills")},
+    {"id": "kaolin", "name": "Kaolin (china clay)", "group": "other", "rarity": "common", "colour": "#f4f1ea",
+     "mountain": False,
+     "note": "Granite weathered or altered to white clay, and clay washed into warm wet basins.",
+     "settings": {
+         "weathered": "kaolin from granite weathered deep under a warm wet climate",
+         "altered": "china clay from granite altered by hot fluids in an old collision belt",
+         "sedimentary": "kaolin clay washed into a warm, wet lowland basin",
+     },
+     "generics": ("Clay Pits", "China Clay Works", "Kaolin Pits")},
+    {"id": "silica_sand", "name": "Silica sand", "group": "other", "rarity": "common", "colour": "#e8d9a0",
+     "mountain": False,
+     "note": "Clean quartz sand of old stable sandstone basins and of coasts below granite country.",
+     "settings": {
+         "sandstone": "clean quartz sandstone in an old, stable basin",
+         "coastal": "quartz sand on a coast below granite country",
+     },
+     "generics": ("Sand Pits", "Glass Sands", "Sand Quarry")},
 )
 MINERALS_BY_ID = {row["id"]: row for row in MINERALS}
 MINERAL_IDS = tuple(row["id"] for row in MINERALS)
@@ -1118,6 +1242,7 @@ def _modern_settings(g: Ground, settings: Dict[str, Settings], bedrock_saved: bo
         if bedrock_saved and "resource_bauxite" in g.has else absent,
     }
     settings["geothermal"] = geothermal
+    _economy_settings(g, settings, bedrock_saved)
 
     # Settings added to older minerals.
     _adding(settings, "coal", lambda: {
@@ -1130,6 +1255,145 @@ def _modern_settings(g: Ground, settings: Dict[str, Settings], bedrock_saved: bo
     _adding(settings, "phosphate", lambda: {"upwelling": np.clip(g.phosphate / 0.45, 0.0, 1.0)})
     _adding(settings, "potash", lambda: {
         "closed_basin": 0.75 * g.salt_pan * g.dry if "resource_evaporites" in g.has else absent})
+
+
+def _economy_settings(g: Ground, settings: Dict[str, Settings], bedrock_saved: bool) -> None:
+    """The rest of a modern economy's minerals (``RULES_VERSION`` 12), each in
+    the rock that makes it on Earth:
+
+    nickel     laterite over ultramafic rock in the wet tropics (New Caledonia,
+               Sulawesi); sulphide where flood basalt rose through old crust
+               (Noril'sk); komatiite of greenstone belts (Kambalda)
+    cobalt     with copper in rift-basin shale (the Central African
+               Copperbelt); in nickel laterite and nickel sulphide
+    platinum   layered intrusions of ancient cratons (Bushveld, Stillwater,
+               Great Dyke); flood-basalt sulphide (Noril'sk); gravels below
+               ultramafic rock (the Urals, Choco)
+    chromium   podiform chromite of ophiolites (Oman, Turkey, the
+               Philippines); layered intrusions (Bushveld, Great Dyke)
+    manganese  with banded iron (Kalahari field); shallow sea margins
+               (Nikopol, Chiatura); tropical weathering crusts (Moanda)
+    tungsten   skarn where granite met limestone (Sangdong, Cantung); greisen
+               with tin (Panasqueira, the Erzgebirge)
+    molybdenum porphyry with copper; granite stocks of rifts (Climax,
+               Henderson)
+    titanium   heavy mineral sands of stable coasts (Richards Bay, Kerala,
+               Western Australia); anorthosite of old shields (Lac Tio, Tellnes)
+    graphite   flake graphite of folded organic-rich schist (Mozambique,
+               Madagascar); vein graphite of old gneiss (Sri Lanka)
+    helium     natural gas over old granite basement (Hugoton-Panhandle); rift
+               faults through old crust (Tanzania's Rukwa)
+    fluorite   veins round granite (Derbyshire, Jiangxi); limestone-hosted
+               ore (Illinois-Kentucky); rift carbonatite (Okorusu)
+    gypsum     evaporite beds (the Zechstein); coastal sabkha (Abu Dhabi);
+               desert pans (White Sands)
+    kaolin     granite weathered under a warm wet climate (the Brazilian
+               shield); hydrothermally altered granite (Cornwall); clay washed
+               into warm basins (Georgia)
+    silica     old stable sandstone (the St Peter and Ottawa sands); quartz
+    sand       beach sand below granite country
+    """
+    near, felsic = g.near, g.felsic
+    absent = np.zeros(g.shape)
+    sedimentary = g.sedimentary.astype(np.float64)
+    carbonate = g.carbonate.astype(np.float64)
+    orogen = g.orogen.astype(np.float64)
+    shield = g.shield.astype(np.float64)
+    folded = np.maximum(g.collision, 0.8 * orogen)
+    carbonate_near = near(g.d_carbonate, 220.0)
+    aged = "surface_crust_age_myr" in g.has
+    # Wet tropics: hot all year with more rain than the air takes back.
+    humid_tropics = smoothstep(18.0, 24.0, g.temp) * smoothstep(0.9, 1.6, g.aridity)
+    warm_wet = smoothstep(10.0, 20.0, g.temp) * smoothstep(0.7, 1.4, g.aridity)
+    # Ultramafic rock at the surface: old sea floor thrust up beside an arc
+    # or along a suture, where jade's serpentinite is too.
+    ophiolite = np.maximum(near(g.d_arc, 350.0) * np.maximum(orogen, 0.5 * felsic),
+                           0.8 * near(g.d_collide, 220.0) * np.maximum(orogen, 0.4)) \
+        if bedrock_saved else absent
+    # A layered intrusion: an ancient, long-stable craton.
+    layered = g.ancient * shield * g.stable \
+        * (0.6 + 0.4 * np.clip(g.strategic / 0.5, 0.0, 1.0)) if bedrock_saved and aged else absent
+    sulphide = g.flood * (0.5 + 0.5 * g.old) if aged else absent
+    komatiite = 0.75 * g.ancient * shield if bedrock_saved and aged else absent
+    laterite = ophiolite * humid_tropics * (1.0 - 0.5 * g.upland)
+    # A beach is narrower than a coarse world's cell: its coast cells count.
+    beach_km = max(60.0, 1.5 * g.cell_km)
+    shore = near(g.d_sea, beach_km) * g.lowland
+
+    settings["nickel"] = lambda: {
+        "laterite": laterite,
+        "sulphide": sulphide,
+        "komatiite": komatiite,
+    }
+    settings["cobalt"] = lambda: {
+        "copperbelt": 0.85 * g.rift * np.maximum(sedimentary, 0.6 * carbonate_near)
+        if bedrock_saved else absent,
+        "laterite": 0.8 * laterite,
+        "sulphide": 0.7 * sulphide,
+    }
+    settings["platinum"] = lambda: {
+        "layered": layered,
+        "sulphide": 0.8 * sulphide,
+        "placer": 0.75 * g.downstream(np.maximum(layered, 0.6 * ophiolite)),
+    }
+    settings["chromium"] = lambda: {
+        "ophiolite": 0.9 * ophiolite,
+        "layered": layered,
+    }
+    settings["manganese"] = lambda: {
+        "banded": 0.85 * g.banded_iron,
+        "marine": 0.7 * np.maximum(sedimentary, 0.6 * carbonate) * g.coastal * (0.5 + 0.5 * g.lowland)
+        if bedrock_saved else absent,
+        "laterite": 0.55 * humid_tropics * g.old * felsic * g.stable if bedrock_saved and aged else absent,
+    }
+    granite_collision = g.collision * felsic * (0.7 + 0.3 * np.maximum(g.old, orogen))
+    settings["tungsten"] = lambda: {
+        "skarn": granite_collision * carbonate_near if bedrock_saved else absent,
+        "greisen": 0.8 * np.clip(g.strategic / 0.55, 0.0, 1.0) * g.old * felsic,
+        "granite": 0.7 * granite_collision,
+    }
+    porphyry = g.arc * np.maximum(g.volcanic.astype(np.float64), 0.75 * np.maximum(orogen, felsic)) \
+        * (0.6 + 0.4 * g.upland)
+    settings["molybdenum"] = lambda: {
+        "porphyry": 0.9 * porphyry,
+        "rift_granite": 0.75 * g.rift * felsic * (0.5 + 0.5 * g.upland),
+    }
+    settings["titanium"] = lambda: {
+        "sands": shore * (0.5 + 0.5 * g.stable) * (0.4 + 0.6 * np.maximum(felsic, g.flood))
+        if bedrock_saved else absent,
+        "anorthosite": 0.6 * g.ancient * shield * g.stable if bedrock_saved and aged else absent,
+    }
+    settings["graphite"] = lambda: {
+        "flake": 0.8 * folded * np.maximum(sedimentary, 0.6 * orogen) * (0.5 + 0.5 * g.old)
+        if bedrock_saved else absent,
+        "vein": 0.65 * g.ancient * shield if bedrock_saved and aged else absent,
+    }
+    settings["helium"] = lambda: {
+        "gas_field": 0.9 * np.clip(g.hydrocarbons / 0.45, 0.0, 1.0) * (0.3 + 0.7 * g.old)
+        if "resource_hydrocarbons" in g.has else absent,
+        "rift": 0.6 * g.rift * g.old * felsic if aged else absent,
+    }
+    carbonate_ore = np.maximum(carbonate, 0.6 * sedimentary) * near(g.d_collide, 900.0) \
+        * smoothstep(40.0, 180.0, g.d_collide) if bedrock_saved else absent
+    settings["fluorite"] = lambda: {
+        "vein": 0.7 * np.maximum(g.collision, 0.6 * g.rift) * felsic,
+        "carbonate": 0.75 * carbonate_ore,
+        "carbonatite": 0.7 * g.rare_earths * np.maximum(g.rift, 0.3),
+    }
+    settings["gypsum"] = lambda: {
+        "evaporite": np.clip(g.evaporites / 0.6, 0.0, 1.0),
+        "sabkha": 0.7 * near(g.d_sea, max(80.0, beach_km)) * g.lowland * g.dry,
+        "pan": 0.7 * g.salt_pan,
+    }
+    settings["kaolin"] = lambda: {
+        "weathered": 0.7 * felsic * warm_wet * (1.0 - 0.5 * g.upland) if bedrock_saved else absent,
+        "altered": 0.6 * g.collision * felsic * g.old if bedrock_saved and aged else absent,
+        "sedimentary": 0.6 * sedimentary * g.lowland * warm_wet,
+    }
+    settings["silica_sand"] = lambda: {
+        "sandstone": 0.6 * sedimentary * g.stable * (0.4 + 0.6 * g.old) if bedrock_saved and aged else absent,
+        "coastal": 0.6 * shore * felsic * (1.0 - 0.5 * g.dry) if bedrock_saved else absent,
+    }
 
 
 def _fuel_settings(g: Ground) -> Dict[str, Settings]:

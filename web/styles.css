@@ -2236,6 +2236,10 @@ a { color: inherit; text-decoration: none; }
   border-radius: 2px;
   background: var(--swatch);
 }
+.map-legend-deposits {
+  flex-basis: 100%;
+  margin: 0;
+}
 .map-layer-legend.is-interactive {
   display: grid;
   grid-template-columns: minmax(130px, auto) minmax(0, 1fr) auto;

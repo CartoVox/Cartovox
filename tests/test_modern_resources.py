@@ -210,7 +210,10 @@ def _deposit_fields():
 
 def test_new_minerals_are_appended_with_reasons_names_and_colours():
     added = ("uranium", "lithium", "rare_earths", "bauxite", "geothermal")
-    assert deposits.MINERAL_IDS[-len(added):] == added
+    start = deposits.MINERAL_IDS.index(added[0])
+    assert deposits.MINERAL_IDS[start:start + len(added)] == added
+    # Only the rest of a modern economy's minerals came after them.
+    assert deposits.MINERAL_IDS[start + len(added)] == "nickel"
     for mineral in added:
         spec = deposits.MINERALS_BY_ID[mineral]
         assert spec["settings"] and spec["generics"] and re.fullmatch(r"#[0-9a-f]{6}", spec["colour"])
@@ -241,10 +244,10 @@ def test_a_world_that_did_not_save_a_family_has_none_of_its_minerals():
 
 def test_older_minerals_away_from_the_new_settings_keep_their_sites():
     fields = deposit_world._fields()
-    before = [row for row in deposits.place(fields, seed=7)
-              if row["mineral"] not in deposits.MINERAL_IDS[-5:]]
-    after = [row for row in deposits.place(_deposit_fields(), seed=7)
-             if row["mineral"] not in deposits.MINERAL_IDS[-5:]]
+    # The five modern minerals, and everything appended after them.
+    later = deposits.MINERAL_IDS[deposits.MINERAL_IDS.index("uranium"):]
+    before = [row for row in deposits.place(fields, seed=7) if row["mineral"] not in later]
+    after = [row for row in deposits.place(_deposit_fields(), seed=7) if row["mineral"] not in later]
     assert before == after
 
 
