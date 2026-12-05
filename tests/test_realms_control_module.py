@@ -93,7 +93,7 @@ def test_every_door_is_a_host_of_the_one_control():
         assert f"label: '{label}'" in command
     # The hint shows; the synonyms it used to carry in brackets are search
     # keywords now (user, 2026-10-02: no essays on a palette row).
-    found = re.search(r"id: 'act:world-realms'.*?hint: '([^']*)',\s*keywords: '([^']*)'", command, re.S)
+    found = re.search(r"id: 'act:world-realms'.*?hint: '([^']*)',.*?keywords: '([^']*)'", command, re.S)
     words = (found.group(1) + " " + found.group(2)).lower()
     for word in ("realms", "nations", "kingdoms", "borders", "civilization"):
         assert word in words, word

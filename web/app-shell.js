@@ -237,6 +237,7 @@
       }
 
       function keepAppFileLinksInTheWindow() {
+        if (typeof document.addEventListener !== 'function') return;
         document.addEventListener('click', event => {
           const address = appFileLink(event);
           if (!address) return;

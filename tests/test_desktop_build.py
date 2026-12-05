@@ -1752,6 +1752,8 @@ typedef DWORD (WINAPI *LPTHREAD_START_ROUTINE)(LPVOID);
 HANDLE CreateThread(void *, size_t, LPTHREAD_START_ROUTINE, LPVOID, DWORD, DWORD *);
 DWORD WaitForSingleObject(HANDLE, DWORD);
 int CloseHandle(HANDLE);
+typedef long long LONG64;
+LONG64 InterlockedIncrement64(volatile LONG64 *);
 """
 
 #: Warnings that catch what MSVC rejects (VLAs, extensions) or reads
