@@ -97,6 +97,19 @@
       data.belt ? `<li><i class="sky-orrery-key" style="--sky-orrery-key:#9a8f7f"></i>${escape(t('Asteroid belt'))}</li>` : '',
     ].join('');
     const companion = data.stars?.find(row => row.distance_au);
+    const paper = data.paper_sizes || [];
+    const exportControls = options.download && paper.length ? `
+      <div class="sky-fields">
+        <label><span>${escape(t('Paper'))}</span><select data-orrery-paper>
+          ${paper.map(row => `<option value="${escape(row.id)}" ${row.id === 'a3' ? 'selected' : ''}>${escape(row.label)}</option>`).join('')}
+        </select></label>
+        <label><span>${escape(t('Format'))}</span><select data-orrery-format>
+          <option value="pdf">${escape(t('PDF'))}</option>
+          <option value="svg">${escape(t('SVG'))}</option>
+        </select></label>
+        <button type="button" class="btn btn-secondary btn-sm" data-orrery-download>${escape(t('Export orrery'))}</button>
+      </div>
+      <p class="side-note" data-orrery-status role="status"></p>` : '';
     holder.innerHTML = `
       <canvas class="sky-orrery-canvas" width="360" height="360" role="img" aria-label="${escape(t('The system from above'))}"></canvas>
       <div class="sky-orrery-time">
@@ -104,6 +117,7 @@
         <label><span data-orrery-date></span>
           <input type="range" data-orrery-day min="0" max="${Math.round(year * YEARS)}" step="0.5" value="0"></label>
       </div>
+      ${exportControls}
       <ul class="sky-orrery-legend">${legend}</ul>
       ${companion ? `<p class="side-note">${escape(t('The companion star lies {distance} AU away, off the edge of this view, toward the arrow.', {distance: Math.round(companion.distance_au)}))}</p>` : ''}
       ${planets.length ? '' : `<p class="side-note">${escape(t('Add sibling planets and an asteroid belt in the Sky setup to see them here.'))}</p>`}
@@ -240,6 +254,25 @@
       frame = win.requestAnimationFrame(tick);
     });
     slider.addEventListener('input', () => { pause(); draw(); });
+    const download = holder.querySelector('[data-orrery-download]');
+    download?.addEventListener('click', async () => {
+      pause();
+      const status = holder.querySelector('[data-orrery-status]');
+      download.disabled = true;
+      status.textContent = t('Drawing the orrery');
+      try {
+        await options.download({
+          day: slider.value,
+          format: holder.querySelector('[data-orrery-format]').value,
+          size: holder.querySelector('[data-orrery-paper]').value,
+        });
+        status.textContent = t('Orrery downloaded.');
+      } catch (error) {
+        status.textContent = error.message || t('The orrery could not be drawn.');
+      } finally {
+        download.disabled = false;
+      }
+    });
     draw();
     return Object.freeze({
       stop() { stopped = true; pause(); },

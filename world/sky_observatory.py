@@ -90,7 +90,7 @@ def clean(value):
     if out['star_seed'] != int(out['star_seed']):
         raise ValueError('Sky seed must be an integer')
     out['star_seed'] = int(out['star_seed'])
-    for kind, specs, limit in [('moons', MOON_FIELDS, 4), ('host_moons', MOON_FIELDS, 4), ('planets', PLANET_FIELDS, 6),
+    for kind, specs, limit in [('moons', MOON_FIELDS, 8), ('host_moons', MOON_FIELDS, 8), ('planets', PLANET_FIELDS, 16),
                                ('impacts', IMPACT_FIELDS, 64)]:
         rows = value.get(kind, [])
         if not isinstance(rows, list) or len(rows) > limit:

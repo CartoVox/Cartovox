@@ -19,7 +19,7 @@
  const defaults={moons:{name:'Moon',mass_lunar:.1,radius_km:800,distance_km:200000,inclination_deg:5,node_deg:0,phase_deg:0,albedo:.12},
  planets:{name:'Companion',radius_earth:1,distance_au:1.7,phase_deg:90,albedo:.3,colour:'#c9a46b'},impacts:{name:'Authored impact',lat:0,lon:0,radius_km:25}};
  defaults.host_moons={...defaults.moons,distance_km:1_500_000};
- const bodyLimits={moons:4,host_moons:4,planets:6,impacts:64};
+ const bodyLimits={moons:8,host_moons:8,planets:16,impacts:64};
  /* What the foot's Export writes: the catalogue as JSON, or a star chart
     drawn for print (world/star_chart.py). */
  const EXPORTS=[['catalogue','Sky catalogue (JSON)'],['north:png','Northern star chart (PNG)'],['north:svg','Northern star chart (SVG)'],
@@ -479,8 +479,22 @@
    orreryView?.stop();orreryView=null;holder.textContent=t('Loading…');
    try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory/orrery`);const body=await response.json();
     if(state.activeWorldId!==id||!node('sky-orrery').open)return;if(!response.ok)throw Error(body.error||t('The orrery could not load.'));
-    orreryView=Orrery.render(holder,body,{window:win,dateText});
+    orreryView=Orrery.render(holder,body,{window:win,dateText,download:params=>downloadOrrery(id,params)});
    }catch(error){holder.textContent=error.message;}
+  }
+  async function downloadOrrery(id, {format, size, day}) {
+   const lang=globalThis.__atlasInterfaceLanguage?.language?.()||'en';
+   const params=new URLSearchParams({format,size,day,lang});
+   const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory/orrery?${params}`);
+   if(!response.ok){
+    const problem=await response.json().catch(()=>({}));
+    throw Error(globalThis.AtlasInterfaceLanguage?.say(problem.i18n?.error,problem.error)
+     ||problem.error||t('The orrery could not be drawn.'));
+   }
+   const url=URL.createObjectURL(await response.blob());
+   const link=doc.createElement('a');
+   link.href=url;link.download=`orrery.${format}`;link.click();
+   win.setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   /* The year's eclipses beside the eclipse picture: each one's date and
      kind, and Show, which stands the observer where it is seen best at its

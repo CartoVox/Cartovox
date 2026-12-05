@@ -122,3 +122,52 @@ def test_typing_during_a_save_keeps_the_newer_form_edit(atlas_page):
     page.locator('#sky-save').click()
     expect(page.locator('#sky-status')).to_have_text('Saved')
     assert sky.load(str(atlas_page.server.world_dir))['constellation_names']==['Typed while saving']
+
+
+def test_a_large_system_reopens_maps_and_exports(atlas_page, tmp_path):
+    from world import sky_observatory as sky
+
+    directory = str(atlas_page.server.world_dir)
+    sky.save(directory, {'revision': sky.revision(directory), 'setup': {
+        'planets': [{'name': f'Planet {i + 1}', 'distance_au': 1.8 + .25 * i}
+                    for i in range(15)],
+        'moons': [{'name': f'Moon {i + 1}', 'distance_km': 50000 + 22000 * i,
+                   'mass_lunar': .0001, 'radius_km': 20} for i in range(7)],
+        'belt_inner_au': 3., 'belt_outer_au': 3.2,
+    }})
+    page, _ = _open(atlas_page)
+    page.locator('#sky-setup-section > summary').click()
+    for kind, count, name in [('planets', 16, 'Outermost planet'), ('moons', 8, 'Eighth moon')]:
+        add = page.locator(f'[data-sky-add={kind}]')
+        add.click()
+        expect(add).to_be_disabled()
+        rows = page.locator(f'[data-sky-kind={kind}]')
+        expect(rows).to_have_count(count)
+        rows.last.locator('[data-sky-body=name]').fill(name)
+    page.locator('#sky-save').click()
+    expect(page.locator('#sky-status')).to_have_text('Saved')
+
+    atlas_page.reload()
+    page, _ = _open(atlas_page)
+    page.locator('#sky-orrery > summary').click()
+    expect(page.locator('.sky-orrery-legend')).to_contain_text('Outermost planet')
+    page.locator('[data-orrery-paper]').select_option('a4')
+    page.locator('[data-orrery-format]').select_option('svg')
+    with page.expect_download() as received:
+        page.locator('[data-orrery-download]').click()
+    assert received.value.suggested_filename == 'orrery.svg'
+    destination = tmp_path / 'orrery.svg'
+    received.value.save_as(destination)
+    chart = destination.read_text()
+    assert 'Outermost planet' in chart and 'Eighth moon' in chart
+    assert page.locator('#sky-observatory').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+
+    page.locator('#sky-body-maps').click()
+    bodies = page.locator('#sky-bm-body')
+    expect(bodies.locator('option[value="moon-8"]')).to_have_text('Eighth moon')
+    expect(bodies.locator('option[value="planet-16"]')).to_have_text('Outermost planet')
+    bodies.select_option('planet-16')
+    expect(page.locator('#sky-bm-title')).to_have_text('Outermost planet', timeout=120000)
+    page.locator('[data-bm-view=globe]').click()
+    expect(page.locator('[data-bm-view=globe]')).to_have_attribute('aria-pressed', 'true')
+    expect(page.locator('#sky-bm-canvas')).to_be_visible()

@@ -711,22 +711,9 @@ def _crossings(values: np.ndarray, days: np.ndarray, level: float = 0.0):
     return found
 
 
-def orrery(cfg: Any, setup: Mapping[str, Any]) -> Dict[str, Any]:
-    """The system from above and this world's sky through one year.
-
-    ``setup`` is the Sky & planet setup (world/sky_observatory.py clean):
-    its planets and belt. Everything is circular and in one plane except
-    the home planet's own orbit, which is the climate's.
-    """
-    from .ui_text import Text
-    year = float(cfg.year_length_days)
+def orrery_layout(cfg: Any, setup: Mapping[str, Any]) -> Dict[str, Any]:
+    """Shared star, planet and belt geometry for the moving and printed views."""
     day_hours = float(cfg.day_length_hours)
-    at = _home(cfg)
-    days = np.arange(0.0, year + 1e-9, 1.0 / APPARENT_STEPS_PER_DAY)
-    home_path = []
-    for day in np.arange(0.0, year + 1e-9, max(year / 360.0, 0.25)):
-        _lam, home = at(float(day))
-        home_path.append([round(float(day), 3), round(float(home[0]), 5), round(float(home[1]), 5)])
     mode = star_system(cfg)
     m1, m2, l1, l2 = _pair(cfg)
     stars = [{"name": "first", "mass_solar": m1, "luminosity_solar": l1}]
@@ -745,13 +732,44 @@ def orrery(cfg: Any, setup: Mapping[str, Any]) -> Dict[str, Any]:
         stars.append({"name": "second", "mass_solar": m2, "luminosity_solar": l2,
                       "distance_au": _float(getattr(cfg, "companion_distance_au", 40.0), 40.0),
                       "longitude_deg": _float(getattr(cfg, "companion_longitude_deg", 120.0), 120.0) % 360.0})
-    planets, apparent, events = [], [], []
+    planets = []
     for index, body in enumerate(setup.get("planets") or []):
         colour = body.get("colour") or DEFAULT_PLANET_COLOURS[index % len(DEFAULT_PLANET_COLOURS)]
         period = sibling_period_local_days(cfg, body["distance_au"])
         planets.append({"name": body["name"], "distance_au": body["distance_au"],
                         "period_local_days": round(period, 4), "phase_deg": body["phase_deg"],
                         "radius_earth": body["radius_earth"], "colour": colour})
+    belt = None
+    inner = float(setup.get("belt_inner_au") or 0.0)
+    outer = float(setup.get("belt_outer_au") or 0.0)
+    if inner > 0.0 and outer > inner:
+        belt = {"inner_au": inner, "outer_au": outer,
+                "periods_local_days": [round(sibling_period_local_days(cfg, inner), 2),
+                                       round(sibling_period_local_days(cfg, outer), 2)]}
+    return {"star_system": mode, "stars": stars, "planets": planets, "belt": belt}
+
+
+def orrery(cfg: Any, setup: Mapping[str, Any]) -> Dict[str, Any]:
+    """The system from above and this world's sky through one year.
+
+    ``setup`` is the Sky & planet setup (world/sky_observatory.py clean):
+    its planets and belt. Everything is circular and in one plane except
+    the home planet's own orbit, which is the climate's.
+    """
+    from .ui_text import Text
+    year = float(cfg.year_length_days)
+    day_hours = float(cfg.day_length_hours)
+    at = _home(cfg)
+    days = np.arange(0.0, year + 1e-9, 1.0 / APPARENT_STEPS_PER_DAY)
+    home_path = []
+    for day in np.arange(0.0, year + 1e-9, max(year / 360.0, 0.25)):
+        _lam, home = at(float(day))
+        home_path.append([round(float(day), 3), round(float(home[0]), 5), round(float(home[1]), 5)])
+    layout = orrery_layout(cfg, setup)
+    mode = layout["star_system"]
+    apparent, events = [], []
+    for body in layout["planets"]:
+        colour = body["colour"]
         longitudes, elongations = apparent_longitudes(cfg, body, days)
         rate = np.gradient(longitudes, days)
         retrograde = rate < 0.0
@@ -813,20 +831,12 @@ def orrery(cfg: Any, setup: Mapping[str, Any]) -> Dict[str, Any]:
                            "label": label})
     events = [row for row in events if 1.0 <= row["day"] < year + 1.0]
     events.sort(key=lambda row: (row["day"], row["kind"]))
-    belt = None
-    inner = float(setup.get("belt_inner_au") or 0.0)
-    outer = float(setup.get("belt_outer_au") or 0.0)
-    if inner > 0.0 and outer > inner:
-        belt = {"inner_au": inner, "outer_au": outer,
-                "periods_local_days": [round(sibling_period_local_days(cfg, inner), 2),
-                                       round(sibling_period_local_days(cfg, outer), 2)]}
     return {
         "schema_version": SCHEMA_VERSION,
         "year_local_days": year, "day_hours": day_hours,
-        "star_system": mode, "stars": stars,
+        **layout,
         "home": {"distance_au": float(cfg.orbital_distance_au),
                  "eccentricity": float(cfg.orbital_eccentricity), "path": home_path},
-        "planets": planets, "belt": belt,
         "apparent": {"step_days": 1.0 / APPARENT_STEPS_PER_DAY, "bodies": apparent},
         "events": events,
         "limits": Text("Sibling planets move on circles in the home orbit's plane, at Kepler's "

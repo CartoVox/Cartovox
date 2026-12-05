@@ -84,7 +84,7 @@ def test_moonless_world_and_bad_orbits_are_explicit(world):
     assert result['moons'][0]['name']=='Close moon'
 
 
-@pytest.mark.parametrize('change',[{'activity':float('nan')},{'moons':[{}]*5},{'schema_version':99},{'star_seed':-1},{'constellation_names':['a']*13}])
+@pytest.mark.parametrize('change',[{'activity':float('nan')},{'moons':[{}]*9},{'host_moons':[{}]*9},{'planets':[{}]*17},{'schema_version':99},{'star_seed':-1},{'constellation_names':['a']*13}])
 def test_invalid_setup_never_writes(world,change):
     before=set(world.iterdir())
     with pytest.raises(ValueError):sky.save(str(world),{'revision':sky.revision(str(world)),'setup':change})
@@ -261,3 +261,42 @@ def test_day_and_night_lights_the_worlds_own_ground(world):
     if (share > .99).any() and (share < .01).any():
         # Land and sea are told apart by colour, not only by brightness.
         assert np.abs(noon[share > .99].mean(0) - noon[share < .01].mean(0)).max() > 20
+
+
+def test_maximum_sky_setup_persists_through_reports_maps_and_charts(world):
+    from pypdf import PdfReader
+    from studio_routes.observatory import get_orrery, get_star_chart
+    from world.body_maps import body_list
+
+    planets = [{'name': f'Marker planet {i + 1}', 'distance_au': 1.8 + .25 * i}
+               for i in range(16)]
+    moons = [{'name': f'Marker moon {i + 1}', 'distance_km': 50000 + 22000 * i,
+              'mass_lunar': .0001, 'radius_km': 20} for i in range(8)]
+    setup = {'planets': planets, 'moons': moons,
+             'host_moons': [{**row, 'distance_km': row['distance_km'] * 10} for row in moons],
+             'belt_inner_au': 2.8, 'belt_outer_au': 3.1}
+    sky.save(str(world), {'revision': sky.revision(world), 'setup': setup})
+    saved = sky.load(world)
+    assert [len(saved[key]) for key in ('planets', 'moons', 'host_moons')] == [16, 8, 8]
+    reading = sky.view(str(world), layer='stars')
+    assert reading['planets'][-1]['name'] == 'Marker planet 16'
+    assert reading['moons'][-1]['name'] == 'Marker moon 8'
+    assert {'planet-16', 'moon-8'} <= {row['id'] for row in body_list(world)['bodies']}
+
+    moving = get_orrery('w', str(world), {}, {})
+    assert moving.status == 200
+    assert len(moving.body['apparent']['bodies']) == 16
+    assert moving.body['belt']['outer_au'] == 3.1
+    svg = get_orrery('w', str(world), {'format': ['svg'], 'size': ['a4']}, {})
+    assert svg.status == 200
+    assert b'Marker planet 16' in svg.body and b'Marker moon 8' in svg.body
+    assert b'<image' not in svg.body
+    (world / 'orrery.svg').write_bytes(svg.body)
+    pdf = get_orrery('w', str(world), {'format': ['pdf'], 'size': ['poster-36']}, {})
+    assert pdf.status == 200
+    page, = PdfReader(io.BytesIO(pdf.body)).pages
+    assert float(page.mediabox.width) == pytest.approx(36 * 72)
+    assert float(page.mediabox.height) == pytest.approx(24 * 72)
+    assert 'Marker planet 16' in page.extract_text() and 'Marker moon 8' in page.extract_text()
+    assert get_orrery('w', str(world), {'format': ['png']}, {}).status == 400
+    assert get_star_chart('w', str(world), {'kind': ['tonight']}, {}).status == 200

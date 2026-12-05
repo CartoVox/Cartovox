@@ -21,3 +21,9 @@ CartoVox 1.1.3 follows CartoVox 1.1.2, released on 6 December 2026.
   slower. Now the seasons run side by side, as they do on the CPU.
 - On Windows and Linux, Settings › Performance now explains that GPU acceleration is Mac-only
   and that the CPU builds the same worlds.
+
+## Sky & planet
+
+- Sky setup supports up to 16 companion planets and eight added moons around each host.
+- Export the orrery as a printable PDF or an editable SVG, with planet orbits, your asteroid belt,
+  and an inset showing the moons that orbit your world.
