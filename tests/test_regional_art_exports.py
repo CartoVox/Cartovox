@@ -15,8 +15,8 @@ from world.regional_projects import update_regional_projects
 from world.regional_refinement_render import render_sheet
 
 
-@pytest.mark.parametrize('view', ART_VIEWS)
-@pytest.mark.parametrize('refined', [False, True])
+# Every view unrefined, and one refined: refinement does not depend on the view.
+@pytest.mark.parametrize('view,refined', [*[(view, False) for view in ART_VIEWS], (next(iter(ART_VIEWS)), True)])
 def test_saved_art_in_world_and_single_map_bundles_keeps_exact_pixels(saved, view, refined):
     data = update_regional_projects(str(saved), {'action':'create', 'title':'Ink coast',
         'view':view, 'lat':0, 'lon':-40, 'radius_km':1200})

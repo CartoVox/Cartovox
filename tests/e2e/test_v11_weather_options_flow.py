@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from playwright.sync_api import expect
 
-from test_environment_atlas_flow import _environment_fields
+from environment_atlas_helpers import _environment_fields
 
 pytestmark = pytest.mark.e2e
 

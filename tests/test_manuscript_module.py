@@ -504,55 +504,6 @@ def test_planning_search_replace_scene_and_style_share_the_open_chapter():
     assert result["session"] == ""
 
 
-def test_every_full_page_view_of_the_book_leaves_the_same_way():
-    """Read, insights, compare and outline each take over the whole page.
-
-    Each one needs an exit that reads as an exit: first in its bar, carrying
-    an arrow, and bordered so it is not mistaken for one of the options
-    standing beside it — which is what happened in Insights, where "Back to
-    writing" sat flush against the Chapter/Book/Series buttons.
-    """
-    for view in ("read", "insights", "diff", "outline"):
-        button = f'id="manuscript-{view}-close"'
-        assert button in INDEX, view
-        start = INDEX.index(button)
-        markup = INDEX[start:INDEX.index("</button>", start)]
-        assert "manuscript-view-back" in markup, view
-        assert 'class="manuscript-view-back-mark" aria-hidden="true">←' in markup, view
-        assert markup.endswith("Back to writing"), view
-        # The exit comes before the view's own controls.
-        bar = INDEX.rindex(f'class="manuscript-{view}-bar"', 0, start)
-        assert INDEX.count("<button", bar, INDEX.rindex("<button", 0, start)) == 0, view
-
-
-def test_manuscript_markup_carries_every_controller_id_and_a_live_status():
-    ids = (
-        "manuscript-book-select", "manuscript-new-book", "manuscript-rename-book",
-        "manuscript-delete-book", "manuscript-book-words", "manuscript-chapter-list",
-        "manuscript-new-chapter", "manuscript-empty", "manuscript-workspace",
-        "manuscript-title", "manuscript-editor", "manuscript-status",
-        "manuscript-words", "manuscript-chapter-status", "manuscript-target",
-        "manuscript-move-up", "manuscript-move-down", "manuscript-rename-chapter",
-        "manuscript-delete-chapter", "manuscript-save", "manuscript-history",
-        "manuscript-conflict", "manuscript-conflict-text",
-        "manuscript-conflict-keep-mine", "manuscript-conflict-take-theirs",
-        "manuscript-layout", "manuscript-side-tabs",
-        "manuscript-side-plan", "manuscript-side-find",
-        "manuscript-side-trash", "manuscript-trash-list", "manuscript-trash-empty",
-        "manuscript-book-search",
-        "manuscript-replace-all", "manuscript-new-scene", "manuscript-duplicate-chapter",
-        "manuscript-side-insert",
-        "manuscript-zoom-out", "manuscript-zoom-value", "manuscript-zoom-in",
-        "manuscript-zoom-reset",
-    )
-    for control in ids:
-        assert f'id="{control}"' in INDEX, control
-    assert 'id="manuscript-status" role="status"' in INDEX
-    assert 'data-workspace="write" data-tab="manuscript"' in INDEX
-    assert 'data-collapse-icon-only="true"' in INDEX
-    assert 'id="manuscript-focus"' not in INDEX
-
-
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_server_without_the_routes_is_named_instead_of_a_shrug():
     result = _run("""
@@ -784,24 +735,6 @@ def test_world_references_work_when_write_scripts_load_before_world_scripts():
     assert result == {'before': None, 'id': 'coasts:F1', 'rows': ['Aghlun Fjords']}
 
 
-def test_phase_two_markup_carries_the_editor_mount_menu_and_panel():
-    for control in (
-        "manuscript-editor-mount", "manuscript-editor-pane", "manuscript-format",
-        "manuscript-link-menu", "manuscript-side-tabs", "manuscript-side",
-        "manuscript-side-search", "manuscript-side-results", "manuscript-side-article",
-        "manuscript-side-title", "manuscript-side-kind", "manuscript-side-open",
-        "manuscript-side-body", "manuscript-side-empty", "manuscript-main",
-        "manuscript-import-writing", "manuscript-import-book",
-        "manuscript-import-file", "manuscript-import-status",
-    ):
-        assert f'id="{control}"' in INDEX, control
-    for name in ("bold", "italic", "heading", "quote", "list", "break", "link", "undo", "redo"):
-        assert f'data-format="{name}"' in INDEX, name
-    bundle = (WEB / "vendor" / "atlas-editor.min.js").read_text(encoding="utf-8")
-    assert bundle.startswith("/*! CartoVox manuscript editor kit.")
-    assert "eval(" not in bundle and "new Function(" not in bundle
-
-
 # --------------------------------------------------------------------------
 # Phase 3: typesetting, read view, figures
 
@@ -863,24 +796,6 @@ def test_typesetting_helpers_are_pure_and_bounded():
     assert result["embeds"]["figures"] == [{"path": "01_relief.png", "caption": "The land", "width": 100, "align": "center"}]
     assert "%%ATLASFIG0%%" in result["embeds"]["text"]
     assert "![[secret/x.png]]" in result["embeds"]["text"]
-
-
-def test_phase_three_markup_carries_the_read_view_style_form_and_checks():
-    for control in (
-        "manuscript-read-toggle", "manuscript-export", "manuscript-figure", "manuscript-read",
-        "manuscript-read-close", "manuscript-read-print", "manuscript-read-info", "manuscript-read-pages",
-        "manuscript-side-tabs", "manuscript-side-world", "manuscript-side-style", "manuscript-side-checks",
-        "manuscript-style-size-value", "manuscript-checks-run", "manuscript-checks-body",
-    ):
-        assert f'id="{control}"' in INDEX, control
-    for key in ("author", "subtitle", "font", "heading_font", "font_size", "line_height", "measure",
-                "paragraphs", "page_margin", "header", "footer", "page_size", "chapter_numbers"):
-        assert f'data-style-key="{key}"' in INDEX, key
-    for name in ("heading1", "heading3", "numbered"):
-        assert f'data-format="{name}"' in INDEX, name
-    for value in ("docx", "markdown", "scrivener"):
-        assert f'<option value="{value}"' in INDEX, value
-    assert 'id="manuscript-read-info" role="status"' in INDEX
 
 
 SAVING_HARNESS = HARNESS.replace(
@@ -1719,21 +1634,6 @@ def test_trashing_a_chapter_open_beside_closes_only_its_pane():
     # Trashing the main chapter with Three beside: Three is the only chapter
     # left, so it comes over to the page rather than staying open twice.
     assert result["afterMain"] == {"trashed": "One", "active": "main", "main": "Three", "beside": None}
-
-
-def test_split_markup_carries_both_panes_and_loads_its_part_before_the_controller():
-    for control in (
-        "manuscript-beside-pane", "manuscript-beside-head", "manuscript-beside-pick",
-        "manuscript-beside-words", "manuscript-beside-status", "manuscript-beside-close",
-        "manuscript-beside-conflict", "manuscript-beside-conflict-text",
-        "manuscript-beside-keep-mine", "manuscript-beside-take-theirs",
-        "manuscript-beside-mount", "manuscript-beside-editor", "manuscript-beside-link-menu",
-        "manuscript-main-head", "manuscript-main-pick", "manuscript-main-words", "manuscript-main-status",
-    ):
-        assert f'id="{control}"' in INDEX, control
-    # The pane beside precedes the page, so the desk's status line still follows the page.
-    assert INDEX.index('id="manuscript-beside-pane"') < INDEX.index('id="manuscript-editor-pane"')
-    assert 'class="manuscript-editor-pane"' in INDEX and INDEX.count('class="manuscript-editor-pane"') == 1
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

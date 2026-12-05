@@ -12,7 +12,7 @@ pytestmark = pytest.mark.e2e
 
 
 def test_failed_ground_cycle_preserves_weather_and_saved_reason(atlas_page, tmp_path, monkeypatch):
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     from world import desert_ground as dg
     from world.biomes import BIOME_INDEX
     directory=atlas_page.server.world_dir
@@ -85,7 +85,7 @@ def test_failed_ground_cycle_preserves_weather_and_saved_reason(atlas_page, tmp_
 
 
 def test_fixed_light_inspector_reads_one_steady_ground_and_its_band(atlas_page, tmp_path):
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     from world.biomes import BIOME_INDEX
     directory=atlas_page.server.world_dir
     _environment_fields(directory)

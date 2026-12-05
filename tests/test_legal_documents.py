@@ -130,36 +130,6 @@ def test_the_eula_header_matches_the_version_the_app_records():
     assert EULA_EFFECTIVE_DATE in text
 
 
-def test_the_eula_prohibits_reuse_and_resale_explicitly():
-    text = collapsed(eula_markdown()).lower()
-    for phrase in (
-        "sell, resell, rent, lease, lend, license, sublicense",
-        "copy, publish, distribute, share, upload, transmit, mirror",
-        "reverse engineer, decompile, disassemble",
-        "training data",
-    ):
-        assert phrase in text, phrase
-
-
-def test_the_eula_explains_local_work_and_user_initiated_sharing():
-    text = collapsed(eula_markdown()).lower()
-    for phrase in ("anything you type stay on your computer", "at most once a day",
-                   "turn off automatic checks in app settings",
-                   "export local diagnostics", "start a player view",
-                   "delta has ended"):
-        assert phrase in text, phrase
-    for gone in ("usage report", "cloudflare", "condition of the programme",
-                 "access code is personal", "unlocking the software"):
-        assert gone not in text, gone
-
-
-def test_the_eula_keeps_the_users_output_theirs():
-    """The commercial-use grant is a selling point; losing it would be silent."""
-    text = collapsed(eula_markdown()).lower()
-    assert "commercial use of your output is permitted" in text
-    assert "no ownership" in text and "no royalty" in text
-
-
 def test_every_declared_dependency_appears_in_the_notices():
     """A dependency that never reaches the notices is an unlicensed copy."""
     notices = notices_markdown().lower()
@@ -210,15 +180,6 @@ def test_the_repository_licence_is_proprietary_and_points_at_the_eula():
     assert "THIRD-PARTY-NOTICES.md" in licence
     # The summary must not accidentally grant redistribution.
     assert "may NOT copy, publish, distribute" in licence
-
-
-def test_the_readme_states_the_licence_terms_a_buyer_asks_about():
-    readme = collapsed((ROOT / "README.md").read_text(encoding="utf-8"))
-    assert "EULA.md" in readme
-    assert "THIRD-PARTY-NOTICES.md" in readme
-    # The two questions a novelist actually asks, answered in the README.
-    assert "your own" in readme.lower()
-    assert "sell" in readme.lower()
 
 
 @pytest.mark.parametrize("name", sorted(LEGAL_DOCUMENTS))

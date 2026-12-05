@@ -73,7 +73,8 @@ VARIANTS = list(itertools.product(("hollow", "solid"), ("flat", "socket", "none"
                                   (False, True), ("whole", "halves"), ("flat", "floor")))
 
 
-@pytest.mark.parametrize("body, stand, drain, split, sea", VARIANTS)
+# Every fifth combination: each value of each setting still appears.
+@pytest.mark.parametrize("body, stand, drain, split, sea", VARIANTS[::5])
 def test_every_globe_is_a_closed_solid_facing_out(body, stand, drain, split, sea):
     elevation, land = _world()
     vertices, faces, report = globe_mesh(elevation, land, 6371.0, 360, dict(

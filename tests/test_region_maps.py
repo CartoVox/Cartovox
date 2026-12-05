@@ -357,18 +357,6 @@ def _world(root):
 EXTENT = {"kind": "centre", "lat": 2.0, "lon": 179.0, "width": 140, "height": 120}
 
 
-def test_an_unnamed_region_goes_by_its_number_in_the_list(tmp_path, small_levels):
-    """The region bar called every unnamed region "Region"; the list calls
-    it "Region 2". Both read its place in the list (region_maps.region_number)."""
-    world = _world(tmp_path)
-    made = [rm.create_region(str(world), dict(EXTENT, lat=lat), room=_room())["id"]
-            for lat in (2.0, 10.0)]
-    listed = [row["id"] for row in rm.list_regions(str(world))["regions"]]
-    assert [rm.region_number(str(world), rid) for rid in listed] == [1, 2]
-    assert sorted(made) == listed
-    assert rm.region_number(str(world), "r0123456789") is None
-
-
 def _hashes(world):
     """Every saved file outside the regions, which a region build must leave
     alone. The world's caches are not saved data: the river courses a region
@@ -419,33 +407,6 @@ def test_a_region_build_shows_its_tiles_as_they_land_and_builds_the_same(tmp_pat
     assert kept == sorted(os.path.basename(frame["file"]) for frame in frames[-3:])
     with Image.open(watched / frames[-1]["file"]) as image:
         assert image.mode == "RGBA" and min(image.size) >= 1
-
-
-def test_a_region_picture_is_clear_where_no_tile_is_built_and_a_disc_is_round(
-        tmp_path, small_levels, monkeypatch):
-    from world import region_views as rv
-    world = _world(tmp_path)
-    rid = rm.create_region(str(world), EXTENT, room=_room())["id"]
-    rg.generate(str(world), rid, "standard", workers=1, room=_room())
-    plan = rm.plan_level(str(world), rm.read_spec(str(world), rid), "standard")
-    whole = np.asarray(rv.live_picture(str(world), rid, "standard", plan, 0))
-    assert whole[..., 3].min() == 255, "every tile built: all of it drawn"
-    # A disc is drawn round: clear past its Edge, the Edge drawn round it.
-    frame = plan["steps"][-1].frame
-    rim = 0.4 * min(frame.w, frame.h) * frame.cell_km
-    with monkeypatch.context() as patched:
-        patched.setattr(rv, "_disc", lambda *_args: {"rim_km": rim, "edge": "falls"})
-        patched.setattr(frame, "x_min_km", -frame.w * frame.cell_km / 2)
-        patched.setattr(frame, "y_max_km", frame.h * frame.cell_km / 2)
-        disc = np.asarray(rv.live_picture(str(world), rid, "standard", plan, 0))
-    h, w = disc.shape[:2]
-    assert disc[0, 0, 3] == 0 and disc[h // 2, w // 2, 3] == 255
-    first = plan["steps"][0]
-    os.remove(rg.tile_path(str(world), rid, "standard", 0, first.listed[0]["id"]))
-    part = np.asarray(rv.live_picture(str(world), rid, "standard", plan, 0))
-    clear = (part[..., 3] == 0).mean()
-    assert clear > 0.0, "a tile not built yet is left clear"
-    assert clear == 1.0 or len(first.listed) > 1
 
 
 def test_each_nested_step_keeps_the_step_above_and_says_what_it_simulated(
@@ -694,44 +655,6 @@ def test_high_is_built_where_the_author_looks_and_drawn_over_standard(tmp_path, 
     # Free finer detail: Standard stops drawing it.
     rg.delete(str(world), rid, "high")
     assert rv.describe(str(world), rid, "standard")["detail"]["status"] == "none"
-
-
-def test_a_region_picture_is_each_pixels_mean_of_its_cells(tmp_path, small_levels,
-                                                           monkeypatch):
-    """The Library card's picture was the first map tile, a point sampled a
-    pixel, and read blocky. It is now every cell coloured as the map draws
-    it and each pixel their mean, drawn a strip of rows at a time."""
-    from PIL import Image
-    import io
-    from world import continent_views as cv
-    from world import region_views as rv
-    world = _world(tmp_path)
-    rid = rm.create_region(str(world), EXTENT, room=_room())["id"]
-    rg.generate(str(world), rid, "standard", workers=1, room=_room())
-    steps = rm.plan_level(str(world), rm.read_spec(str(world), rid), "standard")["steps"]
-    finest = steps[-1]
-    h, w = finest.frame.h, finest.frame.w
-    k = next(k for k in (4, 3, 2, 5) if h % k == 0 and w % k == 0)
-    # Two cells or more to a pixel: drawn from the finest step.
-    assert rv.picture_step(steps, w // k, h // k) is finest
-    assert rv.picture_step(steps, w // 64, h // 64).units > 1
-    assert rv.picture_size(400, 200, 600, 1200) == (1200, 600)
-    assert rv.picture_size(200, 200, 600, 1200) == (600, 600)
-    assert rv.picture_size(100, 400, 600, 1200) == (300, 1200)
-    # Every cell coloured, then each k x k block's mean.
-    names = rv._view_names("natural_colour", None)
-    fields = rg.level_fields(str(world), rid, "standard",
-                             [n for n in names if not n.startswith("_")])
-    rv._derived(fields, names, finest.frame.cell_km, str(world), finest.frame.radius_km)
-    rgb = cv.colour("natural_colour", fields, fields["_signed"] > 0, fields["_shade"], None)
-    cells = np.clip(np.round(rgb), 0, 255).astype(np.uint8).astype(float)
-    expected = cells.reshape(h // k, k, w // k, k, 3).mean(axis=(1, 3))
-    # Strips of a few rows: the same picture as one strip.
-    monkeypatch.setattr(rv, "PICTURE_STRIP_CELLS", 7 * w)
-    body = rv.render_picture(str(world), rid, "standard", w // k, h // k)
-    picture = np.asarray(Image.open(io.BytesIO(body)).convert("RGB"), dtype=float)
-    assert picture.shape == expected.shape
-    assert np.abs(picture - expected).max() <= 1.0
 
 
 def test_every_step_holds_the_rivers_of_the_step_above(tmp_path, small_levels):

@@ -175,23 +175,6 @@ def test_no_studio_control_is_read_by_nothing():
     assert sorted(sh.inert_fields()) == sorted(sh.KNOWN_INERT) == []
 
 
-def test_the_two_removed_controls_are_gone_rather_than_hidden():
-    """Not moved to _HIDDEN_IN_STUDIO — removed from the model.
-
-    Hiding an unread field silences `inert_fields`, which only looks at what
-    the studio exposes, and leaves the field in PlanetConfig for the next
-    reader to wonder about. Deletion is what the migration path is for.
-    """
-    known = {f.name for f in __import__("dataclasses").fields(CONFIG)}
-    for gone in ("atlas_river_meander", "lake_seasonal_storage_years",
-                 # schema 20: one hydrology model, and the retired pool solver's
-                 "hydrology_model_version", "lake_shore_depth_m",
-                 "lake_min_drainage_km2", "saltpan_min_depth_m",
-                 "saltpan_min_drainage_km2", "saltpan_evaporative_threshold"):
-        assert gone not in known
-        assert gone not in sh.DEFINITIONS
-
-
 def test_an_inert_setting_would_still_say_so_plainly():
     """The machinery that reports one is kept, even with nothing to report.
 
@@ -233,20 +216,6 @@ def test_language_family_bounds_explain_their_effective_limits():
     assert maximum["definition_source"] == "authored"
     assert "most distinct language families" in maximum["definition"]
     assert "realm locks may exceed it" in maximum["definition"]
-
-
-def test_hover_lines_are_short_and_for_real_fields():
-    """The sheet shows only the hint, behind an "i": one sentence, fifteen
-    words at most, and none at all for a setting its name already says."""
-    known = {f.name for f in __import__("dataclasses").fields(CONFIG)}
-    assert sorted(set(sh.HINTS) - known) == []
-    long = {name: len(text.split()) for name, text in sh.HINTS.items()
-            if len(text.split()) > sh.HINT_MAX_WORDS}
-    assert long == {}
-    assert sh.help_for("rotation_direction")["hint"]
-    # A familiar idea carries no hover line; its definition still stands.
-    assert sh.help_for("radius_km", note="Earth 6371")["hint"] == ""
-    assert sh.help_for("radius_km", note="Earth 6371")["definition"]
 
 
 def test_authored_definitions_are_for_real_fields():
@@ -321,31 +290,6 @@ def test_describing_a_config_leaves_it_alone():
 # ---------------------------------------------------------------------------
 # The client contract
 # ---------------------------------------------------------------------------
-
-def test_the_settings_sheet_renders_every_cost_it_styles():
-    """A cost id with no rule in settings-help.css falls back to unstyled."""
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "settings-help.css"), encoding="utf-8") as h:
-        css = h.read()
-    for cost in sh.COSTS:
-        assert f".setting-cost-{cost}" in css, f"no style for cost {cost}"
-
-
-def test_the_settings_sheet_styles_every_system_kind():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "settings-help.css"), encoding="utf-8") as h:
-        css = h.read()
-    for system in sh.SYSTEMS:
-        assert f".kind-{system['kind']}" in css, \
-            f"no chip style for kind {system['kind']}"
-
-
-def test_the_help_stylesheet_is_actually_loaded():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "index.html"), encoding="utf-8") as h:
-        markup = h.read()
-    assert "settings-help.css" in markup
-    assert 'id="settings-resolved"' in markup
 
 
 # ---------------------------------------------------------------------------

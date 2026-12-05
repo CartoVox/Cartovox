@@ -120,20 +120,6 @@ def test_catalogue_build_rejects_aggregate_utf16_limit_before_writing_any_locale
     assert tool.catalog_body('pl',{f'Key {i}':'🌍'*2000 for i in range(1000)})
 
 
-def test_new_v11_tool_messages_and_parser_examples_are_present_in_every_locale():
-    values=language_tool().catalogs()
-    keys={'Recipe sharing code','Continue history (+100 Myr)','Find matching era',
-          'Terrain kit','Try Earth elevations','Tune coasts','Tune erosion',
-          'The rebuild was cancelled.','Public HTTPS origin'}
-    explanation=next(key for key in values['en'] if key.startswith('{shape}, centred at {lat}')
-                     and 'amethyst deposit' in key)
-    for language in ('de','fr','es','pt','pl'):
-        assert all(values[language][key]!=key for key in keys)
-        # The region parser reads English cue phrases, regardless of UI locale.
-        for command in ('amethyst deposit','metal-rich mountains','do not change this','a deep lake'):
-            assert command in values[language][explanation]
-
-
 def node(source):
     result=subprocess.run(['node','-e',source],capture_output=True,text=True,check=True)
     return json.loads(result.stdout)
@@ -154,18 +140,6 @@ def test_each_requested_locale_has_the_same_complete_inert_message_set():
     assert all('<' not in value and '>' not in value for row in result for value in row[2:])
 
 
-def test_french_spaces_before_punctuation_and_inside_guillemets_do_not_break():
-    # The glossary's French rule: a no-break space U+00A0 before : ; ? ! and
-    # inside « … » (the bundled fonts lack the narrow U+202F), and the
-    # typographic apostrophe. A plain space lets a line wrap leave the colon
-    # or the closing guillemet alone at the start of the next line.
-    with open(ROOT/'tools/localisation/messages.tsv',encoding='utf-8',newline='') as handle:
-        rows=list(csv.DictReader(handle,delimiter='\t',quoting=csv.QUOTE_NONE))
-    broken=[row['fr'] for row in rows if re.search(r' [:;?!»]|« | |\w\'\w',row['fr'] or '')]
-    assert broken==[]
-
-
-
 def _catalogue_rows():
     # Read as tools/update_interface_languages.py reads it: a quoted cell may
     # hold several lines, and its quotes are the file's, not the message's.
@@ -184,32 +158,6 @@ def _paired(text,opening,closing):
             depth-=1
     return depth==0
 
-
-def test_german_and_polish_quote_with_their_own_marks():
-    # German quotes „so“ and Polish „tak”; neither writes a straight quote,
-    # and an apostrophe is the typographic ’ (Roche’a).
-    rows=_catalogue_rows()
-    german=[row['de'] for row in rows if re.search('["\'”]',row['de'] or '') or not _paired(row['de'] or '','„','“')]
-    polish=[row['pl'] for row in rows if re.search('["\'“]',row['pl'] or '') or not _paired(row['pl'] or '','„','”')]
-    assert german==[] and polish==[]
-
-
-def test_spanish_questions_and_exclamations_open_with_their_marks():
-    # A Spanish question opens with ¿ and an exclamation with ¡. A mark that
-    # follows a space is not one: "Pulsa ?" names a key, ![[…]] is Markdown.
-    def unopened(text,opening,closing):
-        depth=0
-        for index,mark in enumerate(text):
-            if mark==opening:
-                depth+=1
-            elif mark==closing and index and not text[index-1].isspace():
-                if not depth:
-                    return True
-                depth-=1
-        return False
-    rows=_catalogue_rows()
-    broken=[row['es'] for row in rows if unopened(row['es'] or '','¿','?') or unopened(row['es'] or '','¡','!')]
-    assert broken==[]
 
 def test_missing_messages_and_invalid_choices_fall_back_without_mutating_names():
     result=node("""

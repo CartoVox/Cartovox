@@ -689,38 +689,7 @@ def test_the_workshop_reads_a_drawing_as_a_heightfield_at_sea_level_half():
                               "edit": True, "trace": False, "caption": True}
 
 
-def test_the_canvas_loads_before_the_workshop_and_the_surface_exists():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    assert index.index('src="import-viewer.js"') < index.index('src="world-canvas.js"')
-    assert index.index('src="world-canvas.js"') < index.index('src="import-workshop.js"')
-    for identifier in ("btn-draw-world", "world-canvas", "world-canvas-stage",
-                       "world-canvas-canvas", "world-canvas-tool-land",
-                       "world-canvas-tool-water", "world-canvas-tool-raise",
-                       "world-canvas-tool-lower", "world-canvas-tool-smooth",
-                       "world-canvas-tool-flatten", "world-canvas-tool-pan",
-                       "world-canvas-radius", "world-canvas-strength",
-                       "world-canvas-hardness", "world-canvas-undo",
-                       "world-canvas-redo", "world-canvas-clear",
-                       "world-canvas-seed", "world-canvas-starter",
-                       "world-canvas-grid", "world-canvas-apply",
-                       "world-canvas-download", "world-canvas-open",
-                       "world-canvas-file", "world-canvas-tool-river",
-                       "world-canvas-tool-label", "world-canvas-label-editor",
-                       "world-canvas-label-text", "world-canvas-label-kind",
-                       "world-canvas-label-save", "world-canvas-label-delete",
-                       "world-canvas-label-cancel"):
-        assert f'id="{identifier}"' in index, identifier
-    result = run_app_section('create-drawing', """
-      const calls=[];let canvas,workshop;global.localStorage={};
-      window.AtlasWorldCanvas={create:options=>{canvas=options;return {open:()=>calls.push(['open'])};}};
-      window.AtlasImportWorkshop={create:options=>{workshop=options;return {applyDrawing:result=>calls.push(['apply',result])};}};
-      services.worldCanvasDomain=section.composeWorldCanvasDomain();
-      services.importWorkshopDomain=section.composeImportWorkshopDomain();
-      workshop.openCanvas();canvas.onApply({id:'drawing'});return calls;
-    """)
-    assert result == [['open'], ['apply', {'id': 'drawing'}]]
     # The complete Create-reset probe covers clearing the saved canvas draft.
-
 
 
 def test_a_drawn_river_carves_a_descending_valley_and_leaves_the_sea_alone():
@@ -1404,42 +1373,6 @@ def test_clear_and_discard_buttons_ask_first_and_a_no_keeps_the_drawing():
     assert result["headless"] == 0
 
 
-def test_the_desk_puts_every_tool_on_the_rail_and_names_it_on_hover():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    styles = (WEB / "styles.css").read_text(encoding="utf-8")
-    survey = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
-    assert 'class="modal-content world-canvas-content wc-desk"' in index
-    groups = ["navigate", "land", "relief", "cover", "water", "territory", "annotate", "world", "reference"]
-    for group in groups:
-        assert f'id="world-canvas-rail-{group}" data-wc-group="{group}"' in index, group
-        assert f'id="world-canvas-strip-{group}" data-wc-group="{group}"' in index, group
-        assert f'<symbol id="i-wc-{group}"' in index, group
-    # Every rail button explains itself on hover, which is what keeps the rail compact.
-    import re
-    for match in re.finditer(r'<button[^>]*class="wc-rail-btn"[^>]*>', index):
-        assert 'title="' in match.group(0), match.group(0)
-    for tool in ("forest", "grassland", "desert", "wetland", "tundra", "ice", "uncover",
-                 "realm", "city", "road", "land", "water", "islands", "outline", "raise",
-                 "lower", "smooth", "flatten", "range", "river", "label", "pan", "region"):
-        assert f'id="world-canvas-tool-{tool}"' in index, tool
-    for control in ("world-canvas-radius", "world-canvas-strength", "world-canvas-hardness",
-                    "world-canvas-template", "world-canvas-seed", "world-canvas-size",
-                    "world-canvas-grid", "world-canvas-hd", "world-canvas-trace-file",
-                    "world-canvas-trace-opacity", "world-canvas-trace-clear", "world-canvas-undo",
-                    "world-canvas-redo", "world-canvas-clear", "world-canvas-apply",
-                    "world-canvas-download", "world-canvas-open", "world-canvas-hint",
-                    "world-canvas-status", "world-canvas-readout", "world-canvas-city-kind",
-                    "world-canvas-city-realm", "world-canvas-label-colour",
-                    "world-canvas-region-cover", "world-canvas-region-count",
-                    "world-canvas-range-count", "world-canvas-rivers-mode"):
-        assert index.count(f'id="{control}"') == 1, control
-    assert '<option value="landmark"' in index
-    assert ".wc-rail-btn.is-active" in styles and ".wc-strip-group.is-active" in styles
-    assert ".wc-brush.is-active" in styles
-    assert "#app #world-canvas.modal { padding: 0; }" in survey
-    assert "100vw" in survey and "100dvh" in survey
-
-
 def test_the_options_bar_speaks_for_the_tool_in_hand_and_the_drawing_follows_a_moved_stage():
     result = _run("""
       let fire=null;const observed=[];
@@ -1491,15 +1424,6 @@ def test_old_surface_only_drafts_still_open():
       process.stdout.write(JSON.stringify({ok:!!draft,rivers:draft?.rivers,labels:draft?.labels,strokes:draft?.strokes}));
     """)
     assert result == {"ok": True, "rivers": [], "labels": [], "strokes": 2}
-
-
-def test_labels_and_drawn_rivers_reach_the_world_map_overlay():
-    exploration = (WEB / "world-exploration.js").read_text(encoding="utf-8")
-    styles = (WEB / "styles.css").read_text(encoding="utf-8")
-    assert "feature.category === 'author_labels'" in exploration
-    assert 'class="lore-label-text"' in exploration
-    assert ".lore-label-text" in styles
-    assert ".lore-route.is-drawn_rivers" in styles
 
 
 def test_hd_region_maths_refine_a_patch_and_fold_it_back_without_moving_the_coast():

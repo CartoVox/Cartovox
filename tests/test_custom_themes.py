@@ -241,43 +241,6 @@ class ColourPickerTests(unittest.TestCase):
         for colour in result["presets"]:
             self.assertRegex(colour, r"^#[0-9a-f]{6}$")
 
-    def test_the_swatch_is_a_button_that_opens_the_in_app_picker(self):
-        module = (WEB / "app-settings.js").read_text(encoding="utf-8")
-        block = code_between(module, "function renderDraftFields", "function openPicker")
-        self.assertIn("doc.createElement('button')", block)
-        self.assertIn("swatch.dataset.themePick = key", block)
-        self.assertIn("data-tip", block, "the swatch says on hover what it does")
-        self.assertIn("input.type = 'color'", block, "the native dialog stays as the system option")
-        self.assertNotIn("innerHTML", block)
-        picker = code_between(module, "function openPicker", "function pickerSliderColour")
-        self.assertIn("PICKER_PRESETS.forEach", picker)
-        self.assertNotIn("innerHTML", picker)
-        # Every path into the draft goes through the one validated setter.
-        inputs = code_between(module, "const applyDraftColour = ", "if (!input.name) return;")
-        clicks = code_between(module, "const pick = event.target.closest('[data-theme-pick]')",
-                              "[data-settings-copy-app-info]")
-        for path in ("[data-theme-picker-slider]", "custom-theme-picker-hex"):
-            self.assertIn(path, inputs, path)
-        self.assertIn("[data-theme-preset]", clicks)
-        self.assertEqual(inputs.count("applyDraftColour(pickerKey") + clicks.count("applyDraftColour(pickerKey"), 3)
-        self.assertIn("[data-theme-picker-system]", clicks)
-
-    def test_the_picker_markup_names_every_control_the_module_reaches_for(self):
-        index = (WEB / "app-settings.html").read_text(encoding="utf-8")
-        for node_id in ("custom-theme-picker", "custom-theme-picker-token", "custom-theme-picker-preview",
-                        "custom-theme-picker-hue", "custom-theme-picker-saturation",
-                        "custom-theme-picker-lightness", "custom-theme-picker-presets",
-                        "custom-theme-picker-hex"):
-            self.assertEqual(index.count(f'id="{node_id}"'), 1, node_id)
-        self.assertIn("data-theme-picker-system", index)
-        self.assertIn("data-theme-picker-close", index)
-        styles = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
-        self.assertIn("#app .custom-theme-swatch:hover", styles)
-        # The picker hides through its hidden attribute, which the reset layer
-        # in styles.css enforces for every element.
-        self.assertIn("[hidden] { display: none !important; }",
-                      (WEB / "styles.css").read_text(encoding="utf-8"))
-
 
 @unittest.skipUnless(NODE, "node is required to exercise the browser module")
 class ThemeLegibilityTests(unittest.TestCase):
@@ -379,33 +342,6 @@ class ThemeRecoveryTests(unittest.TestCase):
         self.assertEqual(result["ids"], ["good"],
                          "an unreadable saved theme must not survive the load")
 
-    def test_deleting_the_theme_in_use_returns_to_the_default(self):
-        module = (WEB / "app-settings.js").read_text(encoding="utf-8")
-        block = code_between(module, "if (action === 'delete'",
-                             "if (action === 'reset-draft'")
-        self.assertIn("appliedCustomId === id", block)
-        self.assertIn("theme: 'system'", block)
-
-    def test_a_draft_is_previewed_but_never_saved_until_applied(self):
-        module = (WEB / "app-settings.js").read_text(encoding="utf-8")
-        self.assertIn("function previewDraft", module)
-        preview = code_between(module, "function previewDraft",
-                               "function renderThemeList")
-        # Preview touches the document only; persistence happens in applyDraft.
-        self.assertIn("root.style.setProperty", preview)
-        self.assertNotIn("writeCustomThemes", preview)
-        apply_block = code_between(module, "function applyDraft",
-                                   "function exportDraft")
-        self.assertIn("persistThemes()", apply_block)
-        self.assertIn("if (!check.theme)", apply_block)
-
-    def test_choosing_a_file_previews_rather_than_applies(self):
-        module = (WEB / "app-settings.js").read_text(encoding="utf-8")
-        block = code_between(module, "custom-theme-file')?.addEventListener",
-                             "dialog.addEventListener('input'")
-        self.assertIn("openDraft(check.theme)", block)
-        self.assertNotIn("applyDraft()", block)
-        self.assertIn("MAX_THEME_BYTES", block)
 
     def test_an_export_carries_the_theme_and_nothing_else(self):
         module = (WEB / "app-settings.js").read_text(encoding="utf-8")

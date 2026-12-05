@@ -11,7 +11,7 @@ pytestmark = pytest.mark.e2e
 
 
 def test_campaign_keeps_route_weather_settings_and_exports_recorded_plan(atlas_page):
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     from test_travel_result_flow import _calculate_route, _prepare_route
     from world.weather_sheet import save_weather_sheet
     directory = atlas_page.server.world_dir
@@ -54,7 +54,7 @@ def test_campaign_keeps_route_weather_settings_and_exports_recorded_plan(atlas_p
 
 def test_campaign_keeps_actual_ground_readings_and_marks_an_edited_path(atlas_page, tmp_path):
     import numpy as np
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     from test_travel_result_flow import _calculate_route, _prepare_route
     from world.biomes import BIOME_INDEX
     directory = atlas_page.server.world_dir

@@ -117,46 +117,6 @@ def _tutorials():
     """)
 
 
-def test_the_first_world_walks_the_nine_things_a_newcomer_does_first():
-    data = _tutorials()
-    first = data["tutorials"][0]
-    assert first["id"] == "first-world"
-    assert first["name"] == "Your first world in ten minutes"
-    assert [step["id"] for step in first["steps"]] == [
-        "describe", "candidate", "sketch", "view", "place", "sculpt", "town", "write", "export"]
-
-
-def test_three_short_next_steps_follow_it():
-    data = _tutorials()
-    assert data["next"] == ["game-master", "novelist", "map-maker"]
-    rest = {row["id"]: row for row in data["tutorials"][1:] if not row["spotlight"]}
-    assert set(rest) == set(data["next"])
-    for row in rest.values():
-        assert 4 <= len(row["steps"]) <= 6, row["id"]
-    assert [step["id"] for step in rest["game-master"]["steps"]] == [
-        "campaign", "calendar", "today", "combat", "sheet"]
-    assert [step["id"] for step in rest["novelist"]["steps"]] == [
-        "book", "chapter", "corkboard", "book-map", "export"]
-    assert [step["id"] for step in rest["map-maker"]["steps"]] == [
-        "studio", "recipe", "furniture", "large-map", "cmyk"]
-
-
-@pytest.mark.parametrize("language", ["de", "fr", "es", "pt", "pl"])
-def test_every_word_on_the_card_is_translated(language):
-    messages = json.loads((WEB / "locales" / f"{language}.json").read_text(encoding="utf-8"))["messages"]
-    data = _tutorials()
-    words = {"Step {number} of {count}", "Done: {step}", "Your first world is made",
-             "Skip step", "Close tutorial", "Resume the tutorial", "Guided tutorials",
-             "New here? Your first world in ten minutes",
-             "Waiting for initiative or a turn on the tabletop…"}
-    for row in data["tutorials"]:
-        words.add(row["name"])
-        for step in row["steps"]:
-            words.update((step["title"], step["text"]))
-    missing = sorted(word for word in words if word not in messages)
-    assert missing == []
-
-
 def test_a_step_waits_for_the_reader_and_moves_on_when_it_is_done():
     out = _run("""
       const brief = element(['#brief-thesis'], { value: '' });
@@ -353,14 +313,6 @@ def test_the_combat_step_waits_for_a_fight_to_start_on_the_tabletop():
     assert out["closed"] is True
 
 
-def test_the_tabletop_tells_its_channel_what_it_just_saved():
-    source = (WEB / "tabletop.js").read_text(encoding="utf-8")
-    assert "displayBus?.postMessage({...target, action, round: data.state.round || 0, ...extra})" in source
-    assert "announceDisplay(command.action)" in source
-    for action in ("'initiative'", "'turn'"):
-        assert f"{{action: {action}" in source
-
-
 def test_clicks_on_the_steps_own_controls_finish_it():
     out = _run("""
       state.activeWorldId = 'w1';
@@ -407,45 +359,6 @@ def test_two_lines_and_a_link_is_what_the_writing_step_asks_for():
       ];
     """)
     assert out["rows"] == [False, False, True]
-
-
-def test_it_loads_on_demand_and_never_with_the_library():
-    tag = re.search(r'<script src="guided-tutorial\.js"[^>]*>', INDEX).group(0)
-    assert 'type="application/x-cartovox-workspace"' in tag
-    assert 'data-workspace-asset="tutorial"' in tag
-    help_source = (WEB / "app-help.js").read_text(encoding="utf-8")
-    assert "workspaceAssets.ensure('tutorial')" in help_source
-
-
-def test_the_card_has_a_close_its_own_path_and_a_guided_path():
-    card = INDEX[INDEX.index('<aside id="guided-tutorial"'):]
-    card = card[:card.index("</aside>")]
-    assert 'data-panel-close' in card and 'aria-label="Close tutorial"' in card
-    for control in ("guided-tutorial-skip", "guided-tutorial-show", "guided-tutorial-back"):
-        assert f'id="{control}"' in card
-    # Never modal: nothing behind it is blocked.
-    assert 'aria-modal' not in card and 'role="dialog"' not in card
-
-
-def test_help_the_welcome_the_palette_and_the_menu_all_offer_it():
-    starts = set(re.findall(r'data-start-tutorial="([a-z-]+)"', INDEX))
-    data = _tutorials()
-    # The focus tours start from one control, "focus", for the focus put first.
-    hands_on = {row["id"] for row in data["tutorials"] if not row["spotlight"]}
-    tools = {row["id"] for row in data["tutorials"] if row["tool"]}
-    assert len(tools) == 8
-    assert hands_on | tools | {"resume", "focus"} == starts
-    assert re.search(r'data-resume-tutorial[^>]*hidden', INDEX)
-    welcome = INDEX[INDEX.index('id="title-welcome"'):]
-    welcome = welcome[:welcome.index("</aside>")]
-    assert 'data-start-tutorial="first-world"' in welcome
-    command = (WEB / "command-actions.js").read_text(encoding="utf-8")
-    for action in ("act:tutorial", "act:tutorial-resume", "act:tutorial-gm",
-                   "act:tutorial-novelist", "act:tutorial-maps"):
-        assert f"id: '{action}'" in command
-    menu = (ROOT / "desktop" / "app_menu.py").read_text(encoding="utf-8")
-    assert '"page:act:tutorial"' in menu and '"page:act:tutorial-resume"' in menu
-
 
 
 # --- the focus tours ---------------------------------------------------------

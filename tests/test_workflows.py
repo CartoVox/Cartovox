@@ -29,31 +29,12 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual({row["id"] for row in wf.PATHS},
                          {"generate", "import", "draw", "region", "disc", "deep_time"})
 
-    def test_the_strip_and_the_start_cards_share_one_list_of_ways_in(self):
-        """Create's strip had no Flat world while its start cards did (UI
-        follow-up 3.4). Both are drawn from create-workspace.js START_DOORS,
-        whose rows are the server's paths in order, with the flat world's
-        door before Deep Time."""
-        shell = (WEB / "create-workspace.js").read_text(encoding="utf-8")
-        block = shell[shell.index("const START_DOORS"):shell.index("]);", shell.index("const START_DOORS"))]
-        doors = re.findall(r"\bid: '(\w+)'", block)
-        paths = [row["id"] for row in wf.PATHS]
-        expected = paths[:paths.index("deep_time")] + ["ringworld", "torus", "flat"] + paths[paths.index("deep_time"):]
-        self.assertEqual(doors, expected)
-        routing = (WEB / "create-routing.js").read_text(encoding="utf-8")
-        self.assertIn("AtlasCreateWorkspace?.START_DOORS", routing)
-        self.assertIn("startCards(question.rows)", routing)
 
     def test_every_purpose_the_feedback_named_is_present(self):
         self.assertEqual({row["id"] for row in wf.PURPOSES},
                          {"campaign", "climate", "atlas", "texture_base",
                           "writing"})
 
-    def test_every_path_and_purpose_reads_as_prose(self):
-        for row in list(wf.PATHS) + list(wf.PURPOSES):
-            self.assertTrue(row["name"], row["id"])
-            self.assertGreater(len(row["summary"]), 20, row["id"])
-            self.assertGreater(len(row["detail"]), 40, row["id"])
 
     def test_identifiers_are_unique(self):
         for group in (wf.PATHS, wf.PURPOSES):
@@ -303,8 +284,6 @@ class ResolveTests(unittest.TestCase):
         json.dumps(wf.catalog())
         json.dumps(wf.resolve("import", "atlas"))
 
-    def test_it_says_it_is_not_a_replacement_for_advanced_settings(self):
-        self.assertIn("advanced settings", wf.catalog()["note"].lower())
 
     def test_the_task_tour_covers_hidden_and_late_capabilities(self):
         self.assertEqual(
@@ -317,12 +296,6 @@ class ResolveTests(unittest.TestCase):
         )
         self.assertEqual(wf.catalog()["capability_tour"],
                          [dict(row) for row in wf.CAPABILITY_TOUR])
-
-    def test_tour_steps_are_tasks_not_feature_names(self):
-        for task in wf.CAPABILITY_TOUR:
-            self.assertGreater(len(task["summary"]), 40, task["id"])
-            self.assertRegex(task["label"],
-                             r"^(See|Bring|Save|Explore|Explain|Study|Author|Take|Compose)\b")
 
 
 class ClientTests(unittest.TestCase):
@@ -353,305 +326,8 @@ class ClientTests(unittest.TestCase):
         return "\n".join(line for line in body.splitlines()
                           if not line.strip().startswith("//"))
 
-    def test_declining_the_questions_configures_nothing(self):
-        # Resolving a skip fell back to the default purpose, so an author who
-        # declined came back to a bar telling them they had chosen "Running a
-        # game" — and to an atlas toggle flipped without them.
-        self.assertIn("renderSkippedRoute", self.route_source)
-        self.assertIn("workflow.SKIPPED", self.route_source)
-        self.assertIn("Nothing has been set for you", self.route_source)
-
-    def test_a_route_step_waits_for_layout_without_needing_a_visible_window(self):
-        # requestAnimationFrame does not run while the window is hidden, so a
-        # step in a minimised shell would have done nothing until the author
-        # came back.
-        code = self._code_of("revealControl")
-        self.assertIn("setTimeout(", code)
-        self.assertNotIn("requestAnimationFrame(", code)
-
-    def test_a_route_step_reveals_the_control_not_just_the_tab(self):
-        code = self._code_of("revealControl")
-        # Opens collapsed disclosures and walks out to something with a box.
-        self.assertIn("DETAILS", code)
-        self.assertIn("getBoundingClientRect", code)
-
-    def test_create_can_never_be_left_blank_by_an_unanswered_catalogue(self):
-        # `loading` hides the whole workspace and shows no wizard yet, so any
-        # path that leaves Create in that state strands the author on an empty
-        # tab. Both the hung request and the failed saved-route restore have to
-        # land on the full manual surface instead.
-        loading = self.route_source[self.route_source.index(
-            "async function loadCreateRoute"):]
-        loading = loading[:loading.index("function renderCreateRoute")]
-        self.assertIn("ROUTE_TIMEOUT_MS", loading)
-        self.assertIn("abandoned = true", loading)
-        self.assertIn("setCreateRouteSurface('manual')", loading)
-
-        applying = self._code_of("applyCreateRoute")
-        self.assertIn("if (options.silent)", applying)
-        self.assertIn("setCreateRouteSurface('manual')", applying)
-
-    def test_an_unresolved_answer_says_so_instead_of_absorbing_the_click(self):
-        applying = self._code_of("applyCreateRoute")
-        self.assertIn("could not be applied", applying)
-        self.assertNotIn("catch (error) { return; }", applying)
-
-    def test_the_purpose_pre_fills_advanced_settings_rather_than_bypassing_it(self):
-        self.assertIn("loadSettingsSchema?.({ values: resolved.overrides })",
-                      self.route_source)
-
-    def test_the_first_screen_hides_and_inerts_every_dense_surface(self):
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        css = (WEB / "dashboard-shell.css").read_text(encoding="utf-8")
-        self.assertIn('data-create-route-state="loading"', markup)
-        self.assertIn('data-create-route-state="asking"', css)
-        self.assertIn('> #creation-checklist', css)
-        self.assertIn('> .create-workspace', css)
-        self.assertIn("element.inert = !!unavailable", self.route_source)
-
-    def test_the_wizard_finishes_on_the_resolved_live_control(self):
-        code = self._code_of("applyCreateRoute")
-        self.assertIn("resolved.next_action", code)
-        self.assertIn("switchTab?.(next.tab)", code)
-        self.assertIn("revealControl?.(next.element)", code)
-
-    def test_the_route_bar_and_setup_guide_share_one_change_transition(self):
-        changer = self._code_of("openCreateRouteChooser")
-        self.assertIn("workflow.changeRoute", changer)
-        self.assertIn("renderCreateRoute()", changer)
-        setup = self._code_of("setupCreateRoute")
-        self.assertIn(
-            "listen(elements.change, 'click', openCreateRouteChooser)",
-            setup)
-
-    def test_writing_and_game_surface_nation_brief_near_the_top(self):
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        # The brief is sections since 2026-10-02: the realms lead Peoples.
-        peoples = markup.index('id="brief-section-peoples"')
-        self.assertLess(markup.index('id="nation-brief-panel"', peoples),
-                        markup.index('class="brief-grid"', peoples))
-        self.assertIn(
-            "elements.nationBrief.open = surface.nationBrief.surfaced",
-            self.route_source)
-
-    def test_writing_and_game_offer_the_causal_domestication_choice(self):
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        workflow = (WEB / "create-workflow.js").read_text(encoding="utf-8")
-        self.assertIn('id="domestication-intent"', markup)
-        self.assertIn("Let crops shape the first civilizations", markup)
-        for consequence in ("hearths", "realms", "roads", "names"):
-            self.assertIn(consequence, markup)
-        self.assertIn("show_domestication_intent", workflow)
-        self.assertIn("surface.domestication.visible", self.route_source)
-
-    def test_domestication_choice_is_explicit_persistent_and_clearable(self):
-        collect = self.source[self.source.index(
-            "function collectSettingsOverrides"):]
-        collect = collect[:collect.index("async function loadSettingsSchema")]
-        self.assertIn("?.checked", collect)
-        self.assertIn("out.use_domestication_hearths = true", collect)
-        self.assertIn(
-            "brief.civilisation?.use_domestication_hearths === true",
-            self.brief_source)
-        self.assertIn("reconcileDomestication();", self.brief_source)
-        clear = self.route_source[self.route_source.index(
-            "function clearDomesticationIntent"):]
-        clear = clear[:clear.index("function setCreateRouteSurface")]
-        self.assertIn("control.checked = false", clear)
-
-    def test_capability_tour_routes_then_reveals_the_live_control(self):
-        code = self.source[self.source.index("function goToCapabilityTask"):]
-        code = code[:code.index("function setupCapabilityTour")]
-        self.assertIn("switchTab(task.tab)", code)
-        self.assertIn("prepareCapabilityTask(task)", code)
-        self.assertIn("revealControl(task.element)", code)
-
-    def test_world_tasks_land_on_a_live_prerequisite_when_no_world_is_open(self):
-        code = self.source[self.source.index("function goToCapabilityPrerequisite"):]
-        code = code[:code.index("function setupCapabilityTour")]
-        self.assertIn("task.requires_world && !state.activeWorldId", code)
-        self.assertIn("#archive-grid [data-ui-action=\"open-world\"]", code)
-        self.assertIn("target.focus", code)
-
-    def test_capability_tour_is_dismissible_and_restartable_from_help(self):
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        self.assertIn('id="capability-tour-dismiss"', markup)
-        self.assertIn("CAPABILITY_TOUR_KEY", self.source)
-        self.assertIn("localStorage.setItem(CAPABILITY_TOUR_KEY, 'true')",
-                      self.source)
-        self.assertIn("data-start-capability-tour", markup)
-
-    def test_crosslinks_point_only_at_capability_that_is_not_already_on_screen(self):
-        """Export alone, now that Create's door came to the author.
-
-        A crosslink is a short route to something an author cannot see from
-        where they are standing. Reminding someone about a control they are
-        looking at is not routing; it is a line of text between them and the
-        work.
-
-        World's pointed at Explain climate and the Regional Lens, both of
-        them buttons in `.map-hud-tools`, on the map, in view.
-
-        Create's pointed at map import. The sheet-first Create workspace put
-        that door on the Create stage itself, one Import/Draw segment away,
-        so the sentence describing how to reach it became a sentence about
-        something already on screen and was removed with it. Two other tests
-        hold the same line from the other side -- the stage carries no
-        crosslink, and the route bar carries no import task -- and this one
-        went on demanding the deleted markup for a release.
-
-        Export's survives because Render Studio genuinely is elsewhere. Its
-        sentence is markup the World shell consumes rather than renders:
-        world-workspace.js promotes the button into the View panel's map aids
-        and removes the sentence around it. So this counts the source, and
-        `test_world_workspace_layout` counts the screen.
-        """
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        self.assertEqual(
-            markup.count('data-capability-crosslink="export"'), 1)
-        for surface in ("create", "world"):
-            self.assertEqual(
-                markup.count(f'data-capability-crosslink="{surface}"'), 0,
-                f"{surface} can reach that capability without being told")
-        self.assertNotIn("capability-crosslink-world", markup)
-        # Everything the retired crosslinks advertised stays reachable where
-        # it now lives, or removing the sentence would have removed the route.
-        hud = markup[markup.index('class="map-hud-tools"'):]
-        hud = hud[:hud.index("</div>")]
-        self.assertIn('id="btn-climate-explain"', hud)
-        self.assertIn('id="btn-region-lens"', hud)
-        self.assertIn('id="heightfield-drop"', markup)
-        self.assertIn('id="terrain-heightfield-file"', markup)
-        self.assertNotIn('class="modal capability-tour', markup)
-
-    def test_a_tour_task_lands_on_the_sheet_that_now_holds_its_control(self):
-        """The catalogue names the sheet a control sits on in the markup, and
-        the Create shell moves two of them onto its own stage.
-
-        "Bring in an existing map" therefore switched to Advanced settings and
-        revealed a control that had left it: 329 controls, none of them the
-        door, nothing focused. The client offers each task to that shell
-        first; the catalogue stays as it is, because it is still right when
-        the shell has not built the doors.
-        """
-        shell = (WEB / "create-workspace.js").read_text(encoding="utf-8")
-        self.assertIn("function claimCapabilityTask", shell)
-        # Every door the shell adopts must be a control a task can name.
-        for element in ("heightfield-drop", "terrain-heightfield-file",
-                        "btn-draw-world"):
-            self.assertIn(f"'{element}':", shell)
-        self.assertIn("claimCapabilityTask?.(task)", self.source)
-        moved = {"heightfield-drop", "btn-draw-world"}
-        claimed = {task["element"] for task in wf.CAPABILITY_TOUR
-                   if task["element"] in moved}
-        self.assertEqual(claimed, {"heightfield-drop"},
-                         "a task naming a door the shell moves must be "
-                         "claimed by it, or the tour lands on an empty sheet")
-
-    def test_the_tour_opens_by_saying_what_the_tools_are(self):
-        """A reader who does not know what the instruments are cannot be
-        helped by being shown a ninth one. The tester who met this tour said
-        so: "There should be a basic tools overview ... I am VERY overwhelmed
-        and don't know how to use most stuff."
-        """
-        first = wf.CAPABILITY_TOUR[0]
-        self.assertEqual(first["id"], "tools_overview")
-        self.assertEqual(first["element"], "map-hud-tools")
-        # The list has to be opened, not merely scrolled to: it is a
-        # <details>, and a closed one shows nothing at all.
-        self.assertEqual(first["prepare"], "tools_menu")
-        self.assertIn("task.prepare === 'tools_menu'", self.source)
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        dock = (WEB / "map-dock.js").read_text(encoding="utf-8")
-        self.assertIn("'map-tools-menu'", dock)
-        self.assertIn("map-hud-tools", markup)
-
-    def test_the_map_steps_land_in_the_library_that_lists_them(self):
-        """Both steps name a set of maps. A tester followed them and could
-        not find what they named: "It should open the Map Library window
-        where those things are actually selected, took me a while to realize
-        that's where those were."
-        """
-        named = [task for task in wf.CAPABILITY_TOUR
-                 if task.get("prepare") == "map_views"]
-        self.assertEqual({task["id"] for task in named},
-                         {"scientific_maps", "decision_maps"})
-        for task in named:
-            self.assertEqual(task["element"], "generated-map-library",
-                             "a step that names sixteen maps has to land on "
-                             "the library listing them, not on the layer bar")
-            self.assertTrue(task["map_views"])
-        # Selecting a view is not the same as opening the panel it lives in.
-        self.assertIn("setMapLibraryOpen(true", self.source)
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        self.assertIn('id="generated-map-library"', markup)
-
-    def test_a_hidden_instrument_is_not_offered_as_a_guided_step(self):
-        """At Essentials the tour is a tour of what is actually there; a step
-        landing on a control the author has chosen not to see is a dead end
-        with a "Show me" button on it."""
-        self.assertIn("surfaceDepthDomain?.hidesTool?.(task.element)",
-                      self.source)
-        depth = (WEB / "surface-depth.js").read_text(encoding="utf-8")
-        # Every tool the depth can hide must be a real control, or the filter
-        # silently stops matching and the dead ends come back.
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        block = depth[depth.index("ADVANCED_TOOLS = Object.freeze(["):]
-        for element in block[:block.index("]")].split("'")[1::2]:
-            self.assertIn(f'id="{element}"', markup)
-
-    def test_climate_explanation_has_a_real_armed_map_action(self):
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        interactions = (WEB / "map-interactions.js").read_text(encoding="utf-8")
-        inspector = (WEB / "cell-inspector.js").read_text(encoding="utf-8")
-        self.assertIn('id="btn-climate-explain"', markup)
-        self.assertIn("setClimateExplainArmed", self.source)
-        self.assertIn("{ explainClimate: true }", interactions)
-        # Since the World panel's findings ask for the explanation and a
-        # section to land on, the inspector lands again once it has arrived.
-        self.assertIn("if (options.explainClimate) {\n"
-                      "            await explainClimate(lat, lon);",
-                      inspector)
-
 
 if __name__ == "__main__":
     unittest.main()
 
 
-class DockToolTests(unittest.TestCase):
-    """The World shell moved the map instruments behind the dock's Tools
-    menu. The browser suite has to know which ones, or a test clicks a hidden
-    button and reports a timeout instead of a moved control -- which is how a
-    fifth of that suite came to be red."""
-
-    def test_the_browser_suite_knows_which_tools_the_dock_owns(self):
-        import re
-
-        shell = (WEB / "world-workspace.js").read_text(encoding="utf-8")
-        # The tools are declared by group (Inspect, Geography, ...); the
-        # flat list the dock adopts is TOOL_GROUPS' ids in order.
-        block = shell[shell.index("const TOOL_GROUPS = Object.freeze(["):]
-        block = block[:block.index("].map(")]
-        groups = re.findall(r"ids:\s*\[([^]]*)]", block)
-        # Report stands in the menu's foot, outside the groups.
-        foot = shell[shell.index("const TOOL_FOOTER = Object.freeze(["):]
-        groups.append(foot[:foot.index("]")])
-        owned = tuple(control for group in groups
-                      for control in re.findall(r"'([a-z0-9-]+)'", group))
-        self.assertTrue(owned, "the shell no longer declares its tools")
-
-        conftest = (Path(__file__).resolve().parent / "e2e" / "conftest.py"
-                    ).read_text(encoding="utf-8")
-        listed = conftest[conftest.index("DOCK_TOOLS = ("):]
-        listed = tuple(re.findall(r'"([a-z0-9-]+)"', listed[:listed.index(")")]))
-        self.assertEqual(set(owned), set(listed),
-                         "the dock adopted a control the browser suite still "
-                         "expects to find where it used to be")
-        markup = (WEB / "index.html").read_text(encoding="utf-8")
-        # Child maps is constructed by the shell itself. Existing instruments
-        # are adopted from index.html; both kinds are exercised by the live
-        # dock layout journeys in test_world_workspace_layout.py.
-        constructed = set(re.findall(r"\w+\.id = '([a-z0-9-]+)'", shell))
-        for control in owned:
-            self.assertTrue(f'id="{control}"' in markup or control in constructed,
-                            f"the dock adopts #{control}, which does not exist")

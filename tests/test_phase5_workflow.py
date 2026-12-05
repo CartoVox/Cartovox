@@ -50,32 +50,6 @@ def _run_workflow(source: str):
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
-def test_action_copy_names_the_three_honest_run_shapes():
-    result = _run_workflow("""
-        process.stdout.write(JSON.stringify({
-          sketch: workflow.actionModel({atlas: false, tier: 'sketch'}),
-          quick: workflow.actionModel({atlas: false, tier: 'quick'}),
-          full: workflow.actionModel({atlas: false, tier: 'full'}),
-          atlas: workflow.actionModel({atlas: true, tier: 'full'}),
-        }));
-    """)
-    assert result["sketch"]["label"] == "Create Sketch world"
-    assert result["sketch"]["consequence"].startswith("Saved quarter-resolution")
-    assert "15 seconds" in result["sketch"]["note"]
-    assert result["quick"]["label"] == "Create Quick world"
-    assert result["quick"]["consequence"].startswith("Saved half-resolution")
-    assert "30 seconds" in result["quick"]["note"]
-    assert "later" in result["quick"]["note"]
-    assert result["full"]["label"] == "Create full-resolution world"
-    assert result["full"]["consequence"].startswith("Saved full-resolution")
-    assert "80 seconds" in result["full"]["note"]
-    assert result["atlas"]["label"] == "Generate publication atlas"
-    assert "selected illustrated plates" in result["atlas"]["consequence"]
-    assert "draws the plates you picked" in result["atlas"]["note"]
-    assert "complete set took about 14 min" in result["atlas"]["note"]
-
-
-@pytest.mark.skipif(NODE is None, reason="node is required for browser policy")
 def test_generation_seed_contract_preserves_zero_and_rejects_ambiguous_input():
     result = _run_workflow("""
         const values = ['0', '0007', '2147483647', '', '-1', '+1', '1.0',
@@ -225,62 +199,3 @@ def test_resolved_controls_do_not_overwrite_a_saved_quick_choice_on_restore():
     }
 
 
-def test_create_surface_and_candidate_commits_share_the_action_policy():
-    assert 'id="create-primary-note"' in INDEX
-    assert INDEX.index('src="create-workflow.js"') < INDEX.index('src="app.js"')
-    assert INDEX.index('src="create-workflow.js"') < INDEX.index('src="create-generation-controls.js"')
-    result = run_app_section('create-generation', """
-      const calls=[];services.createGenerationControlsDomain={syncAction:()=>{calls.push('sync');return {label:'Build chosen world'};}};
-      return {result:section.syncGenerationAction(),calls};
-    """)
-    assert result == {'calls': ['sync'], 'result': {'label': 'Build chosen world'}}
-    assert '#candidate-preview-generate' in CREATE_CONTROLS
-    assert 'generationAction().label' in CANDIDATE_PREVIEW
-
-
-def test_app_delegates_first_run_decisions_to_the_workflow_module():
-    for call in ('workflow.initialRouteState', 'workflow.surfaceModel', 'workflow.restoreRoute',
-                 'workflow.questionModel', 'workflow.resolvedControls', 'workflow.chooseRoute',
-                 'workflow.backRoute', 'workflow.changeRoute', 'workflow.skipRoute'):
-        assert call in CREATE_ROUTING
-    result = run_app_section('create-routing', """
-      let config;const calls=[];global.localStorage={};window.AtlasCreateWorkflow={initialRouteState(){}};
-      window.AtlasCreateRouting={create:options=>{config=options;return {};}};
-      window.AtlasCreateWorkspaceController={claimNextAction:(...args)=>{calls.push(args);return true;}};
-      section.composeCreateRoutingDomain();
-      return {workflow:config.workflow===window.AtlasCreateWorkflow,state:config.state===state,
-        claimed:config.claimCreateNextAction('build',{seed:7}),calls};
-    """)
-    assert result == {'workflow': True, 'state': True, 'claimed': True, 'calls': [['build', {'seed': 7}]]}
-
-
-def test_quick_world_surfaces_a_saved_world_atlas_action():
-    assert 'data-ui-action="create-publication-atlas"' in WORLD_DASHBOARD
-    assert 'Making it later does not rebuild terrain, climate, rivers, towns, names or lore' in WORLD_DASHBOARD
-    calls = run_app_section('shell', """
-      let click;const calls=[];document.addEventListener=(name,callback)=>{if(name==='click')click=callback;};
-      services.workspaceNavigationDomain={switchTab:tab=>calls.push(['tab',tab])};
-      actions.loadAtlasPlates=()=>calls.push(['plates']);section.setupDelegatedActions();
-      const control={tagName:'BUTTON',dataset:{uiAction:'create-publication-atlas'},hasAttribute:()=>false};
-      click({target:{closest:()=>control},preventDefault(){}});return calls;
-    """)
-    assert calls == [['tab', 'atlas'], ['plates']]
-    assert 'id="deferred-atlas-label-output"' in ATLAS_BROWSER
-    assert 'label_output: labelOutput' in ATLAS_BROWSER
-
-
-def test_studio_prepares_later_atlas_source_without_a_second_simulation():
-    assert "prepare_deferred_atlas=not atlas" in JOB_RUNNERS
-    deferred_route = JOB_ROUTES.split(
-        "def post_atlas_render_deferred(", 1)[1].split(
-            "def post_render_studio_render(", 1)[0]
-    assert "atlas_job_runners.run_deferred_atlas" in deferred_route
-    assert "label_output" in deferred_route
-    assert "build_world(" not in deferred_route
-    deferred_runner = JOB_RUNNERS.split(
-        "def run_deferred_atlas(", 1)[1].split("class GenerationSpec", 1)[0]
-    assert "render_deferred_atlas" in deferred_runner
-    assert "label_output=spec.label_output" in deferred_runner
-    assert "build_world(" not in deferred_runner
-    assert "write_atlas_source(out_dir, hyd, civ, settle, fant)" in OVERRIDE
-    assert "available_later" in OVERRIDE

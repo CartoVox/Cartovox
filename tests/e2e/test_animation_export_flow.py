@@ -14,7 +14,7 @@ pytestmark = pytest.mark.e2e
 
 @pytest.mark.parametrize('theme', ['dark', 'light'])
 def test_saved_sources_export_gif_and_mp4_with_recovery(atlas_page, tmp_path, theme):
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     from world.geologic_history import CycleConfig, GeologicCycle, GeologicHistory, save_history
     _environment_fields(atlas_page.server.world_dir)
     page = atlas_page.page

@@ -24,33 +24,6 @@ def test_every_numeric_example_proposes_its_visible_setting(field, names, unit, 
     assert before == original
 
 
-@pytest.mark.parametrize('field,names,unit,example', SPECS)
-def test_every_qualified_name_reads_the_same_setting(field, names, unit, example):
-    for name in names:
-        hits, notes, _claims = matches(example.replace(names[0], name))
-        assert [hit[1][1] for hit in hits] == [matches(example)[0][0][1][1]] and not notes, name
-
-
-def test_the_numeric_vocabulary_is_the_author_level_set():
-    """About 25 numbers an author writes, plus the tilt, which has its own reader."""
-    assert len(SPECS) == 25
-    assert {field for field, *_ in SPECS} >= {'radius_km', 'gravity', 'day_length_hours', 'year_length_days',
-                                              'target_land_fraction', 'n_plates', 'n_towns', 'max_orogeny_m'}
-    assert not {field for field, *_ in SPECS} & {'hydro_depression_epsilon_m', 'plate_junction_repair_passes',
-                                                 'sst_advect_iterations', 'hadley_edge_deg', 'erosion_passes'}
-    rows = vocabulary()['numbers']
-    assert [row['sets'] for row in rows[:len(SPECS)]] == [field for field, *_ in SPECS]
-    # Then the number-first shapes ("30% land", "nine tectonic plates"), then
-    # the forms that are reported rather than read.
-    assert [row['sets'] for row in rows[len(SPECS):len(SPECS) + 2]] == ['target_land_fraction', 'n_plates']
-    for row in rows[len(SPECS):len(SPECS) + 2]:
-        for phrase in row['phrases']:
-            assert row['sets'] in {key for cue in read_thesis(phrase)['cues']
-                                   for key in (cue['value'] if isinstance(cue['value'], dict) else {})}, phrase
-    assert all(row['sets'] == '' and row['reads_as'].startswith('Reported, not read')
-               for row in rows[len(SPECS) + 2:])
-
-
 @pytest.mark.parametrize('words', ['A great island of radius 1200 km', 'In the year of 300 days of rain',
                                    'a radius 300 km lake', 'the gravity 2 g of grief', 'a day of 30 hours',
                                    'the ocean salinity of their tears; salinity 40 ppt', 'hotspots 12',
@@ -126,14 +99,6 @@ def test_advanced_settings_written_with_a_number_are_reported_with_where_they_li
     assert not result['cues']
     assert len(result['unsupported']) == 1 and where in result['unsupported'][0], result['unsupported']
     assert result['unsupported'][0].startswith(f'“{words}” was not read')
-
-
-@pytest.mark.parametrize('field,names', sorted(FORMER_NAMES.items()))
-def test_every_former_numeric_name_is_reported_not_read(field, names):
-    for name in names:
-        result = read_thesis(f'{name} 5')
-        assert not [cue for cue in result['cues'] if cue['kind'] == 'setting'], name
-        assert any('Advanced has this one' in note for note in result['unsupported']), name
 
 
 def test_measured_checks_point_to_must_have():

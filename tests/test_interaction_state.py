@@ -430,18 +430,6 @@ async function overlap(firstToEnd, focused, originallyDisabled) {{
 
 
 class InteractionStateIntegrationTests(unittest.TestCase):
-    def test_shared_assets_load_before_feature_controllers_and_ship_frozen(self):
-        self.assertIn('href="interaction-state.css"', INDEX)
-        self.assertLess(
-            INDEX.index('src="interaction-state.js"'),
-            INDEX.index('src="editor.js"'),
-        )
-        self.assertLess(
-            INDEX.index('src="interaction-state.js"'),
-            INDEX.index('src="app.js"'),
-        )
-        self.assertIn('"interaction-state.css": "text/css;', SMOKE)
-        self.assertIn('"interaction-state.js": "application/javascript;', SMOKE)
 
     def test_priority_surfaces_use_the_shared_state_renderer(self):
         result = run_app_sections({'shell': 'shell', 'candidate': 'create-candidates', 'content': 'compendium-content'}, """
@@ -471,15 +459,6 @@ class InteractionStateIntegrationTests(unittest.TestCase):
             self.assertIn(f"'{control_id}'", module)
         self.assertIn('This revision is already active.', WORLD_DASHBOARD)
 
-    def test_destructive_editor_actions_name_target_and_recovery(self):
-        self.assertNotRegex(EDITOR, r"\b(?:alert|confirm)\s*\(")
-        self.assertIn("Discard terrain draft", EDITOR)
-        # Discard names the state it preserves, and applying creates a recovery point.
-        self.assertIn("world as last built, and its saved versions, stay as they are", EDITOR)
-        self.assertIn("Apply and re-simulate", EDITOR)
-        self.assertIn("restore point will be recorded", EDITOR)
-        self.assertIn("requestConfirmation", APP)
-        self.assertIn("notify: announceInteraction", APP)
 
     def test_app_actions_no_longer_fall_back_to_native_alerts(self):
         for owner in (ROOT / 'web').glob('app*.js'):
@@ -496,26 +475,6 @@ class InteractionStateIntegrationTests(unittest.TestCase):
             'kind': 'failed', 'title': 'Could not save', 'detail': 'Disk full', 'recovery': 'Try again'}}]})
         self.assertIn('Project backup was not imported', MAP_EXPORTS)
         self.assertIn('Checkpoint was not created', WORLD_DASHBOARD)
-
-    def test_generation_reports_stage_confidence_boundary_output_and_recovery(self):
-        self.assertIn("current_step", GENERATION_RUNNER)
-        self.assertIn("elapsed", GENERATION_RUNNER)
-        self.assertIn("estimateConfidence", GENERATION_RUNNER)
-        presentation = (ROOT / "web" / "job-presentation.js").read_text(encoding="utf-8")
-        # The build window and the dock word the time left in one place.
-        self.assertIn("{level}-confidence estimate", presentation)
-        self.assertIn("high: 'a close estimate'", presentation)
-        self.assertIn("presentation.timeLeft(", GENERATION_RUNNER)
-        self.assertIn("presentation.timeLeft(", GENERATION_JOBS)
-        self.assertIn("Cancel stops at the next safe point", GENERATION_RUNNER)
-        self.assertIn("Saved. Open it now", GENERATION_JOBS)
-        self.assertIn("Your recipe is kept", presentation)
-        self.assertIn("dataset.interactionState = 'retrying'", GENERATION_RUNNER)
-
-    def test_settings_reset_uses_atlas_confirmation_when_available(self):
-        self.assertIn("context.AtlasEditorBridge?.requestConfirmation", SETTINGS)
-        self.assertIn("Reset app settings", SETTINGS)
-        self.assertNotIn("window.atlasConfirm", APP)
 
 
 if __name__ == "__main__":

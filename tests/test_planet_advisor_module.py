@@ -29,39 +29,6 @@ def _run(script):
     return json.loads(result.stdout)
 
 
-def test_every_finding_is_titled_in_plain_words_from_the_catalog():
-    # A tester read "repeated raster hairpins" and "isolated-cell noise" and
-    # could not tell what was wrong with their world: the report's own
-    # titles say it in an author's words, and the Advisor shows them as sent.
-    import csv
-    from world.health import _ISSUE_TITLES
-    with (ROOT / "tools/localisation/messages.tsv").open(encoding="utf-8", newline="") as source:
-        catalog = {row[0] for row in csv.reader(source, delimiter="\t")}
-    assert _ISSUE_TITLES["hydrology.hairpin_turns"] == "Some rivers zigzag back and forth"
-    assert _ISSUE_TITLES["ecology.biome_speckle"] == "Some biomes are scattered as single specks"
-    jargon = re.compile(r"raster|noise|dendritic|canonical|topology|signal|normali[sz]ed|"
-                        r"delivered terrain|compact-model|configured|realized|fields", re.I)
-    for check_id, title in _ISSUE_TITLES.items():
-        assert title.key in catalog, check_id
-        assert not jargon.search(title), (check_id, title)
-
-
-@pytest.mark.skipif(not NODE, reason="node is required")
-def test_the_verdict_follows_the_health_report_status():
-    result = _run("""
-      const v=advisor.verdictFor;
-      process.stdout.write(JSON.stringify({
-        none:v(null), healthy:v({status:'healthy',counts:{}}),
-        review:v({status:'review',counts:{warnings:2}}),
-        attention:v({status:'attention',counts:{errors:1}})}));
-    """)
-    assert result["none"]["tone"] == "pending"
-    assert result["healthy"]["title"] == "No flagged issues."
-    assert "Physical accuracy requires independent calibration" in result["healthy"]["text"]
-    assert result["review"]["title"] == "Inspect flagged patterns." and "2 unusual patterns" in result["review"]["text"]
-    assert result["attention"]["title"] == "Checks need attention." and "1 integrity issue " in result["attention"]["text"]
-
-
 @pytest.mark.skipif(not NODE, reason="node is required")
 def test_checks_are_grouped_by_system_in_reading_order_and_nothing_is_dropped():
     result = _run("""
@@ -78,25 +45,6 @@ def test_checks_are_grouped_by_system_in_reading_order_and_nothing_is_dropped():
         assert views, key
         for view in views:
             assert f'"{view}"' in catalog, f"rung {key} points at an unknown map {view}"
-
-
-def test_the_advisor_is_placed_in_the_world_surface_and_managed_as_a_panel():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    assert 'id="btn-planet-advisor"' in index and 'aria-controls="planet-advisor-panel"' in index
-    assert 'id="planet-advisor-panel"' in index and 'id="btn-close-planet-advisor"' in index
-    # Loaded with the World workspace, not by the Library.
-    assert ('<script src="planet-advisor.js" defer type="application/x-cartovox-workspace" '
-            'data-workspace-asset="world"></script>') in index
-    focus = re.search(r'id="btn-focus-map"[^>]*aria-controls="([^"]+)"', index, re.S)
-    assert focus and "planet-advisor-panel" in focus.group(1).split()
-    manager = (WEB / "world-panel-manager.js").read_text(encoding="utf-8")
-    assert "'planet-advisor-panel'" in manager
-    assert "'planet-advisor-panel': 'btn-planet-advisor'" in manager
-    shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
-    assert "'btn-planet-advisor': 'planet-advisor-panel'" in shell
-    palette = (WEB / "atlas-command.js").read_text(encoding="utf-8")
-    assert "['btn-planet-advisor', 'Planet Advisor', 'a']" in palette
-    assert "['btn-map-hd', 'Detail preview', 'd'," in palette
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")

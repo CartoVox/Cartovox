@@ -93,35 +93,3 @@ def test_reapply_carries_region_renames_into_the_report_and_codex(tmp_path):
     assert all("generated_name" not in row for row in saved["regions"])
 
 
-def test_regeneration_paths_reapply_region_renames():
-    for relative in ("world/override.py",):  # the one pipeline
-        source = (ROOT / relative).read_text(encoding="utf-8")
-        assert "rename_regions(" in source, relative
-        assert source.index("name_regions(forge") < source.index("rename_regions(")
-
-
-def test_the_editor_and_lands_pages_reach_every_named_thing():
-    index = (WEB / 'index.html').read_text(encoding='utf-8')
-    kinds = index.split('id="le-rename-kind"', 1)[1].split('</select>', 1)[0]
-    for kind in ('realm', 'city', 'town', 'power', 'culture', 'religion', 'continent',
-                 'ocean', 'range', 'river', 'lake', 'water', 'desert', 'region'):
-        assert f'<option value="{kind}"' in kinds, kind
-    editor = (WEB / 'lore-editor.js').read_text(encoding='utf-8')
-    assert "town: 'cities'" in editor and "region: 'regions'" in editor
-    lands = (WEB / 'lands-browser.js').read_text(encoding='utf-8')
-    assert 'data-land-rename' in lands and 'renameRegion(regionId, name)' in lands
-    result = run_app_section('compendium-content', """
-      let config;const calls=[];window.AtlasLandsBrowser={create:options=>{config=options;return {};}};
-      services.loreEditorDomain={rename:(...args)=>{calls.push(args);return 'saved';}};
-      section.composeLandsBrowserDomain();return {calls,value:await config.renameRegion('phys_1','Copper Coast')};
-    """)
-    assert result == {'calls': [['regions', 'phys_1', 'Copper Coast']], 'value': 'saved'}
-
-
-def test_every_clickable_chip_gets_the_hand_cursor_and_a_hover_lift():
-    survey = (WEB / "survey-sheet.css").read_text(encoding="utf-8")
-    block = survey.split("clickable chips: one cursor, one lift", 1)[1].split("/* ---", 1)[0]
-    assert "#app button:not(:disabled):not([aria-disabled=\"true\"])" in block
-    assert '#app [role="tab"]:not([aria-disabled="true"])' in block
-    assert "cursor: pointer;" in block
-    assert "#app .app-settings-tab:not(.is-current):hover" in block

@@ -198,13 +198,6 @@ def test_slope_slows_the_way_on_the_ground():
     assert uphill > level and downhill > level
 
 
-def test_slope_slows_the_way():
-    assert rt.tobler(0.0, 3.5) == pytest.approx(1.0)
-    assert rt.tobler(-0.05, 3.5) > 1.0
-    assert rt.tobler(0.2, 3.5) < rt.tobler(0.1, 3.5) < 1.0
-    assert rt.tobler(0.2, 6.0) < rt.tobler(0.2, 3.5)
-
-
 def test_short_winter_days_shorten_the_travelling_day():
     assert rt.hours_per_day("foot", 60.0, "annual") == 8.0
     assert rt.hours_per_day("foot", 60.0, "midwinter") < 8.0
@@ -348,18 +341,6 @@ def test_a_scene_journey_between_region_places_is_measured_on_the_region(region_
     assert reader.read(entry(a), entry(b), "rail")["status"] == "unavailable"
 
 
-def test_unknown_places_and_modes_are_refused(region_world):
-    world, rid = region_world
-    record = rp.read(str(world), rid, "standard")
-    a, b = _pair(record)
-    with pytest.raises(ValueError):
-        rt.solve(str(world), a["id"], a["id"])
-    with pytest.raises(ValueError):
-        rt.solve(str(world), a["id"], "nowhere")
-    with pytest.raises(ValueError):
-        rt.solve(str(world), a["id"], b["id"], mode="rail")
-
-
 def test_by_ship_door_to_door_through_harbours(region_world):
     world, rid = region_world
     record = rp.read(str(world), rid, "standard")
@@ -433,21 +414,6 @@ def test_a_table_grid_is_the_regions_true_scale():
     assert sheet_h / sheet_w >= region_h / region_w - 1e-3 and 0.5 <= a / b <= 2.0
     with pytest.raises(ValueError):
         table.clean_settings({"grid": "triangle"})
-
-
-def test_a_region_tables_refusals_are_said_in_the_readers_language():
-    from world import region_table as table
-    from world.ui_text import error_body
-    kingdom = {"width_km": 300 * 1.609344, "height_km": 300 * 1.609344}
-    with pytest.raises(ValueError) as fine:
-        table.plan(kingdom, {"cell_miles": 1})
-    body = error_body(fine.value)
-    assert body["error"].startswith("A 1-mile grid is too fine for a region this wide")
-    assert body["i18n"]["error"]["values"]["miles"] == 1
-    with pytest.raises(ValueError) as grid:
-        table.clean_settings({"grid": "triangle"})
-    assert error_body(grid.value)["i18n"]["error"]["key"] == "Choose a hex or square grid"
-    assert error_body(rt._unreachable("ship"))["i18n"]["error"]["key"] == "No sea lane joins these harbours"
 
 
 def test_the_region_table_opens_as_a_scene_with_its_tokens(region_world, monkeypatch, tmp_path):

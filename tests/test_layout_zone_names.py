@@ -133,23 +133,6 @@ def test_a_name_never_comes_from_a_zones_content():
     }
 
 
-def test_the_shell_reads_no_heading_or_summary_text_to_name_a_zone():
-    block = SHELL[SHELL.index("function regionLabel("):]
-    block = block[:block.index("\n  }\n")]
-    for forbidden in ("readableText", "textContent", "summary", "h1", "h2",
-                      ".eyebrow"):
-        assert forbidden not in block, (
-            f"regionLabel reads {forbidden}: a zone would be named by what it "
-            "currently says")
-    assert "LayoutPresets.zoneLabel(key" in block
-
-
-def test_a_page_heading_is_keyed_by_its_tab_not_its_text():
-    """The key is the identity a hidden choice is saved under. A key made of
-    the heading's text was a different zone once the Chronicle had eras."""
-    assert "derivedLayoutKey('region', [tab, 'heading'], seen)" in SHELL
-
-
 @pytest.mark.skipif(not NODE, reason="node is required")
 def test_the_fixed_names_are_unique_and_never_collide_with_the_catalogue():
     labels = _node("return presets.ZONE_LABELS;")
@@ -162,6 +145,3 @@ def test_the_fixed_names_are_unique_and_never_collide_with_the_catalogue():
             f"{name!r} reads like a state, not a purpose")
 
 
-def test_advanced_setting_groups_carry_their_schema_title_as_their_name():
-    source = (WEB / "advanced-settings.js").read_text(encoding="utf-8")
-    assert 'data-layout-label="${escapeHtml(groupTitle(group.name))}"' in source

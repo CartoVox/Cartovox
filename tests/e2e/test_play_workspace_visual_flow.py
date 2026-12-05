@@ -3,7 +3,7 @@ import pytest
 from playwright.sync_api import expect
 
 from test_campaign_board_flow import add_card
-from test_recent_ui_layout_flow import appearance, fits_horizontally
+from recent_ui_layout_helpers import appearance, fits_horizontally
 from test_standalone_scene_flow import navigating
 
 pytestmark = pytest.mark.e2e

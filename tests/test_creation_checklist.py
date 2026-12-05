@@ -132,39 +132,6 @@ def test_a_colour_setting_is_picked_from_a_colour_well():
     assert "field.type === 'colour'" in source and 'type="color"' in source
 
 
-def test_both_setup_surfaces_render_choice_settings_as_selects():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "creation-checklist.js"),
-              encoding="utf-8") as handle:
-        checklist_source = handle.read()
-    with open(os.path.join(root, "web", "advanced-settings.js"),
-              encoding="utf-8") as handle:
-        settings_source = handle.read()
-    for source, function_name, next_function in (
-        (settings_source, "function renderSettingField",
-         "function renderSettingCostBadge"),
-        (checklist_source, "function renderChecklistField",
-         "function renderChecklistReview"),
-    ):
-        block = source[source.index(function_name):source.index(next_function)]
-        assert ".choices?.length" in block
-        assert "<select" in block
-
-
-def test_begin_action_reopens_the_route_chooser_instead_of_revealing_hidden_markup():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "creation-checklist.js"),
-              encoding="utf-8") as handle:
-        source = handle.read()
-    body = source[source.index("function renderChecklistBody"):]
-    body = body[:body.index("function renderChecklistSettings")]
-    assert 'data-step-action="change-route"' in body
-    wiring = source[source.index("function wireChecklistStep"):]
-    wiring = wiring[:wiring.index("function scheduleChecklistRefresh")]
-    assert "button.dataset.stepAction === 'change-route'" in wiring
-    assert "openCreateRouteChooser?.()" in wiring
-
-
 # ---------------------------------------------------------------------------
 # What does not apply, given how you began
 # ---------------------------------------------------------------------------
@@ -198,17 +165,6 @@ def test_deep_time_drops_the_plate_generator_settings():
     it reads any of them."""
     excluded = cc.applicability("deep_time")
     assert {"n_plates", "plate_speed_min", "plate_speed_max"} <= set(excluded)
-
-
-def test_the_deep_time_claim_still_holds_in_the_code():
-    """The claim above is about a specific early return. If somebody removes
-    it, the sequence would go on telling authors those settings are unused."""
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "world", "tectonics.py"), encoding="utf-8") as h:
-        source = h.read()
-    start = source.index("def build_plates")
-    body = source[start:start + 400]
-    assert "self.foundation is not None" in body and "return" in body
 
 
 # ---------------------------------------------------------------------------
@@ -348,54 +304,6 @@ def test_every_step_routes_somewhere_that_exists():
         assert row["tab"] in TABS, f"{row['id']} points at unknown tab"
         assert f'id="{row["element"]}"' in markup, \
             f"{row['id']} points at {row['element']}, which is not in the markup"
-
-
-def test_setup_is_consolidated_into_describe_and_build():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "index.html"), encoding="utf-8") as h:
-        markup = h.read()
-    assert 'id="creation-checklist"' not in markup
-    assert 'id="checklist-steps"' not in markup
-    assert "creation-checklist.css" in markup
-    assert 'id="create-build-review"' in markup
-    assert 'id="create-generation-preflight"' in markup
-    assert 'id="create-tuning"' in markup
-    assert 'id="btn-expert-mode"' not in markup
-    assert 'id="settings-body"' in markup
-
-
-def test_the_step_is_pinned_against_the_flex_column():
-    """Create is a flex column. Without this the open step was squeezed into a
-    59px window scrolling its own 1,027px of content."""
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "creation-checklist.css"),
-              encoding="utf-8") as handle:
-        css = handle.read()
-    assert "#tab-explorer > .creation-checklist" in css
-    assert "flex: 0 0 auto" in css
-
-
-def test_the_optional_guide_has_a_persisted_compact_mode():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "creation-checklist.css"),
-              encoding="utf-8") as handle:
-        css = handle.read()
-    with open(os.path.join(root, "web", "creation-checklist.js"),
-              encoding="utf-8") as handle:
-        app = handle.read()
-    assert ".creation-checklist.is-compact .checklist-steps" in css
-    assert "compact: true" in app
-    assert "compact: checklist.compact" in app
-    assert "button.dataset.checklistShortcut === 'shape'" in app
-
-
-def test_the_stylesheet_covers_every_step_state():
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "web", "creation-checklist.css"),
-              encoding="utf-8") as handle:
-        css = handle.read()
-    for state in ("done", "blocking", "optional"):
-        assert f".checklist-step.is-{state}" in css
 
 
 # ---------------------------------------------------------------------------

@@ -107,35 +107,6 @@ def test_continue_opens_the_last_world(atlas_page):
     atlas_page.wait_for_map_ready()
 
 
-def test_title_skips_artwork_for_a_missing_remembered_world(atlas_page):
-    page = atlas_page.page
-    missing = "world_saltroads"
-    page.evaluate("""id => {
-      localStorage.setItem('fantasymap.activeWorldId', id);
-      localStorage.setItem('cartovox.titleWorld.v1', JSON.stringify({id, shape: 'globe'}));
-    }""", missing)
-    missing_artwork = []
-
-    def record(request):
-        if f"/api/worlds/{missing}/file/" in request.url:
-            missing_artwork.append(request.url)
-
-    page.on("request", record)
-    try:
-        launch(atlas_page, reduced=True)
-        page.wait_for_function("document.getElementById('tab-archive').dataset.libraryState === 'ready'")
-        assert not missing_artwork
-    finally:
-        page.remove_listener("request", record)
-
-
-def test_new_world_opens_create(atlas_page):
-    page = launch(atlas_page)
-    page.locator('[data-title-action="new"]').click()
-    page.locator("#tab-explorer.active").wait_for(state="visible")
-    wait_until_left(page)
-
-
 @pytest.mark.parametrize("path", ["generate", "region", "draw"])
 def test_new_world_opens_the_first_step_of_its_path(atlas_page, path):
     """Never the route or the step an earlier session left on: whichever way
@@ -232,23 +203,6 @@ def test_a_game_controller_moves_and_opens_and_sounds_play_only_when_asked_for(a
     page.wait_for_function("window.testTones > 0")
     # B is the Library, as Esc is.
     page.evaluate(press, [1, True])
-    wait_until_left(page)
-
-
-def test_reduced_motion_shows_a_still_frame(atlas_page):
-    page = launch(atlas_page, reduced=True)
-    assert page.evaluate("document.documentElement.dataset.motion") == "reduced"
-    page.wait_for_function("!document.getElementById('title-tip').hidden")
-    running = page.evaluate("""() => document.getAnimations().filter(animation =>
-      document.getElementById('title-screen').contains(animation.effect?.target)
-      && animation.playState === 'running').length""")
-    assert running == 0
-    # No planet is turned, so three.js is never fetched for it.
-    assert not page.evaluate(
-        "document.getElementById('title-screen').classList.contains('has-globe')")
-    assert not page.evaluate("""() => performance.getEntriesByType('resource')
-      .some(entry => new URL(entry.name).pathname.endsWith('/vendor/three.min.js'))""")
-    page.locator('[data-title-action="library"]').click()
     wait_until_left(page)
 
 

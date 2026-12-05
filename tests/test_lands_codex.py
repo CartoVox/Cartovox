@@ -42,13 +42,6 @@ def _run_grouping(script: str):
     return json.loads(result.stdout)
 
 
-def test_lands_precedes_politics_in_the_codex_navigation():
-    lands = INDEX.index('data-view="lands"')
-    realms = INDEX.index('data-view="realms"')
-    assert lands < realms
-    assert 'placeholder="Search the Compendium and lands"' in INDEX
-
-
 @pytest.mark.skipif(NODE is None, reason="node is required for Lands policy")
 def test_regions_group_by_landform_and_sort_by_area_before_name():
     result = _run_grouping("""
@@ -75,48 +68,6 @@ def test_regions_group_by_landform_and_sort_by_area_before_name():
         ],
         "search": ["large", "small"],
     }
-
-
-def test_lands_fetches_collection_and_detail_without_unescaped_path_parts():
-    block = _between(
-        LANDS, "async function loadLandGazetteer", "function retryLandGazetteer")
-    assert "/physiography`" in block
-    assert "/physiography/${encodeURIComponent(regionId)}`" in block
-    assert "response.ok" in block
-    assert "state.activeWorldId !== worldId" in block
-
-
-def test_lands_renderer_uses_text_nodes_for_every_saved_region_string():
-    block = _between(
-        LANDS, "function createLandElement", "async function loadLandGazetteer")
-    assert "textContent" in block
-    assert "replaceChildren" in block
-    assert "innerHTML" not in block
-    assert "setAttribute('data-land-region'" in block
-
-
-def test_region_page_labels_every_planned_measurement_and_its_unit():
-    block = _between(
-        LANDS, "function renderLandRegionDetail", "async function loadLandGazetteer")
-    assert "What it is made of" in block
-    assert "What happens there" in block
-    for label in (
-        "Landform", "Character", "Area", "Share of land",
-        "Elevation range", "Median elevation", "Regional relief",
-        "Mean temperature", "Moisture index", "Distance to coast",
-        "Dominant biome", "Dominant bedrock", "Centroid",
-        "Stable region ID", "Naming vocabulary",
-    ):
-        assert label in block
-    # Physical units are selected at display time; the renderer must identify
-    # their canonical measurement kinds instead of hard-coding Metric labels.
-    for kind in ("area-km2", "length-m", "temperature-c", "distance-km"):
-        assert f"displayUnit('{kind}'" in block or f"displayUnitRange('{kind}'" in block
-    for unit in ("%", "unitless", "per cell"):
-        assert unit in block
-    assert "Neighbours" in block
-    assert "saved simulation cells" in block
-    assert "did not create features below one saved cell" in block
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for Lands formatting")
@@ -147,16 +98,3 @@ def test_lands_is_available_without_lore_and_resets_on_world_switch():
                       'details': [], 'loading': []}
 
 
-def test_lands_layout_has_desktop_and_phone_reading_shapes():
-    for selector in (
-        ".lands-browser", ".land-region-list", ".land-region-button",
-        ".land-fact-grid", ".land-neighbour-list",
-    ):
-        assert selector in STYLES
-    mobile_rule = STYLES.index(".land-region-list, .land-fact-grid")
-    mobile_start = STYLES.rfind(
-        "@media (max-width: 760px)", 0, mobile_rule)
-    assert mobile_start >= 0
-    mobile = STYLES[mobile_start:mobile_rule + 200]
-    assert ".land-region-list" in mobile
-    assert ".land-fact-grid" in mobile

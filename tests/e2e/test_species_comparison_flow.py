@@ -1,7 +1,7 @@
 """Comparison stays labelled and parameterized through map, key and clear."""
 from pathlib import Path
 import pytest
-from e2e.test_environment_atlas_flow import _environment_fields, _open, _shows
+from e2e.environment_atlas_helpers import _environment_fields, _open, _shows
 
 pytestmark = pytest.mark.e2e
 

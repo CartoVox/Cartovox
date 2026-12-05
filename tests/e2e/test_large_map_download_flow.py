@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from tests.e2e.map_shell import press, EXPORT
-from tests.e2e.test_large_map_export_flow import _build_world, WORLD_NAME
+from tests.e2e.large_map_export_helpers import _build_world, WORLD_NAME
 
 pytestmark = pytest.mark.e2e
 

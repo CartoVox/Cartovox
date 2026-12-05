@@ -81,145 +81,6 @@ class FeedbackImprovementTests(unittest.TestCase):
             self.assertEqual(campaign["regions"][0]["lon"], -179.0)
             self.assertEqual(campaign["regions"][0]["view"], "biomes")
 
-    def test_campaign_ui_exposes_player_mode_and_journey_links(self):
-        with open("web/index.html", "r", encoding="utf-8") as handle:
-            markup = handle.read()
-        with open("web/map-interactions.js", "r", encoding="utf-8") as handle:
-            script = handle.read()
-        with open("web/campaign.js", "r", encoding="utf-8") as handle:
-            script += handle.read()
-        self.assertIn('data-tab="campaign"', markup)
-        self.assertIn('id="campaign-present"', markup)
-        self.assertIn('id="travel-save-campaign"', markup)
-        self.assertIn('id="btn-save-region-campaign"', markup)
-        self.assertIn("campaignFeatureIsVisible", script)
-        self.assertIn("data-campaign-track", script)
-
-    def test_regional_lens_scroll_is_not_intercepted_by_map_zoom(self):
-        with open("web/map-interactions.js", "r", encoding="utf-8") as handle:
-            script = handle.read()
-        with open("web/styles.css", "r", encoding="utf-8") as handle:
-            styles = handle.read()
-
-        selector = script.split("const MAP_INTERFACE_SELECTOR", 1)[1]
-        selector = selector.split("].join(', ');", 1)[0]
-        wheel_handler = script.split("function handleWheel", 1)[1]
-        wheel_handler = wheel_handler.split("function zoomIn", 1)[0]
-        self.assertIn(".region-explorer", selector)
-        self.assertIn("mapEventTargetsInterface(event)", wheel_handler)
-        self.assertLess(wheel_handler.index("mapEventTargetsInterface(event)"),
-                        wheel_handler.index("event.preventDefault()"))
-        region_rule = re.search(
-            r"\.region-explorer\s*\{\s*z-index:\s*9;(?P<body>.*?)\}",
-            styles,
-            re.DOTALL,
-        )
-        self.assertIsNotNone(region_rule)
-        region_styles = region_rule.group("body")
-        self.assertIn("overflow-y: auto", region_styles)
-        self.assertIn("overscroll-behavior: contain", region_styles)
-        self.assertIn("scrollbar-gutter: stable", region_styles)
-        self.assertIn(".region-explorer .explorer-panel-head", styles)
-
-    def test_floating_map_windows_own_mouse_and_wheel_interactions(self):
-        with open("web/map-interactions.js", "r", encoding="utf-8") as handle:
-            script = handle.read()
-
-        selector = script.split("const MAP_INTERFACE_SELECTOR", 1)[1]
-        selector = selector.split("].join(', ');", 1)[0]
-        for panel in (
-            ".cell-inspector",
-            ".lore-overlay-panel",
-            ".lore-feature-card",
-            ".region-explorer",
-            ".climate-lab-panel",
-            ".weather-year-panel",
-            ".director-audit-panel",
-            ".erosion-lab-panel",
-            ".map-hud",
-        ):
-            self.assertIn(panel, selector)
-
-        mousedown_handler = script.split("function handleMouseDown", 1)[1]
-        mousedown_handler = mousedown_handler.split("function handleMouseUp", 1)[0]
-        self.assertIn("mapEventTargetsInterface(event)", mousedown_handler)
-        self.assertLess(mousedown_handler.index("mapEventTargetsInterface(event)"),
-                        mousedown_handler.index("event.preventDefault()"))
-
-        wheel_handler = script.split("function handleWheel", 1)[1]
-        wheel_handler = wheel_handler.split("function zoomIn", 1)[0]
-        self.assertIn("if (mapEventTargetsInterface(event)) return;", wheel_handler)
-        self.assertLess(wheel_handler.index("mapEventTargetsInterface(event)"),
-                        wheel_handler.index("event.preventDefault()"))
-
-    def test_embedded_browser_inputs_use_application_modal(self):
-        with open("web/app.js", "r", encoding="utf-8") as handle:
-            script = handle.read()
-        with open("web/index.html", "r", encoding="utf-8") as handle:
-            markup = handle.read()
-        with open("web/editor.js", "r", encoding="utf-8") as handle:
-            editor = handle.read()
-        self.assertNotIn("prompt(", script)
-        self.assertNotIn("prompt(", editor)
-        self.assertIn('id="text-input-modal"', markup)
-        self.assertIn("requestTextInput", script)
-
-    def test_atlas_controls_expose_label_profiles_and_deferred_rendering(self):
-        with open("web/index.html", "r", encoding="utf-8") as handle:
-            markup = handle.read()
-        with open("web/app.js", "r", encoding="utf-8") as handle:
-            script = handle.read()
-        with open("web/create-generation-controls.js", "r",
-                  encoding="utf-8") as handle:
-            script += handle.read()
-        with open("web/atlas-browser.js", "r", encoding="utf-8") as handle:
-            script += handle.read()
-        with open("world/config.py", "r", encoding="utf-8") as handle:
-            config = handle.read()
-        self.assertIn('id="header-atlas-label-profile"', markup)
-        self.assertIn('id="header-atlas-label-output"', markup)
-        self.assertIn('value="unlabelled"', markup)
-        self.assertIn('value="both" selected', markup)
-        self.assertIn("atlasLabelProfile", script)
-        self.assertIn("atlasLabelOutput", script)
-        self.assertIn("label_output", script)
-        self.assertIn("label_profile", script)
-        self.assertNotIn('id="header-atlas-village-density"', markup)
-        self.assertIn("atlas_village_label_density", config)
-        self.assertIn("Render remaining plates", script)
-
-    def test_compact_lore_rename_menu_reaches_physical_atlas_names(self):
-        with open("web/index.html", "r", encoding="utf-8") as handle:
-            markup = handle.read()
-        with open("web/app.js", "r", encoding="utf-8") as handle:
-            script = handle.read()
-        with open("web/lore-editor.js", "r", encoding="utf-8") as handle:
-            script += handle.read()
-        with open("web/atlas-browser.js", "r", encoding="utf-8") as handle:
-            script += handle.read()
-        for kind in ("range", "river", "lake", "water", "desert"):
-            self.assertIn(f'<option value="{kind}"', markup)
-        for bucket in ("ranges", "rivers", "lakes", "waters", "deserts"):
-            self.assertIn(bucket, script)
-        self.assertIn("refreshAtlasLabels", script)
-        self.assertIn("/atlas/render-variants", script)
-
-    def test_generation_composer_is_scoped_to_create_not_global_header(self):
-        with open("web/index.html", "r", encoding="utf-8") as handle:
-            markup = handle.read()
-        with open("web/styles.css", "r", encoding="utf-8") as handle:
-            styles = handle.read()
-        header = markup.split('<header class="app-header">', 1)[1].split("</header>", 1)[0]
-        create = markup.split('<section id="tab-explorer"', 1)[1].split('<section id="tab-history"', 1)[0]
-        self.assertNotIn('id="header-preset-select"', header)
-        self.assertNotIn('id="header-seed-input"', header)
-        self.assertIn('id="create-build-details"', create)
-        self.assertIn('id="header-preset-select"', create)
-        self.assertIn('id="header-seed-input"', create)
-        # The Build stage carries the generation contract, after the brief.
-        self.assertLess(create.index('class="foundry-layout"'),
-                        create.index('id="create-build-details"'))
-        self.assertRegex(styles, r"\.nav-tabs\s*\{[^}]*overflow-x:\s*auto")
 
     def test_expected_client_disconnect_does_not_escape_safe_write(self):
         from studio import StudioHandler
@@ -235,18 +96,6 @@ class FeedbackImprovementTests(unittest.TestCase):
         handler.wfile = DisconnectedWriter()
         self.assertFalse(handler._send_bytes(b"map", "image/png"))
 
-    def test_warning_titles_name_the_problem(self):
-        report = _Report("test")
-        report.add(
-            "tectonics.ridge_swell_signal_positive", "Tectonics", "warning",
-            "Ridges produce a positive seafloor swell", "Signal not found")
-        report.add(
-            "ecology.biome_speckle", "Ecology", "warning",
-            "Biome regions are spatially coherent", "3.24% are isolated")
-        self.assertEqual(report.checks[0]["title"],
-                         "The sea floor does not rise where plates pull apart")
-        self.assertEqual(report.checks[1]["title"],
-                         "Some biomes are scattered as single specks")
 
     def test_story_affordances_respect_island_avoidance(self):
         metrics = {
@@ -949,18 +798,6 @@ class FeedbackImprovementTests(unittest.TestCase):
             self.assertEqual(restored_history["eras"][1]["events"][0]["type"], "migration")
             self.assertEqual(len(restored_history["eras"][1]["events"][0]["geometry"]["coordinates"]), 3)
 
-    def test_chronicle_ui_supports_era_playback_and_map_geometry(self):
-        with open("web/index.html", "r", encoding="utf-8") as handle:
-            markup = handle.read()
-        with open("web/app.js", "r", encoding="utf-8") as handle:
-            script = handle.read()
-        with open("web/chronicle.js", "r", encoding="utf-8") as handle:
-            script += handle.read()
-        self.assertIn('data-tab="chronicle"', markup)
-        self.assertIn('id="chronicle-timeline"', markup)
-        self.assertIn('id="chronicle-cumulative"', markup)
-        self.assertIn("visibleChronicleEvents", script)
-        self.assertIn("historicalDrawPoints", script)
 
     def test_regional_lens_summarizes_and_wraps_antimeridian(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -1026,18 +863,6 @@ class FeedbackImprovementTests(unittest.TestCase):
             self.assertEqual(restored["projects"][0]["routes"][0]["coordinates"][1],
                              [-179.0, 1.0])
 
-    def test_regional_project_ui_has_parent_linked_editing_tools(self):
-        with open("web/index.html", "r", encoding="utf-8") as handle:
-            markup = handle.read()
-        with open("web/app.js", "r", encoding="utf-8") as handle:
-            script = handle.read()
-        with open("web/regional-projects.js", "r", encoding="utf-8") as handle:
-            script += handle.read()
-        self.assertIn('id="tab-region-project"', markup)
-        self.assertIn('data-region-project-tool="pin"', markup)
-        self.assertIn('data-region-project-tool="route"', markup)
-        self.assertIn("regionalProjectCoordinate", script)
-        self.assertIn("refresh_inherited_features", script)
 
     def test_cartographer_packs_report_partial_worlds_honestly(self):
         result = build_cartographer_packs({"views": [

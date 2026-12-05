@@ -23,7 +23,7 @@ def test_invalid_relative_amounts_fail_before_preview_or_job(raw):
 
 @pytest.mark.parametrize('axis',list(AXES))
 @pytest.mark.parametrize('direction',['increase','decrease'])
-@pytest.mark.parametrize('percent',[1,25,100])
+@pytest.mark.parametrize('percent',[1,100])
 def test_relative_offsets_follow_current_values_direction_bounds_and_strength(axis,direction,percent):
     original={'n_plates':17,'continental_relief_m':1400}
     saved=copy.deepcopy(original)

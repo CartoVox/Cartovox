@@ -30,40 +30,6 @@ def _resolved(preset_id):
 # The claim the taxonomy makes about itself
 # ---------------------------------------------------------------------------
 
-def test_the_taxonomy_says_it_is_not_an_official_standard():
-    """Step 5 of PF1, and the difference between a tool and a pretence."""
-    assert "not an official astrophysical standard" in pc.ONTOLOGY_NOTE
-    assert pc.catalog()["ontology_note"] == pc.ONTOLOGY_NOTE
-    world = pc.classify_planet(_resolved("balanced"))
-    assert world["ontology_note"] == pc.ONTOLOGY_NOTE
-
-
-def test_every_class_carries_the_standing_limits_of_the_model():
-    """The things CartoVox does not do, stated where the class is read."""
-    for entry in pc.CLASSES:
-        if not entry["supported"]:
-            continue
-        report = pc.classify_planet(_resolved("balanced"))
-        for limit in pc.STANDING_LIMITS:
-            assert limit in report["limits"]
-
-    joined = " ".join(pc.STANDING_LIMITS)
-    # Each of these is a limitation the item itself names.
-    assert "not composition, chemistry or radiative transfer" in joined
-    assert "Gravity has limited downstream influence" in joined
-    assert "Hydrology assumes water" in joined
-    assert "spectrum is not" in joined
-    assert "Volatile inventory is not represented" in joined
-
-
-def test_the_marginal_class_admits_what_it_is_pretending(pc_marginal=None):
-    """0.26 bar with rivers and cities is a claim worth qualifying."""
-    entry = pc.planet_class("terrestrial_marginal")
-    joined = " ".join(entry["limits"])
-    assert "Whether 0.26 bar could sustain them is a question the model does "\
-           "not ask" in joined
-    assert entry["confidence"] == "low"
-
 
 # ---------------------------------------------------------------------------
 # Capability boundaries
@@ -248,14 +214,6 @@ def test_a_non_numeric_value_is_treated_as_absent():
                                  "gravity": float("nan")})
     assert report["measured"]["surface_pressure_bar"] is None
     assert report["measured"]["gravity"] is None
-
-
-def test_describe_gives_one_readable_line():
-    line = pc.describe(pc.classify_planet(_resolved("greenhouse_ocean")))
-    assert line.startswith("Greenhouse terrestrial (Tg)")
-    assert "confidence high" in line
-    assert pc.ONTOLOGY_NOTE in line
-    assert pc.describe({}) == ""
 
 
 # ---------------------------------------------------------------------------

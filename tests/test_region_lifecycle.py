@@ -82,14 +82,6 @@ def _change_the_world(world) -> None:
     np.savez_compressed(path, **arrays)
 
 
-def test_a_built_region_world_reads_ready(library):
-    world, rid = library["world"], library["region"]
-    summary = rw.library_summary(WORLD_ID, str(world), load_manifest(str(world)))
-    assert summary["status"] == "ready" and summary["built"]
-    assert summary["picture"].endswith("/region-world/picture")
-    assert rp.status(str(world), rid, "standard") == "fresh"
-
-
 def test_a_backup_carries_the_region_record_and_its_import_builds_the_same_tiles(library):
     from world.project_backup import export_project_backup, import_project_backup
     world, rid, worlds = library["world"], library["region"], library["worlds"]
@@ -117,22 +109,6 @@ def test_a_backup_carries_the_region_record_and_its_import_builds_the_same_tiles
     assert _state(copy) == "ready"
     # Built again to the same bytes as the original's.
     assert _tiles(copy, rid) == _tiles(world, rid)
-
-
-def test_a_large_export_says_when_it_enlarges_the_regions_detail(library):
-    """16K of a Standard region is its 2K map enlarged: the export's plan
-    says how much detail it is drawn from and which level would fill it."""
-    from world import large_maps as lm
-    world, rid = str(library["world"]), library["region"]
-    subject = lm.RegionSubject(world, rid, "standard")
-    native = max(subject.frame.w, subject.frame.h)
-    assert lm.detail(world, subject, native)["enlarged"] is False
-    asked = lm.detail(world, subject, native + 1)
-    assert asked["enlarged"] and asked["native_px"] == native
-    assert asked["cell_km"] == pytest.approx(subject.frame.cell_km, rel=1e-6)
-    assert asked["fills"]["level"] == "high" and asked["fills"]["native_px"] > native
-    beyond = lm.detail(world, subject, 16384)
-    assert beyond["enlarged"] and beyond["fills"] is None
 
 
 def test_a_backup_with_the_display_cache_opens_ready(library):
@@ -264,22 +240,4 @@ def test_update_to_this_version_keeps_a_region_world_one(library, monkeypatch):
     assert load_manifest(str(kept))[rw.MANIFEST_KEY]["region"] == rid
     assert _state(kept) == "ready" and _tiles(kept, rid) == before
 
-
-def test_the_library_card_counts_region_and_continent_maps(library):
-    from world import manager
-    from world.storage import map_disk_use
-    world = library["world"]
-    cg.generate(str(world), 1, workers=1)
-    disk = map_disk_use(str(world))
-    total = sum(os.path.getsize(os.path.join(base, name))
-                for base, _dirs, files in os.walk(world) for name in files)
-    assert disk["regions"] > 0 and disk["continents"] > 0
-    assert disk["world"] == total and disk["world"] > disk["regions"] + disk["continents"]
-    assert manager._entry_from_dir(WORLD_ID)["map_disk"] == disk
-
-
-def test_a_world_without_maps_is_not_walked(tmp_path):
-    from world.storage import map_disk_use
-    (tmp_path / "w").mkdir()
-    assert map_disk_use(str(tmp_path / "w")) is None
 

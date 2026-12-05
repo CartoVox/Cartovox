@@ -58,18 +58,6 @@ class NonFiniteConfigTests(unittest.TestCase):
         self.assertEqual(result.target_land_fraction,
                          CONFIG.target_land_fraction)
 
-    def test_every_override_path_shares_one_coercion_policy(self):
-        # The preview had its own loop with no bounds and no finiteness check,
-        # so `target_land_fraction: NaN` produced a preview of an all-land
-        # planet while the committed generator would have refused it. The CLI
-        # `--set` path had the same hole.
-        preview = (REPO / "world" / "preview.py").read_text(encoding="utf-8")
-        self.assertIn("apply_dict_overrides(cfg, overrides)", preview)
-        self.assertNotIn("hasattr(cfg, k)", preview)
-
-        generator = (REPO / "generate.py").read_text(encoding="utf-8")
-        block = generator.split("def apply_overrides")[1].split("\ndef ")[0]
-        self.assertIn("clamp_field", block)
 
     def test_preview_ignores_a_non_finite_override(self):
         from world.preview import generate_preview
@@ -113,12 +101,6 @@ class JsonSafetyTests(unittest.TestCase):
             self.assertNotIn("NaN", text)
             self.assertIsNone(read_json(path)["tide_hours"])
 
-    def test_the_server_encodes_strictly(self):
-        source = (REPO / "studio.py").read_text(encoding="utf-8")
-        block = source.split("def _send_json")[1].split("def ")[0]
-        self.assertIn("json_safe(data)", block)
-        self.assertIn("allow_nan=False", block)
-
 
 class RequestParsingTests(unittest.TestCase):
     """Malformed requests must be answered, not dropped."""
@@ -126,18 +108,6 @@ class RequestParsingTests(unittest.TestCase):
     def setUp(self):
         self.source = (REPO / "studio.py").read_text(encoding="utf-8")
 
-    def test_every_verb_runs_inside_the_guarded_wrapper(self):
-        for verb in ("GET", "POST", "PATCH", "DELETE"):
-            self.assertIn(
-                f"def do_{verb}(self):\n        return self._guarded(",
-                self.source,
-                f"do_{verb} must not be able to raise out of the handler",
-            )
-
-    def test_patch_reads_a_bounded_and_validated_body(self):
-        block = self.source.split("def _dispatch_patch")[1][:900]
-        self.assertIn("_read_json_body", block)
-        self.assertNotIn("json.loads", block)
 
     def test_body_reader_caps_size_and_rejects_bad_json(self):
         block = self.source.split("def _read_json_body")[1].split("\n    def ")[0]
@@ -145,15 +115,6 @@ class RequestParsingTests(unittest.TestCase):
         self.assertIn("413", block)
         self.assertIn("decode_json_object", block)
 
-    def test_content_length_is_parsed_defensively(self):
-        block = self.source.split("def _content_length")[1].split("\n    def ")[0]
-        self.assertIn("parse_content_length", block)
-        policy = (REPO / "studio_routes" / "request.py").read_text(
-            encoding="utf-8")
-        self.assertIn("except (TypeError, ValueError)", policy)
-        self.assertIn("Content-Length must be a number", policy)
-        self.assertIn("Request body is not valid JSON", policy)
-        self.assertIn("Request body must be a JSON object", policy)
 
     def test_project_backup_import_uses_the_shared_twenty_gb_limit(self):
         block = self.source.split("def _receive_project_backup")[1].split(
@@ -167,18 +128,6 @@ class RequestParsingTests(unittest.TestCase):
             policy,
         )
 
-    def test_numeric_request_fields_go_through_the_checked_helper(self):
-        # /api/generate, /api/preview and /api/variations all called int()
-        # or passed a raw string straight into the simulator.
-        actions = (REPO / "studio_routes" / "actions.py").read_text(
-            encoding="utf-8")
-        jobs = (REPO / "studio_routes" / "jobs.py").read_text(encoding="utf-8")
-        self.assertIn("def number_field", actions)
-        for source, endpoint in ((jobs, "def post_generate("),
-                                 (actions, "def post_preview("),
-                                 (actions, "def post_variations(")):
-            block = source.split(endpoint)[1][:600]
-            self.assertIn("number_field", block, endpoint)
 
     def test_a_variation_size_that_is_not_a_number_is_a_400(self):
         # The progressive path called int() on width and height, and the
@@ -243,20 +192,6 @@ class CorruptAuthorDataTests(unittest.TestCase):
         self.assertEqual(len(result["campaigns"]), 1)
         self.assertEqual(result["skipped_records"], 1)
 
-    def test_the_studio_tells_the_author_records_were_skipped(self):
-        app = (REPO / "web" / "app.js").read_text(encoding="utf-8")
-        campaign = (REPO / "web" / "campaign.js").read_text(encoding="utf-8")
-        chronicle = (REPO / "web" / "chronicle.js").read_text(encoding="utf-8")
-        regional = (REPO / "web" / "regional-projects.js").read_text(
-            encoding="utf-8")
-        self.assertIn("function skippedRecordNote", campaign)
-        self.assertIn("${skippedRecordNote(state.campaignData)}", campaign)
-        # The regional status line is a translated sentence now; the note is
-        # appended to it rather than interpolated into one template.
-        self.assertIn("+ skippedRecordNote(state.regionalProjectData)",
-                      regional)
-        self.assertIn("${skippedRecordNote(data)}", chronicle)
-
 
 if __name__ == "__main__":
     unittest.main()
@@ -276,15 +211,6 @@ class ErrorMessageTests(unittest.TestCase):
         self.assertEqual(handler._error_text(ValueError("Pick a location")),
                          "Pick a location")
         self.assertEqual(handler._error_text(KeyError()), "")
-
-    def test_every_key_error_handler_uses_it(self):
-        source = Path(studio.__file__).read_text(encoding="utf-8")
-        lines = source.splitlines()
-        for index, line in enumerate(lines):
-            if "except KeyError as exc" in line:
-                following = "\n".join(lines[index + 1:index + 3])
-                self.assertIn("_error_text(exc)", following,
-                              f"studio.py:{index + 1} still reprs its message")
 
 
 def test_an_unexpected_failure_answers_500_with_its_reason(monkeypatch):

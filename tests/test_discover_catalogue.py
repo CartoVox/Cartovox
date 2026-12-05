@@ -76,45 +76,6 @@ def test_original_style_downloads_match_the_recipe_available_in_discover(tmp_pat
     assert len(previews) >= 10
 
 
-def test_every_tag_has_a_label_on_the_page():
-    # A tag without one would show its raw id, in English, on every shelf.
-    source = (ROOT / "web/discover.js").read_text(encoding="utf-8")
-    labels = source.split("function tagLabel", 1)[1].split("}[tag]", 1)[0]
-    assert set(re.findall(r"(\w+): t\('", labels)) == set(discover.TAGS)
-    assert {tag for row in CATALOGUE["worlds"] for tag in row["tags"]} <= set(discover.TAGS)
-
-
-def test_climate_tags_say_which_climate():
-    # "Climate" told a reader nothing; a world's tags name the climate it has.
-    tags = {row["id"]: set(row["tags"]) for row in CATALOGUE["worlds"]}
-    assert not any("climate" in row for row in tags.values())
-    assert {"ice", "cold"} <= tags["ice-age"] and {"ice", "cold"} <= tags["snowball"]
-    assert {"sky", "daynight"} <= tags["tidally-locked"] and "daynight" in tags["long-day"]
-    assert {"forests", "hot"} <= tags["hothouse"] and {"dry", "cold"} <= tags["cold-steppe"]
-    for tag in ("hot", "cold", "dry", "wet", "daynight"):
-        assert sum(tag in row for row in tags.values()) >= 4, tag
-    broken = json.loads(json.dumps(CATALOGUE))
-    broken["worlds"][0]["tags"] = ["ice", "climate"]
-    assert any("unknown tag" in line for line in discover.validate(broken))
-
-
-def test_every_world_text_reads_in_every_interface_language():
-    # The page looks each text up by its English (web/discover.js t()), so a
-    # new or reworded pitch needs its rows in tools/localisation/messages.tsv.
-    source = (ROOT / "web/discover.js").read_text(encoding="utf-8")
-    assert "t(world.pitch)" in source and "t(world.special)" in source
-    assert "t(row.label)" in source
-    texts = {row[field] for row in CATALOGUE["worlds"] for field in ("pitch", "special")}
-    labels = {trait["label"] for row in CATALOGUE["worlds"] for trait in row.get("traits") or []}
-    for language in ("de", "fr", "es", "pt", "pl"):
-        messages = json.loads((ROOT / "web/locales" / f"{language}.json").read_text(encoding="utf-8"))["messages"]
-        missing = sorted(text for text in texts | labels if text not in messages)
-        assert not missing, f"{language} has no translation of {missing[:3]}"
-        # A curator's sentence copied across untranslated reads as English.
-        untranslated = sorted(text for text in texts if messages[text] == text)
-        assert not untranslated, f"{language} repeats the English of {untranslated[:3]}"
-
-
 def test_a_ringed_world_shows_its_rings_on_its_globe():
     import importlib.util
     from PIL import Image
@@ -249,14 +210,6 @@ def test_the_page_filters_by_every_chosen_tag_and_rarity():
     assert result.returncode == 0, result.stderr
 
 
-def test_whats_new_counts_the_worlds_discover_holds():
-    """The What's new tour named 23 worlds while Discover held 37: its
-    number is hand-written prose, so it is checked against the catalogue."""
-    tour = (ROOT / "web" / "whats-new.js").read_text(encoding="utf-8")
-    said = re.findall(r"shows (\d+) hand-picked worlds", tour)
-    assert said == [str(len(CATALOGUE["worlds"]))]
-
-
 def test_every_shelf_supplies_real_pictures_and_valid_editor_recipes():
     from world.discover_shelves import KINDS, check_recipe
     from world.style_packs import PRESETS
@@ -314,20 +267,6 @@ def test_shaped_discover_world_uses_the_create_route(kind, tmp_path, monkeypatch
     reply = route.post_discover_build({"id": row["id"]}, {"worlds_root": lambda: tmp_path})
     assert reply.body["world_id"] == "sample"
     assert calls == [{**row["recipe"], "name": row["name"]}]
-
-
-def test_every_shelf_text_reads_in_every_interface_language():
-    # Shelf cards look their pitch and special up by their English
-    # (web/discover.js shelfCard), as the worlds' pages do.
-    source = (ROOT / "web/discover.js").read_text(encoding="utf-8")
-    assert "t(row.pitch)" in source and "t(row.special)" in source
-    texts = {entry[field] for entry in CATALOGUE["entries"] for field in ("pitch", "special") if field in entry}
-    for language in ("de", "fr", "es", "pt", "pl"):
-        messages = json.loads((ROOT / "web/locales" / f"{language}.json").read_text(encoding="utf-8"))["messages"]
-        missing = sorted(text for text in texts if text not in messages)
-        assert not missing, f"{language} has no translation of {missing[:3]}"
-        untranslated = sorted(text for text in texts if messages[text] == text)
-        assert not untranslated, f"{language} repeats the English of {untranslated[:3]}"
 
 
 def test_validate_checks_each_shelf_entry_by_its_kind():

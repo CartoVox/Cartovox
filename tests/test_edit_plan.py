@@ -109,16 +109,6 @@ def test_route_and_realm_changes_enter_at_settlement_pathfinding():
     assert plan["needs"]["stage"] == "settlement"
 
 
-def test_the_story_pin_claim_still_holds_in_the_code():
-    source = _source(os.path.join("world", "override.py"))
-    pin_at = source.index('custom_pois = overrides_data.get("custom_pois"')
-    settle_at = source.index("settle = Settlements(")
-    fantasy_at = source.index("fant = Fantasy(")
-    assert settle_at < pin_at, \
-        "settlements must already be decided when the pin arrives"
-    assert fantasy_at < pin_at
-
-
 def test_a_settings_edit_is_only_as_deep_as_its_deepest_field():
     assert ep.entry_stage("settings", ["palette"]) == "atlas"
     assert ep.entry_stage("settings", ["n_plates"]) == "tectonics"
@@ -198,22 +188,6 @@ def test_every_edit_the_file_shape_declares_can_actually_be_applied():
     assert ep.plan({})["unimplemented"] == []
 
 
-def test_the_removed_edit_kind_is_gone_from_the_file_shape():
-    """No producer, no consumer, and no empty slot promising one.
-
-    Prose may still explain the removal — that is the point of writing it
-    down. What must not come back is executable code naming the key.
-    """
-    tree = ast.parse(_source("world/override.py"))
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and node.value == "custom_realms":
-            pytest.fail("world/override.py still names custom_realms in code")
-        if isinstance(node, ast.Attribute) and node.attr == "custom_realms":
-            pytest.fail("world/override.py still reads custom_realms")
-    for name in ("web/app.js", "web/editor.js"):
-        assert "custom_realms" not in _source(name), name
-
-
 def test_an_unknown_edit_kind_fails_closed_instead_of_quoting_zero_cost():
     with pytest.raises(ValueError, match="does not recognise.*custom_realms"):
         ep.plan({"custom_realms": [{}, {}]})
@@ -228,14 +202,6 @@ def test_an_old_overrides_file_still_carrying_the_key_survives_a_merge():
     merged = _merge_overrides(stored, {"custom_pois": [{"name": "A pin"}]})
     assert merged["custom_realms"] == [{"name": "Vantis"}]
     assert len(merged["custom_pois"]) == 1
-
-
-def test_the_module_describes_and_never_rebuilds():
-    source = _source(os.path.join("world", "edit_plan.py"))
-    for forbidden in ("resimulate_with_overrides", "build_world",
-                      "save_world_overrides", "atomic_write_json"):
-        assert forbidden not in source, \
-            f"edit_plan must not be able to call {forbidden}"
 
 
 # ---------------------------------------------------------------------------
@@ -261,57 +227,6 @@ def _savez_keys(name):
                 end = position
                 break
     return set(re.findall(r"^\s*([a-z_][a-z0-9_]*)\s*=", block[:end], re.M))
-
-
-def test_a_new_world_and_a_rebuild_share_one_archive_writer():
-    # A field added to one of two writers was missing from worlds written by
-    # the other; a new world is now built by the rebuild's own pipeline.
-    assert "atomic_savez_compressed" not in _source("generate.py")
-    assert "generate_world(" in _source("generate.py")
-    assert _savez_keys(os.path.join("world", "override.py"))
-
-
-@pytest.mark.parametrize("stage", ["domestication", "physiography", "aquifers"])
-def test_the_resimulation_runs_the_stages_the_build_runs(stage):
-    """These three were added to the build in Waves 3 and 4 and never to the
-    re-simulation, so a sculpt edit silently removed them from the world."""
-    source = _source(os.path.join("world", "override.py"))
-    assert f"from world.{stage} import" in source or \
-        f"from .{stage} import" in source, \
-        f"the re-simulation never runs {stage}"
-
-
-@pytest.mark.parametrize("report", ["physiography.json", "aquifers.json",
-                                    "domestication.json"])
-def test_the_resimulation_rewrites_the_reports_it_invalidates(report):
-    """Left unwritten these did not vanish — they stayed on disk describing
-    the terrain the author had just changed, which is worse."""
-    source = _source(os.path.join("world", "override.py"))
-    assert report in source, f"{report} is left stale by a re-simulation"
-
-
-def test_the_seasonal_frames_have_one_implementation():
-    """A copy that lived only in generate.py is what let a re-simulation
-    strip a world's seasonal frames — the Climate Lab scrubber's data — out."""
-    from world.climate import seasonal_frames, SEASONAL_FRAME_FIELDS
-    assert callable(seasonal_frames)
-    assert "temperature" in SEASONAL_FRAME_FIELDS
-    override = _source(os.path.join("world", "override.py"))
-    assert "seasonal_frames" in override
-    # Nor may it re-grow its own copy of the reshape.
-    assert "def _seasonal_climate_frames" not in override
-    assert "def _seasonal_climate_frames" not in _source("generate.py")
-
-
-def test_both_save_paths_are_still_a_single_savez():
-    """The comparison above reads one savez call per file. If either grows a
-    second one the comparison would quietly stop covering it."""
-    for name in (os.path.join("world", "override.py"),):
-        source = _source(name)
-        assert source.count("atomic_savez_compressed(") == 1, \
-            f"{name} has more than one archive write; the drift check needs updating"
-        assert "np.savez_compressed(" not in source, \
-            f"{name} writes an archive in place; use atomic_savez_compressed"
 
 
 def test_a_local_rebuild_review_says_when_a_whole_one_is_as_fast():

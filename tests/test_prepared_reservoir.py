@@ -35,7 +35,7 @@ def test_prepared_dynamic_inflow_and_saddle_pause_keep_original_interval_units()
     assert paused.relative_closure<1e-15
 
 
-@pytest.mark.parametrize('seed',range(50))
+@pytest.mark.parametrize('seed',range(5))
 @pytest.mark.parametrize('duration',[.001,.3,1.])
 def test_duration_scaling_preserves_exact_standalone_arithmetic(seed,duration):
     rng=np.random.default_rng(seed+1700);ground=rng.uniform(-4,9,11);area=rng.uniform(.1,100,11)

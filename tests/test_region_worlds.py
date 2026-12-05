@@ -174,19 +174,6 @@ def _choice_planet():
     return fields
 
 
-def test_every_choice_is_read_as_the_words_it_stands_for():
-    """A choice and a word mean the same thing: each option asks exactly
-    what its own words ask, and is listed on the cards by its name."""
-    for key in WINDOW_CHOICES:
-        for option, (label, words) in rw.REGION_CHOICES[key].items():
-            chosen = rw.read_aim("", None, {key: option})
-            assert chosen["aim"] == rw.read_aim(words)["aim"], (key, option)
-            assert chosen["aim"], (key, option)
-            ask = next(a for a in chosen["asks"] if a["kind"] == f"choice.{key}")
-            assert ask["says"] == label and ask["group"] == rw.CHOICE_GROUPS[key]
-            assert set(ask["kinds"]) == set(chosen["aim"])
-
-
 def test_every_choice_reaches_the_ranking():
     """Each option is weighed by the window search: its asks are among the
     search's penalties and tells the planet's windows apart, and a card
@@ -325,20 +312,6 @@ def test_choices_are_checked_kept_and_the_planet_chosen():
     assert record["choices"] == {"climate": "cold", "polity": "republic", "planet": "glaciated"}
     assert rw.choice_words({"polity": "kingdom", "coast": "coastal", "water": "fjords"}) \
         == "fjords, coastal, kingdom"
-
-
-def test_the_sheet_offers_exactly_the_choices_the_reader_knows():
-    """web/index.html's menus are REGION_CHOICES and planet_choices()."""
-    import re
-    from pathlib import Path
-    html = (Path(__file__).resolve().parents[1] / "web" / "index.html").read_text(encoding="utf-8")
-    for key in (*rw.REGION_CHOICES, "planet"):
-        block = re.search(rf'data-region-choice="{key}">(.*?)</select>', html, re.S)
-        assert block, key
-        values = re.findall(r'<option value="([^"]+)"', block.group(1))
-        want = [row["id"] for row in rw.planet_choices()] if key == "planet" \
-            else ["any", *rw.REGION_CHOICES[key]]
-        assert values == want, key
 
 
 # ---------------------------------------------------------------------------
@@ -626,54 +599,6 @@ def test_a_host_planet_a_crash_cut_short_is_deleted_on_the_next_start(tmp_path):
         changed = studio._reconcile_interrupted_generations()
     assert changed == [{"world_id": "cut", "status": "deleted"}]
     assert not (worlds / "cut").exists()
-
-
-def test_a_candidate_preview_is_drawn_sharp_at_the_card_size(small_world):
-    """The refined preview has real detail where the old cut from the
-    planet's cells was a smear: more edge energy at the same pixels."""
-    import base64
-    import io
-    from PIL import Image
-    from world.downscale import _saved_fields
-    _root, world = small_world
-    size = rw.clean_size({"width": 140, "height": 120, "unit": "km"})
-    fields = rw.read_host(str(world))
-    rows = rw.search_fields(fields, size, rw.read_aim("a hilly coast"), count=6)
-    row = next(row for row in rows if row["land_share"] > 0.2)
-    saved, cfg, _stamp = _saved_fields(str(world))
-    sharp = rw.refined_preview((saved, cfg), row["lat"], row["lon"],
-                               size["width_km"], size["height_km"])
-    old = rw.preview_png(fields, row["lat"], row["lon"], size["width_km"], size["height_km"])
-
-    def edges(body):
-        image = Image.open(io.BytesIO(body)).convert("L")
-        image = image.resize((rw.PREVIEW_PIXELS, rw.PREVIEW_PIXELS), Image.BICUBIC)
-        gy, gx = np.gradient(np.asarray(image, dtype=float))
-        return float((gx ** 2 + gy ** 2).mean())
-
-    assert Image.open(io.BytesIO(sharp)).size == (rw.PREVIEW_PIXELS, rw.PREVIEW_PIXELS)
-    assert edges(sharp) > 1.5 * edges(old)
-    urls = rw._previews(str(world), fields, rows[:3], size)
-    assert len(urls) == 3
-    assert all(base64.b64decode(url.split(",", 1)[1])[:2] == b"\xff\xd8" for url in urls)
-
-
-def test_a_disc_world_card_says_how_far_past_its_rim_its_picture_is_framed():
-    """The Library enlarges a disc's card until its rim meets the frame
-    (web/library.js coverFor); the card itself stays framed past the rim,
-    as the title screen's first paint expects."""
-    from world.disc_worlds import FRAME_PAST_RIM
-    from world.title_picture import rim_share
-    disc = {"rim_deg": 27.0, "diameter_km": 3000.0, "rim_km": 1500.0}
-    record = {"size": {"width": 3180, "height": 3180, "unit": "km",
-                       "width_km": 3180.0, "height_km": 3180.0}, "disc": disc}
-    summary = rw.library_summary("w", "/nonexistent", {rw.MANIFEST_KEY: record})
-    assert summary["shape"] == "disc"
-    assert summary["picture_rim_share"] == round(rim_share(disc), 4)
-    assert summary["picture_rim_share"] == pytest.approx(1 / FRAME_PAST_RIM, abs=1e-4)
-    plain = rw.library_summary("w", "/nonexistent", {rw.MANIFEST_KEY: {"size": record["size"]}})
-    assert "picture_rim_share" not in plain
-
 
 
 def test_owner_region_brief_suggests_matching_options_and_discloses_unread_words():

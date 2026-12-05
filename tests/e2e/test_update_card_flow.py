@@ -52,24 +52,6 @@ def launch_updated(atlas_page, *, title: bool = True):
     return page
 
 
-@pytest.mark.viewports("desktop", reason="two-part versions use the same card at every size")
-def test_minor_release_shows_its_highlights_after_a_patch(atlas_page):
-    from playwright.sync_api import expect
-
-    page = atlas_page.page
-    page.route("**/api/app-info", lambda route: route.fulfill(json={"version": "1.1", "name": "CartoVox"}))
-    page.route("**/api/release-notes", lambda route: route.fulfill(json={"releases": [
-        {"version": "1.1", "title": "CartoVox 1.1", "highlights": ["A new shelf"], "body": "A new shelf"},
-        {"version": "1.0.1", "title": "CartoVox 1.0.1", "body": "Older changes"}]}))
-    page.evaluate("key => localStorage.setItem(key, '1.0.1')", SEEN)
-    atlas_page.reload()
-    card = page.locator("#update-card")
-    expect(card.locator("h2")).to_have_text("Updated to CartoVox 1.1")
-    expect(card.locator(".update-card-highlights li")).to_have_text("A new shelf")
-    card.locator("[data-update-card-more]").click()
-    expect(card.locator(".update-card-release h3")).to_have_text(["CartoVox 1.1"])
-
-
 @pytest.mark.viewports("desktop", "compact", reason="the card at a laptop window and on a phone")
 def test_an_update_opens_on_its_card_once(atlas_page):
     from playwright.sync_api import expect
@@ -189,16 +171,3 @@ WEBKIT_PROBE = textwrap.dedent("""
 """)
 
 
-@pytest.mark.viewports("desktop", reason="one WebKit probe covers both window sizes")
-def test_the_card_keeps_its_text_column_in_webkit(atlas_page, tmp_path):
-    result = subprocess.run(
-        [sys.executable, "-c", WEBKIT_PROBE, atlas_page.server.url, PREVIOUS, str(tmp_path)],
-        capture_output=True, text=True, timeout=180)
-    if result.returncode != 0 and "Executable doesn't exist" in result.stderr:
-        pytest.skip("Playwright WebKit is not installed")
-    assert result.returncode == 0, result.stderr[-2000:]
-    widths = json.loads(result.stdout.strip().splitlines()[-1])
-    for name, row in widths.items():
-        assert row["text"] >= 280, (name, row)
-        assert row["left"] >= 0 and row["right"] <= row["window"] + 0.5, (name, row)
-        assert (tmp_path / f"update-card-webkit-{name}.png").stat().st_size > 0

@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from e2e.browser_helpers import select_tiled_choice, wait_for_tiled_choice
-from e2e.test_environment_atlas_flow import _open
+from e2e.environment_atlas_helpers import _open
 
 pytestmark = pytest.mark.e2e
 

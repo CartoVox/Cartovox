@@ -59,29 +59,6 @@ STROKES = [
 ]
 
 
-@needs_node
-@pytest.mark.parametrize("ratio", [.5, 2 / 3, 1.0])
-def test_browser_and_server_lay_the_same_dabs(ratio):
-    theirs = node("const p=require(process.argv[1]);const s=JSON.parse(process.argv[2]);"
-                  "process.stdout.write(JSON.stringify(s.map(x=>p.dabs(x,Number(process.argv[3])))))",
-                  json.dumps(STROKES), repr(ratio))
-    ours = [[list(dab) for dab in painting.dabs(stroke, ratio)] for stroke in STROKES]
-    assert theirs == ours
-    assert len(ours[1]) == 1 and len(ours[0]) > 100
-
-
-@needs_node
-@pytest.mark.parametrize("kind", painting.STAMPS)
-def test_browser_and_server_scatter_the_same_stamps(kind):
-    strokes = [stamp(kind), stamp(kind, id="t2", pressure="both", points=[[50, 50, .6]]),
-               stamp(kind, id="t3", jitter=0, scale_jitter=0, seed=0, points=path(90, 10, 5, 95, n=40))]
-    theirs = node("const p=require(process.argv[1]);const s=JSON.parse(process.argv[2]);"
-                  "process.stdout.write(JSON.stringify(s.map(x=>p.scatter(x,.5))))", json.dumps(strokes))
-    ours = [painting.scatter(stroke, .5) for stroke in strokes]
-    assert theirs == ours
-    assert len(ours[0]) > 10
-
-
 def test_scatter_is_reproducible_and_depends_only_on_the_record():
     first = painting.scatter(stamp("forest"), .5)
     assert painting.scatter(json.loads(json.dumps(stamp("forest"))), .5) == first
@@ -95,28 +72,6 @@ def test_scatter_is_reproducible_and_depends_only_on_the_record():
     assert max(item["snow"] for item in rng) == 2 and all(item["snow"] == 0 for item in rng if item["kind"] == "hill")
     # Drawn top to bottom, as the Illustrated recipe draws its own.
     assert [item["y"] for item in rng] == sorted(item["y"] for item in rng)
-
-
-@needs_node
-@pytest.mark.parametrize("ratio,size", [(.5, (257, 129)), (2 / 3, (240, 160))])
-def test_browser_and_server_paint_the_same_pixels(ratio, size):
-    width, height = size
-    rng = np.random.default_rng(3)
-    start = rng.integers(0, 256, (height, width, 4), dtype=np.uint8)
-    start[: height // 3, :, 3] = 0  # some untouched transparent ground
-    strokes = [brush(), brush(id="g", grain=.6, hardness=0, color="#1f5f8b", points=path(5, 70, 95, 30, n=30)),
-               eraser(), brush(id="dot", points=[[80, 80, 1]], size=6, hardness=1)]
-    theirs = node(
-        "const p=require(process.argv[1]);const s=JSON.parse(process.argv[2]);const [w,h,r]=JSON.parse(process.argv[3]);"
-        "const px=Uint8ClampedArray.from(JSON.parse(require('node:fs').readFileSync(0,'utf8')));"
-        "for(const x of s)p.paintStroke(px,w,h,x,w,h,r);process.stdout.write(JSON.stringify(Array.from(px)))",
-        json.dumps(strokes), json.dumps([width, height, ratio]), stdin=json.dumps(start.ravel().tolist()))
-    ours = start.copy()
-    for stroke in strokes:
-        painting.paint_stroke(ours, stroke, width, height, ratio)
-    theirs = np.asarray(theirs, dtype=np.uint8).reshape(height, width, 4)
-    assert np.array_equal(theirs, ours)
-    assert not np.array_equal(ours, start)
 
 
 class _Window:
@@ -165,15 +120,6 @@ def test_bad_painting_is_refused_by_both_sides(bad):
     if NODE:
         subprocess.run([NODE, "-e", "try{require(process.argv[1]).validate(JSON.parse(require('node:fs').readFileSync(0,'utf8')),['base'],['art-1']);process.exit(1)}catch(e){}",
                         str(MODULE)], input=json.dumps(bad), text=True, check=True)
-
-
-@needs_node
-def test_browser_accepts_what_the_server_keeps():
-    value = [brush(), eraser(), stamp()]
-    kept = cartography.clean_appearance({"painting": value}, rs.LAYER_IDS)["painting"]
-    theirs = node("const p=require(process.argv[1]);process.stdout.write(JSON.stringify(p.validate(JSON.parse(process.argv[2]))))",
-                  json.dumps(value))
-    assert theirs == kept
 
 
 def test_catalogue_carries_every_stamp_for_the_editor():

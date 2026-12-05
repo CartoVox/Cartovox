@@ -72,7 +72,8 @@ def test_invalid_sizes_are_visible_errors_instead_of_silent_clamping(sizing):
     assert result.status==400 and result.body['error']
 
 
-@pytest.mark.parametrize('words',PLACEMENT_WORDS)
+# A sample: tests/test_create_placement.py reads every placement word.
+@pytest.mark.parametrize('words',PLACEMENT_WORDS[::6])
 @pytest.mark.parametrize('suffix,shape',[
     ('with diameter 600 miles','circle'),('with size 400 km by 800 km','rect'),
 ])

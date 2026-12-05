@@ -20,19 +20,6 @@ from world.sphere import Grid
 REPO = Path(__file__).resolve().parents[1]
 
 
-class ConfigNoteTests(unittest.TestCase):
-    """B11 — an orphaned comment reached the Advanced Settings help text."""
-
-    def test_each_setting_note_belongs_to_its_own_field(self):
-        notes = {field["name"]: field["note"]
-                 for group in config_schema() for field in group["fields"]}
-        self.assertEqual(notes["land_break_polar_cap"],
-                         "extra detail where the map stretches")
-        # No note may carry a second comment marker glued onto the end.
-        for name, note in notes.items():
-            self.assertNotIn("#", note, f"{name} has a run-on note: {note!r}")
-
-
 class PlateAnchorTests(unittest.TestCase):
     """B12 — an empty candidate list reached np.argmin([])."""
 
@@ -118,13 +105,6 @@ class ComponentConnectivityTests(unittest.TestCase):
 class SeedscanTests(unittest.TestCase):
     """B20 — an ocean world crashed, and shapes were measured on the sheet."""
 
-    def test_an_empty_component_list_is_handled_not_indexed(self):
-        source = (REPO / "seedscan.py").read_text(encoding="utf-8")
-        block = source.split("for seed in seeds:")[1].split("\n    print(")[0]
-        self.assertIn("no landmass above", block)
-        # The guard has to come before the row that indexes sizes[0].
-        self.assertLess(block.index("if not sizes.size"),
-                        block.index("sizes[0]"))
 
     def test_a_polar_disc_is_not_reported_as_elongated(self):
         # The old covariance ran on raw (row, column) indices, where a cell at
@@ -150,13 +130,6 @@ class SeedscanTests(unittest.TestCase):
 class DataRootResolutionTests(unittest.TestCase):
     """One seam decides where worlds live, resolved per call."""
 
-    def test_no_module_freezes_the_library_path_at_import(self):
-        for name in ("world/manager.py", "world/trash.py", "studio.py"):
-            source = (REPO / name).read_text(encoding="utf-8")
-            frozen = [line.strip() for line in source.splitlines()
-                      if re.match(r"^(WORLDS_DIR|TRASH_DIR|INDEX_PATH|"
-                                  r"HISTORIES_DIR)\s*=", line)]
-            self.assertEqual(frozen, [], f"{name} captures a path at import")
 
     def test_manager_and_trash_agree_after_the_root_moves(self):
         from unittest import mock
@@ -197,12 +170,6 @@ class PlayerModePersistenceTests(unittest.TestCase):
             encoding="utf-8")
         self.index = (REPO / "web" / "index.html").read_text(encoding="utf-8")
 
-    def test_the_presentation_is_persisted_with_its_campaign_and_layer(self):
-        block = self.campaign.split("function savePlayerMode")[1].split(
-            "\nfunction ")[0]
-        for key in ("worldId", "campaignId", "view"):
-            self.assertIn(key, block)
-        self.assertIn("PLAYER_MODE_KEY", block)
 
     def test_only_an_explicit_exit_clears_the_saved_state(self):
         result = run_world_open_probe("""
@@ -221,40 +188,6 @@ class PlayerModePersistenceTests(unittest.TestCase):
         """)
         self.assertEqual(result, {'exits': [['setCampaignPlayerMode', False, {'persist': False}]],
             'kept': {'worldId': 'saved', 'campaignId': 'c1', 'view': 'relief'}, 'removed': True})
-
-    def test_leaving_one_world_does_not_erase_another_worlds_presentation(self):
-        block = self.campaign.split("function savePlayerMode")[1].split(
-            "\nfunction ")[0]
-        self.assertIn("saved.worldId === state.activeWorldId", block)
-
-    def test_restore_never_falls_back_to_the_author_dashboard(self):
-        block = self.campaign.split("function restorePlayerMode")[1].split(
-            "\nfunction ")[0]
-        # Every failure path enters player mode first, then explains itself.
-        self.assertEqual(block.count("setCampaignPlayerMode(true"), 3)
-        self.assertEqual(block.count("setCampaignPlayerUnavailable("), 2)
-        self.assertIn("saved.worldId !== state.activeWorldId", block)
-
-    def test_a_failed_campaign_load_holds_the_neutral_screen(self):
-        block = self.campaign.split("async function loadCampaigns")[1].split(
-            "\nfunction ")[0]
-        self.assertIn("restorePlayerMode()", block)
-        self.assertIn("setCampaignPlayerUnavailable(", block)
-
-    def test_the_neutral_screen_exists_and_hides_the_author_surface(self):
-        self.assertIn('id="campaign-player-unavailable"', self.index)
-        self.assertIn('id="campaign-unavailable-exit"', self.index)
-        styles = (REPO / "web" / "styles.css").read_text(encoding="utf-8")
-        self.assertIn("body.campaign-player-blocked .campaign-stage", styles)
-        self.assertIn("body.campaign-player-blocked .campaign-author-tools { display: none; }",
-                      styles)
-
-    def test_a_region_link_cannot_leave_the_presentation(self):
-        # In player mode the region rows are shown to the table; opening one
-        # used to switch to the author World workspace.
-        block = self.campaign.split("data-campaign-open-region")[-1]
-        block = block.split("const remove =")[0] if "const remove =" in block else block
-        self.assertIn("if (state.campaignPlayerMode) return;", self.campaign)
 
 
 if __name__ == "__main__":

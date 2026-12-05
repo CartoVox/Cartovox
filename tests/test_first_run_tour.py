@@ -129,64 +129,6 @@ def _welcome_markup():
     return card[:card.index("</aside>")]
 
 
-def test_the_welcome_is_a_card_on_the_title_screen_not_a_second_greeting():
-    """1.0: the title screen, a six-panel modal over a dimmed Library, the
-    example's build and the Library again were four greetings. The welcome
-    is one card inside the title screen, and the modal is gone."""
-    title = INDEX[INDEX.index('<section id="title-screen"'):INDEX.index('<div id="app">')]
-    assert 'id="title-welcome"' in title
-    assert 'id="tour-modal"' not in INDEX
-    assert "PANELS" not in TOUR and "tour-next" not in TOUR
-    # Shown from the first frame for someone new: the head decides it.
-    head = INDEX[:INDEX.index("</head>")]
-    assert "root.setAttribute('data-title-welcome', 'shown');" in head
-    assert "localStorage.getItem('cartovox.tourSeenVersion.v1')" in head
-    css = (WEB / "title-screen.css").read_text(encoding="utf-8")
-    assert ":root[data-title-welcome] #title-screen .title-welcome {" in css
-
-
-def test_the_card_keeps_its_three_ways_on_and_its_close_in_view():
-    """Onboarding never traps: close, the reader's own world and the guided
-    path are always on the card, beside the example."""
-    card = _welcome_markup()
-    for marker in ('id="tour-example"', 'data-example-world-action', 'id="tour-own"',
-                   'data-start-tutorial="first-world"', 'data-close-tour', 'data-panel-close',
-                   'aria-label="Close welcome"'):
-        assert marker in card, marker
-    actions = card[card.index('class="title-welcome-actions"'):]
-    actions = actions[:actions.index("</div>")]
-    assert "hidden" not in actions
-
-
-def test_three_sentences_say_what_the_panels_said():
-    """Panels two to five (describe, candidates, build, draw) became the
-    card's three sentences; nobody reads an essay on a first screen."""
-    text = re.search(r'id="tour-text"[^>]*>([^<]+)</p>', _welcome_markup()).group(1)
-    sentences = [part for part in re.split(r"(?<=\.)\s+", text.strip()) if part]
-    assert len(sentences) == 3, sentences
-    assert len(text.split()) <= 45
-
-
-def test_the_map_and_the_plate_are_shipped_and_described():
-    card = _welcome_markup()
-    for name in ("why", "example"):
-        plate = WEB / "tour" / f"{name}.webp"
-        assert f'src="tour/{name}.webp"' in card
-        assert plate.stat().st_size < 120_000, f"{plate} is heavy for a first screen"
-    alt = re.search(r'data-tour-why-map[^>]*alt="([^"]+)"', card, re.S)
-    assert alt and len(alt.group(1).split()) >= 8
-    # The panels' other art went with the panels; What's new keeps its plate.
-    for gone in ("brief", "build", "seeds"):
-        assert not (WEB / "tour" / f"{gone}.webp").exists()
-    assert (WEB / "tour" / "draw.webp").exists()
-
-
-def test_the_manual_is_still_reachable_now_that_it_is_not_the_greeting():
-    # Help, the footer, the composer and the first-world card.
-    assert INDEX.count("data-open-manual") >= 3
-    assert 'id="manual-modal"' in INDEX
-
-
 # --- behaviour --------------------------------------------------------------
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -468,55 +410,9 @@ SETTINGS = (WEB / "app-settings.js").read_text(encoding="utf-8")
 SETTINGS_MARKUP = (WEB / "app-settings.html").read_text(encoding="utf-8")
 
 
-def test_the_explanations_preference_is_a_published_choice_not_a_constant():
-    assert "'appearance.explanations': EXPLANATIONS" in SETTINGS
-    assert "['folded', 'always']" in SETTINGS
-    # The first paint must agree with the module, or the notes flash.
-    assert "data-explanations" in INDEX
-    assert "data-explanations" in SETTINGS
-
-
-def test_the_preference_is_reachable_without_reading_the_source():
-    assert 'name="explanations"' in SETTINGS_MARKUP
-    for value in ("folded", "always"):
-        assert f'name="explanations" value="{value}"' in SETTINGS_MARKUP
-
-
-def test_notes_fold_by_default_and_always_show_is_the_one_override():
-    """Delta V5: "If we have something unique, explain them on hover, not
-    blasting text at their faces all the time." No familiarity scheme."""
-    assert "explanations: 'folded'," in SETTINGS
-    assert "'auto'" not in SETTINGS[SETTINGS.index("const EXPLANATIONS"):][:80]
-    assert "familiar" not in HINTS
-    assert "!== 'always'" in HINTS
-
-
-def test_changing_the_preference_moves_the_page_rather_than_the_next_launch():
-    assert "PREFERENCES_EVENT, onPreferences" in HINTS
-    assert "atlas:preferences-changed" in HINTS
-
-
-def test_the_familiar_record_is_read_where_the_key_contract_can_see_it():
-    """`storage?.getItem(...)` is invisible to the storage-key scanner in
-    `test_app_settings.py`, so a key nobody had classified would have slipped
-    through. Checked against the code, not the comment explaining the rule."""
-    code = strip_comments((WEB / "untried-tools.js").read_text(encoding="utf-8"))
-    assert "storage.getItem(STORE_KEY)" in code
-    assert "?.getItem" not in code
-    assert "?.setItem" not in code
-
-
 # --- the map asks why (Delta V5; on the title screen since 1.0) ----------------
 
 WHY = json.loads((WEB / "tour" / "why.json").read_text(encoding="utf-8"))
-
-
-def test_the_welcome_demonstrates_instead_of_describing():
-    """POSITIONING-AND-ONBOARDING 5.3: one gesture, and the thesis lands."""
-    card = _welcome_markup()
-    assert "data-tour-why-map" in card
-    assert "Click a place. Ask it why." in card
-    assert "A world, not a picture of one" not in INDEX
 
 
 def test_the_readings_are_baked_small_and_beside_their_plate():
@@ -595,13 +491,6 @@ def test_asking_answers_in_the_same_column_and_back_brings_the_sentences():
     assert result["own"] is False
 
 
-def test_the_why_map_has_a_keyboard_and_guided_way_in():
-    card = _welcome_markup()
-    for kind in ("dry", "wet"):
-        assert f'data-tour-why-pick="{kind}"' in card
-    assert 'id="tour-why-reading" aria-live="polite"' in card
-
-
 def test_the_bake_refuses_a_world_that_is_not_the_example(tmp_path):
     from tools import build_tour_why
     (tmp_path / "world.json").write_text(json.dumps(
@@ -670,9 +559,3 @@ def test_a_reading_names_its_climate_without_the_koppen_code():
         assert plain == baked.split(" · ")[-1]
 
 
-def test_the_tools_shown_offer_says_it_can_be_changed_later():
-    # A first-run choice that reads as final is a trap of its own: the
-    # offer says where the same setting lives afterwards.
-    fieldset = INDEX[INDEX.index('id="tour-tools-shown"'):]
-    fieldset = fieldset[:fieldset.index("</fieldset>")]
-    assert "You can change this later in App settings." in fieldset

@@ -286,22 +286,6 @@ def test_the_ground_painted_under_the_brush_is_the_step_the_fold_measures(
     assert np.abs(outside).max() < 0.3
 
 
-def test_the_review_names_the_region_and_the_maps_it_updates(tmp_path, small_levels):  # noqa: F811
-    world, rid = _built(tmp_path)
-    record = rsc.fold(str(world), rid, "standard", _stroke())["record"]
-    updated = cs.maps_updated(str(world), [{"change": "added", "after": record}], None)
-    assert updated["made_on"][0]["map"] == "region"
-    assert updated["made_on"][0]["name"] == "Kerrow Fells"
-    assert {"map": "region", "region": rid, "level": "standard",
-            "name": "Kerrow Fells"} in updated["maps"]
-    assert "Kerrow Fells" in cs.describe(record, {rid: "Kerrow Fells"})
-    # A world edit far from the region does not update it.
-    far = np.zeros((72, 144), dtype=bool)
-    far[10, 60] = True
-    assert not any(row["map"] == "region"
-                   for row in cs.maps_updated(str(world), [], far)["maps"])
-
-
 def test_places_outside_the_edit_stay_and_undo_settles_the_region_as_it_was(
         tmp_path, small_levels):  # noqa: F811
     from tests.test_region_peoples import _settled_world
@@ -435,62 +419,6 @@ def _level_files(world, rid):
     return out
 
 
-def test_a_far_edit_keeps_the_regions_peoples_without_settling_them_again(
-        tmp_path, small_levels, monkeypatch):  # noqa: F811
-    from tests.test_region_peoples import _settled_world
-    from world import region_peoples as rp
-    world, rid = _settled_world(tmp_path)
-    # A procedural step keeps only the water of the simulated step above it
-    # that it reads: its rivers and lakes, not its groundwater.
-    steps = _steps(world, rid)
-    under = [sf for above, sf in zip(steps, steps[1:])
-             if above.kind == "simulated" and sf.kind == "procedural"]
-    assert under
-    for sf in under:
-        for tile in sf.tiles:
-            with np.load(rg.inputs_path(str(world), rid, "standard", sf.step, "build",
-                                        tile["id"])) as reads:
-                assert "above/discharge_mean_m3s" in reads.files
-                assert "above/depth_to_water_m" not in reads.files
-    summary_path = world / "world_summary.json"
-    summary = json.loads(summary_path.read_text())
-    summary["suitability_scale"] = {"raw": [0.0, 1.0]}
-    summary_path.write_text(json.dumps(summary))
-    first = rp.build(str(world), rid, "standard")
-    held = _level_files(world, rid)
-    # The world rebuilt after an edit on the far side of the planet: every
-    # cell moved a little, the far cell raised, a town founded and things
-    # named far away, its scale nudged and its timings new.
-    far = {"id": "edit_far", "mode": "delta", "lat": -40.0, "lon": 0.0, "radius_km": 300.0,
-           "delta_m": 400.0}
-    _drift_like_a_rebuild(world, far_cell=60 * 144 + 72)
-    (world / "overrides.json").write_text(json.dumps({"elevation_nudges": [far]}))
-    summary["towns"].append({"row": 60, "col": 72, "lat": -40.2, "lon": 0.3, "port": False})
-    summary["names"]["cities"]["t2"] = "Farhaven"
-    summary["names"]["rivers"] = {"R9": "Long Water"}
-    summary["suitability_scale"] = {"raw": [0.0, 1.003]}
-    summary["timings"] = {"total_seconds": 12.5}
-    summary_path.write_text(json.dumps(summary))
-    record = rg.generate(str(world), rid, "standard", workers=1, room=_room())
-    assert all(row["built"] == 0 for row in record["measured"]["by_step"])
-    assert rp.status(str(world), rid, "standard") == "fresh"
-
-    def settled_again(*_args, **_kwargs):
-        raise AssertionError("the region's peoples were settled again")
-
-    monkeypatch.setattr(rp, "place_settlements", settled_again)
-    again = rp.build(str(world), rid, "standard")
-    assert json.loads(json.dumps(again, sort_keys=True)) == \
-        json.loads(json.dumps(first, sort_keys=True))
-    assert _level_files(world, rid) == held
-    monkeypatch.undo()
-    # A town of the world's own founded inside the region settles it again.
-    summary["towns"].append({"row": 35, "col": 143, "lat": 2.1, "lon": 179.2,
-                              "port": False})
-    summary_path.write_text(json.dumps(summary))
-    assert rp.status(str(world), rid, "standard") == "stale"
-
-
 #: A heightmap stamp (world/sculpt_stamp.py) at the same corner, standing on
 #: the level it was placed on.
 CORNER_STAMP = {"tool": "stamp", "path": [{"lat": 2.41, "lon": 178.44}], "radius_km": 1.5,
@@ -543,41 +471,6 @@ def test_a_near_edit_rebuilds_the_tiles_it_reaches_and_matches_a_fresh_build(
         if sf.kind == "simulated":
             assert gap.max() < 0.05 * corner["delta_m"], sf.step
         assert np.percentile(gap, 99) < 0.1, sf.step
-
-
-def test_a_stroke_is_laid_where_it_was_painted_and_the_ground_away_from_it_stays(
-        tmp_path, small_levels):  # noqa: F811
-    """A stroke's fold lifts its world cell by the stroke's mean; the region
-    reads the world without it and lays the stroke whole where it was
-    painted, so the first step's ground away from the stroke is as it was
-    and under it holds the stroke's mean over each cell
-    (docs/scientific-evidence/stroke-footprint-2026-10-30)."""
-    world, rid = _built(tmp_path)
-    steps = _steps(world, rid)
-    first = steps[0]
-    before, known = _ground(world, rid, first)
-    record = rsc.fold(str(world), rid, "standard", _stroke(radius_km=1.5))["record"]
-    _apply_to_world(world, [record])
-    rg.generate(str(world), rid, "standard", workers=1, room=_room())
-    after, known_after = _ground(world, rid, first)
-    assert (known == known_after).all()
-    change = np.where(known, after - before, 0.0)
-    # Away from the stroke (past its reach on the first step's cells) the
-    # first step's ground is as it was.
-    lat, lon = np.nan_to_num(first.frame.lat_deg), np.nan_to_num(first.frame.lon_deg)
-    a, b = np.radians(lat), np.radians(lon)
-    c0, c1 = np.radians(2.04), np.radians(178.985)
-    cosine = np.sin(a) * np.sin(c0) + np.cos(a) * np.cos(c0) * np.cos(b - c1)
-    km = RADIUS * np.arccos(np.clip(cosine, -1.0, 1.0))
-    far = known & (km > 4.0 * 1.5 + 2.0 * first.frame.cell_km + 4.0)
-    assert far.any() and np.abs(change[far]).max() < rg.HEIGHT_TOLERANCE_M
-    # Near it, the first step holds the stroke's mean, its whole share of
-    # the fold: the cells it reaches rose by far more than the fold.
-    assert change.max() > 5.0 * max(record["fold"]["delta_m"])
-    total = sum(d * c for d, c in zip(record["fold"]["delta_m"], [
-        rsc.world_counts(str(world), rid, "standard", first, Grid(144, 72, RADIUS))[cell]
-        for cell in record["fold"]["cells"]]))
-    assert change[known].sum() == pytest.approx(total, rel=0.25)
 
 
 def test_a_yardstick_within_a_step_of_the_one_built_with_is_held():

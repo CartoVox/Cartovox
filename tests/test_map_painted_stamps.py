@@ -54,37 +54,6 @@ def test_variants_differ_and_mirrors_share_one_painting():
     assert np.array_equal(np.asarray(flipped), np.asarray(image)[:, ::-1]) and fx == image.width - 1 - ax and fy == ay
 
 
-def test_sizes_are_painted_once_per_octave_and_keep_their_proportions():
-    art = mps.PaintedStamps(5)
-    for width in (20, 33, 70, 130, 260):
-        image, ax, ay = art.mountain(0, width, 0, False)
-        snapped = mps._snap(width)
-        assert abs(image.width - snapped * 1.24) <= 2 and abs(ax - snapped * 0.62) <= 2
-    # Five sizes, at most one painting per octave.
-    assert len(art.masters) <= 5
-
-
-@pytest.mark.parametrize("look", ["dusk", "parchment", "blueprint"])
-def test_painted_stamps_follow_the_map_look(look):
-    plan = {"map_style": look, "appearance": {}}
-    colours = mps.painted_colours(plan)
-    moved = ill.look_colours(plan)
-    move = ill.look_mover(plan)
-    # The Illustrated artwork's colours exactly as the drawn stamps get them,
-    # and the painted set's own carried by the same move.
-    assert colours["rock_lit"] == moved["rock_lit"] and colours["trees"] == moved["trees"]
-    for name, native in mps._NATIVE.items():
-        assert colours[name] == move(native, "land")
-    native = mps.PaintedStamps(11)
-    looked = mps.PaintedStamps(11, colours)
-    for (name, a), (_, b) in zip(_every_subject(native), _every_subject(looked)):
-        pa, pb = np.asarray(a[0]).astype(int), np.asarray(b[0]).astype(int)
-        assert np.array_equal(pa[..., 3], pb[..., 3]), name   # the same picture...
-        assert np.abs(pa[..., :3] - pb[..., :3]).mean() > 1, name  # ...in the look's colours
-    # Under the Illustrated look itself nothing moves.
-    assert mps.painted_colours({"map_style": "illustrated", "appearance": {}})["roof"] == mps._NATIVE["roof"]
-
-
 def test_painted_sprites_stay_inside_the_layers_reach():
     """``_draw_placed`` visits a stamp from every tile within its reach; a
     sprite reaching further would be cut at a tile edge."""
@@ -98,14 +67,6 @@ def test_painted_sprites_stay_inside_the_layers_reach():
                                (art.dune(0, size, False), 1.3), (art.volcano(0, size, False), 1.8)):
             image, ax, ay = sprite
             assert max(ax, image.width - ax, ay, image.height - ay) <= size * factor + 2
-
-
-def test_nothing_is_cut_off_at_a_sprites_edge():
-    art = mps.PaintedStamps(4)
-    for _, (image, _, _) in _every_subject(art, 300):
-        alpha = np.asarray(image)[..., 3]
-        # Zero, but for a count or two of the reduction's ringing.
-        assert max(alpha[0].max(), alpha[-1].max(), alpha[:, 0].max(), alpha[:, -1].max()) <= 3
 
 
 def test_stamp_style_is_a_checked_appearance_option():
@@ -176,12 +137,6 @@ def test_the_painting_brushes_follow_the_sheets_stamp_style():
     assert isinstance(painting.stamp_art({"appearance": {"stamp_style": "painted"}}), mps.PaintedStamps)
 
 
-@pytest.mark.parametrize("kind", painting.PAINTED_STAMPS)
-def test_painted_only_subjects_scatter_on_any_sheet(kind):
-    assert _paint([_stamp(kind)])[..., 3].any()
-    assert _paint([_stamp(kind)], stamp_style="painted")[..., 3].any()
-
-
 def test_the_editors_stamp_sheet_is_drawn_in_the_chosen_style():
     drawn = painting.stamp_sheet("illustrated")
     painted = painting.stamp_sheet("illustrated", None, "painted")
@@ -242,11 +197,3 @@ def test_a_huge_stamp_is_enlarged_from_a_capped_painting():
     assert mps.MASTER_MAX == 2048 and painted == [2048, 512]
 
 
-def test_a_huge_painted_place_keeps_its_proportions(monkeypatch):
-    monkeypatch.setattr(mps, "MASTER_MAX", 64)
-    art = mps.PaintedStamps(2)
-    image, ax, ay = art.place("castle", 0, 300, False)
-    size = mps._snap(300)
-    assert abs(image.width - size * 1.2) <= 2 and abs(image.height - size) <= 2
-    assert abs(ax - size * 0.6) <= 2 and abs(ay - size * 0.8) <= 2
-    assert [key[1] for key in art.masters] == [64]

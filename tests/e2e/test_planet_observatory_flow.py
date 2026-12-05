@@ -7,7 +7,7 @@ pytestmark = pytest.mark.e2e
 
 
 def _open(atlas_page):
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     before = _environment_fields(atlas_page.server.world_dir)
     atlas_page.open_fixture_world()
     atlas_page.open_world_tool('#btn-weather-year')
@@ -73,7 +73,7 @@ def test_diagnostics_sky_authoring_animation_and_reload(atlas_page, tmp_path):
     host.get_by_role('button',name='Close sky & planet',exact=True).click()
     page.locator('#btn-close-weather-year').click()
     assert (atlas_page.server.world_dir/'world_data.npz').read_bytes()==before
-    from test_environment_atlas_flow import _open as open_map
+    from environment_atlas_helpers import _open as open_map
     open_map(atlas_page,'waterways','water_air')
     open_map(atlas_page,'settlement_distribution','life_society')
 

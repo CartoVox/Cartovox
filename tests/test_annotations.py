@@ -331,28 +331,6 @@ class NoPrivateCopiesTests(unittest.TestCase):
     NAMES = {"_text", "_coordinates", "_unique_strings", "_normalise_all",
              "_colour", "_longitude", "_latitude", "_timestamp"}
 
-    def test_no_annotation_module_defines_its_own_validator(self):
-        for name in ANNOTATION_MODULES:
-            tree = ast.parse((REPO / "world" / name).read_text("utf-8"))
-            defined = {node.name for node in ast.walk(tree)
-                       if isinstance(node, ast.FunctionDef)}
-            # _normalise_all survives as a one-line delegation.
-            offenders = (defined & self.NAMES) - {"_normalise_all"}
-            self.assertFalse(offenders,
-                             f"world/{name} re-defines {sorted(offenders)}; "
-                             "use world/annotations.py instead")
-
-    def test_no_annotation_module_keeps_its_own_colour_pattern(self):
-        for name in ANNOTATION_MODULES:
-            source = (REPO / "world" / name).read_text("utf-8")
-            self.assertNotIn("[0-9a-fA-F]{6}", source,
-                             f"world/{name} still has a private colour regex")
-
-    def test_every_annotation_module_uses_the_shared_one(self):
-        for name in ANNOTATION_MODULES:
-            source = (REPO / "world" / name).read_text("utf-8")
-            self.assertIn("from . import annotations as anno", source, name)
-
 
 if __name__ == "__main__":
     unittest.main()

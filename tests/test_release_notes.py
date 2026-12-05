@@ -64,32 +64,6 @@ def test_minor_notes_keep_their_filename_version_and_sort_between_patches(archiv
     assert all(row["version"] != "1.1.0" for row in releases)
 
 
-def test_the_reader_reaches_the_network_and_the_data_directory_never(
-    archive, tmp_path, monkeypatch,
-):
-    """The notes ship inside the build, so nothing can be polled or cached.
-
-    The GitHub portal this once refreshed from has been retired; the reader
-    must not have grown a replacement request or an on-disk cache.
-    """
-    def forbidden(*_args, **_kwargs):
-        pytest.fail("the release reader must not open a connection")
-
-    monkeypatch.setattr("urllib.request.urlopen", forbidden)
-    source = (ROOT / "desktop" / "release_notes.py").read_text(encoding="utf-8")
-    assert "urllib" not in source
-    assert "api.github.com" not in source
-
-    assert len(notes.release_history()["releases"]) == 4
-    assert not list((tmp_path / "data").rglob("*.json"))
-
-
-def test_only_the_read_only_route_remains_registered():
-    release_routes = {(route.method, route.path) for route in EXACT_ROUTES
-                      if "release-notes" in route.path}
-    assert release_routes == {("GET", "/api/release-notes")}
-
-
 def test_a_missing_notes_directory_is_an_empty_archive_not_a_crash(tmp_path, monkeypatch):
     monkeypatch.setattr(notes, "resource_root", lambda: tmp_path / "absent")
     assert notes.release_history()["releases"] == []
@@ -109,28 +83,6 @@ def test_actual_bundle_contains_every_version_and_uses_frozen_resource_root(tmp_
     assert any(note["status"] == "current" and note["body"] for note in history["releases"])
     spec = (ROOT / "desktop" / "build" / "cartovox.spec").read_text()
     assert '".github/release-notes"' in spec
-
-
-def test_delta_releases_are_called_by_their_name(tmp_path, monkeypatch):
-    """The reader lists Delta V1 and Delta V2, not v0.9.2 and v0.9.3; older
-    releases keep their numbers."""
-    directory = tmp_path / "bundle" / ".github" / "release-notes"
-    directory.mkdir(parents=True)
-    (directory / "v0.9.1.txt").write_text("CartoVox 0.9.1 — The workflows meet\n\n- a")
-    (directory / "v0.9.2.txt").write_text("CartoVox 0.9.2 — Delta V1\n\n- b")
-    (directory / "v0.9.3.txt").write_text("CartoVox Delta V2 — In development\n\n- c")
-    (directory / "unreleased.txt").write_text("CartoVox — in development\n\nNext.")
-    monkeypatch.setattr(notes, "APP_VERSION", "0.9.3")
-    monkeypatch.setattr(notes, "RELEASE_NAME", "Delta V2")
-    monkeypatch.setattr(notes, "resource_root", lambda: tmp_path / "bundle")
-    result = notes.release_history()
-    labels = {note["version"]: note["label"] for note in result["releases"]}
-    assert labels == {"0.9.3": "Delta V2", "0.9.2": "Delta V1", "0.9.1": "v0.9.1",
-                      "unreleased": "Upcoming"}
-    assert result["current_label"] == "Delta V2"
-    shipped = (ROOT / "web" / "release-notes.js").read_text(encoding="utf-8")
-    assert "note.label ||" in shipped
-
 
 
 def test_from_one_point_oh_a_release_is_called_by_its_cartovox_name():

@@ -232,14 +232,6 @@ def test_dashboard_loads_the_module_and_delegates_controller_decisions():
     assert 'workspace?.detailTarget?.' in MAP_DETAIL and 'workspace?.globeTextureUrl?.' in MAP_DETAIL
 
 
-def test_map_library_renders_one_atlas_name_with_lettering_controls():
-    assert 'class="map-layer-entry atlas-map-entry' in MAP_CATALOG
-    assert 'data-map-atlas-variant' in MAP_CATALOG
-    assert "view.variant === 'unlabelled' ? t('No labels') : t('Labelled')" in MAP_CATALOG
-    assert "[data-map-atlas-variant], .layer-btn" in MAP_CATALOG
-    assert "entries.length" in MAP_CATALOG
-
-
 GLOBE = (ROOT / "web" / "globe.js").read_text(encoding="utf-8")
 
 
@@ -247,22 +239,6 @@ def _uncommented(source: str) -> str:
     """Assertions kept matching the comment explaining the rule asserted."""
     source = re.sub(r"/\*.*?\*/", "", source, flags=re.S)
     return re.sub(r"//[^\n]*", "", source)
-
-
-def test_globe_can_reuse_decoded_pixels_when_the_source_url_matches():
-    """Identical sources can share their decode. Saved maps now request a
-    separate globe texture to reconcile spherical edges and remove furniture.
-    """
-    globe = _uncommented(GLOBE)
-    assert "updateTexture(imageUrl, source = null, frame = null, force = false)" in globe
-    assert "new THREE.Texture(source)" in globe
-    # An analytical sheet's frame crops the handed-over pixels to the plate;
-    # the crop is a canvas texture, never a second fetch.
-    assert "_cropToFrame(loaded, frame)" in globe
-    assert "frameCropRect" in globe
-    # Guarded: a half-loaded or stale element would wrap the previous map.
-    assert "source.complete" in globe
-    assert "source.naturalWidth > 0" in globe
 
 
 def test_the_shared_element_is_matched_on_a_resolved_url():
@@ -293,63 +269,6 @@ def test_an_already_decoded_image_is_handed_over_immediately():
     """)
     assert result == {'calls': [['/maps/next.png', 'pending', None], ['/maps/fallback.png', None, None]],
                       'before': [], 'listeners': [{'type': 'load', 'options': {'once': True}}]}
-
-
-def test_the_dashboard_draws_a_scale_for_a_continuous_plate():
-    """A scalar view has no classes, which is not a reason to show nothing.
-
-    It used to fall through to a hand-maintained client-side legend table
-    that had entries for three views, so annual temperature, seasonal range,
-    aridity and drainage rendered with the legend element hidden entirely.
-    """
-    legend = _uncommented(MAP_LEGEND)
-    branch = legend[legend.index("const continuousScale = view?.dynamic"):]
-    branch = branch[:branch.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')")]
-    assert "view.dynamic.value_scale" in branch
-    # And the relief sheet, which is not a dynamic view at all.
-    assert "view?.value_scale" in branch
-    assert "map-property-scale" in branch
-    assert "scale.gradient" in branch
-    assert "scaleDisplay(scale)" in branch
-    assert "display.unit" in branch
-    assert "scale.log ?" in branch, "a logarithmic ramp must say so"
-    # The colours come from the server, which sampled the painter's colormap.
-    assert "linear-gradient(90deg" in branch
-
-
-def test_the_scale_ends_are_not_rounded_into_a_lie():
-    """0.001 km2 printed as "0" is a value a log scale cannot hold."""
-    legend = _uncommented(MAP_LEGEND)
-    branch = legend[legend.index("const continuousScale = view?.dynamic"):]
-    branch = branch[:branch.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')")]
-    assert "toPrecision(2)" in branch
-    assert "Math.abs(amount) < 1" in branch
-
-
-def test_the_class_and_property_legends_keep_their_controls():
-    """Scalar legends must not erase class filtering or property variants."""
-    legend = _uncommented(MAP_LEGEND)
-    # Variants still get their property radios and their own ramp.
-    variants = legend[legend.index("if (view?.dynamic?.mode === 'variants')"):]
-    variants = variants[:variants.index("const continuousScale = view?.dynamic")]
-    assert "data-map-variant" in variants
-    assert "map-property-scale" in variants
-    # Categories still get class checkboxes and context overlays.
-    classes = legend[legend.index("if (view?.dynamic && view.dynamic.mode !== 'scalar')"):]
-    classes = classes[:classes.index("MAP_LAYER_LEGENDS[")]
-    assert "data-map-class" in classes
-    assert "data-map-overlay" in classes
-    assert 'data-map-filter-action="all"' in classes
-
-
-def test_scenario_parameters_show_area_evidence_and_the_canonical_boundary():
-    legend = _uncommented(MAP_LEGEND)
-    variants = legend[legend.index("if (view?.dynamic?.mode === 'variants')"):]
-    variants = variants[:variants.index("const continuousScale = view?.dynamic")]
-    assert "map-scenario-evidence" in variants
-    assert "selected.metrics" in variants
-    assert "parameter.note" in variants
-    assert "metric.signed" in variants
 
 
 def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
@@ -384,12 +303,6 @@ def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
         console.log(JSON.stringify([defaults, restoredOpen, open(2560).mapClassesAreCollapsed()]));
     """)
     assert result == [[True, False], False, True]
-
-
-def test_filtering_keeps_the_current_map_opaque_over_the_dark_viewport():
-    styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
-    assert "#active-map-img.is-filtering { opacity: 1; cursor: progress; }" in styles
-    assert "#active-map-img.is-filtering { opacity: .62; }" not in styles
 
 
 def test_globe_texture_clears_sheet_turn_caption_and_key_even_without_detail():

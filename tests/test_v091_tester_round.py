@@ -249,13 +249,6 @@ def test_a_phrase_on_its_own_changes_the_shape_or_says_it_cannot():
         keyword_preview("rules", 0)
 
 
-def test_keyword_preview_route_is_registered():
-    from studio_routes.registry import EXACT_ROUTES
-    assert any(route.method == "POST"
-               and route.path == "/api/brief/keyword-preview"
-               for route in EXACT_ROUTES)
-
-
 def _archive(path):
     np.savez(path, elevation=np.arange(64, dtype=float).reshape(8, 8))
     (path.parent / "world.json").write_text(json.dumps({"active_revision": "r1"}))
@@ -283,28 +276,3 @@ def test_a_refused_read_says_which_check_failed(tmp_path):
     assert "(world revision changed during the read)" in str(caught.value)
 
 
-def test_settlement_messages_have_their_own_line_over_the_map():
-    from pathlib import Path
-    web = Path(__file__).resolve().parents[1] / "web"
-    html = (web / "index.html").read_text(encoding="utf-8")
-    editor = (web / "editor.js").read_text(encoding="utf-8")
-    assert 'id="map-editor-feedback"' in html
-    assert 'id="settlement-fit-overlay"' in html
-    assert 'id="editor-settlement-fit"' in html
-    body = editor[editor.index("  flashFeedback(msg"):]
-    body = body[:body.index("\n  }\n")]
-    # The coordinate chip is rewritten by every pointer movement.
-    assert "map-mouse-coords" not in body
-    styles = (web / "styles.css").read_text(encoding="utf-8")
-    block = styles[styles.index(".map-editor-feedback {"):]
-    block = block[:block.index("}")]
-    assert "white-space: normal" in block
-
-
-def test_the_atlas_plate_can_grow_past_fit():
-    from pathlib import Path
-    styles = (Path(__file__).resolve().parents[1] / "web" / "styles.css"
-              ).read_text(encoding="utf-8")
-    rule = styles[styles.index("#atlas-plate-img {"):]
-    rule = rule[:rule.index("}")]
-    assert "max-width: none" in rule

@@ -119,7 +119,7 @@ def test_edited_geometry_exact_render_reload_source_files_and_exports(world,tmp_
         for name in ['objects.svg','render_manifest.json']:shutil.copyfile(tmp_path/'first'/name,folder/name)
         raster=next(layer['file'] for layer in first['layers'] if layer['id']=='objects')
         shutil.copyfile(tmp_path/'first'/raster,folder/'objects.png')
-        files=['web/render-curves.js','web/render-objects.js','world/map_objects.py','world/map_compound.py','tests/test_compound_ring_edits.py','tests/e2e/test_compound_ring_edits_flow.py','tests/e2e/test_compound_ring_anchors_flow.py']
+        files=['web/render-curves.js','web/render-objects.js','world/map_objects.py','world/map_compound.py','tests/test_compound_ring_edits.py','tests/e2e/test_compound_ring_anchors_flow.py']
         (folder/'receipt.json').write_text(json.dumps({'original':before,'edited':edited,'exact_render_reload':True,
             'unchanged_synthetic_world_sources':hashes,'source_sha256':{p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in files}},indent=2)+'\n')
 

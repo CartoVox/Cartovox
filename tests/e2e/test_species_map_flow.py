@@ -113,69 +113,6 @@ def test_species_map_filters_by_group_finds_saffron_and_explains_its_colours(atl
     assert (atlas_page.server.world_dir / "world_data.npz").read_bytes() == before
 
 
-@pytest.mark.viewports("desktop", reason="native modal stacking is independent of the viewport")
-def test_the_ecosystem_explanation_draws_above_its_modal(atlas_page):
-    page = atlas_page.page
-    legend = _open_species_map(atlas_page)
-    legend.locator('[data-wildlife-action="rules"]').click()
-
-    modal = page.locator("#wildlife-editor:modal")
-    slider = modal.locator('[name="mode"]')
-    expect(slider).to_be_enabled()
-    page.evaluate("""() => {
-      document.documentElement.setAttribute('data-explanations', 'folded');
-      AtlasUiHints.instance.refresh();
-    }""")
-    mark = modal.locator(".wildlife-ecosystem .hint-mark")
-    expect(mark).to_be_visible()
-    slider.focus()
-    page.keyboard.press("Shift+Tab")
-    expect(mark).to_be_focused()
-    tip = page.locator("#ui-tip.is-visible")
-    expect(tip).to_contain_text("Applies to every species in this world.")
-    assert tip.evaluate("""node => {
-      const box = node.getBoundingClientRect();
-      // The shared tip lets pointer input through. Give it hit testing
-      // briefly to determine whether the modal is painted over it.
-      node.style.pointerEvents = 'auto';
-      try {
-        return node.contains(document.elementFromPoint(
-          box.left + box.width / 2, box.top + box.height / 2));
-      } finally {
-        node.style.removeProperty('pointer-events');
-      }
-    }""")
-    page.keyboard.press("Escape")
-    expect(tip).to_have_count(0)
-
-
-@pytest.mark.viewports("desktop", reason="the instrument palette is shared across viewports")
-def test_species_actions_have_readable_contrast_in_the_day_themes(atlas_page):
-    page = atlas_page.page
-    legend = _open_species_map(atlas_page)
-    actions = legend.locator("[data-wildlife-action]")
-    expect(actions).to_have_count(3)
-
-    for theme in ("atlas-light", "parchment-light", "sage-observatory"):
-        page.evaluate("theme => atlasAppSettings.set({appearance: {theme}})", theme)
-        expect(page.locator("html")).to_have_attribute("data-app-theme", theme)
-        ratios = actions.evaluate_all(r"""buttons => {
-          const rgba = color => color.match(/[\d.]+/g).map(Number);
-          const luminance = rgb => rgb.map(value => value / 255)
-            .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
-            .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
-          const legend = buttons[0].closest('#map-layer-legend');
-          const [red, green, blue, alpha = 1] = rgba(getComputedStyle(legend).backgroundColor);
-          // A white map beneath the translucent instrument is the brightest case.
-          const background = luminance([red, green, blue].map(value => value * alpha + 255 * (1 - alpha)));
-          return buttons.map(button => {
-            const foreground = luminance(rgba(getComputedStyle(button).color).slice(0, 3));
-            return (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05);
-          });
-        }""")
-        assert min(ratios) >= 4.5, (theme, ratios)
-
-
 @pytest.mark.viewports("desktop", reason="authoring and saving one real species is enough")
 def test_a_new_species_keeps_its_preset_and_saves_the_changed_habitat(atlas_page):
     page = atlas_page.page
@@ -230,39 +167,3 @@ def test_a_new_species_keeps_its_preset_and_saves_the_changed_habitat(atlas_page
     expect(modal.get_by_role("button", name="Apply", exact=True)).to_be_enabled()
 
 
-@pytest.mark.viewports("desktop", reason="exercise a desktop and a compact drawer in one journey")
-def test_species_search_keeps_the_active_result_readable_alongside_the_key(atlas_page):
-    page = atlas_page.page
-    _give_the_fixture_its_habitat_fields(atlas_page.server.world_dir)
-    atlas_page.open_fixture_world()
-    atlas_page.set_theme("light")
-    page.set_viewport_size({"width": 1440, "height": 900})
-    drawer = atlas_page.open_map_library()
-    search = drawer.get_by_role("searchbox", name="Search map layers")
-    expect(search).to_be_enabled()
-    page.wait_for_function("() => state.mapCatalog.some(row => row.id === 'species_ranges' && row.available)")
-    search.fill("Species & varieties")
-    expect(drawer.locator('[data-layer="species_ranges"]')).to_be_visible()
-    search.press("Enter")
-    _map_shows(page, "cattle")
-
-    row = drawer.locator('[data-layer="species_ranges"].active')
-    description = row.locator(".layer-line")
-    expect(description).to_contain_text("creature would thrive")
-    for width, height in ((1440, 900), (1024, 768)):
-        page.set_viewport_size({"width": width, "height": height})
-        page.wait_for_function("""() => {
-          const drawer = document.getElementById('generated-map-library');
-          const legend = document.getElementById('map-layer-legend');
-          const row = drawer.querySelector('[data-layer="species_ranges"].active');
-          if (!row || !drawer.getClientRects().length || !legend.getClientRects().length) return false;
-          const drawerBox = drawer.getBoundingClientRect();
-          const keyBox = legend.getBoundingClientRect();
-          const separate = drawerBox.bottom <= keyBox.top || drawerBox.right <= keyBox.left
-            || keyBox.right <= drawerBox.left || keyBox.bottom <= drawerBox.top;
-          const line = row.querySelector('.layer-line');
-          const range = document.createRange();
-          range.selectNodeContents(line);
-          return separate && [...range.getClientRects()].every(rect => row.contains(
-            document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)));
-        }""", timeout=10_000)

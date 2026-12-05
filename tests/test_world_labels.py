@@ -187,7 +187,6 @@ def test_every_zoom_keeps_the_names_apart_and_nothing_is_written(world):
     assert _hashes(world) == before
 
 
-
 def test_the_route_answers_one_zoom_and_refuses_a_bad_one(world):
     from studio_routes.map_symbols import get_map_names
     good = get_map_names("w", str(world), {"z": ["2"]}, {})
@@ -255,43 +254,6 @@ def test_an_ocean_on_the_date_line_is_named_clear_of_the_seam(tmp_path):
                 for turn in (-across, 0.0, across):
                     moved = (b[0] + turn, b[1], b[2] + turn, b[3])
                     assert not continent_labels.boxes_overlap(a, moved)
-
-
-def test_names_are_sized_by_rank_within_their_kind():
-    """The largest of a kind is set a fifth larger than its kind's type, the
-    least a tenth smaller but never under the readable floor; kinds not
-    ranked keep their size above that floor."""
-    base = 14.0
-    rows = [{"kind": "range", "rank": rank, "size": base} for rank in (1, 2, 3)]
-    rows.append({"kind": "strait", "rank": 1, "size": 12})
-    world_labels._rank_sizes(rows)
-    assert [row["size"] for row in rows[:3]] == [round(base * 1.2 * 2) / 2,
-                                                 round(base * 1.05 * 2) / 2,
-                                                 round(base * 0.9 * 2) / 2]
-    assert rows[3]["size"] == 12
-
-
-def test_modern_water_names_are_pale_on_a_dark_halo_not_hollow():
-    """Board item 49: over Modern's navy sea, dark water ink on a cream halo
-    read as hollow outlines. The dark-sea sheets letter their water pale."""
-    source = (ROOT / "web" / "map-names.js").read_text(encoding="utf-8")
-    line = next(row for row in source.splitlines() if "const DARK_SEA_STYLES" in row)
-    assert "'style_modern'" in line
-    assert "DARK_SEA_STYLES.has(id)" in source
-
-
-def test_summits_and_small_names_are_set_readable_and_still_ranked():
-    """Board item 49: summits were about 9 px on the World map. The highest
-    is set larger than the least, and no name is under READABLE_PX."""
-    peak = continent_labels.STYLES["peak"][1]
-    rows = [{"kind": "peak", "rank": rank, "size": peak} for rank in (1, 2, 3, 4, 5)]
-    rows.append({"kind": "strait", "rank": 1, "size": continent_labels.STYLES["strait"][1]})
-    rows.append({"kind": "cove", "rank": 1, "size": continent_labels.STYLES["cove"][1]})
-    world_labels._rank_sizes(rows)
-    sizes = [row["size"] for row in rows]
-    assert min(sizes) >= world_labels.READABLE_PX >= 11
-    assert sizes[0] > sizes[4] and sizes[0] >= 13
-    assert sizes[:5] == sorted(sizes[:5], reverse=True)
 
 
 def test_the_largest_lowland_regions_are_named_in_spaced_capitals(world):

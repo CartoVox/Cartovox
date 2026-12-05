@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from e2e.test_neighbour_variations_flow import _build_sketch, _sharp_candidate
+from e2e.neighbour_variations_helpers import _build_sketch, _sharp_candidate
 
 pytestmark = pytest.mark.e2e
 
@@ -67,40 +67,6 @@ def test_weighted_requirements_and_authored_areas_survive_reopening(atlas_page,t
     assert page.evaluate('state.activeBrief.region_briefs')==saved['region_briefs']
     assert any(row.get('weight')==5 for row in page.evaluate('state.activeBrief.prefer'))
     assert page.evaluate("document.scrollingElement.scrollWidth<=innerWidth+1")
-
-
-@pytest.mark.viewports('desktop',reason='Exact numeric Apply uses the same controls at every viewport.')
-def test_numeric_prose_sets_exact_values_as_typed(atlas_page):
-    page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('day length 30 hours, plate count 24')
-    page.locator('.thesis-chip.is-applied').filter(has_text='day length').wait_for()
-    page.wait_for_function('Number(state.settingsValues.n_plates)===24 && Number(state.settingsValues.day_length_hours)===30')
-    atlas_page.reload();_describe(atlas_page)
-    page.wait_for_function('Number(state.settingsValues.day_length_hours)===30 && Number(state.settingsValues.n_plates)===24')
-
-
-@pytest.mark.viewports('desktop',reason='Dynamic translations and control preservation share one interface-language runtime.')
-def test_new_controls_translate_without_replacing_their_inputs(atlas_page):
-    page = _describe(atlas_page)
-    messages = json.loads((Path(__file__).parents[2]/'web/locales/de.json').read_text())['messages']
-    page.locator('[data-app-settings-launcher]:visible').click()
-    page.locator('#interface-language').select_option('de')
-    page.wait_for_function('document.documentElement.lang==="de"')
-    page.locator('[data-app-settings-close]').click()
-    page.locator('#brief-tab-limits').click()
-    page.locator('#brief-limit-add-feature').click()
-    page.wait_for_function("state.activeBrief.prefer.some(r=>r.rule==='many islands')")
-    mode = page.locator('[data-limit-mode]').first
-    for value,key in [('must_have','Must have'),('prefer','Prefer'),('avoid','Avoid')]:
-        assert mode.locator(f'option[value="{value}"]').inner_text()==messages[key]
-    page.locator('#create-step-candidates').click()
-    page.locator('#candidate-search-options > summary').click()
-    page.locator('#candidate-result-count').select_option('6')
-    assert page.locator('#candidate-search-label').inner_text()==messages['Find {count} strong matches'].replace('{count}','6')
-    assert page.locator('#candidate-result-count').input_value()=='6'
-    # The dimension rows come from the studio's list when Variation
-    # controls first opens (test_create_variation_controls_flow.py).
-    assert page.locator('[data-variation-axis]').count()==0
 
 
 @pytest.mark.viewports('desktop', reason='One real generated world verifies replay; layout/persistence runs at every viewport above.')
@@ -294,26 +260,3 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     assert page.locator('#candidate-variation-relative-percent').input_value()=='10'
 
 
-def test_author_fields_keep_the_keyboard_ring_in_both_themes(atlas_page):
-    page = _describe(atlas_page)
-
-    def ring(selector):
-        field = page.locator(selector)
-        field.scroll_into_view_if_needed()
-        bounds = field.bounding_box()
-        field.focus()
-        page.keyboard.press("Shift+Tab")
-        page.keyboard.press("Tab")
-        assert field.evaluate("""el => el === document.activeElement
-          && getComputedStyle(el).outlineStyle === 'solid'
-          && parseFloat(getComputedStyle(el).outlineWidth) >= 2"""), selector
-        after = field.bounding_box()
-        assert (bounds["width"], bounds["height"]) == (after["width"], after["height"])
-
-    for theme in ("dark", "light"):
-        atlas_page.set_theme(theme)
-        page.locator('#brief-tab-story').click()
-        ring('#brief-thesis')
-        page.locator('#brief-tab-limits').click()
-        ring('#brief-limit-metric')
-        ring('#brief-limit-min')

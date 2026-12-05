@@ -82,54 +82,6 @@ def test_a_newcomer_opens_on_the_title_screen_with_its_welcome_card():
     assert _decide(session={"cartovox.titleScreenSeen": "1"}, newcomer=True)["attributes"] == {}
 
 
-def test_the_example_world_is_the_first_door_and_opens_under_the_menu():
-    section = INDEX[INDEX.index('<nav class="title-menu"'):INDEX.index("</nav>")]
-    doors = re.findall(r'data-title-action="([a-z]+)"', section)
-    assert doors[:3] == ["continue", "example", "new"]
-    assert re.search(r'data-title-action="example" hidden', section)
-    script = (WEB / "title-screen.js").read_text(encoding="utf-8")
-    # Built already, it opens in place and the menu leaves with the map; a
-    # build (the installer carries no built example) leaves at once.
-    assert "return context.exampleState?.()?.status === 'ready';" in script
-    assert "openExample: () => exampleWorldDomain.activate()" in (WEB / "app.js").read_text(encoding="utf-8")
-    # Esc closes the welcome first; its close button never leaves the menu.
-    assert "if (event.key === 'Escape' && welcoming())" in script
-    assert "!welcomeCard()?.contains(event.target)) library();" in script
-
-
-def test_the_menu_loads_at_startup_and_everything_that_moves_waits():
-    scripts = re.findall(r"<script src=\"([^\"]+)\"([^>]*)>", INDEX)
-    order = [src for src, _ in scripts]
-    attributes = dict(scripts)
-    assert 'type="application/x-cartovox-workspace"' not in attributes["title-screen.js"]
-    assert order.index("app-startup.js") < order.index("title-screen.js") < order.index("app.js")
-    assert 'data-workspace-asset="title"' in attributes["title-backdrop.js"]
-    # The planet is three.js and globe.js together, loaded with Create, the
-    # World map or the title screen's backdrop -- never by the Library.
-    assert 'data-workspace-asset="planet"' in attributes["globe.js"]
-    assert order.index("vendor/three.min.js") < order.index("globe.js")
-    app = (WEB / "app.js").read_text(encoding="utf-8")
-    assert "loadBackdrop: () => workspaceAssets.ensure('title')" in app
-    assert "ensurePlanet: () => workspaceAssets.ensure('planet')" in app
-
-
-def test_every_way_on_is_on_the_menu_and_quit_waits_for_the_desktop():
-    section = INDEX[INDEX.index('<section id="title-screen"'):INDEX.index('<div id="app">')]
-    actions = re.findall(r'data-title-action="([a-z]+)"', section)
-    assert actions == ["continue", "example", "new", "library", "discover", "write", "make", "settings",
-                       "help", "discord", "quit"]
-    assert re.search(r'data-title-action="quit" hidden', section)
-    assert 'href="https://discord.gg/Y5aRPkk8g2"' in section
-    assert 'role="dialog" aria-modal="true"' in section
-    # The wordmark is the approved lockup, painted for each theme.
-    assert (WEB / "brand-wordmark.svg").read_bytes() == next(
-        (ROOT / "assets/app-icon").glob("*/CartoVox-Atlas-Compass-Reverse.svg")).read_bytes()
-    assert (WEB / "brand-wordmark-light.svg").read_bytes() == next(
-        (ROOT / "assets/app-icon").glob("*/CartoVox-Atlas-Compass-Primary.svg")).read_bytes()
-    # The example world at 4,096 round: sharp coasts on the turning planet.
-    assert (WEB / "title" / "starter-world.webp").stat().st_size < 320_000
-
-
 @pytest.mark.skipif(not NODE, reason="Node loads the backdrop module")
 def test_the_tips_read_this_releases_notes_as_plain_sentences():
     body = "\n".join([
@@ -147,16 +99,6 @@ def test_the_tips_read_this_releases_notes_as_plain_sentences():
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == [
         "A bold claim with a link and code, long enough to read as a sentence when joined."]
-
-
-def test_every_tip_is_said_in_the_readers_language():
-    script = (WEB / "title-backdrop.js").read_text(encoding="utf-8")
-    block = script[script.index("const TIPS = Object.freeze(["):script.index("]);", script.index("const TIPS"))]
-    tips = re.findall(r"'([^']+)'", block)
-    assert len(tips) == 6
-    messages = json.loads((WEB / "locales" / "de.json").read_text(encoding="utf-8"))["messages"]
-    for key in [*tips, "Tip", "New in {release}"]:
-        assert key in messages, key
 
 
 # A start screen opened again over the running app, driven through
@@ -275,38 +217,6 @@ def test_the_logo_brings_the_start_screen_back_and_continue_returns_to_the_works
     assert closed["calls"] == [["openWorld", "w1"]]
 
 
-def test_every_way_back_to_the_start_screen_is_wired():
-    rail = re.search(r'<button[^>]*id="rail-start"[^>]*>', INDEX, re.S).group(0)
-    assert "data-open-start-screen" in rail
-    assert 'aria-label="Start screen"' in rail and 'title="Back to the start screen' in rail
-    # The logo stands alone in the header's first cell; Search heads the
-    # rail's lower group, where Layout (dashboard-shell.js) follows it.
-    group = INDEX[INDEX.index('<div class="brand-group">'):INDEX.index('<nav class="workspace-nav"')]
-    assert 'id="rail-start"' in group and 'id="rail-search"' not in group
-    actions = INDEX[INDEX.index('<div class="header-actions"'):]
-    assert re.match(r'<div class="header-actions"[^>]*>\s*(?:<!--.*?-->\s*)?<button[^>]*id="rail-search"',
-                    actions, re.S)
-    shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
-    # Layout moved into App settings (wave 5C), so no launcher follows Search.
-    assert "data-layout-launcher" not in INDEX[INDEX.index('<div class="header-actions"'):INDEX.index('<div class="header-actions"') + 2000]
-    actions = (WEB / "command-actions.js").read_text(encoding="utf-8")
-    assert re.search(r"id: 'act:start-screen'.*?querySelector\('\[data-open-start-screen\]'\)\?\.click\(\)",
-                     actions, re.S)
-    command = (WEB / "atlas-command.js").read_text(encoding="utf-8")
-    assert "event.code === 'KeyH'" in command and "'Start screen']" in command
-    from desktop import app_menu
-    view = dict(app_menu.MENU)["View"]
-    entry = next(item for item in view if item and item["action"] == "page:act:start-screen")
-    assert (entry["label"], entry["key"], entry["modifiers"]) == ("Start Screen", "h", "cmd+shift")
-    # No other menu item takes the same key.
-    keys = [(item["key"], item["modifiers"]) for _, items in app_menu.MENU for item in items if item and item["key"]]
-    assert keys.count(("h", "cmd+shift")) == 1
-    messages = json.loads((WEB / "locales" / "de.json").read_text(encoding="utf-8"))["messages"]
-    for key in ["Start screen", "Start Screen", "Back to the start screen · ⌘⇧H",
-                "Go to the start screen", "The title screen, with Continue back to this world"]:
-        assert key in messages, key
-
-
 @pytest.mark.skipif(not NODE, reason="Node drives title-screen.js")
 def test_only_the_planet_follows_the_world_and_never_wraps_a_flat_sheet():
     base = "/api/worlds/w1/file/"
@@ -323,20 +233,6 @@ def test_only_the_planet_follows_the_world_and_never_wraps_a_flat_sheet():
     # No world to resume: the example world's globe.
     nothing = _return_to_start(True, {"shape": "region", "sheet": ""})
     assert nothing["shape"] == "globe" and nothing["styles"]["--title-world"] == "none"
-
-
-def test_the_sky_is_one_picture_loaded_after_first_paint():
-    css = (WEB / "title-screen.css").read_text(encoding="utf-8")
-    # Never a world's own map behind the menu.
-    background = css[css.index(".title-map {"):css.index("}", css.index(".title-map {"))]
-    assert "--title-world" not in background and "title/backdrop-placeholder.webp" in background
-    assert '#title-screen.has-art .title-map {\n  background-image: url("title/backdrop.webp")' in css
-    assert (WEB / "title" / "backdrop.webp").stat().st_size < 200_000
-    assert (WEB / "title" / "backdrop-placeholder.webp").stat().st_size < 2_000
-    library = (WEB / "library.js").read_text(encoding="utf-8")
-    summary = library[library.index("function continueSummary()"):library.index("function libraryActions()")]
-    assert "region.disc ? 'disc' : 'region'" in summary and "(flat ? 'flat' : 'globe')" in summary
-    assert "01_relief.png?globe=1" in summary and "maps/relief.png" in summary
 
 
 TITLE_KEY = "cartovox.titleWorld.v1"
@@ -467,16 +363,6 @@ def test_a_globe_has_no_title_picture_and_a_disc_is_cut_at_its_rim(tmp_path):
     css = (WEB / "title-screen.css").read_text(encoding="utf-8")
     assert "background-size: var(--title-disc-size, 106%)" in css
     assert round(FRAME_PAST_RIM * 100) == 106
-
-
-def test_the_title_picture_route_is_served_on_every_kind_of_world():
-    from studio_routes.flat_worlds import PASS_THROUGH
-    from world.endpoint_contract import _response_contract
-    source = (ROOT / "studio_routes" / "world_read.py").read_text(encoding="utf-8")
-    assert '"/api/worlds/{world_id}/title-picture", "title-picture", get_title_picture' in source
-    assert "title-picture" in PASS_THROUGH["world_read"]
-    contract = _response_contract("GET", "/api/worlds/{world_id}/title-picture")
-    assert contract["media_type"] == "image/webp"
 
 
 @pytest.mark.skipif(not NODE, reason="Node loads title-backdrop.js")

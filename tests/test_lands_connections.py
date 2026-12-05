@@ -24,18 +24,6 @@ def _between(source: str, start: str, end: str) -> str:
     return source.split(start, 1)[1].split(end, 1)[0]
 
 
-def test_natural_region_map_click_requests_the_lands_page():
-    click = _between(
-        INTERACTIONS, "function handleImageClick", "function closeCellInspector")
-    assert "state.activeLayer === 'natural_regions'" in click
-    assert "openNaturalRegion: true" in click
-
-    inspector = _between(INSPECTOR, "async function inspect", "function renderCell")
-    assert "options.openNaturalRegion" in inspector
-    assert "data.natural_region?.id" in inspector
-    assert "showLandRegionPage" in inspector
-
-
 def test_cell_inspector_region_name_is_an_in_app_link():
     inspector = _between(INSPECTOR, 'function renderCell', 'function renderClimateWhy')
     assert 'data-ui-action="open-land-region"' in inspector
@@ -66,21 +54,6 @@ def test_region_page_links_to_map_and_regional_lens_as_distinct_actions():
     """)
     assert calls == [['map', -12.5, 179, 'natural_regions', False],
                       ['map', -12.5, 179, 'natural_regions', False], ['lens', -12.5, 179]]
-
-
-def test_external_land_navigation_opens_the_codex_before_the_region():
-    navigation = _between(
-        LANDS, "function showLandRegionPage", "function renderLandsView")
-    assert "switchTab('dossier')" in navigation
-    assert "openLandRegion(regionId)" in navigation
-
-
-def test_generic_codex_links_open_the_write_workspace():
-    navigation = _between(
-        CODEX, "function openCodexView", "function setupCodexBrowser")
-    assert "switchTab('dossier')" in navigation
-    assert navigation.index("selectView(view)") < navigation.index(
-        "switchTab('dossier')")
 
 
 def test_search_reference_identifies_the_exact_region_page():

@@ -94,7 +94,8 @@ def test_invalid_or_impossible_surface_requests_fail_without_clamping(sizing,rad
     assert answer.status==400 and answer.body['error']
 
 
-@pytest.mark.parametrize('words',PLACEMENT_WORDS)
+# A sample: tests/test_create_placement.py reads every placement word.
+@pytest.mark.parametrize('words',PLACEMENT_WORDS[::6])
 @pytest.mark.parametrize('template,shape',[
     ('{feature} at 25 N, 60 W with area 500000 km²','circle'),
     ('{feature} at Ember with area 0.2% of planet','circle'),

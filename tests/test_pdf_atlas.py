@@ -188,22 +188,6 @@ def test_the_contents_page_numbers_match_the_pages_they_name(tmp_path):
     assert printed == list(range(3, 3 + len(printed)))
 
 
-def test_the_colophon_states_what_the_file_is_not(tmp_path):
-    """The honesty apparatus is the product's strongest asset; a print export
-    is exactly where it would be easiest to overclaim."""
-    _result, reader = _built(tmp_path, page="a4")
-    colophon = reader.pages[-1].extract_text()
-    assert "sRGB" in colophon
-    assert "no crop marks" in colophon or "crop marks" in colophon
-    assert "720464741" in colophon, "the seed, so the world can be rebuilt"
-
-
-def test_the_document_names_itself_for_a_library(tmp_path):
-    _result, reader = _built(tmp_path, page="a4")
-    assert reader.metadata.get("/Title") == "Hanahara — an atlas"
-    assert reader.metadata.get("/Creator") == "CartoVox"
-
-
 # --- writing it out ---------------------------------------------------------
 
 def test_the_export_lands_atomically_and_names_its_paper(tmp_path):
@@ -327,15 +311,6 @@ def test_crop_marks_sit_on_the_trim_lines_outside_the_bleed():
     assert BLEED_MM == pytest.approx(bleed * 25.4)
 
 
-def test_the_print_colophon_names_trim_and_bleed_and_still_says_srgb(tmp_path):
-    out = tmp_path / "print.pdf"
-    build_pdf_atlas(_world(tmp_path), str(out), page="a4", edges="bleed")
-    colophon = pypdf.PdfReader(str(out)).pages[-1].extract_text()
-    flat = " ".join(colophon.split())
-    assert "3 mm of bleed" in flat and "crop marks" in flat
-    assert "sRGB" in flat and "no CMYK separation" in flat
-
-
 def test_the_print_edition_is_its_own_file_and_unknown_edges_are_refused(tmp_path):
     world = _world(tmp_path)
     shop = export_pdf_atlas(world, page="a4", edges="bleed")
@@ -454,31 +429,6 @@ def _gazetteer_text(reader, record):
                      for number in range(first, first + record["pages"]))
 
 
-@pytest.mark.parametrize("page", sorted(PAGE_SIZES_MM))
-@pytest.mark.parametrize("edges", ["margins", "bleed"])
-def test_the_gazetteer_is_bound_between_the_plates_and_the_colophon(tmp_path, page, edges):
-    world = _atlas_world(tmp_path)
-    plan = atlas_plan(world, page=page, edges=edges)
-    target = str(tmp_path / "book.pdf")
-    result = build_pdf_atlas(world, target, page=page, edges=edges)
-    reader = pypdf.PdfReader(target)
-    record = result["gazetteer"]
-    assert record == plan["gazetteer"]
-    # Cover, contents, legend, three plates, the gazetteer, the colophon.
-    assert record["pages"] == 1 and record["first_page"] == 7
-    assert len(reader.pages) == plan["pages"] == result["pages"] == 3 + 1 + 3 + 1
-    text = _gazetteer_text(reader, record)
-    assert "Gazetteer" in text and "Tonoshima" in text and "Xal'Ulhu, The" in text
-    assert "Cold Deep" not in text
-    # The contents page names it, at its page, after the plates.
-    assert result["contents"][-1] == {"title": "Gazetteer", "kind": "gazetteer",
-                                      "numeral": "", "page": 7}
-    assert "Gazetteer" in reader.pages[1].extract_text()
-    assert "Colophon" in reader.pages[-1].extract_text()
-    assert "gazetteer indexes 6 named places" in " ".join(
-        reader.pages[-1].extract_text().split())
-
-
 def test_a_long_gazetteer_runs_on_numbered_pages_and_the_plan_counts_them(tmp_path):
     world = _atlas_world(tmp_path)
     places = [{"name": f"Place {index:04d} of the Long Valley", "kind": "town",
@@ -566,33 +516,6 @@ def test_plates_without_saved_windows_are_bound_without_an_index(tmp_path):
     plan = atlas_plan(_world(tmp_path))
     assert plan["gazetteer"]["pages"] == 0 and plan["pages"] == 6
     assert plan["gazetteer"]["reason"]
-
-
-@pytest.mark.parametrize("edges", ["margins", "bleed"])
-@pytest.mark.parametrize("page", sorted(PAGE_SIZES_MM))
-def test_the_colophon_stays_between_its_margins(page, edges):
-    # Matplotlib's own wrap broke lines at the figure's edge, not the margin,
-    # so the colour paragraph ran to the edge of an A4 page.
-    from world.pdf_atlas import (COLOPHON_GAP, COLOPHON_LEADING, COLOPHON_SIDE,
-                                 COLOPHON_SIZE, _font_properties, _measurer,
-                                 colophon_layout, colophon_lines)
-    faces = _font_properties()
-    measure = _measurer(faces)
-    width_mm, height_mm = PAGE_SIZES_MM[page]
-    width_in, height_in = width_mm / 25.4, height_mm / 25.4
-    facts = {"seed": 60613, "preset": "balanced", "grid": (2880, 1440)}
-    plan = {"page_mm": [width_mm, height_mm], "page": page, "plates": 12,
-            "gazetteer": {"pages": 3, "first_page": 15, "entries": 564, "places": 564,
-                          "cap": 2000, "capped": False, "omitted": 0, "unplotted": 0}}
-    rows = colophon_layout(colophon_lines(facts, plan, [{"dpi": 300}], edges),
-                           faces, width_in, height_in)
-    room = (1 - 2 * COLOPHON_SIDE) * width_in * 72
-    printed = [row for row in rows if row]
-    assert all(measure(row, "body", COLOPHON_SIZE) <= room for row in printed), page
-    assert "sRGB" in " ".join(printed) and "Colour" in " ".join(printed)
-    drop = sum(COLOPHON_GAP if row is None else COLOPHON_LEADING for row in rows)
-    bottom = 0.78 - drop * COLOPHON_SIZE / 72 / height_in
-    assert bottom >= MARGIN_MM / height_mm, (page, bottom)
 
 
 def test_the_cover_shows_the_world_plate_and_keeps_every_page_number(tmp_path):

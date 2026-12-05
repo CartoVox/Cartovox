@@ -138,57 +138,6 @@ def test_type_ahead_opens_the_picker_and_escape_leaves_the_choice_alone(atlas_pa
     expect(feature).to_have_value("feature:X149")
 
 
-def test_select_option_still_drives_an_enhanced_select(atlas_page):
-    page, select = _scene_with_long_lists(atlas_page)
-    select.select_option("cities:X7")
-    expect(select).to_have_value("cities:X7")
-    expect(_picker(page)).to_be_hidden()
-    assert page.evaluate("window.__changes") == ["cities:X7"]
-
-
-def test_groups_disabled_rows_and_the_window_edge(atlas_page):
-    page, _ = _scene_with_long_lists(atlas_page)
-    # A grouped select pinned to the bottom of the window: the picker has to
-    # open upwards and keep its groups.
-    page.evaluate("""() => {
-      const label = document.createElement('label');
-      label.textContent = 'Probe place ';
-      label.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:5;background:var(--bg-panel)';
-      const select = document.createElement('select');
-      select.id = 'picker-probe';
-      for (const realm of ['North', 'South']) {
-        const group = document.createElement('optgroup');
-        group.label = realm + ' reach';
-        for (let n = 0; n < 30; n += 1) {
-          const option = new Option(`${realm} hold ${n}`, `${realm}:${n}`);
-          if (n === 1) option.disabled = true;
-          group.append(option);
-        }
-        select.append(group);
-      }
-      label.append(select);
-      document.body.append(label);
-      select.addEventListener('change', () => { window.__probe = select.value; });
-    }""")
-    probe = page.locator("#picker-probe")
-    probe.click()
-    picker = _picker(page)
-    expect(picker).to_be_visible()
-    _inside_viewport(page, picker)
-    assert "is-above" in (picker.get_attribute("class") or "")
-    expect(picker.get_by_role("group")).to_have_count(2)
-    expect(picker.get_by_role("group").first).to_have_accessible_name("North reach")
-    field = picker.get_by_role("combobox", name="Probe place")
-    field.fill("hold 1")
-    # Every word must appear: hold 1, 10 to 19 and 21, in both reaches.
-    expect(picker.get_by_role("option")).to_have_count(24)
-    expect(picker.get_by_role("option").first).to_have_attribute("aria-disabled", "true")
-    # The keyboard starts on the first row it can choose, past the disabled one.
-    expect(picker.get_by_role("option").nth(1)).to_have_attribute("aria-selected", "true")
-    field.press("Enter")
-    assert page.evaluate("window.__probe") == "North:10"
-
-
 def test_a_short_select_keeps_its_native_menu_and_clicking_away_closes(atlas_page):
     page, select = _scene_with_long_lists(atlas_page)
     select.click()
@@ -203,48 +152,3 @@ def test_a_short_select_keeps_its_native_menu_and_clicking_away_closes(atlas_pag
     expect(_picker(page)).to_be_hidden()
 
 
-def test_the_main_app_journey_lists_and_a_dialog_get_the_picker(atlas_page):
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    atlas_page.open_fixture_journey_setup()
-    start = page.locator("#travel-start")
-    page.wait_for_function("!document.querySelector('#travel-start').disabled")
-    # A world of a few hundred settlements, as the journey lists hold them.
-    start.evaluate("""select => { for (let n = 0; n < 120; n += 1) select.append(new Option(`Harbour ${n}`, `X${n}`));
-      window.__journey = []; select.addEventListener('change', () => window.__journey.push(select.value)); }""")
-    start.scroll_into_view_if_needed()
-    start.click()
-    picker = _picker(page)
-    field = picker.get_by_role("combobox", name="From")
-    expect(field).to_be_focused()
-    _inside_viewport(page, picker)
-    field.press_sequentially("harbour 99")
-    field.press("Enter")
-    expect(start).to_have_value("X99")
-    assert page.evaluate("window.__journey") == ["X99"]
-
-    # Inside a modal dialog the picker joins the dialog's top layer, or it
-    # would sit behind it, inert.
-    page.evaluate("""() => {
-      const dialog = document.createElement('dialog');
-      dialog.id = 'picker-dialog';
-      dialog.innerHTML = '<label>Chapter <select id="picker-dialog-select"></select></label>';
-      const select = dialog.querySelector('select');
-      for (let n = 0; n < 60; n += 1) select.append(new Option(`Chapter ${n + 1}`, String(n)));
-      document.body.append(dialog);
-      dialog.showModal();
-    }""")
-    page.locator("#picker-dialog-select").click()
-    expect(picker).to_be_visible()
-    assert picker.evaluate("node => node.parentElement.id") == "picker-dialog"
-    _inside_viewport(page, picker)
-    picker.get_by_role("combobox").fill("chapter 42")
-    picker.get_by_role("option", name="Chapter 42").click()
-    expect(page.locator("#picker-dialog-select")).to_have_value("41")
-    # Escape in the picker closes the picker, not the dialog.
-    page.locator("#picker-dialog-select").focus()
-    page.keyboard.press("ArrowDown")
-    expect(picker).to_be_visible()
-    page.keyboard.press("Escape")
-    expect(picker).to_be_hidden()
-    assert page.evaluate("document.getElementById('picker-dialog').open") is True

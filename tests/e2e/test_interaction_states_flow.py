@@ -11,66 +11,6 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
-def test_empty_states_disabled_reasons_and_notices_are_actionable(atlas_page):
-    page = atlas_page.page
-
-    atlas_page.open_workspace("create", "explorer")
-    page.get_by_role("button", name="Generate a world").click()
-    page.get_by_role(
-        "button", name="Writing and world building").click()
-    # Candidates owns the search controls, even before the first result.
-    step = page.locator("#create-step-candidates")
-    assert step.get_attribute("aria-disabled") == "false"
-    step.click()
-    assert page.locator("#btn-roll-batch").is_visible()
-    empty = page.locator('#seed-grid [data-interaction-state="empty"]')
-    empty.wait_for(state="attached")
-    assert "Ready to search" in empty.text_content()
-    assert "Your recent searches will stay available here" in empty.text_content()
-    assert empty.get_by_role("button").count() == 0
-
-    atlas_page.open_workspace("world", "studio")
-    atlas_page.open_tab("travel")
-    solve = page.locator("#travel-solve")
-    assert solve.is_disabled()
-    reason = solve.get_attribute("data-disabled-reason")
-    assert "Open a committed world" in reason
-    assert solve.get_attribute("aria-description") == reason
-    solve.hover()
-    tooltip = page.locator("#disabled-action-tooltip")
-    tooltip.wait_for(state="visible")
-    assert tooltip.inner_text() == reason
-
-    atlas_page.open_workspace("write", "dossier")
-    obsidian = page.locator("#btn-export-obsidian-zip")
-    assert obsidian.is_disabled()
-    assert "Open a committed world" in obsidian.get_attribute(
-        "data-disabled-reason")
-
-    # Exercise the notice through a real recoverable operation failure. The
-    # fixture remains untouched because the request never reaches Studio.
-    atlas_page.open_workspace("home", "archive")
-    atlas_page.open_fixture_world()
-    page.route(
-        "**/api/worlds/*/checkpoint",
-        lambda route: route.fulfill(
-            status=200,
-            content_type="application/json",
-            body="simulated malformed response",
-        ),
-    )
-    # The dashboard lives in the World drawer, which the map-first shell
-    # keeps collapsed until an author opens it.
-    atlas_page.open_world_panel()
-    page.get_by_role("button", name="Create named checkpoint").click()
-    page.locator("#text-input-value").fill("Notice recovery check")
-    page.get_by_role("button", name="Create checkpoint", exact=True).click()
-    notice = page.locator("#interaction-notices .interaction-notice").last
-    notice.wait_for(state="visible")
-    assert "Checkpoint was not created" in notice.inner_text()
-    assert "active revision is unchanged" in notice.inner_text()
-
-
 def test_destructive_settings_reset_uses_the_atlas_confirmation(atlas_page):
     page = atlas_page.page
     page.locator("#app-settings-launcher").click()
@@ -147,76 +87,6 @@ def test_tracked_work_shows_itself_and_hands_the_control_back(atlas_page):
     page.locator("#app-activity-bar.is-active").wait_for(state="detached")
 
 
-def test_a_slow_request_raises_the_activity_bar(atlas_page):
-    page = atlas_page.page
-    atlas_page.open_workspace("home", "archive")
-    held = []
-
-    def hold_probe(route):
-        held.append(route)
-        page.evaluate("window.activityProbeHeld = true")
-
-    # Let the idle workspace load its own settings and help requests.
-    page.route(lambda url: url.endswith("/api/settings?probe=1"), hold_probe)
-    page.evaluate("() => { window.slowRequest = fetch('/api/settings?probe=1'); }")
-    page.wait_for_function("window.activityProbeHeld === true")
-    bar = page.locator("#app-activity-bar.is-active")
-    bar.wait_for(state="attached", timeout=5000)
-    held[0].fulfill(status=200, content_type="application/json", body="{}")
-    page.evaluate("async () => { await window.slowRequest; }")
-    page.wait_for_function(
-        "() => !document.getElementById('app-activity-bar').classList.contains('is-active')")
-
-
-def test_opening_a_world_shows_it_on_the_button_that_started_it(atlas_page):
-    page = atlas_page.page
-    atlas_page.open_workspace("home", "archive")
-    # Hold the world's detail request so the wait is long enough to see.
-    held = []
-
-    def hold(route):
-        if held:
-            route.continue_()
-        else:
-            held.append(route)
-            page.evaluate("window.__testHeldWorldDetails = true")
-
-    page.route("**/api/worlds/*", hold)
-    card = page.locator("#archive-grid article.world-card").filter(
-        has_text="Meridian Test World")
-    # By its action, not its name: the name reads "Opening…" while it works.
-    button = card.locator('.card-actions button[data-ui-action="open-world"]')
-    with page.expect_request("**/api/worlds/*"):
-        button.click()
-    page.wait_for_function(
-        "() => document.querySelector('#archive-grid .card-actions button.is-busy') !== null")
-    assert button.get_attribute("aria-busy") == "true"
-    assert button.is_disabled()
-    assert button.locator(".busy-spinner").count() == 1
-    assert button.inner_text().strip() == "Opening…"
-    assert page.locator("#world-dashboard").get_attribute("aria-busy") == "true"
-    # The button becomes busy before lazy World assets finish loading.
-    # Wait for the held request itself before releasing that operation.
-    page.wait_for_function("window.__testHeldWorldDetails === true")
-    assert len(held) == 1, "opening a world must hold its saved details"
-    held[0].fulfill(response=held[0].fetch())
-    page.locator("#tab-studio.active").wait_for(state="visible")
-    page.wait_for_function("""() =>
-      document.getElementById('active-world-title')?.textContent
-        ?.includes('Meridian Test World')
-    """)
-    page.wait_for_function(
-        "() => document.getElementById('world-dashboard').getAttribute('aria-busy') === null")
-    page.unroute("**/api/worlds/*")
-    # The dashboard releases once it is drawn. The initiating button stays
-    # busy until the open also finishes reading the other world panels.
-    expect(button).not_to_have_attribute("aria-busy", "true", timeout=30_000)
-    assert button.get_attribute("aria-busy") is None
-    assert not button.is_disabled()
-    assert button.inner_text().strip() == "Open"
-    assert button.locator(".busy-spinner").count() == 0
-
-
 @pytest.mark.parametrize("first_finished", ["first", "second"])
 @pytest.mark.parametrize("reject_first", [False, True])
 def test_overlapping_reads_release_regions_only_when_both_finish(
@@ -271,28 +141,6 @@ def test_overlapping_reads_release_regions_only_when_both_finish(
         assert region.get_attribute("aria-busy") is None
         assert "busy-region" not in region.get_attribute("class").split()
     page.unroute("**/api/settings?busy-region=*")
-
-
-def test_controls_added_during_loading_unlock_with_their_fieldset(atlas_page):
-    page = atlas_page.page
-    page.evaluate('''async () => {
-      const group = document.createElement('fieldset');
-      group.id = 'loading-example'; group.disabled = true;
-      document.querySelector('main').prepend(group);
-      const button = document.createElement('button');
-      button.id = 'loading-choice'; button.textContent = 'Choose the loaded map';
-      button.addEventListener('click', () => button.textContent = 'Map chosen');
-      group.append(button);
-      // Let the real disabled-explanation observer see the inherited state.
-      await new Promise(resolve => setTimeout(resolve, 0));
-    }''')
-    choice = page.locator('#loading-choice')
-    assert choice.is_disabled()
-    assert choice.evaluate('(node) => node.disabled') is False
-    page.locator('#loading-example').evaluate('(node) => node.disabled = false')
-    choice.click()
-    assert choice.inner_text() == 'Map chosen'
-    assert choice.get_attribute('aria-disabled') != 'true'
 
 
 def test_opening_draws_the_saved_preview_before_the_full_map(atlas_page):

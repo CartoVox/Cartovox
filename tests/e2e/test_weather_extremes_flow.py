@@ -11,7 +11,7 @@ pytestmark = pytest.mark.e2e
 
 
 def test_extreme_layers_read_at_the_pointer_and_the_year_lists_its_extremes(atlas_page, tmp_path):
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     _environment_fields(atlas_page.server.world_dir)
     path = atlas_page.server.world_dir / 'world_data.npz'
     with np.load(path) as archive:

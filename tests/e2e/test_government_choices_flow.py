@@ -11,7 +11,7 @@ import pytest
 from playwright.sync_api import expect
 
 from e2e.test_brief_describe_choices_flow import _describe
-from e2e.test_neighbour_variations_flow import _build_sketch
+from e2e.neighbour_variations_helpers import _build_sketch
 
 pytestmark = pytest.mark.e2e
 

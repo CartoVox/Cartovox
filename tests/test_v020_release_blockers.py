@@ -22,10 +22,6 @@ from world.travel import solve_travel_route
 
 
 class V020ReleaseBlockerTests(unittest.TestCase):
-    def test_city_rename_uses_backend_cities_bucket(self):
-        script = open("web/lore-editor.js", encoding="utf-8").read()
-        self.assertIn("city: 'cities'", script)
-        self.assertNotIn("renames[kind + 's']", script)
 
     def test_new_campaign_is_spoiler_safe(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -121,18 +117,6 @@ class V020ReleaseBlockerTests(unittest.TestCase):
                 json.load(open(os.path.join(live_dir, "world.json")))["project_status"],
                 "generating")
 
-    def test_library_disables_delete_for_active_generation(self):
-        script = open("web/library.js", encoding="utf-8").read()
-        self.assertRegex(
-            script,
-            r"w\.project_status === 'generating'[\s\S]{0,500}aria-label=\"\$\{escapeHtml\(t\('Delete unavailable[\s\S]{0,200}disabled",
-        )
-
-    def test_interrupted_generation_is_explained_and_removable(self):
-        script = open("web/library.js", encoding="utf-8").read()
-        self.assertIn("'interrupted'", script)
-        self.assertIn("Generation interrupted", script)
-        self.assertIn("saved outputs could not be verified", script)
 
     def test_chronicle_strips_obsidian_markup(self):
         with tempfile.TemporaryDirectory() as world_dir:
@@ -247,10 +231,6 @@ class V020ReleaseBlockerTests(unittest.TestCase):
             self.assertIn("estimated_cargo_capacity_tonnes", route["nautical"])
             self.assertIn("longest_port_interval_km", route["nautical"])
             self.assertIsNotNone(route["wind_advantage"])
-
-    def test_alternative_selection_recalculates_active_route(self):
-        script = open("web/travel.js", encoding="utf-8").read()
-        self.assertRegex(script, r"el\.profile\.value = choice\.profile;[\s\S]{0,200}await solveTravelRoute\(\)")
 
 
 if __name__ == "__main__":

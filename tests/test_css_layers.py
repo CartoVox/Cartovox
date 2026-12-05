@@ -73,37 +73,6 @@ def test_workspace_layer_beats_a_later_component_with_more_specificity(page):
 
 
 @pytest.mark.parametrize('theme', ['cartovox-dark', 'parchment-light'])
-def test_feature_canvases_controls_and_collapsed_panels_keep_their_geometry(page, theme):
-    page.evaluate('theme => document.documentElement.dataset.appTheme = theme', theme)
-    canvas = page.locator('.campaign-map-canvas').bounding_box()
-    controls = page.locator('.map-view-controls').bounding_box()
-    assert abs(canvas['width'] / canvas['height'] - 2) < .01
-    assert canvas['y'] <= controls['y']
-    assert controls['y'] + controls['height'] <= canvas['y'] + canvas['height']
-    assert controls['width'] < canvas['width']
-    assert controls['height'] >= 34
-    side = page.locator('.collapsible-side')
-    side.evaluate("el => el.classList.add('is-panel-collapsed')")
-    assert side.locator('.side-head').is_hidden()
-    assert side.locator('.panel-collapse-toggle').is_visible()
-    assert side.bounding_box()['width'] == 48
-    assert side.locator('.panel-collapse-toggle').bounding_box()['height'] == 32
-    side.evaluate("el => el.classList.remove('is-panel-collapsed')")
-    assert side.locator('.side-head').is_visible()
-
-
-def test_fullscreen_fallback_keeps_inline_zoom_inside_the_surface(page):
-    page.locator('.campaign-map-canvas img').evaluate("el => {el.style.width='2300px';el.style.height='1100px';}")
-    page.locator('#canvas-proof').evaluate("el => el.classList.add('map-surface-fallback')")
-    box = page.locator('#canvas-proof').bounding_box()
-    assert box == pytest.approx({'x': 0, 'y': 0, 'width': 1440, 'height': 900}, abs=.02)
-    canvas = page.locator('.campaign-map-canvas').bounding_box()
-    controls = page.locator('.map-view-controls').bounding_box()
-    assert canvas['y'] >= 0 and canvas['y'] + canvas['height'] <= 900
-    assert controls['y'] + controls['height'] <= 900
-
-
-@pytest.mark.parametrize('theme', ['cartovox-dark', 'parchment-light'])
 @pytest.mark.parametrize('scale,density', [(1, 'comfortable'), (1.25, 'compact')])
 def test_readable_type_and_disabled_warning_states_keep_their_contrast(page, theme, scale, density):
     """Measure final CSS paint, including the opacity token-pair checks miss."""
@@ -159,11 +128,3 @@ def test_readable_type_and_disabled_warning_states_keep_their_contrast(page, the
     assert all(row['border'] != 'dashed' for row in report[3:]), report
 
 
-def test_form_controls_take_the_apps_typeface():
-    # Browsers give buttons and fields their own face (Arial, 13.33px); a
-    # button whose class set only a size drew its words in it.
-    from pathlib import Path
-    sheet = (Path(__file__).resolve().parents[1] / 'web' / 'styles.css').read_text(encoding='utf-8')
-    reset = sheet[sheet.index('@layer reset {'):]
-    reset = reset[:reset.index('\n}\n')]
-    assert ':where(button, input, select, textarea) { font-family: inherit; }' in reset

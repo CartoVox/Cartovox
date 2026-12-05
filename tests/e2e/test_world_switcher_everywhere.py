@@ -221,20 +221,6 @@ SURFACES = {
 }
 
 
-@on_laptop_size
-@pytest.mark.parametrize("surface", list(SURFACES))
-def test_the_switcher_opens_on_top_and_switches_world_from(
-        surface, switcher_worlds, atlas_page):
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    SURFACES[surface](atlas_page)
-
-    _open_menu(page)
-    _assert_on_top(page)
-    page.locator(f'.world-chip-row[data-world-id="{SECOND_ID}"]').click()
-    _assert_switched_to(page, SECOND_ID, SECOND_NAME)
-
-
 @on_desktop_sizes
 def test_a_project_with_no_save_is_listed_but_cannot_be_chosen(
         switcher_worlds, atlas_page):

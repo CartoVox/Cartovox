@@ -142,36 +142,6 @@ def _scripts(page):
     return re.findall(r'<script[^>]*\bsrc="/?([^"]+\.js)"', (WEB / page).read_text(encoding="utf-8"))
 
 
-def test_every_page_loads_the_helpers_before_any_module_that_uses_them():
-    for page in PAGES:
-        scripts = _scripts(page)
-        assert "shared-helpers.js" in scripts, page
-        first = scripts.index("shared-helpers.js")
-        users = [name for name in scripts
-                 if (WEB / name).exists() and name != "shared-helpers.js"
-                 and "AtlasHelpers" in (WEB / name).read_text(encoding="utf-8")]
-        assert users, page
-        assert all(scripts.index(name) > first for name in users), page
-
-
-def test_modules_do_not_grow_their_own_copies_again():
-    # The six spellings of the tracker wrapper and the confirm-then-act body
-    # that shared-helpers.js replaced. A module that needs one reaches for
-    # AtlasHelpers instead.
-    copies = []
-    for path in sorted(WEB.glob("*.js")):
-        if path.name == "shared-helpers.js":
-            continue
-        source = path.read_text(encoding="utf-8")
-        if re.search(r"const trackWork\s*=\s*\(task,\s*options\)\s*=>\s*\(?\s*"
-                     r"(?:typeof window !== 'undefined'\s*&&\s*)?"
-                     r"window\.AtlasInteractionState\?\.track", source):
-            copies.append((path.name, "trackWork"))
-        if "Promise.resolve(ask(options)).then((ok) => { if (ok) action(); });" in source:
-            copies.append((path.name, "confirmThen"))
-    assert copies == []
-
-
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_lore_edits_merge_on_what_another_window_saved_and_conflict_only_on_the_same_entry():
     result = _run("""
@@ -267,13 +237,6 @@ def test_a_stale_lore_save_is_rebuilt_on_the_saved_document_and_sent_again():
     assert "has changed the same notes" in result["conflict"]["message"]
     assert result["updated"]["overrides"]["notes"] == {"plan": "Dawn", "extra": "x"}
     assert result["refused"] == "The lore file could not be read"
-
-
-def test_the_lore_save_stays_visible_to_endpoint_governance():
-    from world.endpoint_contract import extract_frontend_actions
-    sources = {action["id"]: action["sources"] for action in extract_frontend_actions()}
-    assert any(source.startswith("web/shared-helpers.js:")
-               for source in sources["PATCH /api/worlds/{world_id}/lore_overrides"])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

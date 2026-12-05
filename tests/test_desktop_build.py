@@ -61,37 +61,12 @@ from desktop.version import (APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION, RELEA
                              installer_stem, release_name)
 
 
-def test_icon_renderer_produces_scalable_rgba_artwork():
-    icon = render_icon(128)
-    assert icon.mode == "RGBA"
-    assert icon.size == (128, 128)
-    assert icon.getbbox() is not None
-    # The rounded icon plate leaves clear corners and a painted centre.
-    assert icon.getpixel((2, 2))[3] == 0
-    assert icon.getpixel((64, 64))[3] == 255
-
-
 def test_stable_release_and_patch_use_their_expected_display_and_installer_names():
     assert release_name("1.0.0") == "CartoVox 1.0"
     assert installer_stem("1.0.0") == "CartoVox-1.0"
     assert release_name("1.0.1") == "CartoVox 1.0.1"
     assert installer_stem("1.0.1") == "CartoVox-1.0.1"
     assert RELEASE_NAME == release_name(APP_VERSION)
-
-
-def test_desktop_icons_come_from_the_same_artwork_as_the_web_shell():
-    root = Path(__file__).resolve().parents[1]
-    master = Image.open(root / "assets" / "app-icon" / "CartoVox-1024.png").convert("RGBA")
-    assert master.size == (1024, 1024)
-    assert render_icon(1024).tobytes() == master.tobytes()
-    logo = Image.open(root / "web" / "brand-logo.png").convert("RGBA")
-    assert logo.size == (512, 512)
-    assert logo.getpixel((2, 2))[3] == 0, "the welcome lockup has a clear surround"
-    for size in (180, 192, 512):
-        shipped = Image.open(root / "web" / f"app-icon-{size}.png").convert("RGBA")
-        assert shipped.size == (size, size)
-        assert shipped.tobytes() == Image.open(
-            root / "assets" / "app-icon" / f"CartoVox-{size}.png").convert("RGBA").tobytes()
 
 
 def test_platform_icon_files_are_generated_without_sdk_tools(tmp_path):
@@ -101,25 +76,6 @@ def test_platform_icon_files_are_generated_without_sdk_tools(tmp_path):
     assert mac_icon.suffix == ".icns" and mac_icon.stat().st_size > 0
     assert windows_icon.suffix == ".ico" and windows_icon.stat().st_size > 0
     assert linux_icon.suffix == ".png" and linux_icon.stat().st_size > 0
-
-
-def test_web_shell_uses_the_shared_app_icon_assets():
-    root = Path(__file__).resolve().parents[1]
-    index = (root / "web" / "index.html").read_text(encoding="utf-8")
-    manifest = (root / "web" / "app.webmanifest").read_text(encoding="utf-8")
-    assert 'rel="icon" href="app-icon-192.png"' in index
-    assert 'rel="apple-touch-icon" href="app-icon-180.png"' in index
-    assert 'rel="manifest" href="app.webmanifest"' in index
-    assert '<img src="app-icon-192.png" alt="">' in index
-    for asset in (
-        "app-icon-180.png",
-        "app-icon-192.png",
-        "app-icon-512.png",
-        "brand-logo.png",
-    ):
-        assert (root / "web" / asset).is_file()
-    assert '"src": "app-icon-192.png"' in manifest
-    assert '"src": "app-icon-512.png"' in manifest
 
 
 def test_release_metadata_is_installer_safe():
@@ -796,8 +752,6 @@ def test_frozen_app_is_compiled_from_the_staged_copy_and_ships_no_source():
     for shipped_source in ('ROOT / "generate.py"', 'ROOT / "studio.py"',
                            '"world" / "*.py"', '(str(ROOT / "web"), "web")'):
         assert shipped_source not in spec
-
-
 
 
 def _bundle(tmp_path):

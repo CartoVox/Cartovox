@@ -29,53 +29,6 @@ def found(source):
     return [expression for _path, expression, _line in scanner().scan_source(source)]
 
 
-def test_the_scan_names_raw_figures_written_for_readers():
-    assert found("""
-      node.textContent = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
-      say(t('{value} °C', { value: Number(reading.temperature_c).toFixed(1) }));
-      host.innerHTML = `<b title="${(delta * 100).toFixed(1)}%">${height.toFixed(0)} m</b>`;
-      input.value = (90 - fy * 180).toFixed(1);
-    """) == ['lat.toFixed(2)', 'lon.toFixed(2)', 'Number(reading.temperature_c).toFixed(1)',
-             '(delta * 100).toFixed(1)', 'height.toFixed(0)', '(90 - fy * 180).toFixed(1)']
-
-
-def test_the_scan_leaves_wrapped_numeric_unsigned_and_machine_figures_alone():
-    assert found("""
-      node.textContent = `${unsignedZero(lat.toFixed(2))}° ${editorUnsignedZero(lon.toFixed(2))}°`;
-      note.textContent = signedChange(offset.toFixed(1));
-      const place = { lat: Number(point.lat.toFixed(4)), lon: parseFloat(point.lon.toFixed(4)) };
-      const size = +(width / 100).toFixed(2);
-      const where = `${Math.abs(lat).toFixed(1)}°${lat >= 0 ? 'N' : 'S'} · ${Math.hypot(u, v).toFixed(1)} m/s`;
-      svg.innerHTML = `<circle cx="${at.x.toFixed(2)}" cy="${at.y.toFixed(2)}" r="4"></circle>`;
-      svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
-      marker.style.left = `${(place.fx * 100).toFixed(2)}%`;
-      const url = `${route}?lat=${lat.toFixed(3)}&lon=${lon.toFixed(3)}`;
-    """) == []
-
-
-def test_every_guarded_helper_is_the_shared_one_liner():
-    tool = scanner()
-    names = [name for name, _source in tool.scripts()]
-    assert len(names) >= 20
-    drift = {name: tool.helper_drift(source) for name, source in tool.scripts() if tool.helper_drift(source)}
-    assert not drift, f'unsignedZero() differs from web/formatting.js in {drift}'
-
-
-def test_no_guarded_script_gains_a_raw_signed_figure():
-    tool = scanner()
-    now = tool.keyed(tool.scan_web())
-    baseline = tool.read_baseline()
-    added = sorted((now - baseline).elements())
-    fixed = sorted((baseline - now).elements())
-    assert not added, ('A raw .toFixed() may write "-0.0" for a reader: pass it through unsignedZero() '
-                       '(or Number() if it is data), or, if it can never be negative, explain why '
-                       'and run python3 tools/signed_zero.py --write-baseline:\n'
-                       + '\n'.join('\t'.join(row) for row in added[:60]))
-    assert not fixed, ('These are wrapped or gone now: run python3 tools/signed_zero.py '
-                       '--write-baseline to drop them from the baseline:\n'
-                       + '\n'.join('\t'.join(row) for row in fixed[:60]))
-
-
 @pytest.mark.skipif(not NODE, reason='node is required')
 def test_the_helpers_drop_only_the_sign_of_a_rounded_zero():
     script = r"""

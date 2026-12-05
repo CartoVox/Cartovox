@@ -80,7 +80,7 @@ def test_boundary_caption_bundle_render_reload_and_source_files(world,tmp_path):
         folder=Path(evidence)/'source';folder.mkdir(parents=True,exist_ok=True)
         for name in ['captions.svg','objects.svg','render_manifest.json']:shutil.copyfile(tmp_path/'first'/name,folder/name)
         for layer in first['layers']:shutil.copyfile(tmp_path/'first'/layer['file'],folder/(layer['id']+'.png'))
-        files=['web/render-lettering.js','web/render-recipes.js','web/render-objects.js','tests/test_compound_ring_captions.py','tests/e2e/test_compound_ring_captions_flow.py']
+        files=['web/render-lettering.js','web/render-recipes.js','web/render-objects.js','tests/test_compound_ring_captions.py']
         (folder/'receipt.json').write_text(json.dumps({'exact_render_reload':True,'closed_boundary_copies':4,'authored_object':value,'caption_paths':records,'source_sha256':{p:hashlib.sha256((ROOT/p).read_bytes()).hexdigest() for p in files},'unchanged_synthetic_world_sources':hashes},indent=2)+'\n')
 
 

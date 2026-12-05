@@ -8,7 +8,7 @@ from playwright.sync_api import expect
 from PIL import Image
 from world.map_appearance import MAP_STYLES
 
-from test_environment_atlas_flow import _environment_fields
+from environment_atlas_helpers import _environment_fields
 
 pytestmark = pytest.mark.e2e
 
@@ -29,34 +29,6 @@ def _ready(page):
       return img.complete && img.naturalWidth && !state.mapDetailPending
         && !document.getElementById('map-projection-select').disabled;
     }""", timeout=90000)
-
-
-def test_appearance_menus_clear_the_rail_and_controls_keep_their_names(atlas_page, tmp_path):
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    # Include the intermediate floating-toolbar width that first exposed the overlap.
-    sizes = [(atlas_page.viewport['width'], atlas_page.viewport['height'])]
-    if atlas_page.viewport['name'] == 'desktop':
-        sizes += [(668, 738), (960, 600)]
-    for width, height in sizes:
-        page.set_viewport_size({'width': width, 'height': height})
-        for trigger, panel in (
-            ('#map-view-menu > summary', '#map-view-menu > .map-dock-popover'),
-            ('#map-tools-menu > summary', '#map-tools-menu > .map-dock-popover'),
-            ('#btn-export-dropdown', '#export-dropdown-menu'),
-        ):
-            page.locator(trigger).click()
-            bounds = page.locator(panel).bounding_box()
-            rail = page.locator('#world-task-rail').bounding_box()
-            assert bounds['y'] >= rail['y'] + rail['height'], (width, panel, bounds, rail)
-            assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= width + 1
-            assert bounds['y'] + bounds['height'] <= height
-            page.keyboard.press('Escape')
-            expect(page.locator(trigger)).to_be_focused()
-    _appearance(page)
-    expect(page.get_by_role('combobox', name='Map look', exact=True)).to_be_enabled()
-    expect(page.get_by_role('combobox', name='Shallows', exact=True)).to_be_enabled()
-    page.screenshot(path=str(tmp_path / f"appearance-{atlas_page.viewport['name']}.png"))
 
 
 def test_minimap_split_stack_planet_and_grid_controls_change_the_map(atlas_page):
@@ -158,36 +130,6 @@ def test_climate_comparison_review_and_erosion_preview_preserve_saved_ground(atl
     expect(overlay).to_be_hidden()
     expect(page.locator('#planet-advisor-body')).not_to_be_empty()
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == before
-
-
-@pytest.mark.viewports('desktop', reason='Every look shares the same renderer; responsive controls are covered separately')
-def test_every_map_look_and_shallows_option_redraws_without_changing_simulation(atlas_page):
-    page = atlas_page.page
-    folder = atlas_page.server.world_dir
-    before = {name: (folder / name).read_bytes() for name in ('world_data.npz', 'world_config.json')}
-    atlas_page.open_fixture_world()
-    _appearance(page)
-    look = page.get_by_role('combobox', name='Map look', exact=True)
-    options = look.locator('option').evaluate_all('nodes=>nodes.map(n=>n.value)')
-    assert sorted(options) == sorted(MAP_STYLES)
-    for value in options:
-        look.select_option(value)
-        _ready(page)
-        expect(look).to_have_value(value)
-        assert f'appearance={value}' in page.locator('#active-map-img').get_attribute('src')
-        # A disabled shallow-style choice is deliberate for flat band palettes.
-        if value in ('tints', 'tints_fine'):
-            expect(page.locator('#map-shallows-select')).to_be_disabled()
-    look.select_option('natural')
-    _ready(page)
-    shallows = page.get_by_role('combobox', name='Shallows', exact=True)
-    for value in ('soft', 'flat', 'glow'):
-        shallows.select_option(value)
-        _ready(page)
-        expect(shallows).to_have_value(value)
-        assert json.loads((folder / 'presentation.json').read_text())['shallows'] == value
-    for name, contents in before.items():
-        assert (folder / name).read_bytes() == contents
 
 
 def test_climate_pick_turn_and_local_report_use_the_selected_map(atlas_page):
@@ -308,69 +250,3 @@ def _box_overlap(a, b):
             and min(a['y'] + a['height'], b['y'] + b['height']) - max(a['y'], b['y']) > 1)
 
 
-@pytest.mark.viewports('desktop', 'laptop', reason='below 900px the inspector is a bottom sheet and panels do not move')
-def test_hd_card_and_cell_inspector_never_cover_each_other_and_move_by_their_headers(atlas_page):
-    # A tester: "when you have an HD region up the ui element blocks the
-    # information box." The card docks at the top right, the inspector keeps
-    # the left column, and either can be dragged or folded out of the way.
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    _appearance(page, '#btn-map-hd')
-    page.get_by_role('button', name='Use Stretched & draw', exact=True).click()
-    _ready(page)
-    rect = page.evaluate("""() => AtlasMapGeometry.geoRectForImage(
-      document.getElementById('active-map-img'), AtlasEditorBridge.currentGeoFrame())""")
-    page.mouse.move(rect['left'] + rect['width'] * .45, rect['top'] + rect['height'] * .4)
-    page.mouse.down()
-    page.mouse.move(rect['left'] + rect['width'] * .55, rect['top'] + rect['height'] * .55, steps=8)
-    page.mouse.up()
-    expect(page.locator('.map-hd-head strong')).to_contain_text('Detail preview ·', timeout=90000)
-    page.evaluate('()=>inspectMapCell(0,-45)')
-    inspector = page.locator('#cell-inspector')
-    expect(inspector).to_be_visible()
-    card = page.locator('.map-hd-card')
-    assert not _box_overlap(card.bounding_box(), inspector.bounding_box())
-    assert not _box_overlap(card.bounding_box(), page.locator('#world-planet').bounding_box())
-
-    # Drag the inspector by its header; it follows and stays inside the map.
-    home = inspector.bounding_box()
-    head = page.locator('#cell-inspector > .cell-inspector-head').bounding_box()
-    page.mouse.move(head['x'] + 40, head['y'] + 10)
-    page.mouse.down()
-    page.mouse.move(head['x'] + 140, head['y'] + 10, steps=4)
-    page.mouse.move(head['x'] + 240, head['y'] + 10, steps=4)
-    page.mouse.up()
-    moved = inspector.bounding_box()
-    assert round(moved['x'] - home['x']) == 200 and round(moved['y'] - home['y']) == 0
-    expect(inspector).to_be_visible()
-    # The grip answers the keyboard and puts it back with Home; Escape is
-    # still the panel's own.
-    grip = inspector.get_by_role('button', name='Move this panel', exact=True)
-    grip.focus()
-    page.keyboard.press('ArrowDown')
-    page.keyboard.press('Home')
-    back = inspector.bounding_box()
-    assert (round(back['x']), round(back['y'])) == (round(home['x']), round(home['y']))
-
-    # Fold the HD card: its explanation goes, its controls stay.
-    card.get_by_role('button', name='Fold this panel', exact=True).click()
-    expect(page.locator('.map-hd-note')).to_be_hidden()
-    expect(page.get_by_role('button', name='Leave detail preview', exact=True)).to_be_visible()
-    card.get_by_role('button', name='Unfold this panel', exact=True).click()
-    expect(page.locator('.map-hd-note')).to_be_visible()
-    # Dragged far off the corner, the card stops inside the map.
-    viewport = page.locator('#map-viewport').bounding_box()
-    title = page.locator('.map-hd-head strong').bounding_box()
-    page.mouse.move(title['x'] + 10, title['y'] + 5)
-    page.mouse.down()
-    page.mouse.move(title['x'] - 4000, title['y'] + 4000, steps=8)
-    page.mouse.up()
-    box = card.bounding_box()
-    assert box['x'] >= viewport['x'] + 7 and box['y'] + box['height'] <= viewport['y'] + viewport['height'] - 7
-    # One Escape puts the front tool panel, the cell inspector, away
-    # (8913a3286); the HD card stays for its own Leave button.
-    grip.focus()
-    page.keyboard.press('Escape')
-    expect(inspector).to_be_hidden()
-    page.get_by_role('button', name='Leave detail preview', exact=True).click()
-    expect(card).to_be_hidden()

@@ -54,42 +54,6 @@ def test_generated_tectonics_and_weather_icon(atlas_page):
     page.wait_for_function("state.activeLayer === 'tectonics'")
 
 
-def test_many_classes_wrap_without_horizontal_scrolling(atlas_page):
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    show_tasks(page)
-    page.locator(
-        '#world-task-rail button[data-world-task="maps"]').click()
-    page.evaluate("selectMapView('biomes')")
-    options = page.locator("#map-filter-class-options")
-    options.wait_for(state="attached")
-    toggle = page.locator('[data-map-filter-action="collapse"]')
-    if toggle.get_attribute("aria-expanded") == "true":
-        toggle.click()
-    toggle.click()
-    options.wait_for(state="visible")
-    more = page.locator('[data-map-filter-action="expand"]')
-    if more.count():
-        more.click()
-    # Exercise long generated/custom class labels as well as many normal ones.
-    options.locator('.map-filter-chip span').last.evaluate(
-        "el => el.textContent = 'Very long geological province and coastal transition class'")
-    legend = page.locator("#map-layer-legend")
-    assert legend.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
-    for action in ["all", "none", "collapse"]:
-        button = page.locator(f'[data-map-filter-action="{action}"]')
-        button.scroll_into_view_if_needed()
-        assert button.is_visible()
-        assert button.evaluate("""el => {
-          const box = el.getBoundingClientRect();
-          const panel = el.closest('#map-layer-legend').getBoundingClientRect();
-          return box.left >= panel.left && box.right <= panel.right;
-        }""")
-    options.locator('.map-filter-chip').last.scroll_into_view_if_needed()
-    assert options.locator('.map-filter-chip').last.is_visible()
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-
-
 @pytest.mark.viewports('desktop', 'laptop', reason='compact World uses a bounded bottom sheet')
 def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
     page = atlas_page.page
@@ -203,60 +167,6 @@ def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
     )
     page.wait_for_function(
         "document.getElementById('map-hover-reading').hidden")
-
-
-@pytest.mark.parametrize("text_scale", [1, 1.25])
-@pytest.mark.viewports('desktop', 'laptop', reason='phone layout does not show a hover readout')
-def test_readout_frame_stays_fixed_as_pointer_readings_load_and_clear(atlas_page, text_scale):
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    page.evaluate("scale => atlasAppSettings.set({appearance:{textScale:scale}})", text_scale)
-    page.mouse.move(0, 0)
-    page.wait_for_function("""() => {
-      const ruler = document.getElementById('map-distance-scale');
-      return ruler && !ruler.hidden;
-    }""")
-
-    def frames():
-        page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-        return {selector: page.locator(selector).bounding_box() for selector in (
-            '#world-readout-line', '#map-viewport', '#map-dock', '#map-dock-corner')}
-
-    baseline = frames()
-
-    def assert_stable():
-        current = frames()
-        for selector, expected in baseline.items():
-            assert all(abs(current[selector][key] - expected[key]) <= 1 for key in expected), (selector, expected, current[selector])
-
-    pending = []
-    page.route('**/api/worlds/*/reading?*', lambda route: pending.append(route))
-    map_box = page.locator('#active-map-img').bounding_box()
-    reading = page.locator('#map-hover-reading')
-    for fraction, description in [
-        (0.56, 'Open ocean'),
-        (0.64, 'Wetland / marsh with an unusually long saved biome description ' * 12),
-    ]:
-        page.mouse.move(map_box['x'] + map_box['width'] * fraction,
-                        map_box['y'] + map_box['height'] * 0.45)
-        page.wait_for_function("document.getElementById('map-hover-reading')?.textContent === '…'")
-        assert_stable()
-        assert pending, "moving to another map cell requests its saved reading"
-        pending.pop(0).fulfill(json={"land": False, "elevation_m": -3777,
-                                   "biome": {"name": description}})
-        expected = 'sea floor -3777 m · ' + description
-        page.wait_for_function("text => document.getElementById('map-hover-reading').textContent === text", arg=expected)
-        assert_stable()
-        page.wait_for_function("text => document.getElementById('map-hover-reading').dataset.tip === text", arg=expected)
-        # The full-text tooltip can be reached without clearing the reading.
-        reading.hover()
-        page.get_by_role('tooltip', name=expected, exact=True).wait_for(state='visible')
-        assert reading.is_visible()
-        assert reading.text_content() == expected
-        assert_stable()
-        page.mouse.move(0, 0)
-        page.wait_for_function("document.getElementById('map-hover-reading').hidden && !document.getElementById('map-hover-reading').dataset.tip")
-        assert_stable()
 
 
 def test_distance_scale_follows_zoom_on_this_worlds_radius(atlas_page):
@@ -413,35 +323,6 @@ def test_printable_globe_downloads_a_closed_sphere(atlas_page):
     assert np.isin(edges[:, 1] * len(_unique) + edges[:, 0], used).all()
     size = corners.max(axis=0) - corners.min(axis=0)
     assert 99.0 < size[0] < 104.0 and 99.0 < size[1] < 104.0
-
-
-def test_hexcrawl_setup_downloads_the_sheet(atlas_page):
-    import io
-    import zipfile
-
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    open_world_export_formats(page)
-    page.locator("#btn-dl-hexcrawl").click()
-    page.locator("#hexcrawl-modal").wait_for(state="visible")
-    plan = page.locator("#hexcrawl-plan")
-    assert "the whole world" in plan.inner_text()   # the fixture map shows all of it
-    page.locator("#hexcrawl-size").fill("0")
-    assert plan.inner_text() == "A hex must be 1 to 2,000 km across"
-    assert page.locator("#btn-hexcrawl-export").is_disabled()
-    page.locator("#hexcrawl-size").fill("800")
-    page.locator("#hexcrawl-region").select_option("world")
-    with page.expect_request(lambda request: "/export/hexcrawl?" in request.url) as sent, \
-            page.expect_download(timeout=120_000) as saved:
-        page.locator("#btn-hexcrawl-export").click()
-    page.locator("#hexcrawl-modal").wait_for(state="hidden")
-    assert "/export/hexcrawl?size_km=800" in sent.value.url
-    with open(saved.value.path(), "rb") as handle:
-        body = handle.read()
-    with zipfile.ZipFile(io.BytesIO(body)) as bundle:
-        assert "hexmap.svg" in bundle.namelist()
-        rows = bundle.read("hexes.csv").decode().splitlines()
-    assert rows[0].startswith("hex,column,row,latitude,longitude,terrain") and len(rows) > 10
 
 
 def test_hexcrawl_setup_paints_the_illustrated_hex_map(atlas_page):

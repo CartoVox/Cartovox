@@ -8,7 +8,7 @@ pytestmark = pytest.mark.e2e
 
 def test_weather_on_the_map_season_tracks_eclipses_and_earth(atlas_page):
     # The fixture world with saved seasons, as the other weather journeys give it.
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     _environment_fields(atlas_page.server.world_dir)
     atlas_page.open_fixture_world()
     atlas_page.open_world_tool('#btn-weather-year')

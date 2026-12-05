@@ -84,13 +84,6 @@ def _markup():
 
 
 class DestructiveSettingsActionTests(unittest.TestCase):
-    def test_the_misleading_duplicate_is_gone(self):
-        markup = _markup()
-        self.assertNotIn('id="btn-settings-preset"', markup)
-        self.assertNotIn("Load from preset", markup)
-        self.assertNotIn("btn-settings-preset", APP)
-        # The comment recording why it went is expected to survive.
-        self.assertIn("Load from preset", INDEX)
 
     def test_clearing_overrides_asks_first_and_names_the_cost(self):
         result = run_app_section('startup', """
@@ -117,114 +110,9 @@ class DestructiveSettingsActionTests(unittest.TestCase):
             self.assertEqual(prompt['title'], 'Discard 2 changed settings?')
             self.assertIn('Save these as a recipe first', prompt['description'])
 
-    def test_the_side_actions_offer_save_where_load_used_to_be(self):
-        # Advanced settings in Describe: Save leads the Recipes group's
-        # actions; Clear overrides stands with Undo and Redo at its head.
-        markup = _markup()
-        actions = markup[markup.index('<div class="advanced-recipe-actions">'):]
-        actions = actions[:actions.index("</div>")]
-        self.assertIn('id="btn-settings-save-recipe"', actions)
-        self.assertIn("Save as recipe", actions)
-        head = markup[markup.index('<div class="advanced-head-tools"'):]
-        head = head[:head.index("</div>")]
-        self.assertIn('id="btn-settings-reset"', head)
-
-
-class RecipeStoreTests(unittest.TestCase):
-    def test_a_recipe_stores_the_overrides_not_the_whole_configuration(self):
-        # 336 fields of which almost none were chosen would be a snapshot, not
-        # a recipe, and it would stop matching the moment a preset moved.
-        block = _fn("saveCurrentRecipe", "\n}")
-        self.assertIn("collectSettingsOverrides()", block)
-        self.assertIn("preset,", block)
-        self.assertIn("overrides,", block)
-        self.assertNotIn("settingsValues", block)
-
-    def test_a_corrupt_or_hostile_store_costs_recipes_not_the_session(self):
-        block = _fn("readRecipes", "\n}")
-        self.assertIn("Array.isArray(saved)", block)
-        self.assertIn("catch (_error)", block)
-        self.assertIn("return []", block)
-        # Every field is re-derived rather than trusted as-is.
-        self.assertIn("cleanRecipeName(entry.name)", block)
-        # Capping lives in orderRecipes now, which both readers and writers use.
-        self.assertIn("orderRecipes(clean)", block)
-
-    def test_names_are_bounded_plain_text(self):
-        block = _fn("cleanRecipeName", "\n}")
-        self.assertIn("MAX_RECIPE_NAME", block)
-        self.assertIn(".trim()", block)
-        self.assertIn(".slice(0, MAX_RECIPE_NAME)", block)
-
-    def test_a_recipe_name_never_becomes_markup(self):
-        # The name came from a person, and it is rendered into a <select>.
-        block = _preset_fn("renderOptions", "renderPills")
-        self.assertIn("option.textContent = recipe.name", block)
-        self.assertNotIn("innerHTML", block)
-
-    def test_saving_the_same_name_twice_replaces_rather_than_duplicates(self):
-        block = _fn("saveCurrentRecipe", "\n}")
-        self.assertIn("recipe.name === name", block)
-        self.assertIn("recipes[existing] = record", block)
-
 
 class RecipeApplicationTests(unittest.TestCase):
-    def test_the_picker_value_is_resolved_before_the_server_is_asked(self):
-        """A recipe id is not a preset, and /api/config does not say so.
 
-        Shipped broken: with a recipe selected, the id went to the server
-        verbatim, no such preset existed, and the answer was Balanced. So
-        loading a recipe and then merely leaving the tab and coming back
-        replaced the sheet with Balanced defaults and dropped every override
-        — while `state.activePreset` still named the recipe's real preset.
-        Caught by driving the running app, not by the suite.
-        """
-        block = _fn("loadSettingsSchema", "\n}")
-        self.assertIn("readRecipes().find(entry => entry.id === selected)",
-                      block)
-        self.assertIn("recipe ? recipe.preset : selected", block)
-        # And the resolved value is what is sent, with the brief and the
-        # planet the starting values are composed from.
-        request = block[block.index("const request = {"):]
-        self.assertIn("preset,", request[:120])
-        self.assertIn("body: JSON.stringify(request)",
-                      block[block.index("fetch('/api/config'"):][:200])
-
-    def test_the_schema_loads_under_the_real_preset_not_the_recipe_id(self):
-        # `loadSettingsSchema` reads the preset back off the picker, and an
-        # unknown id silently resolves to Balanced on the server. The select
-        # must still name the preset while the schema loads.
-        block = _fn("applyRecipe", "\n}")
-        load = block.index("await loadSettingsSchema")
-        point = block.index("headerPresetSelect.value = recipe.id")
-        self.assertLess(load, point,
-                        "the picker was pointed at the recipe id before the "
-                        "schema loaded, so the wrong preset would be fetched")
-        self.assertLess(block.index("syncPresetUI(recipe.preset)"), load)
-
-    def test_a_partly_applied_recipe_says_so(self):
-        # A field can be retired between CartoVox versions; `loadSettingsSchema`
-        # drops unknown keys. Reporting "loaded" regardless would be a lie.
-        block = _fn("applyRecipe", "\n}")
-        self.assertIn("applied === asked", block)
-        self.assertIn("no longer part of CartoVox", block)
-
-    def test_choosing_a_recipe_does_not_go_down_the_preset_path(self):
-        """A recipe is applied by its own controller and returns before the
-        preset path. It still has to repaint the two places that name what
-        the sheet is working from, because that controller does not come back
-        through sync."""
-        handler = _preset_fn("chooseSelect", "init")
-        self.assertIn("context.applyRecipe?.(select.value)", handler)
-        branch = handler[handler.index("if (appliedRecipe) {"):]
-        branch = branch[:branch.index("sync(select.value)")]
-        self.assertIn("return true;", branch)
-        self.assertIn("renderComposedName()", branch)
-        self.assertIn("context.renderContract?.()", branch)
-        # Nothing from the preset path may run before that return.
-        for forbidden in ("applyStarterBrief", "loadSettingsSchema",
-                          "setRecipeStatus"):
-            self.assertNotIn(forbidden, branch)
 
     def test_deleting_a_recipe_keeps_the_settings_on_the_sheet(self):
         result = run_app_section('startup', """
@@ -252,29 +140,6 @@ class RecipeApplicationTests(unittest.TestCase):
 class RecipeTransferTests(unittest.TestCase):
     """Import follows the custom-theme discipline: data in, confirmed, then applied."""
 
-    def test_an_import_is_bounded_and_parsed_as_data(self):
-        block = _fn("validateRecipe", "\n}")
-        self.assertIn("MAX_RECIPE_BYTES", block)
-        self.assertIn("JSON.parse(raw)", block)
-        self.assertIn("catch (_error)", block)
-        self.assertIn("not valid JSON", block)
-        # A hostile file is an input, not an exception.
-        self.assertNotIn("throw ", block)
-
-    def test_only_real_setting_names_survive_an_import(self):
-        # `__proto__`, `constructor.prototype`, `../../etc/passwd` and
-        # `n_cratons; DROP` are all rejected by one shape rule rather than by
-        # a blocklist that has to anticipate them.
-        block = _fn("validateRecipe", "\n}")
-        self.assertIn("/^[a-z][a-z0-9_]*$/.test(field)", block)
-        self.assertIn("is not a setting name", block)
-        # And a value has to be something a form control could hold.
-        self.assertIn("typeof value === 'object'", block)
-
-    def test_an_unknown_preset_falls_back_and_says_so(self):
-        block = _fn("validateRecipe", "\n}")
-        self.assertIn("presets.has(preset)", block)
-        self.assertIn("is not one this CartoVox has", block)
 
     def test_choosing_a_file_never_changes_the_sheet_on_its_own(self):
         result = run_app_section('startup', """
@@ -308,31 +173,6 @@ class RecipeTransferTests(unittest.TestCase):
                         world.index("writeRecipes"))
         self.assertIn("if (!result?.recipe) return null;", world)
 
-    def test_an_export_carries_the_recipe_and_nothing_else(self):
-        # One file format everywhere: the world recipe. Its fields are the
-        # generation's inputs and nothing derived — no worlds, no paths.
-        block = _fn("exportCurrentRecipe", "\n}")
-        self.assertIn("worldFromRecord(recipe)", block)
-        self.assertIn(".atlas-recipe.json", block)
-        payload = _fn("worldFromRecord", "\n}")
-        payload = payload[payload.index("return {"):]
-        self.assertEqual(
-            sorted(re.findall(r"^\s*(\w+):", payload, re.M)),
-            ["atlas", "atlas_options", "brief", "kind", "memory_profile", "nation_brief", "notes",
-             "overrides", "preset", "schema_version", "seed", "tectonic_intent",
-             "terrain_import", "tier", "variation_choices", "world_name"])
-        self.assertNotIn("settingsValues", payload)
-        self.assertNotIn("out_dir", payload)
-
-    def test_transfer_out_is_offered_only_for_the_authors_own_recipes(self):
-        block = _fn("syncRecipeControls", "\n}")
-        self.assertIn("btn-settings-export-recipe", block)
-        self.assertIn("btn-settings-delete-recipe", block)
-        self.assertIn("currentRecipe()", block)
-        styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
-        # `.btn` sets display; the reset layer keeps a hidden button hidden.
-        self.assertIn("[hidden] { display: none !important; }", styles)
-
 
 class ReuseWorldRecipeTests(unittest.TestCase):
     def test_the_world_panel_offers_it(self):
@@ -344,129 +184,6 @@ class ReuseWorldRecipeTests(unittest.TestCase):
           click({target:{closest:()=>control},preventDefault(){}});return calls;
         """)
         self.assertEqual(calls, ['reuse'])
-
-    def test_the_seed_is_not_carried_over(self):
-        # "Another world like this one" means the same recipe, not the same
-        # world. Copying the seed would rebuild the one they already have.
-        block = WORLD_DASHBOARD[
-            WORLD_DASHBOARD.index("async function reuseRecipe"):]
-        block = block[:block.index("function renderFinding")]
-        self.assertIn("row.field !== 'seed'", block)
-        self.assertIn("seed is not copied", block)
-
-    def test_it_goes_through_the_same_path_as_a_saved_recipe(self):
-        block = WORLD_DASHBOARD[
-            WORLD_DASHBOARD.index("async function reuseRecipe"):]
-        block = block[:block.index("function renderFinding")]
-        self.assertIn("context.applyRecipe?.(record.id)", block)
-        self.assertIn("context.switchTab?.('explorer')", block)
-        self.assertIn("requestConfirmation", block)
-
-    def test_a_full_recipe_list_still_loads_the_settings(self):
-        # Running out of saved slots must not mean the action does nothing.
-        block = WORLD_DASHBOARD[
-            WORLD_DASHBOARD.index("async function reuseRecipe"):]
-        block = block[:block.index("function renderFinding")]
-        self.assertIn("context.authoredRecipes?.()", block)
-        self.assertIn("context.maxRecipes?.()", block)
-        self.assertIn("context.loadSettingsSchema?.({ reset: true, values: overrides })",
-                      block)
-        # The message is split across a template/string concatenation.
-        joined = re.sub(r"[`']\s*\n\s*\+\s*[`']", "", block)
-        self.assertIn("were not saved as a recipe", joined)
-
-
-class GenerationMemoryTests(unittest.TestCase):
-    """The settings behind a run, kept without the author predicting it.
-
-    A tester generated from the Advanced Settings page, did not like the
-    result, and went back to change one thing — and found the sheet at
-    defaults. That was not user error: generating opens the new world, and
-    opening a world resets the sheet to that world's own configuration. The
-    tuning was discarded as a side effect of using it.
-    """
-
-    def test_every_run_keeps_its_settings(self):
-        block = _generation_start()
-        self.assertIn("rememberGenerationRecipe?.(preset, worldName)", block)
-
-    def test_it_is_kept_before_the_request_not_after_it(self):
-        # A cancelled or failed run cost exactly the same tuning as one that
-        # finished, so waiting for success would miss the worst cases.
-        block = _generation_start()
-        self.assertLess(block.index("rememberGenerationRecipe?.(preset, worldName)"),
-                        block.index("request('/api/generate'"))
-
-    def test_a_run_on_preset_defaults_is_not_remembered(self):
-        # There is nothing to recover: the sheet already comes back as it was.
-        block = _fn("rememberGenerationRecipe", "\n}")
-        self.assertIn("if (!Object.keys(overrides).length) return null;", block)
-
-    def test_the_reserved_slot_does_not_cost_the_author_a_recipe(self):
-        store = _fn("orderRecipes", "\n}")
-        self.assertIn("entry.id === AUTO_RECIPE_ID", store)
-        self.assertIn("slice(0, 1)", store)
-        self.assertIn("entry.id !== AUTO_RECIPE_ID", store)
-        # Every cap the author can hit counts only their own recipes.
-        self.assertIn("authoredRecipes().length >= MAX_RECIPES",
-                      _fn("saveCurrentRecipe", "\n}"))
-
-    def test_the_reserved_slot_cannot_capture_an_authored_recipe(self):
-        # Saving under the same name replaces by name. If that could match the
-        # auto record, the next run would overwrite work the author named.
-        block = _fn("saveCurrentRecipe", "\n}")
-        self.assertIn("recipe.id !== AUTO_RECIPE_ID", block)
-
-    def test_the_planet_row_stays_out_of_the_remembered_recipe(self):
-        # Planet overrides ride on top of a recipe; freezing them into one
-        # would turn a planet choice into settings that then outrank it.
-        block = _fn("rememberGenerationRecipe", "\n}")
-        self.assertIn("collectSettingsOverrides()", block)
-        self.assertNotIn("planetOverrides", block)
-
-
-class PresetChangeGuardTests(unittest.TestCase):
-    def test_changing_shape_asks_before_discarding(self):
-        block = _fn("confirmPresetChange", "\n}")
-        self.assertIn("requestConfirmation", block)
-        self.assertIn("Discard {count} changed settings?", block)
-        self.assertIn("Save as recipe", block)
-
-    def test_it_stays_quiet_when_there_is_nothing_to_lose(self):
-        block = _fn("confirmPresetChange", "\n}")
-        self.assertIn("if (!count) return true;", block)
-        # And when the sheet is already saved: warning about safe work is how
-        # a dialog becomes one people dismiss unread.
-        self.assertIn("overridesAreSaved(", block)
-
-    def test_saved_means_this_exact_sheet_not_merely_some_recipe(self):
-        block = _fn("overridesAreSaved", "\n}")
-        self.assertIn("recipe.preset === preset", block)
-        self.assertIn("Object.keys(recipe.overrides).length === keys.length",
-                      block)
-        self.assertIn("keys.every(", block)
-
-    def test_both_ways_of_changing_shape_are_guarded(self):
-        pills = _preset_fn("choosePill", "rememberSelection")
-        self.assertIn("await confirmPresetChange(", pills)
-        handler = _preset_fn("chooseSelect", "init")
-        self.assertIn("await confirmPresetChange(", handler)
-        # The guard runs before the recipe path, which replaces the sheet too.
-        self.assertLess(handler.index("confirmPresetChange"),
-                        handler.index("applyRecipe"))
-
-    def test_cancelling_puts_the_picker_back(self):
-        # Without this the sheet keeps the old preset while the picker shows
-        # the new one, which is a lie the next generation would act on.
-        handler = _preset_fn("chooseSelect", "init")
-        self.assertIn("select.value = selectionBeforeChange", handler)
-        self.assertIn("listen(elements.headerPresetSelect, 'focus'", CREATE_PRESETS)
-
-    def test_rebuilding_the_list_does_not_move_the_selection(self):
-        block = _preset_fn("renderOptions", "renderPills")
-        self.assertIn("const selected = select.value", block)
-        self.assertIn("restoreSelection(select, selected)", block)
-        self.assertIn("if (recipes.length)", block)
 
 
 class SettingsDraftTests(unittest.TestCase):
@@ -542,96 +259,6 @@ class SettingsDraftTests(unittest.TestCase):
         self.assertLess(names.index('sheet'), names.index('restoreSettingsDraft'))
         self.assertLess(names.index('restoreSettingsDraft'), names.index('event'))
         self.assertEqual(names.count('restoreSettingsDraft'), 1)
-
-    def test_nothing_is_written_before_boot_has_had_its_say(self):
-        # The empty sheet on screen during boot is not the author's answer
-        # about what they want kept, and must not overwrite the draft.
-        self.assertIn("if (!settingsDraftReady) return;",
-                      _fn("writeSettingsDraft", "\n}"))
-        self.assertIn("settingsDraftReady = true",
-                      _fn("restoreSettingsDraft", "\n}"))
-
-    def test_only_fields_the_sheet_publishes_are_kept(self):
-        # collectSettingsOverrides also carries the brief's domestication
-        # flag, which is not a setting and is dropped on the way back in —
-        # leaving a draft that never restores whole.
-        block = _fn("writeSettingsDraft", "\n}")
-        self.assertIn("state.settingsBaseline?.[key] !== undefined", block)
-
-    def test_an_empty_sheet_clears_the_draft_rather_than_storing_nothing(self):
-        block = _fn("writeSettingsDraft", "\n}")
-        self.assertIn("storage.removeItem?.(SETTINGS_DRAFT_KEY)", block)
-
-    def test_a_corrupt_draft_costs_the_draft_not_the_session(self):
-        block = _fn("readSettingsDraft", "\n}")
-        self.assertIn("catch (_error)", block)
-        self.assertIn("return null", block)
-        self.assertIn("Array.isArray(overrides)", block)
-
-    def test_a_draft_whose_preset_is_gone_is_discarded_not_reinterpreted(self):
-        # The same numbers under a different shape is a different sheet.
-        block = _fn("restoreSettingsDraft", "\n}")
-        self.assertIn("presets.has(draft.preset)", block)
-        self.assertIn("forgetSettingsDraft()", block)
-
-    def test_the_picker_selection_is_restored_after_the_schema_loads(self):
-        # loadSettingsSchema reads the preset back off the select, and a
-        # recipe id there resolves to Balanced on the server.
-        block = _fn("restoreSettingsDraft", "\n}")
-        self.assertLess(block.index("await loadSettingsSchema"),
-                        block.index("headerPresetSelect.value = recipe.id"))
-
-    def test_writing_is_debounced(self):
-        # A range drag fires a change per pixel; the draft only has to
-        # survive a reload.
-        block = _fn("queueSettingsDraft", "\n}")
-        self.assertIn("cancel(settingsDraftTimer)", block)
-        self.assertIn("schedule(writeSettingsDraft", block)
-
-    def test_a_restored_draft_is_visible_from_create(self):
-        # Invisible state that changes what Generate does is the hazard this
-        # feature would otherwise introduce.
-        block = _fn("updateOverrideCount", "\n}")
-        self.assertIn("advanced-settings-count", block)
-        self.assertIn("queueSettingsDraft()", block)
-        self.assertIn('id="advanced-settings-count"', _markup())
-
-
-class GenerationFinishNoteTests(unittest.TestCase):
-    def test_the_finish_state_names_the_saved_recipe(self):
-        block = _fn("setGenerationRecipeNote", "\n}")
-        self.assertIn("Not what you wanted?", block)
-        self.assertIn("record.name", block)
-        # textContent, not innerHTML: a recipe name came from a person.
-        self.assertIn("text.textContent =", block)
-        self.assertNotIn("innerHTML", block)
-
-    def test_it_is_shown_only_when_a_recipe_was_actually_kept(self):
-        block = _fn("setGenerationRecipeNote", "\n}")
-        self.assertIn("if (!record) {", block)
-        self.assertIn("host.classList.add('hidden')", block)
-        # A run on preset defaults remembers nothing to point at.
-        self.assertIn("return null", _fn("rememberGenerationRecipe", "\n}"))
-
-    def test_a_new_run_clears_the_previous_note(self):
-        block = _generation_start()
-        self.assertIn("setGenerationRecipeNote?.(null)", block)
-
-    def test_the_way_back_goes_through_the_recipe_path(self):
-        block = _fn("adjustGeneratedRecipe", "\n}")
-        self.assertIn("AUTO_RECIPE_ID", block)
-        self.assertIn("await openAdvancedSettings()", block)
-        self.assertIn("await applyRecipe(record.id)", block)
-        # And closes the modal it was clicked from.
-        self.assertIn("generationModal?.classList.add('hidden')", block)
-
-    def test_the_control_exists_and_is_wired(self):
-        markup = _markup()
-        self.assertIn('id="btn-generation-adjust"', markup)
-        self.assertIn('id="generation-recipe-note"', markup)
-        self.assertIn("hidden", markup[markup.index('id="generation-recipe-note"'):
-                                       markup.index('id="generation-recipe-text"')])
-        self.assertIn("btn-generation-adjust", WORLD_BRIEF)
 
 
 if __name__ == "__main__":

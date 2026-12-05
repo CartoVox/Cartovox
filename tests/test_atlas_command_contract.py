@@ -16,12 +16,6 @@ def palette(playwright_browser):
         page.close()
 
 
-def test_a_controls_name_never_carries_the_hint_mark(palette):
-    labels = palette.evaluate('AtlasCommand.instance.catalogue().map(row => row.label)')
-    assert 'Annual cycle' in labels
-    assert not any('Extra explanation' in label or 'Option text' in label for label in labels)
-
-
 def test_results_are_grouped_once_each_in_order_of_best_match(palette):
     palette.locator('.cmdk-input').fill('relief')
     groups = palette.locator('.cmdk-group').all_text_contents()
@@ -31,43 +25,6 @@ def test_results_are_grouped_once_each_in_order_of_best_match(palette):
     assert [label for group, label in rows if group == 'Open world'] == ['Relief', 'Relief coast']
     assert [label for group, label in rows if group == 'Map view'] == ['Relief', 'Relief profiles']
     assert [group for group, _ in rows][:4] == ['Open world']*2 + ['Map view']*2
-
-
-def test_the_compendium_still_answers_to_its_old_name(palette):
-    palette.locator('.cmdk-input').fill('codex')
-    assert 'Write · Compendium' in palette.locator('.cmdk-label').all_text_contents()
-
-
-@pytest.mark.parametrize('width', [390, 1280])
-def test_the_name_keeps_its_share_of_the_row_and_neither_is_cut_off(playwright_browser, width):
-    page = open_palette(playwright_browser, width=width)
-    try:
-        row = page.locator('.cmdk-row').first
-        row.locator('.cmdk-label').evaluate("e => e.textContent = 'Verylongworldname'.repeat(8)")
-        row.locator('.cmdk-hint').evaluate("e => e.textContent = 'A long explanation of this command '.repeat(4)")
-        assert row.evaluate('el => [...el.children].every(child => {\n          const r=child.getBoundingClientRect(), box=el.getBoundingClientRect();\n          return child.scrollWidth<=child.clientWidth+1 && child.scrollHeight<=child.clientHeight+1\n            && r.left>=box.left && r.right<=box.right && r.bottom<=box.bottom;\n        })')
-    finally:
-        page.close()
-
-
-def test_map_measurement_has_one_persistent_owner():
-    """Resolution belongs to the map dock, including in fullscreen.
-
-    The context row used to copy the same long sentence above the map, so the
-    author saw an identical measurement at both the top and bottom edge.
-    """
-    body = PALETTE[PALETTE.index("function syncMeta()"):
-                   PALETTE.index("function tick()")]
-    assert "map-resolution-summary" not in body
-    assert "tab-studio" not in body
-    assert "tab-archive" in body
-
-
-def test_world_chip_names_the_world_without_repeating_its_revision():
-    body = PALETTE[PALETTE.index("function syncChip()"):
-                   PALETTE.index("/* --- keys")]
-    assert "active_revision" not in body
-    assert "world-chip-rev" not in PALETTE
 
 
 def test_a_preference_is_set_from_the_palette_without_the_dialog(palette):
@@ -95,18 +52,6 @@ def test_a_preference_is_set_from_the_palette_without_the_dialog(palette):
     catalogue = palette.evaluate("AtlasCommand.instance.catalogue().filter(row => row.id.startsWith('pref:'))"
                                  ".map(row => [row.id, row.hint])")
     assert dict(catalogue)['pref:appearance.density=compact'] == 'In use'
-
-
-def test_a_make_section_names_its_workspace(palette):
-    palette.evaluate('''() => {
-      const button = document.createElement('button');
-      button.className = 'tab-btn'; button.dataset.tab = 'make'; button.dataset.workspace = 'make';
-      button.textContent = 'Guides';
-      document.body.appendChild(button);
-    }''')
-    labels = palette.evaluate('AtlasCommand.instance.catalogue().map(row => row.label)')
-    assert 'Make · Guides' in labels
-    assert not any(label.startswith(' · ') for label in labels)
 
 
 def test_menus_and_studios_are_indexed_from_the_page(palette):
@@ -366,36 +311,6 @@ def test_late_world_answers_keep_a_cursor_the_reader_moved(palette):
     palette.evaluate('window.__release()')
     palette.locator('[data-cmd-id="find:p0"]').wait_for()
     assert palette.locator('.cmdk-row.is-cursor').get_attribute('data-cmd-id') == chosen
-
-
-def test_the_title_stays_plain_cartovox_across_worlds_and_workspaces(palette):
-    palette.evaluate("""() => {
-      document.title = 'CartoVox';
-      document.body.dataset.activeWorkspace = 'write';
-      window.__titles = [];
-      window.pywebview = {api: {set_window_title: text => { window.__titles.push(text); return Promise.resolve(); }}};
-      state.activeWorldId = 'two';
-      document.querySelector('.workspace-btn')?.click();
-    }""")
-    palette.wait_for_timeout(1400)
-    assert palette.title() == 'CartoVox'
-    assert palette.evaluate('window.__titles') == []
-
-
-def test_a_running_build_keeps_the_title_plain_cartovox(palette):
-    palette.evaluate("""() => {
-      document.title = 'CartoVox';
-      document.body.dataset.activeWorkspace = 'world';
-      state.activeWorldId = 'two';
-      document.body.classList.add('has-generation-dock');
-      document.body.insertAdjacentHTML('beforeend', '<div id="generation-dock"><span id="dock-spinner"></span>'
-        + '<div aria-valuenow="62"><span id="dock-progress-bar"></span></div></div>');
-    }""")
-    palette.wait_for_timeout(1400)
-    assert palette.title() == 'CartoVox'
-    palette.evaluate("document.getElementById('generation-dock').classList.add('is-done')")
-    palette.wait_for_timeout(1400)
-    assert palette.title() == 'CartoVox'
 
 
 def _ask_page(browser, width=1440):

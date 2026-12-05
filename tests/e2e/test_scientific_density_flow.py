@@ -9,7 +9,7 @@ pytestmark = pytest.mark.e2e
 
 
 def test_scientific_views_redraw_at_four_times_without_changing_saved_data(atlas_page):
-    from test_environment_atlas_flow import _environment_fields, _open
+    from environment_atlas_helpers import _environment_fields, _open
     from test_sheet_density_flow import _detail, _close_view
     world = atlas_page.server.world_dir
     _environment_fields(world)

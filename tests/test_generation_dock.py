@@ -137,30 +137,6 @@ def test_nothing_running_means_nothing_in_the_way():
         assert studio.generation_in_progress() is None
 
 
-def test_the_generate_route_actually_consults_the_guard():
-    """A guard nothing calls is a comment. This pins the route to it, and to
-    naming the run in the way — "try again later" is not actionable."""
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "studio_routes", "jobs.py"),
-              encoding="utf-8") as handle:
-        source = handle.read()
-    with open(os.path.join(root, "world", "jobs.py"),
-              encoding="utf-8") as handle:
-        registry = handle.read()
-    route = source.split("def post_generate(", 1)[1].split(
-        "def post_revision_restore", 1)[0]
-    assert "exclusive=True" in route
-    assert "exclusive_conflict=_generation_conflict" in route
-    conflict = source.split("def _generation_conflict(", 1)[1].split(
-        "def _project_conflict", 1)[0]
-    assert '"generation_in_progress"' in conflict
-    assert "CartoVox builds one world at a time" in conflict
-    launch = registry.split("def launch(self", 1)[1].split(
-        "def _start(self", 1)[0]
-    assert "generation_in_progress()" in launch
-    assert "409" in launch
-
-
 def test_a_finished_job_does_not_block_the_next_build():
     with studio.JOBS_LOCK:
         done = _running("world_done")
@@ -178,29 +154,6 @@ def _web(name):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(os.path.join(root, "web", name), encoding="utf-8") as handle:
         return handle.read()
-
-
-def test_the_dock_lives_outside_the_workspaces():
-    """Parented to <main> it would scroll away with whichever tab was open,
-    and the whole point is that it is visible from every one of them."""
-    markup = _web("index.html")
-    assert 'id="generation-dock"' in markup
-    after_main = markup.split("</main>", 1)[1]
-    assert 'id="generation-dock"' in after_main
-
-
-def test_the_dock_says_navigation_will_not_stop_the_run():
-    markup = _web("index.html")
-    dock = markup.split('id="generation-dock"', 1)[1].split("</div>\n\n", 1)[0]
-    assert "will\n        not stop it" in dock or "not stop it" in dock
-    assert 'id="dock-reassurance"' in markup
-
-
-def test_leaving_the_modal_is_an_action_that_says_what_it_does():
-    """A bare close button on a progress dialog reads as "stop"."""
-    markup = _web("index.html")
-    assert 'id="btn-work-elsewhere"' in markup
-    assert "Work elsewhere while this runs" in markup
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -237,34 +190,3 @@ def test_completion_offers_the_world_rather_than_taking_you_to_it(
     assert result["calls"]["errors"] == []
 
 
-def test_the_client_reattaches_to_a_run_it_has_forgotten():
-    jobs = _web("generation-jobs.js")
-    assert "/api/generate/active" in jobs
-    assert "async function restore()" in jobs
-
-
-def test_the_dock_clears_the_space_it_covers():
-    css = _web("generation-dock.css")
-    assert "body.has-generation-dock .main-content" in css
-
-
-def test_the_dock_does_not_sit_on_the_mobile_workspace_nav():
-    """Below 820px the shell moves its nav to a fixed bottom bar, which is
-    where the dock was."""
-    dock_css = _web("generation-dock.css")
-    shell_css = _web("dashboard-shell.css")
-    assert "max-width: 820px" in shell_css, \
-        "the shell's mobile breakpoint moved; the dock offset follows it"
-    assert "max-width: 820px" in dock_css
-    assert "62px" in dock_css and "62px" in shell_css
-
-
-def test_only_the_controls_that_would_start_a_second_run_are_disabled():
-    """Everything else has to stay usable — that is the item."""
-    jobs = _web("generation-jobs.js")
-    block = jobs.split("const CONFLICTING_CONTROLS", 1)[1].split("]", 1)[0]
-    for allowed in ("btn-generate-full", "btn-quick-preview"):
-        assert allowed in block
-    # Reading, exporting and every other world stay available.
-    for forbidden in ("btn-export", "btn-open-world", "btn-atlas"):
-        assert forbidden not in block

@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 from compendium_helpers import open_compendium_section
 from test_lore_revision_flow import _second_window
-from test_name_meaning_flow import _seed_etymology
+from name_meaning_helpers import _seed_etymology
 
 pytestmark = pytest.mark.e2e
 

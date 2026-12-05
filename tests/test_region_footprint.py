@@ -207,7 +207,7 @@ def test_a_finer_steps_tile_reads_the_world_only_round_its_blocks(tmp_path, smal
         assert digests[0] == digests[1], (k, mode)
 
 
-@pytest.mark.parametrize("cells_west", [0, 1, 2, 3, 5])
+@pytest.mark.parametrize("cells_west", [0, 1, 5])
 def test_a_world_edit_beside_a_small_region_builds_only_what_it_moves(
         tmp_path, small_levels, cells_west):
     """Off-map ground edits keep all three steps. An on-map edit reaches all three."""

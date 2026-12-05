@@ -8,7 +8,7 @@ pytestmark = pytest.mark.e2e
 
 
 def test_reopen_reads_replaced_climate_with_preserved_timestamp(atlas_page):
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     _environment_fields(atlas_page.server.world_dir)
     page = atlas_page.page
     requests = []

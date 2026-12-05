@@ -3,7 +3,7 @@ import json
 import re
 import pytest
 from playwright.sync_api import expect
-from test_recent_ui_layout_flow import appearance
+from recent_ui_layout_helpers import appearance
 pytestmark = pytest.mark.e2e
 
 

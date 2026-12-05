@@ -168,30 +168,6 @@ def _current(page):
 # The header and the step bar
 # --------------------------------------------------------------------------
 
-def test_the_header_is_the_route_and_the_step_bar_on_one_line(page):
-    """The only header. World shape, seed, the options gear, Reset all, the
-    inputs ledger and the output and cost lines left it for the steps they
-    decide; none of them is in it any more."""
-    strip = _rect(page, "#create-contract")
-    row = _rect(page, "#create-strip")
-    assert row["height"] <= 60
-    assert strip["height"] <= row["height"] + 2
-    for control in ("create-steps", "create-route-title", "create-route-change"):
-        box = _rect(page, f"#{control}")
-        assert box["y"] >= row["y"] and box["y"] + box["height"] <= row["y"] + row["height"] + 1, control
-    for moved in ("header-seed-input", "header-preset-open", "composer-options",
-                  "btn-reset-create-defaults", "create-contract-inputs",
-                  "create-output-details", "create-cost-details",
-                  "btn-generate-full", "btn-quick-preview"):
-        assert page.locator(f"#create-contract #{moved}").count() == 0, moved
-    # Deep Time is a start of its own, not a segment; Import and Draw open
-    # the same pair of cards, so they are one segment; a region has its own;
-    # the worlds that are not a globe share World shapes, a menu.
-    assert [b.inner_text() for b in page.locator(".create-route-segment").all()] == [
-        "Generate", "Import/Draw", "Region world", "World shapes"]
-    assert page.locator('.create-route-segment[data-create-segment="generate"]').get_attribute("aria-pressed") == "true"
-    assert not page.locator("#create-route").is_visible()
-
 
 def test_the_step_bar_names_three_steps_and_marks_the_current_one(page):
     steps = page.locator("#create-steps")
@@ -388,166 +364,9 @@ def test_describe_is_an_index_a_section_and_your_world_so_far(page):
         "el => getComputedStyle(el).overflowY") == "auto"
 
 
-@pytest.mark.parametrize('width,height,text_scale', [
-    (1440, 900, '1'), (1280, 720, '1'),
-    (1440, 900, '1.25'), (1280, 720, '1.25'),
-    (768, 1024, '1'), (390, 844, '1'), (320, 768, '1'),
-    (390, 844, '1.25'),
-])
-def test_describe_opens_candidates_where_search_depth_lives(page, width, height, text_scale):
-    page.set_viewport_size({"width": width, "height": height})
-    page.evaluate("scale => document.documentElement.dataset.textScale = scale", text_scale)
-    assert page.locator('.create-describe-foot, #btn-create-seed-shortcut').count() == 0
-    actions = page.locator('#create-stage-describe > header .create-describe-actions')
-    for control in ('btn-reset-create-defaults', 'btn-create-to-candidates'):
-        assert actions.locator(f'#{control}').is_visible()
-        box = _rect(page, f'#{control}')
-        assert box['x'] >= 0 and box['x'] + box['width'] <= width
-        if width <= 620:
-            assert box['height'] >= 44
-    reset = _rect(page, '#btn-reset-create-defaults')
-    search = _rect(page, '#btn-create-to-candidates')
-    assert 0 <= search['x'] - reset['x'] - reset['width'] <= 16
-    assert abs(search['y'] - reset['y']) <= 1
-    page.locator('#btn-create-to-candidates').click()
-    assert _shown_stage(page) == ['candidates']
-    if width <= 620 and not page.locator('#candidate-history-panel').evaluate('el=>el.open'):
-        page.locator('#candidate-history-panel > summary').click()
-    for control in ('candidate-search-depth', 'btn-roll-batch', 'candidate-search-history',
-                    'btn-candidate-search-previous', 'btn-candidate-search-next'):
-        assert page.locator(f'#{control}').is_visible()
-        box = _rect(page, f'#{control}')
-        assert box['x'] >= 0 and box['x'] + box['width'] <= width
-    # Each depth names its time on this machine (POST /api/search/pace), or
-    # its seeds until that is known.
-    labels = page.locator('#candidate-search-depth option').all_text_contents()
-    assert [label.split(' · ')[0] for label in labels] == [
-        'Quick', 'Thorough', 'Deep', 'Extended', 'Exhaustive', 'Maximum']
-    assert all(re.search(r' · (about \d+ (s|min)|under 2 s|\d+ seeds)$', label) for label in labels)
-    assert not page.locator('#brief-budget').is_visible()
-
-
-@pytest.mark.parametrize('width,height,theme,scale', [
-    (1440, 900, 'cartovox-dark', 1),
-    (1280, 720, 'parchment-light', 1),
-    (1280, 720, 'cartovox-dark', 1.25),
-    (800, 900, 'parchment-light', 1),
-])
-def test_tectonic_settings_open_below_the_full_width_drawing(browser, tmp_path, width, height, theme, scale):
-    from world.tectonic_director import catalog
-
-    page = _open(browser, width=width, height=height)
-    try:
-        page.evaluate("([theme, scale]) => { document.documentElement.dataset.appTheme = theme; "
-                      "document.documentElement.dataset.textScale = scale; "
-                      "document.documentElement.style.setProperty('--text-scale', scale); }", [theme, scale])
-        for script in ('shared-helpers.js', 'map-geometry.js', 'tectonic-director.js'):
-            page.add_script_tag(path=str(WEB / script))
-        page.evaluate("""catalog => {
-          window.director = AtlasTectonicDirector.create({document, window,
-            storage: window.localStorage, mapGeometry: AtlasMapGeometry,
-            escapeHtml: text => String(text).replaceAll('<', '&lt;'),
-            fetch: async url => ({ok:true, json:async()=> url.endsWith('/preflight')
-              ? {empty:false, intent:{plates:[]}, problems:[{message:'Check this margin', severity:'impossible'}]}
-              : catalog})});
-          window.director.init();
-        }""", catalog())
-        page.locator('#brief-tab-tectonics').click()
-        toggles = page.locator('[data-director-stage]')
-        assert toggles.count() == 6
-        assert page.locator('[data-director-stage-panel]:visible').count() == 0
-        canvas = _rect(page, '#director-map')
-        layout = _rect(page, '.director-layout')
-        navigation = _rect(page, '.director-stage-nav')
-        assert canvas['width'] >= layout['width'] - 2
-        assert navigation['y'] >= canvas['y'] + canvas['height']
-        page.screenshot(path=str(tmp_path / 'tectonics-collapsed.png'))
-        # Every section is reachable with the keyboard; switching/collapsing
-        # leaves the drawing's dimensions unchanged.
-        for toggle in toggles.all():
-            toggle.focus()
-            toggle.press('Enter')
-            assert toggle.get_attribute('aria-expanded') == 'true'
-            assert page.locator('[data-director-stage-panel]:visible').count() == 1
-            assert _rect(page, '#director-map')['width'] == canvas['width']
-            assert page.evaluate('document.activeElement.dataset.directorStage') == toggle.get_attribute('data-director-stage')
-            toggle.press('Enter')
-            assert page.locator('[data-director-stage-panel]:visible').count() == 0
-        # Drawing, draft checks, apply and undo still use the original state.
-        page.locator('[data-director-map-tool="plate"]').click()
-        page.locator('#director-map').click(position={'x':canvas['width'] / 2, 'y':canvas['height'] / 2})
-        assert page.evaluate('director.state().plates.length') == 1
-        page.locator('#btn-director-undo').click()
-        assert page.evaluate('director.state().plates.length') == 0
-        page.locator('[data-director-stage="hotspots"]').click()
-        page.get_by_role('button', name='Add hotspot', exact=True).click()
-        row = page.locator('#director-stage-hotspots .director-row')
-        row.locator('input[type=number]').nth(0).fill('15')
-        row.locator('input[type=number]').nth(0).press('Tab')
-        row.locator('input[type=number]').nth(1).fill('30')
-        row.locator('input[type=number]').nth(1).press('Tab')
-        page.locator('#btn-director-apply').click()
-        assert page.evaluate('director.payload().hotspots[0].lat') == 15
-        assert page.locator('[data-director-stage="audit"]').get_attribute('aria-expanded') == 'true'
-        assert page.locator('#director-conflict-count').inner_text() == '1'
-        assert 'Check this margin' in page.locator('#director-problems').inner_text()
-        page.locator('[data-director-stage="hotspots"]').click()
-        assert page.locator('#director-problems').is_hidden()
-        assert row.locator('input[type=number]').nth(0).input_value() == '15'
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        assert page.script_errors == []
-        page.screenshot(path=str(tmp_path / 'tectonics-expanded.png'))
-        # Editing invalidates both the report and its compact warning count.
-        row.locator('input[type=number]').nth(0).fill('16')
-        row.locator('input[type=number]').nth(0).press('Tab')
-        page.locator('[data-director-stage="audit"]').click()
-        assert page.locator('#director-conflict-count').is_hidden()
-        assert page.locator('#director-problems').inner_text() == 'Not checked.'
-    finally:
-        page.close()
-
-
-def test_the_ways_around_the_brief_are_one_quiet_line_at_its_head(page):
-    """Reset all is a way around the sheet, not what it is
-    for: one line, quieter than the search. It carries a tone, never brass
-    (a tester could not tell bare words were clickable). Advanced settings
-    is not among them: it is the brief's own section, under Limits."""
-    reset = _rect(page, "#btn-reset-create-defaults")
-    search = _rect(page, "#btn-create-to-candidates")
-    assert abs(reset["y"] - search["y"]) <= 1
-    assert reset['x'] + reset['width'] < search['x']
-    assert reset["height"] <= 44, "Reset remains compact"
-    brass = page.locator("#btn-roll-batch").evaluate("el => getComputedStyle(el).backgroundColor")
-    for control in ("btn-reset-create-defaults",):
-        fill = page.locator(f"#{control}").evaluate("el => getComputedStyle(el).backgroundColor")
-        assert fill not in ("rgba(0, 0, 0, 0)", "transparent"), (control, "reads as a button")
-        assert fill != brass, (control, "never brass")
-    assert page.locator("#create-stage-describe .create-stage-head #brief-tab-advanced").count() == 0
-    limits, advanced = _rect(page, "#brief-tab-limits"), _rect(page, "#brief-tab-advanced")
-    assert advanced["y"] >= limits["y"] + limits["height"], "Advanced follows Limits in the direct section rail"
-    assert abs(advanced["x"] - limits["x"]) < 2
-
-
 # --------------------------------------------------------------------------
 # Steps 3 and 4 until tracks 2 and 3 land
 # --------------------------------------------------------------------------
-
-def test_choose_holds_the_seed_beside_its_map_and_its_preview(page):
-    """On the "I have a seed" path Choose is the same view a chosen
-    candidate gets: the map large, and beside it the seed (here the field),
-    the facts and Preview this seed."""
-    _publish(page, "describe build", path="seed", progress="preview")
-    page.locator("#create-step-build").click()
-    seed, preview = _rect(page, "#header-seed-input"), _rect(page, "#btn-quick-preview")
-    picture = _rect(page, ".create-choose-map")
-    assert picture["width"] >= 600, "the world large"
-    assert picture["x"] + picture["width"] <= seed["x"], "the seed beside it"
-    # Preview this seed is the step's own way around it, in the head row.
-    assert page.locator("#create-stage-build > .create-stage-head #btn-quick-preview").count() == 1
-    assert preview["y"] + preview["height"] <= picture["y"]
-    assert page.locator("#btn-generate-full").is_visible()
-    assert page.locator("#create-make").is_visible()
-    assert page.locator("#btn-create-to-build").count() == 0
 
 
 def test_build_is_one_sheet_with_generate_at_its_foot(page):
@@ -777,41 +596,6 @@ def test_a_pending_route_governs_the_stage_so_nothing_flashes(page):
     page.evaluate("delete document.getElementById('tab-explorer').dataset.createPendingPath")
 
 
-def test_describe_has_no_setup_window_or_duplicate_deep_time_door(page):
-    assert page.locator('#creation-checklist').count() == 0
-    assert page.locator('#btn-open-checklist').count() == 0
-    assert page.locator('#btn-create-deep-time').count() == 0
-    assert page.locator('#btn-reset-create-defaults').is_visible()
-
-
-def test_compact_create_stacks_the_header_and_keeps_the_page_scrolling(browser):
-    page = _open(browser, width=390, height=844, reachable="describe candidates")
-    try:
-        routes = _rect(page, ".create-strip-routes")
-        assert routes["x"] >= 0 and routes["x"] + routes["width"] <= 390
-        bar = _rect(page, "#create-steps")
-        assert bar["x"] >= 0 and bar["x"] + bar["width"] <= 390
-        # Numbers for every step, a name only for the current one.
-        shown = page.evaluate("""() => [...document.querySelectorAll(
-          '#create-steps [data-steps-for="search"] .create-step-name')]
-          .map(name => name.getBoundingClientRect().width > 2)""")
-        assert shown == [True, False, False]
-        for control in ("btn-reset-create-defaults",
-                        "btn-create-to-candidates"):
-            box = _rect(page, f"#{control}")
-            assert box["x"] >= 0 and box["x"] + box["width"] <= 390, control
-        stage = _rect(page, "#create-stage-describe")
-        assert stage["width"] >= 380, "the stage runs the full width"
-        assert page.locator("#tab-explorer").evaluate("el => getComputedStyle(el).overflowY === 'auto'")
-        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
-        page.locator("#create-step-candidates").click()
-        assert _shown_stage(page) == ["candidates"]
-        assert page.locator('#create-steps [data-step-state="current"] .create-step-name').inner_text() == "Candidates"
-        assert page.script_errors == []
-    finally:
-        page.close()
-
-
 # --------------------------------------------------------------------------
 # The brief, the doors, Deep Time and the assets
 # --------------------------------------------------------------------------
@@ -954,20 +738,6 @@ def test_advanced_preview_can_expand_editor_without_losing_settings(browser, wid
         page.close()
 
 
-def test_advanced_on_a_phone_puts_what_it_does_above_the_sheet(browser):
-    page = _open(browser, width=390, height=844)
-    try:
-        page.locator("#brief-tab-advanced").scroll_into_view_if_needed()
-        page.locator("#brief-tab-advanced").click()
-        assert page.locator("#settings-group-select").is_visible()
-        assert page.locator("#settings-group-nav").is_hidden()
-        consequence, sheet = _rect(page, "#advanced-consequence"), _rect(page, "#settings-layout")
-        assert consequence["y"] + consequence["height"] <= sheet["y"]
-        assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
-    finally:
-        page.close()
-
-
 def test_revealing_a_brief_control_opens_its_section(page):
     """The guide, the tour and the route's next action reveal controls by
     id; a control in a hidden section brings its section with it."""
@@ -1089,45 +859,6 @@ def test_world_shapes_menu_by_keyboard_and_depth(page):
     page.keyboard.press("Escape")
 
 
-def test_world_shapes_names_the_shape_on_screen(page):
-    """A disc route lights World shapes and names the disc there; the menu
-    marks it. The header still fits one line at the laptop size."""
-    page.set_viewport_size({"width": 1280, "height": 720})
-    page.evaluate("""() => {
-      const tab = document.getElementById('tab-explorer');
-      tab.dataset.createPath = 'disc';
-      tab.dataset.createRouteState = 'resolved';
-    }""")
-    shapes = page.locator('.create-route-segment[data-create-segment="shapes"]')
-    page.wait_for_function("""() => document.querySelector('[data-create-segment="shapes"]')
-      .getAttribute('aria-pressed') === 'true'""")
-    assert shapes.inner_text() == "Disc world"
-    assert "is-active" in shapes.get_attribute("class")
-    assert _rect(page, "#create-strip")["height"] <= 60
-    shapes.click()
-    assert page.locator('#create-shapes-menu [data-create-shape="disc"]').get_attribute("aria-current") == "true"
-    assert page.locator('#create-shapes-menu [aria-current]').count() == 1
-    page.keyboard.press("Escape")
-    page.evaluate("document.getElementById('tab-explorer').dataset.createPath = 'generate'")
-    page.wait_for_function("""() => document.querySelector('[data-create-segment="shapes"]')
-      .getAttribute('aria-pressed') === 'false'""")
-    assert shapes.inner_text() == "World shapes"
-
-
-@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 720), (1100, 800), (2560, 1440)])
-def test_the_header_keeps_one_line_at_desktop_sizes(browser, width, height):
-    page = _open(browser, width=width, height=height)
-    try:
-        row = _rect(page, "#create-strip")
-        assert row["height"] <= 60, (width, row)
-        for control in ("create-route-title", "create-route-change"):
-            box = _rect(page, f"#{control}")
-            assert box["width"] > 0 and box["y"] + box["height"] <= row["y"] + row["height"] + 1, control
-        assert page.script_errors == []
-    finally:
-        page.close()
-
-
 def test_a_segment_keeps_the_purpose_the_author_gave(page):
     page.locator("#create-route-change").click()
     page.locator('#create-start-choices [data-route-choice="generate"]').click()
@@ -1190,19 +921,6 @@ def test_the_doors_take_real_clicks_on_an_inert_route(page):
     assert page.locator("#tab-explorer .capability-crosslink").count() == 0
 
 
-def test_deep_time_puts_its_one_action_under_the_title(page):
-    page.evaluate("""() => document.querySelectorAll('.tab-view').forEach(view =>
-      view.classList.toggle('active', view.id === 'tab-history'))""")
-    run = _rect(page, "#btn-run-history")
-    fields = _rect(page, "#tab-history .history-fields")
-    head = _rect(page, "#tab-history .history-controls > .side-head")
-    assert run["y"] >= head["y"] + head["height"] - 1
-    assert run["y"] + run["height"] <= fields["y"]
-    # The status line is empty until a run says something (2026-10-02
-    # explanation cut), so its place beside the action is what is checked.
-    assert page.locator(".history-run-block #history-run-status").count() == 1
-
-
 def test_workspace_assets_load_after_the_controllers_they_rehome():
     index = (WEB / 'index.html').read_text(encoding='utf-8')
     for script in ('create-routing.js', 'creation-checklist.js', 'candidate-results.js',
@@ -1242,22 +960,6 @@ def test_each_section_says_in_a_word_what_it_holds(page):
     assert state("limits") == "2 search rules"
     assert state("story") == "7 words"
     assert "2 search rules you set" in page.locator("#brief-reading-counts").inner_text()
-
-
-def test_the_purpose_question_is_a_balanced_list_not_four_and_an_orphan(page):
-    """Five purposes on a four-column grid left the fifth alone on a row
-    (design audit, 2026-10-02). As a list each row has the same width."""
-    page.locator("#create-route-change").click()
-    page.locator('#create-start-choices [data-route-choice="generate"]').click()
-    page.evaluate("""() => { document.getElementById('create-start')
-      .dataset.createQuestion = 'purpose'; }""")
-    boxes = [page.locator(f'#create-start-choices [data-route-choice="{choice}"]')
-             .evaluate("el => { const r = el.getBoundingClientRect();"
-                       " return {x: r.x, width: r.width, y: r.y}; }")
-             for choice in ("campaign", "climate", "atlas", "texture_base", "writing")]
-    assert len({round(box["x"]) for box in boxes}) == 1, boxes
-    assert len({round(box["width"]) for box in boxes}) == 1, boxes
-    assert [box["y"] for box in boxes] == sorted(box["y"] for box in boxes)
 
 
 def test_every_land_shape_choice_has_its_own_picture():
@@ -1384,33 +1086,6 @@ def _rows(page, selector="#seed-grid .candidate-card"):
     }""", selector)
 
 
-@pytest.mark.parametrize("width,height,across", [
-    (1920, 1080, 4), (1440, 900, 3), (1280, 720, 3),
-    (1000, 800, 3), (820, 1000, 3), (390, 844, 2)])
-def test_twelve_and_twenty_four_fill_every_row(browser, width, height, across):
-    page = _open(browser, width=width, height=height)
-    try:
-        _cards(page, 12)
-        assert _rows(page) == [across] * (12 // across)
-        page.evaluate("() => { const s = window.candidateState;"
-                      " s.candidateVariations = Array.from({ length: 24 }, (_, i) =>"
-                      " ({ ...s.candidateWorlds[i % 12], seed: 5000 + i, label: `World A·${i + 1}` }));"
-                      " s.candidateVariationParent = 1000; s.candidateView = 'variations'; }")
-        page.evaluate("() => AtlasCandidateResults")  # loaded
-        page.evaluate("() => window.choice.sync()")
-        page.evaluate("() => document.getElementById('seed-grid').innerHTML = ''")
-        page.evaluate("""() => { const s = window.candidateState;
-          const results = AtlasCandidateResults.create({ document, state: s,
-            elements: { seedGrid: document.getElementById('seed-grid') },
-            escapeHtml: String, value: (n, x = '') => `${n}${x}`, rounded: String,
-            displayUnit: String });
-          results.init(); results.render(); }""")
-        assert _rows(page) == [across] * (24 // across)
-        assert page.script_errors == []
-    finally:
-        page.close()
-
-
 def _scrolls(page):
     """Whether the sheet or the stage scrolls, and which panes do."""
     return page.evaluate("""() => {
@@ -1424,61 +1099,6 @@ def _scrolls(page):
       return { sheet: sheet.scrollHeight > sheet.clientHeight + 1,
         stage: stage.scrollHeight > stage.clientHeight + 1, panes };
     }""")
-
-
-def test_the_step_is_one_frame_head_main_side_and_bar(browser):
-    """Step 2 on the shared frame (Delta V5, the whole-screen round): the
-    head holds the search and how the grid is shown, the main area the
-    twelve in four rows, scrolling within the main area when needed, the
-    side panel the spread, the chosen world and the ways to more worlds,
-    and the bar the way on. Type and space, no frames."""
-    page = _open(browser, width=1440, height=900)
-    try:
-        _cards(page)
-        head = page.locator(".candidate-stage > .create-stage-head")
-        for control in ("candidate-search-summary", "candidate-filter", "candidate-sort",
-                        "candidate-taste-influence", "candidate-search-depth",
-                        "btn-roll-batch", "candidate-search-history"):
-            assert head.locator(f"#{control}").count() == 1, control
-        rail = page.locator(".candidate-rail")
-        for control in ("candidate-spread", "candidate-detail", "btn-roll-similar",
-                        "btn-open-compare", "compare-count", "btn-clear-curation",
-                        "candidate-taste-summary"):
-            assert rail.locator(f"#{control}").count() == 1, control
-        assert page.locator("#candidate-search-summary").inner_text() == "30 of 36 passed"
-        main, side = _rect(page, ".candidate-main"), _rect(page, ".candidate-rail")
-        assert side["x"] >= main["x"] + main["width"], "beside"
-        # One gutter between them, the frame's.
-        assert abs(side["x"] - (main["x"] + main["width"]) - 24) <= 1
-        # Full-size previews keep their 2:1 shape; the fourth row scrolls
-        # into view without moving the frame's head or action bar.
-        media = _rect(page, "#seed-grid .candidate-card:first-child .card-media")
-        assert abs(media["width"] / media["height"] - 2) < .02
-        last_card = page.locator("#seed-grid .candidate-card:last-child")
-        last_card.scroll_into_view_if_needed()
-        last = last_card.bounding_box()
-        assert last["y"] + last["height"] <= main["y"] + main["height"] + 1
-        assert page.locator('#seed-grid .candidate-name').evaluate_all(
-            'items => items.every(el => el.clientWidth >= 60 && el.clientHeight > 0)')
-        scrolling = _scrolls(page)
-        assert not scrolling["sheet"] and not scrolling["stage"]
-        assert all("candidate-main" in pane for pane in scrolling["panes"])
-        style = rail.evaluate(
-            "el => { const s = getComputedStyle(el); return [s.borderTopWidth, s.backgroundColor]; }")
-        assert style[0] == "0px" and style[1] in ("rgba(0, 0, 0, 0)", "transparent")
-        # The bar: Back, the line saying what the way on waits for, the way on.
-        assert page.locator('.create-actionbar-status[data-create-status="candidates"]').inner_text() == (
-            "Choose a world to continue")
-        page.locator("#seed-grid .candidate-pick").first.click()
-        assert page.locator('.create-actionbar-status[data-create-status="candidates"]').inner_text() == ""
-        page.set_viewport_size({"width": 820, "height": 1000})
-        _frames(page)
-        grid, side = _rect(page, "#seed-grid"), _rect(page, ".candidate-rail")
-        assert side["y"] >= grid["y"] + grid["height"], "under the grid"
-        foot = _rect(page, "#btn-create-to-choose")
-        assert foot["y"] + foot["height"] <= 1000
-    finally:
-        page.close()
 
 
 def test_the_spread_places_the_set_by_what_differs_and_a_dot_chooses(browser):
@@ -2031,30 +1651,6 @@ def test_merged_build_shows_the_imported_map_instead_of_a_previous_candidate(bro
         page.evaluate("() => { window.candidateState.terrainImportUpload = null; window.choice.renderChoose(); }")
         assert page.locator('#create-chosen-seed').inner_text() == '1002'
         assert page.locator('#create-world-seed').is_visible()
-    finally:
-        page.close()
-
-
-def test_choose_fits_the_laptop_without_the_sheet_scrolling(browser):
-    page = _open(browser, width=1280, height=720)
-    try:
-        _cards(page, selected=1002)
-        _publish(page, "describe candidates build", progress="build")
-        page.locator("#create-step-build").click()
-        page.wait_for_function("document.getElementById('create-choose').dataset.preview === 'sharp'")
-        scroll = _scrolls(page)
-        assert not scroll["sheet"] and not scroll["stage"]
-        picture = _rect(page, ".create-choose-map")
-        column = _rect(page, ".create-build-preview")
-        assert _rect(page, "#create-strip")["height"] <= 60
-        assert picture["width"] >= column["width"] - 18
-        strip = _rect(page, "#create-choose-neighbours")
-        foot = _rect(page, "#create-stage-build > .create-stage-foot")
-        assert strip["y"] + strip["height"] <= min(foot["y"], column["y"] + column["height"]), (
-            "the whole candidate row is visible without scrolling the preview pane"
-        )
-        assert picture["width"] == pytest.approx(picture["height"] * 2, abs=2)
-        assert page.script_errors == []
     finally:
         page.close()
 

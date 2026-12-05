@@ -55,23 +55,6 @@ def test_a_town_card_journeys_to_travel_and_the_other_end_is_picked_on_the_map(a
     expect(page.locator("#travel-solve")).to_be_enabled()
 
 
-@pytest.mark.viewports('desktop', reason="one viewport proves the inspector's row")
-def test_the_cell_inspector_offers_the_row_without_inspect(atlas_page):
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    card = _open_town_card(atlas_page, "Westhaven")
-    card.locator(".place-actions").get_by_role(
-        "button", name="Inspect", exact=True).click()
-    inspector = page.locator("#cell-inspector")
-    expect(inspector).to_be_visible()
-    row = inspector.locator("#cell-section-place .place-actions")
-    expect(row).to_be_visible()
-    assert [text.strip() for text in row.locator(".place-action").all_inner_texts()] == [
-        "Journey from here", "Journey to here", "Write lore", "Write a scene here",
-        "Services and townsfolk", "Open city"]
-    expect(inspector.locator(".world-tool-state")).to_have_text("")
-
-
 @pytest.mark.viewports('desktop', reason='comparison needs the room of a desktop window')
 def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_page):
     page = atlas_page.page
@@ -110,59 +93,3 @@ def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_pag
     expect(sculptor).not_to_have_attribute("open", "")
 
 
-@pytest.mark.viewports('laptop', reason='the fold is a laptop-width default')
-def test_the_planet_starts_folded_at_laptop_width_and_remembers_the_author(atlas_page):
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    planet = page.locator("#world-planet")
-    assert "is-folded" in (planet.get_attribute("class") or "")
-    expect(page.locator("#globe-container")).to_be_hidden()
-    fold = page.locator("#btn-fold-planet")
-    expect(fold).to_have_attribute("aria-expanded", "false")
-    # Folded, the planet is one pill on the stage's top row, level with the
-    # task rail, and the resolution line stands beside it rather than under.
-    pill = page.locator("#btn-unfold-planet")
-    expect(pill).to_be_visible()
-    expect(pill).to_have_attribute("aria-expanded", "false")
-    expect(fold).to_be_hidden()
-    rail = page.locator(".world-task-rail").bounding_box()
-    card = planet.bounding_box()
-    assert abs(card["y"] - rail["y"]) <= 1 and abs(card["height"] - rail["height"]) <= 1, (card, rail)
-    assert card["width"] < 160, card
-    # The resolution line is off the map surface (board item 49).
-    expect(page.locator("#map-resolution-badge")).to_be_hidden()
-    pill.focus()
-    page.keyboard.press("Enter")
-    expect(page.locator("#globe-container")).to_be_visible()
-    expect(fold).to_have_attribute("aria-expanded", "true")
-    expect(pill).to_be_hidden()
-    # The keyboard stays on the planet: its fold control takes the focus.
-    expect(fold).to_be_focused()
-    # Remembered for the next start at this width.
-    assert page.evaluate(
-        "localStorage.getItem('cartovox.worldPlanetFolded')") == "false"
-    page.keyboard.press("Enter")
-    expect(pill).to_be_focused()
-    expect(page.locator("#globe-container")).to_be_hidden()
-
-
-def test_pending_artwork_header_keeps_its_whole_label(atlas_page):
-    from clipped_text import scan, format_rows
-
-    page = atlas_page.page
-    atlas_page.open_fixture_world()
-    atlas_page.open_world_tool("#btn-open-render")
-    page.locator("#render-studio[open]").wait_for(state="attached")
-    page.wait_for_function("""() => document.getElementById('map-document-status')
-      ?.textContent.startsWith('Saved with')""")
-    for message in ("Changes not saved yet · saving…", "Saving map document…"):
-        # Drive the real status observer, keeping this transient state stable
-        # long enough to measure it instead of racing an actual save. The
-        # header reads the line's state, not its words (map-documents.js).
-        page.locator("#map-document-status").evaluate(
-            "(el, text) => { el.textContent = text; el.dataset.saveState = 'pending'; }", message)
-        expect(page.locator("#render-studio .world-tool-state")).to_have_text(
-            "saving changes")
-        rows = [row for row in scan(page)
-                if row["selector"] == "#render-studio-summary"]
-        assert not rows, format_rows(rows)

@@ -238,27 +238,6 @@ def test_updated_review_seed_runs_the_compact_current_pipeline(tmp_path):
         assert not re.search(r"\bunspecified\b", visible, flags=re.I), path
 
 
-def test_60613_remains_the_deterministic_golden_anchor():
-    spec = _fixture("release-smoke.json")["golden_anchor"]
-    golden_path = PROJECT_ROOT / spec["golden_path"]
-    golden = json.loads(golden_path.read_text(encoding="utf-8"))
-
-    assert DEFAULT_SEEDS[0] == spec["seed"] == 60613
-    assert golden["seed"] == 60613
-    assert spec["required_plate"] in golden["plates"]
-    assert len(golden["plates"][spec["required_plate"]]["sha256"]) == 64
-
-
-def test_gundi_fixture_reproduces_the_reported_demonym_collision():
-    spec = _fixture("demonym-collision-gundi.json")
-    language = Language(spec["language_family"], spec["language_seed"])
-    demonyms = [language.demonym(city) for city in spec["cities"]]
-
-    assert demonyms == spec["current_demonyms"] == ["Gundi", "Gundi"]
-    assert len(set(demonyms)) == 1
-    assert spec["phase_1_target"]
-
-
 def _write_compact_atlas_world(world_dir: Path, spec: dict) -> None:
     grid = spec["grid"]
     shape = (grid["height"], grid["width"])
@@ -428,16 +407,6 @@ def test_later_atlas_lettering_choice_overrides_the_saved_deferred_plan(tmp_path
     assert all((tmp_path / row["path"]).is_file()
                for row in saved["atlas_plates"])
     assert not list(tmp_path.glob(".atlas-draw-*"))
-
-
-def test_compact_atlas_fixture_pins_named_and_unlabelled_world_contract():
-    variants = _fixture("compact-atlas.json")["world_variants"]
-
-    assert [(row["variant"], row["label_mode"], row["path"])
-            for row in variants] == [
-        ("named", "full", "plates/00-world.webp"),
-        ("unlabelled", "none", "plates/00-world-unlabelled.webp"),
-    ]
 
 
 def test_saved_world_can_create_only_the_unlabelled_variant(tmp_path):

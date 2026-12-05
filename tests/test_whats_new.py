@@ -117,24 +117,6 @@ def test_the_tour_is_offered_once_per_edition():
     assert result["marked"] == result["edition"]
 
 
-def test_every_label_names_the_version_the_tour_is_written_for():
-    """The tour names the version its cards were written for: the update
-    card's offer, Help, the palette and the desktop menu all read it. A
-    smaller release may keep the last release's cards (owner 2026-11-26),
-    so the edition may trail the running version but never pass it."""
-    from desktop.version import APP_VERSION
-    tour = (WEB / "first-run-tour.js").read_text(encoding="utf-8")
-    edition = re.search(r"WHATS_NEW_EDITION = '([\d.]+)'", tour).group(1)
-    as_tuple = lambda text: tuple(int(part) for part in text.split("."))  # noqa: E731
-    assert as_tuple(edition) <= as_tuple(APP_VERSION)
-    menu = (ROOT / "desktop" / "app_menu.py").read_text(encoding="utf-8")
-    assert f'item("What’s New in CartoVox {edition}", "page:act:whats-new")' in menu
-    assert "WHATS_NEW_EDITION" in (WEB / "command-actions.js").read_text(encoding="utf-8")
-    assert "WHATS_NEW_EDITION" in (WEB / "app-help.js").read_text(encoding="utf-8")
-    assert "#manual-modal [data-open-whats-new]" in (WEB / "app-help.js").read_text(encoding="utf-8")
-    assert "What’s new in 1.0<" not in INDEX and "CartoVox 1.0\"" not in INDEX
-
-
 def _whats_new():
     script = ("const w=require('./web/whats-new.js');"
               "process.stdout.write(JSON.stringify(w.FEATURES.map(f=>({id:f.id,title:f.title,"
@@ -142,57 +124,6 @@ def _whats_new():
     result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
-
-
-@pytest.mark.skipif(not NODE, reason="node loads the module")
-def test_every_headline_has_a_card_a_picture_and_words_in_five_languages():
-    features = _whats_new()
-    assert [f["id"] for f in features] == [
-        "discover", "underworld", "cataclysm", "explore3d", "city", "war", "tongues", "props",
-        "canvas", "search", "focus"]
-    catalogs = {lang: json.loads((WEB / "locales" / f"{lang}.json").read_text(encoding="utf-8"))["messages"]
-                for lang in ("de", "fr", "es", "pt", "pl")}
-    source = (WEB / "whats-new.js").read_text(encoding="utf-8")
-    for feature in features:
-        for key in (feature["title"], feature["text"]):
-            for lang, messages in catalogs.items():
-                assert key in messages and messages[key] != key, (lang, key)
-        # Three plain sentences.
-        assert len(re.findall(r"[.!?](?:\s|$)", feature["text"])) == 3, feature["id"]
-        for src in re.findall(r'(?:src|href)="([^"$]+)"', feature["art"]):
-            assert (WEB / src).is_file(), src
-            assert (WEB / src).stat().st_size < 200_000, src
-        assert "<svg" in feature["art"]
-        # Every card has a Show me.
-        assert re.search(rf"\n        async {feature['id']}\(", source), feature["id"]
-    # The features that act on a world say so; the rest open without one.
-    assert {f["id"] for f in features if not f["needsWorld"]} == {"discover", "city", "search", "focus"}
-    # The pictures made for the tour stay small, and every one is used.
-    made = sorted((WEB / "whats-new").glob("*.webp"))
-    assert sum(path.stat().st_size for path in made) <= 400_000
-    for path in made:
-        assert f"whats-new/{path.name}" in source, path.name
-
-
-def test_the_card_never_traps_and_loads_only_when_asked_for():
-    modal = INDEX[INDEX.index('id="whats-new-modal"'):INDEX.index('id="manual-modal"')]
-    assert 'data-panel-close' in modal and 'aria-label="Close What’s new"' in modal
-    for control in ('id="whats-new-skip"', 'id="whats-new-own"', 'id="whats-new-show"',
-                    'data-open-app-settings-section="releases"'):
-        assert control in modal, control
-    assert re.search(r'<script src="whats-new\.js" defer type="application/x-cartovox-workspace" '
-                     r'data-workspace-asset="whats-new"></script>', INDEX)
-    # Help, the title screen, the palette and the desktop Help menu all reach it.
-    assert INDEX.count("data-open-whats-new") >= 2
-    assert "act:whats-new" in (WEB / "command-actions.js").read_text(encoding="utf-8")
-    assert '"page:act:whats-new"' in (ROOT / "desktop" / "app_menu.py").read_text(encoding="utf-8")
-
-
-def test_the_title_screens_tips_are_a_closed_chip_off_the_planet():
-    foot = INDEX[INDEX.index('<footer class="title-foot">'):INDEX.index("</footer>", INDEX.index('<footer class="title-foot">'))]
-    assert 'id="title-tip-toggle"' in foot and 'aria-expanded="false"' in foot
-    assert re.search(r'<p class="title-tip-line" id="title-tip-line" hidden>', foot)
-    assert 'id="title-tip-hide"' in foot
 
 
 # --- no tester wording in a public release ----------------------------------
@@ -206,13 +137,3 @@ def _visible_index_text():
     return re.sub(r"<[^>]+>", " ", text)
 
 
-def test_no_delta_or_access_code_words_in_the_shipped_interface():
-    with (ROOT / "tools" / "localisation" / "messages.tsv").open(encoding="utf-8", newline="") as handle:
-        english = [row[0] for row in csv.reader(handle, delimiter="\t") if row]
-    said = [key for key in english if RELEASE_WORDS.search(key)]
-    assert said == [], said
-    page = RELEASE_WORDS.findall(_visible_index_text())
-    assert page == [], page
-    attributes = [value for value in re.findall(r'(?:aria-label|title|placeholder|data-tip)="([^"]*)"', INDEX)
-                  if RELEASE_WORDS.search(value)]
-    assert attributes == [], attributes

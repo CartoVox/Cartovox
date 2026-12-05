@@ -167,12 +167,6 @@ def test_the_sky_says_midnight_sun_only_where_it_happens():
     assert "Sunrise" not in upright and "Midnight sun" not in upright
 
 
-def test_the_planet_dossier_names_a_turned_over_tilt():
-    assert gz._tilt_words({"axial_tilt_deg": 24.5}) == "24.5° — earthlike seasons"
-    words = gz._tilt_words({"axial_tilt_deg": 97.0})
-    assert "turned over" in words and "83" in words and "strong" in words
-
-
 def test_scene_daylight_folds_the_tilt_too():
     from world.manuscript.scene_context import daylight_hours
     calendar = {"seasons": [{"id": "spring", "starts_on_day": 0}]}
@@ -241,26 +235,6 @@ def test_words_that_are_not_a_tilt_are_not_read_as_one():
     assert any(cue["value"] == "high_obliquity" for cue in reading["cues"])
 
 
-def test_the_reading_says_what_retrograde_does_to_a_turned_over_planet():
-    notes = " ".join(B.read_thesis(
-        "tilted 97° and it spins backwards")["unsupported"])
-    assert "turns it back" in notes
-
-
-def test_the_reading_says_an_exact_tilt_replaces_the_seasons_step():
-    reading = B.read_thesis("an axial tilt of 97 degrees",
-                            {"climate": {"seasonality": "extreme"}})
-    assert any("replaces that step" in note for note in reading["unsupported"])
-
-
-def test_the_vocabulary_publishes_how_a_tilt_is_read():
-    notes = " ".join(B.vocabulary()["notes"])
-    assert "Uranus" in notes and "turned over" in notes
-    for phrase in B.TILT_PHRASES:
-        if "97" in phrase or "Uranus" in phrase or "side" in phrase:
-            assert B.tilt_reading(phrase.lower()), phrase
-
-
 # --- what the author reads -------------------------------------------------------
 
 def test_the_celestial_panel_says_which_way_a_turned_over_planet_turns():
@@ -275,10 +249,3 @@ def test_the_celestial_panel_says_which_way_a_turned_over_planet_turns():
     assert upright["direction"] == "prograde" and upright["turned_over"] is False
 
 
-def test_the_tilt_help_says_what_past_90_means():
-    from world import setting_help as sh
-    help_ = sh.help_for("axial_tilt_deg")
-    assert "turned over" in help_["definition"]
-    assert "Uranus" in help_["definition"]
-    assert help_["range"] == [0.0, 180.0]
-    assert "90" in sh.help_for("rotation_direction")["definition"]

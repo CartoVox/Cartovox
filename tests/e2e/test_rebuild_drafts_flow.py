@@ -200,17 +200,6 @@ def test_spatial_map_selection_download_and_refresh_preserve_review(atlas_page,t
     assert authored_bytes(atlas_page.server.world_dir)==before
 
 
-def test_older_saved_report_has_clear_spatial_map_fallback(atlas_page):
-    page=open_sculpt(atlas_page);state=install_ready(atlas_page)
-    state['report'].pop('change_maps')
-    drafts._write(drafts._folder(atlas_page.server.world_dir,state['id']),state)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
-    page.get_by_text('Where did things change?',exact=True).click()
-    assert 'Spatial maps are unavailable for this saved comparison.' in page.locator('.rebuild-change-maps').inner_text()
-    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
-    assert page.get_by_role('link',name='Download change map PNG',exact=True).count()==0
-
-
 def test_continuity_search_paging_evidence_download_and_refresh(atlas_page,tmp_path):
     from world.manifest import read_json
     page=open_sculpt(atlas_page)
@@ -270,16 +259,6 @@ def test_continuity_search_paging_evidence_download_and_refresh(atlas_page,tmp_p
     panel.locator('.continuity-result').scroll_into_view_if_needed()
     page.screenshot(path=str(tmp_path/'continuity-review.png'))
     assert authored_bytes(source)==before
-
-
-def test_old_continuity_report_does_not_block_acceptance(atlas_page):
-    page=open_sculpt(atlas_page);state=install_ready(atlas_page)
-    state['report'].pop('continuity')
-    drafts._write(drafts._folder(atlas_page.server.world_dir,state['id']),state)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click()
-    page.get_by_text('Which settlements and routes carried over?',exact=True).click()
-    assert 'Individual correspondence is unavailable' in page.locator('.rebuild-continuity').inner_text()
-    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
 
 
 def identity_fixture(atlas_page):
@@ -388,16 +367,6 @@ def test_identity_failed_or_uncertain_save_recovers_with_refresh(atlas_page,unce
     raise_sculptor(page)
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
     assert '1 confirmed · 0 rejected' in panel.inner_text()
-
-
-def test_older_identity_report_is_readable_without_confirmation_buttons(atlas_page):
-    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page)
-    state['report']['continuity'].pop('identity_review_version')
-    drafts._write(drafts._folder(atlas_page.server.world_dir,state['id']),state)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
-    assert 'Identity decisions need a new comparison draft' in panel.inner_text()
-    assert panel.get_by_role('button',name='Confirm same identity',exact=True).count()==0
-    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
 
 
 def manual_fixture(atlas_page):
@@ -622,31 +591,6 @@ def test_reassignment_failed_release_refresh_and_reload(atlas_page,uncertain):
     row.get_by_text('Your decision: rejected match',exact=True).wait_for()
 
 
-def test_reassignment_reveals_exact_record_across_pages_with_duplicate_names(atlas_page):
-    from test_rebuild_continuity import summary
-    page=open_sculpt(atlas_page);source=atlas_page.server.world_dir
-    data=summary([('Port "North"',i,0) for i in range(25)])
-    (source/'world_summary.json').write_text(json.dumps(data))
-    state=install_ready(atlas_page)
-    key=next(r['review_key'] for r in state['report']['continuity']['rows'] if r.get('before',{}).get('id')=='C25')
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
-    panel.get_by_role('button',name='Next results',exact=True).click()
-    row=panel.locator(f'.continuity-result[data-key="{key}"]');row.locator(':scope > summary').click()
-    row.get_by_role('button',name='Reject this match',exact=True).click()
-    row.locator('.continuity-reassignment > summary').wait_for()
-    panel.get_by_label('Show results',exact=True).select_option('reject')
-    row.locator('.continuity-reassignment > summary').click()
-    row.get_by_role('button',name='Release both records for pairing',exact=True).click()
-    row.locator('.continuity-pairing > summary').wait_for()
-    assert panel.get_by_role('status',name='Correspondence results').inner_text().endswith('21–26 shown')
-    assert row.locator(':scope > summary').evaluate('el=>el===document.activeElement')
-    row.locator('.continuity-reassignment > summary').click()
-    row.get_by_role('button',name='Restore rejected proposal',exact=True).click()
-    row.get_by_text('Your decision: rejected match',exact=True).wait_for()
-    assert panel.get_by_role('status',name='Correspondence results').inner_text().endswith('21–25 shown')
-    assert row.locator(':scope > summary').evaluate('el=>el===document.activeElement')
-
-
 def reference_panel(panel):
     refs=panel.locator('.rebuild-reference-impact')
     if not refs.evaluate('el=>el.open'): refs.locator(':scope > summary').click()
@@ -846,15 +790,6 @@ def test_reference_application_failed_selection_refresh_reload(atlas_page,uncert
     assert refs.locator('.reference-result').count()==0
 
 
-def test_reference_application_older_inventory_is_read_only(atlas_page):
-    page=open_sculpt(atlas_page);state=reference_application_fixture(atlas_page);source=atlas_page.server.world_dir
-    folder=drafts._folder(source,state['id']);state=drafts._read(folder);state['report']['references'].pop('targets');drafts._write(folder,state)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
-    assert 'Build a new comparison draft to enable checked' in refs.inner_text()
-    assert refs.get_by_role('button',name='Include change when saving copy',exact=True).count()==0
-    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
-
-
 def name_review_fixture(atlas_page,swap=False):
     from world.rebuild_name_review import capture
     source=atlas_page.server.world_dir
@@ -924,53 +859,6 @@ def test_name_preview_conflicts_and_identity_clear(atlas_page,tmp_path):
     panel.get_by_role('status',name='Identity review status').get_by_text('Identity review saved.',exact=False).wait_for()
     assert 'Confirm the intended settlement identity' in preview.inner_text()
     assert 'C3 · Gamma → Alpha' not in preview.inner_text()
-
-
-def test_name_preview_legacy_evidence_and_reload(atlas_page):
-    page=open_sculpt(atlas_page);state=name_review_fixture(atlas_page);source=atlas_page.server.world_dir
-    folder=drafts._folder(source,state['id']);state=drafts._read(folder);state['report']['references'].pop('name_evidence');drafts._write(folder,state)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
-    row.locator('.name-transfer-preview > summary').click()
-    assert 'unavailable for this older report' in row.inner_text()
-    assert page.get_by_role('button',name='Save rebuilt copy',exact=True).is_enabled()
-    atlas_page.reload();atlas_page.open_fixture_world()
-    raise_sculptor(page)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
-    row.locator('.name-transfer-preview > summary').click()
-    assert 'unavailable for this older report' in row.inner_text()
-
-
-@pytest.mark.parametrize('valid', [True, False])
-def test_name_generation_baseline_evidence(atlas_page, tmp_path, valid):
-    from world.lore_override import save_generated_names, save_generated_lore
-    from world.rebuild_name_review import capture
-    page=open_sculpt(atlas_page);state=name_review_fixture(atlas_page)
-    source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id']);target=folder/'world'
-    raw={'cities':{'C1':'Fresh Copper','C2':'Beta','C3':'Gamma'}}
-    chosen={'cities':{'C1':'Alpha','C2':'Beta','C3':'Gamma'}}
-    save_generated_names(str(target),raw)
-    save_generated_lore(str(target),{'world_name':'Test'},generated_names=raw,names_used=chosen)
-    if not valid: (target/'world_lore.generated.json').write_text('{}')
-    state=drafts._read(folder);state['report']['references']['name_evidence']=capture(target);drafts._write(folder,state)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
-    row=name_row(refs);preview=row.locator('.name-transfer-preview');preview.locator(':scope > summary').click()
-    if valid:
-        assert 'Verified generated fallback for C1: Fresh Copper' in preview.inner_text()
-        assert 'Name used when generating lore for C1: Alpha' in preview.inner_text()
-    else:
-        assert 'Verified generated fallback' not in preview.inner_text()
-        assert 'No unique generated name' in preview.inner_text()
-    coverage=preview.locator('.name-transfer-coverage')
-    assert not coverage.evaluate('el=>el.open')
-    coverage.locator(':scope > summary').focus();page.keyboard.press('Enter')
-    assert ('Verified generation baseline' if valid else 'Generation baseline is incomplete') in coverage.inner_text()
-    assert ('Optional transfer' if valid else 'does not transfer author names') in preview.inner_text()
-    preview.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'generation-name-baseline.png'))
-    assert refs.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-    with page.expect_download() as event: refs.get_by_role('link',name='Download reference review JSON',exact=True).click()
-    exported=json.loads(__import__('pathlib').Path(event.value.path()).read_text())
-    assert exported['name_evidence']['generation_baseline']['status']==('verified' if valid else 'invalid')
-
 
 
 def name_transfer_fixture(atlas_page,swap=False,keep_realms=True):
@@ -1124,17 +1012,6 @@ def test_name_group_preview_keyboard_remove_reload_and_accept(atlas_page,tmp_pat
     assert (target/'WORLDBOOK.md').read_text()=='Gamma trades with Alpha.'
 
 
-def test_name_group_unconfirmed_owner_explained(atlas_page):
-    page=open_sculpt(atlas_page);state=name_transfer_fixture(atlas_page,True)
-    from test_rebuild_identity import decide
-    decide(atlas_page.server.world_dir,state,'C3','clear')
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page));row=name_row(refs)
-    row.locator('.name-transfer-preview > summary').click()
-    assert 'confirm destination first' in row.inner_text()
-    assert 'Review and confirm every related name owner' in row.inner_text()
-    assert not row.get_by_role('button',name='Include 2 related name moves',exact=True).count()
-
-
 def location_view(row):
     view=row.locator(':scope > .continuity-location-maps')
     view.locator(':scope > summary').click()
@@ -1189,44 +1066,6 @@ def test_location_route_paths_and_missing_evidence(atlas_page,legacy):
     assert row.get_by_role('button',name='Confirm same identity',exact=True).is_disabled()
 
 
-def test_location_candidate_map_does_not_confirm_pair(atlas_page):
-    page=open_sculpt(atlas_page);state=manual_fixture(atlas_page)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);row=identity_row(panel,'Alpha');picker=row.locator('.continuity-pairing')
-    original_view=location_view(row);original_box=original_view.locator('figure > svg').first.get_attribute('viewBox')
-    picker.locator(':scope > summary').click();picker.get_by_label('Find rebuilt candidates',exact=True).fill('Harbour 01');picker.get_by_label('Rebuilt candidate',exact=True).select_option(index=1)
-    view=picker.locator('.continuity-location-maps');view.locator(':scope > summary').click()
-    assert 'Original: Alpha (C1)' in view.inner_text() and 'Rebuilt: Harbour 01 (t1)' in view.inner_text()
-    assert view.locator('figure > svg').count()==2
-    assert '0 confirmed' in panel.inner_text()
-    picker.get_by_role('button',name='Use this pair for review',exact=True).click()
-    row.get_by_text('Your decision: not reviewed',exact=True).wait_for()
-    assert '0 confirmed' in panel.inner_text()
-    assert row.locator(':scope > .continuity-location-maps').evaluate('el=>el.open')
-    assert row.locator(':scope > .continuity-location-maps figure > svg').first.get_attribute('viewBox')!=original_box
-
-
-def test_location_dateline_wrapping_drag_and_reset(atlas_page,tmp_path):
-    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page);source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id'])
-    for directory,longitude in [(source,179.8),(folder/'world',-179.8)]:
-        data=read_json(str(directory/'world_summary.json'));data['cradles'][0]['lon']=longitude;atomic_write_json(str(directory/'world_summary.json'),data)
-    state['source_signature']=drafts.signature(source);state['report']=drafts.compare(source,folder/'world');drafts._write(folder,state)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();row=identity_row(identity_panel(page),'Alpha');view=location_view(row);svg=view.locator('figure > svg').first
-    box=[float(value) for value in svg.get_attribute('viewBox').split()];assert box[2]==2
-    assert svg.evaluate("el=>{const v=el.viewBox.baseVal;return [...el.querySelectorAll('[data-location-side]')].filter(n=>{const b=n.getBBox();return b.x>=v.x&&b.x+b.width<=v.x+v.width;}).length}")==2
-    view.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'location-dateline.png'))
-    # Drag the figure where it actually is. The workbench is a scrolling
-    # column, and bringing the pair of maps into view does not promise that
-    # the first one is: the map-browser drag below already scrolls to its own
-    # figure for the same reason.
-    svg.scroll_into_view_if_needed()
-    bounds=svg.bounding_box();x=bounds['x']+bounds['width']/2;y=bounds['y']+bounds['height']/2
-    initial=svg.get_attribute('viewBox');page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+30,y+10,steps=4);page.mouse.up()
-    assert svg.get_attribute('viewBox')!=initial
-    assert svg.get_attribute('viewBox')==view.locator('figure > svg').nth(1).get_attribute('viewBox')
-    view.get_by_role('button',name='Fit locations',exact=True).click();assert svg.get_attribute('viewBox')==initial
-    assert 'Your decision: not reviewed' in row.inner_text()
-
-
 def crowded_map_fixture(atlas_page):
     state=manual_fixture(atlas_page);source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id']);target=folder/'world'
     summary=read_json(str(target/'world_summary.json'))
@@ -1261,51 +1100,6 @@ def test_map_browser_opens_off_page_result_and_filters(atlas_page,tmp_path):
     browser.get_by_label('Map geography',exact=True).select_option('after')
     browser.scroll_into_view_if_needed();page.screenshot(path=str(tmp_path/'map-browser.png'))
     assert browser.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-    assert '0 confirmed' in panel.inner_text()
-
-
-def test_map_candidate_pick_crosses_dropdown_page_without_saving(atlas_page):
-    page=open_sculpt(atlas_page);state=crowded_map_fixture(atlas_page);source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id'])
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);row=identity_row(panel,'Alpha');picker=row.locator('.continuity-pairing')
-    picker.locator(':scope > summary').click();browser=picker.locator('.continuity-map-browser');browser.locator(':scope > summary').click()
-    key=next(row['review_key'] for row in state['report']['continuity']['rows'] if row.get('after',{}).get('name')=='Harbour 35')
-    before=drafts._read(folder)
-    assert not browser.get_by_label('Map geography',exact=True).is_visible()
-    map_marker_for(browser,key).click();browser.get_by_role('button',name='Next map records',exact=True).click()
-    browser.get_by_role('button',name='Preview Harbour 35 · t35 · Town',exact=True).click()
-    assert picker.get_by_label('Rebuilt candidate',exact=True).input_value()==key
-    assert '21–35 shown' in picker.get_by_role('status',name='Rebuilt candidates').inner_text()
-    assert 'Selected rebuilt record' in picker.locator('.continuity-candidate-preview').inner_text()
-    after=drafts._read(folder)
-    assert after==before and '0 confirmed' in panel.inner_text()
-    query=picker.get_by_label('Find rebuilt candidates',exact=True)
-    query.fill('Harbour 35');assert '1 of 1 filtered candidates' in browser.inner_text()
-    query.fill('missing harbour');assert '0 of 0 filtered candidates' in browser.inner_text()
-    assert browser.locator('[data-map-marker]').count()==0
-    query.fill('Harbour 35');map_marker_for(browser,key).focus();page.keyboard.press('Space')
-    browser.get_by_role('button',name='Preview Harbour 35 · t35 · Town',exact=True).click()
-    assert picker.get_by_label('Rebuilt candidate',exact=True).input_value()==key
-    assert drafts._read(folder)==before
-    picker.get_by_role('button',name='Use this pair for review',exact=True).click()
-    row.get_by_text('Your decision: not reviewed',exact=True).wait_for()
-    assert '0 confirmed' in panel.inner_text()
-    assert row.get_by_role('button',name='Confirm same identity',exact=True).is_enabled()
-
-
-def test_map_browser_pan_zoom_and_missing_route_do_not_choose(atlas_page):
-    page=open_sculpt(atlas_page);state=identity_fixture(atlas_page);source=atlas_page.server.world_dir;folder=drafts._folder(source,state['id'])
-    state['report']['continuity'].pop('location_maps');drafts._write(folder,state)
-    open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page);browser=panel.locator(':scope > .continuity-map-browser');browser.locator(':scope > summary').click()
-    assert 'No land backdrop' in browser.inner_text()
-    svg=browser.locator(':scope > svg');initial=svg.get_attribute('data-geo-view');svg.focus();page.keyboard.press('+');page.keyboard.press('ArrowRight')
-    assert svg.get_attribute('data-geo-view')!=initial
-    browser.get_by_role('button',name='Whole world',exact=True).click();assert svg.get_attribute('data-geo-view')==initial
-    svg.scroll_into_view_if_needed();box=svg.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
-    page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+40,y+20,steps=4);page.mouse.up()
-    assert svg.get_attribute('data-geo-view')!=initial and browser.locator('[data-map-record]').count()==0
-    panel.get_by_label('Record type',exact=True).select_option('route')
-    assert '0 of 1' in browser.get_by_role('status',name='Map result coverage').inner_text()
-    assert not browser.locator('[data-map-marker]').count()
     assert '0 confirmed' in panel.inner_text()
 
 

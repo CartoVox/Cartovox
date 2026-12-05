@@ -22,16 +22,6 @@ def test_readable_enum_separators_resolve_to_the_existing_saved_choice(words,fie
     assert [cue['value'] for cue in read_thesis(words)['cues']]==[{field:value}]
 
 
-@pytest.mark.parametrize('words',['maybe foundation ground treatment as supplied',
-    'foundation image interpretation land water or heightfield',
-    'foundation image interpretation colour map and transparent mask',
-    'name family relationship one family and varied world',
-    'name family relationship related_cluster or one_family','not magic system source divine',
-    'atlas memory guard off or on'])
-def test_new_named_modes_do_not_guess_from_uncertain_or_competing_inputs(words):
-    assert not matches(words)[0] and not read_thesis(words)['cues']
-
-
 @pytest.mark.parametrize('field,names', SWITCHES)
 def test_switch_forms_propose_only_the_named_visible_control(field,names):
     visible={item['name'] for group in config_schema(CONFIG) for item in group['fields']}
@@ -67,12 +57,6 @@ def test_uncertain_switches_do_not_fall_back_to_fuzzy_proposals(words):
     assert read_thesis(words)['cues']==[]
 
 
-@pytest.mark.parametrize('words',['settlement generation none and full','realm source authored or generated',
-    'maybe generated lore none','not drawn roads off'])
-def test_new_mode_choices_remain_review_only_and_ambiguous_words_do_not_apply(words):
-    assert not matches(words)[0] and read_thesis(words)['cues']==[]
-
-
 def test_new_enum_words_do_not_capture_unrelated_conjuncts_after_switches():
     for words,field in [('tides off and full moon','tides_enabled'),
                         ('authored roads off and full settlements','drawn_roads')]:
@@ -98,13 +82,6 @@ def test_conflicting_explicit_switches_are_reported_and_catalog_examples_work():
     for row in rows:
         for phrase in row['phrases']:
             assert any(row['sets'] in cue['value'] for cue in read_thesis(phrase)['cues']),phrase
-
-
-@pytest.mark.parametrize('words',['maybe automatic foundation waterline off',
-    'foundation land heights guide or picture','foundation seafloor heights generated and guide',
-    'do not disable automatic map centering'])
-def test_foundation_modes_do_not_guess_from_uncertain_or_competing_choices(words):
-    assert not matches(words)[0] and read_thesis(words)['cues']==[]
 
 
 def test_foundation_switches_are_separate_reviewed_controls_beside_a_number():

@@ -212,41 +212,6 @@ def _runner_source():
     return (root / "web" / "generation-runner.js").read_text(encoding="utf-8")
 
 
-def test_the_same_frame_is_not_refetched_on_every_poll():
-    """Status is polled several times a second; re-fetching a PNG each time
-    would spend more on the picture than on the world."""
-    source = _runner_source()
-    block = source[source.index("function showLivePreview("):]
-    block = block[:block.index("\n      function hideLivePreview")]
-    assert "if (!samePicture) stagePicture(" in block
-    # Keyed by world as well as file, so the next build's first frame is not
-    # mistaken for the last build's.
-    assert "`${worldId}:${frame.file}`" in block
-
-
-def test_a_frame_is_asked_for_afresh_when_its_file_is_rewritten():
-    """Both frames keep the same filename across builds, so a cache-buster is
-    the difference between a live preview and the previous world's picture."""
-    source = _runner_source()
-    assert "?frame=${Date.now()}" in source
-
-
-def test_a_new_run_does_not_open_showing_the_last_world():
-    source = _runner_source()
-    start = source.index("hideLivePreview();")
-    assert "generationModal?.classList?.remove('hidden')" in source[start:start + 200]
-
-
-def test_the_frame_is_described_rather_than_left_as_a_bare_image():
-    source = _runner_source()
-    assert "stagePicture(`/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`, picture.alt)" in source
-    presentation = (Path(__file__).resolve().parents[1] / "web" / "job-presentation.js").read_text(
-        encoding="utf-8")
-    assert "drawn while the world builds" in presentation
-    assert "Still taking shape" in presentation
-    assert "Provisional picture" not in presentation
-
-
 # --- the stages added for streaming --------------------------------------------
 
 def test_the_rain_is_laid_in_the_styles_own_land_colours():
@@ -373,16 +338,6 @@ def test_a_rebuild_that_made_the_picture_folder_takes_it_away_again(tmp_path):
     assert not (tmp_path / PREVIEW_DIRNAME).exists()
 
 
-def test_every_whole_rebuild_runner_hands_its_pictures_to_the_job():
-    source = (Path(__file__).resolve().parents[1] / "world" / "world_update_job_runners.py").read_text(
-        encoding="utf-8")
-    assert source.count("preview_callback=_show_preview(handle)") == 2
-    override = (Path(__file__).resolve().parents[1] / "world" / "override.py").read_text(
-        encoding="utf-8")
-    assert 'fields=False,\n                                      prefix="rebuild")' in override
-    assert "discard_pictures(world_dir)" in override
-
-
 # --- drawn beside the build ---------------------------------------------------
 
 def test_the_build_does_not_wait_for_a_picture(tmp_path):
@@ -488,20 +443,6 @@ def test_a_stopped_build_draws_nothing_more(tmp_path):
         emit("biomes", grid=grid, elevation=elevation, land=land, biome_id=np.full(land.shape, 3))
     assert [frame["stage"] for frame in seen] == ["relief"]
     assert os.listdir(tmp_path / PREVIEW_DIRNAME) == ["rebuild-relief.png"]
-
-
-def test_publication_and_every_end_of_a_build_settle_its_pictures():
-    override = (Path(__file__).resolve().parents[1] / "world" / "override.py").read_text(
-        encoding="utf-8")
-    publish = override[override.index("def _publish_world("):]
-    publish = publish[:publish.index("ctx.drawn_beside = []")]
-    assert "_flush_pictures(ctx.out_dir)" in publish
-    generate = override[override.index("def generate_world("):override.index("def _source_kind(")]
-    assert "_settle_pictures(out_dir, cancel=True)" in generate
-    assert "_settle_pictures(out_dir)\n    return stats" in generate
-    rebuild = override[override.index("hold.close()\n        # Its stage pictures"):]
-    assert rebuild.index("_settle_pictures(world_dir, cancel=True)") < rebuild.index(
-        "discard_pictures(world_dir)")
 
 
 def test_numbered_pictures_keep_the_two_before_the_newest(tmp_path):

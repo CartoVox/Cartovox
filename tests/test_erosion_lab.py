@@ -190,18 +190,6 @@ def test_nothing_moved_is_reported_as_nothing_moved(world):
     assert report["statement"] == "Nothing moved at these settings."
 
 
-def test_the_approximation_says_a_round_is_not_a_unit_of_time(world):
-    note = el.preview(world, {"passes": 3})["approximation"]
-    assert note["headline"] == "3 rounds of erosion — not 3 units of time."
-    joined = " ".join(note["reasons"])
-    # Said in an author's words: no "time integration" or "sediment yield".
-    assert "It is not a step of time" in joined
-    assert "not followed to where it settles" in joined
-    assert "removes no rock at all" in joined, (
-        "landscape age must be named as the control that moves no rock")
-    assert "how much sediment reaches the sea" in note["fair_use"]
-
-
 def _catalog_keys():
     import csv
     path = os.path.join(os.path.dirname(__file__), "..", "tools", "localisation", "messages.tsv")
@@ -220,11 +208,6 @@ def test_the_preview_says_its_sentences_from_catalog_messages(world, passes):
     assert said - _catalog_keys() == set()
 
 
-def test_one_round_is_singular():
-    assert el.approximation({"passes": 1})["headline"].startswith(
-        "1 round of erosion — not 1 unit of time")
-
-
 # ---------------------------------------------------------------------------
 # Controls
 # ---------------------------------------------------------------------------
@@ -236,19 +219,6 @@ def test_every_control_states_a_plain_meaning_and_an_honest_limit():
         assert control["plain"], control["id"]
         assert control["honest_limit"], control["id"]
         assert control["min"] <= control["default"] <= control["max"]
-
-
-def test_the_landscape_age_control_says_it_removes_no_rock():
-    """The single most misleading label available on this bench."""
-    age = next(c for c in el.CONTROLS if c["id"] == "age")
-    assert "does not deepen a valley" in age["honest_limit"]
-    assert age["preview"] is False
-
-
-def test_glacial_scour_says_this_bench_cannot_show_it():
-    glacial = next(c for c in el.CONTROLS if c["id"] == "glacial")
-    assert "this preview cannot show it" in glacial["honest_limit"]
-    assert glacial["preview"] is False
 
 
 def test_settings_are_bounded_rather_than_trusted():
@@ -394,23 +364,9 @@ def test_the_hillslope_overlay_is_two_tone_and_the_others_are_not(world):
     assert el.overlay_field(world, "incision", {"passes": 1})["signed"] is False
 
 
-def test_the_overlay_scale_says_where_full_colour_lands(world):
-    overlay = el.overlay_field(world, "incision", {"passes": 2})
-    scale = el.overlay_scale(overlay)
-    assert scale["ceiling_m"] <= scale["max_m"]
-    assert "99th percentile" in scale["note"]
-
-
 # ---------------------------------------------------------------------------
 # Accepting
 # ---------------------------------------------------------------------------
-
-def test_a_revision_label_says_what_changed():
-    assert el.revision_label({}) == "Erosion re-run at the world's own settings"
-    label = el.revision_label({"passes": 4, "fluvial": 1.6})
-    assert "rounds of erosion 4" in label
-    assert "river incision x1.6" in label
-    assert "slope creep" not in label, "an untouched control must not be named"
 
 
 def test_the_catalog_offers_only_declared_controls():

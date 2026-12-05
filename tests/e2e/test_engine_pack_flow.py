@@ -50,7 +50,7 @@ def test_the_world_map_downloads_an_unreal_pack_in_tiles(atlas_page, tmp_path):
 
 @pytest.mark.viewports('desktop', reason='one real download is the point; one viewport is enough')
 def test_a_continent_map_downloads_its_own_pack(atlas_page, tmp_path):
-    from tests.e2e.test_large_map_export_flow import WORLD_NAME, _build_world
+    from tests.e2e.large_map_export_helpers import WORLD_NAME, _build_world
     page = atlas_page.page
     world_dir, smallest = _build_world()
     try:

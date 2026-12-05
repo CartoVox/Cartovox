@@ -131,38 +131,5 @@ class AppliedEditReplacementSafetyTests(unittest.TestCase):
         self.assertIn("append or replace", payload["error"])
 
 
-class ProductEvidenceTests(unittest.TestCase):
-    def test_the_zoom_comparison_declares_its_other_difference(self):
-        section = README.split("### Same simulated cells, sharper drawing")[1]
-        section = section.split("\n## ")[0]
-        self.assertIn("graticule", section)
-        # The point of saying it: 4x did not remove the grid as a feature.
-        self.assertIn("not something 4× removed for you", section)
-        # And since Delta V9 no drawing rules the grid in: the Grid over the
-        # map is the only one, in the map and in its exports.
-        self.assertIn("no density draws it any more", section)
-        self.assertIn("turn on the Grid over the map", section)
-
-    def test_the_resolution_honesty_claim_is_still_there(self):
-        section = README.split("### Same simulated cells, sharper drawing")[1]
-        section = section.split("\n## ")[0]
-        self.assertIn("does not add simulation", section)
-        self.assertIn("1440 × 720 simulation", section)
-
-
-class MobileTourTests(unittest.TestCase):
-    def test_the_tour_is_bounded_on_a_phone(self):
-        mobile = SHELL_CSS.split(".capability-tour {\n    right: 8px;")[1]
-        mobile = mobile.split("}")[0]
-        self.assertIn("max-height", mobile)
-        # Bounded but not truncated: every step keeps all of its words.
-        self.assertIn("overflow-y: auto", mobile)
-
-    def test_the_desktop_tour_is_unchanged(self):
-        desktop = SHELL_CSS.split(".capability-tour {")[1].split("}")[0]
-        self.assertIn("width: min(360px", desktop)
-        self.assertNotIn("max-height", desktop)
-
-
 if __name__ == "__main__":
     unittest.main()

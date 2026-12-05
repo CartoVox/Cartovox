@@ -10,7 +10,7 @@ pytestmark = pytest.mark.e2e
 
 
 def test_saved_ground_forcing_is_visible_in_the_inspector(atlas_page, tmp_path):
-    from test_environment_atlas_flow import _environment_fields
+    from environment_atlas_helpers import _environment_fields
     from world.biomes import BIOME_INDEX
     from world.cell_inspector import inspect_world_cell
     world = atlas_page.server.world_dir

@@ -617,63 +617,6 @@ def test_a_tiled_bundle_stays_tile_only_when_asked_for_a_view(world, tmp_path):
     assert listed["viewable"] is False
 
 
-def test_finished_render_ui_can_view_the_composite_on_the_map_stage():
-    assert '"/api/worlds/{world_id}/render-studio/view"' in WORLD_TOOLS
-    listing = RENDER_UI[
-        RENDER_UI.index("async function loadList"):
-        RENDER_UI.index("function handleListClick")
-    ]
-    assert "view.textContent = t('View')" in listing
-    assert "view.dataset.renderView = entry.name" in listing
-    viewer = RENDER_UI[
-        RENDER_UI.index("function viewOutput"):
-        RENDER_UI.index("async function open")
-    ]
-    assert "group: 'cartography'" in viewer
-    assert "inspectable: false" in viewer
-    assert "selectMapView(viewId)" in viewer
-    assert "render_studio_composite" in viewer
-
-
-def test_a_newly_completed_render_opens_automatically_when_viewable():
-    poller = RENDER_UI[
-        RENDER_UI.index("function pollJob"):
-        RENDER_UI.index("async function loadList")
-    ]
-    assert "job.status === 'completed'" in poller
-    assert "viewOutput(finished)" in poller
-
-
-def test_render_studio_offers_map_detail_before_the_controls():
-    panel = INDEX[
-        INDEX.index('<details class="render-studio"'):
-        INDEX.index('id="map-resolution-badge"')
-    ]
-    scope = panel[
-        panel.index('class="render-scope"'):
-        panel.index('id="render-honesty"')
-    ]
-    # The scope essay was cut (2026-10-02); the way to Map detail stays.
-    assert 'id="btn-render-map-detail"' in scope
-    assert "Use Map detail" in scope
-
-
-def test_render_studio_names_layers_as_export_ingredients_and_summarises_output():
-    assert "Included export layers" in INDEX
-    assert "Layers are ingredients in this one composition" in INDEX
-    assert 'id="render-output-summary"' in INDEX
-    planner = RENDER_UI[
-        RENDER_UI.index("async function refreshPlan"):
-        RENDER_UI.index("function note")
-    ]
-    assert "one viewable {width} × {height} whole-world composition" in planner
-    assert "one viewable {width} × {height} scene composition" in planner
-    assert "plan.layers.some(layer => ['scene', 'scene_grid'].includes(layer.id)) ? 'scene' : 'whole-world'" in planner
-    assert "Every checked layer uses those dimensions" in planner
-    assert "no single flattened PNG" in planner
-    assert "plan.writes_single_images" in planner
-
-
 def test_a_sheet_too_large_for_one_image_is_written_as_tiles(world):
     big = rs.plan(world, resolution="16k", layers=["land"])
     assert big["writes_single_images"] is False

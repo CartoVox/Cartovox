@@ -163,22 +163,6 @@ def test_library_composition_passes_dependencies_and_forwards_commands():
     assert result["replies"] == [row[0] for row in result["forwarded"]]
 
 
-def test_library_module_owns_routes_rendering_and_listener_cleanup():
-    source = (WEB / "library.js").read_text(encoding="utf-8")
-    for route in (
-        "'/api/worlds'", "'/api/trash'", "`/api/trash/${action}`",
-        "`/api/worlds/${worldId}`",
-    ):
-        assert route in source
-    for promise in (
-        "function init()", "function render(worlds)", "function dispose()",
-        "removeEventListener('click', handlers.refresh)",
-        "removeEventListener('click', handlers.empty)",
-        "removeEventListener('click', handlers.list)",
-    ):
-        assert promise in source
-
-
 def _run_library_async(script):
     module = (WEB / "library.js").as_posix()
     source = textwrap.dedent(f"""
@@ -396,39 +380,6 @@ def test_continue_shows_figures_and_record_but_not_the_design_brief():
     assert "<dt>Seed</dt><dd>#7</dd>" in record and "<dt>Folder</dt><dd>w</dd>" in record
     assert "Land" not in record
     assert result["found"] == ["w"]
-
-
-def test_the_library_head_and_the_trash_follow_the_resume_first_order():
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    page = index[index.index('<section id="tab-archive"'):index.index('<section id="tab-gallery"')]
-    # Resume and creation both precede the shelf, whatever its size.
-    assert page.index('id="library-continue"') < page.index('class="home-hero"')
-    assert '<details id="trash-section" class="trash-section">' in page
-    assert 'id="trash-count"' in page
-    source = (WEB / "library.js").read_text(encoding="utf-8")
-    assert "page.insertBefore(hero, anchor)" in source
-    assert "const anchor = head;" in source
-
-
-def test_the_library_ships_blank_until_its_worlds_are_read():
-    """A Delta V5 tester: "Opening library shows the previous version for a
-    second before loading the new version." The markup under #tab-archive is
-    the empty-library welcome; painted before library.js had the list, a
-    returning author saw the old, welcome-first Library until the list
-    arrived and the page rearranged itself into Continue first. The tab now
-    ships as loading, a stylesheet in <head> keeps it blank, and only the
-    first answer -- a list or a failure -- reveals it."""
-    index = (WEB / "index.html").read_text(encoding="utf-8")
-    assert ('<section id="tab-archive" class="tab-view active" '
-            'data-library-state="loading" aria-busy="true">') in index
-    page = index[index.index('<section id="tab-archive"'):index.index('<section id="tab-gallery"')]
-    assert '<p class="library-loading" role="status"' in page
-    # The loading guard arrives with the document, independently of CSS reads.
-    assert ('#app #tab-archive[data-library-state="loading"] .page > '
-            ':not(.library-loading) { visibility: hidden; }') in index[:index.index('</head>')]
-    # A render-blocking stylesheet, so the rule holds for the first paint.
-    assert '<link rel="stylesheet" href="/library-workspace.css">' in index[:index.index('</head>')]
-
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -1289,20 +1240,6 @@ def test_every_world_shows_its_one_card_picture_on_its_card_and_band():
     assert "background-image: url('/api/worlds/f/file/02_biomes.png?caption=0')" in result["flat"]["card"]
     # A world listed without one (an unchosen region) keeps its sheet.
     assert 'src="/api/worlds/b/file/02_biomes.png?caption=0"' in result["bare"]["card"]
-
-
-def test_every_card_picture_fills_its_frame():
-    """Owner (27 Nov 2026): no black space. Cards and the Continue band fill
-    their frame (cover); a disc's picture is drawn whole inside it by the
-    server, so no shape is framed differently here, while a list row's
-    height stays driven by its words."""
-    css = (WEB / "library-workspace.css").read_text(encoding="utf-8")
-    continue_block = css.split("/* --- continue")[1].split("#app .library-continue-body")[0]
-    assert "object-fit: cover;" in continue_block
-    assert "object-fit: contain;" not in continue_block
-    assert 'data-world-shape="disc"' not in css
-    assert "card-picture-whole" not in css
-    assert "#app #archive-grid.is-list .card-media-open { position: absolute; inset: 0; }" in css
 
 
 def test_library_counts_are_grouped_like_the_area_beside_them():

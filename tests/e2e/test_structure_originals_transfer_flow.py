@@ -11,7 +11,7 @@ from PIL import Image
 import pytest
 
 from test_art_capacity_flow import open_scene
-from test_artwork_originals_travel_flow import large_art, new_scene, scene_folder
+from artwork_originals_travel_helpers import large_art, new_scene, scene_folder
 from test_structure_library_flow import open_library
 from test_map_structures_flow import open_structures, read_recipe
 from conftest import reveal

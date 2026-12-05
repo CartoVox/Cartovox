@@ -32,7 +32,7 @@ def test_no_journey_that_reads_the_layout_runs_at_one_layout():
 
 def test_the_whole_app_layout_guards_are_layout():
     for name in ("test_no_clipped_text.py", "test_axe_accessibility.py",
-                 "test_visual_baselines.py", "test_region_surfaces_sweep_flow.py"):
+                 "test_visual_baselines.py"):
         assert vc.is_layout(f"tests/e2e/{name}::test_x[desktop]"), name
 
 

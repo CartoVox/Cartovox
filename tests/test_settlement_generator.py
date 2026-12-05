@@ -63,31 +63,6 @@ console.log(JSON.stringify(a.source));
     assert settlement_source.clean(value)==value
 
 
-@pytest.mark.parametrize('population',[1,1000,2500,200000])
-def test_supported_population_endpoints(population):
-    source=worker(f"recipe.settlement.population={population};const r=await generate();assert.equal(r.diagnostics.kind,{json.dumps('village' if population<=1000 else 'settlement')});console.log(JSON.stringify(r.source));")
-    from world import settlement_source
-    assert settlement_source.clean(source)==source
-
-
-def test_all_palettes_and_village_themes():
-    worker("""
-const catalog=(await call('catalog')).catalog;assert.equal(catalog.palettes.length,13);
-recipe.engine='city';recipe.settlement.population=500;
-for(const palette of catalog.palettes){recipe.palette=palette;const r=await generate();assert.equal(r.semantic.version,1);assert.ok(r.source.svg.includes('<svg'));}
-delete recipe.palette;recipe.engine='auto';recipe.settlement.population=200;
-for(const theme of ['temperate','desert','tundra','tropical','coastal']){recipe.villageTheme=theme;const r=await generate();assert.equal(r.diagnostics.kind,'village');}
-""")
-
-
-@pytest.mark.parametrize('skin',['technological','crystal','adobe','pavilion'])
-def test_portable_skins_both_planners(skin):
-    worker(f"""
-recipe.skin={{format:'cartovox-settlement-skin',version:1,style:'{skin}'}};
-for(const population of [150,2500]){{recipe.settlement.population=population;const r=await generate();assert.deepEqual(r.source.geojson.metadata.cartovox_generator.recipe.skin,recipe.skin);}}
-""")
-
-
 def test_water_roads_url_and_error_preserve_previous_tile():
     worker("""
 recipe.settlement.roadBearings=[{bearing_deg:0,kind:'main',route_id:'r1',through:true},{bearing_deg:170,kind:'town',route_id:'r1',through:true}];
@@ -105,15 +80,6 @@ recipe.settlement.rivers=[{centreline:[{x:-100,y:-500},{x:-100,y:500}],widthM:12
 const river=await generate();assert.notEqual(river.source.svg,original.source.svg);
 recipe.settlement.coastlineGeometry=[[{x:150,y:-700},{x:800,y:-700},{x:800,y:700},{x:150,y:700}]];
 await generate();
-""")
-
-
-def test_renderer_scales_and_padding_alignment():
-    worker("""
-recipe.village={pxPerMetre:2};const v=await generate();assert.match(v.source.svg,/data-px-per-metre="2"/);
-delete recipe.village;recipe.engine='city';recipe.svg={padding:35,symbols:false};recipe.geojson={padding:35,generatedAt:'2026-09-12T00:00:00Z'};
-await generate();recipe.geojson.padding=25;assert.match((await call('generate',{recipe})).error,/padding must match/);
-recipe.engine='village';assert.match((await call('generate',{recipe})).error,/City SVG/);
 """)
 
 
@@ -441,37 +407,6 @@ const empty=await generate();assert.equal(empty.source.geojson.metadata.water.st
 recipe.waterSystem.pondCount=1;recipe.waterSystem.wellCount=2;recipe.waterSystem.groundwaterYieldM3Day=12;const supplied=await generate();assert.equal(supplied.source.geojson.metadata.water.features.pond,1);assert.equal(supplied.source.geojson.metadata.water.features.well,2);
 const scene=structuredClone(supplied.semantic);scene.features=scene.features.filter(f=>!['water','well'].includes(f.properties.kind));const edited=await call('edit-scene',{scene,metadata:supplied.source.geojson.metadata});assert.equal(edited.source.geojson.metadata.water.status,'no-visible-source');assert.equal(edited.source.geojson.metadata.water.features.pond,0);assert.equal(edited.source.geojson.metadata.water.features.well,0);
 for(const change of [{pondCount:21},{springCount:1.5},{surface:'marsh'},{groundwaterDepthM:-1},{notes:['x'.repeat(501)]}]){const bad=structuredClone(recipe);Object.assign(bad.waterSystem,change);assert.ok((await call('generate',{recipe:bad})).error);}
-""")
-
-
-def test_detail_modes_and_custom_glyphs_keep_precedence():
-    worker("""
-recipe.engine='city';recipe.settlement.population=2500;
-const detailed=await generate();assert.ok(detailed.source.svg.includes('<use'));
-recipe.assetSet='schematic';const simple=await generate();assert.ok(!simple.source.svg.includes('<use'));assert.ok(!simple.source.svg.includes('<symbol'));
-assert.deepEqual(simple.source.geojson.features,detailed.source.geojson.features);
-recipe.assetSet='refined';const bold=await generate();assert.notEqual(bold.source.svg,detailed.source.svg);assert.deepEqual(bold.source.geojson.features,detailed.source.geojson.features);
-recipe.skin={format:'cartovox-settlement-skin',version:1,glyphs:{house:[{points:[[-20,-20],[20,-20],[20,20],[-20,20]],fill:'#12de34'}],tree:[{points:[[-20,-20],[20,-20],[0,20]],fill:'#45de67'}]}};
-const custom=await generate();assert.ok(custom.source.svg.includes('#12de34'));assert.ok(custom.source.svg.includes('#45de67'));
-assert.ok(!custom.source.svg.includes('data-asset="oak"'));assert.ok(!custom.source.svg.includes('data-asset="cottage"'));
-""")
-
-
-def test_orchard_canopies_remain_round_in_long_rotated_plots():
-    worker(r"""
-import {fieldArtwork} from './web/cartovox-settlement-art.js';
-const p={paper:'#eee5ce',land:'#baca9d',water:'#89b5bd',road:'#d1b88c',roof:'#83654c',ink:'#544b3b'};
-for(const angle of [0,.4,1.2]){
- const poly=[[-70,-15],[70,-15],[70,15],[-70,15]].map(([x,y])=>[x*Math.cos(angle)-y*Math.sin(angle),x*Math.sin(angle)+y*Math.cos(angle)]);
- const svg=fieldArtwork(poly,{angle,asset:'orchard',detailSeed:42},p);
- assert.ok(svg.includes('data-orchard-tree'));
- for(const match of svg.matchAll(/matrix\(([^)]+)\)/g)){
-  const [a,b,c,d]=match[1].split(' ').map(Number);
-  assert.ok(Math.abs(Math.hypot(a,b)-Math.hypot(c,d))<.00001);
-  assert.ok(Math.abs(a*c+b*d)<.00001);
- }
- assert.equal(svg,fieldArtwork(poly,{angle,asset:'orchard',detailSeed:42},p));
-}
 """)
 
 

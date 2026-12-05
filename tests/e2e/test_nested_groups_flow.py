@@ -110,7 +110,6 @@ def test_depth_limit_and_locked_descendants(atlas_page,tmp_path):
     count(page,1)
 
 
-
 def named_items():
     return [item(id='a',kind='rectangle',group='room',group_path=['room','table'],group_names=['Great hall','Dining tables'],x=35,y=40,size=6),item(id='b',kind='rectangle',group='room',group_path=['room','table'],group_names=['Great hall','Dining tables'],x=45,y=40,size=6),item(id='c',kind='rectangle',group='room',group_names=['Great hall'],x=65,y=65,size=6)]
 
@@ -160,20 +159,6 @@ def test_group_search_locked_feedback_and_independent_duplicate(atlas_page,tmp_p
     page.locator('#render-group-controls').screenshot(path=str(tmp_path/'named-groups.png'))
 
 
-def test_group_pagination_and_name_search(atlas_page,tmp_path):
-    values=[item(id=f'o{i}',group=f'g{i}',group_names=[f'Room {i:03d}'],x=50,size=1) for i in range(105)]
-    page,_=setup(atlas_page,tmp_path,values,'square');controls(page)
-    expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(100)
-    (reveal(page,'#btn-group-next') or page.get_by_role('button',name='Next groups',exact=True).click())
-    expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(5)
-    page.locator('[data-group-id=g104]').click();count(page,1)
-    page.get_by_label('Selected group name',exact=True).fill('Upper tower');(reveal(page,'#btn-group-name') or page.get_by_role('button',name='Rename selected group',exact=True).click())
-    page.get_by_label('Find artwork groups',exact=True).fill('Upper tower')
-    expect(page.locator('#render-group-tree [role=treeitem]')).to_have_count(1)
-    expect(page.locator('#render-group-tree [role=treeitem]')).to_contain_text('Upper tower')
-    assert read_recipe(page,tmp_path)['objects'][104]['group_names']==['Upper tower']
-
-
 def test_collapsing_search_and_reveal_keep_selection_and_saved_artwork(atlas_page,tmp_path):
     page,_=setup(atlas_page,tmp_path,named_items(),'square');controls(page)
     tree=page.get_by_role('tree',name='Artwork group hierarchy',exact=True)
@@ -206,50 +191,6 @@ def test_collapsing_search_and_reveal_keep_selection_and_saved_artwork(atlas_pag
     assert read_recipe(page,tmp_path,'tree-reload.json')['objects']==before['objects']
 
 
-def test_tree_keyboard_focus_is_separate_from_selection(atlas_page,tmp_path):
-    values=named_items();values[1]['locked']=True;values[1]['visible']=False
-    page,_=setup(atlas_page,tmp_path,values,'portrait');controls(page)
-    root=page.locator('[data-group-id=room]');child=page.locator('[data-group-id=table]')
-    root.click();count(page,3)
-    root.press('ArrowLeft');expect(root).to_have_attribute('aria-expanded','false');count(page,3)
-    root.press('ArrowRight');expect(root).to_have_attribute('aria-expanded','true')
-    root.press('ArrowRight');expect(child).to_be_focused();count(page,3)
-    expect(child).to_have_attribute('aria-selected','false')
-    child.press('Enter');expect(child).to_have_attribute('aria-selected','true');count(page,2)
-    assert page.locator('[data-transform-handle]').count()==0
-    child.press('ArrowLeft');expect(root).to_be_focused();count(page,2)
-    root.press('End');expect(child).to_be_focused()
-    child.press('Home');expect(root).to_be_focused()
-    root.press('ArrowDown');expect(child).to_be_focused()
-    child.press('ArrowUp');expect(root).to_be_focused()
-    root.press('Space');count(page,3)
-    expect(page.locator('#render-group-selection-status')).to_contain_text('1 hidden · 1 locked')
-    assert page.locator('#render-group-tree').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-    assert page.locator('#render-group-tree [tabindex="0"]').count()==1
-    assert read_recipe(page,tmp_path)['objects']==values
-    page.locator('#render-group-controls').screenshot(path=str(tmp_path/'collapsible-groups.png'))
-
-
-def test_tree_cross_page_parent_and_reveal(atlas_page,tmp_path):
-    values=[item(id=f'o{i}',group=f'g{i}',group_names=[f'Room {i:03d}'],size=1) for i in range(99)]
-    values+=named_items()
-    page,_=setup(atlas_page,tmp_path,values,'square');controls(page)
-    root=page.locator('[data-group-id=room]')
-    root.click();root.press('ArrowRight')
-    child=page.locator('[data-group-id=table]');expect(child).to_be_focused()
-    expect(page.locator('#render-group-list-status')).to_contain_text('101–101')
-    child.press('Enter');count(page,2)
-    child.press('ArrowLeft');expect(root).to_be_focused()
-    expect(page.locator('#render-group-list-status')).to_contain_text('1–100')
-    (reveal(page,'#btn-group-collapse') or page.get_by_role('button',name='Collapse all groups',exact=True).click());count(page,2)
-    (reveal(page,'#btn-group-reveal') or page.get_by_role('button',name='Show selected group',exact=True).click())
-    expect(child).to_be_focused();count(page,2)
-    (reveal(page,'#btn-group-prev') or page.get_by_role('button',name='Previous groups',exact=True).click())
-    page.get_by_label('Find artwork groups',exact=True).fill('nothing matches')
-    expect(page.get_by_role('tree',name='Artwork group hierarchy')).to_have_attribute('tabindex','0')
-    (reveal(page,'#btn-group-reveal') or page.get_by_role('button',name='Show selected group',exact=True).click());expect(child).to_be_focused()
-
-
 def test_hide_and_lock_a_whole_group_keep_members_own_flags(atlas_page,tmp_path):
     page,_=setup(atlas_page,tmp_path,named_items(),'square');controls(page)
     page.locator('[data-group-id=table]').click();count(page,2)
@@ -276,21 +217,3 @@ def test_hide_and_lock_a_whole_group_keep_members_own_flags(atlas_page,tmp_path)
     assert all(not o['locked'] for o in locked['objects'])
 
 
-def test_a_group_can_be_drawn_translucent_and_blended_as_one_picture(atlas_page,tmp_path):
-    page,_=setup(atlas_page,tmp_path,named_items(),'square');controls(page)
-    page.locator('[data-group-id=table]').click();count(page,2)
-    stage=page.locator('#render-object-canvas')
-    reveal(page,'#render-group-opacity')
-    page.get_by_label('Group opacity (%)',exact=True).fill('40')
-    page.get_by_label('Group opacity (%)',exact=True).dispatch_event('change')
-    expect(page.locator('#render-group-name-status')).to_contain_text('40% opacity')
-    page.get_by_label('Group blend',exact=True).select_option('multiply')
-    expect(page.locator('#render-group-name-status')).to_contain_text('blended by multiply')
-    group=stage.locator('[data-composite-group=table]')
-    expect(group).to_have_attribute('opacity','0.4')
-    assert 'mix-blend-mode:multiply' in group.get_attribute('style')
-    assert sorted(group.evaluate("g=>[...g.querySelectorAll('[data-object-id]')].map(n=>n.dataset.objectId)"))==['a','b']
-    saved=read_recipe(page,tmp_path,'look.json')
-    assert saved['object_groups']=={'table':{'visible':True,'locked':False,'opacity':0.4,'blend':'multiply'}}
-    reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
-    expect(group).to_have_attribute('style','isolation:isolate')

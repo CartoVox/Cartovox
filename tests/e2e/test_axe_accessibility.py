@@ -9,6 +9,7 @@ import re
 import pytest
 
 from axe_probe import audit
+from e2e.selection import rotation_seed
 
 pytestmark = pytest.mark.e2e
 SURFACES = ('library', 'create', 'map', 'codex', 'travel', 'campaign',
@@ -27,6 +28,12 @@ V16_SURFACES = ('palette', 'settings-find', 'library-list', 'shortcut-sheet', 'm
                 'tongue-chart', 'scene-room')
 
 CONTINENT_WORLD_ID = 'world_axe_continent'
+
+#: Both themes on release day and in a plain `pytest` run (every layout); a
+#: rotated gate run audits one theme, the other on the next rotation. Only
+#: colour-contrast findings differ between themes.
+_ROTATION = rotation_seed()
+THEMES = ['dark', 'light'] if _ROTATION is None else [['dark', 'light'][_ROTATION % 2]]
 
 
 def _continent_world():
@@ -276,7 +283,7 @@ def _open(atlas_page, surface):
 
 
 @pytest.mark.parametrize('surface', SURFACES + V16_SURFACES)
-@pytest.mark.parametrize('theme', ['dark', 'light'])
+@pytest.mark.parametrize('theme', THEMES)
 def test_workspaces_have_no_wcag_aa_axe_violations(atlas_page, surface, theme, request):
     atlas_page.set_theme(theme)
     _open(atlas_page, surface)
@@ -479,7 +486,7 @@ def _open_late(atlas_page, surface):
 
 @pytest.mark.viewports('desktop', reason='the late V16 surfaces are audited at one layout')
 @pytest.mark.parametrize('surface', V16_LATE_SURFACES)
-@pytest.mark.parametrize('theme', ['dark', 'light'])
+@pytest.mark.parametrize('theme', THEMES)
 def test_late_v16_surfaces_have_no_wcag_aa_axe_violations(atlas_page, surface, theme, request):
     atlas_page.set_theme(theme)
     _open_late(atlas_page, surface)
@@ -551,7 +558,7 @@ V102_SURFACES = {
 
 @pytest.mark.viewports('desktop', reason='the 1.0.2 dialogs are audited at one layout')
 @pytest.mark.parametrize('surface', sorted(V102_SURFACES))
-@pytest.mark.parametrize('theme', ['dark', 'light'])
+@pytest.mark.parametrize('theme', THEMES)
 def test_the_1_0_2_dialogs_have_no_wcag_aa_axe_violations(atlas_page, surface, theme, request):
     page = atlas_page.page
     opener, selector = V102_SURFACES[surface]

@@ -54,7 +54,8 @@ def test_invalid_or_impossible_preservation_returns_an_error_without_partial_mov
     assert body==before and result.status==400 and result.body['error']
 
 
-@pytest.mark.parametrize('words',PLACEMENT_WORDS)
+# A sample: tests/test_create_placement.py reads every placement word.
+@pytest.mark.parametrize('words',PLACEMENT_WORDS[::6])
 @pytest.mark.parametrize('template,shape',[
     ('{feature} at Ember with radius 200 miles','circle'),
     ('{feature} 300 miles east of Ember with diameter 600 km','circle'),

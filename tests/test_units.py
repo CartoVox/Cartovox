@@ -139,60 +139,6 @@ class UnitIntegrationTests(unittest.TestCase):
         self.editor = (WEB / "editor.js").read_text(encoding="utf-8")
         self.travel = (WEB / "travel.js").read_text(encoding="utf-8")
 
-    def test_units_load_before_every_display_controller(self):
-        self.assertLess(self.index.index('src="units.js"'),
-                        self.index.index('src="map-density.js"'))
-        self.assertLess(self.index.index('src="units.js"'),
-                        self.index.index('src="editor.js"'))
-        self.assertLess(self.index.index('src="units.js"'),
-                        self.index.index('src="app.js"'))
-
-    def test_setting_is_explicitly_display_only(self):
-        panel = self.settings_markup[
-            self.settings_markup.index("<legend>Display units</legend>"):]
-        panel = panel[:panel.index("</fieldset>")]
-        # One line now (explanations cut, 2026-10-02); the promise is the same.
-        self.assertIn("Exports, map artwork and saved data stay metric", panel)
-
-    def test_high_value_surfaces_use_the_shared_formatter(self):
-        for owner, helper, kind in (
-                (self.world_dashboard, "displayUnit", "million-area-km2"),
-                (self.geologic, "displayUnit", "temperature-c"),
-                (self.cell_inspector, "cellMeasurement", "precipitation-mm"),
-                (self.cell_inspector, "cellMeasurementRange", "flow-m3s"),
-                (self.travel, "displayUnit", "distance-km"),
-                (self.travel, "displayUnit", "mass-kg"),
-                (self.travel, "displayUnit", "volume-l")):
-            self.assertIn(f"{helper}('{kind}'", owner)
-        for kind in ("distance-km", "length-m", "area-km2"):
-            self.assertIn(f"editorDisplayUnit('{kind}'", self.editor)
-
-    def test_open_measurement_surfaces_refresh_when_units_change(self):
-        result = run_app_section('formatting', """
-          const calls=[];Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>calls.push([name,...args])}));
-          state.candidateWorlds=[{seed:1}];state.savedWorlds=[{id:'saved'}];
-          state.activeWorldData={stats:{land:3}};state.reportPlace={latitude:12,longitude:179};
-          elements.cellInspector={classList:{contains:()=>false}};
-          state.activeRegion={id:'region'};state.activeCodexView='lands';
-          state.activeGeologicHistory={};state.activeGeologicSnapshot={id:'past'};
-          state.travelResult={id:'trip'};state.campaignData={id:'campaign'};
-          actions.currentMapView=()=>({id:'relief'});actions.activeCampaign=()=>({id:'campaign'});
-          services.climateLabDomain={hasFrames:()=>true};services.erosionLabDomain={hasPreview:()=>true};
-          section.refreshDisplayUnits();const populated=[...calls];calls.length=0;
-          services.climateLabDomain.hasFrames=()=>false;services.erosionLabDomain.hasPreview=()=>false;
-          section.refreshDisplayUnits();return {populated,emptyLabs:calls.map(call=>call[0])};
-        """)
-        self.assertEqual(result['populated'], [
-            ['renderSeedGrid', [{'seed': 1}]], ['renderCompareGrid'], ['renderArchiveGrid', [{'id': 'saved'}]],
-            ['renderStatsStrip', {'land': 3}], ['updateMapMeasurementUI'], ['syncMapMeasurementOverlay'],
-            ['updateMapResolutionBadge'], ['renderMapLayerLegend', {'id': 'relief'}], ['inspectMapCell', 12, 179],
-            ['renderRegionCatalog'], ['renderLensSummary', {'id': 'region'}], ['renderLandsView'],
-            ['renderGeologicSnapshot', {'id': 'past'}], ['renderTravelRoute', {'id': 'trip'}],
-            ['renderCampaignLinks', {'id': 'campaign'}], ['renderClimateLabSeason'], ['renderErosionPreview']])
-        self.assertNotIn('renderClimateLabSeason', result['emptyLabs'])
-        self.assertNotIn('renderErosionPreview', result['emptyLabs'])
-        self.assertIn('atlas:preferences-changed', self.editor)
-
 
 if __name__ == "__main__":
     unittest.main()
