@@ -1,0 +1,126 @@
+"""A doughnut planet's sheet (world/planar_grid.py ``TorusGrid``): its cells'
+true areas sum to the torus's, it wraps both ways, and its distances are
+measured on the doughnut, across either seam (docs/design/torus-worlds.md)."""
+
+import math
+
+import numpy as np
+import pytest
+
+from world.planar_grid import TorusGrid, planar_grid_for, sheet_grid, sheet_of
+
+
+R, r = 6000.0, 2000.0
+
+
+@pytest.fixture(scope="module")
+def grid():
+    return TorusGrid(180, 60, R, r)
+
+
+def test_cells_sum_to_the_torus_area_with_the_area_element(grid):
+    assert grid.total_area_km2 == pytest.approx(4 * math.pi ** 2 * R * r, rel=1e-12)
+    # dA = (R + r cos v) r du dv: each row's cells are as wide as its circle.
+    expected = (R + r * np.cos(grid.v)) * (2 * math.pi / grid.w) * r * (2 * math.pi / grid.h)
+    assert np.allclose(grid.cell_area_km2[:, 0], expected, rtol=1e-12)
+    outer, inner = grid.h // 2, 0
+    assert grid.cell_area_km2[outer, 0] / grid.cell_area_km2[inner, 0] == pytest.approx(
+        (R + r * math.cos(grid.v[outer])) / (R + r * math.cos(grid.v[inner])), rel=1e-12)
+
+
+def test_rows_run_from_the_inner_equator_through_the_pole_to_the_outer(grid):
+    v = np.degrees(grid.v)
+    assert v[grid.h // 2 - 1] < 0 < v[grid.h // 2] or abs(v[grid.h // 2]) < 360 / grid.h
+    assert abs(abs(v[0]) - 180) < 360 / grid.h and abs(abs(v[-1]) - 180) < 360 / grid.h
+    assert grid.row_scale.max() == pytest.approx((R + r) / R, rel=1e-3)
+    assert grid.row_scale.min() == pytest.approx((R - r) / R, rel=1e-3)
+
+
+def test_the_sheet_wraps_both_ways(grid):
+    assert grid.edge == "torus" and grid.wraps and grid.wraps_y
+    assert grid.width_km == pytest.approx(2 * math.pi * R)
+    # Chart km: square cells of 2 pi R / w; the ground's own height is 2 pi r.
+    assert grid.height_km == pytest.approx(grid.h * grid.cell_km)
+    assert grid.dy_km * grid.h == pytest.approx(2 * math.pi * r)
+
+
+def test_one_step_across_each_seam_is_one_cell_on_the_ground(grid):
+    x, y = grid.x_km, grid.y_km
+    outer = grid.h // 2
+    across_u = grid.distance_km(x[0], y[outer], x[-1], y[outer])
+    assert across_u == pytest.approx(grid.dlon_km[outer, 0], rel=1e-9)
+    across_v = grid.distance_km(x[10], y[0], x[10], y[-1])
+    assert across_v == pytest.approx(grid.dy_km, rel=1e-9)
+    corner = grid.distance_km(x[0], y[0], x[-1], y[-1])
+    assert corner == pytest.approx(math.hypot(grid.dy_km, grid.dlon_km[0, 0]), rel=0.02)
+
+
+def test_east_west_steps_are_shorter_round_the_inner_equator(grid):
+    x, y = grid.x_km, grid.y_km
+    step = 10
+    outer = grid.distance_km(x[0], y[grid.h // 2], x[step], y[grid.h // 2])
+    inner = grid.distance_km(x[0], y[0], x[step], y[0])
+    assert outer / inner == pytest.approx(grid.row_scale[grid.h // 2] / grid.row_scale[0], rel=1e-9)
+
+
+def _path_km(grid, xa, ya, dx, dy, steps=4000):
+    """The ground length of a straight chart path by quadrature."""
+    t = (np.arange(steps) + 0.5) / steps
+    v = 2 * math.pi * (ya + t * dy) / grid.height_km
+    east = dx / steps * (R + r * np.cos(v)) / R
+    north = np.full(steps, dy / steps * grid.dy_km / grid.cell_km)
+    return float(np.hypot(east, north).sum())
+
+
+@pytest.mark.parametrize("cells", [(3, 2), (20, 0), (0, 9), (25, 12), (-30, -14)])
+def test_distances_agree_with_the_chart_path_on_the_ground(grid, cells):
+    dc, dr = cells
+    xa, ya = grid.x_km[40], grid.y_km[7]
+    dx, dy = dc * grid.cell_km, dr * grid.cell_km
+    measured = float(grid.distance_km(xa, ya, xa + dx, ya + dy))
+    assert measured == pytest.approx(_path_km(grid, xa, ya, dx, dy), rel=0.02)
+
+
+def test_distance_to_takes_the_short_way_across_both_seams(grid):
+    mask = np.zeros((grid.h, grid.w), dtype=bool)
+    mask[0, 0] = True
+    km, nearest = grid.distance_to(mask)
+    assert km[0, 0] == 0.0 and (nearest == 0).all()
+    # The far corner is one diagonal step away, across both seams.
+    assert km[-1, -1] == pytest.approx(float(grid.distance_km(grid.x_km[0], grid.y_km[0],
+                                                              grid.x_km[-1], grid.y_km[-1])), rel=1e-6)
+    rows, cols = np.indices(km.shape)
+    exact = grid.distance_km(grid.x_km[0], grid.y_km[0], grid.x_km[cols], grid.y_km[rows])
+    assert np.allclose(km, exact, rtol=1e-6)
+
+
+def test_the_gradient_measures_on_the_ground(grid):
+    u = 2 * math.pi * grid.x2d_km / grid.width_km
+    v = grid.v2d
+    east, north = grid.gradient(np.sin(u) + np.cos(v))
+    # d/ds_east = (1 / (R + r cos v)) d/du ; d/ds_north = (1 / r) d/dv.
+    want_east = np.cos(u) / (R + r * np.cos(v))
+    want_north = -np.sin(v) / r
+    assert np.allclose(east, want_east, atol=2e-3 * np.abs(want_east).max())
+    assert np.allclose(north, want_north, atol=2e-3 * np.abs(want_north).max())
+
+
+def test_noise_is_seamless_because_it_is_sampled_on_the_doughnut(grid):
+    xyz = grid.xyz
+    # Opposite edges sit one cell apart in space, both ways round.
+    gap_u = np.linalg.norm(xyz[:, 0] - xyz[:, -1], axis=-1) * grid.noise_scale_km
+    gap_v = np.linalg.norm(xyz[0] - xyz[-1], axis=-1) * grid.noise_scale_km
+    assert np.allclose(gap_u, grid.dlon_km[:, 0], rtol=1e-3)
+    assert np.allclose(gap_v, grid.dy_km, rtol=1e-3)
+
+
+def test_a_doughnut_config_and_its_sheet_give_the_same_grid():
+    from world import torus_world
+    from world.config import PlanetConfig
+    raw = torus_world.settings({"torus_major_km": 5000.0, "torus_aspect": 2.5})
+    cfg = PlanetConfig(**{k: v for k, v in raw.items() if k in PlanetConfig.__dataclass_fields__})
+    grid = planar_grid_for(cfg)
+    assert isinstance(grid, TorusGrid) and grid.torus == pytest.approx((5000.0, 2000.0))
+    sheet = sheet_of(grid)
+    again = sheet_grid(sheet, grid.h, grid.w)
+    assert isinstance(again, TorusGrid) and np.allclose(again.cell_area_km2, grid.cell_area_km2)

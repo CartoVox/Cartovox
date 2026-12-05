@@ -167,6 +167,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "flat_workshop": "tectonics",
     "flat_sun": "orbit",
     "ringworld": "orbit",
+    # A doughnut planet's size, density and spin: its gravity, day and
+    # sunlight round the tube (docs/design/torus-worlds.md).
+    "torus_world": "orbit",
     "flat_almanac": "orbit",
     "flat_climate": "climate",
     "flat_currents": "climate",
@@ -469,6 +472,9 @@ MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
     ("ringworld", "ring_pattern_strength"): "tectonics",
     ("ringworld", "ring_rim_height_m"): "tectonics",
     ("ringworld", "ring_rim_sea_percent"): "tectonics",
+    ("torus_world", "torus_landform"): "tectonics",
+    ("torus_world", "torus_pattern_strength"): "tectonics",
+    ("torus_world", "torus_physics_note"): "atlas",
     ("plates", "plate_width_world"): "atlas",
     ("plates", "plate_width_continent"): "atlas",
     ("plates", "plate_width_region"): "atlas",

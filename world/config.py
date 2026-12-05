@@ -168,7 +168,7 @@ class PlanetConfig:
     flat_outline: str = "rectangle"    # rectangle, ellipse, or mask (a picture)
     flat_width_km: float = 6000.0      # the sheet, east to west
     flat_height_km: float = 4000.0     # the sheet, north to south
-    flat_edge: str = "sea"             # sea, walled, or wrap (a torus)
+    flat_edge: str = "sea"             # sea, walled, wrap (a flat torus), ring or torus (a doughnut planet)
     flat_mask_path: str = ""           # the outline picture: light is the world
     ring_rim_sea_percent: float = 0.0  # older saved rings keep their original shoreline
     ring_rim_height_m: float = 1500.0
@@ -186,6 +186,16 @@ class PlanetConfig:
     ring_daylight: float = 0.5         # fraction of a lighting cycle exposed to the central lamp
     ring_spill_mountains: bool = False  # sediment piled against the rim walls (world/ringworld.py)
     ring_transit_kmh: float = 600.0    # the rim transit's pace in the Journey Lab; 0 is none
+    # A doughnut planet (flat_edge "torus", world/torus_world.py): its
+    # major and minor radii, bulk density, an author's spin (0 is the
+    # shape's own equilibrium spin) and its terrain pattern.
+    torus_major_km: float = 6000.0
+    torus_minor_km: float = 2000.0
+    torus_density_gcc: float = 5.5
+    torus_spin_hours: float = 0.0
+    torus_landform: str = "continental"
+    torus_pattern_strength: float = 0.75
+    torus_physics_note: str = ""
     flat_sun: str = "circling"         # circling, fixed, or twin
     flat_sun_height_km: float = 3000.0  # how high the sun rides over the plane
     flat_sun_reach: float = 1.2        # how far its light falls, x the sheet's half-diagonal
@@ -963,6 +973,7 @@ SETTING_CHOICES = {
         ("sea", "Open sea all round"),
         ("walled", "A wall at the world's end"),
         ("ring", "Ringworld"),
+        ("torus", "Doughnut planet"),
         ("wrap", "Wraps round, east to west and north to south"),
     ),
     "flat_sun": (
@@ -1177,6 +1188,11 @@ LIMITS = {
     "ring_pattern_strength": (0.0, 1.0),
     # A flat sheet is at least 500 km a side (studio_routes/flat_worlds.py);
     # a ring may be a habitat cylinder a few km round (world/ringworld.py).
+    "torus_major_km": (500.0, 6366.0),
+    "torus_minor_km": (40.0, 5800.0),
+    "torus_density_gcc": (1.0, 12.0),
+    "torus_spin_hours": (0.0, 2000.0),
+    "torus_pattern_strength": (0.0, 1.0),
     "flat_width_km": (5.0, 40000.0),
     "flat_height_km": (5.0, 40000.0),
     "flat_sun_height_km": (100.0, 40000.0),
@@ -1473,6 +1489,8 @@ _HIDDEN_IN_STUDIO = {
     "ring_landform", "ring_sectors", "ring_pattern_strength",
     "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
     "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_spill_mountains", "ring_transit_kmh",
+    "torus_major_km", "torus_minor_km", "torus_density_gcc", "torus_spin_hours",
+    "torus_landform", "torus_pattern_strength", "torus_physics_note",
     "flat_sun", "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
     "flat_wind_turn_deg", "flat_spin_gradient",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
