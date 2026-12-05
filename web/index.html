@@ -10116,7 +10116,7 @@
                 <option value="default" data-i18n="Built-in palette">Built-in palette</option>
               </select>
             </label>
-            <label><span data-i18n="Paper width">Paper width</span>
+            <label><span data-i18n="Sheet size">Sheet size</span>
               <select id="vector-map-size">
                 <option value="a4">A4, 297 mm</option>
                 <option value="a3" selected>A3, 420 mm</option>
@@ -10127,7 +10127,34 @@
                 <option value="tabloid" data-i18n="US Tabloid, 17 in">US Tabloid, 17 in</option>
                 <option value="poster-24" data-i18n="Poster, 24 in">Poster, 24 in</option>
                 <option value="poster-36" data-i18n="Poster, 36 in">Poster, 36 in</option>
+                <option value="poster-18x24" data-i18n="Poster, exactly 18 x 24 in">Poster, exactly 18 x 24 in</option>
+                <option value="poster-24x36" data-i18n="Poster, exactly 24 x 36 in">Poster, exactly 24 x 36 in</option>
+                <option value="poster-27x40" data-i18n="Poster, exactly 27 x 40 in">Poster, exactly 27 x 40 in</option>
+                <option value="custom" data-i18n="Custom poster size">Custom poster size</option>
               </select>
+              <small id="vector-map-size-note" class="vector-map-wait"></small>
+            </label>
+            <label id="vector-map-custom" hidden><span data-i18n="Custom size">Custom size</span>
+              <span class="vector-map-custom-row">
+                <input type="number" id="vector-map-page-width" min="4" max="2000" step="any" value="24"
+                       aria-label="Custom width" data-i18n-attrs="aria-label">
+                <span aria-hidden="true">x</span>
+                <input type="number" id="vector-map-page-height" min="4" max="2000" step="any" value="36"
+                       aria-label="Custom height" data-i18n-attrs="aria-label">
+                <select id="vector-map-page-unit" aria-label="Unit" data-i18n-attrs="aria-label"
+                        data-i18n-aria-label="Unit|measure">
+                  <option value="in" selected data-i18n="in|length">in</option>
+                  <option value="mm" data-i18n="mm">mm</option>
+                </select>
+              </span>
+            </label>
+            <label><span data-i18n="Colour">Colour</span>
+              <select id="vector-map-colour" disabled>
+                <option value="srgb" selected data-i18n="Screen (sRGB)">Screen (sRGB)</option>
+                <option value="cmyk" data-i18n="Print (CMYK)">Print (CMYK)</option>
+              </select>
+              <small id="vector-map-colour-wait" class="vector-map-wait" hidden
+                     data-i18n="Print colour is for PDF: choose PDF as the format to set it.">Print colour is for PDF: choose PDF as the format to set it.</small>
             </label>
             <label><span data-i18n="Page edges">Page edges</span>
               <select id="vector-map-edges" disabled>
@@ -10157,6 +10184,8 @@
               <label data-i18n="Ocean"><input type="checkbox" name="vector-map-layer" value="ocean" checked> Ocean</label>
               <label data-i18n="Sea depths"><input type="checkbox" name="vector-map-layer" value="sea-depths" checked> Sea depths</label>
               <label data-i18n="Land"><input type="checkbox" name="vector-map-layer" value="land" checked> Land</label>
+              <label data-i18n="Shaded relief"
+                     title="The World map's hill shading over the land, a picture drawn at 300 dpi for the sheet you choose." data-i18n-attrs="title"><input type="checkbox" name="vector-map-layer" value="shaded-relief"> Shaded relief</label>
               <label data-i18n="Lakes and salt pans"><input type="checkbox" name="vector-map-layer" value="lakes" checked> Lakes and salt pans</label>
               <label data-i18n="Realm fills, tinted"><input type="checkbox" name="vector-map-layer" value="realm-fills"> Realm fills, tinted</label>
               <label data-i18n="Realm borders"><input type="checkbox" name="vector-map-layer" value="realm-borders" checked> Realm borders</label>
@@ -10190,6 +10219,7 @@
               <label data-i18n="Deposits"><input type="checkbox" name="vector-map-layer" value="deposits"> Deposits</label>
           </fieldset>
           <p id="vector-map-note" class="side-note" data-keep-note></p>
+          <p id="vector-map-preflight" class="vector-map-preflight" aria-live="polite" hidden></p>
           <p id="vector-map-status" class="atlas-pdf-status" role="status"
              aria-live="polite" data-panel-status></p>
         </div>

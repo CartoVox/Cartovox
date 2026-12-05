@@ -36299,3 +36299,40 @@ Arrows point downwind. H and L mark pressure centres. Monsoons mark wetter seaso
 Drawing the wind map	Windkarte wird gezeichnet	Dessin de la carte des vents	Dibujando el mapa de vientos	A desenhar o mapa de ventos	Rysowanie mapy wiatrów
 The wind map could not be drawn.	Die Windkarte konnte nicht gezeichnet werden.	La carte des vents n’a pas pu être dessinée.	No se pudo dibujar el mapa de vientos.	Não foi possível desenhar o mapa de ventos.	Nie udało się narysować mapy wiatrów.
 Wind map downloaded.	Windkarte heruntergeladen.	Carte des vents téléchargée.	Mapa de vientos descargado.	Mapa de ventos descarregado.	Pobrano mapę wiatrów.
+Sheet size	Blattgröße	Taille de la feuille	Tamaño de la hoja	Tamanho da folha	Rozmiar arkusza
+Poster, exactly 18 x 24 in	Poster, genau 18 x 24 Zoll	Affiche, exactement 18 x 24 po	Póster, exactamente 18 x 24 pulg.	Cartaz, exatamente 18 x 24 pol.	Plakat, dokładnie 18 x 24 cale
+Poster, exactly 24 x 36 in	Poster, genau 24 x 36 Zoll	Affiche, exactement 24 x 36 po	Póster, exactamente 24 x 36 pulg.	Cartaz, exatamente 24 x 36 pol.	Plakat, dokładnie 24 x 36 cali
+Poster, exactly 27 x 40 in	Poster, genau 27 x 40 Zoll	Affiche, exactement 27 x 40 po	Póster, exactamente 27 x 40 pulg.	Cartaz, exatamente 27 x 40 pol.	Plakat, dokładnie 27 x 40 cali
+Custom poster size	Eigene Postergröße	Taille d’affiche personnalisée	Tamaño de póster personalizado	Tamanho de cartaz personalizado	Własny rozmiar plakatu
+Custom size	Eigene Größe	Taille personnalisée	Tamaño personalizado	Tamanho personalizado	Własny rozmiar
+Custom width	Eigene Breite	Largeur personnalisée	Ancho personalizado	Largura personalizada	Własna szerokość
+Custom height	Eigene Höhe	Hauteur personnalisée	Alto personalizado	Altura personalizada	Własna wysokość
+mm	mm	mm	mm	mm	mm
+Print colour is for PDF: choose PDF as the format to set it.	Druckfarbe gibt es nur für PDF: Wähle PDF als Format, um sie einzustellen.	La couleur d’impression est pour le PDF : choisissez PDF comme format pour la régler.	El color de impresión es para PDF: elige PDF como formato para ajustarlo.	A cor de impressão é para PDF: escolha PDF como formato para a definir.	Kolor do druku dotyczy PDF: wybierz PDF jako format, aby go ustawić.
+Shaded relief	Schummerung	Relief ombré	Relieve sombreado	Relevo sombreado	Cieniowanie rzeźby terenu
+The World map's hill shading over the land, a picture drawn at 300 dpi for the sheet you choose.	Die Geländeschattierung der Weltkarte über dem Land, ein Bild mit 300 dpi für das gewählte Blatt.	L’ombrage du relief de la carte du monde sur les terres, une image dessinée à 300 dpi pour la feuille choisie.	El sombreado del relieve del mapa del mundo sobre la tierra, una imagen dibujada a 300 ppp para la hoja que elijas.	O sombreamento do relevo do mapa-múndi sobre a terra, uma imagem desenhada a 300 dpi para a folha escolhida.	Cieniowanie rzeźby z mapy świata na lądzie, obraz rysowany w 300 dpi dla wybranego arkusza.
+A custom sheet is 100 to 2,000 mm (about 4 to 78 in) on each side.	Ein eigenes Blatt misst auf jeder Seite 100 bis 2.000 mm (etwa 4 bis 78 Zoll).	Une feuille personnalisée mesure de 100 à 2 000 mm (environ 4 à 78 po) de chaque côté.	Una hoja personalizada mide de 100 a 2000 mm (unas 4 a 78 pulg.) por lado.	Uma folha personalizada mede de 100 a 2000 mm (cerca de 4 a 78 pol.) de cada lado.	Własny arkusz ma od 100 do 2000 mm (około 4 do 78 cali) z każdej strony.
+The page is exactly this size, turned to hold the largest map.	Die Seite hat genau diese Größe und wird so gedreht, dass die Karte am größten wird.	La page fait exactement cette taille, tournée pour contenir la plus grande carte.	La página tiene exactamente este tamaño, girada para que el mapa sea lo más grande posible.	A página tem exatamente este tamanho, rodada para conter o maior mapa possível.	Strona ma dokładnie ten rozmiar i jest obrócona tak, by zmieścić jak największą mapę.
+The sheet is this wide; its height follows the map.	Das Blatt ist so breit; seine Höhe richtet sich nach der Karte.	La feuille a cette largeur ; sa hauteur suit la carte.	La hoja tiene este ancho; su alto sigue al mapa.	A folha tem esta largura; a altura acompanha o mapa.	Arkusz ma tę szerokość; jego wysokość wynika z mapy.
+{width} x {height} in landscape	{width} x {height} Zoll quer	{width} x {height} po paysage	{width} x {height} pulg. horizontal	{width} x {height} pol. paisagem	{width} x {height} cali poziomo
+{width} x {height} in portrait	{width} x {height} Zoll hoch	{width} x {height} po portrait	{width} x {height} pulg. vertical	{width} x {height} pol. retrato	{width} x {height} cali pionowo
+{width} x {height} mm landscape	{width} x {height} mm quer	{width} x {height} mm paysage	{width} x {height} mm horizontal	{width} x {height} mm paisagem	{width} x {height} mm poziomo
+{width} x {height} mm portrait	{width} x {height} mm hoch	{width} x {height} mm portrait	{width} x {height} mm vertical	{width} x {height} mm retrato	{width} x {height} mm pionowo
+{width} x {height} mm	{width} x {height} mm	{width} x {height} mm	{width} x {height} mm	{width} x {height} mm	{width} x {height} mm
+{width} x {height} in	{width} x {height} Zoll	{width} x {height} po	{width} x {height} pulg.	{width} x {height} pol.	{width} x {height} cali
+{width} mm wide, height set by the map	{width} mm breit, Höhe nach der Karte	{width} mm de large, hauteur selon la carte	{width} mm de ancho, alto según el mapa	{width} mm de largura, altura conforme o mapa	{width} mm szerokości, wysokość według mapy
+{width} in wide, height set by the map	{width} Zoll breit, Höhe nach der Karte	{width} po de large, hauteur selon la carte	{width} pulg. de ancho, alto según el mapa	{width} pol. de largura, altura conforme o mapa	{width} cali szerokości, wysokość według mapy
+shaded relief {dpi} dpi	Schummerung {dpi} dpi	relief ombré {dpi} dpi	relieve sombreado {dpi} ppp	relevo sombreado {dpi} dpi	cieniowanie rzeźby {dpi} dpi
+pictures {dpi} dpi	Bilder {dpi} dpi	images {dpi} dpi	imágenes {dpi} ppp	imagens {dpi} dpi	obrazy {dpi} dpi
+CMYK	CMYK	CMJN	CMYK	CMYK	CMYK
+screen colour (sRGB)	Bildschirmfarbe (sRGB)	couleur écran (sRVB)	color de pantalla (sRGB)	cor de ecrã (sRGB)	kolor ekranowy (sRGB)
+mixed colour	gemischte Farbe	couleurs mélangées	color mixto	cor mista	kolory mieszane
+fonts embedded	Schriften eingebettet	polices incorporées	fuentes incrustadas	fontes incorporadas	czcionki osadzone
+fonts not embedded	Schriften nicht eingebettet	polices non incorporées	fuentes no incrustadas	fontes não incorporadas	czcionki nieosadzone
+one flat page	eine flache Seite	une seule page à plat	una sola página plana	uma única página plana	jedna płaska strona
+has layers	hat Ebenen	contient des calques	tiene capas	tem camadas	zawiera warstwy
+{count} pages	{count} Seiten	{count} pages	{count} páginas	{count} páginas	{count} stron
+Will be: {facts}	Wird: {facts}	Sera : {facts}	Será: {facts}	Será: {facts}	Będzie: {facts}
+Checked in the file: {facts}	In der Datei geprüft: {facts}	Vérifié dans le fichier : {facts}	Comprobado en el archivo: {facts}	Verificado no ficheiro: {facts}	Sprawdzone w pliku: {facts}
+Drawing the PDF, then checking the file.	Das PDF wird gezeichnet, dann wird die Datei geprüft.	Dessin du PDF, puis vérification du fichier.	Dibujando el PDF y después comprobando el archivo.	A desenhar o PDF e depois a verificar o ficheiro.	Rysowanie PDF, potem sprawdzanie pliku.
+in|length	Zoll	po	pulg.	pol.	cal.

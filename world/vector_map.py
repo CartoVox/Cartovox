@@ -60,8 +60,36 @@ DEFAULT_LAND = "bands"
 #: America stocks (Letter and Tabloid landscape, 24 and 36 inch posters).
 PAPER_MM = {"a4": 297.0, "a3": 420.0, "a2": 594.0, "a1": 841.0, "a0": 1189.0,
             "letter": 279.4, "tabloid": 431.8, "poster-24": 609.6, "poster-36": 914.4}
+#: Exact posters, short side by long side in inches: the page is this size,
+#: turned whichever way holds the map larger, and the map, title and key are
+#: laid out to fill it (a print shop prints the PDF at the size it says).
+POSTER_IN = {"poster-18x24": (18.0, 24.0), "poster-24x36": (24.0, 36.0),
+             "poster-27x40": (27.0, 40.0)}
+#: An exact sheet the author measures, in inches or millimetres.
+CUSTOM_SIZE = "custom"
+CUSTOM_MM = (100.0, 2000.0)
+PAGE_UNITS = ("in", "mm")
+SIZES = tuple(PAPER_MM) + tuple(POSTER_IN) + (CUSTOM_SIZE,)
+#: The sheets measured in inches, for saying a size back in the author's units.
+INCH_SIZES = frozenset({"letter", "tabloid", "poster-24", "poster-36", *POSTER_IN})
 DEFAULT_SIZE = "a3"
 PT_PER_MM = 72.0 / 25.4
+#: A PDF's colour: as on screen, or separated for a press (world/pdf_cmyk.py).
+COLOURS = ("srgb", "cmyk")
+#: The least resolution a raster keeps at its printed size, pixels per inch:
+#: what a print shop asks of every picture in a poster.
+PRINT_DPI = 300.0
+#: The shaded relief's two inks: a cool shadow and a warm light, each laid
+#: over the land's fills at its own strength (see _Builder.shaded_relief).
+RELIEF_SHADOW = (30, 36, 50)
+RELIEF_LIGHT = (255, 249, 232)
+#: How much deeper than the World map's own light the relief is laid: over
+#: flat band colours, without the pixel-sized texture the screen map has,
+#: the World map's strength barely reads on a wall.
+RELIEF_GAIN = 3.0
+#: Rows of the relief worked at once: a 24 x 36 inch poster's relief is
+#: some 50 million pixels, never held as more than a band of floats.
+RELIEF_BAND_ROWS = 256
 #: Projections whose interruptions a vector path cannot follow here.
 FALLBACK_PROJECTIONS = frozenset(BUTTERFLY_IDS)
 
@@ -70,6 +98,8 @@ LAYERS: Tuple[Tuple[str, str, bool], ...] = (
     ("ocean", "Ocean", True),
     ("sea-depths", "Sea depths", True),
     ("land", "Land", True),
+    # The World map's light over the land, one raster at the print's resolution.
+    ("shaded-relief", "Shaded relief", False),
     # Thematic views, each traced from the saved fields; off unless ticked.
     ("geology", "Bedrock geology", False),
     ("soils", "Soils", False),
@@ -235,6 +265,70 @@ class Picture:
 
 
 @dataclass
+class Shade:
+    """Shaded relief over a box of the sheet, painted when it is written.
+
+    Two inks, a shadow and a light, each laid at its own strength per pixel
+    (``paint`` gives the strength, 0-255, and which ink, a band of rows at a
+    time), so the fills underneath show through: shadow over a band colour is
+    that colour multiplied darker, as the World map shades its relief. It is
+    drawn ``dpi`` pixels to the inch of its printed box; a writer that needs
+    fewer asks ``paint`` for fewer.
+    """
+    id: str
+    label: str
+    x: float
+    y: float
+    width: float
+    height: float
+    dpi: float
+    paint: Any = field(repr=False, compare=False)
+    shadow: Tuple[int, int, int] = RELIEF_SHADOW
+    light: Tuple[int, int, int] = RELIEF_LIGHT
+
+    def pixels(self, dpi: Optional[float] = None) -> Tuple[int, int]:
+        """Columns and rows at ``dpi`` (the shade's own by default), rounded
+        up so the resolution is never under what was asked."""
+        dpi = self.dpi if dpi is None else float(dpi)
+        return (max(1, int(math.ceil(self.width / 72.0 * dpi - 1e-6))),
+                max(1, int(math.ceil(self.height / 72.0 * dpi - 1e-6))))
+
+    def bands(self, columns: int, rows: int):
+        """(top row, strength uint8, light bool) for every band of rows."""
+        for top in range(0, rows, RELIEF_BAND_ROWS):
+            bottom = min(rows, top + RELIEF_BAND_ROWS)
+            strength, light = self.paint(columns, rows, top, bottom)
+            yield top, strength, light
+
+    def rgba(self, columns: int, rows: int) -> np.ndarray:
+        """The shade as one RGBA picture, for a writer that takes only those."""
+        out = np.zeros((rows, columns, 4), dtype=np.uint8)
+        shadow, light = np.array(self.shadow, np.uint8), np.array(self.light, np.uint8)
+        for top, strength, lit in self.bands(columns, rows):
+            band = out[top:top + len(strength)]
+            band[..., :3] = np.where(lit[..., None], light, shadow)
+            band[..., 3] = strength
+        return out
+
+    def png(self, columns: int, rows: int) -> bytes:
+        """The shade as a palette PNG: 128 strengths of each ink, one byte a
+        pixel, so a poster's relief stays a size an editor opens."""
+        from PIL import Image
+        index = np.zeros((rows, columns), dtype=np.uint8)
+        for top, strength, lit in self.bands(columns, rows):
+            index[top:top + len(strength)] = (strength >> 1) + np.where(lit, 128, 0).astype(np.uint8)
+        picture = Image.frombytes("P", (columns, rows), index.tobytes())
+        del index
+        palette = np.concatenate([np.tile(np.array(self.shadow, np.uint8), (128, 1)),
+                                  np.tile(np.array(self.light, np.uint8), (128, 1))])
+        picture.putpalette(palette.ravel().tolist())
+        alphas = np.tile(np.arange(128, dtype=np.uint8) * 2, 2)
+        buffer = io.BytesIO()
+        picture.save(buffer, format="PNG", compress_level=6, transparency=alphas.tobytes())
+        return buffer.getvalue()
+
+
+@dataclass
 class Layer:
     id: str
     label: str
@@ -260,6 +354,33 @@ class VectorMap:
     size: str
     layers: List[Layer]
     fallback: bool = False
+    #: Whether the page is exactly the size asked for (a poster), or only as
+    #: wide (the paper widths, whose height follows the map).
+    exact: bool = False
+    #: "landscape", "portrait" or "square": how the sheet stands.
+    orientation: str = ""
+
+
+def walk_items(layers: Iterable[Layer]):
+    """Every item of the layers and their sublayers, bottom to top."""
+    for layer in layers:
+        yield from layer.items
+        yield from walk_items(layer.sublayers)
+
+
+def shift_layers(layers: Iterable[Layer], dx: float, dy: float) -> None:
+    """Move everything drawn by (dx, dy) points, in place."""
+    offset = np.array([dx, dy])
+    for item in walk_items(layers):
+        if isinstance(item, Area):
+            item.rings = [ring + offset for ring in item.rings]
+        elif isinstance(item, Lines):
+            item.lines = [line + offset for line in item.lines]
+        else:
+            item.x += dx
+            item.y += dy
+            if isinstance(item, Label) and item.path is not None:
+                item.path = item.path + offset
 
 
 def _unique_ids():
@@ -592,6 +713,21 @@ class Lens:
         x, y = self.to_sheet(np.array([[turned, float(lat)]]))[0]
         return float(x), float(y)
 
+    def inverse(self, fx: np.ndarray, fy: np.ndarray
+                ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Fractions of the map's box to (longitude, latitude, on the world),
+        the world's own longitudes: the turn the sheet is drawn with undone."""
+        fx = np.asarray(fx, dtype=np.float64)
+        fy = np.asarray(fy, dtype=np.float64)
+        if self.solid is not None:
+            lon, lat, valid = self.solid.inverse(fx, fy)
+            return np.asarray(lon, np.float64), np.asarray(lat, np.float64), np.asarray(valid, bool)
+        lon, lat, valid = inverse_fraction(self.projection, fx, fy)
+        lon = (np.asarray(lon, np.float64) + self.centre + 180.0) % 360.0 - 180.0
+        lat = np.asarray(lat, np.float64)
+        valid = np.asarray(valid, bool) & (np.abs(lat) <= self.lat_limit + 1e-9)
+        return lon, lat, valid
+
     def visible(self, lat: float) -> bool:
         return abs(float(lat)) <= self.lat_limit + 1e-9
 
@@ -714,6 +850,25 @@ class Tracer:
         return out
 
 
+def sample_cells(field: np.ndarray, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+    """A grid field read bilinearly between cell centres at degrees, round
+    the date line and held at the poles (the tracer's cell geometry)."""
+    rows, columns = field.shape
+    x = ((np.asarray(lon, np.float64) + 180.0) / 360.0 * columns - 0.5) % columns
+    y = np.clip((90.0 - np.asarray(lat, np.float64)) / 180.0 * rows - 0.5, 0.0, rows - 1.0)
+    x0 = np.floor(x)
+    y0 = np.floor(y)
+    tx = (x - x0).astype(np.float32)
+    ty = (y - y0).astype(np.float32)
+    x0 = x0.astype(np.intp) % columns
+    x1 = (x0 + 1) % columns
+    y0 = y0.astype(np.intp)
+    y1 = np.minimum(y0 + 1, rows - 1)
+    upper = field[y0, x0] * (1.0 - tx) + field[y0, x1] * tx
+    lower = field[y1, x0] * (1.0 - tx) + field[y1, x1] * tx
+    return upper * (1.0 - ty) + lower * ty
+
+
 def cell_degrees(columns: np.ndarray, rows: np.ndarray, shape: Tuple[int, int],
                  centred: bool = True) -> np.ndarray:
     """Cell coordinates to degrees; ``centred`` adds the half cell."""
@@ -736,8 +891,15 @@ GRATICULE_STEP = 30.0
 def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = None,
                   layers: Any = None, size: Any = None, fmt: Any = "svg",
                   wind_season: Any = None, graticule_step: Any = None,
-                  edges: Any = None, realm_palette: Any = None) -> Dict[str, Any]:
-    """Validated choices; raises ValueError with an author-facing reason."""
+                  edges: Any = None, realm_palette: Any = None, page_width: Any = None,
+                  page_height: Any = None, page_unit: Any = None,
+                  colour: Any = None) -> Dict[str, Any]:
+    """Validated choices; raises ValueError with an author-facing reason.
+
+    ``size`` is a paper width (the height follows the map), an exact poster,
+    or "custom" with ``page_width`` and ``page_height`` in ``page_unit``
+    ("in" or "mm"); ``colour`` is a PDF's, "srgb" or "cmyk".
+    """
     fmt = str(fmt or "svg").strip().lower()
     edges = str(edges or "margins").strip().lower()
     if edges not in EDGES:
@@ -758,9 +920,30 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
     if land not in LAND_MODES:
         raise ValueError("Land is filled with elevation bands, biomes or one flat colour.")
     size = str(size or DEFAULT_SIZE).strip().lower()
-    if size not in PAPER_MM:
+    if size not in SIZES:
         raise ValueError("The sheet is sized to A4, A3, A2, A1 or A0 paper, US Letter, "
-                         "US Tabloid, or a 24 or 36 inch poster.")
+                         "US Tabloid, a 24 or 36 inch poster width, an exact 18 x 24, "
+                         "24 x 36 or 27 x 40 inch poster, or a custom size.")
+    page_mm: Optional[Tuple[float, float]] = None
+    unit = "in" if size in INCH_SIZES else "mm"
+    if size in POSTER_IN:
+        page_mm = tuple(round(side * 25.4, 3) for side in POSTER_IN[size])
+    elif size == CUSTOM_SIZE:
+        unit = str(page_unit or "in").strip().lower()
+        if unit not in PAGE_UNITS:
+            raise ValueError("Give a custom size in inches or millimetres.")
+        try:
+            sides = [float(page_width), float(page_height)]
+        except (TypeError, ValueError):
+            raise ValueError("A custom size needs a width and a height.") from None
+        sides = [side * (25.4 if unit == "in" else 1.0) for side in sides]
+        low, high = CUSTOM_MM
+        if not all(math.isfinite(side) and low - 1e-6 <= side <= high + 1e-6 for side in sides):
+            raise ValueError("A custom sheet is 100 to 2,000 mm (about 4 to 78 in) on each side.")
+        page_mm = (round(sides[0], 3), round(sides[1], 3))
+    colour = str(colour or "srgb").strip().lower()
+    if colour not in COLOURS:
+        raise ValueError("Choose screen colour (sRGB) or print colour (CMYK).")
     if layers is None or layers == "" or layers == []:
         chosen = list(DEFAULT_LAYERS)
     else:
@@ -788,7 +971,66 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
             "size": size, "format": fmt, "wind_season": wind_season, "graticule_step": step,
             # Bleed is a printed page's; an SVG is a drawing.
             "edges": edges if fmt == "pdf" else "margins",
-            "realm_palette": chosen_palette}
+            "realm_palette": chosen_palette,
+            # An exact sheet's two sides in millimetres, as given; None for a
+            # paper width. The unit is the one the size is said back in.
+            "page_mm": page_mm, "page_unit": unit,
+            # A press's colour is a printed page's; an SVG is in screen colour.
+            "colour": colour if fmt == "pdf" else "srgb"}
+
+
+#: The title band's height per unit of the map's width (6% of an A-sheet
+#: whose map is 93% of it), so an exact sheet's title sits as a paper one's.
+TITLE_SHARE = 0.06 / 0.93
+
+
+def _exact_fit(width: float, height: float, aspect: float, titled: bool,
+               reserve: float) -> Tuple[float, float, float]:
+    """(margin, title band, map width) for an exact sheet: the largest map of
+    ``aspect`` that fits with its title above and ``reserve`` points of key
+    below it."""
+    margin = round(min(width, height) * 0.035, 2)
+    room = width - 2.0 * margin
+    map_width = min(room, (height - 2.0 * margin - reserve) * aspect)
+    title = margin
+    if titled:
+        titled_width = min(room, (height - margin - reserve) / (TITLE_SHARE + 1.0 / aspect))
+        if titled_width * TITLE_SHARE >= margin:
+            map_width, title = titled_width, round(titled_width * TITLE_SHARE, 2)
+    return margin, title, max(map_width, 1.0)
+
+
+def sheet_layout(options: Mapping[str, Any], aspect: float, titled: bool,
+                 reserve: float = 0.0) -> Dict[str, Any]:
+    """The sheet and the map's box on it, in points.
+
+    A paper width is that wide and as tall as the title, the map and a margin
+    need (the key grows it later). An exact sheet is its own size, turned
+    whichever way holds the larger map, with the map centred across it.
+    """
+    page_mm = options.get("page_mm")
+    if not page_mm:
+        width = PAPER_MM[options["size"]] * PT_PER_MM
+        margin = round(width * 0.035, 2)
+        title_band = round(width * 0.06, 2) if titled else margin
+        map_width = width - 2 * margin
+        map_height = map_width / aspect
+        height = round(title_band + map_height + margin, 2)
+        return {"exact": False, "width": width, "height": height, "margin": margin,
+                "box": (margin, title_band, map_width, map_height),
+                "orientation": "landscape" if width >= height else "portrait"}
+    short, long = sorted(float(side) * PT_PER_MM for side in page_mm)
+    fits = []
+    for orientation, (width, height) in (("landscape", (long, short)), ("portrait", (short, long))):
+        margin, title, map_width = _exact_fit(width, height, aspect, titled, reserve)
+        fits.append((map_width, orientation, width, height, margin, title))
+    # The larger map wins; landscape on a tie, as a world map is drawn.
+    map_width, orientation, width, height, margin, title = max(fits, key=lambda fit: fit[0])
+    if abs(long - short) < 0.01:
+        orientation = "square"
+    return {"exact": True, "width": width, "height": height, "margin": margin,
+            "box": (round((width - map_width) / 2.0, 2), title, map_width, map_width / aspect),
+            "orientation": orientation}
 
 
 # ---------------------------------------------------------------------------
@@ -813,30 +1055,45 @@ def _format_metres(value: float) -> str:
     return f"{int(round(value)):,} m".replace(",", " ")
 
 
+def sheet_projection(world_dir: str, options: Mapping[str, Any],
+                     presentation: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    """The projection a sheet is drawn in, its turn, and whether it stands in
+    for one a vector path cannot follow."""
+    from .presentation import (MERIDIAN_PROJECTIONS, split_meridian, viewing_projection,
+                               with_world_meridian)
+    if presentation is None:
+        presentation = load_presentation(world_dir)
+    requested = normalise_projection(options.get("projection")
+                                     or viewing_projection(world_dir, presentation))
+    # A flat sheet asked for by name is drawn about the world's meridian.
+    requested = with_world_meridian(world_dir, requested)
+    base, meridian = split_meridian(requested)
+    fallback = base in FALLBACK_PROJECTIONS
+    projection = "equirectangular" if fallback else base
+    # The flat sheets turn, about the world's meridian and any turn the
+    # viewer was showing; the others keep the prime meridian.
+    centre = (_wrap_lon(meridian + float(options.get("centre_lon") or 0.0))
+              if projection in MERIDIAN_PROJECTIONS else 0.0)
+    return {"requested": requested, "projection": projection, "fallback": fallback,
+            "centre": centre}
+
+
 class _Builder:
-    def __init__(self, world_dir: str, options: Mapping[str, Any]):
+    def __init__(self, world_dir: str, options: Mapping[str, Any], *, reserve: float = 0.0,
+                 source: Any = None):
         from .map_appearance import band_ramp_stops
         from .render_studio import Source, water_inks
 
         self.world_dir = world_dir
         self.options = options
-        self.source = Source(world_dir)
+        self.source = source if source is not None else Source(world_dir)
         self.shape = self.source.elevation.shape
         presentation = load_presentation(world_dir)
-        from .presentation import (MERIDIAN_PROJECTIONS, split_meridian, viewing_projection,
-                                   with_world_meridian)
-        requested = normalise_projection(options.get("projection")
-                                         or viewing_projection(world_dir, presentation))
-        # A flat sheet asked for by name is drawn about the world's meridian.
-        requested = with_world_meridian(world_dir, requested)
-        self.requested = requested
-        base, meridian = split_meridian(requested)
-        self.fallback = base in FALLBACK_PROJECTIONS
-        self.projection = "equirectangular" if self.fallback else base
-        # The flat sheets turn, about the world's meridian and any turn the
-        # viewer was showing; the others keep the prime meridian.
-        self.centre = (_wrap_lon(meridian + float(options.get("centre_lon") or 0.0))
-                       if self.projection in MERIDIAN_PROJECTIONS else 0.0)
+        sheet = sheet_projection(world_dir, options, presentation)
+        self.requested = sheet["requested"]
+        self.fallback = sheet["fallback"]
+        self.projection = sheet["projection"]
+        self.centre = sheet["centre"]
         self.style = presentation["map_style"]
         # A layer-tint look's bands, so the file and the sheet agree.
         self.land_stops, self.sea_stops = band_ramp_stops(self.style)
@@ -849,16 +1106,20 @@ class _Builder:
         self._surface_gen = None
         self._shore_gen = None
 
-        width_mm = PAPER_MM[options["size"]]
-        self.width = width_mm * PT_PER_MM
-        margin = round(self.width * 0.035, 2)
-        title_band = round(self.width * 0.06, 2) if "labels" in self.layers_on else margin
-        map_width = self.width - 2 * margin
-        map_height = map_width / sheet_aspect(self.projection)
-        self.height = round(title_band + map_height + margin, 2)
-        self.width_mm = width_mm
+        layout = sheet_layout(options, sheet_aspect(self.projection),
+                              "labels" in self.layers_on, reserve)
+        self.exact = layout["exact"]
+        self.orientation = layout["orientation"]
+        self.margin = layout["margin"]
+        self.width = layout["width"]
+        self.height = layout["height"]
+        self.width_mm = self.width / PT_PER_MM if self.exact else PAPER_MM[options["size"]]
         self.height_mm = self.height / PT_PER_MM
-        self.box = (margin, title_band, map_width, map_height)
+        self.box = layout["box"]
+        map_width = self.box[2]
+        #: How far the map and key run past an exact sheet's foot, less than
+        #: nothing while there is room to spare (see build).
+        self.overflow = self.box[1] + self.box[3] + self.margin - self.height
         # One unit of type and line: 1.0 on an A3 sheet.
         self.scale = map_width / 1130.0
         # A cell is about this many points across; simplification never
@@ -984,6 +1245,66 @@ class _Builder:
             if low <= 0:
                 layer.items.extend(self.below_sea_land())
         layer.items.extend(self.built_ground())
+        return layer
+
+    def relief_factor(self) -> np.ndarray:
+        """What the World map multiplies a land pixel's colour by to shade
+        it, per cell (world/render.py _relief_pixels): one sun, a broad fill
+        light, flat ground left as it is; the classic look's older light."""
+        from .render import hillshade
+        from .sphere import Grid
+        cfg = self.source.cfg
+        exaggeration = float(getattr(cfg, "hillshade_exaggeration", 5.0) or 5.0)
+        azimuth = float(getattr(cfg, "hillshade_azimuth_deg", 315.0))
+        rows, columns = self.shape
+        grid = Grid(int(columns), int(rows), float(self.source.radius_km))
+        ground = np.asarray(self.source.surface, dtype=np.float64)
+        sun = hillshade(grid, ground, exaggeration, azimuth)
+        if self.style == "classic":
+            return (0.42 + 0.78 * sun).astype(np.float32)
+        fill = hillshade(grid, ground, exaggeration * 0.7, azimuth + 85.0, altitude_deg=55.0)
+        flat = 0.72 * math.sin(math.radians(42.0)) + 0.28 * math.sin(math.radians(55.0))
+        contrast = 0.72 * sun + 0.28 * fill - flat
+        strength = 0.94 if self.style == "graphical" else 0.72
+        return (1.0 + strength * contrast).astype(np.float32)
+
+    def shaded_relief(self) -> Layer:
+        """The World map's light over the land as a raster drawn for this
+        sheet: PRINT_DPI pixels to the inch of the map's printed box, each
+        pixel found on the globe through the sheet's own projection.
+
+        Where the World map darkens a colour by a factor f, the shadow ink is
+        laid at 1 - f, which over any fill is that fill times f; where it
+        brightens, the light ink is laid at about what lifts a middle tint
+        as much. Both are deepened by RELIEF_GAIN, the same light and the
+        same slopes, stronger. Sea and anything off the world are left
+        clear, so the sea's depths, lakes and the paper show as they are.
+        """
+        layer = Layer(self.ids("Shaded-relief"), "Shaded relief")
+        factor = self.relief_factor()
+        heights = np.asarray(land_heights(self.source), dtype=np.float32)
+        lens = self.lens
+
+        def paint(columns: int, rows: int, top: int, bottom: int):
+            fx = (np.arange(columns, dtype=np.float64) + 0.5) / columns
+            fy = (np.arange(top, bottom, dtype=np.float64) + 0.5) / rows
+            gx, gy = np.meshgrid(fx, fy)
+            lon, lat, valid = lens.inverse(gx.ravel(), gy.ravel())
+            del gx, gy
+            on_land = valid & (sample_cells(heights, lon, lat) > 0.0)
+            shade = sample_cells(factor, lon, lat)
+            del lon, lat
+            lit = shade > 1.0
+            strength = np.where(lit, np.clip((shade - 1.0) * 1.5 * RELIEF_GAIN, 0.0, 0.5),
+                                np.clip((1.0 - shade) * RELIEF_GAIN, 0.0, 0.75))
+            strength[~on_land] = 0.0
+            shape = (bottom - top, columns)
+            return (np.rint(strength * 255.0).astype(np.uint8).reshape(shape),
+                    (lit & on_land).reshape(shape))
+
+        left, top, width, height = self.box
+        layer.items.append(Shade(self.ids("relief"), "Shaded relief", left, top, width, height,
+                                 PRINT_DPI, paint))
         return layer
 
     def built_ground(self) -> List[Area]:
@@ -2309,7 +2630,7 @@ class _Builder:
         if not self.legends:
             return
         left, top, width, height = self.box
-        margin = left
+        margin = self.margin if self.exact else left
         text = self.size(6.5)
         head = self.size(7.5)
         row = round(text * 1.7, 2)
@@ -2379,14 +2700,22 @@ class _Builder:
             bottom = max(bottom, line_top + head * 0.6 + len(columns[0]) * row)
             layer.sublayers.append(key)
             x += block + gap
+        if self.exact:
+            # An exact sheet keeps its size: build() checks the key fits.
+            self.overflow = bottom + margin - self.height
+            return
         self.height = round(bottom + margin, 2)
         self.height_mm = self.height / PT_PER_MM
 
     # -- the whole ------------------------------------------------------
 
-    def build(self) -> VectorMap:
+    def build(self, fit: bool = False) -> Optional[VectorMap]:
+        """The document. With ``fit``, an exact sheet whose key would run off
+        its foot gives None instead (``overflow`` says by how much), so the
+        map can be drawn again smaller; without, it is drawn as it is."""
         makers = {
             "ocean": self.ocean, "sea-depths": self.sea_depths, "land": self.land,
+            "shaded-relief": self.shaded_relief,
             "lakes": self.lakes, "realm-fills": self.realm_fills,
             "realm-borders": self.realm_borders, "contours": self.contours,
             "coastline": self.coastline, "rivers": self.rivers, "routes": self.routes,
@@ -2407,6 +2736,13 @@ class _Builder:
                 if not layer.empty():
                     layers.append(layer)
         self.lay_out_legends()
+        if self.exact:
+            if fit and self.overflow > 0.5:
+                return None
+            # The title, map and key stand in the middle of the sheet's height.
+            spare = -self.overflow if self.overflow < 0 else 0.0
+            if spare > 0.5:
+                shift_layers(layers, 0.0, round(spare / 2.0, 2))
         spec = PROJECTIONS[projection_base(self.projection)]
         world_name = str(self.names.get("world") or "").strip() or "Untitled world"
         turn = ""
@@ -2431,7 +2767,9 @@ class _Builder:
             width_mm=round(self.width_mm, 2), height_mm=round(self.height_mm, 2),
             projection=self.projection, requested_projection=self.requested,
             centre_lon=self.centre, land=self.options["land"], size=self.options["size"],
-            layers=layers, fallback=self.fallback)
+            layers=layers, fallback=self.fallback, exact=self.exact,
+            orientation=(self.orientation if self.exact
+                         else "landscape" if self.width >= self.height else "portrait"))
 
 
 #: Rebuilt river courses by world, while its saved graph and fields are
@@ -2476,8 +2814,22 @@ def _extend(points: np.ndarray, by: float) -> np.ndarray:
 
 def build_vector_map(world_dir: str, **options: Any) -> VectorMap:
     """The document for a saved world. See :func:`clean_options` for the choices."""
-    cleaned = clean_options(**options)
-    return _Builder(world_dir, cleaned).build()
+    return _build_document(world_dir, clean_options(**options))
+
+
+def _build_document(world_dir: str, cleaned: Mapping[str, Any]) -> VectorMap:
+    """Build; on an exact sheet whose key would run off its foot, build the
+    map again smaller with that much room kept under it (at most twice: the
+    key's type shrinks with the map, so the second try nearly always fits)."""
+    builder = _Builder(world_dir, cleaned)
+    reserve = 0.0
+    for attempt in range(3):
+        document = builder.build(fit=attempt < 2)
+        if document is not None:
+            return document
+        reserve += builder.overflow + 1.0
+        builder = _Builder(world_dir, cleaned, reserve=reserve, source=builder.source)
+    raise AssertionError("unreachable")
 
 
 # ---------------------------------------------------------------------------
@@ -2573,6 +2925,13 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
             "id": item.id, "inkscape:label": item.label, "x": _number(item.x), "y": _number(item.y),
             "width": _number(item.width), "height": _number(item.height),
             "preserveAspectRatio": "none", "xlink:href": data}) + "/>")
+    elif isinstance(item, Shade):
+        import base64
+        data = "data:image/png;base64," + base64.b64encode(item.png(*item.pixels())).decode("ascii")
+        out.append(f"{indent}<image" + _attrs({
+            "id": item.id, "inkscape:label": item.label, "x": _number(item.x), "y": _number(item.y),
+            "width": _number(item.width), "height": _number(item.height),
+            "preserveAspectRatio": "none", "xlink:href": data}) + "/>")
     elif isinstance(item, Label):
         attrs = {"id": item.id, "font-family": SANS if item.sans else SERIF,
                  "font-size": _number(item.size),
@@ -2645,7 +3004,129 @@ def to_pdf(document: VectorMap, edges: str = "margins") -> bytes:
     TrimBox and BleedBox set, as a print shop asks.
     """
     payload = _render(document, "pdf", edges=edges)
+    shades = [item for item in walk_items(document.layers) if isinstance(item, Shade)]
+    if shades:
+        payload = _fill_shades(payload, shades)
     return _print_boxes(payload, document) if edges == "bleed" else payload
+
+
+#: The stand-in Matplotlib draws where a shade goes, a size no picture of
+#: CartoVox's has: _fill_shades finds it and writes the shade in its place.
+SHADE_STUB = (3, 5)
+
+
+def _shade_stub(shade: Shade) -> np.ndarray:
+    """Two inks and two strengths, so Matplotlib writes the stand-in as the
+    shade itself is written: an indexed picture with a soft mask."""
+    rows, columns = SHADE_STUB
+    stub = np.zeros((rows, columns, 4), dtype=np.uint8)
+    stub[..., :3] = shade.shadow
+    stub[0, 0, :3] = shade.light
+    stub[..., 3] = 96
+    stub[0, 0, 3] = 32
+    return stub
+
+
+def _stub_turn(image: Any, shade: Shade) -> Tuple[bool, bool]:
+    """Whether Matplotlib wrote the stand-in's rows (and columns) reversed:
+    where its one light pixel, painted top left, landed in the file."""
+    space = image["/ColorSpace"].get_object()
+    table = space[3].get_object()
+    # A stream, or a string pypdf may have read as text (as pdf_cmyk reads it).
+    table = (table.get_data() if hasattr(table, "get_data")
+             else getattr(table, "original_bytes", None) or bytes(table))
+    entries = [tuple(table[i:i + 3]) for i in range(0, len(table) - 2, 3)]
+    light = entries.index(tuple(shade.light)) if tuple(shade.light) in entries else 0
+    rows, columns = SHADE_STUB
+    depth = int(image.get("/BitsPerComponent", 8))
+    data = np.frombuffer(image.get_data(), dtype=np.uint8)
+    if depth == 8:
+        index = data[:rows * columns].reshape(rows, columns)
+    else:
+        index = np.unpackbits(data.reshape(rows, -1), axis=1, bitorder="big")
+        index = index.reshape(rows, -1, depth)[:, :columns]
+        index = (index * (1 << np.arange(depth - 1, -1, -1))).sum(axis=2)
+    row, column = (int(v[0]) for v in np.nonzero(index == light))
+    return row == rows - 1, column == columns - 1
+
+
+def _fill_shades(payload: bytes, shades: Sequence[Shade]) -> bytes:
+    """Write each shade into the stand-in drawn for it, at the shade's own
+    resolution: a one-bit picture of which ink (shadow or light) and a
+    soft mask of its strength, each compressed a band of rows at a time.
+
+    Matplotlib would hold a picture four times over as RGBA floats on its
+    way into the file; a 24 x 36 inch poster's relief is 50 million pixels,
+    so it is written here instead, in the place and order Matplotlib drew
+    the stand-in, which keeps it under the lakes and over the land.
+    """
+    import re
+    import zlib
+
+    from pypdf import PdfWriter
+    from pypdf.generic import ArrayObject, ByteStringObject, NameObject, NumberObject
+
+    writer = PdfWriter(clone_from=io.BytesIO(payload))
+    remaining = list(shades)
+    for page in writer.pages:
+        resources = page.get("/Resources")
+        xobjects = resources.get("/XObject") if resources else None
+        if not xobjects:
+            continue
+        xobjects = xobjects.get_object()
+        content = page.get_contents().get_data()
+        for match in re.finditer(rb"/([^\s/\[\]()<>{}%]+)\s+Do\b", content):
+            name = "/" + match.group(1).decode("latin-1")
+            image = xobjects.get(name)
+            image = image.get_object() if image is not None else None
+            if (image is None or not remaining or image.get("/Subtype") != "/Image"
+                    or (int(image.get("/Height", 0)), int(image.get("/Width", 0))) != SHADE_STUB
+                    or "/SMask" not in image):
+                continue
+            shade = remaining.pop(0)
+            flip_rows, flip_columns = _stub_turn(image, shade)
+            columns, rows = shade.pixels()
+            inks, strengths = zlib.compressobj(6), zlib.compressobj(6)
+            ink_parts: List[bytes] = []
+            strength_parts: List[bytes] = []
+            # Matplotlib stores a picture as its matrix draws it (bottom row
+            # first under a sheet whose y runs down): the stand-in's light
+            # pixel, painted at its top left, says which way.
+            tops = list(range(0, rows, RELIEF_BAND_ROWS))
+            for top in (reversed(tops) if flip_rows else tops):
+                bottom = min(rows, top + RELIEF_BAND_ROWS)
+                strength, lit = shade.paint(columns, rows, top, bottom)
+                if flip_rows:
+                    strength, lit = strength[::-1], lit[::-1]
+                if flip_columns:
+                    strength, lit = strength[:, ::-1], lit[:, ::-1]
+                # One bit a pixel, each row padded to a byte, high bit first.
+                ink_parts.append(inks.compress(np.packbits(lit, axis=1).tobytes()))
+                strength_parts.append(strengths.compress(np.ascontiguousarray(strength).tobytes()))
+            ink_parts.append(inks.flush())
+            strength_parts.append(strengths.flush())
+            mask = image["/SMask"].get_object()
+            for stream, data, depth, space in (
+                    (image, b"".join(ink_parts), 1, ArrayObject([
+                        NameObject("/Indexed"), NameObject("/DeviceRGB"), NumberObject(1),
+                        ByteStringObject(bytes(shade.shadow) + bytes(shade.light))])),
+                    (mask, b"".join(strength_parts), 8, NameObject("/DeviceGray"))):
+                for key in ("/DecodeParms", "/Decode", "/Interpolate"):
+                    if key in stream:
+                        del stream[key]
+                stream[NameObject("/Width")] = NumberObject(columns)
+                stream[NameObject("/Height")] = NumberObject(rows)
+                stream[NameObject("/BitsPerComponent")] = NumberObject(depth)
+                stream[NameObject("/ColorSpace")] = space
+                stream[NameObject("/Filter")] = NameObject("/FlateDecode")
+                # Already compressed: set as pypdf holds a stream it read,
+                # with no decoded copy of the stand-in left to write.
+                stream._data = data
+                if hasattr(stream, "decoded_self"):
+                    stream.decoded_self = None
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
 
 
 def _bleed_sheet(document: VectorMap) -> Dict[str, float]:
@@ -2777,8 +3258,24 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0, edges: str = "marg
                 from PIL import Image as PILImage
                 with PILImage.open(io.BytesIO(item.png)) as picture:
                     pixels = np.asarray(picture.convert("RGBA"))
+                # A PDF keeps a picture's own pixels when they are already
+                # PRINT_DPI or finer at its printed size; a coarser one is
+                # resampled to PRINT_DPI (savefig's dpi below), never down
+                # to the page's 72 points to the inch.
+                native = pixels.shape[1] / max(item.width / 72.0, 1e-9)
                 axes.imshow(pixels, extent=(item.x, item.x + item.width, item.y + item.height, item.y),
-                            interpolation="bilinear", zorder=order())
+                            interpolation=("none" if fmt == "pdf" and native >= PRINT_DPI - 0.5
+                                           else "bilinear"), zorder=order())
+            elif isinstance(item, Shade):
+                extent = (item.x, item.x + item.width, item.y + item.height, item.y)
+                if fmt == "pdf":
+                    # A stand-in the shade is written over (_fill_shades).
+                    axes.imshow(_shade_stub(item), extent=extent, interpolation="none",
+                                aspect="auto", zorder=order())
+                else:
+                    columns, rows = item.pixels(min(item.dpi, dpi))
+                    axes.imshow(item.rgba(columns, rows), extent=extent, interpolation="bilinear",
+                                aspect="auto", zorder=order())
             elif isinstance(item, Label):
                 x, y, angle = item.x, item.y, 0.0
                 if item.path is not None and len(item.path) >= 2:
@@ -2803,7 +3300,8 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0, edges: str = "marg
         axes.set_ylim(height, 0)
         buffer = io.BytesIO()
         if fmt == "pdf":
-            figure.savefig(buffer, format="pdf", metadata={
+            # The dpi is the pictures' only: paths and text stay vector.
+            figure.savefig(buffer, format="pdf", dpi=PRINT_DPI, metadata={
                 "Title": document.title, "Subject": document.description,
                 "Creator": "CartoVox"})
         else:
@@ -2841,30 +3339,120 @@ def _midpoint_angle(path: np.ndarray) -> Tuple[float, float, float]:
 # Saving
 # ---------------------------------------------------------------------------
 
-def vector_file_suffix(fmt: str, edges: str) -> str:
-    """What tells a print-ready PDF from the plain one in a file name (the atlas's "-print")."""
-    return "-print" if fmt == "pdf" and edges == "bleed" else ""
+def vector_file_suffix(fmt: str, edges: str, colour: str = "srgb") -> str:
+    """What tells a print-ready PDF from the plain one in a file name (the
+    atlas's "-print" and "-cmyk")."""
+    if fmt != "pdf":
+        return ""
+    return ("-print" if edges == "bleed" else "") + ("-cmyk" if colour == "cmyk" else "")
+
+
+def _record_options(cleaned: Mapping[str, Any]) -> Dict[str, Any]:
+    """The choices as a saved record holds them (lists, not tuples)."""
+    import json
+    return json.loads(json.dumps(dict(cleaned)))
 
 
 def export_vector_map(world_dir: str, **options: Any) -> Dict[str, Any]:
-    """Write the file under ``exports/`` and say what it is."""
+    """Write the file under ``exports/`` and say what it is.
+
+    A PDF is measured once written (world/pdf_preflight.py) and the facts
+    kept beside it as ``<file>.json``, so the export panel can say what the
+    file is from the file itself; "cmyk" separates it first (world/pdf_cmyk.py).
+    """
+    import json
+
     cleaned = clean_options(**options)
-    document = _Builder(world_dir, cleaned).build()
     fmt = cleaned["format"]
+    if cleaned["colour"] == "cmyk":
+        from . import pdf_cmyk
+        if not pdf_cmyk.available():
+            raise ValueError(pdf_cmyk.UNAVAILABLE)
+    document = _build_document(world_dir, cleaned)
     payload = (to_svg(document).encode("utf-8") if fmt == "svg"
                else to_pdf(document, edges=cleaned["edges"]))
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
-    target = os.path.join(directory, f"vector_map{vector_file_suffix(fmt, cleaned['edges'])}.{fmt}")
+    suffix = vector_file_suffix(fmt, cleaned["edges"], cleaned["colour"])
+    target = os.path.join(directory, f"vector_map{suffix}.{fmt}")
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+    facts = None
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(payload)
+        del payload
+        if cleaned["colour"] == "cmyk":
+            from .pdf_cmyk import convert_pdf
+            convert_pdf(temporary)
+        if fmt == "pdf":
+            from .pdf_preflight import inspect_pdf
+            facts = inspect_pdf(temporary)
         replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-    return {"path": target, "format": fmt, "bytes": len(payload), "edges": cleaned["edges"],
-            "projection": document.projection, "fallback": document.fallback,
+    size = os.path.getsize(target)
+    record_path = target + ".json"
+    if facts is not None:
+        from .freshness import file_hash
+        facts.update({"exact": document.exact, "orientation": document.orientation,
+                      "unit": cleaned["page_unit"],
+                      "relief": "shaded-relief" in cleaned["layers"]})
+        record = {"options": _record_options(cleaned), "pdf_hash": file_hash(target),
+                  "facts": facts}
+        handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                json.dump(record, stream, indent=1)
+            replace_file(temporary, record_path)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+    elif os.path.exists(record_path):
+        os.unlink(record_path)
+    return {"path": target, "format": fmt, "bytes": size, "edges": cleaned["edges"],
+            "colour": cleaned["colour"], "projection": document.projection,
+            "fallback": document.fallback, "preflight": facts,
             "content_type": "image/svg+xml" if fmt == "svg" else "application/pdf"}
+
+
+def vector_map_plan(world_dir: str, **options: Any) -> Dict[str, Any]:
+    """What a vector map with these choices will be, before it is drawn, and
+    what the last file written with exactly these choices measured, if it is
+    still the file on disk.
+
+    The sheet is laid out (not traced): an exact poster's size and the way it
+    stands are known now; a paper width's height waits on its key.
+    """
+    import json
+
+    cleaned = clean_options(**options)
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        raise FileNotFoundError("world_data.npz is required to draw this world")
+    sheet = sheet_projection(world_dir, cleaned)
+    layout = sheet_layout(cleaned, sheet_aspect(sheet["projection"]), "labels" in cleaned["layers"])
+    from . import pdf_cmyk
+    predicted = {
+        "format": cleaned["format"], "size": cleaned["size"], "exact": layout["exact"],
+        "unit": cleaned["page_unit"], "edges": cleaned["edges"], "colour": cleaned["colour"],
+        "width_in": round(layout["width"] / 72.0, 3),
+        "height_in": round(layout["height"] / 72.0, 3) if layout["exact"] else None,
+        "orientation": layout["orientation"] if layout["exact"] else None,
+        "relief_dpi": PRINT_DPI if "shaded-relief" in cleaned["layers"] else None,
+    }
+    measured = None
+    if cleaned["format"] == "pdf":
+        suffix = vector_file_suffix("pdf", cleaned["edges"], cleaned["colour"])
+        target = os.path.join(world_dir, "exports", f"vector_map{suffix}.pdf")
+        try:
+            with open(target + ".json", encoding="utf-8") as stream:
+                record = json.load(stream)
+        except (OSError, ValueError):
+            record = None
+        if isinstance(record, dict) and record.get("options") == _record_options(cleaned):
+            from .freshness import file_hash
+            if os.path.isfile(target) and record.get("pdf_hash") == file_hash(target):
+                measured = record.get("facts")
+    return {"predicted": predicted, "measured": measured,
+            "cmyk_available": pdf_cmyk.available()}
 

@@ -237,7 +237,7 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
     def fake(world_dir, **options):
         seen.update(options)
         return {"path": str(target), "content_type": "application/pdf",
-                "edges": options["edges"] or "margins"}
+                "edges": options["edges"] or "margins", "colour": options["colour"] or "srgb"}
 
     with patch("world.vector_map.export_vector_map", side_effect=fake):
         response = _dispatch(tmp_path, "export/vector-map/pdf", query={
@@ -255,7 +255,24 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
                     # The grid's step joined the choices in 6622388b5.
                     "graticule_step": "1", "edges": "bleed",
                     # The realm palette joined them in d0a312064.
-                    "realm_palette": "heraldic"}
+                    "realm_palette": "heraldic",
+                    # An exact poster's sides and the print colour, in 1.1.3.
+                    "page_width": None, "page_height": None, "page_unit": None,
+                    "colour": None}
+    # An exact custom poster in print colour is named as the atlas's CMYK is.
+    seen.clear()
+    with patch("world.vector_map.export_vector_map", side_effect=fake), \
+            patch("world.pdf_cmyk.available", return_value=True):
+        response = _dispatch(tmp_path, "export/vector-map/pdf", query={
+            "size": ["custom"], "page_width": ["20"], "page_height": ["30"],
+            "page_unit": ["in"], "colour": ["cmyk"]})
+    assert response.download_name == f"{WORLD_ID}_vector_map-cmyk.pdf"
+    assert (seen["size"], seen["page_width"], seen["page_height"], seen["page_unit"],
+            seen["colour"]) == ("custom", "20", "30", "in", "cmyk")
+    # Without the colour profile, CMYK is refused in words, as the atlas refuses it.
+    with patch("world.pdf_cmyk.available", return_value=False):
+        refused = _dispatch(tmp_path, "export/vector-map/pdf", query={"colour": ["cmyk"]})
+    assert refused.status == 409 and refused.body["reason"] == "cmyk_unavailable"
 
 
 def test_heightmap_route_writes_a_16_bit_png_with_its_scale(tmp_path):

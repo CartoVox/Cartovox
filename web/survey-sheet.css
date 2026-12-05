@@ -3931,6 +3931,15 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 .vector-map-content .vector-map-wait { display: block; margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-xs); line-height: 1.35; }
 .vector-map-content .vector-map-wait[hidden] { display: none; }
 .vector-map-content #vector-map-intro { margin: 0; }
+/* An exact poster the author measures: width x height and the unit, one row. */
+.vector-map-content .atlas-pdf-fields label[hidden] { display: none; }
+.vector-map-content .vector-map-custom-row { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.vector-map-content .vector-map-custom-row input { flex: 1 1 0; width: 100%; min-width: 0; }
+.vector-map-content .vector-map-custom-row select { flex: 0 0 auto; width: auto; }
+/* What the PDF will be, then what the written file measured: one plain line. */
+.vector-map-content .vector-map-preflight { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.4; }
+.vector-map-content .vector-map-preflight[hidden] { display: none; }
+.vector-map-content .vector-map-preflight.is-measured { color: var(--ink); }
 .vector-map-layers {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px;
   margin: 0; padding: var(--space-3) 14px 14px; border: 1px solid var(--rule-2);

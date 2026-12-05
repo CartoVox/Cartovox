@@ -417,31 +417,62 @@ def get_vector_map(world_id: str, world_dir: str, query: Query,
     Drawn on request from the saved fields (a few seconds on a 1440-cell
     world), so it always carries the world's current names and style. The
     choices are the Export menu's: land fill, layers, paper, projection,
-    the turn of the plain grid and, for a PDF, bleed and crop marks.
+    the turn of the plain grid and, for a PDF, bleed and crop marks, an
+    exact poster size and print colour (CMYK). A PDF's measured facts are
+    kept beside it for get_vector_map_plan.
     """
     fmt = params.get("format") or "svg"
     try:
         from world.vector_map import export_vector_map
-        result = export_vector_map(
-            world_dir, fmt=fmt,
-            projection=_query_value(query, "projection") or None,
-            centre_lon=_query_value(query, "centre_lon", "0") or "0",
-            land=_query_value(query, "land") or None,
-            layers=_query_value(query, "layers") or None,
-            size=_query_value(query, "size") or None,
-            wind_season=_query_value(query, "wind_season") or None,
-            graticule_step=_query_value(query, "graticule_step") or None,
-            edges=_query_value(query, "edges") or None,
-            realm_palette=_query_value(query, "realm_palette") or None)
+        if fmt == "pdf" and _query_value(query, "colour") == "cmyk":
+            from world.pdf_cmyk import UNAVAILABLE, available
+            if not available():
+                return JsonResponse({"error": UNAVAILABLE, "reason": "cmyk_unavailable"}, 409)
+        result = export_vector_map(world_dir, fmt=fmt, **_vector_map_options(query))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:
         return JsonResponse(error_body(exc), 400)
     from world.vector_map import vector_file_suffix
+    suffix = vector_file_suffix(fmt, result["edges"], result["colour"])
     return FileResponse(
         result["path"],
-        download_name=f"{_stem(world_dir)}_vector_map{vector_file_suffix(fmt, result['edges'])}.{fmt}",
+        download_name=f"{_stem(world_dir)}_vector_map{suffix}.{fmt}",
         content_type=result["content_type"])
+
+
+def _vector_map_options(query: Query) -> dict:
+    """The vector map's choices from a query, as world.vector_map.clean_options takes them."""
+    return {
+        "projection": _query_value(query, "projection") or None,
+        "centre_lon": _query_value(query, "centre_lon", "0") or "0",
+        "land": _query_value(query, "land") or None,
+        "layers": _query_value(query, "layers") or None,
+        "size": _query_value(query, "size") or None,
+        "wind_season": _query_value(query, "wind_season") or None,
+        "graticule_step": _query_value(query, "graticule_step") or None,
+        "edges": _query_value(query, "edges") or None,
+        "realm_palette": _query_value(query, "realm_palette") or None,
+        "page_width": _query_value(query, "page_width") or None,
+        "page_height": _query_value(query, "page_height") or None,
+        "page_unit": _query_value(query, "page_unit") or None,
+        "colour": _query_value(query, "colour") or None,
+    }
+
+
+def get_vector_map_plan(world_id: str, world_dir: str, query: Query,
+                        params: Mapping[str, str]) -> RouteResponse:
+    """What a vector map with these choices will be (page size, the way it
+    stands, relief resolution, colour) before it is drawn, and what the last
+    PDF written with the same choices measured, while it is still that file."""
+    try:
+        from world.vector_map import vector_map_plan
+        fmt = "pdf" if _query_value(query, "format") == "pdf" else "svg"
+        return JsonResponse(vector_map_plan(world_dir, fmt=fmt, **_vector_map_options(query)))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
 
 
 def _features_document(world_dir: str) -> dict:
@@ -1663,6 +1694,8 @@ WORLD_EXPORT_ROUTES = (
                  r"export/vector-map/(?P<format>svg)", get_vector_map),
     _world_route("/api/worlds/{world_id}/export/vector-map/pdf",
                  r"export/vector-map/(?P<format>pdf)", get_vector_map),
+    _world_route("/api/worlds/{world_id}/export/vector-map/plan",
+                 "export/vector-map/plan", get_vector_map_plan),
     _world_route("/api/worlds/{world_id}/export/polyhedral",
                  "export/polyhedral", get_polyhedral_map),
     _world_route("/api/worlds/{world_id}/export/globe-gores",

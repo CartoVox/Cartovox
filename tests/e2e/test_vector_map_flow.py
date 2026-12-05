@@ -53,6 +53,9 @@ def test_the_vector_map_setup_downloads_a_pdf_and_a_layered_svg(atlas_page):
     data = open(pdf.path(), "rb").read()
     assert data.startswith(b"%PDF-")
     assert b"/Subtype /Image" not in data, "a vector page, not a picture of one"
+    # A PDF's setup stays open to say what the saved file measured.
+    page.locator("#vector-map-preflight.is-measured").wait_for(state="visible", timeout=60_000)
+    page.locator("#btn-vector-map-cancel").click()
     modal.wait_for(state="hidden")
     page.locator("#btn-export-dropdown .busy-spinner").wait_for(state="detached")
 
@@ -74,6 +77,69 @@ def test_the_vector_map_setup_downloads_a_pdf_and_a_layered_svg(atlas_page):
     assert names, "names are live text"
     page.locator(".interaction-notice.is-completed").filter(
         has_text="vector_map.svg").wait_for(state="visible")
+
+
+def test_a_print_shop_poster_is_its_exact_size_in_cmyk_and_says_so(atlas_page):
+    """1.1.3 DM1: a print shop asks for one flat CMYK page at the poster's
+    exact size, fonts embedded, any picture at 300 dpi. The setup predicts
+    that before the export and reads it back from the saved file after."""
+    from world.pdf_preflight import inspect_pdf
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    modal = _open_setup(page)
+    page.locator("#vector-map-format").select_option("pdf")
+    colour = page.locator("#vector-map-colour")
+    assert colour.is_enabled()
+    page.locator("#vector-map-size").select_option("custom")
+    custom = page.locator("#vector-map-custom")
+    custom.wait_for(state="visible")
+    page.locator("#vector-map-page-unit").select_option("mm")
+    page.locator("#vector-map-page-width").fill("5000")
+    page.wait_for_function("document.getElementById('btn-vector-map-export').disabled")
+    page.locator("#vector-map-page-width").fill("600")
+    page.locator("#vector-map-page-height").fill("400")
+    page.wait_for_function("!document.getElementById('btn-vector-map-export').disabled")
+    preflight = page.locator("#vector-map-preflight")
+    page.wait_for_function(
+        "/600 x 400 mm landscape/.test(document.getElementById('vector-map-preflight').textContent)")
+    from clipped_text import format_rows, scan
+    cut = [row for row in scan(page, "#vector-map-preflight, #vector-map-size-note")
+           if not row["userText"]]
+    assert not cut, format_rows(cut)
+
+    page.locator("#vector-map-size").select_option("poster-18x24")
+    custom.wait_for(state="hidden")
+    colour.select_option("cmyk")
+    page.locator('#vector-map-layers input[value="shaded-relief"]').check()
+    page.wait_for_function("""() => {
+      const text = document.getElementById('vector-map-preflight').textContent;
+      return /^Will be: 24 x 18 in landscape, shaded relief 3\\d\\d dpi, CMYK$/.test(text);
+    }""")
+
+    atlas_page.failures.ignore_navigation_aborts = True
+    with page.expect_download(timeout=180_000) as caught:
+        page.locator("#btn-vector-map-export").click()
+    pdf = caught.value
+    assert pdf.suggested_filename.endswith("_vector_map-cmyk.pdf")
+    measured = page.locator("#vector-map-preflight.is-measured")
+    measured.wait_for(state="visible", timeout=120_000)
+    atlas_page.failures.ignore_navigation_aborts = False
+    line = preflight.inner_text()
+    assert line.startswith("Checked in the file: 24 x 18 in landscape, shaded relief 3"), line
+    assert line.endswith("CMYK, fonts embedded, one flat page"), line
+    cut = [row for row in scan(page, "#vector-map-preflight") if not row["userText"]]
+    assert not cut, format_rows(cut)
+
+    facts = inspect_pdf(pdf.path())
+    assert facts["pages"] == 1 and not facts["optional_content"]
+    assert facts["page_in"] == [24.0, 18.0]
+    assert facts["min_image_dpi"] >= 300
+    assert facts["colour"] == "cmyk" and facts["output_intent"]["components"] == 4
+    assert facts["fonts"] and facts["fonts_embedded"]
+    page.locator("#btn-vector-map-cancel").click()
+    modal.wait_for(state="hidden")
+    page.locator("#btn-export-dropdown .busy-spinner").wait_for(state="detached")
 
 
 def test_themes_greyscale_heightmap_and_layer_tints(atlas_page):

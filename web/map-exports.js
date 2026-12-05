@@ -389,8 +389,12 @@
         listen(doc, 'keydown', onDocumentKey);
         listen(node('btn-dl-vector-map'), 'click', showVectorSetup);
         for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-realm-palette', 'vector-map-size', 'vector-map-layers',
-          'vector-map-themes', 'vector-map-wind-season', 'vector-map-edges']) {
+          'vector-map-themes', 'vector-map-wind-season', 'vector-map-edges', 'vector-map-colour',
+          'vector-map-page-unit']) {
           listen(node(id), 'change', renderVectorSetup);
+        }
+        for (const id of ['vector-map-page-width', 'vector-map-page-height']) {
+          listen(node(id), 'input', renderVectorSetup);
         }
         listen(node('btn-vector-map-export'), 'click', startVectorDownload);
         listen(node('btn-vector-map-close'), 'click', closeVectorSetup);
@@ -1137,16 +1141,40 @@
           layers: boxes.length ? boxes.filter(box => box.checked).map(box => box.value) : null,
           windSeason: node('vector-map-wind-season')?.value || 'annual',
           edges: node('vector-map-edges')?.value === 'bleed' ? 'bleed' : 'margins',
+          colour: node('vector-map-colour')?.value === 'cmyk' ? 'cmyk' : 'srgb',
+          pageWidth: String(node('vector-map-page-width')?.value ?? '').trim(),
+          pageHeight: String(node('vector-map-page-height')?.value ?? '').trim(),
+          pageUnit: node('vector-map-page-unit')?.value === 'mm' ? 'mm' : 'in',
         };
+      }
+
+      /* The sheets whose page is exactly the size named (world/vector_map.py
+         POSTER_IN and "custom"); the others are a width, the height following
+         the map. A custom side is 100 to 2,000 mm (CUSTOM_MM). */
+      const VECTOR_EXACT_SIZES = new Set(['poster-18x24', 'poster-24x36', 'poster-27x40', 'custom']);
+      function customSizeProblem(choices) {
+        if (choices.size !== 'custom') return '';
+        const factor = choices.pageUnit === 'mm' ? 1 : 25.4;
+        const sides = [choices.pageWidth, choices.pageHeight].map(value => Number(value) * factor);
+        const fits = sides.every(side => String(side) !== '' && Number.isFinite(side)
+          && side >= 100 - 1e-6 && side <= 2000 + 1e-6);
+        return fits && choices.pageWidth && choices.pageHeight ? ''
+          : t('A custom sheet is 100 to 2,000 mm (about 4 to 78 in) on each side.');
       }
 
       function vectorQuery(choices) {
         let query = `projection=${encodeURIComponent(choices.projection)}`
           + `&land=${encodeURIComponent(choices.land)}&size=${encodeURIComponent(choices.size)}`;
+        if (choices.size === 'custom') {
+          query += `&page_width=${encodeURIComponent(choices.pageWidth)}`
+            + `&page_height=${encodeURIComponent(choices.pageHeight)}&page_unit=${choices.pageUnit}`;
+        }
         if (choices.realmPalette) query += `&realm_palette=${encodeURIComponent(choices.realmPalette)}`;
         if (choices.centre) query += `&centre_lon=${Math.round(choices.centre * 100) / 100}`;
         // Bleed and crop marks are a printed page's; an SVG is a drawing.
         if (choices.format === 'pdf' && choices.edges === 'bleed') query += '&edges=bleed';
+        // So is print colour: a press's CMYK, separated for coated paper.
+        if (choices.format === 'pdf' && choices.colour === 'cmyk') query += '&colour=cmyk';
         if (choices.layers) query += `&layers=${encodeURIComponent(choices.layers.join(','))}`;
         if (choices.layers?.includes('winds') && choices.windSeason && choices.windSeason !== 'annual') {
           query += `&wind_season=${encodeURIComponent(choices.windSeason)}`;
@@ -1194,20 +1222,127 @@
         if (season) season.disabled = !choices.layers?.includes('winds');
         const edges = node('vector-map-edges');
         if (edges) edges.disabled = choices.format !== 'pdf';
+        const colour = node('vector-map-colour');
+        if (colour) colour.disabled = choices.format !== 'pdf';
         // A choice that waits on another says which, under it, not only
         // in a tip a disabled control may never raise.
-        for (const control of [season, edges]) {
+        for (const control of [season, edges, colour]) {
           const why = control && node(`${control.id}-wait`);
           if (why) why.hidden = !control.disabled;
         }
+        const exact = VECTOR_EXACT_SIZES.has(choices.size);
+        const custom = node('vector-map-custom');
+        if (custom) custom.hidden = choices.size !== 'custom';
+        const sizeNote = node('vector-map-size-note');
+        if (sizeNote) sizeNote.textContent = exact
+          ? t('The page is exactly this size, turned to hold the largest map.')
+          : t('The sheet is this wide; its height follows the map.');
         const button = node('btn-vector-map-export');
         const empty = Array.isArray(choices.layers) && !choices.layers.length;
+        const problem = empty ? t('Choose at least one layer.') : customSizeProblem(choices);
         if (button) {
           button.textContent = t('Download {format}', { format: choices.format.toUpperCase() });
-          button.disabled = empty;
+          button.disabled = Boolean(problem) || vectorExporting;
         }
-        setVectorStatus(empty ? t('Choose at least one layer.') : '', empty);
+        setVectorStatus(problem, Boolean(problem));
+        if (!vectorExporting) predictVectorPreflight(choices, problem);
         return choices;
+      }
+
+      /* The preflight line: what the PDF will be, from the sheet laid out
+         on the server, and once written, what the file itself measured
+         (world/pdf_preflight.py). Every fact comes from the server. */
+      let vectorExporting = false;
+      // The PDF download under way, for a caller (or a test) to wait on.
+      let vectorDownload = null;
+      let vectorPreflightVersion = 0;
+      let vectorPreflightTimer = null;
+      function setVectorPreflight(text, measured = false) {
+        const line = node('vector-map-preflight');
+        if (!line) return;
+        line.textContent = text || '';
+        line.hidden = !text;
+        line.classList?.toggle('is-measured', Boolean(measured));
+      }
+      function sideText(inches, unit) {
+        return unit === 'mm' ? String(Math.round(inches * 25.4))
+          : decimalText(String(Math.round(inches * 10) / 10));
+      }
+      function sheetText(width, height, unit, orientation) {
+        const values = { width: sideText(width, unit), height: sideText(height, unit) };
+        const key = {
+          'in:landscape': '{width} x {height} in landscape', 'in:portrait': '{width} x {height} in portrait',
+          'mm:landscape': '{width} x {height} mm landscape', 'mm:portrait': '{width} x {height} mm portrait',
+        }[`${unit}:${orientation}`] || (unit === 'mm' ? '{width} x {height} mm' : '{width} x {height} in');
+        return t(key, values);
+      }
+      function predictedLine(predicted) {
+        const parts = [];
+        if (predicted.exact) {
+          parts.push(sheetText(predicted.width_in, predicted.height_in, predicted.unit, predicted.orientation));
+        } else {
+          parts.push(t(predicted.unit === 'mm' ? '{width} mm wide, height set by the map'
+            : '{width} in wide, height set by the map', { width: sideText(predicted.width_in, predicted.unit) }));
+        }
+        if (predicted.relief_dpi) parts.push(t('shaded relief {dpi} dpi', { dpi: Math.floor(predicted.relief_dpi) }));
+        parts.push(predicted.colour === 'cmyk' ? t('CMYK') : t('screen colour (sRGB)'));
+        return t('Will be: {facts}', { facts: parts.join(', ') });
+      }
+      function measuredLine(facts) {
+        const [width, height] = facts.trim_in || facts.page_in || [0, 0];
+        const orientation = Math.abs(width - height) < 0.01 ? 'square' : (width > height ? 'landscape' : 'portrait');
+        const parts = [sheetText(width, height, facts.unit === 'mm' ? 'mm' : 'in', orientation)];
+        if (facts.min_image_dpi) {
+          parts.push(t(facts.relief ? 'shaded relief {dpi} dpi' : 'pictures {dpi} dpi',
+            { dpi: Math.floor(facts.min_image_dpi) }));
+        }
+        parts.push(facts.colour === 'cmyk' ? t('CMYK')
+          : facts.colour === 'rgb' ? t('screen colour (sRGB)') : t('mixed colour'));
+        parts.push(facts.fonts_embedded ? t('fonts embedded') : t('fonts not embedded'));
+        parts.push(facts.pages === 1 && !facts.optional_content ? t('one flat page')
+          : facts.optional_content ? t('has layers') : t('{count} pages', { count: facts.pages }));
+        return t('Checked in the file: {facts}', { facts: parts.join(', ') });
+      }
+      async function readVectorPlan(choices) {
+        const worldId = node('vector-map-modal')?.dataset?.worldId || state.activeWorldId;
+        if (!worldId || typeof request !== 'function') return null;
+        const response = await request(
+          `/api/worlds/${worldId}/export/vector-map/plan?format=${choices.format}&${vectorQuery(choices)}`);
+        const plan = await response.json();
+        if (!response.ok) throw new Error(plan.error || t('The PDF plan could not be read'));
+        return plan;
+      }
+      function predictVectorPreflight(choices, problem) {
+        const version = ++vectorPreflightVersion;
+        if (vectorPreflightTimer) clearTimeout(vectorPreflightTimer);
+        vectorPreflightTimer = null;
+        if (choices.format !== 'pdf' || problem) {
+          setVectorPreflight('');
+          return;
+        }
+        vectorPreflightTimer = setTimeout(async () => {
+          vectorPreflightTimer = null;
+          try {
+            const plan = await readVectorPlan(choices);
+            if (!plan || version !== vectorPreflightVersion || !initialized) return;
+            const cmyk = node('vector-map-colour')?.querySelector?.('option[value="cmyk"]');
+            if (cmyk) cmyk.disabled = plan.cmyk_available === false;
+            if (plan.measured) setVectorPreflight(measuredLine(plan.measured), true);
+            else setVectorPreflight(predictedLine(plan.predicted));
+          } catch (_error) {
+            if (version === vectorPreflightVersion) setVectorPreflight('');
+          }
+        }, 250);
+      }
+      async function reportVectorPreflight(choices) {
+        const version = ++vectorPreflightVersion;
+        try {
+          const plan = await readVectorPlan(choices);
+          if (!plan || version !== vectorPreflightVersion || !initialized) return;
+          if (plan.measured) setVectorPreflight(measuredLine(plan.measured), true);
+        } catch (_error) {
+          /* The file is saved either way; only the check's line is missing. */
+        }
       }
 
       function showVectorSetup(event) {
@@ -1263,7 +1398,8 @@
         try {
           storage?.setItem(VECTOR_CHOICES_KEY, JSON.stringify({
             format: choices.format, land: choices.land, size: choices.size, layers: choices.layers,
-            edges: choices.edges,
+            edges: choices.edges, colour: choices.colour, pageWidth: choices.pageWidth,
+            pageHeight: choices.pageHeight, pageUnit: choices.pageUnit,
           }));
         } catch (_error) { /* a full or blocked store just forgets */ }
       }
@@ -1274,10 +1410,16 @@
         try { saved = JSON.parse(storage?.getItem(VECTOR_CHOICES_KEY) || 'null'); } catch (_error) { saved = null; }
         if (!saved || typeof saved !== 'object') return;
         for (const [id, value] of [['vector-map-format', saved.format], ['vector-map-land', saved.land],
-          ['vector-map-size', saved.size], ['vector-map-edges', saved.edges]]) {
+          ['vector-map-size', saved.size], ['vector-map-edges', saved.edges],
+          ['vector-map-colour', saved.colour], ['vector-map-page-unit', saved.pageUnit]]) {
           const select = node(id);
           // Only a value the select still offers.
           if (select && [...(select.options || [])].some(option => option.value === value)) select.value = value;
+        }
+        for (const [id, value] of [['vector-map-page-width', saved.pageWidth],
+          ['vector-map-page-height', saved.pageHeight]]) {
+          const input = node(id);
+          if (input && typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) input.value = value;
         }
         if (Array.isArray(saved.layers) && saved.layers.length) {
           const chosen = new Set(saved.layers);
@@ -1367,12 +1509,34 @@
         event?.preventDefault?.();
         const worldId = node('vector-map-modal')?.dataset?.worldId || state.activeWorldId;
         const choices = renderVectorSetup();
-        if (!worldId || (Array.isArray(choices.layers) && !choices.layers.length)) return false;
+        if (!worldId || vectorExporting || (Array.isArray(choices.layers) && !choices.layers.length)
+          || customSizeProblem(choices)) return false;
         rememberVectorChoices(choices);
         const query = vectorQuery(choices);
         if (choices.format === 'pdf') {
-          exportWork('the vector map', () => openExternal(
-            `/api/worlds/${worldId}/export/vector-map/pdf?${query}`, '_blank'));
+          // The setup stays open while the PDF is drawn, to say what the
+          // saved file measured: the print shop's checks, read from it.
+          vectorExporting = true;
+          const button = node('btn-vector-map-export');
+          if (button) button.disabled = true;
+          vectorPreflightVersion += 1;
+          if (vectorPreflightTimer) clearTimeout(vectorPreflightTimer);
+          vectorPreflightTimer = null;
+          setVectorPreflight(t('Drawing the PDF, then checking the file.'));
+          vectorDownload = Promise.resolve(exportWork('the vector map', () => openExternal(
+            `/api/worlds/${worldId}/export/vector-map/pdf?${query}`, '_blank')))
+            .then(saved => {
+              vectorExporting = false;
+              if (saved === false) return setVectorPreflight('');
+              return reportVectorPreflight(choices);
+            })
+            .catch(() => setVectorPreflight(''))
+            .finally(() => {
+              vectorExporting = false;
+              const again = node('btn-vector-map-export');
+              if (again) again.disabled = Boolean(customSizeProblem(vectorChoices()));
+            });
+          return true;
         } else {
           exportWork('the vector map', () => openExternal(
             `/api/worlds/${worldId}/export/vector-map/svg?${query}`, '_blank'));
@@ -3320,6 +3484,7 @@
         showVectorSetup,
         renderVectorSetup,
         startVectorDownload,
+        vectorDownload: () => vectorDownload,
         showPolyhedralSetup,
         showGoreSetup,
         startGoreDownload,

@@ -806,12 +806,79 @@ def test_the_vector_map_follows_the_map_on_screen_and_the_setup_choices():
     assert "layers=ocean%2Cland%2Clabels" in configured
     # Bleed and crop marks ride with a PDF only.
     assert "edges=bleed" in configured and "edges" not in quick
-    assert result["shown"] and result["closed"]
+    # A PDF's setup stays open after the download, to say what the file measured.
+    assert result["shown"] and not result["closed"]
     assert result["turned"] == "Equirectangular, centred 40°E"
     assert result["butterfly"][0] == "Equirectangular: Cahill butterfly cannot be drawn as paths"
     assert result["butterfly"][1] == "PDF has no layers, and curved names are set straight."
     assert result["refused"] is False
     assert result["button"] == ["Download PDF", True, "Choose at least one layer."]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_print_poster_asks_its_exact_size_and_colour_and_reports_the_checked_file():
+    """Board item DM1: a wall poster for a print shop. A custom size and
+    print colour ride in the query, a size out of bounds is refused before
+    anything is drawn, and the line under the choices says what the PDF will
+    be, then what the written file measured, from the server's numbers."""
+    result = _run("""
+      for (const id of ['btn-dl-vector-map','vector-map-modal','vector-map-format','vector-map-land',
+        'vector-map-size','vector-map-layers','vector-map-projection','vector-map-note',
+        'vector-map-status','btn-vector-map-export','btn-vector-map-close','btn-vector-map-cancel',
+        'vector-map-edges','vector-map-colour','vector-map-colour-wait','vector-map-custom',
+        'vector-map-page-width','vector-map-page-height','vector-map-page-unit',
+        'vector-map-size-note','vector-map-preflight']) {
+        nodes.set(id, control(id));
+      }
+      const boxes=['ocean','land','shaded-relief','labels'].map(value=>({value,checked:true}));
+      document.querySelectorAll=selector=>selector.includes('vector-map-layer')?boxes:[];
+      const plans=[];let measured=null;
+      const predicted={format:'pdf',size:'custom',exact:true,unit:'in',edges:'margins',colour:'cmyk',
+        width_in:30,height_in:20,orientation:'landscape',relief_dpi:300};
+      const fetch=async url=>{plans.push(url);return {ok:true,json:async()=>({predicted,measured,cmyk_available:true})};};
+      const controller=exportsModule.create({...base,fetch,track:task=>task()});
+      controller.init();
+      const event={preventDefault(){}};
+      controller.showVectorSetup(event);
+      nodes.get('vector-map-format').value='pdf';
+      nodes.get('vector-map-colour').value='cmyk';
+      nodes.get('vector-map-size').value='custom';
+      nodes.get('vector-map-page-unit').value='in';
+      nodes.get('vector-map-page-width').value='90';nodes.get('vector-map-page-height').value='20';
+      controller.renderVectorSetup();
+      const tooBig=[nodes.get('btn-vector-map-export').disabled,nodes.get('vector-map-status').textContent,
+        nodes.get('vector-map-custom').hidden,controller.startVectorDownload(event)];
+      nodes.get('vector-map-page-width').value='20';nodes.get('vector-map-page-height').value='30';
+      controller.renderVectorSetup();
+      await new Promise(resolve=>setTimeout(resolve,400));
+      const before=[nodes.get('vector-map-preflight').textContent,nodes.get('vector-map-size-note').textContent,
+        nodes.get('vector-map-colour').disabled];
+      measured={pages:1,page_in:[30,20],trim_in:[30,20],min_image_dpi:300.2,relief:true,colour:'cmyk',
+        fonts_embedded:true,optional_content:false,unit:'in'};
+      controller.startVectorDownload(event);
+      await controller.vectorDownload();
+      process.stdout.write(JSON.stringify({tooBig,before,
+        after:nodes.get('vector-map-preflight').textContent,
+        open:!nodes.get('vector-map-modal').classes.has('hidden'),
+        opens:calls.filter(row=>row[0]==='open').map(row=>row[1]),plans}));
+    """)
+    disabled, status, custom_hidden, started = result["tooBig"]
+    assert disabled and started is False and custom_hidden is False
+    assert status == "A custom sheet is 100 to 2,000 mm (about 4 to 78 in) on each side."
+    line, note, colour_disabled = result["before"]
+    assert line == "Will be: 30 x 20 in landscape, shaded relief 300 dpi, CMYK"
+    assert note == "The page is exactly this size, turned to hold the largest map."
+    assert colour_disabled is False
+    assert result["after"] == ("Checked in the file: 30 x 20 in landscape, shaded relief 300 dpi, "
+                               "CMYK, fonts embedded, one flat page")
+    assert result["open"], "the setup stays open to report the check"
+    url, = result["opens"]
+    assert url.startswith("/api/worlds/world-a/export/vector-map/pdf?")
+    for part in ("size=custom", "page_width=20", "page_height=30", "page_unit=in", "colour=cmyk",
+                 "layers=ocean%2Cland%2Cshaded-relief%2Clabels"):
+        assert part in url, part
+    assert all(plan.startswith("/api/worlds/world-a/export/vector-map/plan?format=pdf&")
+               for plan in result["plans"])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
