@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build the portable Linux compatibility bundle on this machine.
+# Build the Linux compatibility bundle and optional Linux installers.
 #
 # This is the hosted `Build portable Linux compatibility bundle` workflow,
 # moved to the desk it was always really running from. The Ubuntu runner
@@ -18,7 +18,9 @@
 # job count is taken from the machine instead of frozen at the runner's.
 #
 # Usage:
-#   scripts/build_linux_portable.sh [--appimage] [--skip-verify] [--jobs N] [--tag vX.Y.Z]
+#   scripts/build_linux_portable.sh [--appimage] [--deb] [--skip-verify] [--jobs N] [--tag vX.Y.Z]
+#   Pass --appimage --deb to package all three formats from one freeze.
+#   --skip-verify skips the portable and AppImage checks. Debian still verifies.
 #
 # Publishing is deliberately not here. The workflow's publish step pushed to
 # GitHub Releases and to the beta portal repository; where releases live is
@@ -38,6 +40,7 @@ PYTHON_VERSION=3.14.8
 PYTHON_SHA256=a65b20a728f169f4e66ae143f40b1bd3d33c38d770251663f627c9767b79b210
 
 APPIMAGE=0
+DEB=0
 SKIP_VERIFY=0
 RELEASE_TAG=""
 JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 2)"
@@ -45,13 +48,30 @@ JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 2)"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --appimage) APPIMAGE=1; shift ;;
+    --deb) DEB=1; shift ;;
     --skip-verify) SKIP_VERIFY=1; shift ;;
     --jobs) JOBS="$2"; shift 2 ;;
     --tag) RELEASE_TAG="$2"; shift 2 ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
 done
+
+if [[ "$APPIMAGE" == 1 ]]; then
+  case "$(uname -m)" in
+    arm64|aarch64)
+      if [[ -z "${CARTOVOX_APPIMAGE_EMULATOR:-}" ]]; then
+        echo "Set CARTOVOX_APPIMAGE_EMULATOR to the absolute path of an executable Linux arm64 qemu-x86_64-static before building the AppImage. See docs/reference/installing.md." >&2
+        exit 2
+      fi
+      ;;
+  esac
+  if [[ -n "${CARTOVOX_APPIMAGE_EMULATOR:-}" ]] &&
+     [[ ! -f "$CARTOVOX_APPIMAGE_EMULATOR" || ! -x "$CARTOVOX_APPIMAGE_EMULATOR" ]]; then
+    echo "CARTOVOX_APPIMAGE_EMULATOR must name an executable Linux qemu-x86_64-static file." >&2
+    exit 2
+  fi
+fi
 
 if ! docker info >/dev/null 2>&1; then
   echo "Docker is not running. Start Docker Desktop and try again." >&2
@@ -172,10 +192,7 @@ docker run --rm --platform linux/amd64 \
 
 if [[ "$SKIP_VERIFY" -eq 1 ]]; then
   echo "==> Stage 2/2 skipped (--skip-verify)"
-  ls -la "$PORTABLE_ARCHIVE"
-  exit 0
-fi
-
+else
 echo "==> Stage 2/2: verifying ABI, archive and graphical startup in a Linux userland"
 # The hosted job ran this on the Ubuntu runner itself. macOS cannot execute
 # the bundle it just built, so the Linux host becomes a container too. The
@@ -260,6 +277,17 @@ print(portable_linux_name())")"
     fi
   '
 
+fi
+
 echo
 echo "==> Portable bundle ready:"
 ls -la "$PORTABLE_ARCHIVE"
+
+if [[ "$DEB" == 1 ]]; then
+  echo "==> Packaging Debian from this run's freeze"
+  DEB_ARGS=()
+  if [[ -n "$RELEASE_TAG" ]]; then
+    DEB_ARGS+=(--tag "$RELEASE_TAG")
+  fi
+  "$ROOT/scripts/build_linux_deb.sh" ${DEB_ARGS[@]+"${DEB_ARGS[@]}"}
+fi
