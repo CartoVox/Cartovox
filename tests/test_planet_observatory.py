@@ -84,7 +84,7 @@ def test_moonless_world_and_bad_orbits_are_explicit(world):
     assert result['moons'][0]['name']=='Close moon'
 
 
-@pytest.mark.parametrize('change',[{'activity':float('nan')},{'moons':[{}]*9},{'host_moons':[{}]*9},{'planets':[{}]*17},{'schema_version':99},{'star_seed':-1},{'constellation_names':['a']*13}])
+@pytest.mark.parametrize('change',[{'activity':float('nan')},{'moons':[{}]*9},{'host_moons':[{}]*9},{'planets':[{}]*17},{'schema_version':99},{'star_seed':-1},{'solstice_eclipse':[]},{'constellation_names':['a']*13}])
 def test_invalid_setup_never_writes(world,change):
     before=set(world.iterdir())
     with pytest.raises(ValueError):sky.save(str(world),{'revision':sky.revision(str(world)),'setup':change})
@@ -300,3 +300,23 @@ def test_maximum_sky_setup_persists_through_reports_maps_and_charts(world):
     assert 'Marker planet 16' in page.extract_text() and 'Marker moon 8' in page.extract_text()
     assert get_orrery('w', str(world), {'format': ['png']}, {}).status == 400
     assert get_star_chart('w', str(world), {'kind': ['tonight']}, {}).status == 200
+
+
+@pytest.mark.parametrize('hemisphere, longitude', [('north', 90), ('south', 270)])
+def test_authored_solstice_eclipse_uses_the_saved_season_without_rewriting_tracks(
+        world, hemisphere, longitude):
+    from world.calendar import day_for_solar_longitude
+    from world.orbit import precessed_periapsis_phase_deg
+
+    before = sky.eclipse_calendar(world)
+    sky.save(str(world), {'revision': sky.revision(world), 'setup': {'solstice_eclipse': hemisphere}})
+    cfg, setup = sky.saved_sky(world)
+    expected_day = math.floor(day_for_solar_longitude(
+        longitude, cfg.year_length_days, cfg.orbital_eccentricity,
+        precessed_periapsis_phase_deg(cfg)))
+    assert setup['solstice_eclipse'] == hemisphere
+    calendar = sky.eclipse_calendar(world)
+    assert calendar['events'] == before['events']
+    assert calendar['authored_eclipse'] == {'hemisphere': hemisphere, 'day': expected_day}
+    assert sky.view(str(world))['authored_eclipse'] == calendar['authored_eclipse']
+    assert sky._authored_eclipse(dataclasses.replace(cfg, illumination_mode='fixed'), setup) is None

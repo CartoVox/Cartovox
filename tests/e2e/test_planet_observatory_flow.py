@@ -171,3 +171,27 @@ def test_a_large_system_reopens_maps_and_exports(atlas_page, tmp_path):
     page.locator('[data-bm-view=globe]').click()
     expect(page.locator('[data-bm-view=globe]')).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('#sky-bm-canvas')).to_be_visible()
+
+
+def test_recurring_solstice_eclipse_survives_reopening(atlas_page):
+    page, _ = _open(atlas_page)
+    page.locator('#sky-setup-section > summary').click()
+    expect(page.locator('#sky-setup')).to_contain_text('Eclipse seasons drift')
+    northern_solstice = page.get_by_role('radio', name='Northern summer solstice')
+    northern_solstice.check()
+    page.locator('#sky-save').click()
+    expect(page.locator('#sky-status')).to_have_text('Saved')
+    page.locator('#sky-layer').select_option('eclipse')
+    expect(page.locator('#sky-authored-eclipse')).to_contain_text(
+        'Authored solar eclipse every year: Northern summer solstice')
+    expect(page.locator('#sky-authored-eclipse button')).to_have_count(0)
+
+    atlas_page.reload()
+    page, _ = _open(atlas_page)
+    page.locator('#sky-setup-section > summary').click()
+    expect(northern_solstice).to_be_checked()
+    page.locator('#sky-layer').select_option('eclipse')
+    page.get_by_role('radio', name='Modeled eclipses only').check()
+    page.locator('#sky-save').click()
+    expect(page.locator('#sky-status')).to_have_text('Saved')
+    expect(page.locator('#sky-authored-eclipse')).to_be_hidden()

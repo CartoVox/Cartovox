@@ -33,7 +33,8 @@ DEFAULT = {'schema_version': VERSION, 'star_radius_solar': 1., 'primary_radius_k
            'moons': [], 'host_moons': [], 'planets': [], 'impacts': [], 'constellation_names': [],
            # An asteroid belt between these orbits, AU from the star; 0 is none
            # (world/planetary_system.py orrery).
-           'belt_inner_au': 0., 'belt_outer_au': 0.}
+           'belt_inner_au': 0., 'belt_outer_au': 0., 'solstice_eclipse': 'none'}
+SOLSTICE_LONGITUDES = {'north': 90., 'south': 270.}
 LAYERS = ('daylight', 'polar', 'aurora', 'eclipse', 'impacts', 'craters', 'stars')
 SUN_RADIUS_KM = 695700
 #: The impact history's crater states and their colours on the overview.
@@ -79,6 +80,10 @@ def clean(value):
     if value.get('schema_version', VERSION) != VERSION:
         raise ValueError('Unsupported sky setup version')
     out = dict(DEFAULT)
+    solstice = value.get('solstice_eclipse', 'none')
+    if solstice not in ('none', *SOLSTICE_LONGITUDES):
+        raise ValueError('Choose a summer solstice for the authored eclipse.')
+    out['solstice_eclipse'] = solstice
     for key, low, high in [('star_radius_solar', .01, 1000), ('primary_radius_km', 1, 100000),
                            ('primary_node_deg', 0, 360), ('primary_phase_deg', 0, 360),
                            ('magnetic_lat', -90, 90), ('magnetic_lon', -180, 180),
@@ -836,6 +841,23 @@ def _central_kind(cfg, setup, moment, point, star_radius):
     return 'solar_total' if code == 3 else 'solar_annular' if code == 2 else 'solar_partial'
 
 
+def _has_solstice_calendar(cfg):
+    return cfg.world_shape == 'globe' and cfg.illumination_mode != 'fixed'
+
+
+def _authored_eclipse(cfg, setup):
+    # Canon date and calculated shadow geometry are independent.
+
+    hemisphere = setup['solstice_eclipse']
+    if not _has_solstice_calendar(cfg) or hemisphere == 'none':
+        return None
+    from .calendar import day_for_solar_longitude
+
+    day = day_for_solar_longitude(SOLSTICE_LONGITUDES[hemisphere], cfg.year_length_days,
+                                  cfg.orbital_eccentricity, _phase(cfg))
+    return {'hemisphere': hemisphere, 'day': math.floor(day)}
+
+
 @functools.lru_cache(maxsize=8)
 def _eclipse_calendar(world_dir, stamp):
     cfg, setup = _saved_sky(world_dir)
@@ -891,7 +913,8 @@ def eclipse_calendar(world_dir):
         return {"events": [], "note": "The flat world's light model has no eclipsing bodies."}
     stamp = revision(world_dir)
     found = _eclipse_calendar(str(world_dir), stamp)
-    sign = rotation_sign(_saved_sky(world_dir)[0])
+    cfg, setup = _saved_sky(world_dir)
+    sign = rotation_sign(cfg)
     events = []
     for row in found['events']:
         # The explorer's clock: time = day + hour / day length - sign * lon / 360.
@@ -899,7 +922,7 @@ def eclipse_calendar(world_dir):
         day = int(math.floor(local)) % max(1, int(math.ceil(found['year_days'])))
         hour = (local - math.floor(local)) * found['day_hours']
         events.append({**row, 'day': day, 'hour': round(hour, 3)})
-    return {'events': events,
+    return {'events': events, 'authored_eclipse': _authored_eclipse(cfg, setup),
             'note': ('Central eclipses of the dominant moon, from the explorer\'s circular '
                      'orbits; partial-only eclipses of the sun are not listed.')}
 
@@ -1325,6 +1348,8 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         **({'meteor_streams': meteor_streams(cfg, solar_lon, _tilt, theta, zenith)}
            if layer == 'stars' else {}),
         moons=reports, planets=companions, screen=suitability, eclipse_tracks=tracks,
+        solstice_eclipse_available=_has_solstice_calendar(cfg),
+        authored_eclipse=_authored_eclipse(cfg, setup),
         local_daylight_hours=local_daylight, day_length_hours=cfg.day_length_hours,
         local_sun_altitude_deg=round(math.degrees(math.asin(float(np.clip(
             np.dot(sun_zenith, sun_geo), -1, 1)))), 2),
