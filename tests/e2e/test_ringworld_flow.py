@@ -6,7 +6,7 @@ import numpy as np
 
 import pytest
 
-from browser_helpers import open_world_shape
+from browser_helpers import open_world_shape, show_flat_world_card
 
 pytestmark = pytest.mark.e2e
 
@@ -98,6 +98,7 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         assert document['coordinate_system']['wrap_period_km'] == [12000, None]
         atlas_page.reload()
         page.locator(f'#archive-grid button.card-media-open[data-world-id="{world_id}"]').click()
+        show_flat_world_card(page)
         page.get_by_role('heading', name='Ringworld', exact=True).wait_for()
         assert page.locator('#flat-world-card-title').inner_text() == 'Ringworld'
         page.wait_for_function("""() => document.querySelector('#ringworld-portrait')?.naturalWidth > 0""")

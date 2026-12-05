@@ -5,7 +5,7 @@ import shutil
 import numpy as np
 import pytest
 
-from browser_helpers import open_world_shape
+from browser_helpers import open_world_shape, show_flat_world_card
 
 pytestmark = pytest.mark.e2e
 
@@ -59,6 +59,7 @@ def test_search_and_build_flat_world(atlas_page, atlas_server, tmp_path):
                                  f"{round(float(data['elevation'][inside].max())):,} m"]
         atlas_page.reload()
         page.locator(f'#archive-grid button.card-media-open[data-world-id="{world_dir.name}"]').click()
+        show_flat_world_card(page)
         page.get_by_role('button', name='New flat world from these settings').click()
         variant = page.locator('#flat-world-variant-dialog')
         assert variant.locator('[name=seed]').input_value() == '4451'

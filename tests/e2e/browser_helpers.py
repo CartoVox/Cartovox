@@ -24,6 +24,25 @@ def open_world_shape(page, shape):
     menu.locator(f'[data-create-shape="{shape}"]').click()
 
 
+def show_flat_world_card(page):
+    """Bring back a just-opened ringworld's, flat world's or doughnut's card.
+
+    On a phone (the compact layout) the card starts put away so it does not
+    cover the map (flat-world-map.js COMPACT_QUERY); Map appearance → the
+    shape's own switch brings it back, as an author does."""
+    page.wait_for_function("() => document.body.classList.contains('flat-world-open')")
+    card = page.locator('#flat-world-card')
+    if card.is_visible():
+        return
+    menu = page.locator('#map-view-menu')
+    if menu.get_attribute('open') is None:
+        menu.locator(':scope > summary').click()
+    page.locator('#btn-toggle-flat-world').click()
+    card.wait_for(state='visible')
+    if menu.get_attribute('open') is not None:
+        menu.locator(':scope > summary').click()
+
+
 def open_species_details(legend):
     show = legend.get_by_role("button", name="Show what it needs and the plain colours", exact=True)
     if show.is_visible():
