@@ -80,6 +80,14 @@ def _numbered_bodies(axes, rows, scale, *, compact=False):
                       arrowprops={"arrowstyle": "-", "color": LINE, "lw": .5 * scale})
 
 
+def _key_lines(text, line_length):
+    """A key entry's lines. One that will not fit breaks at its " · " first,
+    so the separator never hangs at the end of a line."""
+    if len(text) <= line_length:
+        return [text]
+    return [line for part in text.split(" · ") for line in textwrap.wrap(part, line_length)]
+
+
 def _table(figure, rows, x, top, width, height, scale, *, columns=1):
     """Set all the names and distances in the key, wrapping long names."""
     physical_width = width * figure.get_figwidth() * 72 / columns
@@ -87,7 +95,7 @@ def _table(figure, rows, x, top, width, height, scale, *, columns=1):
     line_length = max(12, int((physical_width - 19 * scale) / (.92 * font_size)))
     per_column = math.ceil(len(rows) / columns)
     blocks = [rows[start:start + per_column] for start in range(0, len(rows), per_column)]
-    columns_with_lines = [[(index, colour, textwrap.wrap(name, line_length))
+    columns_with_lines = [[(index, colour, _key_lines(name, line_length))
                            for index, colour, name in column] for column in blocks]
     max_lines = max(sum(len(lines) + .34 for _, _, lines in column)
                     for column in columns_with_lines)

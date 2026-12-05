@@ -161,3 +161,11 @@ def test_wall_poster_without_inset_uses_the_exact_srgb_preset(world):
     assert facts["page_in"] == [24., 18.] and facts["fonts_embedded"]
     assert facts["colour"] == "rgb" and facts["output_intent"] is None
     assert "Orrery" not in PdfReader(result["path"]).pages[0].extract_text()
+
+
+def test_orrery_key_breaks_at_the_separator_not_after_it():
+    from world.orrery_chart import _key_lines
+
+    assert _key_lines("This world · 1.6 AU", 40) == ["This world · 1.6 AU"]
+    assert _key_lines("This world · 1.6 AU", 12) == ["This world", "1.6 AU"]
+    assert all(not line.endswith("·") for line in _key_lines("Very long planet name · 12.5 AU", 12))
