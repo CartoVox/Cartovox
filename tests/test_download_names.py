@@ -196,6 +196,9 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_svg"): ["f'{_stem(world_dir)}_world_map.svg'"],
     ("world_exports.py", "get_vector_map"): [
         "f'{_stem(world_dir)}_vector_map{suffix}.{fmt}'"],
+    # The night-sky wall poster (B8/DM3), always a PDF; suffix marks CMYK.
+    ("world_exports.py", "get_star_poster"): [
+        "f'{_stem(world_dir)}_star_poster{suffix}.pdf'"],
     # The polyhedral World map sheet (c6ab114b), named with the format it was made in.
     ("world_exports.py", "get_polyhedral_map"): ["f\"{_stem(world_dir)}_polyhedral_map.{result['format']}\""],
     # Paper globe gores, named with the format they were made in.
