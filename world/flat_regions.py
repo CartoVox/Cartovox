@@ -5,7 +5,8 @@ the Ash Barrens, the High Steppe -- from its relief, height, moisture and
 warmth (world/physiography.py), names each in the tongue spoken there and
 saves them in ``physiography.json`` with the ``physiographic_region``
 raster. A flat world's are the same regions, measured on its sheet: the
-physiography's plane branches join the east and west edges only on a torus,
+physiography's plane branches join the east and west edges only on a torus
+(and the north and south edges too on a sheet wrapped both ways),
 and every distance and area is the sheet's (world/planar_grid.py).
 
 :func:`build` divides the land from the fields the flat build saves (under
@@ -54,13 +55,14 @@ def name(forge, grid, physiography: Dict[str, Any], named: Mapping[str, Any], *,
     many regions were named."""
     from . import name_continuity as continuity
     from .lore_override import get_lore_overrides, rename_regions
-    from .physiography import _seam, name_regions, region_anchors
+    from .physiography import _seam, _seam_rows, name_regions, region_anchors
     regions = physiography.get("regions") or []
     if not regions:
         return 0
     order = (continuity.keep_regions(out_dir, physiography)
              if before and out_dir else None)
-    anchors = region_anchors(regions, physiography["region_map"], wraps=_seam(grid))
+    anchors = region_anchors(regions, physiography["region_map"], wraps=_seam(grid),
+                             wraps_rows=_seam_rows(grid))
     count = name_regions(forge, regions, anchors)
     paired = bool(order and order["pairs"])
     continuity.carry_region_names(before if paired else None, regions,

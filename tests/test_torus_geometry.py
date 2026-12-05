@@ -124,3 +124,17 @@ def test_a_doughnut_config_and_its_sheet_give_the_same_grid():
     sheet = sheet_of(grid)
     again = sheet_grid(sheet, grid.h, grid.w)
     assert isinstance(again, TorusGrid) and np.allclose(again.cell_area_km2, grid.cell_area_km2)
+
+
+def test_a_landmass_across_the_inner_equator_is_one(grid):
+    """analysis.label_components joins the tube's seam (top and bottom rows)
+    as it joins the hole's; a ring's sheet (wraps_y False) never does."""
+    from world.analysis import label_components
+    land = np.zeros((grid.h, grid.w), dtype=bool)
+    land[:4, 40:50] = True
+    land[-4:, 44:56] = True
+    land[:3, 178:] = land[:3, :3] = True
+    labels, comps = label_components(grid, land)
+    assert len(comps) == 2
+    assert labels[0, 45] == labels[-1, 45] and labels[0, 179] == labels[0, 0]
+    assert sorted(len(c["cells"]) for c in comps) == sorted([5 * 3, 40 + 48])

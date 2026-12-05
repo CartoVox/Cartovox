@@ -122,7 +122,7 @@ def label_components(grid, mask, min_area_km2=0.0, *, describe=True):
     # A Grid's cells follow from its width, height and radius, so the mask is
     # all that has to be hashed.
     key = (grid.w, grid.h, float(grid.radius_km), float(min_area_km2), mask.shape,
-           hashlib.sha256(memoryview(mask).cast('B')).digest(), bool(describe))
+           hashlib.sha256(memoryview(mask).cast('B')).digest(), bool(describe), _seam_rows(grid))
     if key in cache:
         cache.move_to_end(key)
         return _handed_out(cache[key][0])
@@ -147,6 +147,51 @@ def _handed_out(result):
     return labels.copy(), [dict(row) for row in rows]
 
 
+def _seam_rows(grid) -> bool:
+    """Whether a grid's north and south edges meet: a flat world's sheet
+    wrapped both ways (a doughnut planet's, world/torus_world.py, or a flat
+    torus). A globe's poles and a ringworld's rims do not."""
+    return bool(getattr(grid, 'plane', False) and getattr(grid, 'wraps_y', False))
+
+
+def _join_rows(lab, comps):
+    """Components meeting across the north and south edges joined into one,
+    so a part crossing that seam has one number and one record: the cells
+    and areas of the parts it joins, in fill order, numbered again densely
+    in the order of the first fill of each."""
+    parent = list(range(len(comps)))
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for a, b in zip(lab[0].tolist(), lab[-1].tolist()):
+        if a >= 0 and b >= 0:
+            ra, rb = find(a), find(b)
+            if ra != rb:
+                parent[max(ra, rb)] = min(ra, rb)
+    roots = [find(a) for a in range(len(comps))]
+    if roots == list(range(len(comps))):
+        return lab, comps
+    number = {root: k for k, root in enumerate(sorted(set(roots)))}
+    joined = [None] * len(number)
+    for index, comp in enumerate(comps):
+        k = number[roots[index]]
+        if joined[k] is None:
+            joined[k] = {"id": k, "area_km2": float(comp["area_km2"]), "cells": comp["cells"],
+                         "n_cells": comp["n_cells"]}
+        else:
+            whole = joined[k]
+            whole["area_km2"] += float(comp["area_km2"])
+            whole["cells"] = np.concatenate([whole["cells"], comp["cells"]])
+            whole["n_cells"] = len(whole["cells"])
+    lookup = np.array([number[root] for root in roots], dtype=np.int32)
+    out = np.where(lab >= 0, lookup[np.clip(lab, 0, None)], -1).astype(np.int32)
+    return out, joined
+
+
 def _label_components(grid, mask, min_area_km2=0.0, *, describe=True):
     """
     Flood-fill connected regions of `mask`, four-connected.
@@ -161,6 +206,10 @@ def _label_components(grid, mask, min_area_km2=0.0, *, describe=True):
     joined by the longitude wrap — and closing it would change measured
     continent counts on existing polar worlds, so it is recorded as a known
     limit rather than quietly fixed.
+
+    A flat world's sheet wrapped both ways (:func:`_seam_rows`) has no such
+    poles: its north and south edges are one line, and parts meeting across
+    it are one component (:func:`_join_rows`).
 
     Returns (label_map, list of {id, area_km2, cells, centroid, bbox}).
     """
@@ -182,6 +231,8 @@ def _label_components(grid, mask, min_area_km2=0.0, *, describe=True):
             cells = listed[first:last].copy()
             comps.append({"id": cur, "area_km2": float(areas[cur]), "cells": cells,
                           "n_cells": len(cells)})
+        if _seam_rows(grid):
+            lab, comps = _join_rows(lab, comps)
         comps = [c for c in comps if c["area_km2"] >= min_area_km2]
         _describe_components(grid, comps, area, describe=describe)
         return lab, comps
@@ -225,6 +276,8 @@ def _label_components(grid, mask, min_area_km2=0.0, *, describe=True):
         )
         cur += 1
     lab = np.array(lab, dtype=np.int32).reshape(h, w)
+    if _seam_rows(grid):
+        lab, comps = _join_rows(lab, comps)
 
     comps = [c for c in comps if c["area_km2"] >= min_area_km2]
     _describe_components(grid, comps, area, describe=describe)
