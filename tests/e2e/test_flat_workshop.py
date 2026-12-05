@@ -5,6 +5,8 @@ import shutil
 import numpy as np
 import pytest
 
+from browser_helpers import open_world_shape
+
 pytestmark = pytest.mark.e2e
 
 
@@ -13,7 +15,7 @@ def test_search_and_build_flat_world(atlas_page, atlas_server, tmp_path):
     page.locator('[data-open-flat-world]').click()
     dialog = page.locator('#flat-world-dialog')
     dialog.get_by_role('button', name='Close Flat world').click()
-    page.locator('[data-create-segment="flat"]:visible, [data-route-door="flat"]:visible').first.click()
+    open_world_shape(page, 'flat')
     dialog.get_by_role('combobox', name='Preset', exact=True).select_option('twins')
     assert dialog.locator('[name=flat_outline]').input_value() == 'ellipse'
     page.wait_for_function("() => document.querySelector('#flat-world-flat-edge option[value=wrap]').disabled")

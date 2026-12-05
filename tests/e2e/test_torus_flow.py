@@ -5,6 +5,8 @@ import shutil
 
 import pytest
 
+from browser_helpers import open_world_shape
+
 pytestmark = pytest.mark.e2e
 
 
@@ -19,7 +21,7 @@ def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path)
     close = dialog.locator('header').get_by_role('button', name='Close Doughnut planet workshop', exact=True)
     assert close.bounding_box()['x'] > dialog.bounding_box()['x'] + dialog.bounding_box()['width'] / 2
     close.click()
-    page.locator('[data-create-segment="torus"]:visible, [data-route-door="torus"]:visible').first.click()
+    open_world_shape(page, 'torus')
     assert dialog.locator('.ringworld-brief [name]').evaluate_all("""controls =>
       controls.every(c => c.closest('label').dataset.tip && c.getAttribute('aria-description'))""")
     form.locator('[name=torus_preset]').select_option('thin')

@@ -6,6 +6,8 @@ import numpy as np
 
 import pytest
 
+from browser_helpers import open_world_shape
+
 pytestmark = pytest.mark.e2e
 
 
@@ -18,7 +20,7 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     close = dialog.locator('header').get_by_role('button', name='Close Ringworld workshop', exact=True)
     assert close.bounding_box()['x'] > dialog.bounding_box()['x'] + dialog.bounding_box()['width'] / 2
     close.click()
-    page.locator('[data-create-segment="ringworld"]:visible, [data-route-door="ringworld"]:visible').first.click()
+    open_world_shape(page, 'ringworld')
     form.locator('[name=name]').fill('Meridian Ring')
     assert not form.locator('[name=rpm]').is_visible()
     form.locator('[name=controls]').select_option('advanced')
@@ -69,7 +71,7 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     close = dialog.locator('header').get_by_role('button', name='Close Ringworld workshop', exact=True)
     assert close.bounding_box()['x'] > dialog.bounding_box()['x'] + dialog.bounding_box()['width'] / 2
     close.click()
-    page.locator('[data-create-segment="ringworld"]:visible, [data-route-door="ringworld"]:visible').first.click()
+    open_world_shape(page, 'ringworld')
     assert '2145' in form.locator('.ringworld-footer output').inner_text()
     with page.expect_response(lambda response: response.url.endswith('/api/flat-world/build')) as started:
         form.locator('[type=submit]').click()
@@ -186,11 +188,11 @@ def test_inspect_workshop_settings_and_wide_candidates(atlas_page):
     from playwright.sync_api import expect
 
     page = atlas_page.page
-    for kind, launcher, alternate in [
-        ('ringworld', '[data-open-ringworld]', 'portrait'),
-        ('flat-world', '[data-create-segment="flat"]:visible, [data-route-door="flat"]:visible', 'outline'),
+    for kind, launch, alternate in [
+        ('ringworld', lambda: page.locator('[data-open-ringworld]').first.click(), 'portrait'),
+        ('flat-world', lambda: open_world_shape(page, 'flat'), 'outline'),
     ]:
-        page.locator(launcher).first.click()
+        launch()
         workshop = page.locator(f'#{kind}-dialog')
         assert workshop.locator('.ringworld-brief [name]').evaluate_all("""controls =>
           controls.every(c => c.closest('label').dataset.tip && c.getAttribute('aria-description'))""")

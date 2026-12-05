@@ -15,6 +15,15 @@ def open_map_classes(legend):
         show.click()
 
 
+def open_world_shape(page, shape):
+    """Open a world shape from Create's World shapes menu (disc, ringworld,
+    torus or flat), the one segment every world that is not a globe shares."""
+    menu = page.locator('#create-shapes-menu')
+    if not menu.is_visible():
+        page.locator('.create-route-segment[data-create-segment="shapes"]:visible').click()
+    menu.locator(f'[data-create-shape="{shape}"]').click()
+
+
 def open_species_details(legend):
     show = legend.get_by_role("button", name="Show what it needs and the plain colours", exact=True)
     if show.is_visible():

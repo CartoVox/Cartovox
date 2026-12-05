@@ -185,9 +185,10 @@ def test_the_header_is_the_route_and_the_step_bar_on_one_line(page):
                   "btn-generate-full", "btn-quick-preview"):
         assert page.locator(f"#create-contract #{moved}").count() == 0, moved
     # Deep Time is a start of its own, not a segment; Import and Draw open
-    # the same pair of cards, so they are one segment; a region has its own.
+    # the same pair of cards, so they are one segment; a region has its own;
+    # the worlds that are not a globe share World shapes, a menu.
     assert [b.inner_text() for b in page.locator(".create-route-segment").all()] == [
-        "Generate", "Import/Draw", "Region world", "Disc world", "Ringworld", "Flat world"]
+        "Generate", "Import/Draw", "Region world", "World shapes"]
     assert page.locator('.create-route-segment[data-create-segment="generate"]').get_attribute("aria-pressed") == "true"
     assert not page.locator("#create-route").is_visible()
 
@@ -1006,6 +1007,125 @@ def test_the_merged_segment_opens_both_doors_and_claims_neither(page):
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(resolve))")
     assert page.locator("#tab-explorer").get_attribute("data-create-path") == "draw"
     assert own.get_attribute("aria-pressed") == "true"
+
+
+def _shapes_menu(page):
+    return page.evaluate("""() => [...document.querySelectorAll('#create-shapes-menu [data-create-shape]')]
+      .filter(item => item.getClientRects().length > 0)
+      .map(item => [item.dataset.createShape, item.querySelector('strong').textContent,
+                    item.querySelector('.create-shape-note').textContent])""")
+
+
+def test_world_shapes_is_one_menu_and_each_shape_opens_its_own_start(page):
+    """Disc, ring, doughnut and flat worlds share one segment, so another
+    shape is a row in its menu and never a wider header. Each row does what
+    its own segment did."""
+    page.evaluate("""() => {
+      window.opened = [];
+      window.AtlasRingworldCreate = { open: () => window.opened.push('ringworld') };
+      window.AtlasTorusCreate = { open: () => window.opened.push('torus') };
+      document.getElementById('btn-flat-world').addEventListener('click', event => {
+        event.stopImmediatePropagation();
+        window.opened.push('flat');
+      }, true);
+      window.AtlasEditorBridge = { answerCreateRoute: path => window.opened.push(`route:${path}`) };
+    }""")
+    shapes = page.locator('.create-route-segment[data-create-segment="shapes"]')
+    menu = page.locator("#create-shapes-menu")
+    assert shapes.get_attribute("aria-haspopup") == "menu"
+    assert shapes.get_attribute("aria-expanded") == "false"
+    assert not menu.is_visible()
+    shapes.click()
+    assert shapes.get_attribute("aria-expanded") == "true"
+    assert menu.is_visible()
+    assert _shapes_menu(page) == [
+        ["disc", "Disc world", "One flat, round world with an Edge"],
+        ["ringworld", "Ringworld", "The inside of a spinning band"],
+        ["torus", "Doughnut planet", "A torus that wraps both ways"],
+        ["flat", "Flat world", "A whole world on a flat sheet"]]
+    # The card opens under its segment and inside the window.
+    button, card = _rect(page, '[data-create-segment="shapes"]'), _rect(page, "#create-shapes-menu")
+    assert card["y"] >= button["y"] + button["height"]
+    assert card["x"] >= 0 and card["x"] + card["width"] <= 1440
+    for shape, opened in (("ringworld", "ringworld"), ("torus", "torus"),
+                          ("flat", "flat"), ("disc", "route:disc")):
+        if not menu.is_visible():
+            shapes.click()
+        page.locator(f'#create-shapes-menu [data-create-shape="{shape}"]').click()
+        assert not menu.is_visible(), shape
+        assert page.evaluate("window.opened.at(-1)") == opened, shape
+    # A press outside puts it away.
+    shapes.click()
+    page.mouse.click(700, 600)
+    assert not menu.is_visible()
+    assert shapes.get_attribute("aria-expanded") == "false"
+
+
+def test_world_shapes_menu_by_keyboard_and_depth(page):
+    shapes = page.locator('.create-route-segment[data-create-segment="shapes"]')
+    shapes.focus()
+    page.keyboard.press("ArrowDown")
+    focused = "document.activeElement.dataset.createShape || ''"
+    assert page.evaluate(focused) == "disc"
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate(focused) == "ringworld"
+    page.keyboard.press("End")
+    assert page.evaluate(focused) == "flat"
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate(focused) == "disc", "the arrows wrap round"
+    page.keyboard.press("Escape")
+    assert not page.locator("#create-shapes-menu").is_visible()
+    assert page.evaluate("document.activeElement.dataset.createSegment") == "shapes"
+    # Space and Enter open it from the segment too.
+    page.keyboard.press("Space")
+    assert page.evaluate(focused) == "disc"
+    page.keyboard.press("Escape")
+    # The flat world is experimental: at Essentials its row is held back,
+    # as its card is, and the arrows skip it.
+    page.evaluate("document.getElementById('app').dataset.surface = 'essentials'")
+    page.keyboard.press("ArrowUp")
+    assert page.evaluate(focused) == "torus"
+    assert [row[0] for row in _shapes_menu(page)] == ["disc", "ringworld", "torus"]
+    page.keyboard.press("Escape")
+
+
+def test_world_shapes_names_the_shape_on_screen(page):
+    """A disc route lights World shapes and names the disc there; the menu
+    marks it. The header still fits one line at the laptop size."""
+    page.set_viewport_size({"width": 1280, "height": 720})
+    page.evaluate("""() => {
+      const tab = document.getElementById('tab-explorer');
+      tab.dataset.createPath = 'disc';
+      tab.dataset.createRouteState = 'resolved';
+    }""")
+    shapes = page.locator('.create-route-segment[data-create-segment="shapes"]')
+    page.wait_for_function("""() => document.querySelector('[data-create-segment="shapes"]')
+      .getAttribute('aria-pressed') === 'true'""")
+    assert shapes.inner_text() == "Disc world"
+    assert "is-active" in shapes.get_attribute("class")
+    assert _rect(page, "#create-strip")["height"] <= 60
+    shapes.click()
+    assert page.locator('#create-shapes-menu [data-create-shape="disc"]').get_attribute("aria-current") == "true"
+    assert page.locator('#create-shapes-menu [aria-current]').count() == 1
+    page.keyboard.press("Escape")
+    page.evaluate("document.getElementById('tab-explorer').dataset.createPath = 'generate'")
+    page.wait_for_function("""() => document.querySelector('[data-create-segment="shapes"]')
+      .getAttribute('aria-pressed') === 'false'""")
+    assert shapes.inner_text() == "World shapes"
+
+
+@pytest.mark.parametrize("width,height", [(1440, 900), (1280, 720), (1100, 800), (2560, 1440)])
+def test_the_header_keeps_one_line_at_desktop_sizes(browser, width, height):
+    page = _open(browser, width=width, height=height)
+    try:
+        row = _rect(page, "#create-strip")
+        assert row["height"] <= 60, (width, row)
+        for control in ("create-route-title", "create-route-change"):
+            box = _rect(page, f"#{control}")
+            assert box["width"] > 0 and box["y"] + box["height"] <= row["y"] + row["height"] + 1, control
+        assert page.script_errors == []
+    finally:
+        page.close()
 
 
 def test_a_segment_keeps_the_purpose_the_author_gave(page):

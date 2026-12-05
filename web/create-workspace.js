@@ -47,23 +47,38 @@
        (create-routing.js startCards) and these segments are drawn from this
        one list, which a test holds to world/workflows.py PATHS, so neither
        lacks a way in. Import and Draw share a segment; Deep Time has a tab.
-       `door` opens a start with no route (the flat world's own sheet). */
+       `door` opens a start with no route (the flat world's own sheet). The
+       worlds that are not a globe share one segment, World shapes, a menu
+       that names each with a line on what it is, so another shape is one
+       more row and never a wider header. */
     const START_DOORS = Object.freeze([
       { id: 'generate', segment: 'generate', label: 'Generate', icon: 'i-generate' },
       { id: 'import', segment: 'own', label: 'Import/Draw', icon: 'i-open' },
       { id: 'draw', segment: 'own' },
       { id: 'region', segment: 'region', label: 'Region world', icon: 'i-target' },
-      { id: 'disc', segment: 'disc', label: 'Disc world', icon: 'i-disc' },
-      { id: 'ringworld', segment: 'ringworld', label: 'Ringworld', icon: 'i-disc', door: 'ringworld' },
-      { id: 'torus', segment: 'torus', label: 'Doughnut planet', icon: 'i-torus', door: 'torus' },
-      { id: 'flat', segment: 'flat', label: 'Flat world', icon: 'i-map', door: 'btn-flat-world', depth: 'advanced' },
+      { id: 'disc', segment: 'shapes', label: 'Disc world', icon: 'i-disc',
+        note: 'One flat, round world with an Edge' },
+      { id: 'ringworld', segment: 'shapes', label: 'Ringworld', icon: 'i-disc', door: 'ringworld',
+        note: 'The inside of a spinning band' },
+      { id: 'torus', segment: 'shapes', label: 'Doughnut planet', icon: 'i-torus', door: 'torus',
+        note: 'A torus that wraps both ways' },
+      { id: 'flat', segment: 'shapes', label: 'Flat world', icon: 'i-map', door: 'btn-flat-world', depth: 'advanced',
+        note: 'A whole world on a flat sheet' },
       { id: 'deep_time' },
     ]);
+    // The segment that holds the shapes, named for all of them.
+    const SHAPES_SEGMENT = Object.freeze({ id: 'shapes', label: 'World shapes', icon: 'i-globe' });
     const SEGMENTS = [];
     for (const row of START_DOORS) {
       const known = SEGMENTS.find(segment => segment.id === row.segment);
-      if (known) known.paths.push(row.id);
-      else if (row.segment) SEGMENTS.push({ ...row, id: row.segment, paths: [row.id] });
+      if (known) {
+        known.paths.push(row.id);
+        known.shapes?.push(row);
+      } else if (row.segment === SHAPES_SEGMENT.id) {
+        SEGMENTS.push({ ...SHAPES_SEGMENT, paths: [row.id], shapes: [row] });
+      } else if (row.segment) {
+        SEGMENTS.push({ ...row, id: row.segment, paths: [row.id] });
+      }
     }
     // The brief section on screen, so a reload lands on it.
     const SECTION_KEY = 'cartovox.createBriefSection.v1';
@@ -327,6 +342,7 @@
             : paths.includes(shown);
           button.classList.toggle('is-active', selected);
           button.setAttribute('aria-pressed', String(selected));
+          if (button.dataset.createSegment === SHAPES_SEGMENT.id) syncShapes(selected ? shown : '');
         }
         if (state === 'resolved' || state === 'manual') {
           pendingPath = null;
@@ -344,22 +360,139 @@
         button.dataset.createSegment = segment.id;
         button.dataset.createPaths = segment.paths.join(' ');
         button.setAttribute('aria-pressed', 'false');
-        const label = element('span', '', t(segment.label));
+        const label = element('span', 'create-route-segment-label', t(segment.label));
         label.dataset.i18n = segment.label;
         button.append(icon(segment.icon), label);
         // An experimental start follows the depth, as its card does.
         if (segment.depth) button.dataset.depth = segment.depth;
+        if (segment.shapes) return shapesSegment(segment, button);
         // A segment that stands for one route sets it. The one that stands
-        // for the pair opens them and lets the author answer. A door with
-        // no route (the flat world) opens its own sheet, as its card does.
+        // for the pair opens them and lets the author answer.
         listen(button, 'click', () => {
-          if (segment.id === 'ringworld') globalThis.AtlasRingworldCreate?.open();
-          else if (segment.id === 'torus') globalThis.AtlasTorusCreate?.open();
-          else if (segment.door) node(segment.door)?.click();
-          else if (segment.paths.length === 1) chooseSegment(segment.paths[0]);
+          if (segment.paths.length === 1) chooseSegment(segment.paths[0]);
           else openDoor(null);
         });
         return button;
+      }
+
+      /* World shapes: one segment that opens a menu of the shapes. A row
+         does what its own segment did: the ringworld and the doughnut open
+         their workshops, a door with no route (the flat world) opens its
+         own sheet, as its card does, and the disc sets its route. */
+      function openShape(row) {
+        if (row.id === 'ringworld') globalThis.AtlasRingworldCreate?.open();
+        else if (row.id === 'torus') globalThis.AtlasTorusCreate?.open();
+        else if (row.door) node(row.door)?.click();
+        else chooseSegment(row.id);
+      }
+
+      let shapesButton = null;
+      let shapesMenu = null;
+
+      // The rows the depth leaves on screen, in order.
+      function shapeItems() {
+        return [...(shapesMenu?.querySelectorAll('[data-create-shape]') || [])]
+          .filter(item => item.getClientRects().length > 0);
+      }
+
+      function setShapesOpen(open, { focus = '' } = {}) {
+        if (!shapesMenu || !shapesButton) return;
+        shapesMenu.hidden = !open;
+        shapesButton.setAttribute('aria-expanded', String(open));
+        if (open) {
+          const items = shapeItems();
+          const chosen = items.find(item => item.classList.contains('is-active'));
+          const target = focus === 'last' ? items.at(-1) : (chosen || items[0]);
+          target?.focus({ preventScroll: true });
+        } else if (focus === 'button') {
+          shapesButton.focus({ preventScroll: true });
+        }
+      }
+
+      function shapesSegment(segment, button) {
+        const wrap = element('div', 'create-route-shapes');
+        const menu = element('div', 'create-shapes-menu');
+        menu.id = 'create-shapes-menu';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-label', t(segment.label));
+        menu.hidden = true;
+        button.setAttribute('aria-haspopup', 'menu');
+        button.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-controls', menu.id);
+        for (const row of segment.shapes) {
+          const item = element('button', 'create-shape-item');
+          item.type = 'button';
+          item.tabIndex = -1;
+          item.setAttribute('role', 'menuitem');
+          item.dataset.createShape = row.id;
+          if (row.depth) item.dataset.depth = row.depth;
+          const words = element('span', 'create-shape-words');
+          const name = element('strong', '', t(row.label));
+          name.dataset.i18n = row.label;
+          const note = element('span', 'create-shape-note', t(row.note));
+          note.dataset.i18n = row.note;
+          words.append(name, note);
+          item.append(icon(row.icon), words);
+          listen(item, 'click', () => {
+            setShapesOpen(false);
+            openShape(row);
+          });
+          menu.appendChild(item);
+        }
+        shapesButton = button;
+        shapesMenu = menu;
+        listen(button, 'click', () => setShapesOpen(menu.hidden));
+        listen(button, 'keydown', event => {
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+          event.preventDefault();
+          setShapesOpen(true, { focus: event.key === 'ArrowUp' ? 'last' : '' });
+        });
+        listen(menu, 'keydown', event => {
+          const items = shapeItems();
+          const at = items.indexOf(doc.activeElement);
+          let next = null;
+          if (event.key === 'ArrowDown') next = items[(at + 1) % items.length];
+          else if (event.key === 'ArrowUp') next = items[(at - 1 + items.length) % items.length];
+          else if (event.key === 'Home') next = items[0];
+          else if (event.key === 'End') next = items.at(-1);
+          else if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            setShapesOpen(false, { focus: 'button' });
+            return;
+          } else if (event.key === 'Tab') {
+            setShapesOpen(false);
+            return;
+          }
+          if (!next) return;
+          event.preventDefault();
+          next.focus({ preventScroll: true });
+        });
+        // A press anywhere else puts the menu away.
+        listen(doc, 'pointerdown', event => {
+          if (!menu.hidden && !wrap.contains(event.target)) setShapesOpen(false);
+        });
+        wrap.append(button, menu);
+        return wrap;
+      }
+
+      /* The shapes segment names the shape on screen, when one is, and the
+         menu marks it; otherwise it names them all. */
+      function syncShapes(shown) {
+        const segment = SEGMENTS.find(row => row.id === SHAPES_SEGMENT.id);
+        const row = segment?.shapes.find(shape => shape.id === shown);
+        const label = shapesButton?.querySelector('.create-route-segment-label');
+        const text = row ? row.label : SHAPES_SEGMENT.label;
+        if (label && label.dataset.i18n !== text) {
+          label.dataset.i18n = text;
+          label.textContent = t(text);
+        }
+        for (const item of shapesMenu?.querySelectorAll('[data-create-shape]') || []) {
+          const chosen = item.dataset.createShape === shown;
+          item.classList.toggle('is-active', chosen);
+          if (chosen) item.setAttribute('aria-current', 'true');
+          else item.removeAttribute('aria-current');
+        }
       }
 
       /* Strip ------------------------------------------------------------- */
