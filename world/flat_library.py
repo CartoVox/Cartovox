@@ -122,6 +122,8 @@ def record(world_dir: str) -> Dict[str, Any]:
     config = _config(world_dir)
     if "ringworld" in flat:
         card["ringworld"] = dict(flat["ringworld"], **_ring_engineering(world_dir, flat["ringworld"], config))
+    if "torus" in flat:
+        card["torus"] = flat["torus"]
     if flat.get("outline") != "mask":
         from .flat_workshop import SHEET_FIELDS
         from .generation_quality import tier_for_grid
@@ -133,6 +135,12 @@ def record(world_dir: str) -> Dict[str, Any]:
                       "rotation_direction", "ring_screens", "craton_warp", "max_orogeny_m",
                       "ring_spill_mountains", "ring_transit_kmh",
                       "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")
+        elif flat.get("edge") == "torus":
+            fields = ("torus_major_km", "torus_minor_km", "torus_density_gcc", "torus_spin_hours",
+                      "torus_landform", "torus_pattern_strength", "torus_physics_note", "axial_tilt_deg",
+                      "stellar_irradiance_wm2", "year_length_days", "day_length_hours", "target_land_fraction",
+                      "craton_warp", "max_orogeny_m", "civilisation", "realm_source", "generated_lore",
+                      "generated_languages")
         card["workshop"] = {"seed": flat.get("seed"), "detail": tier_for_grid(config.get("width")),
                             "settings": {key: config[key] for key in fields if key in config}}
     card["sun_height_km"] = flat.get("ringworld", {}).get("radius_km", config.get("flat_sun_height_km"))
@@ -140,6 +148,9 @@ def record(world_dir: str) -> Dict[str, Any]:
     card["season_swing"] = config.get("flat_season_swing")
     card["spin_gradient"] = config.get("flat_spin_gradient")
     card["day_hours"] = flat.get("ringworld", {}).get("cycle_hours", config.get("day_length_hours"))
+    if "torus" in flat:
+        card["day_hours"] = flat["torus"].get("spin_hours", card["day_hours"])
+        card["sun_height_km"] = None
     from .flat_world import SCULPT_MODES, sculpt_marks
     card["sculpt"] = {"modes": list(SCULPT_MODES), "marks": sculpt_marks(world_dir)}
     return card
@@ -236,7 +247,7 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
     for view in views:
         view.update({
             "inspectable": True, "layout": "world-map", "kind": "flat", "flat": True,
-            "turnable": flat.get("edge") == "ring",
+            "turnable": flat.get("edge") in ("ring", "torus"),
             "projection": {"id": "flat_sheet", "frame": "sheet",
                            "label": Text("The flat sheet, drawn as it is")},
             "resolution": {"mode": "original", "km_per_cell": cell_km,
@@ -384,6 +395,18 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
             "landmass": int(landmass) or None,
         },
     }
+    if grid.torus is not None:
+        # Where on the doughnut, the gravity felt and the ring's shadow
+        # (world/torus_world.py); a doughnut has no edge to be far from.
+        from .config import load_saved_config
+        from .torus_world import place
+        cfg, _report = load_saved_config(_config(world_dir))
+        here = place(cfg, float(grid.v[row]))
+        answer["torus"] = {**here, "cell_east_km": round(float(grid.dlon_km[row, col]), 3),
+                           "cell_north_km": round(float(grid.dy_km), 3),
+                           "cell_area_km2": round(float(grid.cell_area_km2[row, col]), 1)}
+        answer["surface"]["ring_gravity_ms2"] = here["gravity_ms2"]
+        answer["flat"]["from_edge_km"] = None
     return sidecars(answer)
 
 
@@ -690,8 +713,23 @@ def geojson(world_dir: str) -> Dict[str, Any]:
             "coordinate_system": dict(PLANE_CRS, sheet_km=flat.get("sheet_km"),
                                       cell_km=round(grid.cell_km, 3), edge=grid.edge,
                                       **({"wrap_period_km": [grid.width_km, grid.height_km if grid.wraps_y else None]}
-                                         if grid.wraps else {})),
+                                         if grid.wraps else {}),
+                                      **({"torus": _torus_crs(grid)} if grid.torus is not None else {})),
             "features": features}
+
+
+def _torus_crs(grid) -> Dict[str, Any]:
+    """How a doughnut's GeoJSON km sit on the doughnut: x is km along the
+    circle of the tube's poles (both periods are recorded), y km round the
+    tube in the chart's units, the outer equator at y = 0 and the inner at
+    the sheet's top and bottom edges."""
+    major, minor = grid.torus
+    return {"major_radius_km": round(major, 3), "minor_radius_km": round(minor, 3),
+            "period_u_km": round(grid.width_km, 3), "period_v_km": round(grid.height_km, 3),
+            "u_deg_per_km": round(360.0 / grid.width_km, 9), "v_deg_per_km": round(360.0 / grid.height_km, 9),
+            "outer_equator_y_km": 0.0, "inner_equator_y_km": round(grid.height_km / 2.0, 3),
+            "tube_poles_y_km": [round(grid.height_km / 4.0, 3), round(-grid.height_km / 4.0, 3)],
+            "metric": "east-west km on the ground = x km * (R + r cos v) / R"}
 
 
 def _people_features(world_dir, grid, fields, names) -> List[Dict[str, Any]]:

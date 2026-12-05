@@ -286,9 +286,8 @@ class _Work:
 
     def grid(self):
         if self.sheet is not None:
-            from .planar_grid import PlanarGrid
-            return PlanarGrid(self.w, self.h, self.sheet.dx_km(self.w),
-                              edge="wrap" if self.sheet.wraps_y else "ring" if self.sheet.wraps else "sea")
+            from .planar_grid import sheet_grid
+            return sheet_grid(self.sheet, self.h, self.w)
         from .sphere import Grid
         return Grid(self.w, self.h, self.radius_km)
 

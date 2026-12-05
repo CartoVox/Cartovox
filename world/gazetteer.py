@@ -699,7 +699,7 @@ class _World:
         size = flat.get("sheet_km") if isinstance(flat, Mapping) else None
         if not isinstance(size, list) or len(size) != 2 or not all(_num(v) for v in size):
             return None
-        return float(size[0]), float(size[1]), flat.get("edge") in ("ring", "wrap"), flat.get("edge") == "wrap"
+        return float(size[0]), float(size[1]), flat.get("edge") in ("ring", "wrap", "torus"), flat.get("edge") in ("wrap", "torus")
 
     @cached_property
     def radius_km(self) -> float:

@@ -345,7 +345,7 @@ class LoreForge:
         if len(size) != 2:
             return None
         flat = self.stats.get("flat_world") or {}
-        return float(size[0]), float(size[1]), flat.get("edge") in ("ring", "wrap"), flat.get("edge") == "wrap"
+        return float(size[0]), float(size[1]), flat.get("edge") in ("ring", "wrap", "torus"), flat.get("edge") in ("wrap", "torus")
 
     def _distance_km(self, left, right) -> float:
         """The ground distance between two (lat, lon) points: a great circle,

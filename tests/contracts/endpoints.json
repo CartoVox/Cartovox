@@ -982,6 +982,7 @@
     "POST /api/tectonic-director/preflight": {"service": "world.tectonic_director", "side_effect": "read-only-computation"},
     "POST /api/tectonic-intent/check": {"service": "world.tectonic_intent", "side_effect": "read-only-computation"},
     "POST /api/tongues/preview": {"service": "world.preview", "side_effect": "local-project-mutation"},
+    "POST /api/torus/candidate": {"service": "studio.application", "side_effect": "read-only-computation"},
     "POST /api/tracing-drafts": {"service": "world.tracing_drafts", "side_effect": "local-project-mutation"},
     "POST /api/trash/{entry_id}": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "POST /api/variations": {"service": "world.search", "side_effect": "read-only-computation"},

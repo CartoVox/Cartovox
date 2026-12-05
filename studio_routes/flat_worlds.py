@@ -62,7 +62,7 @@ def sheet_settings(body: Mapping[str, Any]) -> dict[str, Any]:
         if name in SETTING_CHOICES:
             allowed = {key for key, _label in SETTING_CHOICES[name]}
             # A custom outline needs a picture the sheet does not take yet.
-            if isinstance(raw, str) and raw in allowed and raw not in ("mask", "ring"):
+            if isinstance(raw, str) and raw in allowed and raw not in ("mask", "ring", "torus"):
                 values[name] = raw
             continue
         try:
@@ -94,21 +94,29 @@ def generate_body(body: Mapping[str, Any]) -> dict[str, Any]:
     seed = max(0, min(seed, 2 ** 31 - 1))
     name = body.get("name")
     name = " ".join(name.split())[:120] if isinstance(name, str) else ""
-    ring = body.get("kind") == "ringworld"
-    if ring:
-        from world.ringworld import settings as ring_settings
+    kind = body.get("kind")
+    ring = kind == "ringworld"
+    torus = kind == "torus"
+    if ring or torus:
         options = body.get("settings", {})
         if not isinstance(options, Mapping):
             from world.ui_text import Text
-            raise ValueError(Text("A ringworld setting is outside its allowed range."))
-        settings = ring_settings(options)
+            raise ValueError(Text("A doughnut planet setting is outside its allowed range.") if torus
+                             else Text("A ringworld setting is outside its allowed range."))
+        if torus:
+            from world.torus_world import settings as torus_settings
+            settings = torus_settings(options)
+        else:
+            from world.ringworld import settings as ring_settings
+            settings = ring_settings(options)
     else:
         settings = sheet_settings(body)
+    default = (f"Ringworld {seed}" if ring else f"Doughnut planet {seed}" if torus else f"Flat world {seed}")
     return {
         "seed": seed, "preset": "balanced", "atlas": False,
         "tier": detail if detail in DETAILS else "sketch",
         "overrides": settings,
-        "name": name or (f"Ringworld {seed}" if ring else f"Flat world {seed}"),
+        "name": name or default,
     }
 
 
@@ -141,6 +149,19 @@ def post_ringworld_candidate(body: Mapping[str, Any]) -> JsonResponse:
     from world.ui_text import error_body
     try:
         request = generate_body(dict(body, kind="ringworld"))
+        return JsonResponse(candidate(request))
+    except ValueError as exc:
+        return JsonResponse(error_body(exc.args[0]), 400)
+
+
+def post_torus_candidate(body: Mapping[str, Any]) -> JsonResponse:
+    """A doughnut planet's candidate (world/torus_world.py): its strip, a
+    portrait of the doughnut and the facts its size and spin give; one seed
+    per request, as the ringworld's."""
+    from world.torus_world import candidate
+    from world.ui_text import error_body
+    try:
+        request = generate_body(dict(body, kind="torus"))
         return JsonResponse(candidate(request))
     except ValueError as exc:
         return JsonResponse(error_body(exc.args[0]), 400)

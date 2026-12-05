@@ -1822,7 +1822,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             result["hazards"] = cell_hazards(world_dir, row, col)
         except (OSError, KeyError, LookupError, ValueError):
             result["hazards"] = {}
-        ring_gravity = _ring_gravity(world_dir, ground_m)
+        ring_gravity = _ring_gravity(world_dir, ground_m, row, shape[0])
         if ring_gravity is not None:
             result["surface"]["ring_gravity_ms2"] = ring_gravity
         from .why_here import build_why_here
@@ -1830,15 +1830,22 @@ def inspect_world_cell(world_dir: str, latitude: float,
         return result
 
 
-def _ring_gravity(world_dir: str, ground_m) -> Optional[float]:
+def _ring_gravity(world_dir: str, ground_m, row: int = 0, rows: int = 1) -> Optional[float]:
     """On a ringworld, the spin gravity at this cell's ground, m/s2: it
     weakens toward the axis, so a peak is lighter than the shore
-    (world/ringworld.py ``gravity_at``). None on any other world."""
+    (world/ringworld.py ``gravity_at``). On a doughnut planet, the felt
+    gravity of this cell's row round the tube (world/torus_world.py
+    ``gravity_at_v``). None on any other world."""
     from .manifest import read_json
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    if config.get("world_shape") != "flat" or config.get("flat_edge") != "ring":
+    if config.get("world_shape") != "flat" or config.get("flat_edge") not in ("ring", "torus"):
         return None
     from .config import load_saved_config
+    if config.get("flat_edge") == "torus":
+        from .torus_world import place
+        cfg, _report = load_saved_config(config)
+        v = 2.0 * np.pi * (0.5 - (int(row) + 0.5) / max(int(rows), 1))
+        return _round(place(cfg, v)["gravity_ms2"], 3)
     from .ringworld import gravity_at, properties
     cfg, _report = load_saved_config(config)
     spec = properties(cfg)

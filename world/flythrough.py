@@ -463,6 +463,11 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
         "min_m": round(float(heights.min()), 2), "max_m": round(float(heights.max()), 2),
         "latitude": FLAT_LATITUDE, "axial_tilt_deg": 0.0, "flat": True,
     }
+    if str(getattr(cfg, "flat_edge", "")) == "torus":
+        from .torus_world import clean_radii
+        major, minor = clean_radii(cfg.torus_major_km, cfg.torus_minor_km)
+        header["scope"] = "torus"
+        header["torus"] = {"major_m": round(major * 1000.0, 3), "minor_m": round(minor * 1000.0, 3)}
     if ring:
         habitat = properties(cfg)
         header["ring"] = {

@@ -1,0 +1,116 @@
+"""Doughnut planets built whole (world/flat_world.py on a ``TorusGrid``):
+each workshop preset builds at Sketch with no NaN and its water runs
+across both seams, and the readers a world opens with read the doughnut
+(docs/design/torus-worlds.md)."""
+
+import dataclasses
+import json
+import math
+import os
+
+import numpy as np
+import pytest
+
+from world import torus_world
+
+
+SEED = 7
+
+
+def _build(out, preset):
+    from world import flat_world
+    from world.composition import compose
+    from world.generation_quality import enforce_studio_quality
+    settings = torus_world.settings(torus_world.PRESETS[preset])
+    cfg = compose(None, None, settings, preset="balanced")["config"]
+    cfg, _ = enforce_studio_quality(dataclasses.replace(cfg, seed=SEED, out_dir=str(out)), tier="sketch")
+    flat_world.build(cfg, log_callback=lambda *_: None)
+    return str(out)
+
+
+@pytest.fixture(scope="module")
+def worlds(tmp_path_factory):
+    return {name: _build(tmp_path_factory.mktemp(name), name) for name in torus_world.PRESETS}
+
+
+def _crossings(down, mask):
+    """Flows from ``mask``'s cells that cross the east-west seam and the
+    north-south seam (the inner equator)."""
+    h, w = mask.shape
+    rows, cols = np.nonzero(mask)
+    to = down[rows, cols]
+    keep = to >= 0
+    to_rows, to_cols = np.divmod(to[keep], w)
+    return (int((np.abs(to_cols - cols[keep]) > w // 2).sum()),
+            int((np.abs(to_rows - rows[keep]) > h // 2).sum()))
+
+
+@pytest.mark.parametrize("preset", list(torus_world.PRESETS))
+def test_every_preset_builds_finite_with_water_across_the_seams(worlds, preset):
+    world_dir = worlds[preset]
+    with np.load(os.path.join(world_dir, "flat_world.npz"), allow_pickle=False) as data:
+        fields = {name: data[name] for name in data.files}
+    unfinite = [name for name, value in fields.items() if value.dtype.kind == "f" and not np.isfinite(value).all()]
+    assert not unfinite
+    land, river, down = fields["land"], fields["river"], fields["downstream"]
+    assert river.any()
+    rivers_u, _rivers_v = _crossings(down, river)
+    assert rivers_u > 0
+    flows_u, flows_v = _crossings(down, land)
+    assert flows_u > 0
+    inner_land = float(land[[0, -1]].mean())
+    if preset == "inner_sea":
+        # Its sea runs right round the inner equator: nothing to cross it.
+        assert inner_land < 0.1
+    else:
+        assert flows_v > 0
+    if preset == "thin":
+        # A thin ring's inner equator is as warm and wet as its outer one:
+        # its rivers run across the inner equator too.
+        assert _crossings(down, river)[1] > 0
+
+
+def test_the_saved_world_reads_as_a_doughnut(worlds):
+    from world import flat_almanac, flat_library
+    from world.flythrough import flat_payload
+    world_dir = worlds["thin"]
+    facts = flat_library.summary(world_dir)["torus"]
+    assert facts["aspect"] == pytest.approx(8.0)
+    assert os.path.isfile(os.path.join(world_dir, "maps", "torus.png"))
+
+    card = flat_library.record(world_dir)
+    assert card["torus"]["spin_hours"] == pytest.approx(card["day_hours"])
+
+    outer = flat_library.cell(world_dir, 0.5, 10.0)
+    inner = flat_library.cell(world_dir, 89.5, 10.0)
+    assert outer["torus"]["side"] == "outer" and inner["torus"]["side"] == "inner"
+    assert inner["torus"]["cell_east_km"] < outer["torus"]["cell_east_km"]
+    assert outer["surface"]["ring_gravity_ms2"] == outer["torus"]["gravity_ms2"]
+
+    crs = flat_library.geojson(world_dir)["coordinate_system"]
+    assert crs["edge"] == "torus" and None not in crs["wrap_period_km"]
+    assert crs["torus"]["major_radius_km"] == pytest.approx(6366.0)
+
+    year = flat_almanac.almanac(world_dir, 89.5, 10.0)
+    assert year["torus"]["side"] == "inner"
+    assert max(row.get("shadow_hours") or 0 for row in year["rows"]) > 0
+
+    import struct
+    body = flat_payload(world_dir, 257)
+    length = struct.unpack("<I", body[4:8])[0]
+    header = json.loads(body[8:8 + length].decode("utf-8"))
+    assert header["scope"] == "torus" and header["torus"]["major_m"] == pytest.approx(6366e3)
+
+
+def test_the_inspector_reads_the_row_gravity(worlds):
+    from world.cell_inspector import _ring_gravity
+    from world.config import load_saved_config
+    world_dir = worlds["earthlike"]
+    rows = 181
+    outer = _ring_gravity(world_dir, 0.0, rows // 2, rows)
+    pole = _ring_gravity(world_dir, 0.0, rows // 4, rows)
+    config = json.load(open(os.path.join(world_dir, "world_config.json"), encoding="utf-8"))
+    cfg, _ = load_saved_config(config)
+    facts = torus_world.properties(cfg)
+    assert outer == pytest.approx(facts["gravity"]["outer"], rel=0.01)
+    assert pole == pytest.approx(facts["gravity"]["poles"], rel=0.02)

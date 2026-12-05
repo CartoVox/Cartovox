@@ -30,6 +30,21 @@ def _coast_edges(grid, land):
     return edges
 
 
+def _coast_km(grid, land):
+    """The coast's length, km: whole cell sides on a sheet; on a doughnut
+    each side measured on the ground, a north-south step's side as long as
+    its row's east-west cell and an east-west step's as long as a cell
+    is tall (world/planar_grid.py ``TorusGrid``)."""
+    import numpy as np
+
+    if grid.torus is None:
+        return _coast_edges(grid, land) * grid.cell_km
+    across = land != np.roll(land, 1, axis=0)
+    along = land != np.roll(land, 1, axis=1)
+    side = 0.5 * (grid.dlon_km + np.roll(grid.dlon_km, 1, axis=0))
+    return float((across * side).sum() + along.sum() * grid.dy_km)
+
+
 def candidate(request):
     import numpy as np
     from PIL import Image
@@ -47,12 +62,21 @@ def candidate(request):
     relief = live_picture(grid, "relief", {"land": land, "elevation": terrain.elevation})
     # The workshop reuses this image in its zoomable candidate viewer.
     relief.thumbnail((2048, 2048))
-    row = {"seed": cfg.seed, "land_fraction": float(land[grid.inside].mean()),
-           "coast_km": round(_coast_edges(grid, land) * grid.cell_km),
+    share = (float((land * grid.cell_area_km2).sum() / grid.total_area_km2) if grid.torus is not None
+             else float(land[grid.inside].mean()))
+    row = {"seed": cfg.seed, "land_fraction": share,
+           "coast_km": round(_coast_km(grid, land)),
            "peak_m": round(float(terrain.elevation[grid.inside].max())), "image": _png(relief)}
     if grid.edge == "ring":
         from .ringworld import portrait
         row["portrait"] = _png(portrait(relief, cfg))
+    elif grid.edge == "torus":
+        from .torus_world import portrait, properties
+        row["portrait"] = _png(portrait(relief, cfg))
+        facts = properties(cfg)
+        row["torus"] = {name: facts[name] for name in (
+            "spin_hours", "gravity", "sunlight_wm2", "inner_shadow_hours", "aspect", "mass_earths",
+            "bead_unstable")}
     else:
         # Leave the corners of an ellipse transparent in the land/water plate.
         pixels = np.empty((*land.shape, 4), dtype=np.uint8)
