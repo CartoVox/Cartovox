@@ -318,7 +318,7 @@ def climate_grid(grid, cells: Optional[int] = None) -> ClimateGrid:
     inside = probe.down(grid.inside.astype(float)) > 0.0
     if grid.torus is not None:
         from .planar_grid import TorusGrid
-        coarse = TorusGrid(wc, hc, *grid.torus)
+        coarse = TorusGrid(wc, hc, *grid.torus, tube=grid.tube)
     else:
         coarse = PlanarGrid(wc, hc, grid.cell_km * k, edge=grid.edge, inside=inside)
     return ClimateGrid(fine=grid, k=k, grid=coarse, stencil=stencil(hc, wc, grid.wraps, grid.wraps_y))
@@ -557,7 +557,7 @@ def coriolis(grid, cfg):
     gradient = getattr(cfg, "flat_spin_gradient", None)
     share = BETA_SHARE if gradient is None else float(np.clip(float(gradient), 0.0, MAX_SPIN_GRADIENT))
     if getattr(grid, "torus", None) is not None:
-        # A doughnut spins as a planet: f = 2 Omega sin v round the tube
+        # A doughnut spins as a planet: f = 2 Omega n_z round the tube
         # (world/torus_world.py), held to the steepest turn this balance takes.
         from .torus_world import coriolis_rows
         rows, _beta_rows = coriolis_rows(grid, cfg)
@@ -589,14 +589,15 @@ def spin_latitude(config, rows: int):
     rows = max(int(rows), 1)
     if edge == "torus":
         from .config import load_saved_config
-        from .planar_grid import torus_size
-        from .torus_world import spin_hours
+        from .torus_world import spin_hours, tube_of
         cfg, _report = load_saved_config(dict(config))
         v = 2.0 * math.pi * (0.5 - (np.arange(rows) + 0.5) / rows)
         omega = 2.0 * math.pi / (spin_hours(cfg) * 3600.0)
-        f = 2.0 * omega * np.sin(v)
+        # The spin along the ground's normal (2 Omega sin v on a round tube).
+        f = 2.0 * omega * tube_of(cfg).normal(v)[1]
         latitude = np.degrees(np.arcsin(np.clip(f / EARTH_SPIN, -1.0, 1.0)))
-        return latitude, 2.0 * math.pi * torus_size(lambda name, default: getattr(cfg, name, default))[1] / math.pi
+        # The way round the tube, the sheet's height, over pi.
+        return latitude, height_km / math.pi
     y_km = height_km / 2.0 - (np.arange(rows) + 0.5) * height_km / rows
     sheet = SimpleNamespace(wraps=edge == "wrap", height_km=height_km,
                             y2d_km=y_km[:, None])

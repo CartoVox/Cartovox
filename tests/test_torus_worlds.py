@@ -55,9 +55,13 @@ def test_every_preset_builds_finite_with_water_across_the_seams(worlds, preset):
     land, river, down = fields["land"], fields["river"], fields["downstream"]
     assert river.any()
     rivers_u, _rivers_v = _crossings(down, river)
-    assert rivers_u > 0
     flows_u, flows_v = _crossings(down, land)
-    assert flows_u > 0
+    if land[:, [0, -1]].any(axis=0).all():
+        # Land on both sides of the seam round the hole: water crosses it.
+        assert rivers_u > 0 and flows_u > 0
+    else:
+        # This seed left the seam at sea (the inner sea's ring at seed 7).
+        assert preset == "inner_sea"
     inner_land = float(land[[0, -1]].mean())
     if preset == "inner_sea":
         # Its sea runs right round the inner equator: nothing to cross it.
@@ -90,6 +94,11 @@ def test_the_saved_world_reads_as_a_doughnut(worlds):
     crs = flat_library.geojson(world_dir)["coordinate_system"]
     assert crs["edge"] == "torus" and None not in crs["wrap_period_km"]
     assert crs["torus"]["major_radius_km"] == pytest.approx(6366.0)
+    # The tube's level section rides with the coordinates.
+    section = crs["torus"]["tube_section"]
+    assert not section["round"] and len(section["polar"]) > 1
+    assert section["perimeter_km"] == pytest.approx(crs["torus"]["period_v_km"], rel=0.02)
+    assert facts["tube"]["wide_by"] > 1.0 and facts["tube"]["sideways_ms2"] < 1e-3
 
     from studio_routes.flat_worlds import FLAT_ANSWERS, _svg
     assert FLAT_ANSWERS[("world_exports", "export/vector-map/svg")] is _svg
@@ -114,9 +123,12 @@ def test_the_inspector_reads_the_row_gravity(worlds):
     world_dir = worlds["earthlike"]
     rows = 181
     outer = _ring_gravity(world_dir, 0.0, rows // 2, rows)
-    pole = _ring_gravity(world_dir, 0.0, rows // 4, rows)
     config = json.load(open(os.path.join(world_dir, "world_config.json"), encoding="utf-8"))
     cfg, _ = load_saved_config(config)
+    # The pole of an egg-shaped tube is where its ground faces the axis
+    # (torus_shape.TubeShape.pole_v), not a quarter of the way round.
+    pole_v = torus_world.tube_of(cfg).pole_v
+    pole = _ring_gravity(world_dir, 0.0, round((0.5 - pole_v / (2.0 * math.pi)) * rows - 0.5), rows)
     facts = torus_world.properties(cfg)
     assert outer == pytest.approx(facts["gravity"]["outer"], rel=0.01)
     assert pole == pytest.approx(facts["gravity"]["poles"], rel=0.02)

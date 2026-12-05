@@ -137,7 +137,7 @@ def record(world_dir: str) -> Dict[str, Any]:
                       "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")
         elif flat.get("edge") == "torus":
             fields = ("torus_major_km", "torus_minor_km", "torus_density_gcc", "torus_spin_hours",
-                      "torus_landform", "torus_pattern_strength", "torus_physics_note", "axial_tilt_deg",
+                      "torus_tube_scale", "torus_landform", "torus_pattern_strength", "torus_physics_note", "axial_tilt_deg",
                       "stellar_irradiance_wm2", "year_length_days", "day_length_hours", "target_land_fraction",
                       "craton_warp", "max_orogeny_m", "civilisation", "realm_source", "generated_lore",
                       "generated_languages")
@@ -769,8 +769,11 @@ def svg(world_dir: str) -> str:
     key: List[str] = []
     if crs.get("torus"):
         size = max(height * 0.018, width * 0.004)
-        for lat_share, words, css in ((0.0, "Outer equator", "equator"), (0.25, "North pole of the tube", "pole"),
-                                      (-0.25, "South pole of the tube", "pole"), (0.5, "Inner equator", "inner"),
+        # The tube's poles: where its ground faces straight up (the quarter
+        # rows of a round tube's sheet).
+        pole = crs["torus"]["tube_poles_y_km"][0] / height
+        for lat_share, words, css in ((0.0, "Outer equator", "equator"), (pole, "North pole of the tube", "pole"),
+                                      (-pole, "South pole of the tube", "pole"), (0.5, "Inner equator", "inner"),
                                       (-0.5, "Inner equator", "inner")):
             y = -lat_share * height
             label = escape(words)
@@ -802,16 +805,30 @@ def svg(world_dir: str) -> str:
 
 def _torus_crs(grid) -> Dict[str, Any]:
     """How a doughnut's GeoJSON km sit on the doughnut: x is km along the
-    circle of the tube's poles (both periods are recorded), y km round the
-    tube in the chart's units, the outer equator at y = 0 and the inner at
-    the sheet's top and bottom edges."""
+    circle of radius R round the hole (both periods are recorded), y km
+    round the tube in the chart's units, by arc length, the outer equator
+    at y = 0 and the inner at the sheet's top and bottom edges. The tube's
+    section is recorded too (world/torus_shape.py): its polar radius about
+    the tube's centre, ``r * sum polar[n] cos(n theta)``, and the series
+    from the angle round the tube ``v = 2 pi y / period_v_km`` to the polar
+    angle, ``theta = v + sum theta_of_v[n-1] sin(n v)``."""
     major, minor = grid.torus
+    tube = grid.tube
+    series = tube.series()
+    pole = grid.height_km * tube.pole_v / (2.0 * math.pi)
     return {"major_radius_km": round(major, 3), "minor_radius_km": round(minor, 3),
             "period_u_km": round(grid.width_km, 3), "period_v_km": round(grid.height_km, 3),
             "u_deg_per_km": round(360.0 / grid.width_km, 9), "v_deg_per_km": round(360.0 / grid.height_km, 9),
             "outer_equator_y_km": 0.0, "inner_equator_y_km": round(grid.height_km / 2.0, 3),
-            "tube_poles_y_km": [round(grid.height_km / 4.0, 3), round(-grid.height_km / 4.0, 3)],
-            "metric": "east-west km on the ground = x km * (R + r cos v) / R"}
+            "tube_poles_y_km": [round(pole, 3), round(-pole, 3)],
+            "tube_section": {"round": tube.circle, "perimeter_km": round(tube.perimeter * minor, 3),
+                             "polar": series["polar"], "theta_of_v": series["theta_of_v"],
+                             "outer_km": round(tube.measures["outer"] * minor, 3),
+                             "inner_km": round(tube.measures["inner"] * minor, 3),
+                             "top_km": round(tube.measures["top"] * minor, 3)},
+            "metric": ("east-west km on the ground = x km * (R + r x(v)) / R, x(v) the section's "
+                       "outward reach from the tube's centre (cos v on a round tube); north-south km "
+                       "on the ground = y km * perimeter_km / period_v_km")}
 
 
 def _people_features(world_dir, grid, fields, names) -> List[Dict[str, Any]]:

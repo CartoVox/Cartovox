@@ -203,6 +203,9 @@ class PlanetConfig:
     torus_landform: str = "continental"
     torus_pattern_strength: float = 0.75
     torus_physics_note: str = ""
+    # The tube's section: 1 is the level, egg-shaped curve physics gives,
+    # 0 a round tube, up to 3 times physics' departure from a circle.
+    torus_tube_scale: float = 1.0
     flat_sun: str = "circling"         # circling, fixed, or twin
     flat_sun_height_km: float = 3000.0  # how high the sun rides over the plane
     flat_sun_reach: float = 1.2        # how far its light falls, x the sheet's half-diagonal
@@ -1206,6 +1209,7 @@ LIMITS = {
     "torus_density_gcc": (1.0, 12.0),
     "torus_spin_hours": (0.0, 2000.0),
     "torus_pattern_strength": (0.0, 1.0),
+    "torus_tube_scale": (0.0, 3.0),
     "flat_width_km": (5.0, 40000.0),
     "flat_height_km": (5.0, 40000.0),
     "flat_sun_height_km": (100.0, 40000.0),
@@ -1503,7 +1507,7 @@ _HIDDEN_IN_STUDIO = {
     "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
     "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_spill_mountains", "ring_transit_kmh",
     "torus_major_km", "torus_minor_km", "torus_density_gcc", "torus_spin_hours",
-    "torus_landform", "torus_pattern_strength", "torus_physics_note",
+    "torus_landform", "torus_pattern_strength", "torus_physics_note", "torus_tube_scale",
     "flat_sun", "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
     "flat_wind_turn_deg", "flat_spin_gradient",
     "n_blightlands", "blight_radius_km", "n_ashlands", "ash_radius_km",
@@ -1858,7 +1862,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    world as before).
 #: 53 adds a two-sided disc: disc_faces, disc_face_light and
 #:    disc_flip_lean_deg (1 face builds every disc as before).
-CONFIG_SCHEMA_VERSION = 53
+#: 54 adds torus_tube_scale, the doughnut planet's tube section against the
+#:    level one physics gives (read only by a doughnut planet).
+CONFIG_SCHEMA_VERSION = 54
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

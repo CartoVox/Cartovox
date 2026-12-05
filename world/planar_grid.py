@@ -44,6 +44,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import functools
 import math
 from collections.abc import Mapping
 from functools import cached_property
@@ -90,10 +91,11 @@ class PlanarGrid:
     #: Read by the frame-plane measures (world/measurements.py
     #: ``span_neighbours``): a world cell is one cell of the sheet.
     span = 1
-    #: A doughnut planet's (major, minor) radii and each row's east-west
-    #: scale against ``cell_km`` (:class:`TorusGrid`); None on a sheet whose
-    #: cells are all one size.
+    #: A doughnut planet's (major, minor) radii, its tube's section and
+    #: each row's east-west scale against ``cell_km`` (:class:`TorusGrid`);
+    #: None on a sheet whose cells are all one size.
     torus = None
+    tube = None
     row_scale = None
 
     def __init__(self, width: int, height: int, cell_km: float, *, edge: str = "sea",
@@ -444,25 +446,32 @@ class TorusGrid(PlanarGrid):
 
     Columns run the long way round (``u``, about the planet's spin axis on
     a circle of the major radius ``major_km``, R), rows round the tube
-    (``v``, on a circle of the minor radius ``minor_km``, r). The middle row
-    is the outer equator (``v = 0``); the top and bottom edges are the
-    inner equator (``v = +-pi``), where the sheet's north and south meet;
-    the quarter rows are the tube's poles, its top and bottom lines
-    (``v = +-pi/2``). A point is at ``((R + r cos v) cos u,
-    (R + r cos v) sin u, r sin v)`` and the surface's area element is
-    ``(R + r cos v) r du dv``.
+    (``v``), whose section ``tube`` (world/torus_shape.py
+    :class:`TubeShape`) is a curve of mean radius ``minor_km``, r: a circle
+    by default, the level egg-shaped section of world/torus_world.py
+    ``tube_shape`` on a built doughnut. ``v`` is the share of the way round
+    the tube by arc length, times 2 pi, so evenly spaced rows are evenly
+    spaced ground. The middle row is the outer equator (``v = 0``); the
+    top and bottom edges are the inner equator (``v = +-pi``), where the
+    sheet's north and south meet; the tube's poles, its top and bottom
+    lines, lie at ``v = +-tube.pole_v`` (the quarter rows on a circle). A
+    point is at ``((R + r x(v)) cos u, (R + r x(v)) sin u, r z(v))`` and
+    the surface's area element is ``(R + r x(v)) du ds`` with ``ds = L r
+    dv / 2 pi``, L the section's perimeter in units of r (``x = cos v``,
+    ``z = sin v`` and ``L = 2 pi`` on a circle).
 
     The sheet's own x/y km (``x_km``, ``y_km``, ``cell_km``) are a chart:
-    exact along the tube's poles, where ``R + r cos v`` is R. The ground is
-    measured by the metric: a cell's east-west width is ``cell_km`` times
-    ``row_scale`` (``(R + r cos v) / R``), its north-south height
-    ``dy_km`` (``2 pi r / h``), so the cells on the outer equator are
-    ``(R + r) / (R - r)`` times as wide as those on the inner, and the
-    cells' areas add up to the torus's ``4 pi^2 R r``. Gradients,
-    divergence, smoothing by km, distances and the noise all read it:
+    exact east-west where ``R + r x(v)`` is R. The ground is measured by
+    the metric: a cell's east-west width is ``cell_km`` times
+    ``row_scale`` (``(R + r x(v)) / R``), its north-south height ``dy_km``
+    (``L r / h``), so the cells on the outer equator are as many times
+    wider than those on the inner as the outer equator is longer, and the
+    cells' areas add up to the doughnut's surface (``4 pi^2 R r`` with a
+    round tube). Gradients, divergence, smoothing by km, distances and the
+    noise all read it:
 
     * a distance is the straight chart line's, with the east-west run
-      measured at the mean of ``R + r cos v`` over the rows it crosses
+      measured at the mean of ``R + r x(v)`` over the rows it crosses
       (exact along a row and along the tube; a small overestimate of a
       true geodesic elsewhere, tested in tests/test_torus_geometry.py);
     * the noise is read at the surface's own 3D points, so it is periodic
@@ -471,7 +480,8 @@ class TorusGrid(PlanarGrid):
     """
 
     def __init__(self, width: int, height: int, major_km: float, minor_km: float, *,
-                 inside: np.ndarray | None = None):
+                 tube=None, inside: np.ndarray | None = None):
+        from .torus_shape import CIRCLE
         major_km = float(major_km)
         minor_km = float(minor_km)
         if not major_km > minor_km > 0.0:
@@ -481,17 +491,20 @@ class TorusGrid(PlanarGrid):
         self.major_km = major_km
         self.minor_km = minor_km
         self.torus = (major_km, minor_km)
+        self.tube = CIRCLE if tube is None else tube
         #: Each row's true north-south spacing, km, and its angle round the
         #: tube (0 on the outer equator, +-pi on the inner).
-        self.dy_km = 2.0 * math.pi * minor_km / self.h
+        self.dy_km = self.tube.perimeter * minor_km / self.h
         self.dlat_km = self.dy_km
         self.radius_km = self.dy_km * self.h / math.pi
         self.v = 2.0 * math.pi * self.y_km / self.height_km
         #: Each row's distance from the spin axis, and its east-west scale
         #: against the chart.
-        self.row_radius_km = major_km + minor_km * np.cos(self.v)
+        self.row_radius_km = major_km + minor_km * self.tube.x(self.v)
         self.row_scale = self.row_radius_km / major_km
-        self.noise_scale_km = math.sqrt(math.pi * major_km * minor_km)
+        # A globe's radius of the same area (sqrt(pi R r) with a round tube).
+        self.noise_scale_km = (math.sqrt(math.pi * major_km * minor_km) if self.tube.circle else
+                               minor_km * math.sqrt(self.tube.surface_area(major_km / minor_km) / (4.0 * math.pi)))
 
     # -- cells -----------------------------------------------------------
 
@@ -524,17 +537,17 @@ class TorusGrid(PlanarGrid):
         units of :attr:`noise_scale_km`, lifted off the equatorial plane."""
         u = 2.0 * math.pi * np.asarray(x_km, dtype=np.float64) / self.width_km
         v = 2.0 * math.pi * np.asarray(y_km, dtype=np.float64) / self.height_km
-        reach = self.major_km + self.minor_km * np.cos(v)
+        reach = self.major_km + self.minor_km * self.tube.x(v)
         scale = self.noise_scale_km
         return np.stack([reach * np.cos(u) / scale, reach * np.sin(u) / scale,
-                         self.minor_km * np.sin(v) / scale + NOISE_PLANE_Z], axis=-1)
+                         self.minor_km * self.tube.z(v) / scale + NOISE_PLANE_Z], axis=-1)
 
     def _from_points(self, xyz):
         """Sheet km (east, north) of noise coordinates (:meth:`points`)."""
         p = np.asarray(xyz, dtype=float) * self.noise_scale_km
         z = p[..., 2] - NOISE_PLANE_Z * self.noise_scale_km
         u = np.arctan2(p[..., 1], p[..., 0])
-        v = np.arctan2(z, np.hypot(p[..., 0], p[..., 1]) - self.major_km)
+        v = self.tube.v_of_theta(np.arctan2(z, np.hypot(p[..., 0], p[..., 1]) - self.major_km))
         return u / (2.0 * math.pi) * self.width_km, v / (2.0 * math.pi) * self.height_km
 
     # -- stencils ----------------------------------------------------------
@@ -547,7 +560,7 @@ class TorusGrid(PlanarGrid):
 
     def divergence(self, ue, un):
         """The divergence on the curved surface: ``(1/rho) dF_u/du +
-        (1/rho) d(rho F_v)/dy`` with ``rho = R + r cos v``."""
+        (1/rho) d(rho F_v)/ds`` with ``rho = R + r x(v)``."""
         reach = self.row_radius_km[:, None]
         due = (self.roll_x(ue, -1) - self.roll_x(ue, 1)) / (
             2.0 * self.cell_km * self.row_scale[:, None])
@@ -575,14 +588,8 @@ class TorusGrid(PlanarGrid):
     # -- distance ----------------------------------------------------------
 
     def mean_radius_km(self, va, vb):
-        """The mean of ``R + r cos v`` between two angles round the tube."""
-        va = np.asarray(va, dtype=float)
-        vb = np.asarray(vb, dtype=float)
-        span = vb - va
-        close = np.abs(span) < 1e-9
-        safe = np.where(close, 1.0, span)
-        mean = (np.sin(vb) - np.sin(va)) / safe
-        return self.major_km + self.minor_km * np.where(close, np.cos(va), mean)
+        """The mean of ``R + r x(v)`` between two angles round the tube."""
+        return self.major_km + self.minor_km * self.tube.mean_x_between(va, vb)
 
     def _true(self, x_from, y_from, dx, dy):
         """True (east, north) km of chart steps ``dx``, ``dy`` (nearest
@@ -611,11 +618,35 @@ class TorusGrid(PlanarGrid):
         return self.distance_km(xa, ya, xb, yb)
 
     def _cells_squared(self, dr, dc, _seed_rows, rows):
-        va = self.v[rows]
-        vb = va - dr * (2.0 * math.pi / self.h)
-        east = dc * (2.0 * math.pi / self.w) * self.mean_radius_km(va, vb)
+        if self.tube.circle:
+            va = self.v[rows]
+            vb = va - dr * (2.0 * math.pi / self.h)
+            radius = self.mean_radius_km(va, vb)
+        else:
+            radius = self._rows_mean_radius(rows, dr)
+        east = dc * (2.0 * math.pi / self.w) * radius
         north = dr * self.dy_km
         return east * east + north * north
+
+    @functools.cached_property
+    def _row_integrals(self):
+        return self.tube.x_integral(self.v), self.tube.x(self.v)
+
+    def _rows_mean_radius(self, rows, dr):
+        """:meth:`mean_radius_km` from row ``rows`` to row ``rows + dr``
+        (whole rows), read from each row's running integral of x rather
+        than the tube's table: the jump flood asks it for every cell many
+        times."""
+        integral, x = self._row_integrals
+        steps = np.rint(dr).astype(np.intp)
+        target = rows + steps
+        wrapped = target % self.h
+        # A row past the sheet's bottom edge is a turn further round the tube.
+        far = integral[wrapped] - ((target - wrapped) // self.h) * (2.0 * math.pi * self.tube.mean_x)
+        span = -steps * (2.0 * math.pi / self.h)
+        safe = np.where(steps == 0, 1.0, span)
+        mean = np.where(steps == 0, x[rows], (far - integral[rows]) / safe)
+        return self.major_km + self.minor_km * mean
 
     def _squared_to_km(self, d2):
         return np.sqrt(d2)
@@ -632,6 +663,13 @@ def torus_size(get):
     held to world/torus_world.py's ranges."""
     from .torus_world import MAJOR_KM, clean_radii
     return clean_radii(get("torus_major_km", MAJOR_KM[2]), get("torus_minor_km", None))
+
+
+def torus_tube(get):
+    """A doughnut planet's tube section from a setting reader
+    (world/torus_world.py ``tube_from``)."""
+    from .torus_world import tube_from
+    return tube_from(get)
 
 
 def _shift_fill(a, dy, dx):
@@ -691,9 +729,9 @@ def _sheet_settings(get):
     outline = clean_outline(get("flat_outline", "rectangle"))
     edge = clean_edge(get("flat_edge", "sea"), outline)
     if edge == "torus":
-        # A doughnut's sheet is its two circles at the tube's poles.
+        # A doughnut's sheet: the circle of radius R and the way round the tube.
         major, minor = torus_size(get)
-        return 2.0 * math.pi * major, 2.0 * math.pi * minor, outline, edge
+        return 2.0 * math.pi * major, torus_tube(get).perimeter * minor, outline, edge
     width_km = float(np.clip(float(get("flat_width_km", 6000.0)), lo, hi))
     height_km = float(np.clip(float(get("flat_height_km", 4000.0)), lo, hi))
     return width_km, height_km, outline, edge
@@ -707,7 +745,8 @@ def planar_grid_for(cfg) -> PlanarGrid:
         lambda name, default: getattr(cfg, name, default))
     w, h = sheet_cells(width_km, height_km, int(cfg.width) * int(cfg.height))
     if edge == "torus":
-        return TorusGrid(w, h, *torus_size(lambda name, default: getattr(cfg, name, default)))
+        get = lambda name, default: getattr(cfg, name, default)  # noqa: E731
+        return TorusGrid(w, h, *torus_size(get), tube=torus_tube(get))
     inside = outline_mask(outline, w, h, str(getattr(cfg, "flat_mask_path", "") or ""))
     return PlanarGrid(w, h, width_km / w, edge=edge, inside=inside)
 
@@ -734,7 +773,7 @@ def saved_planar_grid(config, width: int | None = None, height: int | None = Non
         width, height = sheet_cells(width_km, height_km, cells)
     width, height = int(width), int(height)
     if edge == "torus":
-        return TorusGrid(width, height, *torus_size(get))
+        return TorusGrid(width, height, *torus_size(get), tube=torus_tube(get))
     if inside is None or np.shape(inside) != (height, width):
         try:
             inside = outline_mask(outline, width, height,
@@ -761,10 +800,10 @@ class Sheet:
     it always did.
     """
 
-    __slots__ = ("width_km", "height_km", "wraps", "wraps_y", "torus")
+    __slots__ = ("width_km", "height_km", "wraps", "wraps_y", "torus", "tube")
 
     def __init__(self, width_km: float, height_km: float, wraps: bool = False, wraps_y: bool | None = None,
-                 torus: tuple | None = None):
+                 torus: tuple | None = None, tube=None):
         self.width_km = float(width_km)
         self.height_km = float(height_km)
         self.wraps = bool(wraps)
@@ -772,8 +811,11 @@ class Sheet:
         #: A doughnut planet's (major, minor) radii, km: its sheet is the
         #: chart of :class:`TorusGrid` and measures by that grid's metric.
         self.torus = None if torus is None else (float(torus[0]), float(torus[1]))
+        self.tube = None
         if self.torus:
+            from .torus_shape import CIRCLE
             self.wraps = self.wraps_y = True
+            self.tube = CIRCLE if tube is None else tube
 
     def __repr__(self) -> str:
         axes = ", wraps_y=False" if self.wraps != self.wraps_y else ""
@@ -791,7 +833,7 @@ class Sheet:
         """What a memo keys a sheet's reading by."""
         key = ("sheet", self.width_km, self.height_km, self.wraps)
         if self.torus:
-            return (*key, "torus", *self.torus)
+            return (*key, "torus", *self.torus, *self.tube.coefficients)
         return (*key, "ring") if self.wraps != self.wraps_y else key
 
     def offsets(self, lat1, lon1, lat2, lon2):
@@ -808,11 +850,8 @@ class Sheet:
             major, minor = self.torus
             va = np.asarray(lat1, dtype=float) * math.pi / 90.0
             vb = va + 2.0 * math.pi * north / self.height_km
-            span = vb - va
-            close = np.abs(span) < 1e-9
-            mean = np.where(close, np.cos(va), (np.sin(vb) - np.sin(va)) / np.where(close, 1.0, span))
-            east = east * (major + minor * mean) / major
-            north = north * (2.0 * math.pi * minor) / self.height_km
+            east = east * (major + minor * self.tube.mean_x_between(va, vb)) / major
+            north = north * (self.tube.perimeter * minor) / self.height_km
         return east, north
 
     def km(self, lat1, lon1, lat2, lon2):
@@ -851,7 +890,10 @@ class Sheet:
         """Every cell's area, km², at that sampling: on a doughnut the
         mean cell's (its cells differ; :class:`TorusGrid` has each one)."""
         if self.torus:
-            return 4.0 * math.pi ** 2 * self.torus[0] * self.torus[1] / max(int(height) * int(width), 1)
+            major, minor = self.torus
+            area = (4.0 * math.pi ** 2 * major * minor if self.tube.circle
+                    else self.tube.surface_area(major / minor) * minor * minor)
+            return area / max(int(height) * int(width), 1)
         return self.dx_km(width) * self.dy_km(height)
 
 
@@ -943,7 +985,7 @@ def sheet_grid(sheet: "Sheet", height: int, width: int) -> PlanarGrid:
     world/species_ranges.py ``Habitat``) handed only the sheet: its cells,
     and its east and west edges joined only on a torus."""
     if sheet.torus:
-        return TorusGrid(int(width), int(height), *sheet.torus)
+        return TorusGrid(int(width), int(height), *sheet.torus, tube=sheet.tube)
     return PlanarGrid(int(width), int(height), sheet.dx_km(width),
                       edge="wrap" if sheet.wraps_y else "ring" if sheet.wraps else "sea")
 
@@ -957,7 +999,7 @@ def sheet_of(source) -> "Sheet | None":
         return None
     if getattr(source, "plane", False) and hasattr(source, "width_km"):
         return Sheet(source.width_km, source.height_km, getattr(source, "wraps", False), getattr(source, "wraps_y", None),
-                     torus=getattr(source, "torus", None))
+                     torus=getattr(source, "torus", None), tube=getattr(source, "tube", None))
     from .grid_for import is_flat, world_config
     if not is_flat(source):
         return None
@@ -969,7 +1011,8 @@ def sheet_of(source) -> "Sheet | None":
                                      if config.get(name) is not None else default)
     width_km, height_km, _outline, edge = _sheet_settings(get)
     torus = torus_size(get) if edge == "torus" else None
-    return Sheet(width_km, height_km, edge in WRAPPING, edge in WRAPPING_Y, torus=torus)
+    return Sheet(width_km, height_km, edge in WRAPPING, edge in WRAPPING_Y, torus=torus,
+                 tube=torus_tube(get) if torus else None)
 
 
 _MEASURING: contextvars.ContextVar = contextvars.ContextVar("planar_sheet", default=None)

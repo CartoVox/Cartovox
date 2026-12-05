@@ -461,8 +461,9 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
 
     A doughnut planet's sheet wraps both ways (the first and last rows of
     nodes are one seam round the tube too), and the header's ``torus``
-    carries the major and minor radii the viewer wraps it onto, and the
-    day its sun turns in (web/flythrough-torus.js)."""
+    carries the major and minor radii the viewer wraps it onto, the tube's
+    section (world/torus_shape.py ``TubeShape.series``) and the day its
+    sun turns in (web/flythrough-torus.js)."""
     from .config import load_saved_config
     from .manifest import read_json
     from .ringworld import properties
@@ -505,12 +506,12 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
         "latitude": FLAT_LATITUDE, "axial_tilt_deg": 0.0, "flat": True,
     }
     if torus:
-        from .torus_world import clean_radii, spin_hours
+        from .torus_world import clean_radii, spin_hours, tube_of
         major, minor = clean_radii(cfg.torus_major_km, cfg.torus_minor_km)
         header["scope"] = "torus"
         header["axial_tilt_deg"] = round(float(cfg.axial_tilt_deg), 3)
         header["torus"] = {"major_m": round(major * 1000.0, 3), "minor_m": round(minor * 1000.0, 3),
-                           "day_hours": round(spin_hours(cfg), 6)}
+                           "day_hours": round(spin_hours(cfg), 6), "tube": tube_of(cfg).series()}
     if ring:
         habitat = properties(cfg)
         header["ring"] = {

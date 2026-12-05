@@ -76,7 +76,7 @@ def candidate(request):
         facts = properties(cfg)
         row["torus"] = {name: facts[name] for name in (
             "spin_hours", "gravity", "sunlight_wm2", "inner_shadow_hours", "aspect", "mass_earths",
-            "bead_unstable")}
+            "bead_unstable", "tube")}
     else:
         # Leave the corners of an ellipse transparent in the land/water plate.
         pixels = np.empty((*land.shape, 4), dtype=np.uint8)

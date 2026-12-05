@@ -716,7 +716,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             # A ring wraps round its length only; its rims are walls. A
             # doughnut wraps both ways and measures with its own metric.
             edge = ("wrap" if grid.wraps_y else "ring") if grid.wraps else "sea"
-            sheet = (TorusGrid(w, h, *grid.torus) if getattr(grid, "torus", None) is not None
+            sheet = (TorusGrid(w, h, *grid.torus, tube=grid.tube) if getattr(grid, "torus", None) is not None
                      else PlanarGrid(w, h, grid.cell_km, edge=edge))
             coast_distance = sheet.distance_to(land)[0]
             coast_distance = np.where(coast_distance <= coastal_reach, coast_distance, np.inf)

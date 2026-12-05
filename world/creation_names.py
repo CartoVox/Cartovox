@@ -33,7 +33,7 @@ LATER_DEFAULTS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0,
                   "ring_physics_note": "", "ring_globe": "", "ring_inclination_deg": 0.0,
                   "ring_node_deg": 0.0, "torus_major_km": 6000.0, "torus_minor_km": 2000.0,
                   "torus_density_gcc": 5.5, "torus_spin_hours": 0.0, "torus_landform": "continental",
-                  "torus_pattern_strength": 0.75, "torus_physics_note": "",
+                  "torus_pattern_strength": 0.75, "torus_physics_note": "", "torus_tube_scale": 1.0,
                   "runaway_greenhouse": False, "runaway_greenhouse_stage": "steam"}
 
 

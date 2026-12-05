@@ -138,3 +138,97 @@ def test_a_landmass_across_the_inner_equator_is_one(grid):
     assert len(comps) == 2
     assert labels[0, 45] == labels[-1, 45] and labels[0, 179] == labels[0, 0]
     assert sorted(len(c["cells"]) for c in comps) == sorted([5 * 3, 40 + 48])
+
+
+# -- the level, egg-shaped tube (world/torus_shape.py) ----------------------
+
+@pytest.fixture(scope="module")
+def egg():
+    from world.torus_world import tube_shape
+    # An odd row count: no cell lies exactly half way round the tube.
+    return TorusGrid(180, 67, R, r, tube=tube_shape(R, r, 5.5))
+
+
+def test_an_egg_tubes_cells_sum_to_its_surface(egg):
+    tube = egg.tube
+    assert not tube.circle
+    # The true surface, oint 2 pi (R + r x) ds, by quadrature on the curve.
+    theta = np.linspace(-math.pi, math.pi, 200001)
+    from world.torus_shape import _polar
+    s, ds = _polar(tube.coefficients, theta)
+    reach = R + r * s * np.cos(theta)
+    length = r * np.hypot(s, ds)
+    true = float(np.trapezoid(2 * math.pi * reach * length, theta))
+    assert egg.total_area_km2 == pytest.approx(true, rel=1e-6)
+    # dA = (R + r x(v)) du ds: each row's cells as wide as its circle.
+    expected = (R + r * tube.x(egg.v)) * (2 * math.pi / egg.w) * egg.dy_km
+    assert np.allclose(egg.cell_area_km2[:, 0], expected, rtol=1e-12)
+    assert egg.dy_km * egg.h == pytest.approx(tube.perimeter * r, rel=1e-12)
+    assert egg.row_radius_km.max() == pytest.approx(R + r * tube.measures["outer"], rel=2e-3)
+    assert egg.row_radius_km.min() == pytest.approx(R - r * tube.measures["inner"], rel=2e-3)
+
+
+def test_an_egg_tube_still_wraps_exactly_both_ways(egg):
+    x, y = egg.x_km, egg.y_km
+    outer = egg.h // 2
+    assert egg.distance_km(x[0], y[outer], x[-1], y[outer]) == pytest.approx(egg.dlon_km[outer, 0], rel=1e-9)
+    assert egg.distance_km(x[10], y[0], x[10], y[-1]) == pytest.approx(egg.dy_km, rel=1e-9)
+    mask = np.zeros((egg.h, egg.w), dtype=bool)
+    mask[0, 0] = True
+    km, _nearest = egg.distance_to(mask)
+    rows, cols = np.indices(km.shape)
+    exact = egg.distance_km(egg.x_km[0], egg.y_km[0], egg.x_km[cols], egg.y_km[rows])
+    assert np.allclose(km, exact, rtol=1e-6)
+    xyz = egg.xyz
+    gap_u = np.linalg.norm(xyz[:, 0] - xyz[:, -1], axis=-1) * egg.noise_scale_km
+    gap_v = np.linalg.norm(xyz[0] - xyz[-1], axis=-1) * egg.noise_scale_km
+    assert np.allclose(gap_u, egg.dlon_km[:, 0], rtol=1e-3)
+    assert np.allclose(gap_v, egg.dy_km, rtol=2e-3)
+
+
+def _egg_path_km(grid, xa, ya, dx, dy, steps=4000):
+    t = (np.arange(steps) + 0.5) / steps
+    v = 2 * math.pi * (ya + t * dy) / grid.height_km
+    east = dx / steps * (R + r * grid.tube.x(v)) / R
+    north = np.full(steps, dy / steps * grid.dy_km / grid.cell_km)
+    return float(np.hypot(east, north).sum())
+
+
+@pytest.mark.parametrize("cells", [(3, 2), (20, 0), (0, 9), (25, 12), (-30, -14)])
+def test_an_egg_tubes_distances_follow_its_metric(egg, cells):
+    dc, dr = cells
+    xa, ya = egg.x_km[40], egg.y_km[7]
+    dx, dy = dc * egg.cell_km, dr * egg.cell_km
+    measured = float(egg.distance_km(xa, ya, xa + dx, ya + dy))
+    assert measured == pytest.approx(_egg_path_km(egg, xa, ya, dx, dy), rel=0.02)
+    # The frame-degree reader measures the same.
+    sheet = sheet_of(egg)
+    lat, lon = egg.frame_degrees(np.array([xa, xa + dx]), np.array([ya, ya + dy]))
+    assert sheet.km(lat[0], lon[0], lat[1], lon[1]) == pytest.approx(measured, rel=1e-6)
+
+
+def test_an_egg_tubes_gradient_reads_the_ground(egg):
+    v = egg.v2d
+    _east, north = egg.gradient(np.cos(v))
+    # d/ds_north = (2 pi / (L r)) d/dv.
+    want = -np.sin(v) * 2 * math.pi / (egg.tube.perimeter * r)
+    assert np.allclose(north, want, atol=2e-3 * np.abs(want).max())
+
+
+def test_a_doughnut_config_carries_its_tube_to_every_reader():
+    from world import torus_world
+    from world.config import PlanetConfig
+    from world.planar_grid import saved_planar_grid
+    raw = torus_world.settings({"torus_major_km": 5000.0, "torus_aspect": 2.5})
+    cfg = PlanetConfig(**{k: v for k, v in raw.items() if k in PlanetConfig.__dataclass_fields__})
+    grid = planar_grid_for(cfg)
+    assert grid.tube == torus_world.tube_of(cfg) and not grid.tube.circle
+    assert grid.height_km == pytest.approx(raw["flat_height_km"], rel=0.02)
+    again = saved_planar_grid(raw, grid.w, grid.h)
+    assert again.tube == grid.tube and np.allclose(again.cell_area_km2, grid.cell_area_km2)
+    sheet = sheet_of(raw)
+    assert sheet.tube == grid.tube
+    assert sheet.cell_km2(grid.h, grid.w) * grid.h * grid.w == pytest.approx(grid.total_area_km2, rel=1e-6)
+    round_cfg = PlanetConfig(**{**{k: v for k, v in raw.items() if k in PlanetConfig.__dataclass_fields__},
+                                "torus_tube_scale": 0.0})
+    assert planar_grid_for(round_cfg).tube.circle

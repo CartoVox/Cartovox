@@ -35,18 +35,33 @@ def test_the_elliptic_integrals_match_their_tables():
 
 def test_sandbergs_hoop():
     # The Hoop: centre circle 14,294 km, a section 11,304 km wide and 8,140
-    # km high (taken here as a circle of the same area), six Earth masses,
-    # a 3.53 h day, about 1.1 G at the poles and 0.75 G on the outer equator.
+    # km high, six Earth masses, a 3.53 h day, about 1.1 G at the poles and
+    # 0.75 G on the outer equator. Its level section (world/torus_shape.py)
+    # is his: same mass, same mean radius.
     major, minor = 14294.0, math.sqrt(5652.0 * 4070.0)
     volume = 2 * math.pi ** 2 * major * 1e3 * (minor * 1e3) ** 2
     density = 6 * 5.972e24 / volume / 1000.0
-    hours = torus.equilibrium_hours(major, minor, density)
-    assert hours == pytest.approx(3.53, rel=0.12)
-    profile = torus.gravity_profile(major, minor, density, hours)
-    g = lambda deg: float(torus.gravity_at_v(profile, math.radians(deg)))
-    assert g(0) / EARTH_G == pytest.approx(0.75, rel=0.06)
-    assert g(90) / EARTH_G == pytest.approx(1.1, rel=0.06)
-    assert g(90) > g(180) > g(0)
+    tube = torus.tube_shape(major, minor, density)
+    hours = torus.equilibrium_hours(major, minor, density, tube)
+    assert hours == pytest.approx(3.53, rel=0.01)
+    assert tube.measures["width"] * minor == pytest.approx(11304.0, rel=0.01)
+    assert tube.measures["height"] * minor == pytest.approx(8140.0, rel=0.01)
+    profile = torus.gravity_profile(major, minor, density, hours, tube=tube)
+    g = lambda v: float(torus.gravity_at_v(profile, v))
+    assert g(0) / EARTH_G == pytest.approx(0.75, rel=0.05)
+    assert g(tube.pole_v) / EARTH_G == pytest.approx(1.1, rel=0.05)
+    assert g(tube.pole_v) > g(math.pi) > g(0)
+    # The ground is level: almost nothing of the pull lies along it.
+    assert np.abs(profile["tangent"]).max() < 1e-3 * np.abs(profile["normal"]).min()
+
+
+def test_a_round_tube_leaves_a_sideways_pull_the_level_one_takes_up():
+    cfg = _cfg(torus_tube_scale=0.0)
+    facts = torus.properties(cfg)
+    assert facts["tube"]["round"] and facts["tube"]["wide_by"] == 1.0
+    assert facts["tube"]["sideways_ms2"] > 0.3
+    level = torus.properties(_cfg())["tube"]
+    assert level["sideways_ms2"] < 1e-3 and level["wide_by"] > 1.3 and level["point"] == "inward"
 
 
 def test_sandbergs_donut_is_the_earthlike_preset():
@@ -56,15 +71,37 @@ def test_sandbergs_donut_is_the_earthlike_preset():
     cfg = _cfg(**torus.PRESETS["earthlike"])
     facts = torus.properties(cfg)
     assert facts["mass_earths"] == pytest.approx(1.0, abs=0.01)
-    assert facts["spin_hours"] == pytest.approx(2.84, rel=0.2)
-    assert facts["gravity"]["outer"] / EARTH_G == pytest.approx(0.3, rel=0.15)
-    assert facts["gravity"]["poles"] / EARTH_G == pytest.approx(0.65, rel=0.15)
+    assert facts["spin_hours"] == pytest.approx(2.84, rel=0.01)
+    assert facts["outer_circumference_km"] / (2 * math.pi) == pytest.approx(10633.0, rel=0.01)
+    assert facts["inner_circumference_km"] / (2 * math.pi) == pytest.approx(1305.0, rel=0.1)
+    assert facts["gravity"]["outer"] / EARTH_G == pytest.approx(0.3, rel=0.06)
+    assert facts["gravity"]["inner"] / EARTH_G == pytest.approx(0.3, rel=0.1)
+    assert facts["gravity"]["poles"] / EARTH_G == pytest.approx(0.65, rel=0.03)
 
 
 def test_gravity_is_strongest_just_hubward_of_the_poles():
     facts = torus.properties(_cfg())
     assert 90 < facts["gravity"]["most_at_deg"] < 135
     assert facts["gravity"]["poles"] > facts["gravity"]["outer"]
+
+
+def test_the_egg_tubes_sunlight_and_shadow():
+    # The default doughnut's level section: as bright as a round tube on
+    # the outer equator, where both face the sun alike; the flattened tube
+    # opens the hole's inner face to more of it (docs/scientific-evidence/
+    # torus-egg-tube-2026-12-05), and the far side still shades it.
+    cfg = _cfg()
+    tube = torus.tube_of(cfg)
+    egg = torus.insolation_table(3.0, 23.44, tube=tube)
+    round_ = torus.insolation_table(3.0, 23.44)
+    at = lambda table, deg: float(np.interp(math.radians(deg), table["v"], table["flux"].mean(axis=0),
+                                            period=2 * math.pi))
+    assert at(egg, 0) == pytest.approx(at(round_, 0), rel=0.02)
+    assert at(egg, 179) > 1.03 * at(round_, 179)
+    shadow = egg["shadow"].mean(axis=0)
+    assert shadow[np.argmin(np.abs(egg["v"] - math.pi))] > 0.1
+    assert shadow[np.argmin(np.abs(egg["v"]))] == 0.0
+    assert torus.mean_share(3.0, 23.44, tube) > 0.0
 
 
 def test_spinning_too_fast_flings_the_outer_equator_off():
