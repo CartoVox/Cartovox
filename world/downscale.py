@@ -2416,7 +2416,8 @@ def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
     square and diagonal to the grid joined by wiggles a cell long. Its ends
     stay on their cells' centres, but a mouth, which ran on to the centre
     of its sea cell, stops at the drawn coast and meets it square on
-    (world/river_display.py).
+    (world/river_display.py). A river runs on to the centre of the lake
+    cell it drains into, and one leaving a lake starts on it.
 
     ``threshold_km2`` leaves out the channels draining less, so a river is
     drawn from where it has gathered that much (``window_geography``)."""
@@ -2444,9 +2445,16 @@ def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
     joins = below[(below >= 0)]
     joins = joins[river[joins]]
     upstream = np.bincount(joins, minlength=river.size)
+    lake = result.get("lake")
+    sources = {}
+    if lake is not None and np.size(lake) == river.size:
+        from .continent_hydrology import lake_sources
+        sources = lake_sources(receiver, np.asarray(lake, dtype=bool).reshape(-1), river, width)
     chains = []
     for start in cells[upstream[cells] != 1]:
         chain = [int(start)]
+        if not upstream[start] and int(start) in sources:
+            chain.insert(0, sources[int(start)])
         current = int(start)
         while True:
             following = int(receiver[current])
@@ -2489,7 +2497,12 @@ def _window_courses(result, chains, flow, width: int, height: int) -> list:
     meanders as that river does (``held_channels``). None for a chain it
     gave no course."""
     from .river_course import courses_for_reaches
-    first = {chain[0]: k for k, chain in enumerate(chains)}
+    lake = result.get("lake")
+    wet = (np.asarray(lake, dtype=bool).reshape(-1) if lake is not None
+           and np.size(lake) == width * height else np.zeros(width * height, dtype=bool))
+    # A chain leaving a lake starts on it: a river entering that lake ends
+    # on the lake, and does not run on into the river leaving it.
+    first = {chain[0]: k for k, chain in enumerate(chains) if not wet[chain[0]]}
     held_sinuosity = result.get("held_sinuosity")
     held_width = result.get("held_width_m")
     reaches = []

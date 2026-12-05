@@ -1558,6 +1558,37 @@ def _receiver_kinds(tiles, rows, cols) -> np.ndarray:
     return kind
 
 
+def _lake_sources(tiles, rows, cols, height: int, width: int) -> np.ndarray:
+    """For each frame cell (``rows``, ``cols``), the lake cell beside it
+    whose water runs straight into it (frame index, -1 none), one across an
+    edge before one across a corner (``continent_hydrology.lake_sources``)."""
+    from .continent_hydrology import OFFSETS
+    found = np.full(rows.size, -1, dtype=np.int64)
+    ranked = sorted(range(len(OFFSETS)), key=lambda k: (bool(OFFSETS[k][0] and OFFSETS[k][1]), k))
+    for tile in tiles:
+        tr0, tr1, tc0, tc1 = (int(v) for v in tile["core"])
+        arrays = None
+        for k in ranked:
+            dy, dx = OFFSETS[k]
+            nr, nc = rows + dy, cols + dx
+            mine = ((found < 0) & (nr >= max(tr0, 0)) & (nr < min(tr1, height))
+                    & (nc >= max(tc0, 0)) & (nc < min(tc1, width)))
+            if not mine.any():
+                continue
+            if arrays is None:
+                arrays = _tile_arrays(tile, ("lake", "flow_direction"))
+            if "lake" not in arrays or "flow_direction" not in arrays:
+                break
+            wr0, _wr1, wc0, _wc1, _f = (int(v) for v in arrays["window"])
+            at = np.flatnonzero(mine)
+            lr, lc = nr[at] - wr0, nc[at] - wc0
+            back = OFFSETS.index((-dy, -dx))
+            into = (arrays["owned"][lr, lc] & arrays["lake"][lr, lc]
+                    & (arrays["flow_direction"][lr, lc] == back))
+            found[at[into]] = nr[at[into]] * width + nc[at[into]]
+    return found
+
+
 def _strahler(downstream: Sequence[int]) -> list:
     """Each reach's Strahler order, from its heads down."""
     feeding: Dict[int, list] = {}
@@ -1633,6 +1664,10 @@ def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
                         & (tc[outside] >= tc0) & (tc[outside] < tc1)]] = k
     upstream = np.bincount(down[down >= 0], minlength=count)
     starts = np.flatnonzero(upstream != 1)
+    # A river leaving a lake begins on it, as one entering a lake ends on it.
+    heads = starts[upstream[starts] == 0]
+    sources = dict(zip(heads.tolist(), _lake_sources(tiles, rows[heads], cols[heads],
+                                                     height, width).tolist()))
     x_km = frame.x_min_km + (cols + 0.5) * frame.cell_km
     y_km = frame.y_max_km - (rows + 0.5) * frame.cell_km
     tx_km = frame.x_min_km + (tc + 0.5) * frame.cell_km
@@ -1672,6 +1707,10 @@ def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
             cursor = nxt
         ends[end] += 1
         reach_start.append(len(points))
+        if sources.get(start, -1) >= 0:
+            sr, sc = divmod(sources[start], width)
+            points.append((frame.x_min_km + (sc + 0.5) * frame.cell_km,
+                           frame.y_max_km - (sr + 0.5) * frame.cell_km))
         points.extend(zip(x_km[path].tolist(), y_km[path].tolist()))
         if end in ("sea", "lake"):
             points.append((float(tx_km[path[-1]]), float(ty_km[path[-1]])))

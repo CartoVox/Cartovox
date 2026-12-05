@@ -1864,7 +1864,8 @@ class Hydrology:
             flow_angle=getattr(self, "flow_angle_rad", None),
             dlon_km=self.g.dlon_km, dlat_km=float(self.g.dlat_km),
             meander_scale=float(self.cfg.channel_meander_scale),
-            seed=int(getattr(self.cfg, "seed", 0)), memo=self.course_memo)
+            seed=int(getattr(self.cfg, "seed", 0)), memo=self.course_memo,
+            receiver=getattr(self, "channel_downstream", None))
         for reach in reaches:
             if reach.get("geometry_xy") is None:
                 reach["geometry_xy"] = self._reach_geometry(reach)

@@ -531,3 +531,80 @@ def test_four_rivers_meeting_at_one_point_join_one_after_another():
         course = by_id[k]["geometry_xy"]
         assert len(course) == 25
         assert (np.abs(course[:-1, 1] - 10.0) > 1e-6).all()
+
+
+def _lake_world():
+    """Land 20 by 10 with a lake on rows 4-5, columns 12-14, and each cell's
+    channel receiver: east along row 4 into the lake, south-east along a
+    diagonal into it, and from its east shore out along row 5."""
+    width, height = 20, 10
+    land = np.ones((height, width), dtype=bool)
+    lake = np.zeros((height, width), dtype=bool)
+    lake[4:6, 12:15] = True
+    receiver = np.full(width * height, -1, dtype=np.int64)
+
+    def flows(path):
+        for here, there in zip(path[:-1], path[1:]):
+            receiver[here] = there
+
+    east = _cells([(4, c) for c in range(5, 12)], width)
+    diagonal = _cells([(0, 8), (1, 9), (2, 10), (3, 11)], width)
+    outflow = _cells([(5, c) for c in range(16, 20)], width)
+    flows(east + _cells([(4, 12)], width))
+    flows(diagonal + _cells([(4, 12)], width))
+    flows(_cells([(5, 14), (5, 15)], width) + outflow)
+    reaches = [
+        {"id": 0, "path": np.asarray(east), "upstream_reaches": [], "downstream_reach": -1},
+        {"id": 1, "path": np.asarray(diagonal), "upstream_reaches": [], "downstream_reach": -1},
+        {"id": 2, "path": np.asarray(outflow), "upstream_reaches": [], "downstream_reach": -1},
+    ]
+    return width, height, land, lake, receiver, reaches
+
+
+def _beside_lake(point, lake):
+    """How far a point is from the nearest lake cell, in cells."""
+    rows, cols = np.nonzero(lake)
+    dx = np.maximum.reduce([cols - point[0], np.zeros(cols.size), point[0] - (cols + 1)])
+    dy = np.maximum.reduce([rows - point[1], np.zeros(rows.size), point[1] - (rows + 1)])
+    return float(np.hypot(dx, dy).min())
+
+
+def test_rivers_run_to_the_shore_of_the_lake_they_drain_into_and_from_the_one_they_leave():
+    # They stopped on the centre of the dry cell beside the lake (Reddit,
+    # 1.1.1: "rivers don't connect to lakes"), half a cell and more short.
+    width, height, land, lake, receiver, reaches = _lake_world()
+    before = [dict(row) for row in reaches]
+    rc.courses_for_reaches(before, width, height, land=land)
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver)
+    east, diagonal, outflow = (row["geometry_xy"] for row in reaches)
+    assert before[0]["geometry_xy"][-1] == pytest.approx((11.5, 4.5))
+    for end in (east[-1], diagonal[-1], outflow[0]):
+        assert _beside_lake(end, lake) < 0.01
+        # On the dry side, so a sheet that cuts rivers at the lake's cells keeps it.
+        assert not lake[int(end[1]), int(end[0])]
+    assert east[-1] == pytest.approx((12.0, 4.5), abs=0.01)
+    # Across a corner: the middle of the lake cell's edge, where a smoothed
+    # or contoured lake edge passes too, not the corner it may cut.
+    assert any(np.allclose(diagonal[-1], middle, atol=0.01) for middle in ((12.5, 4.0), (12.0, 4.5)))
+    # The outflow runs a dry cell too small to be channel before it gathers one.
+    assert outflow[0] == pytest.approx((15.0, 5.5), abs=0.01)
+    # Every course keeps its samples a routed cell, which the maps read by place.
+    for row, old in zip(reaches, before):
+        assert len(row["geometry_xy"]) == len(old["geometry_xy"])
+
+
+def test_without_receivers_a_river_ending_beside_a_lake_still_meets_it():
+    width, height, land, lake, _receiver, reaches = _lake_world()
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake)
+    assert reaches[0]["geometry_xy"][-1] == pytest.approx((12.0, 4.5), abs=0.01)
+    # Where the outflow starts is not known without the routing.
+    assert reaches[2]["geometry_xy"][0] == pytest.approx((16.5, 5.5))
+
+
+def test_a_river_that_joins_another_or_ends_dry_is_not_drawn_to_a_lake():
+    width, height, land, lake, receiver, reaches = _lake_world()
+    receiver[reaches[0]["path"][-1]] = -1           # a sink beside the lake
+    reaches[1]["downstream_reach"] = 0              # a tributary of it
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver)
+    assert reaches[0]["geometry_xy"][-1] == pytest.approx((11.5, 4.5))
+    assert _beside_lake(reaches[1]["geometry_xy"][-1], lake) > 0.4

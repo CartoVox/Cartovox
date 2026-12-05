@@ -57,7 +57,10 @@ SAMPLES_PER_CELL = 6
 # 10: tributaries arrive at a finite angle; the main stem stays tangent.
 # 11: ordinary tributaries keep a finite angle to the drawn trunk.
 # 12: a terrain-limited join can bend inside its existing junction cell.
-GEOMETRY_MODEL_VERSION = 12
+# 13: a river draining into a lake runs on to the lake's shore, and a river
+# leaving one starts at it (``_meet_lake_shores``): both used to stop on the
+# centre of the land cell beside the lake, half a cell or more short of it.
+GEOMETRY_MODEL_VERSION = 13
 
 #: A tributary's course coming within this many cells of the river it joins
 #: (the reach it flows into, or another feeding it) joins it there.
@@ -86,6 +89,15 @@ LAKE_CROSSING_CLIMB_M = 10.0
 #: What a step onto standing water costs against one on dry ground: a
 #: crossing keeps to the lake while it can.
 LAKE_CROSSING_WATER_COST = 0.5
+
+#: How far below a lake's outlet the river leaving it may begin, in routed
+#: cells, and still be drawn from the lake's shore: its outflow runs down
+#: cells too small to be channels until it gathers one
+#: (world/hydrology.py ``_link_reaches_through_lakes``), a few at most.
+LAKE_OUTLET_ROUTE_CELLS = 8
+#: How far inside the dry cell a river's shore point sits, in cells: a hair,
+#: so a drawing that cuts a course at the cells of a lake keeps it.
+SHORE_INSET_CELLS = 1e-3
 
 #: The most the wander's waves together may turn a course, in radians a
 #: cell (about 17 degrees; ``_wander``).
@@ -1577,7 +1589,8 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
                         scale: float = 1.0,
                         samples_per_cell: int = SAMPLES_PER_CELL,
                         seed: int = 0,
-                        memo: Optional[CourseMemo] = None) -> int:
+                        memo: Optional[CourseMemo] = None,
+                        receiver: Optional[np.ndarray] = None) -> int:
     """Set ``geometry_xy`` on every reach that carries a ``path``.
 
     A tributary leaves along its own last leg but is asked to arrive along
@@ -1587,6 +1600,11 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
     drawn larger than the grid. ``seed`` is the world's: its rivers' swing
     (``_river_lines``). ``memo`` gives back the courses an earlier build
     drew of reaches whose ground did not change (:class:`CourseMemo`).
+    ``receiver``, each cell's channel receiver (flat or on the grid), says
+    which lake a river drains into and which river leaves a lake: each is
+    drawn to the lake's shore (``_meet_lake_shores``). Without it a river
+    ending beside standing water is drawn to the nearest shore, and rivers
+    leaving lakes start where they are routed.
     Returns how many reaches were given a course.
     """
     rows = list(reaches)
@@ -1622,6 +1640,14 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
                                                 ("dlon_km", dlon_km)) if value is not None]})
     shifts = _river_lines(rows, main_feeder, width, height, meander_scale,
                           terrain=terrain, blocked=blocked, dlat_km=dlat_km, seed=seed, memo=memo)
+    # Standing water (lakes and salt pans) a river runs into or out of.
+    standing = water if water is not None else lake
+    if standing is not None:
+        standing = np.asarray(standing, dtype=bool)
+        standing = standing.reshape(height, width) if standing.size == width * height else None
+    shores = ({} if standing is None else
+              _lake_shore_plan(rows, by_id, width, height, standing,
+                               land=land, receiver=receiver))
     count = 0
     for reach in rows:
         path = reach.get("path")
@@ -1675,6 +1701,10 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
             if memo is not None:
                 memo.remember(key, path, width, height, course,
                               diagnostics["terrain_fallback_legs"])
+        if id(reach) in shores:
+            head, tail = shores[id(reach)]
+            course = _meet_lake_shores(course, path, width, height, standing,
+                                       head=head, tail=tail, samples_per_cell=samples_per_cell)
         if scale != 1.0:
             course = course * float(scale)
         reach["geometry_xy"] = course
@@ -1697,6 +1727,205 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         _lake_crossings(rows, by_id, width, height, land=land, lake=lake,
                         elevation=elevation, scale=scale, samples_per_cell=samples_per_cell)
     return count
+
+
+def _lake_shore_plan(rows, by_id, width: int, height: int, standing: np.ndarray, *,
+                     land: Optional[np.ndarray] = None,
+                     receiver: Optional[np.ndarray] = None) -> Dict[int, Tuple[Any, Any]]:
+    """Which reaches end or begin at a lake: ``{id(reach): (head, tail)}``.
+
+    ``tail`` is the standing-water cell a reach's last cell drains into:
+    hydrology ends a channel on the dry cell before the water
+    (world/hydrology.py ``_link_reaches_through_lakes``). ``head`` is the
+    routed cells from a lake cell down to the first cell of the reach its
+    outflow gathers into, ``[water, dry, ..., first]``, for a reach nothing
+    else feeds: the outflow leaves the lake by a dry cell and may run a few
+    cells too small to be channel (``LAKE_OUTLET_ROUTE_CELLS``) first. Both
+    come from ``receiver``; without it a reach ending beside standing water
+    drains into the neighbour that continues its last leg, and no head is
+    known. A reach ending in the sea, or joining another, has no tail.
+    """
+    flat = standing.reshape(-1)
+    if flat.size != width * height or not flat.any():
+        return {}
+    ground = (np.asarray(land, dtype=bool).reshape(-1) if land is not None
+              and np.size(land) == flat.size else np.ones(flat.size, dtype=bool))
+    onward = None
+    if receiver is not None and np.size(receiver) == flat.size:
+        onward = np.asarray(receiver, dtype=np.int64).reshape(-1)
+    plan: Dict[int, List[Any]] = {}
+    starts: Dict[int, List[Dict[str, Any]]] = {}
+    owned = np.zeros(flat.size, dtype=bool)
+    for reach in rows:
+        path = reach.get("path")
+        if path is None or np.size(path) < 2:
+            continue
+        path = np.asarray(path, dtype=np.int64).reshape(-1)
+        owned[path] = True
+        starts.setdefault(int(path[0]), []).append(reach)
+        last = int(path[-1])
+        if by_id.get(int(reach.get("downstream_reach", -1))) is not None:
+            continue
+        if not ground[last] or flat[last]:
+            continue
+        tail = None
+        if onward is not None:
+            nxt = int(onward[last])
+            if 0 <= nxt < flat.size and flat[nxt]:
+                tail = nxt
+        else:
+            tail = _water_beside(path, width, height, standing)
+        if tail is not None:
+            plan[id(reach)] = [None, tail]
+    if onward is not None:
+        best: Dict[int, Tuple[Tuple[int, int, int], List[int], Dict[str, Any]]] = {}
+        wet = np.flatnonzero(flat & (onward >= 0) & (onward < flat.size))
+        out = onward[wet]
+        leaving = ground[out] & ~flat[out]
+        for water, first in zip(wet[leaving].tolist(), out[leaving].tolist()):
+            route = [first]
+            cursor = first
+            while cursor not in starts and not owned[cursor] \
+                    and len(route) <= LAKE_OUTLET_ROUTE_CELLS:
+                cursor = int(onward[cursor])
+                if not (0 <= cursor < flat.size) or flat[cursor] or not ground[cursor] \
+                        or cursor in route:
+                    break
+                route.append(cursor)
+            if route[-1] not in starts:
+                continue
+            row0, col0 = divmod(first, width)
+            row1, col1 = divmod(water, width)
+            diagonal = int(row0 != row1 and col0 != col1)
+            for reach in starts[route[-1]]:
+                fed = [value for value in reach.get("upstream_reaches", []) or []
+                       if int(value) in by_id and by_id[int(value)].get("path") is not None]
+                if fed:
+                    continue
+                rank = (len(route), diagonal, water)
+                held = best.get(id(reach))
+                if held is None or rank < held[0]:
+                    best[id(reach)] = (rank, [water] + route, reach)
+        for key, (_rank, head, _reach) in best.items():
+            plan.setdefault(key, [None, None])[0] = head
+    return {key: (value[0], value[1]) for key, value in plan.items()}
+
+
+def _water_beside(path: np.ndarray, width: int, height: int,
+                  standing: np.ndarray) -> Optional[int]:
+    """The standing-water neighbour of a reach's last cell that its last leg
+    runs on into (one across an edge before one across a corner), or None."""
+    row, column = divmod(int(path[-1]), width)
+    leg = _leg_direction(path, width, at_start=False)
+    choice, score = None, -np.inf
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            if not (dr or dc) or not 0 <= row + dr < height:
+                continue
+            cell = (row + dr) * width + (column + dc) % width
+            if not standing.reshape(-1)[cell]:
+                continue
+            value = (0.0 if leg is None else float(np.dot(_unit((dc, dr)), leg))) \
+                + (0.0 if dr and dc else 2.0)
+            if value > score:
+                choice, score = cell, value
+    return choice
+
+
+def _shore_offset(dry: int, water: int, width: int, standing: np.ndarray,
+                  toward: Optional[np.ndarray]) -> Optional[np.ndarray]:
+    """Where a river between a dry cell and the standing water beside it
+    meets the water's edge, from the dry cell's centre in cell units, a hair
+    inside the dry cell (``SHORE_INSET_CELLS``); None if not neighbours.
+
+    Across an edge it is the middle of that edge. Across a corner it is the
+    middle of an edge of the water's that faces one of the two cells between
+    them (a lake cell there gives the dry cell's own edge with it), the one
+    lying more along ``toward``: maps draw a lake's edge as its cells, as a
+    smoothed sign or as a contour between the cells' centres, and all three
+    pass through the middles of its edges, but only the first through its
+    corners.
+    """
+    row0, col0 = divmod(int(dry), width)
+    row1, col1 = divmod(int(water), width)
+    dr = row1 - row0
+    dc = (col1 - col0 + width // 2) % width - width // 2
+    if max(abs(dr), abs(dc)) != 1:
+        return None
+    if not dr or not dc:
+        offset = np.array([0.5 * dc, 0.5 * dr])
+    elif standing[row0, (col0 + dc) % width]:
+        offset = np.array([0.5 * dc, 0.0])
+    elif standing[row1, col0]:
+        offset = np.array([0.0, 0.5 * dr])
+    else:
+        across = np.array([1.0 * dc, 0.5 * dr])
+        down = np.array([0.5 * dc, 1.0 * dr])
+        aim = _unit(toward)
+        offset = across if aim is None or np.dot(across, aim) >= np.dot(down, aim) else down
+    return offset * (1.0 - SHORE_INSET_CELLS / float(np.linalg.norm(offset)))
+
+
+def _resampled(points: np.ndarray, count: int) -> np.ndarray:
+    """``count`` points evenly along a polyline, its two ends kept."""
+    along = np.r_[0.0, np.cumsum(np.hypot(*np.diff(points, axis=0).T))]
+    if along[-1] <= 1e-12:
+        return np.repeat(points[:1], count, axis=0)
+    at = np.linspace(0.0, along[-1], count)
+    out = np.column_stack((np.interp(at, along, points[:, 0]), np.interp(at, along, points[:, 1])))
+    out[0], out[-1] = points[0], points[-1]
+    return out
+
+
+def _meet_lake_shores(course: np.ndarray, path: np.ndarray, width: int, height: int,
+                      standing: np.ndarray, *, head=None, tail=None,
+                      samples_per_cell: int = SAMPLES_PER_CELL) -> np.ndarray:
+    """A course run on to the shore of the lake it drains into (``tail``,
+    the lake cell) and started at the shore of the lake it leaves (``head``,
+    the routed cells from the lake cell to its first; ``_lake_shore_plan``).
+
+    Hydrology ends a river on the dry cell before a lake and starts the one
+    leaving it below the outlet, so both were drawn half a cell or more off
+    the lake's edge, and a river looked to stop short of the lake. The course
+    keeps its samples: the last leg is drawn on to the shore, and the first
+    leg (with as many more as the outflow ran cells before it gathered a
+    channel) from it, each resampled along its new length, so a drawing that
+    reads a point's routed cell by its place (world/river_display.py) reads
+    the same cells.
+    """
+    out = np.asarray(course, dtype=float).copy()
+    if len(out) < 2:
+        return out
+    # Unwrapped across the seam while it is redrawn.
+    jumps = np.diff(out[:, 0])
+    out[1:, 0] += np.cumsum(np.where(jumps > width / 2, -width,
+                                     np.where(jumps < -width / 2, width, 0.0)))
+    legs = len(path) - 1
+    per_leg = (len(out) - 1) // legs if legs and (len(out) - 1) % legs == 0 else len(out) - 1
+    if tail is not None:
+        offset = _shore_offset(int(path[-1]), int(tail), width, standing, out[-1] - out[-2])
+        if offset is not None:
+            span = per_leg
+            out[-span - 1:] = _resampled(np.vstack([out[-span - 1:], out[-1] + offset]), span + 1)
+    if head is not None:
+        water, route = int(head[0]), [int(cell) for cell in head[1:]]
+        rows, columns = np.divmod(np.asarray(route, dtype=np.int64), int(width))
+        centres = np.column_stack((_unwrap(columns, int(width)), rows + 0.5))
+        centres[:, 0] += width * round((out[0, 0] - centres[-1, 0]) / width)
+        centres[-1] = out[0]
+        after = centres[1] if len(centres) > 1 else out[1]
+        offset = _shore_offset(route[0], water, width, standing, centres[0] - after)
+        if offset is not None:
+            anchors = np.vstack([centres[0] + offset, centres])
+            lead = (_catmull_rom(anchors, max(2, int(samples_per_cell)),
+                                 exit_=_unit(out[1] - out[0]))
+                    if len(anchors) > 2 else anchors)
+            span = per_leg * min(len(route), max(legs, 1)) if per_leg < len(out) - 1 else per_leg
+            span = min(span, len(out) - 1)
+            out[:span + 1] = _resampled(np.vstack([lead[:-1], out[:span + 1]]), span + 1)
+    out[:, 0] = np.mod(out[:, 0], width)
+    out[:, 1] = np.clip(out[:, 1], 0.0, float(height))
+    return out
 
 
 def _point_along(points: np.ndarray, distance: float) -> np.ndarray:

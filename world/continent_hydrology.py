@@ -2115,6 +2115,24 @@ def carry_across_tiles(fields: Mapping[str, np.ndarray], owner: np.ndarray) -> n
     return out.reshape(np.shape(fields["is_river"]))
 
 
+def lake_sources(receiver: np.ndarray, lake: np.ndarray, river: np.ndarray,
+                 width: int) -> Dict[int, int]:
+    """``{river cell: lake cell}`` for every river cell a lake's water runs
+    straight into (its receiver), the lake cell across an edge before one
+    across a corner: a river leaving a lake begins on the lake, as one
+    entering it ends on it, not on the dry cell beside it."""
+    wet = np.flatnonzero(lake & (receiver >= 0))
+    onto = receiver[wet]
+    keep = river[onto] & ~lake[onto]
+    out: Dict[int, int] = {}
+    for cell, target in sorted(zip(wet[keep].tolist(), onto[keep].tolist()),
+                               key=lambda pair: (int(pair[0] // width != pair[1] // width
+                                                     and pair[0] % width != pair[1] % width),
+                                                 pair[0])):
+        out.setdefault(int(target), int(cell))
+    return out
+
+
 def reach_graph(frame, fields: Mapping[str, np.ndarray],
                 owner: Optional[np.ndarray] = None) -> Tuple[Dict[str, np.ndarray], Dict[str, Any]]:
     """The continent's rivers as reaches on its frame, for the river painter
@@ -2123,7 +2141,8 @@ def reach_graph(frame, fields: Mapping[str, np.ndarray],
     A reach runs from a head or a junction down its cells to the next
     junction, or to where its water leaves the rivers: the sea, a lake, a
     closed basin's sink or the frame's edge. Each reach is a polyline of its
-    cells' centres in the frame's plane (km), ending on the water it meets.
+    cells' centres in the frame's plane (km), ending on the water it meets;
+    a river leaving a lake begins on it (``lake_sources``).
     ``owner`` (which tile stores each cell) lets the summary say whether a
     river that ends on dry land ends at a tile's edge.
 
@@ -2145,6 +2164,7 @@ def reach_graph(frame, fields: Mapping[str, np.ndarray],
     feeding = cells[(targets >= 0) & flat_river[np.maximum(targets, 0)]]
     upstream = np.bincount(receiver[feeding], minlength=river.size)
     starts = cells[upstream[cells] != 1]
+    sources = lake_sources(receiver, flat_lake, flat_river, width)
     x_km = frame.x_min_km + (np.arange(width) + 0.5) * frame.cell_km
     y_km = frame.y_max_km - (np.arange(height) + 0.5) * frame.cell_km
     order = np.asarray(fields.get("stream_order", np.zeros(river.shape)), dtype=np.int64).ravel()
@@ -2190,6 +2210,9 @@ def reach_graph(frame, fields: Mapping[str, np.ndarray],
             cursor = nxt
         ends[end] += 1
         reach_start.append(len(points))
+        if not upstream[start] and start in sources:
+            r, k = divmod(sources[start], width)
+            points.append((float(x_km[k]), float(y_km[r])))
         for c in path:
             r, k = divmod(c, width)
             points.append((float(x_km[k]), float(y_km[r])))

@@ -2784,7 +2784,7 @@ def saved_river_reaches(world_dir: str, grid, *, scale: int = 1, select=None,
         flow_angle=fields.get("flow_angle"), dlon_km=getattr(grid, "dlon_km", None),
         dlat_km=float(getattr(grid, "dlat_km", 1.0)),
         meander_scale=float(config.get("channel_meander_scale", 1.0)),
-        seed=int(config.get("seed", 0) or 0))
+        seed=int(config.get("seed", 0) or 0), receiver=fields.get("channel_receiver"))
     key = _course_key(rebuilt, width, height, settings)
     drawn = _held_courses(key)
     if drawn is None:
@@ -3004,6 +3004,11 @@ def _saved_routing_fields(world_dir: str, width: int, height: int) -> dict:
             angle = field("flow_angle_rad")
             if angle is not None:
                 out["flow_angle"] = angle.astype(float, copy=False)
+            channel = field("channel_receiver")
+            if channel is not None:
+                # Which lake a river drains into, and which river leaves
+                # one (world/river_course.py ``_lake_shore_plan``).
+                out["channel_receiver"] = channel.astype(np.int64, copy=False)
             receiver = field("flow_receiver_a")
             if receiver is not None:
                 out["receiver"] = receiver.astype(np.int64, copy=False)

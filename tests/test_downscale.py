@@ -935,6 +935,28 @@ def test_a_windows_small_stream_is_drawn_as_a_course_not_a_stair_of_cells():
     assert off.max() < 1.0
 
 
+def test_a_windows_river_leaving_a_lake_starts_on_the_lake():
+    # It started on the dry cell below the lake's outlet, off its shore.
+    height, width = 12, 20
+    receiver = np.full(height * width, -1, dtype=np.int64)
+    lake = np.zeros((height, width), dtype=bool)
+    lake[5:7, 2:5] = True
+    rivers = np.zeros((height, width), dtype=bool)
+    rivers[6, 5:18] = True
+    cells = 6 * width + np.arange(4, 19)
+    receiver[cells[:-1]] = cells[1:]
+    flow = np.where(rivers, 900.0, 0.0)
+    land = np.ones((height, width), dtype=bool)
+    land[:, 18:] = False
+    result = {"is_river": rivers, "receiver": receiver.reshape(height, width), "lake": lake,
+              "flow_accumulation_km2": flow, "land": land,
+              "elevation": 100.0 - np.indices((height, width))[1] * 4.0,
+              "km_per_cell": 2.0, "extent": [10.0, 5.0, 20.0, 27.5]}
+    lines = ds.river_lines(result)
+    assert len(lines) == 1
+    assert np.allclose(lines[0]["points"][0], (4.5, 6.5))
+
+
 def test_a_held_course_lends_its_channel_to_the_cells_it_crosses():
     # One course east along world row 2 of a window starting at row 0,
     # column 0, drawn at four fine cells a world cell.

@@ -316,6 +316,7 @@ def test_a_river_ending_on_dry_land_at_a_seam_is_carried_on_to_water(tmp_path):
 class _Frame:
     def __init__(self, shape):
         self.h, self.w = shape
+        self.shape = shape
         self.cell_km = 0.04
         self.x_min_km = 0.0
         self.y_max_km = self.h * self.cell_km
@@ -352,6 +353,53 @@ def test_the_reach_graph_follows_junctions_and_orders_its_reaches(tmp_path):
     start, count = arrays["reach_start"][trunk], arrays["reach_count"][trunk]
     assert count == 5
     assert arrays["points_km"][start + count - 1][0] == pytest.approx(8.5 * 0.04)
+
+
+def _lake_outflow_fields(shape):
+    """A lake on (4, 1) and (4, 2) whose water runs east into a head at
+    (4, 3), and on along row 4 to the sea at column 8."""
+    river = np.zeros(shape, dtype=bool)
+    code = np.full(shape, -1, dtype=np.int8)
+    area = np.zeros(shape, dtype=np.float32)
+    lake = np.zeros(shape, dtype=bool)
+    lake[4, 1:3] = True
+    code[4, 1:3] = _code(0, 1)
+    for c in range(3, 8):
+        river[4, c], code[4, c], area[4, c] = True, _code(0, 1), 50.0 + c
+    land = np.ones(shape, dtype=bool)
+    land[:, 8] = False
+    return {"elevation": np.zeros(shape, np.float32), "land": land, "lake": lake,
+            "is_river": river, "flow_direction": code, "drainage_km2": area,
+            "discharge_mean_m3s": area / 10.0}
+
+
+def test_a_river_leaving_a_lake_begins_on_the_lake(tmp_path):
+    # It used to begin on the dry cell below the lake, half a cell and more
+    # off its shore, as if the lake had no outflow.
+    from world.continent_hydrology import reach_graph
+    shape = (9, 9)
+    fields = _lake_outflow_fields(shape)
+    tiles = [_tile(tmp_path, "0-0", (0, 9, 0, 9), fields, shape)]
+    for arrays, _summary in (rs.trace_reaches(tiles, _Frame(shape)),
+                             reach_graph(_Frame(shape), fields)):
+        assert arrays["reach_start"].size == 1
+        start, count = arrays["reach_start"][0], arrays["reach_count"][0]
+        # The lake cell it leaves (4, 2), its five river cells, the sea cell.
+        assert count == 7
+        assert arrays["points_km"][start] == pytest.approx((2.5 * 0.04, (9 - 4.5) * 0.04))
+        assert arrays["points_km"][start + 1] == pytest.approx((3.5 * 0.04, (9 - 4.5) * 0.04))
+
+
+def test_a_head_beside_a_lake_that_does_not_drain_it_begins_on_its_own_cell(tmp_path):
+    from world.continent_hydrology import reach_graph
+    shape = (9, 9)
+    fields = _lake_outflow_fields(shape)
+    fields["flow_direction"][4, 1:3] = -1          # a closed lake
+    tiles = [_tile(tmp_path, "0-0", (0, 9, 0, 9), fields, shape)]
+    for arrays, _summary in (rs.trace_reaches(tiles, _Frame(shape)),
+                             reach_graph(_Frame(shape), fields)):
+        assert arrays["reach_count"][0] == 6
+        assert arrays["points_km"][0][0] == pytest.approx(3.5 * 0.04)
 
 
 # ---------------------------------------------------------------------------
