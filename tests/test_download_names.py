@@ -345,6 +345,7 @@ COMPUTED_PAGE_NAMES = {
     ("generation-jobs.js", "file.name"):
         "a finished large map's name, which world/large_maps.py gives through download_name() and its format",
     ("world-recipe.js", "fileName(recipe)"): "ends '.atlas-recipe.json'",
+    ("body-maps.js", "name"): "'<body>-map.png', -disc.png, -height.png, -radar.png, -map.svg or .geojson",
     ("story-canvas.js", "fileName(s.work?.title, format, player)"):
         "'<title>-story-canvas[-players].<format>', format png, svg, pdf, json or canvas (the Export menu)",
     ("props-studio.js", "fileName(params)"):
