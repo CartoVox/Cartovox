@@ -194,6 +194,12 @@ def test_saved_favourites_remain_openable_and_filter_tracks_changes(atlas_page):
     world = next(item for item in worlds if item['name'] == 'Meridian Test World')
     card = page.locator('#archive-grid .world-card').filter(has=page.locator(
         f'[data-ui-action="open-world"][data-world-id="{world["id"]}"]'))
+    if atlas_page.viewport['name'] == 'compact':
+        compact = page.viewport_size
+        page.set_viewport_size({'width': 1000, 'height': 630})
+        _check_whole_pictures(page, 1600, wide=True)
+        page.set_viewport_size(compact)
+        _check_whole_pictures(page, 1600, wide=False)
     if not world.get('is_favorite'):
         card.get_by_role('button', name='Add to favourites', exact=True).click()
     expect(card.get_by_role('button', name='Remove from favourites', exact=True)).to_be_visible()
@@ -243,11 +249,17 @@ def _check_whole_pictures(page, natural_width, wide):
     above and below (1.0.1 owner report), no crop."""
     from clipped_text import format_rows, scan
 
+    # Resizing from compact can start the Library's sheet-in animation.
+    # Its fractional translation can shift the text and box measurements
+    # differently until it ends, even when the image is sized and loaded.
     page.wait_for_function("""(natural) => {
-      const a = document.querySelector('#library-continue .library-continue-media img');
-      const b = document.querySelector('#archive-grid .card-media img');
+      const library = document.querySelector('#tab-archive');
+      const a = library?.querySelector('#library-continue .library-continue-media img');
+      const b = library?.querySelector('#archive-grid .card-media img');
       return a && a.complete && a.naturalWidth === natural && a.dataset.pictureSized === 'true'
-        && b && b.complete && b.naturalWidth > 0 && b.dataset.pictureSized === 'true';
+        && b && b.complete && b.naturalWidth > 0 && b.dataset.pictureSized === 'true'
+        && document.fonts.status === 'loaded'
+        && library.getAnimations().every(animation => animation.playState !== 'running');
     }""", arg=natural_width)
     geom = page.evaluate(_PICTURE_GEOMETRY)
     assert not geom['overflowX'], geom
