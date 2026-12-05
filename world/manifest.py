@@ -47,6 +47,8 @@ AUTHORITATIVE_FILES = (
     "sky_scenario.json",
     # The author's own stars and constellations (world/sky_constellations.py).
     "sky_constellations.json",
+    # The author's choices for the maps of moons and planets (world/body_maps.py).
+    "body_maps.json",
     "world_config.json",
     "world_summary.json",
     "world_lore.generated.json",

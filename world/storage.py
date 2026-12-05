@@ -81,6 +81,8 @@ AUTHORED_FILES = frozenset({
     "lexicon.json", "history_pins.json", "historical_map.json",
     "map_measurements.json", "world_tour.json", "map_sketches.json", "story_canvases.json", "deposit_edits.json",
     "atlas_label_edits.json", "own_regions.json", "atlas_plate_edits.json",
+    # The author's choices for the maps of moons and planets (world/body_maps.py).
+    "body_maps.json",
 })
 # ``cities`` holds the author's city documents (world/city_document.py), one
 # folder per place; they travel in the world's backup. ``render_sheets`` holds
@@ -110,13 +112,16 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # catalogue, world/kept_answers.py), built again when the files move.
 # ``.render-cache`` holds map pictures already drawn (world/render_cache.py),
 # so a second visit to a view does not draw it again.
+# ``.body-maps-cache`` holds the maps of the world's moons and planets
+# (world/body_maps.py), drawn again from the seed and the sky when missing.
 # ``continents`` holds each continent map's record (world/continents.py),
 # framed again from the saved world, byte for byte, when it is missing, and
 # its generated tiles (world/continent_generation.py), built again to the same
 # bytes from the saved world.
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
                         ".regional-refinements", ".deposits-cache", ".geosites-cache",
-                        ".render-cache", ".map-tiles", ".kept-answers", "continents"})
+                        ".render-cache", ".map-tiles", ".kept-answers", "continents",
+                        ".body-maps-cache"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Region maps (world/region_maps.py): regions/<id>/region.json is the
 # author's extent, everything else under regions/ is built from it.

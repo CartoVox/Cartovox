@@ -1,0 +1,244 @@
+"""Maps of the world's moons and planets (world/body_maps.py)."""
+import json
+import math
+import os
+
+import numpy as np
+import pytest
+
+from world import body_maps as bm
+from world.orbit import EARTH_RADIUS_KM, LUNAR_MASS_EARTH
+
+
+def _body(name, radius_km, mass_earth, distance_au, albedo, *, host=None, orbit_km=0.0,
+          eccentricity=bm.DAMPED_E, role='planet', locked=False):
+    """A body as the catalogue describes it, its tidal heat worked out the
+    same way."""
+    row = {'id': name, 'name': name, 'role': role, 'radius_km': radius_km, 'mass_earth': mass_earth,
+           'albedo': albedo, 'locked': locked}
+    if host:
+        period = bm._period_days(host['mass_earth'], mass_earth, orbit_km)
+        row.update(host=host, orbit_km=orbit_km, period_days=period, eccentricity=eccentricity,
+                   tidal_heat_wm2=bm.tidal_heat_wm2(host['mass_earth'], radius_km, orbit_km,
+                                                    eccentricity, period))
+    return bm._physics(row, insolation=1.0 / distance_au ** 2, distance_au=distance_au)
+
+
+JUPITER = {'name': 'Jupiter', 'mass_earth': 317.8, 'radius_km': 71492.0}
+SATURN = {'name': 'Saturn', 'mass_earth': 95.2, 'radius_km': 58232.0}
+NEPTUNE = {'name': 'Neptune', 'mass_earth': 17.1, 'radius_km': 24764.0}
+EARTH = {'name': 'Earth', 'mass_earth': 1.0, 'radius_km': 6371.0}
+
+
+@pytest.mark.parametrize('body, expected', [
+    (_body('Moon', 1737.4, 0.0123, 1.0, 0.12, host=EARTH, orbit_km=384400, role='moon'), 'airless'),
+    (_body('Mercury', 2439.7, 0.0553, 0.387, 0.09), 'airless'),
+    (_body('Mars', 3389.5, 0.107, 1.524, 0.25), 'desert'),
+    (_body('Venus', 6051.8, 0.815, 0.723, 0.76), 'cloudy'),
+    (_body('Earth', 6371.0, 1.0, 1.0, 0.3), 'temperate'),
+    (_body('Io', 1821.6, 0.015, 5.2, 0.63, host=JUPITER, orbit_km=421700, eccentricity=bm.RESONANT_E,
+           role='moon'), 'volcanic'),
+    (_body('Europa', 1560.8, 0.008, 5.2, 0.67, host=JUPITER, orbit_km=671034, eccentricity=bm.RESONANT_E,
+           role='moon'), 'icy'),
+    (_body('Callisto', 2410.3, 0.018, 5.2, 0.22, host=JUPITER, orbit_km=1882700, role='moon'), 'icy'),
+    (_body('Titan', 2574.7, 0.0225, 9.58, 0.22, host=SATURN, orbit_km=1221870, role='moon'), 'cloudy'),
+    (_body('Triton', 1353.4, 0.00359, 30.1, 0.76, host=NEPTUNE, orbit_km=354759, role='moon'), 'icy'),
+    (_body('Jupiter', 69911.0, 317.8, 5.2, 0.34), 'giant'),
+    (_body('Neptune', 24622.0, 17.1, 30.1, 0.29), 'giant'),
+])
+def test_the_type_comes_from_the_physics(body, expected):
+    assert bm.auto_type(body) == expected
+
+
+def test_io_is_hot_and_europa_is_only_warm():
+    io = _body('Io', 1821.6, 0.015, 5.2, 0.63, host=JUPITER, orbit_km=421700,
+               eccentricity=bm.RESONANT_E, role='moon')
+    europa = _body('Europa', 1560.8, 0.008, 5.2, 0.67, host=JUPITER, orbit_km=671034,
+                   eccentricity=bm.RESONANT_E, role='moon')
+    assert io['tidal_heat_wm2'] > bm.VOLCANIC_HEAT
+    assert bm.ACTIVE_ICE_HEAT < europa['tidal_heat_wm2'] < bm.VOLCANIC_HEAT
+
+
+def test_giant_classes_and_bands():
+    jupiter = _body('Jupiter', 69911.0, 317.8, 5.2, 0.34)
+    neptune = _body('Neptune', 24622.0, 17.1, 30.1, 0.29)
+    assert bm.giant_class(jupiter) == ('gas', 'ammonia')
+    assert bm.giant_class(neptune)[0] == 'ice'
+    # Jupiter's six jets each side, Neptune's two (Rhines scale).
+    assert bm.giant_bands(9.925, 69911.0, 'gas') == 6
+    assert bm.giant_bands(16.1, 24622.0, 'ice') == 2
+
+
+def test_the_moon_is_locked_and_a_far_small_moon_is_not():
+    assert bm.lock_time_gyr(1.0, 0.0123, 1737.4, 384400.0) < bm.SYSTEM_AGE_GYR
+    assert bm.lock_time_gyr(1.0, 1e-6, 50.0, 5e6) > bm.SYSTEM_AGE_GYR
+
+
+def test_crater_size_frequency_follows_the_power_law():
+    sphere = bm.Sphere(1737.4)
+    craters = bm.crater_population(np.random.default_rng(7), sphere, age_gyr=4.4)
+    smallest = float(craters['diameter'].min())
+    assert len(craters['diameter']) > 1500
+    assert abs(bm.measured_slope(craters['diameter'], smallest) - bm.SFD_SLOPE) < 0.12
+    # Saturated: as many 20 km craters per area as Head et al. counted on the Moon.
+    area = 4 * math.pi * 1737.4 ** 2
+    assert bm.crater_density(4.4) * area * 20.0 ** -2 == pytest.approx(5185, rel=0.01)
+    # A younger surface has fewer, by Neukum's chronology.
+    assert bm.crater_density(3.5) < 0.2 * bm.crater_density(4.4)
+
+
+def test_crater_morphology_steps_with_gravity():
+    moon = bm.transition_km(1.62)
+    assert 15.0 < moon < 21.0
+    assert bm.transition_km(3.7) < moon / 2
+    assert bm.transition_km(1.43, icy=True) < 5.0
+    assert [bm.morphology(d, moon) for d in (10, 60, 250, 900)] == [
+        'simple', 'central_peak', 'peak_ring', 'multi_ring']
+    morph, depth, rim = bm.crater_shape(10.0, moon, 1.62)
+    assert morph == 'simple' and depth == pytest.approx(2000.0) and rim < depth
+
+
+@pytest.fixture
+def world(tmp_path):
+    from test_weather_year import build_world
+    build_world(str(tmp_path))
+    setup = {'moons': [{'name': 'Lantern', 'mass_lunar': 1.0, 'radius_km': 1737.0,
+                        'distance_km': 380000.0, 'inclination_deg': 5.0, 'node_deg': 0.0,
+                        'phase_deg': 0.0, 'albedo': 0.12}],
+             'planets': [{'name': 'Ochre', 'radius_earth': 0.53, 'distance_au': 1.52,
+                          'phase_deg': 0.0, 'albedo': 0.25}]}
+    (tmp_path / 'sky_scenario.json').write_text(json.dumps(setup))
+    return str(tmp_path)
+
+
+def test_the_catalogue_lists_every_body(world):
+    listed = bm.body_list(world)['bodies']
+    ids = [row['id'] for row in listed]
+    assert 'moon-1' in ids and 'planet-1' in ids
+    planet = next(row for row in listed if row['id'] == 'planet-1')
+    assert planet['auto_type'] == 'desert' and planet['role'] == 'planet'
+
+
+def test_generation_is_deterministic_and_the_seed_rerolls(world):
+    cfg, bodies = bm.catalogue(world)
+    body = next(row for row in bodies if row['id'] == 'planet-1')
+    first = bm.generate(world, cfg, body, {})
+    again = bm.generate(world, cfg, body, {})
+    assert np.array_equal(first['colour'], again['colour'])
+    assert np.array_equal(first['height'], again['height'])
+    assert first['features'] == again['features']
+    other = bm.generate(world, cfg, body, {'seed': 5})
+    assert not np.array_equal(first['height'], other['height'])
+    assert all(row.get('name') for row in first['features'])
+
+
+def test_near_side_maria_face_the_world(world):
+    cfg, bodies = bm.catalogue(world)
+    moon = next(row for row in bodies if row['id'] == 'moon-1')
+    assert moon['locked'] and bm.auto_type(moon) == 'airless'
+    gathered = bm.generate(world, cfg, moon, {})
+    assert gathered['centre'] == (0.0, 0.0)
+    facts = gathered['facts']
+    assert facts['near_side'] and facts['mare_share'] == pytest.approx(bm.MARE_SHARE, abs=0.03)
+    assert facts['near_mare_share'] > 2.5 * facts['far_mare_share']
+    even = bm.generate(world, cfg, moon, {'near_side': False})['facts']
+    assert not even['near_side']
+    assert even['near_mare_share'] < 2.0 * max(even['far_mare_share'], 1e-6)
+
+
+def test_the_route_caches_and_an_edited_moon_draws_again(world):
+    from studio_routes.observatory import get_body_map_file, get_body_maps, patch_body_maps
+    listed = get_body_maps('w', world, {}, {})
+    assert listed.status == 200 and listed.body['bodies']
+    first = get_body_maps('w', world, {'body': ['moon-1']}, {})
+    assert first.status == 200
+    assert first.body['type'] == 'airless' and first.body['why']
+    assert 'i18n' in first.body
+    meta = os.path.join(world, bm.CACHE_DIR, 'moon-1', 'meta.json')
+    stamp = os.stat(meta).st_mtime_ns
+    again = get_body_maps('w', world, {'body': ['moon-1']}, {})
+    assert again.body['revision'] == first.body['revision'] and os.stat(meta).st_mtime_ns == stamp
+    # Editing the moon in the sky setup draws its map again.
+    path = os.path.join(world, 'sky_scenario.json')
+    setup = json.load(open(path))
+    setup['moons'][0]['radius_km'] = 900.0
+    with open(path, 'w') as handle:
+        json.dump(setup, handle)
+    edited = get_body_maps('w', world, {'body': ['moon-1']}, {})
+    assert edited.body['revision'] != first.body['revision']
+    # The author's choices are kept and draw it again too.
+    chosen = patch_body_maps('w', world, {'body': 'moon-1', 'choices': {'type': 'icy', 'seed': 3}}, {})
+    assert chosen.status == 200 and chosen.body['type'] == 'icy'
+    assert json.load(open(os.path.join(world, bm.FILE)))['bodies']['moon-1'] == {'type': 'icy', 'seed': 3}
+    assert patch_body_maps('w', world, {'body': 'moon-1', 'choices': {'type': 'lava'}}, {}).status == 400
+    assert patch_body_maps('w', world, {'body': 'moon-9', 'choices': {}}, {}).status == 404
+    picture = get_body_map_file('w', world, {'body': ['moon-1'], 'what': ['map']}, {})
+    assert picture.body[:8] == b'\x89PNG\r\n\x1a\n'
+    shapes = get_body_map_file('w', world, {'body': ['moon-1'], 'what': ['geojson'], 'download': ['1']}, {})
+    assert json.loads(shapes.body)['type'] == 'FeatureCollection'
+    assert shapes.download_name.endswith('.geojson')
+    assert b'<svg' in get_body_map_file('w', world, {'body': ['moon-1'], 'what': ['svg']}, {}).body
+    assert get_body_map_file('w', world, {'body': ['moon-1'], 'what': ['radar']}, {}).status == 404
+
+
+def test_a_moon_world_can_map_its_giant(world):
+    from world.exomoon import derived_fields
+    path = os.path.join(world, 'world_config.json')
+    saved = json.load(open(path))
+    saved.update(exomoon_enabled=True, exomoon_distance_km=900000.0, exomoon_eccentricity=0.02)
+    saved.update(derived_fields(saved))
+    with open(path, 'w') as handle:
+        json.dump(saved, handle)
+    listed = {row['id']: row for row in bm.body_list(world)['bodies']}
+    assert listed['host']['auto_type'] == 'giant' and listed['host']['role'] == 'host'
+
+
+def test_the_files_are_registered():
+    from world.manifest import AUTHORITATIVE_FILES
+    from world.precommit_hold import NOT_RESTORED
+    from world.storage import AUTHORED_FILES, classify_path
+    assert bm.FILE in AUTHORITATIVE_FILES and bm.FILE in NOT_RESTORED and bm.FILE in AUTHORED_FILES
+    assert classify_path(f'{bm.CACHE_DIR}/moon/map.png') == 'derived_cache'
+
+
+def test_choices_are_checked():
+    assert bm.clean_choices({'type': 'auto', 'mare_share': '0.2'}) == {'mare_share': 0.2}
+    for bad in ({'type': 'lava'}, {'mare_share': 0.9}, {'crater_age_gyr': True}, {'colour': 1},
+                {'near_side': 'yes'}):
+        with pytest.raises(ValueError):
+            bm.clean_choices(bad)
+    assert bm.planet_mass_earth(1.0) == pytest.approx(1.0)
+    assert bm.planet_mass_earth(15.0) == pytest.approx(317.828)
+    assert LUNAR_MASS_EARTH * 1 < bm.planet_mass_earth(0.3) and EARTH_RADIUS_KM
+
+
+def test_every_word_an_answer_says_is_in_the_catalogue(world):
+    """Each type's legend and reasons reach the reader translated, so each
+    message must be a catalogue key (an English-only one shows as English)."""
+    import re
+    from pathlib import Path
+    from world.ui_text import Text, filed
+    catalogue = {line.split('\t', 1)[0] for line in
+                 (Path(__file__).resolve().parents[1] / 'tools/localisation/messages.tsv')
+                 .read_text(encoding='utf-8').splitlines()}
+    said = set()
+
+    def walk(value):
+        if isinstance(value, Text):
+            said.add(filed(value.key))
+            for inner in value.values.values():
+                walk(inner)
+        elif isinstance(value, dict):
+            for inner in value.values():
+                walk(inner)
+        elif isinstance(value, (list, tuple)):
+            for inner in value:
+                walk(inner)
+
+    for kind in bm.GENERATORS:
+        bm.save_choices(world, 'moon-1', {'type': kind})
+        walk(bm.build(world, 'moon-1'))
+    said |= {filed(name) for name in bm.TYPE_NAMES.values()}
+    source = Path(bm.__file__).read_text(encoding='utf-8')
+    said |= {filed(key) for key in re.findall(r"Text\(\s*'((?:[^'\\]|\\.)*)'", source)}
+    assert said and not sorted(said - catalogue)

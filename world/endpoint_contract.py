@@ -229,6 +229,7 @@ SERVICE_OWNER_RULES = (
     ("/import-workshop/psd", "world.import_psd"),
     ("/erosion-lab", "world.erosion_lab"),
     ("/coast-lab", "world.coast_lab"),
+    ("/body-maps", "world.body_maps"),
     ("/cataclysm", "world.cataclysm"),
     ("/generated-lore", "world.lore"),
     ("/civilisation", "world.civilization"),
@@ -446,7 +447,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
     elif pattern.endswith("/export/project_backup"):
         media_type, shape = "application/x-atlas-project", "binary"
     elif any(marker in pattern for marker in (
-            "/file/", "/render-studio/download", "/large-map/download",
+            "/file/", "/render-studio/download", "/large-map/download", "/body-maps/file",
             "/tester-report/download")):
         media_type, shape = "negotiated file type", "binary"
     slug = re.sub(r"[^a-z0-9]+", ".", pattern.lower()).strip(".")

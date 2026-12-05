@@ -15,7 +15,8 @@ from studio_routes.map_measurements import patch_map_measurements
 from studio_routes.colour_ramps import patch_colour_ramps
 from studio_routes.style_packs import patch_style_pack
 from studio_routes.furniture_designs import patch_furniture_designs
-from studio_routes.observatory import patch_constellation_lore, patch_constellations, patch_observatory
+from studio_routes.observatory import (
+    patch_body_maps, patch_constellation_lore, patch_constellations, patch_observatory)
 from studio_routes.society import patch_dynasty, patch_family_gedcom, patch_given_names
 from studio_routes.calendars import patch_calendars
 from studio_routes.wildlife import patch_food_web, patch_wildlife
@@ -1093,6 +1094,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/observatory/constellations",
                  "observatory/constellations", patch_constellations),
     _world_route("/api/worlds/{world_id}/observatory", "observatory", patch_observatory),
+    _world_route("/api/worlds/{world_id}/body-maps", "body-maps", patch_body_maps),
     _world_route("/api/worlds/{world_id}/calendars", "calendars", patch_calendars),
     _world_route("/api/worlds/{world_id}/presentation", "presentation",
                  patch_presentation),

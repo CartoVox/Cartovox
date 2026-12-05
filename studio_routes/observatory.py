@@ -189,3 +189,52 @@ def patch_constellation_lore(_world_id: str, world_dir: str, body: Mapping[str, 
         return JsonResponse(error_body(exc), 409)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(exc), 400)
+
+
+def get_body_maps(_world_id: str, world_dir: str, query: QueryParams,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """The moons and planets that can be mapped (world/body_maps.py); with
+    ``body``, that body's map, drawn now when its cache is stale."""
+    from world.body_maps import body_list, build
+    from world.ui_text import error_body, sidecars
+    try:
+        body = (query_value(query, 'body', '') or '').strip()[:40]
+        return JsonResponse(sidecars(build(world_dir, body) if body else body_list(world_dir)))
+    except (FileNotFoundError, LookupError) as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_body_map_file(_world_id: str, world_dir: str, query: QueryParams,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    """One file of a body's map: its picture, disc, height field, radar
+    view, or its named features as SVG or GeoJSON."""
+    from world.body_maps import body_file
+    from world.ui_text import error_body
+    try:
+        body = (query_value(query, 'body', '') or '').strip()[:40]
+        what = (query_value(query, 'what', 'map') or 'map').strip()
+        data, media, name = body_file(world_dir, body, what)
+        download = name if query_value(query, 'download', '') == '1' else None
+        return BinaryResponse(data, media, cache_control='no-store', download_name=download)
+    except (FileNotFoundError, LookupError) as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def patch_body_maps(_world_id: str, world_dir: str, body: Mapping[str, Any],
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """Keep the author's choices for one body's map (``{body, choices}``) and
+    answer with the map drawn from them."""
+    from world.body_maps import build, save_choices
+    from world.ui_text import error_body, sidecars
+    try:
+        name = str((body or {}).get('body') or '')[:40]
+        save_choices(world_dir, name, (body or {}).get('choices'))
+        return JsonResponse(sidecars(build(world_dir, name)))
+    except (FileNotFoundError, LookupError) as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)

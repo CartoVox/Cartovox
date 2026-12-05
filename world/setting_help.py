@@ -342,6 +342,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # and moon drawn as a sky; it saves nothing.
     "sky_observatory": "climate_lab",
     "moon_study": "climate_lab",
+    "body_maps": "climate_lab",
     # A place's almanac: the saved sun, moon and tides for one place's year.
     "place_almanac": "climate_lab",
     # The planet card's own sentences about the spin and the sky; they ask
