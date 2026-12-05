@@ -258,8 +258,12 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
 
     def tools():
         sweep.world()
+        # A tool the open world has no use for is hidden, not offered: the
+        # fixture is a globe, so a ring's or flat world's 3D tools
+        # (flat-world-3d.js) stay out of its menu.
         ids = page.evaluate("""() => [...document.querySelectorAll(
-            '#map-tools-menu .map-dock-tool-list button')].map(b => b.id)
+            '#map-tools-menu .map-dock-tool-list button')]
+            .filter(b => !b.hidden).map(b => b.id)
             .filter(id => id && id !== 'btn-open-voxels')""")
         # These Tools actions navigate to another tab instead of opening
         # a panel on the World map. Scan their destination before returning.
