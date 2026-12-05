@@ -226,6 +226,18 @@ def _geojson(_world_id: str, world_dir: str, _query: Mapping, _body: Any):
         return JsonResponse(error_body(Text("Could not export GeoJSON: {error}", error=str(exc))), 400)
 
 
+def _svg(_world_id: str, world_dir: str, _query: Mapping, _body: Any):
+    """The flat world as an SVG sheet (world/flat_library.py ``svg``)."""
+    from world.flat_library import svg
+    from world.ui_text import Text, error_body
+    from .parsers import BinaryResponse
+    try:
+        body = svg(world_dir).encode("utf-8")
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(Text("Could not export the SVG map: {error}", error=str(exc))), 400)
+    return BinaryResponse(body, "image/svg+xml; charset=utf-8", cache_control="no-store")
+
+
 def get_flat_world(_world_id: str, world_dir: str, _query: Mapping, _params: Mapping
                    ) -> JsonResponse:
     """``GET /api/worlds/<id>/flat-world``: the flat world's card. A flat world
@@ -325,6 +337,7 @@ FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_read", "flat-world/terrain3d"): _terrain3d,
     ("world_read", "downscale/sharpen"): _sharpen,
     ("world_exports", "export/geojson"): _geojson,
+    ("world_exports", "export/svg"): _svg,
 }
 
 #: The climate's readers a flat world opens (P3, and the almanac in P4): it saves the four seasons

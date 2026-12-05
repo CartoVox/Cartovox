@@ -53,10 +53,10 @@ NIGHT_ALPHA = 0.74
 #: The marks of a flat world's year (world/place_almanac.py MARK_WORDS).
 MARK_WORDS = {"widest_path": Text("The sun's widest path"),
               "nearest_path": Text("The sun's nearest path"),
-              "north_midwinter": Text("Midwinter on the tube's north side"),
-              "north_spring": Text("The equinox after the north's midwinter"),
-              "north_midsummer": Text("Midsummer on the tube's north side"),
-              "north_autumn": Text("The equinox after the north's midsummer")}
+              "north_midwinter": Text("Midwinter on the tube’s north side"),
+              "north_spring": Text("The equinox after the north’s midwinter"),
+              "north_midsummer": Text("Midsummer on the tube’s north side"),
+              "north_autumn": Text("The equinox after the north’s midsummer")}
 #: Samples of a doughnut's day for its almanac (each a ray to the sun).
 TORUS_DAY_STEPS = 240
 
@@ -288,7 +288,7 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
         here["shadow_hours_rows"] = [row.get("shadow_hours") for row in rows]
         out["torus"] = here
         side = {"outer": Text("near the outer equator"), "inner": Text("near the inner equator, inside the hole"),
-                "north": Text("on the tube's north side"), "south": Text("on the tube's south side")}[here["side"]]
+                "north": Text("on the tube’s north side"), "south": Text("on the tube’s south side")}[here["side"]]
         notes.append(Text("This place lies {side}, {angle}° round the tube from the outer equator, {axis} km "
                           "from the spin axis.", side=side, angle=f"{here['v_deg']:g}",
                           axis=f"{here['axis_km']:,.0f}"))

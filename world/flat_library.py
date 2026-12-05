@@ -718,6 +718,88 @@ def geojson(world_dir: str) -> Dict[str, Any]:
             "features": features}
 
 
+def svg(world_dir: str) -> str:
+    """The flat world as an SVG sheet in km (``GET …/export/svg``): its relief
+    picture under its coasts, lakes, rivers and high points as vectors from
+    :func:`geojson`, a feature crossing a seam drawn on both sides of it (each
+    copy clipped to the sheet), and on a doughnut planet the key: its outer
+    equator, the tube's poles and its inner equator, the sheet's top and
+    bottom edge."""
+    import base64
+    from html import escape
+    document = geojson(world_dir)
+    crs = document["coordinate_system"]
+    width, height = (float(value) for value in crs["sheet_km"])
+    x0, y0 = -width / 2.0, -height / 2.0
+
+    def point(xy):
+        return f"{xy[0]:.3f},{-xy[1]:.3f}"
+
+    def ring_path(rings):
+        return " ".join("M" + " L".join(point(xy) for xy in ring) + " Z" for ring in rings)
+
+    ink: List[str] = []
+    for feature in document["features"]:
+        kind = feature["properties"].get("kind")
+        geometry = feature["geometry"]
+        if kind in ("landmass", "lakes"):
+            polygons = geometry["coordinates"] if geometry["type"] == "MultiPolygon" else [geometry["coordinates"]]
+            css = "coast" if kind == "landmass" else "lake"
+            for polygon in polygons:
+                ink.append(f'<path class="{css}" d="{ring_path(polygon)}"/>')
+        elif kind == "rivers":
+            for line in geometry["coordinates"]:
+                ink.append(f'<polyline class="river" points="{" ".join(point(xy) for xy in line)}"/>')
+        elif kind == "high_point":
+            x, y = geometry["coordinates"]
+            name = escape(str(feature["properties"].get("name") or ""))
+            ink.append(f'<g class="peak"><path d="M{x:.3f},{-y - height * 0.004:.3f} l{height * 0.004:.3f},{height * 0.007:.3f} '
+                       f'h{-height * 0.008:.3f} Z"/><text x="{x:.3f}" y="{-y - height * 0.008:.3f}">{name}</text></g>')
+    period = crs.get("wrap_period_km") or [None, None]
+    shifts_x = (-width, 0.0, width) if period[0] else (0.0,)
+    shifts_y = (-height, 0.0, height) if period[1] else (0.0,)
+    copies = [(dx, dy) for dx in shifts_x for dy in shifts_y]
+    relief = os.path.join(world_dir, "maps", "relief.png")
+    picture = ""
+    if os.path.isfile(relief):
+        with open(relief, "rb") as handle:
+            data = base64.b64encode(handle.read()).decode("ascii")
+        picture = (f'<image x="{x0:.3f}" y="{y0:.3f}" width="{width:.3f}" height="{height:.3f}" '
+                   f'preserveAspectRatio="none" href="data:image/png;base64,{data}"/>')
+    key: List[str] = []
+    if crs.get("torus"):
+        size = max(height * 0.018, width * 0.004)
+        for lat_share, words, css in ((0.0, "Outer equator", "equator"), (0.25, "North pole of the tube", "pole"),
+                                      (-0.25, "South pole of the tube", "pole"), (0.5, "Inner equator", "inner"),
+                                      (-0.5, "Inner equator", "inner")):
+            y = -lat_share * height
+            label = escape(words)
+            baseline = y + size * 1.2 if lat_share == 0.5 else y - size * 0.4
+            key.append(f'<line class="key-{css}" x1="{x0:.3f}" y1="{y:.3f}" x2="{-x0:.3f}" y2="{y:.3f}"/>'
+                       f'<text class="key" x="{x0 + size:.3f}" y="{baseline:.3f}" font-size="{size:.3f}">{label}</text>')
+    stroke = max(width, height) / 1500.0
+    title = escape(str(document.get("name") or ""))
+    uses = "".join(f'<use href="#ink" transform="translate({dx:.3f},{dy:.3f})"/>' for dx, dy in copies)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0:.3f} {y0:.3f} {width:.3f} {height:.3f}" '
+        f'width="{min(4000, round(width / max(width, height) * 4000))}" height="{min(4000, round(height / max(width, height) * 4000))}">'
+        f'<title>{title}</title>'
+        '<style>'
+        f'.coast{{fill:none;stroke:#2b2418;stroke-width:{stroke:.3f}}}'
+        f'.lake{{fill:#6e9fbf;stroke:#2b4c66;stroke-width:{stroke / 2:.3f}}}'
+        f'.river{{fill:none;stroke:#2f6e9c;stroke-width:{stroke * 0.8:.3f};stroke-linecap:round}}'
+        f'.peak path{{fill:#2b2418}}.peak text{{font:{height * 0.012:.3f}px serif;fill:#2b2418;text-anchor:middle}}'
+        f'line{{stroke:#f4ead2;stroke-width:{stroke:.3f};stroke-dasharray:{stroke * 6:.3f} {stroke * 4:.3f}}}'
+        '.key-equator{stroke:#d9a441;stroke-dasharray:none}.key-inner{stroke:#7fb2d9}'
+        'text.key{font-family:sans-serif;fill:#f4ead2;paint-order:stroke;stroke:#1d1a14;stroke-width:0.25em}'
+        '</style>'
+        f'<defs><clipPath id="sheet"><rect x="{x0:.3f}" y="{y0:.3f}" width="{width:.3f}" height="{height:.3f}"/></clipPath>'
+        f'<g id="ink">{"".join(ink)}</g></defs>'
+        f'<g clip-path="url(#sheet)">{picture}{uses}{"".join(key)}</g>'
+        '</svg>\n')
+
+
 def _torus_crs(grid) -> Dict[str, Any]:
     """How a doughnut's GeoJSON km sit on the doughnut: x is km along the
     circle of the tube's poles (both periods are recorded), y km round the
