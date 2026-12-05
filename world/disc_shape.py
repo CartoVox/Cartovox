@@ -20,6 +20,11 @@ The globe itself only has to carry the disc's ground. With ``world_shape =
   over them alone, and past :data:`RIM_SEA_SHARE` of the rim the ground is
   pushed under the sea, so a ring of sea always runs along the Edge.
 
+A *two-sided* disc (``disc_faces = 2``, world/disc_faces.py) has a back:
+its globe's south polar cap, laid flat the same way. The land, the crust,
+the rim sea and the hub's smoothing are then the same round both poles, and
+the climate latitude is each face's light (:func:`climate_lat_deg`).
+
 ``globe`` (the default) builds every world exactly as before: nothing here is
 called.
 """
@@ -56,6 +61,12 @@ def is_disc(cfg) -> bool:
     return str(getattr(cfg, "world_shape", "globe") or "globe") == "disc"
 
 
+def two_sided(cfg) -> bool:
+    """Whether a disc has a back: its globe's south polar cap, laid flat
+    (world/disc_faces.py)."""
+    return is_disc(cfg) and int(getattr(cfg, "disc_faces", 1) or 1) == 2
+
+
 def rim_deg(cfg) -> float:
     """The rim's arc from the pole, degrees, kept within :data:`RIM_DEG_RANGE`."""
     value = float(getattr(cfg, "disc_rim_deg", DEFAULT_RIM_DEG) or DEFAULT_RIM_DEG)
@@ -63,8 +74,10 @@ def rim_deg(cfg) -> float:
 
 
 def cap_share(cfg) -> float:
-    """The share of the globe's surface inside the rim."""
-    return (1.0 - math.cos(math.radians(rim_deg(cfg)))) / 2.0
+    """The share of the globe's surface inside the rim (both rims on a
+    two-sided disc)."""
+    share = (1.0 - math.cos(math.radians(rim_deg(cfg)))) / 2.0
+    return 2.0 * share if two_sided(cfg) else share
 
 
 def squeeze(v, cfg):
@@ -73,11 +86,19 @@ def squeeze(v, cfg):
     Height above the equator plane is spread evenly over the sphere, so
     mapping it linearly onto the inner cap's range keeps an even spread even
     there; the longitude is kept. ``v`` is one vector or a stack of them.
+    On a two-sided disc a point of the northern half goes to the front's
+    cap and one of the southern half to the back's, each half spread over
+    its cap the same way.
     """
     v = np.asarray(v, dtype=float)
     inner = math.radians(rim_deg(cfg) * NUCLEUS_SHARE)
     low = math.cos(inner)
-    z = low + (np.clip(v[..., 2], -1.0, 1.0) + 1.0) / 2.0 * (1.0 - low)
+    height = np.clip(v[..., 2], -1.0, 1.0)
+    if two_sided(cfg):
+        side = np.where(height >= 0.0, 1.0, -1.0)
+        z = side * (low + np.abs(height) * (1.0 - low))
+    else:
+        z = low + (height + 1.0) / 2.0 * (1.0 - low)
     lon = np.arctan2(v[..., 1], v[..., 0])
     across = np.sqrt(np.clip(1.0 - z * z, 0.0, 1.0))
     return np.stack([across * np.cos(lon), across * np.sin(lon), z], axis=-1)
@@ -132,6 +153,8 @@ def climate_lat_deg(lat_deg, cfg):
     polar on the ring, the scale times the arc away from it short of the
     pole, on either side, and never warmer than the equator, so a warm hub
     and a warm rim lie either side of a cold band."""
+    if two_sided(cfg):
+        return face_climate_lat_deg(lat_deg, cfg)
     if not rings_moved(cfg):
         return lat_deg
     ring = float(getattr(cfg, "disc_warm_ring_deg", WARM_RING_DEG))
@@ -145,10 +168,60 @@ def climate_lat_deg(lat_deg, cfg):
 
 def climate_lat_rad(lat_rad, cfg):
     """:func:`climate_lat_deg` in radians; ``lat_rad`` itself unless the
-    rings are moved."""
-    if not rings_moved(cfg):
+    rings are moved or the disc has two faces."""
+    if not rings_moved(cfg) and not two_sided(cfg):
         return lat_rad
     return np.deg2rad(climate_lat_deg(np.rad2deg(np.asarray(lat_rad, dtype=float)), cfg))
+
+
+#: The default light on a two-sided disc and its coin-flip lean
+#: (world/disc_faces.py), as the config's defaults.
+FACE_LIGHT = "flip"
+FLIP_LEAN_DEG = 40.0
+#: A two-sided disc's settings with every other world's values. Anything
+#: keyed on the whole config (the stage checkpoint, a region tile's reads)
+#: leaves them out when a world has these, so no saved world's key moves.
+FACE_DEFAULTS = {"disc_faces": 1, "disc_face_light": FACE_LIGHT, "disc_flip_lean_deg": FLIP_LEAN_DEG}
+
+
+def without_face_defaults(config):
+    """``config`` (a mapping of settings) without the two-sided disc's
+    settings where they hold their defaults: what a key is made from."""
+    return {k: v for k, v in config.items() if not (k in FACE_DEFAULTS and v == FACE_DEFAULTS[k])}
+
+
+def face_light(cfg) -> str:
+    from .disc_faces import LIGHTS
+    value = str(getattr(cfg, "disc_face_light", FACE_LIGHT) or FACE_LIGHT)
+    return value if value in LIGHTS else FACE_LIGHT
+
+
+def face_climate_lat_deg(lat_deg, cfg):
+    """A two-sided disc's climate latitude (world/disc_faces.py): on each
+    face the latitude of its light, north on the front and south on the
+    back, so the faces' seasons run opposite. Under a coin-flip it is the
+    flip's lean all over a face; under the sun circling the rim it falls
+    from the pole's at the hub to the equator's near the rim, ring by ring
+    as the face's mean sunlight does. Over the Edge (the band between the
+    rims, the disc's thickness) it runs straight from one face's rim
+    climate through 0 at the equator to the other's."""
+    from .disc_faces import edge_climate_lat_deg
+    lat = np.asarray(lat_deg, dtype=float)
+    rim = rim_deg(cfg)
+    arc = 90.0 - np.abs(lat)
+    side = np.where(lat < 0.0, -1.0, 1.0)
+    if face_light(cfg) == "flip":
+        lean = float(np.clip(float(getattr(cfg, "disc_flip_lean_deg", FLIP_LEAN_DEG)), 0.0, 80.0))
+        on_face = np.full(lat.shape, lean)
+        at_rim = lean
+    else:
+        share = np.sin(np.radians(np.minimum(arc, rim)) / 2.0) / math.sin(math.radians(rim) / 2.0)
+        on_face = edge_climate_lat_deg(share)
+        at_rim = float(edge_climate_lat_deg(1.0))
+    band = 90.0 - rim
+    over_edge = at_rim * np.abs(lat) / max(band, 1e-9)
+    out = side * np.where(arc <= rim, on_face, over_edge)
+    return out if out.shape else float(out)
 
 
 def treeline_lat_deg(lat_deg, cfg) -> np.ndarray:
@@ -169,15 +242,24 @@ def colatitude_deg(lat2d_rad) -> np.ndarray:
     return 90.0 - np.rad2deg(np.asarray(lat2d_rad, dtype=float))
 
 
+def hub_arc_deg(lat2d_rad, cfg) -> np.ndarray:
+    """Each cell's arc from its face's hub: from the north pole, or on a
+    two-sided disc from the nearer pole."""
+    if two_sided(cfg):
+        return 90.0 - np.abs(np.rad2deg(np.asarray(lat2d_rad, dtype=float)))
+    return colatitude_deg(lat2d_rad)
+
+
 def disc_cells(lat2d_rad, cfg) -> np.ndarray:
-    """The globe's cells on the disc: inside the rim."""
-    return colatitude_deg(lat2d_rad) <= rim_deg(cfg)
+    """The globe's cells on the disc: inside the rim (either rim on a
+    two-sided disc)."""
+    return hub_arc_deg(lat2d_rad, cfg) <= rim_deg(cfg)
 
 
 def hold_rim_sea(elev: np.ndarray, level: float, lat2d_rad, cfg) -> np.ndarray:
     """Ground near and past the rim put under the sea, so the Edge is always
     sea falling away and never a cut through land."""
-    share = colatitude_deg(lat2d_rad) / rim_deg(cfg)
+    share = hub_arc_deg(lat2d_rad, cfg) / rim_deg(cfg)
     t = np.clip((share - RIM_SLOPE_FROM) / (RIM_SEA_SHARE - RIM_SLOPE_FROM), 0.0, 1.0)
     sunk = elev - RIM_SLOPE_M * t * t * (3.0 - 2.0 * t)
     return np.where(share >= RIM_SEA_SHARE, np.minimum(sunk, level - RIM_SEA_DEPTH_M), sunk)
@@ -273,14 +355,29 @@ def hub_groups(height: int, width: int) -> np.ndarray:
     return (np.arange(height)[:, None] * width + first).astype(np.int64)
 
 
+#: Where each face's plane is centred: the front on the north pole, the
+#: back on the south pole turned half round (world/disc_faces.py).
+FACE_CENTRES = {"front": (90.0, 0.0), "back": (-90.0, 180.0)}
+
+
 def plane_xy(lat_deg, lon_deg, radius_km: float):
     """Where a disc's globe's latitude and longitude lie on its plane, km
     right of the hub and toward the top of the map (world/disc_worlds.py
-    ``plane_km``)."""
+    ``plane_km``). A point south of the equator lies on a two-sided disc's
+    back, on the back's own plane."""
     from .frames import LAEAFrame
-    frame = LAEAFrame(90.0, 0.0, 1.0, 1, 1, float(radius_km))
-    x, y = frame.forward_km(np.asarray(lat_deg, dtype=float), np.asarray(lon_deg, dtype=float))
-    return np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    lat = np.asarray(lat_deg, dtype=float)
+    lon = np.asarray(lon_deg, dtype=float)
+    frame = LAEAFrame(*FACE_CENTRES["front"], 1.0, 1, 1, float(radius_km))
+    x, y = frame.forward_km(lat, lon)
+    x, y = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    back = lat < 0.0
+    if back.any():
+        frame = LAEAFrame(*FACE_CENTRES["back"], 1.0, 1, 1, float(radius_km))
+        bx, by = frame.forward_km(lat, lon)
+        x = np.where(back, np.asarray(bx, dtype=float), x)
+        y = np.where(back, np.asarray(by, dtype=float), y)
+    return x, y
 
 
 def round_hub_water(fields, cfg, radius_km: float) -> None:
@@ -431,14 +528,16 @@ def _ring_sigma(height: int, width: int, rows: float) -> np.ndarray:
 
 
 def _round_rings(values: np.ndarray, sigma: np.ndarray,
-                 weight: np.ndarray = None) -> np.ndarray:
+                 weight: np.ndarray = None, south: bool = False) -> np.ndarray:
     """``values`` (rows, columns) smoothed round each northern ring whose
     ``sigma`` (columns) is at least half a column, by a Gaussian that wraps,
     as its Fourier transform; weighted by ``weight`` where it is given (a
-    cell of no weight takes its neighbours' mean and gives none)."""
+    cell of no weight takes its neighbours' mean and gives none). ``south``
+    smooths the southern rings too (a two-sided disc's back)."""
     height, width = values.shape
     out = np.asarray(values, dtype=np.float64).copy()
-    rows = np.array([r for r in range(height // 2) if sigma[r] >= 0.5], dtype=np.int64)
+    reach = height if south else height // 2
+    rows = np.array([r for r in range(reach) if sigma[r] >= 0.5], dtype=np.int64)
     if not rows.size:
         return out
     wave = np.fft.rfftfreq(width) * 2.0 * np.pi
@@ -473,6 +572,7 @@ def smooth_round_pole(fields, cfg) -> None:
     (world/region_generation.py)."""
     if not is_disc(cfg):
         return
+    south = two_sided(cfg)
     shape = np.asarray(fields["land"]).shape
     height, width = shape
     lat = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
@@ -480,7 +580,8 @@ def smooth_round_pole(fields, cfg) -> None:
     ring = _ring_sigma(height, width, POLE_SIGMA_ROWS)
     # And near the hub, an arc of the globe round each ring (a cell of a
     # ring spans its longitude step times cos latitude of arc).
-    reach = HUB_REACH_DEG * np.clip(1.0 - (90.0 - lat) / HUB_ARC_DEG, 0.0, 1.0)
+    from_hub = (90.0 - np.abs(lat)) if south else (90.0 - lat)
+    reach = HUB_REACH_DEG * np.clip(1.0 - from_hub / HUB_ARC_DEG, 0.0, 1.0)
     hub = np.maximum(ring, reach / ((360.0 / width) * cos_lat))
     for name, value in list(fields.items()):
         if not name.startswith(POLE_SMOOTHED) or "wind" in name:
@@ -489,7 +590,7 @@ def smooth_round_pole(fields, cfg) -> None:
         if array.shape != shape or array.dtype.kind != "f":
             continue
         sigma = hub if name.startswith(HUB_SMOOTHED) else ring
-        fields[name] = _round_rings(array, sigma).astype(array.dtype)
+        fields[name] = _round_rings(array, sigma, south=south).astype(array.dtype)
 
 
 def smooth_ground_round_pole(fields, cfg) -> None:
@@ -519,18 +620,19 @@ def smooth_ground_round_pole(fields, cfg) -> None:
     land = np.asarray(fields["land"], dtype=bool)
     lake = np.asarray(fields.get("lake", np.zeros(land.shape, dtype=bool)), dtype=bool)
     sigma = _ring_sigma(height, width, GROUND_SIGMA_ROWS)
+    south = two_sided(cfg)
     z = np.asarray(elevation, dtype=np.float64)
     dry = land & ~lake
     sea = ~land
     # Where the land holds most of the ring round a cell (a lake counts as
     # land, and stays it).
-    share = _round_rings(land.astype(np.float64), sigma)
+    share = _round_rings(land.astype(np.float64), sigma, south=south)
     dry_after = (share >= 0.5) & ~lake
     sea_after = ~dry_after & ~lake
     sea_level = float(getattr(cfg, "sea_level_m", 0.0))
     out = z.copy()
-    out = np.where(dry_after, _round_rings(z, sigma, dry), out)
-    out = np.where(sea_after, _round_rings(z, sigma, sea), out)
+    out = np.where(dry_after, _round_rings(z, sigma, dry, south=south), out)
+    out = np.where(sea_after, _round_rings(z, sigma, sea, south=south), out)
     # The land stays above the waterline and the sea below it: as they were
     # where the coast stays, a shore's margin where it moved.
     out = np.where(dry_after, np.maximum(out, np.where(dry, np.minimum(z, sea_level),
@@ -543,7 +645,7 @@ def smooth_ground_round_pole(fields, cfg) -> None:
         value = fields.get(name)
         if value is not None and np.shape(value) == z.shape and np.asarray(value).dtype.kind == "f":
             fields[name] = _round_rings(np.asarray(value, dtype=np.float64),
-                                        sigma).astype(np.asarray(value).dtype)
+                                        sigma, south=south).astype(np.asarray(value).dtype)
     change = out - z
     land_after = dry_after | lake
     fields["elevation"] = out.astype(elevation.dtype)

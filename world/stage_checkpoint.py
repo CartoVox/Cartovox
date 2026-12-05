@@ -1971,7 +1971,10 @@ def _terrain_config(cfg: Any) -> Dict[str, Any]:
            and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS and key not in WILDLIFE_FIELDS
            and key not in DISC_RING_UNKEYED}
     out.update({key: default for key, default in DISC_RING_FIELDS.items() if key in out})
-    return out
+    # A two-sided disc's settings are keyed only when a world differs from
+    # every other world's values (world/disc_faces.py).
+    from .disc_shape import without_face_defaults
+    return without_face_defaults(out)
 
 
 def _climate_config(cfg: Any) -> Dict[str, Any]:

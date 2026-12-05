@@ -157,6 +157,13 @@ class PlanetConfig:
     # A cold ring between the hub and the rim, degrees of arc from the hub:
     # the disc is coldest on it and warms toward both hub and rim. 0: none.
     disc_cold_ring_deg: float = 0.0
+    # A two-sided disc (world/disc_faces.py): 2 gives it a back, its globe's
+    # south polar cap laid flat; the light on its faces is a coin-flip (each
+    # face lit evenly as the latitude of the flip's lean) or a sun circling
+    # the rim (cold hubs, warm rims). Read only on a disc with two faces.
+    disc_faces: int = 1                # 1: one face; 2: a front and a back
+    disc_face_light: str = "flip"      # flip or edge
+    disc_flip_lean_deg: float = 40.0   # a coin-flip face has this latitude's sunlight
     # A flat world (docs/design/flat-worlds.md, experimental): with
     # world_shape "flat" the world is simulated on a plane, with no globe
     # behind it (world/flat_world.py). Its outline, size and what lies past
@@ -964,6 +971,10 @@ SETTING_CHOICES = {
         ("disc", "A disc with an Edge"),
         ("flat", "A flat world (experimental)"),
     ),
+    "disc_face_light": (
+        ("flip", "Coin-flip: the disc turns its faces to the sun in turn"),
+        ("edge", "The sun circles the rim, lighting both faces low"),
+    ),
     "flat_outline": (
         ("rectangle", "A rectangle"),
         ("ellipse", "An ellipse"),
@@ -1175,6 +1186,8 @@ LIMITS = {
     "disc_warm_ring_deg": (0.0, 90.0),
     "disc_climate_scale": (0.4, 6.0),
     "disc_cold_ring_deg": (0.0, 70.0),
+    "disc_faces": (1, 2),
+    "disc_flip_lean_deg": (0.0, 80.0),
     "ring_rim_height_m": (0.0, 2000000.0),
     "ring_transit_kmh": (0.0, 20000.0),
     "ring_rim_sea_percent": (0.0, 8.0),
@@ -1482,7 +1495,7 @@ _HIDDEN_IN_STUDIO = {
     # disc round its hidden globe; on a globe they would only crowd the land
     # into one cap (docs/design/disc-worlds.md).
     "world_shape", "disc_rim_deg", "disc_warm_ring_deg", "disc_climate_scale",
-    "disc_cold_ring_deg",
+    "disc_cold_ring_deg", "disc_faces", "disc_face_light", "disc_flip_lean_deg",
     # A flat world's sheet sets these (docs/design/flat-worlds.md).
     "flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_mask_path",
     "ring_rim_sea_percent", "ring_rim_height_m", "ring_daylight", "ring_screens",
@@ -1843,7 +1856,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #: 52 adds runaway_greenhouse and runaway_greenhouse_stage: a world past the
 #:    runaway-greenhouse edge loses its seas when asked (off builds every
 #:    world as before).
-CONFIG_SCHEMA_VERSION = 52
+#: 53 adds a two-sided disc: disc_faces, disc_face_light and
+#:    disc_flip_lean_deg (1 face builds every disc as before).
+CONFIG_SCHEMA_VERSION = 53
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

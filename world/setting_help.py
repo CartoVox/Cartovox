@@ -1465,6 +1465,21 @@ DEFINITIONS: Dict[str, str] = {
                           "it toward both the hub and the rim, as fast as "
                           "the ring spacing says, never past the equator's "
                           "warmth. 0 places no cold ring.",
+    "disc_faces": "How many faces a disc world has: 1 is a disc with one "
+                  "face; 2 gives it a back, its hidden globe's south polar "
+                  "cap laid flat behind the front, with the Edge between "
+                  "them as the disc's thickness, always sea.",
+    "disc_face_light": "Where a two-sided disc's light comes from. A "
+                       "coin-flip turns each face to the sun in turn, so "
+                       "one face has day while the other has night and "
+                       "each face is lit evenly from hub to rim; a sun "
+                       "circling the rim lights both faces low, from cold "
+                       "hubs to warm rims.",
+    "disc_flip_lean_deg": "How far a coin-flip disc's turning axis leans "
+                          "from its plane: each face then has the sunlight "
+                          "of a globe at this latitude, north on the front "
+                          "and south on the back, so their seasons run "
+                          "opposite. 15 is warm, 40 temperate, 60 cool.",
     "exomoon_enabled": "Makes the world the moon of a giant planet. The host "
                        "then sets the day (one face always toward it), the "
                        "year and the tilt, eclipses the near side's noon and "
@@ -2800,6 +2815,9 @@ HINTS: Dict[str, str] = {
     "disc_warm_ring_deg": "Lower brings the warmest ring in from the rim toward the hub.",
     "disc_climate_scale": "Higher makes the warm band narrower and the rings closer.",
     "disc_cold_ring_deg": "Above 0 a cold band lies on this ring, warmer toward the hub and rim.",
+    "disc_faces": "2 gives the disc a back with peoples of its own.",
+    "disc_face_light": "A coin-flip or a sun circling the rim.",
+    "disc_flip_lean_deg": "Higher makes both faces cooler, with stronger seasons.",
     "exomoon_enabled": "The host sets day, year and tilt, and eclipses the near side.",
     "host_mass_jupiter": "The giant's mass; 13 Jupiters and more is a brown dwarf.",
     "host_radius_jupiter": "A bigger giant casts a wider shadow and longer eclipses.",
@@ -3576,6 +3594,9 @@ LABEL_OVERRIDES = {
     "disc_warm_ring_deg": "Disc's warmest ring",
     "disc_climate_scale": "Disc's climate ring spacing",
     "disc_cold_ring_deg": "Disc's cold ring",
+    "disc_faces": "Disc's faces",
+    "disc_face_light": "Two-sided disc's light",
+    "disc_flip_lean_deg": "Coin-flip lean",
     "terrain_relief_placement": "Borrowed relief placement",
     "terrain_land_heights": "Land heights from the picture",
     "terrain_sea_floor": "Sea floor from the picture",
@@ -3736,6 +3757,9 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "disc_warm_ring_deg": 41,
     "disc_climate_scale": 41,
     "disc_cold_ring_deg": 47,
+    "disc_faces": 53,
+    "disc_face_light": 53,
+    "disc_flip_lean_deg": 53,
     "flat_outline": 49,
     "flat_width_km": 49,
     "flat_height_km": 49,

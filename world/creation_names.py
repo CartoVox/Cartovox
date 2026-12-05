@@ -17,6 +17,7 @@ from .manifest import load_manifest, update_manifest
 #: every world is renamed (tests/test_creation_names.py pins the key).
 LATER_DEFAULTS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0,
                   "disc_cold_ring_deg": 0.0,
+                  "disc_faces": 1, "disc_face_light": "flip", "disc_flip_lean_deg": 40.0,
                   "rings_enabled": False, "ring_inner_radii": 1.5,
                   "ring_outer_radii": 2.4, "ring_tilt_deg": 0.0,
                   "ring_optical_depth": 0.6, "ring_colour": "#d9c9a3",
