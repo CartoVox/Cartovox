@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city in 3D: the city builder's Explore in 3D (web/flythrough.js) on the whole
- * city. Its buildings, walls, towers and water are the city's own 3D model (the tile
- * workers' 'glb', cartovox-city-glb.js), merged by material into a few meshes; its ground
- * is that model's ground grid, wearing the plan as the map draws it (city-oblique.js
- * drawSheet); its districts are the pins. Opened from the city view's More menu
+ * city. Its buildings, walls and towers are the city's own 3D model (the tile workers'
+ * 'glb', cartovox-city-glb.js), merged by material into a few meshes; its ground is that
+ * model's ground grid (the workers' 'ground3d'), wearing the plan as the map draws it
+ * (city-oblique.js drawSheet), and its sea, lakes and rivers are the viewer's own water
+ * on it, each with a smooth shore, as on a flat world; its districts are the pins. Opened from the city view's More menu
  * (city-view.js); nothing of it, three.js included, loads before.
  */
 import {exportArea} from './city-export.js';
@@ -15,7 +16,9 @@ const t=(key,values={})=>{
 };
 
 /** The classic scripts the viewer needs, loaded once, in order. */
-const SCRIPTS=[['THREE','vendor/three.min.js'],['AtlasFlythroughCore','flythrough-core.js'],['AtlasFlythrough','flythrough.js']];
+const SCRIPTS=[['THREE','vendor/three.min.js'],['AtlasFlythroughCore','flythrough-core.js'],
+ // The shores' distances the water's edges are drawn from (shoreDistance).
+ ['AtlasFlythroughRing','flythrough-ring.js'],['AtlasFlythrough','flythrough.js']];
 
 function script(src){
  return new Promise((resolve,reject)=>{
@@ -50,9 +53,11 @@ export async function openCityFlythrough(view,{opener=null}={}){
  return globalThis.AtlasFlythrough.open({
   kind:'city',title:view.header.name||t('City'),worldId:null,views:[],season:'midsummer',
   async loadGround(){
-   const grid=(await model()).find(mesh=>mesh.name==='Ground');
-   if(!grid)throw Error(t('This city has no ground to stand on.'));
-   ground=core.groundFromGrid(grid.positions,{name:view.header.name||''});
+   const land=await view.pool.run('ground3d',{box:area},{priority:5});
+   if(!land?.heights?.length)throw Error(t('This city has no ground to stand on.'));
+   ground=core.makeGround({width:land.width,height:land.height,spacing:land.spacing,
+    heights:land.heights,water:land.water,name:view.header.name||''});
+   ground.rivers=land.rivers;
    return ground;
   },
   async loadPicture({maxSide,onProgress}){
@@ -66,7 +71,8 @@ export async function openCityFlythrough(view,{opener=null}={}){
    canvas.getContext('2d').putImageData(new ImageData(sheet.pixels,sheet.width,sheet.height),0,0);
    return canvas;
   },
-  models:async()=>core.mergeModels(await model(),{skip:['Ground']}),
+  // The model's ground and standing water are the viewer's own here (loadGround).
+  models:async()=>core.mergeModels(await model(),{skip:['Ground','Water']}),
   pins:async()=>core.districtPins(await model(),ground?.header.extent_m||[area[2]-area[0],area[3]-area[1]]),
   onClose:()=>opener?.focus?.(),
  });

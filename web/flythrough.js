@@ -375,9 +375,9 @@
       float haze = smoothstep(uFogNear, uFogFar, distance);
       // vWet: the sea (a ring's shell, a flat sheet's plane) 2, lakes and
       // rivers 3 to 4 (3 plus each node's wetness), any other water 1.
-      // Without the shores' map (a city's ground) the sea meets the ground
-      // where it meets it and a lake's or river's edge fades into the
-      // ground between nodes.
+      // Without the shores' map (no web/flythrough-ring.js loaded) the sea
+      // meets the ground where it meets it and a lake's or river's edge
+      // fades into the ground between nodes.
       bool lake = vWet > 2.5, shell = vWet > 1.5 && !lake;
       bool mapped = uRingRadius > 0.0 || uSeaGrid.x > 1.5;
       float edge = shell ? 1.0 : smoothstep(0.35, 0.75, lake ? vWet - 3.0 : vWet);
@@ -829,8 +829,8 @@
         sea.name = 'flythrough-sea';
         sea.visible = $('water-on').checked && h.min_m < 0;
         scene.add(sea);
-        // Its coast's and its lakes' and rivers' shores (a city's ground,
-        // without web/flythrough-ring.js, has none to read).
+        // Its coast's and its lakes' and rivers' shores (web/flythrough-ring.js
+        // shoreDistance: flat worlds and cities load it).
         seaMap?.dispose();
         seaMap = rings ? seaTexture(false) : null;
         waterMaterial.uniforms.uSeaMap.value = seaMap;

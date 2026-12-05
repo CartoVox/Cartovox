@@ -6,6 +6,7 @@ import json
 import struct
 
 import numpy as np
+import pytest
 
 from city_node import run
 
@@ -115,3 +116,31 @@ out({{buildings:model.buildings,lots:model.lots,triangles:model.triangles,walls:
             position = gltf['accessors'][primitive['attributes']['POSITION']]
             tops[primitive['material']] = max(tops.get(primitive['material'], -1e9), position['max'][1])
     assert tops[1] > tops[4] - 50 and tops[0] > 0, tops
+
+
+def test_the_3d_view_reads_the_citys_own_sea_lakes_and_rivers():
+    # Explore in 3D drew one flat sea wherever the ground dipped under zero,
+    # with no coast or lakes of the city's own; its rivers were not water.
+    got = run("""
+const glb=await import('./web/cartovox-city-glb.js');
+const cols=100,rows=50,height=new Int16Array(cols*rows).fill(50);
+const field=new terrain.TerrainField({cellM:10,cols,rows,origin:[0,0],height,water:[
+ {id:'sea',kind:'sea',polygon:[[0,0],[200,0],[200,500],[0,500]]},
+ {id:'mere',kind:'lake',polygon:[[600,100],[800,100],[800,300],[600,300]],level_m:4},
+ {id:'beck',kind:'river',centreline:[[300,0],[300,500]],width_m:12}]});
+const g=glb.cityGround({field},{box:[0,0,1000,500]});
+const at=(x,y)=>{const i=Math.round(x/g.spacing[0]),j=Math.round(y/g.spacing[1]);return {water:g.water[j*g.width+i],height:g.heights[j*g.width+i]};};
+out({width:g.width,height:g.height,spacing:g.spacing,sea:at(100,250),lake:at(700,200),dry:at(500,250),
+ beck:at(300,250),starts:Array.from(g.rivers.starts),points:Array.from(g.rivers.points)});
+""")
+    assert got['width'] == got['height'] * 2 - 1 and got['spacing'][0] == got['spacing'][1]
+    # The sea and the lake are the viewer's water classes, the sea's floor under sea
+    # level and the lake's ground at its level.
+    assert got['sea']['water'] == 1 and got['sea']['height'] < 0
+    assert got['lake'] == {'water': 2, 'height': 4}
+    assert got['dry'] == {'water': 0, 'height': 5}
+    # The river is a ribbon on its line (in nodes, its width, no narrowing), not water nodes.
+    assert got['beck']['water'] == 0
+    assert got['starts'] == [0, 2]
+    step = got['spacing'][0]
+    assert got['points'] == pytest.approx([300 / step, 0, 12, 1, 300 / step, 500 / step, 12, 1])

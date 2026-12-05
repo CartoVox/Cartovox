@@ -28,6 +28,47 @@ import {paintWorks} from './cartovox-city-art-works.js';
 import {styleFor} from './cartovox-city-art-styles.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
+/**
+ * The city's ground in `box` for Explore in 3D (city-flythrough.js), on the model's own
+ * ground grid: {width, height, spacing: [x, y] metres, heights: Float32Array (metres a
+ * node, row by row from the north-west), water: Uint8Array (a node's water: 0 dry
+ * ground, 1 the sea, 2 a lake, pond or river drawn as an outline), rivers: {starts:
+ * Uint32Array, points: Float32Array} | null}. A river drawn as a line with a width is a
+ * ribbon, four numbers a point (x and y in nodes, its width in metres, 1: no narrowing),
+ * as world/flythrough.py packs a world's rivers; the viewer gives each water its own
+ * smooth shore from these. The sea's floor stands below sea level, so the sea shows
+ * wherever the city has one, and a lake or pond with a level lies flat at it.
+ */
+export function cityGround(view,{box}){
+ const field=view.field,w=box[2]-box[0],h=box[3]-box[1],step=Math.max(2,Math.max(w,h)/GROUND_CELLS);
+ const cols=Math.max(1,Math.ceil(w/step)),rows=Math.max(1,Math.ceil(h/step));
+ const width=cols+1,height=rows+1,sx=w/cols,sy=h/rows;
+ const heights=new Float32Array(width*height),water=new Uint8Array(width*height);
+ for(let j=0;j<height;j++)for(let i=0;i<width;i++){
+  const p=[box[0]+i*sx,box[1]+j*sy],k=j*width+i,body=field.waterAt(p);
+  heights[k]=field.heightAt(p);
+  if(!body||body.centreline)continue;
+  water[k]=body.kind==='sea'?1:2;
+  if(water[k]===1)heights[k]=Math.min(heights[k],-SEA_FLOOR_M);
+  // Standing water lies flat at its level (the model's own water does too): the
+  // viewer lays a lake's surface on its nodes' heights.
+  else if(body.kind!=='river'&&body.kind!=='canal'&&Number.isFinite(body.level_m))heights[k]=body.level_m;
+ }
+ const starts=[0],points=[];
+ for(const body of field.water){
+  if(!body.centreline||body.centreline.length<2)continue;
+  const line=body.centreline;
+  if(!line.some(q=>q[0]>=box[0]-body.width_m&&q[0]<=box[2]+body.width_m&&q[1]>=box[1]-body.width_m&&q[1]<=box[3]+body.width_m))continue;
+  for(const q of line)points.push((q[0]-box[0])/sx,(q[1]-box[1])/sy,body.width_m,1);
+  starts.push(points.length/4);
+ }
+ const rivers=starts.length>1?{starts:Uint32Array.from(starts),points:Float32Array.from(points)}:null;
+ return {width,height,spacing:[sx,sy],heights,water,rivers};
+}
+
+/** The sea's floor under the 3D view's sea, at least this far below sea level (metres). */
+const SEA_FLOOR_M=1;
+
 /** At most this many buildings in one model: past it, export the part on screen. */
 export const MAX_BUILDINGS=250000;
 /** Past this many lots in the area the lots are not nodes of their own. */

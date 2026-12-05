@@ -29,6 +29,8 @@
  *   one part of the tilted view's sheet (cartovox-city-oblique.js sheetPart), transferred
  * {action: 'glb', payload: {box}} → {bytes, buildings, lots, triangles}: the area as a 3D model
  *   (cartovox-city-glb.js cityGlb), its bytes transferred
+ * {action: 'ground3d', payload: {box}} → {width, height, spacing, heights, water, rivers}: the
+ *   area's ground and water for Explore in 3D (cartovox-city-glb.js cityGround), transferred
  */
 import {placesWithInset} from './cartovox-city-places.js';
 import {cityKey} from './cartovox-city-key.js';
@@ -39,7 +41,7 @@ import {placeLabels,labelsIn} from './cartovox-city-labels.js';
 import {featureId} from './cartovox-city-doc.js';
 import {joinBytes} from './cartovox-city-art-png.js';
 import {sheetPart} from './cartovox-city-oblique.js';
-import {cityGlb} from './cartovox-city-glb.js';
+import {cityGlb,cityGround} from './cartovox-city-glb.js';
 import {loadMapFaces} from './cartovox-city-art-styles.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
@@ -141,6 +143,12 @@ self.onmessage=async event=>{
   if(action==='oblique'){
    const part=sheetPart(view,payload);
    self.postMessage({id,result:part},[part.pixels.buffer,part.ground.buffer,part.lift.buffer,part.kind.buffer]);
+   return;
+  }
+  if(action==='ground3d'){
+   const ground=cityGround(view,payload);
+   self.postMessage({id,result:ground},[ground.heights.buffer,ground.water.buffer,
+    ...(ground.rivers?[ground.rivers.starts.buffer,ground.rivers.points.buffer]:[])]);
    return;
   }
   if(action==='glb'){
