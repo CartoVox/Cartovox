@@ -275,6 +275,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "environment_maps": "render",
     "map_catalog": "render",
     "map_tiles": "render",
+    # Explore in 3D reads a flat world's or ring's shape to build its ground.
+    "flythrough": "render",
     # The Satellite map look and its season clouds: drawn from saved fields.
     "satellite": "render",
     "satellite_clouds": "render",

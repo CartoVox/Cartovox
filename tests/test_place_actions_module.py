@@ -211,7 +211,10 @@ def test_every_tool_says_what_it_operates_on():
     # 1.0.2 adds the Contagion map to Simulation; it plays a spread over the
     # map and writes nothing until the run is logged to the Chronicle.
     assert "btn-contagion-map" in result["grouped"]
-    assert len(set(result["grouped"])) == result["tools"] == 31
+    # 1.1.2 adds Explore in 3D for flat worlds and the ringworld arch view.
+    assert "btn-flat-explore3d" in result["grouped"]
+    assert "btn-ringworld-arch" in result["grouped"]
+    assert len(set(result["grouped"])) == result["tools"] == 33
     # Closer maps after Inspect and Artwork after Viewing, so the three
     # columns hold ten tiles each (owner, 27 Nov).
     assert result["groups"] == ["Inspect", "Closer maps", "Viewing", "Artwork",
