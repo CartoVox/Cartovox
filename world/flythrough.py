@@ -98,14 +98,25 @@ def _positions(cells: int, count: int) -> np.ndarray:
     return -0.5 + np.arange(count, dtype=np.float64) * (cells / (count - 1))
 
 
-def resample(values: np.ndarray, across: int, down: int, wrap: bool = False) -> np.ndarray:
+def resample(values: np.ndarray, across: int, down: int, wrap: bool = False,
+             wrap_rows: bool = False) -> np.ndarray:
     """``values`` (rows x columns, a value a cell centre) bilinearly at the
     nodes, clamped at the frame's edges; with ``wrap`` the east and west
-    edges are one seam, so the first and last columns of nodes are equal."""
+    edges are one seam, so the first and last columns of nodes are equal,
+    and with ``wrap_rows`` (a doughnut planet's sheet) the north and south
+    edges are one too."""
     rows, cols = values.shape
-    ys = np.clip(_positions(rows, down), 0.0, rows - 1.0)
-    y0 = np.minimum(np.floor(ys).astype(np.int64), rows - 1)
-    y1 = np.minimum(y0 + 1, rows - 1)
+    if wrap_rows:
+        ys = _positions(rows, down)
+        y0 = np.floor(ys).astype(np.int64)
+        v = (ys - y0)[:, None]
+        y1 = (y0 + 1) % rows
+        y0 = y0 % rows
+    else:
+        ys = np.clip(_positions(rows, down), 0.0, rows - 1.0)
+        y0 = np.minimum(np.floor(ys).astype(np.int64), rows - 1)
+        y1 = np.minimum(y0 + 1, rows - 1)
+        v = (ys - y0)[:, None]
     if wrap:
         xs = _positions(cols, across)
         x0 = np.floor(xs).astype(np.int64)
@@ -117,16 +128,20 @@ def resample(values: np.ndarray, across: int, down: int, wrap: bool = False) -> 
         x0 = np.minimum(np.floor(xs).astype(np.int64), cols - 1)
         x1 = np.minimum(x0 + 1, cols - 1)
         u = (xs - x0)[None, :]
-    v = (ys - y0)[:, None]
     top = values[y0][:, x0] * (1 - u) + values[y0][:, x1] * u
     bottom = values[y1][:, x0] * (1 - u) + values[y1][:, x1] * u
     return (top * (1 - v) + bottom * v).astype(np.float32)
 
 
-def nearest(values: np.ndarray, across: int, down: int, wrap: bool = False) -> np.ndarray:
-    """``values`` at the cell nearest each node (round the seam with ``wrap``)."""
+def nearest(values: np.ndarray, across: int, down: int, wrap: bool = False,
+            wrap_rows: bool = False) -> np.ndarray:
+    """``values`` at the cell nearest each node (round the seam with
+    ``wrap``, and round the north-south seam with ``wrap_rows``)."""
     rows, cols = values.shape
-    ys = np.clip(np.rint(_positions(rows, down)), 0, rows - 1).astype(np.int64)
+    if wrap_rows:
+        ys = np.floor(_positions(rows, down) + 0.5).astype(np.int64) % rows
+    else:
+        ys = np.clip(np.rint(_positions(rows, down)), 0, rows - 1).astype(np.int64)
     if wrap:
         # Both seam nodes read the same cell, so the closed ring agrees.
         xs = np.floor(_positions(cols, across) + 0.5).astype(np.int64) % cols
@@ -135,10 +150,11 @@ def nearest(values: np.ndarray, across: int, down: int, wrap: bool = False) -> n
     return values[ys][:, xs]
 
 
-def touching(values: np.ndarray, across: int, down: int, wrap: bool = False) -> np.ndarray:
+def touching(values: np.ndarray, across: int, down: int, wrap: bool = False,
+             wrap_rows: bool = False) -> np.ndarray:
     """Whether any cell a node touches is set: the cell it stands in, or
     both cells where it stands on their shared edge (a node on a corner
-    touches four). Round the seam with ``wrap``."""
+    touches four). Round the seam with ``wrap`` (and ``wrap_rows``)."""
     values = np.asarray(values, dtype=bool)
     rows, cols = values.shape
 
@@ -147,7 +163,7 @@ def touching(values: np.ndarray, across: int, down: int, wrap: bool = False) -> 
         pair = [np.floor(at - 1e-6).astype(np.int64), np.floor(at + 1e-6).astype(np.int64)]
         return [p % cells if seam else np.clip(p, 0, cells - 1) for p in pair]
 
-    ys, xs = sides(rows, down, False), sides(cols, across, wrap)
+    ys, xs = sides(rows, down, wrap_rows), sides(cols, across, wrap)
     out = np.zeros((down, across), dtype=bool)
     for y in ys:
         for x in xs:
@@ -156,7 +172,8 @@ def touching(values: np.ndarray, across: int, down: int, wrap: bool = False) -> 
 
 
 def grid(elevation: np.ndarray, land: np.ndarray, water: Optional[np.ndarray],
-         nodes: int, wrap: bool = False, spread: bool = False) -> Dict[str, np.ndarray]:
+         nodes: int, wrap: bool = False, spread: bool = False,
+         wrap_rows: bool = False) -> Dict[str, np.ndarray]:
     """The node grid of a ground: heights (metres, sea below zero) and the
     water class of each node. With ``spread`` every land node touching a
     ``water`` cell is water (:func:`touching`), so the water's shore (half
@@ -167,7 +184,9 @@ def grid(elevation: np.ndarray, land: np.ndarray, water: Optional[np.ndarray],
     (web/flythrough-core.js ``unpaintWater``), so the water's surface must
     cover all of that. The sea keeps the map's coast (spread, a one-cell
     island would sink): its cells are given back to the land whole, and
-    the opaque sea hides them past its coast."""
+    the opaque sea hides them past its coast. ``wrap_rows`` joins the
+    north and south edges as ``wrap`` joins the east and west (a doughnut
+    planet's sheet), so the first and last rows of nodes are one seam."""
     from .continent_views import signed_height
     elevation = np.asarray(elevation, dtype=np.float32)
     land = np.asarray(land, dtype=bool)
@@ -176,13 +195,13 @@ def grid(elevation: np.ndarray, land: np.ndarray, water: Optional[np.ndarray],
     signed = signed_height(np.where(finite, elevation, low), land)
     rows, cols = signed.shape
     across, down = node_shape(cols, rows, nodes)
-    heights = resample(signed.astype(np.float64), across, down, wrap)
+    heights = resample(signed.astype(np.float64), across, down, wrap, wrap_rows)
     classes = np.where(land, LAND, SEA).astype(np.uint8)
     if water is not None:
         classes = np.where(np.asarray(water, dtype=bool) & land, INLAND, classes).astype(np.uint8)
-    out = nearest(classes, across, down, wrap)
+    out = nearest(classes, across, down, wrap, wrap_rows)
     if water is not None and spread:
-        reach = touching(np.asarray(water, dtype=bool) & land, across, down, wrap)
+        reach = touching(np.asarray(water, dtype=bool) & land, across, down, wrap, wrap_rows)
         out = np.where(reach & (out == LAND), INLAND, out).astype(np.uint8)
     return {"heights": heights, "water": out}
 
@@ -195,7 +214,8 @@ def _width_m(discharge: np.ndarray) -> np.ndarray:
 
 
 def river_lines(rivers, cols: int, rows: int, across: int, down: int,
-                wrap: bool = False, cell_m: float = 0.0) -> Optional[Dict[str, np.ndarray]]:
+                wrap: bool = False, cell_m: float = 0.0,
+                wrap_rows: bool = False) -> Optional[Dict[str, np.ndarray]]:
     """The map's rivers (engine_pack ``Ground.rivers``: each line's cell
     positions ``cols``/``rows``, a cell's centre at whole numbers, source
     first, with its flow ``discharge`` a point or ``discharge_m3s``) on
@@ -205,7 +225,8 @@ def river_lines(rivers, cols: int, rows: int, across: int, down: int,
     one line through each confluence with the larger stream flowing in
     (:func:`_chains`), so the river turns there as one line and not two
     ends cut across it. Round a ring (``wrap``) a line crossing the seam
-    runs on past it, so it stays one line. Points closer than half a node
+    runs on past it, so it stays one line, and round a doughnut's tube
+    (``wrap_rows``) the same across the north-south seam. Points closer than half a node
     are thinned;
     a line starting where no other ends (a source, not a confluence)
     narrows to it. A river is as wide as its flow (world/city_site.py
@@ -221,16 +242,17 @@ def river_lines(rivers, cols: int, rows: int, across: int, down: int,
         if c.size < 2 or c.size != r.size:
             continue
         if wrap:
-            step = np.diff(c)
-            c = c[0] + np.concatenate(([0.0], np.cumsum(step - cols * np.round(step / cols))))
+            c = _unwrapped(c, cols)
+        if wrap_rows:
+            r = _unwrapped(r, rows)
         flow = river.get("discharge")
         flow = (np.asarray(flow, dtype=np.float64) if flow is not None and len(flow) == c.size
                 else np.full(c.size, float(river.get("discharge_m3s") or 0.0)))
         lines.append((c, r, flow))
-        ends.add(_key(c[-1], r[-1], cols, wrap))
+        ends.add(_key(c[-1], r[-1], cols, wrap, rows if wrap_rows else 0))
     if not lines:
         return None
-    lines = _chains(lines, cols, wrap)
+    lines = _chains(lines, cols, wrap, rows if wrap_rows else 0)
     sx, sy = (across - 1) / cols, (down - 1) / rows
     lines.sort(key=lambda line: -float(np.nanmax(line[2])))
     most = max(float(np.nan_to_num(np.nanmax(lines[0][2]))), 1e-9)
@@ -253,7 +275,7 @@ def river_lines(rivers, cols: int, rows: int, across: int, down: int,
             # the river's own flow, not the water it joins.
             width[-1] = width[-2]
         taper = np.ones(keep.size)
-        if _key(c[0], r[0], cols, wrap) not in ends:
+        if _key(c[0], r[0], cols, wrap, rows if wrap_rows else 0) not in ends:
             reach = min(SOURCE_TAPER_NODES, 0.5 * along[-1])
             share = np.clip(along[keep] / max(reach, 1e-6), 0.0, 1.0)
             taper = SOURCE_SHARE + (1.0 - SOURCE_SHARE) * share * share * (3.0 - 2.0 * share)
@@ -266,11 +288,20 @@ def river_lines(rivers, cols: int, rows: int, across: int, down: int,
             "points": np.concatenate(points).astype(np.float32)}
 
 
-def _key(col: float, row: float, cols: int, wrap: bool) -> tuple:
-    return (round(float(col) % cols if wrap else float(col), 3), round(float(row), 3))
+def _unwrapped(values: np.ndarray, period: int) -> np.ndarray:
+    """Positions along a line with every step taken the short way round a
+    seam of ``period`` cells, so a line crossing it runs on past it."""
+    step = np.diff(values)
+    return values[0] + np.concatenate(([0.0], np.cumsum(step - period * np.round(step / period))))
 
 
-def _chains(lines, cols: int, wrap: bool):
+def _key(col: float, row: float, cols: int, wrap: bool, rows: int = 0) -> tuple:
+    """A point's key; ``rows`` the north-south period (0: no seam)."""
+    return (round(float(col) % cols if wrap else float(col), 3),
+            round(float(row) % rows if rows else float(row), 3))
+
+
+def _chains(lines, cols: int, wrap: bool, rows: int = 0):
     """Reaches (``(cols, rows, flows)``, source or confluence first)
     joined into rivers: a reach runs on into the reach starting where it
     ends when it is the largest of the streams ending there, so each river
@@ -279,8 +310,8 @@ def _chains(lines, cols: int, wrap: bool):
     starting: Dict[tuple, list] = {}
     ending: Dict[tuple, list] = {}
     for index, (c, r, flow) in enumerate(lines):
-        starting.setdefault(_key(c[0], r[0], cols, wrap), []).append(index)
-        ending.setdefault(_key(c[-1], r[-1], cols, wrap), []).append(index)
+        starting.setdefault(_key(c[0], r[0], cols, wrap, rows), []).append(index)
+        ending.setdefault(_key(c[-1], r[-1], cols, wrap, rows), []).append(index)
     onward: Dict[int, int] = {}
     for key, downstream in starting.items():
         upstream = ending.get(key)
@@ -300,14 +331,15 @@ def _chains(lines, cols: int, wrap: bool):
             used.add(k)
             nc, nr, nf = lines[k]
             shift = cols * np.round((c[-1] - nc[0]) / cols) if wrap else 0.0
+            lift = rows * np.round((r[-1] - nr[0]) / rows) if rows else 0.0
             c = np.concatenate((c, nc[1:] + shift))
-            r = np.concatenate((r, nr[1:]))
+            r = np.concatenate((r, nr[1:] + lift))
             flow = np.concatenate((flow, nf[1:]))
         out.append((c, r, flow))
     return out
 
 
-def flat_rivers(world_dir: str, river: np.ndarray, wrap: bool = False):
+def flat_rivers(world_dir: str, river: np.ndarray, wrap: bool = False, wrap_rows: bool = False):
     """A flat world's rivers as the map draws them: each reach (world/flat_atlas.py
     ``river_reaches``, from a source or a confluence to the next one or its
     mouth, ending on the cell it flows into) through its cells' centres,
@@ -335,8 +367,9 @@ def flat_rivers(world_dir: str, river: np.ndarray, wrap: bool = False):
         r, c = np.divmod(path, cols)
         r, c = r.astype(np.float64), c.astype(np.float64)
         if wrap:
-            step = np.diff(c)
-            c = c[0] + np.concatenate(([0.0], np.cumsum(step - cols * np.round(step / cols))))
+            c = _unwrapped(c, cols)
+        if wrap_rows:
+            r = _unwrapped(r, rows)
         if path.size >= 3:
             for _ in range(EASE_PASSES):
                 c[1:-1] = 0.25 * c[:-2] + 0.5 * c[1:-1] + 0.25 * c[2:]
@@ -424,7 +457,12 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
     radius of the cylinder the floor closes into (its circumference over
     two pi, so the floor meets itself exactly), the rim walls' height and
     the light model of world/ringworld.py (its daylight share, shadow
-    screens and their turning direction, the lighting cycle)."""
+    screens and their turning direction, the lighting cycle).
+
+    A doughnut planet's sheet wraps both ways (the first and last rows of
+    nodes are one seam round the tube too), and the header's ``torus``
+    carries the major and minor radii the viewer wraps it onto, and the
+    day its sun turns in (web/flythrough-torus.js)."""
     from .config import load_saved_config
     from .manifest import read_json
     from .ringworld import properties
@@ -439,18 +477,21 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
         lake = np.asarray(archive["lake"], dtype=bool) if "lake" in archive.files else None
         river = np.asarray(archive["is_river"], dtype=bool) if "is_river" in archive.files else None
     ring = str(getattr(cfg, "flat_edge", "")) == "ring"
+    torus = str(getattr(cfg, "flat_edge", "")) == "torus"
+    # A ring's floor closes east to west; a doughnut's sheet both ways.
+    wrap = ring or torus
     rows, cols = elevation.shape
     nodes = choose_nodes(nodes)
     across, down = node_shape(cols, rows, nodes)
     width_m = float(cfg.flat_width_km) * 1000.0
     height_m = float(cfg.flat_height_km) * 1000.0
-    lines = (river_lines(flat_rivers(world_dir, river, wrap=ring), cols, rows, across, down, wrap=ring,
-                         cell_m=width_m / cols)
+    lines = (river_lines(flat_rivers(world_dir, river, wrap=wrap, wrap_rows=torus), cols, rows, across, down,
+                         wrap=wrap, cell_m=width_m / cols, wrap_rows=torus)
              if river is not None else None)
     water = lake
     if lines is None and river is not None:
         water = river if lake is None else lake | river
-    built = grid(elevation, land, water, nodes, wrap=ring, spread=lines is not None)
+    built = grid(elevation, land, water, nodes, wrap=wrap, spread=lines is not None, wrap_rows=torus)
     heights, classes = built["heights"], built["water"]
     down, across = heights.shape
     header = {
@@ -463,11 +504,13 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
         "min_m": round(float(heights.min()), 2), "max_m": round(float(heights.max()), 2),
         "latitude": FLAT_LATITUDE, "axial_tilt_deg": 0.0, "flat": True,
     }
-    if str(getattr(cfg, "flat_edge", "")) == "torus":
-        from .torus_world import clean_radii
+    if torus:
+        from .torus_world import clean_radii, spin_hours
         major, minor = clean_radii(cfg.torus_major_km, cfg.torus_minor_km)
         header["scope"] = "torus"
-        header["torus"] = {"major_m": round(major * 1000.0, 3), "minor_m": round(minor * 1000.0, 3)}
+        header["axial_tilt_deg"] = round(float(cfg.axial_tilt_deg), 3)
+        header["torus"] = {"major_m": round(major * 1000.0, 3), "minor_m": round(minor * 1000.0, 3),
+                           "day_hours": round(spin_hours(cfg), 6)}
     if ring:
         habitat = properties(cfg)
         header["ring"] = {

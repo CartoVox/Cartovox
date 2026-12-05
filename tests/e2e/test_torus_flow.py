@@ -112,6 +112,20 @@ def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path)
         page.wait_for_function("before => document.querySelector('#torus-doughnut output').textContent !== before", arg=before)
         doughnut.get_by_role('button', name='Close Doughnut view', exact=True).click()
         assert page.locator('#torus-doughnut').count() == 0
+        # Explore in 3D flies over the doughnut itself, and Home stands off
+        # over a pole of its tube to see it whole.
+        page.locator('#map-tools-menu > summary').click()
+        page.locator('#btn-flat-explore3d').click()
+        page.locator('#flythrough-dialog').wait_for(state='visible', timeout=60000)
+        page.wait_for_function("() => document.getElementById('flythrough-dialog').dataset.ready === 'true'",
+                               timeout=180000)
+        fly = page.evaluate('AtlasFlythrough.current().state()')
+        assert fly['torus'] and not fly['ring'], fly
+        page.locator('#flythrough-dialog [data-fly="canvas"]').focus()
+        page.keyboard.press('Home')
+        page.wait_for_function("() => AtlasFlythrough.current().state().camera.y > 1e7")
+        page.locator('#flythrough-dialog [data-fly="close"]').click()
+        page.locator('#flythrough-dialog').wait_for(state='hidden')
         page.locator('#map-view-menu > summary').click()
         loop.uncheck()
         assert page.evaluate('[AtlasMapProjection.centreLongitude(), AtlasMapProjection.centreLatitude()]') == [0, 0]

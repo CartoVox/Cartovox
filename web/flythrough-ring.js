@@ -227,17 +227,23 @@
      `keep` how far in a water node is kept at least: a river a node wide
      is that wide again. `bridge` joins water that only touches corner to
      corner (a river running diagonally across the grid) through one of
-     the two dry nodes between, or the river broke into a row of dots. */
-  function shoreDistance(sea, width, height, reach = 8, { wrap = true, keep = 0.1, bridge = false } = {}) {
+     the two dry nodes between, or the river broke into a row of dots.
+     `wrapRows` (a doughnut planet's sheet, web/flythrough-torus.js) joins
+     the first and last rows as `wrap` joins the columns: both are the
+     seam round the tube, and the distance runs round it too. */
+  function shoreDistance(sea, width, height, reach = 8, { wrap = true, keep = 0.1, bridge = false, wrapRows = false } = {}) {
     const along = wrap ? Math.max(1, width - 1) : width, far = reach + 1;
+    const total = height;
+    height = wrapRows ? Math.max(1, total - 1) : total;
     const column = i => (wrap ? (i % along + along) % along : Math.max(0, Math.min(along - 1, i)));
+    const row = j => (wrapRows ? (j % height + height) % height : Math.max(0, Math.min(height - 1, j)));
     const water = new Uint8Array(along * height);
     for (let j = 0; j < height; j++) for (let i = 0; i < along; i++) water[j * along + i] = sea[j * width + i] ? 1 : 0;
     if (bridge) {
       const source = water.slice();
-      for (let j = 0; j + 1 < height; j++) {
+      for (let j = 0; j < (wrapRows ? height : height - 1); j++) {
         for (let i = 0; i < (wrap ? along : along - 1); i++) {
-          const a = j * along + i, b = j * along + column(i + 1), c = a + along, d = b + along;
+          const a = j * along + i, b = j * along + column(i + 1), c = row(j + 1) * along + i, d = row(j + 1) * along + column(i + 1);
           if (source[a] && source[d] && !source[b] && !source[c]) water[b] = 1;
           else if (source[b] && source[c] && !source[a] && !source[d]) water[a] = 1;
         }
@@ -253,8 +259,8 @@
       let best = field[j * along + i];
       for (const [di, dj, cost] of steps) {
         const jj = j + dj * sign, ii = i + di * sign;
-        if (jj < 0 || jj >= height || (!wrap && (ii < 0 || ii >= along))) continue;
-        best = Math.min(best, field[jj * along + column(ii)] + cost);
+        if ((!wrapRows && (jj < 0 || jj >= height)) || (!wrap && (ii < 0 || ii >= along))) continue;
+        best = Math.min(best, field[row(jj) * along + column(ii)] + cost);
       }
       field[j * along + i] = best;
     };
@@ -278,14 +284,14 @@
     for (let j = 0; j < height; j++) {
       for (let i = 0; i < along; i++) {
         let sum = 0;
-        for (let t = 0; t < 5; t++) sum += taps[t] * across[Math.max(0, Math.min(height - 1, j + t - 2)) * along + i];
+        for (let t = 0; t < 5; t++) sum += taps[t] * across[row(j + t - 2) * along + i];
         blurred[j * along + i] = sum;
       }
     }
-    const out = new Float32Array(width * height);
-    for (let j = 0; j < height; j++) {
+    const out = new Float32Array(width * total);
+    for (let j = 0; j < total; j++) {
       for (let i = 0; i < width; i++) {
-        const k = j * along + column(i);
+        const k = row(j) * along + column(i);
         const value = signed[k] > 0 ? Math.max(keep, blurred[k]) : Math.min(-0.1, blurred[k]);
         out[j * width + i] = Math.max(-reach, Math.min(reach, value));
       }

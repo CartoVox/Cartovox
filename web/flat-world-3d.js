@@ -3,7 +3,8 @@
    * Tools › Explore in 3D opens the whole sheet as ground to fly over
      (web/flythrough.js, GET /api/worlds/<id>/flat-world/terrain3d), over the
      spot at the middle of the map as it is framed; a ringworld's floor is
-     bent into its cylinder there (web/flythrough-ring.js).
+     bent into its cylinder there (web/flythrough-ring.js), and a doughnut
+     planet's sheet wrapped onto its torus (web/flythrough-torus.js).
    * Tools › View the Arch stands on a ringworld's floor at that spot and
      looks up: the ring rising from both horizons to meet overhead, the rim
      walls as lines, the shadow screens' night crossing it, the lamp.
@@ -37,16 +38,20 @@
      point of the map's layout, and back; a ringworld's map may be turned
      (its centre `turn` degrees east of the sheet's), so the sheet's share
      is the shown one moved by the turn, round the seam. */
-  function shareFromLayout(point, rect, turn = 0, ring = false) {
+  function shareFromLayout(point, rect, turn = 0, ring = false, tilt = 0) {
     let fx = (point.x - rect.left) / rect.width;
-    const fy = (point.y - rect.top) / rect.height;
+    let fy = (point.y - rect.top) / rect.height;
     if (ring) fx = ((fx + turn / 360) % 1 + 1) % 1;
+    // A doughnut's map may be turned north to south too (`tilt` frame
+    // degrees north at the middle, web/map-projection.js centreLatitude).
+    if (tilt) fy = ((fy - tilt / 180) % 1 + 1) % 1;
     return { fx: Math.max(0, Math.min(1, fx)), fy: Math.max(0, Math.min(1, fy)) };
   }
 
-  function layoutFromShare(share, rect, turn = 0, ring = false) {
+  function layoutFromShare(share, rect, turn = 0, ring = false, tilt = 0) {
     const fx = ring ? ((share.fx - turn / 360) % 1 + 1) % 1 : share.fx;
-    return { x: rect.left + rect.width * fx, y: rect.top + rect.height * share.fy };
+    const fy = tilt ? ((share.fy + tilt / 180) % 1 + 1) % 1 : share.fy;
+    return { x: rect.left + rect.width * fx, y: rect.top + rect.height * fy };
   }
 
   /* The point of the layout at the middle of the stage, for the map's zoom
@@ -67,7 +72,11 @@
     let card = null;
 
     const ring = () => Boolean(card?.ringworld);
-    const turn = () => (ring() ? win.AtlasMapProjection?.centreLongitude?.() || 0 : 0);
+    const torus = () => Boolean(card?.torus);
+    // Both loop east to west; a doughnut's north to south as well.
+    const loops = () => ring() || torus();
+    const turn = () => (loops() ? win.AtlasMapProjection?.centreLongitude?.() || 0 : 0);
+    const tilt = () => (torus() ? win.AtlasMapProjection?.centreLatitude?.() || 0 : 0);
     const imageRect = () => {
       const image = el('active-map-img');
       return image && win.AtlasMapGeometry?.geoRectInLayout?.(image, null);
@@ -80,7 +89,7 @@
       const state = win.AtlasEditorBridge?.state;
       if (!rect || !stage || !state) return { fx: 0.5, fy: 0.5 };
       const point = stageCentre(stage.clientWidth, stage.clientHeight, state.mapZoom, state.mapPan);
-      return shareFromLayout(point, rect, turn(), ring());
+      return shareFromLayout(point, rect, turn(), loops(), tilt());
     }
 
     /* The map centred on a spot again, at the zoom it had. */
@@ -88,7 +97,7 @@
       const rect = imageRect();
       if (!rect || !share) return;
       const zoom = Math.max(1, Number(win.AtlasEditorBridge?.state?.mapZoom) || 1);
-      win.AtlasEditorBridge?.frameMapPoint?.(layoutFromShare(share, rect, turn(), ring()), zoom);
+      win.AtlasEditorBridge?.frameMapPoint?.(layoutFromShare(share, rect, turn(), loops(), tilt()), zoom);
     }
 
     function inspectedSpot() {
@@ -133,7 +142,7 @@
       const opened = world;
       const start = { ...(share || viewCentre()), mode: ring() && mode === 'arch' ? 'arch' : 'free' };
       return win.AtlasFlythrough.open({
-        kind: ring() ? 'ring' : 'flat',
+        kind: ring() ? 'ring' : torus() ? 'torus' : 'flat',
         title: opened.name || (ring() ? t('Ringworld') : card?.torus ? t('Doughnut planet') : t('Flat world')),
         worldId: opened.id,
         mode: start.mode,

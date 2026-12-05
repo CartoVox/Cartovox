@@ -92,12 +92,25 @@
      alike, so the coast stays at zero. */
   function lift(height, exaggeration) { return height * exaggeration; }
 
+  /* Whether a ground's node grid closes round on itself: a doughnut
+     planet's both ways (world/flythrough.py ``flat_payload``: its first
+     and last columns are one seam and so are its first and last rows). */
+  function wrapsBoth(header) { return Boolean(header?.torus); }
+
+  /* A node position (fractional) brought round a seam of `nodes` nodes
+     (the first and last on the seam), or held at the edge. */
+  function onGrid(position, nodes, wrap) {
+    if (!wrap) return Math.max(0, Math.min(nodes - 1, position));
+    const period = nodes - 1;
+    return (position % period + period) % period;
+  }
+
   /* The ground's height in metres at scene (x, z), bilinear between nodes
-     and held at the edge outside. */
+     and held at the edge outside (on a doughnut, round its seams). */
   function heightAt(ground, x, z) {
-    const h = ground.header;
-    const fx = Math.max(0, Math.min(h.width - 1, (x + h.extent_m[0] / 2) / h.spacing_m[0]));
-    const fz = Math.max(0, Math.min(h.height - 1, (z + h.extent_m[1] / 2) / h.spacing_m[1]));
+    const h = ground.header, wrap = wrapsBoth(h);
+    const fx = onGrid((x + h.extent_m[0] / 2) / h.spacing_m[0], h.width, wrap);
+    const fz = onGrid((z + h.extent_m[1] / 2) / h.spacing_m[1], h.height, wrap);
     const i = Math.min(h.width - 2, Math.floor(fx)), j = Math.min(h.height - 2, Math.floor(fz));
     const u = fx - i, v = fz - j, w = h.width, a = ground.heights;
     const top = a[j * w + i] * (1 - u) + a[j * w + i + 1] * u;
@@ -132,13 +145,22 @@
   }
 
   /* The ground's normal at node (i, j), from its neighbours' heights as
-     drawn: the same at a chunk's edge whichever chunk asks. */
+     drawn: the same at a chunk's edge whichever chunk asks. On a doughnut
+     the neighbours of a seam node are across the seam, so the nodes either
+     side of it (one place) share one normal and the light shows no join. */
   function nodeNormal(ground, i, j, exaggeration, out, at) {
     const h = ground.header, w = h.width, a = ground.heights;
-    const l = Math.max(0, i - 1), r = Math.min(w - 1, i + 1);
-    const u = Math.max(0, j - 1), d = Math.min(h.height - 1, j + 1);
-    const dx = (a[j * w + r] - a[j * w + l]) * exaggeration / ((r - l) * h.spacing_m[0]);
-    const dz = (a[d * w + i] - a[u * w + i]) * exaggeration / ((d - u) * h.spacing_m[1]);
+    let l = Math.max(0, i - 1), r = Math.min(w - 1, i + 1);
+    let u = Math.max(0, j - 1), d = Math.min(h.height - 1, j + 1);
+    let across = r - l, down = d - u;
+    if (wrapsBoth(h)) {
+      // Round the seam: node 0 and node width - 1 are one.
+      l = i > 0 ? i - 1 : w - 2; r = i < w - 1 ? i + 1 : 1;
+      u = j > 0 ? j - 1 : h.height - 2; d = j < h.height - 1 ? j + 1 : 1;
+      across = 2; down = 2;
+    }
+    const dx = (a[j * w + r] - a[j * w + l]) * exaggeration / (across * h.spacing_m[0]);
+    const dz = (a[d * w + i] - a[u * w + i]) * exaggeration / (down * h.spacing_m[1]);
     const length = Math.hypot(dx, 1, dz);
     out[at] = -dx / length; out[at + 1] = 1 / length; out[at + 2] = -dz / length;
   }
@@ -272,10 +294,11 @@
   /* The ground's rivers (decodeGround's) filed for cutting by chunk:
      segment k runs from point k to point k + 1 of its line; `wrap` (a
      ring's nodes round, else 0) is the period a line crossing the seam
-     repeats at. `width` is each line's widest (its mouth's), and `widths`
+     repeats at, and `wrapRows` (a doughnut's nodes round its tube) the
+     period north to south. `width` is each line's widest (its mouth's), and `widths`
      every line's, narrowest first (for keeping the larger ones far off).
      Null without rivers. */
-  function riverIndex(ground, { wrap = 0 } = {}) {
+  function riverIndex(ground, { wrap = 0, wrapRows = 0 } = {}) {
     const rivers = ground.rivers;
     if (!rivers || rivers.starts.length < 2) return null;
     const { starts, points } = rivers;
@@ -300,21 +323,24 @@
     }
     const widths = Float32Array.from(width).sort();
     /* The segments that may cross nodes [x0, x1] x [y0, y1], each with
-       the shift (round a ring) that brings it there. */
+       the shift (round a ring) and the rise (round a doughnut's tube)
+       that bring it there. */
     function near({ x0, x1, y0, y1 }) {
       const found = [];
-      for (const shift of wrap ? [0, -wrap, wrap] : [0]) {
-        const seen = new Set();
-        for (let gx = Math.floor((x0 - shift) / RIVER_BIN); gx <= Math.floor((x1 - shift) / RIVER_BIN); gx++) {
-          for (let gy = Math.floor(y0 / RIVER_BIN); gy <= Math.floor(y1 / RIVER_BIN); gy++) {
-            for (const k of bins.get(key(gx, gy)) || []) seen.add(k);
+      for (const rise of wrapRows ? [0, -wrapRows, wrapRows] : [0]) {
+        for (const shift of wrap ? [0, -wrap, wrap] : [0]) {
+          const seen = new Set();
+          for (let gx = Math.floor((x0 - shift) / RIVER_BIN); gx <= Math.floor((x1 - shift) / RIVER_BIN); gx++) {
+            for (let gy = Math.floor((y0 - rise) / RIVER_BIN); gy <= Math.floor((y1 - rise) / RIVER_BIN); gy++) {
+              for (const k of bins.get(key(gx, gy)) || []) seen.add(k);
+            }
           }
+          for (const k of [...seen].sort((a, b) => a - b)) found.push({ k, shift, rise });
         }
-        for (const k of [...seen].sort((a, b) => a - b)) found.push({ k, shift });
       }
       return found;
     }
-    return { ground, wrap, lines, lineOf, width, widths, near };
+    return { ground, wrap, wrapRows, lines, lineOf, width, widths, near };
   }
 
   /* The widest share of the rivers (by their mouths' widths) a chunk at
@@ -368,15 +394,16 @@
     };
     const strips = [];
     let strip = null, last = null;
-    for (const { k, shift } of index.near(chunk)) {
+    for (const { k, shift, rise = 0 } of index.near(chunk)) {
       if (index.width[index.lineOf[k]] < least) continue;
-      const ax = points[4 * k] + shift, ay = points[4 * k + 1], bx = points[4 * k + 4] + shift, by = points[4 * k + 5];
+      const ax = points[4 * k] + shift, ay = points[4 * k + 1] + rise;
+      const bx = points[4 * k + 4] + shift, by = points[4 * k + 5] + rise;
       const cut = clip(ax, ay, bx, by);
       if (!cut) continue;
       const [t0, t1] = cut;
       // Joined to the piece before when this segment follows it on its
       // line and both run through the chunk's edge-free inside there.
-      const joined = strip && last && last.k === k - 1 && last.shift === shift && last.t1 === 1 && t0 === 0
+      const joined = strip && last && last.k === k - 1 && last.shift === shift && last.rise === rise && last.t1 === 1 && t0 === 0
         && index.lineOf[k] === index.lineOf[k - 1];
       if (!joined) { strip = []; strips.push(strip); }
       const length = Math.hypot(bx - ax, by - ay) * (t1 - t0);
@@ -400,7 +427,7 @@
         }
         strip.push([mix(ax, bx), mix(ay, by), mix(points[4 * k + 2], points[4 * k + 6]), mix(points[4 * k + 3], points[4 * k + 7]), way]);
       }
-      last = { k, shift, t1 };
+      last = { k, shift, rise, t1 };
     }
     const positions = [], aside = [], side = [], half = [], taper = [], lack = [], tris = [];
     for (const line of strips) {
@@ -924,7 +951,7 @@
 
   return {
     CHUNK, STEPS, LAND, SEA, INLAND,
-    decodeGround, makeGround, nodeX, nodeZ, lift, heightAt, surfaceAt,
+    decodeGround, makeGround, nodeX, nodeZ, lift, heightAt, surfaceAt, wrapsBoth,
     chunkLayout, sideNodes, buildChunk, drawnAt, buildInlandWater, chunkBounds, boxDistance, stepFor,
     riverIndex, riverFloor, buildRivers, unpaintWater,
     pose, cameraPath, frameCount, frameTime,

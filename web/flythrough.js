@@ -155,11 +155,13 @@
       context.strokeStyle = 'rgb(60, 110, 150)';
       context.lineWidth = 1;
       context.lineJoin = 'round';
-      for (const shift of h.ring ? [0, -(h.width - 1), h.width - 1] : [0]) {
+      // A doughnut's cross its seam round the tube too.
+      const lifts = h.torus ? [0, -(h.height - 1), h.height - 1] : [0];
+      for (const shift of h.ring || h.torus ? [0, -(h.width - 1), h.width - 1] : [0]) for (const rise of lifts) {
         context.beginPath();
         for (let line = 0; line + 1 < starts.length; line++) {
           for (let k = starts[line]; k < starts[line + 1]; k++) {
-            const x = points[4 * k] + shift + 0.5, y = points[4 * k + 1] + 0.5;
+            const x = points[4 * k] + shift + 0.5, y = points[4 * k + 1] + rise + 0.5;
             if (k === starts[line]) context.moveTo(x, y); else context.lineTo(x, y);
           }
         }
@@ -190,11 +192,26 @@
      ring's circumference and width, its seam's column once), Catmull-Rom between the sixteen nodes round it: the shore it
      draws passes every node's own distance and bends smoothly between
      them, where a bilinear read ran straight from node to node.
-     shoreNode finds the node under a point of the scene (a ring's when
-     radius is above 0, else a flat sheet's). */
+     shoreNode finds the node under a point of the scene (a doughnut's
+     when uTorus is set, its major and minor radii, web/flythrough-torus.js:
+     uSeaGrid.xy then its texels round the hole and round the tube, each
+     seam once; a ring's when radius is above 0, else a flat sheet's). */
   const SHORE_AT = `
     uniform sampler2D uSeaMap;
     uniform vec4 uSeaGrid;
+    uniform vec2 uTorus;
+    vec3 torusCentred(vec3 p) { return vec3(p.x, p.y + uTorus.x + uTorus.y, p.z); }
+    /* The angles round the hole and round the tube of a scene point. */
+    vec2 torusAngles(vec3 p) {
+      vec3 q = torusCentred(p);
+      return vec2(atan(q.x, q.y), atan(q.z, length(q.xy) - uTorus.x));
+    }
+    /* Away from the tube's centre: the ground's up on a doughnut. */
+    vec3 torusUp(vec3 p) {
+      vec3 q = torusCentred(p);
+      float reach = length(q.xy);
+      return normalize(vec3(q.xy / max(reach, 1.0) * (reach - uTorus.x), q.z));
+    }
     vec4 catmullRom(float t) {
       float t2 = t * t, t3 = t2 * t;
       return vec4(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0,
@@ -213,10 +230,40 @@
       return (sum * 255.0 - 128.0) / 16.0;
     }
     vec2 shoreNode(vec3 p, float radius) {
+      if (uTorus.y > 0.0) return (torusAngles(p) / 6.283185307 + 0.5) * uSeaGrid.xy;
       float down = (p.z / uSeaGrid.w + 0.5) * (uSeaGrid.y - 1.0);
       if (radius <= 0.0) return vec2((p.x / uSeaGrid.z + 0.5) * (uSeaGrid.x - 1.0), down);
       float share = atan(p.x, radius - p.y) / 6.283185307 + 0.5;
       return vec2(share * uSeaGrid.x, down);
+    }`;
+  /* On a doughnut, how much of the sun reaches a point: none where the
+     far side of the ring stands between them (world/torus_world.py
+     ``sun_hours``'s shadow hours, web/flythrough-torus.js ``sunBlocked``),
+     with a soft edge. Only the inner half of the tube can be hidden so;
+     a point facing away from the sun is dark by its own light already.
+     Sphere traced on the doughnut at sea level; needs SHORE_AT. */
+  const TORUS_SUN = `
+    float torusField(vec3 q) { return length(vec2(length(q.xy) - uTorus.x, q.z)) - uTorus.y; }
+    float torusSunlit(vec3 p, vec3 sun) {
+      if (uTorus.y <= 0.0) return 1.0;
+      vec3 q = torusCentred(p);
+      if (length(q.xy) >= uTorus.x || dot(torusUp(p), sun) <= 0.0) return 1.0;
+      float t = max(0.0, -torusField(q)) + 0.05 * uTorus.y;
+      float lit = 1.0;
+      for (int k = 0; k < 48; k++) {
+        float d = torusField(q + sun * t);
+        lit = min(lit, 40.0 * d / t);
+        if (lit <= 0.0) return 0.0;
+        t += max(d, 0.002 * uTorus.y);
+        if (t > 4.0 * (uTorus.x + uTorus.y)) break;
+      }
+      return clamp(lit, 0.0, 1.0);
+    }
+    /* Day on the doughnut at a point: its sun above its horizon, and not
+       behind the ring. */
+    float torusDay(vec3 p, vec3 sun) {
+      if (uTorus.y <= 0.0) return 1.0;
+      return smoothstep(-0.08, 0.06, dot(torusUp(p), sun)) * torusSunlit(p, sun);
     }`;
   const WATER_VERTEX = `
     #include <common>
@@ -227,6 +274,8 @@
     varying float vWet;
     void main() {
       vec4 world = modelMatrix * vec4(position, 1.0);
+      // (A doughnut's does not: its ground curves away, and sunk water
+      // dropped below its horizon, leaving the sky between.)
       if (uRingRadius > 0.0) {
         // A ring's far water sinks a little, more the farther it is, so the
         // depth buffer never mistakes low land for sea across the Arch.
@@ -258,7 +307,25 @@
     attribute float aTaper;
     attribute float aLack;
     uniform float uRingRadius;
+    uniform vec2 uTorus;
     uniform float uMinPixels;
+    /* Whether the doughnut (at sea level, a little shrunk) stands between
+       two scene points: sphere traced from the first. */
+    bool torusHides(vec3 from, vec3 to) {
+      vec3 way = to - from;
+      float span = length(way);
+      way /= max(span, 1.0);
+      float t = 0.0;
+      for (int k = 0; k < 32; k++) {
+        vec3 p = from + way * t;
+        vec3 q = vec3(p.x, p.y + uTorus.x + uTorus.y, p.z);
+        float d = length(vec2(length(q.xy) - uTorus.x, q.z)) - uTorus.y;
+        if (d < -0.01 * uTorus.y) return true;
+        t += max(abs(d), 0.01 * uTorus.y);
+        if (t >= span - 0.02 * uTorus.y) return false;
+      }
+      return false;
+    }
     uniform vec2 uViewSize;
     varying vec3 vWorld;
     varying float vWet;
@@ -282,6 +349,15 @@
       vec3 toEye = cameraPosition - world.xyz;
       float far = length(toEye);
       vec3 up = uRingRadius > 0.0 ? vec3(normalize(vec2(-world.x, uRingRadius - world.y)), 0.0) : vec3(0.0, 1.0, 0.0);
+      if (uTorus.y > 0.0) {
+        vec3 q = vec3(world.x, world.y + uTorus.x + uTorus.y, world.z);
+        float reach = length(q.xy);
+        up = normalize(vec3(q.xy / max(reach, 1.0) * (reach - uTorus.x), q.z));
+        // Drawn nearer the eye (below), a river behind the doughnut's own
+        // curve came through the water in front of it: one the doughnut
+        // hides from the eye is not drawn (its sides past the banks).
+        if (torusHides(cameraPosition, world.xyz)) vAcross = 4.0;
+      }
       float rise = max(abs(dot(toEye, up)) / max(far, 1e-6), 0.03);
       world.xyz += toEye / max(far, 1e-6) * min(far * 0.002 + max(wide - aHalf * aTaper, 0.0) + aLack / rise, far * 0.5);
       gl_Position = projectionMatrix * viewMatrix * world;
@@ -307,6 +383,7 @@
     uniform vec4 uRingNight;
     uniform float uRingSoft;
     uniform float uRingLampOn;
+    uniform vec2 uTorusEye;
     varying vec3 vWorld;
     varying float vWet;
     #ifdef RIVER
@@ -316,6 +393,7 @@
     float rough;
     ${RING_LIT}
     ${SHORE_AT}
+    ${TORUS_SUN}
     /* One travelling ripple's slope (amp its height), faded out from about
        sixty pixels a wave to twenty: kept whole down to a dozen pixels, a
        few regular waves tilted the sharp glint to and fro and drew it as
@@ -335,8 +413,20 @@
       // along the floor (web/flythrough-ring.js); elsewhere up is y.
       vec3 up = vec3(0.0, 1.0, 0.0);
       vec3 along = vec3(1.0, 0.0, 0.0);
+      vec3 across = vec3(0.0, 0.0, 1.0);
       vec2 p = vWorld.xz / uScale;
-      if (uRingRadius > 0.0) {
+      if (uTorus.y > 0.0) {
+        // On a doughnut up is away from the tube's centre, and the ripples
+        // run round the hole and round the tube, measured from the camera
+        // so their seam is on the far side of the doughnut.
+        up = torusUp(vWorld);
+        vec3 q = torusCentred(vWorld);
+        along = normalize(vec3(q.y, -q.x, 0.0));
+        across = cross(along, up);
+        vec2 angles = torusAngles(vWorld) - uTorusEye;
+        angles = mod(angles + 3.141592654, 6.283185307) - 3.141592654;
+        p = angles * uTorus / uScale;
+      } else if (uRingRadius > 0.0) {
         up = vec3(normalize(vec2(-vWorld.x, uRingRadius - vWorld.y)), 0.0);
         along = vec3(up.y, -up.x, 0.0);
         p = vec2(atan(vWorld.x, uRingRadius - vWorld.y) * uRingRadius, vWorld.z) / uScale;
@@ -351,7 +441,7 @@
         + ripple(p, vec2(-0.93, 0.36), 4.67, 2.70, uTime, 0.22)
         + ripple(p, vec2(0.58, 0.81), 7.39, 3.40, uTime, 0.12);
       vec3 local = vec3(-slope.x * 0.035, 1.0, -slope.y * 0.035);
-      vec3 normal = normalize(along * local.x + up * local.y + vec3(0.0, 0.0, local.z));
+      vec3 normal = normalize(along * local.x + up * local.y + across * local.z);
       vec3 eye = normalize(cameraPosition - vWorld);
       float facing = clamp(dot(normal, eye), 0.0, 1.0);
       float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
@@ -364,7 +454,12 @@
       // so it keeps its light as it widens.
       float sharp = 220.0 / (1.0 + 4.0 * 220.0 * rough);
       float glint = pow(max(dot(reflected, normalize(sun)), 0.0), sharp) * (sharp / 220.0) * step(0.0, dot(sun, up));
-      colour += uSunColour * glint * 2.5;
+      if (uTorus.y > 0.0) {
+        // A doughnut's water is lit where its own sun is up and the ring
+        // does not hide it, wherever the camera is.
+        float day = torusDay(vWorld, normalize(sun));
+        colour = colour * mix(0.08, 1.0, day) + uSunColour * glint * 2.5 * day;
+      } else colour += uSunColour * glint * 2.5;
       if (uRingNight.w > 0.0) {
         // A ring's sea is dark under the screens' night, as dark as its
         // floor (ringNightShader): lighter, the land's facets that rise
@@ -379,7 +474,7 @@
       // meets the ground where it meets it and a lake's or river's edge
       // fades into the ground between nodes.
       bool lake = vWet > 2.5, shell = vWet > 1.5 && !lake;
-      bool mapped = uRingRadius > 0.0 || uSeaGrid.x > 1.5;
+      bool mapped = uRingRadius > 0.0 || uTorus.y > 0.0 || uSeaGrid.x > 1.5;
       float edge = shell ? 1.0 : smoothstep(0.35, 0.75, lake ? vWet - 3.0 : vWet);
       if (mapped && (shell || lake)) {
         // The sea's coast is the ground's own (shoreAt .x), so the shore
@@ -392,7 +487,7 @@
         vec2 node = shoreNode(vWorld, uRingRadius);
         vec2 shores = shoreAt(node);
         float shore = shell ? shores.x : shores.y;
-        bool off = uRingRadius <= 0.0 && (any(lessThan(node, vec2(0.0))) || any(greaterThan(node, uSeaGrid.xy - 1.0)));
+        bool off = uRingRadius <= 0.0 && uTorus.y <= 0.0 && (any(lessThan(node, vec2(0.0))) || any(greaterThan(node, uSeaGrid.xy - 1.0)));
         if (shell && off) shore = 8.0;
         float blur = max(fwidth(shore), 0.1);
         edge = clamp(shore / blur + 0.5, 0.0, 1.0);
@@ -554,6 +649,34 @@
       }`);
   }
 
+  /* A doughnut's ground (web/flythrough-torus.js): cut where the map has
+     sea (RING_SHORE_CUT reads the doughnut's nodes), its sunlight gone
+     where the far side of the ring hides the sun (TORUS_SUN), and most of
+     the sky's light gone where its own sun is down, so night falls on the
+     doughnut's dark side wherever the camera is. uTorusSun: the sun's
+     direction in the scene. */
+  function torusShader(shader, uniforms) {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n      varying vec3 vRingWorld;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n      vRingWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+      varying vec3 vRingWorld;
+      uniform float uRingRadius;
+      uniform float uSeaCut;
+      uniform vec3 uTorusSun;
+      ${SHORE_AT}
+      ${TORUS_SUN}`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      ${RING_SHORE_CUT}`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      float sunlit = torusSunlit(vRingWorld, uTorusSun);
+      reflectedLight.directDiffuse *= sunlit;
+      reflectedLight.directSpecular *= sunlit;
+      reflectedLight.indirectDiffuse *= mix(0.22, 1.0, smoothstep(-0.12, 0.06, dot(torusUp(vRingWorld), uTorusSun)) * sunlit);`);
+  }
+
   function markup(subject) {
     const options = (rows, chosen, label = row => t(row.label)) => rows.map(row =>
       `<option value="${escapeHtml(row.value)}"${String(row.value) === String(chosen) ? ' selected' : ''}>${escapeHtml(label(row))}</option>`).join('');
@@ -658,6 +781,7 @@
     const T = win.THREE;
     const core = win.AtlasFlythroughCore;
     const rings = win.AtlasFlythroughRing;
+    const tori = win.AtlasFlythroughTorus;
     const fetcher = request || win.fetch.bind(win);
     const dialog = doc.createElement('dialog');
     dialog.className = 'flythrough';
@@ -674,7 +798,7 @@
     let ground = null, picture = null, renderer = null, scene = null, camera = null;
     // The map's picture as loaded, and without its water (withoutWater).
     let pictures = null;
-    let terrainMaterial = null, waterMaterial = null, riverMaterial = null, skyMaterial = null, texture = null;
+    let terrainMaterial = null, waterMaterial = null, seaMaterial = null, riverMaterial = null, skyMaterial = null, texture = null;
     // The ground's rivers filed by chunk (core.riverIndex), null without.
     let riverIndex = null;
     let terrain = null, sea = null, sky = null, sun = null, ambient = null, models = null;
@@ -683,6 +807,10 @@
     let ring = null, ringParts = null, ringUniforms = null, rimMaterial = null, screens = [];
     // Its camera's distances, scaled from its radius (web/flythrough-ring.js limits).
     let ringLimits = null, seaMap = null;
+    // A doughnut planet's sheet is wrapped onto its torus (web/flythrough-torus.js).
+    let torus = null, torusLimits = null;
+    // Its sea's heights, every node a little under sea level (torusSeaPatch).
+    let torusSeaLevel = null;
     let raf = 0, last = 0, clock = 0, idleSince = 0, frameIndex = 0;
     let disposed = false, contextLost = false, exporting = null, flight = null;
     let loadController = null, pictureController = null;
@@ -733,7 +861,9 @@
       ringUniforms = { uRingNight: { value: [0, 1, 0.5, 0] }, uRingRadius: { value: 0 },
         uRingSoft: { value: rings?.PENUMBRA ?? 0.004 }, uRingNightSky: { value: 0.3 },
         uRingLamp: { value: new T.Color(0, 0, 0) },
-        uSeaMap: { value: null }, uSeaGrid: { value: [1, 1, 1, 1] }, uSeaCut: { value: 0 } };
+        uSeaMap: { value: null }, uSeaGrid: { value: [1, 1, 1, 1] }, uSeaCut: { value: 0 },
+        uTorus: { value: new T.Vector2(0, 0) }, uTorusEye: { value: new T.Vector2(0, 0) },
+        uTorusSun: { value: new T.Vector3(0, 1, 0) } };
       skyMaterial = new T.ShaderMaterial({
         vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: T.BackSide,
         depthWrite: false, depthTest: false,
@@ -754,7 +884,16 @@
           uFogNear: { value: 1e5 }, uFogFar: { value: 1e6 }, uRingRadius: { value: 0 },
           uRingNight: ringUniforms.uRingNight, uRingSoft: ringUniforms.uRingSoft, uRingLampOn: { value: 0 },
           uSeaMap: ringUniforms.uSeaMap, uSeaGrid: ringUniforms.uSeaGrid,
+          uTorus: ringUniforms.uTorus, uTorusEye: ringUniforms.uTorusEye,
         },
+      });
+      // A doughnut's sea, the same water writing its depth: its pieces'
+      // skirts hang under it into the tube, and the floor under the sea is
+      // cut away (RING_SHORE_CUT), so without it they showed through as
+      // fins and bands. It is opaque but at its coast (WATER_FRAGMENT).
+      seaMaterial = new T.ShaderMaterial({
+        vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, transparent: true,
+        side: T.DoubleSide, depthWrite: true, uniforms: waterMaterial.uniforms,
       });
       // The rivers are the same water, laid as ribbons (RIVER_VERTEX).
       riverMaterial = new T.ShaderMaterial({
@@ -807,20 +946,25 @@
       terrainMaterial = new T.MeshStandardMaterial({ map: texture, roughness: 0.92, metalness: 0, side: T.DoubleSide });
       terrainMaterial.onBeforeCompile = shader => {
         if (ring) ringNightShader(shader, ringUniforms, { shore: true });
+        else if (torus) torusShader(shader, ringUniforms);
         else if (rings) shoreCutShader(shader, ringUniforms);
         litFromAbove(shader);
       };
-      const kind = ring ? 'ring' : rings ? 'sheet' : 'plain';
+      const kind = ring ? 'ring' : torus ? 'torus' : rings ? 'sheet' : 'plain';
       terrainMaterial.customProgramCacheKey = () => `flythrough-terrain-${kind}`;
       chunks = ring
         ? rings.chunkLayout(h.width, h.height).chunks.map(chunk => ({
           chunk, sphere: rings.chunkSphere(ring, ground, chunk, exaggeration()), step: 0, mesh: null, water: null, built: new Map(),
+        }))
+        : torus ? tori.chunkLayout(h.width, h.height).chunks.map(chunk => ({
+          chunk, sphere: tori.chunkSphere(torus, ground, chunk, exaggeration()), step: 0, mesh: null, water: null, built: new Map(),
         }))
         : core.chunkLayout(h.width, h.height).map(chunk => ({
           chunk, bounds: core.chunkBounds(ground, chunk, exaggeration()), step: 0, mesh: null, water: null, built: new Map(),
         }));
       disposeObject(sea);
       if (ring) installRing();
+      else if (torus) installTorusSea();
       else {
         // The sea: one sheet at sea level well past the map's edges, its
         // coast the map's (wet 2, as a ring's shell).
@@ -837,10 +981,31 @@
         waterMaterial.uniforms.uSeaGrid.value.splice(0, 4, seaMap ? h.width : 1, h.height, h.extent_m[0], h.extent_m[1]);
         cutUnderSea();
       }
-      riverIndex = core.riverIndex(ground, { wrap: ring ? h.width - 1 : 0 });
+      riverIndex = core.riverIndex(ground, { wrap: ring || torus ? h.width - 1 : 0, wrapRows: torus ? h.height - 1 : 0 });
       waterMaterial.uniforms.uScale.value = 8;
       waterMaterial.uniforms.uRingRadius.value = ring ? ring.radius : 0;
       ringUniforms.uRingRadius.value = ring ? ring.radius : 0;
+      ringUniforms.uTorus.value.set(torus ? torus.major : 0, torus ? torus.minor : 0);
+    }
+
+    /* A doughnut's sea: each piece of the ground carries its own, on the
+       same nodes as its ground at the same step (chunkMeshes), so the
+       water and the land between nodes bow alike round the hole and round
+       the tube; this marks it shown, and reads its coast and its lakes'
+       and rivers' shores round both seams. */
+    function installTorusSea() {
+      const h = ground.header;
+      sea = new T.Group();
+      sea.name = 'flythrough-sea';
+      sea.visible = $('water-on').checked && h.min_m < 0;
+      scene.add(sea);
+      seaMap?.dispose();
+      seaMap = seaTexture(true, true);
+      const ex = exaggeration();
+      torusSeaLevel = new Float32Array(ground.heights.length).fill(-Math.max(2, ex) / ex);
+      waterMaterial.uniforms.uSeaMap.value = seaMap;
+      waterMaterial.uniforms.uSeaGrid.value.splice(0, 4, h.width - 1, h.height - 1, torus.circumference, torus.width);
+      cutUnderSea();
     }
 
     /* A ring's furniture: its sea, a cylinder at the floor's sea level;
@@ -988,20 +1153,21 @@
        the shore, 16 a node. Round a ring (`wrap`) the seam's column is
        there once and the texture repeats, so the shaders read across the
        seam as anywhere else; a flat sheet's stops at its edges. */
-    function seaTexture(wrap = true) {
+    function seaTexture(wrap = true, wrapRows = false) {
       const h = ground.header, count = h.width * h.height, along = wrap ? h.width - 1 : h.width;
+      const down = wrapRows ? h.height - 1 : h.height;
       // The lakes' and rivers' (kind 2) joined corner to corner and kept a
       // fifth of a node in, so a river reads as a line, not a row of dots.
       const shores = [1, 2].map(kind => {
         const wet = new Uint8Array(count);
         for (let k = 0; k < count; k++) wet[k] = ground.water[k] === kind ? 1 : 0;
         return rings.shoreDistance(wet, h.width, h.height, SHORE_REACH,
-          kind === 2 ? { wrap, keep: 0.2, bridge: true } : { wrap });
+          kind === 2 ? { wrap, wrapRows, keep: 0.2, bridge: true } : { wrap, wrapRows });
       });
       // RGBA: the bundled renderer (web/vendor/three.min.js) carries no
       // one-channel format.
-      const sea = new Uint8Array(along * h.height * 4);
-      for (let j = 0; j < h.height; j++) {
+      const sea = new Uint8Array(along * down * 4);
+      for (let j = 0; j < down; j++) {
         for (let i = 0; i < along; i++) {
           // Red the open sea's, green the lakes' and rivers'.
           for (const [channel, distance] of shores.entries()) {
@@ -1009,11 +1175,12 @@
           }
         }
       }
-      const map = new T.DataTexture(sea, along, h.height, T.RGBAFormat);
+      const map = new T.DataTexture(sea, along, down, T.RGBAFormat);
       // The shader blends the nodes itself (shoreAt).
       map.minFilter = T.NearestFilter;
       map.magFilter = T.NearestFilter;
       map.wrapS = wrap ? T.RepeatWrapping : T.ClampToEdgeWrapping;
+      map.wrapT = wrapRows ? T.RepeatWrapping : T.ClampToEdgeWrapping;
       map.needsUpdate = true;
       return map;
     }
@@ -1023,6 +1190,7 @@
       if (built) return built;
       const data = core.buildChunk(ground, entry.chunk, step, { exaggeration: exaggeration() });
       if (ring) rings.bendMesh(ring, data);
+      else if (torus) tori.bendMesh(torus, data);
       const geometry = new T.BufferGeometry();
       geometry.setAttribute('position', new T.BufferAttribute(data.positions, 3));
       geometry.setAttribute('normal', new T.BufferAttribute(data.normals, 3));
@@ -1043,12 +1211,15 @@
       const laid = (i, j) => {
         const at = core.drawnAt(ground, entry.chunk, step, i, j, ex);
         // A ring's facet is a chord, standing off the curve toward the axis.
-        const chord = ring ? at.u * (1 - at.u) * (at.span * spacing) ** 2 / (2 * ring.radius) : 0;
+        let chord = ring ? at.u * (1 - at.u) * (at.span * spacing) ** 2 / (2 * ring.radius) : 0;
+        // A doughnut's is one over the hollow inner half of its tube.
+        if (torus) chord = tori.chordLift(torus, core.nodeZ(ground.header, j), at.u, at.span * spacing);
         return at.height + chord + margin;
       };
       const inland = core.buildInlandWater(ground, entry.chunk, 1, ex, { floor: laid });
       if (inland) for (let k = 0; k < inland.wet.length; k++) inland.wet[k] += 3;
       if (inland && ring) rings.bendMesh(ring, inland);
+      else if (inland && torus) tori.bendMesh(torus, inland);
       if (inland) {
         const shape = new T.BufferGeometry();
         shape.setAttribute('position', new T.BufferAttribute(inland.positions, 3));
@@ -1069,6 +1240,7 @@
         least: riverIndex ? core.riverFloor(riverIndex, step) : 0, height: (i, j) => Math.max(laid(i, j), margin) });
       if (flow) {
         if (ring) rings.bendMesh(ring, flow);
+        else if (torus) tori.bendMesh(torus, flow);
         const shape = new T.BufferGeometry();
         shape.setAttribute('position', new T.BufferAttribute(flow.positions, 3));
         shape.setAttribute('aAside', new T.BufferAttribute(flow.normals, 3));
@@ -1086,9 +1258,41 @@
         water ??= new T.Group();
         water.add(rivers);
       }
+      const shore = torus ? torusSeaPatch(entry.chunk, step) : null;
+      if (shore) {
+        water ??= new T.Group();
+        water.add(shore);
+      }
       built = { mesh, water };
       entry.built.set(step, built);
       return built;
+    }
+
+    /* A doughnut's sea over one piece of the ground at `step`: a sheet a
+       little under sea level on the same nodes as the piece's ground, so
+       both bow alike between them (installTorusSea), wrapped onto the
+       doughnut; its coast is the map's (WATER_FRAGMENT reads the shores
+       round both seams). Null where the piece holds no sea. */
+    function torusSeaPatch(chunk, step) {
+      const h = ground.header, w = h.width;
+      let wet = false;
+      for (let j = chunk.y0; j <= chunk.y1 && !wet; j++) {
+        for (let i = chunk.x0; i <= chunk.x1; i++) {
+          if (ground.water[j * w + i] === 1 || ground.heights[j * w + i] < 0) { wet = true; break; }
+        }
+      }
+      if (!wet) return null;
+      const data = core.buildChunk({ header: h, heights: torusSeaLevel }, chunk, step, { exaggeration: exaggeration() });
+      tori.bendMesh(torus, data);
+      const shape = new T.BufferGeometry();
+      shape.setAttribute('position', new T.BufferAttribute(data.positions, 3));
+      shape.setAttribute('normal', new T.BufferAttribute(data.normals, 3));
+      shape.setIndex(new T.BufferAttribute(data.index, 1));
+      shape.computeBoundingSphere();
+      const patch = new T.Mesh(wholeWater(shape, 2), seaMaterial);
+      patch.renderOrder = 1;
+      patch.name = 'flythrough-sea-patch';
+      return patch;
     }
 
     function dropWater(object) {
@@ -1102,7 +1306,7 @@
       const eye = [camera.position.x, camera.position.y, camera.position.z];
       let builds = 0;
       for (const entry of chunks) {
-        const step = ring
+        const step = ring || torus
           ? core.stepFor(rings.sphereDistance(entry.sphere, eye), entry.sphere.size, quality.state.bias)
           : core.stepFor(core.boxDistance(entry.bounds, eye), entry.bounds.size, quality.state.bias);
         if (step === entry.step) continue;
@@ -1204,6 +1408,7 @@
     function lighting() {
       if (!renderer || !ground) return;
       if (ring) { ringLighting(); return; }
+      if (torus) { torusLighting(); return; }
       waterMaterial.uniforms.uRingLampOn.value = 0;
       ambient.groundColor.set(0x5a5348);
       skyMaterial.uniforms.uUp.value.set(0, 1, 0);
@@ -1281,6 +1486,54 @@
       $('hour-value').value = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
     }
 
+    /* A doughnut's sun at the hour of its day (web/flythrough-torus.js
+       sunDirection): one sun for the whole doughnut, so the day side and
+       the night side lie where they do, the far side of the ring across
+       the hole lit or dark by its own light. The ground is lit by it
+       everywhere (its night side faces away, and torusShader takes away
+       the sky's light there and the sun's where the ring hides it); the
+       sky and the haze are the camera's own spot's: its sun's height over
+       its horizon, and night while the ring hides the sun. */
+    function torusLighting() {
+      const now = hour();
+      const direction = tori.sunDirection(torus, now, season());
+      const up = tori.frameAt(torus, cam.x, cam.z).up;
+      const eye = tori.bend(torus, cam.x, Math.max(0, cam.y), cam.z);
+      const facing = direction[0] * up[0] + direction[1] * up[1] + direction[2] * up[2];
+      const hidden = facing > 0 && tori.sunBlocked(torus, eye, direction);
+      const elevation = hidden ? -0.25 : Math.asin(Math.max(-1, Math.min(1, facing)));
+      const look = core.skyFor(elevation);
+      const vector = new T.Vector3(...direction);
+      // A directional light shines from its position toward its target.
+      sun.position.copy(vector).multiplyScalar(torus.major * 4);
+      sun.target.position.set(0, 0, 0);
+      sun.color.setRGB(...core.skyFor(0.5).sun);
+      sun.intensity = 3;
+      ringUniforms.uTorusSun.value.copy(vector);
+      // The sky's light comes from the camera's own up.
+      ambient.position.set(...up);
+      ambient.intensity = 0.35 + 1.1 * look.ambient;
+      ambient.color.setRGB(...look.zenith.map(value => Math.min(1, value * 1.2 + 0.25)));
+      ambient.groundColor.set(0x5a5348);
+      skyMaterial.uniforms.uZenith.value.setRGB(...look.zenith);
+      skyMaterial.uniforms.uHorizon.value.setRGB(...look.horizon);
+      skyMaterial.uniforms.uSun.value.copy(vector);
+      skyMaterial.uniforms.uSunColour.value.setRGB(...look.sun.map(value => value * (hidden ? 0 : 1)));
+      skyMaterial.uniforms.uUp.value.set(...up);
+      const uniforms = waterMaterial.uniforms;
+      uniforms.uRingLampOn.value = 0;
+      uniforms.uSun.value.copy(vector);
+      uniforms.uSunColour.value.setRGB(...core.skyFor(0.5).sun);
+      uniforms.uSky.value.setRGB(...look.zenith);
+      uniforms.uHorizon.value.setRGB(...look.horizon);
+      uniforms.uFog.value.setRGB(...look.horizon);
+      const angles = tori.anglesOf(torus, cam.x, cam.z);
+      ringUniforms.uTorusEye.value.set(angles.u, angles.v);
+      scene.fog.color.setRGB(...look.horizon);
+      const minutes = Math.round(now * 60);
+      $('hour-value').value = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+    }
+
     // -- the camera ---------------------------------------------------------
 
     function forward(yaw, pitch) {
@@ -1303,6 +1556,15 @@
         // The ceiling wins: past the belt, or by rims reaching the axis,
         // the ground there may stand higher.
         cam.y = Math.min(Math.max(cam.y, ground0 + 3), ringLimits.ceiling);
+        cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch));
+        return;
+      }
+      if (torus) {
+        // Round and round both ways; up as far as sees the whole doughnut.
+        cam.x = tori.wrapX(torus, cam.x);
+        cam.z = tori.wrapZ(torus, cam.z);
+        const ground0 = core.surfaceAt(ground, cam.x, cam.z, exaggeration());
+        cam.y = Math.min(Math.max(cam.y, ground0 + 3), torusLimits.ceiling);
         cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch));
         return;
       }
@@ -1331,6 +1593,21 @@
           if (at.y <= core.surfaceAt(ground, at.x, at.z, exaggeration())) return { x: at.x, y: at.y, z: at.z, distance: travelled };
         }
         return { x: cam.x + fx * ring.width * 0.2, y: cam.y, z: cam.z + fz * ring.width * 0.2, distance: ring.width * 0.2 };
+      }
+      if (torus) {
+        // Along the straight sight line in the doughnut's scene, each step
+        // read back onto the ground it passes over (across the hole too).
+        const from = tori.bend(torus, cam.x, cam.y, cam.z);
+        const way = tori.turn(torus, cam.x, cam.z, fx, fy, fz);
+        let travelled = 0;
+        const stride = Math.max(5, clearance() * 0.05);
+        while (travelled < (torus.major + torus.minor) * 2.5 + cam.y) {
+          travelled += stride + travelled * 0.02;
+          const at = tori.unbend(torus, from[0] + way[0] * travelled, from[1] + way[1] * travelled, from[2] + way[2] * travelled);
+          if (at.y <= core.surfaceAt(ground, at.x, at.z, exaggeration())) return { x: at.x, y: at.y, z: at.z, distance: travelled };
+        }
+        const far = torus.width * 0.2;
+        return { x: cam.x + fx * far, y: cam.y, z: cam.z + fz * far, distance: far };
       }
       let travelled = 0;
       const stride = Math.max(5, clearance() * 0.05);
@@ -1366,6 +1643,15 @@
         camera.up.set(up[0], up[1], up[2]);
         camera.lookAt(at[0] + way[0], at[1] + way[1], at[2] + way[2]);
         camera.far = ring.radius * 8;
+      } else if (torus) {
+        // The same on a doughnut, up away from the tube's centre.
+        const at = tori.bend(torus, cam.x, cam.y, cam.z);
+        const way = tori.turn(torus, cam.x, cam.z, fx, fy, fz);
+        const up = tori.frameAt(torus, cam.x, cam.z).up;
+        camera.position.set(at[0], at[1], at[2]);
+        camera.up.set(up[0], up[1], up[2]);
+        camera.lookAt(at[0] + way[0], at[1] + way[1], at[2] + way[2]);
+        camera.far = torusLimits.far;
       } else {
         camera.position.set(cam.x, cam.y, cam.z);
         camera.up.set(0, 1, 0);
@@ -1379,8 +1665,9 @@
       sky.scale.setScalar(camera.far * 0.5);
       // Haze: thin from overhead, deeper toward a low horizon; on a ring
       // thin enough that the Arch shows through it.
-      const near = ring ? ring.radius * 0.25 : Math.max(height * 2, extent * 0.08);
-      const far = ring ? ring.radius * 9 : Math.max(extent * 1.4, height * 30);
+      // On a doughnut thin enough that the far side of the ring shows across the hole.
+      const near = ring ? ring.radius * 0.25 : torus ? torus.major * 0.4 : Math.max(height * 2, extent * 0.08);
+      const far = ring ? ring.radius * 9 : torus ? torus.major * 14 : Math.max(extent * 1.4, height * 30);
       scene.fog.near = near; scene.fog.far = far;
       waterMaterial.uniforms.uFogNear.value = near;
       waterMaterial.uniforms.uFogFar.value = far;
@@ -1392,6 +1679,13 @@
         // From beside the ring, out past its south wall, the whole ring
         // standing as a hoop.
         Object.assign(cam, { x: 0, y: ringLimits.ceiling, z: ring.width / 2 + ring.radius * 2.3, yaw: 0, pitch: 0 });
+        $('mode').value = 'free';
+        keepAboveGround();
+        return;
+      }
+      if (torus) {
+        // Far over a pole of the tube, the whole doughnut in view.
+        Object.assign(cam, tori.overviewPose(torus));
         $('mode').value = 'free';
         keepAboveGround();
         return;
@@ -1437,7 +1731,11 @@
       } else {
         const speed = core.flySpeed(clearance(), extent) * speedFactor * fast;
         const sin = Math.sin(cam.yaw), cos = Math.cos(cam.yaw);
-        cam.x += (sin * ahead + cos * side) * speed * dt;
+        // On a doughnut a column of the sheet is wider or narrower than it
+        // is drawn (web/flythrough-torus.js stretch): the camera keeps its
+        // true heading and speed.
+        const wide = torus ? tori.stretch(torus, cam.z) : 1;
+        cam.x += (sin * ahead + cos * side) * speed * dt / wide;
         cam.z += (-cos * ahead + sin * side) * speed * dt;
         cam.y += rise * speed * dt;
       }
@@ -1462,7 +1760,7 @@
         host.appendChild(node);
         // The first dozen (the capitals and cities, the largest features)
       // show from anywhere over the map; the rest as the camera nears.
-      const reach = (index < 12 ? 3 : PIN_REACH[row.kind] ?? (row.rank <= 1 ? 1.1 : 0.6)) * (ring ? ring.width : extent);
+      const reach = (index < 12 ? 3 : PIN_REACH[row.kind] ?? (row.rank <= 1 ? 1.1 : 0.6)) * (ring ? ring.width : torus ? torus.width : extent);
         return { ...row, x, z, node, reach, hidden: false };
       });
     }
@@ -1477,17 +1775,28 @@
       const eye = [cam.x, cam.y, cam.z];
       const point = new T.Vector3();
       for (const pin of pins) {
-        const lift = ring ? Math.max(4, ring.width * 0.002) : Math.max(4, extent * 0.002);
+        const lift = ring ? Math.max(4, ring.width * 0.002) : torus ? Math.max(4, torus.width * 0.002) : Math.max(4, extent * 0.002);
         const y = core.surfaceAt(ground, pin.x, pin.z, exaggeration()) + lift;
         if (ring) point.set(...rings.bend(ring, pin.x, y, pin.z));
+        else if (torus) point.set(...tori.bend(torus, pin.x, y, pin.z));
         else point.set(pin.x, y, pin.z);
         const distance = point.distanceTo(camera.position);
         let opacity = core.pinOpacity(distance, pin.reach);
         // On a ring the floor is checked for hills between only nearby,
         // where it is still flat; farther pins stand up the Arch.
-        const near = !ring || Math.abs(rings.deltaX(ring, cam.x, pin.x)) < ring.width * 0.5;
+        // On a doughnut likewise, the short way round both seams; a pin
+        // over the far side of the tube or across the hole is behind the
+        // doughnut itself when the line to it passes through it.
+        let near = !ring || Math.abs(rings.deltaX(ring, cam.x, pin.x)) < ring.width * 0.5;
+        let target = [ring ? cam.x + rings.deltaX(ring, cam.x, pin.x) : pin.x, y, pin.z];
+        if (torus) {
+          const dx = tori.deltaX(torus, cam.x, pin.x), dz = tori.deltaZ(torus, cam.z, pin.z);
+          near = Math.hypot(dx, dz) < torus.width * 0.15;
+          target = [cam.x + dx, y, cam.z + dz];
+        }
         if (opacity > 0 && check) {
-          pin.hidden = near && core.hidden(ground, eye, [ring ? cam.x + rings.deltaX(ring, cam.x, pin.x) : pin.x, y, pin.z], exaggeration());
+          pin.hidden = near ? core.hidden(ground, eye, target, exaggeration())
+            : Boolean(torus) && behindTorus(camera.position, point);
         }
         point.project(camera);
         Object.assign(projected, point);
@@ -1500,6 +1809,17 @@
         pin.node.style.opacity = opacity.toFixed(2);
         pin.node.style.transform = `translate(${((projected.x + 1) / 2 * width).toFixed(1)}px, ${((1 - projected.y) / 2 * height).toFixed(1)}px)`;
       }
+    }
+
+    /* Whether the doughnut stands between two scene points (sea level). */
+    function behindTorus(from, to) {
+      const length = from.distanceTo(to);
+      for (let k = 1; k < 24; k++) {
+        const t = k / 24;
+        const x = from.x + (to.x - from.x) * t, y = from.y + (to.y - from.y) * t, z = from.z + (to.z - from.z) * t;
+        if (tori.distance(torus, x, y, z) < -length * 1e-3) return true;
+      }
+      return false;
     }
 
     async function showCard(id) {
@@ -1580,8 +1900,9 @@
     function where() {
       if (!ground) return null;
       const h = ground.header;
-      const x = ring ? rings.wrapX(ring, cam.x) : cam.x;
-      return { fx: Math.max(0, Math.min(1, x / h.extent_m[0] + 0.5)), fy: Math.max(0, Math.min(1, cam.z / h.extent_m[1] + 0.5)) };
+      const x = ring ? rings.wrapX(ring, cam.x) : torus ? tori.wrapX(torus, cam.x) : cam.x;
+      const z = torus ? tori.wrapZ(torus, cam.z) : cam.z;
+      return { fx: Math.max(0, Math.min(1, x / h.extent_m[0] + 0.5)), fy: Math.max(0, Math.min(1, z / h.extent_m[1] + 0.5)) };
     }
 
     /* Open over a spot of the map (`start` {fx, fy, mode}): low over it
@@ -1598,13 +1919,15 @@
         const noon = ((0.5 - rings.clockOffset(ring, cam.x)) % 1 + 1) % 1 * ring.cycleHours;
         $('hour').value = String(noon);
       }
+      if (torus) $('hour').value = String(tori.noonAt(torus, cam.x));
       if (ring && start.mode === 'arch') {
         $('mode').value = 'arch';
         enterArch();
         return;
       }
       const span = Math.min(h.extent_m[0], h.extent_m[1]);
-      Object.assign(cam, { y: ground0 + (ring ? ringLimits.start : span * 0.04), yaw: ring ? Math.PI / 2 : 0, pitch: -0.22 });
+      const above = ring ? ringLimits.start : torus ? torusLimits.start : span * 0.04;
+      Object.assign(cam, { y: ground0 + above, yaw: ring ? Math.PI / 2 : 0, pitch: -0.22 });
       keepAboveGround();
     }
 
@@ -1692,6 +2015,7 @@
       waterMaterial.uniforms.uTime.value = clock;
       applyCamera();
       if (ring) ringLighting();
+      else if (torus) torusLighting();
       updateDetail(false);
       placePins();
       try { render(); } catch (error) { message(error.message); return; }
@@ -1741,6 +2065,8 @@
         ground = loaded instanceof ArrayBuffer ? core.decodeGround(loaded) : loaded;
         ring = rings ? rings.ringOf(ground.header) : null;
         ringLimits = ring ? rings.limits(ring, ground.header.max_m) : null;
+        torus = !ring && tori ? tori.torusOf(ground.header) : null;
+        torusLimits = torus ? tori.limits(torus) : null;
         const first = !picture;
         if (first) setPicture(heightPicture(ground));
         if (first && ring) {
@@ -1752,6 +2078,12 @@
           const slider = $('hour');
           slider.max = String(ring.cycleHours);
           slider.step = String(Math.min(0.25, ring.cycleHours / 96));
+        }
+        if (first && torus) {
+          // The hour slider runs over the doughnut's own day.
+          const slider = $('hour');
+          slider.max = String(torus.dayHours);
+          slider.step = String(Math.min(0.25, torus.dayHours / 96));
         }
         installGround();
         if (first) {
@@ -1937,7 +2269,7 @@
       disposeObject(terrain); disposeObject(sea); disposeObject(models); disposeObject(sky);
       terrain = null; sea = null; models = null; sky = null;
       texture?.dispose(); texture = null;
-      terrainMaterial?.dispose(); waterMaterial?.dispose(); riverMaterial?.dispose(); skyMaterial?.dispose();
+      terrainMaterial?.dispose(); waterMaterial?.dispose(); seaMaterial?.dispose(); riverMaterial?.dispose(); skyMaterial?.dispose();
       terrainMaterial = null;
       renderer?.dispose(); renderer = null;
     }
@@ -2136,7 +2468,8 @@
         chunks: chunks.length, steps: chunks.map(entry => entry.step), pins: pins.length,
         rivers: riverIndex?.lines || 0,
         exporting: Boolean(exporting), contextLost, quality: { ...quality.state },
-        ring: Boolean(ring), mode: mode(), where: where(), limits: ringLimits ? { ...ringLimits } : null,
+        ring: Boolean(ring), torus: Boolean(torus), mode: mode(), where: where(),
+        limits: ringLimits ? { ...ringLimits } : torusLimits ? { ...torusLimits } : null,
         drawn: chunks.filter(entry => entry.mesh?.visible !== false && entry.mesh).length }),
       savePicture,
       look: pose => { setPose({ ...cam, ...pose }); keepAboveGround(); },
