@@ -8,6 +8,12 @@ CartoVox 1.1.3 follows CartoVox 1.1.2, released on 6 December 2026.
 - Rough edges smoothed across the app.
 - Translations and layouts checked again.
 
+## Fixes
+
+- In the installed app, "Original" (Map layers and Atlas plates), "Poster PDF" and "Open base
+  PNG" now save the file from inside CartoVox. They used to open the system browser, which
+  showed only {"error": "This API requires the application window"}.
+
 ## Speed
 
 - Worlds build faster on Windows. CartoVox's build workers have no window, and Windows 11 could

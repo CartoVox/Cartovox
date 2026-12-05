@@ -217,7 +217,36 @@
         return services.desktopIntegrationDomain.initialize();
       }
 
+      /* In the installed app a new-window link leaves the window: pywebview
+         hands it to the system browser, which has no window credential, so
+         every link to the app's own files ("Original", "Poster PDF", "Open
+         base PNG") showed {"error": "This API requires the application
+         window"} in Safari or Edge. There, such a link is saved from inside
+         the window instead, like every other export. A browser keeps its tab. */
+      function appFileLink(event) {
+        if (!window.pywebview || event.defaultPrevented || event.button > 0
+            || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+        const link = event.target?.closest?.('a[href][target="_blank"]');
+        if (!link || link.classList.contains('disabled')
+            || link.getAttribute('aria-disabled') === 'true') return null;
+        let address;
+        try { address = new URL(link.getAttribute('href'), window.location.href); }
+        catch (_error) { return null; }
+        if (address.origin !== window.location.origin || !address.pathname.startsWith('/api/')) return null;
+        return address.pathname + address.search;
+      }
+
+      function keepAppFileLinksInTheWindow() {
+        document.addEventListener('click', event => {
+          const address = appFileLink(event);
+          if (!address) return;
+          event.preventDefault();
+          openAppFile(address, '_blank');
+        }, true);
+      }
+
       function setupDesktopIntegration() {
+        keepAppFileLinksInTheWindow();
         return services.desktopIntegrationDomain.init();
       }
 
