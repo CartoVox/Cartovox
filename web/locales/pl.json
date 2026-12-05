@@ -20292,6 +20292,7 @@
     "Rivers leaving coastal lakes can build deltas; lakes sharing a flat crest settle instead of draining storage.": "Rzeki wypływające z jezior przybrzeżnych mogą budować delty; jeziora o wspólnym płaskim progu wyrównują się, zamiast opróżniać zapas wody.",
     "Rivers meander as their slope and size set and bend across open plains; big lowland rivers wind most.": "Rzeki meandrują zależnie od spadku i wielkości i wiją się po otwartych równinach; duże rzeki nizinne kręcą najbardziej.",
     "Rivers must be true or false": "Rzeki muszą mieć wartość true albo false",
+    "Rivers now run to the shores of the lakes they enter and leave, instead of stopping short.": "Rzeki sięgają teraz brzegu jezior, do których wpływają i z których wypływają, zamiast kończyć się przed nimi.",
     "Rivers on an imported map run down to the coast in their own valleys; river guides add lakes and basins.": "Rzeki na importowanej mapie spływają do wybrzeża własnymi dolinami; warstwy pomocnicze rzek dodają jeziora i baseny.",
     "Rivers on the shore enter the sea directly; drawn rivers end at the coast and bend through diagonal steps.": "Rzeki przy brzegu wpadają prosto do morza; rysowane rzeki kończą się na wybrzeżu i zakręcają w krokach ukośnych.",
     "Rivers ranked from small streams to great rivers": "Rzeki od małych strumieni po wielkie rzeki",
