@@ -443,9 +443,12 @@ const replanned=await castle.replanCastle(keep,{seed:11});
 out({edits:rebuilt.header.intent.terrainEdits.map(e=>e.id),lake:rebuilt.terrain.isWet([500,0]),dry:!rebuilt.terrain.isWet([-600,0]),
  placed:rebuilt.header.population.placed,siteEdits:onSite.intent.terrainEdits.length,siteGround:onSite.terrain===site,
  plain:editor.planInput(planned,again).intent===undefined,sketchInput:!!editor.planInput(sketched,again).intent,
+ picked:editor.terrainEditAt([500,0],rebuilt.header.intent,{field:rebuilt.terrain})?.id??null,
  castleLake:keep.terrain.isWet([500,0]),replannedLake:replanned.terrain.isWet([500,0]),noDrawing:editor.castleGround(planned,castleRecipe)===null});
 """)
     assert result['edits'] == ['t1'] and result['lake'] and result['dry']
+    # The kept lake is still the author's shape: the Select tool picks it to move or delete.
+    assert result['picked'] == 't1'
     assert result['placed'] > 2500
     assert result['siteEdits'] == 1 and result['siteGround']
     assert result['plain'] and result['sketchInput']
