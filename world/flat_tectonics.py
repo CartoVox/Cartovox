@@ -90,6 +90,21 @@ def continent_count(grid) -> int:
     return int(np.clip(round(grid.world_area_km2 / KM2_PER_CONTINENT), lo, hi))
 
 
+def _level(grid, values, share_below):
+    """The value with ``share_below`` of the world under it: by cells on a
+    sheet of equal cells, by area on a doughnut, whose outer cells are
+    wider than its inner (world/planar_grid.py ``TorusGrid``)."""
+    inside = grid.inside
+    if grid.torus is None:
+        return float(np.quantile(values[inside], share_below))
+    held = values[inside]
+    order = np.argsort(held, kind="stable")
+    area = grid.cell_area_km2[inside][order]
+    total = np.cumsum(area)
+    at = int(np.searchsorted(total, share_below * total[-1]))
+    return float(held[order][min(at, held.size - 1)])
+
+
 def edge_distance_km(grid) -> np.ndarray | None:
     """Every cell's distance to the world's edge: the sheet's edge for a
     rectangle, the void for an outline; None on a torus, which has none."""
@@ -253,8 +268,10 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None) -> FlatTecto
     if grid.edge == "ring":
         from .ringworld import shape_continents
         score = shape_continents(score, grid, cfg, cy)
-    held = score[inside]
-    cut = float(np.quantile(held, 1.0 - crust_area / grid.world_area_km2))
+    elif grid.edge == "torus":
+        from .torus_world import shape_continents
+        score = shape_continents(score, grid, cfg, cy)
+    cut = _level(grid, score, 1.0 - crust_area / grid.world_area_km2)
     crust = (score > cut) & inside
     soft = np.clip((score - cut) / 0.12 + 0.5, 0.0, 1.0)
     soft = grid.smooth(soft, passes=2, weight=0.5)
@@ -274,6 +291,9 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None) -> FlatTecto
     shield = 450.0 + 380.0 * grid.fbm(noise, 5, 4.0, 2.0, 0.5, offset=5.1)
     basins = -260.0 * np.clip(grid.fbm(noise, 3, 2.2, 2.0, 0.5, offset=19.3), 0.0, 1.0)
     fabric = 0.55 + 0.45 * grid.ridged(noise, 6, 9.0, 2.05, 0.5, offset=13.1)
+    if grid.edge == "torus":
+        from .torus_world import ruggedness
+        fabric = fabric * ruggedness(grid)
     rate = np.clip(conv_rate, 0.0, 1.0)
     collision = (conv_kind == CONT_CONT) * max_m * (0.45 + 0.55 * rate) * _bump(d_conv, 260.0)
     coastal = (conv_kind == CONT_OCEAN) * 0.55 * max_m * (0.4 + 0.6 * rate) * _bump(d_conv, 180.0)
@@ -297,10 +317,10 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None) -> FlatTecto
     if sinks:
         # Toward the deep sea, not deeper than it: a trench near the edge
         # keeps its depth.
-        level = float(np.quantile(elev[inside], 1.0 - land_share))
+        level = _level(grid, elev, 1.0 - land_share)
         towards = np.clip(1.0 - edge_km / sink_km, 0.0, 1.0) ** 1.5
         elev = elev + (np.minimum(elev, level - EDGE_SINK_M) - elev) * towards
-    level = float(np.quantile(elev[inside], 1.0 - land_share))
+    level = _level(grid, elev, 1.0 - land_share)
     if sinks:
         always_sea = edge_km < EDGE_SEA_SHARE * sink_km
         elev = np.where(always_sea, np.minimum(elev, level - 150.0), elev)

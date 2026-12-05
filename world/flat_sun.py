@@ -92,6 +92,9 @@ def sunlight(grid, cfg) -> FlatSunlight:
     if grid.edge == "ring":
         from . import ringworld
         return ringworld.sunlight(grid, cfg)
+    if grid.edge == "torus":
+        from . import torus_world
+        return torus_world.sunlight(grid, cfg)
     model = clean_sun(getattr(cfg, "flat_sun", "circling"))
     height_km = max(1.0, float(getattr(cfg, "flat_sun_height_km", 3000.0)))
     half_diagonal = 0.5 * math.hypot(grid.width_km, grid.height_km)

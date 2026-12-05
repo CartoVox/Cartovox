@@ -52,7 +52,13 @@ NIGHT_RGB = (12, 22, 40)
 NIGHT_ALPHA = 0.74
 #: The marks of a flat world's year (world/place_almanac.py MARK_WORDS).
 MARK_WORDS = {"widest_path": Text("The sun's widest path"),
-              "nearest_path": Text("The sun's nearest path")}
+              "nearest_path": Text("The sun's nearest path"),
+              "north_midwinter": Text("Midwinter on the tube's north side"),
+              "north_spring": Text("The equinox after the north's midwinter"),
+              "north_midsummer": Text("Midsummer on the tube's north side"),
+              "north_autumn": Text("The equinox after the north's midsummer")}
+#: Samples of a doughnut's day for its almanac (each a ray to the sun).
+TORUS_DAY_STEPS = 240
 
 
 def is_flat(world_dir: str) -> bool:
@@ -72,6 +78,11 @@ def _setup(world_dir: str):
     from .ringworld import properties
     ring = properties(cfg) if grid.edge == "ring" else None
     half_diagonal = 0.5 * math.hypot(grid.width_km, grid.height_km)
+    if grid.edge == "torus":
+        from .torus_world import spin_hours
+        return {"cfg": cfg, "grid": grid, "model": "torus", "height_km": None, "reach_km": None,
+                "swing": 0.0, "mean_radius_km": 0.0, "day_hours": spin_hours(cfg),
+                "year_days": float(getattr(cfg, "year_length_days", 365.25) or 365.25)}
     return {
         "cfg": cfg, "grid": grid, "model": cfg.ring_light_source if ring else clean_sun(getattr(cfg, "flat_sun", "circling")),
         "height_km": ring["radius_km"] if ring else max(1.0, float(cfg.flat_sun_height_km)),
@@ -115,8 +126,15 @@ def _hours(value: float) -> str:
     return f"{value:,.1f} h" if value < 100 else f"{value:,.0f} h"
 
 
-def year_marks(model: str, swing: float, year_days: float) -> list[dict]:
-    """The two turns of a moving sun's path, on days counted from zero."""
+def year_marks(model: str, swing: float, year_days: float, tilt: float = 0.0) -> list[dict]:
+    """The two turns of a moving sun's path, on days counted from zero; a
+    tilted doughnut's solstices and equinoxes."""
+    if model == "torus":
+        if tilt <= 0.0:
+            return []
+        return [{"id": key, "label": MARK_WORDS[key], "day_of_year": year_days * share}
+                for key, share in (("north_midwinter", 0.0), ("north_spring", 0.25),
+                                   ("north_midsummer", 0.5), ("north_autumn", 0.75))]
     if model in ("fixed", "orbital", "central", "distributed") or swing <= 0.0:
         return []
     return [{"id": key, "label": MARK_WORDS[key], "day_of_year": day}
@@ -147,6 +165,17 @@ def sun_day(setup, x_km: float, y_km: float, phase: float) -> Dict[str, Any]:
     sunset in local solar time, the noon sun's height, and the second sun's
     rise and set under twin suns."""
     day_hours = setup["day_hours"]
+    if setup["model"] == "torus":
+        from .torus_world import day_at
+        grid = setup["grid"]
+        v = 2.0 * math.pi * y_km / grid.height_km
+        day = day_at(setup["cfg"], v, phase, steps=TORUS_DAY_STEPS)
+        return {"daylight_hours": round(day["daylight_hours"], 2),
+                "sunrise": _clock(day["sunrise_h"]) if day["sunrise_h"] is not None else None,
+                "sunset": _clock(day["sunset_h"]) if day["sunset_h"] is not None else None,
+                "noon_altitude_deg": day["noon_altitude_deg"],
+                "declination_deg": day["declination_deg"], "polar": day["polar"],
+                "shadow_hours": round(day["shadow_hours"], 2)}
     if setup["model"] in ("central", "orbital", "distributed"):
         fraction = 0.5 if setup["model"] == "orbital" else setup["cfg"].ring_daylight
         hours = day_hours * fraction
@@ -216,6 +245,9 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
     year_days = setup["year_days"]
     day_hours = setup["day_hours"]
     length = year_days / 12.0 if step == "month" else 7.0
+    if setup["model"] == "torus" and step != "month":
+        # A doughnut's days are hours long: its weeks are Earth weeks.
+        length = year_days / max(1.0, round(year_days * day_hours / (7.0 * 24.0)))
     rows = []
     start = 0.0
     while start < year_days - 1e-6:
@@ -226,7 +258,8 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
         rows.append(row)
         start += length
     marks = []
-    for mark in year_marks(setup["model"], setup["swing"], year_days):
+    for mark in year_marks(setup["model"], setup["swing"], year_days,
+                           float(getattr(setup["cfg"], "axial_tilt_deg", 0.0) or 0.0)):
         day = mark["day_of_year"]
         sun = sun_day(setup, x_km, y_km, 2.0 * math.pi * day / year_days)
         marks.append({"day": round(day + 1, 1), "id": mark["id"], "label": mark["label"],
@@ -239,8 +272,8 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
         "step": step, "year_days": round(year_days, 2), "day_hours": round(day_hours, 3),
         "fixed_light": setup["model"] == "fixed" or (setup["model"] in ("central", "distributed") and setup["cfg"].ring_daylight == 1),
         "sun": {"model": setup["model"],
-                "height_km": None if setup["model"] in ("orbital", "distributed") else round(setup["height_km"], 1),
-                "reach_km": None if setup["model"] in ("central", "orbital", "distributed") else round(setup["reach_km"], 1)},
+                "height_km": None if setup["model"] in ("orbital", "distributed", "torus") else round(setup["height_km"], 1),
+                "reach_km": None if setup["model"] in ("central", "orbital", "distributed", "torus") else round(setup["reach_km"], 1)},
         "rows": rows, "seasons": marks, "moon": [],
         "daylight": {"longest_hours": max(lengths), "shortest_hours": min(lengths)},
         "eclipses": {"events": []}, "tides": None, "sky": [],
@@ -248,7 +281,30 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
     from .place_almanac import clock
     notes = [Text("Times are local solar time on this world's {hours}-hour clock; noon is "
                   "{noon}.", hours=f"{day_hours:g}", noon=clock(day_hours / 2.0))]
-    if setup["model"] in ("central", "orbital", "distributed"):
+    if setup["model"] == "torus":
+        from .torus_world import place
+        cfg = setup["cfg"]
+        here = place(cfg, 2.0 * math.pi * y_km / grid.height_km)
+        here["shadow_hours_rows"] = [row.get("shadow_hours") for row in rows]
+        out["torus"] = here
+        side = {"outer": Text("near the outer equator"), "inner": Text("near the inner equator, inside the hole"),
+                "north": Text("on the tube's north side"), "south": Text("on the tube's south side")}[here["side"]]
+        notes.append(Text("This place lies {side}, {angle}° round the tube from the outer equator, {axis} km "
+                          "from the spin axis.", side=side, angle=f"{here['v_deg']:g}",
+                          axis=f"{here['axis_km']:,.0f}"))
+        notes.append(Text("The doughnut turns once every {turn}: a day here. Gravity is {gravity} m/s², "
+                          "self-gravity less the pull of the spin.", turn=_hours(here["spin_hours"]),
+                          gravity=f"{here['gravity_ms2']:.2f}"))
+        notes.append(Text("Over the year it gets {flux} W/m² of sunlight on average, and the far side of the "
+                          "ring hides the risen sun for {shadow} of each day.",
+                          flux=f"{here['sunlight_wm2']:,.0f}", shadow=_hours(here["shadow_hours"])))
+        tilt = float(getattr(cfg, "axial_tilt_deg", 0.0) or 0.0)
+        if tilt <= 0.0:
+            notes.append(Text("With no axial tilt there are no seasons, and the inner equator never sees the sun."))
+        else:
+            notes.append(Text("A {tilt}° tilt gives seasons; inside the hole they come twice a year, round "
+                              "both solstices.", tilt=f"{tilt:g}"))
+    elif setup["model"] in ("central", "orbital", "distributed"):
         if setup["model"] == "orbital":
             notes.append(Text("An orbiting habitat faces the distant star for half of each spin."))
         elif setup["model"] == "distributed":
@@ -279,7 +335,7 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
     if setup["model"] == "twin":
         notes.append(Text("The second sun rides half a day behind the first: it rises and sets "
                           "about local midnight."))
-    if setup["model"] not in ("central", "orbital", "distributed"):
+    if setup["model"] not in ("central", "orbital", "distributed", "torus"):
         notes.append(Text("A flat world has no orbit: no equinoxes, and no moon to keep phases "
                           "or tides by."))
     out["note"] = Joined(notes, " ")
@@ -296,6 +352,9 @@ def light_at(setup, month: float, hour: float) -> np.ndarray:
     model's) and an hour of the north edge's clock."""
     from .flat_sun import _lit
     grid = setup["grid"]
+    if setup["model"] == "torus":
+        from .torus_world import lit_cells
+        return (lit_cells(grid, setup["cfg"], month, hour) > 0.0).astype(float)
     if setup["model"] in ("central", "orbital", "distributed"):
         from .ringworld import clock_offset, lit_at
         phase = clock_offset(setup["cfg"], grid.x2d_km / grid.width_km)

@@ -275,6 +275,16 @@ def hollow_parts(grid, mask):
     return parts
 
 
+def area_weight(grid):
+    """Each cell's area over a chart cell's, flattened (world/planar_grid.py
+    ``TorusGrid``), or None on a sheet of equal cells: water gathered down
+    the drainage tree is a volume, so a doughnut's wider outer cells give
+    more of it."""
+    if getattr(grid, "torus", None) is None:
+        return None
+    return (np.asarray(grid.cell_area_km2, dtype=float) / grid.cell_km ** 2).reshape(-1)
+
+
 def settle_hollows(grid, elevation, land) -> Hollows:
     """Fill the overfilled hollows to their brims and keep the underfilled
     ones, which may hold lakes (step 1 of the module's docstring)."""
@@ -283,7 +293,11 @@ def settle_hollows(grid, elevation, land) -> Hollows:
     downstream, filled = flood(grid, z, land)
     depth = np.where(land, filled - z, 0.0)
     cell_km2 = grid.cell_km ** 2
-    catchment = accumulate(downstream, land.reshape(-1).astype(float) * cell_km2).reshape(z.shape)
+    weight = area_weight(grid)
+    gathered = land.reshape(-1).astype(float) * cell_km2
+    if weight is not None:
+        gathered = gathered * weight
+    catchment = accumulate(downstream, gathered).reshape(z.shape)
     ground = z.copy().reshape(-1)
     kept = np.zeros(z.size, dtype=bool)
     flat_depth = depth.reshape(-1)
@@ -295,7 +309,8 @@ def settle_hollows(grid, elevation, land) -> Hollows:
         deepest = float(flat_depth[cells].max())
         hollow_cells += cells.size
         shape = float(flat_depth[cells].mean()) / max(deepest, 1e-9)
-        room = SUBSIDENCE_MM_YR * cells.size * cell_km2 * shape
+        count = cells.size if weight is None else float(weight[cells].sum())
+        room = SUBSIDENCE_MM_YR * count * cell_km2 * shape
         sediment = DENUDATION_MM_YR * float(flat_catchment[cells].max())
         if deepest >= LAKE_DEPTH_M and room > sediment:
             kept[cells] = True
@@ -416,22 +431,30 @@ def water(grid, cfg, ground, land, kept, monthly_c, rain_monthly_mm, pet_monthly
     to_m3s = cell_m2 / 1000.0 / month_seconds
     # Each kept hollow's lake: what flows in over a year against what its
     # surface loses, mm a year as m3/s.
-    gross = accumulate(downstream, runoff.reshape(months, -1)).reshape((months,) + shape)
+    weight = area_weight(grid)
+
+    def volume(values):
+        # Depths as volumes in chart cells: a doughnut's cells differ.
+        return values if weight is None else values * weight.reshape(values.shape[-1:])
+
+    gross = accumulate(downstream, volume(runoff.reshape(months, -1))).reshape((months,) + shape)
     inflow = gross.mean(axis=0) * to_m3s
     open_loss = np.maximum(pet_monthly_mm - rain_monthly_mm, 0.0).mean(axis=0) * to_m3s
+    if weight is not None:
+        open_loss = open_loss * weight.reshape(shape)
     lake, lake_regime, lake_depth, lake_counts = _lakes(
         grid, np.asarray(kept, dtype=bool) & land, ground, brim, inflow, open_loss)
     # A lake's surface takes the rain on it and loses its evaporation: the
     # months' flow, with what a lake loses taken from what it passes on.
     local = np.where(lake[None], rain_monthly_mm - pet_monthly_mm, runoff)
-    flow = accumulate(downstream, local.reshape(months, -1), clip=lake.reshape(-1))
+    flow = accumulate(downstream, volume(local.reshape(months, -1)), clip=lake.reshape(-1))
     discharge = np.maximum(flow, 0.0).reshape((months,) + shape) * to_m3s
     discharge = np.where(land[None], discharge, 0.0)
     mean = discharge.mean(axis=0)
     low = discharge.min(axis=0)
     peak = discharge.max(axis=0)
     permanence = np.divide(low, np.maximum(mean, 1e-9), out=np.zeros(shape), where=mean > 0.0)
-    drainage = accumulate(downstream, land.reshape(-1) * grid.cell_km ** 2).reshape(shape)
+    drainage = accumulate(downstream, volume(land.reshape(-1) * grid.cell_km ** 2)).reshape(shape)
     threshold = max(float(getattr(cfg, "river_threshold_km2", 9000.0)),
                     CHANNEL_MIN_CELLS * grid.cell_km ** 2)
     # As the globe draws them: a channel where the flow has converged, more

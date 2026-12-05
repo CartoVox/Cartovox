@@ -176,8 +176,9 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
         out_dir, preview_callback, fields=False,
         draw=lambda stage, values: lp.numbered_picture(out_dir, "flat",
                                                        live_picture(grid, stage, values)))
-    kind = "ringworld" if grid.edge == "ring" else "flat world (experimental)"
-    sun_model = cfg.ring_light_source if grid.edge == "ring" else flat_sun.clean_sun(cfg.flat_sun)
+    kind = {"ring": "ringworld", "torus": "doughnut planet"}.get(grid.edge, "flat world (experimental)")
+    sun_model = (cfg.ring_light_source if grid.edge == "ring" else "star" if grid.edge == "torus"
+                 else flat_sun.clean_sun(cfg.flat_sun))
     say(f"{kind}: {grid.w}x{grid.h} cells of {grid.cell_km:.1f} km, "
         f"{grid.edge} edge, {sun_model} sun")
     progress(0.05, "plates")
@@ -286,6 +287,9 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
         if name == "relief" and grid.edge == "ring":
             from .ringworld import portrait
             portrait(image, cfg).save(os.path.join(out_dir, "maps", "ringworld.png"))
+        if name == "relief" and grid.edge == "torus":
+            from .torus_world import portrait as torus_portrait
+            torus_portrait(image, cfg).save(os.path.join(out_dir, "maps", "torus.png"))
         if name in CARD_SHEETS:
             image.save(os.path.join(out_dir, CARD_SHEETS[name]), optimize=True)
             # The clean copy the players' handout, the interactive page and
@@ -298,6 +302,9 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
     if grid.edge == "ring":
         from .ringworld import properties
         summary["ringworld"] = properties(cfg)
+    if grid.edge == "torus":
+        from .torus_world import properties as torus_properties
+        summary["torus"] = torus_properties(cfg)
     summary["sculpt_marks"] = len(marks)
     summary["ground"] = flat_ground.measures(ground)
     summary["peoples"] = {"counts": peoples.summary["counts"], "named": peoples.summary["named"]}
@@ -331,6 +338,9 @@ def _summary(cfg, grid, tec, sun, clim) -> Dict[str, Any]:
     inside = grid.inside
     land = tec.land
     area = grid.cell_km ** 2
+    # A doughnut's cells differ in size: its land is measured cell by cell.
+    land_km2 = (float(grid.cell_area_km2[land].sum()) if grid.torus is not None
+                else float(land.sum()) * area)
 
     def stat(values):
         values = np.asarray(values)
@@ -354,8 +364,9 @@ def _summary(cfg, grid, tec, sun, clim) -> Dict[str, Any]:
         "sun": sun.model,
         "sun_path_km": list(sun.path_km),
         "world_area_km2": round(grid.world_area_km2),
-        "land_share": round(float(land[inside].mean()), 4),
-        "land_area_km2": round(float(land.sum()) * area),
+        "land_share": round(land_km2 / grid.world_area_km2 if grid.torus is not None
+                            else float(land[inside].mean()), 4),
+        "land_area_km2": round(land_km2),
         "plates": len(tec.plates),
         "elevation_m": stat(tec.elevation[inside]),
         "insolation_wm2": stat(sun.annual[inside]),
@@ -509,6 +520,7 @@ def label_landmasses(grid, land):
     listed = []
     area = grid.cell_km ** 2
     for rank, row in enumerate(rows, 1):
+        area_km2 = float(len(row["cells"])) * area
         cells = row["cells"]
         landmass_id[cells[:, 0], cells[:, 1]] = rank
         x = grid.x_km[cells[:, 1]]
@@ -518,12 +530,14 @@ def label_landmasses(grid, land):
             lat, lon = row["centroid_lat"], row["centroid_lon"]
             x_mid, y_mid = grid.frame_point(lat, lon)
             span = np.linalg.norm(row["span_cells"]) * grid.cell_km
+            if grid.torus is not None:
+                area_km2 = row["area_km2"]
         else:
             lat, lon = grid.frame_degrees(x_mid, y_mid)
             span = math.hypot(x.max() - x.min(), y.max() - y.min())
         listed.append({
             "id": rank, "label": f"L{rank}",
-            "area_km2": round(float(len(cells)) * area, 1),
+            "area_km2": round(area_km2, 1),
             "n_cells": int(len(cells)),
             "centroid_lat": round(float(lat), 4), "centroid_lon": round(float(lon), 4),
             "x_km": round(x_mid, 1), "y_km": round(y_mid, 1),

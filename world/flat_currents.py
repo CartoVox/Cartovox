@@ -125,7 +125,7 @@ def islands(grid, sea):
     return out
 
 
-def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta):
+def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta, spin=None):
     """The gyres and surface currents on the climate grid ``cgrid``
     (world/flat_climate.py ``ClimateGrid``) from the months' winds, for the
     spin's Coriolis parameter ``f0`` and its northward strengthening
@@ -138,13 +138,25 @@ def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta):
     current passes between an island and the mainland by as much as the
     wind round the island drives. It is solved by superposition: the gyre
     with every coast at ``psi = 0``, one more field per island at
-    ``psi = 1`` on it, and the small system of each island's sum."""
+    ``psi = 1`` on it, and the small system of each island's sum.
+
+    ``spin`` is a doughnut's Coriolis parameter and its northward gradient
+    row by row (world/flat_climate.py ``_torus_spin``): there ``beta``
+    changes sign between the outer and inner equators, the Laplacian takes
+    the surface's metric (world/flat_climate.py ``metric``) and the wind's
+    drift turns with the local ``f``."""
     grid = cgrid.grid
     st = cgrid.stencil
     sea = (sea_share >= SEA_SHARE) & grid.inside
     basin = basins(grid, sea)
     dx = grid.cell_km * 1000.0
     friction = max(BOTTOM_FRICTION, beta * BOUNDARY_CELLS * dx)
+    if spin is not None:
+        from .flat_climate import metric
+        faces = metric(grid)
+        beta_cells = np.repeat(np.asarray(spin[1], dtype=float), grid.w)
+        # The narrowest western layer on the doughnut is resolved.
+        friction = max(BOTTOM_FRICTION, float(np.abs(beta_cells).max()) * BOUNDARY_CELLS * dx)
     tx, ty = wind_stress(u_monthly, v_monthly)
     de_y, dn_x = grid.gradient(ty)[0], grid.gradient(tx)[1]
     curl = (de_y - dn_x) / 1000.0                      # N/m3 (gradients are per km)
@@ -160,6 +172,11 @@ def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta):
         elif d == WEST:
             coefficient = lap - beta / (2.0 * dx)
         coefficients.append(coefficient)
+    if spin is not None:
+        sx = faces.area / (grid.dy_km / grid.cell_km)
+        coefficients = [lap * faces.diffusion[EAST] + beta_cells / (2.0 * dx * sx),
+                        lap * faces.diffusion[WEST] - beta_cells / (2.0 * dx * sx),
+                        lap * faces.diffusion[NORTH], lap * faces.diffusion[SOUTH]]
     island = islands(grid, sea).reshape(-1)
     count = int(island.max())
     # Row 0: every coast at 0. Row k: island k held at 1, no wind.
@@ -170,7 +187,8 @@ def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta):
         neighbour_island = padded[st.neighbour[d]]
         for k in range(1, count + 1):
             rhs[k] -= np.where(active & (neighbour_island == k), coefficients[d], 0.0)
-    diag = np.where(active, -4.0 * lap, 1.0).reshape(1, -1)
+    centre = -4.0 * lap if spin is None else -lap * faces.diffusion.sum(axis=0)
+    diag = np.where(active, centre, 1.0).reshape(1, -1)
     # A whisper of damping keeps a sea with no coast at all (a torus of
     # water) from having a free constant.
     diag = diag - np.where(active, 1e-4 * lap, 0.0).reshape(1, -1)
@@ -190,7 +208,7 @@ def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta):
         full = np.zeros((4, 1, n))
         for d in range(4):
             full[d, 0] = np.where(st.neighbour[d] < n, coefficients[d], 0.0)
-        full_diag = np.full((1, n), -4.0 * lap)
+        full_diag = np.broadcast_to(np.asarray(centre, dtype=float), (n,)).reshape(1, n)
         applied = st.matvec(full_diag, full, fields)
         matrix = np.zeros((count, count))
         target = np.zeros(count)
@@ -213,9 +231,14 @@ def solve(cgrid, sea_share, u_monthly, v_monthly, f0, beta):
     wind_u = u_monthly.mean(axis=0)
     wind_v = v_monthly.mean(axis=0)
     turn = math.copysign(min(math.radians(45.0), math.atan(abs(f0) / _air_friction())), f0) if f0 else 0.0
+    cos, sin = math.cos, math.sin
+    if spin is not None:
+        local = np.asarray(spin[0], dtype=float)[:, None]
+        turn = np.sign(local) * np.minimum(math.radians(45.0), np.arctan(np.abs(local) / _air_friction()))
+        cos, sin = np.cos, np.sin
     # The drift is turned with the spin, to the right for a positive turn.
-    drift_u = DRIFT_SHARE * (wind_u * math.cos(turn) + wind_v * math.sin(turn))
-    drift_v = DRIFT_SHARE * (-wind_u * math.sin(turn) + wind_v * math.cos(turn))
+    drift_u = DRIFT_SHARE * (wind_u * cos(turn) + wind_v * sin(turn))
+    drift_v = DRIFT_SHARE * (-wind_u * sin(turn) + wind_v * cos(turn))
     u = np.where(sea, gyre_u + drift_u, 0.0)
     v = np.where(sea, gyre_v + drift_v, 0.0)
     return Currents(u=u, v=v, psi=psi, gyre_u=gyre_u, gyre_v=gyre_v, basin=basin, beta=beta, friction=friction,

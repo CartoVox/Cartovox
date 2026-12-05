@@ -316,8 +316,42 @@ def climate_grid(grid, cells: Optional[int] = None) -> ClimateGrid:
     probe = ClimateGrid(fine=grid, k=k, grid=None, stencil=None)
     probe.grid = type("Size", (), {"h": hc, "w": wc})()
     inside = probe.down(grid.inside.astype(float)) > 0.0
-    coarse = PlanarGrid(wc, hc, grid.cell_km * k, edge=grid.edge, inside=inside)
+    if grid.torus is not None:
+        from .planar_grid import TorusGrid
+        coarse = TorusGrid(wc, hc, *grid.torus)
+    else:
+        coarse = PlanarGrid(wc, hc, grid.cell_km * k, edge=grid.edge, inside=inside)
     return ClimateGrid(fine=grid, k=k, grid=coarse, stencil=stencil(hc, wc, grid.wraps, grid.wraps_y))
+
+
+def metric(grid):
+    """A doughnut's face factors for the five-point solves (None on a sheet
+    of equal square cells): with each row's east-west scale ``sx`` and the
+    north-south scale ``sy`` against the chart cell (world/planar_grid.py
+    ``TorusGrid``), a cell is ``sx sy`` chart cells in area, its east and
+    west faces ``sy`` long and its north and south faces the mean ``sx`` of
+    the two rows. ``diffusion`` turns a chart diffusion coefficient into
+    the finite-volume one through each face (E, W: ``1 / sx^2``; N, S:
+    ``sx_face / (sx sy^2)``), ``length`` scales a velocity on a face to its
+    flux and ``area`` divides a face flux by the cell's area; each is
+    (4, n) or (n,), cells flattened row by row."""
+    if getattr(grid, "torus", None) is None:
+        return None
+    w = grid.w
+    sx = np.asarray(grid.row_scale, dtype=float)
+    sy = grid.dy_km / grid.cell_km
+    north = 0.5 * (sx + np.roll(sx, 1))
+    south = 0.5 * (sx + np.roll(sx, -1))
+
+    def spread(values):
+        return np.repeat(values, w)
+
+    across = spread(1.0 / sx ** 2)
+    return SimpleNamespace(
+        diffusion=np.stack([across, across, spread(north / (sx * sy * sy)),
+                            spread(south / (sx * sy * sy))]),
+        length=np.stack([np.full(grid.h * w, sy), np.full(grid.h * w, sy), spread(north), spread(south)]),
+        area=spread(sx * sy))
 
 
 def label_four(mask, wraps: bool, wraps_y: bool | None = None) -> np.ndarray:
@@ -435,7 +469,13 @@ def _carried_heat(grid, psi, land_share):
     outward[SOUTH] = sw - se
     dx = grid.cell_km * 1000.0
     scale = WATER_HEAT * (CURRENT_HEAT_LAYER_M / LAYER_M) / (dx * dx)
-    return (scale * outward).reshape(4, h * w)
+    carried = (scale * outward).reshape(4, h * w)
+    faces = metric(grid)
+    if faces is not None:
+        # A face's transport is the streamfunction's difference whatever
+        # the metric; a doughnut's cell holds sx sy chart cells of water.
+        carried = carried / faces.area
+    return carried
 
 
 def energy_balance(cg, cfg, sun_c, land_share, currents=None) -> EnergyBalance:
@@ -456,6 +496,7 @@ def energy_balance(cg, cfg, sun_c, land_share, currents=None) -> EnergyBalance:
     dx = grid.cell_km * 1000.0
     face = np.stack([(st.neighbour[d] < n) & inside & inside_pad[st.neighbour[d]]
                      for d in range(4)])
+    faces_metric = metric(grid)
     advection = np.zeros((4, n))
     if currents is not None:
         advection = _carried_heat(grid, currents, share)
@@ -471,6 +512,8 @@ def energy_balance(cg, cfg, sun_c, land_share, currents=None) -> EnergyBalance:
         coefficient = np.stack([
             np.where(face[d], OLR_B * reach * 0.5 * (moist + moist_pad[st.neighbour[d]]), 0.0)
             for d in range(4)])
+        if faces_metric is not None:
+            coefficient = coefficient * faces_metric.diffusion
         base = OLR_B + coefficient.sum(axis=0) + np.maximum(advection, 0.0).sum(axis=0)
         off = (np.minimum(advection, 0.0) - coefficient)[:, None, :]
         forcing = flux * (1.0 - _albedo(months)) - a
@@ -513,6 +556,14 @@ def coriolis(grid, cfg):
     # of |f0| across half its height: the author's (``flat_spin_gradient``).
     gradient = getattr(cfg, "flat_spin_gradient", None)
     share = BETA_SHARE if gradient is None else float(np.clip(float(gradient), 0.0, MAX_SPIN_GRADIENT))
+    if getattr(grid, "torus", None) is not None:
+        # A doughnut spins as a planet: f = 2 Omega sin v round the tube
+        # (world/torus_world.py), held to the steepest turn this balance takes.
+        from .torus_world import coriolis_rows
+        rows, _beta_rows = coriolis_rows(grid, cfg)
+        most = AIR_FRICTION * math.tan(math.radians(MAX_TURN_DEG))
+        f = np.repeat(np.clip(rows, -most, most)[:, None], grid.w, axis=1)
+        return float(np.abs(f).max()), float(np.abs(_beta_rows).max()), f
     beta = 0.0
     if f0 and not grid.wraps:
         beta = abs(f0) * share / (grid.height_km * 500.0)
@@ -536,6 +587,16 @@ def spin_latitude(config, rows: int):
         lambda name, default: config.get(name, default) if config.get(name) is not None
         else default)
     rows = max(int(rows), 1)
+    if edge == "torus":
+        from .config import load_saved_config
+        from .planar_grid import torus_size
+        from .torus_world import spin_hours
+        cfg, _report = load_saved_config(dict(config))
+        v = 2.0 * math.pi * (0.5 - (np.arange(rows) + 0.5) / rows)
+        omega = 2.0 * math.pi / (spin_hours(cfg) * 3600.0)
+        f = 2.0 * omega * np.sin(v)
+        latitude = np.degrees(np.arcsin(np.clip(f / EARTH_SPIN, -1.0, 1.0)))
+        return latitude, 2.0 * math.pi * torus_size(lambda name, default: getattr(cfg, name, default))[1] / math.pi
     y_km = height_km / 2.0 - (np.arange(rows) + 0.5) * height_km / rows
     sheet = SimpleNamespace(wraps=edge == "wrap", height_km=height_km,
                             y2d_km=y_km[:, None])
@@ -711,7 +772,7 @@ def _rain_rates(grid, u, v, elevation):
     return base, OROGRAPHIC_EFFICIENCY * climb / VAPOUR_HEIGHT_M
 
 
-def carrier_flow(st, inside, U, V):
+def carrier_flow(st, inside, U, V, lengths=None):
     """The months' winds as the flows that carry the column's vapour through
     the climate cells' faces (m/s, outward from each cell), in the
     conservative donor-cell form the globe's transport uses
@@ -736,6 +797,10 @@ def carrier_flow(st, inside, U, V):
     raw = []
     for d, (own, sign) in enumerate(((U, 1.0), (U, -1.0), (V, 1.0), (V, -1.0))):
         raw.append(np.where(faces[d][None, :], sign * 0.5 * (own + _at(own, st, d)), 0.0))
+        if lengths is not None:
+            # A doughnut's faces differ in length: the flow is carried as
+            # each face's flux, so what leaves one cell enters the next.
+            raw[-1] = raw[-1] * lengths[d][None, :]
     divergence = sum(raw)
     count = faces.sum(axis=0).astype(float)
     open_cell = inside & (count > 0)
@@ -777,11 +842,17 @@ def moisture(cg, air, u, v, land_share, elevation, sea_ice, wetness=1.0) -> Mois
         return np.asarray(values, dtype=float).reshape(months, n)
 
     U, V = flat(u), flat(v)
-    faces, flows, divergent = carrier_flow(st, inside, U, V)
+    faces_metric = metric(grid)
+    faces, flows, divergent = carrier_flow(st, inside, U, V,
+                                           None if faces_metric is None else faces_metric.length)
     outflow = sum(np.maximum(flow, 0.0) for flow in flows) / dx
     off = np.stack([-np.maximum(-flows[d], 0.0) / dx for d in range(4)])
     # The eddies' mixing between neighbours inside the world.
     mixed = np.where(faces, VAPOUR_DIFFUSIVITY / (dx * dx), 0.0)
+    if faces_metric is not None:
+        outflow = outflow / faces_metric.area
+        off = off / faces_metric.area
+        mixed = mixed * faces_metric.diffusion
     outflow = outflow + mixed.sum(axis=0)[None, :]
     off = off - mixed[:, None, :]
     capacity = column_capacity(flat(air))
@@ -977,6 +1048,15 @@ def snow_share(monthly_c, monthly_mm):
 # The whole climate
 # ---------------------------------------------------------------------------
 
+def _torus_spin(grid, cfg):
+    """A doughnut's Coriolis parameter and its northward gradient on the
+    climate grid, row by row (s^-1, m^-1 s^-1); None on any other sheet."""
+    if getattr(grid, "torus", None) is None:
+        return None
+    from .torus_world import coriolis_rows
+    return coriolis_rows(grid, cfg)
+
+
 def _belt_air(grid, air):
     """The months' mean air over the world, °C."""
     return np.asarray(air).reshape(MONTHS, -1)[:, grid.inside.reshape(-1)].mean(axis=1)
@@ -1023,7 +1103,8 @@ def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     _p, u_c, v_c = pressure_winds(coarse, first_air, f_c, ground_c)
     if grid.edge == "ring":
         u_c, v_c = _held(coarse, u_c, v_c + rim_winds(coarse, cfg, _belt_air(coarse, first_air)))
-    currents = flat_currents.solve(cg, 1.0 - land_share, u_c, v_c, f0, beta)
+    spin = _torus_spin(coarse, cfg)
+    currents = flat_currents.solve(cg, 1.0 - land_share, u_c, v_c, f0, beta, spin=spin)
     carried = eg.down(cg.up(currents.psi))
     balance = energy_balance(eg, cfg, sun_e, energy_land, currents=carried)
     air = air_on_climate_grid(balance)
@@ -1031,7 +1112,7 @@ def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     belt_c = _belt_air(coarse, air)
     if grid.edge == "ring":
         u_c, v_c = _held(coarse, u_c, v_c + rim_winds(coarse, cfg, belt_c))
-    currents = flat_currents.solve(cg, 1.0 - land_share, u_c, v_c, f0, beta)
+    currents = flat_currents.solve(cg, 1.0 - land_share, u_c, v_c, f0, beta, spin=spin)
     lap("energy_winds_currents")
 
     land_t = eg.up(balance.land.reshape(shape_e))
