@@ -1305,9 +1305,15 @@ def _disc_info(world_dir: str, rid: str) -> Optional[Dict[str, Any]]:
     # The globe's radius lays its degrees on the disc's plane
     # (web/continent-maps.js discPlane); the warm ring and band are what the
     # Climate panel offers to change.
-    return {key: disc[key] for key in ("diameter_km", "rim_km", "sun", "span", "edge",
-                                       "rim_deg", "globe_radius_km", "warm", "band")
-            if key in disc}
+    out = {key: disc[key] for key in ("diameter_km", "rim_km", "sun", "span", "edge",
+                                      "rim_deg", "globe_radius_km", "warm", "band")
+           if key in disc}
+    if disc.get("faces") == "two":
+        # A two-sided disc's face switch and the face's own plane
+        # (world/disc_faces.py): which face this is, and both faces' maps.
+        out.update({key: disc[key] for key in ("faces", "face", "light", "unaware",
+                                               "region", "back_region") if key in disc})
+    return out
 
 
 def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dict[str, Any]:
