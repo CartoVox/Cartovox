@@ -2,7 +2,7 @@
 from dataclasses import replace
 import math
 
-from .ui_text import Text
+from .ui_text import Figure, Joined, Text
 
 OCEAN_PROFILE = ("abyssal_floor_m", "oceanic_base_m", "slope_depth_m",
                  "shelf_depth_outer_m", "shelf_depth_inner_m")
@@ -63,7 +63,10 @@ def _planet_checks(cfg, add):
     boil = float(boiling_point_c(pressure))
     # The sunlight that would give a 15 °C mean under this air.
     mild = _figure(max((288.15 - offsets) / EARTH_MEAN_K, 0.01) ** 4)
-    if not is_exomoon(cfg) and mean > boil - WATER_CYCLE_BOIL_RAMP_C:
+    from . import runaway_greenhouse
+    runaway = runaway_greenhouse.reading(cfg)
+    boiled = runaway_greenhouse.stage(cfg)
+    if not is_exomoon(cfg) and boiled is None and mean > boil - WATER_CYCLE_BOIL_RAMP_C:
         add("seas_boil", Text(
             "This planet would average about {temperature} °C, past the {boil} °C at which water boils "
             "under its air, so its seas boil away: almost no rain, rivers or lakes. For seas and weather "
@@ -77,6 +80,7 @@ def _planet_checks(cfg, add):
             "sunlight from {sunlight} to about {mild} times Earth's (luminosity, distance or Stellar flux) "
             "or raise the greenhouse warming.",
             temperature=f"{mean:,.0f}", sunlight=sunlight, mild=mild), HEAT)
+    _runaway_checks(cfg, add, runaway, boiled)
     eccentricity = float(cfg.orbital_eccentricity)
     if eccentricity >= ECCENTRIC_SEASONS:
         swing = ((1.0 + eccentricity) / max(1.0 - eccentricity, 1e-6)) ** 2
@@ -99,6 +103,30 @@ def _planet_checks(cfg, add):
             distance=_figure(distance), mass=_figure(cfg.star_mass_solar), kepler=_figure(kepler),
             year=_figure(year_earth), local=_figure(kepler * 24.0 / day_hours)),
             ("year_length_days", "orbital_distance_au", "star_mass_solar"), "info")
+
+
+def _runaway_checks(cfg, add, runaway, boiled):
+    """The runaway-greenhouse edge (world/runaway_greenhouse.py): past it, the
+    seas a real planet would lose and the switch that lets them go; with the
+    switch on, what the build makes of the world, or why it keeps the seas."""
+    if runaway is None:
+        return
+    from . import runaway_greenhouse
+    switch = ("runaway_greenhouse", "runaway_greenhouse_stage")
+    if boiled is not None:
+        told = runaway_greenhouse.describe(cfg)
+        add("runaway_greenhouse", Joined((told["note"], told["outcome"])), switch, "info")
+    elif runaway["past"] and not bool(getattr(cfg, "runaway_greenhouse", False)):
+        add("runaway_edge", Text(
+            "At {sunlight} times Earth's sunlight this planet is past the runaway-greenhouse edge "
+            "({edge} times, for a planet of its mass round its star): a real one would lose its "
+            "seas. CartoVox keeps them; turn on Let the seas boil away to build the world a "
+            "runaway greenhouse leaves.",
+            sunlight=Figure(runaway["sunlight"], ".2f"), edge=Figure(runaway["edge"], ".2f")),
+            (*switch, *STARLIGHT), "info")
+    elif bool(getattr(cfg, "runaway_greenhouse", False)):
+        add("runaway_short", runaway_greenhouse.describe(cfg)["note"],
+            (*STARLIGHT, *switch), "info")
 
 
 def _checks(cfg, authored):

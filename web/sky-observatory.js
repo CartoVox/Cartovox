@@ -80,6 +80,14 @@
    <text font-size="10" x="${(4+world).toFixed(1)}" y="108" text-anchor="middle">${escape(t('This world'))}</text>
    <text font-size="10" x="${(4+world*2+gap+earth).toFixed(1)}" y="108" text-anchor="middle">${escape(t('Earth'))}</text></svg>`;
  }
+ /* What "Let the seas boil away" did to this world and why
+    (world/runaway_greenhouse.py), in the reader's language. */
+ function runawayNote(runaway){
+  if(!runaway?.note)return'';
+  const say=(field)=>runaway[field]?(globalThis.AtlasInterfaceLanguage?.say?.(runaway.i18n?.[field],runaway[field])??runaway[field]):'';
+  return `<section class="sky-earth-runaway" data-runaway-greenhouse="${escape(runaway.stage||'')}"><strong>${escape(t('Runaway greenhouse'))}</strong>${
+   ['note','outcome','peoples'].map(field=>say(field)).filter(Boolean).map(text=>`<p class="side-note">${escape(text)}</p>`).join('')}</section>`;
+ }
  function earthTable(body){
   const radius=body.rows.find(row=>row.id==='radius_km')?.world||6371;
   const rows=body.rows.filter(row=>EARTH_ROWS[row.id]).map(row=>{const[label,digits]=EARTH_ROWS[row.id];
@@ -87,6 +95,7 @@
    return `<tr data-earth-row="${escape(row.id)}"><th scope="row">${escape(t(label))}</th><td>${escape(world)}</td><td>${escape(formatNumber(row.earth,digits))}</td><td>${escape(earthChange(row))}</td></tr>`;}).join('');
   return `${earthDiscs(radius)}<table class="sky-earth-table"><thead><tr><th scope="col">${escape(t('Figure'))}</th><th scope="col">${escape(t('This world'))}</th><th scope="col">${escape(t('Earth'))}</th><th scope="col">${escape(t('Change'))}</th></tr></thead><tbody>${rows}</tbody></table>`
    +(body.rotation==='retrograde'?`<p class="side-note">${escape(t('This world turns backwards: its sun rises in the west.'))}</p>`:'')
+   +runawayNote(body.runaway_greenhouse)
    +`<p class="side-note">${escape(t('Earth’s figures: NASA’s Earth fact sheet and commonly cited means. This world’s are its settings and its saved climate.'))}</p>`;
  }
  /* The year's eclipses (GET …/observatory/eclipses), as the almanac names them. */

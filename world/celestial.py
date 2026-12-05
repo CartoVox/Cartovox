@@ -87,8 +87,8 @@ def _system_warnings(flux_ratio_to_earth: float, temperature_offset_c: float,
                      eccentricity: float, periapsis_flux: float,
                      apoapsis_flux: float, distance_au: float,
                      star_mass: float, precession_years: float,
-                     fixed_light: bool, periapsis_longitude_deg: float = 270.0
-                     ) -> list[str]:
+                     fixed_light: bool, periapsis_longitude_deg: float = 270.0,
+                     runaway_note: str | None = None) -> list[str]:
     """Plain warnings for numbers that make a strange world. None refuses
     the numbers: the build runs with whatever is entered."""
     warnings = []
@@ -101,7 +101,11 @@ def _system_warnings(flux_ratio_to_earth: float, temperature_offset_c: float,
         warnings.append(
             f"Very cold: this starlight moves the world's mean temperature by "
             f"about {shift} before air and greenhouse.")
-    if flux_ratio_to_earth > RUNAWAY_FLUX_RATIO:
+    if runaway_note:
+        # The edge for this planet's own mass and star, and what the
+        # runaway switch makes of it (world/runaway_greenhouse.py).
+        warnings.append(runaway_note)
+    elif runaway_note is None and flux_ratio_to_earth > RUNAWAY_FLUX_RATIO:
         warnings.append(
             f"{flux_ratio_to_earth:.2f}× Earth's sunlight is past the inner edge "
             "of the habitable zone: a real Earth-like world would lose its "
@@ -145,6 +149,31 @@ def _system_warnings(flux_ratio_to_earth: float, temperature_offset_c: float,
             "holds the closest approach where it stands in the simulated year; "
             "it does not simulate a wobble within one year.")
     return warnings
+
+
+def _runaway_note(source) -> str | None:
+    """The runaway-greenhouse edge as the panel says it: past it, what a
+    real planet would lose and the switch that lets it go; with the switch
+    on, what the build makes of the world. "" short of the edge, and None
+    where the question does not arise (a disc, a flat world, an import)."""
+    from . import runaway_greenhouse
+    from .config import apply_dict_overrides
+    from .ui_text import Figure, Joined, Text
+    cfg = (source if hasattr(source, "__dataclass_fields__")
+           else apply_dict_overrides(CONFIG, dict(source)))
+    found = runaway_greenhouse.reading(cfg)
+    if found is None:
+        return None
+    told = runaway_greenhouse.describe(cfg)
+    if told is not None:
+        return Joined((told["note"], told["outcome"])) if told["applied"] else told["note"]
+    if not found["past"]:
+        return ""
+    return Text(
+        "{sunlight}× Earth's sunlight is past the runaway-greenhouse edge ({edge}× for a planet "
+        "of this mass round this star): a real world would lose its oceans. CartoVox keeps the "
+        "seas unless you turn on Let the seas boil away.",
+        sunlight=Figure(found["sunlight"], ".2f"), edge=Figure(found["edge"], ".2f"))
 
 
 def _axis_reading(source, wobble: Mapping[str, float], tilt: float,
@@ -557,7 +586,8 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
     warnings = _system_warnings(
         flux_ratio_to_earth, temperature_offset_c, eccentricity,
         periapsis_flux, apoapsis_flux, distance_au, star_mass,
-        precession_years, fixed_light, approach["solar_longitude_deg"])
+        precession_years, fixed_light, approach["solar_longitude_deg"],
+        runaway_note=_runaway_note(source))
 
     planet_mass_earth = max(
         gravity / EARTH_GRAVITY_MS2 * (radius_km / EARTH_RADIUS_KM) ** 2,

@@ -71,6 +71,18 @@
           Object.freeze({name: 'exomoon_sub_host_lon_deg', label: 'Longitude under the host', unit: '°'}),
         ]),
       }),
+      /* Past the runaway-greenhouse edge a real world's seas boil away
+         (world/runaway_greenhouse.py): off keeps them, on builds the world
+         the runaway leaves, at the stage chosen. The switch comes first;
+         the stage shows once it is on. */
+      Object.freeze({
+        id: 'runaway',
+        title: 'Runaway greenhouse',
+        fields: Object.freeze([
+          Object.freeze({name: 'runaway_greenhouse', label: 'Let the seas boil away (runaway greenhouse)', unit: ''}),
+          Object.freeze({name: 'runaway_greenhouse_stage', label: 'How far it has gone', unit: ''}),
+        ]),
+      }),
       /* Rings over the equator, whose shadow cools the winter hemisphere,
          and a second star (world/planetary_system.py). Each switch comes
          first; its own settings show once it is on. */
@@ -211,6 +223,7 @@
     });
     function fieldApplies(name, values) {
       if (RING_FIELDS.includes(name)) return values?.rings_enabled === true;
+      if (name === 'runaway_greenhouse_stage') return values?.runaway_greenhouse === true;
       const modes = SECOND_STAR_FIELDS[name];
       if (modes) return modes.includes(String(values?.star_system || 'single'));
       return true;
