@@ -2222,7 +2222,10 @@ def download_title(world_dir: str, subject: Subject, request: Mapping[str, Any])
     stem = export_stem(world_dir)
     named = subject.name if world_slug(subject.name) == stem else f"{stem} - {subject.name}"
     sheet = " round sheet" if request.get("round") else ""
-    return f"{named} - {view}{season}{sheet} {request['long_px']} px"
+    # A two-sided disc's face is said, so the front and back are saved apart.
+    disc = getattr(subject, "disc", None)
+    face = f" {disc['face']}" if isinstance(disc, Mapping) and disc.get("face") else ""
+    return f"{named}{face} - {view}{season}{sheet} {request['long_px']} px"
 
 
 def export(world_dir: str, request: Mapping[str, Any], target: str, *,

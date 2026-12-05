@@ -2871,7 +2871,12 @@
           t('GeoJSON export needs a saved world'),
           t('Open or generate a committed world before exporting it.'));
         if (worldId) {
-          const query = ['rivers', 'outline'].includes(selection) ? '?features=' + selection : '';
+          const params = new URLSearchParams();
+          if (['rivers', 'outline'].includes(selection)) params.set('features', selection);
+          // A two-sided disc exports the face open on its map.
+          const face = window.AtlasContinentMaps?.instance?.disc?.()?.face;
+          if (face) params.set('face', face);
+          const query = params.toString() ? `?${params}` : '';
           exportWork('the GeoJSON features',
             () => openExternal(`/api/worlds/${worldId}/export/geojson${query}`, '_blank'));
         }

@@ -4,6 +4,9 @@ world/region_views.py).
 * ``GET …/region-world``: the region a region world opens on, or 409 before
   it is chosen.
 * ``GET …/region-world/picture``: the Library card's picture of it.
+* ``GET …/disc-faces?view=both|rim[&size=S]``: a two-sided disc's two faces
+  in one picture, side by side or with the Edge unrolled between them
+  (world/disc_worlds.py ``faces_picture``).
 * ``GET …/title-picture?size=S``: a disc, region or flat world's own map
   for the title screen, sharper than its card, or a globe's relief texture
   (world/title_picture.py). A temporary saved fallback is never cached.
@@ -103,6 +106,15 @@ def get_region_world_picture(_world_id: str, world_dir: str, query: Query) -> Ro
     except FileNotFoundError:
         body = render_tile(world_dir, str(record["region"]), str(record["level"]),
                            CARD_VIEW, 0, 0, 0)
+    return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_disc_faces(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """A two-sided disc's faces together: side by side, or the rim strip."""
+    from world.disc_worlds import faces_picture
+    body = faces_picture(world_dir, str(query_value(query, "view", "both") or "both"),
+                         _integer_query(query, "size", "640"))
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
 
 

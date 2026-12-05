@@ -488,8 +488,10 @@ def _radius_km(world_dir: str) -> float | None:
         return None
 
 
-def geojson_download(world_dir: str, document: dict, selection: str) -> RouteResponse:
-    """Keep the coordinate system and other collection metadata for every subset."""
+def geojson_download(world_dir: str, document: dict, selection: str,
+                     tag: str = "") -> RouteResponse:
+    """Keep the coordinate system and other collection metadata for every
+    subset. ``tag`` names the file further (a two-sided disc's face)."""
     if selection not in {"all", "rivers", "outline"}:
         return JsonResponse(error_body(Text("Choose All, Just rivers or Just outline.")), 400)
     name = "features"
@@ -503,6 +505,8 @@ def geojson_download(world_dir: str, document: dict, selection: str) -> RouteRes
 
         document = {**document, "features": [f for f in document["features"] if selected(f)]}
         name = selection
+    if tag:
+        name = f"{name}_{tag}"
     import tempfile
     directory = os.path.join(world_dir, "exports")
     os.makedirs(directory, exist_ok=True)
@@ -521,11 +525,19 @@ def geojson_download(world_dir: str, document: dict, selection: str) -> RouteRes
 
 def get_geojson(world_id: str, world_dir: str, query: Query,
                 _params: Mapping[str, str], *, features: Callable[[str], dict] | None = None) -> RouteResponse:
-    from world.disc_worlds import disc_of, geojson
+    from world.disc_worlds import disc_of, geojson, two_sided
     selection = _query_value(query, "features", "all")
+    # A two-sided disc exports each face on its own (world/disc_faces.py).
+    face = _query_value(query, "face", "front")
+    if face not in ("front", "back"):
+        return JsonResponse(error_body(Text("Choose the front or the back")), 400)
+    tag = ""
     try:
         if os.path.isfile(os.path.join(world_dir, "world_data.npz")):
-            document = (geojson(world_dir) if disc_of(world_dir) is not None
+            disc = disc_of(world_dir)
+            if two_sided(disc):
+                tag = face
+            document = (geojson(world_dir, face) if disc is not None
                         else (features or _features_document)(world_dir))
         else:
             saved = _saved_file(world_id, world_dir, "world_features.geojson",
@@ -535,7 +547,7 @@ def get_geojson(world_id: str, world_dir: str, query: Query,
                 return saved
             with open(saved.path, encoding="utf-8") as stream:
                 document = json.load(stream)
-        return geojson_download(world_dir, document, selection)
+        return geojson_download(world_dir, document, selection, tag)
     except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
         return JsonResponse(error_body(Text("Could not export GeoJSON: {error}", error=str(exc))), 400)
 

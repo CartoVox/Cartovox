@@ -1309,6 +1309,8 @@
     function pickLayer() {
       const places = state.travelCatalog?.places || [];
       const dots = places.map(place => {
+        // The map picked on is the front's; the back's places are in the list.
+        if (place.face === 'back') return '';
         const at = sheetFraction(place);
         if (!at) return '';
         return `<circle class="travel-pick-dot${place.tier === 'Capital' ? ' is-capital' : ''}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="3"><title>${escapeHtml(place.name)}</title></circle>`;
@@ -1464,7 +1466,10 @@
        heartland") is in the line under the list, so the chosen entry fits
        the list rather than being cut off in it. */
     function placeOption(place) {
-      const flags = [tierWord(place.tier), place.port ? t('port') : null].filter(Boolean).join(' · ');
+      // A two-sided disc's places say which face they are on: a journey
+      // from one face to the other crosses the Edge.
+      const face = place.face === 'back' ? t('the back') : place.face === 'front' ? t('the front') : null;
+      const flags = [tierWord(place.tier), place.port ? t('port') : null, face].filter(Boolean).join(' · ');
       return `<option value="${escapeHtml(place.id)}">${escapeHtml(place.name)} — ${escapeHtml(flags)}</option>`;
     }
 

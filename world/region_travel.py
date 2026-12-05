@@ -294,6 +294,23 @@ def catalog(world_dir: str) -> Dict[str, Any]:
             "population": p.get("population"),
             "division": p.get("division"), "modes": _place_modes(held, p, len(ports)),
         })
+    # A two-sided disc's back (world/disc_faces.py): its places are offered
+    # too, named apart from the front's, and a journey to one crosses the
+    # Edge (:func:`solve_across`).
+    back = _back_face(world_dir)
+    if back is not None:
+        for row in places:
+            row["face"] = "front"
+        back_held = ground(world_dir, back["region"], level)
+        back_ports = [p for p in back_held["record"]["places"] if p.get("port")]
+        for p in back_held["record"]["places"]:
+            places.append({
+                "id": BACK_PREFIX + p["id"], "name": p["name"],
+                "tier": tier.get(p["class"], p["class"].title()), "class": p["class"],
+                "kind": tier.get(p["class"], p["class"]).lower(),
+                "lat": p["lat"], "lon": p["lon"], "at": p["at"], "port": bool(p.get("port")),
+                "population": p.get("population"), "division": p.get("division"),
+                "modes": _place_modes(back_held, p, len(back_ports)), "face": "back"})
     from .region_maps import read_spec
     note = Text("Journeys across the region's own ground and roads, {size} m cells. "
                 "Times are estimates in hours and days.", size=Figure(g.cell_km * 1000, ".0f"))
@@ -319,6 +336,7 @@ def catalog(world_dir: str) -> Dict[str, Any]:
         "history_branches": [{"id": "canon", "title": "Canon"}],
         "history": None,
         "wild": bool(record.get("wild")),
+        "faces": back is not None,
         "note": note,
         "i18n": {"note": note.message()},
     }
@@ -828,6 +846,8 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
         raise RegionTravelError(Text("Unknown route option"))
     if start_id == end_id:
         raise RegionTravelError(Text("Choose two different places"))
+    if str(start_id).startswith(BACK_PREFIX) or str(end_id).startswith(BACK_PREFIX):
+        return solve_across(world_dir, start_id, end_id, mode, season, party_size, profile)
     rid, level = home_region(world_dir)
     held = ground(world_dir, rid, level)
     g = held["g"]
@@ -900,6 +920,164 @@ def solve(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
         "journal": [], "alternatives": [], "hazards": [],
         "grid_note": grid_note,
         "i18n": {"grid_note": grid_note.message()},
+    }
+
+
+# ---------------------------------------------------------------------------
+# Over the Edge of a two-sided disc
+# ---------------------------------------------------------------------------
+
+#: A place on a two-sided disc's back is named with this before its id.
+BACK_PREFIX = "back:"
+#: Working a ship over the Edge, from one face's rim sea to the other's:
+#: hours lost to the falls or the ice on top of the sailing.
+EDGE_CROSSING_HOURS = 24.0
+
+
+def _back_face(world_dir: str) -> Optional[Dict[str, Any]]:
+    """A two-sided disc's record with its back's region, or None."""
+    from .disc_worlds import disc_of, two_sided
+    disc = disc_of(world_dir)
+    if not two_sided(disc) or not disc.get("back_region"):
+        return None
+    return {**disc, "region": str(disc["back_region"]), "front": str(disc["region"])}
+
+
+def _harbour(held, place: Mapping[str, Any], disc: Mapping[str, Any]):
+    """The harbour a journey over the Edge takes ship at from ``place``:
+    itself if it is a port, else the port nearest the rim's way, by plane km."""
+    from .disc_worlds import plane_km
+    ports = [p for p in held["record"]["places"] if p.get("port")]
+    if place.get("port"):
+        return place
+    if not ports:
+        return None
+    x0, y0 = plane_km(disc, float(place["lat"]), float(place["lon"]))
+    return min(ports, key=lambda p: math.hypot(*(np.subtract(
+        plane_km(disc, float(p["lat"]), float(p["lon"])), (x0, y0)))))
+
+
+def edge_sea_km(disc: Mapping[str, Any], a: Mapping[str, Any], b: Mapping[str, Any]) -> Dict[str, float]:
+    """The sea way between harbours ``a`` and ``b`` on opposite faces: out to
+    the rim from ``a``, round the rim to the meridian of ``b``, over the
+    Edge (the band between the rims, the disc's thickness: its globe's arc
+    there) and in from the rim to ``b``."""
+    from .disc_worlds import plane_km
+    rim = float(disc["rim_km"])
+    ra = float(np.hypot(*plane_km(disc, float(a["lat"]), float(a["lon"]))))
+    rb = float(np.hypot(*plane_km(disc, float(b["lat"]), float(b["lon"]))))
+    turn = abs((float(a["lon"]) - float(b["lon"]) + 180.0) % 360.0 - 180.0)
+    edge = math.radians(180.0 - 2.0 * float(disc["rim_deg"])) * float(disc["globe_radius_km"])
+    return {"out_km": round(max(rim - ra, 0.0), 1), "round_km": round(rim * math.radians(turn), 1),
+            "edge_km": round(edge, 1), "in_km": round(max(rim - rb, 0.0), 1)}
+
+
+def solve_across(world_dir: str, start_id: str, end_id: str, mode: str = "foot",
+                 season: str = "annual", party_size: int = 4,
+                 profile: str = "balanced") -> Dict[str, Any]:
+    """A journey between places on a two-sided disc's faces
+    (world/disc_faces.py): over land to a harbour on the first face, by sea
+    out to the rim and over the Edge, which costs
+    :data:`EDGE_CROSSING_HOURS` more, then to a harbour on the other face
+    and over land again. Places on the same face are routed on that face
+    alone. Where the author made the faces' peoples unaware of each other
+    the way is still planned, with a warning that it is unknown country."""
+    back = _back_face(world_dir)
+    if back is None:
+        raise RegionTravelError(Text("Unknown route endpoint"))
+    level = home_region(world_dir)[1]
+    faces = []
+    for place_id in (start_id, end_id):
+        on_back = str(place_id).startswith(BACK_PREFIX)
+        rid = back["region"] if on_back else back["front"]
+        held = ground(world_dir, rid, level)
+        own = str(place_id)[len(BACK_PREFIX):] if on_back else str(place_id)
+        if own not in held["places"]:
+            raise RegionTravelError(Text("Unknown route endpoint"))
+        faces.append({"held": held, "place": held["places"][own],
+                      "face": "back" if on_back else "front"})
+    if faces[0]["face"] == faces[1]["face"]:
+        raise RegionTravelError(Text("Choose places on the two faces to cross the Edge, "
+                                     "or two places on one face"))
+    land = mode if MODES[mode]["kind"] == "land" else APPROACH
+    legs: List[Dict[str, Any]] = []
+    harbours = []
+    for k, side in enumerate(faces):
+        port = _harbour(side["held"], side["place"], back)
+        if port is None:
+            raise RegionRouteUnavailable(
+                Text("No harbour on the back of the disc to sail over the Edge from")
+                if side["face"] == "back" else
+                Text("No harbour on the front of the disc to sail over the Edge from"))
+        harbours.append(port)
+        if port["id"] == side["place"]["id"]:
+            continue
+        ends = (side["place"], port) if k == 0 else (port, side["place"])
+        path, hours = search(side["held"], land, _cell(ends[0]), _cell(ends[1]),
+                             season=season, profile=profile)
+        leg = _leg(side["held"], land, path, hours, season, float(ends[0]["lat"]),
+                   start=ends[0]["name"], end=ends[1]["name"])
+        leg["route"] = _geometry(side["held"]["g"], leg.pop("path"))
+        leg["face"] = side["face"]
+        legs.append(leg)
+    sea = edge_sea_km(back, harbours[0], harbours[1])
+    sea_km = sum(sea.values())
+    ship = MODES["ship"]
+    sail_hours = sea_km / ship["speed"] + EDGE_CROSSING_HOURS
+    sea_leg = {"mode": "ship", "mode_label": ship["label"], "kind": "sea",
+               "from": harbours[0]["name"], "to": harbours[1]["name"],
+               "distance_km": round(sea_km, 2), "travel_hours": round(sail_hours, 2),
+               "hours_per_day": ship["hours_per_day"],
+               "travel_days": round(sail_hours / ship["hours_per_day"], 2),
+               "edge": dict(sea, crossing_hours=EDGE_CROSSING_HOURS), "face": "edge",
+               "route": None}
+    # The sea leg sits between the first face's land leg and the other's.
+    first = [leg for leg in legs if leg["face"] == faces[0]["face"]]
+    legs = first + [sea_leg] + [leg for leg in legs if leg["face"] != faces[0]["face"]]
+    hours = sum(leg["travel_hours"] for leg in legs)
+    days = sum(leg["travel_days"] for leg in legs)
+    distance = sum(leg["distance_km"] for leg in legs)
+    notes = [Text("This journey crosses the Edge: by sea out to the rim, over the Edge to the "
+                  "other face ({edge} km of it, a day's hard work for the ship) and in to the "
+                  "far harbour.", edge=Figure(sea["edge_km"], ",.0f"))]
+    if back.get("unaware"):
+        notes.append(Text("Unknown country: the peoples of the two faces do not know each other "
+                          "exists. No chart, road or harbour-master on the far face expects you."))
+    note = Joined(notes, " ")
+
+    def endpoint(side):
+        p = side["place"]
+        return {"id": (BACK_PREFIX if side["face"] == "back" else "") + p["id"],
+                "name": p["name"], "class": p["class"], "lat": p["lat"], "lon": p["lon"],
+                "at": p["at"], "port": bool(p.get("port")), "face": side["face"]}
+
+    # The map the journey is drawn on is the front's: a leg on the back is
+    # listed, not drawn on it.
+    route = next((leg["route"] for leg in legs if leg.get("face") == "front"), None)
+    return {
+        "scope": "region", "region": back["front"], "level": level, "across_edge": True,
+        "start": endpoint(faces[0]), "end": endpoint(faces[1]),
+        "mode": mode, "mode_label": MODES[mode]["label"],
+        "season": season, "season_label": SEASONS[season],
+        "profile": profile, "profile_label": PROFILES[profile]["label"],
+        "profile_description": PROFILES[profile]["description"],
+        "party_size": max(1, min(50, int(party_size or 4))),
+        "year": None, "history_branch": "canon",
+        # No crow flies through the disc: the way round is the shortest.
+        "distance_km": round(distance, 2), "straight_km": round(distance, 2),
+        "travel_hours": round(hours, 2), "travel_days": round(days, 2),
+        "hours_per_day": ship["hours_per_day"],
+        "crossings": [], "crossing_counts": {"bridge": 0, "ford": 0, "ferry": 0},
+        "river_crossings": 0, "road_share": None, "route_kinds": [], "ground_kinds": [],
+        "elevation_profile": None, "legs": legs,
+        "door_to_door": {"legs": legs, "distance_km": round(distance, 2),
+                         "travel_hours": round(hours, 2), "travel_days": round(days, 2)},
+        "route": route or {"type": "LineString", "coordinates": [], "fractions": []},
+        "edge": dict(sea, crossing_hours=EDGE_CROSSING_HOURS),
+        "unknown_country": bool(back.get("unaware")),
+        "journal": [], "alternatives": [], "hazards": [],
+        "grid_note": note,
+        "i18n": {"grid_note": note.message()},
     }
 
 

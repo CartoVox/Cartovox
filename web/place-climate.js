@@ -206,8 +206,11 @@
       // globe's degrees.
       const hub = data.place?.disc;
       if (hub && !place.name) {
-        host.querySelector('#place-climate-title').textContent = t('{distance} km from the hub, bearing {bearing}°', {
+        const where = t('{distance} km from the hub, bearing {bearing}°', {
           distance: decimalText(Math.round(Number(hub.distance_km) || 0)), bearing: decimalText(Math.round(Number(hub.bearing_deg) || 0)) });
+        // A two-sided disc says which face the place is on.
+        const face = hub.face === 'back' ? t('The back') : hub.face === 'front' ? t('The front') : '';
+        host.querySelector('#place-climate-title').textContent = face ? `${where} · ${face}` : where;
       }
       status('');
     } catch (error) {

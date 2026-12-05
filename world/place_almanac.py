@@ -384,6 +384,15 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
         disc = disc_of(world_dir)
         if disc is not None:
             out["place"]["disc"] = hub_of(disc, lat, lon)
+            # A two-sided disc (world/disc_faces.py): the almanac says which
+            # face the place is on; the other face's day is its night.
+            face = out["place"]["disc"].get("face")
+            if face:
+                out["place"]["face"] = face
+                notes.append(Text("This place is on the back of the disc: its noon is the front's "
+                                  "midnight and its summer the front's winter.") if face == "back"
+                             else Text("This place is on the front of the disc: its noon is the "
+                                       "back's midnight and its summer the back's winter."))
     if not moons:
         notes.append(Text("This world has no moon's phases to keep, so no spring or neap tides."))
     notes.extend(system_notes)

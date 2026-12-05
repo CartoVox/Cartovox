@@ -34,6 +34,7 @@ from studio_routes.region_world_reads import (
     get_region_weather,
     get_region_world,
     get_region_world_picture,
+    get_disc_faces,
     get_region_world_sheet,
     get_region_world_sheet_info,
     get_title_picture,
@@ -581,6 +582,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/region-world", "region-world", get_region_world),
     _world_route("/api/worlds/{world_id}/region-world/picture", "region-world/picture",
                  get_region_world_picture),
+    # A two-sided disc's two faces in one picture.
+    _world_route("/api/worlds/{world_id}/disc-faces", "disc-faces", get_disc_faces),
     # The title screen's sharper picture of a disc, region or flat world.
     _world_route("/api/worlds/{world_id}/title-picture", "title-picture", get_title_picture),
     _world_route("/api/worlds/{world_id}/region-world/sheet", "region-world/sheet",

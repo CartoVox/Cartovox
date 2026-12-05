@@ -616,15 +616,23 @@
      record (globe_radius_km, rim_km). A place in the globe's degrees is
      km right of the hub and toward the top of the map, and back. */
   const discPlane = Object.freeze({
+    /* A two-sided disc's back (disc.face 'back', world/disc_faces.py) is
+       its globe's south cap, framed turned half round so that seen standing
+       on it the point behind the front's (x, y) is its (-x, y). */
     forward(disc, lat, lon) {
-      const rho = 2 * Number(disc.globe_radius_km) * Math.sin((90 - Number(lat)) * Math.PI / 360);
+      const back = disc?.face === 'back';
+      const arc = back ? 90 + Number(lat) : 90 - Number(lat);
+      const rho = 2 * Number(disc.globe_radius_km) * Math.sin(arc * Math.PI / 360);
       const turn = Number(lon) * Math.PI / 180;
-      return { x: rho * Math.sin(turn), y: -rho * Math.cos(turn) };
+      return back ? { x: -rho * Math.sin(turn), y: -rho * Math.cos(turn) }
+        : { x: rho * Math.sin(turn), y: -rho * Math.cos(turn) };
     },
     inverse(disc, x, y) {
+      const back = disc?.face === 'back';
       const rho = Math.hypot(x, y);
       const arc = 2 * Math.asin(Math.min(1, rho / (2 * Number(disc.globe_radius_km))));
-      return { lat: 90 - arc * 180 / Math.PI, lon: rho > 1e-9 ? Math.atan2(x, -y) * 180 / Math.PI : 0 };
+      const lon = rho > 1e-9 ? (back ? Math.atan2(-x, -y) : Math.atan2(x, -y)) * 180 / Math.PI : 0;
+      return { lat: back ? -90 + arc * 180 / Math.PI : 90 - arc * 180 / Math.PI, lon };
     },
     /* Its distance from the hub, km, and its bearing, degrees clockwise
        from the top of the map (world/disc_worlds.py hub_reading). */
@@ -1103,6 +1111,20 @@
                     aria-label="${escapeHtml(t('Close Compare'))}">×</button>
           </div>
         </div>
+        <div class="disc-faces" id="disc-faces" role="group" hidden
+             aria-label="${escapeHtml(t('Faces of the disc'))}">
+          <button type="button" class="btn btn-ghost btn-sm" data-disc-face="front" aria-pressed="false">${escapeHtml(t('Front'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-disc-face="back" aria-pressed="false">${escapeHtml(t('Back'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-disc-face="both" aria-pressed="false">${escapeHtml(t('Both side by side'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-disc-face="rim" aria-pressed="false">${escapeHtml(t('The rim'))}</button>
+        </div>
+        <figure class="disc-faces-picture" id="disc-faces-picture" hidden>
+          <button type="button" class="disc-faces-close" id="disc-faces-close" data-panel-close
+                  aria-label="${escapeHtml(t('Close Both faces'))}">×</button>
+          <img id="disc-faces-image" alt="">
+          <figcaption id="disc-faces-caption"></figcaption>
+          <a class="text-btn" id="disc-faces-save" download>${escapeHtml(t('Save this picture'))}</a>
+        </figure>
         <aside class="continent-panel continent-dossier" id="continent-dossier" hidden
                aria-labelledby="continent-dossier-title"></aside>
         <aside class="continent-panel continent-focus" id="continent-focus" hidden
@@ -1841,8 +1863,56 @@
         ? t('Region {number}', { number: info.number }) : t('Region'));
     }
 
+    /* A two-sided disc's face switch: shown on either face's map, the open
+       face pressed (or the picture of both, while it is up). */
+    function syncDiscFaces() {
+      const box = el('disc-faces');
+      if (!box) return;
+      const disc = open?.info.disc;
+      const sided = Boolean(open?.home && disc?.faces === 'two' && disc.back_region);
+      box.hidden = !sided;
+      if (!sided) {
+        el('disc-faces-picture').hidden = true;
+        return;
+      }
+      const picture = el('disc-faces-picture');
+      const shown = picture.hidden ? (disc.face || 'front') : picture.dataset.view;
+      for (const button of box.querySelectorAll('[data-disc-face]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.discFace === shown));
+      }
+    }
+
+    async function showDiscFace(face) {
+      const disc = open?.info.disc;
+      if (!disc?.back_region) return;
+      const picture = el('disc-faces-picture');
+      if (face === 'front' || face === 'back') {
+        picture.hidden = true;
+        const region = face === 'back' ? disc.back_region : disc.region;
+        if (region !== open.region) await openRegion(region, open.level, { home: true });
+        syncDiscFaces();
+        return;
+      }
+      const worldId = appState().activeWorldId;
+      const url = `/api/worlds/${encodeURIComponent(worldId)}/disc-faces?view=${face}&size=720`;
+      const image = el('disc-faces-image');
+      image.src = url;
+      image.alt = face === 'rim' ? t('The rim unrolled: the front’s margin above the Edge, the back’s below it')
+        : t('The front and the back side by side, the back turned over so the rims meet');
+      el('disc-faces-caption').textContent = face === 'rim'
+        ? t('The Edge unrolled round the disc: the front’s margin above it, the back’s below, each column the same place round the rim.')
+        : t('The front, and beside it the back as you would see it standing on it: the disc turned over, so the rims meet in the middle.');
+      const save = el('disc-faces-save');
+      save.href = url;
+      save.setAttribute('download', face === 'rim' ? 'disc_rim.png' : 'disc_both_faces.png');
+      picture.dataset.view = face;
+      picture.hidden = false;
+      syncDiscFaces();
+    }
+
     function syncBar() {
       if (!open) return;
+      syncDiscFaces();
       el('continent-scope-here').textContent = open.region ? regionTitle(open.info)
         : open.info.name || t('Continent {number}', { number: open.number });
       // A region or disc world's own map is the whole world, not a region of it.
@@ -2010,6 +2080,16 @@
         setCompare(true, event.target.value);
       });
       stage.querySelector('#continent-swipe-close').addEventListener('click', () => setCompare(false));
+      // A two-sided disc's faces (world/disc_faces.py): the front and the
+      // back are each a map of their own; both at once is one picture.
+      stage.querySelector('#disc-faces').addEventListener('click', event => {
+        const face = event.target.closest?.('[data-disc-face]')?.dataset.discFace;
+        if (face) showDiscFace(face);
+      });
+      stage.querySelector('#disc-faces-close').addEventListener('click', () => {
+        el('disc-faces-picture').hidden = true;
+        syncDiscFaces();
+      });
       // The hand-off's way back: the World map where this map is looking.
       stage.querySelector('#continent-handoff-back').addEventListener('click', () => {
         if (open?.handoff) returnToWorld();
@@ -5011,6 +5091,8 @@
         : `${grouped(Math.abs(cell.latitude), 2)}°${cell.latitude >= 0 ? 'N' : 'S'}, ${grouped(Math.abs(cell.longitude), 2)}°${cell.longitude >= 0 ? 'E' : 'W'}`;
       const rows = [
         [t('Where'), where],
+        // A two-sided disc's cell says which face it is on.
+        ...(cell.hub?.face ? [[t('Face'), cell.hub.face === 'back' ? t('The back') : t('The front')]] : []),
         [t('Ground'), cell.edge ? t('The Edge') : cell.land ? t('Land') : t('Sea')],
         [t('Height'), `${grouped(cell.elevation_m)} m`],
         [t('Temperature'), t('{mean} °C a year · {cold} to {warm} °C', {

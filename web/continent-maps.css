@@ -664,6 +664,33 @@ body.disc-world-open #app .export-disc-note { display: block; }
 }
 #app .continent-swipe-close:hover { color: var(--dock-ink); }
 #app .continent-finer[aria-busy="true"] { cursor: progress; }
+/* A two-sided disc's faces (world/disc_faces.py): Front, Back, both side
+   by side and the rim, at the top of the map; the picture of both over it. */
+#app .disc-faces {
+  position: absolute; top: var(--space-2); left: 50%; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1);
+  padding: 2px var(--space-1);
+  border: 1px solid var(--dock-line); border-radius: var(--r-sm);
+  background: var(--dock-surface); color: var(--dock-ink);
+  box-shadow: var(--shadow-instrument);
+}
+#app .disc-faces[hidden], #app .disc-faces-picture[hidden] { display: none; }
+#app .disc-faces [aria-pressed="true"] { background: var(--dock-bg-sunken); color: var(--dock-ink); }
+#app .disc-faces-picture {
+  position: absolute; inset: var(--space-5) var(--space-3) var(--space-3);
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-1);
+  margin: 0; padding: var(--space-2);
+  border: 1px solid var(--dock-line); border-radius: var(--r-sm);
+  background: var(--dock-surface); color: var(--dock-ink);
+  box-shadow: var(--shadow-instrument); overflow: auto;
+}
+#app .disc-faces-picture img { max-width: 100%; max-height: 80%; object-fit: contain; }
+#app .disc-faces-picture figcaption { font: 400 var(--text-sm)/1.4 var(--sans); color: var(--dock-ink-2); text-align: center; }
+#app .disc-faces-close {
+  align-self: flex-end; padding: 0 var(--space-1); border: 0; background: none;
+  color: var(--dock-ink-2); cursor: pointer; font: 600 var(--text-sm)/1.3 var(--sans);
+}
+#app .disc-faces-close:hover { color: var(--dock-ink); }
 
 }
 
