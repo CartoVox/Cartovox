@@ -102,6 +102,8 @@ def worker(args):
     import dataclasses
     from concurrent.futures import ThreadPoolExecutor
     from world import allocator
+    from world.power_throttling import keep_full_speed
+    keep_full_speed()  # as the app's server worker does
     os.environ[allocator.ENV] = '1' if args.implementation == 'cache' else '0'
     if getattr(args, 'portable_reference', False):
         from scripts.portable_generation_reference import install

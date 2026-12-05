@@ -126,8 +126,10 @@ def draw_cards(requests: Iterable[Dict[str, Any]], workers: int,
     from concurrent.futures import TimeoutError as FutureTimeout
     from concurrent.futures import ProcessPoolExecutor
     from concurrent.futures.process import BrokenProcessPool
+    from .power_throttling import keep_full_speed
     pool = ProcessPoolExecutor(max_workers=int(workers),
-                               mp_context=multiprocessing.get_context("spawn"))
+                               mp_context=multiprocessing.get_context("spawn"),
+                               initializer=keep_full_speed)
     delivered = 0
     try:
         futures = [pool.submit(draw_card, options) for options in requests]

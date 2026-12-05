@@ -748,7 +748,9 @@ def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
     from concurrent.futures.process import BrokenProcessPool
     context = multiprocessing.get_context("spawn")
     try:
-        with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
+        from .power_throttling import keep_full_speed
+        with ProcessPoolExecutor(max_workers=workers, mp_context=context,
+                                 initializer=keep_full_speed) as pool:
             pending = {pool.submit(runner, task) for task in tasks}
             try:
                 while pending:

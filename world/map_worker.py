@@ -30,6 +30,8 @@ def _portable(grid):
 
 def _start(grid, biome_specs):
     global _GRID
+    from .power_throttling import keep_full_speed
+    keep_full_speed()
     from .custom_biomes import install
     install(biome_specs)
     if isinstance(grid, tuple) and grid[:1] == ("sphere",):

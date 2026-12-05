@@ -10,6 +10,12 @@ import pytest
 from world import process_memory
 
 
+@pytest.fixture(autouse=True)
+def fresh_windows_binding(monkeypatch):
+    # The Windows calls are bound once per process; each test fakes its own.
+    monkeypatch.setattr(process_memory, "_WINDOWS_MEMORY_INFO", None)
+
+
 def test_windows_reports_peak_bytes_without_resource(monkeypatch):
     handle = (1 << (ctypes.sizeof(ctypes.c_void_p) * 8)) - 1
     original_import = builtins.__import__
@@ -86,3 +92,27 @@ def test_unix_units_remain_mebibytes(monkeypatch, platform, usage):
         RUSAGE_SELF=0, getrusage=getrusage,
     ))
     assert process_memory.peak_rss_mb() == 128.0
+
+
+def test_windows_binds_its_libraries_once(monkeypatch):
+    loads = []
+
+    def memory_info(process, counters_pointer, size):
+        counters = ctypes.cast(
+            counters_pointer, ctypes.POINTER(process_memory._ProcessMemoryCounters)).contents
+        counters.WorkingSetSize = 64 * 1024 ** 2
+        counters.PeakWorkingSetSize = 96 * 1024 ** 2
+        return 1
+
+    def load_library(name, **kwargs):
+        loads.append(name)
+        return SimpleNamespace(GetCurrentProcess=lambda: 7, GetProcessMemoryInfo=memory_info)
+
+    monkeypatch.setattr(process_memory, "sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(ctypes, "WinDLL", load_library, raising=False)
+    for _ in range(5):
+        assert process_memory.current_rss_bytes() == 64 * 1024 ** 2
+        assert process_memory._windows_peak_working_set_bytes() == 96 * 1024 ** 2
+    # A Windows build read its memory thousands of times, loading both
+    # libraries afresh each time (1.1.3 G8).
+    assert sorted(loads) == ["kernel32.dll", "psapi.dll"]

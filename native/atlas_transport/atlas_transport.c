@@ -148,77 +148,116 @@ CVX_EXPORT int cvx_transport_flow_index_bytes(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Bands: one contiguous range of cells or rows per thread.            */
+/* Bands: contiguous ranges of cells or rows, shared out between threads.  */
 
 /* A band's work. Returns 0, or nonzero when it could not run. */
 typedef int (*cvx_body)(const void *args, int64_t begin, int64_t end);
 
+/* Bands per thread a call is cut into. Threads take the next band as they
+ * finish one, so on a processor whose cores run at different speeds (Intel's
+ * performance and efficiency cores, Apple's) a call no longer waits for the
+ * slowest core to finish an equal share. The cut is exactly the one a call
+ * split over `threads * split` threads would make, so every value is the same
+ * for any split (the band comment above). 1 is the old one band per thread. */
+#define CVX_MAX_BAND_SPLIT 16
+static int cvx_band_split = 4;
+
+CVX_EXPORT void cvx_set_band_split(int split) {
+    cvx_band_split = split < 1 ? 1 : (split > CVX_MAX_BAND_SPLIT ? CVX_MAX_BAND_SPLIT : split);
+}
+
+CVX_EXPORT int cvx_get_band_split(void) {
+    return cvx_band_split;
+}
+
 typedef struct {
     cvx_body body;
     const void *args;
-    int64_t begin;
-    int64_t end;
-    int status;
-    const fenv_t *env;   /* the calling thread's */
-} cvx_band;
+    int64_t count;
+    int64_t bands;
+    volatile int64_t next;   /* the next band not yet taken */
+    int *status;             /* one per band */
+    const fenv_t *env;       /* the calling thread's */
+} cvx_bands;
+
+static int64_t cvx_take_band(volatile int64_t *next) {
+#if defined(_WIN32)
+    return (int64_t)InterlockedIncrement64((volatile LONG64 *)next) - 1;
+#else
+    return __atomic_fetch_add(next, 1, __ATOMIC_RELAXED);
+#endif
+}
+
+static void cvx_work_bands(cvx_bands *work) {
+    for (;;) {
+        const int64_t b = cvx_take_band(&work->next);
+        if (b >= work->bands) return;
+        work->status[b] = work->body(work->args, work->count * b / work->bands,
+                                     work->count * (b + 1) / work->bands);
+    }
+}
 
 #if defined(_WIN32)
 static DWORD WINAPI cvx_band_main(LPVOID data) {
-    cvx_band *band = (cvx_band *)data;
-    fesetenv(band->env);
-    band->status = band->body(band->args, band->begin, band->end);
+    cvx_bands *work = (cvx_bands *)data;
+    fesetenv(work->env);
+    cvx_work_bands(work);
     return 0;
 }
 #else
 static void *cvx_band_main(void *data) {
-    cvx_band *band = (cvx_band *)data;
-    fesetenv(band->env);
-    band->status = band->body(band->args, band->begin, band->end);
+    cvx_bands *work = (cvx_bands *)data;
+    fesetenv(work->env);
+    cvx_work_bands(work);
     return NULL;
 }
 #endif
 
-/* Run body(args, begin, end) over [0, count) in at most `threads` bands of
- * at least `min_band` items each; the caller runs the first band itself.
- * Returns the first nonzero band status, or 0. */
+/* Run body(args, begin, end) over [0, count) on at most `threads` threads,
+ * in bands of at least `min_band` items each; the caller works too. A thread
+ * that cannot be started leaves its bands to the others, which changes
+ * nothing but the time. Returns the nonzero status of the first band (in
+ * order) that had one, or 0. */
 static int cvx_run_bands(cvx_body body, const void *args, int64_t count,
                          int threads, int64_t min_band) {
-    cvx_band bands[CVX_MAX_THREADS];
+    int status_of[CVX_MAX_THREADS * CVX_MAX_BAND_SPLIT];
 #if defined(_WIN32)
     HANDLE handles[CVX_MAX_THREADS];
 #else
     pthread_t handles[CVX_MAX_THREADS];
 #endif
     int started[CVX_MAX_THREADS];
+    cvx_bands work;
     fenv_t env;
     int64_t n = threads;
+    int64_t bands;
     int64_t t;
-    int status = 0;
     if (n > CVX_MAX_THREADS) n = CVX_MAX_THREADS;
     if (min_band < 1) min_band = 1;
     if (n > count / min_band) n = count / min_band;
     if (n <= 1) {
         return count > 0 ? body(args, 0, count) : 0;
     }
+    bands = n * cvx_band_split;
+    if (bands > count / min_band) bands = count / min_band;
     fegetenv(&env);
-    for (t = 0; t < n; ++t) {
-        bands[t].body = body;
-        bands[t].args = args;
-        bands[t].begin = count * t / n;
-        bands[t].end = count * (t + 1) / n;
-        bands[t].status = 0;
-        bands[t].env = &env;
-        started[t] = 0;
-    }
+    work.body = body;
+    work.args = args;
+    work.count = count;
+    work.bands = bands;
+    work.next = 0;
+    work.status = status_of;
+    work.env = &env;
+    for (t = 0; t < bands; ++t) status_of[t] = 0;
     for (t = 1; t < n; ++t) {
 #if defined(_WIN32)
-        handles[t] = CreateThread(NULL, 0, cvx_band_main, &bands[t], 0, NULL);
+        handles[t] = CreateThread(NULL, 0, cvx_band_main, &work, 0, NULL);
         started[t] = handles[t] != NULL;
 #else
-        started[t] = pthread_create(&handles[t], NULL, cvx_band_main, &bands[t]) == 0;
+        started[t] = pthread_create(&handles[t], NULL, cvx_band_main, &work) == 0;
 #endif
     }
-    bands[0].status = body(args, bands[0].begin, bands[0].end);
+    cvx_work_bands(&work);
     for (t = 1; t < n; ++t) {
         if (started[t]) {
 #if defined(_WIN32)
@@ -227,14 +266,12 @@ static int cvx_run_bands(cvx_body body, const void *args, int64_t count,
 #else
             pthread_join(handles[t], NULL);
 #endif
-        } else {
-            bands[t].status = body(args, bands[t].begin, bands[t].end);
         }
     }
-    for (t = 0; t < n; ++t) {
-        if (bands[t].status != 0 && status == 0) status = bands[t].status;
+    for (t = 0; t < bands; ++t) {
+        if (status_of[t] != 0) return status_of[t];
     }
-    return status;
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */

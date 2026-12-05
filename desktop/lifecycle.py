@@ -405,6 +405,10 @@ def run_server_worker(port: Optional[int] = None, host: str = "127.0.0.1",
     from desktop.startup_watch import enable_fault_log
     enable_fault_log(server_log.parent, SERVER_FAULT_LOG_FILENAME)
     logger.info("NumPy buffer cache is configured in each simulation/render worker")
+    # Windowless, so Windows 11 may otherwise hold it on efficiency cores.
+    from world.power_throttling import keep_full_speed
+    if keep_full_speed():
+        logger.info("Windows power throttling is off for this worker")
     start_import_threads = _allow_speculative_startup_imports()
     factory = server_factory or _default_server_factory
     # Keep output from startup imports separate from the one-line protocol.

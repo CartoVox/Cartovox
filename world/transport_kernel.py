@@ -157,9 +157,29 @@ def _load() -> Any:
             _reason = (f"could not be loaded: it was built from other source "
                        f"(limits {limits})")
             return None
+        _apply_band_split(library)
         _library = library
         _reason = "loaded"
         return _library
+
+
+#: Bands per thread each compiled call is cut into (cvx_set_band_split in
+#: native/atlas_transport). Never changes a number, only how evenly threads
+#: on fast and slow cores finish. ``ATLAS_TRANSPORT_SPLIT=1`` is the old one
+#: band per thread, for measurement.
+SPLIT_ENV = "ATLAS_TRANSPORT_SPLIT"
+
+
+def _apply_band_split(library: Any) -> None:
+    value = os.environ.get(SPLIT_ENV, "").strip()
+    if not value:
+        return
+    try:
+        library.cvx_set_band_split.argtypes = [ctypes.c_int]
+        library.cvx_set_band_split.restype = None
+        library.cvx_set_band_split(int(value))
+    except (AttributeError, ValueError):
+        pass
 
 
 def _discard(reason: str) -> None:

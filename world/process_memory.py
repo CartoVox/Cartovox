@@ -24,19 +24,10 @@ class _ProcessMemoryCounters(ctypes.Structure):
 
 
 def _windows_peak_working_set_bytes() -> int:
-    kernel = ctypes.WinDLL("kernel32.dll", use_last_error=True)
-    psapi = ctypes.WinDLL("psapi.dll", use_last_error=True)
-    current_process = kernel.GetCurrentProcess
-    current_process.argtypes = []
-    current_process.restype = ctypes.c_void_p
-    memory_info = psapi.GetProcessMemoryInfo
-    memory_info.argtypes = [
-        ctypes.c_void_p, ctypes.POINTER(_ProcessMemoryCounters), ctypes.c_uint32,
-    ]
-    memory_info.restype = ctypes.c_int32
+    memory_info, process = _windows_memory_info()
     counters = _ProcessMemoryCounters()
     counters.cb = ctypes.sizeof(counters)
-    if not memory_info(current_process(), ctypes.byref(counters), counters.cb):
+    if not memory_info(process, ctypes.byref(counters), counters.cb):
         raise ctypes.WinError(ctypes.get_last_error())
     return int(counters.PeakWorkingSetSize)
 
@@ -94,19 +85,36 @@ def _darwin_resident_bytes() -> int:
     return int(info.pti_resident_size)
 
 
+_WINDOWS_MEMORY_INFO = None
+
+
+def _windows_memory_info():
+    """GetProcessMemoryInfo and this process's handle, bound once.
+
+    Binding them per reading loaded kernel32 and psapi again every time: a
+    Windows Full build made some 8,600 LoadLibrary calls this way, about
+    thirty seconds of thread time (1.1.3 G8, owner's profile).
+    """
+    global _WINDOWS_MEMORY_INFO
+    if _WINDOWS_MEMORY_INFO is None:
+        kernel = ctypes.WinDLL("kernel32.dll", use_last_error=True)
+        psapi = ctypes.WinDLL("psapi.dll", use_last_error=True)
+        memory_info = psapi.GetProcessMemoryInfo
+        memory_info.argtypes = [
+            ctypes.c_void_p, ctypes.POINTER(_ProcessMemoryCounters), ctypes.c_uint32,
+        ]
+        memory_info.restype = ctypes.c_int32
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        # The current-process pseudo-handle is a constant; it needs no closing.
+        _WINDOWS_MEMORY_INFO = (memory_info, kernel.GetCurrentProcess())
+    return _WINDOWS_MEMORY_INFO
+
+
 def _windows_working_set_bytes() -> int:
-    kernel = ctypes.WinDLL("kernel32.dll", use_last_error=True)
-    psapi = ctypes.WinDLL("psapi.dll", use_last_error=True)
-    memory_info = psapi.GetProcessMemoryInfo
-    memory_info.argtypes = [
-        ctypes.c_void_p, ctypes.POINTER(_ProcessMemoryCounters), ctypes.c_uint32,
-    ]
-    memory_info.restype = ctypes.c_int32
-    kernel.GetCurrentProcess.restype = ctypes.c_void_p
+    memory_info, process = _windows_memory_info()
     counters = _ProcessMemoryCounters()
     counters.cb = ctypes.sizeof(counters)
-    if not memory_info(kernel.GetCurrentProcess(), ctypes.byref(counters),
-                       counters.cb):
+    if not memory_info(process, ctypes.byref(counters), counters.cb):
         raise ctypes.WinError(ctypes.get_last_error())
     return int(counters.WorkingSetSize)
 
