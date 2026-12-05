@@ -2142,7 +2142,8 @@ def reach_graph(frame, fields: Mapping[str, np.ndarray],
     junction, or to where its water leaves the rivers: the sea, a lake, a
     closed basin's sink or the frame's edge. Each reach is a polyline of its
     cells' centres in the frame's plane (km), ending on the water it meets;
-    a river leaving a lake begins on it (``lake_sources``).
+    a river leaving a lake begins on it (``lake_sources``), and a lake
+    draining straight into a junction drains by a short reach to it.
     ``owner`` (which tile stores each cell) lets the summary say whether a
     river that ends on dry land ends at a tile's edge.
 
@@ -2232,6 +2233,25 @@ def reach_graph(frame, fields: Mapping[str, np.ndarray],
     by_first = {cell: k for k, cell in enumerate(first_cells)}
     downstream = [by_first.get(last, -1) if end == REACH_ENDS["junction"] else -1
                   for last, end in zip(last_cells, reach_end)]
+    # A lake whose water runs straight into a junction other rivers feed
+    # drains by a reach of its own from the lake to the junction, after the
+    # rest so none of them changes: the reach leaving the junction keeps
+    # the junction as its first point, where every feeder ends.
+    for start in starts.tolist():
+        if not upstream[start] or start not in sources:
+            continue
+        lake_cell = sources[start]
+        reach_start.append(len(points))
+        for c in (lake_cell, start):
+            r, k = divmod(c, width)
+            points.append((float(x_km[k]), float(y_km[r])))
+        reach_count.append(2)
+        reach_end.append(REACH_ENDS["junction"])
+        reach_order.append(max(1, int(order[lake_cell])))
+        reach_q.append(float(discharge[lake_cell]))
+        reach_a.append(float(drainage[lake_cell]))
+        downstream.append(by_first[start])
+        ends["junction"] += 1
     arrays = {
         "points_km": np.asarray(points, dtype=np.float32).reshape(-1, 2),
         "reach_start": np.asarray(reach_start, dtype=np.int64),

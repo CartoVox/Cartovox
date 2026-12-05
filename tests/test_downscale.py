@@ -957,6 +957,42 @@ def test_a_windows_river_leaving_a_lake_starts_on_the_lake():
     assert np.allclose(lines[0]["points"][0], (4.5, 6.5))
 
 
+def test_a_windows_lake_draining_into_a_junction_has_a_line_to_it():
+    height, width = 12, 20
+    receiver = np.full(height * width, -1, dtype=np.int64)
+    lake = np.zeros((height, width), dtype=bool)
+    lake[5:7, 2:5] = True
+    rivers = np.zeros((height, width), dtype=bool)
+    rivers[6, 5:18] = True
+    rivers[7:11, 5] = True                          # tributaries from the south
+    rivers[1:6, 5] = True                           # and from the north
+    cells = 6 * width + np.arange(4, 19)
+    receiver[cells[:-1]] = cells[1:]
+    receiver[(np.arange(7, 11)) * width + 5] = (np.arange(6, 10)) * width + 5
+    receiver[(np.arange(1, 6)) * width + 5] = (np.arange(2, 7)) * width + 5
+    flow = np.where(rivers, 900.0, 0.0)
+    flow[lake] = 300.0
+    land = np.ones((height, width), dtype=bool)
+    land[:, 18:] = False
+    result = {"is_river": rivers, "receiver": receiver.reshape(height, width), "lake": lake,
+              "flow_accumulation_km2": flow, "land": land,
+              "elevation": 100.0 - np.indices((height, width))[1] * 4.0,
+              "km_per_cell": 2.0, "extent": [10.0, 5.0, 20.0, 27.5]}
+    closed = dict(result, receiver=np.where(lake.reshape(-1), -1, receiver).reshape(height, width))
+    before = ds.river_lines(closed)
+    lines = ds.river_lines(result)
+    assert len(lines) == len(before) + 1
+    kept = [line for line in lines if len(line["points"]) != 2]
+    for line, old in zip(kept, before):
+        assert np.array_equal(line["points"], old["points"])
+    joined = [line for line in lines if len(line["points"]) == 2]
+    assert len(joined) == 1
+    assert np.allclose(joined[0]["points"][0], (4.5, 6.5))
+    assert joined[0]["flow_km2"] == 300.0
+    trunk = next(line for line in lines if line["points"][-1][0] > 15)
+    assert np.allclose(joined[0]["points"][1], trunk["points"][0])
+
+
 def test_a_held_course_lends_its_channel_to_the_cells_it_crosses():
     # One course east along world row 2 of a window starting at row 0,
     # column 0, drawn at four fine cells a world cell.

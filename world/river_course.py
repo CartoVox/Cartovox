@@ -60,7 +60,10 @@ SAMPLES_PER_CELL = 6
 # 13: a river draining into a lake runs on to the lake's shore, and a river
 # leaving one starts at it (``_meet_lake_shores``): both used to stop on the
 # centre of the land cell beside the lake, half a cell or more short of it.
-GEOMETRY_MODEL_VERSION = 13
+# 14: a lake draining straight into a junction other rivers feed is drawn on
+# to it ahead of the reach leaving the junction (``_meet_lake_shores``
+# ``keep_start``); every other course is unchanged.
+GEOMETRY_MODEL_VERSION = 14
 
 #: A tributary's course coming within this many cells of the river it joins
 #: (the reach it flows into, or another feeding it) joins it there.
@@ -1702,9 +1705,11 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
                 memo.remember(key, path, width, height, course,
                               diagnostics["terrain_fallback_legs"])
         if id(reach) in shores:
-            head, tail = shores[id(reach)]
+            head, tail, joined = shores[id(reach)]
+            # An outflow into a junction is drawn once the joins are settled.
             course = _meet_lake_shores(course, path, width, height, standing,
-                                       head=head, tail=tail, samples_per_cell=samples_per_cell)
+                                       head=None if joined else head, tail=tail,
+                                       samples_per_cell=samples_per_cell)
         if scale != 1.0:
             course = course * float(scale)
         reach["geometry_xy"] = course
@@ -1723,6 +1728,17 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
     attached.update(_staggered_joins(rows, by_id, float(scale), accepts_join=accepts_join))
     _open_shallow_joins(rows, by_id, main_feeder, float(scale), samples_per_cell,
                        attached=attached, accepts_join=accepts_join)
+    for reach in rows:
+        head, _tail, joined = shores.get(id(reach), (None, None, False))
+        if joined and head is not None and reach.get("geometry_xy") is not None:
+            # The lake's outflow runs into a junction other rivers feed: it
+            # is drawn on to the junction ahead of the reach leaving it, and
+            # the junction, where every feeder already ends, stays a point
+            # of the reach (``keep_start``).
+            reach["geometry_xy"] = _meet_lake_shores(
+                np.asarray(reach["geometry_xy"], dtype=float) / float(scale),
+                np.asarray(reach["path"], dtype=np.int64), width, height, standing,
+                head=head, samples_per_cell=samples_per_cell, keep_start=True) * float(scale)
     if lake is not None and elevation is not None:
         _lake_crossings(rows, by_id, width, height, land=land, lake=lake,
                         elevation=elevation, scale=scale, samples_per_cell=samples_per_cell)
@@ -1732,16 +1748,19 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
 def _lake_shore_plan(rows, by_id, width: int, height: int, standing: np.ndarray, *,
                      land: Optional[np.ndarray] = None,
                      receiver: Optional[np.ndarray] = None) -> Dict[int, Tuple[Any, Any]]:
-    """Which reaches end or begin at a lake: ``{id(reach): (head, tail)}``.
+    """Which reaches end or begin at a lake:
+    ``{id(reach): (head, tail, joined)}``.
 
     ``tail`` is the standing-water cell a reach's last cell drains into:
     hydrology ends a channel on the dry cell before the water
     (world/hydrology.py ``_link_reaches_through_lakes``). ``head`` is the
     routed cells from a lake cell down to the first cell of the reach its
-    outflow gathers into, ``[water, dry, ..., first]``, for a reach nothing
-    else feeds: the outflow leaves the lake by a dry cell and may run a few
-    cells too small to be channel (``LAKE_OUTLET_ROUTE_CELLS``) first. Both
-    come from ``receiver``; without it a reach ending beside standing water
+    outflow gathers into, ``[water, dry, ..., first]``: the outflow leaves
+    the lake by a dry cell and may run a few cells too small to be channel
+    (``LAKE_OUTLET_ROUTE_CELLS``) first. ``joined`` says that first cell is
+    a junction other rivers feed too: the outflow is drawn on to it ahead
+    of the reach, and the junction stays where they meet. All come from
+    ``receiver``; without it a reach ending beside standing water
     drains into the neighbour that continues its last leg, and no head is
     known. A reach ending in the sea, or joining another, has no tail.
     """
@@ -1776,7 +1795,7 @@ def _lake_shore_plan(rows, by_id, width: int, height: int, standing: np.ndarray,
         else:
             tail = _water_beside(path, width, height, standing)
         if tail is not None:
-            plan[id(reach)] = [None, tail]
+            plan[id(reach)] = [None, tail, False]
     if onward is not None:
         best: Dict[int, Tuple[Tuple[int, int, int], List[int], Dict[str, Any]]] = {}
         wet = np.flatnonzero(flat & (onward >= 0) & (onward < flat.size))
@@ -1798,17 +1817,17 @@ def _lake_shore_plan(rows, by_id, width: int, height: int, standing: np.ndarray,
             row1, col1 = divmod(water, width)
             diagonal = int(row0 != row1 and col0 != col1)
             for reach in starts[route[-1]]:
-                fed = [value for value in reach.get("upstream_reaches", []) or []
-                       if int(value) in by_id and by_id[int(value)].get("path") is not None]
-                if fed:
-                    continue
+                fed = any(int(value) in by_id and by_id[int(value)].get("path") is not None
+                          for value in reach.get("upstream_reaches", []) or [])
                 rank = (len(route), diagonal, water)
                 held = best.get(id(reach))
                 if held is None or rank < held[0]:
-                    best[id(reach)] = (rank, [water] + route, reach)
-        for key, (_rank, head, _reach) in best.items():
-            plan.setdefault(key, [None, None])[0] = head
-    return {key: (value[0], value[1]) for key, value in plan.items()}
+                    best[id(reach)] = (rank, [water] + route, fed)
+        for key, (_rank, head, fed) in best.items():
+            entry = plan.setdefault(key, [None, None, False])
+            entry[0], entry[2] = head, fed
+    return {key: (value[0], value[1], bool(value[2]) if len(value) > 2 else False)
+            for key, value in plan.items()}
 
 
 def _water_beside(path: np.ndarray, width: int, height: int,
@@ -1879,7 +1898,8 @@ def _resampled(points: np.ndarray, count: int) -> np.ndarray:
 
 def _meet_lake_shores(course: np.ndarray, path: np.ndarray, width: int, height: int,
                       standing: np.ndarray, *, head=None, tail=None,
-                      samples_per_cell: int = SAMPLES_PER_CELL) -> np.ndarray:
+                      samples_per_cell: int = SAMPLES_PER_CELL,
+                      keep_start: bool = False) -> np.ndarray:
     """A course run on to the shore of the lake it drains into (``tail``,
     the lake cell) and started at the shore of the lake it leaves (``head``,
     the routed cells from the lake cell to its first; ``_lake_shore_plan``).
@@ -1891,7 +1911,9 @@ def _meet_lake_shores(course: np.ndarray, path: np.ndarray, width: int, height: 
     leg (with as many more as the outflow ran cells before it gathered a
     channel) from it, each resampled along its new length, so a drawing that
     reads a point's routed cell by its place (world/river_display.py) reads
-    the same cells.
+    the same cells. ``keep_start`` keeps the course's first point among its
+    samples: the start of a reach other rivers feed is the junction they
+    end at, and the outflow is drawn on to it.
     """
     out = np.asarray(course, dtype=float).copy()
     if len(out) < 2:
@@ -1912,17 +1934,31 @@ def _meet_lake_shores(course: np.ndarray, path: np.ndarray, width: int, height: 
         rows, columns = np.divmod(np.asarray(route, dtype=np.int64), int(width))
         centres = np.column_stack((_unwrap(columns, int(width)), rows + 0.5))
         centres[:, 0] += width * round((out[0, 0] - centres[-1, 0]) / width)
+        # The shore is found from the dry cell's centre: where the outflow
+        # gathers at once, the course's first point may be eased off it.
+        outlet = centres[0].copy()
         centres[-1] = out[0]
         after = centres[1] if len(centres) > 1 else out[1]
-        offset = _shore_offset(route[0], water, width, standing, centres[0] - after)
+        offset = _shore_offset(route[0], water, width, standing, outlet - after)
         if offset is not None:
-            anchors = np.vstack([centres[0] + offset, centres])
+            anchors = np.vstack([outlet + offset, centres])
             lead = (_catmull_rom(anchors, max(2, int(samples_per_cell)),
                                  exit_=_unit(out[1] - out[0]))
                     if len(anchors) > 2 else anchors)
             span = per_leg * min(len(route), max(legs, 1)) if per_leg < len(out) - 1 else per_leg
             span = min(span, len(out) - 1)
-            out[:span + 1] = _resampled(np.vstack([lead[:-1], out[:span + 1]]), span + 1)
+            if not keep_start:
+                out[:span + 1] = _resampled(np.vstack([lead[:-1], out[:span + 1]]), span + 1)
+            elif span >= 2:
+                # The samples shared by length between the outflow and the
+                # stretch below the junction, the junction a sample of both.
+                before = float(np.hypot(*np.diff(lead, axis=0).T).sum())
+                after = float(np.hypot(*np.diff(out[:span + 1], axis=0).T).sum())
+                share = int(round(span * before / max(before + after, 1e-9)))
+                share = min(max(share, 1), span - 1)
+                joined = np.vstack([_resampled(lead, share + 1)[:-1],
+                                    _resampled(out[:span + 1], span - share + 1)])
+                out[:span + 1] = joined
     out[:, 0] = np.mod(out[:, 0], width)
     out[:, 1] = np.clip(out[:, 1], 0.0, float(height))
     return out

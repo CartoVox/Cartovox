@@ -402,6 +402,44 @@ def test_a_head_beside_a_lake_that_does_not_drain_it_begins_on_its_own_cell(tmp_
         assert arrays["points_km"][0][0] == pytest.approx(3.5 * 0.04)
 
 
+def test_a_lake_draining_into_a_junction_drains_by_a_reach_of_its_own(tmp_path):
+    # Its water ran straight into a junction two rivers feed, and no line
+    # left the lake. The reaches already there keep their points.
+    from world.continent_hydrology import reach_graph
+    shape = (9, 9)
+    fields = _lake_outflow_fields(shape)
+    for r in range(5, 8):                          # tributaries from the south
+        fields["is_river"][r, 3] = True            # and from the north
+        fields["flow_direction"][r, 3] = _code(-1, 0)
+        fields["drainage_km2"][r, 3] = 20.0
+        fields["is_river"][r - 4, 3] = True
+        fields["flow_direction"][r - 4, 3] = _code(1, 0)
+        fields["drainage_km2"][r - 4, 3] = 30.0
+    fields["drainage_km2"][4, 3] = 200.0
+    closed = {key: np.array(value) for key, value in fields.items()}
+    closed["flow_direction"][4, 1:3] = -1
+    for drawn, plain in ((rs.trace_reaches([_tile(tmp_path, "0-0", (0, 9, 0, 9), fields, shape)],
+                                           _Frame(shape)),
+                          rs.trace_reaches([_tile(tmp_path, "0-1", (0, 9, 0, 9), closed, shape)],
+                                           _Frame(shape))),
+                         (reach_graph(_Frame(shape), fields), reach_graph(_Frame(shape), closed))):
+        arrays, before = drawn[0], plain[0]
+        old = before["reach_start"].size
+        assert arrays["reach_start"].size == old + 1
+        count = before["reach_start"][-1] + before["reach_count"][-1]
+        assert np.array_equal(arrays["points_km"][:count], before["points_km"][:count])
+        assert np.array_equal(arrays["reach_downstream"][:old], before["reach_downstream"][:old])
+        start = arrays["reach_start"][-1]
+        assert arrays["reach_count"][-1] == 2
+        # From the lake cell (4, 2) to the junction at (4, 3), where the
+        # reach leaving it begins.
+        assert arrays["points_km"][start] == pytest.approx((2.5 * 0.04, (9 - 4.5) * 0.04))
+        assert arrays["points_km"][start + 1] == pytest.approx((3.5 * 0.04, (9 - 4.5) * 0.04))
+        trunk = arrays["reach_downstream"][-1]
+        assert arrays["points_km"][arrays["reach_start"][trunk]] == pytest.approx(
+            arrays["points_km"][start + 1])
+
+
 # ---------------------------------------------------------------------------
 # The step above's divides
 # ---------------------------------------------------------------------------

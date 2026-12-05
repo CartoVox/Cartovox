@@ -34,7 +34,7 @@ CartoVox 1.1.2 — in development
 
 - A map layer that cannot be drawn now says so, with the reason, in a notice over the map instead of leaving a blank sheet.
 
-- Rivers that flow into a lake now run right up to its shore, and rivers leaving a lake start at its shore, on every map, the vector and GeoJSON exports, and continent and region maps. They used to stop or begin a little way off, as if they missed the lake. Rebuild a world to update its saved maps.
+- Rivers that flow into a lake now run right up to its shore, and rivers leaving a lake start at its shore, on every map, the vector and GeoJSON exports, and continent and region maps; a lake that drains straight into a place where other rivers meet now shows its short outflow to that junction. They used to stop or begin a little way off, as if they missed the lake. Rebuild a world to update its saved maps.
 
 - In Combine several files, select a map and use Move file up or Move file down to change which file covers the others. The first file in the list is on top, and reopening the arrangement keeps your order.
 

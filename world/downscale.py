@@ -2417,7 +2417,8 @@ def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
     stay on their cells' centres, but a mouth, which ran on to the centre
     of its sea cell, stops at the drawn coast and meets it square on
     (world/river_display.py). A river runs on to the centre of the lake
-    cell it drains into, and one leaving a lake starts on it.
+    cell it drains into, and one leaving a lake starts on it; a lake
+    draining straight into a junction has a line of its own to it.
 
     ``threshold_km2`` leaves out the channels draining less, so a river is
     drawn from where it has gathered that much (``window_geography``)."""
@@ -2486,6 +2487,12 @@ def river_lines(result: Mapping[str, Any], threshold_km2: float = 0.0) -> list:
         if is_sea is not None and (mouth or bool(is_sea(points[-1:])[0])):
             points = meet_the_sea(points, is_sea, 1.0, mouth=mouth)
         lines.append({"points": points, "flow_km2": float(flow[foot])})
+        if upstream[chain[0]] and chain[0] in sources:
+            # A lake draining straight into a junction other rivers feed
+            # drains by a line of its own on to the junction's point.
+            wet = sources[chain[0]]
+            shore = np.array([[wet % width + 0.5, wet // width + 0.5], points[0]], dtype=float)
+            lines.append({"points": shore, "flow_km2": float(flow[wet])})
     return lines
 
 

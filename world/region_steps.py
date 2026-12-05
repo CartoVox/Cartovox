@@ -1664,10 +1664,10 @@ def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
                         & (tc[outside] >= tc0) & (tc[outside] < tc1)]] = k
     upstream = np.bincount(down[down >= 0], minlength=count)
     starts = np.flatnonzero(upstream != 1)
-    # A river leaving a lake begins on it, as one entering a lake ends on it.
-    heads = starts[upstream[starts] == 0]
-    sources = dict(zip(heads.tolist(), _lake_sources(tiles, rows[heads], cols[heads],
-                                                     height, width).tolist()))
+    # A river leaving a lake begins on it, as one entering a lake ends on
+    # it; a lake draining into a junction drains by a reach of its own.
+    sources = dict(zip(starts.tolist(), _lake_sources(tiles, rows[starts], cols[starts],
+                                                      height, width).tolist()))
     x_km = frame.x_min_km + (cols + 0.5) * frame.cell_km
     y_km = frame.y_max_km - (rows + 0.5) * frame.cell_km
     tx_km = frame.x_min_km + (tc + 0.5) * frame.cell_km
@@ -1707,7 +1707,7 @@ def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
             cursor = nxt
         ends[end] += 1
         reach_start.append(len(points))
-        if sources.get(start, -1) >= 0:
+        if not upstream[start] and sources.get(start, -1) >= 0:
             sr, sc = divmod(sources[start], width)
             points.append((frame.x_min_km + (sc + 0.5) * frame.cell_km,
                            frame.y_max_km - (sr + 0.5) * frame.cell_km))
@@ -1724,6 +1724,28 @@ def trace_reaches(tiles: Sequence[Mapping[str, Any]], frame) -> tuple:
     by_first = {cell: k for k, cell in enumerate(first)}
     downstream = [by_first.get(tail, -1) if end == REACH_ENDS["junction"] else -1
                   for tail, end in zip(last, reach_end)]
+    # A lake whose water runs straight into a junction other rivers feed
+    # drains by a reach of its own from the lake to the junction, after the
+    # rest so none of them changes (``continent_hydrology.reach_graph``).
+    # Its water is what the junction gathers beyond its feeders.
+    joined = [start for start in starts.tolist() if upstream[start] and sources.get(start, -1) >= 0]
+    feeders: Dict[int, list] = {}
+    for k, below in enumerate(downstream):
+        feeders.setdefault(below, []).append(k)
+    for start in joined:
+        trunk = by_first[start]
+        sr, sc = divmod(sources[start], width)
+        reach_start.append(len(points))
+        points.append((frame.x_min_km + (sc + 0.5) * frame.cell_km,
+                       frame.y_max_km - (sr + 0.5) * frame.cell_km))
+        points.append((float(x_km[start]), float(y_km[start])))
+        reach_count.append(2)
+        reach_end.append(REACH_ENDS["junction"])
+        fed = feeders.get(trunk, [])
+        reach_q.append(max(float(flow[start]) - sum(reach_q[k] for k in fed), 0.0))
+        reach_a.append(max(float(area[start]) - sum(reach_a[k] for k in fed), 0.0))
+        downstream.append(trunk)
+        ends["junction"] += 1
     arrays = {
         "points_km": np.asarray(points, dtype=np.float32).reshape(-1, 2),
         "reach_start": np.asarray(reach_start, dtype=np.int64),

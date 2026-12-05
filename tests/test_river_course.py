@@ -608,3 +608,50 @@ def test_a_river_that_joins_another_or_ends_dry_is_not_drawn_to_a_lake():
     rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver)
     assert reaches[0]["geometry_xy"][-1] == pytest.approx((11.5, 4.5))
     assert _beside_lake(reaches[1]["geometry_xy"][-1], lake) > 0.4
+
+
+def test_a_lake_draining_into_a_junction_is_drawn_on_to_it_and_nothing_else_moves():
+    # Its outflow ran straight into a junction two rivers feed, and every
+    # map drew no line from the lake (Quick seed 4242: 31 such lakes).
+    width, height = 20, 10
+    land = np.ones((height, width), dtype=bool)
+    lake = np.zeros((height, width), dtype=bool)
+    lake[1:3, 7:9] = True
+    receiver = np.full(width * height, -1, dtype=np.int64)
+
+    def flows(path):
+        for here, there in zip(path[:-1], path[1:]):
+            receiver[here] = there
+
+    west = _cells([(4, c) for c in range(2, 9)], width)
+    south = _cells([(r, 9) for r in range(8, 3, -1)], width)
+    trunk = _cells([(4, c) for c in range(9, 18)], width)
+    flows(west + trunk[:1])
+    flows(south)
+    flows(trunk)
+    reaches = [
+        {"id": 0, "path": np.asarray(west + trunk[:1]), "upstream_reaches": [],
+         "downstream_reach": 2, "mean_discharge_m3s": 40.0},
+        {"id": 1, "path": np.asarray(south), "upstream_reaches": [],
+         "downstream_reach": 2, "mean_discharge_m3s": 30.0},
+        {"id": 2, "path": np.asarray(trunk), "upstream_reaches": [0, 1],
+         "downstream_reach": -1, "mean_discharge_m3s": 80.0},
+    ]
+    closed = [dict(row) for row in reaches]
+    rc.courses_for_reaches(closed, width, height, land=land, water=lake, receiver=receiver)
+    # The lake's water leaves by (3, 8) into the junction at (4, 9).
+    flows(_cells([(2, 8), (3, 8), (4, 9)], width))
+    rc.courses_for_reaches(reaches, width, height, land=land, water=lake, receiver=receiver)
+    feeders = [row["geometry_xy"] for row in reaches[:2]]
+    for row, old in zip(reaches[:2], closed[:2]):
+        assert np.array_equal(row["geometry_xy"], old["geometry_xy"])
+    course, before = reaches[2]["geometry_xy"], closed[2]["geometry_xy"]
+    assert len(course) == len(before)
+    assert _beside_lake(course[0], lake) < 0.01
+    assert not lake[int(course[0][1]), int(course[0][0])]
+    # The junction both feeders end at is still a point of the reach, and
+    # the reach is unchanged below the stretch the outflow shares.
+    junction = feeders[0][-1]
+    assert np.array_equal(feeders[1][-1], junction)
+    assert any(np.array_equal(point, junction) for point in course[1:-1])
+    assert np.array_equal(course[-rc.SAMPLES_PER_CELL * 5:], before[-rc.SAMPLES_PER_CELL * 5:])
