@@ -509,3 +509,10 @@ def test_authored_appearance_changes_the_map_disc_and_exports_without_changing_r
     assert bm.build(world, 'moon-1')['body']['appearance']['base_colour'] == '#112233'
     with pytest.raises(ValueError, match='hex'):
         bm.clean_choices({'surface': {'base_colour': 'blue'}})
+
+
+def test_the_testers_own_words_read_whole():
+    from world.body_surface import describe
+    read = describe({'description': 'they basically look like white marble with veins of iron'})
+    assert (read['material'], read['base_colour'], read['vein_colour'], read['unread']) == \
+        ('marble', '#f0ede8', '#656c73', [])

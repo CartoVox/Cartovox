@@ -35,7 +35,7 @@ _MATERIAL_WORDS = {
 }
 _VEINS = r'\b(?:veins?|veined|adern|veines?|vein[ea]d[oa]|vetas?|veios?|żyły|żyłami)\b'
 _CONNECTORS = frozenset(
-    'a an the of with and in looks like is made from it they basically um aus mit und '
+    'a an the of with and in look looks looking like is are made from it they basically um aus mit und '
     'de del du en avec et le la el las los con y com e um uma z ze i oraz w'.split())
 _WORD = re.compile(r'#[\w]+|[^\W_]+(?:[’-][^\W_]+)*')
 _LIMIT = 160
