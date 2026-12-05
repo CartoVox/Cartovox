@@ -258,7 +258,9 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
                     "realm_palette": "heraldic",
                     # An exact poster's sides and the print colour, in 1.1.3.
                     "page_width": None, "page_height": None, "page_unit": None,
-                    "colour": None}
+                    "colour": None,
+                    # The wall map's look (DM2), in 1.1.3.
+                    "style": None}
     # An exact custom poster in print colour is named as the atlas's CMYK is.
     seen.clear()
     with patch("world.vector_map.export_vector_map", side_effect=fake), \

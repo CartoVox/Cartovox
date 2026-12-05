@@ -83,10 +83,28 @@ PRINT_DPI = 300.0
 #: over the land's fills at its own strength (see _Builder.shaded_relief).
 RELIEF_SHADOW = (30, 36, 50)
 RELIEF_LIGHT = (255, 249, 232)
-#: How much deeper than the World map's own light the relief is laid: over
-#: flat band colours, without the pixel-sized texture the screen map has,
-#: the World map's strength barely reads on a wall.
-RELIEF_GAIN = 3.0
+#: The relief is lit as a wall map's is: one sun from the north-west, 45°
+#: up, and a weaker one from the west so a ridge running towards the sun
+#: still shows both its sides.
+RELIEF_AZIMUTH = 315.0
+RELIEF_ALTITUDE = 45.0
+#: The slope, in degrees after exaggeration, that the world's steepest land
+#: (RELIEF_STEEP_SHARE of it is steeper) is drawn at. The exaggeration is
+#: found per world from its own slopes, so a world of gentle hills on a
+#: coarse grid and one of sheer ranges on a fine one both shade their
+#: mountains strongly and leave their plains near clear.
+RELIEF_STEEP_DEG = 55.0
+RELIEF_STEEP_SHARE = 0.02
+#: The strongest each ink is laid (0-1). A shadow at full strength is the
+#: shadow ink itself; the light is held lower, a sheen rather than a white.
+RELIEF_SHADOW_MAX = 0.82
+RELIEF_LIGHT_MAX = 0.5
+#: How the strengths rise: under 1 lifts the middle slopes, so hills read as
+#: well as the steepest faces.
+RELIEF_CURVE = 0.8
+#: Lowland relief is laid this much weaker than the highest ground's (aerial
+#: perspective, as Swiss and Japanese wall maps draw it): plains stay clear.
+RELIEF_LOWLAND = 0.55
 #: Rows of the relief worked at once: a 24 x 36 inch poster's relief is
 #: some 50 million pixels, never held as more than a band of floats.
 RELIEF_BAND_ROWS = 256
@@ -130,6 +148,46 @@ LAYERS: Tuple[Tuple[str, str, bool], ...] = (
 LAYER_IDS = tuple(layer for layer, _label, _on in LAYERS)
 DEFAULT_LAYERS = tuple(layer for layer, _label, on in LAYERS if on)
 LAYER_LABELS = {layer: label for layer, label, _on in LAYERS}
+#: Looks the whole sheet can be set up in. "wall" is a printed wall map
+#: (DM2): height tints in a wall map's colours, strong relief, ranked names
+#: whose density grows with the paper, graticule labels round the edge, an
+#: elevation scale and globe insets in the key.
+STYLES = ("standard", "wall")
+DEFAULT_STYLE = "standard"
+#: The wall map's layers when none are asked for: the standard sheet's, with
+#: the relief on and the places of power left to the author to tick.
+WALL_LAYERS = tuple(layer for layer in LAYER_IDS
+                    if (layer in DEFAULT_LAYERS and layer != "places-of-power")
+                    or layer == "shaded-relief")
+#: The wall map's graticule when the World map grid does not set one.
+WALL_GRATICULE_STEP = 15.0
+#: Height tints as a wall map prints them: lowland greens through tans and
+#: browns to pale peaks; (lowest metres, colour) per band, low to high.
+WALL_LAND_BANDS = (
+    (0.0, "#78ac6e"), (100.0, "#96be78"), (200.0, "#b9d18e"), (500.0, "#dfdca2"),
+    (1000.0, "#e8cd92"), (1500.0, "#d8b37b"), (2000.0, "#c39668"), (3000.0, "#a98263"),
+    (4000.0, "#bfab9c"), (5000.0, "#ddd5ce"), (6000.0, "#f6f4f1"),
+)
+#: Sea depths, deepest first: (lowest metres, colour) per band.
+WALL_SEA_BANDS = (
+    (-11000.0, "#6b97c4"), (-6000.0, "#7ea6cf"), (-4000.0, "#93b6d9"),
+    (-2000.0, "#a7c6e3"), (-1000.0, "#b9d5ec"), (-200.0, "#cce3f2"),
+)
+#: A wall map's realm border: its width (as width_of takes it) and its dash
+#: and dot, in widths of the line.
+WALL_BORDER_WIDTH = 0.85
+WALL_BORDER_DASH = (6.0, 2.6, 1.2, 2.6)
+#: The pale edge a wall map's names stand on, over relief and lines.
+WALL_TEXT_HALO = "#fbf9f3"
+#: Wall-map type and symbols grow with the square root of the sheet, not
+#: with its width, so a poster holds many more names than an A3 sheet at a
+#: size read from a step back.
+WALL_TYPE_POWER = 0.5
+
+#: The wall map's tint scale's two captions.
+SEA_CAPTION = "Sea depth in metres"
+LAND_CAPTION = "Land height in metres"
+
 #: Which season's winds the wind layer draws; "annual" is the year's mean.
 WIND_SEASONS = ("annual", "midwinter", "spring", "midsummer", "autumn")
 DEFAULT_WIND_SEASON = "annual"
@@ -213,7 +271,7 @@ class Lines:
 class Mark:
     id: str
     label: str
-    shape: str          # square, circle, ring, star
+    shape: str          # square, circle, ring, star, diamond, triangle
     x: float
     y: float
     size: float
@@ -249,6 +307,8 @@ class Label:
     spacing: float = 0.0
     path: Optional[np.ndarray] = None   # text set along this line, left to right
     sans: bool = False
+    #: A pale edge round the letters (a wall map's names over relief).
+    halo: Optional[str] = None
 
 
 @dataclass
@@ -893,13 +953,21 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
                   wind_season: Any = None, graticule_step: Any = None,
                   edges: Any = None, realm_palette: Any = None, page_width: Any = None,
                   page_height: Any = None, page_unit: Any = None,
-                  colour: Any = None) -> Dict[str, Any]:
+                  colour: Any = None, style: Any = None) -> Dict[str, Any]:
     """Validated choices; raises ValueError with an author-facing reason.
 
     ``size`` is a paper width (the height follows the map), an exact poster,
     or "custom" with ``page_width`` and ``page_height`` in ``page_unit``
-    ("in" or "mm"); ``colour`` is a PDF's, "srgb" or "cmyk".
+    ("in" or "mm"); ``colour`` is a PDF's, "srgb" or "cmyk". ``style`` is
+    the look of the whole sheet: "standard", or "wall" for a printed wall
+    map, whose layers, land and graticule default to its own.
     """
+    style = str(style or DEFAULT_STYLE).strip().lower()
+    if style not in STYLES:
+        raise ValueError("Choose the standard look or the wall map.")
+    wall = style == "wall"
+    if wall and graticule_step in (None, ""):
+        graticule_step = WALL_GRATICULE_STEP
     fmt = str(fmt or "svg").strip().lower()
     edges = str(edges or "margins").strip().lower()
     if edges not in EDGES:
@@ -945,7 +1013,7 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
     if colour not in COLOURS:
         raise ValueError("Choose screen colour (sRGB) or print colour (CMYK).")
     if layers is None or layers == "" or layers == []:
-        chosen = list(DEFAULT_LAYERS)
+        chosen = list(WALL_LAYERS if wall else DEFAULT_LAYERS)
     else:
         if isinstance(layers, str):
             layers = [part for part in layers.split(",")]
@@ -976,7 +1044,7 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
             # paper width. The unit is the one the size is said back in.
             "page_mm": page_mm, "page_unit": unit,
             # A press's colour is a printed page's; an SVG is in screen colour.
-            "colour": colour if fmt == "pdf" else "srgb"}
+            "colour": colour if fmt == "pdf" else "srgb", "style": style}
 
 
 #: The title band's height per unit of the map's width (6% of an A-sheet
@@ -1043,6 +1111,45 @@ def _band_colours(stops: Sequence[Tuple[float, Tuple[int, int, int]]]):
     return [(low, high, _hex(colour)) for low, high, colour in band_table(stops)]
 
 
+_WIDTHS: Dict[Tuple[str, bool], float] = {}
+
+
+def _measured_width(text: str, bold: bool = False) -> float:
+    """A line's advance at 1 point in the PDF's serif (PDF_SERIF), from the
+    font file Matplotlib embeds, remembered."""
+    key = (text, bool(bold))
+    if key not in _WIDTHS:
+        from matplotlib.font_manager import FontProperties
+        from matplotlib.textpath import TextToPath
+        engine = getattr(_measured_width, "engine", None)
+        if engine is None:
+            engine = _measured_width.engine = TextToPath()
+        prop = FontProperties(family=PDF_SERIF, weight="bold" if bold else "normal", size=100.0)
+        if len(_WIDTHS) > 50000:
+            _WIDTHS.clear()
+        _WIDTHS[key] = engine.get_text_width_height_descent(text, prop, ismath=False)[0] / 100.0
+    return _WIDTHS[key]
+
+
+def _wall_stops():
+    """The wall map's tints as ramp stops, each band's colour at its middle,
+    for whatever reads a colour off the ramp (the flat land, a dry hollow's
+    band, the ink that stands out on open water)."""
+    def rgb(colour: str) -> Tuple[int, int, int]:
+        return tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+    land = []
+    for index, (low, colour) in enumerate(WALL_LAND_BANDS):
+        high = WALL_LAND_BANDS[index + 1][0] if index + 1 < len(WALL_LAND_BANDS) else low + 2000.0
+        land.append(((low + high) / 2.0, rgb(colour)))
+    land.insert(0, (0.0, land[0][1]))
+    sea = []
+    for index, (low, colour) in enumerate(WALL_SEA_BANDS):
+        high = WALL_SEA_BANDS[index + 1][0] if index + 1 < len(WALL_SEA_BANDS) else 0.0
+        sea.append(((low + high) / 2.0, rgb(colour)))
+    sea.append((0.0, sea[-1][1]))
+    return land, sea
+
+
 def delta_name(river: str) -> str:
     """"The Nakhlahr" -> "Nakhlahr Delta"; "The Water of Urutai" -> "Delta of the Water of Urutai"."""
     river = str(river).strip()
@@ -1095,8 +1202,12 @@ class _Builder:
         self.projection = sheet["projection"]
         self.centre = sheet["centre"]
         self.style = presentation["map_style"]
-        # A layer-tint look's bands, so the file and the sheet agree.
-        self.land_stops, self.sea_stops = band_ramp_stops(self.style)
+        #: A printed wall map (STYLES): its own tints, type and furniture.
+        self.wall = options.get("style") == "wall"
+        # A layer-tint look's bands, so the file and the sheet agree; the
+        # wall map's are its own, each band's colour at its middle.
+        self.land_stops, self.sea_stops = (_wall_stops() if self.wall
+                                           else band_ramp_stops(self.style))
         self.inks = {key: _hex(value) for key, value in water_inks(self.style).items()}
         self.layers_on = set(options["layers"])
         self.tracer = Tracer(self.shape)
@@ -1122,6 +1233,10 @@ class _Builder:
         self.overflow = self.box[1] + self.box[3] + self.margin - self.height
         # One unit of type and line: 1.0 on an A3 sheet.
         self.scale = map_width / 1130.0
+        # One unit of names and symbols: the sheet's, or on a wall map one
+        # that grows more slowly, so a larger sheet holds more names.
+        self.type = self.scale ** WALL_TYPE_POWER if self.wall else self.scale
+        self.mark_scale = self.type if self.wall else self.scale ** 0.8
         # A cell is about this many points across; simplification never
         # moves a line by more than a fraction of one, and never by more
         # than a fifth of a millimetre.
@@ -1136,6 +1251,15 @@ class _Builder:
         self.cell = cell
         self.occupied: List[Tuple[float, float, float, float]] = []
         self.legends: List[Tuple[Layer, List[Tuple[str, str, str]]]] = []
+        #: Keys drawn as a whole rather than as rows: (layer, title, width,
+        #: height, draw, first), draw(x, y) giving the items with their top
+        #: left at (x, y), placed before the rows of keys when ``first``.
+        #: The wall map's elevation scale and globes.
+        self.panels: List[Tuple[Layer, str, float, float, Any, bool]] = []
+        #: Each settlement's symbol, and on a wall map the places whose names
+        #: were set: a town whose name found no room is left off (build).
+        self._place_marks: List[Tuple[str, str, Layer, Mark]] = []
+        self._named_places: set = set()
 
     # -- helpers --------------------------------------------------------
 
@@ -1183,7 +1307,23 @@ class _Builder:
         return self.tracer.polygons(generator, 0.5, 2.0)
 
     def size(self, points: float, minimum: float = 4.0) -> float:
-        return round(max(minimum, points * self.scale), 2)
+        return round(max(minimum, points * self.type), 2)
+
+    def land_bands(self) -> List[Tuple[float, Optional[float], str]]:
+        """(lower bound, upper bound, colour) per land band, low to high."""
+        if self.wall:
+            return [(low, WALL_LAND_BANDS[i + 1][0] if i + 1 < len(WALL_LAND_BANDS) else None, colour)
+                    for i, (low, colour) in enumerate(WALL_LAND_BANDS)]
+        return _band_colours(self.land_stops)
+
+    def sea_bands(self) -> List[Tuple[float, Optional[float], str]]:
+        """The same for the sea, deepest first, ending with the open water
+        above the shallowest band (the sea's own colour under them all)."""
+        if self.wall:
+            rows = [(low, WALL_SEA_BANDS[i + 1][0] if i + 1 < len(WALL_SEA_BANDS) else 0.0, colour)
+                    for i, (low, colour) in enumerate(WALL_SEA_BANDS)]
+            return rows + [(0.0, None, WALL_SEA_BANDS[-1][1])]
+        return _band_colours(self.sea_stops)
 
     def width_of(self, points: float, minimum: float = 0.2) -> float:
         return round(max(minimum, points * self.scale ** 0.6), 3)
@@ -1193,7 +1333,7 @@ class _Builder:
     def ocean(self) -> Layer:
         layer = Layer(self.ids("Ocean"), "Ocean")
         if "sea-depths" in self.layers_on:
-            colour = _band_colours(self.sea_stops)[-1][2]
+            colour = self.sea_bands()[-1][2]
         else:
             from .map_appearance import FLAT_SEA_DEPTH_M, ramp
             colour = _hex(ramp(np.array([FLAT_SEA_DEPTH_M]), self.sea_stops)[0])
@@ -1204,7 +1344,7 @@ class _Builder:
 
     def sea_depths(self) -> Layer:
         layer = Layer(self.ids("Sea-depths"), "Sea depths")
-        bands = _band_colours(self.sea_stops)
+        bands = self.sea_bands()
         floor = float(np.nanmin(self.source.elevation)) - 1.0
         # Stacked, deepest last: each shape is "deeper than", so neighbouring
         # bands can never leave a gap between them.
@@ -1222,7 +1362,7 @@ class _Builder:
         label = {"bands": "Land by elevation", "biomes": "Land by biome", "flat": "Land"}[mode]
         layer = Layer(self.ids("Land"), label)
         top = float(np.nanmax(self.source.surface)) + 1.0
-        bands = _band_colours(self.land_stops)
+        bands = self.land_bands()
         if mode != "bands":
             from .map_appearance import ramp
             base = _hex(ramp(np.array([300.0]), self.land_stops)[0])
@@ -1247,41 +1387,65 @@ class _Builder:
         layer.items.extend(self.built_ground())
         return layer
 
-    def relief_factor(self) -> np.ndarray:
-        """What the World map multiplies a land pixel's colour by to shade
-        it, per cell (world/render.py _relief_pixels): one sun, a broad fill
-        light, flat ground left as it is; the classic look's older light."""
+    def relief_tone(self) -> np.ndarray:
+        """The relief's tone per cell, -1 (deepest shadow) to 1 (fullest
+        light), 0 on flat ground: a wall map's hill shading of the ground
+        as it is seen (an ice sheet's surface, not its bed).
+
+        Lit from the north-west (RELIEF_AZIMUTH) with a weaker western fill,
+        at an exaggeration found from this world's own slopes: the steepest
+        RELIEF_STEEP_SHARE of the land is drawn at RELIEF_STEEP_DEG, so the
+        shading is as strong on a coarse grid of gentle hills as on a fine
+        one of sheer ranges. The sea is levelled first, so a coast is not
+        shaded as a cliff into the deep; lowland tone is weakened towards
+        RELIEF_LOWLAND of the highest ground's.
+        """
+        if getattr(self, "_relief_tone", None) is not None:
+            return self._relief_tone
         from .render import hillshade
         from .sphere import Grid
-        cfg = self.source.cfg
-        exaggeration = float(getattr(cfg, "hillshade_exaggeration", 5.0) or 5.0)
-        azimuth = float(getattr(cfg, "hillshade_azimuth_deg", 315.0))
         rows, columns = self.shape
         grid = Grid(int(columns), int(rows), float(self.source.radius_km))
-        ground = np.asarray(self.source.surface, dtype=np.float64)
-        sun = hillshade(grid, ground, exaggeration, azimuth)
-        if self.style == "classic":
-            return (0.42 + 0.78 * sun).astype(np.float32)
-        fill = hillshade(grid, ground, exaggeration * 0.7, azimuth + 85.0, altitude_deg=55.0)
-        flat = 0.72 * math.sin(math.radians(42.0)) + 0.28 * math.sin(math.radians(55.0))
-        contrast = 0.72 * sun + 0.28 * fill - flat
-        strength = 0.94 if self.style == "graphical" else 0.72
-        return (1.0 + strength * contrast).astype(np.float32)
+        heights = np.asarray(land_heights(self.source), dtype=np.float64)
+        land = heights > 0.0
+        ground = np.where(land, np.maximum(np.asarray(self.source.surface, dtype=np.float64), 0.0), 0.0)
+        # The ground's slope at no exaggeration, from the same differences
+        # the hill light takes (world/render.py _hillshade_cpu).
+        dzdx = (np.roll(ground, -1, 1) - np.roll(ground, 1, 1)) / (
+            2.0 * np.broadcast_to(grid.dlon_km, ground.shape) * 1000.0)
+        dzdy = (grid.roll_y(ground, -1) - grid.roll_y(ground, 1)) / (2.0 * grid.dlat_km * 1000.0)
+        gradient = np.hypot(dzdx, dzdy)[land]
+        del dzdx, dzdy
+        steep = float(np.quantile(gradient, 1.0 - RELIEF_STEEP_SHARE)) if gradient.size else 0.0
+        exaggeration = float(np.clip(math.tan(math.radians(RELIEF_STEEP_DEG)) / max(steep, 1e-9),
+                                     1.0, 2000.0))
+        self.relief_exaggeration = exaggeration
+        sun = hillshade(grid, ground, exaggeration, RELIEF_AZIMUTH, RELIEF_ALTITUDE)
+        fill = hillshade(grid, ground, exaggeration, RELIEF_AZIMUTH - 45.0, RELIEF_ALTITUDE)
+        light = 0.75 * np.asarray(sun, np.float64) + 0.25 * np.asarray(fill, np.float64)
+        del sun, fill
+        flat = math.sin(math.radians(RELIEF_ALTITUDE))
+        tone = np.where(light < flat, (light - flat) / flat, (light - flat) / (1.0 - flat))
+        top = float(np.quantile(heights[land], 0.95)) if land.any() else 1.0
+        weight = RELIEF_LOWLAND + (1.0 - RELIEF_LOWLAND) * np.clip(heights / max(top, 100.0), 0.0, 1.0)
+        tone = np.clip(tone * weight, -1.0, 1.0)
+        tone[~land] = 0.0
+        self._relief_tone = tone.astype(np.float32)
+        return self._relief_tone
 
     def shaded_relief(self) -> Layer:
-        """The World map's light over the land as a raster drawn for this
-        sheet: PRINT_DPI pixels to the inch of the map's printed box, each
-        pixel found on the globe through the sheet's own projection.
+        """The land's hill shading as a raster drawn for this sheet:
+        PRINT_DPI pixels to the inch of the map's printed box, each pixel
+        found on the globe through the sheet's own projection.
 
-        Where the World map darkens a colour by a factor f, the shadow ink is
-        laid at 1 - f, which over any fill is that fill times f; where it
-        brightens, the light ink is laid at about what lifts a middle tint
-        as much. Both are deepened by RELIEF_GAIN, the same light and the
-        same slopes, stronger. Sea and anything off the world are left
-        clear, so the sea's depths, lakes and the paper show as they are.
+        Shadow is the shadow ink laid over the fills at up to
+        RELIEF_SHADOW_MAX, light the warm light ink at up to
+        RELIEF_LIGHT_MAX, both rising along RELIEF_CURVE (see relief_tone).
+        Sea and anything off the world are left clear, so the sea's depths,
+        lakes and the paper show as they are.
         """
         layer = Layer(self.ids("Shaded-relief"), "Shaded relief")
-        factor = self.relief_factor()
+        tone = self.relief_tone()
         heights = np.asarray(land_heights(self.source), dtype=np.float32)
         lens = self.lens
 
@@ -1292,11 +1456,11 @@ class _Builder:
             lon, lat, valid = lens.inverse(gx.ravel(), gy.ravel())
             del gx, gy
             on_land = valid & (sample_cells(heights, lon, lat) > 0.0)
-            shade = sample_cells(factor, lon, lat)
+            shade = sample_cells(tone, lon, lat)
             del lon, lat
-            lit = shade > 1.0
-            strength = np.where(lit, np.clip((shade - 1.0) * 1.5 * RELIEF_GAIN, 0.0, 0.5),
-                                np.clip((1.0 - shade) * RELIEF_GAIN, 0.0, 0.75))
+            lit = shade > 0.0
+            amount = np.abs(shade) ** RELIEF_CURVE
+            strength = amount * np.where(lit, RELIEF_LIGHT_MAX, RELIEF_SHADOW_MAX)
             strength[~on_land] = 0.0
             shape = (bottom - top, columns)
             return (np.rint(strength * 255.0).astype(np.uint8).reshape(shape),
@@ -1439,7 +1603,14 @@ class _Builder:
             polylines = []
         lines = [cell_degrees(line[:, 0], line[:, 1], self.shape) for line in polylines]
         sheet = self.lens.lines(lines, min_length=1.0)
-        if sheet:
+        if sheet and self.wall:
+            # A wall map's border: a dash and a dot, so it is never taken
+            # for a road or a river.
+            width = self.width_of(WALL_BORDER_WIDTH)
+            dash = tuple(round(value * width, 3) for value in WALL_BORDER_DASH)
+            layer.items.append(Lines(self.ids("borders"), "Realm borders", sheet, BORDER_INK,
+                                     width, opacity=0.95, dash=dash, cap="butt", exact_dash=True))
+        elif sheet:
             layer.items.append(Lines(self.ids("borders"), "Realm borders", sheet, BORDER_INK,
                                      self.width_of(0.7), opacity=0.85, dash=None))
         return layer
@@ -1728,7 +1899,68 @@ class _Builder:
             start = sheet[0][0]
             layer.items.append(Label(self.ids(f"marked name {title}"), title, float(start[0]) + 2.0,
                                      float(start[1]) - 1.5, self.size(4.5), row["ink"]))
+        if self.wall:
+            edge = self.graticule_edge_labels(step)
+            if not edge.empty():
+                layer.sublayers.append(edge)
         return layer
+
+    def graticule_edge_labels(self, step: float) -> Layer:
+        """A wall map's graticule numbered round its edge: each meridian at
+        the top and foot of the map, each parallel at its left and right,
+        in the margin between the map and the neatline. A projection whose
+        poles are points (Mollweide) numbers its meridians along the
+        equator instead; the icosahedron and Gott's disks are not numbered."""
+        from .presentation import MERIDIAN_PROJECTIONS
+        layer = Layer(self.ids("Graticule-labels"), "Graticule labels")
+        base = projection_base(self.projection)
+        if base not in MERIDIAN_PROJECTIONS or self.solid_sheet():
+            return layer
+        left, top, width, height = self.box
+        size = self.size(5.2)
+        gap = size * 0.45
+        ink = "#3a3530"
+
+        def degrees(value: float, positive: str, negative: str) -> str:
+            value = round(float(value), 6)
+            if abs(value) < 1e-9 or abs(abs(value) - 180.0) < 1e-9:
+                return f"{abs(value):g}°"
+            return f"{abs(value):g}°{positive if value > 0 else negative}"
+
+        pointed = base == "mollweide"
+        limit = self.lens.lat_limit
+        for lon in np.arange(-180.0, 180.0, step):
+            # The world's meridian, where the turned sheet draws it.
+            turned = _wrap_lon(float(lon) - self.centre)
+            if abs(abs(turned) - 180.0) < 1e-6:
+                continue        # the sheet's own edge
+            text = degrees(_wrap_lon(float(lon)), "E", "W")
+            if pointed:
+                x, y = self.lens.point(float(lon), 0.0)
+                layer.items.append(Label(self.ids(f"meridian {text}"), text, x + gap, y - gap,
+                                         size, ink, halo=WALL_TEXT_HALO))
+                continue
+            for lat, above in ((limit, True), (-limit, False)):
+                x, _y = self.lens.point(float(lon), lat)
+                y = top - gap if above else top + height + gap + size * 0.72
+                layer.items.append(Label(self.ids(f"meridian {text}"), text, x, y, size, ink,
+                                         anchor="middle"))
+        for lat in np.arange(-90.0 + step, 90.0 - step / 2.0, step):
+            if not self.lens.visible(lat):
+                continue
+            text = degrees(lat, "N", "S")
+            west, y = self.lens.point(_wrap_lon(self.centre - 180.0 + 1e-6), float(lat))
+            east, _y = self.lens.point(_wrap_lon(self.centre + 180.0 - 1e-6), float(lat))
+            baseline = y + size * 0.35
+            layer.items.append(Label(self.ids(f"parallel {text}"), text, west - gap, baseline, size,
+                                     ink, anchor="end"))
+            layer.items.append(Label(self.ids(f"parallel {text}"), text, east + gap, baseline, size,
+                                     ink))
+        return layer
+
+    def solid_sheet(self) -> bool:
+        """Whether the sheet is the icosahedron's net."""
+        return self.lens.solid is not None
 
     # -- thematic views -------------------------------------------------
 
@@ -2051,12 +2283,23 @@ class _Builder:
                 identifier = f"{prefix}{index}"
                 name = cities.get(identifier) or entry.get("name") or ""
                 x, y = self.lens.point(*where)
+                if self.wall:
+                    # A wall map ranks by what a place is now: the seat of
+                    # a realm, a city (a regional centre or a founding
+                    # hearth that holds no realm), or a town.
+                    tier = ("capital" if identifier in self.capital_ids()
+                            else "town" if prefix == "t" else "city")
                 rows.append({"id": identifier, "name": str(name), "tier": tier, "x": x, "y": y,
                              "suitability": float(entry.get("suitability") or 0.0)})
         # Towns are thinned so symbols do not touch: the most suitable first.
         kept: List[Dict[str, Any]] = []
         gap = 9.0 * self.scale
         limit = int(self.width / 9.0)
+        if self.wall:
+            # As many towns as the paper holds at a size read from a step
+            # back: one to about every 4,000 square type units of map.
+            gap = 6.5 * self.type
+            limit = int(self.box[2] * self.box[3] / (4000.0 * self.type ** 2))
         towns = 0
         for row in sorted(rows, key=lambda r: ({"capital": 0, "city": 1, "town": 2}[r["tier"]],
                                                -r["suitability"])):
@@ -2069,6 +2312,24 @@ class _Builder:
         self._settlements = kept
         return kept
 
+    def capital_ids(self) -> frozenset:
+        """The name-registry ids of the realms' seats (world/nations.py)."""
+        if getattr(self, "_capital_ids", None) is None:
+            ids = set()
+            try:
+                from .nations import nation_rows
+                for row in nation_rows(self.world_dir).get("nations") or []:
+                    capital = (row.get("capital") or {}).get("id") if isinstance(row, Mapping) else None
+                    if isinstance(capital, str) and ":" in capital:
+                        ids.add(capital.split(":", 1)[1])
+            except (OSError, ValueError, KeyError, TypeError):
+                # No saved realm map to read: each founding hearth is still
+                # its realm's seat, as nations.py counts them.
+                ids = {f"C{index}" for index, _row in
+                       enumerate(self.source.summary.get("cradles") or [], start=1)}
+            self._capital_ids = frozenset(ids)
+        return self._capital_ids
+
     def settlements(self) -> Layer:
         layer = Layer(self.ids("Settlements"), "Settlements")
         tiers = {"capital": Layer(self.ids("Capitals"), "Capitals"),
@@ -2076,13 +2337,15 @@ class _Builder:
                  "town": Layer(self.ids("Towns"), "Towns")}
         for row in self.settlement_rows():
             tier = row["tier"]
-            size = {"capital": 2.6, "city": 2.0, "town": 1.3}[tier] * self.scale ** 0.8
+            size = {"capital": 2.6, "city": 2.0, "town": 1.3}[tier] * self.mark_scale
             shape = {"capital": "square", "city": "circle", "town": "ring"}[tier]
             fill = "#ffffff" if tier == "town" else INK
-            tiers[tier].items.append(Mark(
+            mark = Mark(
                 self.ids(f"{tier} {row['name'] or row['id']}"), row["name"] or row["id"], shape,
                 row["x"], row["y"], round(size, 2), fill,
-                "#ffffff" if tier != "town" else INK, self.width_of(0.4 if tier != "town" else 0.35)))
+                "#ffffff" if tier != "town" else INK, self.width_of(0.4 if tier != "town" else 0.35))
+            tiers[tier].items.append(mark)
+            self._place_marks.append((row["id"], tier, tiers[tier], mark))
         layer.sublayers.extend(tiers[key] for key in ("capital", "city", "town"))
         return layer
 
@@ -2166,14 +2429,20 @@ class _Builder:
             return False
         return self.lens.whole(box)
 
-    @staticmethod
-    def _text_width(text: str, size: float, spacing: float = 0.0, caps: bool = False) -> float:
+    def _text_width(self, text: str, size: float, spacing: float = 0.0, caps: bool = False,
+                    bold: bool = False) -> float:
+        """A name's width in points. A wall map measures it in the face the
+        PDF embeds (its names are packed close, so a guess would let them
+        touch); the standard sheet keeps its guess."""
+        if self.wall:
+            return (_measured_width(text, bold) * size * 1.03
+                    + max(0, len(text) - 1) * spacing)
         return len(text) * size * (0.62 if caps else 0.5) + max(0, len(text) - 1) * spacing
 
     def _place(self, text: str, x: float, y: float, size: float, offset: float,
-               *, force: bool = False, spacing: float = 0.0, caps: bool = False
-               ) -> Optional[Tuple[float, float, str]]:
-        width = self._text_width(text, size, spacing, caps)
+               *, force: bool = False, spacing: float = 0.0, caps: bool = False,
+               bold: bool = False) -> Optional[Tuple[float, float, str]]:
+        width = self._text_width(text, size, spacing, caps, bold)
         ascent, descent = size * 0.72, size * 0.25
         options = (
             (x + offset, y + size * 0.35, "start"),
@@ -2181,6 +2450,12 @@ class _Builder:
             (x, y - offset - descent, "middle"),
             (x, y + offset + ascent, "middle"),
         )
+        if self.wall:
+            # A dense sheet tries the four corners too, as a cartographer
+            # sets a name up or down beside its place.
+            lean = offset * 0.75
+            options += ((x + lean, y - lean - descent, "start"), (x + lean, y + lean + ascent, "start"),
+                        (x - lean, y - lean - descent, "end"), (x - lean, y + lean + ascent, "end"))
         for tx, ty, anchor in options:
             left = tx if anchor == "start" else tx - width if anchor == "end" else tx - width / 2
             box = (left, ty - ascent, left + width, ty + descent)
@@ -2194,8 +2469,8 @@ class _Builder:
         return None
 
     def _centred(self, text: str, x: float, y: float, size: float, *, spacing: float = 0.0,
-                 caps: bool = False, force: bool = False) -> bool:
-        width = self._text_width(text, size, spacing, caps)
+                 caps: bool = False, force: bool = False, bold: bool = False) -> bool:
+        width = self._text_width(text, size, spacing, caps, bold)
         box = (x - width / 2, y - size * 0.72, x + width / 2, y + size * 0.25)
         if force or self._fits(box):
             self.occupied.append(box)
@@ -2210,23 +2485,31 @@ class _Builder:
         if "settlements" in self.layers_on:
             for row in self.settlement_rows():
                 r = 2.6 * self.scale
+                if self.wall:
+                    r = {"capital": 2.9, "city": 2.3, "town": 1.6}[row["tier"]] * self.mark_scale
                 self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
         if "places-of-power" in self.layers_on:
             for row in self.power_rows():
                 r = 3.2 * self.scale
                 self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
         if "key" in self.layers_on:
-            # The scale bar's corner (scale_bar), so no name runs under it.
+            # The scale bar's corner (scale_bar), so no name runs under it,
+            # and the north arrow's (north_arrow).
             left, top, width, height = self.box
             text = self.size(6.0)
             self.occupied.append((left + width * 5 / 6 - text * 3, top + height - text * 4.5,
                                   left + width, top + height))
+            if self.wall:
+                self.occupied.append((left + width - text * 4.6, top,
+                                      left + width, top + text * 9.2))
         if "deposits" in self.layers_on:
             for row in self.deposit_rows():
                 r = 1.6 * self.scale
                 self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
 
     def labels(self) -> Layer:
+        if self.wall:
+            return self.wall_labels()
         layer = Layer(self.ids("Labels"), "Labels")
         title = Layer(self.ids("World-name"), "World name")
         realms = Layer(self.ids("Realm-names"), "Realm names")
@@ -2303,6 +2586,134 @@ class _Builder:
             layer.sublayers.append(built)
         return layer
 
+    def wall_labels(self) -> Layer:
+        """A wall map's names, ranked: the world's title; realm seats, then
+        cities, in bold and regular type a size apart; realms in wide-spaced
+        capitals; oceans and seas; summits with their heights; ranges and
+        rivers along their lines; towns; lakes. Each name is placed only
+        where it is clear of every name and symbol before it, so a larger
+        sheet, whose type grows more slowly than its map (WALL_TYPE_POWER),
+        holds more of them. Every name on the map stands on a pale edge."""
+        layer = Layer(self.ids("Labels"), "Labels")
+        title = Layer(self.ids("World-name"), "World name")
+        realms = Layer(self.ids("Realm-names"), "Realm names")
+        places = Layer(self.ids("Settlement-names"), "Settlement names")
+        waters = Layer(self.ids("Water-names"), "Water names")
+        summits = Layer(self.ids("Summits"), "Summits")
+        ranges = Layer(self.ids("Range-names"), "Range names")
+        rivers = Layer(self.ids("River-names"), "River names")
+        powers = Layer(self.ids("Power-names"), "Places of power names")
+
+        world_name = str(self.names.get("world") or "").strip()
+        if world_name:
+            size = round(max(4.0, 22.0 * self.scale), 2)
+            left, top, width, _height = self.box
+            title.items.append(Label(self.ids("title"), world_name.upper(), left + width / 2,
+                                     top * 0.62 + size * 0.3, size, INK, anchor="middle",
+                                     bold=True, spacing=round(size * 0.18, 2)))
+        self._reserve_symbols()
+        # (base size, bold, offset) by rank, in type units.
+        ranks = {"capital": (8.0, True, 3.4), "city": (6.8, False, 2.9), "town": (5.6, False, 2.3)}
+        rows = self.settlement_rows() if "settlements" in self.layers_on else []
+
+        def name_places(tiers: Sequence[str]) -> None:
+            for tier in tiers:
+                base, bold, offset = ranks[tier]
+                size = self.size(base)
+                for row in rows:
+                    if row["tier"] != tier or not row["name"]:
+                        continue
+                    spot = self._place(row["name"], row["x"], row["y"], size, offset * self.type,
+                                       force=tier == "capital", bold=bold)
+                    if spot:
+                        self._named_places.add(row["id"])
+                        places.items.append(Label(self.ids(f"name {row['name']}"), row["name"],
+                                                  spot[0], spot[1], size, INK, anchor=spot[2],
+                                                  bold=bold))
+
+        name_places(("capital", "city"))
+        self._water_labels(waters, ("ocean_sites", "water_sites"))
+        self._range_labels(ranges)
+        self._realm_labels(realms)
+        self._summit_labels(summits)
+        if "places-of-power" in self.layers_on:
+            for row in self.power_rows():
+                size = self.size(5.6)
+                spot = self._place(row["name"], row["x"], row["y"], size, 4.0 * self.type)
+                if spot:
+                    powers.items.append(Label(self.ids(f"name {row['name']}"), row["name"], spot[0],
+                                              spot[1], size, POWER_INK, anchor=spot[2], italic=True))
+        self._river_labels(rivers)
+        name_places(("town",))
+        self._water_labels(waters, ("lake_sites",))
+        for item in walk_items([realms, waters, summits, ranges, rivers, places, powers]):
+            if isinstance(item, Label):
+                item.halo = WALL_TEXT_HALO
+        layer.sublayers.extend([title, realms, waters, summits, ranges, rivers, places, powers])
+        return layer
+
+    def summit_rows(self) -> List[Dict[str, Any]]:
+        """The world's named peaks (names.peak_sites) and, for each high range
+        without one, its summit as an unnamed spot height: x, y, name and
+        height on the sheet, highest first."""
+        if getattr(self, "_summits", None) is not None:
+            return self._summits
+        named = []
+        for site in self.names.get("peak_sites") or []:
+            if not isinstance(site, Mapping):
+                continue
+            try:
+                named.append((int(site["row"]), int(site["col"]), str(site.get("name") or ""),
+                              float(site.get("height_m") or 0.0)))
+            except (KeyError, TypeError, ValueError):
+                continue
+        spots = []
+        for record in self.source.summary.get("mountain_ranges") or []:
+            summit = record.get("summit") if isinstance(record, Mapping) else None
+            try:
+                row, col = int(summit["row"]), int(summit["col"])
+                height = float(record.get("max_elev_m") or 0.0)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if height < 1500.0 or any(abs(row - r) <= 3 and abs(col - c) <= 3
+                                      for r, c, _name, _height in named):
+                continue
+            spots.append((row, col, "", height))
+        rows: List[Dict[str, Any]] = []
+        for row, col, name, height in sorted(named + spots, key=lambda item: -item[3]):
+            if not (0 <= row < self.shape[0] and 0 <= col < self.shape[1]):
+                continue
+            if not height:
+                height = float(self.source.surface[row, col])
+            lon, lat = cell_degrees(np.array([col]), np.array([row]), self.shape)[0]
+            if not self.lens.visible(lat):
+                continue
+            x, y = self.lens.point(float(lon), float(lat))
+            rows.append({"x": x, "y": y, "name": name, "height": height})
+        self._summits = rows
+        return rows
+
+    def _summit_labels(self, target: Layer) -> None:
+        """A summit as a wall map marks it: a small dark triangle, its name
+        and its height in metres; an unnamed one by its height alone."""
+        radius = round(1.5 * self.mark_scale, 2)
+        size = self.size(5.4)
+        for row in self.summit_rows():
+            box = (row["x"] - radius, row["y"] - radius, row["x"] + radius, row["y"] + radius)
+            if not self._fits(box):
+                continue
+            text = (f"{row['name']} {_format_metres(row['height'])}" if row["name"]
+                    else _format_metres(row["height"]))
+            self.occupied.append(box)
+            spot = self._place(text, row["x"], row["y"], size, radius + 1.0 * self.type)
+            if not spot:
+                self.occupied.remove(box)
+                continue
+            target.items.append(Mark(self.ids(f"summit {text}"), text, "triangle", row["x"], row["y"],
+                                     radius, RANGE_INK, WALL_TEXT_HALO, self.width_of(0.3)))
+            target.items.append(Label(self.ids(f"summit name {text}"), text, spot[0], spot[1], size,
+                                      RANGE_INK, anchor=spot[2], italic=not row["name"]))
+
     def _realm_labels(self, target: Layer) -> None:
         realm_rows = self.realm_rows()
         if not realm_rows:
@@ -2330,6 +2741,19 @@ class _Builder:
             if not self.lens.visible(lat):
                 continue
             x, y = self.lens.point(lon, lat)
+            if self.wall:
+                # Wide-spaced capitals in the borders' own red-brown, a step
+                # up or down from the realm's heart when a place sits there.
+                size = self.size(float(np.clip(7.0 + 80.0 * math.sqrt(count / total), 7.0, 15.0)))
+                text = name.upper()
+                spacing = round(size * 0.3, 2)
+                for dy in (0.0, -1.3, 1.3, -2.6, 2.6):
+                    if self._centred(text, x, y + dy * size, size, spacing=spacing, caps=True):
+                        target.items.append(Label(self.ids(f"realm name {name}"), text, x,
+                                                  y + dy * size + size * 0.3, size, "#7b4335",
+                                                  anchor="middle", spacing=spacing))
+                        break
+                continue
             size = self.size(float(np.clip(6.0 + 60.0 * math.sqrt(count / total), 6.0, 13.0)))
             text = name.upper()
             spacing = round(size * 0.18, 2)
@@ -2348,6 +2772,9 @@ class _Builder:
                 x, y = self.lens.point(*where)
                 area = float(entry.get("area_km2") or 0.0)
                 base = 5.0 if key == "lake_sites" else (9.0 if key == "ocean_sites" or area > 5e6 else 7.0)
+                if self.wall:
+                    base = (5.6 if key == "lake_sites" else 14.0 if key == "ocean_sites"
+                            else 10.0 if area > 5e6 else 7.5)
                 size = self.size(base)
                 name = str(entry["name"])
                 spacing = round(size * (0.15 if base >= 7 else 0.0), 2)
@@ -2401,12 +2828,68 @@ class _Builder:
         if run < need * 1.05:
             sheet = _extend(sheet, (need * 1.05 - run) / 2.0 + size)
         sheet = simplify(sheet, self.tolerance, False)
+        if self.wall:
+            sheet = self._clear_stretch(sheet, need, size)
+            if sheet is None:
+                return None
         where = (float(sheet[len(sheet) // 2, 0]), float(sheet[len(sheet) // 2, 1]))
         target.items.append(Label(self.ids(f"{'range' if caps else 'river'} name {name}"), text,
                                   where[0], where[1],
                                   size, fill, anchor="middle", italic=italic, spacing=spacing,
                                   path=sheet))
         return where
+
+    def _clear_stretch(self, sheet: np.ndarray, need: float, size: float) -> Optional[np.ndarray]:
+        """On a wall map, the stretch of a line a name is set along: its
+        middle if that is clear of every other name and symbol, else the
+        first clear stretch out from it, each a little longer than the name;
+        None if none is clear (see _claim_run)."""
+        run = _length(sheet)
+        stretches = [sheet]
+        if run > need * 1.5:
+            steps = np.diff(sheet, axis=0)
+            along = np.concatenate([[0.0], np.cumsum(np.hypot(steps[:, 0], steps[:, 1]))])
+            half = need * 0.6
+            stretches = []
+            for fraction in (0.5, 0.35, 0.65, 0.2, 0.8, 0.1, 0.9):
+                middle = float(np.clip(run * fraction, half, run - half))
+                inner = (along > middle - half) & (along < middle + half)
+                start = np.column_stack([np.interp(middle - half, along, sheet[:, 0]),
+                                         np.interp(middle - half, along, sheet[:, 1])])
+                end = np.column_stack([np.interp(middle + half, along, sheet[:, 0]),
+                                       np.interp(middle + half, along, sheet[:, 1])])
+                stretches.append(np.vstack([start, sheet[inner], end]))
+        # On the line first, then just beside it on either side, as a name
+        # is set along a river or a range where a town holds its middle.
+        for shift in (0.0, 1.1, -1.1):
+            for stretch in stretches:
+                if shift:
+                    chord = stretch[-1] - stretch[0]
+                    length = float(np.hypot(*chord))
+                    if length <= 0:
+                        continue
+                    stretch = stretch + np.array([-chord[1], chord[0]]) / length * shift * size
+                if self._claim_run(stretch, need, size):
+                    return stretch
+        return None
+
+    def _claim_run(self, sheet: np.ndarray, need: float, size: float) -> bool:
+        """On a wall map, a name set along a line keeps clear of every other
+        name and symbol: the boxes it covers where the PDF sets it (straight
+        through the line's middle, _midpoint_angle) must be free, and are
+        then taken."""
+        x, y, angle = _midpoint_angle(sheet)
+        dx, dy = math.cos(math.radians(-angle)), math.sin(math.radians(-angle))
+        half = size * 0.55
+        steps = max(2, int(math.ceil(need / max(size * 0.8, 1e-6))) + 1)
+        boxes = []
+        for t in np.linspace(-need / 2.0, need / 2.0, steps):
+            cx, cy = x + dx * t, y + dy * t
+            boxes.append((cx - half, cy - half, cx + half, cy + half))
+        if not all(self._fits(box) for box in boxes):
+            return False
+        self.occupied.extend(boxes)
+        return True
 
     def _range_labels(self, target: Layer) -> None:
         from .analysis import label_components, numbered
@@ -2436,9 +2919,9 @@ class _Builder:
                 continue
             points = np.asarray(_smooth_polyline(points, window=3))
             degrees = cell_degrees(points[:, 1], points[:, 0], self.shape)
-            size = self.size(6.0)
+            size = self.size(6.8 if self.wall else 6.0)
             self._path_label(target, str(name), degrees, size, RANGE_INK, caps=True,
-                             spacing=round(size * 0.2, 2))
+                             spacing=round(size * (0.28 if self.wall else 0.2), 2))
 
     def _river_labels(self, target: Layer) -> None:
         from types import SimpleNamespace
@@ -2471,19 +2954,41 @@ class _Builder:
                 stretch = unwrap_longitudes(cell_degrees(
                     np.asarray(stretch)[:, 0], np.asarray(stretch)[:, 1], self.shape, centred=False))
                 stretch = np.asarray(_smooth_polyline([tuple(p) for p in stretch], window=7))
-                where = self._path_label(target, str(name), stretch, self.size(5.0), self.inks["river"],
+                where = self._path_label(target, str(name), stretch,
+                                         self.size(5.4 if self.wall else 5.0), self.inks["river"],
                                          italic=True, clear_of=set_at)
                 if where is not None:
                     set_at.append(where)
 
+    def frame_pad(self) -> float:
+        """The gap between the map and its neatline; a wall map's holds the
+        graticule's numbers."""
+        pad = round(self.width * 0.012, 2)
+        if self.wall:
+            pad = round(max(pad, self.size(5.2) * 4.4), 2)
+        return pad
+
     def frame(self) -> Layer:
         layer = Layer(self.ids("Frame"), "Frame")
         left, top, width, height = self.box
-        pad = round(self.width * 0.012, 2)
+        pad = self.frame_pad()
         neat = np.array([[left - pad, top - pad], [left + width + pad, top - pad],
                          [left + width + pad, top + height + pad], [left - pad, top + height + pad]])
         layer.items.append(Lines(self.ids("neatline"), "Neatline", [neat], INK,
                                  self.width_of(0.8), closed=True))
+        if self.wall:
+            # A wall map's frame is a heavy outer rule with a fine one inside.
+            outer = pad + self.width_of(2.2)
+            ring = np.array([[left - outer, top - outer], [left + width + outer, top - outer],
+                             [left + width + outer, top + height + outer],
+                             [left - outer, top + height + outer]])
+            layer.items.append(Lines(self.ids("outer neatline"), "Outer neatline", [ring], INK,
+                                     self.width_of(2.0), closed=True))
+            if self.projection == "equirectangular":
+                edge = np.array([[left, top], [left + width, top], [left + width, top + height],
+                                 [left, top + height]])
+                layer.items.append(Lines(self.ids("map-edge"), "Map edge", [edge], INK,
+                                         self.width_of(0.4), closed=True))
         if self.projection != "equirectangular":
             edges = [simplify(ring, self.tolerance, True) for ring in self.lens.outline_rings()]
             layer.items.append(Lines(self.ids("map-edge"), "Map edge", edges, INK,
@@ -2503,15 +3008,19 @@ class _Builder:
         if "settlements" in on and self.settlement_rows():
             tiers = {row["tier"] for row in self.settlement_rows()}
             entries += [entry for tier, entry in (
-                ("capital", ("mark:square", INK, "Capital")),
+                ("capital", ("mark:square", INK, "Realm capital" if self.wall else "Capital")),
                 ("city", ("mark:circle", INK, "City")),
                 ("town", ("mark:circle", "#ffffff", "Town"))) if tier in tiers]
+        if self.wall and "labels" in on and self.summit_rows():
+            entries.append(("mark:triangle", RANGE_INK, "Summit, height in metres"))
+        if self.wall and "lakes" in on and np.asarray(self.source.lake, dtype=bool).any():
+            entries.append(("swatch", self.inks["lake"], "Lake"))
         if "places-of-power" in on and self.power_rows():
             entries.append(("mark:star", "#8b5cf6", "Place of power"))
         if "rivers" in on:
             entries.append(("line", self.inks["river"], "River"))
         if "realm-borders" in on and self.realm_rows():
-            entries.append(("line", BORDER_INK, "Realm border"))
+            entries.append(("border" if self.wall else "line", BORDER_INK, "Realm border"))
         if "coastline" in on:
             entries.append(("line", COAST_INK, "Coast"))
         # A road, unless the roads' own key (routes) already shows one.
@@ -2521,7 +3030,180 @@ class _Builder:
         self.legend(layer, entries)
         self.scale_bar(layer)
         self.north_arrow(layer)
+        if self.wall:
+            self.elevation_panel(layer)
+            self.globe_panel(layer)
         return layer
+
+    def elevation_panel(self, layer: Layer) -> None:
+        """The wall map's tint scale: the sea's depth bands, deepest first,
+        then the land's height bands up to the world's highest, as one strip
+        with the metres at every step beneath it."""
+        if "land" not in self.layers_on or self.options["land"] != "bands":
+            return
+        floor = float(np.nanmin(self.source.elevation))
+        peak = float(np.nanmax(self.source.surface))
+        sea = []
+        if "sea-depths" in self.layers_on:
+            sea = [(low, high, colour) for low, high, colour in self.sea_bands()[:-1]
+                   if high is not None and high > floor]
+        land = [(low, high, colour) for low, high, colour in self.land_bands() if low < peak]
+        bands = sea + land
+        if not bands:
+            return
+        box_w, box_h = round(26.0 * self.type, 2), round(9.0 * self.type, 2)
+        text = self.size(5.0)
+        note = self.size(5.0)
+        count = len(bands)
+        # Both captions on one line over the strip, never over each other.
+        width = max(box_w * count, (self._text_width(SEA_CAPTION, note)
+                                    + self._text_width(LAND_CAPTION, note)) * 1.15)
+        box_w = round(width / count, 2)
+        height = note * 1.5 + box_h + text * 1.9
+
+        def number(value: float) -> str:
+            return f"{int(round(abs(value))):,}".replace(",", "\u2009")
+
+        def draw(x: float, y: float) -> List[Any]:
+            items: List[Any] = []
+            strip_top = y + note * 1.5
+            for index, (low, _high, colour) in enumerate(bands):
+                a = x + index * box_w
+                ring = np.array([[a, strip_top + box_h], [a + box_w, strip_top + box_h],
+                                 [a + box_w, strip_top], [a, strip_top]])
+                items.append(Area(self.ids(f"tint {low:g}"), f"Tint from {_format_metres(low)}",
+                                  [ring], colour))
+            outline = np.array([[x, strip_top], [x + box_w * count, strip_top],
+                                [x + box_w * count, strip_top + box_h], [x, strip_top + box_h]])
+            items.append(Lines(self.ids("tint frame"), "Tint scale frame", [outline], "#8a8178",
+                               self.width_of(0.25, 0.1), closed=True))
+            # The metres at each step between two bands.
+            for index in range(1, count):
+                at = x + index * box_w
+                value = bands[index][0]
+                items.append(Label(self.ids(f"tint step {value:g}"), number(value), at,
+                                   strip_top + box_h + text * 1.1, text, INK, anchor="middle"))
+            if sea:
+                items.append(Label(self.ids("tint sea"), SEA_CAPTION, x, y + note, note,
+                                   WATER_TEXT, italic=True))
+            if land:
+                items.append(Label(self.ids("tint land"), LAND_CAPTION,
+                                   x + box_w * count, y + note, note, INK, italic=True, anchor="end"))
+            return items
+
+        self.panels.append((layer, "Height and depth", round(box_w * count, 2), height, draw, True))
+
+    def globe_panel(self, layer: Layer) -> None:
+        """Insets a whole-world sheet carries: the world as a globe seen from
+        over the sheet's centre, and from over each pole, the two places
+        every flat projection stretches most."""
+        diameter = round(70.0 * self.type, 2)
+        gap = round(12.0 * self.type, 2)
+        text = self.size(5.2)
+        if self.exact:
+            # An exact sheet's room under the map goes to the globes, up to
+            # nearly twice their least size, instead of to blank paper.
+            head = self.size(7.5)
+            room = (self.height - self.margin - text * 2.2 - head * 2.8
+                    - (self.box[1] + self.box[3] + self.frame_pad()))
+            diameter = round(float(np.clip(room, 70.0 * self.type, 130.0 * self.type)), 2)
+        centre_lat = self._land_latitude()
+        views = (("North pole", 0.0, 90.0),
+                 ("Facing the sheet's centre", self.centre, centre_lat),
+                 ("South pole", 0.0, -90.0))
+        widths = [max(diameter, self._text_width(caption, text)) for caption, _lon, _lat in views]
+        width = sum(widths) + gap * (len(views) - 1)
+        height = diameter + text * 1.9
+
+        def draw(x: float, y: float) -> List[Any]:
+            items: List[Any] = []
+            cx = x
+            for (caption, lon, lat), column in zip(views, widths):
+                left = cx + (column - diameter) / 2.0
+                pixels = int(math.ceil(diameter / 72.0 * PRINT_DPI)) + 1
+                items.append(Picture(self.ids(f"globe {caption}"), f"Globe: {caption}",
+                                     self.globe_png(lon, lat, pixels), left, y, diameter, diameter))
+                items.append(Mark(self.ids(f"globe rim {caption}"), f"Globe rim: {caption}", "circle",
+                                  left + diameter / 2.0, y + diameter / 2.0, diameter / 2.0, "none",
+                                  COAST_INK, self.width_of(0.45)))
+                items.append(Label(self.ids(f"globe caption {caption}"), caption, cx + column / 2.0,
+                                   y + diameter + text * 1.3, text, INK, anchor="middle", italic=True))
+                cx += column + gap
+            return items
+
+        self.panels.append((layer, "The world as a globe", width, height, draw, False))
+
+    def _land_latitude(self) -> float:
+        """The latitude the land leans to, by area, for the globe that faces
+        the sheet's centre: the equator on a world with land both sides."""
+        land = np.asarray(land_heights(self.source)) > 0.0
+        if not land.any():
+            return 0.0
+        rows = land.shape[0]
+        lat = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
+        weight = land.sum(axis=1) * np.cos(np.radians(lat))
+        mean = float((weight * lat).sum() / max(weight.sum(), 1e-9))
+        return float(np.clip(round(mean / 5.0) * 5.0, -45.0, 45.0))
+
+    def globe_png(self, lon0: float, lat0: float, pixels: int) -> bytes:
+        """The world as seen from far over (lon0, lat0), an orthographic disc
+        ``pixels`` across: tints and relief as on the sheet, the coast, and
+        the graticule every 30 degrees; clear outside the disc."""
+        from PIL import Image
+        n = int(pixels)
+        u = (np.arange(n, dtype=np.float64) + 0.5) / n * 2.0 - 1.0
+        x, y = np.meshgrid(u, -u)
+        rho = np.hypot(x, y)
+        inside = rho <= 1.0
+        c = np.arcsin(np.clip(rho, 0.0, 1.0))
+        phi0, lam0 = math.radians(lat0), math.radians(lon0)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            lat = np.arcsin(np.clip(np.cos(c) * math.sin(phi0)
+                                    + np.where(rho > 0, y * np.sin(c) * math.cos(phi0) / rho, 0.0),
+                                    -1.0, 1.0))
+            lon = lam0 + np.arctan2(x * np.sin(c),
+                                    rho * np.cos(c) * math.cos(phi0) - y * np.sin(c) * math.sin(phi0))
+        lat_d = np.degrees(lat)
+        lon_d = (np.degrees(lon) + 180.0) % 360.0 - 180.0
+        heights = np.asarray(land_heights(self.source), dtype=np.float32)
+        elevation = np.asarray(self.source.surface, dtype=np.float32)
+        on_land = sample_cells(heights, lon_d, lat_d) > 0.0
+        ground = sample_cells(elevation, lon_d, lat_d)
+        rgb = np.zeros((n, n, 3), dtype=np.float64)
+        for bands, mask, value in ((self.land_bands(), on_land, np.maximum(ground, 0.0)),
+                                   (self.sea_bands(), ~on_land, ground)):
+            lows = np.array([low for low, _high, _colour in bands])
+            colours = np.array([[int(colour[i:i + 2], 16) for i in (1, 3, 5)]
+                                for _low, _high, colour in bands], dtype=np.float64)
+            index = np.clip(np.searchsorted(lows, value, side="right") - 1, 0, len(lows) - 1)
+            rgb[mask] = colours[index[mask]]
+        lakes = sample_cells(np.asarray(self.source.lake, dtype=np.float32), lon_d, lat_d) > 0.5
+        lake_ink = np.array([int(self.inks["lake"][i:i + 2], 16) for i in (1, 3, 5)], dtype=np.float64)
+        rgb[lakes & on_land] = lake_ink
+        tone = sample_cells(self.relief_tone(), lon_d, lat_d)
+        shadow = np.clip(-tone, 0.0, 1.0) ** RELIEF_CURVE * RELIEF_SHADOW_MAX * 0.8
+        light = np.clip(tone, 0.0, 1.0) ** RELIEF_CURVE * RELIEF_LIGHT_MAX * 0.8
+        rgb = rgb * (1.0 - shadow[..., None]) + np.array(RELIEF_SHADOW) * shadow[..., None]
+        rgb = rgb * (1.0 - light[..., None]) + np.array(RELIEF_LIGHT) * light[..., None]
+        # The coast: a land pixel beside a sea pixel.
+        coast = np.zeros_like(on_land)
+        coast[1:, :] |= on_land[1:, :] != on_land[:-1, :]
+        coast[:, 1:] |= on_land[:, 1:] != on_land[:, :-1]
+        rgb[coast & on_land] = rgb[coast & on_land] * 0.35 + np.array([58, 51, 43]) * 0.65
+        # The graticule every 30 degrees, about a pixel and a half wide.
+        reach = 1.5 / n * 180.0 / math.pi * 1.2
+        near_lat = np.abs(lat_d - np.round(lat_d / 30.0) * 30.0) < reach
+        cos_lat = np.maximum(np.cos(lat), 0.05)
+        near_lon = (np.abs(lon_d - np.round(lon_d / 30.0) * 30.0) * cos_lat < reach) & (np.abs(lat_d) < 89.0)
+        grid_line = (near_lat | near_lon) & inside
+        rgb[grid_line] = rgb[grid_line] * 0.6 + np.array([58, 53, 48]) * 0.4
+        # A soft darkening towards the rim, so the disc reads as a ball.
+        rgb *= (1.0 - 0.18 * rho ** 4)[..., None]
+        alpha = np.where(inside, 255, 0).astype(np.uint8)
+        out = np.dstack([np.clip(np.rint(rgb), 0, 255).astype(np.uint8), alpha])
+        buffer = io.BytesIO()
+        Image.fromarray(out, "RGBA").save(buffer, format="PNG", compress_level=6)
+        return buffer.getvalue()
 
     def north_arrow(self, layer: Layer) -> None:
         """A north arrow at the map's upper right, along the central meridian.
@@ -2627,7 +3309,7 @@ class _Builder:
         The key is a sublayer of its own layer, so hiding the layer in an
         editor hides its key too. The sheet grows to hold the band.
         """
-        if not self.legends:
+        if not self.legends and not self.panels:
             return
         left, top, width, height = self.box
         margin = self.margin if self.exact else left
@@ -2638,8 +3320,29 @@ class _Builder:
         gap = round(text * 2.5, 2)
         per_column = 8
         x = left
-        line_top = top + height + round(self.width * 0.012, 2) + head * 2.2
+        line_top = top + height + self.frame_pad() + head * 2.2
         bottom = line_top
+
+        def place_panel(panel, x, line_top, bottom):
+            layer, title, panel_width, panel_height, draw, first = panel
+            block = max(panel_width, self._text_width(title, head))
+            if x > left and x + block > left + width:
+                x = left
+                line_top = bottom + gap
+            elif not first:
+                # A closing panel (the globes) stands at the right of the
+                # band, so the key spans the sheet's width.
+                x = max(x, left + width - block)
+            key = Layer(self.ids(f"{title} key"), f"{title} key")
+            key.items.append(Label(self.ids(f"{title} key title"), title, x, line_top, head, INK,
+                                   bold=True))
+            key.items.extend(draw(x, line_top + head * 0.6))
+            layer.sublayers.append(key)
+            return x + block + gap, line_top, max(bottom, line_top + head * 0.6 + panel_height)
+
+        for panel in self.panels:
+            if panel[5]:
+                x, line_top, bottom = place_panel(panel, x, line_top, bottom)
         for layer, entries in self.legends:
             columns = [entries[i:i + per_column] for i in range(0, len(entries), per_column)]
             widths = [swatch_w + text * 0.6 + max(self._text_width(entry[2], text) for entry in column)
@@ -2666,6 +3369,14 @@ class _Builder:
                         key.items.append(Lines(self.ids(f"key {label}"), label,
                                                [np.array([[cx, middle], [cx + swatch_w, middle]])],
                                                colour, self.width_of(0.6)))
+                    elif kind == "border":
+                        # The wall map's dash and dot (realm_borders).
+                        rule = self.width_of(WALL_BORDER_WIDTH)
+                        key.items.append(Lines(self.ids(f"key {label}"), label,
+                                               [np.array([[cx, middle], [cx + swatch_w, middle]])],
+                                               colour, rule, dash=tuple(round(v * rule, 3)
+                                                                        for v in WALL_BORDER_DASH),
+                                               cap="butt", exact_dash=True))
                     elif kind.startswith("arrow"):
                         if ":" in kind:
                             ring = np.array([[cx, cy + swatch_h], [cx + swatch_w, cy + swatch_h],
@@ -2692,7 +3403,8 @@ class _Builder:
                     elif kind.startswith("mark:"):
                         key.items.append(Mark(self.ids(f"key {label}"), label, kind[5:],
                                               cx + swatch_w / 2.0, middle, round(swatch_h * 0.42, 2),
-                                              colour, INK, self.width_of(0.25)))
+                                              colour, WALL_TEXT_HALO if kind == "mark:triangle" else INK,
+                                              self.width_of(0.25)))
                     key.items.append(Label(self.ids(f"key {label} name"), label,
                                            cx + swatch_w + text * 0.6, middle + text * 0.35, text, INK))
                     cy += row
@@ -2700,6 +3412,9 @@ class _Builder:
             bottom = max(bottom, line_top + head * 0.6 + len(columns[0]) * row)
             layer.sublayers.append(key)
             x += block + gap
+        for panel in self.panels:
+            if not panel[5]:
+                x, line_top, bottom = place_panel(panel, x, line_top, bottom)
         if self.exact:
             # An exact sheet keeps its size: build() checks the key fits.
             self.overflow = bottom + margin - self.height
@@ -2735,6 +3450,13 @@ class _Builder:
                 layer = makers[layer_id]()
                 if not layer.empty():
                     layers.append(layer)
+        if self.wall and "labels" in self.layers_on:
+            # A wall map names every town it marks: one whose name found no
+            # room is not drawn, rather than left as an anonymous dot.
+            for identifier, tier, holder, mark in self._place_marks:
+                if tier == "town" and identifier not in self._named_places:
+                    holder.items.remove(mark)
+            layers = [layer for layer in layers if not layer.empty()]
         self.lay_out_legends()
         if self.exact:
             if fit and self.overflow > 0.5:
@@ -2872,6 +3594,12 @@ def _diamond(x: float, y: float, radius: float) -> np.ndarray:
     return np.array([[x, y - r], [x + r, y], [x, y + r], [x - r, y]])
 
 
+def _triangle(x: float, y: float, radius: float) -> np.ndarray:
+    """A summit's triangle, point up, centred on its place."""
+    r = radius * 1.3
+    return np.array([[x, y - r], [x + r * 0.95, y + r * 0.6], [x - r * 0.95, y + r * 0.6]])
+
+
 def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
     if isinstance(item, Area):
         if not item.rings:
@@ -2909,6 +3637,9 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
         elif item.shape == "diamond":
             out.append(f"{indent}<path" + _attrs({**common, "stroke-linejoin": "round",
                                                   "d": path_data([_diamond(item.x, item.y, item.size)], True)}) + "/>")
+        elif item.shape == "triangle":
+            out.append(f"{indent}<path" + _attrs({**common, "stroke-linejoin": "round",
+                                                  "d": path_data([_triangle(item.x, item.y, item.size)], True)}) + "/>")
         else:
             out.append(f"{indent}<circle" + _attrs({**common, "cx": _number(item.x), "cy": _number(item.y),
                                                     "r": _number(item.size)}) + "/>")
@@ -2940,6 +3671,10 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
                  "font-weight": "bold" if item.bold else None,
                  "letter-spacing": _number(item.spacing) if item.spacing else None,
                  "text-anchor": item.anchor if item.anchor != "start" else None}
+        if item.halo:
+            # The pale edge under the letters, drawn first (paint-order).
+            attrs.update({"stroke": item.halo, "stroke-width": _number(_halo_width(item.size)),
+                          "stroke-linejoin": "round", "paint-order": "stroke"})
         text = escape(item.text)
         if item.path is not None:
             guide = f"{item.id}-path"
@@ -3239,6 +3974,8 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0, edges: str = "marg
                     axes.add_patch(Polygon(_star(item.x, item.y, item.size), closed=True, **style))
                 elif item.shape == "diamond":
                     axes.add_patch(Polygon(_diamond(item.x, item.y, item.size), closed=True, **style))
+                elif item.shape == "triangle":
+                    axes.add_patch(Polygon(_triangle(item.x, item.y, item.size), closed=True, **style))
                 else:
                     axes.add_patch(Circle((item.x, item.y), item.size, **style))
             elif isinstance(item, Pin):
@@ -3280,13 +4017,21 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0, edges: str = "marg
                 x, y, angle = item.x, item.y, 0.0
                 if item.path is not None and len(item.path) >= 2:
                     x, y, angle = _midpoint_angle(item.path)
-                axes.text(x, y, item.text, fontsize=item.size, color=item.fill,
-                          family=PDF_SANS if item.sans else PDF_SERIF,
-                          style="italic" if item.italic else "normal",
-                          weight="bold" if item.bold else "normal",
-                          ha={"start": "left", "end": "right"}.get(item.anchor, "center"),
-                          va="baseline" if item.path is None else "center",
-                          rotation=angle, rotation_mode="anchor", zorder=order())
+                text = dict(fontsize=item.size, color=item.fill,
+                            family=PDF_SANS if item.sans else PDF_SERIF,
+                            style="italic" if item.italic else "normal",
+                            weight="bold" if item.bold else "normal",
+                            ha={"start": "left", "end": "right"}.get(item.anchor, "center"),
+                            va="baseline" if item.path is None else "center",
+                            rotation=angle, rotation_mode="anchor")
+                if item.halo:
+                    # The pale edge as outlines under the name, which itself
+                    # stays live text in the embedded font.
+                    from matplotlib.patheffects import Stroke
+                    axes.text(x, y, item.text, zorder=order(), path_effects=[Stroke(
+                        linewidth=_halo_width(item.size), foreground=item.halo,
+                        joinstyle="round")], **text)
+                axes.text(x, y, item.text, zorder=order(), **text)
 
         def walk(layer: Layer) -> None:
             for item in layer.items:
@@ -3310,6 +4055,12 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0, edges: str = "marg
                 "Title": document.title, "Description": document.description,
                 "Software": "CartoVox"})
     return buffer.getvalue()
+
+
+def _halo_width(size: float) -> float:
+    """The stroke of a name's pale edge, in points: about a fifth of its
+    size, never so wide that a large name sits in a pale band."""
+    return round(min(max(0.8, size * 0.22), 3.0), 2)
 
 
 def _midpoint_angle(path: np.ndarray) -> Tuple[float, float, float]:
@@ -3433,6 +4184,7 @@ def export_vector_map(world_dir: str, **options: Any) -> Dict[str, Any]:
     facts = write_sheet_file(target, payload, cleaned, {
         "exact": document.exact, "orientation": document.orientation,
         "unit": cleaned["page_unit"], "relief": "shaded-relief" in cleaned["layers"],
+        "style": cleaned["style"],
     })
     size = os.path.getsize(target)
     return {"path": target, "format": fmt, "bytes": size, "edges": cleaned["edges"],
@@ -3462,6 +4214,7 @@ def vector_map_plan(world_dir: str, **options: Any) -> Dict[str, Any]:
         "height_in": round(layout["height"] / 72.0, 3) if layout["exact"] else None,
         "orientation": layout["orientation"] if layout["exact"] else None,
         "relief_dpi": PRINT_DPI if "shaded-relief" in cleaned["layers"] else None,
+        "style": cleaned["style"],
     }
     measured = None
     if cleaned["format"] == "pdf":

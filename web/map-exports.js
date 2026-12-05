@@ -388,6 +388,7 @@
         listen(doc, 'click', closeMenu);
         listen(doc, 'keydown', onDocumentKey);
         listen(node('btn-dl-vector-map'), 'click', showVectorSetup);
+        listen(node('vector-map-style'), 'change', applyVectorLook);
         for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-realm-palette', 'vector-map-size', 'vector-map-layers',
           'vector-map-themes', 'vector-map-wind-season', 'vector-map-edges', 'vector-map-colour',
           'vector-map-page-unit', 'vector-map-poster-inset']) {
@@ -1137,6 +1138,7 @@
           starPoster: Boolean(starPoster),
           inset: Boolean(starPoster?.allowInset && node('vector-map-poster-inset')?.checked),
           day: starPoster?.day || 0,
+          style: !starPoster && node('vector-map-style')?.value === 'wall' ? 'wall' : 'standard',
           format: (starPoster || node('vector-map-format')?.value === 'pdf') ? 'pdf' : 'svg',
           land: node('vector-map-land')?.value || 'bands',
           realmPalette: node('vector-map-realm-palette')?.value || '',
@@ -1173,6 +1175,8 @@
             + `&page_height=${encodeURIComponent(choices.pageHeight)}&page_unit=${choices.pageUnit}`;
         }
         if (choices.realmPalette) query += `&realm_palette=${encodeURIComponent(choices.realmPalette)}`;
+        // The wall map's look: its tints, type, graticule numbers and key.
+        if (choices.style === 'wall') query += '&style=wall';
         if (choices.centre) query += `&centre_lon=${Math.round(choices.centre * 100) / 100}`;
         // Bleed and crop marks are a printed page's; an SVG is a drawing.
         if (choices.format === 'pdf' && choices.edges === 'bleed') query += '&edges=bleed';
@@ -1212,8 +1216,42 @@
         status.classList?.toggle('is-error', Boolean(error));
       }
 
+      /* The wall map recipe (world/vector_map.py WALL_LAYERS and STYLES): one
+         choice that sets a printed wall map up, a 24 x 36 in CMYK PDF of
+         height bands, hill shading, water, roads, rail, borders, places,
+         names, graticule, key and frame. Every choice stays the author's to
+         change afterwards; going back to the standard sheet ticks the
+         standard layers again. */
+      const VECTOR_WALL_LAYERS = ['ocean', 'sea-depths', 'land', 'shaded-relief', 'lakes',
+        'realm-borders', 'coastline', 'rivers', 'routes', 'railways', 'walls', 'graticule',
+        'settlements', 'pins', 'labels', 'frame', 'key'];
+      function applyVectorLook() {
+        const wall = node('vector-map-style')?.value === 'wall';
+        const pick = (id, value) => {
+          const select = node(id);
+          if (!select) return;
+          const option = [...(select.options || [])].find(item => item.value === value);
+          if (!select.options || (option && !option.disabled)) select.value = value;
+        };
+        const boxes = [...(doc.querySelectorAll?.('input[name="vector-map-layer"]') || [])];
+        if (wall) {
+          pick('vector-map-format', 'pdf');
+          if (!VECTOR_EXACT_SIZES.has(node('vector-map-size')?.value)) pick('vector-map-size', 'poster-24x36');
+          pick('vector-map-colour', 'cmyk');
+          pick('vector-map-land', 'bands');
+          for (const box of boxes) box.checked = VECTOR_WALL_LAYERS.includes(box.value);
+        } else {
+          for (const box of boxes) box.checked = Boolean(box.defaultChecked);
+        }
+        return renderVectorSetup();
+      }
+
       function renderVectorSetup() {
         const choices = vectorChoices();
+        const lookNote = node('vector-map-style-note');
+        if (lookNote) lookNote.textContent = choices.style === 'wall'
+          ? t('Height tints, strong hill shading, ranked names, numbered graticule, an elevation scale and globes. Change any layer afterwards.')
+          : '';
         const lens = vectorLens();
         const name = lens?.describe?.(choices.projection)?.short || choices.projection;
         const fallback = VECTOR_FALLBACK.has(choices.projection);
@@ -1485,6 +1523,7 @@
       function rememberVectorChoices(choices) {
         try {
           storage?.setItem(VECTOR_CHOICES_KEY, JSON.stringify({
+            style: choices.style,
             format: choices.format, land: choices.land, size: choices.size, layers: choices.layers,
             edges: choices.edges, colour: choices.colour, pageWidth: choices.pageWidth,
             pageHeight: choices.pageHeight, pageUnit: choices.pageUnit,
@@ -1497,7 +1536,8 @@
         let saved = null;
         try { saved = JSON.parse(storage?.getItem(VECTOR_CHOICES_KEY) || 'null'); } catch (_error) { saved = null; }
         if (!saved || typeof saved !== 'object') return;
-        for (const [id, value] of [['vector-map-format', saved.format], ['vector-map-land', saved.land],
+        for (const [id, value] of [['vector-map-style', saved.style],
+          ['vector-map-format', saved.format], ['vector-map-land', saved.land],
           ['vector-map-size', saved.size], ['vector-map-edges', saved.edges],
           ['vector-map-colour', saved.colour], ['vector-map-page-unit', saved.pageUnit]]) {
           const select = node(id);
@@ -1586,6 +1626,8 @@
         const signature = `${state.activeWorldId || ''}|${rivers}|${grid}`;
         if (signature === vectorDefaultsFor) return;
         vectorDefaultsFor = signature;
+        // A wall map keeps its own graticule and rivers whatever the view.
+        if (node('vector-map-style')?.value === 'wall') return;
         const box = value => doc.querySelector?.(`input[name="vector-map-layer"][value="${value}"]`);
         const riversBox = box('rivers');
         if (riversBox) riversBox.checked = rivers;

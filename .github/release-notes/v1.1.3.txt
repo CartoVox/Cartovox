@@ -46,6 +46,16 @@ CartoVox 1.1.3 follows CartoVox 1.1.2, released on 6 December 2026.
   the shop's colours, and add the new Shaded relief layer, drawn at 300 dpi for the sheet.
   The setup says what the PDF will be before you export, then checks the saved file and shows
   the result: size, picture resolution, CMYK, embedded fonts and one flat page.
+- New "Wall map for print" look in the vector map setup. One choice sets up a 24 x 36 in
+  CMYK poster in the style of a national wall map: height colours from green lowlands
+  through browns to pale peaks, strong hill shading, roads, rail, rivers and dashed realm
+  borders. It also adds ranked place names (realm capitals in bold, then cities, then towns),
+  summit heights, numbered lines of latitude and longitude round the edge, a height and depth
+  scale, and three globe insets (both poles and the sheet's centre). A bigger sheet fits more
+  names, and no two names overlap. You can still change any layer afterwards.
+- Shaded relief is much stronger, so it shows clearly in print. Each world's hill shading is
+  scaled to its own slopes. Mountains get deep shadows from a north-west light, and plains
+  stay almost clear.
 - Print your world’s night sky as a wall poster. Both hemispheres show star brightness,
   the sky grid and a constellation key. Add an orrery inset and check the paper size,
   colour and embedded fonts before handing the PDF to a print shop.

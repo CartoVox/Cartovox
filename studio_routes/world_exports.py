@@ -457,6 +457,7 @@ def _vector_map_options(query: Query) -> dict:
         "page_height": _query_value(query, "page_height") or None,
         "page_unit": _query_value(query, "page_unit") or None,
         "colour": _query_value(query, "colour") or None,
+        "style": _query_value(query, "style") or None,
     }
 
 
