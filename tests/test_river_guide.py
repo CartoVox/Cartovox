@@ -94,6 +94,83 @@ def test_basin_outlines_in_a_picked_colour_become_basins():
     assert report["basin_count"] == 2
 
 
+def _two_blue_map(*, sea=None, lake=(60, 130, 210), lake_as_water=False, jpeg=False):
+    """A coastline map and a river map whose rivers and lake are two shades
+    of blue (drawn large and scaled down, so every edge is antialiased),
+    optionally with the sea painted and the main map showing the lake."""
+    width, height, s = 720, 480, 4
+    coast = Image.new("RGB", (width, height), (40, 90, 160))
+    draw = ImageDraw.Draw(coast)
+    draw.ellipse([120, 60, 600, 420], fill=(255, 255, 255))
+    if lake_as_water:
+        draw.ellipse([330, 200, 420, 260], fill=(40, 90, 160))
+    picture = Image.new("RGBA", (width * s, height * s), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(picture)
+    if sea is not None:
+        draw.rectangle([0, 0, width * s, height * s], fill=sea + (255,))
+        draw.ellipse([120 * s, 60 * s, 600 * s, 420 * s], fill=(200, 190, 150, 255))
+    river = (30, 90, 200, 255)
+    draw.line([(330 * s, 230 * s), (240 * s, 240 * s), (125 * s, 240 * s)], fill=river, width=3 * s)
+    draw.line([(375 * s, 258 * s), (380 * s, 340 * s), (370 * s, 418 * s)], fill=river, width=3 * s)
+    draw.line([(240 * s, 240 * s), (250 * s, 140 * s)], fill=river, width=2 * s)
+    draw.ellipse([330 * s, 200 * s, 420 * s, 260 * s], fill=lake + (255,))
+    picture = picture.resize((width, height), Image.Resampling.LANCZOS)
+    stream = io.BytesIO()
+    if jpeg:
+        picture.convert("RGB").save(stream, format="JPEG", quality=88)
+    else:
+        picture.save(stream, format="PNG")
+    return _png(coast), stream.getvalue()
+
+
+def _read_two_blue(guide_settings=None, **picture):
+    coast, data = _two_blue_map(**picture)
+    review = iw.inspect(coast, "coast.png", kind="land-water",
+                        guides={"rivers": {"data": data, "filename": "rivers.png", **(guide_settings or {})}})
+    assert not review["guides"]["errors"]
+    return review["guides"]["layers"]["rivers"]
+
+
+@pytest.mark.parametrize("picture", [
+    {},
+    {"lake": (50, 110, 210)},
+    {"lake_as_water": True},
+    {"sea": (70, 120, 190)},
+    {"sea": (60, 130, 210)},
+    {"sea": (60, 130, 210), "lake_as_water": True},
+    {"sea": (70, 120, 190), "jpeg": True},
+], ids=["transparent", "close-shades", "main-map-lake", "painted-sea", "sea-in-lake-blue",
+        "sea-in-lake-blue-main-map-lake", "jpeg"])
+def test_a_lake_in_another_shade_of_the_rivers_blue_is_found(picture):
+    # Before: the river and lake were one hue to the reader, so neither was
+    # detected, and a lake the main map shows as water was dropped.
+    report = _read_two_blue(**picture)
+    assert report["river_count"] == 3 and report["lake_count"] == 1
+    assert report["river_colour_source"] == "detected"
+    assert report["lake_colour_source"] == "detected"
+    from world.tectonic_painted import parse_colour
+    assert np.linalg.norm(np.subtract(parse_colour(report["lake_colour"]),
+                                      picture.get("lake", (60, 130, 210)))) < 12
+
+
+@pytest.mark.parametrize("lake_colour", ["#3c82d2", "#4a8ad8", "#3278c8"])
+def test_a_picked_lake_colour_near_the_paint_takes_the_lake_not_the_rivers(lake_colour):
+    # An eyedropper lands a few shades off the paint; with the old plain
+    # tolerance that colour also claimed the rivers' blue, and every river
+    # became a lake.
+    report = _read_two_blue({"lake_colour": lake_colour, "river_colour": "#1e5ac8"},
+                            sea=(70, 120, 190))
+    assert report["river_count"] == 3 and report["lake_count"] == 1
+    assert report["lake_colour"] == lake_colour and report["lake_colour_source"] == "chosen"
+
+
+def test_the_pictures_own_colours_are_offered_for_picking():
+    report = _read_two_blue(sea=(70, 120, 190))
+    hexes = [row["hex"] for row in report["candidates"]]
+    assert report["river_colour"] in hexes and report["lake_colour"] in hexes
+    assert all({"line_like", "filled", "inland_fill"} <= set(row) for row in report["candidates"])
+
+
 def test_an_unreadable_guide_is_reported_not_built_around():
     blank = _png(Image.new("RGBA", (360, 240), (0, 0, 0, 0)))
     review = iw.inspect(_bytes("coast.png"), "coast.png", kind="land-water",

@@ -1653,9 +1653,20 @@
       function renderRivers(chosen, read) {
         const colour = key => String(chosen[key] && chosen[key] !== 'none' ? chosen[key]
           : (read?.[key] && read[key] !== 'none' ? read[key] : '#2060d0'));
-        const off = key => chosen[key] === 'none' || (!chosen[key] && read?.[key] === 'none');
+        // Only the author's own "None" switches a colour off: a lake colour
+        // the reader did not find stays pickable, or unticking None would
+        // read again, find nothing, and tick it back.
+        const off = key => chosen[key] === 'none';
         const source = key => chosen[key] ? (chosen[key] === 'none' ? '' : t('Your colour'))
-          : read?.[`${key}_source`] === 'detected' ? t('Detected') : '';
+          : read?.[`${key}_source`] === 'detected' ? t('Detected')
+            : read?.[key] === 'none' ? t('Not found') : '';
+        // The picture's own paints, exact from its pixels: one click picks a
+        // colour without an eyedropper reading the screen (which shows the
+        // reading, not the picture, and may convert its colours).
+        const groups = read?.candidates || [];
+        const order = { river_colour: 'line_like', lake_colour: 'inland_fill', basin_colour: 'line_like' };
+        const samples = key => groups.slice().sort((a, b) => Number(b[order[key]] || 0) - Number(a[order[key]] || 0))
+          .slice(0, 4).map(row => `<button type="button" class="import-painted-sample" data-import-rivers-sample="${escapeHtml(row.hex)}" data-import-rivers-key="${key}" aria-pressed="${row.hex === chosen[key]}" aria-label="${escapeHtml(t('Use {colour}', { colour: row.hex }))}" ${off(key) ? 'disabled' : ''}>${swatch(row.hex)}<span>${escapeHtml(row.hex)}</span></button>`).join('');
         const tolerance = Math.round(Number(chosen.tolerance ?? read?.tolerance ?? 90));
         const mode = chosen.mode || read?.mode || 'only-mine';
         const field = (key, label, canSwitchOff) => `<div class="import-painted-colour">
@@ -1663,7 +1674,8 @@
               <input type="color" data-import-rivers-colour="${key}" value="${escapeHtml(colour(key))}" ${off(key) ? 'disabled' : ''}></label>
             ${canSwitchOff ? `<label class="import-painted-field"><input type="checkbox" data-import-rivers-none="${key}" ${off(key) ? 'checked' : ''}><span data-i18n="None">None</span></label>` : ''}
             ${source(key) ? `<small class="import-painted-source">${escapeHtml(source(key))}</small>` : ''}
-          </div>`;
+          </div>
+          ${groups.length ? `<div class="import-painted-samples" role="group" aria-label="${escapeHtml(t('Colours sampled from the picture'))}">${samples(key)}</div>` : ''}`;
         const chosenAny = ['river_colour', 'lake_colour', 'basin_colour'].some(key => chosen[key]);
         return `<section class="import-painted" data-import-rivers>
             <fieldset class="import-painted-controls">
@@ -4248,6 +4260,12 @@
           const riverEntry = state.terrainImportUpload?.guides?.rivers;
           if (riverEntry && target.closest?.('[data-import-rivers-detect]')) {
             ['river_colour', 'lake_colour', 'basin_colour'].forEach(key => delete riverEntry[key]);
+            inspectImportSource();
+            return;
+          }
+          const riverSample = target.closest?.('[data-import-rivers-sample]');
+          if (riverEntry && riverSample) {
+            riverEntry[riverSample.dataset.importRiversKey] = riverSample.dataset.importRiversSample;
             inspectImportSource();
             return;
           }

@@ -15637,6 +15637,7 @@
     "Not enough memory to combine these map files; include fewer or smaller ones": "No hay memoria suficiente para combinar estos archivos de mapa; incluye menos o más pequeños",
     "Not enough memory to read this Photoshop file": "No hay memoria suficiente para leer este archivo de Photoshop",
     "Not enough space for equal gaps. Move the outer items farther apart first.": "No hay espacio suficiente para separaciones iguales. Aleja primero los elementos exteriores.",
+    "Not found": "No encontrado",
     "Not found when the world was rebuilt; the link is kept so you know what it was.": "No se encontró al reconstruir el mundo; el vínculo se conserva para que sepas qué era.",
     "Not generated": "Sin generar",
     "Not honoured near {lat}°, {lon}°: {reason}.": "No respetado cerca de {lat}°, {lon}°: {reason}.",
