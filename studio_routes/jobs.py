@@ -764,15 +764,24 @@ def post_region_world_build(world_id: str, world_dir: str, body: Body,
                                                 "here")), 409)
         drawn = {"drawing": drawing["base"], "variant": number,
                  "character": drawing["character"], "towns": len(drawing.get("cities") or [])}
+    back = None
     try:
         made = create_region(world_dir, extent, name, drawing=drawing)
+        if isinstance(record.get("disc"), Mapping) and record["disc"].get("faces") == "two":
+            # A two-sided disc's back (world/disc_faces.py): its globe's south
+            # cap, a second region built with the front.
+            from world.disc_worlds import extent as disc_extent
+            back = create_region(world_dir, disc_extent(record["disc"], "back"), name)
     except ContinentsUnavailable as exc:
         return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except RegionError as exc:
         return JsonResponse(error_body(exc), 400)
     if made["levels"][level]["estimate"]["fits"]:
-        rw.record_choice(world_dir, made["id"], lat, lon, size, level, drawn=drawn,
-                         choices=body.get("choices"))
+        chosen = rw.record_choice(world_dir, made["id"], lat, lon, size, level, drawn=drawn,
+                                  choices=body.get("choices"))
+        if back is not None:
+            from world.manifest import update_manifest
+            update_manifest(world_dir, {rw.MANIFEST_KEY: {**chosen, "back_region": back["id"]}})
     return _launch_region_level(world_id, world_dir, made["id"], level, made, context)
 
 

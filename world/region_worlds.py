@@ -1618,10 +1618,24 @@ def rebuild_home(world_dir: str, *, log=None, progress=None, stop=None) -> Optio
     if not estimate["fits"]:
         log(f"[region] {rid} at {level} no longer fits this machine; build it from the World map")
         return {"region": rid, "level": level, "status": "refused"}
-    built = rg.generate(world_dir, rid, level, log=log, stop=stop,
-                        progress=lambda f, label: progress(f * rg.TILES_SHARE, label))
-    rp.build(world_dir, rid, level, log=log, progress=lambda f, label:
-             progress(rg.TILES_SHARE + (1.0 - rg.TILES_SHARE) * f, label))
+    # A two-sided disc's back is built again with its front
+    # (world/disc_faces.py), each taking half the bar.
+    regions = [rid]
+    if record.get("back_region"):
+        back = str(record["back_region"])
+        back_spec = rm.read_spec(world_dir, back)
+        rm.create_region(world_dir, back_spec["extent"], back_spec.get("name"))
+        regions.append(back)
+    part = 1.0 / len(regions)
+    built = None
+    for k, one in enumerate(regions):
+        lo = k * part
+        done = rg.generate(world_dir, one, level, log=log, stop=stop,
+                           progress=lambda f, label, lo=lo: progress(lo + part * f * rg.TILES_SHARE,
+                                                                     label))
+        rp.build(world_dir, one, level, log=log, progress=lambda f, label, lo=lo:
+                 progress(lo + part * (rg.TILES_SHARE + (1.0 - rg.TILES_SHARE) * f), label))
+        built = built or done
     return {"region": rid, "level": level, "status": built["status"],
             "measured": built.get("measured")}
 

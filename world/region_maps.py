@@ -279,8 +279,14 @@ def clean_extent(extent: Any) -> Dict[str, Any]:
         east = _lon(_number(extent.get("east"), "east edge"))
         if west == east and north < 90.0 and south > -90.0:
             raise RegionError("A region all the way round the world must reach a pole")
-        return {"kind": kind, "west": west, "east": east,
-                "south": round(south, 6), "north": round(north, 6)}
+        out = {"kind": kind, "west": west, "east": east,
+               "south": round(south, 6), "north": round(north, 6)}
+        if extent.get("face") == "back" and west == east and south <= -90.0:
+            # A two-sided disc's back (world/disc_faces.py): the cap round
+            # the south pole, framed turned half round to line up with the
+            # front through the disc.
+            out["face"] = "back"
+        return out
     if kind in ("centre", "center"):
         lat = _number(extent.get("lat"), "latitude")
         if not -90.0 <= lat <= 90.0:
@@ -469,8 +475,11 @@ def region_shape(extent: Mapping[str, Any], radius_km: float,
         lat, lon = _outline(extent)
         points = _unit_vectors(lat, lon)
         if kind == "rectangle" and ((extent["east"] - extent["west"]) % 360.0 or 360.0) >= 360.0:
-            # A cap round a pole is centred on the pole.
+            # A cap round a pole is centred on the pole; a disc's back turned
+            # half round (world/disc_faces.py).
             lat0, lon0 = (90.0 if extent["north"] >= 90.0 else -90.0), 0.0
+            if extent.get("face") == "back":
+                lon0 = 180.0
         else:
             if kind == "rectangle":
                 span = (extent["east"] - extent["west"]) % 360.0

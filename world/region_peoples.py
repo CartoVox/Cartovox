@@ -2728,4 +2728,6 @@ def wanted(world_dir: str, rid: str) -> bool:
     from .manifest import load_manifest
     from .region_worlds import MANIFEST_KEY
     record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)
-    return isinstance(record, Mapping) and record.get("region") == rid
+    # A two-sided disc's back is the world's own too (world/disc_faces.py).
+    return isinstance(record, Mapping) and rid in (record.get("region"),
+                                                   record.get("back_region"))

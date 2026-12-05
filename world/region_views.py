@@ -1367,7 +1367,8 @@ def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dic
         from .disc_worlds import hub_reading
         x = frame.x_min_km + (col + 0.5) * frame.cell_km
         y = frame.y_max_km - (row + 0.5) * frame.cell_km
-        out["hub"] = hub_reading(x, y)
+        # A two-sided disc's cell says which face it is on.
+        out["hub"] = hub_reading(x, y, disc.get("face"))
         out["edge"] = out["hub"]["distance_km"] > float(disc["rim_km"])
         if out["edge"]:
             out["land"] = False

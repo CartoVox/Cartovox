@@ -20,6 +20,10 @@ rings. This module is the disc's part of the region world:
   raster the region draws.
 * **Where a place is** (:func:`hub_reading`): its distance from the hub and
   its bearing, rather than the hidden globe's degrees.
+* **Two faces** (``faces: "two"``, world/disc_faces.py): a disc with a back,
+  its globe's south polar cap laid flat as a second region
+  (:func:`extent` with ``face="back"``), lit by a coin-flip or a sun
+  circling the rim, its peoples optionally unaware of the front's.
 
 The region engine does the rest unchanged.
 """
@@ -109,7 +113,19 @@ COLD_SAYS = {
     "outer": "A warm hub, a cold ring two-thirds of the way out, and a warmer rim past it.",
 }
 DEFAULTS = {"size": "3000km", "sun": "rim", "span": "wide", "edge": "falls",
-            "warm": "rim", "band": "usual", "cold": "none"}
+            "warm": "rim", "band": "usual", "cold": "none",
+            "faces": "one", "light": "flip", "lean": "temperate"}
+#: How many faces a disc has: one, or a front and a back (world/disc_faces.py).
+FACE_COUNTS = ("one", "two")
+#: What a two-sided disc's climate will be, from its light and its lean.
+FACES_SAYS = {
+    ("flip", "warm"): "Each face lit evenly as it turns to the sun: warm all over, with mild seasons, the two faces' days and seasons opposite.",
+    ("flip", "temperate"): "Each face lit evenly as it turns to the sun: temperate all over, the front's summer the back's winter and its day the back's night.",
+    ("flip", "cool"): "Each face lit evenly as it turns to the sun: cool all over with long winters, the two faces' days and seasons opposite.",
+    ("edge", None): "Both faces lit low by a sun circling the rim: cold hubs, warm rims, the front's day the back's night.",
+}
+#: What the unaware flag adds.
+UNAWARE_SAYS = "The two faces' peoples do not know each other: no realm, trade or tongue crosses the Edge."
 
 #: A disc of this diameter or more is built on a Quick globe, a smaller one
 #: on a Sketch (region worlds' rule: world/region_worlds.py QUICK_FROM_KM).
@@ -178,12 +194,17 @@ def clean_disc(body: Mapping[str, Any]) -> Dict[str, Any]:
             raise DiscWorldError("The disc's diameter must be a number of km")
     else:
         diameter = next(p for p in SIZE_PRESETS if p["id"] == DEFAULTS["size"])["diameter_km"]
-    sun = _choice(raw, "sun", SUNS)
+    faces = _choice(raw, "faces", FACE_COUNTS)
+    two = faces == "two"
+    # A two-sided disc's light is its own (world/disc_faces.py): the sun's
+    # place and the rings are a one-faced disc's.
+    sun = DEFAULTS["sun"] if two else _choice(raw, "sun", SUNS)
     span = _choice(raw, "span", SPANS)
     edge = _choice(raw, "edge", EDGES)
     rim_deg = SPANS[span]
     rim_km = diameter / 2.0
-    placed = clean_rings(raw, sun, rim_km)
+    placed = {"warm": DEFAULTS["warm"], "band": DEFAULTS["band"]} if two \
+        else clean_rings(raw, sun, rim_km)
     ring, scale, cold_deg = placed_rings(dict(placed, sun=sun, rim_deg=rim_deg,
                                               rim_km=rim_km))
     radius = globe_radius_km(rim_km, rim_deg)
@@ -195,13 +216,35 @@ def clean_disc(body: Mapping[str, Any]) -> Dict[str, Any]:
     from .region_maps import MAX_SIDE_KM
     if 2.0 * rim_km * FRAME_PAST_RIM > MAX_SIDE_KM:
         raise DiscWorldError(f"A disc is at most {MAX_SIDE_KM / FRAME_PAST_RIM:,.0f} km across")
-    return {"diameter_km": round(diameter, 3), "rim_km": round(rim_km, 3),
-            "sun": sun, "span": span, "rim_deg": rim_deg, "edge": edge,
-            **placed,
-            "warm_ring_deg": round(ring, 4), "climate_scale": round(scale, 4),
-            **({"cold_ring_deg": round(cold_deg, 4)} if cold_deg > 0.0 else {}),
-            "globe_radius_km": round(radius, 3),
-            "preset": row["id"] if row else None}
+    out = {"diameter_km": round(diameter, 3), "rim_km": round(rim_km, 3),
+           "sun": sun, "span": span, "rim_deg": rim_deg, "edge": edge,
+           **placed,
+           "warm_ring_deg": round(ring, 4), "climate_scale": round(scale, 4),
+           **({"cold_ring_deg": round(cold_deg, 4)} if cold_deg > 0.0 else {}),
+           "globe_radius_km": round(radius, 3),
+           "preset": row["id"] if row else None}
+    if two:
+        out.update(clean_faces(raw))
+    return out
+
+
+def clean_faces(raw: Mapping[str, Any]) -> Dict[str, Any]:
+    """A two-sided disc's own settings: its ``light`` (a coin-flip or a sun
+    circling the rim), a coin-flip's ``lean`` (FLIP_LEANS) and whether its
+    faces' peoples are ``unaware`` of each other."""
+    from .disc_faces import FLIP_LEANS, LIGHTS
+    light = _choice(raw, "light", LIGHTS)
+    out: Dict[str, Any] = {"faces": "two", "light": light,
+                           "unaware": bool(raw.get("unaware") is True)}
+    if light == "flip":
+        lean = _choice(raw, "lean", FLIP_LEANS)
+        out.update(lean=lean, lean_deg=FLIP_LEANS[lean])
+    return out
+
+
+def two_sided(disc: Optional[Mapping[str, Any]]) -> bool:
+    """Whether a disc record has a back."""
+    return isinstance(disc, Mapping) and disc.get("faces") == "two"
 
 
 def _km(raw: Mapping[str, Any], name: str, rim_km: float, low: float = 0.0) -> float:
@@ -399,6 +442,13 @@ def climate_says(disc: Mapping[str, Any]) -> Tuple[str, Optional[str]]:
 def climate_words(disc: Mapping[str, Any]) -> list:
     """:func:`climate_says` as messages for the reader's language: each a
     ``{"key", "values"}`` (a distance of the author's own is a value)."""
+    if two_sided(disc):
+        light = disc.get("light") or DEFAULTS["light"]
+        key = (light, disc.get("lean") or DEFAULTS["lean"]) if light == "flip" else (light, None)
+        out = [{"key": FACES_SAYS[key], "values": {}}]
+        if disc.get("unaware"):
+            out.append({"key": UNAWARE_SAYS, "values": {}})
+        return out
     sun = disc["sun"]
     warm = disc.get("warm") or DEFAULTS["warm"]
     band = disc.get("band") or DEFAULTS["band"]
@@ -454,6 +504,15 @@ def host_overrides(disc: Mapping[str, Any]) -> Dict[str, Any]:
     sun over the hub, a star standing over the pole."""
     out: Dict[str, Any] = {"world_shape": "disc", "disc_rim_deg": float(disc["rim_deg"]),
                            "radius_km": float(disc["globe_radius_km"])}
+    if two_sided(disc):
+        # A back: its globe's south cap, lit as its light says; its peoples
+        # kept apart from the front's when they are unaware of them.
+        out.update({"disc_faces": 2, "disc_face_light": str(disc.get("light") or "flip")})
+        if disc.get("lean_deg") is not None:
+            out["disc_flip_lean_deg"] = float(disc["lean_deg"])
+        if disc.get("unaware"):
+            out["continent_contact"] = "out_of_contact"
+        return out
     if disc["sun"] == "hub":
         out.update(HUB_SUN_OVERRIDES)
     # Warm and cold rings placed apart from the globe's belts; left alone,
@@ -475,9 +534,14 @@ def frame_arc_deg(disc: Mapping[str, Any]) -> float:
     return 2.0 * math.degrees(math.asin(reach))
 
 
-def extent(disc: Mapping[str, Any]) -> Dict[str, Any]:
+def extent(disc: Mapping[str, Any], face: str = "front") -> Dict[str, Any]:
     """The disc's region: the cap round the pole, all the way round, which
-    the region maps frame centred on the pole."""
+    the region maps frame centred on the pole. A two-sided disc's ``back``
+    is the cap round the south pole, framed turned half round so it lines
+    up with the front through the disc (world/disc_faces.py)."""
+    if face == "back":
+        return {"kind": "rectangle", "west": -180.0, "east": -180.0, "south": -90.0,
+                "north": round(-90.0 + frame_arc_deg(disc), 6), "face": "back"}
     return {"kind": "rectangle", "west": -180.0, "east": -180.0,
             "south": round(90.0 - frame_arc_deg(disc), 6), "north": 90.0}
 
@@ -539,6 +603,14 @@ DISC_WORDS: Tuple[Tuple[str, str, str], ...] = (
     ("cold ring", "cold", "middle"), ("cold band", "cold", "middle"),
     ("cold belt", "cold", "middle"), ("icy ring", "cold", "middle"),
     ("frozen ring", "cold", "middle"),
+    ("flips it like a coin", "light", "flip"), ("flipped it like a coin", "light", "flip"),
+    ("flips like a coin", "light", "flip"), ("flipped like a coin", "light", "flip"),
+    ("flip like a coin", "light", "flip"), ("coin-flip", "light", "flip"),
+    ("coin flip", "light", "flip"), ("sun circles the edge", "light", "edge"),
+    ("two-sided", "faces", "two"), ("two sided", "faces", "two"),
+    ("both sides", "faces", "two"), ("backside", "faces", "two"),
+    ("not knowing the other exists", "unaware", "yes"), ("don't know each other", "unaware", "yes"),
+    ("do not know each other", "unaware", "yes"), ("unaware of each other", "unaware", "yes"),
     ("every climate", "span", "wide"), ("all climates", "span", "wide"),
     ("one climate", "span", "narrow"), ("single climate", "span", "narrow"),
 )
@@ -552,6 +624,10 @@ WORD_SAYS = {
     ("span", "narrow"): "A narrow span of climates",
     ("warm", "middle"): "A warm ring halfway out",
     ("cold", "middle"): "A cold ring halfway out",
+    ("faces", "two"): "A two-sided disc",
+    ("unaware", "yes"): "The two sides do not know each other",
+    ("light", "flip"): "A coin-flip lights each face in turn",
+    ("light", "edge"): "A sun circling the rim lights both faces",
 }
 
 
@@ -603,6 +679,8 @@ def disc_of(world_dir: str) -> Optional[Dict[str, Any]]:
     out = dict(disc) if isinstance(disc, Mapping) else None
     if out is not None:
         out["region"] = record.get("region")
+        if record.get("back_region"):
+            out["back_region"] = record.get("back_region")
     _CACHE[path] = (stamp, out)
     return out
 
@@ -613,7 +691,18 @@ def disc_for_region(world_dir: str, rid: str) -> Optional[Dict[str, Any]]:
     if disc is None:
         return None
     from . import region_maps as rm
-    return disc if rm.region_id(rm.clean_extent(extent(disc))) == rid else None
+    if rm.region_id(rm.clean_extent(extent(disc))) == rid:
+        return dict(disc, face="front") if two_sided(disc) else disc
+    if two_sided(disc) and rm.region_id(rm.clean_extent(extent(disc, "back"))) == rid:
+        return dict(disc, face="back")
+    return None
+
+
+def face_region(disc: Mapping[str, Any], face: str) -> Optional[str]:
+    """The region id of a disc's face (its back only on a two-sided disc)."""
+    if face == "back":
+        return disc.get("back_region") if two_sided(disc) else None
+    return disc.get("region")
 
 
 #: The disc's own maps read once per build (:func:`disc_map`).
@@ -680,6 +769,10 @@ def disc_cell(world_dir: str, lat, lon) -> Optional[Dict[str, Any]]:
     from .manifest import load_manifest
     from .region_worlds import MANIFEST_KEY
     rid = str(disc["region"])
+    if two_sided(disc) and float(lat) < 0.0:
+        if not disc.get("back_region"):
+            return None
+        rid = str(disc["back_region"])
     level = str(((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {}).get("level")
                 or "standard")
     x, y = plane_km(disc, float(lat), float(lon))
@@ -698,29 +791,46 @@ def disc_cell(world_dir: str, lat, lon) -> Optional[Dict[str, Any]]:
         return None
 
 
-def hub_reading(x_km, y_km) -> Dict[str, float]:
+def hub_reading(x_km, y_km, face: Optional[str] = None) -> Dict[str, Any]:
     """A plane point's distance from the hub, km, and its bearing, degrees
-    clockwise from the top of the map."""
+    clockwise from the top of the map; on a two-sided disc, its ``face``."""
     x, y = float(x_km), float(y_km)
-    return {"distance_km": round(math.hypot(x, y), 1),
-            "bearing_deg": round(math.degrees(math.atan2(x, y)) % 360.0, 1)}
+    out: Dict[str, Any] = {"distance_km": round(math.hypot(x, y), 1),
+                           "bearing_deg": round(math.degrees(math.atan2(x, y)) % 360.0, 1)}
+    if face:
+        out["face"] = face
+    return out
+
+
+def face_of(disc: Mapping[str, Any], lat) -> Optional[str]:
+    """Which face a point of its hidden globe lies on: ``front`` or
+    ``back`` on a two-sided disc (the back south of the equator), else
+    None."""
+    if not two_sided(disc):
+        return None
+    return "back" if float(lat) < 0.0 else "front"
 
 
 def plane_km(disc: Mapping[str, Any], lat, lon) -> Tuple[np.ndarray, np.ndarray]:
     """Where its hidden globe's ``lat`` and ``lon`` lie on the disc: km to
     the right of the hub and toward the top of the map, on the plane its
-    region is drawn on (the equal-area plane centred on the globe's pole)."""
+    region is drawn on (the equal-area plane centred on the globe's pole).
+    On a two-sided disc a point south of the equator is on the back's own
+    plane (world/disc_faces.py)."""
+    if two_sided(disc):
+        return disc_shape.plane_xy(lat, lon, float(disc["globe_radius_km"]))
     from .frames import LAEAFrame
     frame = LAEAFrame(90.0, 0.0, 1.0, 1, 1, float(disc["globe_radius_km"]))
     x, y = frame.forward_km(np.asarray(lat, dtype=float), np.asarray(lon, dtype=float))
     return np.asarray(x, dtype=float), np.asarray(y, dtype=float)
 
 
-def hub_of(disc: Mapping[str, Any], lat, lon) -> Dict[str, float]:
+def hub_of(disc: Mapping[str, Any], lat, lon) -> Dict[str, Any]:
     """A place given in its hidden globe's degrees, as the disc reads it:
-    its distance from the hub and its bearing (:func:`hub_reading`)."""
+    its distance from the hub and its bearing (:func:`hub_reading`), and on
+    a two-sided disc its face."""
     x, y = plane_km(disc, float(lat), float(lon))
-    return hub_reading(float(x), float(y))
+    return hub_reading(float(x), float(y), face_of(disc, lat))
 
 
 def edge_paint(rgb: np.ndarray, x_km, y_km, disc: Mapping[str, Any],
@@ -786,11 +896,12 @@ PLANE_CRS = {
 RIM_POINTS = 360
 
 
-def geojson(world_dir: str) -> Dict[str, Any]:
+def geojson(world_dir: str, face: str = "front") -> Dict[str, Any]:
     """A disc world's features as GeoJSON on the disc's own plane (km from
     the hub, :data:`PLANE_CRS`): its rim, divisions, places, roads,
     rivers and the author's own regions, each place with its distance from
-    the hub and its bearing.
+    the hub and its bearing. A two-sided disc's ``face`` (front or back) is
+    exported on its own, every feature tagged with it.
     Raises ``FileNotFoundError`` for a world that is not a disc or whose
     region is not built, and the peoples' own errors when they are not
     settled."""
@@ -803,6 +914,11 @@ def geojson(world_dir: str) -> Dict[str, Any]:
         raise FileNotFoundError("This world is not a disc")
     record = home(world_dir)
     rid, level = str(record["region"]), str(record.get("level") or "standard")
+    sided = two_sided(disc)
+    if face == "back":
+        if not sided or not record.get("back_region"):
+            raise FileNotFoundError("This disc has no back")
+        rid = str(record["back_region"])
     plan, _built = _plan(world_dir, rid, level)
     finest = plan["steps"][-1].frame
     width_km, height_km = finest.cell_km * finest.w, finest.cell_km * finest.h
@@ -877,8 +993,16 @@ def geojson(world_dir: str) -> Dict[str, Any]:
     # The author's own regions, on the disc's plane (world/own_region_maps.py).
     from .own_region_maps import disc_features
     features.extend(disc_features(world_dir, rid, level))
+    crs = dict(PLANE_CRS, rim_km=rim)
+    if sided:
+        # Each face's file says which face it is, and how it lines up with
+        # the other through the disc (world/disc_faces.py).
+        for feature in features:
+            feature["properties"]["face"] = face
+        crs.update(face=face, behind=("the point behind (x, y) on the other face is "
+                                      "(-x, y) on that face's own plane"))
     return {"type": "FeatureCollection", "name": peoples.get("name") or "Disc world",
-            "coordinate_system": dict(PLANE_CRS, rim_km=rim), "features": features}
+            "coordinate_system": crs, "features": features}
 
 
 # ---------------------------------------------------------------------------
@@ -891,23 +1015,21 @@ def _globe_radius(world_dir: str) -> float:
     return float(config.get("radius_km") or 6100.0)
 
 
-def candidate(world_dir: str, disc: Mapping[str, Any]) -> Dict[str, Any]:
-    """The disc on its built globe: one candidate, the cap round the pole,
-    with a picture of it (the globe's ground laid flat, the Edge drawn) and
-    what it holds: its land, the hub's and the rim's temperature, rain and
-    its highest ground."""
+def _face_preview(fields: Mapping[str, np.ndarray], disc: Mapping[str, Any], radius: float,
+                  face: str = "front") -> str:
+    """A face of the disc on its built globe, as a JPEG data URL: the
+    globe's ground laid flat on the face's plane, the Edge drawn."""
     from PIL import Image
     from .continent_views import hill_shade, signed_height
     from .map_appearance import land_ramp, ramp, ramp_stops
-    from .region_worlds import forward_laea, inverse_laea, read_host, sample_global
-    fields = read_host(world_dir)
-    radius = _globe_radius(world_dir)
+    from .region_worlds import inverse_laea, sample_global
     rim = float(disc["rim_km"])
     half = rim * FRAME_PAST_RIM
     pixels = PREVIEW_PIXELS
     t = ((np.arange(pixels) + 0.5) / pixels - 0.5) * 2.0 * half
     gx, gy = np.meshgrid(t, -t)
-    lat, lon = inverse_laea(90.0, 0.0, gx, gy, radius)
+    lat0, lon0 = disc_shape.FACE_CENTRES[face]
+    lat, lon = inverse_laea(lat0, lon0, gx, gy, radius)
     signed = sample_global(signed_height(fields["elevation"], fields["land"] > 0.5), lat, lon)
     on_disc = np.hypot(gx, gy) <= rim
     land = (signed > 0) & on_disc
@@ -921,17 +1043,25 @@ def candidate(world_dir: str, disc: Mapping[str, Any]) -> Dict[str, Any]:
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=88)
-    preview = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
-    # What it holds, read on the globe's own cells inside the rim.
+
+def _face_facts(fields: Mapping[str, np.ndarray], disc: Mapping[str, Any], radius: float,
+                face: str = "front") -> Dict[str, Any]:
+    """What a face holds, read on the globe's own cells inside its rim: its
+    land, the hub's and the rim's temperature, rain and highest ground."""
+    from .region_worlds import forward_laea
+    rim = float(disc["rim_km"])
     height, width = fields["land"].shape
     lats = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
     lons = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
     la, lo = np.meshgrid(lats, lons, indexing="ij")
-    x, y = forward_laea(90.0, 0.0, la, lo, radius)
+    lat0, lon0 = disc_shape.FACE_CENTRES[face]
+    x, y = forward_laea(lat0, lon0, la, lo, radius)
     r = np.hypot(x, y)
     area = np.cos(np.deg2rad(la))
-    disc_cells = r <= rim
+    on_face = (la < 0.0) if face == "back" else (la >= 0.0)
+    disc_cells = (r <= rim) & on_face
     land_cells = disc_cells & (fields["land"] > 0.5)
     land_area = float((area * land_cells).sum())
     share = land_area / max(float((area * disc_cells).sum()), 1e-9)
@@ -942,14 +1072,132 @@ def candidate(world_dir: str, disc: Mapping[str, Any]) -> Dict[str, Any]:
 
     hub_ring = disc_cells & (r <= 0.15 * rim)
     rim_ring = disc_cells & (r >= 0.85 * rim)
-    temp = fields["temp_annual"]
     highest = float(fields["elevation"][land_cells].max()) if land_cells.any() else 0.0
-    return {"lat": 90.0, "lon": 0.0, "rank": 1, "preview": preview,
-            "land_share": round(share, 3),
+    return {"land_share": round(share, 3),
             "temperature_c": round(mean("temp_annual", land_cells), 1) if land_cells.any() else None,
-            "hub_temperature_c": round(float((temp * area * hub_ring).sum()
-                                             / max(float((area * hub_ring).sum()), 1e-9)), 1),
-            "rim_temperature_c": round(float((temp * area * rim_ring).sum()
-                                             / max(float((area * rim_ring).sum()), 1e-9)), 1),
+            "hub_temperature_c": round(mean("temp_annual", hub_ring), 1),
+            "rim_temperature_c": round(mean("temp_annual", rim_ring), 1),
             "precipitation_mm": round(mean("precip_annual", land_cells)) if land_cells.any() else 0,
-            "highest_m": round(highest), "meets": {}}
+            "highest_m": round(highest)}
+
+
+def candidate(world_dir: str, disc: Mapping[str, Any]) -> Dict[str, Any]:
+    """The disc on its built globe: one candidate, the cap round the pole,
+    with a picture of it (the globe's ground laid flat, the Edge drawn) and
+    what it holds: its land, the hub's and the rim's temperature, rain and
+    its highest ground. A two-sided disc's candidate shows its back too
+    (``back``: its picture and what it holds)."""
+    from .region_worlds import read_host
+    fields = read_host(world_dir)
+    radius = _globe_radius(world_dir)
+    out = {"lat": 90.0, "lon": 0.0, "rank": 1, "preview": _face_preview(fields, disc, radius),
+           **_face_facts(fields, disc, radius), "meets": {}}
+    if two_sided(disc):
+        out["back"] = {"preview": _face_preview(fields, disc, radius, "back"),
+                       **_face_facts(fields, disc, radius, "back")}
+    return out
+
+
+# ---------------------------------------------------------------------------
+# A two-sided disc's faces together
+# ---------------------------------------------------------------------------
+
+#: The views of both faces at once: side by side, and the rim unrolled.
+FACE_VIEWS = ("both", "rim")
+#: The rim strip shows each face's margin from this share of the rim's
+#: radius out to the rim.
+RIM_STRIP_FROM = 0.7
+#: The Edge drawn between the two margins, as a share of the strip's height.
+RIM_STRIP_EDGE = 0.06
+FACES_GAP_PX = 12
+
+
+def _face_pixels(world_dir: str, rid: str, level: str, size: int):
+    """A face's region in natural colour as an RGBA array, and its frame."""
+    from PIL import Image
+    from . import region_maps as rm
+    from .region_views import render_picture
+    from .region_worlds import CARD_VIEW
+    frame = rm.plan_level(world_dir, rm.read_spec(world_dir, rid), level)["steps"][-1].frame
+    body = render_picture(world_dir, rid, level, size, size, view=CARD_VIEW)
+    image = Image.open(io.BytesIO(body)).convert("RGBA")
+    return np.asarray(image), frame
+
+
+def _sample(pixels: np.ndarray, frame, x_km, y_km) -> np.ndarray:
+    """``pixels`` (a picture of ``frame`` whole) at plane points, nearest."""
+    height, width = pixels.shape[:2]
+    across = frame.w * frame.cell_km
+    down = frame.h * frame.cell_km
+    col = np.clip(((np.asarray(x_km) - frame.x_min_km) / across * width).astype(int), 0, width - 1)
+    row = np.clip(((frame.y_max_km - np.asarray(y_km)) / down * height).astype(int), 0, height - 1)
+    return pixels[row, col]
+
+
+def faces_picture(world_dir: str, view: str = "both", size: int = 640) -> bytes:
+    """Both faces of a built two-sided disc in one PNG (world/disc_faces.py).
+
+    * ``both``: the front and, to its right, the back as seen standing on
+      it, so the front's right-hand rim meets the back's left-hand rim:
+      the disc turned over about its up-down line.
+    * ``rim``: the Edge unrolled. Round the disc runs left to right (by its
+      hidden globe's longitude, the front's bottom at the middle); the
+      front's margin above the Edge, the hub's way up, and the back's below
+      it, the hub's way down, each column the same place round the rim on
+      both faces, so a sea or a coast that runs over the Edge lines up.
+
+    Raises ``FileNotFoundError`` for a world that is not a two-sided disc
+    or whose faces are not both built, ``ValueError`` for another view."""
+    from PIL import Image
+    if view not in FACE_VIEWS:
+        raise ValueError("Choose both faces side by side or the rim strip")
+    disc = disc_of(world_dir)
+    if not two_sided(disc) or not disc.get("back_region"):
+        raise FileNotFoundError("This disc has no back")
+    from .manifest import load_manifest
+    from .region_worlds import MANIFEST_KEY
+    level = str(((load_manifest(world_dir) or {}).get(MANIFEST_KEY) or {}).get("level")
+                or "standard")
+    size = int(min(max(int(size), 128), 1600))
+    front, front_frame = _face_pixels(world_dir, str(disc["region"]), level, size)
+    back, back_frame = _face_pixels(world_dir, str(disc["back_region"]), level, size)
+    void = np.array([*VOID_RGB.astype(np.uint8), 255], dtype=np.uint8)
+    if view == "both":
+        out = np.zeros((size, 2 * size + FACES_GAP_PX, 4), dtype=np.uint8)
+        out[:, :size] = front
+        out[:, size + FACES_GAP_PX:] = back
+    else:
+        rim = float(disc["rim_km"])
+        width = 2 * size
+        band = size // 2
+        edge = max(4, int(round(RIM_STRIP_EDGE * 2 * band)))
+        # Longitude across, -180 at the left; the front's bottom (0) at the
+        # middle.
+        lon = np.radians(-180.0 + (np.arange(width) + 0.5) * 360.0 / width)
+        # Rows of each margin, from its inner edge to the rim.
+        t = (np.arange(band) + 0.5) / band
+        radius = rim * (RIM_STRIP_FROM + (1.0 - RIM_STRIP_FROM) * t)
+        # The front: a rim point at longitude L is (r sin L, -r cos L);
+        # its margin runs from the inner edge (top) down to the rim.
+        fx = radius[:, None] * np.sin(lon)[None, :]
+        fy = -radius[:, None] * np.cos(lon)[None, :]
+        top = _sample(front, front_frame, fx, fy)
+        # The back, on its own plane: (-r sin L, -r cos L), the rim at the
+        # top of its margin and the inner edge at the bottom.
+        bx = -radius[::-1, None] * np.sin(lon)[None, :]
+        by = -radius[::-1, None] * np.cos(lon)[None, :]
+        bottom = _sample(back, back_frame, bx, by)
+        middle = np.zeros((edge, width, 4), dtype=np.uint8)
+        shade = np.linspace(0.0, 1.0, edge)[:, None, None]
+        tone = FOAM_RGB if disc.get("edge") != "ice" else ICE_RGB
+        middle[..., :3] = (tone * (1.0 - np.abs(shade - 0.5)) + VOID_RGB * np.abs(shade - 0.5)
+                           ).astype(np.uint8)
+        middle[..., 3] = 255
+        out = np.concatenate([top, middle, bottom], axis=0)
+        # Past the rim on either side of a face is the dark, never
+        # transparent, in a strip.
+        clear = out[..., 3] == 0
+        out[clear] = void
+    buffer = io.BytesIO()
+    Image.fromarray(out, "RGBA").save(buffer, format="PNG", optimize=True)
+    return buffer.getvalue()

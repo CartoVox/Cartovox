@@ -63,6 +63,7 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import numpy as np
 
 from . import continent_generation as cg
+from . import disc_shape
 from . import region_confine as rcf
 from . import region_maps as rm
 from . import region_steps as rs
@@ -936,7 +937,10 @@ def task_reads(task: Mapping[str, Any], own: Optional[Mapping[str, Optional[str]
              if k not in ("path", "crop", "water", "surface", "parent", "config", "ridge",
                           "landform_thresholds")}
     # Where the world lies is not what it holds: a copied world keeps its tiles.
-    plain["config"] = {k: v for k, v in (task.get("config") or {}).items() if k != "out_dir"}
+    # A two-sided disc's settings count only when they differ from every
+    # other world's, so no saved tile's key moves (world/disc_faces.py).
+    plain["config"] = disc_shape.without_face_defaults(
+        {k: v for k, v in (task.get("config") or {}).items() if k != "out_dir"})
     for name in ("ridge", "landform_thresholds"):
         if name in task:
             plain[name] = _numbers(task[name], name, statistics)
@@ -2011,6 +2015,20 @@ def validation(world_dir: str, rid: str, level: str, *, peoples: bool = False,
 TILES_SHARE = 0.85
 
 
+def _back_with(world_dir: str, rid: str) -> Optional[str]:
+    """The back of a two-sided disc whose front is ``rid`` (built with it),
+    or None."""
+    from .disc_worlds import disc_of, two_sided
+    disc = disc_of(world_dir)
+    if not two_sided(disc) or disc.get("region") != rid or not disc.get("back_region"):
+        return None
+    try:
+        rm.read_spec(world_dir, str(disc["back_region"]))
+    except (KeyError, OSError, ValueError):
+        return None
+    return str(disc["back_region"])
+
+
 def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool] = None,
             window: Optional[Sequence[float]] = None) -> None:
     """The background job behind ``POST …/region-maps/{id}/generate``. A
@@ -2036,10 +2054,15 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
     def said(label):
         return "The disc map is ready" if disc and label == "The region map is ready" else label
 
+    # A two-sided disc's back is built with its front, in the same job
+    # (world/disc_faces.py): each face takes half the bar.
+    back = _back_with(world_dir, rid) if window is None else None
+    half = 0.5 if back else 1.0
+
     from .live_preview import discard_numbered
     try:
         record = generate(world_dir, rid, level, log=handle.log, stop=handle.stop_requested,
-                          progress=lambda f, label: handle.progress(f * share, said(label)),
+                          progress=lambda f, label: handle.progress(half * f * share, said(label)),
                           window=window,
                           # Pictures of the region as its tiles land, carried
                           # on the job the build window already polls.
@@ -2047,7 +2070,15 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
         settled = None
         if peoples:
             settled = rp.build(world_dir, rid, level, log=handle.log, progress=lambda f, label:
-                               handle.progress(share + (1.0 - share) * f, label))
+                               handle.progress(half * (share + (1.0 - share) * f), label))
+        if back:
+            handle.log(f"[region] building the disc's back, region map {back}")
+            generate(world_dir, back, level, log=handle.log, stop=handle.stop_requested,
+                     progress=lambda f, label: handle.progress(0.5 + 0.5 * f * share, said(label)),
+                     preview=lambda frame: handle.update(live_preview=frame))
+            if peoples:
+                rp.build(world_dir, back, level, log=handle.log, progress=lambda f, label:
+                         handle.progress(0.5 + 0.5 * (share + (1.0 - share) * f), label))
     except (GenerationCancelled, cg.GenerationStopped) as exc:
         handle.cancelled(exc, Text("Stopped; the finished tiles are kept"),
                          "[region] stopped; the finished tiles are kept")
