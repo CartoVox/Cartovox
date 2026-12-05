@@ -267,7 +267,8 @@ def test_every_shelf_supplies_real_pictures_and_valid_editor_recipes():
             assert {r["recipe"]["preset"] for r in rows if "preset" in r["recipe"]} == set(PRESETS)
             assert sum("style_file" in r for r in rows) >= 10
         else:
-            assert 10 <= len(rows) <= 12, (kind, len(rows))
+            # Flat worlds hold a thirteenth: the doughnut planet beside the rings.
+            assert 10 <= len(rows) <= 13, (kind, len(rows))
         assert len({json.dumps(entry["recipe"], sort_keys=True) for entry in rows}) == len(rows), kind
     public = discover.public(CATALOGUE)
     for entry in public["entries"]:

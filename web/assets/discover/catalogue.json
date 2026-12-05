@@ -9604,6 +9604,35 @@
    },
    "measured_seconds": 6.3,
    "measured_bytes": 20152208
+  },
+  {
+   "id": "the-hollow-crown",
+   "kind": "flat",
+   "name": "The Hollow Crown",
+   "pitch": "An Earth-mass doughnut planet that spins its day round in under two and a half hours.",
+   "special": "On the outer shore you weigh a third of what you would on Earth, and twice that near the tube's poles. The inner shore spends about an hour of each day in the ring's own shadow, with the far side hanging across the hole.",
+   "recipe": {
+    "kind": "torus",
+    "seed": 31415,
+    "detail": "sketch",
+    "settings": {
+     "torus_major_km": 5969.0,
+     "torus_aspect": 1.97,
+     "torus_density_gcc": 5.51,
+     "torus_landform": "continental",
+     "target_land_fraction": 0.3,
+     "axial_tilt_deg": 23.44
+    }
+   },
+   "picture": "assets/discover/the-hollow-crown/map.webp",
+   "previews": {
+    "map": "the-hollow-crown/map.webp",
+    "plate": "the-hollow-crown/plate.webp",
+    "globe": "the-hollow-crown/globe.webp",
+    "card": "the-hollow-crown/card.webp"
+   },
+   "measured_seconds": 12.6,
+   "measured_bytes": 59993571
   }
  ]
 }
