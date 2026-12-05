@@ -16,12 +16,10 @@ CartoVox 1.1.3 follows CartoVox 1.1.2, released on 6 December 2026.
 
 ## Speed
 
-- Worlds build faster on Windows. CartoVox's build workers have no window, and Windows 11 could
-  throttle them onto a processor's slower efficiency cores at lower clocks. CartoVox now asks
-  Windows to run them at full speed. Reading the build's memory use no longer reloads two
-  Windows system libraries each time, and the compiled climate kernel shares its work out in
-  small pieces, so the fast cores aren't left waiting for the slow ones. Every world comes out
-  exactly as before.
+- On Windows 11, a world build is no longer slowed down for running without a window. Windows
+  could throttle CartoVox's windowless build workers onto a processor's slower efficiency cores
+  at lower clocks, which made some Full builds up to 5% slower. CartoVox now asks Windows to
+  run them at full speed. Every world comes out exactly as before.
 - On a Mac, the experimental Metal setting (Settings › Performance) no longer slows a build down.
   It used to solve the climate one season at a time, which made a Full build about a fifth
   slower. Now the seasons run side by side, as they do on the CPU.

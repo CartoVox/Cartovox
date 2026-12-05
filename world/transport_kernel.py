@@ -164,9 +164,10 @@ def _load() -> Any:
 
 
 #: Bands per thread each compiled call is cut into (cvx_set_band_split in
-#: native/atlas_transport). Never changes a number, only how evenly threads
-#: on fast and slow cores finish. ``ATLAS_TRANSPORT_SPLIT=1`` is the old one
-#: band per thread, for measurement.
+#: native/atlas_transport). Never changes a number. The kernel's default is
+#: one band per thread, which measured fastest on Windows hybrid processors and
+#: on the Mac (1.1.3 G8); ``ATLAS_TRANSPORT_SPLIT=4`` (up to 16) cuts finer, for
+#: measurement.
 SPLIT_ENV = "ATLAS_TRANSPORT_SPLIT"
 
 

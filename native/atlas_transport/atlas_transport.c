@@ -154,13 +154,15 @@ CVX_EXPORT int cvx_transport_flow_index_bytes(void) {
 typedef int (*cvx_body)(const void *args, int64_t begin, int64_t end);
 
 /* Bands per thread a call is cut into. Threads take the next band as they
- * finish one, so on a processor whose cores run at different speeds (Intel's
- * performance and efficiency cores, Apple's) a call no longer waits for the
- * slowest core to finish an equal share. The cut is exactly the one a call
- * split over `threads * split` threads would make, so every value is the same
- * for any split (the band comment above). 1 is the old one band per thread. */
+ * finish one. The cut is exactly the one a call split over `threads * split`
+ * threads would make, so every value is the same for any split (the band
+ * comment above). The default is one band per thread: on 5 Dec 2026, Full
+ * builds on a Core Ultra 9 275HX (8 performance + 16 efficiency cores) took a
+ * median 196 s at 1 and 220 s at 4, and an M5 Pro was ~3% slower at 4 too.
+ * Smaller bands cost more in cache and handoffs than they won back from the
+ * slow cores. ATLAS_TRANSPORT_SPLIT sets it, for measuring. */
 #define CVX_MAX_BAND_SPLIT 16
-static int cvx_band_split = 4;
+static int cvx_band_split = 1;
 
 CVX_EXPORT void cvx_set_band_split(int split) {
     cvx_band_split = split < 1 ? 1 : (split > CVX_MAX_BAND_SPLIT ? CVX_MAX_BAND_SPLIT : split);
