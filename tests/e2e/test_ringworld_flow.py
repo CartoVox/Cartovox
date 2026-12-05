@@ -105,7 +105,14 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
         night_group = page.locator('#flat-world-night')
         night_group.locator(':scope > summary').click()
         page.locator('#flat-night-show').check()
-        page.wait_for_function("() => document.querySelector('#flat-night-overlay')?.style.backgroundImage.includes('/night?')")
+        # A ring's night is drawn in the page as a one-pixel strip of the
+        # shadow screens' bands (flat-world-map.js ringNightUrl), not asked
+        # of the server like a flat world's.
+        page.wait_for_function('''() => {
+            const night = document.querySelector('#flat-night-overlay');
+            return night && !night.hidden && night.style.backgroundImage.startsWith('url("data:image/png');
+        }''')
+        unturned_night = page.locator('#flat-night-overlay').get_attribute('data-src')
         page.locator('#map-view-menu > summary').click()
         loop = page.locator('#ringworld-loop-toggle')
         assert loop.is_checked()
@@ -147,7 +154,8 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
             }''')
         centre, outside, clip = inspect_belt()
         assert centre == 45 and outside is None and clip.startswith('inset(')
-        assert page.locator('#flat-night-overlay').evaluate("el => parseFloat(el.style.backgroundPositionX) < 0")
+        # The strip is redrawn turned with the map rather than slid along.
+        assert page.locator('#flat-night-overlay').get_attribute('data-src') != unturned_night
         # A sideways wheel can cross arbitrarily many seams in one event.
         surface.evaluate('''el => {
             const width = AtlasMapGeometry.geoRectForImage(document.querySelector('#active-map-img'), null).width;
