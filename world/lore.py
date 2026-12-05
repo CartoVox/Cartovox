@@ -738,6 +738,22 @@ class LoreForge:
                                                 f"Frontier Seat {place_index}")
             return f"Frontier Seat {index + 1}"
 
+        # A two-sided disc whose faces don't know each other
+        # (world/disc_faces.py): a realm takes up the culture only of a
+        # people on its own face.
+        contact = getattr(self.civ, "contact", None)
+        lat = getattr(getattr(self.settle, "g", None), "lat", None)
+        apart_faces = (getattr(contact, "faces", False)
+                       and getattr(contact, "mode", None) == "out_of_contact")
+
+        def face_of(seat):
+            if not apart_faces or lat is None:
+                return None
+            try:
+                return bool(lat[int(seat["row"])] < 0.0)
+            except (KeyError, TypeError, ValueError, IndexError):
+                return None
+
         for i, cradle in enumerate(seats):
             cid = f"C{i + 1}"
             r_name = named_realms.get(cid, f"Realm of {cid}")
@@ -754,9 +770,12 @@ class LoreForge:
                 culture = cultures[i]
             else:
                 family = (self.names.get("languages") or {}).get(cid)
+                face = face_of(cradle)
                 primary = next((index for index in range(len(cultures))
                                 if (self.names.get("languages") or {}).get(
-                                    f"C{index + 1}") == family), None)
+                                    f"C{index + 1}") == family
+                                and (face is None or index >= len(seats)
+                                     or face_of(seats[index]) == face)), None)
                 culture = cultures[primary] if primary is not None else {
                     "id": f"culture_frontier_{i + 1}",
                     "name": f"The people of {cap}", "military": None}

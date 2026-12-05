@@ -250,6 +250,16 @@ def hub_arc_deg(lat2d_rad, cfg) -> np.ndarray:
     return colatitude_deg(lat2d_rad)
 
 
+def back_cells(grid, cfg):
+    """A two-sided disc's back on its globe's grid (``True`` south of the
+    equator, world/disc_faces.py), or None for every other world: the line
+    no realm grows across (world/settlement.py)."""
+    if not two_sided(cfg) or getattr(grid, "lat2d", None) is None:
+        return None
+    from .disc_faces import face_of_lat
+    return face_of_lat(np.asarray(grid.lat2d))
+
+
 def disc_cells(lat2d_rad, cfg) -> np.ndarray:
     """The globe's cells on the disc: inside the rim (either rim on a
     two-sided disc)."""

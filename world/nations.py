@@ -808,7 +808,8 @@ def is_assignment(operation: Mapping[str, Any]) -> bool:
 
 def apply_assignment(grid, land: np.ndarray, realm: np.ndarray,
                      seats: Sequence[Mapping[str, Any]],
-                     operation: Mapping[str, Any]) -> Dict[str, Any]:
+                     operation: Mapping[str, Any],
+                     back: Optional[np.ndarray] = None) -> Dict[str, Any]:
     """Give painted ground to a nation, or to the wilderness, in place.
 
     The nation is found again by where its capital stands
@@ -817,6 +818,9 @@ def apply_assignment(grid, land: np.ndarray, realm: np.ndarray,
     rebuild may give to another realm. A nation that is no longer founded
     takes nothing ("unmatched"). Only land changes hands, and a capital
     keeps the ground it stands on: every seat but the target's own is held.
+    On a two-sided disc (``back``, its back's cells) a nation takes only
+    ground on its capital's face: a stroke that reaches over the Edge is
+    clipped there, and ``other_face`` counts the land it left.
     """
     target_name = str(operation.get("target") or "")
     if target_name == WILDERNESS:
@@ -839,10 +843,18 @@ def apply_assignment(grid, land: np.ndarray, realm: np.ndarray,
         if index != target:
             protected[row, col] = True
     changed = mask & np.asarray(land, dtype=bool) & ~protected & (realm != target)
+    clipped = {}
+    if back is not None and target >= 0:
+        seat = _seat_cells(seats, realm.shape).get(target)
+        if seat is not None:
+            far = changed & (np.asarray(back, dtype=bool) != bool(back[seat]))
+            if far.any():
+                changed &= ~far
+                clipped = {"other_face": int(far.sum())}
     if not changed.any():
-        return {"status": "no_change", "cells": 0, "target": int(target)}
+        return {"status": "no_change", "cells": 0, "target": int(target), **clipped}
     realm[changed] = target
-    return {"status": "applied", "cells": int(changed.sum()), "target": int(target)}
+    return {"status": "applied", "cells": int(changed.sum()), "target": int(target), **clipped}
 
 
 def _saved_world(world_dir: str):
@@ -856,6 +868,15 @@ def _saved_world(world_dir: str):
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     grid = grid_for(config, realm.shape[1], realm.shape[0], float(config.get("radius_km") or 6371.0))
     return grid, realm, land
+
+
+def _saved_back(world_dir: str, grid) -> Optional[np.ndarray]:
+    """A saved two-sided disc's back (world/disc_shape.back_cells), or None."""
+    from types import SimpleNamespace
+    from .disc_shape import back_cells
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    cfg = SimpleNamespace(world_shape=config.get("world_shape"), disc_faces=config.get("disc_faces"))
+    return back_cells(grid, cfg)
 
 
 def _saved_seats(rows: Iterable[Mapping[str, Any]], height: int, width: int) -> List[Dict[str, int]]:
@@ -996,7 +1017,7 @@ def stage_operation(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     else:
         probe["target"] = WILDERNESS
     working = realm.copy()
-    result = apply_assignment(grid, land, working, seats, probe)
+    result = apply_assignment(grid, land, working, seats, probe, back=_saved_back(world_dir, grid))
     if result["status"] == "unmatched":
         raise ValueError("That nation's capital could not be found on the saved map")
     if result["status"] not in ("applied", "no_change"):
@@ -1005,8 +1026,16 @@ def stage_operation(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     name = target["name"] if target else "the wilderness"
     label = (f"Give ground to {target['name']}" if target else "Return ground to the wilderness")
     record = _assign_record(listing, target, geometry, label=label, changed=changed)
+    far = int(result.get("other_face") or 0)
+    # A two-sided disc: a nation rules one face, so a stroke over the Edge
+    # stops there (apply_assignment).
+    far_note = (f" {far} cells on the far face of the disc stay as they are: "
+                f"{name} rules only its own face.") if far else ""
+    summary = {"action": "assign", "changed_cells": changed,
+               "statement": ((f"{changed} cells of land go to {name}. Capitals keep "
+                              "their ground; the sea is never painted.")
+                             if changed else "That stroke changes no land's owner.") + far_note}
+    if far:
+        summary["other_face_cells"] = far
     return {"active_revision": revision, "operations": [record] if changed else [],
-            "summary": {"action": "assign", "changed_cells": changed,
-                        "statement": (f"{changed} cells of land go to {name}. Capitals keep "
-                                      "their ground; the sea is never painted.")
-                        if changed else "That stroke changes no land's owner."}}
+            "summary": summary}

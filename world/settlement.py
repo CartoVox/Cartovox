@@ -274,7 +274,8 @@ def natural_border_mask(elev, biome_id, major_river, vocabulary="terran"):
 
 
 def realm_flood(cc, starts, weight, ceiling=None, *, claims=None, mine_cost=1.0,
-                theirs_cost=1.0, powers=None, sea=None, barrier=None, wrap_rows=False, wrap_columns=True):
+                theirs_cost=1.0, powers=None, sea=None, barrier=None, wrap_rows=False, wrap_columns=True,
+                faces=None):
     """Grow every realm from its seat across the coarse cost field at once.
 
     ``starts`` is each seat's coarse cell, or None for a seat that raises no
@@ -283,7 +284,9 @@ def realm_flood(cc, starts, weight, ceiling=None, *, claims=None, mine_cost=1.0,
     natural_borders)`` -- pays open water (``sea``) over its naval reach and
     may not cross it at all at 0, and pays the ``barrier`` cells times its
     natural borders. The cheapest seat to reach a cell takes it; a
-    ``ceiling`` stops each seat's flood at its own cost.
+    ``ceiling`` stops each seat's flood at its own cost. ``faces`` marks a
+    two-sided disc's back (world/disc_faces.py): no flood steps from one
+    face to the other, by land or by sea, so no realm holds ground on both.
     """
     h, w = cc.shape
     owner = np.full((h, w), -1, np.int16)
@@ -318,6 +321,8 @@ def realm_flood(cc, starts, weight, ceiling=None, *, claims=None, mine_cost=1.0,
             if wrap_columns:
                 nx %= w
             if not (0 <= ny < h and 0 <= nx < w):
+                continue
+            if faces is not None and faces[ny, nx] != faces[y, x]:
                 continue
             price = mul
             if claims is not None:
@@ -356,7 +361,7 @@ def wilderness_line(dist, land_c, area_c, share):
     return float(far[order[min(index, far.size - 1)]])
 
 
-def join_islands(grid, realm, land, naval=None, exclude=()):
+def join_islands(grid, realm, land, naval=None, exclude=(), back=None):
     """Give each small island no realm holds to the realm across the strait.
 
     The realm flood pays heavily for open water, so it rarely crosses it, and
@@ -368,7 +373,9 @@ def join_islands(grid, realm, land, naval=None, exclude=()):
     :data:`ISLAND_CROSSING_KM` times that realm's naval reach (``naval``:
     realm value -> multiplier), or :data:`ISLAND_CROSSING_CELLS` cells.
     ``exclude`` realms take none (a border the author traced holds what it
-    encloses and no more). Returns the realm grid and how many islands joined.
+    encloses and no more). On a two-sided disc (``back``, its back's cells)
+    an island joins only a realm of its own face. Returns the realm grid and
+    how many islands joined.
     """
     from .contact import label_landmasses
     from .sphere import jump_flood_distance
@@ -395,7 +402,19 @@ def join_islands(grid, realm, land, naval=None, exclude=()):
         coast = held & ~np.isin(realm, list(excluded)) if excluded else held
         if not coast.any():
             break
-        near_km, nearest = jump_flood_distance(grid, coast)
+        if back is None:
+            near_km, nearest = jump_flood_distance(grid, coast)
+        else:
+            # The nearest held land of the island's own face: the far face's
+            # coast across the Edge is never the realm across the strait.
+            near_km = np.full(realm.shape, np.inf)
+            nearest = np.full(realm.shape, -1, dtype=np.int64)
+            for side in (False, True):
+                own = back == side
+                if (coast & own).any():
+                    side_km, side_nearest = jump_flood_distance(grid, coast & own)
+                    near_km = np.where(own, side_km, near_km)
+                    nearest = np.where(own, side_nearest, nearest)
         holder = realm.reshape(-1)[np.maximum(nearest, 0)].reshape(realm.shape)
         # Each island's nearest held land, from its own nearest cell.
         on = land & candidates[np.maximum(masses, 0)]
@@ -450,6 +469,61 @@ def confine_drawn_realms(grid, realm, claims, land):
     out = np.where(open_ground & ~snapped & np.isin(realm, seats),
                    np.int16(-1), out)
     return np.where(authored_land, claims, out).astype(np.int16)
+
+
+def keep_realms_on_their_face(grid, realm, land, back, seats=()):
+    """Split every realm that holds land on both faces of a two-sided disc.
+
+    The flood never steps over the Edge (:func:`realm_flood`), so this is
+    the safety net for everything after it: saved ground a local rebuild
+    holds, a stroke or a removal the author made, a join across a strait.
+    A realm keeps the face its capital stands on (``seats``, by realm
+    value; a realm whose capital holds no ground of it keeps the face where
+    most of its land lies). Its land on the other face goes to the nearest
+    realm of that face, by ground distance on the globe, or to the
+    wilderness where that face has no realm: the far face's peoples are
+    already named, so the ground joins one of them rather than founding a
+    realm that has no capital, name or tongue of its own. ``back`` is the
+    back's cells (``disc_shape.back_cells``); returns the realm grid and an
+    account: the realms that held both faces and the cells that moved.
+    """
+    realm = np.asarray(realm).copy()
+    land = np.asarray(land, dtype=bool)
+    back = np.asarray(back, dtype=bool)
+    held = land & (realm >= 0)
+    split = []
+    stray = np.zeros(realm.shape, dtype=bool)
+    for value in np.unique(realm[held]).tolist():
+        own = held & (realm == value)
+        on_back = int((own & back).sum())
+        on_front = int(own.sum()) - on_back
+        if not on_back or not on_front:
+            continue
+        home = None
+        seat = seats[value] if 0 <= value < len(seats) else None
+        try:
+            row, col = int(seat["row"]), int(seat["col"])
+            if own[row, col]:
+                home = bool(back[row, col])
+        except (KeyError, TypeError, ValueError, IndexError):
+            pass
+        if home is None:
+            home = on_back > on_front
+        stray |= own & (back != home)
+        split.append(int(value))
+    if not split:
+        return realm, {"realms": [], "cells": 0}
+    realm[stray] = -1
+    from .sphere import jump_flood_distance
+    for side in (False, True):
+        own = back == side
+        taken = held & ~stray & own
+        cells = stray & own
+        if not cells.any() or not taken.any():
+            continue
+        _km, nearest = jump_flood_distance(grid, taken)
+        realm[cells] = realm.reshape(-1)[nearest[cells]]
+    return realm, {"realms": split, "cells": int(stray.sum())}
 
 
 #: The rule that chooses the generated sea lanes, saved with them
@@ -1209,6 +1283,17 @@ class Settlements:
                 rates[index] = max(float(np.median(ratio[mine])), 1e-9)
         return rates
 
+    def keep_on_faces(self, back):
+        """Hold each realm to one face of a two-sided disc
+        (:func:`keep_realms_on_their_face`), its reach grid fitted to match."""
+        realm, account = keep_realms_on_their_face(
+            self.g, self.realm, self.land, back, getattr(self, "realm_seats", None) or [])
+        if account["cells"]:
+            self.realm = realm.astype(np.int16)
+            if getattr(self, "realm_growth_km", None) is not None:
+                self.realm_growth_km = fit_reach(self.realm_growth_km, self.realm)
+        return account
+
     def build_realms(self):
         """
         Grow a realm outward from each hearth by travel cost.
@@ -1229,6 +1314,11 @@ class Settlements:
         land_c = self._coarse(self.land.astype(float), k) > 0.4
         walk_km = float(cfg.realm_reach_km)
         cradles, pool, opening, minor_limit = self._realm_candidates(walk_km)
+        # A two-sided disc's faces (world/disc_faces.py): no realm grows over
+        # the Edge, by land or by sea, so a realm is one face's.
+        from .disc_shape import back_cells
+        back = back_cells(g, cfg)
+        back_c = None if back is None else self._coarse(back.astype(float), k) > 0.5
 
         # The flood runs on the coarsened grid, so two capitals inside one
         # coarse cell are one capital as far as it can tell: the second is
@@ -1413,7 +1503,8 @@ class Settlements:
             owner, dist = realm_flood(
                 cc, starts, weight, ceiling, claims=claims, mine_cost=mine_cost,
                 theirs_cost=theirs_cost, powers=powers, sea=sea_c, barrier=barrier_c,
-                wrap_rows=_on_plane(g) and getattr(g, "wraps_y", g.wraps), wrap_columns=not _on_plane(g) or g.wraps)
+                wrap_rows=_on_plane(g) and getattr(g, "wraps_y", g.wraps), wrap_columns=not _on_plane(g) or g.wraps,
+                faces=back_c)
             return owner, dist, absorbed
 
         # How far a capital's writ runs, in kilometres.
@@ -1602,7 +1693,7 @@ class Settlements:
         naval = {index: found["naval_reach"] for index, found in enumerate(final_powers)
                  if found is not None}
         realm, islands_joined = join_islands(
-            g, realm, self.land, naval, exclude=traced + sorted(folded))
+            g, realm, self.land, naval, exclude=traced + sorted(folded), back=back)
         # Re-stamped at full resolution: the smoothing above must not take a
         # capital's own cell from it.
         for index, (seat, _is_cradle) in enumerate(seeds):
@@ -1628,6 +1719,9 @@ class Settlements:
             # Only the realms whose towns changed take their new borders.
             self.realm, self.realm_growth_km = self.held.compose_realms(
                 self.realm, self.realm_growth_km, self.civ)
+        face_split = None
+        if back is not None:
+            face_split = self.keep_on_faces(back)
 
         actual_ruled = float(
             g.cell_area_km2[(self.realm >= 0) & self.land].sum()
@@ -1645,6 +1739,11 @@ class Settlements:
             "wilderness_cut": None if cut is None else float(cut),
             "islands_joined": int(islands_joined),
         }
+        if face_split is not None:
+            # Realms that still held both faces after the flood (a local
+            # rebuild's saved ground, say), and the far-face cells they gave
+            # up: none on a world grown here.
+            self.realm_reach["face_split"] = face_split
         if self.realm_powers:
             # The claim parameters this build grew the roster's realms with,
             # by roster id: the Nations panel compares them with the roster

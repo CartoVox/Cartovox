@@ -916,6 +916,8 @@ def apply_realm_feature_changes(
     realm was never founded (:func:`apply_realm_removals`).
     """
     from .nations import apply_assignment, is_assignment
+    from .disc_shape import back_cells
+    back = back_cells(grid, getattr(settlement, "cfg", None))
     result = np.asarray(settlement.realm).copy()
     protected = np.zeros(result.shape, dtype=bool)
     protected_places = ((getattr(settlement.civ, "cradles", []) or [])
@@ -936,12 +938,13 @@ def apply_realm_feature_changes(
         if is_assignment(operation):
             painted = apply_assignment(
                 grid, land, result, getattr(settlement, "realm_seats", None) or [],
-                operation)
+                operation, back=back)
             if painted["status"] == "applied":
                 changed_any = True
             reports.append(_result(
                 operation, painted["status"], painted["cells"], action="assign",
                 **({"realm_id": painted["target"]} if "target" in painted else {}),
+                **({"other_face": painted["other_face"]} if painted.get("other_face") else {}),
                 **({"reason": painted["reason"]} if painted.get("reason") else {})))
             continue
         try:
@@ -972,6 +975,9 @@ def apply_realm_feature_changes(
         if getattr(settlement, "realm_growth_km", None) is not None:
             from .settlement import fit_reach
             settlement.realm_growth_km = fit_reach(settlement.realm_growth_km, settlement.realm)
+        if back is not None and hasattr(settlement, "keep_on_faces"):
+            # A two-sided disc: whatever the edits did, a realm is one face's.
+            settlement.keep_on_faces(back)
         # Forts record their owning realm, so recompute them against the edited
         # frontier rather than leaving stale ownership metadata.
         settlement.find_passes()

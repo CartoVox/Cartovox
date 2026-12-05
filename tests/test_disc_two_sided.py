@@ -306,3 +306,116 @@ def test_a_journey_over_the_edge_measures_the_sea_round_and_over_the_rim():
     assert sea["edge_km"] == pytest.approx(math.radians(40.0) * disc["globe_radius_km"], abs=0.1)
     assert sea["round_km"] == pytest.approx(disc["rim_km"] * math.pi / 2.0, abs=0.1)
     assert 0.0 < sea["out_km"] < disc["rim_km"] and sea["in_km"] == pytest.approx(sea["out_km"])
+
+
+# ---------------------------------------------------------------------------
+# A realm is one face's
+# ---------------------------------------------------------------------------
+
+def test_a_two_sided_disc_s_back_is_marked_on_its_globe_and_on_no_other_world():
+    from types import SimpleNamespace
+    from world.sphere import Grid
+    grid = Grid(72, 36, 900.0)
+    back = ds.back_cells(grid, TWO)
+    assert back.shape == (36, 72)
+    assert not back[:18].any() and back[18:].all()
+    assert ds.back_cells(grid, dataclasses.replace(TWO, disc_faces=1)) is None
+    assert ds.back_cells(grid, CONFIG) is None
+    assert ds.back_cells(grid, SimpleNamespace(world_shape="disc", disc_faces=2)) is not None
+
+
+def test_no_realm_grows_over_the_edge_by_land_or_by_sea():
+    from world.settlement import realm_flood
+    cc = np.ones((10, 10))
+    faces = np.zeros((10, 10), dtype=bool)
+    faces[5:] = True
+    owner, _dist = realm_flood(cc, [(1, 1)], np.array([1.0]), faces=faces)
+    assert (owner[:5] == 0).all() and (owner[5:] == -1).all()
+    # Without the faces (a globe) the same flood takes it all.
+    owner, _dist = realm_flood(cc, [(1, 1)], np.array([1.0]))
+    assert (owner == 0).all()
+    # A realm that sails far does not sail over the Edge either.
+    sea = np.zeros((10, 10), dtype=bool)
+    sea[4:6] = True
+    owner, _dist = realm_flood(cc, [(1, 1), (8, 8)], np.array([1.0, 50.0]),
+                               powers=[(10.0, 1.0), None], sea=sea, faces=faces)
+    assert (owner[:5] == 0).all() and (owner[5:] == 1).all()
+
+
+def test_an_island_joins_only_a_realm_of_its_own_face():
+    from world.settlement import join_islands
+    from world.sphere import Grid
+    grid = Grid(144, 72, 900.0)
+    land = np.zeros((72, 144), dtype=bool)
+    land[28:35, 10:30] = True                      # a mainland just north of the Edge
+    land[37:39, 14:18] = True                      # an islet just south of it
+    realm = np.where(land & (np.arange(72)[:, None] < 36), 0, -1).astype(np.int16)
+    joined, count = join_islands(grid, realm, land)
+    assert count == 1 and (joined[37:39, 14:18] == 0).all()
+    back = ds.back_cells(grid, TWO)
+    kept, count = join_islands(grid, realm, land, back=back)
+    assert count == 0 and (kept[37:39, 14:18] == -1).all()
+
+
+def _two_faced_realms():
+    from world.sphere import Grid
+    grid = Grid(72, 36, 900.0)
+    land = np.zeros((36, 72), dtype=bool)
+    land[8:16, 10:30] = True                       # front
+    land[20:28, 10:20] = True                      # back, west
+    land[20:28, 40:50] = True                      # back, east
+    realm = np.full((36, 72), -1, dtype=np.int16)
+    realm[8:16, 10:30] = 0
+    realm[20:28, 10:20] = 0                        # realm 0 reaching over the Edge
+    realm[20:28, 40:50] = 1
+    seats = [{"row": 10, "col": 12}, {"row": 24, "col": 45}]
+    return grid, land, realm, seats, ds.back_cells(grid, TWO)
+
+
+def test_a_realm_holding_both_faces_keeps_its_capital_s_and_gives_up_the_other():
+    from world.settlement import keep_realms_on_their_face
+    grid, land, realm, seats, back = _two_faced_realms()
+    out, account = keep_realms_on_their_face(grid, realm, land, back, seats)
+    assert account == {"realms": [0], "cells": 80}
+    assert (out[8:16, 10:30] == 0).all()
+    # The far face's ground goes to that face's nearest realm.
+    assert (out[20:28, 10:20] == 1).all() and (out[20:28, 40:50] == 1).all()
+    for value in np.unique(out[land & (out >= 0)]):
+        on = land & (out == value)
+        assert not ((on & back).any() and (on & ~back).any())
+    # With no realm on the far face it is wilderness.
+    alone = np.where(realm == 1, -1, realm).astype(np.int16)
+    out, account = keep_realms_on_their_face(grid, alone, land, back, seats)
+    assert account["realms"] == [0] and (out[20:28, 10:20] == -1).all()
+    # A realm whose capital holds none of its ground keeps its larger face.
+    out, _account = keep_realms_on_their_face(grid, realm, land, back, [{}, seats[1]])
+    assert (out[8:16, 10:30] == 0).all() and (out[20:28, 10:20] == 1).all()
+    # A realm already on one face is left exactly as it was.
+    clean, account = keep_realms_on_their_face(grid, out, land, back, seats)
+    assert account == {"realms": [], "cells": 0} and np.array_equal(clean, out)
+
+
+def test_a_nation_stroke_over_the_edge_is_clipped_at_its_capital_s_face():
+    from world.nations import apply_assignment
+    from world.terrain_footprint import encode_mask
+    grid, land, realm, seats, back = _two_faced_realms()
+    realm = np.where((realm == 0) & back, -1, realm).astype(np.int16)
+    realm[8:16, 25:30] = -1                        # unruled front ground the stroke takes
+    painted = np.zeros(land.shape, dtype=bool)
+    painted[12:24, 25:45] = True                   # front and back, over the Edge
+    operation = {"fill": "footprint", "footprint": encode_mask(painted), "target": "",
+                 "target_seat_lat": float(np.rad2deg(grid.lat[10])),
+                 "target_seat_lon": float(np.rad2deg(grid.lon[12]))}
+    globe = realm.copy()
+    unclipped = apply_assignment(grid, land, globe, seats, operation)
+    assert "other_face" not in unclipped and (globe[20:24, 40:45] == 0).any()
+    disc = realm.copy()
+    clipped = apply_assignment(grid, land, disc, seats, operation, back=back)
+    assert clipped["status"] == "applied" and clipped["other_face"] > 0
+    assert clipped["cells"] == unclipped["cells"] - clipped["other_face"]
+    assert not ((disc == 0) & back).any()
+    # Ground given back to the wilderness is the same on either face.
+    wild = realm.copy()
+    result = apply_assignment(grid, land, wild, seats, dict(operation, target="wilderness"),
+                              back=back)
+    assert "other_face" not in result
