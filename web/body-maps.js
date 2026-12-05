@@ -118,6 +118,7 @@
     let current = null;
     let version = 0;
     let view = 'map';
+    let materials = [];
     let zoom = 1;
     let pan = [0, 0];
     let turn = [0, 0];
@@ -149,6 +150,13 @@
       return `${base()}/file?${params}`;
     }
 
+    function surfaceColour(key, label, pickerLabel) {
+      return `<div class="sky-bm-colour">
+        <label><span>${escape(t(label))}</span><input data-bm-surface="${key}" type="text" maxlength="7" placeholder="#rrggbb" spellcheck="false"></label>
+        <input data-bm-colour="${key}" type="color" aria-label="${escape(t(pickerLabel))}">
+      </div>`;
+    }
+
     function markup() {
       return `<div class="sky-bm-head">
         <button type="button" id="sky-bm-back" class="btn btn-ghost btn-sm">${escape(t('Back to the sky'))}</button>
@@ -177,6 +185,21 @@
         </div>
         <div class="sky-bm-side">
           <p id="sky-bm-kind" class="sky-bm-kind"></p>
+          <details id="sky-bm-surface" class="sky-bm-section">
+            <summary>${escape(t('Surface appearance'))}</summary>
+            <div class="sky-fields">
+              <label><span>${escape(t('Describe the surface'))}</span><input data-bm-surface="description" type="text" maxlength="160" placeholder="${escape(t('White marble with veins of iron'))}"></label>
+              <label><span>${escape(t('Surface material'))}</span><select data-bm-surface="material"></select></label>
+              ${surfaceColour('base_colour', 'Base colour', 'Pick a base colour')}
+              ${surfaceColour('vein_colour', 'Vein colour', 'Pick a vein colour')}
+            </div>
+            <p class="side-note">${escape(t('Material and colour choices take priority over the description. Empty colour fields use the described or generated colours.'))}</p>
+            <p id="sky-bm-unread" role="status" hidden></p>
+            <div class="sky-bm-actions">
+              <button type="button" class="btn btn-primary btn-sm" id="sky-bm-apply-surface">${escape(t('Apply appearance'))}</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="sky-bm-clear-surface">${escape(t('Use generated appearance'))}</button>
+            </div>
+          </details>
           <section class="sky-bm-section"><h4>${escape(t('Why it looks like this'))}</h4><ul id="sky-bm-why"></ul></section>
           <section class="sky-bm-section"><h4>${escape(t('Gazetteer'))}</h4><ol id="sky-bm-features" class="sky-bm-features"></ol></section>
           <details id="sky-bm-adjust" class="sky-bm-section" data-depth="advanced">
@@ -203,6 +226,35 @@
         <label class="sky-export-what"><span class="sr-only">${escape(t('What to export'))}</span><select id="sky-bm-export-what"></select></label>
         <button type="button" class="btn btn-secondary" id="sky-bm-export">${escape(t('Export'))}</button>
       </div>`;
+    }
+
+    function fillSurface(body) {
+      const surface = body.choices?.surface || {};
+      const read = body.appearance || {};
+      const material = host.querySelector('[data-bm-surface="material"]');
+      material.innerHTML = `<option value="">${escape(t('Automatic'))}</option>`
+        + sayAll(materials).map(row => `<option value="${escape(row.id)}">${escape(row.label)}</option>`).join('');
+      for (const field of host.querySelectorAll('[data-bm-surface]')) {
+        field.value = surface[field.dataset.bmSurface] || '';
+      }
+      for (const picker of host.querySelectorAll('[data-bm-colour]')) {
+        picker.value = read[picker.dataset.bmColour] || '#808080';
+      }
+      const unread = node('sky-bm-unread');
+      unread.hidden = !read.unread?.length;
+      unread.textContent = read.unread?.length
+        ? t('Words we could not use: {words}', {words: read.unread.join(', ')}) : '';
+    }
+
+    function saveSurface(clear = false) {
+      if (answer?.body.id !== current || node('sky-bm-stage').getAttribute('aria-busy') === 'true') return;
+      const choices = {...answer.body.choices};
+      delete choices.surface;
+      if (!clear) {
+        choices.surface = Object.fromEntries([...host.querySelectorAll('[data-bm-surface]')]
+          .map(field => [field.dataset.bmSurface, field.value.trim()]));
+      }
+      load(current, 'PATCH', {body: current, choices});
     }
 
     function fillChoices() {
@@ -233,6 +285,7 @@
       const near = host.querySelector('[data-bm-choice="near_side"]');
       if (!near.disabled && !near.checked) out.near_side = false;
       if (answer?.body?.choices?.seed !== undefined) out.seed = answer.body.choices.seed;
+      if (answer?.body?.choices?.surface) out.surface = answer.body.choices.surface;
       return out;
     }
 
@@ -260,6 +313,7 @@
       button.hidden = !radar;
       if (!radar && view === 'radar') view = 'map';
       fillChoices();
+      fillSurface(body);
       exports();
       hint();
     }
@@ -464,6 +518,7 @@
       const data = await response.json();
       if (!response.ok) throw Error(sayAll(data).error || t('The body map could not be drawn.'));
       bodies = data.bodies || [];
+      materials = data.materials || [];
       node('sky-bm-body').innerHTML = bodies.map(row => `<option value="${escape(row.id)}">${escape(bodyName(row))}</option>`).join('');
     }
 
@@ -548,6 +603,13 @@
           zoom = Math.max(1, zoom / 1.5); draw();
         }
       });
+      listen(node('sky-bm-apply-surface'), 'click', () => saveSurface());
+      listen(node('sky-bm-clear-surface'), 'click', () => saveSurface(true));
+      for (const picker of host.querySelectorAll('[data-bm-colour]')) {
+        const field = host.querySelector(`[data-bm-surface="${picker.dataset.bmColour}"]`);
+        listen(picker, 'input', () => { field.value = picker.value; });
+        listen(field, 'input', () => { if (/^#[a-f0-9]{6}$/i.test(field.value)) picker.value = field.value; });
+      }
       listen(node('sky-bm-apply'), 'click', () => load(current, 'PATCH', {body: current, choices: readChoices()}));
       listen(node('sky-bm-reroll'), 'click', () => {
         const choices = readChoices();

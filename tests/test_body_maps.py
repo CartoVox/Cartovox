@@ -481,3 +481,31 @@ def test_a_new_drawing_draws_every_cached_map_again(world, monkeypatch):
     before = bm._key(cfg, body, choices, 'names')
     monkeypatch.setattr(bm, 'DRAWING', bm.DRAWING + 1)
     assert bm._key(cfg, body, choices, 'names') != before
+
+
+def test_authored_appearance_changes_the_map_disc_and_exports_without_changing_relief(world):
+    from studio_routes.observatory import patch_body_maps
+
+    baseline = {what: bm.body_file(world, 'moon-1', what)[0]
+                for what in ('map', 'disc', 'height')}
+    response = patch_body_maps('w', world, {'body': 'moon-1', 'choices': {'surface': {
+        'description': 'Luminous white marble with veins of iron',
+    }}}, {})
+    assert response.status == 200
+    appearance = response.body['body']['appearance']
+    assert appearance == {'material': 'marble', 'base_colour': '#f0ede8',
+                          'vein_colour': '#656c73', 'unread': ['luminous']}
+    assert all(bm.body_file(world, 'moon-1', what)[0] != baseline[what] for what in ('map', 'disc'))
+    assert bm.body_file(world, 'moon-1', 'height')[0] == baseline['height']
+    choices = bm.load_choices(world)['moon-1']
+    assert choices['surface']['description'].startswith('Luminous')
+    svg = bm.body_file(world, 'moon-1', 'svg')[0]
+    import base64
+    assert base64.b64encode(bm.body_file(world, 'moon-1', 'map')[0]) in svg
+    geojson = json.loads(bm.body_file(world, 'moon-1', 'geojson')[0])
+    assert geojson['body']['appearance']['vein_colour'] == '#656c73'
+
+    bm.save_choices(world, 'moon-1', {'surface': {'material': 'basalt', 'base_colour': '#112233'}})
+    assert bm.build(world, 'moon-1')['body']['appearance']['base_colour'] == '#112233'
+    with pytest.raises(ValueError, match='hex'):
+        bm.clean_choices({'surface': {'base_colour': 'blue'}})

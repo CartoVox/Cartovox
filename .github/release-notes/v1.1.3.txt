@@ -29,3 +29,5 @@ CartoVox 1.1.3 follows CartoVox 1.1.2, released on 6 December 2026.
   and an inset showing the moons that orbit your world.
 - Set an authored solar eclipse to recur on either hemisphere’s summer solstice. The Sky panel
   also explains why eclipses predicted from the moon’s orbit drift through the year.
+- Give a moon or planet its own look. Pick a material and colours or describe it, such as white
+  marble with iron veins. Its map, globe and picture exports use the same surface.

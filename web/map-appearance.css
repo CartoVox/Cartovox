@@ -319,6 +319,9 @@
 .sky-bm-section ul { display: grid; gap: var(--space-1); margin: 0; padding-inline-start: var(--space-4); }
 .sky-bm-section summary { cursor: pointer; font-weight: 600; }
 .sky-bm-section .sky-fields { margin: 0; }
+.sky-bm-colour { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1); align-items: end; }
+.sky-bm-colour input[type="color"] { width: var(--control-h-sm); height: var(--control-h-sm); }
+#sky-bm-unread { margin: 0; }
 .sky-bm-features { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .sky-bm-feature {
   display: grid; gap: 0; width: 100%; padding: var(--space-1) 0; border: 0; border-bottom: 1px solid var(--line);

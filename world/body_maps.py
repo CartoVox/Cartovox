@@ -50,6 +50,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import numpy as np
 
+from . import body_surface
 from .orbit import AU_KM, EARTH_GRAVITY_MS2, EARTH_RADIUS_KM, LUNAR_MASS_EARTH
 from .ui_text import Text
 
@@ -330,7 +331,7 @@ def clean_choices(value: Any) -> Dict[str, Any]:
         return {}
     if not isinstance(value, Mapping):
         raise ValueError(Text('A body map’s choices must be an object'))
-    unknown = set(value) - set(CHOICES) - {'type', 'near_side'}
+    unknown = set(value) - set(CHOICES) - {'type', 'near_side', 'surface'}
     if unknown:
         raise ValueError(Text('Unknown body map choice: {name}', name=sorted(unknown)[0]))
     out: Dict[str, Any] = {}
@@ -343,6 +344,10 @@ def clean_choices(value: Any) -> Dict[str, Any]:
         if not isinstance(value['near_side'], bool):
             raise ValueError(Text('Near-side maria is on or off'))
         out['near_side'] = value['near_side']
+    if 'surface' in value:
+        surface = body_surface.clean(value['surface'])
+        if surface:
+            out['surface'] = surface
     for name, (low, high) in CHOICES.items():
         given = value.get(name)
         if given is None or given == '':
@@ -2248,14 +2253,42 @@ def generate(world_dir, cfg, body: Mapping[str, Any], choices: Mapping[str, Any]
     surface = GENERATORS[kind](sphere, body, choices, rng, seed)
     colour = _shade(sphere, surface.colour, surface.height, kind)
     colour = _normalise(sphere, colour, body.get('albedo', 0.3), kind)
+    legend = surface.legend
+    if choices.get('surface'):
+        colour, legend = _surface_appearance(sphere, colour, legend,
+                                             body_surface.describe(choices['surface']), seed)
     centre = (0.0, 0.0) if body.get('locked') else (0.0, float(_stable(seed, 'face') % 360) - 180.0)
     disc = orthographic(colour, centre, limb=0.6 if kind in ('giant', 'cloudy') else 0.15)
     for index, feature in enumerate(surface.features):
         feature['id'] = f"{feature['kind']}-{index + 1}"
     name_features(world_dir, seed, body['id'], surface.features)
     return {'type': kind, 'colour': colour, 'height': surface.height, 'disc': disc,
-            'radar': surface.radar, 'features': surface.features, 'legend': surface.legend,
+            'radar': surface.radar, 'features': surface.features, 'legend': legend,
             'facts': surface.facts, 'centre': centre, 'seed': seed}
+
+
+def _surface_appearance(sphere, colour, legend, appearance, seed):
+    # The author's palette still shows the relief and banding.
+    base, vein = appearance.get('base_colour'), appearance.get('vein_colour')
+    if base:
+        luminance = colour @ np.array([.2126, .7152, .0722], dtype=np.float32)
+        low, high = np.percentile(luminance, [5, 95])
+        tone = np.clip((luminance - low) / max(high - low, .08), 0, 1)
+        colour = np.clip(_rgb(base) * (.69 + .38 * tone[..., None]), 0, 1)
+        material = appearance.get('material')
+        label = body_surface.MATERIALS[material][0] if material else 'Surface colour'
+        legend = [(base, Text(label))]
+    if vein:
+        # Threshold bands of a warped field on the sphere so a vein crosses
+        # the map's seam and the textured globe at the same longitude.
+        folded = (2.7 * fbm(sphere, seed + 91, 3.3, 5)
+                  + .7 * fbm(sphere, seed + 169, 10.5, 3)
+                  + .8 * sphere.xyz[..., 2])
+        stripe = np.abs(np.sin(np.pi * folded))
+        coverage = 1.0 - _smoothstep((stripe - .045) / .15)
+        colour = _mix(colour, _rgb(vein), coverage * .86)
+        legend = [*legend, (vein, Text('Veins'))]
+    return colour, legend
 
 
 def _shade(sphere: Sphere, colour, height, kind):
@@ -2425,6 +2458,7 @@ def summary(body, choices=None) -> Dict[str, Any]:
             'host': host['name'] if host else None,
             'auto_type': automatic, 'type': choices.get('type') or automatic,
             'choices': dict(choices), 'locked': bool(body.get('locked')),
+            'appearance': body_surface.describe(choices.get('surface', {})),
             'radius_km': round(body['radius_km'], 1), 'gravity_ms2': round(body['gravity_ms2'], 3),
             'escape_kms': round(body['escape_kms'], 3), 't_eq_k': round(body['t_eq_k'], 1),
             'insolation': round(body['insolation'], 5),
@@ -2434,6 +2468,9 @@ def summary(body, choices=None) -> Dict[str, Any]:
 def why(body, kind: str, facts: Mapping[str, Any], choices: Mapping[str, Any]) -> List[Any]:
     """Why the body looks as it does, in a few plain sentences from its physics."""
     said: List[Any] = []
+    appearance = body_surface.describe(choices.get('surface', {}))
+    if 'base_colour' in appearance or 'vein_colour' in appearance:
+        said.append(Text('The surface colours follow your appearance choices.'))
     if choices.get('type') and choices['type'] != auto_type(body):
         said.append(Text('You chose this type. From its physics alone it would be {type}.',
                          type=Text(TYPE_NAMES[auto_type(body)])))
@@ -2538,7 +2575,9 @@ def body_list(world_dir) -> Dict[str, Any]:
     _cfg, bodies = catalogue(world_dir)
     choices = load_choices(world_dir)
     return {'bodies': [summary(row, choices.get(row['id'])) for row in bodies],
-            'types': list(TYPES)}
+            'types': list(TYPES),
+            'materials': [{'id': key, 'label': Text(row[0])}
+                          for key, row in body_surface.MATERIALS.items()]}
 
 
 MEDIA = {'map': 'image/png', 'disc': 'image/png', 'height': 'image/png', 'radar': 'image/png',
@@ -2573,9 +2612,11 @@ def geojson(answer) -> str:
                                                               'morphology', 'age_gyr', 'height_m')
                                 if row.get(key) is not None}}
                 for row in answer['features']]
-    return json.dumps({'type': 'FeatureCollection', 'name': answer['body']['name'],
-                       'body': {'id': answer['body']['id'], 'type': answer['type'],
-                                'radius_km': answer['body']['radius_km']},
+    body = answer['body']
+    appearance = {key: value for key, value in body.get('appearance', {}).items() if key != 'unread'}
+    return json.dumps({'type': 'FeatureCollection', 'name': body['name'],
+                       'body': {'id': body['id'], 'type': answer['type'], 'radius_km': body['radius_km'],
+                                **({'appearance': appearance} if appearance else {})},
                        'features': features}, ensure_ascii=False, indent=1)
 
 

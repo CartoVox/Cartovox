@@ -56,7 +56,20 @@ def test_a_moon_is_mapped_from_the_sky_and_exported(atlas_page):
         page.locator("#sky-bm-reroll").click()
     assert rolled.value.json()["revision"] != revision and "seed" in rolled.value.json()["body"]["choices"]
     expect(near).to_be_attached()
-    adjust.scroll_into_view_if_needed()
+    adjust.locator('summary').click()
+    surface = page.locator('#sky-bm-surface')
+    surface.locator('summary').click()
+    surface.get_by_label('Describe the surface').fill('White marble with veins of iron, luminous')
+    with page.expect_response(lambda res: res.request.method == "PATCH" and "body-maps" in res.url,
+                              timeout=60000) as appeared:
+        page.locator('#sky-bm-apply-surface').click()
+    assert appeared.value.ok
+    body = appeared.value.json()['body']
+    assert body['choices']['crater_age_gyr'] == 3.2
+    assert body['appearance']['vein_colour'] == '#656c73'
+    expect(page.locator('#sky-bm-unread')).to_contain_text('luminous')
+    expect(page.locator('#sky-bm-legend')).to_contain_text('Marble')
+    surface.scroll_into_view_if_needed()
     if SHOTS:
         page.locator("#sky-body-map").screenshot(path=str(SHOTS / "body-map-adjust.png"))
     clipped = [row for row in scan(page) if "sky-bm" in row["selector"]]
@@ -70,6 +83,12 @@ def test_a_moon_is_mapped_from_the_sky_and_exported(atlas_page):
     assert download.suggested_filename == "lantern.geojson"
     shapes = json.loads(open(download.path(), encoding="utf-8").read())
     assert shapes["type"] == "FeatureCollection" and shapes["features"]
+    assert shapes['body']['appearance']['base_colour'] == '#f0ede8'
+    page.locator("#sky-bm-export-what").select_option("disc")
+    with page.expect_download() as picture:
+        page.locator("#sky-bm-export").click()
+    assert picture.value.suggested_filename == "lantern-disc.png"
+
     expect(page.locator("#sky-bm-status")).to_have_text("Exported.")
     page.locator("#sky-bm-back").click()
     expect(viewer).to_be_hidden()
