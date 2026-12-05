@@ -42,6 +42,8 @@ CartoVox 1.1.2 — in development
 
 - Deposits adds fourteen kinds for modern-day maps, each placed in the rock that makes it: nickel, cobalt, platinum-group metals, chromite, manganese, tungsten, molybdenum, titanium, graphite, helium, fluorite, gypsum, kaolin and silica sand. Every existing deposit keeps its place and name. The Resource prospectivity map's key now says that it shows provinces and opens Deposits for the single named sites.
 
+- Sky & planet can map your world's moons and the other planets in its system. Choose Map this body to draw a surface that fits each body's physics: a cratered airless rock with dark maria on a locked moon's near side, cracked ice, an Io-like volcanic moon, a dusty desert, a cloud-covered world with a radar view of its ground, or a banded giant. Each map has a disc that shows a locked moon's near face, a globe you can turn, features named in your world's tongues, a short reason for its look, and PNG, SVG, height-field and GeoJSON exports.
+
 ## Create
 
 - Starred candidates stay on the Candidates grid when you search again with the same description and settings, so a world that came close is no longer lost at the next roll.
