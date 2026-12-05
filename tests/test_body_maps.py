@@ -332,3 +332,152 @@ def test_the_routes_pass_a_flat_world_through_and_say_they_write_a_cache():
     assert 'body-maps' in PASS_THROUGH['world_mutations']
     for tail in ('body-maps', 'body-maps/file'):
         assert _side_effect('GET', f'/api/worlds/{{world_id}}/{tail}') == 'local-cache-write'
+
+
+# ---------------------------------------------------------------------------
+# The geology between the features (docs/scientific-evidence/body-maps-2026-12-05)
+# ---------------------------------------------------------------------------
+
+MOON = _body('Moon', 1737.4, 0.0123, 1.0, 0.12, host=EARTH, orbit_km=384400, role='moon', locked=True)
+MERCURY = _body('Mercury', 2439.7, 0.0553, 0.387, 0.09)
+MARS = _body('Mars', 3389.5, 0.107, 1.524, 0.25)
+EUROPA = _body('Europa', 1560.8, 0.008, 5.2, 0.67, host=JUPITER, orbit_km=671034,
+               eccentricity=bm.RESONANT_E, role='moon', locked=True)
+GANYMEDE = _body('Ganymede', 2634.1, 0.025, 5.2, 0.43, host=JUPITER, orbit_km=1070400,
+                 eccentricity=bm.RESONANT_E, role='moon', locked=True)
+CALLISTO = _body('Callisto', 2410.3, 0.018, 5.2, 0.22, host=JUPITER, orbit_km=1882700, role='moon', locked=True)
+TERRA = _body('Earth', 6371.0, 1.0, 1.0, 0.3)
+
+
+def _surface(body, seed=7, choices=None):
+    kind = bm.auto_type(body)
+    return bm.GENERATORS[kind](bm.Sphere(body['radius_km']), body, choices or {},
+                               np.random.default_rng(seed), seed)
+
+
+def _kinds(surface):
+    return [row['kind'] for row in surface.features]
+
+
+def test_craters_wear_down_by_diffusion_and_relax_on_warm_ice():
+    wear = bm.diffusion_relief(bm.KAPPA_KM2_GYR['airless'])
+    # A 20 km crater on 3.9 Gyr highlands keeps half its relief, a 100 km
+    # one nearly all of it, a young one more than an old one.
+    assert float(wear(20.0, 3.9)) == pytest.approx(0.5, abs=0.02)
+    assert float(wear(100.0, 3.9)) > 0.9 and float(wear(20.0, 1.0)) > float(wear(20.0, 3.9))
+    # Relaxation is the other way round: the larger the crater the faster
+    # it sags, and a once-heated Ganymede more than a cold quiet Callisto.
+    ganymede = bm.relaxation_relief(bm.ice_viscosity(GANYMEDE['t_eq_k'], GANYMEDE['tidal_heat_wm2']),
+                                    GANYMEDE['gravity_ms2'])
+    callisto = bm.relaxation_relief(bm.ice_viscosity(CALLISTO['t_eq_k'], CALLISTO['tidal_heat_wm2']),
+                                    CALLISTO['gravity_ms2'])
+    assert float(callisto(100.0, 4.0)) > 0.5 > float(ganymede(100.0, 4.0))
+    assert float(ganymede(300.0, 4.0)) < bm.PALIMPSEST_RELIEF < float(ganymede(30.0, 4.0))
+    triton = bm.ice_viscosity(38.0, 0.0)
+    assert float(bm.relaxation_relief(triton, 0.78)(300.0, 4.0)) > 0.9
+
+
+def test_only_a_big_or_iron_rich_airless_rock_has_shrunk():
+    assert bm.contraction(MOON) == 0.0
+    assert bm.contraction(MERCURY) == pytest.approx(1.0)
+    # A Sky setup Mercury has the rocky law's mass, but its size alone says it.
+    sky_mercury = dict(MERCURY, mass_earth=bm.planet_mass_earth(2439.7 / EARTH_RADIUS_KM))
+    assert bm.contraction(sky_mercury) == pytest.approx(1.0)
+
+
+def test_the_moon_is_saturated_with_worn_craters_ridged_maria_and_secondary_chains():
+    surface = _surface(MOON)
+    facts, kinds = surface.facts, _kinds(surface)
+    assert facts['saturated'] and facts['small_craters'] > 5000
+    assert facts['wrinkle_ridges'] and 'dorsum' in kinds
+    assert facts['catenae'] > 0 and 'catena' in kinds
+    assert facts['scarps'] == 0 and 'rupes' not in kinds
+
+
+def test_mercury_has_lobate_scarps():
+    surface = _surface(MERCURY)
+    scarps = [row for row in surface.features if row['kind'] == 'rupes']
+    assert surface.facts['scarps'] >= 20 and len(scarps) >= 3
+    # Relief about 0.35% of length (Watters et al. 2000), so 0.5-3.5 km.
+    assert all(500 < row['height_m'] < 4000 for row in scarps)
+
+
+def test_mars_has_its_dichotomy_rise_canyon_channels_and_polar_layers():
+    surface = _surface(MARS)
+    facts, kinds = surface.facts, _kinds(surface)
+    # MOLA: the northern lowlands lie some 3-6 km below the southern highlands.
+    assert facts['highland_mean_m'] - facts['lowland_mean_m'] > 2500
+    assert facts['south_mean_m'] - facts['north_mean_m'] > 1000
+    assert 0.2 < facts['lowland_share'] < 0.5
+    assert kinds.count('mons') >= 5 and float(surface.height.max()) > 15000
+    for kind in ('planitia', 'valles', 'labyrinthus', 'vallis', 'chaos', 'fossae', 'undae'):
+        assert kind in kinds, kind
+    assert facts['channels'] >= 1 and facts['dune_share'] > 0
+    poles = [row for row in surface.features if row['kind'] == 'planum' and abs(row['lat']) > 80]
+    assert len(poles) == 2
+
+
+def test_europa_has_ridged_plains_and_chaos():
+    surface = _surface(EUROPA)
+    assert surface.facts['ridged_plains']
+    assert 0.08 < surface.facts['chaos_share'] < 0.4 and 'chaos' in _kinds(surface)
+
+
+def test_ganymede_is_bright_and_dark_and_callisto_only_dark():
+    ganymede = _surface(GANYMEDE)
+    kinds = _kinds(ganymede)
+    assert ganymede.facts['grooved'] and {'sulcus', 'regio', 'fossae'} <= set(kinds)
+    assert ganymede.facts['palimpsests'] > 0 and 'facula' in kinds
+    callisto = _surface(CALLISTO)
+    assert not callisto.facts['grooved'] and 'sulcus' not in _kinds(callisto)
+
+
+def test_the_sea_floor_deepens_with_age():
+    # GDH1: 2.6 km at a ridge, ~4.2 km at 20 Myr, ~5.4 km at 80 Myr.
+    depths = bm.ocean_depth_m([0.0, 19.99, 20.0, 80.0, 400.0])
+    assert depths[0] == pytest.approx(2600.0) and depths[1] == pytest.approx(depths[2], abs=50.0)
+    assert depths[3] == pytest.approx(5390.0, abs=20.0) and depths[4] < bm.ABYSS_M
+
+
+def test_a_temperate_world_has_plates_shelves_ridges_and_a_climate():
+    surface = _surface(TERRA)
+    facts, height = surface.facts, surface.height
+    assert 9 <= facts['plates'] <= 14 and facts['mountain_share'] > 0
+    assert float(height.max()) > 3000 and 'montes' in _kinds(surface)
+    sea = height[height < 0]
+    # Shelves and slopes near the coasts, ridges and abyssal floors beyond.
+    assert ((sea > -200) & (sea < -100)).mean() > 0.01
+    assert float(np.percentile(sea, 2)) < -5000 and float(np.percentile(sea, 50)) > -5500
+    assert float(np.percentile(sea[sea < -bm.SHELF_M - 1], 98)) > -3500
+    # Deserts sit near 30 degrees, under the sinking air at the tropics' edge.
+    assert 15.0 < facts['desert_lat_deg'] < 40.0
+
+
+@pytest.mark.parametrize('body', [MOON, EUROPA, GANYMEDE, TERRA], ids=lambda row: row['name'])
+def test_the_geology_is_the_same_from_the_same_seed(body):
+    first, again, other = _surface(body, 11), _surface(body, 11), _surface(body, 12)
+    assert np.array_equal(first.height, again.height) and np.array_equal(first.colour, again.colour)
+    assert first.features == again.features
+    assert not np.array_equal(first.height, other.height)
+
+
+def test_each_map_draws_within_its_budget(world):
+    """Each body drew in 0.5-1.1 s and cached 0.48-1.09 MB before the
+    geology; the budget is about 1.5 times that, with room for a busy machine."""
+    import time
+    for kind in ('airless', 'desert', 'icy', 'temperate'):
+        bm.save_choices(world, 'planet-1', {'type': kind})
+        started = time.perf_counter()
+        answer = bm.build(world, 'planet-1')
+        took = time.perf_counter() - started
+        folder = os.path.join(world, bm.CACHE_DIR, 'planet-1')
+        size = sum(os.path.getsize(os.path.join(folder, f'{name}.png')) for name in answer['images'])
+        assert answer['type'] == kind and took < 4.0, (kind, took)
+        assert size < 1.7e6, (kind, size)
+
+
+def test_a_new_drawing_draws_every_cached_map_again(world, monkeypatch):
+    cfg, body, choices = bm._lookup(world, 'moon-1')
+    before = bm._key(cfg, body, choices, 'names')
+    monkeypatch.setattr(bm, 'DRAWING', bm.DRAWING + 1)
+    assert bm._key(cfg, body, choices, 'names') != before
