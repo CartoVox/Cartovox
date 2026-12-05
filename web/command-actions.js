@@ -79,7 +79,7 @@
   }
 
   function actionCommands(context) {
-    const { doc, win, go, after, click, advanced, revealBrief, showCheat, showMessages } = context;
+    const { doc, win, go, after, click, advanced, revealBrief, showCheat, showMessages, uiText } = context;
     /* A studio whose module loads with the World workspace: the workspace
        is opened, then its module waited for (a few seconds at most). */
     const openWorldStudio = (name, act, tries = 40) => {
@@ -88,14 +88,7 @@
       if (tries === 40) go('studio');
       if (tries > 0) after(() => openWorldStudio(name, act, tries - 1), 100);
     };
-    const settingsTab = name => () => {
-      click('app-settings-launcher');
-      after(() => {
-        const tab = Array.from(doc.querySelectorAll('.app-settings-tab'))
-          .find(button => button.textContent.trim().toLowerCase().startsWith(name));
-        tab?.click();
-      }, 80);
-    };
+    const settingsTab = name => () => doc.getElementById('app-settings-host')?.settingsSurface?.open(name);
     return [
       { id: 'act:generate', group: 'Action', label: 'Generate world', hint: 'Full simulation with the current brief and seed',
         run: () => { go('explorer'); after(() => click('btn-generate-full'), 80); } },
@@ -134,6 +127,8 @@
          answer to. */
       { id: 'act:world-realms', group: 'Action', label: 'Realms & settlements for this world',
         hint: 'Generated realms, or only the ones you draw',
+        aliases: ['Remove generated settlements', uiText('Remove generated settlements'),
+          'Keep terrain and use my own peoples and lore', uiText('Keep terrain and use my own peoples and lore')],
         keywords: 'nations kingdoms borders towns civilization civilisation',
         needsWorld: true,
         run: () => win.AtlasEditorBridge?.realms?.reveal() },
@@ -271,8 +266,9 @@
       { id: 'set:creation', group: 'Settings', label: 'Creation defaults', run: settingsTab('creation') },
       { id: 'set:performance', group: 'Settings', label: 'Performance', run: settingsTab('performance') },
       { id: 'set:data', group: 'Settings', label: 'Data & privacy', run: settingsTab('data') },
-      { id: 'set:updates', group: 'Settings', label: 'Updates & support', run: settingsTab('updates') },
-      { id: 'set:releases', group: 'Settings', label: 'Release notes', run: settingsTab('release') },
+      { id: 'set:updates', group: 'Settings', label: 'Updates & support',
+        aliases: ['Check for updates', uiText('Check for updates')], run: settingsTab('updates') },
+      { id: 'set:releases', group: 'Settings', label: 'Release notes', run: settingsTab('releases') },
       { id: 'go:library', group: 'Go to', label: 'Library · World Library', run: () => go('archive') },
     ];
   }

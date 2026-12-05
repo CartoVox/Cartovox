@@ -3806,6 +3806,11 @@
                       </p>
                     </div>
                     <div class="sculpt-control-grid" id="sculpt-control-grid">
+                      <label class="sculpt-inline-check built-island-straight" data-sculpt-control="built-island" hidden
+                             title="The sea wall follows the lines you draw exactly, straight from corner to corner on every map and at every zoom, not the steps of the world's cells" data-i18n-attrs="title">
+                        <input type="checkbox" id="editor-built-straight" aria-labelledby="editor-built-straight-label" checked>
+                        <span id="editor-built-straight-label" data-i18n="Straight edges">Straight edges</span>
+                      </label>
                       <div class="sculpt-brush-presets" data-sculpt-control="presets" hidden>
                         <span id="sculpt-brush-presets-title" title="Brushes you saved, with their tool, size, height and settings. Click one to paint with it." data-i18n="Saved brushes" data-i18n-attrs="title">Saved brushes</span>
                         <div id="sculpt-brush-presets" class="sculpt-brush-preset-list" role="group"
@@ -4149,9 +4154,6 @@
                           <input id="editor-built-height" type="number" min="1" max="120" step="1" value="4">
                           <span class="sculpt-target-unit">m</span>
                         </span>
-                        <label class="sculpt-inline-check built-island-straight" title="The sea wall follows the lines you draw exactly, straight from corner to corner on every map and at every zoom, not the steps of the world's cells" data-i18n-attrs="title">
-                          <input type="checkbox" id="editor-built-straight" checked> <span data-i18n="Straight edges">Straight edges</span>
-                        </label>
                         <p class="side-note" id="editor-built-note" data-i18n="Its edge is a sheer sea wall with no beach. No river rises on it and nothing grows; a settlement can stand on it.">Its edge is a sheer sea wall with no beach. No river rises on it and nothing grows; a settlement can stand on it.</p>
                       </div>
                       <div class="road-authoring-control move-island-authoring-control"

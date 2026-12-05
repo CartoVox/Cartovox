@@ -504,3 +504,38 @@ def test_the_top_bar_shows_the_workspace_focus_and_changes_it_in_one_choice(play
         assert not switch.is_visible()
     finally:
         page.close()
+
+
+def test_words_authors_use_find_the_tools_that_own_them(palette):
+    palette.evaluate('''() => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <section id="editor-toolbar">
+          <button class="editor-tool-btn" data-tool="built-island"><span>Built island</span></button>
+          <button class="editor-tool-btn" data-tool="stamp"><span>Stamp</span></button>
+          <button class="editor-tool-btn" data-tool="region"><span>Describe a region</span></button>
+        </section>
+        <div id="app-settings-host"></div>`);
+      document.getElementById('app-settings-host').settingsSurface = {
+        open: section => { window.openedSettings = section; },
+      };
+      window.AtlasInterfaceLanguage = {
+        t: key => key === 'Straight edges' ? 'Bords droits' : key,
+      };
+    }''')
+    expected = {
+        'straight edges': 'sculpt:built-island',
+        'bords droits': 'sculpt:built-island',
+        'cenote': 'sculpt:stamp',
+        'white sand': 'sculpt:region',
+        'black volcanic sand': 'sculpt:region',
+        'maps of moons and planets': 'tool:btn-day-night',
+        'remove generated settlements': 'act:world-realms',
+        'check for updates': 'set:updates',
+    }
+    for words, command in expected.items():
+        best = palette.evaluate('async query => (await AtlasCommand.instance.find(query))[0]?.id', words)
+        assert best == command, words
+
+    palette.locator('.cmdk-input').fill('check for updates')
+    palette.keyboard.press('Enter')
+    assert palette.evaluate('window.openedSettings') == 'updates'

@@ -65,3 +65,6 @@ CartoVox 1.1.3 follows CartoVox 1.1.2, released on 6 December 2026.
 - Print your world’s night sky as a wall poster. Both hemispheres show star brightness,
   the sky grid and a constellation key. Add an orrery inset and check the paper size,
   colour and embedded fonts before handing the PDF to a print shop.
+- Searching for “straight edges” now opens Built island in Sculpt, with the setting
+  at the top of Shape. Search also finds the tools for cenotes, white and black sand,
+  moon and planet maps, removing generated settlements, and checking for updates.

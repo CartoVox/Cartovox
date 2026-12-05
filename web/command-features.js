@@ -65,14 +65,16 @@
       'faith question', 'say it in a tongue'],
     'tool:btn-coast-lab': ['coastline lab', 'coastal erosion'],
     'tool:btn-cataclysm-lab': ['disaster', 'tsunami', 'asteroid impact', 'supervolcano'],
-    'tool:btn-day-night': ['day & night', 'daylight', 'sunrise and sunset'],
+    'tool:btn-day-night': ['day & night', 'daylight', 'sunrise and sunset', 'Maps of moons and planets', 'Moon maps', 'Planet maps'],
     'tool:btn-open-render': ['map art', 'artwork', 'map styles', 'decorate the seas', 'sea ornaments',
       'coast style', 'symbol packs'],
     'tool:btn-lore-overlay': ['wrecks', 'hoards', 'shipwrecks', 'buried treasure'],
     'tool:btn-weather-year': ['weather', 'storms', 'seasons'],
     'tool:btn-place-finder': ['place finder', 'find a place', 'search places'],
     'sculpt:weather': ['weathering', 'age the ground'],
-    'sculpt:built-island': ['artificial island', 'reclaimed land', 'man-made island'],
+    'sculpt:built-island': ['artificial island', 'reclaimed land', 'man-made island', 'Straight edges', 'Straight-edged island'],
+    'sculpt:stamp': ['Cenote', 'Landforms'],
+    'sculpt:region': ['White sand', 'White gypsum sand', 'Black volcanic sand'],
     'sculpt:move-island': ['relocate island', 'move continent', 'drag island'],
     'sculpt:wall': ['city wall', 'sea wall', 'rampart'],
     'sculpt:pin': ['landmark', 'point of interest'],
@@ -83,7 +85,9 @@
   });
 
   function aliases(key) {
-    return ALIASES[key] || [];
+    const words = ALIASES[key] || [];
+    const t = globalThis.AtlasInterfaceLanguage?.t;
+    return t ? [...new Set(words.flatMap(word => [word, t(word)]))] : words;
   }
 
   /* Whether a query asks for a thing or for a deed (1.0 polish item 18).
