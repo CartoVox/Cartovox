@@ -8,14 +8,18 @@
    web/flythrough-core.js: x east (round the hole, along the sheet's long
    side), z south (round the tube), y the height drawn above sea level, the
    map's middle at x = 0, z = 0. The sheet's chart is world/planar_grid.py
-   ``TorusGrid``'s: x is true along the tube's poles, where the ground is
-   the major radius R from the spin axis, and z true everywhere, so
+   ``TorusGrid``'s: x is true where the ground is the major radius R from
+   the spin axis, and z true everywhere, so
 
      u = 2 pi x / C   round the hole (C = 2 pi R, the sheet's width),
-     v = 2 pi z / W   round the tube (W = 2 pi r, its height), 0 the outer
-                      equator, the middle row of the map,
+     v = 2 pi z / W   round the tube by arc length (W the way round the
+                      tube, its height), 0 the outer equator, the middle
+                      row of the map,
 
-   and a flat point is drawn on the doughnut by `bend`. The spin axis runs
+   and a flat point is drawn on the doughnut by `bend`. The tube's section
+   is the header's (world/torus_shape.py ``TubeShape.series``): the level,
+   flattened, egg-shaped curve of a spinning fluid ring, or a circle
+   (`tubeOf`). The spin axis runs
    along the scene's z through (0, -(R + r), 0), the tube's poles toward
    -z (north) and +z (south), so the outer equator under the map's middle
    stays at the origin with up along y, as the ring keeps its floor there
@@ -47,6 +51,71 @@
      radius (`sunBlocked`). */
   const RAY_START = 0.05;
   const RAY_HIT = 0.001;
+  /* The terms of a section's series the shaders read (web/flythrough.js
+     TUBE_AT): world/torus_shape.py ORDER + 1 and SERIES. */
+  const TUBE_TERMS = 25;
+
+  /* The tube's section in units of r from its series (world/torus_shape.py
+     ``TubeShape.series``): the polar radius s(theta) = sum c[n] cos(n
+     theta) about the tube's centre, theta 0 toward the outer equator, and
+     the sine series between theta and v, the angle round the tube by arc
+     length. A circle (or no series) answers with cos v and sin v. */
+  function tubeOf(series) {
+    const polar = Array.isArray(series?.polar) && series.polar.length ? series.polar.map(Number) : [1];
+    const round = polar.length === 1 && polar[0] === 1;
+    const forward = round ? [] : (series.v_of_theta || []).map(Number);
+    const inverse = round ? [] : (series.theta_of_v || []).map(Number);
+    const sines = (terms, angle) => {
+      let sum = angle;
+      for (let n = 0; n < terms.length; n++) sum += terms[n] * Math.sin((n + 1) * angle);
+      return sum;
+    };
+    /* s(theta) and ds/dtheta. */
+    const radius = theta => {
+      let s = 0, ds = 0;
+      for (let n = 0; n < polar.length; n++) {
+        s += polar[n] * Math.cos(n * theta);
+        ds -= n * polar[n] * Math.sin(n * theta);
+      }
+      return [s, ds];
+    };
+    const thetaOf = v => (round ? v : sines(inverse, v));
+    const vOf = theta => (round ? theta : sines(forward, theta));
+    /* At v: the point (outward from the tube's centre, up) and the
+       ground's unit normal, both in (outward, up). */
+    const at = v => {
+      if (round) return { x: Math.cos(v), z: Math.sin(v), nx: Math.cos(v), nz: Math.sin(v) };
+      const theta = thetaOf(v);
+      const [s, ds] = radius(theta);
+      const c = Math.cos(theta), sn = Math.sin(theta);
+      const tx = ds * c - s * sn, tz = ds * sn + s * c;
+      const length = Math.hypot(tx, tz) || 1;
+      return { x: s * c, z: s * sn, nx: tz / length, nz: -tx / length };
+    };
+    let steep = 0, least = Infinity, outer = 1, top = 1;
+    if (!round) {
+      top = 0;
+      for (let k = 0; k <= 720; k++) {
+        const theta = Math.PI * (k / 360 - 1);
+        const [s, ds] = radius(theta);
+        steep = Math.max(steep, Math.abs(ds));
+        least = Math.min(least, s);
+        top = Math.max(top, s * Math.sin(theta));
+        outer = Math.max(outer, s);
+      }
+    }
+    // The lowest of |grad (|q| - s(theta))| outside the curve, for tracing.
+    const lipschitz = round ? 1 : 1 / Math.hypot(1, steep / least);
+    const poleV = Number.isFinite(Number(series?.pole_v)) ? Number(series.pole_v) : Math.PI / 2;
+    /* The series as the shaders take them, TUBE_TERMS each. */
+    const padded = terms => Array.from({ length: TUBE_TERMS }, (_, n) => Number(terms[n]) || 0);
+    return Object.freeze({
+      round, polar, perimeter: round ? TAU : Number(series.perimeter) || TAU, poleV, lipschitz, outer, top,
+      thetaOf, vOf, radius, at,
+      uniforms: { polar: padded(round ? [1] : polar), arc: padded(forward), round: round ? 1 : 0, lipschitz },
+    });
+  }
+  const ROUND = tubeOf(null);
 
   /* The doughnut a ground is wrapped onto, from its header (null on any
      other ground). */
@@ -60,6 +129,7 @@
       width: header.extent_m[1],
       dayHours: Number(torus.day_hours) > 0 ? Number(torus.day_hours) : 24,
       tilt: Number(header.axial_tilt_deg) || 0,
+      tube: torus.tube ? tubeOf(torus.tube) : ROUND,
     };
   }
 
@@ -83,34 +153,74 @@
     return { u: TAU * x / torus.circumference, v: TAU * z / torus.width };
   }
 
+  /* The tube's section of a doughnut (a circle if it has none). */
+  function sectionOf(torus) { return torus.tube || ROUND; }
+
   /* How much wider the ground is than the sheet draws it, east to west,
-     at flat z: (R + r cos v) / R. Above 1 toward the outer equator, below
-     toward the inner. */
+     at flat z: (R + r x(v)) / R, (R + r cos v) / R on a round tube. Above
+     1 toward the outer equator, below toward the inner. */
   function stretch(torus, z) {
-    return (torus.major + torus.minor * Math.cos(TAU * z / torus.width)) / torus.major;
+    const v = TAU * z / torus.width;
+    const tube = sectionOf(torus);
+    return (torus.major + torus.minor * (tube.round ? Math.cos(v) : tube.at(v).x)) / torus.major;
   }
 
-  /* A flat point (x east, y drawn height, z south) on the doughnut. */
+  /* The scene's outer equator under the map's middle sits at the origin:
+     the spin axis is the outer equator's reach, R + r x(0), from it. */
+  function axisOffset(torus) {
+    return torus.major + torus.minor * sectionOf(torus).at(0).x;
+  }
+
+  /* A flat point (x east, y drawn height, z south) on the doughnut: on
+     the section at v, raised y along the ground's normal. */
   function bend(torus, x, y, z, out = [0, 0, 0], at = 0) {
     const u = TAU * x / torus.circumference, v = TAU * z / torus.width;
-    const tube = Math.max(torus.minor + y, torus.minor * 0.02);
-    const reach = torus.major + tube * Math.cos(v);
+    const section = sectionOf(torus);
+    let reach, rise;
+    if (section.round) {
+      const tube = Math.max(torus.minor + y, torus.minor * 0.02);
+      reach = torus.major + tube * Math.cos(v);
+      rise = tube * Math.sin(v);
+    } else {
+      const ground = section.at(v);
+      const lift = Math.max(y, -0.98 * torus.minor * Math.min(1, section.radius(section.thetaOf(v))[0]));
+      reach = torus.major + torus.minor * ground.x + lift * ground.nx;
+      rise = torus.minor * ground.z + lift * ground.nz;
+    }
     out[at] = reach * Math.sin(u);
-    out[at + 1] = reach * Math.cos(u) - torus.major - torus.minor;
-    out[at + 2] = tube * Math.sin(v);
+    out[at + 1] = reach * Math.cos(u) - axisOffset(torus);
+    out[at + 2] = rise;
     return out;
   }
 
   /* A point of the doughnut's scene back on the flat scene: x round the
-     hole, z round the tube (both wrapped), y the height above sea level. */
+     hole, z round the tube (both wrapped), y the height above sea level
+     along the ground's normal. Off a round tube the ground's foot is found
+     by sliding along the section from the point's polar angle until the
+     point stands square over it. */
   function unbend(torus, px, py, pz) {
-    const qy = py + torus.major + torus.minor;
+    const qy = py + axisOffset(torus);
     const reach = Math.hypot(px, qy);
     const u = Math.atan2(px, qy);
-    const v = Math.atan2(pz, reach - torus.major);
+    const section = sectionOf(torus);
+    let v = section.vOf(Math.atan2(pz, reach - torus.major));
+    let y = Math.hypot(reach - torus.major, pz) - torus.minor;
+    if (!section.round) {
+      // Ground km per radian of v, the section's perimeter over 2 pi.
+      const step = section.perimeter * torus.minor / TAU;
+      for (let k = 0; k < 6; k++) {
+        const ground = section.at(v);
+        const dx = reach - torus.major - torus.minor * ground.x, dz = pz - torus.minor * ground.z;
+        y = dx * ground.nx + dz * ground.nz;
+        // Along the ground toward the tube's top: (-nz, nx).
+        const slide = (-dx * ground.nz + dz * ground.nx) / step;
+        v += slide;
+        if (Math.abs(slide) < 1e-12) break;
+      }
+    }
     return {
       x: wrapX(torus, u / TAU * torus.circumference),
-      y: Math.hypot(reach - torus.major, pz) - torus.minor,
+      y,
       z: wrapZ(torus, v / TAU * torus.width),
     };
   }
@@ -120,7 +230,8 @@
      unit scene vectors. along x up = across, as x east x y up = z south. */
   function frameAt(torus, x, z) {
     const u = TAU * x / torus.circumference, v = TAU * z / torus.width;
-    const cu = Math.cos(u), su = Math.sin(u), cv = Math.cos(v), sv = Math.sin(v);
+    const ground = sectionOf(torus).at(v);
+    const cu = Math.cos(u), su = Math.sin(u), cv = ground.nx, sv = ground.nz;
     return {
       along: [cu, -su, 0],
       up: [cv * su, cv * cu, sv],
@@ -162,7 +273,7 @@
        start: how high the view opens over the spot;
        far: the camera's far plane, past the far side of the ring. */
   function limits(torus) {
-    const R = torus.major, r = torus.minor;
+    const R = torus.major, r = torus.minor * sectionOf(torus).outer;
     return {
       ceiling: 4 * (R + r),
       start: Math.min(torus.width * 0.04, r * 0.05),
@@ -232,7 +343,7 @@
     for (const p of points) for (let c = 0; c < 3; c++) centre[c] += p[c] / points.length;
     let radius = 0;
     for (const p of points) radius = Math.max(radius, Math.hypot(p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]));
-    const spanX = (nodeX(chunk.x1) - nodeX(chunk.x0)) * (torus.major + torus.minor) / torus.major;
+    const spanX = (nodeX(chunk.x1) - nodeX(chunk.x0)) * (torus.major + torus.minor * sectionOf(torus).outer) / torus.major;
     const spanZ = nodeZ(chunk.y1) - nodeZ(chunk.y0);
     // Between two samples a quarter of the piece apart the surface bows
     // out by its sagitta, the tighter of its two curves.
@@ -253,9 +364,13 @@
      over it; the outer half and round the tube it bows the other way and
      the chord passes under, and nothing stands off. */
   function chordLift(torus, z, t, spanMetres) {
-    const cv = Math.cos(TAU * z / torus.width);
+    const v = TAU * z / torus.width;
+    const section = sectionOf(torus);
+    const ground = section.at(v);
+    // The ground's normal's outward part (cos v on a round tube).
+    const cv = ground.nx;
     if (cv >= 0) return 0;
-    const reach = torus.major + torus.minor * cv;
+    const reach = torus.major + torus.minor * (section.round ? Math.cos(v) : ground.x);
     const along = spanMetres * reach / torus.major;
     return t * (1 - t) * along * along * (-cv) / (2 * reach);
   }
@@ -283,10 +398,15 @@
   }
 
   /* The doughnut's distance field at a scene point (negative inside its
-     sea-level surface). */
+     sea-level surface): exact on a round tube, else a bound that never
+     overstates it (world/torus_shape.py ``distance_bound``). */
   function distance(torus, px, py, pz) {
-    const qy = py + torus.major + torus.minor;
-    return Math.hypot(Math.hypot(px, qy) - torus.major, pz) - torus.minor;
+    const qy = py + axisOffset(torus);
+    const section = sectionOf(torus);
+    const ring = Math.hypot(px, qy) - torus.major;
+    if (section.round) return Math.hypot(ring, pz) - torus.minor;
+    const gap = Math.hypot(ring, pz) - torus.minor * section.radius(Math.atan2(pz, ring))[0];
+    return gap * section.lipschitz;
   }
 
   /* Whether a ray from a scene point toward the sun (`direction`, a unit
@@ -302,7 +422,7 @@
       if (d < RAY_HIT * r) return true;
       // A ray grazing the ground crawls: a least step keeps it moving.
       t += Math.max(d, 2 * RAY_HIT * r);
-      if (t > 4 * (torus.major + r)) return false;
+      if (t > 4 * (torus.major + r * sectionOf(torus).outer)) return false;
     }
     return false;
   }
@@ -311,16 +431,19 @@
      tube under the map's middle, looking down past the tube toward the
      middle of the hole, so the whole ring stands in view. */
   function overviewPose(torus) {
-    const R = torus.major, r = torus.minor;
+    const R = torus.major, r = torus.minor * sectionOf(torus).top;
     const height = limits(torus).ceiling * 0.75;
     // Over the pole the tube's up points along -z, and north on the sheet
-    // (yaw 0) runs over the inner equator toward the axis.
-    return { x: 0, z: -torus.width / 4, y: height, yaw: 0, pitch: -Math.atan2(r + height, R) };
+    // (yaw 0) runs over the inner equator toward the axis. The pole is
+    // where the ground faces straight up (a quarter of the way round a
+    // round tube).
+    const pole = torus.width * sectionOf(torus).poleV / TAU;
+    return { x: 0, z: -pole, y: height, yaw: 0, pitch: -Math.atan2(r + height, R) };
   }
 
   return {
-    TAU, ARCS, BANDS, PIECE, SEASONS, RAY_START, RAY_HIT,
-    torusOf, wrapX, wrapZ, deltaX, deltaZ, anglesOf, stretch, bend, unbend, frameAt, turn, bendMesh,
+    TAU, ARCS, BANDS, PIECE, SEASONS, RAY_START, RAY_HIT, TUBE_TERMS, ROUND,
+    tubeOf, axisOffset, torusOf, wrapX, wrapZ, deltaX, deltaZ, anglesOf, stretch, bend, unbend, frameAt, turn, bendMesh,
     limits, cellToScene, sceneToCell, chunkLayout, chunkSphere, sphereDistance, chordLift,
     sunDirection, noonAt, distance, sunBlocked, overviewPose,
   };

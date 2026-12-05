@@ -299,6 +299,10 @@
           const g = value => (value / 9.80665).toLocaleString(undefined, {maximumFractionDigits: 2});
           rows.push(['Day', t('{hours} h', {hours: row.torus.spin_hours.toLocaleString(undefined, {maximumFractionDigits: 2})})],
             ['Gravity', t('{least}–{most} g', {least: g(Math.min(gravity.outer, gravity.inner)), most: g(gravity.most)})]);
+          if (row.torus.tube) {
+            const percent = Math.round((row.torus.tube.wide_by - 1) * 100);
+            rows.push(['Tube shape', percent < 1 ? t('tube round') : t('tube {percent}% wider than tall', {percent})]);
+          }
         }
         for (const [key, value] of rows) {
           const fact = element('dd');

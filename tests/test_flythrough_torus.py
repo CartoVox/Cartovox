@@ -239,8 +239,10 @@ def test_the_packed_sheet_closes_round_both_seams_and_carries_the_doughnut(tmp_p
     assert np.array_equal(water[:, 0], water[:, -1]) and np.array_equal(water[0], water[-1])
     torus = header["torus"]
     assert torus["major_m"] == pytest.approx(header["extent_m"][0] / (2 * math.pi), rel=1e-6)
-    assert torus["minor_m"] == pytest.approx(header["extent_m"][1] / (2 * math.pi), rel=1e-6)
-    assert torus["day_hours"] == pytest.approx(3.2, abs=0.01)
+    # The sheet's height is the way round the tube's level section.
+    assert torus["minor_m"] * torus["tube"]["perimeter"] == pytest.approx(header["extent_m"][1], rel=1e-6)
+    assert len(torus["tube"]["polar"]) > 1 and torus["tube"]["theta_of_v"]
+    assert torus["day_hours"] == pytest.approx(torus_world.equilibrium_hours(6000.0, 2000.0, 5.5), abs=0.01)
 
 
 def test_a_river_crossing_the_tube_seam_stays_one_line():
@@ -251,3 +253,85 @@ def test_a_river_crossing_the_tube_seam_stays_one_line():
     rows = lines["points"][:, 1]
     # It runs on past the bottom edge, not back up the sheet.
     assert np.all(np.diff(rows) > 0) and rows[-1] > 32
+
+
+def _egg_header():
+    """The default doughnut on its level, egg-shaped section."""
+    series = torus_world.tube_shape(6000.0, 2000.0, 5.5).series()
+    return series, r'''
+  const R = 6000000, r = 2000000;
+  const tube = ''' + json.dumps(series) + r''';
+  const W = r * tube.perimeter;
+  const header = {extent_m: [2 * Math.PI * R, W], width: 97, height: 33,
+    spacing_m: [2 * Math.PI * R / 96, W / 32], axial_tilt_deg: 23.44,
+    torus: {major_m: R, minor_m: r, day_hours: 3.56, tube}};
+  const torus = api.torusOf(header);
+'''
+
+
+def test_the_egg_tube_bends_onto_the_level_section_and_back():
+    series, header = _egg_header()
+    tube = torus_world.tube_shape(6000.0, 2000.0, 5.5)
+    v = np.linspace(-math.pi, math.pi, 13)[:-1]
+    result = run_commonjs(TORUS, header + "const vs = " + json.dumps([float(x) for x in v]) + ";\n" + r'''
+      const columns = 480, rows = 160, misses = [];
+      let worst = 0, over = 0;
+      for (const column of [0, 1, 119, 239, 240, 400, 479]) {
+        for (const row of [0, 1, 40, 79, 80, 120, 159]) {
+          for (const height of [-3000, 0, 4200]) {
+            const p = api.cellToScene(torus, columns, rows, column, row, height);
+            const back = api.sceneToCell(torus, columns, rows, p[0], p[1], p[2]);
+            if (back.column !== column || back.row !== row || Math.abs(back.height - height) > 1e-3) {
+              misses.push([column, row, height, back]);
+            }
+            // The distance bound never says more than the height.
+            const d = api.distance(torus, ...p);
+            if (height > 0 && d > height + 1e-3) over += 1;
+            if (height === 0) worst = Math.max(worst, Math.abs(d));
+          }
+        }
+      }
+      // Sea-level points round the tube at u = 0, in (outward, up) from the
+      // tube's centre: the scene's y is outward there, its z up.
+      const points = vs.map(v => {
+        const p = api.bend(torus, 0, 0, v / (2 * Math.PI) * torus.width);
+        return [(p[1] + api.axisOffset(torus) - R) / r, p[2] / r];
+      });
+      // The frame is the ground's own: orthonormal, up the section's normal.
+      const frame = api.frameAt(torus, 1234567, torus.width * 0.17);
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+      return {misses, worst, over, points, round: torus.tube.round,
+        frame: [dot(frame.up, frame.up), dot(frame.up, frame.across), dot(frame.along, frame.up),
+          dot(frame.across, frame.across)],
+        poleZ: api.overviewPose(torus).z, pole: torus.tube.poleV};
+    ''')
+    assert not result["round"]
+    assert result["misses"] == []
+    assert result["worst"] < 2.0 and result["over"] == 0
+    points = np.array(result["points"])
+    assert np.allclose(points[:, 0], tube.x(v), atol=2e-4) and np.allclose(points[:, 1], tube.z(v), atol=2e-4)
+    assert result["frame"] == pytest.approx([1, 0, 0, 1], abs=1e-9)
+    assert result["pole"] == pytest.approx(tube.pole_v, abs=1e-6)
+    width = 2000000 * series["perimeter"]
+    assert result["poleZ"] == pytest.approx(-width * tube.pole_v / (2 * math.pi), rel=1e-6)
+
+
+def test_the_egg_tubes_far_side_still_hides_the_sun_from_the_inner_equator_only():
+    _series, header = _egg_header()
+    result = run_commonjs(TORUS, header + r'''
+      const count = (z) => {
+        let up = 0, hidden = 0;
+        for (let k = 0; k < 96; k++) {
+          const sun = api.sunDirection(torus, (k + 0.5) / 96 * torus.dayHours, 'midsummer');
+          const p = api.bend(torus, 0, 0, z);
+          const f = api.frameAt(torus, 0, z);
+          if (f.up[0] * sun[0] + f.up[1] * sun[1] + f.up[2] * sun[2] <= 0) continue;
+          up += 1;
+          if (api.sunBlocked(torus, p, sun)) hidden += 1;
+        }
+        return [up, hidden];
+      };
+      return {outer: count(0), inner: count(torus.width / 2 - 1)};
+    ''')
+    assert result["outer"][0] > 0 and result["outer"][1] == 0
+    assert 0 < result["inner"][1] < result["inner"][0]

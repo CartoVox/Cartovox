@@ -23,8 +23,10 @@
   const TAU = 2 * Math.PI;
 
   /* The key's lines, at frame latitudes: the strip's middle row is the outer
-     equator (v = 0), its quarter rows the tube's poles (v = ±90°) and its
-     edges the inner equator (v = ±180°): frame latitude is v / 2. */
+     equator (v = 0), its edges the inner equator (v = ±180°) and the
+     tube's poles lie where its ground faces straight up (v = ±90° on a
+     round tube; the card's tube.pole_deg, `poleLatitude`): frame latitude
+     is v / 2. */
   const KEY_LINES = Object.freeze([
     { lat: 0, label: 'Outer equator', kind: 'equator' },
     { lat: 45, label: 'North pole of the tube', kind: 'pole' },
@@ -49,16 +51,25 @@
     return { fx, fy };
   }
 
+  /* The frame latitude of the tube's north pole on a doughnut's card. */
+  function poleLatitude(torus) {
+    const degrees = Number(torus?.tube?.pole_deg);
+    return Number.isFinite(degrees) && degrees > 0 && degrees < 180 ? degrees / 2 : 45;
+  }
+
   /* Each pixel of a `width` x `height` picture of the doughnut of aspect
-     R / r = `aspect`, seen orthographically from `tilt` radians above its
-     equatorial plane: the u and v the pixel shows and its shade (0 where
-     the ray misses). The torus is sphere traced in units of r. */
-  function lookup(width, height, aspect, tilt) {
+     R / r = `aspect` and tube section `tube` (web/flythrough-torus.js
+     tubeOf; round when null), seen orthographically from `tilt` radians
+     above its equatorial plane: the u and v the pixel shows and its shade
+     (0 where the ray misses). The torus is sphere traced in units of r. */
+  function lookup(width, height, aspect, tilt, tube = null) {
     const count = width * height;
     const us = new Float32Array(count);
     const vs = new Float32Array(count);
     const shade = new Float32Array(count);
-    const half = aspect + 1;
+    const round = !tube || tube.round;
+    const lip = round ? 1 : tube.lipschitz;
+    const half = aspect + (round ? 1 : Math.max(tube.outer, tube.top));
     const cosT = Math.cos(tilt);
     const sinT = Math.sin(tilt);
     // Big enough for the doughnut seen from any tilt.
@@ -83,9 +94,10 @@
         let z = -dz * far + uz * sy;
         let travelled = 0;
         let hit = false;
-        for (let step = 0; step < 64 && travelled < 2 * far + 2; step += 1) {
+        for (let step = 0; step < 64 / lip && travelled < 2 * far + 2; step += 1) {
           const ring = Math.hypot(x, y) - aspect;
-          const distance = Math.hypot(ring, z) - 1;
+          const distance = round ? Math.hypot(ring, z) - 1
+            : (Math.hypot(ring, z) - tube.radius(Math.atan2(z, ring))[0]) * lip;
           if (distance < 1e-3) { hit = true; break; }
           x += dx * distance; z += dz * distance;
           travelled += distance;
@@ -94,13 +106,22 @@
         if (!hit) continue;
         const reach = Math.hypot(x, y);
         const ring = reach - aspect;
-        const nx = ring * x / reach;
-        const ny = ring * y / reach;
-        const nz = z;
+        let nx = ring * x / reach;
+        let ny = ring * y / reach;
+        let nz = z;
+        let v = Math.atan2(z, ring);
+        if (!round) {
+          // The section's own normal, and v by arc length round the tube.
+          v = tube.vOf(v);
+          const ground = tube.at(v);
+          nx = ground.nx * x / reach;
+          ny = ground.nx * y / reach;
+          nz = ground.nz;
+        }
         const lit = Math.max(0, nx * lx + ny * ly + nz * lz);
         shade[index] = 0.32 + 0.68 * lit;
         us[index] = Math.atan2(y, x);
-        vs[index] = Math.atan2(z, ring);
+        vs[index] = v;
       }
     }
     return { width, height, us, vs, shade };
@@ -166,7 +187,9 @@
       Object.assign(layer.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
       const projection = win.AtlasMapProjection;
       const rows = [];
-      for (const line of KEY_LINES) {
+      const pole = poleLatitude(card.torus);
+      for (const base of KEY_LINES) {
+        const line = base.kind === 'pole' ? { ...base, lat: Math.sign(base.lat) * pole } : base;
         // The inner equator is both edges of an unturned strip; turned, it
         // is wherever frame latitude 90 has come to.
         const where = projection?.activeToFraction ? projection.activeToFraction(projection.centreLongitude?.() || 0, line.lat)
@@ -191,6 +214,9 @@
     function openDoughnut() {
       if (!torus() || el('torus-doughnut')) return;
       const aspect = Number(card.torus.aspect) || 3;
+      // Its tube's section (web/flythrough-torus.js loads with the World map).
+      const tube = card.torus.tube?.series && win.AtlasFlythroughTorus?.tubeOf
+        ? win.AtlasFlythroughTorus.tubeOf(card.torus.tube.series) : null;
       const dialog = doc.createElement('dialog');
       dialog.id = 'torus-doughnut';
       dialog.className = 'flat-world-dialog torus-doughnut';
@@ -272,11 +298,11 @@
          hand is down, whole when it lets go. */
       function retrace(settled) {
         if (settled) {
-          view = lookup(width, height, aspect, tilt);
+          view = lookup(width, height, aspect, tilt, tube);
           coarse = null;
         } else {
           view = null;
-          coarse = lookup(width / 4, height / 4, aspect, tilt);
+          coarse = lookup(width / 4, height / 4, aspect, tilt, tube);
         }
         schedule();
       }

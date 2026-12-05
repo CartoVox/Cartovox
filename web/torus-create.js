@@ -14,7 +14,7 @@
   /* world/torus_world.py PRESETS: Sandberg's Earth-mass doughnut, a thin
      ring, a fat torus and a ring round an inner sea. */
   const PRESETS = {
-    earthlike: {torus_major_km: 5969, torus_aspect: 1.97, torus_density_gcc: 5.51,
+    earthlike: {torus_major_km: 6114, torus_aspect: 2.04, torus_density_gcc: 5.51,
       torus_landform: 'continental', target_land_fraction: 0.3, axial_tilt_deg: 23.44},
     thin: {torus_major_km: 6366, torus_aspect: 8, torus_density_gcc: 5.5,
       torus_landform: 'continental', target_land_fraction: 0.35, axial_tilt_deg: 23.44},
@@ -23,38 +23,72 @@
     inner_sea: {torus_major_km: 6000, torus_aspect: 2.5, torus_density_gcc: 5.5,
       torus_landform: 'inner_sea', target_land_fraction: 0.45, axial_tilt_deg: 23.44},
   };
-  /* The spin that holds a 5.5 g/cm³ doughnut together, hours, by R / r
-     (world/torus_world.py equilibrium_hours; it does not depend on the
-     size, and scales as one over the square root of the density). Above
-     an aspect of 3 a real ring beads into moons (Dyson 1893). */
-  const SPIN_ASPECTS = [1.1, 1.2, 1.35, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 8, 10, 12];
-  const SPIN_HOURS = [1.7436, 1.8033, 1.9031, 2.0107, 2.1998, 2.3954, 2.7943, 3.1954, 3.9918, 4.7763,
-    5.5488, 7.0631, 8.5442, 9.9993];
+  /* By R / r, the doughnut physics gives (world/torus_world.py
+     tube_shape and equilibrium_hours; neither depends on the size): its
+     day at 5.5 g/cm³ (it scales as one over the square root of the
+     density), and its tube's level section (world/torus_shape.py), in
+     units of its mean radius r: how much wider than tall, the reach of
+     the outer and inner equators from the tube's centre, the way round
+     over 2 pi, the surface over a round tube's, and the curvature of the
+     outer end over the inner's (below 1 the narrow end faces the hole).
+     Fatter than 2.04 no fluid ring stands and the section eases back to
+     round; above an aspect of 3 a real ring beads into moons (Dyson
+     1893). The candidates carry the exact figures. */
+  const SPIN_ASPECTS = [1.1, 1.2, 1.35, 1.5, 1.75, 2, 2.04, 2.25, 2.5, 3, 4, 5, 6, 8, 10, 12];
+  const SPIN_HOURS = [1.9094, 1.9972, 2.1373, 2.2848, 2.5424, 2.811, 2.8549, 2.9628, 3.1502, 3.5588, 4.3948,
+    5.2228, 6.0379, 7.6334, 9.1911, 10.7189];
+  const TUBE = {
+    wide: [1, 1.101, 1.2667, 1.4535, 1.8282, 2.3193, 2.4114, 1.8554, 1.6028, 1.3771, 1.2053, 1.1342, 1.0962,
+      1.0576, 1.039, 1.0283],
+    outer: [1, 1.0582, 1.1441, 1.2283, 1.3645, 1.4952, 1.5155, 1.3502, 1.26, 1.1708, 1.0968, 1.0644, 1.0466,
+      1.0283, 1.0192, 1.014],
+    inner: [1, 1.0707, 1.1742, 1.2748, 1.4361, 1.5891, 1.6128, 1.3772, 1.2732, 1.1765, 1.099, 1.0656, 1.0473,
+      1.0286, 1.0194, 1.0141],
+    perimeter: [1, 1.0024, 1.0139, 1.0336, 1.0803, 1.1399, 1.1504, 1.0722, 1.0419, 1.0192, 1.0065, 1.003, 1.0016,
+      1.0006, 1.0003, 1.0001],
+    area: [1, 1.002, 1.0119, 1.0292, 1.0716, 1.1269, 1.1368, 1.07, 1.0412, 1.0191, 1.0065, 1.003, 1.0016, 1.0006,
+      1.0003, 1.0001],
+    point: [1, 0.728, 0.645, 0.62, 0.608, 0.605, 0.605, 0.854, 0.92, 0.962, 0.984, 0.991, 0.995, 0.998, 0.999,
+      0.999],
+  };
   const BEAD_ASPECT = 3;
   const EARTH_MASS_KG = 5.972e24;
   const EARTH_AREA_KM2 = 5.1007e8;
 
-  function equilibriumHours(aspect, density) {
+  /* A table's value at an aspect, linear between its rows in log aspect. */
+  function byAspect(rows, aspect) {
     const a = Math.min(Math.max(Number(aspect) || 3, SPIN_ASPECTS[0]), SPIN_ASPECTS[SPIN_ASPECTS.length - 1]);
     let i = 1;
     while (i < SPIN_ASPECTS.length - 1 && SPIN_ASPECTS[i] < a) i += 1;
     const [x0, x1] = [Math.log(SPIN_ASPECTS[i - 1]), Math.log(SPIN_ASPECTS[i])];
     const share = (Math.log(a) - x0) / (x1 - x0);
-    const hours = SPIN_HOURS[i - 1] + (SPIN_HOURS[i] - SPIN_HOURS[i - 1]) * share;
-    return hours * Math.sqrt(5.5 / (Number(density) || 5.5));
+    return rows[i - 1] + (rows[i] - rows[i - 1]) * share;
   }
 
-  /* What the shape alone gives: its tube's radius, the two circumferences,
-     the ground's area, its mass and the spin that holds it. */
-  function shape({major_km, aspect, density_gcc}) {
+  function equilibriumHours(aspect, density) {
+    return byAspect(SPIN_HOURS, aspect) * Math.sqrt(5.5 / (Number(density) || 5.5));
+  }
+
+  /* What the shape alone gives: its tube's mean radius and section, the
+     two circumferences, the way round the tube, the ground's area, its
+     mass and the spin that holds it. `tube_scale` is the author's scale
+     of the section's departure from round (1 physics', 0 round), read
+     here as a straight scale of the table's departures. */
+  function shape({major_km, aspect, density_gcc, tube_scale = 1}) {
     const minor = major_km / aspect;
     const tau = 2 * Math.PI;
     const volume = 2 * Math.PI ** 2 * major_km * 1e3 * (minor * 1e3) ** 2;
+    const scale = Number.isFinite(tube_scale) ? Math.min(Math.max(tube_scale, 0), 3) : 1;
+    const tube = key => 1 + scale * (byAspect(TUBE[key], aspect) - 1);
+    const point = tube('point');
     return {
-      minor_km: minor, outer_km: tau * (major_km + minor), inner_km: tau * (major_km - minor),
-      tube_km: tau * minor, area_km2: 4 * Math.PI ** 2 * major_km * minor,
+      minor_km: minor, outer_km: tau * (major_km + minor * tube('outer')),
+      inner_km: tau * (major_km - minor * tube('inner')),
+      tube_km: tau * minor * tube('perimeter'), area_km2: 4 * Math.PI ** 2 * major_km * minor * tube('area'),
       mass_earths: density_gcc * 1000 * volume / EARTH_MASS_KG, spin_hours: equilibriumHours(aspect, density_gcc),
-      beads: aspect > BEAD_ASPECT,
+      beads: aspect > BEAD_ASPECT, wide_by: tube('wide'),
+      point: point < 0.99 ? 'inward' : point > 1.01 ? 'outward' : 'neither',
+      fluid: aspect >= 2.04,
     };
   }
 
@@ -110,11 +144,14 @@
     section('Doughnut');
     const preset = choice('torus_preset', 'Doughnut preset', [['earthlike', 'Earthlike torus'],
       ['thin', 'Thin ring'], ['fat', 'Fat torus'], ['inner_sea', 'Inner sea'], ['custom', 'Custom']]);
-    const major = number('torus_major_km', 'Major radius R (km)', 5969, 500, 6366, 'any');
-    const aspect = number('torus_aspect', 'Aspect R / r', 1.97, 1.1, 12, 'any');
+    const major = number('torus_major_km', 'Major radius R (km)', 6114, 500, 6366, 'any');
+    const aspect = number('torus_aspect', 'Aspect R / r', 2.04, 1.1, 12, 'any');
     const density = number('torus_density_gcc', 'Density (g/cm³)', 5.51, 1, 12, 'any');
     const spin = choice('torus_spin', 'Spin', [['linked', 'The spin that holds its shape'], ['override', 'Author override']]);
     const hours = number('torus_spin_hours', 'Day length (hours)', '', 1, 2000, 'any');
+    const tubeShape = choice('torus_tube', 'Tube shape', [['physical', 'The level shape physics gives'],
+      ['override', 'Author override']]);
+    const tubeScale = number('torus_tube_scale', 'Departure from round (0 round, 1 physics, up to 3)', 1, 0, 3, 'any');
     const note = field('torus_physics_note', 'Lore explanation (optional)', element('input'));
     note.maxLength = 500;
     section('Sun and seasons');
@@ -150,7 +187,7 @@
     warning.className = 'ringworld-engineering';
     warning.setAttribute('aria-live', 'polite');
     const control = key => form.elements[key] || brief.querySelector('[name=' + key + ']');
-    const advancedFields = () => [density, spin, year, ...['craton_warp', 'max_orogeny_m'].map(control)];
+    const advancedFields = () => [density, spin, tubeShape, year, ...['craton_warp', 'max_orogeny_m'].map(control)];
     const format = value => value.toLocaleString(undefined, {maximumSignificantDigits: 4});
 
     function refresh() {
@@ -160,25 +197,41 @@
       hours.disabled = !overridden;
       hours.required = overridden;
       hours.parentElement.hidden = !overridden;
-      note.parentElement.hidden = !overridden;
+      const tubeOverridden = advanced && tubeShape.value === 'override';
+      tubeScale.disabled = !tubeOverridden;
+      tubeScale.parentElement.hidden = !tubeOverridden;
+      note.parentElement.hidden = !overridden && !tubeOverridden;
       flux.disabled = star.value !== 'custom';
       flux.parentElement.hidden = flux.disabled;
       strength.disabled = landform.value === 'continental';
       strength.parentElement.hidden = strength.disabled;
       const facts = shape({major_km: major.valueAsNumber, aspect: aspect.valueAsNumber,
-        density_gcc: density.valueAsNumber});
+        density_gcc: density.valueAsNumber, tube_scale: tubeOverridden ? tubeScale.valueAsNumber : 1});
       if (!overridden) hours.value = Number.isFinite(facts.spin_hours) ? String(Number(facts.spin_hours.toPrecision(4))) : '';
       reading.textContent = Number.isFinite(facts.minor_km) ? t('Tube radius {minor} km · outer equator {outer} km · inner equator {inner} km · round the tube {tube} km · {area}× Earth’s area · {mass} Earth masses · day {hours} h', {
         minor: format(facts.minor_km), outer: format(facts.outer_km), inner: format(facts.inner_km),
         tube: format(facts.tube_km), area: format(facts.area_km2 / EARTH_AREA_KM2), mass: format(facts.mass_earths),
         hours: format(overridden && hours.valueAsNumber > 0 ? hours.valueAsNumber : facts.spin_hours),
       }) : '';
+      if (Number.isFinite(facts.wide_by)) reading.textContent += ' · ' + tubeReading(facts);
       const lines = [];
+      if (!facts.fluid && !tubeOverridden) {
+        lines.push(t('Fatter than R / r = 2.04 no doughnut of fluid rock can stand: its own pull would close the hole. The map eases its tube toward round.'));
+      }
       if (facts.beads) lines.push(t('Thinner than R / r = 3, a real ring would bead into moons (Dyson 1893). The map holds it together.'));
       if (overridden && hours.valueAsNumber > 0 && hours.valueAsNumber < facts.spin_hours) {
         lines.push(t('Faster than its own spin the outer equator grows lighter, and too fast flings it off.'));
       }
       warning.textContent = lines.join(' · ');
+    }
+    /* The section in a phrase: "tube 38% wider than tall, its narrow end
+       toward the hole". */
+    function tubeReading(facts) {
+      const percent = Math.round((facts.wide_by - 1) * 100);
+      if (percent < 1) return t('tube round');
+      if (facts.point === 'inward') return t('tube {percent}% wider than tall, its narrow end toward the hole', {percent});
+      if (facts.point === 'outward') return t('tube {percent}% wider than tall, its narrow end outward', {percent});
+      return t('tube {percent}% wider than tall', {percent});
     }
     const header = element('header');
     header.className = 'panel-title-row';
@@ -202,11 +255,12 @@
     document.body.append(dialog);
 
     function payload() {
-      const {name, seed, detail, torus_preset: _preset, count, controls: _controls, torus_spin, ...settings} = Object.fromEntries(new FormData(form));
-      if (torus_spin !== 'override' || depth.value !== 'advanced') {
-        settings.torus_spin_hours = 0;
-        settings.torus_physics_note = '';
-      }
+      const {name, seed, detail, torus_preset: _preset, count, controls: _controls, torus_spin, torus_tube, ...settings} = Object.fromEntries(new FormData(form));
+      const spinOwn = torus_spin !== 'override' || depth.value !== 'advanced';
+      const tubeOwn = torus_tube !== 'override' || depth.value !== 'advanced';
+      if (spinOwn) settings.torus_spin_hours = 0;
+      if (tubeOwn) settings.torus_tube_scale = 1;
+      if (spinOwn && tubeOwn) settings.torus_physics_note = '';
       for (const key of Object.keys(settings)) {
         if (key === 'generated_languages') settings[key] = settings[key] === 'yes';
         else if (!['generated_lore', 'civilisation', 'realm_source', 'torus_landform', 'torus_physics_note', 'torus_star'].includes(key)) {
@@ -241,6 +295,7 @@
         values.torus_year_earth_days = Number((saved.year_length_days * saved.day_length_hours / 24).toPrecision(6));
       }
       values.torus_spin = saved.torus_spin_hours ? 'override' : 'linked';
+      values.torus_tube = saved.torus_tube_scale != null && Number(saved.torus_tube_scale) !== 1 ? 'override' : 'physical';
       if (!saved.torus_spin_hours) delete values.torus_spin_hours;
       // The star the world was built under, whichever way it was chosen.
       values.torus_star = 'custom';

@@ -196,22 +196,80 @@
      when uTorus is set, its major and minor radii, web/flythrough-torus.js:
      uSeaGrid.xy then its texels round the hole and round the tube, each
      seam once; a ring's when radius is above 0, else a flat sheet's). */
+  /* A doughnut's tube section (web/flythrough-torus.js tubeOf, after
+     uTorus): uTubePolar its polar radius about the tube's centre in units
+     of r, sum c[n] cos(n theta); uTubeArc the angle round the tube by arc
+     length, v = theta + sum b[n-1] sin(n theta); uTubeRound 1 on a round
+     tube (both then unread); uTubeLip the bound tubeField scales its gap
+     by so tracing never oversteps. The cosines and sines run by the angle
+     sum, two products a term. uTubeCentre: the spin axis's reach from the
+     scene's origin, R + r x(0). */
+  const TUBE_AT = `
+    uniform float uTubePolar[25];
+    uniform float uTubeArc[25];
+    uniform float uTubeRound;
+    uniform float uTubeLip;
+    uniform float uTubeCentre;
+    /* The section's polar radius and its slope at theta, units of r. */
+    vec2 tubeRadius(float theta) {
+      if (uTubeRound > 0.5) return vec2(1.0, 0.0);
+      float c1 = cos(theta), s1 = sin(theta), cn = 1.0, sn = 0.0;
+      vec2 sum = vec2(0.0);
+      for (int n = 0; n < 25; n++) {
+        sum += vec2(uTubePolar[n] * cn, -float(n) * uTubePolar[n] * sn);
+        float next = cn * c1 - sn * s1;
+        sn = sn * c1 + cn * s1;
+        cn = next;
+      }
+      return sum;
+    }
+    float tubeV(float theta) {
+      if (uTubeRound > 0.5) return theta;
+      float c1 = cos(theta), s1 = sin(theta), cn = c1, sn = s1, v = theta;
+      for (int n = 0; n < 25; n++) {
+        v += uTubeArc[n] * sn;
+        float next = cn * c1 - sn * s1;
+        sn = sn * c1 + cn * s1;
+        cn = next;
+      }
+      return v;
+    }
+    vec3 tubeCentred(vec3 p) {
+      float centre = uTubeRound > 0.5 ? uTorus.x + uTorus.y : uTubeCentre;
+      return vec3(p.x, p.y + centre, p.z);
+    }
+    /* The sea-level surface's distance at a centred point (a bound off a
+       round tube), negative inside. */
+    float tubeField(vec3 q) {
+      vec2 m = vec2(length(q.xy) - uTorus.x, q.z);
+      if (uTubeRound > 0.5) return length(m) - uTorus.y;
+      return (length(m) - uTorus.y * tubeRadius(atan(m.y, m.x)).x) * uTubeLip;
+    }
+    /* The ground's up at a centred point: the section's normal there. */
+    vec3 tubeUp(vec3 q) {
+      float reach = length(q.xy);
+      if (uTubeRound > 0.5) return normalize(vec3(q.xy / max(reach, 1.0) * (reach - uTorus.x), q.z));
+      float theta = atan(q.z, reach - uTorus.x);
+      vec2 s = tubeRadius(theta);
+      float c = cos(theta), sn = sin(theta);
+      vec2 n = normalize(vec2(s.y * sn + s.x * c, -(s.y * c - s.x * sn)));
+      return normalize(vec3(q.xy / max(reach, 1.0) * n.x, n.y));
+    }`;
   const SHORE_AT = `
     uniform sampler2D uSeaMap;
     uniform vec4 uSeaGrid;
     uniform vec2 uTorus;
-    vec3 torusCentred(vec3 p) { return vec3(p.x, p.y + uTorus.x + uTorus.y, p.z); }
-    /* The angles round the hole and round the tube of a scene point. */
+    ${TUBE_AT}
+    vec3 torusCentred(vec3 p) { return tubeCentred(p); }
+    /* The angles round the hole and round the tube (by arc length) of a
+       scene point. */
     vec2 torusAngles(vec3 p) {
       vec3 q = torusCentred(p);
-      return vec2(atan(q.x, q.y), atan(q.z, length(q.xy) - uTorus.x));
+      return vec2(atan(q.x, q.y), tubeV(atan(q.z, length(q.xy) - uTorus.x)));
     }
-    /* Away from the tube's centre: the ground's up on a doughnut. */
-    vec3 torusUp(vec3 p) {
-      vec3 q = torusCentred(p);
-      float reach = length(q.xy);
-      return normalize(vec3(q.xy / max(reach, 1.0) * (reach - uTorus.x), q.z));
-    }
+    /* The ground's up on a doughnut: its section's normal, away from the
+       tube's centre on a round tube. */
+    vec3 torusUp(vec3 p) { return tubeUp(torusCentred(p)); }
     vec4 catmullRom(float t) {
       float t2 = t * t, t3 = t2 * t;
       return vec4(-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0,
@@ -243,7 +301,7 @@
      a point facing away from the sun is dark by its own light already.
      Sphere traced on the doughnut at sea level; needs SHORE_AT. */
   const TORUS_SUN = `
-    float torusField(vec3 q) { return length(vec2(length(q.xy) - uTorus.x, q.z)) - uTorus.y; }
+    float torusField(vec3 q) { return tubeField(q); }
     float torusSunlit(vec3 p, vec3 sun) {
       if (uTorus.y <= 0.0) return 1.0;
       vec3 q = torusCentred(p);
@@ -308,6 +366,7 @@
     attribute float aLack;
     uniform float uRingRadius;
     uniform vec2 uTorus;
+    ${TUBE_AT}
     uniform float uMinPixels;
     /* Whether the doughnut (at sea level, a little shrunk) stands between
        two scene points: sphere traced from the first. */
@@ -318,8 +377,7 @@
       float t = 0.0;
       for (int k = 0; k < 32; k++) {
         vec3 p = from + way * t;
-        vec3 q = vec3(p.x, p.y + uTorus.x + uTorus.y, p.z);
-        float d = length(vec2(length(q.xy) - uTorus.x, q.z)) - uTorus.y;
+        float d = tubeField(tubeCentred(p));
         if (d < -0.01 * uTorus.y) return true;
         t += max(abs(d), 0.01 * uTorus.y);
         if (t >= span - 0.02 * uTorus.y) return false;
@@ -350,9 +408,7 @@
       float far = length(toEye);
       vec3 up = uRingRadius > 0.0 ? vec3(normalize(vec2(-world.x, uRingRadius - world.y)), 0.0) : vec3(0.0, 1.0, 0.0);
       if (uTorus.y > 0.0) {
-        vec3 q = vec3(world.x, world.y + uTorus.x + uTorus.y, world.z);
-        float reach = length(q.xy);
-        up = normalize(vec3(q.xy / max(reach, 1.0) * (reach - uTorus.x), q.z));
+        up = tubeUp(tubeCentred(world.xyz));
         // Drawn nearer the eye (below), a river behind the doughnut's own
         // curve came through the water in front of it: one the doughnut
         // hides from the eye is not drawn (its sides past the banks).
@@ -863,7 +919,9 @@
         uRingLamp: { value: new T.Color(0, 0, 0) },
         uSeaMap: { value: null }, uSeaGrid: { value: [1, 1, 1, 1] }, uSeaCut: { value: 0 },
         uTorus: { value: new T.Vector2(0, 0) }, uTorusEye: { value: new T.Vector2(0, 0) },
-        uTorusSun: { value: new T.Vector3(0, 1, 0) } };
+        uTorusSun: { value: new T.Vector3(0, 1, 0) },
+        uTubePolar: { value: new Array(25).fill(0) }, uTubeArc: { value: new Array(25).fill(0) },
+        uTubeRound: { value: 1 }, uTubeLip: { value: 1 }, uTubeCentre: { value: 0 } };
       skyMaterial = new T.ShaderMaterial({
         vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: T.BackSide,
         depthWrite: false, depthTest: false,
@@ -885,6 +943,9 @@
           uRingNight: ringUniforms.uRingNight, uRingSoft: ringUniforms.uRingSoft, uRingLampOn: { value: 0 },
           uSeaMap: ringUniforms.uSeaMap, uSeaGrid: ringUniforms.uSeaGrid,
           uTorus: ringUniforms.uTorus, uTorusEye: ringUniforms.uTorusEye,
+          uTubePolar: ringUniforms.uTubePolar, uTubeArc: ringUniforms.uTubeArc,
+          uTubeRound: ringUniforms.uTubeRound, uTubeLip: ringUniforms.uTubeLip,
+          uTubeCentre: ringUniforms.uTubeCentre,
         },
       });
       // A doughnut's sea, the same water writing its depth: its pieces'
@@ -986,6 +1047,15 @@
       waterMaterial.uniforms.uRingRadius.value = ring ? ring.radius : 0;
       ringUniforms.uRingRadius.value = ring ? ring.radius : 0;
       ringUniforms.uTorus.value.set(torus ? torus.major : 0, torus ? torus.minor : 0);
+      // Its tube's section (web/flythrough-torus.js tubeOf).
+      const section = (torus?.tube || tori?.ROUND)?.uniforms;
+      if (section) {
+        ringUniforms.uTubePolar.value.splice(0, 25, ...section.polar);
+        ringUniforms.uTubeArc.value.splice(0, 25, ...section.arc);
+        ringUniforms.uTubeRound.value = section.round;
+        ringUniforms.uTubeLip.value = section.lipschitz;
+        ringUniforms.uTubeCentre.value = torus ? tori.axisOffset(torus) : 0;
+      }
     }
 
     /* A doughnut's sea: each piece of the ground carries its own, on the

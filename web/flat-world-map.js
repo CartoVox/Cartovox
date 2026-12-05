@@ -140,6 +140,7 @@
       [t('Outer equator (km round)'), grouped(torus.outer_circumference_km)],
       [t('Inner equator (km round)'), grouped(torus.inner_circumference_km)],
       [t('Round the tube (km)'), grouped(torus.tube_circumference_km)],
+      ...tubeFacts(torus.tube),
       [t('Mass'), t('{mass} Earth masses', { mass: grouped(torus.mass_earths, 3) })],
       [t('Day length (hours)'), grouped(torus.spin_hours, 2)],
       [t('Gravity'), t('Outer equator {outer} g · poles {poles} g · inner equator {inner} g · strongest {most} g at {at}° round the tube', {
@@ -153,6 +154,30 @@
       ...(torus.author_override ? [[t('Spin'), t('The author’s, not the shape’s own: the doughnut’s own spin is {hours} h.', { hours: grouped(torus.equilibrium_hours, 2) })]] : []),
       ...(torus.physics_note ? [[t('Lore explanation (optional)'), torus.physics_note]] : []),
     ];
+  }
+
+  /* A doughnut's tube section (world/torus_world.py tube_facts): its size
+     and shape, the author's scale of it, and what a fatter ring than any
+     fluid one could be leaves the ground. */
+  function tubeFacts(tube) {
+    if (!tube) return [];
+    const percent = Math.round((Number(tube.wide_by) - 1) * 100);
+    const size = { width: grouped(tube.width_km), height: grouped(tube.height_km), percent };
+    const shape = tube.round || percent < 1 ? t('Round, {width} km across', size)
+      : tube.point === 'inward' ? t('{width} km wide and {height} km tall: {percent}% wider than tall, its narrow end toward the hole', size)
+        : tube.point === 'outward' ? t('{width} km wide and {height} km tall: {percent}% wider than tall, its narrow end outward', size)
+          : t('{width} km wide and {height} km tall: {percent}% wider than tall', size);
+    const rows = [[t('Tube shape'), shape]];
+    if (Number(tube.scale) !== 1) {
+      rows.push([t('Tube shape'), t('The author’s: {scale}× the departure from round physics gives.', { scale: grouped(tube.scale, 2) })]);
+    }
+    if (!tube.fluid) {
+      rows.push([t('Stability'), t('Fatter than R / r = 2.04 no doughnut of fluid rock can stand: its own pull would close the hole. The map eases its tube toward round.')]);
+    }
+    if (Number(tube.sideways_ms2) >= 0.05) {
+      rows.push([t('Sideways pull'), t('Up to {pull} m/s² along the ground, where its tube is not the level shape', { pull: grouped(tube.sideways_ms2, 2) })]);
+    }
+    return rows;
   }
 
   /* The card's facts, as [label, value] rows. */
