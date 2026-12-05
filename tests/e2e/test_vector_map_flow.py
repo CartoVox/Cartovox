@@ -241,3 +241,41 @@ def test_themes_greyscale_heightmap_and_layer_tints(atlas_page):
     looks.select_option("natural")
     page.wait_for_function(
         "document.getElementById('map-shallows-select').disabled === false")
+
+
+def test_star_poster_uses_the_shared_print_setup_and_verifies_its_pdf(atlas_page):
+    from playwright.sync_api import expect
+    from pypdf import PdfReader
+    from e2e.test_planet_observatory_flow import _open
+
+    page, _ = _open(atlas_page)
+    page.locator('#sky-export-what').select_option('poster:pdf')
+    page.locator('#sky-export').click()
+    modal = page.locator('#vector-map-modal')
+    expect(modal).to_be_visible()
+    expect(modal.locator('#vector-map-title')).to_have_text('Star-map wall poster', use_inner_text=True)
+    expect(modal.locator('#vector-map-layers')).to_be_hidden()
+    preflight = modal.locator('#vector-map-preflight')
+    expect(preflight).to_contain_text('Will be: 36 x 24 in landscape, vector artwork, CMYK')
+    modal.locator('#vector-map-size').select_option('custom')
+    modal.locator('#vector-map-page-width').fill('20')
+    modal.locator('#vector-map-page-height').fill('31')
+    modal.get_by_label('Include an orrery inset').check()
+    expect(preflight).to_contain_text('Will be: 31 x 20 in landscape, vector artwork, CMYK')
+    with page.expect_download(timeout=120_000) as result:
+        modal.locator('#btn-vector-map-export').click()
+    assert result.value.suggested_filename.endswith('_star_poster-cmyk.pdf')
+    pdf = PdfReader(result.value.path())
+    assert pdf.trailer['/Root']['/OutputIntents'][0].get_object()['/OutputConditionIdentifier'] == 'FOGRA39'
+    expect(preflight).to_contain_text(
+        'Checked in the file: 31 x 20 in landscape, vector artwork, CMYK, fonts embedded, one flat page')
+    assert modal.locator('.modal-content').evaluate('e => e.scrollWidth <= e.clientWidth + 1')
+    modal.locator('#btn-vector-map-cancel').click()
+    expect(modal).to_be_hidden()
+    expect(page.locator('#sky-observatory')).to_be_visible()
+    page.get_by_role('button', name='Close sky & planet', exact=True).click()
+    page.locator('#btn-close-weather-year').click()
+    open_world_export_formats(page)
+    page.locator('#btn-dl-vector-map').click()
+    expect(modal.locator('#vector-map-title')).to_have_text('Vector map', use_inner_text=True)
+    expect(modal.locator('#vector-map-size')).to_have_value('a3')

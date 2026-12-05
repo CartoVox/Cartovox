@@ -361,6 +361,7 @@ SERVICE_OWNER_RULES = (
     ("/export/world-bible", "world.world_bible"),
     ("/export/offline-web-map", "world.offline_web_map"),
     ("/export/vector-map/", "world.vector_map"),
+    ("/export/star-poster/", "world.star_chart"),
     ("/export/", "world.export"),
     ("/project-backup", "world.project_backup"),
     ("/trash", "world.manager"),
@@ -438,7 +439,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "text/plain", "binary"
     elif pattern.endswith(("/export/svg", "/export/vector-map/svg")):
         media_type, shape = "image/svg+xml", "binary"
-    elif pattern.endswith("/export/vector-map/pdf"):
+    elif pattern.endswith(("/export/vector-map/pdf", "/export/star-poster/pdf")):
         media_type, shape = "application/pdf", "binary"
     elif pattern.endswith("/export/geojson"):
         media_type, shape = "application/geo+json", "object"
@@ -519,7 +520,7 @@ def _side_effect(method: str, pattern: str) -> str:
         if pattern.endswith((
                 "/downscale/image", "/downscale/sharpen", "/erosion-lab/overlay",
                 "/export/mercator", "/export/projection",
-                "/export/vector-map/svg", "/export/vector-map/pdf",
+                "/export/vector-map/svg", "/export/vector-map/pdf", "/export/star-poster/pdf",
                 "/export/offline-web-map", "/export/world-bible", "/manuscript/export", "/manuscript/ebook-check",
                 "/render-studio/download", "/render-studio/psd",
                 "/render-studio/view", "/tester-report/download", "/style-pack/file")):

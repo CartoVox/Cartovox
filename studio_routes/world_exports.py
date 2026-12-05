@@ -475,6 +475,47 @@ def get_vector_map_plan(world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def _star_poster_options(query: Query) -> dict:
+    from world.ui_text import language
+
+    return {"size": _query_value(query, "size") or "poster-24x36",
+            "page_width": _query_value(query, "page_width") or None,
+            "page_height": _query_value(query, "page_height") or None,
+            "page_unit": _query_value(query, "page_unit") or None,
+            "colour": _query_value(query, "colour") or "cmyk",
+            "language": language(_query_value(query, "lang", "en")),
+            "orrery": _query_value(query, "orrery") == "1",
+            "day": _query_value(query, "day", "0")}
+
+
+def get_star_poster_plan(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> RouteResponse:
+    from world.star_chart import poster_plan
+    try:
+        return JsonResponse(poster_plan(world_dir, **_star_poster_options(query)))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_star_poster(_world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    from world.star_chart import export_poster
+    from world.vector_map import vector_file_suffix
+
+    try:
+        options = _star_poster_options(query)
+        result = export_poster(world_dir, **options)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    suffix = vector_file_suffix("pdf", "margins", result["colour"])
+    return FileResponse(result["path"], download_name=f"{_stem(world_dir)}_star_poster{suffix}.pdf",
+                        content_type="application/pdf")
+
+
 def _features_document(world_dir: str) -> dict:
     """The saved features with the coastline traced fresh from the land mask.
 
@@ -1696,6 +1737,10 @@ WORLD_EXPORT_ROUTES = (
                  r"export/vector-map/(?P<format>pdf)", get_vector_map),
     _world_route("/api/worlds/{world_id}/export/vector-map/plan",
                  "export/vector-map/plan", get_vector_map_plan),
+    _world_route("/api/worlds/{world_id}/export/star-poster/plan",
+                 "export/star-poster/plan", get_star_poster_plan),
+    _world_route("/api/worlds/{world_id}/export/star-poster/pdf",
+                 "export/star-poster/pdf", get_star_poster),
     _world_route("/api/worlds/{world_id}/export/polyhedral",
                  "export/polyhedral", get_polyhedral_map),
     _world_route("/api/worlds/{world_id}/export/globe-gores",

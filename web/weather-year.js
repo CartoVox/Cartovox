@@ -282,6 +282,7 @@
       const Sky = typeof module !== 'undefined' && module.exports
         ? require('./sky-observatory.js') : globalThis.AtlasSkyObservatory;
       const observatory = Sky?.create({document:doc, window:win, state, fetch:request,
+        openStarPoster: context.openStarPoster,
         // The shared date when one was told, else this step's.
         getDay:()=>Helpers?.sharedWorldDate?.(state.activeWorldId) ?? (year.index?.dates?.[year.step]?.day_of_year || 0),
         onClose:()=>{if(isOpen())startAnimation();}});

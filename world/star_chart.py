@@ -18,6 +18,8 @@ app; until now the catalogue left only as JSON. This module draws it:
 * **Tonight's sky** for a place, a day and an hour: the stars above the
   horizon as the observer sees them looking up, the zenith at the centre and
   north at the top, from the same reading the observatory's Night sky draws.
+* **A wall poster** for a print shop: both hemispheres, a magnitude scale,
+  a constellation key, and an optional inset with the system from above.
 * **A handout** for the table: both skies with the author's constellations,
   named as one culture names them in its tongue (world/sky_lore.py), and
   their stories on the back.
@@ -162,8 +164,10 @@ def _month_ticks(cfg) -> List[Dict[str, Any]]:
 
 
 def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, str], language: str,
-                months: List[Mapping[str, Any]], chosen: Optional[str] = None):
+                months: List[Mapping[str, Any]], chosen: Optional[str] = None,
+                *, poster_scale: Optional[float] = None):
     from .climograph import plain
+    scale = poster_scale or 1.0
     reach = 90.0 + CHART_REACH_DEG
     stars = data["stars"]
     ra = np.array([s["ra_deg"] for s in stars])
@@ -176,31 +180,31 @@ def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, st
     axes.set_ylim(-reach - 14, reach + 14)
     axes.axis("off")
     from matplotlib.patches import Circle
-    axes.add_patch(Circle((0, 0), reach, facecolor=ink["paper"], edgecolor=ink["rim"], linewidth=1.2, zorder=0))
+    axes.add_patch(Circle((0, 0), reach, facecolor=ink["paper"], edgecolor=ink["rim"], linewidth=1.2 * scale, zorder=0))
     # The grid: declination every 30 degrees, right ascension every 30.
     for ring in (30.0, 60.0, 90.0, 120.0):
         if ring <= reach:
             axes.add_patch(Circle((0, 0), ring, facecolor="none", edgecolor=ink["grid"],
-                                  linewidth=0.6 if ring != 90.0 else 1.0, zorder=1))
+                                  linewidth=(0.6 if ring != 90.0 else 1.0) * scale, zorder=1))
     # The degrees of right ascension stand just inside the rim and the
     # months outside it, as a printed planisphere sets its two scales: side
     # by side outside the rim, a month falling near a 30-degree mark printed
     # its number over the degrees ("8" on "180°").
     from matplotlib import patheffects
-    halo = [patheffects.withStroke(linewidth=2.0, foreground=ink["paper"])]
+    halo = [patheffects.withStroke(linewidth=2.0 * scale, foreground=ink["paper"])]
     for step in range(0, 360, 30):
         gx, gy, _ = _project([step, step], [90.0 if north else -90.0, -CHART_REACH_DEG if north else CHART_REACH_DEG], north)
-        axes.plot(gx, gy, color=ink["grid"], linewidth=0.5, zorder=1)
+        axes.plot(gx, gy, color=ink["grid"], linewidth=0.5 * scale, zorder=1)
         lx, ly, _ = _project([step], [-(CHART_REACH_DEG - 6.0) if north else CHART_REACH_DEG - 6.0], north)
-        axes.text(lx[0], ly[0], f"{step}°", ha="center", va="center", fontsize=5.5, color=ink["text"],
+        axes.text(lx[0], ly[0], f"{step}°", ha="center", va="center", fontsize=5.5 * scale, color=ink["text"],
                   path_effects=halo, zorder=4.5)
     # The months on the rim, where the sun stands on their first day.
     for month in months:
         mx, my, _ = _project([month["ra"]], [-(CHART_REACH_DEG + 6.0) if north else CHART_REACH_DEG + 6.0], north)
         tx, ty, _ = _project([month["ra"]] * 2, [-(CHART_REACH_DEG - 1.0), -CHART_REACH_DEG] if north
                              else [CHART_REACH_DEG - 1.0, CHART_REACH_DEG], north)
-        axes.plot(tx, ty, color=ink["ecliptic"], linewidth=1.0, zorder=2)
-        axes.text(mx[0], my[0], month["label"], ha="center", va="center", fontsize=6.5,
+        axes.plot(tx, ty, color=ink["ecliptic"], linewidth=1.0 * scale, zorder=2)
+        axes.text(mx[0], my[0], month["label"], ha="center", va="center", fontsize=6.5 * scale,
                   color=ink["ecliptic"], weight="bold")
     for key, colour, style in (("ecliptic", ink["ecliptic"], "-"), ("moon_path", ink["moon"], (0, (4, 3)))):
         path = data.get(key)
@@ -210,10 +214,11 @@ def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, st
         px, py, pd = _project(pra, pdec, north)
         px = np.where(pd <= reach, px, np.nan)
         py = np.where(pd <= reach, py, np.nan)
-        axes.plot(px, py, color=colour, linewidth=0.9, linestyle=style, zorder=2)
+        axes.plot(px, py, color=colour, linewidth=0.9 * scale, linestyle=style, zorder=2)
     # The figures: their lines, and each name beside its brightest star.
     index = {s["id"]: i for i, s in enumerate(stars)}
-    for figure in data["figures"]:
+    numbers = []
+    for number, figure in enumerate(data["figures"], 1):
         anchor = None
         picked = chosen is not None and str(figure.get("id")) == str(chosen)
         faint = chosen is not None and not picked
@@ -222,31 +227,35 @@ def _hemisphere(axes, data: Mapping[str, Any], north: bool, ink: Mapping[str, st
             ia, ib = index[a], index[b]
             if distance[ia] > reach or distance[ib] > reach:
                 continue
-            axes.plot([x[ia], x[ib]], [y[ia], y[ib]], color=line, linewidth=1.8 if picked else 0.7,
+            axes.plot([x[ia], x[ib]], [y[ia], y[ib]], color=line, linewidth=(1.8 if picked else 0.7) * scale,
                       alpha=0.35 if faint else 1.0, zorder=3.5 if picked else 3)
             anchor = ia
         if anchor is None and figure["edges"]:
             first = index[figure["edges"][0][0]]
             anchor = first if distance[first] <= reach else None
-        if anchor is not None and not faint:
+        if anchor is not None and poster_scale is not None:
+            numbers.append((number, x[anchor], y[anchor]))
+        elif anchor is not None and not faint:
             axes.text(x[anchor], y[anchor] - 4.0, plain(figure["name"]), ha="center", va="top",
                       fontsize=8.5 if picked else 6.5, color=ink["chosen"] if picked else ink["text"],
                       style="italic", weight="bold" if picked else "normal", zorder=5)
     colours = np.array([_star_ink(s, ink) for s in stars], dtype=object)
-    axes.scatter(x[shown], y[shown], s=_size(mag[shown]), color=list(colours[shown]), linewidths=0, zorder=4)
+    axes.scatter(x[shown], y[shown], s=_size(mag[shown]) * scale ** 2, color=list(colours[shown]), linewidths=0, zorder=4)
     # The brightest stars by their own names, beside them (the figure's
     # name sits below its brightest star).
     for i, row in enumerate(stars):
-        if row.get("name") and distance[i] <= reach:
-            axes.text(x[i] + 2.5, y[i] + 1.0, plain(row["name"]), ha="left", va="bottom", fontsize=5.5,
+        if poster_scale is None and row.get("name") and distance[i] <= reach:
+            axes.text(x[i] + 2.5, y[i] + 1.0, plain(row["name"]), ha="left", va="bottom", fontsize=5.5 * scale,
                       color=ink["text"], zorder=5)
     star = pole_star(stars, north)
-    if star is not None:
+    if star is not None and poster_scale is None:
         i = index[star["id"]]
         axes.text(x[i] + 3.0, y[i] + 3.0, say(Text("Pole star"), language), fontsize=7, color=ink["text"],
                   weight="bold", zorder=5)
+    if poster_scale is not None:
+        _poster_numbers(axes, numbers, ink, scale)
     title = Text("Northern sky") if north else Text("Southern sky")
-    axes.text(0, reach + 9, say(title, language), ha="center", va="bottom", fontsize=11,
+    axes.text(0, reach + 9, say(title, language), ha="center", va="bottom", fontsize=11 * scale,
               color=ink["text"], weight="bold")
 
 
@@ -499,3 +508,131 @@ def _world_name(world_dir: str) -> str:
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
         name = ((summary.get("names") or {}).get("world")) if isinstance(summary.get("names"), Mapping) else None
     return " ".join(str(name or "this world").split())[:80]
+
+
+def _poster_numbers(axes, numbers, ink, scale):
+    """Space the printed constellation numbers and point back to their stars."""
+    grid = np.arange(-108., 109., 12.)
+    slots = [(x, y) for x in grid for y in grid if math.hypot(x, y) <= 105.]
+    for number, x, y in numbers:
+        xy = min(slots, key=lambda at: math.hypot(at[0] - x, at[1] - y))
+        slots.remove(xy)
+        axes.annotate(str(number), (x, y), xytext=xy, ha="center", va="center",
+                      fontsize=6.1 * scale, weight="bold", color=ink["text"], zorder=6,
+                      bbox={"boxstyle": "round,pad=0.11", "fc": ink["paper"],
+                            "ec": ink["grid"], "lw": .3 * scale},
+                      arrowprops={"arrowstyle": "-", "color": ink["line"], "lw": .4 * scale})
+
+
+def _poster_details(world_dir, *, size="poster-24x36", page_width=None, page_height=None,
+                    page_unit=None, colour="cmyk", language="en", orrery=False, day=0):
+    from pathlib import Path
+
+    from . import pdf_cmyk
+    from .config import load_saved_config
+    from .freshness import digest, input_stamp
+    from .manifest import read_json
+    from .sky_observatory import number, revision
+    from .vector_map import clean_options, sheet_layout, vector_file_suffix
+
+    options = clean_options(fmt="pdf", size=size, page_width=page_width, page_height=page_height,
+                            page_unit=page_unit, colour=colour)
+    if not options["page_mm"]:
+        raise ValueError(Text("Choose an exact poster size."))
+    root = Path(world_dir)
+    config_file = root / "world_config.json"
+    if not config_file.is_file() or not (root / "world_data.npz").is_file():
+        raise FileNotFoundError(Text("A star chart needs a saved world."))
+    year_day = 0.
+    if orrery:
+        cfg, _ = load_saved_config(read_json(config_file))
+        if cfg.world_shape != "globe":
+            raise ValueError(Text("Only a globe has an orrery: its sun does not circle a plane or a disc."))
+        year_day = number(day, 0, cfg.year_length_days - 1e-9, "day")
+    stamp = digest((revision(world_dir), input_stamp(world_dir, ("world.json", "world_summary.json"))))
+    options.update(language=language, orrery=orrery, day=year_day, sky_stamp=stamp)
+    layout = sheet_layout(options, 1.6, True)
+    suffix = vector_file_suffix("pdf", options["edges"], options["colour"])
+    target = root / "exports" / f"star_poster{suffix}.pdf"
+    return options, layout, target, pdf_cmyk.available()
+
+
+def poster_plan(world_dir, **options):
+    """Use the same sheet plan and measured record as the vector map."""
+    from .vector_map import sheet_preflight
+
+    cleaned, layout, target, cmyk_available = _poster_details(world_dir, **options)
+    predicted = {
+        "format": "pdf", "size": cleaned["size"], "exact": True, "unit": cleaned["page_unit"],
+        "edges": cleaned["edges"], "colour": cleaned["colour"], "vector_artwork": True,
+        "width_in": round(layout["width"] / 72.0, 3), "height_in": round(layout["height"] / 72.0, 3),
+        "orientation": layout["orientation"], "relief_dpi": None,
+    }
+    return {"predicted": predicted, "measured": sheet_preflight(target, cleaned),
+            "cmyk_available": cmyk_available}
+
+
+def _poster_figure(world_dir, options, layout):
+    from matplotlib.lines import Line2D
+    from .climograph import new_figure, plain
+    from .orrery_chart import _table, poster_inset
+
+    data = catalogue(world_dir)
+    language = options["language"]
+    ink = INKS["print"]
+    width, height = layout["width"], layout["height"]
+    scale = min(width / 800, height / 530)
+    figure = new_figure(width / 72, height / 72)
+    figure.set_facecolor(ink["paper"])
+    title = plain(say(Text("Star chart of {world}", world=_world_name(world_dir)), language))
+    figure.text(.035, .954, title, va="top", fontsize=min(25 * scale, width * .70 / len(title)),
+                weight="bold", color=ink["text"])
+    legend = [Line2D([0], [0], linestyle="none", marker="o", markeredgewidth=0,
+                     markersize=float(np.sqrt(_size(magnitude))) * scale,
+                     color=ink["star"], label=str(magnitude)) for magnitude in (0, 2, 4, 6)]
+    guide = figure.legend(handles=legend, title=say(Text("Apparent magnitude"), language),
+                          loc="upper right", bbox_to_anchor=(.969, .96), ncol=4,
+                          frameon=False, borderaxespad=0, fontsize=9 * scale)
+    guide.get_title().set_fontsize(9 * scale)
+
+    upper_key = .251 if options["orrery"] else .201
+    chart_bottom = upper_key + .036
+    chart_height = .891 - chart_bottom
+    months = _month_ticks(data["cfg"])
+    for left, north in ((.026, True), (.508, False)):
+        _hemisphere(figure.add_axes((left, chart_bottom, .466, chart_height)), data, north,
+                    ink, language, months, poster_scale=scale)
+
+    figure.text(.035, upper_key, say(Text("Constellations"), language), fontsize=11 * scale,
+                weight="bold", color=ink["text"])
+    labels = [(index, _figure_ink(row, ink), row["name"])
+              for index, row in enumerate(data["figures"], 1)]
+    if labels:
+        _table(figure, labels, .035, upper_key - .021, .577 if options["orrery"] else .934,
+               upper_key - .09, scale, columns=3 if options["orrery"] else 4)
+    if options["orrery"]:
+        poster_inset(figure, data["cfg"], data["setup"], options["day"], language, scale)
+    line = Text("Right ascension is marked in degrees. The circles show declination.")
+    if months:
+        line = Text("Right ascension is marked in degrees. The circles show declination. Rim numbers mark the months.")
+        figure.text(.035, .027, say(Text("Solid line: the sun's path. Dashed line: the moon's."), language),
+                    fontsize=7.4 * scale, color=ink["text"])
+    figure.text(.035, .048, say(line, language), fontsize=7.4 * scale, color=ink["text"])
+    return figure
+
+
+def export_poster(world_dir, **options):
+    """Write the all-sky poster as a flat vector PDF and prove the finished file."""
+    from .climograph import figure_bytes
+    from .pdf_cmyk import UNAVAILABLE
+    from .vector_map import PRINT_DPI, write_sheet_file
+
+    cleaned, layout, target, cmyk_available = _poster_details(world_dir, **options)
+    if cleaned["colour"] == "cmyk" and not cmyk_available:
+        raise ValueError(UNAVAILABLE)
+    payload = figure_bytes(_poster_figure(world_dir, cleaned, layout), "pdf", PRINT_DPI)
+    facts = write_sheet_file(target, payload, cleaned, {
+        "exact": True, "orientation": layout["orientation"], "unit": cleaned["page_unit"],
+        "vector_artwork": True,
+    })
+    return {"path": str(target), "colour": cleaned["colour"], "preflight": facts}

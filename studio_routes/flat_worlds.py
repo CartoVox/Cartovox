@@ -544,7 +544,8 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_exports": frozenset({"export/hexcrawl", "export/vtt-map", "export/foundry-module", "export/heightmap", "export/obj", "export/stl", "export/glb",
                                 "export/project_backup", "export/mbtiles",
                                 "export/xyz-tiles", "recipe",
-                                "codex/zip", "export/story-canvas"}) | ATLAS_EXPORTS,
+                                "codex/zip", "export/story-canvas", "export/star-poster/plan",
+                                "export/star-poster/pdf"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
         "observatory", "observatory/constellations", "observatory/constellations/lore", "body-maps",
         "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "colour-ramps", "furniture-designs", "presentation", "manuscript", "lore_overrides",

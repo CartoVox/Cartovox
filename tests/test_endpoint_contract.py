@@ -177,6 +177,12 @@ def test_binary_and_structured_response_contracts_are_honest():
     assert vector_svg["response"]["shape"] == vector_pdf["response"]["shape"] == "binary"
     assert vector_pdf["side_effect"] == "derived-artifact-write"
     assert vector_svg["owner"]["service"] == "world.vector_map"
+    poster_pdf = rows["GET /api/worlds/{world_id}/export/star-poster/pdf"]
+    poster_plan = rows["GET /api/worlds/{world_id}/export/star-poster/plan"]
+    assert poster_pdf["response"]["media_type"] == "application/pdf"
+    assert poster_pdf["side_effect"] == "derived-artifact-write"
+    assert poster_plan["side_effect"] == "read-only"
+    assert poster_plan["owner"]["service"] == "world.star_chart"
     assert rows[
         "GET /api/worlds/{world_id}/export/project_backup"
     ]["response"]["media_type"] == "application/x-atlas-project"

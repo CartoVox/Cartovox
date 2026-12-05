@@ -3940,6 +3940,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 .vector-map-content .vector-map-preflight { margin: var(--space-2) 0 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.4; }
 .vector-map-content .vector-map-preflight[hidden] { display: none; }
 .vector-map-content .vector-map-preflight.is-measured { color: var(--ink); }
+#vector-map-modal[data-print-subject="stars"] [data-vector-only],
+#vector-map-modal:not([data-print-subject="stars"]) [data-star-poster-only] { display: none; }
+.star-poster-host { box-sizing: border-box; position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: transparent; }
 .vector-map-layers {
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 14px;
   margin: 0; padding: var(--space-3) 14px 14px; border: 1px solid var(--rule-2);

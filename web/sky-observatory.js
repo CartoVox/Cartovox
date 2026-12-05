@@ -25,7 +25,7 @@
  const EXPORTS=[['catalogue','Sky catalogue (JSON)'],['north:png','Northern star chart (PNG)'],['north:svg','Northern star chart (SVG)'],
   ['south:png','Southern star chart (PNG)'],['south:svg','Southern star chart (SVG)'],['both:pdf','Planisphere for print, both skies (PDF)'],
   ['tonight:png','Tonight’s sky here (PNG)'],['tonight:svg','Tonight’s sky here (SVG)'],
-  ['handout:pdf','Star chart handout with stories (PDF)']];
+  ['handout:pdf','Star chart handout with stories (PDF)'],['poster:pdf','Star-map wall poster']];
  const LAYERS=[['daylight','Day & night'],['polar','Polar day / night'],['aurora','Auroral oval scenario'],['eclipse','Solar eclipse footprint'],['stars','Night sky'],['impacts','Authored impact zones'],['craters','Impact history']];
  /* The key for each picture, in the colours world/sky_observatory.py paints
     with: a swatch, a line or the observer's ring. */
@@ -623,6 +623,11 @@
      observer at the chosen day and hour, as a night sky. */
   async function exportChart(what){const id=worldId||state.activeWorldId;if(!id)return;
    const[kind,format]=what.split(':');
+   if(kind==='poster'){
+    pause();
+    context.openStarPoster?.({day:Number(node('sky-day').value)||0,allowInset:!data?.flat_sheet&&!data?.disc});
+    return;
+   }
    const lang=globalThis.__atlasInterfaceLanguage?.language?.()||'en';
    const params=new URLSearchParams({kind,format,lang,style:kind==='tonight'?'night':'print'});
    // A handout carries the constellations' stories on its back (world/star_chart.py).

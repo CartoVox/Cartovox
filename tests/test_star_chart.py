@@ -101,3 +101,63 @@ def test_the_degrees_stand_inside_the_rim_and_the_months_outside(world):
                if text.get_text() in {row["label"] for row in months}]
     assert len(degrees) == 12 and len(numbers) == 12
     assert max(degrees) < reach < min(numbers)
+
+
+def test_the_wall_poster_shares_the_print_plan_cmyk_and_measured_file(world):
+    from pathlib import Path
+
+    from pypdf import PdfReader
+    from studio_routes.world_exports import get_star_poster, get_star_poster_plan
+    from world import pdf_cmyk
+    from world.sky_observatory import revision, save
+
+    if not pdf_cmyk.available():
+        pytest.skip(pdf_cmyk.UNAVAILABLE)
+    planets = [{"name": f"Planet {index}", "distance_au": 2.4 + .4 * index}
+               for index in range(1, 16)]
+    planets.append({"name": "Wandering Pearl", "distance_au": 9.0})
+    save(world, {"revision": revision(world), "setup": {
+        "constellation_names": ["The River Treaty"],
+        "planets": planets,
+        "belt_inner_au": 1.8, "belt_outer_au": 2.1,
+    }})
+    query = {"size": ["custom"], "page_width": ["20"], "page_height": ["32"],
+             "page_unit": ["in"], "colour": ["cmyk"], "orrery": ["1"], "day": ["40"]}
+    plan = get_star_poster_plan("w1", world, query, {}).body
+    assert plan["predicted"]["vector_artwork"] and plan["cmyk_available"]
+    assert plan["predicted"]["width_in"] == 32. and plan["predicted"]["height_in"] == 20.
+    assert plan["measured"] is None
+
+    response = get_star_poster("w1", world, query, {})
+    assert response.status == 200
+    assert response.download_name.endswith("_star_poster-cmyk.pdf")
+    reader = PdfReader(response.path)
+    page, = reader.pages
+    assert float(page.mediabox.width) == pytest.approx(32 * 72)
+    assert float(page.mediabox.height) == pytest.approx(20 * 72)
+    text = page.extract_text()
+    for label in ("Northern sky", "Southern sky", "Apparent magnitude", "The River Treaty",
+                  "Orrery", "Planet 15", "Wandering Pearl", "Asteroid belt"):
+        assert label in " ".join(text.split())
+    intention, = reader.trailer["/Root"]["/OutputIntents"]
+    assert intention.get_object()["/OutputConditionIdentifier"] == "FOGRA39"
+    measured = get_star_poster_plan("w1", world, query, {}).body["measured"]
+    assert measured["vector_artwork"] and measured["fonts_embedded"] and measured["fonts"]
+    assert measured["pages"] == 1 and not measured["optional_content"]
+    assert not measured["images"] and measured["min_image_dpi"] is None
+    assert measured["colour"] == "cmyk" and measured["output_intent"]["components"] == 4
+    assert get_star_poster_plan("w1", world, {**query, "day": ["41"]}, {}).body["measured"] is None
+    target = Path(response.path)
+    target.rename(target.with_suffix(".checked.pdf"))
+    target.write_bytes(b"the previously checked file has been replaced")
+    assert get_star_poster_plan("w1", world, query, {}).body["measured"] is None
+
+
+def test_wall_poster_without_inset_uses_the_exact_srgb_preset(world):
+    from pypdf import PdfReader
+
+    result = sc.export_poster(world, size="poster-18x24", colour="srgb")
+    facts = result["preflight"]
+    assert facts["page_in"] == [24., 18.] and facts["fonts_embedded"]
+    assert facts["colour"] == "rgb" and facts["output_intent"] is None
+    assert "Orrery" not in PdfReader(result["path"]).pages[0].extract_text()

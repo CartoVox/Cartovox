@@ -10089,28 +10089,28 @@
       <div class="modal-content atlas-pdf-content vector-map-content">
         <div class="modal-head">
           <div>
-            <span class="eyebrow" data-i18n="Map deliverable">Map deliverable</span>
-            <h2 id="vector-map-title" data-i18n="Vector map">Vector map</h2>
+            <span class="eyebrow" data-vector-only data-i18n="Map deliverable">Map deliverable</span>
+            <h2 id="vector-map-title"><span data-vector-only data-i18n="Vector map">Vector map</span><span data-star-poster-only data-i18n="Star-map wall poster">Star-map wall poster</span></h2>
           </div>
           <button type="button" id="btn-vector-map-close" class="close-modal" data-panel-close
                   aria-label="Close vector map setup" data-i18n-attrs="aria-label">&times;</button>
         </div>
         <div class="modal-body atlas-pdf-body">
           <div class="atlas-pdf-fields">
-            <label><span data-i18n="Format">Format</span>
+            <label data-vector-only><span data-i18n="Format">Format</span>
               <select id="vector-map-format">
                 <option value="svg" selected data-i18n="SVG, named layers">SVG, named layers</option>
                 <option value="pdf" data-i18n="PDF, one page">PDF, one page</option>
               </select>
             </label>
-            <label><span data-i18n="Land">Land</span>
+            <label data-vector-only><span data-i18n="Land">Land</span>
               <select id="vector-map-land">
                 <option value="bands" selected data-i18n="Elevation bands">Elevation bands</option>
                 <option value="biomes" data-i18n="Biomes">Biomes</option>
                 <option value="flat" data-i18n="One flat colour">One flat colour</option>
               </select>
             </label>
-            <label><span data-i18n="Realm palette">Realm palette</span>
+            <label data-vector-only><span data-i18n="Realm palette">Realm palette</span>
               <select id="vector-map-realm-palette">
                 <option value="" selected data-i18n="World default">World default</option>
                 <option value="default" data-i18n="Built-in palette">Built-in palette</option>
@@ -10156,7 +10156,11 @@
               <small id="vector-map-colour-wait" class="vector-map-wait" hidden
                      data-i18n="Print colour is for PDF: choose PDF as the format to set it.">Print colour is for PDF: choose PDF as the format to set it.</small>
             </label>
-            <label><span data-i18n="Page edges">Page edges</span>
+            <label id="vector-map-poster-inset-option" data-star-poster-only hidden>
+              <span><input id="vector-map-poster-inset" type="checkbox">
+                <span data-i18n="Include an orrery inset">Include an orrery inset</span></span>
+            </label>
+            <label data-vector-only><span data-i18n="Page edges">Page edges</span>
               <select id="vector-map-edges" disabled>
                 <option value="margins" selected data-i18n="White margins">White margins</option>
                 <option value="bleed" data-i18n="Bleed and crop marks">Bleed and crop marks</option>
@@ -10164,10 +10168,10 @@
               <small id="vector-map-edges-wait" class="vector-map-wait" hidden
                      data-i18n="Page edges are for PDF: choose PDF as the format to set them.">Page edges are for PDF: choose PDF as the format to set them.</small>
             </label>
-            <label><span data-i18n="Projection">Projection</span>
+            <label data-vector-only><span data-i18n="Projection">Projection</span>
               <output id="vector-map-projection"></output>
             </label>
-            <label><span data-i18n="Winds">Winds</span>
+            <label data-vector-only><span data-i18n="Winds">Winds</span>
               <select id="vector-map-wind-season" disabled>
                 <option value="annual" selected data-i18n="Year">Year</option>
                 <option value="midwinter" data-i18n="Midwinter">Midwinter</option>
@@ -10179,7 +10183,7 @@
                      data-i18n="Tick the winds layer first.">Tick the winds layer first.</small>
             </label>
           </div>
-          <fieldset id="vector-map-layers" class="vector-map-layers">
+          <fieldset id="vector-map-layers" data-vector-only class="vector-map-layers">
             <legend data-i18n="Layers, bottom to top">Layers, bottom to top</legend>
               <label data-i18n="Ocean"><input type="checkbox" name="vector-map-layer" value="ocean" checked> Ocean</label>
               <label data-i18n="Sea depths"><input type="checkbox" name="vector-map-layer" value="sea-depths" checked> Sea depths</label>
@@ -10206,7 +10210,7 @@
               <label data-i18n="Key and scale bar"
                      title="A key to the symbols on the map, a scale bar true at the equator and a north arrow." data-i18n-attrs="title"><input type="checkbox" name="vector-map-layer" value="key" checked> Key and scale bar</label>
           </fieldset>
-          <fieldset id="vector-map-themes" class="vector-map-layers">
+          <fieldset id="vector-map-themes" data-vector-only class="vector-map-layers">
             <legend data-i18n="Themes">Themes</legend>
               <label data-i18n="Bedrock geology"><input type="checkbox" name="vector-map-layer" value="geology"> Bedrock geology</label>
               <label data-i18n="Soils"><input type="checkbox" name="vector-map-layer" value="soils"> Soils</label>
@@ -10218,7 +10222,7 @@
               <label data-i18n="Prevailing winds"><input type="checkbox" name="vector-map-layer" value="winds"> Prevailing winds</label>
               <label data-i18n="Deposits"><input type="checkbox" name="vector-map-layer" value="deposits"> Deposits</label>
           </fieldset>
-          <p id="vector-map-note" class="side-note" data-keep-note></p>
+          <p id="vector-map-note" data-vector-only class="side-note" data-keep-note></p>
           <p id="vector-map-preflight" class="vector-map-preflight" aria-live="polite" hidden></p>
           <p id="vector-map-status" class="atlas-pdf-status" role="status"
              aria-live="polite" data-panel-status></p>

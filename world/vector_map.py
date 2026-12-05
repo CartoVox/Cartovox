@@ -3353,53 +3353,35 @@ def _record_options(cleaned: Mapping[str, Any]) -> Dict[str, Any]:
     return json.loads(json.dumps(dict(cleaned)))
 
 
-def export_vector_map(world_dir: str, **options: Any) -> Dict[str, Any]:
-    """Write the file under ``exports/`` and say what it is.
-
-    A PDF is measured once written (world/pdf_preflight.py) and the facts
-    kept beside it as ``<file>.json``, so the export panel can say what the
-    file is from the file itself; "cmyk" separates it first (world/pdf_cmyk.py).
-    """
+def write_sheet_file(target, payload: bytes, options, metadata):
+    """Publish a sheet and record the measurements of the same finished PDF."""
     import json
 
-    cleaned = clean_options(**options)
-    fmt = cleaned["format"]
-    if cleaned["colour"] == "cmyk":
-        from . import pdf_cmyk
-        if not pdf_cmyk.available():
-            raise ValueError(pdf_cmyk.UNAVAILABLE)
-    document = _build_document(world_dir, cleaned)
-    payload = (to_svg(document).encode("utf-8") if fmt == "svg"
-               else to_pdf(document, edges=cleaned["edges"]))
-    directory = os.path.join(world_dir, "exports")
+    from .freshness import file_hash
+
+    target = os.fspath(target)
+    directory = os.path.dirname(target)
     os.makedirs(directory, exist_ok=True)
-    suffix = vector_file_suffix(fmt, cleaned["edges"], cleaned["colour"])
-    target = os.path.join(directory, f"vector_map{suffix}.{fmt}")
+    record_path = target + ".json"
     handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
     facts = None
+    record = None
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(payload)
-        del payload
-        if cleaned["colour"] == "cmyk":
+        if options["colour"] == "cmyk":
             from .pdf_cmyk import convert_pdf
             convert_pdf(temporary)
-        if fmt == "pdf":
+        if options["format"] == "pdf":
             from .pdf_preflight import inspect_pdf
-            facts = inspect_pdf(temporary)
+            facts = {**inspect_pdf(temporary), **metadata}
+            record = {"options": _record_options(options), "pdf_hash": file_hash(temporary),
+                      "facts": facts}
         replace_file(temporary, target)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
-    size = os.path.getsize(target)
-    record_path = target + ".json"
-    if facts is not None:
-        from .freshness import file_hash
-        facts.update({"exact": document.exact, "orientation": document.orientation,
-                      "unit": cleaned["page_unit"],
-                      "relief": "shaded-relief" in cleaned["layers"]})
-        record = {"options": _record_options(cleaned), "pdf_hash": file_hash(target),
-                  "facts": facts}
+    if record is not None:
         handle, temporary = tempfile.mkstemp(dir=directory, suffix=".tmp")
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as stream:
@@ -3410,6 +3392,49 @@ def export_vector_map(world_dir: str, **options: Any) -> Dict[str, Any]:
                 os.unlink(temporary)
     elif os.path.exists(record_path):
         os.unlink(record_path)
+    return facts
+
+
+def sheet_preflight(target, options):
+    """Read the recorded check only if it still matches the bytes and choices."""
+    import json
+
+    from .freshness import file_hash
+
+    try:
+        with open(os.fspath(target) + ".json", encoding="utf-8") as stream:
+            record = json.load(stream)
+        if (isinstance(record, dict) and record.get("options") == _record_options(options)
+                and record.get("pdf_hash") == file_hash(target)):
+            return record.get("facts")
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def export_vector_map(world_dir: str, **options: Any) -> Dict[str, Any]:
+    """Write the file under ``exports/`` and say what it is.
+
+    A PDF is measured once written (world/pdf_preflight.py) and the facts
+    kept beside it as ``<file>.json``, so the export panel can say what the
+    file is from the file itself; "cmyk" separates it first (world/pdf_cmyk.py).
+    """
+    cleaned = clean_options(**options)
+    fmt = cleaned["format"]
+    if cleaned["colour"] == "cmyk":
+        from . import pdf_cmyk
+        if not pdf_cmyk.available():
+            raise ValueError(pdf_cmyk.UNAVAILABLE)
+    document = _build_document(world_dir, cleaned)
+    payload = (to_svg(document).encode("utf-8") if fmt == "svg"
+               else to_pdf(document, edges=cleaned["edges"]))
+    suffix = vector_file_suffix(fmt, cleaned["edges"], cleaned["colour"])
+    target = os.path.join(world_dir, "exports", f"vector_map{suffix}.{fmt}")
+    facts = write_sheet_file(target, payload, cleaned, {
+        "exact": document.exact, "orientation": document.orientation,
+        "unit": cleaned["page_unit"], "relief": "shaded-relief" in cleaned["layers"],
+    })
+    size = os.path.getsize(target)
     return {"path": target, "format": fmt, "bytes": size, "edges": cleaned["edges"],
             "colour": cleaned["colour"], "projection": document.projection,
             "fallback": document.fallback, "preflight": facts,
@@ -3424,8 +3449,6 @@ def vector_map_plan(world_dir: str, **options: Any) -> Dict[str, Any]:
     The sheet is laid out (not traced): an exact poster's size and the way it
     stands are known now; a paper width's height waits on its key.
     """
-    import json
-
     cleaned = clean_options(**options)
     if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
         raise FileNotFoundError("world_data.npz is required to draw this world")
@@ -3444,15 +3467,7 @@ def vector_map_plan(world_dir: str, **options: Any) -> Dict[str, Any]:
     if cleaned["format"] == "pdf":
         suffix = vector_file_suffix("pdf", cleaned["edges"], cleaned["colour"])
         target = os.path.join(world_dir, "exports", f"vector_map{suffix}.pdf")
-        try:
-            with open(target + ".json", encoding="utf-8") as stream:
-                record = json.load(stream)
-        except (OSError, ValueError):
-            record = None
-        if isinstance(record, dict) and record.get("options") == _record_options(cleaned):
-            from .freshness import file_hash
-            if os.path.isfile(target) and record.get("pdf_hash") == file_hash(target):
-                measured = record.get("facts")
+        measured = sheet_preflight(target, cleaned)
     return {"predicted": predicted, "measured": measured,
             "cmyk_available": pdf_cmyk.available()}
 

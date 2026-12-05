@@ -390,7 +390,7 @@
         listen(node('btn-dl-vector-map'), 'click', showVectorSetup);
         for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-realm-palette', 'vector-map-size', 'vector-map-layers',
           'vector-map-themes', 'vector-map-wind-season', 'vector-map-edges', 'vector-map-colour',
-          'vector-map-page-unit']) {
+          'vector-map-page-unit', 'vector-map-poster-inset']) {
           listen(node(id), 'change', renderVectorSetup);
         }
         for (const id of ['vector-map-page-width', 'vector-map-page-height']) {
@@ -1134,11 +1134,14 @@
         const boxes = [...(doc.querySelectorAll?.('input[name="vector-map-layer"]') || [])];
         return {
           ...vectorView(),
-          format: node('vector-map-format')?.value === 'pdf' ? 'pdf' : 'svg',
+          starPoster: Boolean(starPoster),
+          inset: Boolean(starPoster?.allowInset && node('vector-map-poster-inset')?.checked),
+          day: starPoster?.day || 0,
+          format: (starPoster || node('vector-map-format')?.value === 'pdf') ? 'pdf' : 'svg',
           land: node('vector-map-land')?.value || 'bands',
           realmPalette: node('vector-map-realm-palette')?.value || '',
           size: node('vector-map-size')?.value || 'a3',
-          layers: boxes.length ? boxes.filter(box => box.checked).map(box => box.value) : null,
+          layers: !starPoster && boxes.length ? boxes.filter(box => box.checked).map(box => box.value) : null,
           windSeason: node('vector-map-wind-season')?.value || 'annual',
           edges: node('vector-map-edges')?.value === 'bleed' ? 'bleed' : 'margins',
           colour: node('vector-map-colour')?.value === 'cmyk' ? 'cmyk' : 'srgb',
@@ -1187,6 +1190,21 @@
         return query;
       }
 
+      function starPosterQuery(choices) {
+        const params = new URLSearchParams({size: choices.size, colour: choices.colour,
+          lang: globalThis.__atlasInterfaceLanguage?.language?.() || 'en'});
+        if (choices.size === 'custom') {
+          params.set('page_width', choices.pageWidth);
+          params.set('page_height', choices.pageHeight);
+          params.set('page_unit', choices.pageUnit);
+        }
+        if (choices.inset) {
+          params.set('orrery', '1');
+          params.set('day', choices.day);
+        }
+        return params;
+      }
+
       function setVectorStatus(message, error = false) {
         const status = node('vector-map-status');
         if (!status) return;
@@ -1216,7 +1234,7 @@
         }
         // Only a consequence the author could not guess stands here.
         const note = node('vector-map-note');
-        if (note) note.textContent = choices.format === 'pdf'
+        if (note) note.textContent = choices.format === 'pdf' && !choices.starPoster
           ? t('PDF has no layers, and curved names are set straight.') : '';
         const season = node('vector-map-wind-season');
         if (season) season.disabled = !choices.layers?.includes('winds');
@@ -1234,12 +1252,12 @@
         const custom = node('vector-map-custom');
         if (custom) custom.hidden = choices.size !== 'custom';
         const sizeNote = node('vector-map-size-note');
-        if (sizeNote) sizeNote.textContent = exact
+        if (sizeNote) sizeNote.textContent = choices.starPoster ? t('The poster uses the exact sheet size.') : exact
           ? t('The page is exactly this size, turned to hold the largest map.')
           : t('The sheet is this wide; its height follows the map.');
         const button = node('btn-vector-map-export');
         const empty = Array.isArray(choices.layers) && !choices.layers.length;
-        const problem = empty ? t('Choose at least one layer.') : customSizeProblem(choices);
+        const problem = empty ? t('Choose at least one layer.') : customSizeProblem(choices) || starPosterColourProblem(choices);
         if (button) {
           button.textContent = t('Download {format}', { format: choices.format.toUpperCase() });
           button.disabled = Boolean(problem) || vectorExporting;
@@ -1253,10 +1271,19 @@
          on the server, and once written, what the file itself measured
          (world/pdf_preflight.py). Every fact comes from the server. */
       let vectorExporting = false;
+      let starPoster = null;
       // The PDF download under way, for a caller (or a test) to wait on.
       let vectorDownload = null;
       let vectorPreflightVersion = 0;
       let vectorPreflightTimer = null;
+      function starPosterColourProblem(choices) {
+        if (choices.starPoster && choices.colour === 'cmyk'
+          && node('vector-map-colour')?.querySelector('option[value="cmyk"]')?.disabled) {
+          return t('Print (CMYK) needs the coated-paper colour profile, which is not installed with this copy of CartoVox. Export in screen colour (sRGB) instead.');
+        }
+        return '';
+      }
+
       function setVectorPreflight(text, measured = false) {
         const line = node('vector-map-preflight');
         if (!line) return;
@@ -1285,6 +1312,7 @@
             : '{width} in wide, height set by the map', { width: sideText(predicted.width_in, predicted.unit) }));
         }
         if (predicted.relief_dpi) parts.push(t('shaded relief {dpi} dpi', { dpi: Math.floor(predicted.relief_dpi) }));
+        if (predicted.vector_artwork) parts.push(t('vector artwork'));
         parts.push(predicted.colour === 'cmyk' ? t('CMYK') : t('screen colour (sRGB)'));
         return t('Will be: {facts}', { facts: parts.join(', ') });
       }
@@ -1296,6 +1324,7 @@
           parts.push(t(facts.relief ? 'shaded relief {dpi} dpi' : 'pictures {dpi} dpi',
             { dpi: Math.floor(facts.min_image_dpi) }));
         }
+        if (facts.vector_artwork && !facts.images?.length) parts.push(t('vector artwork'));
         parts.push(facts.colour === 'cmyk' ? t('CMYK')
           : facts.colour === 'rgb' ? t('screen colour (sRGB)') : t('mixed colour'));
         parts.push(facts.fonts_embedded ? t('fonts embedded') : t('fonts not embedded'));
@@ -1306,8 +1335,9 @@
       async function readVectorPlan(choices) {
         const worldId = node('vector-map-modal')?.dataset?.worldId || state.activeWorldId;
         if (!worldId || typeof request !== 'function') return null;
-        const response = await request(
-          `/api/worlds/${worldId}/export/vector-map/plan?format=${choices.format}&${vectorQuery(choices)}`);
+        const response = choices.starPoster
+          ? await request(`/api/worlds/${worldId}/export/star-poster/plan?${starPosterQuery(choices)}`)
+          : await request(`/api/worlds/${worldId}/export/vector-map/plan?format=${choices.format}&${vectorQuery(choices)}`);
         const plan = await response.json();
         if (!response.ok) throw new Error(plan.error || t('The PDF plan could not be read'));
         return plan;
@@ -1327,6 +1357,13 @@
             if (!plan || version !== vectorPreflightVersion || !initialized) return;
             const cmyk = node('vector-map-colour')?.querySelector?.('option[value="cmyk"]');
             if (cmyk) cmyk.disabled = plan.cmyk_available === false;
+            const colourProblem = starPosterColourProblem(choices);
+            if (colourProblem) {
+              node('btn-vector-map-export').disabled = true;
+              setVectorStatus(colourProblem, true);
+              setVectorPreflight('');
+              return;
+            }
             if (plan.measured) setVectorPreflight(measuredLine(plan.measured), true);
             else setVectorPreflight(predictedLine(plan.predicted));
           } catch (_error) {
@@ -1384,8 +1421,59 @@
         }
       }
 
+      function showStarPosterSetup({ day, allowInset }) {
+        const worldId = state.activeWorldId;
+        const modal = mountSheet('vector-map-modal');
+        if (!worldId || !modal || vectorExporting || starPoster) return false;
+        restoreVectorChoices();
+        const size = node('vector-map-size');
+        const colour = node('vector-map-colour');
+        const close = node('btn-vector-map-close');
+        const hiddenSizes = [...size.options].filter(option => !VECTOR_EXACT_SIZES.has(option.value));
+        const outer = doc.createElement('dialog');
+        outer.className = 'star-poster-host';
+        outer.setAttribute('aria-labelledby', 'vector-map-title');
+        starPoster = { outer, day, allowInset, hiddenSizes, size: size.value, colour: colour.value };
+        for (const option of hiddenSizes) option.disabled = option.hidden = true;
+        size.value = 'poster-24x36';
+        colour.value = 'cmyk';
+        close.setAttribute('aria-label', t('Close star poster setup'));
+        const inset = node('vector-map-poster-inset');
+        inset.checked = false;
+        node('vector-map-poster-inset-option').hidden = !allowInset;
+        modal.dataset.worldId = worldId;
+        modal.dataset.printSubject = 'stars';
+        modal.before(outer);
+        outer.append(modal);
+        outer.addEventListener('cancel', event => {
+          event.preventDefault();
+          closeVectorSetup();
+        });
+        modal.classList.remove('hidden');
+        outer.showModal();
+        renderVectorSetup();
+        size.focus();
+        return true;
+      }
+
       function closeVectorSetup() {
-        node('vector-map-modal')?.classList?.add('hidden');
+        const modal = node('vector-map-modal');
+        if (starPoster && vectorExporting) return;
+        modal?.classList?.add('hidden');
+        if (!starPoster) return;
+        vectorPreflightVersion += 1;
+        if (vectorPreflightTimer) clearTimeout(vectorPreflightTimer);
+        vectorPreflightTimer = null;
+        const { outer, hiddenSizes, size, colour } = starPoster;
+        starPoster = null;
+        for (const option of hiddenSizes) option.disabled = option.hidden = false;
+        node('vector-map-size').value = size;
+        node('vector-map-colour').value = colour;
+        node('btn-vector-map-close').setAttribute('aria-label', t('Close vector map setup'));
+        delete modal.dataset.printSubject;
+        outer.before(modal);
+        outer.close();
+        outer.remove();
       }
 
       /* The vector map's last choices (format, land, paper, edges and layers) come
@@ -1510,9 +1598,9 @@
         const worldId = node('vector-map-modal')?.dataset?.worldId || state.activeWorldId;
         const choices = renderVectorSetup();
         if (!worldId || vectorExporting || (Array.isArray(choices.layers) && !choices.layers.length)
-          || customSizeProblem(choices)) return false;
-        rememberVectorChoices(choices);
-        const query = vectorQuery(choices);
+          || customSizeProblem(choices) || starPosterColourProblem(choices)) return false;
+        if (!choices.starPoster) rememberVectorChoices(choices);
+        const query = choices.starPoster ? starPosterQuery(choices) : vectorQuery(choices);
         if (choices.format === 'pdf') {
           // The setup stays open while the PDF is drawn, to say what the
           // saved file measured: the print shop's checks, read from it.
@@ -1523,8 +1611,14 @@
           if (vectorPreflightTimer) clearTimeout(vectorPreflightTimer);
           vectorPreflightTimer = null;
           setVectorPreflight(t('Drawing the PDF, then checking the file.'));
-          vectorDownload = Promise.resolve(exportWork('the vector map', () => openExternal(
-            `/api/worlds/${worldId}/export/vector-map/pdf?${query}`, '_blank')))
+          const locked = choices.starPoster ? ['vector-map-size', 'vector-map-colour', 'vector-map-page-width',
+            'vector-map-page-height', 'vector-map-page-unit', 'vector-map-poster-inset',
+            'btn-vector-map-close', 'btn-vector-map-cancel'].map(node) : [];
+          for (const control of locked) control.disabled = true;
+          vectorDownload = Promise.resolve(exportWork(
+            choices.starPoster ? 'the star poster' : 'the vector map', () => choices.starPoster
+              ? openExternal(`/api/worlds/${worldId}/export/star-poster/pdf?${query}`, '_blank')
+              : openExternal(`/api/worlds/${worldId}/export/vector-map/pdf?${query}`, '_blank')))
             .then(saved => {
               vectorExporting = false;
               if (saved === false) return setVectorPreflight('');
@@ -1533,6 +1627,7 @@
             .catch(() => setVectorPreflight(''))
             .finally(() => {
               vectorExporting = false;
+              for (const control of locked) control.disabled = false;
               const again = node('btn-vector-map-export');
               if (again) again.disabled = Boolean(customSizeProblem(vectorChoices()));
             });
@@ -3482,6 +3577,7 @@
         downloadMapProvenance,
         exportSvg,
         showVectorSetup,
+        showStarPosterSetup,
         renderVectorSetup,
         startVectorDownload,
         vectorDownload: () => vectorDownload,

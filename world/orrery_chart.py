@@ -108,9 +108,9 @@ def _table(figure, rows, x, top, width, height, scale, *, columns=1):
             y -= .34 * line_height
 
 
-def _system(figure, cfg, layout, day, scale):
+def _system(figure, cfg, layout, day, scale, *, rect=(.032, .28, .55, .59), compact=False):
     # A separate inset leaves enough room for a large system's complete key.
-    axes = _axes(figure, (.032, .28, .55, .59))
+    axes = _axes(figure, rect)
     planets, belt = layout["planets"], layout["belt"]
     home_au = cfg.orbital_distance_au
     reach = max(home_au * (1 + cfg.orbital_eccentricity),
@@ -148,7 +148,7 @@ def _system(figure, cfg, layout, day, scale):
     rows = [(_scaled(home_at(day)[1], reach), HOME, 4.8)]
     rows.extend((_scaled(sibling_position(cfg, row, day), reach), row["colour"],
                  min(6.5, 2. + math.sqrt(row["radius_earth"]))) for row in planets)
-    _numbered_bodies(axes, rows, scale)
+    _numbered_bodies(axes, rows, scale, compact=compact)
 
 
 def _moons(figure, cfg, setup, day, scale, language):
@@ -171,6 +171,26 @@ def _moons(figure, cfg, setup, day, scale, language):
                                           distance=Figure(row["distance_km"], ",.0f")), language)))
     _numbered_bodies(axes, markers, scale, compact=True)
     _table(figure, keys, .21, .228, .37, .166, scale, columns=2)
+
+
+def _planet_key(cfg, layout, language):
+    planets = [(say(Text("This world"), language), HOME, cfg.orbital_distance_au)]
+    planets.extend((row["name"], row["colour"], row["distance_au"]) for row in layout["planets"])
+    return [(index, colour, say(Text("{name} · {distance} AU", name=name,
+                                     distance=Figure(distance, ".4g")), language))
+            for index, (name, colour, distance) in enumerate(planets, 1)]
+
+
+def poster_inset(figure, cfg, setup, day, language, scale):
+    """The wall chart's compact version of the same vector orrery."""
+    layout = orrery_layout(cfg, setup)
+    figure.text(.65, .248, say(Text("Orrery"), language), fontsize=10 * scale,
+                weight="bold", color=INK)
+    _system(figure, cfg, layout, day, scale * .63, rect=(.619, .056, .15, .17), compact=True)
+    _table(figure, _planet_key(cfg, layout, language), .771, .224, .201, .163,
+           scale * .72, columns=2)
+    if layout["belt"]:
+        figure.text(.775, .042, say(Text("Asteroid belt"), language), fontsize=6.5 * scale, color=BELT)
 
 
 def draw(world_dir, cfg, setup, *, fmt, size="a3", day=0, language="en"):
@@ -198,12 +218,7 @@ def draw(world_dir, cfg, setup, *, fmt, size="a3", day=0, language="en"):
 
     figure.text(.62, .863, say(Text("Planet orbits"), language), va="top",
                 fontsize=11 * scale, weight="bold", color=INK)
-    planets = [(say(Text("This world"), language), HOME, cfg.orbital_distance_au)]
-    planets.extend((row["name"], row["colour"], row["distance_au"]) for row in layout["planets"])
-    _table(figure, [(index, colour, say(Text("{name} · {distance} AU", name=name,
-                                              distance=Figure(distance, ".4g")), language))
-                    for index, (name, colour, distance) in enumerate(planets, 1)],
-           .62, .819, .335, .665, scale)
+    _table(figure, _planet_key(cfg, layout, language), .62, .819, .335, .665, scale)
     if layout["belt"]:
         belt = layout["belt"]
         heading = say(Text("Asteroid belt"), language)

@@ -2741,6 +2741,7 @@
     "id:vector-map-page-height": "input",
     "id:vector-map-page-unit": "select",
     "id:vector-map-page-width": "input",
+    "id:vector-map-poster-inset": "input",
     "id:vector-map-realm-palette": "select",
     "id:vector-map-size": "select",
     "id:vector-map-wind-season": "select",
