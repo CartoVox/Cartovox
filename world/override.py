@@ -2245,7 +2245,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
                  f"{drawn_rivers['count']} followed by simulated channels "
                  f"({drawn_rivers['followed_share']:.0%} of drawn cells)")
     hyd.tides = Tides(
-        grid, cfg, elev, land, orbital_state=clim.orbital_state).run()
+        grid, cfg, elev, land, orbital_state=clim.orbital_state, lake=hyd.lake).run()
     from .built_islands import built_mask, clear_tidal_shore
     clear_tidal_shore(hyd.tides, built_mask(grid, nudges))
     return _finish_ground(ctx, SimpleNamespace(

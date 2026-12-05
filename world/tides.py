@@ -61,12 +61,17 @@ def semidiurnal_period_hours(day_length_hours: float,
 
 
 class Tides:
-    def __init__(self, grid, cfg, elevation, land, orbital_state=None):
+    def __init__(self, grid, cfg, elevation, land, orbital_state=None, lake=None):
         self.g = grid
         self.cfg = cfg
         self.elev = np.asarray(elevation, dtype=np.float64)
         self.land = np.asarray(land, dtype=bool)
         self.ocean = ~self.land
+        # Lakes lie on land (world/sea_basins.py); without them, a pond near
+        # the coast took the ocean's tide as land does, and the coastal
+        # funnel around it made it the most macrotidal water on the map.
+        self.lake = (np.zeros_like(self.land) if lake is None
+                     else np.asarray(lake, dtype=bool) & self.land)
         self.orbit = fixed_orbital_state(cfg, orbital_state)
         self.enabled = bool(getattr(cfg, "tides_enabled", True))
         # The moon of a giant: the host's static bulge is a fixed shape, and
@@ -230,12 +235,15 @@ class Tides:
         max_range = max(float(getattr(cfg, "max_tidal_range_m", 18.0)), 0.0)
         tidal_range = equilibrium * amplification
         closed_basins = []
-        if not np.array_equal(open_ocean, self.ocean):
+        if not np.array_equal(open_ocean, self.ocean) or self.lake.any():
             # Every cell takes the tide of the water nearest it: the ocean's,
-            # an inland sea's own, or a lake's none.
+            # an inland sea's own, or a lake's none -- a lake on the land
+            # mask as much as enclosed water off it.
             closed, closed_basins = self._closed_basin_ranges(
                 basins, equilibrium)
-            _, nearest = jump_flood_distance(g, self.ocean, labels=basins)
+            water = self.ocean | self.lake
+            labels = np.where(self.lake, -1, basins)
+            _, nearest = jump_flood_distance(g, water, labels=labels)
             own = np.where(nearest > 0, closed[np.maximum(nearest, 0)], 0.0)
             tidal_range = np.where(nearest == 0, tidal_range,
                                    own * latitude_response)

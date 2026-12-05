@@ -166,6 +166,39 @@ class TideReachTests(unittest.TestCase):
         # Before, the land around it made it a funnel: the largest tides.
         self.assertEqual(tides.stats["inland_seas"], [])
 
+    def test_a_pond_on_the_land_mask_gets_no_ocean_tide(self):
+        # On a built world the pond is land holding a lake (land_mask), and
+        # land takes the nearest water's tide: the pond six cells in from
+        # the coast read 3.3 m, more than the open coast's 1.4 m, because
+        # the funnel term grows with the land around it.
+        elevation = np.where(_continent(self.grid), 50.0, -120.0)
+        coast = int(np.flatnonzero(elevation[ROW] > 0)[0])
+        pond = (slice(ROW - 1, ROW + 2), slice(coast + 5, coast + 8))
+        elevation[pond] = -20.0
+        land = land_mask(self.grid, elevation)
+        self.assertTrue(land[pond].all())
+        lake = np.zeros_like(land)
+        lake[pond] = True
+        plain = Tides(self.grid, self.cfg, elevation, land).run()
+        tides = Tides(self.grid, self.cfg, elevation, land, lake=lake).run()
+        self.assertGreater(float(plain.coastal_range_m[pond].max()), 1.0)
+        self.assertEqual(float(tides.tidal_range_m[pond].max()), 0.0)
+        self.assertEqual(float(tides.coastal_range_m[pond].max()), 0.0)
+        self.assertFalse(tides.macrotidal[pond].any())
+        # The sea and its shore keep their tide.
+        sea = ~land
+        np.testing.assert_array_equal(tides.tidal_range_m[sea], plain.tidal_range_m[sea])
+        self.assertEqual(float(tides.coastal_range_m[ROW, coast]),
+                         float(plain.coastal_range_m[ROW, coast]))
+
+    def test_no_lakes_tide_exactly_as_without_the_lake_mask(self):
+        land = _continent(self.grid)
+        elevation = np.where(land, 50.0, -120.0)
+        plain = Tides(self.grid, self.cfg, elevation, land).run()
+        empty = Tides(self.grid, self.cfg, elevation, land, lake=np.zeros_like(land)).run()
+        np.testing.assert_array_equal(plain.tidal_range_m, empty.tidal_range_m)
+        np.testing.assert_array_equal(plain.intertidal_fraction, empty.intertidal_fraction)
+
     def test_an_ocean_bay_keeps_its_tide(self):
         land = _continent(self.grid)
         coast = int(np.flatnonzero(land[ROW])[0])

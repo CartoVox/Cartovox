@@ -48,6 +48,10 @@ CartoVox 1.1.2 — in development
 
 - The tool tour and the guided tutorials no longer cover the Tools grid or the Export menu they open: the card moves to a clear corner, or fades when none is clear.
 
+## The living world
+
+- A small lake or pond near the coast no longer shows the sea's tide on the tidal range map and in the world's data: lakes have no tide wherever they lie. Rebuild a world to update it.
+
 ## Installing and updating
 
 - Windows Setup offers Install just for me or Install for anyone on this PC. A shared copy defaults to 64-bit Program Files; you can choose a dedicated folder on another drive. Each account keeps its own worlds and settings.
