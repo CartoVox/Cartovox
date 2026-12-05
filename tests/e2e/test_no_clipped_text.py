@@ -9,7 +9,9 @@ the fixture world -- at 1440 x 900, 1280 x 720 and 390 x 844, in the dark
 theme, and the light theme on the surfaces whose type differs -- and asks
 `clipped_text.js` for every button, option, tab, chip, label, menu item and
 heading whose words do not all show. It fails with the list: viewport,
-surface, selector, text and what is wrong.
+surface, selector, text and what is wrong. The 3D tools only a ringworld
+or flat world offers (Explore in 3D, View the Arch) are measured on a
+Sketch ring, with its card and Map appearance controls.
 
 A real build's progress window and dock are not here: a build is minutes,
 not seconds. The audit that produced this guard (Delta V5, 2026-10-02) ran
@@ -21,6 +23,7 @@ from __future__ import annotations
 from tests.e2e.map_shell import open_world_export_formats
 import os
 import re
+import shutil
 from pathlib import Path
 from typing import Callable
 
@@ -28,6 +31,7 @@ from e2e.map_shell import show_tasks
 import pytest
 
 from clipped_text import CANDIDATES, USER_TEXT, format_rows, scan
+from conftest import FIXTURE_ID
 
 
 pytestmark = pytest.mark.e2e
@@ -98,9 +102,11 @@ class Sweep:
         self.allowed: list[dict] = []
         self.unreached: list[str] = []
 
-    def scan(self, surface: str) -> None:
+    def scan(self, surface: str, also: str = "") -> None:
+        """`also`: selectors beyond the controls to measure here too (a
+        3D view's help line, which is a paragraph over its picture)."""
         _wait_for_rendered_controls(self.page)
-        for row in scan(self.page):
+        for row in scan(self.page, also):
             row.update(viewport=self.atlas.viewport["name"], theme=self.theme,
                        surface=surface)
             (self.allowed if row["userText"] else self.rows).append(row)
@@ -260,7 +266,8 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         sweep.world()
         # A tool the open world has no use for is hidden, not offered: the
         # fixture is a globe, so a ring's or flat world's 3D tools
-        # (flat-world-3d.js) stay out of its menu.
+        # (flat-world-3d.js) stay out of its menu; _ring_sweep opens them
+        # on a ring.
         ids = page.evaluate("""() => [...document.querySelectorAll(
             '#map-tools-menu .map-dock-tool-list button')]
             .filter(b => !b.hidden).map(b => b.id)
@@ -582,6 +589,180 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
     return sweep
 
 
+#: Every select under a root set to its longest option, as a menu's widest
+#: choice shows once picked. Set as a value, which fires no change: a 3D
+#: view's Ground detail would otherwise load the ground again.
+_LONGEST_OPTIONS = """root => {
+  window.__clipChosen = [...document.querySelectorAll(`${root} select`)]
+    .filter(select => select.options.length).map(select => {
+      const was = select.value;
+      const longest = [...select.options].reduce((a, b) =>
+        b.textContent.trim().length > a.textContent.trim().length ? b : a);
+      select.value = longest.value;
+      return [select, was];
+    });
+}"""
+_CHOSEN_BACK = """() => {
+  for (const [select, was] of window.__clipChosen || []) select.value = was;
+  delete window.__clipChosen;
+}"""
+#: The 3D view's paragraphs over its picture and in its panel: its key
+#: help, its status and its notes.
+FLY_TEXT = ("#flythrough-dialog .flythrough-help, #flythrough-dialog .flythrough-status, "
+            "#flythrough-dialog .flythrough-note, #flythrough-dialog .flythrough-message")
+
+
+def _ring_sweep(atlas_page, sweep: Sweep) -> None:
+    """The 3D tools, which only a ringworld or flat world offers (the
+    fixture is a globe, so `tools` above never sees them): Explore in 3D
+    and View the Arch, the ring's card, its Map appearance controls and
+    its Folded belt, and the place inspector's 3D row.
+
+    A flat world's Explore in 3D is the same dialog (web/flythrough.js
+    markup) less the Arch camera and plus the Season field, so that field
+    is shown and measured here instead of building a second world. The
+    ring is the Sketch ring test_ringworld_3d_flow.py builds, made once a
+    session (e2e/prebuilt.py) and copied for each viewport."""
+    from browser_helpers import show_flat_world_card
+    from test_ringworld_3d_flow import WORLD_ID, _build_ring
+    from world.manager import rebuild_index
+
+    page = atlas_page.page
+    compact = atlas_page.viewport["name"] == "compact"
+    world_dir = _build_ring()
+
+    def open_ring():
+        atlas_page.reload()
+        card = page.locator(
+            f'#archive-grid button.card-media-open[data-world-id="{WORLD_ID}"]')
+        card.wait_for(state="visible")
+        card.click()
+        page.wait_for_function("""id => state.activeWorldId === id
+          && document.body.classList.contains('flat-world-open')
+          && AtlasFlatWorld3d.instance.state().ring""", arg=WORLD_ID, timeout=240_000)
+        atlas_page.wait_for_map_ready()
+
+    def fly_ready():
+        dialog = page.locator("#flythrough-dialog")
+        dialog.wait_for(state="visible", timeout=60_000)
+        # Its ground and picture are in (or it says why they are not:
+        # WebGL refused is a message over the controls, which are still
+        # measured).
+        page.wait_for_function("""() => {
+          const dialog = document.getElementById('flythrough-dialog');
+          const part = name => dialog.querySelector(`[data-fly="${name}"]`);
+          return (dialog.dataset.ready === 'true' && part('loading').hidden)
+            || !part('message').hidden;
+        }""", timeout=180_000)
+
+    def fly_scan(name):
+        # The panel scrolls: its foot (Video, Save this view as PNG) too.
+        body = page.locator("#flythrough-dialog .flythrough-body")
+        body.evaluate("node => { node.scrollTop = 0; }")
+        sweep.scan(name, FLY_TEXT)
+        body.evaluate("node => { node.scrollTop = node.scrollHeight; }")
+        sweep.scan(f"{name}-foot", FLY_TEXT)
+        body.evaluate("node => { node.scrollTop = 0; }")
+
+    def fly_close():
+        page.locator('#flythrough-dialog [data-fly="close"]').click()
+        page.locator("#flythrough-dialog").wait_for(state="hidden")
+
+    def explore():
+        atlas_page.open_world_tool("#btn-flat-explore3d")
+        fly_ready()
+        fly_scan("tool-btn-flat-explore3d")
+        # Every menu at its longest choice, with a flat world's Season.
+        page.evaluate("""() => {
+          const season = document.querySelector('#flythrough-dialog [data-fly="season"]');
+          season.closest('label').hidden = false;
+        }""")
+        page.evaluate(_LONGEST_OPTIONS, "#flythrough-dialog")
+        fly_scan("explore3d-longest-choices")
+        page.evaluate(_CHOSEN_BACK)
+        # A kept view's row: its name, Go and remove.
+        page.locator('#flythrough-dialog [data-fly="keep"]').click()
+        page.locator("#flythrough-dialog [data-fly-go]").first.wait_for(state="visible")
+        fly_scan("explore3d-kept-view")
+        fly_close()
+
+    def arch():
+        atlas_page.open_world_tool("#btn-ringworld-arch")
+        fly_ready()
+        fly_scan("tool-btn-ringworld-arch")
+        fly_close()
+
+    def ring_card():
+        show_flat_world_card(page)
+        sweep.scan("ringworld-card")
+        card = page.locator("#flat-world-card")
+        for details in ("#flat-world-night", "#ring-night-animation-export", "#flat-world-sculpt"):
+            node = card.locator(details)
+            if not node.is_visible():
+                continue
+            node.evaluate("node => { node.open = true; }")
+            node.locator(":scope > summary").scroll_into_view_if_needed()
+            page.evaluate(_LONGEST_OPTIONS, details)
+            sweep.scan(f"ringworld-card-{details.lstrip('#')}")
+            page.evaluate(_CHOSEN_BACK)
+            node.evaluate("node => { node.open = false; }")
+        if compact:
+            # Put away again, so it does not cover the map for what follows.
+            card.locator("#btn-close-flat-world").click()
+
+    def appearance():
+        page.locator("#map-view-menu > summary").click()
+        page.locator("#ringworld-loop-control").scroll_into_view_if_needed()
+        sweep.scan("ringworld-map-appearance")
+        page.locator("#ringworld-folded-view").click()
+        page.locator("#folded-belt").wait_for(state="visible")
+        sweep.scan("ringworld-folded-belt")
+        page.keyboard.press("Escape")
+        page.locator("#folded-belt").wait_for(state="hidden")
+        if page.locator("#map-view-menu").get_attribute("open") is not None:
+            page.locator("#map-view-menu > summary").click()
+
+    def inspector():
+        # A tap on the map: the inspector's Explore in 3D / View the Arch row.
+        image = page.locator("#active-map-img")
+        box = image.bounding_box()
+        frame = page.locator("#map-container").bounding_box()
+        y = min(max(frame["y"] + frame["height"] / 2, box["y"] + 4), box["y"] + box["height"] - 4)
+        image.click(position={"x": box["width"] / 2, "y": y - box["y"]})
+        page.locator("#btn-cell-arch").wait_for(state="visible")
+        page.locator("#cell-inspector-body .cell-loading").wait_for(state="detached")
+        sweep.scan("ringworld-cell-inspector")
+
+    try:
+        opened = False
+        for name, steps in (("ringworld-explore3d", explore), ("ringworld-arch", arch),
+                            ("ringworld-card", ring_card),
+                            ("ringworld-map-appearance", appearance),
+                            ("ringworld-inspector", inspector)):
+            try:
+                if not opened:
+                    open_ring()
+                    opened = True
+                steps()
+            except Exception as error:  # noqa: BLE001 - reported, not swallowed
+                sweep.unreached.append(f"{name}: {str(error).splitlines()[0][:160]}")
+                opened = False
+    finally:
+        # Back to the fixture for the light sweep, the ring gone.
+        page.evaluate("id => localStorage.setItem('fantasymap.activeWorldId', id)", FIXTURE_ID)
+        atlas_page.leave()
+        shutil.rmtree(world_dir, ignore_errors=True)
+        rebuild_index()
+        atlas_page.failures.ignore_navigation_aborts = True
+        try:
+            page.goto(atlas_page.server.url, wait_until="domcontentloaded")
+        finally:
+            atlas_page.failures.ignore_navigation_aborts = False
+        page.locator("#archive-grid article.world-card").first.wait_for(state="visible")
+        atlas_page.wait_until_settled()
+        _wait_for_saved_world(atlas_page)
+
+
 def _set_theme(atlas_page, theme: str | None) -> None:
     _wait_for_saved_world(atlas_page)
     atlas_page.page.evaluate(
@@ -604,6 +785,7 @@ def test_no_button_option_or_label_is_cut_off(atlas_page):
     if LANGUAGE != "en":
         _set_theme(atlas_page, None)
     dark = _sweep(atlas_page, "dark", everything=True)
+    _ring_sweep(atlas_page, dark)
     _set_theme(atlas_page, "parchment-light")
     light = _sweep(atlas_page, "light", everything=False)
 

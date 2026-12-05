@@ -50,9 +50,10 @@ USER_TEXT: dict[str, str] = {}
 SCAN = (Path(__file__).with_name("clipped_text.js")).read_text(encoding="utf-8")
 
 
-def scan(page: Any) -> list[dict[str, Any]]:
-    """Every clipped control on screen now."""
-    return page.evaluate(SCAN, {"candidates": CANDIDATES,
+def scan(page: Any, also: str = "") -> list[dict[str, Any]]:
+    """Every clipped control on screen now (and every element `also` names)."""
+    candidates = f"{CANDIDATES}, {also}" if also else CANDIDATES
+    return page.evaluate(SCAN, {"candidates": candidates,
                                 "userText": list(USER_TEXT)})
 
 

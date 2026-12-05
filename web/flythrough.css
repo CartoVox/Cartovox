@@ -27,6 +27,8 @@
   width: var(--space-2); height: var(--space-2); margin-left: calc(var(--space-1) * -1);
   border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--dock-bg);
 }
+#flythrough-dialog .flythrough-pin-flipped { flex-direction: row-reverse; padding: 0 0 0 var(--space-2); }
+#flythrough-dialog .flythrough-pin-flipped .flythrough-pin-mark { margin-left: 0; margin-right: calc(var(--space-1) * -1); }
 #flythrough-dialog .flythrough-pin:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 #flythrough-dialog .flythrough-message {
   position: absolute; inset: auto var(--space-4) var(--space-5); margin: 0 auto; max-width: 560px;

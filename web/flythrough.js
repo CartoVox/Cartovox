@@ -1876,8 +1876,21 @@
           continue;
         }
         pin.node.hidden = false;
+        // A name is never cut at the view's edge: past the right edge it
+        // reads to the left of its mark, and one that still does not fit
+        // (its mark itself past an edge) waits, hidden, until the view
+        // turns to it.
+        if (!pin.width) [pin.width, pin.height] = [pin.node.offsetWidth, pin.node.offsetHeight];
+        const left = (projected.x + 1) / 2 * width, top = (1 - projected.y) / 2 * height;
+        const flipped = left + pin.width > width;
+        const x = flipped ? left - pin.width : left;
+        if (x < 0 || x + pin.width > width || top < 0 || top + pin.height > height) {
+          pin.node.hidden = true;
+          continue;
+        }
+        pin.node.classList.toggle('flythrough-pin-flipped', flipped);
         pin.node.style.opacity = opacity.toFixed(2);
-        pin.node.style.transform = `translate(${((projected.x + 1) / 2 * width).toFixed(1)}px, ${((1 - projected.y) / 2 * height).toFixed(1)}px)`;
+        pin.node.style.transform = `translate(${x.toFixed(1)}px, ${top.toFixed(1)}px)`;
       }
     }
 
