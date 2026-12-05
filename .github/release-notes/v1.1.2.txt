@@ -48,6 +48,8 @@ CartoVox 1.1.2 — in development
 
 - Export → SVG saves a flat world's, ringworld's or doughnut planet's map as a vector sheet, with coasts, rivers and peaks carried across the seams. GeoJSON from a doughnut planet records both of its periods.
 
+- A two-sided disc's map shows the front, the back, both side by side (the back turned over so the rims meet) or the rim unrolled into a strip. Each face exports on its own as PNG, SVG and GeoJSON, tagged with its face, and the cell inspector and the almanac say which face you are on. Journey Lab can plan a voyage over the Edge, which costs a day's hard sailing, and warns of unknown country when the two sides don't know each other.
+
 ## Create
 
 - Starred candidates stay on the Candidates grid when you search again with the same description and settings, so a world that came close is no longer lost at the next roll.
@@ -59,6 +61,8 @@ CartoVox 1.1.2 — in development
 - Create › Planet has a new switch, Let the seas boil away (runaway greenhouse). A planet past about 1.1 times Earth's sunlight (a little more for heavier planets, less round red dwarfs) would lose its oceans; with the switch on it is built that way instead of keeping its seas. Choose how far it has gone: a moist greenhouse, its seas drawn back to half their area under hot, wet air; a steam world whose seas have just boiled away, leaving dry basins crusted with salt; or Venus, under 92 bar of air at well over 400 °C. Rivers, lakes and ice vanish, the land is bare, and no peoples are placed unless Realms & settlements is set to Only the places I place. Setup checks and the Planet panel offer the switch when a planet is past the edge, and Sky & planet › Compared with Earth explains what happened. The switch is off unless you turn it on.
 
 - Create and the Library offer a Doughnut planet beside Disc world and Ringworld: a torus-shaped world held together by its own gravity, after Anders Sandberg's Torus-Earth. Pick Earthlike torus, Thin ring, Fat torus or Inner sea, or set the radius, aspect, density, tilt and starlight yourself. The workshop works out the day from the shape, shows felt gravity from the outer to the inner equator, warns when a ring is too thin to stay whole, and draws candidates as a strip and on the doughnut.
+
+- The disc workshop can make a two-sided disc: a flat world with a back, its two faces lined up through the disc and the Edge, always sea, between them. Choose how the light falls: a coin flip, where each face turns to the sun in turn so one face's noon is the other's midnight and its summer the other's winter, or a sun circling the rim, which lights both faces at a low angle and leaves the rims warmest. Each face grows its own peoples, tongues and realms. Tick The two sides don't know each other and no realm, trade or contact crosses the Edge, and each face's lore treats the other side as a myth. The candidate card previews both faces.
 
 ## Editing a built world
 

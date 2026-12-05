@@ -1,0 +1,308 @@
+"""Two-sided disc worlds (docs/design/disc-worlds.md §6, world/disc_faces.py):
+the back laid flat behind the front and lined up through the disc, the light
+on each face under a coin-flip and a sun circling the rim, the unaware flag
+dividing the faces' peoples, and each face exported on its own."""
+
+from __future__ import annotations
+
+import dataclasses
+import math
+
+import numpy as np
+import pytest
+
+from world import disc_faces as df
+from world import disc_shape as ds
+from world import disc_worlds as dw
+from world import region_maps as rm
+from world.config import CONFIG
+
+TWO = dataclasses.replace(CONFIG, world_shape="disc", disc_rim_deg=70.0, disc_faces=2)
+
+
+# ---------------------------------------------------------------------------
+# The faces' geometry
+# ---------------------------------------------------------------------------
+
+def test_a_two_sided_disc_s_back_is_its_south_cap_turned_to_line_up_through_the_disc():
+    disc = dw.clean_disc({"size": "2000km", "faces": "two"})
+    front = rm.region_shape(rm.clean_extent(dw.extent(disc)), disc["globe_radius_km"])
+    back = rm.region_shape(rm.clean_extent(dw.extent(disc, "back")), disc["globe_radius_km"])
+    assert (front.lat0, front.lon0) == (90.0, 0.0)
+    assert (back.lat0, back.lon0) == (-90.0, 180.0)
+    assert front.side_km == pytest.approx(back.side_km)
+    # A place round the rim lies, on the back's own plane, at the point
+    # behind its place on the front: the disc turned over about its
+    # up-down line.
+    rim_lat = 90.0 - disc["rim_deg"]
+    for lon in (-150.0, -90.0, 0.0, 45.0, 90.0, 170.0):
+        fx, fy = dw.plane_km(disc, rim_lat, lon)
+        bx, by = dw.plane_km(disc, -rim_lat, lon)
+        assert (float(bx), float(by)) == pytest.approx(tuple(map(float, df.behind(fx, fy))), abs=1e-6)
+        assert math.hypot(float(fx), float(fy)) == pytest.approx(disc["rim_km"], rel=1e-6)
+    # The hubs are behind each other.
+    assert np.hypot(*dw.plane_km(disc, -90.0, 0.0)) == pytest.approx(0.0, abs=1e-6)
+    assert dw.hub_of(disc, -60.0, 10.0)["face"] == "back"
+    assert dw.hub_of(disc, 60.0, 10.0)["face"] == "front"
+
+
+def test_a_one_sided_disc_and_its_region_are_as_they_were():
+    disc = dw.clean_disc({"size": "2000km"})
+    assert "faces" not in disc and "light" not in disc
+    extent = rm.clean_extent(dw.extent(disc))
+    assert "face" not in extent
+    # A south cap a globe's author draws keeps the frame it always had.
+    cap = rm.clean_extent({"kind": "rectangle", "west": -180, "east": -180, "south": -90,
+                           "north": -60})
+    assert "face" not in cap
+    assert rm.region_shape(cap, 6371.0).lon0 == 0.0
+    # Its globe's settings and where a place lies are a one-faced disc's.
+    host = dw.host_overrides(disc)
+    assert "disc_faces" not in host and "continent_contact" not in host
+    assert "face" not in dw.hub_of(disc, 60.0, 10.0)
+    one = dataclasses.replace(TWO, disc_faces=1)
+    lat = np.linspace(-89.0, 89.0, 13)
+    assert np.array_equal(ds.climate_lat_deg(lat, one), lat)
+    assert ds.cap_share(TWO) == pytest.approx(2.0 * ds.cap_share(one))
+
+
+def test_the_land_and_rim_sea_stand_round_both_poles():
+    v = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [0.0, 1.0, -0.4]])
+    squeezed = ds.squeeze(v, TWO)
+    inner = math.cos(math.radians(70.0 * ds.NUCLEUS_SHARE))
+    # Each half of the sphere goes to its own face's cap.
+    assert squeezed[0, 2] == pytest.approx(1.0) and squeezed[1, 2] == pytest.approx(-1.0)
+    assert np.all(np.abs(squeezed[:, 2]) >= inner - 1e-9)
+    assert squeezed[3, 2] < 0.0
+    lat = np.deg2rad(np.array([[80.0], [30.0], [0.0], [-30.0], [-80.0]]))
+    cells = ds.disc_cells(lat, TWO)[:, 0]
+    assert cells.tolist() == [True, True, False, True, True]
+    held = ds.hold_rim_sea(np.full((5, 1), 500.0), 0.0, lat, TWO)[:, 0]
+    # The Edge between the rims is sea, the hubs untouched.
+    assert held[2] < 0.0 and held[0] == 500.0 and held[4] == 500.0
+
+
+def test_the_hub_is_smoothed_round_the_south_pole_too():
+    height, width = 36, 72
+    values = np.random.default_rng(1).normal(size=(height, width))
+    sigma = ds._ring_sigma(height, width, ds.POLE_SIGMA_ROWS)
+    north = ds._round_rings(values, sigma)
+    both = ds._round_rings(values, sigma, south=True)
+    assert np.array_equal(north[height // 2:], values[height // 2:])
+    assert np.array_equal(both[:height // 2], north[:height // 2])
+    # The ring at the south pole is one value round, as the north's is.
+    assert np.ptp(both[-1]) < 1e-6 and np.ptp(north[0]) < 1e-6
+
+
+# ---------------------------------------------------------------------------
+# The light on each face
+# ---------------------------------------------------------------------------
+
+def test_a_coin_flip_lights_one_face_while_the_other_has_night():
+    hours = np.arange(0.0, 360.0, 1.0)
+    front = df.flip_flux("front", 0.0, 0.0, hours)
+    back = df.flip_flux("back", 0.0, 0.0, hours)
+    # Lambert's cosine law, and no light through the disc.
+    assert front[0] == pytest.approx(1.0) and back[0] == 0.0
+    assert back[180] == pytest.approx(1.0) and front[180] == 0.0
+    assert not np.any((front > 1e-12) & (back > 1e-12))
+    assert df.lit("front", "flip", 40.0, 0.0) and not df.lit("back", "flip", 40.0, 0.0)
+    assert df.lit("back", "flip", 40.0, 180.0) and not df.lit("front", "flip", 40.0, 180.0)
+    # Each face's day is a globe's at the lean: the front's at +lean, the
+    # back's at -lean, so in the front's summer the front has more light.
+    lean = 40.0
+    lat = math.radians(lean)
+    decl = math.radians(20.0)
+    globe = np.maximum(math.sin(lat) * math.sin(decl)
+                       + math.cos(lat) * math.cos(decl) * np.cos(np.radians(hours)), 0.0)
+    assert np.allclose(df.flip_flux("front", lean, 20.0, hours), globe)
+    summer_front = df.flip_flux("front", lean, 20.0, hours).mean()
+    summer_back = df.flip_flux("back", lean, 20.0, hours).mean()
+    assert summer_front > summer_back
+    assert df.flip_flux("back", lean, -20.0, hours).mean() == pytest.approx(summer_front)
+
+
+def test_a_sun_circling_the_rim_lights_both_faces_in_turn_warmest_at_the_rim():
+    turns = np.linspace(0.0, 2.0 * math.pi, 73)
+    front = df.edge_flux("front", 0.5, 0.0, turns)
+    back = df.edge_flux("back", 0.5, 0.0, turns)
+    assert front.max() > 0.0 and back.max() > 0.0
+    assert not np.any((front > 0.0) & (back > 0.0))
+    assert df.lit("front", "edge", 0.0, 0.0) and not df.lit("back", "edge", 0.0, 0.0)
+    assert df.lit("back", "edge", 0.0, 180.0)
+    radii, flux = df.edge_profile()
+    assert flux[-1] == pytest.approx(1.0)
+    assert np.all(np.diff(flux) > 0.0)
+    # Into the climate: cold hub, warm rim, each latitude a globe's with the
+    # same share of the equator's year-mean sunlight.
+    climate = df.edge_climate_lat_deg(np.array(radii))
+    assert climate[0] > 45.0 and climate[-1] == pytest.approx(0.0, abs=0.5)
+    assert np.all(np.diff(climate) <= 1e-9)
+    lats, shares = df.globe_mean_insolation()
+    assert shares[0] == pytest.approx(1.0) and 0.35 < shares[-1] < 0.5
+
+
+def test_each_face_reads_its_own_climate_latitude_with_opposite_seasons():
+    lat = np.array([85.0, 40.0, 25.0, 10.0, -10.0, -25.0, -40.0, -85.0])
+    flip = ds.climate_lat_deg(lat, dataclasses.replace(TWO, disc_flip_lean_deg=40.0))
+    # Even over each face; through 0 over the Edge between the rims.
+    assert flip[:3].tolist() == [40.0, 40.0, 40.0] and flip[-3:].tolist() == [-40.0, -40.0, -40.0]
+    assert 0.0 < flip[3] < 40.0 and flip[4] == pytest.approx(-flip[3])
+    edge = ds.climate_lat_deg(lat, dataclasses.replace(TWO, disc_face_light="edge"))
+    assert edge[0] > edge[1] > edge[2] > 0.0
+    assert np.allclose(edge, -edge[::-1])
+    assert ds.climate_lat_rad(np.deg2rad(lat), TWO) == pytest.approx(np.deg2rad(flip))
+
+
+def test_a_two_sided_disc_is_asked_for_and_built_on_its_globe():
+    disc = dw.clean_disc({"disc": {"size": "3000km", "faces": "two", "light": "edge",
+                                   "unaware": True}})
+    assert disc["faces"] == "two" and disc["light"] == "edge" and disc["unaware"] is True
+    assert "lean" not in disc
+    host = dw.host_overrides(disc)
+    assert host["disc_faces"] == 2 and host["disc_face_light"] == "edge"
+    assert host["continent_contact"] == "out_of_contact"
+    flip = dw.clean_disc({"faces": "two", "lean": "cool"})
+    assert flip["lean_deg"] == df.FLIP_LEANS["cool"]
+    assert dw.host_overrides(flip)["disc_flip_lean_deg"] == df.FLIP_LEANS["cool"]
+    assert "continent_contact" not in dw.host_overrides(flip)
+    with pytest.raises(dw.DiscWorldError):
+        dw.clean_disc({"faces": "three"})
+    said, more = dw.climate_says(disc)
+    assert "circling the rim" in said and "do not know" in more
+    words = dw.read_words("Flat earth, but the orbit flips it like a coin, and the two sides "
+                          "don't know each other")
+    assert words["settings"] == {"light": "flip", "unaware": "yes"}
+
+
+# ---------------------------------------------------------------------------
+# The two faces' peoples
+# ---------------------------------------------------------------------------
+
+def _grid_with_two_shores():
+    from world.sphere import Grid
+    grid = Grid(72, 36, 900.0)
+    land = np.zeros((36, 72), dtype=bool)
+    # One island just north of the Edge, one just south: a narrow sea apart.
+    land[15:17, 10:14] = True
+    land[19:21, 10:14] = True
+    places = [{"row": 15, "col": 11}, {"row": 20, "col": 11}]
+    return grid, land, places
+
+
+def test_the_unaware_flag_keeps_the_faces_peoples_apart():
+    from types import SimpleNamespace
+    from world.contact import Contact, build_contact
+    grid, land, places = _grid_with_two_shores()
+    civ = SimpleNamespace(cradles=places, secondary=[], towns=[])
+    unaware = build_contact(grid, land, dataclasses.replace(TWO, continent_contact="out_of_contact"),
+                            civ)
+    assert unaware.faces and unaware.worlds == 2 and unaware.divided
+    assert unaware.unreachable(places[0], places[1])
+    # Aware, the Edge is crossed as any sea is.
+    aware = build_contact(grid, land, TWO, civ)
+    assert not aware.unreachable(places[0], places[1])
+    # A globe (or a one-faced disc) never divides peoples a narrow sea apart.
+    globe = Contact(grid, land, "out_of_contact", places)
+    assert not globe.faces and globe.worlds == 1 and not globe.unreachable(places[0], places[1])
+
+
+def test_the_far_face_is_a_myth_to_realms_that_do_not_know_it(monkeypatch):
+    from types import SimpleNamespace
+    from world.contact import build_contact
+    from world.lore import LoreForge
+    grid, land, places = _grid_with_two_shores()
+    civ = SimpleNamespace(cradles=places, secondary=[], towns=[])
+    contact = build_contact(grid, land, dataclasses.replace(TWO, continent_contact="out_of_contact"),
+                            civ)
+    lore = LoreForge.__new__(LoreForge)
+    lore.civ = SimpleNamespace(contact=contact)
+    realms = [{"id": "R1", "name": "Aster"}, {"id": "R2", "name": "Brume"}]
+    apart = lore._contact_notes(realms, places)
+    assert apart == {(0, 1), (1, 0)}
+    assert realms[0]["out_of_contact_ids"] == ["R2"]
+    assert "far face of the world" in realms[0]["known_world"]
+    assert "myth" in realms[1]["known_world"]
+
+
+# ---------------------------------------------------------------------------
+# Each face exported on its own
+# ---------------------------------------------------------------------------
+
+#: Region ids of the two faces, in the form region ids take.
+FRONT_RID, BACK_RID = "r0000000f00", "r0000000b00"
+
+
+def _plane_world(monkeypatch, disc, back_region=BACK_RID):
+    from types import SimpleNamespace
+    from world import own_region_maps, region_peoples, region_views, region_worlds
+    frame = SimpleNamespace(cell_km=10.0, w=220, h=220, x_min_km=-1100.0, y_max_km=1100.0)
+    record = {"region": FRONT_RID, "level": "standard", "back_region": back_region}
+    monkeypatch.setattr(dw, "disc_of", lambda world_dir: dict(disc, region=FRONT_RID,
+                                                               back_region=back_region))
+    monkeypatch.setattr(region_worlds, "home", lambda world_dir: dict(record))
+    monkeypatch.setattr(region_views, "_plan", lambda world_dir, rid, level: (
+        {"steps": [SimpleNamespace(frame=frame)]}, None))
+    read = {}
+
+    def peoples(world_dir, rid, level):
+        read["rid"] = rid
+        return {"name": "Coin", "divisions": [], "roads": [],
+                "places": [{"id": f"{rid}-1", "name": f"Town of {rid}", "class": "town",
+                            "at": [0.5, 0.25], "population": 900}]}
+
+    monkeypatch.setattr(region_peoples, "read", peoples)
+    monkeypatch.setattr(own_region_maps, "disc_features", lambda world_dir, rid, level: [])
+    return read
+
+
+def test_each_face_exports_its_own_geojson_tagged_with_the_face(monkeypatch, tmp_path):
+    disc = dw.clean_disc({"size": "2000km", "faces": "two"})
+    read = _plane_world(monkeypatch, disc)
+    front = dw.geojson(str(tmp_path))
+    assert read["rid"] == FRONT_RID
+    back = dw.geojson(str(tmp_path), "back")
+    assert read["rid"] == BACK_RID
+    assert front["coordinate_system"]["face"] == "front"
+    assert back["coordinate_system"]["face"] == "back"
+    assert {f["properties"]["face"] for f in front["features"]} == {"front"}
+    assert {f["properties"]["face"] for f in back["features"]} == {"back"}
+    place = next(f for f in back["features"] if f["properties"]["kind"] == "place")
+    assert place["properties"]["name"] == f"Town of {BACK_RID}"
+    assert place["geometry"]["coordinates"] == [0.0, 550.0]
+
+
+def test_a_one_faced_disc_exports_no_face_and_has_no_back(monkeypatch, tmp_path):
+    disc = dw.clean_disc({"size": "2000km"})
+    _plane_world(monkeypatch, disc, back_region=None)
+    document = dw.geojson(str(tmp_path))
+    assert "face" not in document["coordinate_system"]
+    assert all("face" not in f["properties"] for f in document["features"])
+    with pytest.raises(FileNotFoundError):
+        dw.geojson(str(tmp_path), "back")
+    with pytest.raises(FileNotFoundError):
+        dw.faces_picture(str(tmp_path), "both")
+
+
+def test_a_large_map_of_the_back_is_saved_under_the_face():
+    from types import SimpleNamespace
+    from world.large_maps import download_title
+    subject = SimpleNamespace(name="Coin", disc={"face": "back"},
+                              views=lambda: [{"id": "relief", "title": "Relief"}])
+    title = download_title("/nonexistent/coin", subject, {"view": "relief", "long_px": 4096})
+    assert "back - Relief" in title
+    subject.disc = None
+    assert " back" not in download_title("/nonexistent/coin", subject,
+                                         {"view": "relief", "long_px": 4096})
+
+
+def test_a_journey_over_the_edge_measures_the_sea_round_and_over_the_rim():
+    from world.region_travel import edge_sea_km
+    disc = dw.clean_disc({"size": "2000km", "faces": "two"})
+    a = {"lat": 90.0 - 0.5 * disc["rim_deg"], "lon": 0.0}
+    b = {"lat": -(90.0 - 0.5 * disc["rim_deg"]), "lon": 90.0}
+    sea = edge_sea_km(disc, a, b)
+    # The Edge is the band between the rims: its globe's arc there.
+    assert sea["edge_km"] == pytest.approx(math.radians(40.0) * disc["globe_radius_km"], abs=0.1)
+    assert sea["round_km"] == pytest.approx(disc["rim_km"] * math.pi / 2.0, abs=0.1)
+    assert 0.0 < sea["out_km"] < disc["rim_km"] and sea["in_km"] == pytest.approx(sea["out_km"])
