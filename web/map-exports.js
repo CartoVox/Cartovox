@@ -2874,7 +2874,7 @@
           const params = new URLSearchParams();
           if (['rivers', 'outline'].includes(selection)) params.set('features', selection);
           // A two-sided disc exports the face open on its map.
-          const face = window.AtlasContinentMaps?.instance?.disc?.()?.face;
+          const face = globalThis.AtlasContinentMaps?.instance?.disc?.()?.face;
           if (face) params.set('face', face);
           const query = params.toString() ? `?${params}` : '';
           exportWork('the GeoJSON features',

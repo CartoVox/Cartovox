@@ -139,6 +139,7 @@
     'region:realm-animation-export': 'Realm map: animated export',
     'region:history-animation-export': 'History: animated export',
     'region:cataclysm-animation-export': 'Cataclysm Lab: animated export',
+    'region:ring-night-animation-export': 'Ringworld day: animated export',
     'region:history-booklet-export': 'History: printed booklet',
     'region:travel-heading': 'Journey heading',
     'region:travel-assumptions': 'Journey: route assumptions',

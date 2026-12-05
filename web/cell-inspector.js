@@ -866,7 +866,7 @@
                 ['Gravity here', cellValue(data.torus.gravity_ms2, ' m/s²', 3),
                   'The doughnut’s own pull with its spin’s outward fling: lightest on the outer equator, strongest just hubward of the poles.'],
                 ['Sunlight', cellValue(data.torus.sunlight_wm2, ' W/m²', 0)],
-                ['In the ring’s shadow', escapeHtml(t('{hours} h a day, on average', { hours: Number(data.torus.shadow_hours).toFixed(2) })),
+                ['In the ring’s shadow', escapeHtml(t('{hours} h a day, on average', { hours: unsignedZero(Number(data.torus.shadow_hours).toFixed(2)) })),
                   'Hours each day the sun is up but hidden behind the far side of the ring.'],
               ] : s.ring_gravity_ms2 != null ? [['Gravity here', cellValue(s.ring_gravity_ms2, ' m/s²', 3),
                 'Spin gravity weakens toward the ring’s axis, so high ground is lighter than the shore.']] : []),
