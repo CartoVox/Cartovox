@@ -1070,6 +1070,26 @@
               <div class="create-region-side">
                 <fieldset class="region-field disc-only" id="disc-settings">
                   <legend data-i18n="The disc">The disc</legend>
+                  <div class="region-choice-grid disc-face-choices">
+                    <label class="region-select"><span data-i18n="Faces">Faces</span>
+                      <select id="disc-face-count" data-disc-setting="faces">
+                        <option value="one" data-i18n="One face">One face</option>
+                        <option value="two" data-i18n="Two-sided: a front and a back">Two-sided: a front and a back</option>
+                      </select></label>
+                    <label class="region-select" id="disc-light-field" hidden><span data-i18n="The light on its faces">The light on its faces</span>
+                      <select id="disc-light" data-disc-setting="light">
+                        <option value="flip" data-i18n="Coin-flip: each face turned to the sun in turn">Coin-flip: each face turned to the sun in turn</option>
+                        <option value="edge" data-i18n="The sun circles the rim: both faces lit low">The sun circles the rim: both faces lit low</option>
+                      </select></label>
+                    <label class="region-select" id="disc-lean-field" hidden><span data-i18n="The faces' climate">The faces' climate</span>
+                      <select id="disc-lean" data-disc-setting="lean">
+                        <option value="warm" data-i18n="Warm">Warm</option>
+                        <option value="temperate" selected data-i18n="Temperate">Temperate</option>
+                        <option value="cool" data-i18n="Cool">Cool</option>
+                      </select></label>
+                    <label class="disc-unaware-check" id="disc-unaware-field" hidden><input type="checkbox" id="disc-unaware" data-disc-setting="unaware">
+                      <span data-i18n="The two sides don't know each other">The two sides don't know each other</span></label>
+                  </div>
                   <div class="region-size-options disc-suns">
                     <label class="region-choice"><input type="radio" id="disc-sun-rim" name="disc-sun" value="rim" checked>
                       <strong data-i18n="The sun circles over the rim">The sun circles over the rim</strong><span data-i18n="Seasons, day and night, and a warm ring you place">Seasons, day and night, and a warm ring you place</span></label>
@@ -1103,7 +1123,7 @@
                       </select></label>
                     <label class="region-select" id="disc-cold-km-field" hidden><span data-i18n="Cold ring, km from the hub">Cold ring, km from the hub</span>
                       <input type="number" id="disc-cold-km" data-disc-setting="cold_km" min="0" max="5000" step="10" value="750" inputmode="decimal"></label>
-                    <label class="region-select"><span data-i18n="The warm band">The warm band</span>
+                    <label class="region-select" id="disc-band-field"><span data-i18n="The warm band">The warm band</span>
                       <select id="disc-band" data-disc-setting="band">
                         <option value="usual" data-i18n="Usual width">Usual width</option>
                         <option value="narrow" data-i18n="Narrow: close rings">Narrow: close rings</option>

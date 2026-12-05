@@ -298,6 +298,12 @@
         ...Object.fromEntries(['warm', 'band', 'cold']
           .filter(name => el(`disc-${name}`)?.value === 'custom')
           .map(name => [`${name}_km`, Number(el(`disc-${name}-km`)?.value) || 0])),
+        // A two-sided disc (world/disc_faces.py): its light, a coin-flip's
+        // climate and whether its faces' peoples know each other.
+        ...(el('disc-face-count')?.value === 'two' ? {
+          faces: 'two', light: el('disc-light')?.value || 'flip',
+          lean: el('disc-lean')?.value || 'temperate', unaware: Boolean(el('disc-unaware')?.checked),
+        } : {}),
       };
     }
 
@@ -307,13 +313,22 @@
        of the author's own shows only when its menu asks for one. */
     function syncDiscSun() {
       const body = discBody();
+      const two = body.faces === 'two';
       const hubSun = body.sun === 'hub';
       const hide = (id, hidden) => { if (el(id)) el(id).hidden = hidden; };
-      hide('disc-cold-field', hubSun);
-      hide('disc-warm-field', hubSun || body.cold !== 'none');
-      hide('disc-warm-km-field', hubSun || body.cold !== 'none' || body.warm !== 'custom');
-      hide('disc-cold-km-field', hubSun || body.cold !== 'custom');
-      hide('disc-band-km-field', body.band !== 'custom');
+      // A two-sided disc's light is its own: the sun's place and the rings
+      // are a one-faced disc's.
+      hide('disc-light-field', !two);
+      hide('disc-lean-field', !two || body.light !== 'flip');
+      hide('disc-unaware-field', !two);
+      const suns = section()?.querySelector('.disc-suns');
+      if (suns) suns.hidden = two;
+      hide('disc-cold-field', two || hubSun);
+      hide('disc-warm-field', two || hubSun || body.cold !== 'none');
+      hide('disc-warm-km-field', two || hubSun || body.cold !== 'none' || body.warm !== 'custom');
+      hide('disc-cold-km-field', two || hubSun || body.cold !== 'custom');
+      hide('disc-band-field', two);
+      hide('disc-band-km-field', two || body.band !== 'custom');
     }
 
     /* The disc's diameter, as the sheet says it. */
@@ -539,6 +554,10 @@
         set(el('disc-warm'), kept.disc.warm);
         set(el('disc-band'), kept.disc.band);
         set(el('disc-cold'), kept.disc.cold);
+        set(el('disc-face-count'), kept.disc.faces || 'one');
+        set(el('disc-light'), kept.disc.light);
+        set(el('disc-lean'), kept.disc.lean);
+        if (el('disc-unaware')) el('disc-unaware').checked = kept.disc.unaware === true;
         for (const name of ['warm', 'band', 'cold']) {
           if (el(`disc-${name}-km`) && kept.disc[`${name}_km`]) el(`disc-${name}-km`).value = kept.disc[`${name}_km`];
         }
@@ -681,6 +700,13 @@
         if (input) input.checked = true;
       };
       if (settings.sun) radio('disc-sun', settings.sun);
+      // A coin-flip or a sun circling the edge is a two-sided disc's light.
+      if ((settings.faces === 'two' || settings.light) && el('disc-face-count')) el('disc-face-count').value = 'two';
+      if (settings.light && el('disc-light')) el('disc-light').value = settings.light;
+      if (settings.unaware === 'yes' && el('disc-unaware')) {
+        el('disc-face-count').value = 'two';
+        el('disc-unaware').checked = true;
+      }
       if (settings.span && el('disc-span')) el('disc-span').value = settings.span;
       if (settings.edge && el('disc-edge')) el('disc-edge').value = settings.edge;
       if (settings.warm && el('disc-warm')) el('disc-warm').value = settings.warm;
@@ -969,10 +995,15 @@
         el('region-candidates-note').textContent = row
           ? t('A disc {size} km across, laid flat from its globe. Choose it to build it, or ask for another disc.', { size: discSize() })
           : t('The disc could not be read from its globe.');
-        list.innerHTML = row ? `<li><button type="button" class="region-candidate" data-region-candidate="0" aria-pressed="false">
-          <img src="${escapeHtml(row.preview)}" alt="${escapeHtml(t('The disc'))}">
+        // A two-sided disc shows both faces: the front, and the back as seen
+        // standing on it (world/disc_faces.py).
+        const back = row?.back;
+        list.innerHTML = row ? `<li><button type="button" class="region-candidate${back ? ' disc-two-faces' : ''}" data-region-candidate="0" aria-pressed="false">
+          ${back ? `<span class="disc-face-previews"><img src="${escapeHtml(row.preview)}" alt="${escapeHtml(t('The front'))}"><img src="${escapeHtml(back.preview)}" alt="${escapeHtml(t('The back'))}"></span>`
+            : `<img src="${escapeHtml(row.preview)}" alt="${escapeHtml(t('The disc'))}">`}
           <span class="region-candidate-head"><strong>${escapeHtml(t('The disc'))}</strong></span>
-          <span class="region-candidate-facts">${escapeHtml(discModel(row).facts)}</span>
+          <span class="region-candidate-facts">${escapeHtml(back ? `${t('The front')}: ${discModel(row).facts}` : discModel(row).facts)}</span>
+          ${back ? `<span class="region-candidate-facts">${escapeHtml(`${t('The back')}: ${discModel(back).facts}`)}</span>` : ''}
         </button></li>` : '';
         return;
       }
@@ -1218,7 +1249,7 @@
           rolled = rolled.filter(name => name !== event.target.dataset.regionChoice);
           status('region-surprise-note', '');
         }
-        if (['disc-warm', 'disc-band', 'disc-cold'].includes(event.target.id)) syncDiscSun();
+        if (['disc-warm', 'disc-band', 'disc-cold', 'disc-face-count', 'disc-light'].includes(event.target.id)) syncDiscSun();
         if (event.target.id === 'region-host-shape') syncHostShape();
         if (event.target.name === 'disc-sun') syncDiscSun();
         else if (['region-level', 'region-unit', 'region-latitude', 'disc-size', 'disc-sun'].includes(event.target.name || event.target.id)

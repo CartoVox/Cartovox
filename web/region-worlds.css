@@ -296,4 +296,10 @@ body.create-workspace-ready #app #tab-explorer:is([data-create-path="region"], [
 #app .create-region[data-region-shape="disc"] .region-only { display: none; }
 #app .create-region[data-region-shape="disc"] .region-candidates { grid-template-columns: minmax(0, 28rem); }
 #app .disc-suns { grid-template-columns: minmax(0, 1fr); }
+#app .disc-suns[hidden] { display: none; }
+/* A two-sided disc's sheet: its own choices, and both faces on its card. */
+#app .disc-unaware-check { display: flex; align-items: center; gap: var(--space-1); }
+#app .disc-unaware-check[hidden] { display: none; }
+#app .disc-face-previews { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1); }
+#app .disc-face-previews img { width: 100%; height: auto; }
 }
