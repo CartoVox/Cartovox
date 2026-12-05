@@ -97,7 +97,7 @@
             actions.renderLoreOverlay();
             actions.loadWorldExploration({ force: true });
           },
-          announce: (kind, text) => actions.announceInteraction(kind, text),
+          announce: (kind, title, detail, recovery) => actions.announceInteraction(kind, title, detail, recovery),
           requestAnimationFrame: callback => window.requestAnimationFrame(callback),
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
           URL: window.URL,

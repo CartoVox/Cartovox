@@ -368,6 +368,33 @@ def test_failed_scenario_shows_server_reason_without_overwriting_a_new_view(swit
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('switched', [False, True])
+def test_a_map_that_fails_to_draw_is_announced_not_left_blank(switched):
+    # The description sits in the folded map library: a tester's Languages
+    # and Faiths maps failed with nothing on screen but a blank sheet.
+    result = _run("""
+      const state={...baseState,activeLayer:'faiths'};
+      const view={id:'faiths',title:'Faiths',available:true,
+        url:'/dynamic?view=faiths',dynamic:{endpoint:'/dynamic?view=faiths'}};
+      const said=[];
+      let resolve;
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,URL,
+        origin:'http://localhost:8125',fetch:()=>new Promise(r=>resolve=r),
+        announce:(...args)=>said.push(args)});
+      controller.displayMapView(view);
+      const handler=[...image.listeners.get('error')].at(-1);
+      const work=handler();
+      if (""" + json.dumps(switched) + """) {
+        state.activeLayer='relief'; image.src='/relief.png';
+      }
+      resolve({ok:false,status:400,text:async()=>JSON.stringify({error:'No faiths in the saved lore.'})});
+      Promise.resolve(work).then(()=>process.stdout.write(JSON.stringify({said})));
+    """)
+    assert result['said'] == ([] if switched else
+        [['failed', 'The map could not be drawn', 'Faiths: No faiths in the saved lore.']])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_numbered_markers_follow_their_dynamic_overlay_and_explain_the_action():
     result = _run("""
       const rendered=[];

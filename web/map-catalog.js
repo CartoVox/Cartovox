@@ -1663,25 +1663,24 @@
               || state.activeLayer !== view.id
               || image.getAttribute('src') !== shownUrl) return;
           setMapFiltering(image, false);
-          if (elements.activeMapViewDescription) {
-            elements.activeMapViewDescription.textContent =
-              t('The map file could not be reached. Restart CartoVox if needed, then select this layer again.');
-            if ((view.dynamic || view.render_state === 'deferred') && request) {
-              try {
-                const response = await request(shownUrl);
-                if (!response.ok) {
-                  const result = JSON.parse(await response.text());
-                  if (typeof result.error === 'string'
-                      && displayTicket === displayVersion
-                      && state.activeWorldId === worldId
-                      && state.activeLayer === view.id
-                      && image.getAttribute('src') === shownUrl) {
-                    elements.activeMapViewDescription.textContent = result.error;
-                  }
-                }
-              } catch (_error) { /* The connection failure message remains readable. */ }
-            }
+          let reason = t('The map file could not be reached. Restart CartoVox if needed, then select this layer again.');
+          if (elements.activeMapViewDescription) elements.activeMapViewDescription.textContent = reason;
+          if ((view.dynamic || view.render_state === 'deferred') && request) {
+            try {
+              const response = await request(shownUrl);
+              if (!response.ok) {
+                const result = JSON.parse(await response.text());
+                if (typeof result.error === 'string') reason = result.error;
+              }
+            } catch (_error) { /* The connection failure message remains readable. */ }
           }
+          if (displayTicket !== displayVersion || state.activeWorldId !== worldId
+              || state.activeLayer !== view.id || image.getAttribute('src') !== shownUrl) return;
+          if (elements.activeMapViewDescription) elements.activeMapViewDescription.textContent = reason;
+          // The description sits in the folded map library, so a map that
+          // failed left only a blank sheet (a tester's Languages and Faiths
+          // maps): the failure and its reason are said where the author is.
+          context.announce?.('failed', t('The map could not be drawn'), `${t(view.title)}: ${reason}`);
         }, listening);
         image.addEventListener('load', () => {
           if (displayTicket !== displayVersion || state.activeWorldId !== worldId

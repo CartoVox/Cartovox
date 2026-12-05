@@ -32,6 +32,8 @@ CartoVox 1.1.2 — in development
 
 - A river map whose lakes are a different shade of blue from its rivers now has both found by themselves, even with the sea painted in, as a JPEG, or where the main map already shows the lake as water. A lake colour picked a few shades off still takes the lakes instead of turning the rivers into lakes, each colour can be picked with one click from the picture's own colours, and a lake colour that was not found can still be picked instead of switching itself back to None.
 
+- A map layer that cannot be drawn now says so, with the reason, in a notice over the map instead of leaving a blank sheet.
+
 - In Combine several files, select a map and use Move file up or Move file down to change which file covers the others. The first file in the list is on top, and reopening the arrangement keeps your order.
 
 ## Create
