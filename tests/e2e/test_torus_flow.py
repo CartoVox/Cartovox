@@ -28,7 +28,7 @@ def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path)
     assert form.locator('[name=torus_aspect]').input_value() == '8'
     assert 'Dyson' in dialog.locator('.ringworld-engineering').inner_text()
     reading = dialog.locator('.torus-reading').inner_text()
-    assert 'day 7.063 h' in reading, reading
+    assert 'day 7.633 h' in reading and 'tube 6% wider than tall' in reading, reading
     form.locator('[name=name]').fill('Ouroboros')
     form.locator('[name=seed]').fill('7')
     form.locator('[name=count]').select_option('3')
@@ -38,7 +38,7 @@ def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path)
     cards = form.locator('.ringworld-cards article')
     cards.nth(2).wait_for(timeout=120000)
     facts = cards.first.locator('dd').all_text_contents()
-    assert facts[3] == '7.06 h' and facts[4].endswith(' g'), facts
+    assert facts[3] == '7.63 h' and facts[4].endswith(' g'), facts
     cards.filter(has_text='Seed 7').get_by_role('button', name='Select', exact=True).click()
     form.get_by_role('combobox', name='Preview', exact=True).select_option('portrait')
     page.wait_for_function("() => document.querySelector('.ringworld-inspect img')?.naturalWidth === 600")
