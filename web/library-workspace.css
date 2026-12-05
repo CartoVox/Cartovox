@@ -439,8 +439,7 @@
 #app .home-hero.is-compact .home-start-card:nth-child(2) { --library-route-colour: var(--info); }
 #app .home-hero.is-compact .home-start-card:nth-child(3) { --library-route-colour: var(--ok); }
 #app .home-hero.is-compact .home-start-card:nth-child(4) { --library-route-colour: var(--ok); }
-#app .home-hero.is-compact .home-start-card:nth-child(5) { --library-route-colour: var(--info); }
-#app .home-hero.is-compact .home-start-card:nth-child(6) { --library-route-colour: var(--info); }
+#app .home-hero.is-compact .home-start-shapes > .home-start-card { --library-route-colour: var(--info); }
 #app .home-hero.is-compact .home-start-card[data-open-tab="history"] { --library-route-colour: var(--warning); }
 #app .home-hero.is-compact .home-start-card::before { display: none; }
 #app .home-hero.is-compact .home-start-card .icon {
@@ -448,6 +447,49 @@
 }
 #app .home-hero.is-compact .home-start-card strong { font: 550 var(--text-base)/1.25 var(--sans); }
 #app .home-hero.is-compact .home-start-card:hover { border-color: var(--library-route-colour); background: color-mix(in srgb, var(--library-route-colour) 11%, var(--sheet-2)); }
+
+/* World shapes: one card for the worlds that are not a globe, holding the
+   menu that hangs under it, over the shelf, with a line on each shape. */
+#app .home-start-shapes { position: relative; display: grid; min-width: 0; }
+#app .home-start-shapes > .home-start-card { width: 100%; }
+#app .home-start-card[aria-haspopup="menu"]::after { content: '▾'; }
+#app .home-shapes-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + var(--space-1));
+  left: 0;
+  display: grid;
+  gap: 2px;
+  width: max-content;
+  min-width: 100%;
+  max-width: min(360px, calc(100vw - 2 * var(--space-3)));
+  padding: var(--space-1);
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--sheet-2);
+  box-shadow: var(--shadow-instrument);
+}
+#app .home-shapes-menu[data-align="end"] { right: 0; left: auto; }
+#app .home-shapes-menu[hidden] { display: none; }
+#app .home-shape-item {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--ink-2);
+  text-align: left;
+  cursor: pointer;
+}
+#app .home-shape-item .icon { width: 18px; height: 18px; margin-top: 1px; color: var(--info); }
+#app .home-shape-item > span { display: grid; gap: 2px; min-width: 0; }
+#app .home-shape-item strong { color: var(--ink); font: 600 var(--text-sm)/1.3 var(--sans); }
+#app .home-shape-item strong + span { color: var(--ink-3); font: 400 var(--text-xs)/1.4 var(--sans); overflow-wrap: anywhere; }
+#app .home-shape-item:hover,
+#app .home-shape-item:focus-visible { background: var(--bg-hover); color: var(--ink); outline-offset: -2px; }
 
 /* --- section headings --------------------------------------------------------
    Start something new, World Library, World collection and Trash are one
@@ -751,7 +793,8 @@
 }
 }
 
-/* Keep the returning author's shelf in view. Each visible route gets a
+/* Keep the returning author's shelf in view: the six routes share one row,
+   the four shapes behind World shapes. Each visible route gets a
    content-sized column; a hidden route takes no space at Essentials depth. */
 @media (min-width: 1201px) {
 @layer workspaces {
@@ -783,7 +826,9 @@
   #app .library-continue-body { grid-column: 1; grid-row: 2; gap: var(--space-3); padding: var(--space-1) 0; }
   #app .library-continue-body h2 { font-size: var(--heading-page); }
   #app .library-continue-media { grid-column: 1; grid-row: 1; }
-  #app .library-shelf-tools label:not(.library-search) { flex: 1 1 130px; min-width: 0; }
+  /* Show and Sort start at their longest choice, so a phone's chosen
+     sort ("Recently saved") is never cut; they wrap before they shrink. */
+  #app .library-shelf-tools label:not(.library-search) { flex: 1 1 max-content; min-width: 0; }
   #app .library-shelf-status { margin-left: auto; }
   #app .home-hero.is-compact .home-start-card { grid-template-columns: 20px minmax(0, 1fr); padding: var(--space-2); }
   #app .home-hero.is-compact .home-start-card::after { display: none; }

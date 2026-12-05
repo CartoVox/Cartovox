@@ -9582,24 +9582,40 @@
                 <svg class="icon"><use href="#i-target"/></svg>
                 <span><strong data-i18n="A region as its own world">A region as its own world</strong></span>
               </button>
-              <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="disc">
-                <svg class="icon"><use href="#i-disc"/></svg>
-                <span><strong data-i18n="A disc world">A disc world</strong></span>
-              </button>
-              <button type="button" class="home-start-card" data-open-ringworld>
-                <svg class="icon"><use href="#i-disc"/></svg>
-                <span><strong data-i18n="Ringworld">Ringworld</strong></span>
-              </button>
-              <button type="button" class="home-start-card" data-open-torus>
-                <svg class="icon"><use href="#i-torus"/></svg>
-                <span><strong data-i18n="Doughnut planet">Doughnut planet</strong></span>
-              </button>
-              <!-- A flat world is its own start (flat-world-create.js, its own
-                   sheet and build), experimental, so it follows the depth. -->
-              <button type="button" class="home-start-card" data-open-flat-world data-depth="advanced">
-                <svg class="icon"><use href="#i-map"/></svg>
-                <span><strong data-i18n="A flat world|start">A flat world</strong></span>
-              </button>
+              <!-- The worlds that are not a globe share one card, World shapes,
+                   as they share one segment in Create's header
+                   (create-workspace.js START_DOORS): a menu names each with a
+                   line on what it is, so another shape is one more row and
+                   never a wider start row. Each row keeps its old card's
+                   attributes, so dashboard-shell.js opens it as before;
+                   library.js opens and closes the menu. -->
+              <div class="home-start-shapes">
+                <button type="button" class="home-start-card" id="home-start-shapes" data-home-shapes
+                        aria-haspopup="menu" aria-expanded="false" aria-controls="home-shapes-menu">
+                  <svg class="icon"><use href="#i-globe"/></svg>
+                  <span><strong data-i18n="World shapes">World shapes</strong></span>
+                </button>
+                <div class="home-shapes-menu" id="home-shapes-menu" role="menu" aria-labelledby="home-start-shapes" hidden>
+                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-tab="explorer" data-create-choice="disc">
+                    <svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg>
+                    <span><strong data-i18n="Disc world">Disc world</strong><span data-i18n="One flat, round world with an Edge">One flat, round world with an Edge</span></span>
+                  </button>
+                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-ringworld>
+                    <svg class="icon" aria-hidden="true"><use href="#i-disc"/></svg>
+                    <span><strong data-i18n="Ringworld">Ringworld</strong><span data-i18n="The inside of a spinning band">The inside of a spinning band</span></span>
+                  </button>
+                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-torus>
+                    <svg class="icon" aria-hidden="true"><use href="#i-torus"/></svg>
+                    <span><strong data-i18n="Doughnut planet">Doughnut planet</strong><span data-i18n="A torus that wraps both ways">A torus that wraps both ways</span></span>
+                  </button>
+                  <!-- A flat world is its own start (flat-world-create.js, its
+                       own sheet and build), experimental, so it follows the depth. -->
+                  <button type="button" class="home-shape-item" role="menuitem" tabindex="-1" data-open-flat-world data-depth="advanced">
+                    <svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>
+                    <span><strong data-i18n="Flat world">Flat world</strong><span data-i18n="A whole world on a flat sheet">A whole world on a flat sheet</span></span>
+                  </button>
+                </div>
+              </div>
               <button type="button" class="home-start-card" data-open-tab="history">
                 <svg class="icon"><use href="#i-deep-time"/></svg>
                 <span><strong data-i18n="Begin with Deep Time">Begin with Deep Time</strong></span>

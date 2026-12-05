@@ -24,6 +24,24 @@ def open_world_shape(page, shape):
     menu.locator(f'[data-create-shape="{shape}"]').click()
 
 
+# The Library's World shapes rows, by the attribute each one opens its start with.
+LIBRARY_SHAPES = {
+    'disc': '[data-create-choice="disc"]',
+    'ringworld': '[data-open-ringworld]',
+    'torus': '[data-open-torus]',
+    'flat': '[data-open-flat-world]',
+}
+
+
+def open_library_shape(page, shape):
+    """Open a world shape (disc, ringworld, torus or flat) from the Library's
+    World shapes card, the one start card the worlds that are not a globe share."""
+    menu = page.locator('#home-shapes-menu')
+    if not menu.is_visible():
+        page.locator('#home-start-shapes').click()
+    menu.locator(LIBRARY_SHAPES[shape]).click()
+
+
 def show_flat_world_card(page):
     """Bring back a just-opened ringworld's, flat world's or doughnut's card.
 

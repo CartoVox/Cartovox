@@ -51,21 +51,22 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     cards = page.locator('#archive-grid .world-card')
     expect(cards).to_have_count(count)
     expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'collection')
-    # Everything includes both Ringworld and Flat world.
-    assert page.locator('.home-start-actions button:visible').count() == 8
+    # Six routes: the disc, the ringworld, the doughnut and the flat world
+    # share the World shapes card's menu, as they share Create's segment.
+    assert page.locator('.home-start-actions button:visible').count() == 6
     expect(page.locator('.home-start-card small')).to_have_count(0)
     assert page.locator('.home-start-card').evaluate_all(
         'rows => rows.every(el => el.getBoundingClientRect().height <= 48 && !el.title)')
     starts = page.locator('.home-start-actions button:visible').evaluate_all(
         'rows => rows.map(el => ({y:el.getBoundingClientRect().y, width:el.getBoundingClientRect().width}))')
-    # All routes share one row from 1201 px at text scale 1, each card sized
-    # to its name, so a laptop's first screen reaches the author's other
-    # worlds (test_library_returning_flow); even rows of three below it and
-    # at larger text.
+    # The six routes share one row from 1201 px at text scale 1, each card
+    # sized to its name, so a laptop's first screen reaches the author's
+    # other worlds (test_library_returning_flow); even rows of three below
+    # it and at larger text.
     if atlas_page.viewport['width'] >= 1100:
         lines = len({round(item['y']) for item in starts})
         one_row = atlas_page.viewport['width'] > 1200 and appearance[2] == 1
-        assert lines == (1 if one_row else 3)
+        assert lines == (1 if one_row else 2)
         if not one_row:
             rows = starts[:6]
             assert max(item['width'] for item in rows) - min(item['width'] for item in rows) <= 1
@@ -491,3 +492,58 @@ def test_library_and_chronicle_headings_fit_at_largest_text(atlas_page):
     atlas_page.open_workspace("write", "dossier")
     atlas_page.open_tab("chronicle")
     fits("#chronicle-heading")
+
+
+def test_world_shapes_menu_holds_every_shape_start(atlas_page):
+    """The World shapes card opens a menu of the four shapes, each named with
+    its line; the keyboard reaches and leaves it, a press elsewhere puts it
+    away, and the flat world follows the depth."""
+    page = atlas_page.page
+    card = page.locator('#home-start-shapes')
+    menu = page.locator('#home-shapes-menu')
+    expect(card).to_have_attribute('aria-haspopup', 'menu')
+    expect(card).to_have_attribute('aria-expanded', 'false')
+    expect(menu).to_be_hidden()
+    card.focus()
+    page.keyboard.press('Enter')
+    expect(menu).to_be_visible()
+    expect(card).to_have_attribute('aria-expanded', 'true')
+    rows = menu.locator('[role="menuitem"]')
+    expect(rows.first).to_be_focused()
+    page.keyboard.press('ArrowDown')
+    expect(rows.nth(1)).to_be_focused()
+    page.keyboard.press('ArrowUp')
+    page.keyboard.press('ArrowUp')
+    expect(rows.last).to_be_focused()
+    # Each row shows its icon, name and line whole, on top of the page and
+    # inside the window, and keeps the attribute that opens its start.
+    assert menu.evaluate("""menu => [...menu.querySelectorAll('[role="menuitem"]')].every(row => {
+      const box = row.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      const words = [...row.querySelectorAll('strong, strong + span')];
+      return row.contains(hit) && box.left >= 0 && box.right <= innerWidth
+        && row.querySelector('.icon').getBoundingClientRect().width > 0
+        && words.length === 2 && words.every(el => el.textContent.trim()
+          && el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1);
+    })""")
+    for selector in ('[data-create-choice="disc"][data-open-tab="explorer"]', '[data-open-ringworld]',
+                     '[data-open-torus]', '[data-open-flat-world][data-depth="advanced"]'):
+        expect(menu.locator(selector)).to_have_count(1)
+    page.keyboard.press('Escape')
+    expect(menu).to_be_hidden()
+    expect(card).to_be_focused()
+    expect(card).to_have_attribute('aria-expanded', 'false')
+    page.keyboard.press(' ')
+    expect(menu).to_be_visible()
+    page.locator('#archive-grid').click(position={'x': 2, 'y': 2})
+    expect(menu).to_be_hidden()
+    page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
+    card.click()
+    expect(rows.filter(visible=True)).to_have_count(3)
+    expect(menu.locator('[data-open-flat-world]')).to_be_hidden()
+    page.keyboard.press('ArrowUp')
+    expect(menu.locator('[data-open-torus]')).to_be_focused()
+    # A chosen row opens its start, as its own card did.
+    page.keyboard.press('Enter')
+    expect(menu).to_be_hidden()
+    expect(page.locator('#torus-dialog')).to_be_visible()

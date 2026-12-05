@@ -1757,6 +1757,7 @@
     "id:history-tectonic-tempo": "select",
     "id:history-timeline": "input",
     "id:history-undo": "button",
+    "id:home-start-shapes": "button",
     "id:import-choices-count": "select",
     "id:import-coast-apply": "button",
     "id:import-coast-brush-size": "input",

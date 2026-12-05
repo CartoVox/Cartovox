@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from browser_helpers import open_world_shape
+from browser_helpers import open_library_shape, open_world_shape
 
 pytestmark = pytest.mark.e2e
 
@@ -15,7 +15,7 @@ pytestmark = pytest.mark.e2e
 @pytest.mark.viewports('desktop')
 def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path):
     page = atlas_page.page
-    page.locator('[data-open-torus]').click()
+    open_library_shape(page, 'torus')
     dialog = page.locator('#torus-dialog')
     form = dialog.locator('form')
     close = dialog.locator('header').get_by_role('button', name='Close Doughnut planet workshop', exact=True)

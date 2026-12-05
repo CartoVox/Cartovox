@@ -64,7 +64,7 @@ CartoVox 1.1.2 follows CartoVox 1.1.1, released on 2 December 2026.
 
 ## Create
 
-- Create's header gathers disc worlds, ringworlds, doughnut planets and flat worlds into one World shapes menu, each with a line on what it is, so the header stays on one line on a laptop screen with the route's name and Change beside it. While a disc world is being set up the menu's button names it.
+- Create's header gathers disc worlds, ringworlds, doughnut planets and flat worlds into one World shapes menu, each with a line on what it is, so the header stays on one line on a laptop screen with the route's name and Change beside it. While a disc world is being set up the menu's button names it. The Library's Start something new row has the same World shapes card, so its six ways in fit one row on a laptop screen and nothing pushes the shelf of worlds down.
 
 - Starred candidates stay on the Candidates grid when you search again with the same description and settings, so a world that came close is no longer lost at the next roll.
 

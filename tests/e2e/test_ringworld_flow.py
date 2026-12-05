@@ -6,14 +6,14 @@ import numpy as np
 
 import pytest
 
-from browser_helpers import open_world_shape, show_flat_world_card
+from browser_helpers import open_library_shape, open_world_shape, show_flat_world_card
 
 pytestmark = pytest.mark.e2e
 
 
 def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     page = atlas_page.page
-    page.locator('[data-open-ringworld]').click()
+    open_library_shape(page, 'ringworld')
     form = page.locator('#ringworld-dialog form')
     dialog = page.locator('#ringworld-dialog')
     assert dialog.get_by_role('button', name='Cancel', exact=True).count() == 0
@@ -198,7 +198,7 @@ def test_inspect_workshop_settings_and_wide_candidates(atlas_page):
 
     page = atlas_page.page
     for kind, launch, alternate in [
-        ('ringworld', lambda: page.locator('[data-open-ringworld]').first.click(), 'portrait'),
+        ('ringworld', lambda: open_library_shape(page, 'ringworld'), 'portrait'),
         ('flat-world', lambda: open_world_shape(page, 'flat'), 'outline'),
     ]:
         launch()

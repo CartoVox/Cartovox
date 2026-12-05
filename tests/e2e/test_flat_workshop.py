@@ -5,14 +5,14 @@ import shutil
 import numpy as np
 import pytest
 
-from browser_helpers import open_world_shape, show_flat_world_card
+from browser_helpers import open_library_shape, open_world_shape, show_flat_world_card
 
 pytestmark = pytest.mark.e2e
 
 
 def test_search_and_build_flat_world(atlas_page, atlas_server, tmp_path):
     page = atlas_page.page
-    page.locator('[data-open-flat-world]').click()
+    open_library_shape(page, 'flat')
     dialog = page.locator('#flat-world-dialog')
     dialog.get_by_role('button', name='Close Flat world').click()
     open_world_shape(page, 'flat')

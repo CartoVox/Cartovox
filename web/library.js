@@ -1054,6 +1054,76 @@
 
     function onOutsideCardMenu(event) {
       if (!event.target?.closest?.('.card-more')) closeCardMenus();
+      if (!event.target?.closest?.('.home-start-shapes')) setShapesOpen(false);
+    }
+
+    /* World shapes: the start card whose menu holds the worlds that are not
+       a globe (index.html). Enter, Space or a click opens it on its first
+       row and the arrows, Home and End move; Escape closes it back on the
+       card, and Tab or a press elsewhere puts it away. A chosen row's own
+       attributes open its start (dashboard-shell.js, on the document). */
+    function shapesParts() {
+      return {
+        toggle: doc?.getElementById?.('home-start-shapes'),
+        menu: doc?.getElementById?.('home-shapes-menu'),
+      };
+    }
+
+    // The rows the depth leaves on screen, in order.
+    function shapeRows(menu) {
+      return [...menu.querySelectorAll('[role="menuitem"]')]
+        .filter(item => item.getClientRects().length > 0);
+    }
+
+    function setShapesOpen(open, focus = '') {
+      const { toggle, menu } = shapesParts();
+      if (!toggle || !menu || (menu.hidden === !open && !focus)) return;
+      menu.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
+      if (open) {
+        // It hangs from the card's left edge, or from its right edge when
+        // the left would carry it past the page.
+        delete menu.dataset.align;
+        const page = toggle.closest('.page')?.getBoundingClientRect();
+        if (page && menu.getBoundingClientRect().right > page.right) menu.dataset.align = 'end';
+        const rows = shapeRows(menu);
+        (focus === 'last' ? rows.at(-1) : rows[0])?.focus({ preventScroll: true });
+      } else if (focus === 'toggle') {
+        toggle.focus({ preventScroll: true });
+      }
+    }
+
+    function onShapesClick(event) {
+      if (event.target?.closest?.('[data-home-shapes]')) {
+        setShapesOpen(shapesParts().menu?.hidden === true);
+      } else if (event.target?.closest?.('#home-shapes-menu [role="menuitem"]')) {
+        setShapesOpen(false);
+      }
+    }
+
+    function onShapesKey(event) {
+      const { menu } = shapesParts();
+      if (!menu) return;
+      if (event.target?.closest?.('[data-home-shapes]')) {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        setShapesOpen(true, event.key === 'ArrowUp' ? 'last' : 'first');
+        return;
+      }
+      if (!menu.contains(event.target)) return;
+      const rows = shapeRows(menu);
+      const at = rows.indexOf(event.target?.closest?.('[role="menuitem"]'));
+      const move = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[event.key];
+      if (move !== undefined) {
+        event.preventDefault();
+        rows[(move + rows.length) % rows.length]?.focus();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setShapesOpen(false, 'toggle');
+      } else if (event.key === 'Tab') {
+        setShapesOpen(false);
+      }
     }
 
     /* The page ships blank behind data-library-state="loading" (index.html);
@@ -1680,6 +1750,8 @@
       elements.archiveGrid?.addEventListener('click', onCardMenuClick);
       elements.archiveGrid?.addEventListener('keydown', onCardMenuKey);
       doc?.addEventListener?.('click', onOutsideCardMenu);
+      doc?.querySelector?.('.home-start-shapes')?.addEventListener('click', onShapesClick);
+      doc?.querySelector?.('.home-start-shapes')?.addEventListener('keydown', onShapesKey);
       doc?.getElementById?.('library-shelf-tools')?.addEventListener('input', handlers.shelf);
       doc?.getElementById?.('library-shelf-tools')?.addEventListener('click', handlers.layout);
       syncShelfControls();
@@ -1704,6 +1776,8 @@
       elements.archiveGrid?.removeEventListener('click', onCardMenuClick);
       elements.archiveGrid?.removeEventListener('keydown', onCardMenuKey);
       doc?.removeEventListener?.('click', onOutsideCardMenu);
+      doc?.querySelector?.('.home-start-shapes')?.removeEventListener('click', onShapesClick);
+      doc?.querySelector?.('.home-start-shapes')?.removeEventListener('keydown', onShapesKey);
       doc?.getElementById?.('library-shelf-tools')?.removeEventListener('input', handlers.shelf);
       doc?.getElementById?.('library-shelf-tools')?.removeEventListener('click', handlers.layout);
       doc?.getElementById?.('btn-library-reset-view')?.removeEventListener('click', handlers.resetShelf);

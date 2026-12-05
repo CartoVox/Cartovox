@@ -13,8 +13,10 @@ pytestmark = pytest.mark.e2e
 def test_home_guidance_and_offline_earth_review(atlas_page, tmp_path):
     page = atlas_page.page
     cards = page.locator('.home-start-card')
-    expect(cards).to_have_count(8)
-    expect(page.locator(".home-start-card[data-open-ringworld]")).to_be_visible()
+    # Six routes; the shapes (Ringworld among them) share World shapes.
+    expect(cards).to_have_count(6)
+    expect(page.locator('#home-start-shapes')).to_be_visible()
+    expect(page.locator('#home-shapes-menu [data-open-ringworld]')).to_have_count(1)
     for card in cards.all():
         card.scroll_into_view_if_needed()
         expect(card.locator('small')).to_have_count(0)
