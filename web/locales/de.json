@@ -29291,6 +29291,7 @@
     "You changed this to {value}. The starting value was {start}.": "Du hast das auf {value} geändert. Der Anfangswert war {start}.",
     "You changed worlds or workspaces.": "Du hast die Welt oder den Arbeitsbereich gewechselt.",
     "You chose {current}; this would replace it.": "Du hast {current} gewählt; dies würde es ersetzen.",
+    "You drew ground on blank ground, but “A settlement in a world” is chosen, so Generate city would plan that place on its own ground and set your drawing aside. Plan the city on what you drew instead?": "Du hast auf leerem Gelände gezeichnet, aber „Eine Siedlung in einer Welt“ ist gewählt. „Stadt erzeugen“ würde diesen Ort auf seinem eigenen Gelände planen und deine Zeichnung beiseitelegen. Stattdessen die Stadt auf dem Gezeichneten planen?",
     "You have not tried these": "Diese hast du noch nicht ausprobiert",
     "You have not tried {count} of {total} tools. Show them.": "Du hast {count} von {total} Werkzeugen noch nicht ausprobiert. Zeig sie.",
     "You kept the old name in this chapter in Checks.": "Du hast den alten Namen in diesem Kapitel in den Prüfungen behalten.",

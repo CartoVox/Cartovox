@@ -696,6 +696,61 @@ export function sketchInput(doc,recipe){
   intent:engineIntent(doc.header.intent),style:doc.header.style||{palette:'plan'}};
 }
 
+/**
+ * The terrain edits the author drew on a planned city (not a sketch, not a castle on its
+ * own), in the engine's form, or null when there are none.
+ */
+export function drawnEdits(doc){
+ if(!doc?.header||isSketch(doc)||isCastleDoc(doc))return null;
+ const edits=engineIntent(doc.header.intent).terrainEdits;
+ return edits.length?edits:null;
+}
+
+/* A blank sheet for `recipe`'s city, in the input's ground form. */
+function blankSheet(recipe){
+ const sheet=blankGround(recipe.settlement.population,recipe.settlement.elevation??0);
+ return {meta:sheet.meta,height:sheet.height,water:sheet.water};
+}
+
+/**
+ * The input Generate city plans from the form's `recipe`, keeping the ground the author
+ * drew on the open document `doc`. A sketch is planned with everything drawn on it; a
+ * planned city's terrain edits are laid again on the new city's ground: the ground read
+ * for a world place (`site`, `terrain`), else a blank sheet sized for the new city.
+ * Before, a city whose ground was drawn with the Terrain tool went back to plain ground
+ * when Generate city was pressed again.
+ */
+export function planInput(doc,recipe,{site=null,terrain=null}={}){
+ if(isSketch(doc)&&!terrain)return sketchInput(doc,recipe);
+ const input={version:1,recipe,name:recipe.settlement.name,site,terrain};
+ const edits=drawnEdits(doc);
+ if(!edits)return input;
+ return {...input,terrain:terrain||blankSheet(recipe),intent:engineIntent({terrainEdits:edits})};
+}
+
+/**
+ * The ground a castle on its own is planned on, keeping what the author drew: a sketch's
+ * drawn sheet, or a planned city's terrain edits laid on `terrain` (a world place's
+ * ground) or a blank sheet. The castle planner keeps no terrain edits of its own, so
+ * they are laid into the ground. Returns `terrain` itself when nothing was drawn.
+ */
+export function castleGround(doc,recipe,terrain=null){
+ const sketch=isSketch(doc)&&!terrain;
+ const edits=sketch?engineIntent(doc.header.intent).terrainEdits:drawnEdits(doc)||[];
+ if(!edits.length)return terrain;
+ const base=sketch?doc.sketch.base:terrain||blankSheet(recipe);
+ const files=fieldToDocument(applyTerrainEdits(fieldFromDocument(base.meta,base.height,base.water),edits));
+ return {meta:files.meta,height:files.height,water:files.water};
+}
+
+/** Whether `doc` holds drawing a world place's plan would set aside: a blank sheet drawn
+    on, or a city on blank ground with terrain edits. */
+export function drawnOnBlank(doc){
+ if(!doc?.header||doc.header.frame?.site)return false;
+ if(isSketch(doc))return COLLECTIONS.some(key=>(doc.header.intent?.[key]||[]).length>0);
+ return !!drawnEdits(doc);
+}
+
 /* ---- apply ---------------------------------------------------------------- */
 
 /**

@@ -414,3 +414,39 @@ out({gb1m:+editor.pageMemoryGB(1e6).toFixed(2),gb2m:+editor.pageMemoryGB(2e6).to
     assert (result['freeRoomy'], result['freeTight'], result['freeEdge'], result['freeTown']) == (
         False, True, False, False), result
     assert (result['missing'], result['zero']) == (True, False), result
+
+
+def test_generate_city_keeps_the_ground_drawn_on_a_planned_city_and_under_a_castle():
+    # Discord (25 Nov): ground drawn with the Terrain tool on a planned city went back to
+    # plain ground when Generate city was pressed again; a castle dropped a drawn sketch.
+    result = run(EDITOR + """
+const castle=await import('./web/city-castle.js');
+const recipe={version:1,engine:'auto',seed:9,settlement:{name:'Fenmoor',population:3000}};
+const planned={...(await city.generateCity({version:1,recipe})),names:editor.namesTable(null)};
+const lake={id:'t1',op:'water',kind:'lake',polygon:[[300,-200],[700,-200],[700,200],[300,200]]};
+const drawn=(await editor.applyCommand(planned,{type:'intent.add',collection:'terrainEdits',item:lake})).doc;
+assert.deepEqual(editor.drawnEdits(planned),null);
+assert.ok(editor.drawnOnBlank(drawn)&&!editor.drawnOnBlank(planned));
+// Generate city again with a new seed and size: the lake is still there.
+const again={...recipe,seed:10,settlement:{...recipe.settlement,population:5000}};
+const input=editor.planInput(drawn,again);
+const rebuilt=await city.generateCity(input);
+// Laid on a world place's ground read again, the edits come too.
+const site={meta:rebuilt.header.terrain,height:rebuilt.terrainFiles.height,water:{bodies:[],cliffs:[]}};
+const onSite=editor.planInput(drawn,again,{terrain:site});
+// A castle on a sketch stands on what was drawn there, and keeps it when planned again.
+const sk=editor.sketchCity(recipe);
+const sketched=(await editor.applyCommand(sk,{type:'intent.add',collection:'terrainEdits',item:lake})).doc;
+const castleRecipe=castle.castleRecipe(recipe,{style:'auto',moat:'none',people:60});
+const keep=await castle.castleCity({recipe:castleRecipe,terrain:editor.castleGround(sketched,castleRecipe)});
+const replanned=await castle.replanCastle(keep,{seed:11});
+out({edits:rebuilt.header.intent.terrainEdits.map(e=>e.id),lake:rebuilt.terrain.isWet([500,0]),dry:!rebuilt.terrain.isWet([-600,0]),
+ placed:rebuilt.header.population.placed,siteEdits:onSite.intent.terrainEdits.length,siteGround:onSite.terrain===site,
+ plain:editor.planInput(planned,again).intent===undefined,sketchInput:!!editor.planInput(sketched,again).intent,
+ castleLake:keep.terrain.isWet([500,0]),replannedLake:replanned.terrain.isWet([500,0]),noDrawing:editor.castleGround(planned,castleRecipe)===null});
+""")
+    assert result['edits'] == ['t1'] and result['lake'] and result['dry']
+    assert result['placed'] > 2500
+    assert result['siteEdits'] == 1 and result['siteGround']
+    assert result['plain'] and result['sketchInput']
+    assert result['castleLake'] and result['replannedLake'] and result['noDrawing']

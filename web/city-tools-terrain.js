@@ -219,6 +219,9 @@ export function createTerrainTool(ctx){
    pen.clear();
    await add(op().shape==='polygon'?{polygon:points}:{line:points});
   },
+  /* A shape still open when the city is planned is closed and kept, as Enter would:
+     Generate city used to plan without it, as if it had never been drawn. */
+  async finishShape(){if(op().id!=='fill'&&penFor()?.ready)await this.finish();},
   back(){penFor()?.back();},
   cancel(){
    if(op().id==='fill'){const had=!!floodPoint;floodPoint=null;if(had)fillMoved();return had;}

@@ -164,11 +164,13 @@ export async function replanCastle(doc,changes={}){
  if('moat' in changes){if(changes.moat!=='auto'&&!CASTLE_MOATS.includes(changes.moat))throw Error(t('Choose no moat, a dry ditch or a wet moat.'));recipe.castle.moat=changes.moat;}
  if(Number.isInteger(changes.seed))recipe.seed=changes.seed>>>0;
  if('population' in changes)recipe.settlement.population=Math.max(1,Math.min(CASTLE_MAX_PEOPLE,Math.round(Number(changes.population)||CASTLE_PEOPLE)));
- // The ground it stood on: a world place's site, or the flat ground of a blank castle,
- // which a new plan lays again round the castle it plans.
+ // The ground it stood on: a world place's site, ground the author drew (it carries
+ // their terrain edits), or the flat ground of a blank castle, which a new plan lays
+ // again round the castle it plans.
  // The old moat is the old castle's, not the site's: the new plan digs its own.
  const files=doc.terrainFiles,ground=files.water||{};
- const terrain=header.frame.site?{meta:header.terrain,height:files.height,
+ const drawn=(header.terrain?.provenance||[]).some(row=>row.source==='authored');
+ const terrain=header.frame.site||drawn?{meta:header.terrain,height:files.height,
   water:{...ground,bodies:(ground.bodies||[]).filter(body=>body.source!=='castle')}}:null;
  const next=await castleCity({recipe,name:header.name,site:header.frame.site,terrain,style:header.style,author:header.author||null});
  next.header={...next.header,id:header.id,revision:header.revision};

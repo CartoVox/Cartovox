@@ -29291,6 +29291,7 @@
     "You changed this to {value}. The starting value was {start}.": "You changed this to {value}. The starting value was {start}.",
     "You changed worlds or workspaces.": "You changed worlds or workspaces.",
     "You chose {current}; this would replace it.": "You chose {current}; this would replace it.",
+    "You drew ground on blank ground, but “A settlement in a world” is chosen, so Generate city would plan that place on its own ground and set your drawing aside. Plan the city on what you drew instead?": "You drew ground on blank ground, but “A settlement in a world” is chosen, so Generate city would plan that place on its own ground and set your drawing aside. Plan the city on what you drew instead?",
     "You have not tried these": "You have not tried these",
     "You have not tried {count} of {total} tools. Show them.": "You have not tried {count} of {total} tools. Show them.",
     "You kept the old name in this chapter in Checks.": "You kept the old name in this chapter in Checks.",

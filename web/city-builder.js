@@ -30,7 +30,7 @@ import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
- fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
+ fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CityOverlay} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
@@ -767,7 +767,10 @@ function memoryQuestion(population,{availableGB,deviceGB}){
 
 /* A city planned from a recipe: on a world's ground (site, terrain), on a sketch the
    author drew (its sheet and plan), or on open ground. `notice` is said after it. */
-async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}={}){
+async function generate(recipe,{site=null,terrain=null,from=null,notice=null}={}){
+ // `from` is the open document whose drawn ground the new plan keeps (city-editor.js
+ // planInput): a sketch with all that was drawn on it, a planned city its terrain edits.
+ const sketch=isSketch(from)&&!terrain?from:null;
  await work(async()=>{
   const population=recipe.settlement.population;
   if(!Number.isInteger(population)||population<1||population>POPULATION_MAX){status(t('Choose a population from 1 to 2,000,000.'));return;}
@@ -778,7 +781,7 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
   status(t('Planning the city…'));
   const timer=setTimeout(()=>cancel(t('Planning took longer than two minutes, so it was stopped.')),DEADLINE_MS);
   try{
-   const input=sketch?sketchInput(sketch,recipe):{version:1,recipe,name:recipe.settlement.name,site,terrain};
+   const input=planInput(from,recipe,{site,terrain});
    const doc=await generateCity(input,{runner:poolRunner(engine),
     onProgress:({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));}});
    // What the plan left in the engine's workers goes before the tiles draw the city.
@@ -790,7 +793,7 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
    await show(doc);
    // The ground drawn first is now the city's: the map is put down with the Select tool,
    // so the drawn outlines the Terrain tool shows are not dashed over the finished city.
-   if(sketch)setTool('select');
+   if(sketch||input.intent)setTool('select');
    state.saved=false;
    // A town planned whole stops near its number rather than stretching its plan to hit
    // it exactly; when it stops well short, say so, so the author knows to ask again.
@@ -807,7 +810,9 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
 
 /* A castle or keep on its own, planned by the castle planner (city-castle.js): on a world
    place's ground when it came from one, else on open ground. */
-async function generateCastle(recipe,{site=null,terrain=null}={}){
+async function generateCastle(recipe,{site=null,terrain=null,from=null}={}){
+ // The ground the author drew stays under the castle (city-editor.js castleGround).
+ terrain=castleGround(from,recipe,terrain);
  await work(async()=>{
   status(t('Planning the castle…'));
   const {castleCity,castleRecipe,CASTLE_MAX_PEOPLE,CASTLE_PEOPLE}=await import('./city-castle.js');
@@ -1017,10 +1022,12 @@ async function openFromWorld(){
  if(!await open(state.placeId,{missingOk:true}))await planFromWorld();
 }
 /* `keepForm`: Generate city was pressed, so the name, people and seed the author set
-   in the form are planned with, not the place's own (they used to be reset silently). */
+   in the form are planned with, not the place's own (they used to be reset silently),
+   on the ground the author drew on this place's city. */
 async function planFromWorld({keepForm=false}={}){
  const asked={name:node('city-name').value.trim(),population:Math.round(Number(node('city-population').value)),
   seed:Math.round(Number(node('city-seed').value))};
+ const from=keepForm&&editor.doc?.header.frame.site?editor.doc:null;
  await work(async()=>{
   status(t('Reading the ground at this place…'));
   state.site=await citySite(state.worldId,state.placeId,{region:state.region});
@@ -1043,8 +1050,8 @@ async function planFromWorld({keepForm=false}={}){
  const field=await fieldFromSite(state.site);
  const files=fieldToDocument(field);
  const terrain={meta:files.meta,height:files.height,water:files.water};
- if(node('city-kind').value==='castle'){await generateCastle(recipe,{site:state.site.site,terrain});return;}
- await generate(recipe,{site:state.site.site,terrain});
+ if(node('city-kind').value==='castle'){await generateCastle(recipe,{site:state.site.site,terrain,from});return;}
+ await generate(recipe,{site:state.site.site,terrain,from});
  // A fort opens as its walled garrison town; the castle alone is one choice away.
  if(state.site.settlement?.tier==='Fort'&&state.doc)status(t('A fort opens as its walled garrison town. For the castle alone, choose Plan › Fort or castle, then Generate castle.'));
 }
@@ -1237,13 +1244,21 @@ document.addEventListener('keydown',event=>{
 
 /* ---- wiring ------------------------------------------------------------- */
 
-node('city-new').addEventListener('submit',event=>{
+node('city-new').addEventListener('submit',async event=>{
  event.preventDefault();
- const fromWorld=startsFromWorld();
- // A blank sheet the author drew on is planned with what they drew.
+ await tools[editor.tool]?.finishShape?.();
+ let fromWorld=startsFromWorld();
+ // Ground drawn on blank ground cannot be laid on a world place's own: rather than set
+ // it aside unasked (the map seemed to go back to how it was), the author chooses.
+ if(fromWorld&&drawnOnBlank(editor.doc)&&confirm(t('You drew ground on blank ground, but “A settlement in a world” is chosen, so Generate city would plan that place on its own ground and set your drawing aside. Plan the city on what you drew instead?'))){
+  startBlank();controls();
+  fromWorld=false;
+ }
+ // A blank sheet the author drew on is planned with what they drew, and so is a city
+ // whose ground they redrew with the Terrain tool.
  if(!fromWorld){
-  if(node('city-kind').value==='castle'){generateCastle(recipeFromForm());return;}
-  generate(recipeFromForm(),{sketch:isSketch(editor.doc)?editor.doc:null});
+  if(node('city-kind').value==='castle'){generateCastle(recipeFromForm(),{from:editor.doc});return;}
+  generate(recipeFromForm(),{from:editor.doc});
   return;
  }
  if(choosingPlaces&&node('city-place').value!==state.placeId){

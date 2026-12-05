@@ -36,6 +36,8 @@ CartoVox 1.1.2 — in development
 
 - In Combine several files, select a map and use Move file up or Move file down to change which file covers the others. The first file in the list is on top, and reopening the arrangement keeps your order.
 
+- In the City builder, Generate city keeps the ground you drew with the Terrain tool: a city planned again stands on your coasts, rivers and hills, a castle on its own is placed on your drawn ground, and a shape you left open is finished first. If a world settlement is chosen while you drew on blank ground, the builder asks whether to plan on your drawing instead of setting it aside.
+
 ## Create
 
 - Starred candidates stay on the Candidates grid when you search again with the same description and settings, so a world that came close is no longer lost at the next roll.
