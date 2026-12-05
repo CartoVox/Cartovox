@@ -75,7 +75,11 @@
           wildlife,
           onSettingChange: () => services.celestialSettingsDomain?.syncFromState(),
           // What the settings do, beside them, follows every change.
-          onOverridesChanged: () => services.advancedPreviewDomain?.settingsChanged(),
+          // ... and so do the Setup checks in the brief's reading.
+          onOverridesChanged: () => {
+            services.advancedPreviewDomain?.settingsChanged();
+            services.worldBriefDomain?.settingsChanged?.();
+          },
         });
       }
 

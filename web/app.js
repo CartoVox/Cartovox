@@ -612,7 +612,7 @@ const briefFamilyRulesDomain = workspaceAssets.defer('brief', () => appActions.c
 const tonguesDomain = workspaceAssets.defer('brief', () => appActions.composeTonguesDomain());
 
 const worldBriefDomain = workspaceAssets.defer('brief', () => appActions.composeWorldBriefDomain(),
-  { refreshReading: () => {}, applyPlanetStarter: () => {} });
+  { refreshReading: () => {}, settingsChanged: () => {}, applyPlanetStarter: () => {} });
 
 const createGenerationControlsDomain =
   appActions.composeCreateGenerationControlsDomain();

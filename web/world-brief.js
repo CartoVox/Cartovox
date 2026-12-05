@@ -262,6 +262,11 @@
       let readingTimer = null;
       let readingVersion = 0;
       let readingInFlight = false;
+      /* The Advanced changes the last reading was asked about: a setting
+         changed anywhere else (the planet panel, the Advanced list) reads
+         again, so the Setup checks follow it. */
+      let readSettings = null;
+      const settingsKey = () => JSON.stringify(context.settingsOverrides?.() || {});
       let lastReading = null;
       const selectedCues = new Set();
       // Worldwide offers the author ticked; a fresh reading repaints the
@@ -2275,6 +2280,7 @@
         }
         const version = ++readingVersion;
         readingInFlight = true;
+        readSettings = settingsKey();
         try {
           const response = await request('/api/brief/reading', {
             method: 'POST',
@@ -2307,6 +2313,8 @@
           renderMessages(data.messages || []);
           limits.reading(data.search_contract);
           await applyLive(data);
+          // What the reading applied itself is already in this reading.
+          if (version === readingVersion) readSettings = settingsKey();
           context.onReadingSettled?.(data);
           return data;
         } catch (error) {
@@ -2792,6 +2800,9 @@
         init,
         readThesis,
         refreshReading: scheduleReading,
+        settingsChanged: () => {
+          if (!liveRunning && readSettings !== null && settingsKey() !== readSettings) scheduleReading();
+        },
         applyCue,
         applyAllCues,
         applySelectedCues,

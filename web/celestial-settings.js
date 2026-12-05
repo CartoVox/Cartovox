@@ -487,7 +487,7 @@
             const field = control.closest?.('.celestial-field');
             if (field) field.hidden = !moon;
           }
-          if (RING_FIELDS.includes(name) || name in SECOND_STAR_FIELDS) {
+          if (RING_FIELDS.includes(name) || name in SECOND_STAR_FIELDS || name === 'runaway_greenhouse_stage') {
             const field = control.closest?.('.celestial-field');
             if (field) field.hidden = !fieldApplies(name, state.settingsValues);
           }

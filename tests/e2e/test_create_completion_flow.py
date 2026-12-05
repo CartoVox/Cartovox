@@ -29,8 +29,9 @@ def test_star_orbit_moon_folds_away_and_keeps_its_values(atlas_page,theme,tmp_pa
     # the V16 orbit options round, the tilt's swing, spin-orbit locks and
     # the moon's turning node) plus the giant host's nine (world/exomoon.py)
     # and, since 1.0.2, the rings' six and the second star's six
-    # (world/planetary_system.py).
-    assert page.locator('#celestial-controls [data-celestial-setting]').count()==42
+    # (world/planetary_system.py), and since 1.1.2 the runaway greenhouse's
+    # switch and stage.
+    assert page.locator('#celestial-controls [data-celestial-setting]').count()==44
     spin=page.locator('[data-celestial-setting="rotation_direction"]')
     assert spin.evaluate('node=>node.scrollWidth<=node.clientWidth+1'), 'the spin direction is never cut off'
     day.fill('30');day.press('Tab')
