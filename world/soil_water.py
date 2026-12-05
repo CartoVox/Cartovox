@@ -252,8 +252,14 @@ def _smoothstep(edge0, edge1, x):
     return t * t * (3.0 - 2.0 * t)
 
 
+#: Tetens's fit has a pole at -237.3 °C, past which it overflowed to
+#: infinity; air colder than this holds no water to speak of.
+SATURATION_FLOOR_C = -100.0
+
+
 def saturation_vapour_pressure(t):
     """Tetens's saturation vapour pressure over water, kPa, at ``t`` °C."""
+    t = np.maximum(t, SATURATION_FLOOR_C)
     return 0.6108 * np.exp(17.27 * t / (t + 237.3))
 
 
@@ -262,6 +268,7 @@ def equilibrium_share(t, surface_pressure_bar=1.0):
     would evaporate in equilibrium at ``t`` °C. The psychrometric constant
     scales with surface pressure, so a thin atmosphere evaporates faster."""
     gamma = 0.0665 * float(surface_pressure_bar)
+    t = np.maximum(t, SATURATION_FLOOR_C)
     es = saturation_vapour_pressure(t)
     slope = 4098.0 * es / (t + 237.3) ** 2
     return slope / (slope + gamma)

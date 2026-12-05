@@ -44,6 +44,8 @@ CartoVox 1.1.2 — in development
 
 - After a few searches in one sitting, Candidates offers the quicker ways to land a world you already picture: draw the land or import a map. Not now hides the suggestion until you next open CartoVox.
 
+- Create's Setup checks now warn before you build when a planet's starlight, distance, air and greenhouse would boil its seas away or freeze it solid, say what to change, and catch a stellar flux typed as the light the planet itself receives (as Universe Sandbox shows it), which counted the orbit twice. A very eccentric orbit or a year far from what its orbit gives is explained. Such worlds now build honestly: a frozen or boiling planet has almost no rain instead of an Earth's worth, and no temperature falls below absolute zero.
+
 ## Editing a built world
 
 - The Compendium's Realms page has Add or remove nations, which opens Nations on the World map. Nations now says to click a nation to rename, remove or merge it, and that new nations and removals wait under Waiting for the rebuild until you press its Apply button.

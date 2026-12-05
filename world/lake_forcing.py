@@ -58,7 +58,7 @@ def open_water_evaporation(insolation, temperature, rain_mm_year, wind_ms, secon
     """
     from .soil_water import (ANGSTROM_A, ANGSTROM_B, CLOUD_RAIN_MM, CLOUD_SHARE,
                              HUMIDITY_SHARE, STEFAN_BOLTZMANN, _smoothstep,
-                             saturation_vapour_pressure, thaw)
+                             SATURATION_FLOOR_C, saturation_vapour_pressure, thaw)
     air = np.clip(np.asarray(temperature, dtype=float), -60.0, 60.0)
     # The water lags the air by its heat store: its surface is between this
     # season's air and the last one's.
@@ -77,7 +77,7 @@ def open_water_evaporation(insolation, temperature, rain_mm_year, wind_ms, secon
     longwave = (STEFAN_BOLTZMANN * (t + 273.15) ** 4 * (0.34 - 0.14 * np.sqrt(vapour))
                 * (1.35 * clear / (ANGSTROM_A + ANGSTROM_B) - 0.35))
     radiation = (shortwave - longwave) * 0.0864           # MJ m-2 day-1
-    slope = 4098.0 * saturated / (t + 237.3) ** 2
+    slope = 4098.0 * saturated / (np.maximum(t, SATURATION_FLOOR_C) + 237.3) ** 2
     gamma = 0.0665 * float(surface_pressure_bar)
     wind = np.clip(np.asarray(wind_ms, dtype=float) * WIND_AT_2M, *WIND_RANGE_MS)
     drying = WIND_FUNCTION[0] * (1.0 + WIND_FUNCTION[1] * wind) * (saturated - vapour)

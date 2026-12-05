@@ -1044,11 +1044,80 @@ def stress_equivalent_wind(weights, u, v, gust=0.0):
     return tau_e * scale, tau_n * scale
 
 
+#: Magnus's fit has a pole at -243.12 °C: below it the exponent turns large
+#: and positive and the "saturation" of air colder than any planet's
+#: overflowed to infinity. Air this cold holds no water to speak of (a
+#: billionth of 30 °C air's), so colder air is read at this temperature.
+SATURATION_FLOOR_C = -100.0
+
+
 def magnus_qsat(t_c):
     """Saturation humidity proxy, normalised to 1.0 at 30 C."""
+    t_c = np.maximum(t_c, SATURATION_FLOOR_C)
     es = 6.112 * np.exp(17.62 * t_c / (243.12 + t_c))
     es30 = 6.112 * np.exp(17.62 * 30.0 / (243.12 + 30.0))
     return es / es30
+
+
+#: No surface is colder than a few tens of kelvin: a world round a star a
+#: ten-thousandth as bright as the Sun stands near 25 K. The calibrated
+#: profile with the starlight's offset (at most -288 °C) and a negative
+#: greenhouse could put a dim world's poles below absolute zero (-281 °C in
+#: one Universe Sandbox orbit), so temperatures under the knee ease toward
+#: the floor instead; every temperature above the knee is unchanged.
+SURFACE_FLOOR_K = 20.0
+SURFACE_FLOOR_KNEE_K = 70.0
+
+
+def physical_temperature_c(t_c):
+    """``t_c`` (°C) kept above absolute zero: itself at and above
+    ``SURFACE_FLOOR_KNEE_K``, easing smoothly toward ``SURFACE_FLOOR_K``
+    below it."""
+    knee = SURFACE_FLOOR_KNEE_K - 273.15
+    t = np.asarray(t_c, dtype=float)
+    if not np.any(t < knee):
+        return t_c
+    span = SURFACE_FLOOR_KNEE_K - SURFACE_FLOOR_K
+    eased = knee - span * (1.0 - np.exp(np.minimum(t - knee, 0.0) / span))
+    return np.where(t < knee, eased, t)
+
+
+#: The water cycle runs at the planet's set budget (``global_mean_precip_mm``)
+#: while its seas are liquid. A world whose mean is colder than this holds
+#: as much less water in its air as Clausius-Clapeyron says, and rains that
+#: much less; one hotter than its seas' boiling point at its own surface
+#: pressure has boiled them into the air, and its ground has almost none.
+#: Before, a world at -259 °C or +297 °C still rained the full 1,100 mm a
+#: year everywhere. The share never falls below ``WATER_CYCLE_MIN_SHARE``.
+WATER_CYCLE_COLD_C = -30.0
+WATER_CYCLE_BOIL_RAMP_C = 15.0
+WATER_CYCLE_MIN_SHARE = 0.01
+#: Water's latent heat of vaporisation over the gas constant, K
+#: (40.66 kJ/mol / 8.314 J/mol/K), for the boiling point's pressure curve.
+WATER_LATENT_OVER_R_K = 4890.0
+
+
+def boiling_point_c(pressure_bar):
+    """Water's boiling point, °C, at ``pressure_bar`` (Clausius-Clapeyron
+    from 100 °C at one standard atmosphere)."""
+    pressure = max(float(pressure_bar), 0.006)
+    return 1.0 / (1.0 / 373.15 - np.log(pressure / 1.01325)
+                  / WATER_LATENT_OVER_R_K) - 273.15
+
+
+def water_cycle_share(mean_c, pressure_bar):
+    """The share of the planet's water budget its climate can carry at a
+    global mean surface temperature ``mean_c`` (°C): 1.0 for any world
+    whose seas can be liquid."""
+    mean_c = float(mean_c)
+    share = 1.0
+    if mean_c < WATER_CYCLE_COLD_C:
+        share = float(magnus_qsat(mean_c) / magnus_qsat(WATER_CYCLE_COLD_C))
+    boil = boiling_point_c(pressure_bar)
+    if mean_c > boil - WATER_CYCLE_BOIL_RAMP_C:
+        share *= float(1.0 - smoothstep(boil - WATER_CYCLE_BOIL_RAMP_C,
+                                        boil + WATER_CYCLE_BOIL_RAMP_C, mean_c))
+    return max(share, WATER_CYCLE_MIN_SHARE)
 
 
 def ocean_freezing_onset_c(salinity_ppt):
@@ -1072,6 +1141,10 @@ class Climate:
         self.orbit = fixed_orbital_state(cfg, orbital_state)
         self.orbital_state = self.orbit.to_dict()
         self.air_density = RHO_AIR * float(cfg.surface_pressure_bar)
+        # The planet's water budget, until the year's temperatures say how
+        # much of it the air can carry (``_precompute_annual``).
+        self.water_cycle_share = 1.0
+        self.water_budget_mm = float(cfg.global_mean_precip_mm)
 
         # A retrograde world turns against its orbit, so omega, and with it
         # f and beta, carry the opposite sign: the trades blow from the west
@@ -1360,6 +1433,14 @@ class Climate:
             base - cfg.ice_albedo_cooling_c * self.ice_fraction
             + fixed_offset + self.ice_target_temperature_offset_c,
             passes=4, weight=0.4)
+        # The water the climate can carry at this planet's mean temperature
+        # (``water_cycle_share``): the whole budget for any world with
+        # liquid seas.
+        self.water_cycle_share = water_cycle_share(
+            np.average(physical_temperature_c(self._annual_mean_raw),
+                       weights=g.cell_area_km2),
+            cfg.surface_pressure_bar)
+        self.water_budget_mm = float(cfg.global_mean_precip_mm) * self.water_cycle_share
         if self.locked is not None:
             # The day-night contrast the winds and the jet are driven by,
             # and the storm the rain and the sea read.
@@ -1412,7 +1493,7 @@ class Climate:
         damp = _damping if _damping is not None else self._thermal_damping()
 
         t = self._annual_mean_raw + swing * damp
-        return t - self.surface_km * cfg.lapse_rate_c_per_km
+        return physical_temperature_c(t - self.surface_km * cfg.lapse_rate_c_per_km)
 
     def _kept_swing(self, share):
         """The calibrated share of the seasonal swing, for this planet's year.
@@ -3378,7 +3459,7 @@ class Climate:
         its own."""
         if scale is None:
             mean = total(rain) / max(total(np.ones_like(rain)), 1e-30)
-            scale = float(self.cfg.global_mean_precip_mm) / max(mean * steps, 1e-30)
+            scale = float(self.water_budget_mm) / max(mean * steps, 1e-30)
         aridity = np.divide(rain * (steps * float(scale)), demand_mm,
                             out=np.full_like(rain, np.inf), where=demand_mm > 1e-9)
         arid, humid = SUBCLOUD_ARIDITY
@@ -4090,7 +4171,7 @@ class Climate:
             np.stack([s["precip_raw"] for s in self.seasons.values()]),
             axes=(0, 0))
         ref = float(np.average(raw_all, weights=g.cell_area_km2))
-        scale = cfg.global_mean_precip_mm / max(ref, 1e-12)
+        scale = self.water_budget_mm / max(ref, 1e-12)
         if crop is not None:
             # A window's rain is in the saved world's millimetres.
             scale = float(boundary.precip_scale)
@@ -4232,7 +4313,8 @@ class Climate:
         temp_phases = np.linspace(0.0, 1.0, 12, endpoint=False)
         for ph in temp_phases:
             t = self.base_temperature(self.declination(ph), ph)
-            t = t + self.sst_anomaly * np.where(self.ocean, 1.0, coastal_reach * 0.75)
+            t = physical_temperature_c(
+                t + self.sst_anomaly * np.where(self.ocean, 1.0, coastal_reach * 0.75))
             stack.append(g.smooth(t, passes=2, weight=0.4))
         temps = np.stack(stack)
         temp_weights = orbital_time_weights(self.orbit, temp_phases)
