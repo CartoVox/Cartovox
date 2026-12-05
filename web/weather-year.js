@@ -1810,10 +1810,59 @@
         host.innerHTML = parts.join(' · ');
       }
 
+      async function downloadWindMap(button) {
+        const worldId = year.worldId;
+        if (year.layer !== 'wind_map' || !year.index) return;
+        const format = button.dataset.windExport;
+        const params = new URLSearchParams({
+          layer: year.layer, step: String(displayStep()), steps: String(year.steps),
+          ice: iceEnabled() ? '1' : '0', format,
+          lang: globalThis.__atlasInterfaceLanguage?.language?.() || 'en',
+        });
+        if (year.index.source_revision) params.set('revision', year.index.source_revision);
+        const status = node('weather-year-wind-export-status');
+        button.disabled = true;
+        status.textContent = t('Drawing the wind map');
+        try {
+          const response = await request(worldPath(`/frame?${params}`));
+          if (!response.ok) {
+            const problem = await response.json().catch(() => ({}));
+            throw Error(say(problem.i18n?.error, problem.error) || t('The wind map could not be drawn.'));
+          }
+          const blob = await response.blob();
+          if (worldId !== year.worldId || !status.isConnected) return;
+          const url = win.URL.createObjectURL(blob);
+          const link = doc.createElement('a');
+          link.href = url;
+          link.download = `wind-map.${format}`;
+          link.click();
+          win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
+          status.textContent = t('Wind map downloaded.');
+        } catch (error) {
+          status.textContent = error.message || t('The wind map could not be drawn.');
+        } finally {
+          button.disabled = false;
+        }
+      }
+
       function renderLegend() {
         const host = node('weather-year-legend');
         const spec = (year.index?.layers || []).find(row => row.id === year.layer);
         if (!host || !spec) return;
+        if (spec.id === 'wind_map') {
+          host.innerHTML = `<ul class="weather-wind-legend">${spec.key.map(row => {
+            const symbol = row.id === 'pressure' ? 'H / L' : row.id === 'itcz' ? '– –' : '→';
+            return `<li><span aria-hidden="true" style="--wind-key:${escapeHtml(row.colour)}">${symbol}</span>
+              ${escapeHtml(say(row.i18n?.label, row.label))}</li>`;
+          }).join('')}</ul>
+          <p class="side-note weather-wind-note">${escapeHtml(say(spec.i18n?.note, spec.note))}</p>
+          <div class="weather-year-row weather-wind-export">
+            <button type="button" class="btn btn-ghost btn-sm" data-wind-export="png">${escapeHtml(t('Export PNG'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-wind-export="svg">${escapeHtml(t('Export SVG'))}</button>
+            <span id="weather-year-wind-export-status" class="side-note" role="status"></span>
+          </div>`;
+          return;
+        }
         const unit = spec.unit === 'C' ? '°C' : (spec.unit === 'rel' || spec.unit === 'index' ? '' : ` ${spec.unit}`);
         host.innerHTML = `<span>${escapeHtml(spec.min)}${escapeHtml(unit)}</span>`
           + `<span class="weather-year-ramp" style="background:${escapeHtml(legendGradient(spec.stops))}"></span>`
@@ -2162,6 +2211,10 @@
           setEnlarged(false);
         });
         listen(node('weather-year-layer'), 'change', changeLayer);
+        listen(node('weather-year-legend'), 'click', event => {
+          const button = event.target.closest?.('[data-wind-export]');
+          if (button) downloadWindMap(button);
+        });
         listen(node('weather-year-steps'), 'change', () => { pause(); load(); });
         listen(node('weather-year-calendar'), 'change', () => {
           const input = node('weather-year-calendar-year');

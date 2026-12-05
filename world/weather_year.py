@@ -900,6 +900,9 @@ def paint_frame(year: YearData, layer: str, step: int, steps: int,
     ``display`` (implied by a factor above 1) draws the frame as the radar
     shows it, with the pressure layer's isobars and highs and lows.
     """
+    if layer == 'wind_map':
+        from .wind_map import paint
+        return paint(year, step, steps, tuple(int(factor) * side for side in year.shape), ice=ice)
     spec = LAYERS[layer]
     values = scalar_field(year, layer, step, steps)
     lo, hi = year.bounds[layer]
@@ -1034,10 +1037,11 @@ def _smoothed(values: np.ndarray, passes: int = 3) -> np.ndarray:
     return out
 
 
-def pressure_centres(year: YearData, step: int, steps: int) -> List[Dict[str, Any]]:
+def pressure_centres(year: YearData, step: int, steps: int,
+                     *, values=None) -> List[Dict[str, Any]]:
     """The step's highs and lows: the strongest departure within a window,
     at least an isobar interval from nought, in latitude and longitude."""
-    values = _smoothed(scalar_field(year, "pressure", step, steps))
+    values = _smoothed(scalar_field(year, "pressure", step, steps) if values is None else values)
     height, width = values.shape
     reach_rows = max(1, int(round(CENTRE_WINDOW_DEG / (180.0 / height) / 2)))
     reach_cols = max(1, int(round(CENTRE_WINDOW_DEG / (360.0 / width) / 2)))
@@ -1141,6 +1145,10 @@ def paint_overlay(year: YearData, layer: str, step: int, steps: int,
     No sea or land base and no coast: the map under it has its own. Where a
     layer covers only the sea or the shelf, the rest is clear.
     """
+    if layer == 'wind_map':
+        from .wind_map import paint
+        return paint(year, step, steps, tuple(int(factor) * side for side in year.shape),
+                     overlay=True, ice=ice)
     spec = LAYERS[layer]
     values = scalar_field(year, layer, step, steps)
     lo, hi = year.bounds[layer]
@@ -1403,6 +1411,10 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
         said = messages(spec, ("label", "note"))
         if said:
             layers[-1]["i18n"] = said
+        if key == 'wind_map':
+            from .ui_text import sidecars
+            from .wind_map import key as wind_key
+            layers[-1]['key'] = sidecars(wind_key(year))
     overlays = []
     for key, spec in OVERLAYS.items():
         overlays.append({

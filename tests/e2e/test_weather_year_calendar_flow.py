@@ -61,3 +61,35 @@ def test_the_weather_year_is_dated_in_a_cultures_calendar(atlas_page, tmp_path):
     calendar.select_option('')
     expect(page.locator('#weather-year-calendar-year-field')).to_be_hidden()
     expect(date.locator('strong')).to_contain_text('Tag ')
+
+
+def test_seasonal_wind_map_changes_with_the_date_and_downloads(atlas_page, tmp_path):
+    from environment_atlas_helpers import _environment_fields
+
+    world = atlas_page.server.world_dir
+    _environment_fields(world)
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool('#btn-weather-year')
+    layer = page.locator('#weather-year-layer')
+    expect(layer.locator('option[value=wind_map]')).to_have_text('Seasonal wind map')
+    layer.select_option('wind_map')
+    legend = page.locator('#weather-year-legend')
+    expect(legend).to_contain_text('Trade winds')
+    expect(legend).to_contain_text('Monsoons')
+    expect(legend).to_contain_text('High and low pressure')
+    step = page.locator('#weather-year-step')
+    initial_date = page.locator('#weather-year-date').inner_text()
+    step.press('End')
+    expect(page.locator('#weather-year-date')).not_to_have_text(initial_date)
+    with page.expect_download() as exported:
+        legend.get_by_role('button', name='Export SVG').click()
+    assert exported.value.suggested_filename == 'wind-map.svg'
+    svg = tmp_path / 'season-wind-map.svg'
+    exported.value.save_as(svg)
+    assert 'Trade winds' in svg.read_text()
+    assert '<image' not in svg.read_text()
+    with page.expect_download() as exported:
+        legend.get_by_role('button', name='Export PNG').click()
+    assert exported.value.suggested_filename == 'wind-map.png'
+    assert legend.evaluate('e => e.scrollWidth <= e.clientWidth + 1')

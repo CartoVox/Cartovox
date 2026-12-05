@@ -8893,6 +8893,11 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .weather-year-date { font-size: var(--text-md); color: var(--ink); }
 .weather-year-date em { color: var(--ink-2); font-style: normal; }
 .weather-year-legend { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-2); align-items: center; font-size: var(--text-sm); color: var(--ink-2); }
+.weather-wind-legend, .weather-wind-note, .weather-wind-export { grid-column: 1 / -1; min-width: 0; }
+.weather-wind-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none; }
+.weather-wind-legend li { display: flex; gap: var(--space-1); align-items: baseline; }
+.weather-wind-legend span { color: var(--wind-key); font-weight: 700; }
+.weather-wind-note { margin: 0; }
 .weather-year-legend .weather-year-ramp { height: 10px; border-radius: 0; border: 1px solid var(--line); }
 .weather-year-body h5 { margin: 6px 0 0; font-size: var(--text-md); }
 .weather-year-sheet input[type="number"] { width: 14ch; min-width: 0; }

@@ -31,3 +31,9 @@ CartoVox 1.1.3 follows CartoVox 1.1.2, released on 6 December 2026.
   also explains why eclipses predicted from the moon’s orbit drift through the year.
 - Give a moon or planet its own look. Pick a material and colours or describe it, such as white
   marble with iron veins. Its map, globe and picture exports use the same surface.
+
+## Weather
+
+- The Seasonal wind map shows wind arrows, trade winds, westerlies, polar winds, monsoons,
+  pressure centres and the tropical convergence belt. Scrub through the year and export
+  the chosen season as a PNG or an editable SVG with its legend.

@@ -451,3 +451,59 @@ class Degradation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_wind_map_reads_saved_belts_reversals_pressure_and_convergence(tmp_path):
+    from dataclasses import replace
+    from world.wind_map import reading, symbols
+
+    world = build_world(tmp_path, 120, 240)
+    year = wy.load_year(world)
+    _, width = year.shape
+    latitude = year.latitude_deg[:, None]
+    longitude = np.linspace(-180, 180, width, endpoint=False)[None, :]
+    tropical = np.exp(-(latitude / 9.) ** 2)
+    pressure = (14 * np.exp(-((latitude - 28) ** 2 + (longitude + 48) ** 2) / 200)
+                - 15 * np.exp(-((latitude + 28) ** 2 + (longitude - 48) ** 2) / 200))
+    wind = np.broadcast_to(np.where((np.abs(latitude) > 31) & (np.abs(latitude) < 63), 7., -7.), year.shape)
+    frames = {name: {**saved, 'pressure': pressure, 'wind_u': wind * (-1 if index == 2 else 1),
+                     'wind_v': np.broadcast_to(-latitude * tropical * .7, year.shape),
+                     'precip_raw': np.broadcast_to(tropical + .08, year.shape) * (0.05 if index == 2 else 1)}
+              for index, (name, saved) in enumerate(year.frames.items())}
+    land = (np.abs(latitude) < 15) & (np.abs(longitude) < 60)
+    year = replace(year, frames=frames, land=land)
+    frame = reading(year, 0, 12)
+    assert {'trade', 'mid', 'polar', 'monsoon'} <= set(np.unique(frame['family']))
+    assert {'H', 'L'} == {centre['kind'] for centre in frame['centres']}
+    assert np.max(np.abs(frame['itcz'][np.isfinite(frame['itcz'])])) < 7
+    assert not np.any(reading(year, 6, 12)['family'] == 'monsoon')
+    fixed = replace(year, orbit={**year.orbit, 'illumination_mode': 'fixed'})
+    assert set(symbols(fixed)) == {'wind', 'pressure'}
+    assert np.all(reading(fixed, 0, 12)['family'] == 'wind')
+
+
+def test_wind_map_exports_the_same_season_as_a_png_and_as_vector(tmp_path):
+    from PIL import Image
+    from studio_routes.world_climate_reads import get_weather_year_frame
+
+    world = build_world(tmp_path)
+    saved = (tmp_path / 'world_data.npz').read_bytes()
+    index = wy.year_index(world)
+    layer = next(row for row in index['layers'] if row['id'] == 'wind_map')
+    assert {'trade', 'monsoon', 'pressure', 'itcz'} <= {row['id'] for row in layer['key']}
+    assert wy.frame_png(world, 'wind_map', 0, 12) != wy.frame_png(world, 'wind_map', 6, 12)
+    assert wy.paint_overlay(wy.load_year(world), 'wind_map', 0, 12).shape == (30, 60, 4)
+    for fmt in ('svg', 'png'):
+        response = get_weather_year_frame('w', world, {
+            'layer': ['wind_map'], 'format': [fmt], 'step': ['6'],
+            'revision': [index['source_revision']],
+        }, {})
+        assert response.status == 200
+        assert response.download_name == f'wind-map.{fmt}'
+        if fmt == 'svg':
+            assert b'<image' not in response.body
+            assert b'Trade winds' in response.body and b'northern summer' in response.body
+            (tmp_path / 'wind-map.svg').write_bytes(response.body)
+        else:
+            assert Image.open(io.BytesIO(response.body)).size == (1800, 1162)
+    assert (tmp_path / 'world_data.npz').read_bytes() == saved

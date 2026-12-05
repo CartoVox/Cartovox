@@ -11,6 +11,8 @@ from .ui_text import Text
 
 # label, unit, domain, bounds, ramp, required saved context, interpretation
 SPECS = {
+    'wind_map': (Text('Seasonal wind map'), 'm/s', 'all', (0., 40.), 'wind', (),
+        Text('Arrows show saved surface flow. Longer arrows indicate faster winds. Coloured arrows identify prevailing belts and wetter seasonal wind reversals.')),
     'circulation': (Text('Circulation & pressure belts'), 'hPa', 'all', (-30., 30.), 'pressure', (),
         Text('Saved surface-pressure anomaly with tropical low, subtropical highs, polar fronts and polar highs located in each longitude column. Hadley/Ferrel/polar cells are a surface-belt schematic; the polar vortex is a separate thermal-wind index read with the storms of the year.')),
     'exposure': (Text('Windward / leeward exposure'), 'index', 'land', (-1., 1.), 'pressure', ('elevation',),
@@ -93,6 +95,8 @@ def field(year, layer, phase):
     t = blended_field(year, 'temperature', phase)
     u, v = (blended_field(year, k, phase) for k in ('wind_u', 'wind_v'))
     speed = np.hypot(u, v)
+    if layer == 'wind_map':
+        return speed
     if not available(year, layer):
         raise LookupError('This saved world lacks the inputs for ' + SPECS[layer][0])
     if layer == 'circulation':

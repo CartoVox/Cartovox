@@ -139,6 +139,15 @@ def get_weather_year_frame(_world_id: str, world_dir: str, query: Query,
     try:
         from world.weather_year import DEFAULT_STEPS, frame_png, overlay_webp
         ice = (query_value(query, "ice", "1") or "1") not in ("0", "no", "off")
+        fmt = query_value(query, "format", "")
+        if query_value(query, "layer", "") == 'wind_map' and fmt:
+            from world.ui_text import language
+            from world.wind_map import FORMATS, export
+            body = export(world_dir, fmt, query_value(query, "step", "0"),
+                          query_value(query, "steps", str(DEFAULT_STEPS)),
+                          language(query_value(query, "lang", "en")), ice=ice,
+                          **_weather_revision(query))
+            return BinaryResponse(body, FORMATS[fmt], download_name=f"wind-map.{fmt}")
         if (query_value(query, "values", "") or "") in ("1", "yes", "on"):
             # The step's numbers, for the reading at the pointer.
             from world.weather_year import layer_values
