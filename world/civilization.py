@@ -585,7 +585,10 @@ class Civilization:
         # "Don't add towns" has to mean none. The counts below only ever
         # displaced invented places one for one, so an author who pinned
         # three towns and asked for nothing more still got seven hearths.
-        mode = str(getattr(cfg, "civilisation", "full") or "full")
+        # A runaway-greenhouse world is one no one could live on: its
+        # generated towns are none (world/runaway_greenhouse.py).
+        from .runaway_greenhouse import peoples_mode
+        mode = peoples_mode(cfg)
         if mode == "none":
             self.cradles, self.secondary, self.towns = [], [], []
             return self.cradles, self.secondary
@@ -711,7 +714,8 @@ class Civilization:
                 and sorted(kept["secondary"]) == sorted(chosen["seeded"] + chosen["secondary"])
                 and sorted(kept["towns"]) == sorted(chosen["towns"])):
             return True
-        mode = str(getattr(self.cfg, "civilisation", "full") or "full")
+        from .runaway_greenhouse import peoples_mode
+        mode = peoples_mode(self.cfg)
         again = self._choose(standing, *self._anchor_sites(), mode == "authored")
         return same(again.cradles, again.seeded, again.secondary, again.towns)
 

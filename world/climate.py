@@ -1133,6 +1133,11 @@ class Climate:
         # ``moisture_average_steps``. A candidate card's short solve counts
         # fewer, later (world/card_climate.py).
         self.counted_steps = counted_steps
+        # A world whose seas a runaway greenhouse boiled away is solved under
+        # the air the runaway left (world/runaway_greenhouse.py); every other
+        # world's config comes back as it went in.
+        from .runaway_greenhouse import climate_config
+        cfg = climate_config(cfg)
         self.cfg = cfg
         self.elev = elevation
         self.land = land

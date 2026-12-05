@@ -77,6 +77,13 @@ def is_dry_world(cfg) -> bool:
     return float(getattr(cfg, "target_land_fraction", 0.3)) >= DRY_WORLD_LAND_FRACTION
 
 
+def has_no_sea(cfg) -> bool:
+    """A world with no sea at all: a dry world, or one whose seas a runaway
+    greenhouse boiled away (world/runaway_greenhouse.py)."""
+    from . import runaway_greenhouse
+    return is_dry_world(cfg) or runaway_greenhouse.drains(cfg)
+
+
 def fill_relict_pockets(grid, elevation, land, continental, keep=None):
     """Raise the beds of enclosed pockets of sea floor to a sediment floor.
 
@@ -3721,8 +3728,20 @@ class Tectonics:
         # At the solved waterline, so an ice age's lowstand below reads the
         # same ground against a lower sea.
         elev = self.cut_grabens(elev, level)
+        from . import runaway_greenhouse
         if is_dry_world(self.cfg):
             elev, level = self.drain_to_dry_world(elev)
+        elif runaway_greenhouse.drains(self.cfg):
+            # Past the runaway-greenhouse edge with the seas boiled away: the
+            # sea floor under the solved waterline is dry basin, as on a world
+            # that never had an ocean, round the same continents.
+            elev, level = self.drain_to_dry_world(elev, shore=level)
+        elif runaway_greenhouse.sea_area_share(self.cfg) < 1.0:
+            # A moist greenhouse: the seas have drawn back within the coasts
+            # graded at the solved level, as an ice age's lowstand does.
+            level = self.lower_sea_to_share(
+                elev, level - float(self.cfg.glacial_sea_level_drop_m),
+                runaway_greenhouse.sea_area_share(self.cfg))
         elif self.cfg.glacial_sea_level_drop_m:
             # An ice age's lowstand: the coasts were graded at the solved
             # level, so lowering the sea afterwards dries the shelves they
@@ -3737,7 +3756,21 @@ class Tectonics:
         self._report(1.0)
         return self.elevation
 
-    def drain_to_dry_world(self, elev):
+    def lower_sea_to_share(self, elev, level, share):
+        """The waterline at which the sea covers ``share`` of the area it
+        covers at ``level``."""
+        area = self.grid.cell_area_km2
+        want = float(area[elev < level].sum()) * float(share)
+        lo, hi = float(elev.min()), float(level)
+        for _ in range(70):
+            mid = 0.5 * (lo + hi)
+            if float(area[elev < mid].sum()) > want:
+                hi = mid
+            else:
+                lo = mid
+        return 0.5 * (lo + hi)
+
+    def drain_to_dry_world(self, elev, shore=None):
         """A planet with no ocean: the basins are dry lowlands.
 
         The waterline is found where the continental crust would put it, and
@@ -3746,17 +3779,22 @@ class Tectonics:
         as low relief -- without leaving the continents kilometres up. The
         datum then sits just below the lowest ground, so every cell is land and
         heights read as they would on any world.
+
+        ``shore`` is a waterline already solved, for a world whose seas
+        boiled away (world/runaway_greenhouse.py): the basins are the ones
+        its seas filled.
         """
-        area = self.grid.cell_area_km2
-        crust_land = min(float(self.crust_fraction) / CRUST_TO_LAND, 0.9)
-        lo, hi = float(elev.min()), float(elev.max())
-        for _ in range(70):
-            mid = 0.5 * (lo + hi)
-            if float(area[elev > mid].sum() / area.sum()) > crust_land:
-                lo = mid
-            else:
-                hi = mid
-        shore = 0.5 * (lo + hi)
+        if shore is None:
+            area = self.grid.cell_area_km2
+            crust_land = min(float(self.crust_fraction) / CRUST_TO_LAND, 0.9)
+            lo, hi = float(elev.min()), float(elev.max())
+            for _ in range(70):
+                mid = 0.5 * (lo + hi)
+                if float(area[elev > mid].sum() / area.sum()) > crust_land:
+                    lo = mid
+                else:
+                    hi = mid
+            shore = 0.5 * (lo + hi)
         drained = np.where(elev < shore, shore + (elev - shore) * DRY_BASIN_DEPTH_SHARE, elev)
         self.dry_world = {"applied": True, "old_shoreline_m": round(shore, 1),
                           "basin_depth_share": DRY_BASIN_DEPTH_SHARE}

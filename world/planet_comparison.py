@@ -132,6 +132,8 @@ def compare(world_dir: str) -> Dict[str, Any]:
     summary = _read_json(os.path.join(world_dir, "world_summary.json"))
     planet = summary.get("planet") if isinstance(summary.get("planet"), dict) else {}
     measured = _measured(world_dir)
+    runaway = planet.get("runaway_greenhouse") if isinstance(
+        planet.get("runaway_greenhouse"), dict) else {}
 
     radius = _number(config.get("radius_km")) or EARTH["radius_km"]
     day_hours = _number(config.get("day_length_hours")) or 24.0
@@ -146,7 +148,11 @@ def compare(world_dir: str) -> Dict[str, Any]:
         "axial_tilt_deg": _number(config.get("axial_tilt_deg")),
         "eccentricity": _number(config.get("orbital_eccentricity")),
         "starlight_wm2": _starlight_wm2(planet, config),
-        "surface_pressure_bar": _number(config.get("surface_pressure_bar")),
+        # The air the climate was solved under: a runaway greenhouse's, if
+        # it boiled the seas away (world/runaway_greenhouse.py).
+        "surface_pressure_bar": (_number(runaway.get("surface_pressure_bar"))
+                                 if runaway.get("applied")
+                                 else _number(config.get("surface_pressure_bar"))),
         "land_pct": (_number(planet.get("land_fraction")) or 0.0) * 100.0
         if planet.get("land_fraction") is not None else None,
         "ice_sheet_mkm2": (_number(planet.get("ice_sheet_area_km2")) / 1e6)
@@ -186,6 +192,9 @@ def compare(world_dir: str) -> Dict[str, Any]:
         "rotation": str(config.get("rotation_direction") or "prograde"),
         "exomoon": bool(config.get("exomoon_enabled")),
         "rows": rows,
+        # What "Let the seas boil away" did, in plain words; absent with it off.
+        **({"runaway_greenhouse": {key: runaway.get(key) for key in (
+            "applied", "stage", "note", "outcome", "peoples", "i18n")}} if runaway else {}),
         "source": ("Earth: NASA Earth Fact Sheet; NOAA 20th-century mean "
                    "surface temperature; commonly cited means for land, rain, "
                    "heights, ice sheets and the Nile."),

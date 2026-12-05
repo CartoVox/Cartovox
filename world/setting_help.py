@@ -190,6 +190,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "exomoon": "orbit",
     # Rings, a second star and the sibling planets' sky.
     "planetary_system": "orbit",
+    # Seas boiled away past the runaway-greenhouse edge, when asked: the
+    # air the climate is solved under.
+    "runaway_greenhouse": "climate",
     "climate": "climate",
     # A tidally locked world's standing circulation, read by the climate.
     "locked_climate": "climate",
@@ -824,6 +827,7 @@ GATES: Dict[str, Tuple[str, ...]] = {
         "host_obliquity_deg", "exomoon_distance_km", "exomoon_inclination_deg",
         "exomoon_eccentricity", "exomoon_sub_host_lon_deg",
     ),
+    "runaway_greenhouse": ("runaway_greenhouse_stage",),
     "rings_enabled": (
         "ring_inner_radii", "ring_outer_radii", "ring_tilt_deg", "ring_optical_depth",
         "ring_colour",
@@ -1484,6 +1488,20 @@ DEFINITIONS: Dict[str, str] = {
                                 "there, on the equator, and never on the far "
                                 "side; the near side's eclipses and volcanoes "
                                 "follow it.",
+    "runaway_greenhouse": "Past about 1.1 times Earth's sunlight (the inner edge "
+                          "of the habitable zone, Kopparapu et al. 2014, higher "
+                          "for heavier planets) a real world's seas boil away. "
+                          "Off keeps the seas, as CartoVox always has. On builds "
+                          "a world past the edge as the runaway leaves it: the "
+                          "old sea floor dry basins and salt flats, thick hot "
+                          "air, almost no rain, no life and no peoples. A world "
+                          "short of the edge is built as before.",
+    "runaway_greenhouse_stage": "How far the runaway has gone. Moist greenhouse: "
+                                "the seas drawn back to half their area under "
+                                "hot, wet air. Steam world: the seas just boiled "
+                                "away, a few bar of hot steam left. Venus: the "
+                                "water long lost to space under 92 bar of air "
+                                "near 460 °C.",
     "rings_enabled": "Gives the planet rings, as Saturn's. They circle over the "
                      "equator, and in winter their shadow falls across the "
                      "hemisphere the sun has left: a band of shorter, dimmer days "
@@ -2785,6 +2803,8 @@ HINTS: Dict[str, str] = {
     "exomoon_inclination_deg": "The moon's orbit tilt to the giant's equator.",
     "exomoon_eccentricity": "Above 0, tidal heat inside and a tide once an orbit.",
     "exomoon_sub_host_lon_deg": "Where the giant hangs in the sky, over the equator.",
+    "runaway_greenhouse": "Past the runaway edge, the seas boil away instead of staying.",
+    "runaway_greenhouse_stage": "Shrinking seas, a steam world, or Venus.",
     "rings_enabled": "Rings over the equator; their shadow cools winter latitudes.",
     "ring_inner_radii": "Inner edge in planet radii; 1 is the ground.",
     "ring_outer_radii": "Outer edge; wider rings shade more latitudes.",
@@ -3146,6 +3166,7 @@ SEARCH_WORDS: Tuple[Tuple[str, str], ...] = (
     (r"star|solar|irradiance|luminosity|orbital_distance|year_length", "sun star light year orbit"),
     (r"exomoon|host_", "moon gas giant host planet"),
     (r"ring_|rings_", "rings ring saturn shadow"),
+    (r"runaway_greenhouse", "venus boil seas steam runaway greenhouse hot"),
     (r"star_system|companion_|binary_", "binary two suns second star double twin"),
     (r"atlas|plate_width|plate_max|palette|hillshade|graticule|label|draw_titles|brush",
      "map style look illustrated atlas print labels"),
@@ -3507,6 +3528,8 @@ LABEL_OVERRIDES = {
     "story_seed": "Story seed",
     # The rings and the second star, by the Star & orbit panel's own names
     # (web/celestial-settings.js) where they read alone.
+    "runaway_greenhouse": "Let the seas boil away (runaway greenhouse)",
+    "runaway_greenhouse_stage": "How far it has gone",
     "rings_enabled": "Planetary rings",
     "ring_inner_radii": "Ring inner edge",
     "ring_outer_radii": "Ring outer edge",
@@ -3731,6 +3754,8 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "grassland_line_share": 48,
     "hot_desert_line_c": 48,
     "mediterranean_summer_c": 48,
+    "runaway_greenhouse": 52,
+    "runaway_greenhouse_stage": 52,
     "rings_enabled": 51,
     "ring_inner_radii": 51,
     "ring_outer_radii": 51,

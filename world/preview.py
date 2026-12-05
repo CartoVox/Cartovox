@@ -395,8 +395,8 @@ def structure_for_config(cfg: PlanetConfig, seed: int,
     land = tec.land
     # Enclosed sea floor filled to its sediment floor, as the build does
     # (world/override.py).
-    from .tectonics import fill_relict_pockets, is_dry_world
-    if not is_dry_world(cfg):
+    from .tectonics import fill_relict_pockets, has_no_sea
+    if not has_no_sea(cfg):
         elev, pockets = fill_relict_pockets(grid, elev, land, tec.continental_mask,
                                             keep=tec.pull_apart < 0.0)
         if pockets.any():

@@ -1077,6 +1077,11 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     # Standing water is immutable during author biome assignment.
     out = np.where(hydro.lake, BIOME_INDEX["lake"], out)
     out = np.where(hydro.salt_pan, BIOME_INDEX["salt_pan"], out)
+    # Past the runaway-greenhouse edge with the switch on, the ground is too
+    # hot for anything to grow and the old sea floor is crusted with salt
+    # (world/runaway_greenhouse.py); every other world is left as it is.
+    from .runaway_greenhouse import barren_ground
+    out = barren_ground(cfg, out, L, elev, t_hot, hydro.lake | hydro.salt_pan)
 
     # ---- canopy density -------------------------------------------------
     # How closed the forest is, 0 (bare) to 1 (full canopy). Drives how the

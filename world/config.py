@@ -90,6 +90,12 @@ class PlanetConfig:
     # -1 keeps ice emergent. A value 0..0.98 asks the climate solver for that
     # global cover and records the temperature offset needed to reach it.
     target_ice_fraction: float = -1.0          # -1 emergent; 0..0.98 tuned target
+    # Past the inner edge of the habitable zone a real world's seas boil
+    # away (world/runaway_greenhouse.py). Off keeps the seas, as CartoVox
+    # always has; on builds a world past the edge as the runaway leaves it,
+    # at the stage chosen. A world short of the edge is built as before.
+    runaway_greenhouse: bool = False           # let the seas boil away past the runaway edge
+    runaway_greenhouse_stage: str = "steam"    # "moist", "steam" or "venus": how far it has gone
 
     # One dominant moon and an equilibrium-plus-coastal-amplification tide
     # model. The tide is a climatological range, not an hourly fluid solve.
@@ -968,6 +974,11 @@ SETTING_CHOICES = {
         ("prograde", "Prograde: with its orbit, as Earth"),
         ("retrograde", "Retrograde: against its orbit, as Venus"),
     ),
+    "runaway_greenhouse_stage": (
+        ("moist", "Moist greenhouse: seas drawing back"),
+        ("steam", "Steam world: seas just boiled away"),
+        ("venus", "Venus: water long gone, crushing air"),
+    ),
     "spin_orbit_resonance": (
         ("none", "Spins freely"),
         ("3:2", "Three spins every two orbits, as Mercury"),
@@ -1811,7 +1822,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    (star_system, companion_mass_solar, companion_luminosity_solar,
 #:    binary_separation_au, companion_distance_au, companion_longitude_deg).
 #:    Off and "single" build every world as before.
-CONFIG_SCHEMA_VERSION = 51
+#: 52 adds runaway_greenhouse and runaway_greenhouse_stage: a world past the
+#:    runaway-greenhouse edge loses its seas when asked (off builds every
+#:    world as before).
+CONFIG_SCHEMA_VERSION = 52
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

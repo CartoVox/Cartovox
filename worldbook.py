@@ -355,8 +355,10 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "orbital_state": dict(clim.orbital_state),
         "radiative_temperature_offset_c": float(
             clim.radiative_temperature_offset_c),
-        "surface_pressure_bar": float(cfg.surface_pressure_bar),
-        "atmospheric_greenhouse_c": float(cfg.atmospheric_greenhouse_c),
+        # The air the climate was solved under: the author's, unless a
+        # runaway greenhouse left another (world/runaway_greenhouse.py).
+        "surface_pressure_bar": float(getattr(clim, "cfg", cfg).surface_pressure_bar),
+        "atmospheric_greenhouse_c": float(getattr(clim, "cfg", cfg).atmospheric_greenhouse_c),
         "ocean_salinity_ppt": float(cfg.ocean_salinity_ppt),
         "target_ice_fraction": (
             None if cfg.target_ice_fraction < 0 else float(cfg.target_ice_fraction)),
@@ -390,6 +392,17 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         "model": "not calculated",
     }
     planet["tides"] = tide_stats
+    # What "Let the seas boil away" did, in plain words, with the climate
+    # it left as measured; absent with the switch off.
+    from world.runaway_greenhouse import describe as _describe_runaway
+    measured_mean = float(np.average(clim.temp_annual, weights=area))
+    runaway = _describe_runaway(cfg, measured_mean_c=measured_mean)
+    if runaway is not None:
+        runaway["measured_mean_c"] = round(measured_mean, 1)
+        runaway["measured_mean_rain_mm"] = round(float(np.average(clim.precip_annual, weights=area)), 1)
+        from world.ui_text import messages as _messages
+        runaway["i18n"] = _messages(runaway, ("note", "outcome", "peoples"))
+        planet["runaway_greenhouse"] = runaway
 
     # What kind of planet this is, and what CartoVox did not simulate about it.
     # Derived from the configuration rather than stored as an input, so a

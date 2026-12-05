@@ -1668,8 +1668,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # Sea floor the coast closed off is a lake's basin on land; over the ages
     # it has filled with sediment and salt. An author's imported ground is
     # theirs, and the pull-apart basins are hollows of their own.
-    from .tectonics import fill_relict_pockets, is_dry_world
-    if terrain_import is None and not is_dry_world(cfg):
+    from .tectonics import fill_relict_pockets, has_no_sea
+    if terrain_import is None and not has_no_sea(cfg):
         elev, pockets = fill_relict_pockets(
             grid, elev, land, tec.continental_mask,
             keep=getattr(tec, "pull_apart", np.zeros(elev.shape)) < 0.0)
@@ -2673,7 +2673,11 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         anchors=brief_anchors,
         adopt=_unhomed_realms(nation_brief, brief_anchors), held=held,
         previous=standing).run()
-    if (getattr(cfg, "civilisation", "full") == "none"
+    from .runaway_greenhouse import peoples_mode as _peoples_mode
+    if _peoples_mode(cfg) != str(getattr(cfg, "civilisation", "full") or "full"):
+        # Past the runaway-greenhouse edge (world/runaway_greenhouse.py).
+        step("  the seas boiled away and no one could live here, so no peoples were placed")
+    if (_peoples_mode(cfg) == "none"
             and (nation_brief.get("realms") or drawn_cities)):
         # "No peoples at all" promises to leave out what was drawn; it must
         # not do it without a word (the roster's report says so realm by realm).
@@ -3063,6 +3067,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     if nation_brief.get("realms"):
         from .biomes import BIOME_NAMES
         from .nation_brief import Ground as _Ground, name_locks, reconcile
+        from .runaway_greenhouse import peoples_mode
         from .naming import load_name_choices as _load_choices
         from .naming import save_name_choices as _save_choices
         brief_report = reconcile(nation_brief, _Ground(
@@ -3073,7 +3078,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             founded=[record.get("nation_realm_id") for record in civ.cradles
                      if record.get("nation_realm_id")],
             unfounded_reason=(Text("Realms & settlements is set to no peoples at all")
-                              if getattr(cfg, "civilisation", "full") == "none" else ""))
+                              if getattr(cfg, "civilisation", "full") == "none"
+                              else Text("No one could live on a world whose seas boiled away")
+                              if peoples_mode(cfg) == "none" else ""))
         atomic_write_json(os.path.join(out_dir, "nation_brief_report.json"), brief_report)
         step(f"  realm roster checked: {brief_report['counts']['satisfied']} satisfied, "
              f"{brief_report['counts']['compromised']} compromised, "
