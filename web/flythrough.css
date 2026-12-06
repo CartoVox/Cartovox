@@ -35,6 +35,12 @@
   padding: var(--space-3) var(--space-4); border-radius: var(--r-sm);
   background: var(--bg-panel); color: var(--ink); box-shadow: var(--shadow-2); text-align: center;
 }
+#flythrough-dialog .flythrough-message > p { margin: 0; }
+#flythrough-dialog .flythrough-message > .btn {
+  margin-top: var(--space-2);
+  max-width: 100%;
+  white-space: normal;
+}
 #flythrough-dialog .flythrough-help {
   position: absolute; left: var(--space-3); bottom: var(--space-2); margin: 0; padding: var(--space-1) var(--space-2);
   border-radius: var(--r-sm); background: color-mix(in srgb, var(--dock-bg) 70%, transparent);

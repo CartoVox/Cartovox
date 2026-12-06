@@ -126,7 +126,7 @@ def test_library_change_waits_for_active_world_work(tmp_path, monkeypatch):
     assert picked == []
 
 
-def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypatch):
+def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypatch, caplog):
     data = tmp_path / "private-data"
     worlds = data / "worlds"
     private_world = worlds / "world_secret"
@@ -151,6 +151,17 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
         lambda: {"reachable": True, "active_job_count": 0, "safe_to_close": True},
     )
 
+    with caplog.at_level("INFO"):
+        api.record_webgl("opened", "ring", {"renderer": "llvmpipe\nMesa",
+                                           "vendor": "Mesa", "version": "WebGL 2.0"})
+        api.record_webgl("opened", "city", {"renderer": "secondary device"})
+        api.record_webgl("lost", "city")
+        api.record_webgl("restored", "city")
+    assert "WebGL opened: view=ring renderer=llvmpipe Mesa vendor=Mesa version=WebGL 2.0" in caplog.text
+    assert "secondary device" not in caplog.text
+    assert "WebGL context lost: view=city" in caplog.text
+    assert "WebGL context restored: view=city" in caplog.text
+
     result = api.create_diagnostics_bundle()
 
     assert result["ok"] is True
@@ -158,6 +169,12 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
     assert bundle.is_file()
     assert opened == [bundle.parent]
     with zipfile.ZipFile(bundle) as archive:
+        report = json.loads(archive.read("diagnostics.json"))
+        assert report["webgl"] == {
+            "first_view": {"view": "ring", "renderer": "llvmpipe Mesa",
+                           "vendor": "Mesa", "version": "WebGL 2.0"},
+            "context_losses": 1, "context_restorations": 1,
+        }
         assert set(archive.namelist()) == {
             "README.txt",
             "diagnostics.json",

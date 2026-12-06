@@ -16,6 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import urllib.request
 import webbrowser
 import zipfile
@@ -106,6 +107,8 @@ class DesktopApi:
         # Whether this launch started its window without the GPU
         # (startup_watch.choose_graphics), handed over by the launcher.
         self._safe_graphics = False
+        self._webgl_lock = threading.Lock()
+        self._webgl: dict = {"first_view": None, "context_losses": 0, "context_restorations": 0}
         self._updates = (DesktopUpdates(session.app_data_dir, idle=self._update_idle)
                          if getattr(sys, "frozen", False) and platform_asset() else None)
         self._updates_started = False
@@ -314,6 +317,33 @@ class DesktopApi:
         if self._restart_window is None:
             return {"ok": False, "error": "CartoVox cannot restart itself from here."}
         self._restart_window()
+        return {"ok": True}
+
+    def record_webgl(self, event: str, view: str, details=None) -> dict:
+        """Record the window's WebGL device and context events, without world details."""
+        if event not in ("opened", "lost", "restored") or view not in (
+                "continent", "region", "flat", "ring", "torus", "city"):
+            return {"ok": False}
+        logger = logging.getLogger(LOGGER_NAME)
+        with self._webgl_lock:
+            if event == "opened":
+                if self._webgl["first_view"] is not None:
+                    return {"ok": True}
+                fields = details if isinstance(details, dict) else {}
+                report = {"view": view}
+                for key in ("renderer", "vendor", "version"):
+                    text = fields.get(key)
+                    # Renderer data may come from a driver. Keep one bounded
+                    # line and apply the same path redaction as archived logs.
+                    report[key] = (self._redact_log(" ".join(text[:256].split()))[:160]
+                                   if isinstance(text, str) and text.strip() else "unavailable")
+                self._webgl["first_view"] = report
+                logger.info("WebGL opened: view=%s renderer=%s vendor=%s version=%s",
+                            view, report["renderer"], report["vendor"], report["version"])
+            else:
+                counter = "context_losses" if event == "lost" else "context_restorations"
+                self._webgl[counter] += 1
+                logger.info("WebGL context %s: view=%s", event, view)
         return {"ok": True}
 
     def graphics_settings(self) -> dict:
@@ -609,8 +639,11 @@ class DesktopApi:
             from world.upsample import scaled_cache_library_diagnostics
             cache_diagnostics = scaled_cache_library_diagnostics(
                 str(folders["worlds"]))
+            with self._webgl_lock:
+                webgl = dict(self._webgl)
             report = {
                 "schema_version": 2,
+                "webgl": webgl,
                 "created_utc": datetime.now(timezone.utc).isoformat(),
                 "application": {
                     "name": APP_DISPLAY_NAME,

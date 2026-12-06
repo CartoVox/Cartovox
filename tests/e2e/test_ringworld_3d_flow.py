@@ -218,6 +218,17 @@ def test_a_small_habitat_cylinder_is_flown_inside_its_radius(atlas_page):
 
 def _habitat(atlas_page):
     page = _open(atlas_page, HABITAT_NAME)
+    page.evaluate("""() => {
+      window.webglEvents = [];
+      window.pywebview = { api: {
+        record_webgl: (event, view, info) => {
+          window.webglEvents.push({event, view, info});
+          return Promise.resolve({ok: true});
+        },
+        graphics_settings: () => Promise.resolve({supported: true, next: false}),
+        set_safe_graphics: on => Promise.resolve({ok: true, next: on}),
+      } };
+    }""")
     # Framed over land on the far side of the sheet's middle; 3D opens there.
     page.evaluate("""() => {
       const rect = AtlasMapGeometry.geoRectInLayout(document.getElementById('active-map-img'), null);
@@ -266,6 +277,18 @@ def _habitat(atlas_page):
     state = _state(page)
     assert state["mode"] == "arch" and state["camera"]["pitch"] > 0.5
     assert state["camera"]["y"] < limits["ceiling"]
+    opened = page.evaluate("window.webglEvents[0]")
+    assert opened["event"] == "opened" and opened["view"] == "ring"
+    assert "WebGL 2" in opened["info"]["version"]
+    software = page.locator('#flythrough-dialog [data-fly="software-graphics"]')
+    assert software.is_visible() == opened["info"]["software"]
+    safe = page.locator('#flythrough-dialog [data-fly="safe-graphics"]')
+    expect(safe).to_be_hidden()
+    canvas.dispatch_event("webglcontextlost")
+    expect(safe).to_be_visible()
+    assert page.evaluate("window.webglEvents.at(-1).event") == "lost"
+    safe.click()
+    expect(page.locator('[data-fly="message-text"]')).to_contain_text("Safe graphics is on")
     page.locator('#flythrough-dialog [data-fly="close"]').click()
     page.locator("#flythrough-dialog").wait_for(state="hidden")
 

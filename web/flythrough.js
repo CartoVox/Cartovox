@@ -72,6 +72,19 @@
   /* How far a pin of each kind is seen, as a share of the map's width. */
   const PIN_REACH = Object.freeze({ capital: 1.4, city: 0.9, town: 0.5, village: 0.28, hamlet: 0.18, district: 2 });
 
+  function webglReadout(gl) {
+    const read = key => gl?.getParameter?.(key) || 'unavailable';
+    const debug = gl?.getExtension?.('WEBGL_debug_renderer_info');
+    const renderer = debug ? read(debug.UNMASKED_RENDERER_WEBGL) : 'unavailable';
+    return {
+      renderer,
+      vendor: debug ? read(debug.UNMASKED_VENDOR_WEBGL) : 'unavailable',
+      version: read(gl?.VERSION),
+      software: /SwiftShader|llvmpipe|softpipe|software|WARP/i.test(
+        renderer === 'unavailable' ? read(gl?.RENDERER) : renderer),
+    };
+  }
+
   function escapeHtml(value) {
     return String(value).replace(/[&<>"']/g, character => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -742,7 +755,10 @@
         <canvas class="flythrough-canvas" data-fly="canvas" tabindex="0"
                 aria-label="${escapeHtml(t('3D view: W A S D move, Q and E go down and up, drag to look'))}"></canvas>
         <div class="flythrough-pins" data-fly="pins"></div>
-        <p class="flythrough-message" data-fly="message" role="status" aria-live="polite" hidden></p>
+        <div class="flythrough-message" data-fly="message" hidden>
+          <p data-fly="message-text" role="status"></p>
+          <button type="button" class="btn btn-ghost btn-sm" data-fly="safe-graphics" hidden>${escapeHtml(t('Turn on Safe graphics'))}</button>
+        </div>
         <p class="flythrough-help">${escapeHtml(t('W A S D or arrows move · Q E down and up · drag to look · wheel sets speed · Shift is faster'))}</p>
         <aside class="flythrough-card" data-fly="card" hidden></aside>
       </div>
@@ -757,6 +773,7 @@
         </header>
         <div class="flythrough-body">
           <p class="flythrough-status" data-fly="status" role="status" aria-live="polite"></p>
+          <p class="flythrough-note" data-fly="software-graphics" role="status" hidden>${escapeHtml(t('This 3D view is drawn without a graphics card and may be slow.'))}</p>
           <progress data-fly="loading" max="1" value="0"></progress>
           <section class="flythrough-section">
             <label class="flythrough-field"><span>${escapeHtml(t('Camera'))}</span>
@@ -885,7 +902,7 @@
     }
     function status(text) { $('status').textContent = text || ''; }
     function message(text) {
-      $('message').textContent = text || '';
+      $('message-text').textContent = text || '';
       $('message').hidden = !text;
     }
     const exaggeration = () => Number($('exaggeration').value) || 1;
@@ -895,13 +912,29 @@
 
     // -- the scene ----------------------------------------------------------
 
+    async function graphicsBridge(method, ...args) {
+      try {
+        return await win.pywebview?.api?.[method]?.(...args);
+      } catch (_error) {
+        return null;
+      }
+    }
+
+    function reportContext(event, gl) {
+      const info = webglReadout(gl);
+      if (event === 'opened') $('software-graphics').hidden = !info.software;
+      graphicsBridge('record_webgl', event, subject.kind, info);
+    }
+
     function initRenderer() {
       if (!T?.WebGLRenderer) throw new Error(t('The bundled 3D renderer is unavailable. Restart CartoVox.'));
       try {
         renderer = new T.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
       } catch (_error) {
+        reportContext('opened');
         throw new Error(t('This graphics device cannot draw the 3D view: it needs WebGL 2.'));
       }
+      reportContext('opened', renderer.getContext());
       renderer.outputColorSpace = T.SRGBColorSpace;
       renderer.toneMapping = T.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1;
@@ -2357,16 +2390,23 @@
       renderer?.dispose(); renderer = null;
     }
 
-    function onContextLost(event) {
+    async function onContextLost(event) {
       event.preventDefault();
       contextLost = true;
+      reportContext('lost');
       flight = null;
       message(t('The graphics device stopped drawing this view. It draws again when the device recovers; if it does not, close Explore in 3D and open it again.'));
+      const settings = await graphicsBridge('graphics_settings');
+      if (!disposed && contextLost && settings?.supported && !settings.next && !settings.forced_by) {
+        $('safe-graphics').hidden = false;
+      }
     }
 
     function onContextRestored() {
       if (disposed) return;
       contextLost = false;
+      reportContext('restored');
+      $('safe-graphics').hidden = true;
       message('');
       const keptPicture = picture;
       const keptModels = models ? subject.models : null;
@@ -2495,6 +2535,18 @@
       syncViews();
     });
     listen($('clear'), 'click', () => { views.length = 0; flight = null; syncViews(); });
+    listen($('safe-graphics'), 'click', async () => {
+      if (!contextLost) return;
+      const button = $('safe-graphics');
+      button.disabled = true;
+      const answer = await graphicsBridge('set_safe_graphics', true);
+      button.disabled = false;
+      if (disposed || !contextLost) return;
+      if (answer?.ok && answer.next) {
+        button.hidden = true;
+        message(t('Safe graphics is on from the next time CartoVox starts.'));
+      } else message(t('Safe graphics could not be saved. You can try again in App settings.'));
+    });
     listen($('play'), 'click', playFlight);
     listen($('export'), 'click', exportVideo);
     listen($('stop'), 'click', stopExport);
@@ -2569,5 +2621,5 @@
     return current;
   }
 
-  return { open, current: () => current, stitchTiles, heightPicture, SIZES, FORMATS, RATES, SECONDS };
+  return { open, current: () => current, stitchTiles, heightPicture, webglReadout, SIZES, FORMATS, RATES, SECONDS };
 }));
