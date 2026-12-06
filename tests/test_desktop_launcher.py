@@ -543,6 +543,7 @@ def test_wayland_on_nvidia_runs_the_window_through_xwayland(monkeypatch, tmp_pat
     assert launcher._linux_qt_environment(environ, platform="darwin") == []
     assert environ == session
 
+
 @pytest.mark.parametrize("output, status, expected", [
     ("   boolean true\n", 0, "xdgdesktopportal"),
     ("   boolean false\n", 0, None),
@@ -595,6 +596,20 @@ def test_linux_uses_the_default_picker_if_the_bus_probe_times_out(monkeypatch):
     notes = launcher._linux_qt_environment(environ, platform="linux")
     assert "QT_QPA_PLATFORMTHEME" not in environ
     assert "default file picker" in notes[-1]
+
+
+def test_linux_replaces_a_desktop_theme_the_build_does_not_ship(monkeypatch):
+    """KDE often exports QT_QPA_PLATFORMTHEME=kde; the bundled Qt has no kde
+    theme, so keeping it left the bare picker with no path field."""
+    import subprocess
+    import desktop.launcher as launcher
+
+    monkeypatch.setattr(launcher.subprocess, "run", lambda args, **kwargs:
+                        subprocess.CompletedProcess(args, 0, stdout="   boolean true\n"))
+    environ = {"QT_QPA_PLATFORMTHEME": "kde", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus"}
+    notes = launcher._linux_qt_environment(environ, platform="linux")
+    assert environ["QT_QPA_PLATFORMTHEME"] == "xdgdesktopportal"
+    assert "not bundled" in notes[-1]
 
 
 class SplashWindow:

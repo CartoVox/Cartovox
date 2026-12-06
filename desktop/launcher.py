@@ -122,11 +122,20 @@ def _nvidia_on_wayland(environ) -> bool:
     return wayland and bool(environ.get("DISPLAY")) and NVIDIA_DRIVER_FILE.exists()
 
 
+#: The Qt platform themes the Linux build ships (platformthemes/).
+BUNDLED_QT_PLATFORM_THEMES = frozenset({"gtk3", "xdgdesktopportal"})
+
+
 def _linux_file_picker_theme(environ) -> str:
     """Have Qt use the desktop picker when the session already owns a portal."""
     theme = "QT_QPA_PLATFORMTHEME"
-    if theme in environ:
+    if environ.get(theme, "").strip() in BUNDLED_QT_PLATFORM_THEMES or environ.get(theme) == "":
         return f"{theme} was set to {environ[theme]!r}; kept"
+    if theme in environ:
+        # A desktop's own theme (kde, qt6ct, ...) is not in the bundled Qt, so
+        # keeping it would leave Qt's bare picker: the one with no path field.
+        note = f"{theme}={environ.pop(theme)!r} is not bundled; "
+        return note + _linux_file_picker_theme(environ)
 
     address = environ.get("DBUS_SESSION_BUS_ADDRESS")
     runtime_dir = environ.get("XDG_RUNTIME_DIR")
