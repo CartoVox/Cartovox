@@ -262,12 +262,22 @@ FunctionEnd
 !macroend
 
 Section "CartoVox" SEC_MAIN
-  ; Only upgrade a populated directory registered in this same scope.
+  ; Only upgrade a populated directory registered in this same scope. A
+  ; personal copy whose registration was lost is upgraded too: two personal
+  ; copies share one registry key, so uninstalling one orphans the other,
+  ; which then could be neither upgraded nor uninstalled (1.1.3). Installing
+  ; registers it again. A shared copy keeps the strict rule, because its
+  ; folder permissions cannot be vouched for once it is unregistered.
   ReadRegStr $0 SHCTX "Software\CartoVox" "InstallDirectory"
   StrCmp $0 $INSTDIR directory_ready
   ${DirState} "$INSTDIR" $0
   StrCmp $0 1 0 directory_ready
-    MessageBox MB_ICONSTOP|MB_OK "Choose an empty folder for CartoVox, or the folder of an existing installation for the same users." /SD IDOK
+  StrCmp $AllUsers 1 refuse_directory
+  IfFileExists "$INSTDIR\CartoVox.exe" 0 refuse_directory
+  IfFileExists "$INSTDIR\Uninstall CartoVox.exe" 0 refuse_directory
+  IfFileExists "$INSTDIR\_internal\*.*" directory_ready refuse_directory
+  refuse_directory:
+    MessageBox MB_ICONSTOP|MB_OK "$INSTDIR is not empty and is not a CartoVox installation for the same users.$\r$\n$\r$\nChoose an empty folder for CartoVox, or the folder of an existing installation for the same users." /SD IDOK
     SetErrorLevel 1603
     Abort
   directory_ready:

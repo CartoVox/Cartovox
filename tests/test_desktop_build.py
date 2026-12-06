@@ -1950,6 +1950,23 @@ def test_every_installer_opens_a_double_clicked_project_in_cartovox():
     assert "app_menu.accept_opened_files(shell.open_paths)" in launcher
 
 
+def test_a_personal_copy_that_lost_its_registration_can_be_upgraded():
+    """Two personal copies share HKCU Software\\CartoVox, so uninstalling one
+    orphans the other. Setup refused that folder as not empty and its own
+    uninstaller called it unregistered (the owner's PC, 1.1.3). A personal
+    setup now takes a folder that holds CartoVox's program, uninstaller and
+    app folder; a shared setup still refuses any unregistered folder."""
+    nsi = (ROOT / "desktop" / "installer" / "windows" / "cartovox.nsi").read_text(
+        encoding="utf-8")
+    section = nsi.split('Section "CartoVox" SEC_MAIN', 1)[1].split("  directory_ready:", 1)[0]
+    rule = section[section.index("${DirState}"):]
+    assert rule.index("StrCmp $AllUsers 1 refuse_directory") < rule.index("IfFileExists")
+    for part in (r"$INSTDIR\CartoVox.exe", r"$INSTDIR\Uninstall CartoVox.exe",
+                 r"$INSTDIR\_internal\*.*"):
+        assert f'IfFileExists "{part}"' in rule
+    assert "$INSTDIR is not empty and is not a CartoVox installation" in rule
+
+
 def test_the_frozen_app_carries_every_matplotlib_backend_the_source_saves_with():
     """savefig chooses its backend by name from the file format, so PyInstaller
     sees only Agg; the 1.0 Linux app could not draw a place almanac (SVG)."""

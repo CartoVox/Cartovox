@@ -14,6 +14,10 @@ CartoVox 1.1.3 follows CartoVox 1.1.2, released on 6 December 2026.
 - In the installed app, "Original" (Map layers and Atlas plates), "Poster PDF" and "Open base
   PNG" now save the file from inside CartoVox. They used to open the system browser, which
   showed only {"error": "This API requires the application window"}.
+- Windows Setup can update a personal CartoVox installation that Windows no longer listed
+  (uninstalling a second personal copy removed its registration). Setup used to stop with
+  "Choose an empty folder", and that copy's uninstaller refused to run. When Setup does refuse
+  a folder, it now names it.
 
 ## Speed
 
