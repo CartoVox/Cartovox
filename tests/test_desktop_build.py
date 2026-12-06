@@ -157,6 +157,7 @@ def compile_windows_setup(tmp_path):
     subprocess.run([
         compiler, f"{flag}WX", f"{flag}DSOURCE_DIR={app}", f"{flag}DOUTPUT_FILE={output}",
         f"{flag}DICON_FILE={icon}", f"{flag}DLICENSE_FILE={licence}",
+        f"{flag}DEULA_VERSION=3.1", f"{flag}DEULA_SHA256={'0' * 64}",
         str(desktop_build.NSIS_SCRIPT),
     ], check=True)
     return output
@@ -1423,6 +1424,13 @@ def test_the_windows_installer_shows_the_licence_before_it_installs():
     assert (nsi.index("MUI_PAGE_WELCOME")
             < nsi.index("MUI_PAGE_LICENSE")
             < nsi.index("MUI_PAGE_DIRECTORY"))
+    assert "!define MUI_PAGE_CUSTOMFUNCTION_LEAVE LicencePageLeave" in nsi
+    assert nsi.index("MUI_PAGE_CUSTOMFUNCTION_LEAVE LicencePageLeave") < nsi.index("MUI_PAGE_LICENSE")
+    assert "StrCpy $LicenceAccepted 1" in nsi.split("Function LicencePageLeave")[1].split("FunctionEnd")[0]
+    assert "StrCpy $LicenceAccepted 0" in nsi.split("Function .onInit")[1].split("FunctionEnd")[0]
+    assert nsi.index("StrCmp $LicenceAccepted 1 0 licence_recorded") < nsi.index('"AcceptedEulaVersion"')
+    for field in ("AcceptedEulaDirectory", "AcceptedEulaSha256", "AcceptedEulaVersion"):
+        assert f'WriteRegStr SHCTX "Software\\CartoVox" "{field}"' in nsi
     assert "This build is missing its licence documents" in nsi
     # PyInstaller 6 places data files under _internal; a check at the install
     # root would abort every Windows install with that message.

@@ -38,8 +38,8 @@ QT_LICENSE_FILES = ("GPL-3.0.txt", "LGPL-3.0.txt")
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from desktop.legal import read_document
-from desktop.version import (APP_DISPLAY_NAME, APP_VERSION, MACOS_MINIMUM_VERSION,
+from desktop.legal import eula_path, read_document
+from desktop.version import (APP_DISPLAY_NAME, APP_VERSION, EULA_VERSION, MACOS_MINIMUM_VERSION,
                              RELEASE_NAME, installer_stem, version_tuple)
 from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
@@ -957,6 +957,10 @@ def _windows_installer() -> Path:
     executable = source / f"{APP_DISPLAY_NAME}.exe"
     if not executable.is_file():
         raise FileNotFoundError(f"Build the application first: {executable}")
+    terms = eula_path().read_bytes()
+    if (source / "_internal" / "EULA.md").read_bytes() != terms:
+        raise RuntimeError("Rebuild CartoVox before packaging a changed EULA.")
+    eula_checksum = hashlib.sha256(terms).hexdigest()
     makensis = shutil.which("makensis")
     if not makensis:
         common = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
@@ -979,6 +983,8 @@ def _windows_installer() -> Path:
         f"/DOUTPUT_FILE={destination}",
         f"/DICON_FILE={icon}",
         f"/DLICENSE_FILE={windows_license_text()}",
+        f"/DEULA_VERSION={EULA_VERSION}",
+        f"/DEULA_SHA256={eula_checksum}",
         str(NSIS_SCRIPT),
     ])
     sign_windows(destination, run=run)

@@ -540,6 +540,9 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "licence_signature": (
+        "licence_acceptance", "Report acceptance without a typed signature."
+    ),
     'label:button:Apply species rules': ('label:button:Save species',
         'The wildlife editor names its action for editing, adding a species or applying the ecosystem setting.'),
     'data:button:data-close-tour=;data-panel-close=': ('id:title-welcome-close', "1.0 polish 2A (18 November 2026): the welcome's close moved with the welcome onto the title screen and carries an id."),

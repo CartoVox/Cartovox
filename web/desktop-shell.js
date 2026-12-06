@@ -897,12 +897,8 @@
       if (source) checkUpdates(source);
     }
 
-    /* --- the signed licence ----------------------------------------------- */
-    /* Settings › Licence: "Signed by … on …, EULA 3.0" under the licence's
-       own summary, beside Read the licence. It comes from the acceptance
-       file on this computer (desktop/licence_gate.py) and goes nowhere else.
-       A build that never asked (a source checkout) shows nothing. */
-    function signedOn(stamp) {
+    /* --- licence acceptance --------------------------------------------- */
+    function acceptedOn(stamp) {
       const when = new Date(String(stamp || ''));
       if (Number.isNaN(when.getTime())) return String(stamp || '');
       try {
@@ -912,21 +908,23 @@
         return when.toDateString();
       }
     }
-    async function mountLicenceSignature() {
-      const line = doc.getElementById('legal-signature');
+    async function mountLicenceAcceptance() {
+      const line = doc.getElementById('legal-acceptance');
       if (!line || line.dataset.bound) return;
-      const answer = await call('licence_signature');
+      const answer = await call('licence_acceptance');
       if (!answer?.ok) return;
       line.dataset.bound = 'true';
-      line.hidden = !answer.signed;
-      if (!answer.signed) return;
-      line.textContent = fill(t('Signed by {name} on {date}, EULA {version}'), {
-        name: answer.name, date: signedOn(answer.accepted_utc), version: answer.eula_version });
+      line.hidden = !answer.accepted;
+      if (!answer.accepted) return;
+      line.textContent = answer.accepted_in_setup
+        ? fill(t('Accepted in Windows Setup · EULA {version}'), { version: answer.eula_version })
+        : fill(t('Accepted on {date} · EULA {version}'), {
+          date: acceptedOn(answer.accepted_utc), version: answer.eula_version });
     }
     function mountSettings() {
       mountDownloads();
       mountGraphics();
-      mountLicenceSignature();
+      mountLicenceAcceptance();
       mountUpdates();
     }
 

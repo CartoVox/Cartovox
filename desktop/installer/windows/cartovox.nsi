@@ -6,6 +6,7 @@ Unicode True
 
 Var AllUsers
 Var AllUsersButton
+Var LicenceAccepted
 
 !define WEBVIEW2_CLIENT "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 !define WEBVIEW2_URL "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
@@ -32,6 +33,12 @@ Var AllUsersButton
 !ifndef LICENSE_FILE
   !error "LICENSE_FILE must point to the plain-text CartoVox EULA"
 !endif
+!ifndef EULA_VERSION
+  !error "EULA_VERSION must match the bundled CartoVox EULA"
+!endif
+!ifndef EULA_SHA256
+  !error "EULA_SHA256 must match the bundled CartoVox EULA"
+!endif
 
 Name "CartoVox"
 OutFile "${OUTPUT_FILE}"
@@ -48,6 +55,7 @@ Page custom ScopePage ScopeLeave
 !insertmacro MUI_PAGE_WELCOME
 ; The terms the tester accepts. Windows requires an explicit accept/decline
 ; before the installer will continue, which is the assent the EULA records.
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE LicencePageLeave
 !insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -56,6 +64,11 @@ Page custom ScopePage ScopeLeave
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+Function LicencePageLeave
+  ; The actual licence page, skipped by a silent update.
+  StrCpy $LicenceAccepted 1
+FunctionEnd
 
 Function ScopePage
   ; The elevated copy already has its scope. A normal setup needs no admin rights.
@@ -99,6 +112,7 @@ FunctionEnd
 Function .onInit
   SetRegView 32
   StrCpy $AllUsers 0
+  StrCpy $LicenceAccepted 0
   ${GetParameters} $0
   ClearErrors
   ${GetOptions} $0 "/AllUsers" $1
@@ -305,6 +319,12 @@ Section "CartoVox" SEC_MAIN
   WriteUninstaller "$INSTDIR\Uninstall CartoVox.exe"
 
   WriteRegStr SHCTX "Software\CartoVox" "InstallDirectory" "$INSTDIR"
+  ; Commit the interactive page's assent in the same scope as this install.
+  StrCmp $LicenceAccepted 1 0 licence_recorded
+  WriteRegStr SHCTX "Software\CartoVox" "AcceptedEulaDirectory" "$INSTDIR"
+  WriteRegStr SHCTX "Software\CartoVox" "AcceptedEulaSha256" "${EULA_SHA256}"
+  WriteRegStr SHCTX "Software\CartoVox" "AcceptedEulaVersion" "${EULA_VERSION}"
+  licence_recorded:
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "DisplayName" "CartoVox"
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "DisplayVersion" "${RELEASE_NAME}"
   WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\CartoVox" "Publisher" "CartoVox Project"

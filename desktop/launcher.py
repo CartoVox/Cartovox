@@ -617,19 +617,14 @@ class WindowApi(DesktopApi):
         """True while the licence page, not the dashboard, should be shown."""
         return licence_gate_required() and not licence_accepted(self._session.app_data_dir)
 
-    def accept_licence(self, signed_name: str = "") -> dict:
-        """Record the signed acceptance of the licence this build ships
-        (desktop/licence_gate.py).
-
-        The version and the agreement's hash are taken from this build rather
-        than from the page, so a modified or replayed request cannot record
-        acceptance of terms that were never displayed. The name is never
-        logged: it stays in the acceptance file on this computer.
-        """
+    def accept_licence(self) -> dict:
+        """Record the agreement shown by this build."""
+        if not self._licence_is_due():
+            return {"ok": False, "error": "The licence has already been accepted."}
         try:
-            record_acceptance(self._session.app_data_dir, signed_name)
+            record_acceptance(self._session.app_data_dir)
         except ValueError:
-            return {"ok": False, "error": "Type your full name to sign the licence."}
+            return {"ok": False, "error": "The licence terms could not be read from this installation."}
         except OSError:
             logging.getLogger(LOGGER_NAME).exception("Could not record the licence acceptance")
             return {"ok": False, "error": "CartoVox could not save your acceptance on this computer."}
