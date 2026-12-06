@@ -199,6 +199,8 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
     flat = summary(world_dir)
     grid = flat.get("grid") or {}
     cell_km = float(grid.get("cell_km") or 0.0)
+    config = _config(world_dir) if flat.get("edge") == "ring" else {}
+    spill = bool(config.get("ring_spill_mountains") and config.get("ring_rim_height_m"))
     views: List[Dict[str, Any]] = []
     for view_id, name, group, title, description in VIEWS:
         relative = os.path.join("maps", f"{name}.png")
@@ -219,6 +221,7 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
             "render_state": "ready" if available else "unavailable",
             "url": url, "download_name": f"{name}.png",
             "source_size": size,
+            **({"spill_mountains": True} if spill and view_id == HOME_VIEW else {}),
         })
     for definition in STATIC_MAP_VIEWS:
         key = definition["id"]

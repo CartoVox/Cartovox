@@ -296,3 +296,29 @@ def test_radius_and_mapped_length_follow_the_selected_physics(atlas_page):
     assert radius.input_value() == "10000"
     assert form.get_by_label("Mapped belt length (km)").is_visible()
     assert form.get_by_text("The mapped length and physical radius are independent", exact=False).is_visible()
+
+
+
+@pytest.mark.viewports("desktop")
+def test_ring_spill_mountains_are_named_in_the_workshop_and_map_key(atlas_page):
+    from playwright.sync_api import expect
+
+    page = atlas_page.page
+    open_library_shape(page, "ringworld")
+    form = page.locator("#ringworld-dialog form")
+    form.locator('[name="controls"]').select_option("advanced")
+    form.locator('[name="ring_spill_mountains"]').select_option("yes")
+    spill = form.locator('[name="ring_spill_mountains"]')
+    hint = "Spill mountains: sediment pumped from the seas and piled against the walls."
+    assert spill.get_attribute("aria-description") == hint
+    form.locator('[name="name"]').fill("Alluvial Ring")
+    form.locator('[name="seed"]').fill("761")
+    form.locator('[name="detail"]').select_option("sketch")
+    form.locator('[name="civilisation"]').select_option("none")
+    with page.expect_response(lambda r: r.url.endswith("/api/flat-world/build")) as started:
+        form.locator('[type="submit"]').click()
+    assert started.value.ok, started.value.text()
+    open_world = page.locator("#generation-modal.is-revealed #btn-view-generated-world")
+    open_world.wait_for(timeout=300_000)
+    open_world.click()
+    expect(page.locator("[data-spill-mountains]")).to_have_text(hint, timeout=60_000)

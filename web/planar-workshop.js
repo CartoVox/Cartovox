@@ -37,7 +37,7 @@
     rotation_direction: "Reverse the spin to reverse the direction shadows travel around the belt.",
     ring_rim_height_m: "Height of the walls along both rims. Walls lower than about 40 km cannot hold 99% of an Earth-like atmosphere.",
     ring_transit_kmh: "Speed of the maglev along both rims in the Journey Lab. Zero leaves the ring without one.",
-    ring_spill_mountains: "Pile eroded sediment pumped up from the seas into mountains at the foot of each rim wall.",
+    ring_spill_mountains: "Spill mountains: sediment pumped from the seas and piled against the walls.",
     scale: "A habitat cylinder a few kilometres across, a ring thousands of kilometres round, or the largest ring the map holds.",
     ring_rim_sea_percent: "Minimum width of the water between each rim and the continents, as a percentage of belt width.",
     stellar_irradiance_wm2: "Incoming light energy per square metre. Higher values supply more heat.",

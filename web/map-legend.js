@@ -578,6 +578,11 @@
         // Keep the existing season parameter as the single picker; only maps
         // without one need a shared control above their ordinary key.
         paint(view);
+        if (view?.spill_mountains && target) {
+          target.insertAdjacentHTML('beforeend', `<p class="map-reading-note" data-spill-mountains>${
+            escape(t('Spill mountains: sediment pumped from the seas and piled against the walls.'))}</p>`);
+          target.classList.remove('hidden');
+        }
         if (view?.id === 'biomes' && !view.continentKey && context.canMakeBiome?.()) {
           target?.insertAdjacentHTML('afterbegin', `<button type="button" class="text-btn" data-make-biome>${
             escape(t('Make your own biome'))}</button>`);

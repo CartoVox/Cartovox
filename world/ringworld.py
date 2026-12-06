@@ -121,6 +121,8 @@ def wall_profile(grid):
 def finish_rims(grid, cfg, elevation, coast_noise):
     """Shape the two physical ends while keeping the longitudinal seam open."""
     wall = wall_profile(grid)
+    spill = (spill_mountains(grid, cfg, coast_noise, elevation)
+             if getattr(cfg, "ring_spill_mountains", False) and cfg.ring_rim_height_m > 0 else None)
     if cfg.ring_rim_sea_percent > 0:
         wall_width = .04 * grid.height_km if cfg.ring_rim_height_m > 0 else 0
         sea = max(grid.cell_km, grid.height_km * cfg.ring_rim_sea_percent / 100)
@@ -131,8 +133,7 @@ def finish_rims(grid, cfg, elevation, coast_noise):
         blend = np.clip((inset - shore) / (2 * sea), 0, 1)
         blend = blend**2 * (3 - 2 * blend)
         elevation = np.minimum(elevation, -450) * (1 - blend) + elevation * blend
-    if getattr(cfg, "ring_spill_mountains", False) and cfg.ring_rim_height_m > 0:
-        spill = spill_mountains(grid, cfg, coast_noise)
+    if spill is not None:
         elevation = np.where(spill > 0, np.maximum(elevation, spill), elevation)
     if cfg.ring_rim_height_m > 0:
         elevation = np.where(wall > 0, (1 - wall) * np.maximum(elevation, 0)
@@ -365,23 +366,49 @@ def rim_transit_zones(config, shape):
     return line, np.broadcast_to(ferry[:, None], shape).copy(), float(speed)
 
 
-def spill_mountains(grid, cfg, coast_noise):
-    """Mountains of sediment pumped up from the seas and spilled against the
-    foot of each rim wall: what keeps a ring's soil from silting its seas up
-    for good, since nothing eroded can drain off the floor. A row of peaks
-    along each rim, periodic round the ring, as high as a third of the walls
-    and no higher than the tallest ranges."""
-    wall_width = .04 * grid.height_km
-    inset = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - wall_width
-    reach = max(2 * grid.cell_km, .05 * grid.height_km)
-    count = max(3, round(grid.width_km / max(4 * reach, grid.cell_km)))
-    phase = math.tau * ((cfg.seed * 0.754877666246693) % 1)
-    north = np.where(grid.y2d_km > 0, 0.5, 0.0)
-    along = np.cos(count * math.tau * grid.x2d_km / grid.width_km + phase + math.pi * north)
-    peaks = np.clip(along, 0, 1) ** 4
-    height = min(cfg.ring_rim_height_m / 3, cfg.max_orogeny_m)
-    profile = np.clip(1 - (np.maximum(inset, 0) / (2 * reach)) ** 2, 0, 1) ** 2
-    return height * peaks * profile * np.clip(0.8 + 0.4 * coast_noise, 0.4, 1.2)
+def spill_mountains(grid, cfg, coast_noise, elevation):
+    """Seeded sediment fans against the rims, with open sea between ranges."""
+    wall_width = 0.04 * grid.height_km
+    y = grid.y2d_km[:, 0]
+    inset = (grid.height_km - grid.cell_km) / 2 - np.abs(y) - wall_width
+    reach = max(2 * grid.cell_km, 0.05 * grid.height_km)
+    count = max(3, round(grid.width_km / (4 * reach)))
+    spacing = grid.width_km / count
+    cap = min(cfg.ring_rim_height_m / 3, cfg.max_orogeny_m)
+    rng = np.random.default_rng(cfg.seed)
+    field = np.zeros_like(elevation, dtype=np.float64)
+    for sign in (-1, 1):
+        # Look inland of the wall before the artificial rim channel is cut.
+        # A fan can join nearby land, but a wide sea stays clear.
+        rim = y * sign > 0
+        inland = rim & (inset >= reach) & (inset < 2 * reach)
+        if not inland.any():
+            continue
+        land = (elevation[inland] > 0).mean(axis=0)
+        weights = (1, 4, 6, 4, 1)
+        shore = sum(weight * np.roll(land, shift)
+                    for shift, weight in zip(range(-2, 3), weights)) / sum(weights)
+        rows = rim & (inset < 2 * reach)
+        down = np.clip(inset[rows, None] / (2 * reach), 0, 1)
+        x = (grid.x2d_km[:1] + rng.uniform(0, spacing)) % grid.width_km
+        band = (x / spacing).astype(int)
+        # Shifting each centre by up to 15% gives neighbouring gaps from
+        # 70% to 130% of the nominal spacing, including across the seam.
+        centres = (np.arange(count) + 0.5 + rng.uniform(-0.15, 0.15, count)) * spacing
+        heights = rng.uniform(0.45, 1.0, count) * cap
+        lean = rng.uniform(-0.23, 0.23, count) * spacing
+        fan = np.zeros_like(field[rows])
+        for neighbour in (-1, 0, 1):
+            peak = (band + neighbour) % count
+            centre = centres[peak] + lean[peak] * down
+            gap = (x - centre + grid.width_km / 2) % grid.width_km - grid.width_km / 2
+            breadth = spacing * (0.19 + 0.19 * down)
+            shoulder = np.maximum(1 - (gap / breadth) ** 2, 0)
+            fan = np.maximum(fan, heights[peak] * shoulder**2)
+        slope = (1 - down) ** 2
+        texture = np.clip(0.9 + 0.1 * coast_noise[rows], 0.8, 1.0)
+        field[rows] = fan * slope * texture * shore[None, :]
+    return field
 
 
 def sunlight(grid, cfg):

@@ -248,12 +248,38 @@ def test_spill_mountains_are_optional_periodic_and_leave_default_rims_alone():
     foot = np.abs(np.abs(grid.y2d_km[:, 0]) - (grid.height_km / 2 - .04 * grid.height_km)) < 2 * grid.cell_km
     assert (spilled[foot] - plain[foot]).max() > 1000
     assert np.array_equal(spilled[grid.h // 2], plain[grid.h // 2])
-    hills = ringworld.spill_mountains(grid, cfg, np.zeros((grid.h, grid.w)))
+    elevation = np.full((grid.h, grid.w), 100.0)
+    noise = np.zeros_like(elevation)
+    hills = ringworld.spill_mountains(grid, cfg, noise, elevation)
     assert 0 < hills.max() <= min(cfg.ring_rim_height_m / 3, cfg.max_orogeny_m)
     assert not hills[grid.h // 2].any()
-    # The peaks come round evenly: the seam is no different from anywhere else.
+    # The seam is no different from anywhere else.
     step = np.abs(np.diff(hills, axis=1)).max()
     assert np.abs(hills[:, 0] - hills[:, -1]).max() <= step + 1e-9
+
+
+def test_spill_ranges_vary_and_fan_inland_with_open_sea_gaps():
+    grid = PlanarGrid(720, 120, 20, edge="ring")
+    cfg = PlanetConfig(seed=761, **ringworld.settings({}))
+    land = np.full((grid.h, grid.w), 100.0)
+    noise = np.zeros_like(land)
+    hills = ringworld.spill_mountains(grid, cfg, noise, land)
+    assert np.array_equal(hills, ringworld.spill_mountains(grid, cfg, noise, land))
+    crest = hills[0]
+    peaks = np.flatnonzero((crest > np.roll(crest, 1)) & (crest > np.roll(crest, -1)))
+    gaps = np.diff(np.r_[peaks, peaks[0] + grid.w])
+    assert gaps.max() - gaps.min() >= 3 and np.ptp(crest[peaks]) > 1000
+    assert not np.array_equal(hills[0], hills[-1])
+    inland = hills[round(grid.h * 0.08)]
+    assert np.count_nonzero(inland) > np.count_nonzero(crest)
+    assert 0 < np.max(inland) < np.max(crest)
+    assert np.any((inland > 0) & (crest == 0))
+
+    land[:, :120] = -1000
+    land[:, -120:] = -1000
+    gap = ringworld.spill_mountains(grid, cfg, noise, land)
+    assert not gap[:, :100].any() and not gap[:, -100:].any()
+    assert np.array_equal(gap[:, 130:-130], hills[:, 130:-130])
 
 
 def test_rim_winds_drain_toward_the_middle_only_on_rings():
