@@ -463,7 +463,7 @@
     if (!editable()) return;
     if (!coalesce || coalesce !== s.coalesce) {
       s.history.push(JSON.stringify(s.work));
-      if (s.history.length > MAX_HISTORY) s.history.shift();
+      if (s.history.length > (globalThis.AtlasUndoDepth?.steps?.(MAX_HISTORY) ?? MAX_HISTORY)) s.history.shift();
       s.future = [];
     }
     s.coalesce = coalesce;
@@ -1056,7 +1056,7 @@
     node('story-canvas-pending').setAttribute('d', '');
     if (drag.kind === 'move' && drag.moved) {
       s.history.push(drag.snapshot);
-      if (s.history.length > MAX_HISTORY) s.history.shift();
+      if (s.history.length > (globalThis.AtlasUndoDepth?.steps?.(MAX_HISTORY) ?? MAX_HISTORY)) s.history.shift();
       s.future = [];
       s.coalesce = '';
       render();

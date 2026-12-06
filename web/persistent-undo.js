@@ -273,7 +273,9 @@
        or null. Failures are swallowed: an editor must never stop because
        its history could not be written. */
     async function keep(key, description, stacks, limits = {}) {
-      const kept = trim(stacks, { ...LIMITS, ...limits });
+      const depth = globalThis.AtlasUndoDepth;
+      const kept = trim(stacks, { steps: depth?.steps?.(LIMITS.steps) ?? LIMITS.steps,
+                                  bytes: depth?.bytes?.(LIMITS.bytes) ?? LIMITS.bytes, ...limits });
       if (!kept.undo.length && !kept.redo.length) {
         await remove(key);
         return null;

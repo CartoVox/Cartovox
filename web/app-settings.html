@@ -580,11 +580,45 @@
                       data-i18n="Quiet builds: half the cores, background priority">Quiet builds: half the cores, background priority</button>
             </fieldset>
 
+            <fieldset class="settings-field" id="settings-undo-depth">
+              <legend data-i18n="Undo steps editors remember">Undo steps editors remember</legend>
+              <div class="settings-options">
+                <label class="settings-option"><input type="radio" name="undo-depth" value="light"><span data-i18n="Fewer">Fewer</span></label>
+                <label class="settings-option"><input type="radio" name="undo-depth" value="standard"><span data-i18n="Standard">Standard</span></label>
+                <label class="settings-option"><input type="radio" name="undo-depth" value="deep"><span data-i18n="Many more">Many more</span></label>
+              </div>
+              <p class="settings-hint" data-keep-note data-i18n="Fewer keeps half the steps in each editor and uses less memory. Many more keeps four times as many, so you can go further back, and uses more memory and disk for the history kept between sessions.">Fewer keeps half the steps in each editor and uses less memory. Many more keeps four times as many, so you can go further back, and uses more memory and disk for the history kept between sessions.</p>
+            </fieldset>
+
+            <fieldset class="settings-field" id="settings-writing-save">
+              <legend data-i18n="Save your writing">Save your writing</legend>
+              <div class="settings-options">
+                <label class="settings-option"><input type="radio" name="writing-save" value="typing"><span data-i18n="As you type">As you type</span></label>
+                <label class="settings-option"><input type="radio" name="writing-save" value="pause"><span data-i18n="Every 10 seconds">Every 10 seconds</span></label>
+                <label class="settings-option"><input type="radio" name="writing-save" value="minute"><span data-i18n="Every minute">Every minute</span></label>
+              </div>
+              <p class="settings-hint" data-keep-note data-i18n="The Manuscript saves a moment after you stop typing. Less often means fewer writes, which suits a slow or network drive; if CartoVox stops unexpectedly you could lose that much typing. It always saves when you switch away or close.">The Manuscript saves a moment after you stop typing. Less often means fewer writes, which suits a slow or network drive; if CartoVox stops unexpectedly you could lose that much typing. It always saves when you switch away or close.</p>
+            </fieldset>
+
+            <fieldset class="settings-field" id="settings-map-detail-default">
+              <legend data-i18n="Map detail when a map opens">Map detail when a map opens</legend>
+              <div class="settings-options">
+                <label class="settings-option"><input type="radio" name="map-detail-default" value="auto"><span data-i18n="Auto">Auto</span></label>
+                <label class="settings-option"><input type="radio" name="map-detail-default" value="original"><span data-i18n="The saved picture">The saved picture</span></label>
+                <label class="settings-option"><input type="radio" name="map-detail-default" value="sharpest"><span data-i18n="Sharpest">Sharpest</span></label>
+              </div>
+              <p class="settings-hint" data-keep-note data-i18n="Auto draws a map sharper for your screen and zoom. The saved picture opens at once and draws nothing more: the lightest. Sharpest draws four times the detail: slower to open and uses more memory. Each map's own Detail menu still changes it.">Auto draws a map sharper for your screen and zoom. The saved picture opens at once and draws nothing more: the lightest. Sharpest draws four times the detail: slower to open and uses more memory. Each map's own Detail menu still changes it.</p>
+            </fieldset>
+
             <fieldset class="settings-field" id="settings-network">
               <legend data-i18n="Network">Network</legend>
               <p class="settings-hint" data-keep-note data-i18n="CartoVox goes online only to check for and download updates, which you can turn off under Updates &amp; support. Building, maps, exports and your writing stay on this computer.">CartoVox goes online only to check for and download updates, which you can turn off under Updates &amp; support. Building, maps, exports and your writing stay on this computer.</p>
             </fieldset>
 
+                      <button type="button" class="btn btn-ghost btn-sm"
+                    data-settings-reset-section="performance" data-i18n="Restore performance defaults">
+              Restore performance defaults
+            </button>
           </section>
 
           <section id="settings-panel-data" class="app-settings-panel"

@@ -124,6 +124,15 @@
         return worldId ? `${bestDrawingKeyPrefix}${worldId}` : null;
       }
 
+      /* Settings › Performance, "Map detail when a map opens": the
+         author's default for a map that has none of its own. A world the
+         author asked to see at its best still opens at 4x. */
+      function defaultDetail() {
+        if (bestPreferred()) return '4';
+        const choice = globalThis.atlasAppSettings?.get?.()?.workspace?.mapDetail;
+        return choice === 'original' ? 'original' : choice === 'sharpest' ? '4' : 'auto';
+      }
+
       function bestPreferred(worldId = state.activeWorldId) {
         const key = bestPreferenceKey(worldId);
         if (!key) return false;
@@ -177,7 +186,7 @@
             // the screen, never stretched over it.
             : styleOutgrown(view, mapCapability) ? 'auto'
             : mapCapability.default_selection
-              || (bestPreferred() ? '4' : 'auto');
+              || defaultDetail();
         }
         return state.mapDetailSelections[key];
       }

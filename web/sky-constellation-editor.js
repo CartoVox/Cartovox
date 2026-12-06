@@ -159,7 +159,7 @@
       mutate();
       if (snapshot() === before) return;
       past.push(before);
-      if (past.length > HISTORY_LIMIT) past.shift();
+      if (past.length > (globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT) ?? HISTORY_LIMIT)) past.shift();
       future = [];
       nudged = null;
       closeArmed = false;
@@ -661,7 +661,7 @@
       drag = null;
       if (finished.moved && snapshot() !== finished.before) {
         past.push(finished.before);
-        if (past.length > HISTORY_LIMIT) past.shift();
+        if (past.length > (globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT) ?? HISTORY_LIMIT)) past.shift();
         future = [];
         status(t('Star moved'));
       }
@@ -694,7 +694,7 @@
       // Held arrow keys make one step of Undo, not one for every press.
       if (!sameRef(nudged, star.id)) {
         past.push(before);
-        if (past.length > HISTORY_LIMIT) past.shift();
+        if (past.length > (globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT) ?? HISTORY_LIMIT)) past.shift();
         future = [];
         nudged = star.id;
       }

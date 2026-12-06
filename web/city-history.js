@@ -30,7 +30,7 @@ export function inverseBytes(inverse){
 }
 
 export class CityHistory{
- constructor({limit=HISTORY_LIMIT,maxBytes=HISTORY_BYTES,onChange=()=>{}}={}){
+ constructor({limit=globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT)??HISTORY_LIMIT,maxBytes=HISTORY_BYTES,onChange=()=>{}}={}){
   this.limit=limit;this.maxBytes=maxBytes;this.onChange=onChange;
   this.done=[];this.undone=[];
  }

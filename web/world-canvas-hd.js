@@ -152,7 +152,7 @@
         state.hd = null;
         state.history = parent.history;
         state.history.push(parent.snapshot);
-        if (state.history.length > HISTORY_LIMIT) state.history.shift();
+        if (state.history.length > (globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT) ?? HISTORY_LIMIT)) state.history.shift();
         state.future = [];
         state.field = whole.field;
         state.width = whole.width;

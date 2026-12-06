@@ -108,7 +108,7 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
       data = await trackWork(() => json(`/api/scenes/${sceneId()}/fog`, {revision: data.revision, document: currentDocument(), ...command}),
         {control, working: !remember ? t('Undoing…')
           : command.action === 'cover' || (command.action === 'replace' && !command.steps.length) ? t('Covering…') : t('Revealing…')});
-      if (remember) {history.push(before); if (history.length > 30) history.shift();}
+      if (remember) {history.push(before); if (history.length > (globalThis.AtlasUndoDepth?.steps?.(30) ?? 30)) history.shift();}
       node('fog-show').checked = true;
       message(`${success} ${summary()}`);
       return true;

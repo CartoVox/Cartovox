@@ -510,7 +510,7 @@
         if (JSON.stringify(before) === JSON.stringify(director.doc)) return;
         director.undo.push(cloneDocument(before));
         pruneSelection();
-        if (director.undo.length > 50) director.undo.shift();
+        if (director.undo.length > (globalThis.AtlasUndoDepth?.steps?.(50) ?? 50)) director.undo.shift();
         invalidateCheck();
         saveDraft();
         if (options.render !== false) render();

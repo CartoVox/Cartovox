@@ -11,6 +11,7 @@ CartoVox 1.1.4 follows CartoVox 1.1.3, released on 6 December 2026.
 ## Settings
 
 - Settings › Performance can now limit how many cores a build uses and run builds at background priority, so a long build leaves your computer usable. Quiet builds sets both at once. The world a seed makes is the same whatever you choose; only the time changes. The page also says plainly what goes online: only update checks.
+- Settings › Performance also chooses how many undo steps editors remember (fewer saves memory, many more lets you go further back), how often the Manuscript saves your writing, and how sharp a map is when it opens. Restore performance defaults puts every choice on the page back.
 
 ## Fixes
 

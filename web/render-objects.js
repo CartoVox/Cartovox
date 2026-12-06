@@ -519,7 +519,7 @@
         return;
       }
       undo.push(before);
-      if (undo.length > 40) undo.shift();
+      if (undo.length > (globalThis.AtlasUndoDepth?.steps?.(40) ?? 40)) undo.shift();
       redo.length = 0;
     }
     function commit(includeObjects = true) {

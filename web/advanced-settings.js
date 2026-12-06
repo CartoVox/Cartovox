@@ -182,7 +182,7 @@
           history.open.at = now();
         } else {
           history.undo.push({ values: history.current, label });
-          if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
+          if (history.undo.length > (globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT) ?? HISTORY_LIMIT)) history.undo.shift();
           history.open = { label, at: now() };
         }
         if (label) history.redo = [];

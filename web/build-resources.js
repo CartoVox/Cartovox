@@ -81,6 +81,7 @@
            priorityNote, t('The quiet settings were not saved'));
     });
 
+    window.addEventListener('cartovox:performance-changed', event => { if (event.detail) fill(event.detail); });
     (async () => {
       try {
         const response = await fetch('/api/performance', {cache: 'no-store'});

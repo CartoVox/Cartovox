@@ -75,7 +75,7 @@
 
     function remember() {
       session.history.push(JSON.stringify(session.sketch));
-      if (session.history.length > HISTORY) session.history.shift();
+      if (session.history.length > (globalThis.AtlasUndoDepth?.steps?.(HISTORY) ?? HISTORY)) session.history.shift();
     }
 
     function say(text) {

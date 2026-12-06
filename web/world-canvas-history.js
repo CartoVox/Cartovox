@@ -89,7 +89,7 @@
 
       function pushHistory() {
         state.history.push(snapshot());
-        if (state.history.length > HISTORY_LIMIT) state.history.shift();
+        if (state.history.length > (globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT) ?? HISTORY_LIMIT)) state.history.shift();
         state.future = [];
       }
 
@@ -216,7 +216,7 @@
         const plan = {
           description: { editor: 'world-canvas', scope: 'app', base: undoTools.hashText(text) },
           stacks: { undo: encodeKeptSteps(tip, undo), redo: encodeKeptSteps(tip, redo), extra: tip },
-          limits: { steps: HISTORY_LIMIT },
+          limits: { steps: (globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT) ?? HISTORY_LIMIT) },
         };
         keptHistory.later(KEPT_HISTORY_KEY, () => plan, 0);
       }

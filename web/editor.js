@@ -7936,8 +7936,9 @@ class MapEditor {
     // steps kept are bounded, oldest first. The session keeps them all.
     const HISTORY_STEPS = 100;
     const HISTORY_CHARS = 1500000;
-    if (saved.history.length > HISTORY_STEPS) {
-      saved.history = saved.history.slice(-HISTORY_STEPS);
+    const keep = (globalThis.AtlasUndoDepth?.steps?.(HISTORY_STEPS) ?? HISTORY_STEPS);
+    if (saved.history.length > keep) {
+      saved.history = saved.history.slice(-keep);
     }
     let text = JSON.stringify(saved);
     if (text.length > HISTORY_CHARS && saved.history.length) {

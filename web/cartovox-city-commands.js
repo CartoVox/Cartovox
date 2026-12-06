@@ -565,7 +565,7 @@ export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}
  * `maxBytes` of replaced chunks. A page keeps one per open city.
  */
 export class CityHistory{
- constructor({limit=HISTORY_LIMIT,maxBytes=256*1024*1024}={}){this.limit=limit;this.maxBytes=maxBytes;this.done=[];this.undone=[];}
+ constructor({limit=globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT)??HISTORY_LIMIT,maxBytes=256*1024*1024}={}){this.limit=limit;this.maxBytes=maxBytes;this.done=[];this.undone=[];}
  static size(inverse){return Object.values(inverse.chunks||{}).reduce((n,b)=>n+(b?.byteLength||0),0);}
  _trim(){
   let bytes=this.done.reduce((n,step)=>n+CityHistory.size(step.inverse),0);

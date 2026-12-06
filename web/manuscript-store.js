@@ -624,7 +624,7 @@
       loop.autosaveTimer = schedule(() => {
         loop.autosaveTimer = null;
         return save({ reason: 'idle', slot });
-      }, autosaveDelay);
+      }, typeof autosaveDelay === 'function' ? autosaveDelay() : autosaveDelay);
     }
 
     function save({ reason = 'manual', force = false, keepalive = false, slot = activeSlot() } = {}) {

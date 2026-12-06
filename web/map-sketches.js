@@ -220,7 +220,7 @@
             if (mode === 'redo') entry.redo.pop();
             else entry.redo.length = 0;
             entry.undo.push(prior.marks);
-            if (entry.undo.length > 25) entry.undo.shift();
+            if (entry.undo.length > (globalThis.AtlasUndoDepth?.steps?.(25) ?? 25)) entry.undo.shift();
           }
         }
       } catch (error) {

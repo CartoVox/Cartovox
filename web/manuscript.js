@@ -110,8 +110,12 @@
       cancel: context.clearTimeout
         || (timer => globalThis.clearTimeout(timer)),
       now: context.now || (() => Date.now()),
+      // Settings › Performance, "Save your writing": read at each save, so a
+      // change applies to the next one. A test passes a fixed number.
       autosaveDelay: Number.isFinite(context.autosaveDelay)
-        ? context.autosaveDelay : AUTOSAVE_DELAY_MS,
+        ? context.autosaveDelay
+        : () => ({ pause: 10000, minute: 60000 })[
+          globalThis.atlasAppSettings?.get?.()?.workspace?.writingSave] ?? AUTOSAVE_DELAY_MS,
     };
     const { document, escapeHtml } = deps;
 

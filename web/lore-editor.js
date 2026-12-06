@@ -63,7 +63,7 @@
       const previous = before || history.saved;
       if (!Helpers.sameJson(previous, saved)) {
         history.undo.push({ overrides: clone(previous), label });
-        if (history.undo.length > HISTORY_LIMIT) history.undo.shift();
+        if (history.undo.length > (globalThis.AtlasUndoDepth?.steps?.(HISTORY_LIMIT) ?? HISTORY_LIMIT)) history.undo.shift();
         history.redo = [];
       }
       history.saved = clone(saved);

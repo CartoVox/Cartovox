@@ -109,6 +109,11 @@
       // Every sound CartoVox makes: the title screen's and the tabletop's
       // ambience. Off silences them all, whatever each one is set to.
       sounds: true,
+      // Settings › Performance (M2b): what editors and the map ask of this
+      // computer. None of them changes a world.
+      undoDepth: 'standard',
+      writingSave: 'typing',
+      mapDetail: 'auto',
     }),
   });
 
@@ -128,6 +133,9 @@
     'workspace.titleScreen': Object.freeze([true, false]),
     'workspace.titleSounds': Object.freeze([false, true]),
     'workspace.sounds': Object.freeze([true, false]),
+    'workspace.undoDepth': Object.freeze(['standard', 'light', 'deep']),
+    'workspace.writingSave': Object.freeze(['typing', 'pause', 'minute']),
+    'workspace.mapDetail': Object.freeze(['auto', 'original', 'sharpest']),
   });
 
   function defaults() {
@@ -734,6 +742,7 @@
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
                                    'surface', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
+          performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail'] },
         };
         const owned = OWNS[name];
         if (!owned) return controller.get();
@@ -1456,6 +1465,9 @@
       set('title-screen', prefs.workspace.titleScreen ? 'on' : 'off');
       set('title-sounds', prefs.workspace.titleSounds ? 'on' : 'off');
       set('sounds', prefs.workspace.sounds ? 'on' : 'off');
+      set('undo-depth', prefs.workspace.undoDepth);
+      set('writing-save', prefs.workspace.writingSave);
+      set('map-detail-default', prefs.workspace.mapDetail);
       syncGenerationControls();
       // Following the system is only honest if it says what it resolved to.
       const note = doc.getElementById('app-theme-system-note');
@@ -1626,7 +1638,17 @@
           appearance: t('Appearance defaults restored: theme, density and units.'),
           accessibility: t('Accessibility defaults restored: text size and motion.'),
           workspace: t('Workspace defaults restored: startup destination, title screen, how much to show and remembered sections.'),
+          performance: t('Performance defaults restored: memory, cores, priority, undo steps, saving and map detail. GPU acceleration is unchanged.'),
         };
+        // The machine's own settings live with the local server
+        // (world/performance.py); the pages that show them follow the event.
+        if (sectionReset.dataset.settingsResetSection === 'performance') {
+          fetch('/api/performance', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({memory_allowance_gb: null, build_cores: null, build_priority: 'normal'})})
+            .then(response => response.ok ? response.json() : null)
+            .then(value => { if (value) window.dispatchEvent(new CustomEvent('cartovox:performance-changed', {detail: value})); })
+            .catch(() => {});
+        }
         say(RESTORED[sectionReset.dataset.settingsResetSection]
           || t('{section} defaults restored', { section: sectionReset.dataset.settingsResetSection }));
         return;
@@ -1896,6 +1918,9 @@
         'title-screen': () => ({ workspace: { titleScreen: input.value === 'on' } }),
         'title-sounds': () => ({ workspace: { titleSounds: input.value === 'on' } }),
         'sounds': () => ({ workspace: { sounds: input.value === 'on' } }),
+        'undo-depth': () => ({ workspace: { undoDepth: input.value } }),
+        'writing-save': () => ({ workspace: { writingSave: input.value } }),
+        'map-detail-default': () => ({ workspace: { mapDetail: input.value } }),
       }[input.name];
       if (!changes) return;
       const applied = controller.set(changes());

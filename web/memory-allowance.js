@@ -91,6 +91,7 @@
         fill(value);gpuNote.textContent+=` ${t('Saved; new generation and rendering use this choice.')}`;
       } catch(error){gpuSelect.value=savedGpu;gpuSelect.disabled=false;gpuNote.textContent=error.message;}
     });
+    window.addEventListener('cartovox:performance-changed', event => { if (event.detail) fill(event.detail); });
     load();
   }
   window.addEventListener('atlas:settings-mounted', mount);
