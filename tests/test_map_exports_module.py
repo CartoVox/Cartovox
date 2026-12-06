@@ -761,7 +761,7 @@ def test_the_vector_map_follows_the_map_on_screen_and_the_setup_choices():
     artists or world builders to just download and load into Illustrator or
     Affinity, Inkscape". The quick SVG and the setup both draw the map in the
     projection and turn on screen; the setup adds format, land, paper and
-    layers, and a butterfly map says it will be drawn equirectangular."""
+    layers, and a butterfly map keeps the projection shown in the viewer."""
     result = _run("""
       for (const id of ['btn-dl-vector-map','vector-map-modal','vector-map-format','vector-map-land',
         'vector-map-size','vector-map-layers','vector-map-projection','vector-map-note',
@@ -809,7 +809,7 @@ def test_the_vector_map_follows_the_map_on_screen_and_the_setup_choices():
     # A PDF's setup stays open after the download, to say what the file measured.
     assert result["shown"] and not result["closed"]
     assert result["turned"] == "Equirectangular, centred 40°E"
-    assert result["butterfly"][0] == "Equirectangular: Cahill butterfly cannot be drawn as paths"
+    assert result["butterfly"][0] == "Cahill butterfly"
     assert result["butterfly"][1] == "PDF has no layers, and curved names are set straight."
     assert result["refused"] is False
     assert result["button"] == ["Download PDF", True, "Choose at least one layer."]

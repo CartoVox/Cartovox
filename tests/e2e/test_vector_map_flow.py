@@ -279,3 +279,44 @@ def test_star_poster_uses_the_shared_print_setup_and_verifies_its_pdf(atlas_page
     page.locator('#btn-dl-vector-map').click()
     expect(modal.locator('#vector-map-title')).to_have_text('Vector map', use_inner_text=True)
     expect(modal.locator('#vector-map-size')).to_have_value('a3')
+
+
+def test_sea_chart_poster_downloads_on_the_waterman_butterfly(atlas_page):
+    from pypdf import PdfReader
+    from world.pdf_preflight import inspect_pdf
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    view = page.locator("#map-view-menu > summary")
+    view.click()
+    selector = page.locator("#map-projection-select")
+    selector.select_option("waterman")
+    page.wait_for_function("""() => AtlasMapProjection.activeId() === 'waterman'
+      && !document.querySelector('#map-projection-select').disabled""", timeout=90_000)
+    view.click()
+    atlas_page.wait_for_map_ready()
+
+    _open_setup(page)
+    page.locator("#vector-map-style").select_option("sea-chart")
+    assert "Waterman butterfly" in page.locator("#vector-map-projection").inner_text()
+    assert page.locator("#vector-map-size").input_value() == "poster-24x36"
+    assert page.locator("#vector-map-land").input_value() == "flat"
+    assert page.locator("#vector-map-colour").input_value() == "cmyk"
+    assert page.locator("#vector-map-routes-label").inner_text() == "Sea lanes"
+    for layer in ("harbours", "soundings", "sea-depths"):
+        assert page.locator(f'input[name="vector-map-layer"][value="{layer}"]').is_checked()
+    assert not page.locator('input[name="vector-map-layer"][value="shaded-relief"]').is_checked()
+    page.wait_for_function("""() => document.getElementById('vector-map-preflight')
+      .textContent.includes('36 x 24 in landscape, CMYK')""")
+
+    atlas_page.failures.ignore_navigation_aborts = True
+    with page.expect_download(timeout=180_000) as caught:
+        page.locator("#btn-vector-map-export").click()
+    path = caught.value.path()
+    page.locator("#vector-map-preflight.is-measured").wait_for(state="visible", timeout=120_000)
+    atlas_page.failures.ignore_navigation_aborts = False
+    facts = inspect_pdf(path)
+    assert facts["pages"] == 1 and facts["fonts_embedded"]
+    assert facts["colour"] == "cmyk" and facts["page_in"] == [36.0, 24.0]
+    text = PdfReader(path).pages[0].extract_text()
+    assert "Sea chart" in text and "Waterman butterfly" in text and "Compass rose" in text

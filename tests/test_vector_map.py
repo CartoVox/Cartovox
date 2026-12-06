@@ -191,12 +191,80 @@ def test_land_can_be_bands_biomes_or_flat(world):
     assert len(flat.items) == 1 and not flat.sublayers
 
 
-def test_a_butterfly_world_is_drawn_equirectangular_and_says_so(world):
-    document = vm.build_vector_map(world, projection="cahill", layers=["land"])
-    assert document.projection == "equirectangular" and document.fallback
-    assert "Cahill butterfly" in document.description and "equirectangular" in document.description
-    text = vm.to_svg(document)
-    assert "drawn equirectangular instead" in text
+@pytest.mark.parametrize("projection,face_count", [("cahill", 8), ("waterman", 32)])
+def test_butterfly_rings_and_lines_stay_on_the_viewers_net(world, projection, face_count):
+    builder = vm._Builder(world, vm.clean_options(
+        projection=projection, layers=["ocean", "land", "coastline", "graticule"]))
+    document = builder.build()
+    assert document.projection == projection and not document.fallback
+    assert "butterfly" in document.description
+    lens = builder.lens
+    assert len(lens.outline_rings()) == face_count
+    left, top, width, height = lens.box
+    for lon, lat in ((5, 4), (-81, 28), (125, -29), (5, 82)):
+        x, y = lens.point(lon, lat)
+        fx, fy = forward_fraction(projection, lon, lat)
+        assert ((x - left) / width, (y - top) / height) == pytest.approx((float(fx), float(fy)))
+    assert {layer.label for layer in document.layers} == {
+        "Ocean", "Land by elevation", "Coastline", "Graticule",
+    }
+    outlines = lens.outline_rings()
+    assert 0 < len(lens.butterfly_edges()) < sum(len(outline) for outline in outlines)
+
+    def inside_face(path, outline):
+        edge = np.roll(outline, -1, axis=0) - outline
+        delta = path[:, None, :] - outline
+        distance = (edge[:, 0] * delta[..., 1] - edge[:, 1] * delta[..., 0])
+        distance /= np.linalg.norm(edge, axis=1)
+        # OpenCV's polyline simplifier rounds vertices to float32.
+        return (distance >= -1e-4).all() or (distance <= 1e-4).all()
+
+    for layer in document.layers:
+        for item in layer.items:
+            for path in getattr(item, "rings", []) + getattr(item, "lines", []):
+                assert any(inside_face(path, outline) for outline in outlines), (projection, layer.label)
+
+
+def test_the_sea_chart_keeps_the_waterman_view_and_uses_saved_sounding_depths(world, monkeypatch):
+    from world import feature_routes
+    from world.pdf_preflight import inspect_pdf
+    from world.pdf_cmyk import available
+
+    def routes(*_args):
+        return [
+            {"kind": "road", "roles": ["C1", "t1"], "path": [[30, 70], [30, 64]]},
+            {"kind": "sea_lane", "roles": ["C1", "C2"], "path": [[38, 75], [38, 90], [35, 100]]},
+        ]
+
+    monkeypatch.setattr(feature_routes, "saved_routes", routes)
+    assert vm.sheet_projection(world, vm.clean_options(style="sea-chart"))["projection"] == "cahill"
+    options = {"size": "poster-24x36", "style": "sea-chart", "projection": "waterman", "lang": "fr"}
+    assert vm.clean_options(**options)["layers"] == list(vm.SEA_CHART_LAYERS)
+    builder = vm._Builder(world, vm.clean_options(**options))
+    document = builder.build()
+    assert document.projection == "waterman"
+    layers = {layer.label: layer for layer in document.layers}
+    assert "Land" in layers and "Settlements" not in layers
+    assert len(layers["Routes maritimes"].items) == 1
+    assert "Harrow & Moot" in {item.label for item in layers["Ports"].items if isinstance(item, vm.Mark)}
+    assert any(item.text.startswith("Carte marine de ") for item in layers["Labels"].items)
+    assert any("Rose des vents" in layer.label for layer in layers["Key"].sublayers)
+    soundings = layers["Sondes"].items
+    assert soundings
+    left, top, width, height = builder.box
+    for item in soundings:
+        lon, lat, valid = builder.lens.inverse(np.array([(item.x - left) / width]),
+                                               np.array([(item.y - top) / height]))
+        assert valid[0]
+        r, c = int((90 - lat[0]) * ROWS / 180), int((lon[0] + 180) * COLUMNS / 360) % COLUMNS
+        assert not builder.source.lake[r, c] and builder.source.land_elevation[r, c] <= 0
+        assert int(item.text) == max(1, round(-float(builder.source.elevation[r, c])))
+    if available():
+        result = vm.export_vector_map(world, **options, fmt="pdf", colour="cmyk")
+        facts = inspect_pdf(result["path"])
+        assert facts["page_in"] == [36.0, 24.0]
+        assert facts["pages"] == 1 and facts["colour"] == "cmyk" and facts["fonts_embedded"]
+        assert facts["output_intent"]["components"] == 4
 
 
 def test_the_world_projection_is_the_default(world):

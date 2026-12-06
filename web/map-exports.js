@@ -1114,9 +1114,7 @@
         }
       }
 
-      /* Projections whose cut faces a vector path cannot follow; mirrored
-         from world/vector_map.py FALLBACK_PROJECTIONS. */
-      const VECTOR_FALLBACK = new Set(['cahill', 'waterman']);
+      const VECTOR_BUTTERFLIES = new Set(['cahill', 'waterman']);
 
       function vectorLens() {
         return context.projection || globalThis.AtlasMapProjection || null;
@@ -1133,12 +1131,18 @@
 
       function vectorChoices() {
         const boxes = [...(doc.querySelectorAll?.('input[name="vector-map-layer"]') || [])];
+        const style = starPoster ? 'standard' : node('vector-map-style')?.value || 'standard';
+        const view = vectorView();
+        if (style === 'sea-chart' && !VECTOR_BUTTERFLIES.has(view.projection)) {
+          view.projection = 'cahill';
+          view.centre = 0;
+        }
         return {
-          ...vectorView(),
+          ...view,
           starPoster: Boolean(starPoster),
           inset: Boolean(starPoster?.allowInset && node('vector-map-poster-inset')?.checked),
           day: starPoster?.day || 0,
-          style: !starPoster && node('vector-map-style')?.value === 'wall' ? 'wall' : 'standard',
+          style,
           format: (starPoster || node('vector-map-format')?.value === 'pdf') ? 'pdf' : 'svg',
           land: node('vector-map-land')?.value || 'bands',
           realmPalette: node('vector-map-realm-palette')?.value || '',
@@ -1175,8 +1179,8 @@
             + `&page_height=${encodeURIComponent(choices.pageHeight)}&page_unit=${choices.pageUnit}`;
         }
         if (choices.realmPalette) query += `&realm_palette=${encodeURIComponent(choices.realmPalette)}`;
-        // The wall map's look: its tints, type, graticule numbers and key.
-        if (choices.style === 'wall') query += '&style=wall';
+        if (choices.style && choices.style !== 'standard') query += `&style=${encodeURIComponent(choices.style)}`;
+        if (choices.style === 'sea-chart') query += `&lang=${encodeURIComponent(doc.documentElement?.lang || 'en')}`;
         if (choices.centre) query += `&centre_lon=${Math.round(choices.centre * 100) / 100}`;
         // Bleed and crop marks are a printed page's; an SVG is a drawing.
         if (choices.format === 'pdf' && choices.edges === 'bleed') query += '&edges=bleed';
@@ -1225,8 +1229,12 @@
       const VECTOR_WALL_LAYERS = ['ocean', 'sea-depths', 'land', 'shaded-relief', 'lakes',
         'realm-borders', 'coastline', 'rivers', 'routes', 'railways', 'walls', 'graticule',
         'settlements', 'pins', 'labels', 'frame', 'key'];
+      const VECTOR_SEA_CHART_LAYERS = ['ocean', 'sea-depths', 'land', 'lakes', 'coastline',
+        'routes', 'graticule', 'harbours', 'labels', 'soundings', 'frame', 'key'];
       function applyVectorLook() {
-        const wall = node('vector-map-style')?.value === 'wall';
+        const style = node('vector-map-style')?.value;
+        const chart = style === 'sea-chart';
+        const layers = chart ? VECTOR_SEA_CHART_LAYERS : VECTOR_WALL_LAYERS;
         const pick = (id, value) => {
           const select = node(id);
           if (!select) return;
@@ -1234,12 +1242,12 @@
           if (!select.options || (option && !option.disabled)) select.value = value;
         };
         const boxes = [...(doc.querySelectorAll?.('input[name="vector-map-layer"]') || [])];
-        if (wall) {
+        if (chart || style === 'wall') {
           pick('vector-map-format', 'pdf');
           if (!VECTOR_EXACT_SIZES.has(node('vector-map-size')?.value)) pick('vector-map-size', 'poster-24x36');
           pick('vector-map-colour', 'cmyk');
-          pick('vector-map-land', 'bands');
-          for (const box of boxes) box.checked = VECTOR_WALL_LAYERS.includes(box.value);
+          pick('vector-map-land', chart ? 'flat' : 'bands');
+          for (const box of boxes) box.checked = layers.includes(box.value);
         } else {
           for (const box of boxes) box.checked = Boolean(box.defaultChecked);
         }
@@ -1251,10 +1259,14 @@
         const lookNote = node('vector-map-style-note');
         if (lookNote) lookNote.textContent = choices.style === 'wall'
           ? t('Height tints, strong hill shading, ranked names, numbered graticule, an elevation scale and globes. Change any layer afterwards.')
-          : '';
+          : choices.style === 'sea-chart'
+            ? t('A butterfly chart with depth bands, soundings, harbours and sea lanes. Change any layer afterwards.')
+            : '';
+        const routeLabel = node('vector-map-routes-label');
+        if (routeLabel) routeLabel.textContent = choices.style === 'sea-chart'
+          ? t('Sea lanes') : t('Roads and sea lanes');
         const lens = vectorLens();
         const name = lens?.describe?.(choices.projection)?.short || choices.projection;
-        const fallback = VECTOR_FALLBACK.has(choices.projection);
         // The sheet's own central meridian and any turn on top of it.
         const sum = (Number(lens?.meridianOf?.(choices.projection)) || 0) + choices.centre;
         const middle = ((sum + 180) % 360 + 360) % 360 - 180;
@@ -1263,13 +1275,7 @@
           ? `, ${middle > 0 ? t('centred {degrees}°E', { degrees }) : t('centred {degrees}°W', { degrees })}`
           : '';
         const output = node('vector-map-projection');
-        if (output) {
-          // A butterfly is cut into faces a vector path cannot follow, so
-          // the file falls back to the stretched grid and says so.
-          output.textContent = fallback
-            ? t('Equirectangular: {name} cannot be drawn as paths', { name })
-            : `${name}${turn}`;
-        }
+        if (output) output.textContent = `${t(name)}${turn}`;
         // Only a consequence the author could not guess stands here.
         const note = node('vector-map-note');
         if (note) note.textContent = choices.format === 'pdf' && !choices.starPoster
@@ -1626,8 +1632,8 @@
         const signature = `${state.activeWorldId || ''}|${rivers}|${grid}`;
         if (signature === vectorDefaultsFor) return;
         vectorDefaultsFor = signature;
-        // A wall map keeps its own graticule and rivers whatever the view.
-        if (node('vector-map-style')?.value === 'wall') return;
+        // Print presets keep their own graticule and rivers.
+        if ((node('vector-map-style')?.value || 'standard') !== 'standard') return;
         const box = value => doc.querySelector?.(`input[name="vector-map-layer"][value="${value}"]`);
         const riversBox = box('rivers');
         if (riversBox) riversBox.checked = rivers;

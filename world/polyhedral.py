@@ -210,6 +210,9 @@ class Butterfly:
             if hit.any():
                 fx, fy = face.place(*face.plane(points[hit]))
                 x[hit], y[hit] = fx, fy
+        return self.to_fraction(x, y)
+
+    def to_fraction(self, x: np.ndarray, y: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         return ((x - self.x_min) / (self.x_max - self.x_min),
                 (self.y_max - y) / (self.y_max - self.y_min))
 

@@ -44,6 +44,7 @@ from .sea_basins import land_heights
 from .presentation import (BUTTERFLY_IDS, POLYHEDRAL_IDS, PROJECTIONS, forward_fraction,
                            inverse_fraction, projection_base, load_presentation,
                            normalise_projection, seam_breaks, sheet_aspect)
+from .ui_text import Text, language, say
 from .windows_safe import replace_file
 
 FORMATS = ("svg", "pdf")
@@ -108,9 +109,6 @@ RELIEF_LOWLAND = 0.55
 #: Rows of the relief worked at once: a 24 x 36 inch poster's relief is
 #: some 50 million pixels, never held as more than a band of floats.
 RELIEF_BAND_ROWS = 256
-#: Projections whose interruptions a vector path cannot follow here.
-FALLBACK_PROJECTIONS = frozenset(BUTTERFLY_IDS)
-
 #: (id, label, on by default), bottom to top.
 LAYERS: Tuple[Tuple[str, str, bool], ...] = (
     ("ocean", "Ocean", True),
@@ -138,9 +136,11 @@ LAYERS: Tuple[Tuple[str, str, bool], ...] = (
     ("walls", "Walls", True),
     ("graticule", "Graticule", True),
     ("settlements", "Settlements", True),
+    ("harbours", "Harbours", False),
     ("places-of-power", "Places of power", True),
     ("pins", "Story pins", True),
     ("labels", "Labels", True),
+    ("soundings", "Soundings", False),
     ("deposits", "Deposits", False),
     ("frame", "Frame", True),
     ("key", "Map key and scale", True),
@@ -152,14 +152,18 @@ LAYER_LABELS = {layer: label for layer, label, _on in LAYERS}
 #: (DM2): height tints in a wall map's colours, strong relief, ranked names
 #: whose density grows with the paper, graticule labels round the edge, an
 #: elevation scale and globe insets in the key.
-STYLES = ("standard", "wall")
+STYLES = ("standard", "wall", "sea-chart")
 DEFAULT_STYLE = "standard"
 #: The wall map's layers when none are asked for: the standard sheet's, with
 #: the relief on and the places of power left to the author to tick.
 WALL_LAYERS = tuple(layer for layer in LAYER_IDS
                     if (layer in DEFAULT_LAYERS and layer != "places-of-power")
                     or layer == "shaded-relief")
-#: The wall map's graticule when the World map grid does not set one.
+SEA_CHART_LAYERS = ("ocean", "sea-depths", "land", "lakes", "coastline", "routes",
+                    "graticule", "harbours", "labels", "soundings", "frame", "key")
+CHART_INK = "#223c53"
+CHART_LANE_INK = "#993768"
+#: The print looks' graticule when the World map grid does not set one.
 WALL_GRATICULE_STEP = 15.0
 #: Height tints as a wall map prints them: lowland greens through tans and
 #: browns to pale peaks; (lowest metres, colour) per band, low to high.
@@ -617,11 +621,11 @@ class Lens:
         self.box = box
         self.tolerance = tolerance
         self.curved = projection != "equirectangular"
-        # The icosahedron is cut into twenty faces: every shape and line is
-        # clipped to each face on the globe and drawn through that face
-        # alone (world/icosahedral.py), so nothing is drawn across a cut.
+        # Clip paths on the sphere before flattening each face into the net.
         self.solid = None
-        if projection_base(projection) == "icosahedron":
+        base = projection_base(projection)
+        self.butterfly = base in BUTTERFLY_IDS
+        if base in POLYHEDRAL_IDS:
             from .presentation import polyhedral_shape
             self.solid = solid if solid is not None else polyhedral_shape(projection)
         if projection == "mercator":
@@ -698,17 +702,30 @@ class Lens:
         left, top, width, height = self.box
         return np.column_stack([left + np.asarray(fx) * width, top + np.asarray(fy) * height])
 
-    # -- the icosahedron's faces ----------------------------------------
+    # -- polyhedral faces ----------------------------------------------
 
-    def _net_to_sheet(self, xy: np.ndarray) -> np.ndarray:
-        from .icosahedral import to_fraction
-        fx, fy = to_fraction(xy[:, 0], xy[:, 1])
+    def _fraction_to_sheet(self, fx: np.ndarray, fy: np.ndarray) -> np.ndarray:
         left, top, width, height = self.box
         return np.column_stack([left + fx * width, top + fy * height])
 
+    def _net_to_sheet(self, xy: np.ndarray) -> np.ndarray:
+        from .icosahedral import to_fraction
+        normalise = self.solid.to_fraction if self.butterfly else to_fraction
+        return self._fraction_to_sheet(*normalise(xy[:, 0], xy[:, 1]))
+
+    def _face_to_sheet(self, index: int, piece: np.ndarray) -> np.ndarray:
+        face = self.solid.faces[index]
+        net = np.column_stack(face.place(*face.plane(piece))) if self.butterfly else face.to_net(piece)
+        return self._net_to_sheet(net)
+
+    def _sphere_points(self, degrees: np.ndarray) -> np.ndarray:
+        from .icosahedral import cartesian
+        points = cartesian(degrees[:, 0], degrees[:, 1])
+        return points if self.butterfly else self.solid.turn(points)
+
     def _faceted(self, points: np.ndarray, closed: bool) -> List[np.ndarray]:
         """A ring or line in degrees, clipped to each face, as sheet paths."""
-        from .icosahedral import cartesian, clip_line_to_faces, clip_ring_to_faces
+        from .icosahedral import clip_line_to_faces, clip_ring_to_faces
         points = np.asarray(points, dtype=np.float64)
         if closed and len(points) >= 2 and np.allclose(points[0], points[-1]):
             points = points[:-1]
@@ -716,8 +733,8 @@ class Lens:
             return []
         if not closed:
             dense = densify(unwrap_longitudes(points), 1.0)
-            turned = self.solid.turn(cartesian(dense[:, 0], dense[:, 1]))
-            return [self._net_to_sheet(self.solid.faces[face].to_net(piece))
+            turned = self._sphere_points(dense)
+            return [self._face_to_sheet(face, piece)
                     for face, piece in clip_line_to_faces(self.solid, turned)]
         # A ring in degrees is a shape on the plane of longitude and latitude,
         # not always one on the globe: the ocean's outline runs up one side
@@ -735,8 +752,8 @@ class Lens:
                 if tile is None or len(tile) < 3:
                     continue
                 dense = densify(tile, 1.0, closed=True)
-                turned = self.solid.turn(cartesian(dense[:, 0], dense[:, 1]))
-                out.extend(self._net_to_sheet(self.solid.faces[face].to_net(piece))
+                turned = self._sphere_points(dense)
+                out.extend(self._face_to_sheet(face, piece)
                            for face, piece in clip_ring_to_faces(self.solid, turned))
         return out
 
@@ -744,18 +761,7 @@ class Lens:
         """A line in degrees as the unsimplified sheet paths it is drawn as."""
         if self.solid is not None:
             return self._faceted(line, closed=False)
-        return [self.to_sheet(part) for piece in self.cut_line(line)
-                for part in self._parted(piece)]
-
-    def _parted(self, piece: np.ndarray) -> List[np.ndarray]:
-        """A cut piece (turned degrees) broken where it steps between faces
-        a butterfly's sheet has parted, dense first so each step is short;
-        one piece on every other sheet."""
-        if projection_base(self.projection) not in POLYHEDRAL_IDS:
-            return [piece]
-        dense = densify(piece, 1.0)
-        breaks = seam_breaks(self.projection, dense[:, 0], dense[:, 1])
-        return [part for part in np.split(dense, np.flatnonzero(breaks) + 1) if len(part) >= 2]
+        return [self.to_sheet(piece) for piece in self.cut_line(line)]
 
     def sheet_rings(self, ring: np.ndarray) -> List[np.ndarray]:
         if self.solid is not None:
@@ -764,8 +770,8 @@ class Lens:
 
     def point(self, lon: float, lat: float) -> Tuple[float, float]:
         if self.solid is not None:
-            x, y, _face = self.solid.forward_net([float(lon)], [float(lat)])
-            sx, sy = self._net_to_sheet(np.array([[x[0], y[0]]]))[0]
+            fx, fy = self.solid.forward([float(lon)], [float(lat)])
+            sx, sy = self._fraction_to_sheet(fx, fy)[0]
             return float(sx), float(sy)
         if self.projection == "gott" and abs(float(lat)) < 1e-9:
             lat = 1e-9
@@ -839,10 +845,23 @@ class Lens:
                 out.append(sheet)
         return out
 
+    def butterfly_edges(self) -> List[np.ndarray]:
+        """Edges that have no neighbour on the flattened butterfly net."""
+        edges = {}
+        for face in self.solid.faces:
+            for a, b in zip(face.outline, np.roll(face.outline, -1, axis=0)):
+                key = tuple(sorted((tuple(a.round(9)), tuple(b.round(9)))))
+                if key in edges:
+                    del edges[key]
+                else:
+                    edges[key] = np.array([a, b])
+        return [self._net_to_sheet(edge) for edge in edges.values()]
+
     def outline_rings(self) -> List[np.ndarray]:
         """The whole world's edge on the sheet, as filled rings."""
         if self.solid is not None:
-            return [self._net_to_sheet(face.net) for face in self.solid.faces]
+            return [self._net_to_sheet(face.outline if self.butterfly else face.net)
+                    for face in self.solid.faces]
         if self.projection == "gott":
             angles = np.linspace(0.0, 360.0, 361)[:-1]
             return [self.to_sheet(np.column_stack([angles - 180.0, np.full_like(angles, lat)]))
@@ -953,7 +972,7 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
                   wind_season: Any = None, graticule_step: Any = None,
                   edges: Any = None, realm_palette: Any = None, page_width: Any = None,
                   page_height: Any = None, page_unit: Any = None,
-                  colour: Any = None, style: Any = None) -> Dict[str, Any]:
+                  colour: Any = None, style: Any = None, lang: Any = None) -> Dict[str, Any]:
     """Validated choices; raises ValueError with an author-facing reason.
 
     ``size`` is a paper width (the height follows the map), an exact poster,
@@ -964,9 +983,10 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
     """
     style = str(style or DEFAULT_STYLE).strip().lower()
     if style not in STYLES:
-        raise ValueError("Choose the standard look or the wall map.")
+        raise ValueError(Text("Choose the standard sheet, wall map or sea chart."))
     wall = style == "wall"
-    if wall and graticule_step in (None, ""):
+    sea_chart = style == "sea-chart"
+    if (wall or sea_chart) and graticule_step in (None, ""):
         graticule_step = WALL_GRATICULE_STEP
     fmt = str(fmt or "svg").strip().lower()
     edges = str(edges or "margins").strip().lower()
@@ -984,7 +1004,7 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
         raise ValueError("Winds are drawn for the year or for one of the four seasons.")
     if fmt not in FORMATS:
         raise ValueError("The vector map is written as SVG or PDF.")
-    land = str(land or DEFAULT_LAND).strip().lower()
+    land = str(land or ("flat" if sea_chart else DEFAULT_LAND)).strip().lower()
     if land not in LAND_MODES:
         raise ValueError("Land is filled with elevation bands, biomes or one flat colour.")
     size = str(size or DEFAULT_SIZE).strip().lower()
@@ -1013,7 +1033,7 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
     if colour not in COLOURS:
         raise ValueError("Choose screen colour (sRGB) or print colour (CMYK).")
     if layers is None or layers == "" or layers == []:
-        chosen = list(WALL_LAYERS if wall else DEFAULT_LAYERS)
+        chosen = SEA_CHART_LAYERS if sea_chart else WALL_LAYERS if wall else DEFAULT_LAYERS
     else:
         if isinstance(layers, str):
             layers = [part for part in layers.split(",")]
@@ -1044,7 +1064,7 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
             # paper width. The unit is the one the size is said back in.
             "page_mm": page_mm, "page_unit": unit,
             # A press's colour is a printed page's; an SVG is in screen colour.
-            "colour": colour if fmt == "pdf" else "srgb", "style": style}
+            "colour": colour if fmt == "pdf" else "srgb", "style": style, "lang": language(lang)}
 
 
 #: The title band's height per unit of the map's width (6% of an A-sheet
@@ -1164,24 +1184,23 @@ def _format_metres(value: float) -> str:
 
 def sheet_projection(world_dir: str, options: Mapping[str, Any],
                      presentation: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
-    """The projection a sheet is drawn in, its turn, and whether it stands in
-    for one a vector path cannot follow."""
+    """The projection a sheet is drawn in and its turn."""
     from .presentation import (MERIDIAN_PROJECTIONS, split_meridian, viewing_projection,
                                with_world_meridian)
     if presentation is None:
         presentation = load_presentation(world_dir)
     requested = normalise_projection(options.get("projection")
                                      or viewing_projection(world_dir, presentation))
+    if options.get("style") == "sea-chart" and projection_base(requested) not in BUTTERFLY_IDS:
+        requested = "cahill"
     # A flat sheet asked for by name is drawn about the world's meridian.
     requested = with_world_meridian(world_dir, requested)
-    base, meridian = split_meridian(requested)
-    fallback = base in FALLBACK_PROJECTIONS
-    projection = "equirectangular" if fallback else base
+    projection, meridian = split_meridian(requested)
     # The flat sheets turn, about the world's meridian and any turn the
     # viewer was showing; the others keep the prime meridian.
     centre = (_wrap_lon(meridian + float(options.get("centre_lon") or 0.0))
               if projection in MERIDIAN_PROJECTIONS else 0.0)
-    return {"requested": requested, "projection": projection, "fallback": fallback,
+    return {"requested": requested, "projection": projection, "fallback": False,
             "centre": centre}
 
 
@@ -1201,7 +1220,9 @@ class _Builder:
         self.fallback = sheet["fallback"]
         self.projection = sheet["projection"]
         self.centre = sheet["centre"]
-        self.style = presentation["map_style"]
+        self.sea_chart = options.get("style") == "sea-chart"
+        self.style = "admiralty" if self.sea_chart else presentation["map_style"]
+        self.coast_ink = CHART_INK if self.sea_chart else COAST_INK
         #: A printed wall map (STYLES): its own tints, type and furniture.
         self.wall = options.get("style") == "wall"
         # A layer-tint look's bands, so the file and the sheet agree; the
@@ -1235,7 +1256,7 @@ class _Builder:
         self.scale = map_width / 1130.0
         # One unit of names and symbols: the sheet's, or on a wall map one
         # that grows more slowly, so a larger sheet holds more names.
-        self.type = self.scale ** WALL_TYPE_POWER if self.wall else self.scale
+        self.type = self.scale ** WALL_TYPE_POWER if self.wall or self.sea_chart else self.scale
         self.mark_scale = self.type if self.wall else self.scale ** 0.8
         # A cell is about this many points across; simplification never
         # moves a line by more than a fraction of one, and never by more
@@ -1305,6 +1326,9 @@ class _Builder:
     def mask_polygons(self, mask: np.ndarray) -> List[List[np.ndarray]]:
         generator = self.tracer.generator(np.asarray(mask, dtype=np.float64))
         return self.tracer.polygons(generator, 0.5, 2.0)
+
+    def t(self, key: str, **values: Any) -> str:
+        return say(Text(key, **values), self.options["lang"])
 
     def size(self, points: float, minimum: float = 4.0) -> float:
         return round(max(minimum, points * self.type), 2)
@@ -1632,8 +1656,8 @@ class _Builder:
         layer = Layer(self.ids("Coastline"), "Coastline")
         sheet = self.lens.lines(self.tracer.lines(self.shore_gen, 0.0), min_length=1.0)
         if sheet:
-            layer.items.append(Lines(self.ids("coast"), "Coastline", sheet, COAST_INK,
-                                     self.width_of(0.6)))
+            layer.items.append(Lines(self.ids("coast"), "Coastline", sheet, self.coast_ink,
+                                     self.width_of(0.85 if self.sea_chart else 0.6)))
         return layer
 
     def reaches(self) -> List[Dict[str, Any]]:
@@ -1676,18 +1700,26 @@ class _Builder:
                                          self.width_of(0.25 + 0.3 * order)))
         return layer
 
-    def routes(self) -> Layer:
+    def saved_route_rows(self) -> List[Dict[str, Any]]:
         from .feature_routes import saved_routes
+        if not hasattr(self, "_saved_route_rows"):
+            try:
+                self._saved_route_rows = saved_routes(self.world_dir, self.shape)
+            except (OSError, ValueError, KeyError):
+                self._saved_route_rows = []
+        return self._saved_route_rows
+
+    def routes(self) -> Layer:
         from .render import _chaikin
-        layer = Layer(self.ids("Roads-and-sea-lanes"), "Roads and sea lanes")
-        try:
-            routes = saved_routes(self.world_dir, self.shape)
-        except (OSError, ValueError, KeyError):
-            routes = []
+        layer = Layer(self.ids("Roads-and-sea-lanes"),
+                      self.t("Sea lanes") if self.sea_chart else "Roads and sea lanes")
+        routes = self.saved_route_rows()
         cities = self.names.get("cities") if isinstance(self.names.get("cities"), dict) else {}
         keyed = set()
-        for kind, label, ink, dash in (("road", "Road", ROAD_INK, None),
-                                       ("sea_lane", "Sea lane", LANE_INK, (3.0, 2.0))):
+        lane = ("sea_lane", self.t("Sea lane") if self.sea_chart else "Sea lane",
+                CHART_LANE_INK if self.sea_chart else LANE_INK, (3.0, 2.0))
+        kinds = (lane,) if self.sea_chart else (("road", "Road", ROAD_INK, None), lane)
+        for kind, label, ink, dash in kinds:
             for route in routes:
                 if route["kind"] != kind:
                     continue
@@ -1714,11 +1746,11 @@ class _Builder:
                     layer.items.extend(self.route_lines(name, sheet, "road", route["class"]))
                     keyed.add(route["class"])
                     continue
-                if kind == "road":
-                    keyed.add("road")
+                keyed.add(kind)
                 scaled = None if dash is None else (dash[0] * self.scale, dash[1] * self.scale)
+                width = 0.8 if self.sea_chart else 0.55 if kind == "road" else 0.45
                 layer.items.append(Lines(self.ids(name), name, sheet, ink,
-                                         self.width_of(0.55 if kind == "road" else 0.45),
+                                         self.width_of(width),
                                          opacity=0.9, dash=scaled))
         # The author's canals (world/canals.py): the waterway as drawn, a
         # water-blue line on a dark casing, with the sea lanes that sail it.
@@ -1733,6 +1765,8 @@ class _Builder:
             layer.items.append(Lines(self.ids(f"{name} casing"), f"{name} casing", sheet,
                                      COAST_INK, self.width_of(1.3), opacity=0.85))
             layer.items.append(Lines(self.ids(name), name, sheet, CANAL_INK, self.width_of(0.75)))
+        if self.sea_chart and "sea_lane" in keyed:
+            self._chart_lanes_drawn = True
         # The map key (key) shows a plain road when this layer drew one.
         self._roads_drawn = "road" in keyed
         if keyed & set(VECTOR_STYLE):
@@ -2507,7 +2541,72 @@ class _Builder:
                 r = 1.6 * self.scale
                 self.occupied.append((row["x"] - r, row["y"] - r, row["x"] + r, row["y"] + r))
 
+    def harbours(self) -> Layer:
+        title = self.t("Harbours")
+        layer = Layer(self.ids("Harbours"), title)
+        route_ends = {role for route in self.saved_route_rows() if route["kind"] == "sea_lane"
+                      for role in route.get("roles", [])}
+        cities = self.names.get("cities") if isinstance(self.names.get("cities"), dict) else {}
+        radius = 2.8 * self.mark_scale
+        harbours = []
+        for group, prefix in (("cradles", "C"), ("secondary_centres", "s"), ("towns", "t")):
+            for index, row in enumerate(self.source.summary.get(group) or [], start=1):
+                identifier = f"{prefix}{index}"
+                if not isinstance(row, Mapping) or not (row.get("port") or identifier in route_ends):
+                    continue
+                where = self._place_degrees(row)
+                if where is None or not self.lens.visible(where[1]):
+                    continue
+                x, y = self.lens.point(*where)
+                name = str(cities.get(identifier) or row.get("name") or "")
+                harbours.append((identifier not in route_ends, not bool(name), x, y, name))
+        kept = []
+        for _off_route, _unnamed, x, y, name in sorted(harbours):
+            if any(math.hypot(x - xx, y - yy) < 3 * radius for xx, yy, _ in kept):
+                continue
+            kept.append((x, y, name))
+            self.occupied.append((x - radius, y - radius, x + radius, y + radius))
+            layer.items.append(Mark(self.ids("harbour"), name or self.t("Harbour"), "ring",
+                                    x, y, radius, "#fbfcfb", CHART_INK, self.width_of(0.9)))
+        self._chart_harbours_drawn = bool(kept)
+        if "labels" in self.layers_on:
+            size = self.size(7.0)
+            for x, y, name in kept:
+                if name and (spot := self._place(name, x, y, size, 1.4 * radius)):
+                    layer.items.append(Label(self.ids("harbour name"), name, spot[0], spot[1],
+                                             size, CHART_INK, anchor=spot[2], bold=True))
+        return layer
+
+    def soundings(self) -> Layer:
+        layer = Layer(self.ids("Soundings"), self.t("Soundings"))
+        # Sample actual charted sea cells on a staggered grid on the paper.
+        # This keeps the numbers spaced even where the net changes scale.
+        left, top, width, height = self.box
+        step = self.size(46)
+        xs, ys = np.meshgrid(np.arange(left + step / 2, left + width, step),
+                             np.arange(top + step / 2, top + height, step))
+        xs[1::2] += step / 2
+        xs, ys = xs.ravel(), ys.ravel()
+        lon, lat, valid = self.lens.inverse((xs - left) / width, (ys - top) / height)
+        xs, ys, lon, lat = xs[valid], ys[valid], lon[valid], lat[valid]
+        rows, cols = self.shape
+        i = ((lon + 180) * cols / 360).astype(int) % cols
+        j = np.clip(((90 - lat) * rows / 180).astype(int), 0, rows - 1)
+        depth = -self.source.elevation[j, i]
+        sea = (self.source.land_elevation[j, i] <= 0) & ~self.source.lake[j, i].astype(bool)
+        valid_depth = sea & np.isfinite(depth) & (depth > 0)
+        size = self.size(6.4)
+        for x, y, metres in zip(xs[valid_depth], ys[valid_depth], depth[valid_depth]):
+            label = str(max(1, round(float(metres))))
+            if self._centred(label, x, y, size):
+                layer.items.append(Label(self.ids("sounding"), label, x, y, size, CHART_INK,
+                                         anchor="middle", italic=True, halo="#f8faf9"))
+        self._chart_soundings_drawn = bool(layer.items)
+        return layer
+
     def labels(self) -> Layer:
+        if self.sea_chart:
+            return self.chart_labels()
         if self.wall:
             return self.wall_labels()
         layer = Layer(self.ids("Labels"), "Labels")
@@ -2989,10 +3088,28 @@ class _Builder:
                                  [left, top + height]])
                 layer.items.append(Lines(self.ids("map-edge"), "Map edge", [edge], INK,
                                          self.width_of(0.4), closed=True))
-        if self.projection != "equirectangular":
+        if self.lens.butterfly:
+            layer.items.append(Lines(self.ids("map-edge"), "Map edge", self.lens.butterfly_edges(),
+                                     self.coast_ink, self.width_of(0.5)))
+        elif self.projection != "equirectangular":
             edges = [simplify(ring, self.tolerance, True) for ring in self.lens.outline_rings()]
             layer.items.append(Lines(self.ids("map-edge"), "Map edge", edges, INK,
                                      self.width_of(0.5), closed=True))
+        return layer
+
+    def chart_labels(self) -> Layer:
+        layer = Layer(self.ids("Labels"), "Labels")
+        left, top, width, _height = self.box
+        x = left + width / 2
+        name = str(self.names.get("world") or "").strip()
+        title = self.t("Sea chart of {world}", world=name) if name else self.t("Sea chart")
+        size = min(self.size(28), width * 0.9 / max(1.0, self._text_width(title, 1.0, bold=True)))
+        layer.items.append(Label(self.ids("title"), title, x, top * 0.49, size, CHART_INK,
+                                 anchor="middle", bold=True))
+        projection = self.t(PROJECTIONS[self.projection]["short"])
+        layer.items.append(Label(self.ids("chart projection"), projection, x, top * 0.74,
+                                 self.size(11.5), CHART_INK, anchor="middle"))
+        self._water_labels(layer, ("ocean_sites", "water_sites"))
         return layer
 
     def key(self) -> Layer:
@@ -3022,14 +3139,24 @@ class _Builder:
         if "realm-borders" in on and self.realm_rows():
             entries.append(("border" if self.wall else "line", BORDER_INK, "Realm border"))
         if "coastline" in on:
-            entries.append(("line", COAST_INK, "Coast"))
+            entries.append(("line", self.coast_ink, self.t("Coast") if self.sea_chart else "Coast"))
+        if getattr(self, "_chart_harbours_drawn", False):
+            entries.append(("harbour", CHART_INK, self.t("Harbour")))
+        if getattr(self, "_chart_lanes_drawn", False):
+            entries.append(("sea-lane", CHART_LANE_INK, self.t("Sea lane")))
+        if getattr(self, "_chart_soundings_drawn", False):
+            entries.append(("sounding", CHART_INK, self.t("Soundings in metres below sea level")))
         # A road, unless the roads' own key (routes) already shows one.
         keyed = {label for _layer, rows in self.legends for _kind, _colour, label in rows}
         if "routes" in on and "Road" not in keyed and getattr(self, "_roads_drawn", False):
             entries.append(("route:road:spur", "", "Road"))
         self.legend(layer, entries)
         self.scale_bar(layer)
-        self.north_arrow(layer)
+        if self.sea_chart:
+            self.compass_panel(layer)
+            self.elevation_panel(layer)
+        else:
+            self.north_arrow(layer)
         if self.wall:
             self.elevation_panel(layer)
             self.globe_panel(layer)
@@ -3039,15 +3166,18 @@ class _Builder:
         """The wall map's tint scale: the sea's depth bands, deepest first,
         then the land's height bands up to the world's highest, as one strip
         with the metres at every step beneath it."""
-        if "land" not in self.layers_on or self.options["land"] != "bands":
+        land_on = not self.sea_chart and "land" in self.layers_on and self.options["land"] == "bands"
+        if not (land_on or self.sea_chart):
             return
         floor = float(np.nanmin(self.source.elevation))
-        peak = float(np.nanmax(self.source.surface))
         sea = []
         if "sea-depths" in self.layers_on:
             sea = [(low, high, colour) for low, high, colour in self.sea_bands()[:-1]
                    if high is not None and high > floor]
-        land = [(low, high, colour) for low, high, colour in self.land_bands() if low < peak]
+        land = []
+        if land_on:
+            peak = float(np.nanmax(self.source.surface))
+            land = [(low, high, colour) for low, high, colour in self.land_bands() if low < peak]
         bands = sea + land
         if not bands:
             return
@@ -3056,7 +3186,8 @@ class _Builder:
         note = self.size(5.0)
         count = len(bands)
         # Both captions on one line over the strip, never over each other.
-        width = max(box_w * count, (self._text_width(SEA_CAPTION, note)
+        sea_caption = self.t(SEA_CAPTION) if self.sea_chart else SEA_CAPTION
+        width = max(box_w * count, (self._text_width(sea_caption, note)
                                     + self._text_width(LAND_CAPTION, note)) * 1.15)
         box_w = round(width / count, 2)
         height = note * 1.5 + box_h + text * 1.9
@@ -3083,15 +3214,16 @@ class _Builder:
                 value = bands[index][0]
                 items.append(Label(self.ids(f"tint step {value:g}"), number(value), at,
                                    strip_top + box_h + text * 1.1, text, INK, anchor="middle"))
-            if sea:
-                items.append(Label(self.ids("tint sea"), SEA_CAPTION, x, y + note, note,
+            if sea and not self.sea_chart:
+                items.append(Label(self.ids("tint sea"), sea_caption, x, y + note, note,
                                    WATER_TEXT, italic=True))
             if land:
                 items.append(Label(self.ids("tint land"), LAND_CAPTION,
                                    x + box_w * count, y + note, note, INK, italic=True, anchor="end"))
             return items
 
-        self.panels.append((layer, "Height and depth", round(box_w * count, 2), height, draw, True))
+        heading = sea_caption if self.sea_chart else "Height and depth"
+        self.panels.append((layer, heading, round(box_w * count, 2), height, draw, True))
 
     def globe_panel(self, layer: Layer) -> None:
         """Insets a whole-world sheet carries: the world as a globe seen from
@@ -3205,6 +3337,33 @@ class _Builder:
         Image.fromarray(out, "RGBA").save(buffer, format="PNG", compress_level=6)
         return buffer.getvalue()
 
+    def compass_panel(self, layer: Layer) -> None:
+        title = self.t("Compass rose")
+        text = self.size(7)
+        diameter = text * 9
+
+        def draw(x: float, y: float) -> List[Any]:
+            centre = np.array([x + diameter / 2, y + diameter / 2])
+            ring = Mark(self.ids("compass ring"), title, "ring", *centre, text * 2.2,
+                        "none", CHART_INK, self.width_of(0.5))
+            items: List[Any] = [ring]
+            for index in range(8):
+                angle = index * math.pi / 4
+                axis = np.array([math.sin(angle), -math.cos(angle)])
+                across = np.array([-axis[1], axis[0]])
+                length = text * (3.2 if index % 2 == 0 else 1.9)
+                tip = centre + length * axis
+                for side, colour in ((1, CHART_INK), (-1, "#ffffff")):
+                    base = centre + across * side * text * 0.53
+                    points = np.array([centre, tip, base])
+                    items.append(Area(self.ids("compass point"), title, [points], colour,
+                                      stroke=CHART_INK, stroke_width=self.width_of(0.28)))
+            items.append(Label(self.ids("compass north"), self.t("N"), centre[0], y + text * 0.8,
+                               text, CHART_INK, anchor="middle", bold=True))
+            return items
+
+        self.panels.append((layer, title, diameter, diameter, draw, False))
+
     def north_arrow(self, layer: Layer) -> None:
         """A north arrow at the map's upper right, along the central meridian.
 
@@ -3257,9 +3416,10 @@ class _Builder:
     def scale_bar(self, layer: Layer) -> None:
         """A bar of round kilometres at the map's lower right, true at the equator."""
         span = 20.0
+        local_centre = 35.0 if self.lens.butterfly else self.centre
         try:
-            x0, y0 = self.lens.point(self.centre - span / 2, 0.0)
-            x1, y1 = self.lens.point(self.centre + span / 2, 0.0)
+            x0, y0 = self.lens.point(local_centre - span / 2, 0.0)
+            x1, y1 = self.lens.point(local_centre + span / 2, 0.0)
         except (ValueError, ZeroDivisionError):
             return
         points = math.hypot(x1 - x0, y1 - y0)
@@ -3300,7 +3460,9 @@ class _Builder:
             words = f"{value:,.0f}" + (" km" if at == right else "")
             layer.items.append(Label(self.ids(f"scale {words}"), words, at, label_y, text, INK,
                                      anchor="middle"))
-        layer.items.append(Label(self.ids("scale note"), "Scale at the equator", right, note_y,
+        caption = (self.t("Equator, 25°–45°E") if self.lens.butterfly
+                   else "Scale at the equator")
+        layer.items.append(Label(self.ids("scale note"), caption, right, note_y,
                                  round(text * 0.85, 2), INK, anchor="end", italic=True))
 
     def lay_out_legends(self) -> None:
@@ -3313,8 +3475,8 @@ class _Builder:
             return
         left, top, width, height = self.box
         margin = self.margin if self.exact else left
-        text = self.size(6.5)
-        head = self.size(7.5)
+        text = self.size(8.2 if self.sea_chart else 6.5)
+        head = self.size(9.3 if self.sea_chart else 7.5)
         row = round(text * 1.7, 2)
         swatch_w, swatch_h = round(text * 1.8, 2), round(text * 1.1, 2)
         gap = round(text * 2.5, 2)
@@ -3365,10 +3527,19 @@ class _Builder:
                                          [cx + swatch_w, cy], [cx, cy]])
                         key.items.append(Area(self.ids(f"key {label}"), label, [ring], colour,
                                               stroke="#8a8178", stroke_width=self.width_of(0.2, 0.1)))
-                    elif kind == "line":
+                    elif kind in ("line", "sea-lane"):
+                        dash = (3.0 * self.scale, 2.0 * self.scale) if kind == "sea-lane" else None
                         key.items.append(Lines(self.ids(f"key {label}"), label,
                                                [np.array([[cx, middle], [cx + swatch_w, middle]])],
-                                               colour, self.width_of(0.6)))
+                                               colour, self.width_of(0.6), dash=dash))
+                    elif kind == "harbour":
+                        key.items.append(Mark(self.ids(f"key {label}"), label, "ring",
+                                              cx + swatch_w / 2.0, middle, swatch_h * 0.42,
+                                              "#fbfcfb", colour, self.width_of(0.9)))
+                    elif kind == "sounding":
+                        key.items.append(Label(self.ids(f"key {label}"), "25",
+                                               cx + swatch_w / 2, middle + text * 0.35,
+                                               text, colour, anchor="middle", italic=True))
                     elif kind == "border":
                         # The wall map's dash and dot (realm_borders).
                         rule = self.width_of(WALL_BORDER_WIDTH)
@@ -3437,7 +3608,8 @@ class _Builder:
             "railways": self.railways, "walls": self.walls,
             "graticule": self.graticule, "settlements": self.settlements,
             "places-of-power": self.places_of_power, "pins": self.pins,
-            "labels": self.labels,
+            "harbours": self.harbours,
+            "labels": self.labels, "soundings": self.soundings,
             "frame": self.frame, "key": self.key,
             "geology": self.geology, "soils": self.soils, "climate": self.climate,
             "resources": self.resources, "floodplains": self.floodplains,
@@ -3475,11 +3647,6 @@ class _Builder:
             f"{world_name}, drawn by CartoVox as a layered vector map.",
             f"Projection: {spec['short']}{turn}.",
         ]
-        if self.fallback:
-            description.append(
-                f"This world is shown in the {PROJECTIONS[projection_base(self.requested)]['short']} projection, "
-                "whose cut faces a vector path cannot follow here, so this file is drawn "
-                "equirectangular instead.")
         description.append(
             f"Sheet {self.width_mm:.0f} x {self.height_mm:.0f} mm; one drawing unit is one "
             "point (1/72 inch). Each layer is a named group; names are live text.")

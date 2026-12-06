@@ -10107,6 +10107,7 @@
               <select id="vector-map-style">
                 <option value="standard" selected data-i18n="Standard sheet">Standard sheet</option>
                 <option value="wall" data-i18n="Wall map for print">Wall map for print</option>
+                <option value="sea-chart" data-i18n="Sea chart for print">Sea chart for print</option>
               </select>
               <small id="vector-map-style-note" class="vector-map-wait"></small>
             </label>
@@ -10210,11 +10211,13 @@
                      title="A line every 1,000 m of height." data-i18n-attrs="title"> Elevation contours</label>
               <label data-i18n="Coastline"><input type="checkbox" name="vector-map-layer" value="coastline" checked> Coastline</label>
               <label data-i18n="Rivers"><input type="checkbox" name="vector-map-layer" value="rivers" checked> Rivers</label>
-              <label data-i18n="Roads and sea lanes"><input type="checkbox" name="vector-map-layer" value="routes" checked> Roads and sea lanes</label>
+              <label><input type="checkbox" name="vector-map-layer" value="routes" checked> <span id="vector-map-routes-label" data-i18n="Roads and sea lanes">Roads and sea lanes</span></label>
               <label data-i18n="Railways"><input type="checkbox" name="vector-map-layer" value="railways" checked> Railways</label>
               <label data-i18n="Walls"><input type="checkbox" name="vector-map-layer" value="walls" checked> Walls</label>
               <label data-i18n="Graticule"><input type="checkbox" name="vector-map-layer" value="graticule" checked> Graticule</label>
               <label data-i18n="Settlements"><input type="checkbox" name="vector-map-layer" value="settlements" checked> Settlements</label>
+              <label data-i18n="Harbours"><input type="checkbox" name="vector-map-layer" value="harbours"> Harbours</label>
+              <label data-i18n="Soundings"><input type="checkbox" name="vector-map-layer" value="soundings"> Soundings</label>
               <label data-i18n="Places of power"><input type="checkbox" name="vector-map-layer" value="places-of-power" checked> Places of power</label>
               <label data-i18n="Story pins"
                      title="Your story pins, each with the icon and colour you chose for it." data-i18n-attrs="title"><input type="checkbox" name="vector-map-layer" value="pins" checked> Story pins</label>

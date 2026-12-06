@@ -244,7 +244,7 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
             "projection": ["robinson"], "land": ["biomes"], "size": ["a2"],
             "layers": ["land,labels,winds"], "centre_lon": ["30"],
             "wind_season": ["midsummer"], "graticule_step": ["1"], "edges": ["bleed"],
-            "realm_palette": ["heraldic"]})
+            "realm_palette": ["heraldic"], "lang": ["fr"]})
     assert isinstance(response, FileResponse)
     # A print-ready sheet is told apart by name, as the atlas's is.
     assert response.download_name == f"{WORLD_ID}_vector_map-print.pdf"
@@ -260,7 +260,7 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
                     "page_width": None, "page_height": None, "page_unit": None,
                     "colour": None,
                     # The wall map's look (DM2), in 1.1.3.
-                    "style": None}
+                    "style": None, "lang": "fr"}
     # An exact custom poster in print colour is named as the atlas's CMYK is.
     seen.clear()
     with patch("world.vector_map.export_vector_map", side_effect=fake), \

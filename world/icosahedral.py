@@ -783,35 +783,38 @@ def _clip_plane_line(points: np.ndarray, normal: np.ndarray) -> List[np.ndarray]
     return pieces
 
 
-def clip_ring_to_faces(ico: Icosahedron, turned: np.ndarray) -> List[Tuple[int, np.ndarray]]:
+def clip_ring_to_faces(solid, turned: np.ndarray) -> List[Tuple[int, np.ndarray]]:
     """A closed ring of turned unit vectors as (face, ring) pieces, each the
     part of the ring on one face, its cuts lying exactly on the face's edges."""
-    faces = ico.face_of(turned)
-    if (faces == faces[0]).all():
+    faces = solid.face_of(turned)
+    if faces[0] >= 0 and (faces == faces[0]).all():
         return [(int(faces[0]), turned)]
     out = []
-    for face in ico.faces:
+    for index, face in enumerate(solid.faces):
         ring = turned
         for normal in face.normals:
             ring = _clip_plane_ring(ring, normal)
             if ring is None:
                 break
         if ring is not None:
-            out.append((face.index, ring))
+            out.append((index, ring))
     return out
 
 
-def clip_line_to_faces(ico: Icosahedron, turned: np.ndarray) -> List[Tuple[int, np.ndarray]]:
-    faces = ico.face_of(turned)
-    if (faces == faces[0]).all():
+def clip_line_to_faces(solid, turned: np.ndarray) -> List[Tuple[int, np.ndarray]]:
+    faces = solid.face_of(turned)
+    if faces[0] >= 0 and (faces == faces[0]).all():
         return [(int(faces[0]), turned)]
     out = []
-    for index in np.unique(faces):
-        face = ico.faces[int(index)]
+    for index, face in enumerate(solid.faces):
+        # A segment can cross a corner face even when neither sample belongs
+        # to it. Reject only faces whose plane excludes the whole line.
+        if np.any(np.all(turned @ face.normals.T < 0.0, axis=0)):
+            continue
         pieces = [turned]
         for normal in face.normals:
             pieces = [part for piece in pieces for part in _clip_plane_line(piece, normal)]
-        out.extend((face.index, piece) for piece in pieces if len(piece) >= 2)
+        out.extend((index, piece) for piece in pieces if len(piece) >= 2)
     return out
 
 
