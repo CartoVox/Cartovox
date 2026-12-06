@@ -544,6 +544,26 @@ def test_wayland_on_nvidia_runs_the_window_through_xwayland(monkeypatch, tmp_pat
     assert environ == session
 
 
+def test_xwayland_on_nvidia_names_the_automatic_safe_graphics(monkeypatch, tmp_path):
+    import desktop.launcher as launcher
+
+    driver = tmp_path / "version"
+    driver.write_text("NVRM version: 565\n")
+    monkeypatch.setattr(launcher, "NVIDIA_DRIVER_FILE", driver)
+    session = {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}
+    environ = dict(session)
+    launcher._linux_qt_environment(environ, platform="linux")
+    assert launcher._linux_automatic_graphics(environ, platform="linux") == "xwayland-nvidia"
+    # XWayland chosen by the author counts the same; native Wayland keeps the GPU.
+    assert launcher._linux_automatic_graphics(dict(session, QT_QPA_PLATFORM="xcb"),
+                                              platform="linux") == "xwayland-nvidia"
+    assert launcher._linux_automatic_graphics(dict(session, QT_QPA_PLATFORM="wayland"),
+                                              platform="linux") == ""
+    assert launcher._linux_automatic_graphics(environ, platform="darwin") == ""
+    monkeypatch.setattr(launcher, "NVIDIA_DRIVER_FILE", tmp_path / "absent")
+    assert launcher._linux_automatic_graphics(environ, platform="linux") == ""
+
+
 @pytest.mark.parametrize("output, status, expected", [
     ("   boolean true\n", 0, "xdgdesktopportal"),
     ("   boolean false\n", 0, None),

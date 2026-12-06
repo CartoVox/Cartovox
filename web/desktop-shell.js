@@ -473,6 +473,9 @@
       if (state.forced_by === 'env') {
         return fill(t('Set by {name} on this computer.'), { name: 'CARTOVOX_SAFE_GRAPHICS' });
       }
+      if (state.automatic && state.next && state.safe) {
+        return t('On automatically: on an NVIDIA graphics card through XWayland, the window can stay blank without it.');
+      }
       if (state.next === state.safe) return state.safe ? t('On now.') : '';
       return state.next ? t('Turns on the next time CartoVox starts.')
         : t('Turns off the next time CartoVox starts.');

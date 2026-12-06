@@ -32,7 +32,8 @@ def test_settings_saves_safe_graphics_for_the_next_launch_in_graphics_json(tmp_p
     api = _api(tmp_path, monkeypatch)
     state = tmp_path / "one" / "state"
     assert api.graphics_settings() == {"ok": True, "supported": True, "safe": False, "saved": False,
-                                       "next": False, "forced_by": None, "can_restart": False}
+                                       "next": False, "automatic": None, "forced_by": None,
+                                       "can_restart": False}
     turned_on = api.set_safe_graphics(True)
     assert turned_on["ok"] is True and turned_on["saved"] is True and turned_on["next"] is True
     # In effect only from the next launch.
@@ -51,7 +52,8 @@ def test_settings_saves_safe_graphics_for_the_next_launch_in_graphics_json(tmp_p
     api._safe_graphics = True
     turned_off = api.set_safe_graphics(False)
     assert turned_off["ok"] is True and turned_off["next"] is False and turned_off["safe"] is True
-    assert not (state / GRAPHICS_FILENAME).exists()
+    # Off is kept as a choice, so a system that starts safe automatically stays off.
+    assert json.loads((state / GRAPHICS_FILENAME).read_text(encoding="utf-8"))["safe"] is False
     # Anything but a real true is off.
     assert api.set_safe_graphics("yes")["next"] is False
 
@@ -236,3 +238,47 @@ def test_the_second_display_stop_offers_to_turn_on_safe_graphics():
     assert result["notices"][-1] == "Safe graphics is on from the next time CartoVox starts."
     assert result["restart"] == 2
     assert result["calls"] == ["graphics_settings", "set_safe_graphics"]
+
+
+def test_xwayland_on_nvidia_starts_safe_until_the_author_turns_it_off(tmp_path, monkeypatch):
+    """A hybrid RTX + Radeon tester on KDE Wayland: through XWayland the window
+    stayed dark and empty ("Compositor returned null texture") until the GPU
+    was taken out of it."""
+    api = _api(tmp_path, monkeypatch, platform="linux")
+    state = tmp_path / "one" / "state"
+    log = logging.getLogger("test.graphics")
+    environ = {}
+    assert choose_graphics(StartupTrail(tmp_path / "logs"), state, log, argv=[], environ=environ,
+                           platform="linux", automatic="xwayland-nvidia") is True
+    assert environ[QTWEBENGINE_FLAGS_ENV] == " ".join(startup_watch.LINUX_SAFE_GRAPHICS_ARGUMENTS)
+    api._safe_graphics, api._safe_automatic = True, "xwayland-nvidia"
+    shown = api.graphics_settings()
+    assert shown["safe"] is True and shown["next"] is True and shown["saved"] is False
+    assert shown["automatic"] == "xwayland-nvidia"
+
+    # Turned off in Settings: the next launch keeps the GPU, and says why.
+    assert api.set_safe_graphics(False)["next"] is False
+    assert api.graphics_settings()["automatic"] is None
+    environ = {}
+    assert choose_graphics(StartupTrail(tmp_path / "logs"), state, log, argv=[], environ=environ,
+                           platform="linux", automatic="xwayland-nvidia") is False
+    assert environ == {}
+    assert startup_watch.safe_graphics_choice([], {}, {"safe": False}) == (
+        False, startup_watch.SETTINGS_OFF_REASON)
+    # --normal-graphics wins for that launch; an unknown key does nothing.
+    assert choose_graphics(StartupTrail(tmp_path / "logs"), tmp_path / "other", log,
+                           argv=[NORMAL_GRAPHICS_FLAG], environ={}, platform="linux",
+                           automatic="xwayland-nvidia") is False
+    assert choose_graphics(StartupTrail(tmp_path / "logs"), tmp_path / "other", log, argv=[],
+                           environ={}, platform="linux", automatic="elsewhere") is False
+
+
+def test_windows_asks_again_after_a_failed_launch_even_when_turned_off(tmp_path):
+    from tests.test_desktop_startup_watch import _launch
+    startup_watch.save_safe_graphics(tmp_path, False)
+    _launch(tmp_path / "logs", "window", "gui")
+    asked = []
+    assert choose_graphics(StartupTrail(tmp_path / "logs"), tmp_path,
+                           logging.getLogger("test.graphics"), argv=[], environ={},
+                           platform="win32", ask=lambda *a: asked.append(a) or True) is True
+    assert len(asked) == 1

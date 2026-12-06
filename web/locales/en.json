@@ -16347,6 +16347,7 @@
     "On a polygon, Size is how far in from its edge the change fades in, at most, and the reach of a polygon placed with one click. Drag out from the centre to size the polygon itself.": "On a polygon, Size is how far in from its edge the change fades in, at most, and the reach of a polygon placed with one click. Drag out from the centre to size the polygon itself.",
     "On a subduction seam": "On a subduction seam",
     "On another vertex. Release to apply; hold Alt to place freely.": "On another vertex. Release to apply; hold Alt to place freely.",
+    "On automatically: on an NVIDIA graphics card through XWayland, the window can stay blank without it.": "On automatically: on an NVIDIA graphics card through XWayland, the window can stay blank without it.",
     "On because CartoVox was started with {option}.": "On because CartoVox was started with {option}.",
     "On disk": "On disk",
     "On floor": "On floor",

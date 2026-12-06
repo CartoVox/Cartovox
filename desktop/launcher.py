@@ -122,6 +122,21 @@ def _nvidia_on_wayland(environ) -> bool:
     return wayland and bool(environ.get("DISPLAY")) and NVIDIA_DRIVER_FILE.exists()
 
 
+def _linux_automatic_graphics(environ, platform: Optional[str] = None) -> str:
+    """The AUTOMATIC_SAFE_GRAPHICS key for this session, or "" for none.
+
+    Run after ``_linux_qt_environment``: the window goes through XWayland on
+    the NVIDIA driver, where Qt cannot take the GPU's frames, whoever chose
+    XWayland. A session the author put on native Wayland keeps the GPU.
+    """
+    if not (platform or sys.platform).startswith("linux"):
+        return ""
+    platforms = str(environ.get("QT_QPA_PLATFORM", "")).split(";")
+    if platforms[0].strip() == "xcb" and _nvidia_on_wayland(environ):
+        return "xwayland-nvidia"
+    return ""
+
+
 #: The Qt platform themes the Linux build ships (platformthemes/).
 BUNDLED_QT_PLATFORM_THEMES = frozenset({"gtk3", "xdgdesktopportal"})
 
@@ -1219,7 +1234,7 @@ def main() -> int:
     log_dir = session.app_data_dir / "logs"
     log = logging.getLogger(LOGGER_NAME)
     trail = None
-    safe_graphics = False
+    safe_graphics, automatic_graphics = False, ""
     try:
         session.log_path = configure_logging(log_dir)
         startup_watch.enable_fault_log(log_dir)
@@ -1234,7 +1249,9 @@ def main() -> int:
         if trail.previous_failed():
             log.warning("%s", trail.describe_previous())
         _BROWSER_ENV_AT_START.update(startup_watch.browser_environment_before(os.environ))
-        safe_graphics = startup_watch.choose_graphics(trail, session.app_data_dir, log)
+        automatic_graphics = _linux_automatic_graphics(os.environ)
+        safe_graphics = startup_watch.choose_graphics(trail, session.app_data_dir, log,
+                                                      automatic=automatic_graphics)
         trail.begin(safe_graphics=safe_graphics)
         startup_watch.StartupWatchdog(trail, log).start()
     except Exception:  # noqa: BLE001 - diagnostics never stop a launch
@@ -1266,6 +1283,7 @@ def main() -> int:
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
         desktop_api = WindowApi(session)
         desktop_api._safe_graphics = safe_graphics
+        desktop_api._safe_automatic = automatic_graphics
         desktop_api._trail = trail
         # It opens as large and where it was last closed, within the screens
         # there are now (desktop/window_geometry.py). Linux is not asked: the

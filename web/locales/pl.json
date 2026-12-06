@@ -16347,6 +16347,7 @@
     "On a polygon, Size is how far in from its edge the change fades in, at most, and the reach of a polygon placed with one click. Drag out from the centre to size the polygon itself.": "W wielokącie Rozmiar to maksymalna odległość od krawędzi do środka, na której zmiana się pojawia, oraz zasięg wielokąta postawionego jednym kliknięciem. Przeciągnij od środka, aby nadać rozmiar samemu wielokątowi.",
     "On a subduction seam": "Na szwie subdukcyjnym",
     "On another vertex. Release to apply; hold Alt to place freely.": "Na innym wierzchołku. Puść, aby zastosować; przytrzymaj Alt, aby umieszczać swobodnie.",
+    "On automatically: on an NVIDIA graphics card through XWayland, the window can stay blank without it.": "Włączone automatycznie: z kartą graficzną NVIDIA przez XWayland okno może bez tego pozostać puste.",
     "On because CartoVox was started with {option}.": "Włączone, bo CartoVox uruchomiono z opcją {option}.",
     "On disk": "Na dysku",
     "On floor": "Na piętrze",

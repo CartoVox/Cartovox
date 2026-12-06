@@ -26,7 +26,7 @@ CartoVox 1.1.4 follows CartoVox 1.1.3, released on 6 December 2026.
 
 - Imported coastline previews keep the detail of the coastline reading. Build flags when a Sketch or Quick grid may lose small islands and narrow bays.
 - Create puts the next action at the bottom of each step, so you can finish your brief and find where to go next without using the step strip.
-- On Linux, opening a dropdown no longer freezes CartoVox on a Wayland desktop with an NVIDIA graphics card. The window now runs through XWayland there; set QT_QPA_PLATFORM=wayland to choose Wayland again.
+- On Linux, opening a dropdown no longer freezes CartoVox on a Wayland desktop with an NVIDIA graphics card. The window now runs through XWayland there with Safe graphics on, so it no longer opens blank; turn Safe graphics off in Settings, or set QT_QPA_PLATFORM=wayland, to use the graphics card again. In Safe graphics, the 3D views are drawn in software.
 - On Linux, CartoVox uses the desktop file picker when its portal is running. You can type a path when opening a map, choosing a folder, or saving a file.
 - The Ringworld workshop shows the limit for linked dimensions and explains how to map one stretch of a larger ring using a separate physical radius.
 - Explore in 3D explains when the computer draws without a graphics card. Support bundles include the WebGL renderer and graphics context losses.

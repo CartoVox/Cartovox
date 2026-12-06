@@ -107,6 +107,9 @@ class DesktopApi:
         # Whether this launch started its window without the GPU
         # (startup_watch.choose_graphics), handed over by the launcher.
         self._safe_graphics = False
+        #: AUTOMATIC_SAFE_GRAPHICS key when this system starts in safe graphics
+        #: unless the author turned it off (desktop/startup_watch.py).
+        self._safe_automatic = ""
         self._webgl_lock = threading.Lock()
         self._webgl: dict = {"first_view": None, "context_losses": 0, "context_restorations": 0}
         self._updates = (DesktopUpdates(session.app_data_dir, idle=self._update_idle)
@@ -354,10 +357,13 @@ class DesktopApi:
         from desktop import startup_watch
         if not startup_watch.graphics_switch_supported():
             return {"ok": True, "supported": False}
-        saved = startup_watch.read_graphics(self._session.app_data_dir).get("safe") is True
+        record = startup_watch.read_graphics(self._session.app_data_dir)
+        saved = record.get("safe") is True
+        automatic = self._safe_automatic if record.get("safe") is None else ""
         forced = startup_watch.forced_graphics(sys.argv[1:], os.environ)
         return {"ok": True, "supported": True, "safe": bool(self._safe_graphics),
-                "saved": saved, "next": forced[0] if forced else saved,
+                "saved": saved, "next": forced[0] if forced else (saved or bool(automatic)),
+                "automatic": automatic or None,
                 "forced_by": forced[1] if forced else None,
                 "can_restart": self._restart_window is not None}
 

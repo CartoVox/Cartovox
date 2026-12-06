@@ -199,9 +199,12 @@ def test_safe_graphics_is_a_windows_switch(tmp_path):
 
 def test_qtwebengine_flags_are_appended_to_what_is_already_set():
     environ = {QTWEBENGINE_FLAGS_ENV: "--no-sandbox --disable-gpu"}
-    assert add_qtwebengine_flags(environ) == "--no-sandbox --disable-gpu --disable-gpu-compositing"
+    assert add_qtwebengine_flags(environ) == ("--no-sandbox --disable-gpu --disable-gpu-compositing"
+                                              " --enable-unsafe-swiftshader")
     assert add_qtwebengine_flags({}) == " ".join(LINUX_SAFE_GRAPHICS_ARGUMENTS)
-    assert LINUX_SAFE_GRAPHICS_ARGUMENTS == ("--disable-gpu", "--disable-gpu-compositing")
+    # Software WebGL stays allowed, so the 3D views still draw in safe graphics.
+    assert LINUX_SAFE_GRAPHICS_ARGUMENTS == ("--disable-gpu", "--disable-gpu-compositing",
+                                             "--enable-unsafe-swiftshader")
 
 
 def test_safe_graphics_on_linux_sets_qt_webengine_and_never_asks(tmp_path):
@@ -210,7 +213,8 @@ def test_safe_graphics_on_linux_sets_qt_webengine_and_never_asks(tmp_path):
     environ = {QTWEBENGINE_FLAGS_ENV: "--lang=de"}
     assert choose_graphics(StartupTrail(logs), tmp_path, log, argv=[SAFE_GRAPHICS_FLAG],
                            environ=environ, platform="linux") is True
-    assert environ == {QTWEBENGINE_FLAGS_ENV: "--lang=de --disable-gpu --disable-gpu-compositing"}
+    assert environ == {QTWEBENGINE_FLAGS_ENV: "--lang=de --disable-gpu --disable-gpu-compositing"
+                                              " --enable-unsafe-swiftshader"}
     # The variable and the saved choice count on Linux too.
     environ = {SAFE_GRAPHICS_ENV: "1"}
     assert choose_graphics(StartupTrail(logs), tmp_path, log, argv=[], environ=environ,

@@ -77,8 +77,21 @@ WEBVIEW2_ARGUMENTS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
 SAFE_GRAPHICS_ARGUMENTS = ("--disable-gpu", "--disable-gpu-sandbox")
 QTWEBENGINE_FLAGS_ENV = "QTWEBENGINE_CHROMIUM_FLAGS"
 #: Qt WebEngine (Linux): no GPU, and no GPU compositing, which otherwise
-#: still hands the window GPU textures.
-LINUX_SAFE_GRAPHICS_ARGUMENTS = ("--disable-gpu", "--disable-gpu-compositing")
+#: still hands the window GPU textures. Chromium no longer falls back to its
+#: software WebGL on its own, so the 3D views would have nothing to draw with:
+#: SwiftShader is allowed back in. It is called unsafe for web pages from
+#: anywhere; this window only shows CartoVox's own pages from this computer.
+LINUX_SAFE_GRAPHICS_ARGUMENTS = ("--disable-gpu", "--disable-gpu-compositing",
+                                 "--enable-unsafe-swiftshader")
+#: Systems that start in safe graphics unless the author turned it off.
+#: XWayland on the NVIDIA driver cannot hand Qt the GPU's frames ("Failed to
+#: get native pixmap due to dma_buf acquisition failure", "Compositor returned
+#: null texture"): a hybrid RTX + Radeon tester on KDE Wayland got a dark,
+#: empty window. Native Wayland there froze on dropdowns instead (1.1.3).
+AUTOMATIC_SAFE_GRAPHICS = {
+    "xwayland-nvidia": "on automatically: XWayland with the NVIDIA driver",
+}
+SETTINGS_OFF_REASON = "turned off in Settings"
 
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
@@ -510,6 +523,8 @@ def safe_graphics_choice(argv: Iterable[str], environ: Mapping[str, str],
         if saved.get("chosen_in") == "settings":
             return True, "chosen in Settings"
         return True, "chosen after a launch that did not open"
+    if saved.get("safe") is False:
+        return False, SETTINGS_OFF_REASON
     return False, ""
 
 
@@ -532,14 +547,12 @@ def forced_graphics(argv: Iterable[str], environ: Mapping[str, str]) -> Optional
 
 def save_safe_graphics(app_data_dir: Path, on: bool) -> bool:
     """Save the author's choice from Settings for the next launch; True when
-    graphics.json now says what was asked. Off forgets the choice, as
-    ``--normal-graphics`` does."""
-    if on:
-        write_graphics(app_data_dir, {"safe": True, "chosen_utc": _now_text(),
-                                      "chosen_in": "settings"})
-    else:
-        write_graphics(app_data_dir, None)
-    return (read_graphics(app_data_dir).get("safe") is True) == bool(on)
+    graphics.json now says what was asked. Off is kept as a choice, so a
+    system that starts in safe graphics automatically stays off;
+    ``--normal-graphics`` forgets the choice instead."""
+    write_graphics(app_data_dir, {"safe": bool(on), "chosen_utc": _now_text(),
+                                  "chosen_in": "settings"})
+    return read_graphics(app_data_dir).get("safe") is bool(on)
 
 
 def browser_environment_before(environ: Mapping[str, str]) -> dict:
@@ -594,7 +607,8 @@ def choose_graphics(trail: StartupTrail, app_data_dir: Path, logger: logging.Log
                     argv: Optional[Iterable[str]] = None,
                     environ: Optional[MutableMapping[str, str]] = None,
                     platform: Optional[str] = None,
-                    ask: Optional[Callable[[str, str], bool]] = None) -> bool:
+                    ask: Optional[Callable[[str, str], bool]] = None,
+                    automatic: str = "") -> bool:
     """Decide safe graphics for this launch and set the window's browser up for it.
 
     Windows (WebView2) and Linux (Qt WebEngine); a Mac's WebKit window has
@@ -603,6 +617,8 @@ def choose_graphics(trail: StartupTrail, app_data_dir: Path, logger: logging.Log
     either way; a working computer is never asked. Linux is never asked:
     there is no question box before Qt starts. Called before the window
     toolkit is imported, so the switches are there when its browser starts.
+    ``automatic`` names a Linux system that starts in safe graphics unless
+    the author or the launch said otherwise (AUTOMATIC_SAFE_GRAPHICS).
     """
     argv = list(sys.argv[1:] if argv is None else argv)
     environ = os.environ if environ is None else environ
@@ -614,7 +630,9 @@ def choose_graphics(trail: StartupTrail, app_data_dir: Path, logger: logging.Log
         write_graphics(app_data_dir, None)
     saved = read_graphics(app_data_dir)
     safe, reason = safe_graphics_choice(argv, environ, saved)
-    if not linux and not safe and not reason and trail.previous_failed() \
+    if linux and not safe and not reason and automatic in AUTOMATIC_SAFE_GRAPHICS:
+        safe, reason = True, AUTOMATIC_SAFE_GRAPHICS[automatic]
+    if not linux and not safe and reason in ("", SETTINGS_OFF_REASON) and trail.previous_failed() \
             and trail.previous_reached("window"):
         try:
             agreed = (ask or windows_yes_no)(SAFE_GRAPHICS_TITLE, SAFE_GRAPHICS_QUESTION)
