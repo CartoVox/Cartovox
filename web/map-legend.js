@@ -578,6 +578,11 @@
         // Keep the existing season parameter as the single picker; only maps
         // without one need a shared control above their ordinary key.
         paint(view);
+        if (view?.transparent_air_field && target) {
+          target.insertAdjacentHTML('beforeend', `<p class="map-reading-note">${
+            escape(t('A transparent field holds the air at both edges: walk to the rim and look out into space.'))}</p>`);
+          target.classList.remove('hidden');
+        }
         if (view?.spill_mountains && target) {
           target.insertAdjacentHTML('beforeend', `<p class="map-reading-note" data-spill-mountains>${
             escape(t('Spill mountains: sediment pumped from the seas and piled against the walls.'))}</p>`);

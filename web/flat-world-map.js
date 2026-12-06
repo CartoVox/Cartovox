@@ -82,11 +82,11 @@
     if (ring?.air_retained == null) return [];
     const percent = value => grouped(value * 100, 2);
     const signed = value => (value >= 0 ? '+' : '−') + grouped(Math.abs(value) * 100, 2);
-    const rows = [
-      [t('Air held by the rim walls'), t('{share}% (scale height {height} km at {temperature} °C)', {
+    const rows = ring.air_holder === 'field'
+      ? [[t('Air held by'), t('A transparent field holds the air at both edges: walk to the rim and look out into space.')]]
+      : [[t('Air held by the rim walls'), t('{share}% (scale height {height} km at {temperature} °C)', {
         share: percent(ring.air_retained), height: grouped(ring.scale_height_km, 1),
-        temperature: grouped(ring.air_temperature_c, 1) })],
-    ];
+        temperature: grouped(ring.air_temperature_c, 1) })]];
     if (ring.air_warning) {
       rows.push([t('Air warning'), t('The rim walls are too low to hold the air: {lost}% spills over the rims. Raise them to about {needed} m.', {
         lost: percent(1 - ring.air_retained),
@@ -211,7 +211,7 @@
         ...(card.ringworld.physics_note ? [[t('Lore explanation (optional)'), card.ringworld.physics_note]] : []),
         [t('Spin direction'), t(card.ringworld.rotation_direction === 'retrograde' ? 'Retrograde' : 'Prograde')],
         [t('Shadow screens'), grouped(card.sun === 'orbital' || card.ringworld.daylight_fraction === 1 ? 0 : card.ringworld.screens)],
-        [t('Rim height (m)'), grouped(card.ringworld.rim_height_m)],
+        ...(card.ringworld.air_holder === 'field' ? [] : [[t('Rim height (m)'), grouped(card.ringworld.rim_height_m)]]),
         [t('Incident light (W/m²)'), grouped(card.ringworld.lamp_wm2)],
         [t('Lighting cycle (hours)'), grouped(card.ringworld.cycle_hours)],
         [t('Daylight fraction'), grouped(card.ringworld.daylight_fraction, 2)],

@@ -1150,7 +1150,11 @@
         shape.setIndex(new T.BufferAttribute(wall.index, 1));
         shape.computeVertexNormals();
         const mesh = new T.Mesh(shape, wallMaterial);
-        mesh.name = side < 0 ? 'flythrough-rim-north' : 'flythrough-rim-south';
+        mesh.name = `flythrough-${wall.open ? 'edge' : 'rim'}-${side < 0 ? 'north' : 'south'}`;
+        group.add(mesh);
+        bottom = Math.min(bottom, wall.bottom);
+        thick = Math.abs(wall.zOut - wall.z);
+        if (wall.open) continue;
         const count = wall.positions.length / 12;
         const band = rings.ribbon(wall.positions.slice(3 * count, 6 * count));
         const line = new T.BufferGeometry();
@@ -1161,9 +1165,7 @@
         const rim = new T.Mesh(line, rimMaterial);
         rim.frustumCulled = false;
         rim.renderOrder = 3;
-        group.add(mesh, rim);
-        bottom = Math.min(bottom, wall.bottom);
-        thick = Math.abs(wall.zOut - wall.z);
+        group.add(rim);
       }
       const hull = new T.Mesh(cylinderGeometry(rings.cylinder(ring, R - bottom, -W / 2 - thick, W / 2 + thick, 512)),
         new T.MeshStandardMaterial({ color: 0x40454c, roughness: 0.6, metalness: 0.4, side: T.DoubleSide }));
@@ -2604,6 +2606,7 @@
         rivers: riverIndex?.lines || 0,
         exporting: Boolean(exporting), contextLost, quality: { ...quality.state },
         ring: Boolean(ring), torus: Boolean(torus), mode: mode(), where: where(),
+        rimWalls: Boolean(ringParts?.getObjectByName('flythrough-rim-north')),
         limits: ringLimits ? { ...ringLimits } : torusLimits ? { ...torusLimits } : null,
         drawn: chunks.filter(entry => entry.mesh?.visible !== false && entry.mesh).length }),
       savePicture,

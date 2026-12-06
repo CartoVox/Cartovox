@@ -322,3 +322,50 @@ def test_ring_spill_mountains_are_named_in_the_workshop_and_map_key(atlas_page):
     open_world.wait_for(timeout=300_000)
     open_world.click()
     expect(page.locator("[data-spill-mountains]")).to_have_text(hint, timeout=60_000)
+
+
+
+@pytest.mark.viewports("desktop")
+def test_ringworld_transparent_field_exposes_the_open_edge(atlas_page):
+    from playwright.sync_api import expect
+    from tests.e2e.test_ringworld_3d_flow import _tool, _ready, _state
+
+    page = atlas_page.page
+    open_library_shape(page, "ringworld")
+    form = page.locator("#ringworld-dialog form")
+    choice = form.locator('[name="ring_air_holder"]')
+    rim = form.locator('[name="ring_rim_height_m"]')
+    spill = form.locator('[name="ring_spill_mountains"]')
+    expect(choice).to_have_value("walls")
+    rim.fill("12345")
+    spill.select_option("yes")
+    choice.select_option("field")
+    expect(rim).to_be_hidden()
+    expect(spill).to_be_disabled()
+    words = "A transparent field holds the air at both edges"
+    expect(page.locator(".ringworld-engineering")).to_contain_text(words)
+    assert "spills over" not in page.locator(".ringworld-engineering").inner_text()
+    choice.select_option("walls")
+    expect(rim).to_have_value("12345")
+    expect(spill).to_have_value("yes")
+    choice.select_option("field")
+    form.locator('[name="name"]').fill("Open Ring")
+    form.locator('[name="seed"]').fill("761")
+    form.locator('[name="detail"]').select_option("sketch")
+    form.locator('[name="civilisation"]').select_option("none")
+    with page.expect_response(lambda r: r.url.endswith("/api/flat-world/build")) as started:
+        form.locator('[type="submit"]').click()
+    assert started.value.ok, started.value.text()
+    world_id = started.value.json()["world_id"]
+    open_world = page.locator("#generation-modal.is-revealed #btn-view-generated-world")
+    open_world.wait_for(timeout=300_000)
+    open_world.click()
+    world_dir = atlas_page.server.world_dir.parent / world_id
+    saved = json.loads((world_dir / "world_config.json").read_text())
+    assert saved["ring_air_holder"] == "field" and not saved["ring_spill_mountains"]
+    show_flat_world_card(page)
+    expect(page.locator("#flat-world-card")).to_contain_text(words)
+    _tool(page, "#btn-flat-explore3d")
+    _ready(page)
+    state = _state(page)
+    assert state["ring"] and not state["rimWalls"] and not state["contextLost"]

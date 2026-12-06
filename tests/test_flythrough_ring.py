@@ -359,3 +359,26 @@ def test_a_river_running_diagonally_stays_one_line():
     assert min(result["joined"]) > 0
     assert max(result["apart"]) < 0
     assert min(result["nodes"]) >= 0.2
+
+
+
+def test_the_field_cliff_has_no_cap_or_height_above_the_saved_rim(tmp_path):
+    world = _ring_world(tmp_path / "field", ring_air_holder="field")
+    body = flythrough.flat_payload(str(world))
+    header, _offset = _header(body)
+    assert header["ring"]["air_holder"] == "field" and header["ring"]["rim_height_m"] == 0
+    result = run_commonjs(RING, r'''
+      const header = {extent_m:[6283.185,400], spacing_m:[1570.79625,400], width:5,
+        height:2, min_m:-100, ring:{radius_m:1000, rim_height_m:0, air_holder:'field'}};
+      const ring = api.ringOf(header);
+      const heights = [-100,50,80,0,-100,0,0,0,0,0];
+      const edge = api.wallStrip(ring, {header, heights}, -1, {step:1});
+      const heightsAtLip = Array.from({length:5}, (_,i) => {
+        const k = (i+5)*3;
+        return ring.radius - Math.hypot(edge.positions[k], ring.radius-edge.positions[k+1]);
+      });
+      return {open:edge.open, top:edge.top, depth:edge.zOut-edge.z, indices:edge.index.length, heightsAtLip};
+    ''')
+    assert result["open"] and result["top"] == 80 and result["depth"] == 0
+    assert result["indices"] == 24
+    assert result["heightsAtLip"] == pytest.approx([0, 50, 80, 0, 0], abs=1e-4)

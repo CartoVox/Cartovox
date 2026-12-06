@@ -437,3 +437,28 @@ def test_itinerary_legs_ride_the_journeys_own_rim_pace(monkeypatch):
     except Exception:
         pass  # only the legs' requests are read here
     assert seen and seen[0] == 900
+
+
+
+def test_a_transparent_field_round_trips_and_matches_zero_rim_terrain(tmp_path):
+    from world.config import load_saved_config, write_world_config
+    from world.flat_climate import rim_winds
+    from world.flat_tectonics import build
+
+    grid = PlanarGrid(120, 20, 100, edge="ring")
+    params = {"ring_air_holder": "field", "ring_rim_height_m": 50000, "ring_spill_mountains": True}
+    cfg = PlanetConfig(seed=761, **ringworld.settings(params))
+    saved = write_world_config(tmp_path, cfg)
+    restored, _report = load_saved_config(saved)
+    assert restored.ring_air_holder == "field" and not restored.ring_spill_mountains
+    plain = PlanetConfig(seed=761, **ringworld.settings({"ring_rim_height_m": 0}))
+    a = build(grid, restored, np.random.default_rng(761))
+    b = build(grid, plain, np.random.default_rng(761))
+    assert np.array_equal(a.elevation, b.elevation)
+    assert not rim_winds(grid, restored, np.full(12, 20.0)).any()
+    spec = ringworld.properties(restored)
+    assert spec["rim_height_m"] == 0
+    facts = ringworld.engineering(spec, spec["rim_height_m"])
+    assert facts["air_retained"] == 1 and not facts["air_warning"] and not facts["closed_ends"]
+    with pytest.raises(ValueError):
+        ringworld.settings({"ring_air_holder": "unknown"})

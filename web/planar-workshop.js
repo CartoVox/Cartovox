@@ -35,6 +35,7 @@
     beltWidth: "Distance across the habitable surface from one rim to the other.",
     gravity: "Stronger gravity requires a faster spin at the same radius.",
     rotation_direction: "Reverse the spin to reverse the direction shadows travel around the belt.",
+    ring_air_holder: "Choose physical rim walls or a transparent field with open edges.",
     ring_rim_height_m: "Height of the walls along both rims. Walls lower than about 40 km cannot hold 99% of an Earth-like atmosphere.",
     ring_transit_kmh: "Speed of the maglev along both rims in the Journey Lab. Zero leaves the ring without one.",
     ring_spill_mountains: "Spill mountains: sediment pumped from the seas and piled against the walls.",

@@ -26,7 +26,7 @@ LANDFORMS = ("continental", "archipelago", "spine", "strait", "braided")
 
 
 def settings(raw):
-    from .config import LIMITS
+    from .config import LIMITS, SETTING_CHOICES
     out = {"world_shape": "flat", "flat_edge": "ring", "flat_outline": "rectangle",
            "flat_season_swing": 0.0, "flat_wind_turn_deg": 0.0}
     for key, default in DEFAULTS.items():
@@ -68,6 +68,7 @@ def settings(raw):
     out["ring_screens"] = screens
     for key, allowed in (("ring_landform", LANDFORMS),
                          ("ring_light_source", ("central", "orbital", "distributed")),
+                         ("ring_air_holder", tuple(key for key, _ in SETTING_CHOICES["ring_air_holder"])),
                          ("rotation_direction", ("prograde", "retrograde")),
                          ("generated_lore", ("suggestions", "none")),
                          ("civilisation", ("full", "authored", "none")),
@@ -83,7 +84,7 @@ def settings(raw):
     spill = raw.get("ring_spill_mountains", False)
     if not isinstance(spill, bool):
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
-    out["ring_spill_mountains"] = spill
+    out["ring_spill_mountains"] = spill and out["ring_air_holder"] == "walls"
     transit = raw.get("ring_transit_kmh", DEFAULT_TRANSIT_KMH)
     low, high = LIMITS["ring_transit_kmh"]
     if isinstance(transit, bool) or not isinstance(transit, (int, float)) or not low <= transit <= high:
@@ -118,13 +119,19 @@ def wall_profile(grid):
     return np.clip(1 - inset / (0.04 * grid.height_km), 0, 1)
 
 
+def rim_height(cfg):
+    """The built wall height. A transparent field leaves the floor edge open."""
+    return 0.0 if cfg.ring_air_holder == "field" else cfg.ring_rim_height_m
+
+
 def finish_rims(grid, cfg, elevation, coast_noise):
     """Shape the two physical ends while keeping the longitudinal seam open."""
     wall = wall_profile(grid)
+    height = rim_height(cfg)
     spill = (spill_mountains(grid, cfg, coast_noise, elevation)
-             if getattr(cfg, "ring_spill_mountains", False) and cfg.ring_rim_height_m > 0 else None)
+             if getattr(cfg, "ring_spill_mountains", False) and height > 0 else None)
     if cfg.ring_rim_sea_percent > 0:
-        wall_width = .04 * grid.height_km if cfg.ring_rim_height_m > 0 else 0
+        wall_width = .04 * grid.height_km if height > 0 else 0
         sea = max(grid.cell_km, grid.height_km * cfg.ring_rim_sea_percent / 100)
         inset = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - wall_width
         # Keep the requested minimum channel, then taper the coast at a
@@ -135,9 +142,9 @@ def finish_rims(grid, cfg, elevation, coast_noise):
         elevation = np.minimum(elevation, -450) * (1 - blend) + elevation * blend
     if spill is not None:
         elevation = np.where(spill > 0, np.maximum(elevation, spill), elevation)
-    if cfg.ring_rim_height_m > 0:
+    if height > 0:
         elevation = np.where(wall > 0, (1 - wall) * np.maximum(elevation, 0)
-                             + cfg.ring_rim_height_m * wall, elevation)
+                             + height * wall, elevation)
     return elevation
 
 
@@ -215,7 +222,8 @@ def properties(cfg):
             "speed_kms": speed / 1000, "rotation_hours": hours, "rpm": 1 / (hours * 60),
             "spin_gravity_ms2": speed ** 2 / (radius * 1000), "physics_note": cfg.ring_physics_note,
             "light_source": cfg.ring_light_source,
-            "rim_height_m": cfg.ring_rim_height_m, "daylight_fraction": 0.5 if cfg.ring_light_source == "orbital" else cfg.ring_daylight,
+            "rim_height_m": rim_height(cfg), "air_holder": cfg.ring_air_holder,
+            "daylight_fraction": 0.5 if cfg.ring_light_source == "orbital" else cfg.ring_daylight,
             "screens": 0 if cfg.ring_light_source == "orbital" else cfg.ring_screens,
             "rotation_direction": cfg.rotation_direction,
             "cycle_hours": hours if cfg.ring_light_source == "orbital" else cfg.day_length_hours, "lamp_wm2": cfg.stellar_irradiance_wm2}
@@ -305,7 +313,7 @@ def engineering(spec, rim_m, temperature_k=NOMINAL_SURFACE_K, peak_m=None, trans
     source of gravity) is reported, never refused."""
     radius = spec["radius_km"]
     gravity = spec["gravity_ms2"]
-    held = air_retained(rim_m, gravity, radius, temperature_k)
+    held = 1.0 if spec.get("air_holder") == "field" else air_retained(rim_m, gravity, radius, temperature_k)
     need = (spec["speed_kms"] * 1000) ** 2
     material = next((name for name, strength in MATERIALS if strength >= need), "beyond")
     belt = spec["width_km"]
@@ -356,7 +364,7 @@ def rim_transit_zones(config, shape):
     cell_km = height_km / rows
     y_km = height_km / 2 - (np.arange(rows) + 0.5) * cell_km
     inset = (height_km - cell_km) / 2 - np.abs(y_km)
-    wall = 0.04 * height_km
+    wall = 0.0 if config.get("ring_air_holder") == "field" else 0.04 * height_km
     sea = height_km * float(config.get("ring_rim_sea_percent") or 0.0) / 100
     width_km = float(config.get("flat_width_km") or DEFAULTS["flat_width_km"])
     spacing = max(1, round(min(TRANSIT_SPOKE_KM, width_km / 8) / (width_km / columns)))
@@ -465,6 +473,7 @@ def portrait(relief, cfg):
         ink = texture[row, col] if side < 0 else np.array([64, 79, 92]) * (.62 + .38 * z[..., None])
         rgba[on, :3] = ink[on]
         lip = on & ((half_belt - np.abs(across)) * scale < 1.8)
-        rgba[lip, :3] = (177, 181, 165)
+        if rim_height(cfg) > 0:
+            rgba[lip, :3] = (177, 181, 165)
         rgba[on, 3] = 255
     return Image.fromarray(rgba)

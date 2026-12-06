@@ -473,6 +473,7 @@ MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
     ("ringworld", "ring_sectors"): "tectonics",
     ("ringworld", "ring_pattern_strength"): "tectonics",
     ("ringworld", "ring_rim_height_m"): "tectonics",
+    ("ringworld", "ring_air_holder"): "tectonics",
     ("ringworld", "ring_rim_sea_percent"): "tectonics",
     ("torus_world", "torus_landform"): "tectonics",
     ("torus_world", "torus_pattern_strength"): "tectonics",
@@ -1240,6 +1241,7 @@ def _plain(value: Any) -> Any:
 # nobody can correct.
 
 DEFINITIONS: Dict[str, str] = {
+    "ring_air_holder": "Choose physical rim walls or a transparent field with open edges.",
     # --- the seeds ---
     "story_seed": "A second seed for everything that is story rather than "
                   "ground: places of power, names, lore and city plans. "

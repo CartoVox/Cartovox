@@ -516,7 +516,8 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
         habitat = properties(cfg)
         header["ring"] = {
             "radius_m": round(width_m / (2.0 * math.pi), 3),
-            "rim_height_m": float(cfg.ring_rim_height_m),
+            "rim_height_m": float(habitat["rim_height_m"]),
+            "air_holder": habitat["air_holder"],
             "light": habitat["light_source"],
             "daylight": float(habitat["daylight_fraction"]),
             "screens": int(habitat["screens"]) or 1,

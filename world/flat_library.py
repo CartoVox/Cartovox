@@ -133,7 +133,7 @@ def record(world_dir: str) -> Dict[str, Any]:
             fields = (*DEFAULTS, "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
                       "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_landform", "ring_sectors", "ring_pattern_strength",
                       "rotation_direction", "ring_screens", "craton_warp", "max_orogeny_m",
-                      "ring_spill_mountains", "ring_transit_kmh",
+                      "ring_spill_mountains", "ring_transit_kmh", "ring_air_holder",
                       "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")
         elif flat.get("edge") == "torus":
             fields = ("torus_major_km", "torus_minor_km", "torus_density_gcc", "torus_spin_hours",
@@ -166,7 +166,9 @@ def _ring_engineering(world_dir: str, spec: Dict[str, Any], config: Dict[str, An
     try:
         fields = _fields(world_dir, ("elevation", "temp_annual", "flat_inside"))
         grid = saved_grid(world_dir, fields)
-        floor = grid.inside & (wall_profile(grid) == 0)
+        floor = grid.inside
+        if spec.get("rim_height_m", 0) > 0:
+            floor = floor & (wall_profile(grid) == 0)
         if "elevation" in fields and floor.any():
             peak_m = float(fields["elevation"][floor].max())
         if "temp_annual" in fields and floor.any():
@@ -200,7 +202,8 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
     grid = flat.get("grid") or {}
     cell_km = float(grid.get("cell_km") or 0.0)
     config = _config(world_dir) if flat.get("edge") == "ring" else {}
-    spill = bool(config.get("ring_spill_mountains") and config.get("ring_rim_height_m"))
+    field = config.get("ring_air_holder") == "field"
+    spill = not field and bool(config.get("ring_spill_mountains") and config.get("ring_rim_height_m"))
     views: List[Dict[str, Any]] = []
     for view_id, name, group, title, description in VIEWS:
         relative = os.path.join("maps", f"{name}.png")
@@ -222,6 +225,7 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
             "url": url, "download_name": f"{name}.png",
             "source_size": size,
             **({"spill_mountains": True} if spill and view_id == HOME_VIEW else {}),
+            **({"transparent_air_field": True} if field and view_id == HOME_VIEW else {}),
         })
     for definition in STATIC_MAP_VIEWS:
         key = definition["id"]

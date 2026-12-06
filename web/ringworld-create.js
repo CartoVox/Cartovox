@@ -147,6 +147,7 @@
     const note = field('ring_physics_note', 'Lore explanation (optional)', element('input'));
     note.maxLength = 500;
     choice('rotation_direction', 'Spin direction', [['prograde', 'Prograde'], ['retrograde', 'Retrograde']]);
+    const air = choice('ring_air_holder', 'Air held by', [['walls', 'Rim walls'], ['field', 'A transparent field']]);
     const rim = number('ring_rim_height_m', 'Rim height (m)', 50000, 0, 2000000, 'any');
     number('ring_rim_sea_percent', 'Sea inside each rim (% of belt width)', 2, 0, 8, 'any');
     const transit = number('ring_transit_kmh', 'Rim transit speed (km/h)', 600, 0, 20000, 'any');
@@ -191,7 +192,7 @@
       ['archipelago', 'Island chains'], ['spine', 'Continental spine'], ['strait', 'Central strait'],
       ['braided', 'Braided ridges']]);
     const sectors = number('ring_sectors', 'Repeats around the belt', 4, 1, 24, 1);
-    choice('ring_spill_mountains', 'Spill mountains', [['no', 'None'], ['yes', 'Sediment piled against the rim walls']]);
+    const spill = choice('ring_spill_mountains', 'Spill mountains', [['no', 'None'], ['yes', 'Sediment piled against the rim walls']]);
     const strength = number('ring_pattern_strength', 'Pattern strength (0–1)', .75, 0, 1, 'any');
     number('craton_warp', 'Coastline distortion (0–0.5)', .115, 0, .5, 'any');
     number('max_orogeny_m', 'Mountain uplift (m)', 6100, 500, 12000, 'any');
@@ -273,6 +274,11 @@
         refresh();
         return;
       }
+      const field = air.value === 'field';
+      for (const control of [rim, spill]) {
+        control.disabled = field;
+        control.parentElement.hidden = field;
+      }
       const natural = light.value === 'orbital';
       for (const input of [form.elements.ring_daylight, form.elements.day_length_hours]) {
         input.disabled = natural;
@@ -308,16 +314,17 @@
       const cell = Math.sqrt(circumference.valueAsNumber * width.valueAsNumber / cells);
       scaleNote.textContent = cell < 1 ? t('Each map cell spans about {cell} m at this detail.', {cell: format(cell * 1000)})
         : t('Each map cell spans about {cell} km at this detail.', {cell: format(cell)});
-      if (scale.value === 'habitat') {
+      if (scale.value === 'habitat' && !field) {
         scaleNote.textContent += ' ' + t('The map is the whole inner floor of a cylinder lit through its sky windows. Its mountains are landscaped hills and its weather one air mass; end walls as tall as the radius close it and hold all its air.');
       } else if (scale.value === 'huge') {
         scaleNote.textContent += ' ' + t('This is the most floor the map holds. Coasts, valleys and towns finer than a cell are averaged, the weather is solved on a coarser grid and one lighting cycle serves the whole belt. A ring round a star is far larger: treat this map as one stretch of it and set its radius under Author override.');
       }
-      const habitat = habitatPhysics({radius_km: radius, gravity: gravity.valueAsNumber, rim_m: rim.valueAsNumber,
+      const habitat = habitatPhysics({radius_km: radius, gravity: gravity.valueAsNumber, rim_m: field ? 0 : rim.valueAsNumber,
         speed_kms: tau * radius / (3600 * hours)});
       const percent = value => (value * 100).toLocaleString(undefined, {maximumFractionDigits: 2});
-      const lines = [t('Air held by the rim walls: {share}% at 15 °C', {share: percent(habitat.air_retained)})];
-      if (habitat.air_warning) {
+      const lines = [field ? t('A transparent field holds the air at both edges: walk to the rim and look out into space.')
+        : t('Air held by the rim walls: {share}% at 15 °C', {share: percent(habitat.air_retained)})];
+      if (!field && habitat.air_warning) {
         lines.push(t('The rim walls are too low to hold the air: {lost}% spills over the rims. Raise them to about {needed} m.', {
           lost: percent(1 - habitat.air_retained),
           needed: (Math.ceil(habitat.scale_height_km * Math.log(100) / 5) * 5000).toLocaleString(),
@@ -329,7 +336,7 @@
       if (light.value === 'central') lines.push(t('A ring round its own sun drifts off-centre without station-keeping thrusters.'));
       if (overridden) lines.push(t('Gravity is the author’s, not the spin’s alone; these readings use it.'));
       engineering.textContent = Number.isFinite(habitat.hoop_specific_strength_jkg) ? lines.join(' · ') : '';
-      engineering.dataset.warning = habitat.air_warning ? 'air' : '';
+      engineering.dataset.warning = !field && habitat.air_warning ? 'air' : '';
     }
     const header = element('header');
     header.className = 'panel-title-row';
@@ -359,7 +366,7 @@
       if (settings.ring_daylight === 'custom') settings.ring_daylight = custom_daylight;
       for (const key of Object.keys(settings)) {
         if (key === 'generated_languages' || key === 'ring_spill_mountains') settings[key] = settings[key] === 'yes';
-        else if (!['generated_lore', 'civilisation', 'realm_source', 'rotation_direction', 'ring_landform', 'ring_globe', 'ring_light_source', 'ring_physics_note'].includes(key)) {
+        else if (!['generated_lore', 'civilisation', 'realm_source', 'rotation_direction', 'ring_landform', 'ring_globe', 'ring_light_source', 'ring_physics_note', 'ring_air_holder'].includes(key)) {
           settings[key] = Number(settings[key]);
         }
       }

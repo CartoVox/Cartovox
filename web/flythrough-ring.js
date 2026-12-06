@@ -52,6 +52,7 @@
       circumference: header.extent_m[0],
       width: header.extent_m[1],
       rimHeight: Math.max(0, Number(ring.rim_height_m) || 0),
+      airHolder: ring.air_holder || 'walls',
       light: ring.light || 'central',
       daylight: Math.max(0, Math.min(1, Number(ring.daylight) || 0.5)),
       screens: Math.max(1, Math.round(Number(ring.screens) || 1)),
@@ -308,21 +309,30 @@
     const edge = side < 0 ? 0 : h.height - 1;
     const z = (side < 0 ? -1 : 1) * h.extent_m[1] / 2;
     const thick = thickness ?? limits(ring).wall;
-    const zOut = z + side * thick;
+    const open = ring.rimHeight === 0;
+    const zOut = open ? z : z + side * thick;
     let edgeTop = 0;
     for (let i = 0; i < h.width; i++) edgeTop = Math.max(edgeTop, ground.heights[edge * h.width + i]);
-    const top = Math.max(ring.rimHeight, edgeTop) * exaggeration + Math.max(200, thick * 0.25);
+    const top = open ? edgeTop * exaggeration
+      : Math.max(ring.rimHeight, edgeTop) * exaggeration + Math.max(200, thick * 0.25);
     const bottom = Math.min(0, h.min_m) * exaggeration - thick;
-    const xs = [];
-    for (let i = 0; i < h.width - 1; i += step) xs.push(i * h.spacing_m[0] - h.extent_m[0] / 2);
-    xs.push(h.extent_m[0] / 2);
-    // Four lines round the ring: inner foot, inner top, outer top, outer foot.
-    const lines = [[bottom, z], [top, z], [top, zOut], [bottom, zOut]];
-    const count = xs.length;
+    const columns = [];
+    for (let i = 0; i < h.width - 1; i += step) columns.push(i);
+    columns.push(h.width - 1);
+    // A cliff ends at the ground or water along its lip. A built wall has
+    // an inner face, a cap and an outer face above the floor.
+    const lines = open ? [[bottom, z], [top, z]]
+      : [[bottom, z], [top, z], [top, zOut], [bottom, zOut]];
+    const count = columns.length;
     const positions = new Float32Array(count * lines.length * 3);
     let v = 0;
     for (const [y, zz] of lines) {
-      for (const x of xs) { bend(ring, x, y, zz, positions, 3 * v); v++; }
+      for (const column of columns) {
+        const x = column === h.width - 1 ? h.extent_m[0] / 2 : column * h.spacing_m[0] - h.extent_m[0] / 2;
+        const height = open && y === top ? Math.max(0, ground.heights[edge * h.width + column]) * exaggeration : y;
+        bend(ring, x, height, zz, positions, 3 * v);
+        v++;
+      }
     }
     const index = [];
     for (let face = 0; face < lines.length - 1; face++) {
@@ -331,7 +341,7 @@
         index.push(a, c, b, b, c, d);
       }
     }
-    return { positions, index: Uint32Array.from(index), top, bottom, z, zOut };
+    return { positions, index: Uint32Array.from(index), top, bottom, z, zOut, open };
   }
 
   /* A band of a cylinder round the ring's axis, `reach` metres from it,

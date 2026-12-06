@@ -179,6 +179,7 @@ class PlanetConfig:
     flat_mask_path: str = ""           # the outline picture: light is the world
     ring_rim_sea_percent: float = 0.0  # older saved rings keep their original shoreline
     ring_rim_height_m: float = 1500.0
+    ring_air_holder: str = "walls"
     ring_landform: str = "continental"
     ring_sectors: int = 4               # repeats around a patterned belt
     ring_pattern_strength: float = 0.75
@@ -967,6 +968,7 @@ CONFIG = PlanetConfig()
 # the same control and prevents a spelling mistake from silently becoming a
 # different simulation mode.
 SETTING_CHOICES = {
+    "ring_air_holder": (("walls", "Rim walls"), ("field", "A transparent field")),
     "illumination_mode": (("rotating", "Rotating day and night"),
                           ("fixed", "Permanent day and night (approximate climate)")),
     "world_shape": (
@@ -1502,7 +1504,7 @@ _HIDDEN_IN_STUDIO = {
     "disc_cold_ring_deg", "disc_faces", "disc_face_light", "disc_flip_lean_deg",
     # A flat world's sheet sets these (docs/design/flat-worlds.md).
     "flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_mask_path",
-    "ring_rim_sea_percent", "ring_rim_height_m", "ring_daylight", "ring_screens",
+    "ring_rim_sea_percent", "ring_rim_height_m", "ring_air_holder", "ring_daylight", "ring_screens",
     "ring_landform", "ring_sectors", "ring_pattern_strength",
     "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
     "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_spill_mountains", "ring_transit_kmh",

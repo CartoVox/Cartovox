@@ -241,10 +241,11 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
         lake=clim.lake, downstream=clim.downstream.astype(np.int32),
         biome=clim.biome)
     continent_land = tec.land
-    if grid.edge == "ring" and cfg.ring_rim_sea_percent > 0 and cfg.ring_rim_height_m > 0:
+    if grid.edge == "ring" and cfg.ring_rim_sea_percent > 0:
+        from .ringworld import rim_height, wall_profile
         # The engineered walls across the rim seas are dry, but are not continents.
-        from .ringworld import wall_profile
-        continent_land = continent_land & (wall_profile(grid) == 0)
+        if rim_height(cfg) > 0:
+            continent_land = continent_land & (wall_profile(grid) == 0)
     landmass_id, landmasses = label_landmasses(grid, continent_land)
     # The world's fields under the globe archive's names: what the readers
     # of saved worlds and the peoples (world/flat_peoples.py) read.

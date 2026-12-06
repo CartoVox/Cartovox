@@ -707,11 +707,11 @@ def rim_winds(grid, cfg, belt_c):
     :data:`KATABATIC_REACH_KM` beyond its foot. It runs across the belt,
     parallel to the spin axis, where the spin's Coriolis force is nil. Zero
     off a ring or without walls."""
-    rim = float(getattr(cfg, "ring_rim_height_m", 0.0) or 0.0)
+    from .ringworld import rim_height, wall_profile
     out = np.zeros((MONTHS, grid.h, grid.w))
-    if grid.edge != "ring" or rim <= 0:
+    rim = rim_height(cfg) if grid.edge == "ring" else 0.0
+    if rim <= 0:
         return out
-    from .ringworld import wall_profile
     speed = rim_wind_speed(rim, float(cfg.gravity), np.asarray(belt_c, dtype=float))
     foot = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - 0.04 * grid.height_km
     reach = min(KATABATIC_REACH_KM, grid.height_km / 4)
