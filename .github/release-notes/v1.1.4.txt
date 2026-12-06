@@ -17,6 +17,10 @@ CartoVox 1.1.4 follows CartoVox 1.1.3, released on 6 December 2026.
 
 - Fold search results away for more room to read the selected world. The next search opens the results again.
 
+## Create
+
+- River guide imports show the colours found in the picture so you can assign each paint to rivers, lakes, or basin outlines. Adjust how many colours to look for and compare them with the original.
+
 ## Fixes
 
 - Imported coastline previews keep the detail of the coastline reading. Build flags when a Sketch or Quick grid may lose small islands and narrow bays.

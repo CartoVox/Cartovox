@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 
 from tests.e2e.test_v082_flow import open_create
 
@@ -39,11 +40,32 @@ def test_the_river_guide_is_read_over_the_coastline_and_its_choices_reach_build(
     row.scroll_into_view_if_needed()
     assert row.locator('img').first.bounding_box()['width'] <= row.bounding_box()['width'] + 1
     page.screenshot(path=str(tmp_path / 'river-guide-review.png'))
-    # Lakes switched off: read again without them.
+    assert row.locator('[data-import-river-count]').input_value() == 'auto'
+    poster = row.locator('[data-import-river-palette-picture="posterised"]')
+    expect(poster).to_be_visible()
+    poster.click(position={"x": 4, "y": 4})
+    assert page.evaluate('document.activeElement.hasAttribute("data-import-river-role")')
     with page.expect_response('**/api/import-workshop/inspect', timeout=90000) as response:
-        row.locator('[data-import-rivers-none="lake_colour"]').check()
+        row.locator('[data-import-river-count]').select_option('3')
+    settle(page)
+    read = response.value.json()['guides']['layers']['rivers']
+    assert len(read['palette']['rows']) == 3
+    lake = row.locator(f'[data-import-river-role="{read["lake_colour"]}"]')
+    expect(lake).to_have_value('lake')
+    # Reassign the lake paint, then verify the interpretation reaches Build.
+    with page.expect_response('**/api/import-workshop/inspect', timeout=90000) as response:
+        lake.select_option('ignore')
     settle(page)
     assert response.value.json()['guides']['layers']['rivers']['lake_count'] == 0
+    with page.expect_response('**/api/import-workshop/inspect', timeout=90000) as response:
+        row.locator('[data-import-rivers-detect]').click()
+    settle(page)
+    assert response.value.json()['guides']['layers']['rivers']['lake_count'] == 1
+    assert row.locator('[data-import-river-count]').input_value() == '3'
+    assert row.locator('[data-import-rivers-tolerance]').is_visible()
+    with page.expect_response('**/api/import-workshop/inspect', timeout=90000):
+        lake.select_option('ignore')
+    settle(page)
     with page.expect_response('**/api/import-workshop/inspect', timeout=90000):
         row.locator('[data-import-rivers-mode]').select_option('with-tributaries')
     settle(page)
@@ -53,4 +75,4 @@ def test_the_river_guide_is_read_over_the_coastline_and_its_choices_reach_build(
     page.locator('[data-import-continue]').click()
     page.locator('#create-stage-build').wait_for(state='visible')
     assert page.evaluate('state.terrainImportUpload.guides.rivers.mode') == 'with-tributaries'
-    assert page.evaluate('state.terrainImportUpload.guides.rivers.lake_colour') == 'none'
+    assert page.evaluate('state.terrainImportUpload.guides.rivers.legend')[read['lake_colour']] == 'ignore'

@@ -89,6 +89,16 @@ SAME_COLOUR = 20
 INKED_SATURATION = 60
 #: The picture's colour groups read, largest first.
 MAX_GROUPS = 10
+PALETTE_LIMIT = 12
+PALETTE_ROLES = ("river", "lake", "basin", "land", "sea", "ignore")
+
+
+class RiverGuideError(ValueError):
+    """A guide that needs the author's palette choices before it can build."""
+
+    def __init__(self, message: str, palette: Mapping[str, Any]):
+        super().__init__(message)
+        self.palette = palette
 #: A lake colour fills at least the first and less than the second share of
 #: the land; filling more, it is the ground the rivers are drawn on.
 LAKE_INLAND_FILL = (.0005, .5)
@@ -127,6 +137,19 @@ def options(entry: Mapping[str, Any]) -> Dict[str, Any]:
             continue
         if np.isfinite(value):
             out[key] = min(high, max(low, value))
+    try:
+        count = int(entry.get("colour_count") or 0)
+    except (TypeError, ValueError, OverflowError):
+        count = 0
+    if 2 <= count <= PALETTE_LIMIT:
+        out["colour_count"] = count
+    legend = entry.get("legend")
+    if isinstance(legend, Mapping) and 0 < len(legend) <= PALETTE_LIMIT:
+        colours = [(parse_colour(colour), role) for colour, role in legend.items()
+                   if role in PALETTE_ROLES]
+        checked = {hex_colour(colour): role for colour, role in colours if colour is not None}
+        if checked:
+            out["legend"] = checked
     mode = str(entry.get("mode") or "")
     if mode in MODES:
         out["mode"] = mode
@@ -285,6 +308,111 @@ def _pick_colours(picture: np.ndarray, land: np.ndarray, chosen: Mapping[str, An
         picked["basin"] = parse_colour(others[0]["hex"]) if others else None
         picked["basin_source"] = "detected" if others else "none"
     return picked
+
+
+def _palette_indices(picture: np.ndarray, colours: Sequence[Sequence[int]]
+                     ) -> Tuple[np.ndarray, np.ndarray]:
+    """Nearest palette paint and squared distance, in bounded row blocks."""
+    nearest = np.empty(picture.shape[:2], dtype=np.uint8)
+    distances = np.empty(picture.shape[:2], dtype=np.int32)
+    for start in range(0, picture.shape[0], 128):
+        block = picture[start:start + 128].astype(np.int32)
+        row_ids = nearest[start:start + 128]
+        best = distances[start:start + 128]
+        best.fill(np.iinfo(np.int32).max)
+        for index, colour in enumerate(colours):
+            squared = ((block - colour) ** 2).sum(axis=2, dtype=np.int32)
+            closer = squared < best
+            best[closer] = squared[closer]
+            row_ids[closer] = index
+    return nearest, distances
+
+
+def _png_url(image: Image.Image) -> str:
+    stream = io.BytesIO()
+    image.save(stream, format="PNG", optimize=True)
+    return "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
+
+
+def _review_palette(rgb: np.ndarray, picked: Mapping[str, Any],
+                    settings: Mapping[str, Any], *, images: bool = True) -> Dict[str, Any]:
+    """The upload and its posterised copy share one set of selectable paints."""
+    from .tectonic_painted import hex_colour, parse_colour
+    image = Image.fromarray(rgb)
+    image.thumbnail((720, 480), Image.Resampling.NEAREST)
+    small = np.asarray(image)
+    pixels = small.reshape(-1, 3).astype(np.int32)
+    keys = (pixels[:, 0] // 8) * 1024 + (pixels[:, 1] // 8) * 32 + pixels[:, 2] // 8
+    counts = np.bincount(keys, minlength=32768)
+    sums = np.stack([np.bincount(keys, weights=pixels[:, axis], minlength=32768)
+                     for axis in range(3)], axis=1)
+    order = np.flatnonzero(counts)
+    order = order[np.argsort(-counts[order], kind="stable")]
+    strongest = tuple(np.rint(sums[order[0]] / counts[order[0]]).astype(int))
+    limit = settings.get("colour_count", PALETTE_LIMIT)
+    assigned = settings.get("legend", {})
+    candidates = [parse_colour(row["hex"]) for row in picked.get("candidates", [])]
+    colours: List[Sequence[int]] = []
+
+    def offer(colour, separation):
+        if colour is not None and len(colours) < limit and not any(
+                np.linalg.norm(np.subtract(colour, other, dtype=float)) < separation for other in colours):
+            colours.append(colour)
+
+    for key in assigned:
+        offer(parse_colour(key), 1)
+    offer(strongest, 1)
+    for role in ("river", "lake", "basin"):
+        offer(picked.get(role), 1)
+    for colour in candidates:
+        offer(colour, SAME_COLOUR)
+    for index in order:
+        if len(colours) >= limit or counts[index] < pixels.shape[0] * .0005:
+            break
+        offer(tuple(np.rint(sums[index] / counts[index]).astype(int)), SAME_COLOUR)
+    if len(colours) < limit and "colour_count" in settings:
+        # A paint can still be split into finer shades with an explicit count.
+        # A flat picture naturally stops once it has no more distinct colours.
+        fallback = image.quantize(colors=limit).convert("RGB")
+        for colour in np.unique(np.asarray(fallback).reshape(-1, 3), axis=0):
+            offer(tuple(int(channel) for channel in colour), 1)
+
+    indices, _distances = _palette_indices(small, colours)
+    guessed: Dict[str, str] = {}
+    detected = set()
+    if not assigned:
+        for role in ("river", "lake", "basin"):
+            colour = picked.get(role)
+            if colour is not None:
+                nearest = min(colours, key=lambda paint: np.linalg.norm(
+                    np.subtract(colour, paint, dtype=float)))
+                if np.linalg.norm(np.subtract(nearest, colour, dtype=float)) < SAME_COLOUR:
+                    key = hex_colour(nearest)
+                    if key not in guessed:
+                        guessed[key] = role
+                        if picked.get(f"{role}_source") == "detected":
+                            detected.add(key)
+    rows = []
+    for index, colour in enumerate(colours):
+        locations = np.flatnonzero(indices == index)
+        if not locations.size:
+            continue
+        hexa = hex_colour(colour)
+        row = {"hex": hexa, "share": locations.size / indices.size,
+               "role": assigned.get(hexa, guessed.get(hexa, "ignore")),
+               "detected": hexa in detected}
+        if images:
+            cy, cx = divmod(int(locations[locations.size // 2]), small.shape[1])
+            crop = image.crop((max(0, cx - 26), max(0, cy - 20),
+                               min(image.width, cx + 26), min(image.height, cy + 20)))
+            row["crop_data_url"] = _png_url(crop)
+        rows.append(row)
+    rows.sort(key=lambda row: row["share"], reverse=True)
+    if not images:
+        return {"rows": rows}
+    posterised = np.asarray(colours, dtype=np.uint8)[indices]
+    return {"rows": rows, "source_data_url": _png_url(image),
+            "posterised_data_url": _png_url(Image.fromarray(posterised))}
 
 
 def _sheet_picture(rgb: np.ndarray, main_source: Mapping[str, Any],
@@ -618,7 +746,8 @@ def _polygons(mask: np.ndarray, *, limit: int, minimum: int) -> List[Dict[str, A
 
 def read(data: bytes, filename: str, main_source: Mapping[str, Any],
          operations: Sequence[Mapping[str, Any]], land: np.ndarray,
-         settings: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+         settings: Optional[Mapping[str, Any]] = None, *,
+         review: bool = False) -> Dict[str, Any]:
     """A river guide read and fitted to the main map's sheet.
 
     Returns ``record`` (what the recipe keeps: rivers, lakes and basins in
@@ -626,7 +755,7 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     shows) and ``preview`` (the picture of the reading).
     """
     import cv2
-    from .tectonic_painted import hex_colour
+    from .tectonic_painted import hex_colour, parse_colour
     chosen = options(settings or {})
     rgb, original = _decode(data)
     tolerance = float(chosen.get("tolerance", DEFAULT_TOLERANCE))
@@ -637,24 +766,55 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     sea = ~land
     inland = _inland(land)
     short = min(height, width)
-    picked = _pick_colours(picture, land, chosen)
-    # What lies under the ink on land and at sea competes for each pixel.
-    # The river colour has the rest of its tolerance: a river blurred
-    # toward a paler lake blue is still river where no lake is filled.
-    backdrops = [np.median(picture[mask], axis=0) for mask in (land, sea) if mask.any()]
-    river = _claimed(picture, picked["river"], backdrops, tolerance)
-    if not river.any():
-        raise ValueError(f"Nothing on the river guide is within the colour tolerance of "
-                         f"{hex_colour(picked['river'])}. Pick the river colour again or "
-                         "raise the tolerance.")
+    legend = chosen.get("legend")
+    picked: Dict[str, Any] = {}
+    if legend:
+        for role in ("river", "lake", "basin"):
+            picked[role] = next((parse_colour(key) for key, value in legend.items() if value == role), None)
+            picked[f"{role}_source"] = "chosen" if picked[role] is not None else "none"
+    else:
+        try:
+            picked = _pick_colours(picture, land, chosen)
+        except ValueError as exc:
+            if not review:
+                raise
+            raise RiverGuideError(str(exc), _review_palette(
+                rgb, {"candidates": colour_groups(picture, land)}, chosen)) from exc
+    palette = (_review_palette(rgb, picked, chosen, images=review)
+               if review or ("colour_count" in chosen and not legend) else {})
+    if not legend and "colour_count" in chosen:
+        legend = {row["hex"]: row["role"] for row in palette["rows"]}
+        for role in ("river", "lake", "basin"):
+            picked[role] = next((parse_colour(key) for key, value in legend.items() if value == role), None)
+            if picked[role] is None:
+                picked[f"{role}_source"] = "none"
+    # An explicit legend places each pixel under its nearest paint. The
+    # detector keeps its tolerance and the colours behind the ink as rivals.
+    if legend:
+        paints = [parse_colour(key) for key in legend]
+        indices, distances = _palette_indices(picture, paints)
+        within = distances <= int(tolerance) ** 2
+        roles = np.asarray([PALETTE_ROLES.index(role) for role in legend.values()], dtype=np.uint8)
+        pixel_roles = roles[indices]
+        river, painted, basin_lines = ((pixel_roles == PALETTE_ROLES.index(role)) & within
+                                       for role in ("river", "lake", "basin"))
+    else:
+        backdrops = [np.median(picture[mask], axis=0) for mask in (land, sea) if mask.any()]
+        river = _claimed(picture, picked["river"], backdrops, tolerance)
+        if not river.any():
+            raise RiverGuideError(f"Nothing on the river guide is within the colour tolerance of "
+                                  f"{hex_colour(picked['river'])}. Pick the river colour again or "
+                                  "raise the tolerance.", palette)
+        painted = (_claimed(picture, picked["lake"], [picked["river"], picked.get("basin"), *backdrops],
+                            tolerance) if picked.get("lake") is not None else np.zeros_like(river))
+        basin_lines = (_claimed(picture, picked["basin"], [picked["river"], picked.get("lake"), *backdrops],
+                                tolerance) if picked.get("basin") is not None else np.zeros_like(river))
     # Drawn wider than any river, the river colour is a lake.
     size = int(np.clip(round(short * LAKE_WIDTH_SHARE), 5, 41)) | 1
     disc = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
     wide = cv2.morphologyEx(river.astype(np.uint8), cv2.MORPH_OPEN, disc) > 0
     lakes = _area_specks(wide & inland, 2 * size * size)
-    if picked.get("lake") is not None:
-        painted = _claimed(picture, picked["lake"], [picked["river"], picked.get("basin"), *backdrops],
-                           tolerance)
+    if painted.any():
         # Closed, then the river's own pixels taken out again: a river's
         # antialiased edges are nearer a pale lake blue than its paint, and
         # closing would join them into a band along every river.
@@ -671,9 +831,10 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
     lines, joined = _join_ends(lines, lakes, sea, gap)
     lines &= land
     rivers = _polylines(lines & ~lakes, minimum=max(3, short // 200))
-    if not rivers and not lakes.any():
-        raise ValueError("No river lines or lakes were found inside your coastline. Check the "
-                         "guide shows the same area as the main map, or pick the river colour.")
+    if not rivers and not lakes.any() and not (basin_lines & land).any():
+        raise RiverGuideError("No river lines or lakes were found inside your coastline. Check the "
+                              "guide shows the same area as the main map, or pick the river colour.",
+                              palette)
     # A network that touches neither the coast nor a lake has nowhere drawn
     # for its water to go.
     water = lines | lakes
@@ -689,11 +850,8 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
                  for (row, column), _away in line_ends(skeleton, spur=max(3, width // 100))
                  if piece_labels[row, column] in inland]
     basins: List[Dict[str, Any]] = []
-    basin_lines = np.zeros(lines.shape, bool)
-    if picked.get("basin") is not None:
-        basin_lines = _claimed(picture, picked["basin"], [picked["river"], picked.get("lake"), *backdrops],
-                               tolerance) & ~river
-        basin_lines = _area_specks(basin_lines, speck)
+    if basin_lines.any():
+        basin_lines = _area_specks(basin_lines & ~river, speck)
         divides = cv2.dilate(basin_lines.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
         regions = land & ~divides
         minimum = max(16, int(MIN_BASIN_SHARE * land.sum()))
@@ -721,12 +879,14 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         "schema_version": SCHEMA_VERSION,
         "mode": mode,
         "rivers": rivers, "lakes": lake_rows, "basins": basins,
-        "river_colour": hex_colour(picked["river"]), "river_colour_source": picked["river_source"],
+        "river_colour": hex_colour(picked["river"]) if picked["river"] is not None else "none",
+        "river_colour_source": picked["river_source"],
         "lake_colour": hex_colour(picked["lake"]) if picked.get("lake") is not None else "none",
         "lake_colour_source": picked["lake_source"],
         "basin_colour": hex_colour(picked["basin"]) if picked.get("basin") is not None else "none",
         "basin_colour_source": picked["basin_source"],
         "tolerance": round(tolerance, 3), "gap": round(gap, 4),
+        **{key: chosen[key] for key in ("colour_count", "legend") if key in chosen},
     }
     land_cells = max(1, int(land.sum()))
     report = {
@@ -741,6 +901,7 @@ def read(data: bytes, filename: str, main_source: Mapping[str, Any],
         "open_end_count": len(open_ends),
         "candidates": picked.get("candidates", []),
         "lake_candidates": picked.get("lake_candidates", []),
+        **({"palette": palette} if review else {}),
         **{key: record[key] for key in ("mode", "river_colour", "river_colour_source", "lake_colour",
                                         "lake_colour_source", "basin_colour", "basin_colour_source",
                                         "tolerance", "gap")},

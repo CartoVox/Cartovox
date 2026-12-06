@@ -171,11 +171,41 @@ def test_the_pictures_own_colours_are_offered_for_picking():
     assert all({"line_like", "filled", "inland_fill"} <= set(row) for row in report["candidates"])
 
 
+def test_the_colour_count_and_legend_control_the_poster_and_reading():
+    import base64
+
+    automatic = _read_two_blue({"colour_count": 3})
+    rows = automatic["palette"]["rows"]
+    assert len(rows) == 3
+    assert sum(row["share"] for row in rows) == pytest.approx(1)
+    assert {row["role"] for row in rows} == {"river", "lake", "ignore"}
+    data_url = automatic["palette"]["posterised_data_url"]
+    poster = Image.open(io.BytesIO(base64.b64decode(data_url.split(",")[1])))
+    assert {"#%02x%02x%02x" % rgb for _, rgb in poster.getcolors(12)} == {row["hex"] for row in rows}
+    legend = {row["hex"]: "ignore" if row["role"] == "lake" else row["role"] for row in rows}
+    applied = _read_two_blue({"colour_count": 3, "legend": legend})
+    assert applied["lake_count"] == 0 and applied["river_count"] > 0
+    assert {row["hex"]: row["role"] for row in applied["palette"]["rows"]} == legend
+
+
+def test_black_lines_are_in_the_palette_and_can_be_read_as_rivers():
+    image = Image.new("RGB", (360, 240), "white")
+    ImageDraw.Draw(image).line([(98, 118), (170, 105), (222, 113)], fill="black", width=3)
+    review = iw.inspect(_bytes("coast.png"), "coast.png", kind="land-water", guides={
+        "rivers": {"data": _png(image), "filename": "ink.png", "colour_count": 2},
+    })
+    assert not review["guides"]["errors"]
+    report = review["guides"]["layers"]["rivers"]
+    assert report["river_count"] > 0
+    assert next(row for row in report["palette"]["rows"] if row["hex"] == "#000000")["role"] == "river"
+
+
 def test_an_unreadable_guide_is_reported_not_built_around():
     blank = _png(Image.new("RGBA", (360, 240), (0, 0, 0, 0)))
     review = iw.inspect(_bytes("coast.png"), "coast.png", kind="land-water",
                         guides={"rivers": {"data": blank, "filename": "blank.png"}})
     assert "river colour" in review["guides"]["errors"]["rivers"]
+    assert review["guides"]["river_palette"]["rows"][0]["role"] == "ignore"
     with pytest.raises(ValueError):
         iw.prepare_generation(_bytes("coast.png"), "coast.png", kind="land-water",
                               guides={"rivers": {"data": blank, "filename": "blank.png"}})

@@ -1215,7 +1215,8 @@
          basin colours the author chose ("none" for no lakes or basins), the
          colour tolerance, the gap joined, and whose rivers the world gets.
          Absent ones are the reader's own. */
-      const RIVER_KEYS = Object.freeze(['river_colour', 'lake_colour', 'basin_colour', 'tolerance', 'gap', 'mode']);
+      const RIVER_COLOUR_KEYS = Object.freeze(['river_colour', 'lake_colour', 'basin_colour', 'legend']);
+      const RIVER_KEYS = Object.freeze([...RIVER_COLOUR_KEYS, 'colour_count', 'tolerance', 'gap', 'mode']);
       function riverSettings(entry) {
         const settings = {};
         RIVER_KEYS.forEach(key => {
@@ -1581,7 +1582,7 @@
             ${kind === 'mountains' && mountainPaint.open ? renderMountainPaint() : ''}
             ${kind === 'tectonic' && chosen && chosen.format === 'painted-lines' ? renderPainted(chosen, read) : ''}
             ${kind === 'tectonic' && read?.world?.regions?.length ? renderPlateMotions(read.world) : ''}
-            ${kind === 'rivers' && chosen ? renderRivers(chosen, read) : ''}
+            ${kind === 'rivers' && chosen ? renderRivers(chosen, read, report?.river_palette) : ''}
           </article>`;
       }
 
@@ -1653,46 +1654,53 @@
           </section>`;
       }
 
-      /* A river map's colours and choices (world/river_guide.py): each
-         colour detected or the author's, lakes and basins switched off with
-         "None", the tolerance, and whose rivers the world gets. */
-      function renderRivers(chosen, read) {
-        const colour = key => String(chosen[key] && chosen[key] !== 'none' ? chosen[key]
-          : (read?.[key] && read[key] !== 'none' ? read[key] : '#2060d0'));
-        // Only the author's own "None" switches a colour off: a lake colour
-        // the reader did not find stays pickable, or unticking None would
-        // read again, find nothing, and tick it back.
-        const off = key => chosen[key] === 'none';
-        const source = key => chosen[key] ? (chosen[key] === 'none' ? '' : t('Your colour'))
-          : read?.[`${key}_source`] === 'detected' ? t('Detected')
-            : read?.[key] === 'none' ? t('Not found') : '';
-        // The picture's own paints, exact from its pixels: one click picks a
-        // colour without an eyedropper reading the screen (which shows the
-        // reading, not the picture, and may convert its colours).
-        const groups = read?.candidates || [];
-        const order = { river_colour: 'line_like', lake_colour: 'inland_fill', basin_colour: 'line_like' };
-        const samples = key => groups.slice().sort((a, b) => Number(b[order[key]] || 0) - Number(a[order[key]] || 0))
-          .slice(0, 4).map(row => `<button type="button" class="import-painted-sample" data-import-rivers-sample="${escapeHtml(row.hex)}" data-import-rivers-key="${key}" aria-pressed="${row.hex === chosen[key]}" aria-label="${escapeHtml(t('Use {colour}', { colour: row.hex }))}" ${off(key) ? 'disabled' : ''}>${swatch(row.hex)}<span>${escapeHtml(row.hex)}</span></button>`).join('');
+      function renderRivers(chosen, read, failedPalette) {
+        const palette = read?.palette || failedPalette;
+        const roles = [
+          ['river', t('River')], ['lake', t('Lake')], ['basin', t('Drainage-basin outline')],
+          ['land', t('Coast or land')], ['sea', t('Sea')], ['ignore', t('Ignore')],
+        ];
+        const figure = (key, src, caption) => `<figure>
+          <img src="${escapeHtml(src)}" data-import-river-palette-picture="${key}" alt="${escapeHtml(caption)}">
+          <figcaption>${escapeHtml(caption)}</figcaption>
+        </figure>`;
+        const pictures = palette?.posterised_data_url ? `
+          <p class="side-note" data-keep-note>${escapeHtml(t('Click either picture to find its colour in the legend.'))}</p>
+          <div class="import-river-palette-pictures">
+            ${figure('source', palette.source_data_url, t('Original river map'))}
+            ${figure('posterised', palette.posterised_data_url, t('Posterised river map'))}
+          </div>` : '';
+        const rows = (palette?.rows || []).map(row => `<div class="import-river-palette-row">
+          <img src="${escapeHtml(row.crop_data_url)}" alt="">
+          <span class="import-river-palette-colour">${swatch(row.hex)} <strong>${escapeHtml(row.hex)}</strong>
+            <span>${percent(row.share)}</span></span>
+          <label class="import-painted-field">
+            <span>${escapeHtml(t('This is…'))}</span>
+            <select data-import-river-role="${escapeHtml(row.hex)}"
+                    aria-label="${escapeHtml(t('Meaning of {colour}', { colour: row.hex }))}">${roles.map(([role, label]) =>
+              `<option value="${role}" ${row.role === role ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
+            ${row.detected ? `<small>${escapeHtml(t('Detected'))}</small>` : ''}
+          </label>
+        </div>`).join('');
         const tolerance = Math.round(Number(chosen.tolerance ?? read?.tolerance ?? 90));
         const mode = chosen.mode || read?.mode || 'only-mine';
-        const field = (key, label, canSwitchOff) => `<div class="import-painted-colour">
-            <label class="import-painted-field"><span>${escapeHtml(t(label))}</span>
-              <input type="color" data-import-rivers-colour="${key}" value="${escapeHtml(colour(key))}" ${off(key) ? 'disabled' : ''}></label>
-            ${canSwitchOff ? `<label class="import-painted-field"><input type="checkbox" data-import-rivers-none="${key}" ${off(key) ? 'checked' : ''}><span data-i18n="None">None</span></label>` : ''}
-            ${source(key) ? `<small class="import-painted-source">${escapeHtml(source(key))}</small>` : ''}
-          </div>
-          ${groups.length ? `<div class="import-painted-samples" role="group" aria-label="${escapeHtml(t('Colours sampled from the picture'))}">${samples(key)}</div>` : ''}`;
-        const chosenAny = ['river_colour', 'lake_colour', 'basin_colour'].some(key => chosen[key]);
         return `<section class="import-painted" data-import-rivers>
-            <fieldset class="import-painted-controls">
+            <fieldset class="import-painted-controls import-river-palette">
               <legend data-i18n="Read the river map">Read the river map</legend>
-              ${field('river_colour', 'River colour', false)}
-              ${field('lake_colour', 'Lake colour', true)}
-              ${field('basin_colour', 'Basin outline colour', true)}
-              ${chosenAny ? '<button type="button" class="text-btn" data-import-rivers-detect data-i18n="Detect again">Detect again</button>' : ''}
+              <label class="import-painted-field">
+                <span>${escapeHtml(t('Colours to find'))}</span>
+                <select data-import-river-count aria-label="${escapeHtml(t('Colours to find'))}">
+                  <option value="auto">${escapeHtml(t('Auto'))}</option>
+                  ${Array.from({ length: 11 }, (_, index) => index + 2).map(count =>
+                    `<option value="${count}" ${Number(chosen.colour_count) === count ? 'selected' : ''}>${count}</option>`).join('')}
+                </select>
+              </label>
+              <button type="button" class="text-btn" data-import-rivers-detect data-i18n="Detect again">Detect again</button>
               <label class="import-painted-field"><span data-i18n="Colour tolerance">Colour tolerance</span>
                 <input type="range" data-import-rivers-tolerance min="10" max="220" step="5" value="${tolerance}">
                 <output>${tolerance}</output></label>
+              ${pictures}
+              ${rows ? `<div class="import-river-palette-rows">${rows}</div>` : ''}
             </fieldset>
             <fieldset class="import-painted-controls">
               <legend data-i18n="Whose rivers">Whose rivers</legend>
@@ -1704,6 +1712,24 @@
               <p class="side-note" data-keep-note data-i18n="Where no water reaches your rivers, CartoVox adds its own either way.">Where no water reaches your rivers, CartoVox adds its own either way.</p>
             </fieldset>
           </section>`;
+      }
+
+      function findRiverPaint(event, image) {
+        const palette = image.closest('[data-import-rivers]');
+        const poster = palette?.querySelector('[data-import-river-palette-picture="posterised"]');
+        if (!poster?.naturalWidth) return;
+        const rect = image.getBoundingClientRect();
+        const sample = doc.createElement('canvas');
+        sample.width = sample.height = 1;
+        const context = sample.getContext('2d');
+        const column = Math.min(poster.naturalWidth - 1,
+          Math.max(0, Math.floor(poster.naturalWidth * (event.clientX - rect.left) / rect.width)));
+        const row = Math.min(poster.naturalHeight - 1,
+          Math.max(0, Math.floor(poster.naturalHeight * (event.clientY - rect.top) / rect.height)));
+        context.drawImage(poster, column, row, 1, 1, 0, 0, 1, 1);
+        const colour = '#' + Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3),
+          value => value.toString(16).padStart(2, '0')).join('');
+        palette.querySelector(`[data-import-river-role="${colour}"]`)?.focus();
       }
 
       /* How each kind is read, in full, below the cards: visible before any
@@ -3904,10 +3930,13 @@
             ? state.terrainImportUpload?.guides?.rivers : null;
           if (riverEntry) {
             const data = event.target.dataset;
-            if (data.importRiversColour !== undefined) riverEntry[data.importRiversColour] = event.target.value;
-            else if (data.importRiversNone !== undefined) {
-              if (event.target.checked) riverEntry[data.importRiversNone] = 'none';
-              else delete riverEntry[data.importRiversNone];
+            if (data.importRiverRole !== undefined) {
+              const fields = event.target.closest('[data-import-rivers]').querySelectorAll('[data-import-river-role]');
+              riverEntry.legend = Object.fromEntries(Array.from(fields, field => [field.dataset.importRiverRole, field.value]));
+            } else if (data.importRiverCount !== undefined) {
+              RIVER_COLOUR_KEYS.forEach(key => delete riverEntry[key]);
+              if (event.target.value === 'auto') delete riverEntry.colour_count;
+              else riverEntry.colour_count = Number(event.target.value);
             } else if (data.importRiversTolerance !== undefined) riverEntry.tolerance = Number(event.target.value);
             else if (data.importRiversMode !== undefined) riverEntry.mode = event.target.value;
             else return;
@@ -4261,14 +4290,13 @@
           }
           const riverEntry = state.terrainImportUpload?.guides?.rivers;
           if (riverEntry && target.closest?.('[data-import-rivers-detect]')) {
-            ['river_colour', 'lake_colour', 'basin_colour'].forEach(key => delete riverEntry[key]);
+            RIVER_COLOUR_KEYS.forEach(key => delete riverEntry[key]);
             inspectImportSource();
             return;
           }
-          const riverSample = target.closest?.('[data-import-rivers-sample]');
-          if (riverEntry && riverSample) {
-            riverEntry[riverSample.dataset.importRiversKey] = riverSample.dataset.importRiversSample;
-            inspectImportSource();
+          const riverPicture = target.closest?.('[data-import-river-palette-picture]');
+          if (riverPicture) {
+            findRiverPaint(event, riverPicture);
             return;
           }
           const paintedEntry = state.terrainImportUpload?.guides?.tectonic;

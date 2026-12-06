@@ -2387,6 +2387,8 @@ def inspect(data: bytes, filename: str = "",
         follow = bool(follow_biomes) and _cover_guided(guided)
         result["guides"] = {"layers": guided["reports"], "errors": guided["errors"],
                             "follow_biomes": follow,
+                            **({"river_palette": guided["river_palette"]}
+                               if guided.get("river_palette") else {}),
                             "summary": guided["summary"](bool(follow_biomes)),
                             **({"error_previews": guided["error_previews"]}
                                if guided.get("error_previews") else {})}
@@ -3455,7 +3457,7 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
                 # world's river lines, the ground graded under them.
                 from .river_guide import read as read_river_guide
                 rivers = read_river_guide(entry["data"], entry["filename"], source,
-                                          operations, land, entry)
+                                          operations, land, entry, review=not strict)
                 result["river_guide"] = rivers["record"]
                 result["reports"][layer] = {**rivers["report"], "file_bytes": len(entry["data"]),
                                             "preview_data_url": rivers["preview"]}
@@ -3530,6 +3532,8 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
             if strict:
                 raise
             result["errors"][layer] = str(exc)
+            if layer == "rivers" and getattr(exc, "palette", None):
+                result["river_palette"] = exc.palette
             if getattr(exc, "preview", None):
                 # Boundary lines refused for open ends: each one ringed.
                 result.setdefault("error_previews", {})[layer] = exc.preview
