@@ -79,31 +79,19 @@ From CartoVox 1.0 a build opens for anyone who installs it: there is no access
 code to enter. The invite-only Delta programme, and its codes, ended with
 Delta V16.1.
 
-The latest distributed version is **CartoVox 1.1.2**. Apple Silicon and Windows
+The latest distributed version is **CartoVox 1.1.3**. Apple Silicon and Windows
 installations can update from within CartoVox. On Linux, 1.0.1 links to the
 release page and the 1.1 Debian and portable editions support in-app updates.
 Intel Mac and AppImage users can install updates from the release page.
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `CartoVox-1.1.2-macOS-arm64.dmg` |
-| macOS (Intel) | `CartoVox-1.1.2-macOS-x64.dmg` |
-| Windows x64 | `CartoVox-1.1.2-Windows-Setup.exe` |
-| Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.1.2-Linux-x64.deb` |
-| Other glibc 2.34+ x86-64 | `CartoVox-1.1.2-Linux-x64-glibc2.34-portable.tar.gz` |
-| Single-file Linux app, glibc 2.34+ x86-64 | `CartoVox-1.1.2-Linux-x86_64.AppImage` |
-
-CartoVox 1.1.3 is being built. These are the planned names for its
-installers; they are not downloads yet.
-
-| Platform | Installer |
-| --- | --- |
-| macOS (Apple Silicon) | `CartoVox-1.1.3-macOS-arm64.dmg` (upcoming) |
-| macOS (Intel) | `CartoVox-1.1.3-macOS-x64.dmg` (upcoming) |
-| Windows x64 | `CartoVox-1.1.3-Windows-Setup.exe` (upcoming) |
-| Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.1.3-Linux-x64.deb` (upcoming) |
-| Other glibc 2.34+ x86-64 | `CartoVox-1.1.3-Linux-x64-glibc2.34-portable.tar.gz` (upcoming) |
-| Single-file Linux app, glibc 2.34+ x86-64 | `CartoVox-1.1.3-Linux-x86_64.AppImage` (upcoming) |
+| macOS (Apple Silicon) | `CartoVox-1.1.3-macOS-arm64.dmg` |
+| macOS (Intel) | `CartoVox-1.1.3-macOS-x64.dmg` |
+| Windows x64 | `CartoVox-1.1.3-Windows-Setup.exe` |
+| Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.1.3-Linux-x64.deb` |
+| Other glibc 2.34+ x86-64 | `CartoVox-1.1.3-Linux-x64-glibc2.34-portable.tar.gz` |
+| Single-file Linux app, glibc 2.34+ x86-64 | `CartoVox-1.1.3-Linux-x86_64.AppImage` |
 
 For scale, the **Delta V15 (0.9.16)** installers measure: macOS disk image
 **115.1 MB**, Windows setup **86.8 MB**, Debian package **281.6 MB** and
