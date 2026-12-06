@@ -10,3 +10,12 @@ Keywords=map;worldbuilding;fantasy;atlas;campaign;
 StartupNotify=true
 MimeType=application/x-cartovox;
 StartupWMClass=CartoVox
+Actions=safe-graphics;normal-graphics;
+
+[Desktop Action safe-graphics]
+Name=Start with Safe graphics
+Exec=cartovox --safe-graphics
+
+[Desktop Action normal-graphics]
+Name=Start with the graphics card
+Exec=cartovox --normal-graphics

@@ -282,3 +282,14 @@ def test_windows_asks_again_after_a_failed_launch_even_when_turned_off(tmp_path)
                            logging.getLogger("test.graphics"), argv=[], environ={},
                            platform="win32", ask=lambda *a: asked.append(a) or True) is True
     assert len(asked) == 1
+
+
+def test_the_linux_launcher_entry_offers_both_graphics_starts():
+    """A blank window has no Settings to reach: the menu entry's right-click
+    starts CartoVox with or without the graphics card."""
+    from pathlib import Path
+    entry = (Path(__file__).resolve().parents[1] / "desktop" / "installer" / "linux"
+             / "cartovox.desktop").read_text(encoding="utf-8")
+    assert "Actions=safe-graphics;normal-graphics;" in entry
+    assert f"Exec=cartovox {SAFE_GRAPHICS_FLAG}\n" in entry
+    assert f"Exec=cartovox {NORMAL_GRAPHICS_FLAG}\n" in entry
