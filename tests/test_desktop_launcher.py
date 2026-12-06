@@ -543,6 +543,60 @@ def test_wayland_on_nvidia_runs_the_window_through_xwayland(monkeypatch, tmp_pat
     assert launcher._linux_qt_environment(environ, platform="darwin") == []
     assert environ == session
 
+@pytest.mark.parametrize("output, status, expected", [
+    ("   boolean true\n", 0, "xdgdesktopportal"),
+    ("   boolean false\n", 0, None),
+    ("   boolean true\n", 1, None),
+])
+def test_linux_uses_the_portal_only_with_a_running_desktop_service(
+        monkeypatch, output, status, expected):
+    import subprocess
+    import desktop.launcher as launcher
+
+    address = "unix:path=/run/user/1000/bus"
+
+    def probe(args, **kwargs):
+        assert f"--bus={address}" in args
+        assert args[-2:] == [
+            "org.freedesktop.DBus.NameHasOwner", "string:org.freedesktop.portal.Desktop"]
+        assert kwargs["timeout"] == 1
+        return subprocess.CompletedProcess(args, status, stdout=output)
+
+    monkeypatch.setattr(launcher.subprocess, "run", probe)
+    environ = {"DBUS_SESSION_BUS_ADDRESS": address}
+    notes = launcher._linux_qt_environment(environ, platform="linux")
+    assert environ.get("QT_QPA_PLATFORMTHEME") == expected
+    assert ("desktop file picker" if expected else "default file picker") in notes[-1]
+
+
+@pytest.mark.parametrize("theme", ["gtk3", ""])
+def test_linux_keeps_an_explicit_qt_platform_theme(monkeypatch, theme):
+    import desktop.launcher as launcher
+
+    def unexpected_probe(*args, **kwargs):
+        pytest.fail("A configured theme does not need a portal probe")
+
+    monkeypatch.setattr(launcher.subprocess, "run", unexpected_probe)
+    environ = {"QT_QPA_PLATFORMTHEME": theme, "DBUS_SESSION_BUS_ADDRESS": "unix:path=/unused"}
+    notes = launcher._linux_qt_environment(environ, platform="linux")
+    assert environ["QT_QPA_PLATFORMTHEME"] == theme
+    assert "kept" in notes[-1]
+
+
+def test_linux_uses_the_default_picker_if_the_bus_probe_times_out(monkeypatch):
+    import subprocess
+    import desktop.launcher as launcher
+
+    def time_out(args, **kwargs):
+        raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+
+    monkeypatch.setattr(launcher.subprocess, "run", time_out)
+    environ = {"DBUS_SESSION_BUS_ADDRESS": "unix:path=/unresponsive"}
+    notes = launcher._linux_qt_environment(environ, platform="linux")
+    assert "QT_QPA_PLATFORMTHEME" not in environ
+    assert "default file picker" in notes[-1]
+
+
 class SplashWindow:
     def __init__(self):
         self.loaded = []

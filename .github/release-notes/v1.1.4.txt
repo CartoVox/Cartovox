@@ -11,3 +11,4 @@ CartoVox 1.1.4 follows CartoVox 1.1.3, released on 6 December 2026.
 ## Fixes
 
 - On Linux, opening a dropdown no longer freezes CartoVox on a Wayland desktop with an NVIDIA graphics card. The window now runs through XWayland there; set QT_QPA_PLATFORM=wayland to choose Wayland again.
+- On Linux, CartoVox uses the desktop file picker when its portal is running. You can type a path when opening a map, choosing a folder, or saving a file.

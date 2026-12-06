@@ -19,6 +19,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Callable, Optional
+from urllib.parse import quote
 
 from desktop.api import DesktopApi, FEEDBACK_URL, _open_folder
 from desktop.lifecycle import (
@@ -34,7 +35,7 @@ from desktop.lifecycle import (
 from desktop.downloads import install as install_save_dialogs
 from desktop import app_menu, startup_watch, window_geometry
 from desktop.shell import Handoff, project_paths
-from desktop.linux_update import apply_portable_update
+from desktop.linux_update import apply_portable_update, system_environment
 from desktop.update_install import APPLY_FLAG, apply_mac_update, start_handoff
 from desktop.update_manifest import PROOF_RELEASE_ORIGIN, ReleaseSource, verify_frozen_crypto
 from desktop.licence_gate import (
@@ -121,8 +122,42 @@ def _nvidia_on_wayland(environ) -> bool:
     return wayland and bool(environ.get("DISPLAY")) and NVIDIA_DRIVER_FILE.exists()
 
 
+def _linux_file_picker_theme(environ) -> str:
+    """Have Qt use the desktop picker when the session already owns a portal."""
+    theme = "QT_QPA_PLATFORMTHEME"
+    if theme in environ:
+        return f"{theme} was set to {environ[theme]!r}; kept"
+
+    address = environ.get("DBUS_SESSION_BUS_ADDRESS")
+    runtime_dir = environ.get("XDG_RUNTIME_DIR")
+    if not address and runtime_dir:
+        socket = Path(runtime_dir) / "bus"
+        if socket.is_socket():
+            address = f"unix:path={quote(str(socket))}"
+    if not address:
+        return "No desktop session bus; using Qt's default file picker"
+
+    # NameHasOwner asks the bus itself and does not start the portal. Qt has
+    # not been imported yet, so the theme applies to WebEngine and the
+    # application's open, folder, and save dialogs alike.
+    try:
+        reply = subprocess.run(
+            ["dbus-send", f"--bus={address}", "--dest=org.freedesktop.DBus",
+             "--print-reply=literal", "--reply-timeout=500", "/org/freedesktop/DBus",
+             "org.freedesktop.DBus.NameHasOwner", "string:org.freedesktop.portal.Desktop"],
+            capture_output=True, text=True, timeout=1, env=system_environment(),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "Could not check the desktop portal; using Qt's default file picker"
+    if reply.returncode or reply.stdout.strip() != "boolean true":
+        return "No running desktop portal found; using Qt's default file picker"
+
+    environ[theme] = "xdgdesktopportal"
+    return f"Desktop portal found; using the desktop file picker ({theme}={environ[theme]})"
+
+
 def _linux_qt_environment(environ=None, platform: Optional[str] = None) -> list[str]:
-    """Set the Qt and Chromium graphics choices CartoVox needs on Linux, and
+    """Set the Qt and Chromium startup options CartoVox needs on Linux, and
     return one line per choice for the log (which does not exist yet).
 
     Qt WebEngine hands the window OpenGL textures. With Qt Quick on Vulkan
@@ -153,6 +188,7 @@ def _linux_qt_environment(environ=None, platform: Optional[str] = None) -> list[
         notes.append("Wayland with the NVIDIA driver: the window runs through XWayland "
                      "(QT_QPA_PLATFORM=%s); set QT_QPA_PLATFORM=wayland to override"
                      % LINUX_XWAYLAND_PLATFORM)
+    notes.append(_linux_file_picker_theme(environ))
     return notes
 
 
@@ -1124,7 +1160,7 @@ def main() -> int:
     # a crash).
     if is_worker_process():
         return run_server_worker()
-    linux_graphics_notes = _linux_qt_environment()
+    linux_qt_notes = _linux_qt_environment()
     session = DesktopSession()
     if sys.argv[1:2] == [APPLY_FLAG]:
         if sys.platform not in {"darwin", "linux"} or not getattr(sys, "frozen", False) or len(sys.argv) != 3:
@@ -1181,8 +1217,8 @@ def main() -> int:
         trail = startup_watch.StartupTrail(log_dir)
         log.info("%s (%s) starting on %s, %s logical processors",
                  RELEASE_NAME, APP_VERSION, _system_text(), os.cpu_count() or "?")
-        for note in linux_graphics_notes:
-            log.info("Linux graphics: %s", note)
+        for note in linux_qt_notes:
+            log.info("Linux Qt: %s", note)
         if os.environ.get(startup_watch.WEBVIEW2_ARGUMENTS_ENV):
             log.info("%s is set: '%s'", startup_watch.WEBVIEW2_ARGUMENTS_ENV,
                      os.environ[startup_watch.WEBVIEW2_ARGUMENTS_ENV])
