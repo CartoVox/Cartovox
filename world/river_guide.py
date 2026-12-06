@@ -98,7 +98,7 @@ class RiverGuideError(ValueError):
 
     def __init__(self, message: str, palette: Mapping[str, Any]):
         super().__init__(message)
-        self.palette = palette
+        self.river_palette = palette
 #: A lake colour fills at least the first and less than the second share of
 #: the land; filling more, it is the ground the rivers are drawn on.
 LAKE_INLAND_FILL = (.0005, .5)

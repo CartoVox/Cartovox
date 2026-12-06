@@ -3532,8 +3532,8 @@ def apply_guides(source: Mapping[str, Any], cleaned: Mapping[str, Any],
             if strict:
                 raise
             result["errors"][layer] = str(exc)
-            if layer == "rivers" and getattr(exc, "palette", None):
-                result["river_palette"] = exc.palette
+            if layer == "rivers" and getattr(exc, "river_palette", None):
+                result["river_palette"] = exc.river_palette
             if getattr(exc, "preview", None):
                 # Boundary lines refused for open ends: each one ringed.
                 result.setdefault("error_previews", {})[layer] = exc.preview
