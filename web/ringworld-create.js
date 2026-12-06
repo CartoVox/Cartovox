@@ -131,6 +131,11 @@
     const recipe = choice('recipe', 'Habitat preset', [['garden', 'Garden belt'], ['ocean', 'Ocean belt'],
       ['highland', 'Highland belt'], ['twilight', 'Twilight belt'], ['braided', 'Braided belt'], ['custom', 'Custom']]);
     const circumference = number('flat_width_km', 'Circumference (km)', 12000, 5, 40000, 'any');
+    const dimensionNote = element('p');
+    dimensionNote.className = 'field-note';
+    dimensionNote.setAttribute('role', 'status');
+    dimensionNote.hidden = true;
+    group.append(dimensionNote);
     const width = number('flat_height_km', 'Belt width (km)', 2000, 5, 20000, 'any');
     const gravity = number('gravity', 'Surface gravity (m/s²)', 9.80665, 0.5, 40, 'any');
     const physics = choice('physics', 'Habitat physics', [['linked', 'Linked dimensions and spin'], ['override', 'Author override']]);
@@ -222,11 +227,25 @@
       for (const input of advancedFields) input.parentElement.hidden = !advanced;
       const overridden = physics.value === 'override';
       const tau = 2 * Math.PI;
+      radiusInput.min = overridden ? '0.000001' : String(Number(circumference.min) / tau);
+      radiusInput.max = overridden ? '1000000000' : String(Number(circumference.max) / tau);
+      circumference.parentElement.firstElementChild.textContent = overridden
+        ? t('Mapped belt length (km)') : t('Circumference (km)');
+      radiusInput.parentElement.firstElementChild.textContent = overridden
+        ? t('Physical radius (km)') : t('Radius (km)');
       let radius = circumference.valueAsNumber / tau;
       if (changed === radiusInput && !overridden) {
         radius = radiusInput.valueAsNumber;
         if (radius > 0) circumference.value = String(radius * tau);
       } else if (overridden && radiusInput.value) radius = radiusInput.valueAsNumber;
+      const dimensionHelp = overridden
+        ? t('The mapped length and physical radius are independent in Author override. The map can show just one stretch of a larger ring.')
+        : circumference.validity.rangeOverflow
+          ? t('A linked ring can be at most {length} km around. Use Author override for a larger physical radius.', {
+            length: Number(circumference.max).toLocaleString(),
+          }) : '';
+      dimensionNote.hidden = !dimensionHelp;
+      if (dimensionNote.textContent !== dimensionHelp) dimensionNote.textContent = dimensionHelp;
       let hours = tau * Math.sqrt(radius * 1000 / gravity.valueAsNumber) / 3600;
       if (changed === rpm) hours = 1 / (rpm.valueAsNumber * 60);
       else if (changed === speed) hours = tau * radius / (3600 * speed.valueAsNumber);
@@ -236,7 +255,8 @@
       }
       for (const [input, value] of [[radiusInput, radius], [periodInput, hours],
         [rpm, 1 / (60 * hours)], [speed, tau * radius / (3600 * hours)]]) {
-        if (input !== changed) input.value = Number.isFinite(value) ? String(Number(value.toPrecision(12))) : '';
+        if (input !== changed) input.value = !Number.isFinite(value) ? ''
+          : input === radiusInput ? String(value) : String(Number(value.toPrecision(12)));
       }
       note.parentElement.hidden = !advanced || !overridden;
       if (changed === light && light.value === 'orbital' && brightness.value === '700') flux.value = '1361';

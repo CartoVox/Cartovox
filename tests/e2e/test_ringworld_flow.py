@@ -245,3 +245,54 @@ def test_inspect_workshop_settings_and_wide_candidates(atlas_page):
         viewer.get_by_role('button', name='Close', exact=True).click()
         expect(workshop.locator('.ringworld-footer output')).to_contain_text('701')
         workshop.locator('[data-panel-close]').click()
+
+
+@pytest.mark.viewports("desktop")
+def test_radius_and_mapped_length_follow_the_selected_physics(atlas_page):
+    page = atlas_page.page
+    open_library_shape(page, "ringworld")
+    form = page.locator("#ringworld-dialog form")
+    depth = form.locator('[name="controls"]')
+    scale = form.locator('[name="scale"]')
+    radius = form.locator('[name="radius"]')
+    length = form.locator('[name="flat_width_km"]')
+    physics = form.locator('[name="physics"]')
+
+    assert radius.is_hidden()
+    scale.select_option("habitat")
+    depth.select_option("advanced")
+    assert float(radius.input_value()) == pytest.approx(4.0)
+    scale.select_option("ring")
+    assert float(radius.input_value()) == pytest.approx(12000 / (2 * np.pi))
+    scale.select_option("huge")
+    assert float(radius.input_value()) == pytest.approx(40000 / (2 * np.pi))
+    radius.fill("1000")
+    assert float(length.input_value()) == pytest.approx(2000 * np.pi)
+    length.fill("12000")
+    assert float(radius.input_value()) == pytest.approx(12000 / (2 * np.pi))
+    radius.fill("7000")
+    assert length.evaluate("el => el.validity.rangeOverflow")
+    assert radius.evaluate("el => el.validity.rangeOverflow")
+    assert form.get_by_text("A linked ring can be at most", exact=False).is_visible()
+    scale.select_option("ring")
+    scale.select_option("huge")
+    assert radius.evaluate("el => el.validity.valid")
+    radius.fill("1000")
+
+    physics.select_option("override")
+    assert form.get_by_label("Mapped belt length (km)").is_visible()
+    assert form.get_by_label("Physical radius (km)").is_visible()
+    assert form.get_by_text("The mapped length and physical radius are independent", exact=False).is_visible()
+    radius.fill("10000")
+    assert float(length.input_value()) == pytest.approx(2000 * np.pi)
+    length.fill("10000")
+    assert radius.input_value() == "10000"
+    for preset, mapped in (("habitat", 25.1327412), ("ring", 12000), ("huge", 40000)):
+        scale.select_option(preset)
+        assert float(length.input_value()) == mapped
+        assert radius.input_value() == "10000"
+    depth.select_option("simple")
+    assert radius.is_hidden()
+    assert radius.input_value() == "10000"
+    assert form.get_by_label("Mapped belt length (km)").is_visible()
+    assert form.get_by_text("The mapped length and physical radius are independent", exact=False).is_visible()
