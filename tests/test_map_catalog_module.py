@@ -580,6 +580,41 @@ def test_the_projection_control_shows_the_worlds_presentation_and_changes_it():
     assert json.loads(patch[2]) == {"projection": "robinson"}
     assert result["after"]["lens"] == "robinson"
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('projection,expected_status,expected_projection', [
+    ('robinson', 'Saved. New worlds start in this look and projection.', 'robinson'),
+    ('icosahedron-turn-p01234', 'Saved. New worlds start in this look.', 'equal-earth'),
+])
+def test_the_look_on_screen_becomes_the_new_world_default(projection, expected_status,
+                                                          expected_projection):
+    """M3: Make these my defaults under Map look keeps the look and shallows in
+    the app's preferences and the projection in Create's own control; this
+    world's presentation is not sent anywhere."""
+    result = _run("""
+      const button=control('btn-map-look-defaults'), status=control('map-look-defaults-status');
+      const create=control('header-map-projection');
+      create.options=['equirectangular','equal-earth','robinson'].map(value=>({value}));
+      create.value='equal-earth';
+      const changes=[];create.dispatchEvent=event=>changes.push([event.type,create.value]);
+      Object.assign(nodes,{'btn-map-look-defaults':button,'map-look-defaults-status':status,
+        'header-map-projection':create});
+      const saved=[];const preferences={set:changes=>saved.push(changes)};
+      const calls=[];
+      const state={...baseState,mapPresentation:{projection:PROJECTION,map_style:'woodcut',shallows:'ripples'}};
+      class Event{constructor(type){this.type=type;}}
+      const controller=mapCatalog.create({document,elements,state,preferences,Event,
+        fetch:async(url,options={})=>{calls.push([url,options.method||'GET']);return {ok:true};}});
+      controller.init();
+      button.listeners.get('click').forEach(handler=>handler({}));
+      process.stdout.write(JSON.stringify({saved,changes,status:status.textContent,
+        projection:create.value,sent:calls.filter(call=>call[1]!=='GET')}));
+    """.replace('PROJECTION', json.dumps(projection)))
+    assert result["saved"] == [{"defaults": {"mapLook": {"map_style": "woodcut", "shallows": "ripples"}}}]
+    assert result["status"] == expected_status
+    assert result["projection"] == expected_projection
+    assert result["changes"] == ([["change", "robinson"]] if projection == "robinson" else [])
+    assert result["sent"] == []
+
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_returning_from_scenes_reopens_the_map_the_world_was_left_on():

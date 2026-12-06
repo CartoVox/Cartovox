@@ -529,6 +529,44 @@ def test_new_simulation_resets_an_old_atlas_title_and_destination():
     """)
     assert result == {'title': 'Building your world', 'destination': 'studio', 'button': 'Open the map'}
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('new_world,edition,look,expected', [
+    (True, 'none', {'map_style': 'dusk', 'shallows': 'glow'}, [{'map_style': 'dusk'}]),
+    (True, 'none', {'map_style': 'natural', 'shallows': 'ripples'}, [{'shallows': 'ripples'}]),
+    (True, 'none', None, []),
+    (True, 'bound', {'map_style': 'dusk'}, []),
+    (False, 'none', {'map_style': 'dusk'}, []),
+])
+def test_a_world_create_built_opens_in_the_default_look(new_world, edition, look, expected):
+    """M3: the map look made the default is set on a world Create has just
+    built, before it opens; an import, a bound edition or nothing saved leaves
+    the world exactly as the build wrote it."""
+    result = _run("""
+      const look = LOOK;
+      const order = [], patches = [];
+      const state = {activeWorldId:'built'};
+      const preferences = {get:()=>({defaults: look ? {mapLook: look} : {}})};
+      const controller = generationRunner.create({document,state,elements,preferences,
+        setInterval,clearInterval,loadArchive:async()=>{},
+        loadWorldIntoStudio:async id=>order.push(['open', id]),
+        fetch:async(url, options)=>{
+          if (options?.method === 'PATCH') {
+            patches.push(JSON.parse(options.body)); order.push(['patch', url]);
+            return {ok:true, json:async()=>({})};
+          }
+          return {ok:true,json:async()=>({status:'completed',world_id:'built',kind:'generation',
+            outputs:{atlas_edition:{state:EDITION}},progress:100,logs:[],log_from:0,log_total:0})};
+        }});
+      controller.init();controller.poll('built',{kind:'generation', newWorld:NEW});
+      timerCallbacks.get(2)().then(()=>{
+        controller.dispose();process.stdout.write(JSON.stringify({order,patches}));});
+    """.replace('LOOK', json.dumps(look)).replace('EDITION', json.dumps(edition))
+       .replace('NEW', json.dumps(new_world)))
+    assert result['patches'] == expected
+    if expected:
+        assert result['order'][0] == ['patch', '/api/worlds/built/presentation']
+    assert ['open', 'built'] in result['order']
+
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_recipe_takes_the_new_world_name_after_the_library_refresh():

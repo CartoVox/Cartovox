@@ -74,6 +74,126 @@
     'cartographer+worldbuilder': 'Cartographer + Worldbuilder',
   });
 
+  /* Your defaults (M3): where a new vector map setup and a new world's map
+     start. Every value is one the dialog that uses it offers (the vector
+     map setup in index.html, world/map_appearance.py's looks and shallows),
+     and a test compares the lists. Unlike the rest of the record, an
+     unknown key here is dropped, not carried: a default is fed straight
+     into a dialog, so only a published value may ride. Nothing in world/ or
+     studio_routes reads these; a world's own presentation.json stays its own. */
+  const VECTOR_SIZES = Object.freeze(['a4', 'a3', 'a2', 'a1', 'a0', 'letter', 'tabloid',
+    'poster-24', 'poster-36', 'poster-18x24', 'poster-24x36', 'poster-27x40', 'custom']);
+  const MAP_LOOKS = Object.freeze(['natural', 'verdant', 'graphical', 'parchment', 'dusk',
+    'tropical', 'ember', 'aurora', 'classic', 'tints', 'tints_fine', 'fantasy', 'paper',
+    'illustrated', 'satellite', 'vintage', 'ink_wash', 'minimal', 'night', 'blueprint',
+    'woodcut', 'watercolour', 'portolan', 'admiralty']);
+  const DEFAULT_GROUPS = Object.freeze({
+    vectorMap: Object.freeze({
+      style: Object.freeze(['standard', 'wall', 'sea-chart']),
+      format: Object.freeze(['svg', 'pdf']),
+      land: Object.freeze(['bands', 'biomes', 'flat']),
+      size: VECTOR_SIZES,
+      colour: Object.freeze(['srgb', 'cmyk']),
+      edges: Object.freeze(['margins', 'bleed']),
+      pageUnit: Object.freeze(['in', 'mm']),
+      seaChartProjection: Object.freeze(['cahill', 'waterman']),
+    }),
+    mapLook: Object.freeze({
+      map_style: MAP_LOOKS,
+      shallows: Object.freeze(['glow', 'soft', 'flat', 'ripples']),
+    }),
+  });
+  // A custom sheet's sides, as the setup's own number fields hold them.
+  const PAGE_SIDES = Object.freeze(['pageWidth', 'pageHeight']);
+  const MAX_PAGE_SIDE = 2000;
+
+  function pageSide(value) {
+    if (typeof value !== 'string' && typeof value !== 'number') return '';
+    const text = String(value).trim();
+    const number = Number(text);
+    return text && text.length <= 12 && Number.isFinite(number)
+      && number > 0 && number <= MAX_PAGE_SIDE ? text : '';
+  }
+
+  function normalizeDefaults(raw) {
+    const source = isPlainObject(raw) ? raw : {};
+    const result = {};
+    Object.entries(DEFAULT_GROUPS).forEach(([group, fields]) => {
+      const given = isPlainObject(source[group]) ? source[group] : {};
+      const kept = {};
+      Object.keys(fields).forEach(key => {
+        const value = pick(fields[key], given[key], undefined);
+        if (value !== undefined) kept[key] = value;
+      });
+      // A custom sheet's sides and unit ride only with a custom sheet.
+      if (group === 'vectorMap') {
+        if (kept.size === 'custom') {
+          PAGE_SIDES.forEach(key => {
+            const side = pageSide(given[key]);
+            if (side) kept[key] = side;
+          });
+        } else {
+          delete kept.pageUnit;
+        }
+      }
+      if (Object.keys(kept).length) result[group] = kept;
+    });
+    return result;
+  }
+
+  /* What is saved, in plain words, for the Your defaults list: one row per
+     choice, naming the keys its Forget removes. English here; the surface
+     translates each part. */
+  const DEFAULT_LABELS = Object.freeze({
+    'vectorMap.style': ['Vector map sheet look', {
+      standard: 'Standard sheet', wall: 'Wall map for print', 'sea-chart': 'Sea chart for print' }],
+    'vectorMap.format': ['Vector map format', { svg: 'SVG, named layers', pdf: 'PDF, one page' }],
+    'vectorMap.land': ['Vector map land', {
+      bands: 'Elevation bands', biomes: 'Biomes', flat: 'One flat colour' }],
+    'vectorMap.size': ['Vector map sheet size', {
+      a4: 'A4, 297 mm', a3: 'A3, 420 mm', a2: 'A2, 594 mm', a1: 'A1, 841 mm', a0: 'A0, 1,189 mm',
+      letter: 'US Letter, 11 in', tabloid: 'US Tabloid, 17 in', 'poster-24': 'Poster, 24 in',
+      'poster-36': 'Poster, 36 in', 'poster-18x24': 'Poster, exactly 18 x 24 in',
+      'poster-24x36': 'Poster, exactly 24 x 36 in', 'poster-27x40': 'Poster, exactly 27 x 40 in',
+      custom: 'Custom poster size' }],
+    'vectorMap.colour': ['Vector map colour', { srgb: 'Screen (sRGB)', cmyk: 'Print (CMYK)' }],
+    'vectorMap.edges': ['Vector map page edges', {
+      margins: 'White margins', bleed: 'Bleed and crop marks' }],
+    'vectorMap.seaChartProjection': ['Sea chart projection', {
+      cahill: 'Cahill butterfly', waterman: 'Waterman butterfly' }],
+    'mapLook.map_style': ['Map look for new worlds', {
+      natural: 'Natural', verdant: 'Verdant', graphical: 'Graphical relief', parchment: 'Parchment',
+      dusk: 'Dusk', tropical: 'Tropical', ember: 'Ember', aurora: 'Aurora', classic: 'Classic',
+      tints: 'Layer tints', tints_fine: 'Layer tints, fine', fantasy: 'Pastel fantasy',
+      paper: 'Old paper', illustrated: 'Illustrated', satellite: 'Satellite',
+      vintage: 'Vintage atlas', ink_wash: 'Ink and wash', minimal: 'Modern minimal',
+      night: 'Night atlas', blueprint: 'Blueprint', woodcut: 'Woodcut',
+      watercolour: 'Watercolour', portolan: 'Portolan vellum', admiralty: 'Admiralty chart' }],
+    'mapLook.shallows': ['Shallows for new worlds', {
+      glow: 'Shelf glow', soft: 'Soft shallows', flat: 'Flat sea', ripples: 'Ripple lines' }],
+  });
+
+  function defaultRows(raw) {
+    const saved = normalizeDefaults(raw);
+    const rows = [];
+    Object.keys(DEFAULT_LABELS).forEach(path => {
+      const [group, key] = path.split('.');
+      const value = saved[group]?.[key];
+      if (value === undefined) return;
+      const [label, values] = DEFAULT_LABELS[path];
+      const row = { group, keys: [key], label, value: values[value] || String(value) };
+      if (path === 'vectorMap.size' && value === 'custom') {
+        row.keys = ['size', 'pageUnit', ...PAGE_SIDES];
+        const sides = PAGE_SIDES.map(side => saved.vectorMap[side]);
+        if (sides.every(Boolean)) {
+          row.sheet = { width: sides[0], height: sides[1], unit: saved.vectorMap.pageUnit || 'in' };
+        }
+      }
+      rows.push(row);
+    });
+    return rows;
+  }
+
   /* Browser chrome follows the selected built-in palette. */
   const THEME_COLORS = Object.freeze({
     'atlas-dark': '#0d0f15',
@@ -118,6 +238,8 @@
       writingSave: 'typing',
       mapDetail: 'auto',
     }),
+    // Your defaults (M3): empty until the author saves one.
+    defaults: Object.freeze({}),
   });
 
   const FIELDS = Object.freeze({
@@ -147,6 +269,7 @@
       version: SCHEMA_VERSION,
       appearance: Object.assign({}, DEFAULTS.appearance),
       workspace: { ...DEFAULTS.workspace, customise: customiseModel?.normalise() || {} },
+      defaults: {},
     };
   }
 
@@ -196,6 +319,7 @@
     result.workspace = normalizeSection(
       'workspace', source.workspace, DEFAULTS.workspace);
     result.workspace.customise = customiseModel?.normalise(result.workspace.customise) || {};
+    result.defaults = normalizeDefaults(source.defaults);
     // The desktop updater owns this preference. Drop the previous browser key.
     delete result.updates;
     return result;
@@ -748,13 +872,17 @@
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
                                    'surface', 'candidateResultsFolded', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
           performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail'] },
+          // Your defaults (M3). Create's own record is reset by the surface,
+          // through the controls Create owns.
+          defaults: { defaults: Object.keys(DEFAULT_GROUPS) },
         };
         const owned = OWNS[name];
         if (!owned) return controller.get();
         const next = normalize(current);
         Object.entries(owned).forEach(([section, fields]) => {
           fields.forEach(field => {
-            next[section][field] = DEFAULTS[section][field];
+            if (DEFAULTS[section][field] === undefined) delete next[section][field];
+            else next[section][field] = DEFAULTS[section][field];
           });
         });
         current = write(storage, next);
@@ -916,6 +1044,21 @@
       'gen-atlas-continents': 'header-atlas-continents',
       'gen-atlas-regions': 'header-atlas-regions',
       'gen-atlas-label-output': 'header-atlas-label-output',
+      // The projection a new world's maps open in (M3): Create's own control.
+      'gen-map-projection': 'header-map-projection',
+    };
+    /* Create's built-in answer for each bound control, as its own reset
+       (create-generation-controls.js resetPreferences) sets it, and the
+       name the Your defaults list gives a choice that differs. */
+    const GENERATION_DEFAULTS = {
+      'gen-tier': ['full', 'Simulation detail'],
+      'gen-atlas': [true, 'Illustrated atlas'],
+      'gen-atlas-world': [true, 'World plate'],
+      'gen-atlas-continents': [true, 'Continent plates'],
+      'gen-atlas-regions': [true, 'Region plates'],
+      'gen-atlas-label-output': ['both', 'Atlas lettering'],
+      'gen-atlas-world-format': ['projected', 'World atlas formats'],
+      'gen-map-projection': ['equal-earth', 'Map projection'],
     };
 
     /* A binding target is either one element by id, or a radio group named
@@ -958,6 +1101,88 @@
           ? t('The atlas is the slowest stage: often 20+ minutes.')
           : t('Plates can be added later without re-simulating.');
       }
+    }
+
+    /* Move one of Create's controls the way the author would, so Create's
+       own change handler saves its record (cartovox.generationOptions). */
+    function setGenerationControl(name, value) {
+      const source = boundSource(GENERATION_BINDINGS[name] || '');
+      if (!source) return;
+      const changed = source.type === 'checkbox'
+        ? source.checked !== value : source.value !== value;
+      if (!changed) return;
+      if (source.type === 'checkbox') source.checked = value;
+      else source.value = value;
+      source.dispatchEvent(new context.Event('change', { bubbles: true }));
+    }
+
+    /* Your defaults (M3): Create's choices that differ from its own, then
+       the saved vector map and map look defaults, each with a Forget. */
+    function yourDefaultRows() {
+      const rows = [];
+      Object.entries(GENERATION_DEFAULTS).forEach(([name, [builtIn, label]]) => {
+        const here = dialog.querySelector(`[name="${name}"]`);
+        const source = boundSource(GENERATION_BINDINGS[name]);
+        if (!here || !source) return;
+        const value = source.type === 'checkbox' ? source.checked : source.value;
+        if (value === builtIn || value === '') return;
+        const shown = typeof value === 'boolean' ? t(value ? 'On' : 'Off')
+          : here.selectedOptions?.[0]?.textContent?.trim() || value;
+        rows.push({ forget: `create:${name}`, label: t(label), value: shown });
+      });
+      defaultRows(controller.get().defaults).forEach(row => {
+        const sheet = row.sheet ? t('{width} x {height} {unit}', { width: row.sheet.width,
+          height: row.sheet.height, unit: row.sheet.unit === 'mm' ? t('mm') : t('in|length') }) : '';
+        rows.push({ forget: `${row.group}:${row.keys.join(',')}`, label: t(row.label),
+          value: sheet ? `${t(row.value)}, ${sheet}` : t(row.value) });
+      });
+      return rows;
+    }
+
+    function renderYourDefaults() {
+      const list = doc.getElementById('settings-your-defaults-list');
+      if (!list) return;
+      const rows = yourDefaultRows();
+      list.replaceChildren(...rows.map(row => {
+        const item = doc.createElement('li');
+        const text = doc.createElement('span');
+        text.textContent = t('{label}: {value}', { label: row.label, value: row.value });
+        const forget = doc.createElement('button');
+        forget.type = 'button';
+        forget.className = 'text-btn';
+        forget.dataset.forgetDefault = row.forget;
+        forget.textContent = t('Forget');
+        forget.setAttribute('aria-label', t('Forget {choice}', { choice: row.label }));
+        item.append(text, forget);
+        return item;
+      }));
+      const empty = doc.getElementById('settings-your-defaults-empty');
+      if (empty) empty.hidden = rows.length > 0;
+    }
+
+    function forgetDefault(spec) {
+      const [group, keys] = String(spec || '').split(':');
+      if (group === 'create') {
+        const builtIn = GENERATION_DEFAULTS[keys]?.[0];
+        if (builtIn !== undefined) setGenerationControl(keys, builtIn);
+        syncGenerationControls();
+      } else if (DEFAULT_GROUPS[group]) {
+        const saved = Object.assign({}, controller.get().defaults[group]);
+        keys.split(',').forEach(key => { delete saved[key]; });
+        controller.set({ defaults: { [group]: saved } });
+      }
+      renderYourDefaults();
+    }
+
+    // Restore defaults on the block: the saved defaults, and Create's
+    // listed choices back to Create's own.
+    function restoreYourDefaults() {
+      controller.resetSection('defaults');
+      Object.entries(GENERATION_DEFAULTS).forEach(([name, [builtIn]]) => {
+        setGenerationControl(name, builtIn);
+      });
+      syncGenerationControls();
+      renderYourDefaults();
     }
 
     /* About: what is running, and where it came from.
@@ -1474,6 +1699,7 @@
       set('writing-save', prefs.workspace.writingSave);
       set('map-detail-default', prefs.workspace.mapDetail);
       syncGenerationControls();
+      renderYourDefaults();
       // Following the system is only honest if it says what it resolved to.
       const note = doc.getElementById('app-theme-system-note');
       if (note) {
@@ -1640,9 +1866,16 @@
         context.AtlasCommand?.instance?.showCheat?.(true);
         return;
       }
+      const forget = event.target.closest('[data-forget-default]');
+      if (forget) {
+        forgetDefault(forget.dataset.forgetDefault);
+        say(t('Default forgotten'));
+        return;
+      }
       const sectionReset = event.target.closest('[data-settings-reset-section]');
       if (sectionReset) {
-        controller.resetSection(sectionReset.dataset.settingsResetSection);
+        if (sectionReset.dataset.settingsResetSection === 'defaults') restoreYourDefaults();
+        else controller.resetSection(sectionReset.dataset.settingsResetSection);
         syncControls();
         // Not confirmed: it resets the few choices on this page, and says which.
         const RESTORED = {
@@ -1650,6 +1883,7 @@
           accessibility: t('Accessibility defaults restored: text size and motion.'),
           workspace: t('Workspace defaults restored: startup destination, title screen, how much to show and remembered sections.'),
           performance: t('Performance defaults restored: memory, cores, priority, undo steps, saving and map detail. GPU acceleration is unchanged.'),
+          defaults: t('Your defaults restored: vector maps, map look and new world choices.'),
         };
         // The machine's own settings live with the local server
         // (world/performance.py); the pages that show them follow the event.
@@ -1908,6 +2142,7 @@
           source.dispatchEvent(new context.Event('change', { bubbles: true }));
         }
         syncGenerationControls();
+        renderYourDefaults();
         say(t('Saved for new generation runs'));
         return;
       }
@@ -1953,7 +2188,7 @@
       const source = boundSource(spec);
       const targets = source?.radios || (source ? [source] : []);
       targets.forEach(target => target.addEventListener?.('change', () => {
-        if (isOpen()) syncGenerationControls();
+        if (isOpen()) { syncGenerationControls(); renderYourDefaults(); }
       }));
     });
 
@@ -2025,8 +2260,12 @@
     THEME_COLORS,
     DEFAULTS,
     FIELDS,
+    DEFAULT_GROUPS,
+    DEFAULT_LABELS,
     defaults,
     normalize,
+    normalizeDefaults,
+    defaultRows,
     read,
     write,
     clear,

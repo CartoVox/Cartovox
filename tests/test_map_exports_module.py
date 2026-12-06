@@ -916,6 +916,84 @@ def test_the_vector_setup_remembers_its_last_choices():
     assert result == {"format": "pdf", "size": "a1", "land": "bands",
                       "layers": ["ocean", "land", "labels"]}
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_your_defaults_start_the_vector_setup_and_are_saved_from_it():
+    """M3: Make these my defaults keeps the setup's choices in the app's
+    preferences; the first setup of a session starts from them instead of the
+    last download's, and choices made since in the session stand."""
+    result = _run("""
+      function select(id,values){const node=control(id);node.options=values.map(value=>({value}));
+        node.value=values[0];nodes.set(id,node);return node;}
+      for (const id of ['btn-dl-vector-map','vector-map-modal','vector-map-layers','vector-map-projection',
+        'vector-map-note','vector-map-status','btn-vector-map-export','btn-vector-map-close','btn-vector-map-cancel',
+        'btn-vector-map-defaults','vector-map-defaults-status','vector-map-page-width','vector-map-page-height']) {
+        nodes.set(id, control(id));
+      }
+      select('vector-map-style',['standard','wall','sea-chart']);
+      select('vector-map-format',['svg','pdf']);select('vector-map-land',['bands','biomes','flat']);
+      select('vector-map-size',['a3','a1','custom']);select('vector-map-colour',['srgb','cmyk']);
+      select('vector-map-edges',['margins','bleed']);select('vector-map-page-unit',['in','mm']);
+      nodes.get('vector-map-page-width').value='24';nodes.get('vector-map-page-height').value='36';
+      const layerNames=['ocean','land','coastline','harbours','soundings','labels'];
+      const boxes=layerNames.map(value=>({value,checked:true,defaultChecked:!['harbours','soundings'].includes(value)}));
+      boxes.forEach(box=>{box.checked=box.defaultChecked;});
+      document.querySelectorAll=selector=>selector.includes('vector-map-layer')?boxes:[];
+      const settings=require(%(settings)s);
+      let record=settings.normalize({});
+      const preferences={get:()=>settings.normalize(record),
+        set(changes){record={...record,defaults:{...record.defaults,...changes.defaults}};return this.get();}};
+      const saved=new Map();
+      saved.set('cartovox.vectorMapChoices.v1',JSON.stringify({format:'svg',size:'a1',land:'biomes'}));
+      const storage={getItem:key=>saved.get(key)??null,setItem:(key,value)=>saved.set(key,value)};
+      const projection={activeId:()=>'robinson',canTurn:()=>false,centreLongitude:()=>0,
+        describe:id=>({short:id})};
+      const event={preventDefault(){}};
+      // The author sets a sea chart up and makes it their default.
+      const first=exportsModule.create({...base,storage,preferences,projection});first.init();
+      first.showVectorSetup(event);
+      nodes.get('vector-map-style').value='sea-chart';
+      nodes.get('vector-map-style').listeners.get('change').forEach(handler=>handler(event));
+      nodes.get('vector-map-size').value='custom';
+      nodes.get('vector-map-page-unit').value='mm';
+      nodes.get('vector-map-page-width').value='600';nodes.get('vector-map-page-height').value='900';
+      nodes.get('btn-vector-map-defaults').listeners.get('click').forEach(handler=>handler(event));
+      const status=nodes.get('vector-map-defaults-status').textContent;
+      const kept=JSON.parse(JSON.stringify(preferences.get().defaults));
+      first.dispose();
+      // A new session, every control back at its default: the setup opens on the saved defaults.
+      for (const id of ['vector-map-style','vector-map-format','vector-map-land','vector-map-size',
+        'vector-map-colour','vector-map-edges','vector-map-page-unit']) nodes.get(id).value=nodes.get(id).options[0].value;
+      nodes.get('vector-map-page-width').value='24';nodes.get('vector-map-page-height').value='36';
+      boxes.forEach(box=>{box.checked=box.defaultChecked;});
+      record={...record,defaults:{...record.defaults,vectorMap:{...record.defaults.vectorMap,seaChartProjection:'waterman'}}};
+      const second=exportsModule.create({...base,storage,preferences,projection});second.init();
+      const choices=second.showVectorSetup(event);
+      const opened=Object.fromEntries(['vector-map-style','vector-map-format','vector-map-land','vector-map-size',
+        'vector-map-colour','vector-map-page-unit','vector-map-page-width','vector-map-page-height']
+        .map(id=>[id,nodes.get(id).value]));
+      const layers=boxes.filter(box=>box.checked).map(box=>box.value);
+      // A choice made since stands when the setup opens again in this session.
+      nodes.get('vector-map-format').value='svg';
+      second.showVectorSetup(event);
+      const again=nodes.get('vector-map-format').value;
+      process.stdout.write(JSON.stringify({status,kept,opened,layers,again,projection:choices.projection}));
+    """ % {"settings": json.dumps((WEB / "app-settings.js").as_posix())})
+    assert result["status"] == "Saved. New vector maps start from these choices."
+    assert result["kept"] == {"vectorMap": {
+        "style": "sea-chart", "format": "pdf", "land": "flat", "size": "custom", "colour": "cmyk",
+        "edges": "margins", "pageUnit": "mm", "pageWidth": "600", "pageHeight": "900",
+        "seaChartProjection": "cahill"}}
+    # The saved defaults win over the last download's choices.
+    assert result["opened"] == {
+        "vector-map-style": "sea-chart", "vector-map-format": "pdf", "vector-map-land": "flat",
+        "vector-map-size": "custom", "vector-map-colour": "cmyk", "vector-map-page-unit": "mm",
+        "vector-map-page-width": "600", "vector-map-page-height": "900"}
+    # A print look ticks its own layers.
+    assert result["layers"] == ["ocean", "land", "coastline", "harbours", "soundings", "labels"]
+    assert result["again"] == "svg"
+    # A sea chart off a butterfly view uses the butterfly made the default.
+    assert result["projection"] == "waterman"
+
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_polyhedral_setup_remembers_its_last_choices():

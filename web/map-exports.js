@@ -398,6 +398,7 @@
           listen(node(id), 'input', renderVectorSetup);
         }
         listen(node('btn-vector-map-export'), 'click', startVectorDownload);
+        listen(node('btn-vector-map-defaults'), 'click', saveVectorDefaults);
         listen(node('btn-vector-map-close'), 'click', closeVectorSetup);
         listen(node('btn-vector-map-cancel'), 'click', closeVectorSetup);
         listen(node('btn-dl-stretched'), 'click', event =>
@@ -1134,7 +1135,9 @@
         const style = starPoster ? 'standard' : node('vector-map-style')?.value || 'standard';
         const view = vectorView();
         if (style === 'sea-chart' && !VECTOR_BUTTERFLIES.has(view.projection)) {
-          view.projection = 'cahill';
+          // The butterfly the author made their default, or Cahill's.
+          const chosen = savedVectorDefaults()?.seaChartProjection;
+          view.projection = VECTOR_BUTTERFLIES.has(chosen) ? chosen : 'cahill';
           view.centre = 0;
         }
         return {
@@ -1231,26 +1234,30 @@
         'settlements', 'pins', 'labels', 'frame', 'key'];
       const VECTOR_SEA_CHART_LAYERS = ['ocean', 'sea-depths', 'land', 'lakes', 'coastline',
         'routes', 'graticule', 'harbours', 'labels', 'soundings', 'frame', 'key'];
+      function tickLookLayers(style) {
+        const layers = style === 'sea-chart' ? VECTOR_SEA_CHART_LAYERS : VECTOR_WALL_LAYERS;
+        const boxes = [...(doc.querySelectorAll?.('input[name="vector-map-layer"]') || [])];
+        for (const box of boxes) {
+          box.checked = style === 'sea-chart' || style === 'wall'
+            ? layers.includes(box.value) : Boolean(box.defaultChecked);
+        }
+      }
       function applyVectorLook() {
         const style = node('vector-map-style')?.value;
         const chart = style === 'sea-chart';
-        const layers = chart ? VECTOR_SEA_CHART_LAYERS : VECTOR_WALL_LAYERS;
         const pick = (id, value) => {
           const select = node(id);
           if (!select) return;
           const option = [...(select.options || [])].find(item => item.value === value);
           if (!select.options || (option && !option.disabled)) select.value = value;
         };
-        const boxes = [...(doc.querySelectorAll?.('input[name="vector-map-layer"]') || [])];
         if (chart || style === 'wall') {
           pick('vector-map-format', 'pdf');
           if (!VECTOR_EXACT_SIZES.has(node('vector-map-size')?.value)) pick('vector-map-size', 'poster-24x36');
           pick('vector-map-colour', 'cmyk');
           pick('vector-map-land', chart ? 'flat' : 'bands');
-          for (const box of boxes) box.checked = layers.includes(box.value);
-        } else {
-          for (const box of boxes) box.checked = Boolean(box.defaultChecked);
         }
+        tickLookLayers(style);
         return renderVectorSetup();
       }
 
@@ -1437,6 +1444,8 @@
         modal.classList.remove('hidden');
         closeMenu();
         restoreVectorChoices();
+        const defaultsStatus = node('vector-map-defaults-status');
+        if (defaultsStatus) defaultsStatus.textContent = '';
         populateVectorRealmPalettes(worldId);
         followViewInVectorSetup();
         const choices = renderVectorSetup();
@@ -1536,9 +1545,60 @@
           }));
         } catch (_error) { /* a full or blocked store just forgets */ }
       }
+      /* Your defaults (M3): "Make these my defaults" keeps the setup's sheet
+         look, format, land, paper, colour and edges in the app's preferences
+         (app-settings.js `defaults.vectorMap`), never in a world. The first
+         setup of a session starts from them; without any, from the last
+         download's choices as before. Choices made since in the session
+         stand: this runs once. */
+      const preferences = () => context.preferences || globalThis.atlasAppSettings || null;
+      function savedVectorDefaults() {
+        const saved = preferences()?.get?.()?.defaults?.vectorMap;
+        return saved && typeof saved === 'object' && Object.keys(saved).length ? saved : null;
+      }
+      function applyVectorDefaults(saved) {
+        const offer = (id, value) => {
+          const select = node(id);
+          if (!select || ![...(select.options || [])].some(option => option.value === value)) return false;
+          select.value = value;
+          return true;
+        };
+        // A print look ticks its own layers; the saved choices then win.
+        if (offer('vector-map-style', saved.style)) tickLookLayers(saved.style);
+        for (const [id, key] of [['vector-map-format', 'format'], ['vector-map-land', 'land'],
+          ['vector-map-size', 'size'], ['vector-map-edges', 'edges'], ['vector-map-colour', 'colour'],
+          ['vector-map-page-unit', 'pageUnit']]) offer(id, saved[key]);
+        for (const [id, key] of [['vector-map-page-width', 'pageWidth'], ['vector-map-page-height', 'pageHeight']]) {
+          const input = node(id);
+          const value = saved[key];
+          if (input && typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) input.value = value;
+        }
+      }
+      function saveVectorDefaults(event) {
+        event?.preventDefault?.();
+        const settings = preferences();
+        const status = node('vector-map-defaults-status');
+        if (!settings?.set || starPoster) return false;
+        const choices = vectorChoices();
+        const saved = { style: choices.style, format: choices.format, land: choices.land,
+          size: choices.size, colour: choices.colour, edges: choices.edges };
+        if (choices.size === 'custom') {
+          Object.assign(saved, { pageWidth: choices.pageWidth, pageHeight: choices.pageHeight,
+            pageUnit: choices.pageUnit });
+        }
+        if (choices.style === 'sea-chart') saved.seaChartProjection = choices.projection;
+        settings.set({ defaults: { vectorMap: saved } });
+        if (status) status.textContent = t('Saved. New vector maps start from these choices.');
+        return true;
+      }
       function restoreVectorChoices() {
         if (vectorChoicesRestored) return;
         vectorChoicesRestored = true;
+        const defaults = savedVectorDefaults();
+        if (defaults) {
+          applyVectorDefaults(defaults);
+          return;
+        }
         let saved = null;
         try { saved = JSON.parse(storage?.getItem(VECTOR_CHOICES_KEY) || 'null'); } catch (_error) { saved = null; }
         if (!saved || typeof saved !== 'object') return;
@@ -3628,6 +3688,7 @@
         showStarPosterSetup,
         renderVectorSetup,
         startVectorDownload,
+        saveVectorDefaults,
         vectorDownload: () => vectorDownload,
         showPolyhedralSetup,
         showGoreSetup,

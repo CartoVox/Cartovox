@@ -568,6 +568,23 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
     overflow-wrap: anywhere;
   }
 
+  /* Your defaults (M3): one saved choice a row, its Forget at the end. */
+  .settings-defaults-list {
+    margin: 0 0 var(--space-2);
+    padding: 0;
+    list-style: none;
+  }
+
+  .settings-defaults-list li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2);
+    padding-block: var(--space-1);
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+
   .customise-row-controls label {
     display: flex;
     align-items: center;

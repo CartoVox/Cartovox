@@ -560,6 +560,34 @@
                 <option value="both" data-i18n="Both world formats">Both world formats</option>
               </select>
             </fieldset>
+            <fieldset class="settings-field">
+              <legend data-i18n="Map projection">Map projection</legend>
+              <select name="gen-map-projection" aria-label="Map projection" data-i18n-attrs="aria-label">
+                <option value="equirectangular" data-i18n="Stretched grid · the simulation&#x27;s own sheet">Stretched grid · the simulation's own sheet</option>
+                <option value="equal-earth" selected data-i18n="Equal Earth · natural shapes, true areas">Equal Earth · natural shapes, true areas</option>
+                <option value="robinson" data-i18n="Robinson · the classic atlas look">Robinson · the classic atlas look</option>
+                <option value="mollweide" data-i18n="Mollweide · a full ellipse">Mollweide · a full ellipse</option>
+                <option value="mercator" data-i18n="Mercator · bearings true, poles cut at 76°">Mercator · bearings true, poles cut at 76°</option>
+                <option value="gott" data-i18n="Gott double disk · two hemispheres, fold into a globe">Gott double disk · two hemispheres, fold into a globe</option>
+                <option value="cahill" data-i18n="Cahill butterfly · octahedral, for sea charts">Cahill butterfly · octahedral, for sea charts</option>
+                <option value="waterman" data-i18n="Waterman butterfly · cut corners, for sea charts">Waterman butterfly · cut corners, for sea charts</option>
+                <option value="icosahedron" data-i18n="Polyhedral · icosahedron, for hex maps">Polyhedral · icosahedron, for hex maps</option>
+              </select>
+            </fieldset>
+
+            <!-- Your defaults (M3): every choice a new export or a new world
+                 starts from, each one forgettable. The vector map and map
+                 look rows live in the app's preferences; the Create rows are
+                 the controls above, so Forget moves those same controls. -->
+            <fieldset class="settings-field" id="settings-your-defaults">
+              <legend data-i18n="Your defaults">Your defaults</legend>
+              <p class="settings-hint" data-keep-note data-i18n="New exports and new worlds start from these. Worlds you have made keep their own choices.">New exports and new worlds start from these. Worlds you have made keep their own choices.</p>
+              <ul id="settings-your-defaults-list" class="settings-defaults-list"></ul>
+              <p id="settings-your-defaults-empty" class="settings-hint" data-keep-note hidden data-i18n="Nothing saved yet. Use Make these my defaults in the vector map setup or under Map look.">Nothing saved yet. Use Make these my defaults in the vector map setup or under Map look.</p>
+              <div class="customise-actions">
+                <button type="button" class="btn btn-ghost btn-sm" data-settings-reset-section="defaults" data-i18n="Restore defaults">Restore defaults</button>
+              </div>
+            </fieldset>
 
           </section>
 

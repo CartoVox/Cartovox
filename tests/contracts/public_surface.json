@@ -202,6 +202,7 @@
     "data:button:data-settings-reset-all=": "button",
     "data:button:data-settings-reset-section=accessibility": "button",
     "data:button:data-settings-reset-section=appearance": "button",
+    "data:button:data-settings-reset-section=defaults": "button",
     "data:button:data-settings-reset-section=performance": "button",
     "data:button:data-settings-reset-section=workspace": "button",
     "data:button:data-settings-section=accessibility": "button",
@@ -872,6 +873,7 @@
     "id:btn-map-grid": "button",
     "id:btn-map-hd": "button",
     "id:btn-map-lettering": "button",
+    "id:btn-map-look-defaults": "button",
     "id:btn-map-measure": "button",
     "id:btn-map-minimap": "button",
     "id:btn-map-rivers": "button",
@@ -1118,6 +1120,7 @@
     "id:btn-vector-editor": "button",
     "id:btn-vector-map-cancel": "button",
     "id:btn-vector-map-close": "button",
+    "id:btn-vector-map-defaults": "button",
     "id:btn-vector-map-export": "button",
     "id:btn-view-eula": "button",
     "id:btn-view-generated-world": "button",
@@ -3161,6 +3164,7 @@
     "name:input:writing-save|occurrence:3": "input",
     "name:select:gen-atlas-label-output": "select",
     "name:select:gen-atlas-world-format": "select",
+    "name:select:gen-map-projection": "select",
     "name:select:gen-tier": "select"
   },
   "desktop_bridge_methods": [

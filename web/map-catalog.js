@@ -429,6 +429,7 @@
         node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.addEventListener?.('change', handleShallowsChange);
         node('map-realm-palette-select')?.addEventListener?.('change', handleRealmPaletteChange);
+        node('btn-map-look-defaults')?.addEventListener?.('click', saveLookDefaults);
         doc.addEventListener?.('cartovox:own-map', refreshFocusOrder);
         doc.addEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
         node('map-polyhedral-turn-select')?.addEventListener?.('change', handlePolyhedralTurnChange);
@@ -477,6 +478,7 @@
         node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
         node('map-realm-palette-select')?.removeEventListener?.('change', handleRealmPaletteChange);
+        node('btn-map-look-defaults')?.removeEventListener?.('click', saveLookDefaults);
         doc.removeEventListener?.('cartovox:own-map', refreshFocusOrder);
         doc.removeEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
         node('map-polyhedral-turn-select')?.removeEventListener?.('change', handlePolyhedralTurnChange);
@@ -1998,6 +2000,9 @@
         if (!state.activeWorldId || presentationSaving) return false;
         const worldId = state.activeWorldId;
         const layer = state.activeLayer;
+        // A "Saved" under Make these my defaults spoke of the look before this one.
+        const lookStatus = node('map-look-defaults-status');
+        if (lookStatus) lookStatus.textContent = '';
         // The PATCH changes tile inputs before the refreshed catalogue and
         // picture arrive. Keep old-view pan/zoom from requesting stale tiles.
         const drawingOwner = {worldId, release: context.pauseMapDrawing?.(), released: false};
@@ -2182,7 +2187,40 @@
         return state.mapPresentation?.rivers !== false;
       }
 
+      /* Your defaults (M3): the look on screen becomes where a new world's
+         map starts. The look and shallows go to the app's preferences
+         (app-settings.js `defaults.mapLook`, applied by generation-runner.js
+         once Create has built a world); the projection goes to Create's own
+         projection control, which keeps it with Create's choices. This
+         world's presentation.json is not touched. */
+      function syncLookDefaultsControl() {
+        const button = node('btn-map-look-defaults');
+        if (button) button.disabled = presentationSaving || !state.mapPresentation || !state.activeWorldId;
+      }
+
+      function saveLookDefaults() {
+        const presentation = state.mapPresentation;
+        const settings = context.preferences || globalThis.atlasAppSettings;
+        const status = node('map-look-defaults-status');
+        if (!presentation || !settings?.set) return false;
+        settings.set({ defaults: { mapLook: {
+          map_style: presentation.map_style || 'natural', shallows: presentation.shallows || 'glow' } } });
+        const create = node('header-map-projection');
+        const projection = String(presentation.projection || '');
+        const offered = [...(create?.options || [])].some(option => option.value === projection);
+        if (offered && create.value !== projection) {
+          create.value = projection;
+          const Event = context.Event || win.Event || globalThis.Event;
+          if (Event) create.dispatchEvent?.(new Event('change', { bubbles: true }));
+        }
+        if (status) status.textContent = offered
+          ? t('Saved. New worlds start in this look and projection.')
+          : t('Saved. New worlds start in this look.');
+        return true;
+      }
+
       function syncRiversControl() {
+        syncLookDefaultsControl();
         const button = node('btn-map-rivers');
         if (!button) return;
         // Pressed while the rivers are drawn, as Grid is pressed while the
@@ -2405,6 +2443,7 @@
         displayMapView,
         refreshActiveDynamicMap,
         changePresentation,
+        saveLookDefaults,
         selectMapView,
         showSpecies,
         setDynamicVariant,

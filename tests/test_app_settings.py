@@ -524,6 +524,10 @@ class PreferenceSchemaTests(unittest.TestCase):
                           "customise": {"visibility": {"tool:btn-climate-lab": False},
                                         "pins": ["tool:btn-map-measure"],
                                         "firstViews": {"world": "atlas"}}},
+            "defaults": {"vectorMap": {"style": "wall", "format": "pdf", "size": "custom",
+                                       "pageUnit": "mm", "pageWidth": "600", "pageHeight": "900",
+                                       "seaChartProjection": "waterman"},
+                         "mapLook": {"map_style": "ink_wash", "shallows": "ripples"}},
         }
         result = _run_settings(f"""
             const input = {json.dumps(record)};
@@ -747,6 +751,137 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
         self.module = (WEB / "app-settings.js").read_text(encoding="utf-8")
         self.app = (WEB / "app.js").read_text(encoding="utf-8")
         self.studio = (ROOT / "studio.py").read_text(encoding="utf-8")
+
+
+def _options(markup, select_id):
+    """The values a <select> in the markup offers, in order."""
+    start = markup.index(f'id="{select_id}"')
+    body = markup[start:markup.index("</select>", start)]
+    return re.findall(r'<option value="([^"]*)"', body)
+
+
+def _named_options(markup, name):
+    start = markup.index(f'<select name="{name}"')
+    body = markup[start:markup.index("</select>", start)]
+    return re.findall(r'<option value="([^"]*)"', body)
+
+
+class YourDefaultsTests(unittest.TestCase):
+    """M3: every saved default is a value the dialog it feeds offers."""
+
+    def setUp(self):
+        self.index = workspace_markup(ROOT)
+        self.settings_markup = (WEB / "app-settings.html").read_text(encoding="utf-8")
+
+    def test_the_allow_lists_are_the_dialogs_own_lists(self):
+        from world.map_appearance import MAP_STYLES, SHALLOWS
+        from world.presentation import BUTTERFLY_IDS
+        groups = _run_settings("""
+            process.stdout.write(JSON.stringify(settings.DEFAULT_GROUPS));
+        """)
+        vector = groups["vectorMap"]
+        for key, select in (("style", "vector-map-style"), ("format", "vector-map-format"),
+                            ("land", "vector-map-land"), ("size", "vector-map-size"),
+                            ("colour", "vector-map-colour"), ("edges", "vector-map-edges"),
+                            ("pageUnit", "vector-map-page-unit")):
+            self.assertEqual(vector[key], _options(self.index, select), key)
+        self.assertEqual(vector["seaChartProjection"], list(BUTTERFLY_IDS))
+        self.assertEqual(groups["mapLook"]["map_style"], list(MAP_STYLES))
+        self.assertEqual(groups["mapLook"]["shallows"], list(SHALLOWS))
+        self.assertEqual(groups["mapLook"]["shallows"], _options(self.index, "map-shallows-select"))
+        # Settings shows Create's projection control, not a copy with fewer.
+        self.assertEqual(_named_options(self.settings_markup, "gen-map-projection"),
+                         _options(self.index, "header-map-projection"))
+
+    def test_every_saved_value_has_plain_words(self):
+        result = _run_settings("""
+            const missing = [];
+            for (const [group, fields] of Object.entries(settings.DEFAULT_GROUPS)) {
+              for (const [key, values] of Object.entries(fields)) {
+                if (key === 'pageUnit') continue;
+                const label = settings.DEFAULT_LABELS[`${group}.${key}`];
+                if (!label) { missing.push(`${group}.${key}`); continue; }
+                for (const value of values) if (!label[1][value]) missing.push(`${group}.${key}=${value}`);
+              }
+            }
+            process.stdout.write(JSON.stringify(missing));
+        """)
+        self.assertEqual(result, [])
+
+    def test_unknown_keys_and_values_are_dropped_and_good_ones_kept(self):
+        result = _run_settings("""
+            process.stdout.write(JSON.stringify([
+              settings.normalize({ defaults: {
+                vectorMap: { style: 'wall', format: 'tiff', size: 'custom', pageWidth: '24',
+                             pageHeight: '99999', pageUnit: 'in', layers: ['ocean'] },
+                mapLook: { map_style: 'dusk', shallows: 'neon', projection: 'robinson' },
+                exports: { anything: true } } }).defaults,
+              settings.normalize({ defaults: { vectorMap: { size: 'a1', pageWidth: '24',
+                pageUnit: 'mm' } } }).defaults,
+              settings.normalize({ defaults: 'everything' }).defaults,
+              settings.normalize({ defaults: { mapLook: { map_style: 'nope' } } }).defaults,
+            ]));
+        """)
+        full, sized, garbage, emptied = result
+        self.assertEqual(full, {"vectorMap": {"style": "wall", "size": "custom",
+                                              "pageUnit": "in", "pageWidth": "24"},
+                                "mapLook": {"map_style": "dusk"}})
+        # A custom sheet's sides and unit ride only with a custom sheet.
+        self.assertEqual(sized, {"vectorMap": {"size": "a1"}})
+        self.assertEqual(garbage, {})
+        self.assertEqual(emptied, {}, "an emptied group must not linger")
+
+    def test_the_rows_name_what_is_saved(self):
+        rows = _run_settings("""
+            process.stdout.write(JSON.stringify(settings.defaultRows({
+              vectorMap: { format: 'pdf', size: 'custom', pageWidth: '600', pageHeight: '900',
+                           pageUnit: 'mm', seaChartProjection: 'waterman' },
+              mapLook: { shallows: 'ripples' } })));
+        """)
+        self.assertEqual(rows, [
+            {"group": "vectorMap", "keys": ["format"], "label": "Vector map format",
+             "value": "PDF, one page"},
+            {"group": "vectorMap", "keys": ["size", "pageUnit", "pageWidth", "pageHeight"],
+             "label": "Vector map sheet size", "value": "Custom poster size",
+             "sheet": {"width": "600", "height": "900", "unit": "mm"}},
+            {"group": "vectorMap", "keys": ["seaChartProjection"], "label": "Sea chart projection",
+             "value": "Waterman butterfly"},
+            {"group": "mapLook", "keys": ["shallows"], "label": "Shallows for new worlds",
+             "value": "Ripple lines"},
+        ])
+
+    def test_restoring_the_block_resets_only_the_block(self):
+        result = _run_settings("""
+            const saved = new Map();
+            const storage = { getItem: key => saved.get(key) ?? null,
+              setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key) };
+            const root = { setAttribute() {}, style: { removeProperty() {} } };
+            const win = { localStorage: storage, document: { documentElement: root,
+                querySelector: () => null }, matchMedia: null,
+              dispatchEvent() {}, CustomEvent: function () {} };
+            const controller = settings.install(win);
+            controller.set({ appearance: { units: 'imperial' },
+              defaults: { vectorMap: { format: 'pdf' }, mapLook: { map_style: 'dusk' } } });
+            const before = controller.get().defaults;
+            const after = controller.resetSection('defaults');
+            const stored = JSON.parse(saved.get(settings.STORAGE_KEY));
+            process.stdout.write(JSON.stringify({ before, defaults: after.defaults,
+              units: after.appearance.units, stored: stored.defaults }));
+        """)
+        self.assertEqual(result["before"], {"vectorMap": {"format": "pdf"},
+                                            "mapLook": {"map_style": "dusk"}})
+        self.assertEqual(result["defaults"], {})
+        self.assertEqual(result["stored"], {})
+        self.assertEqual(result["units"], "imperial", "the block reset reached Appearance")
+
+    def test_worlds_never_read_the_preferences(self):
+        # Saved defaults only pre-fill choices in the browser; the server and
+        # the simulation never see them, so worlds stay byte-identical.
+        for folder in ("world", "studio_routes"):
+            for path in (ROOT / folder).rglob("*.py"):
+                text = path.read_text(encoding="utf-8")
+                for word in ("appPreferences", "vectorMap", "mapLook", "seaChartProjection"):
+                    self.assertNotIn(word, text, f"{path.name} reads {word}")
 
 
 if __name__ == "__main__":

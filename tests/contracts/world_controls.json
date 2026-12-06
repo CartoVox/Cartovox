@@ -239,6 +239,7 @@
     "btn-map-grid": "MODE:tools",
     "btn-map-hd": "MODE:tools",
     "btn-map-lettering": "MODE:view",
+    "btn-map-look-defaults": "MODE:view",
     "btn-map-measure": "MODE:tools",
     "btn-map-minimap": "MODE:tools",
     "btn-map-rivers": "MODE:tools",

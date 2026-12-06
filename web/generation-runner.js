@@ -470,6 +470,33 @@
         }
       }
 
+      /* Your defaults (M3): the map look and shallows the author made their
+         default (app-settings.js `defaults.mapLook`) are set on a world
+         Create has just built, as the author would set them under Map look,
+         before its maps first open. The build itself never reads them, so
+         with nothing saved the world is exactly what the build wrote; a
+         bound Atlas Edition keeps the look it was bound under. */
+      async function applyNewWorldLook(worldId, data) {
+        const look = (context.preferences || globalThis.atlasAppSettings)?.get?.()?.defaults?.mapLook;
+        if (!worldId || !look || typeof look !== 'object') return false;
+        const edition = data?.outputs?.atlas_edition?.state;
+        if (edition && edition !== 'none') return false;
+        // A built world opens in Natural with a shelf glow; only a change is sent.
+        const updates = {};
+        if (typeof look.map_style === 'string' && look.map_style !== 'natural') updates.map_style = look.map_style;
+        if (typeof look.shallows === 'string' && look.shallows !== 'glow') updates.shallows = look.shallows;
+        if (!Object.keys(updates).length) return false;
+        try {
+          const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/presentation`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(updates) });
+          return Boolean(response?.ok);
+        } catch (error) {
+          logError('The default map look could not be set:', error);
+          return false;
+        }
+      }
+
       function hideLivePreview() {
         shownPreview = '';
         shownFrame = null;
@@ -969,6 +996,9 @@
             }).catch(error => logError('Held cancellation failed:', error));
           }
           poll(data.world_id || seed, {
+            // A world Create made from nothing opens in the author's default
+            // look; an imported map keeps the look its own picture chose.
+            newWorld: !imported,
             doneText: atlas
               ? 'Your world is saved, with its maps, its illustrated atlas, its places and their story.'
               : READY_WITHOUT_ATLAS[tier] || READY_WITHOUT_ATLAS.full,
@@ -1345,6 +1375,9 @@
                 return;
               }
 
+              if (options.newWorld && kind === 'generation') {
+                await applyNewWorldLook(data.world_id || worldId, data);
+              }
               await refreshArchive();
               if (currentRequest() && kind === 'generation' && state.rememberedRecipe) {
                 const world = (state.savedWorlds || []).find(row => row.id === (data.world_id || worldId));

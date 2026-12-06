@@ -6941,6 +6941,14 @@
                         <option value="" data-i18n="Default palette">Default palette</option>
                       </select>
                     </label>
+                    <!-- Your defaults (M3): where a new world's map starts. This
+                         world keeps its own look (map-catalog.js). -->
+                    <div class="map-appearance-links">
+                      <button type="button" id="btn-map-look-defaults" class="text-btn" disabled
+                              title="New worlds you build start in this map look, shallows and projection" data-i18n-attrs="title"
+                              data-i18n="Make these my defaults">Make these my defaults</button>
+                    </div>
+                    <span id="map-look-defaults-status" class="map-style-note" role="status" aria-live="polite"></span>
                   </div>
                   <label id="ringworld-loop-control" class="map-detail-control" hidden>
                     <input id="ringworld-loop-toggle" type="checkbox"><span id="ringworld-loop-label" data-i18n="Loop the ringworld map">Loop the ringworld map</span>
@@ -10246,6 +10254,13 @@
           <p id="vector-map-preflight" class="vector-map-preflight" aria-live="polite" hidden></p>
           <p id="vector-map-status" class="atlas-pdf-status" role="status"
              aria-live="polite" data-panel-status></p>
+          <!-- Your defaults (M3): kept in the app's preferences, never in the world. -->
+          <p class="vector-map-defaults" data-vector-only>
+            <button type="button" id="btn-vector-map-defaults" class="text-btn"
+                    title="The next vector map setup starts from this sheet look, format, land, sheet size, colour and page edges" data-i18n-attrs="title"
+                    data-i18n="Make these my defaults">Make these my defaults</button>
+            <span id="vector-map-defaults-status" role="status" aria-live="polite"></span>
+          </p>
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-vector-map-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
