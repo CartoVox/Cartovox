@@ -158,7 +158,7 @@
     ['pdf', 'application/pdf'], ['json', 'application/json'],
     ['geojson', 'application/geo+json'], ['zip', 'application/zip'],
     ['cartovox', 'application/zip'], ['atlas-scene', 'application/zip'],
-    ['atlas-scene-tree', 'application/zip'], ['cvxshare', 'application/zip'], ['md', 'text/markdown'],
+    ['atlas-scene-tree', 'application/zip'], ['cvxshare', 'application/zip'], ['cvxprofile', 'application/json'], ['md', 'text/markdown'],
     ['txt', 'text/plain'], ['gpl', 'text/plain'], ['csv', 'text/csv'],
     ['html', 'text/html'], ['htm', 'text/html'],
     ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],

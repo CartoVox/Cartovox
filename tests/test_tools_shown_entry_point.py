@@ -59,6 +59,7 @@ def page(browser):
       };
     }""")
     page.add_script_tag(content=(WEB / "surface-registry.js").read_text(encoding="utf-8"))
+    page.add_script_tag(content=(WEB / "surface-customise.js").read_text(encoding="utf-8"))
     page.add_script_tag(content=(WEB / "surface-depth.js").read_text(encoding="utf-8"))
     page.evaluate("""() => { window.depth = AtlasSurfaceDepth.create({
         document, window, preferences: () => window.atlasAppSettings }).init(); }""")

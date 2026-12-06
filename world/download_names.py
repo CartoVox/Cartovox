@@ -49,6 +49,7 @@ FILE_TYPES = (
     ("atlas-scene", "application/zip"),
     ("atlas-scene-tree", "application/zip"),
     ("cvxshare", "application/zip"),
+    ("cvxprofile", "application/json"),
     ("md", "text/markdown"),
     ("txt", "text/plain"),
     ("gpl", "text/plain"),

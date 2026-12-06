@@ -17,7 +17,14 @@ from urllib.parse import unquote, urlsplit
 #: orders the tabs before first paint, and the Create start list and the
 #: workspace loader's one retry are read by the shell itself; together about
 #: 6 KB. The focus switch and the start cards load after the Library paints.
-LIBRARY_SCRIPT_BUDGET_BYTES = 2_280_000
+#: Raised to 2,340,000 for 1.1.4 (6 Dec): Tools shown and Customise apply
+#: before first paint, so the surface registry and its customise model are
+#: read by the shell (about 26 KB); the title screen lists profiles
+#: (workspace-profiles.js, about 17 KB); and Settings › Performance gained
+#: its build, undo and system-profile scripts (about 17 KB). Bring it back
+#: down in 1.1.5 by loading the Settings-only scripts when Settings mounts
+#: (1.1.5 board, RD7).
+LIBRARY_SCRIPT_BUDGET_BYTES = 2_340_000
 WORKSPACE_SCRIPT_TYPE = "application/x-cartovox-workspace"
 EXECUTABLE_SCRIPT_TYPES = frozenset(("", "module", "text/javascript", "application/javascript"))
 

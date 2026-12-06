@@ -258,6 +258,9 @@
     });
   }
 
+  // Create's tab id, a route rather than words on the page.
+  const CREATE_TAB = 'explorer';
+
   function openTab(tabId) {
     const button = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
     const workspace = workspaceForTab(tabId);
@@ -346,7 +349,7 @@
      the route's answer, so Create opens on the Import route with the door in
      view rather than on Advanced settings with the chooser still asking. */
   function openImportWorkshop() {
-    openTab('explorer');
+    openTab(CREATE_TAB);
     document.dispatchEvent(new CustomEvent('atlas:create-choice', {
       detail: { choice: 'import' },
     }));
@@ -359,7 +362,7 @@
     if (button) setActiveWorkspace(button.dataset.workspace);
     // The canvas door is bound when Create's workspace loads, so the click
     // waits for the Create tab to open rather than for one turn of the loop.
-    Promise.resolve(window.switchTab ? window.switchTab('explorer') : openTab('explorer'))
+    Promise.resolve(window.switchTab ? window.switchTab(CREATE_TAB) : openTab(CREATE_TAB))
       .then(() => window.setTimeout(() => document.getElementById('btn-draw-world')?.click(), 0));
   }
 
@@ -368,7 +371,7 @@
   function openHabitatSheet(ringworld = false, recipe = null) {
     const button = document.querySelector('.tab-btn[data-tab="explorer"]');
     if (button) setActiveWorkspace(button.dataset.workspace);
-    Promise.resolve(window.switchTab ? window.switchTab('explorer') : openTab('explorer'))
+    Promise.resolve(window.switchTab ? window.switchTab(CREATE_TAB) : openTab(CREATE_TAB))
       .then(() => {
         if (ringworld === 'torus') window.AtlasTorusCreate?.open(recipe);
         else if (ringworld) window.AtlasRingworldCreate?.open(recipe);
