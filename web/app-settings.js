@@ -675,6 +675,72 @@
   // --- browser wiring -----------------------------------------------------
   // Everything above runs under Node. Everything below needs a document.
 
+  const GENERATION_BINDINGS = {
+    /* A `name:` spec addresses a radio group rather than one element, so a
+       three-way choice can be mirrored by a single select here. */
+    'gen-tier': 'name:header-tier',
+    'gen-atlas': 'header-atlas',
+    'gen-atlas-world': 'header-atlas-world',
+    'gen-atlas-world-format': 'header-atlas-world-format',
+    'gen-atlas-continents': 'header-atlas-continents',
+    'gen-atlas-regions': 'header-atlas-regions',
+    'gen-atlas-label-output': 'header-atlas-label-output',
+    'gen-map-projection': 'header-map-projection',
+  };
+
+  /* A binding target is either one element by id, or a radio group named
+     after `name:`. Both answer the same three questions, so the rest of the
+     settings code never has to know which kind it is looking at. */
+  function boundSource(doc, spec) {
+    if (!spec.startsWith('name:')) return doc.getElementById(spec) || null;
+    const group = spec.slice(5);
+    const radios = Array.from(
+      doc.querySelectorAll?.(`input[name="${group}"]`) || []);
+    if (!radios.length) return null;
+    return {
+      radios,
+      get value() {
+        return radios.find(radio => radio.checked)?.value || '';
+      },
+      set value(next) {
+        radios.forEach(radio => { radio.checked = radio.value === next; });
+      },
+      dispatchEvent(event) {
+        const chosen = radios.find(radio => radio.checked) || radios[0];
+        chosen.dispatchEvent(event);
+      },
+    };
+  }
+
+  const GENERATION_DEFAULTS = {
+    'gen-tier': ['full', 'Simulation detail'],
+    'gen-atlas': [true, 'Illustrated atlas'],
+    'gen-atlas-world': [true, 'World plate'],
+    'gen-atlas-continents': [true, 'Continent plates'],
+    'gen-atlas-regions': [true, 'Region plates'],
+    'gen-atlas-label-output': ['both', 'Atlas lettering'],
+    'gen-atlas-world-format': ['projected', 'World atlas formats'],
+    'gen-map-projection': ['equal-earth', 'Map projection'],
+  };
+
+  function profileCreation(doc, raw, defaults = false) {
+    const result = {};
+    for (const [key, spec] of Object.entries(GENERATION_BINDINGS)) {
+      const control = boundSource(doc, spec);
+      if (!control) continue;
+      const boolean = control.type === 'checkbox';
+      let value;
+      if (raw) value = Object.prototype.hasOwnProperty.call(raw, key) ? raw[key] : undefined;
+      else if (defaults) value = GENERATION_DEFAULTS[key][0];
+      else if (boolean) value = control.checked;
+      else value = control.value;
+      const valid = boolean ? typeof value === 'boolean'
+        : [...(control.radios || control.options || [])].some(option => option.value === value);
+      if (valid) result[key] = value;
+    }
+    return result;
+  }
+
   function install(context) {
     const doc = context && context.document;
     const win = context;
@@ -838,6 +904,17 @@
 
     const controller = {
       get() { return normalize(current); },
+      readProfileCreation: () => profileCreation(doc),
+      defaultProfileCreation: () => profileCreation(doc, null, true),
+      normaliseProfileCreation: raw => profileCreation(doc, isPlainObject(raw) ? raw : {}),
+      applyProfileCreation(raw) {
+        for (const [key, value] of Object.entries(profileCreation(doc, raw))) {
+          const control = boundSource(doc, GENERATION_BINDINGS[key]);
+          if (control.type === 'checkbox') control.checked = value;
+          else control.value = value;
+          control.dispatchEvent(new win.Event('change', { bubbles: true }));
+        }
+      },
       RESET_KEYS,
       set(changes) {
         const next = normalize(current);
@@ -1034,61 +1111,10 @@
        the Create popover updates as a consequence rather than as a second
        write. `GENERATION_BINDINGS` maps a settings input to the control it
        stands in for. */
-    const GENERATION_BINDINGS = {
-      /* A `name:` spec addresses a radio group rather than one element, so a
-         three-way choice can be mirrored by a single select here. */
-      'gen-tier': 'name:header-tier',
-      'gen-atlas': 'header-atlas',
-      'gen-atlas-world': 'header-atlas-world',
-      'gen-atlas-world-format': 'header-atlas-world-format',
-      'gen-atlas-continents': 'header-atlas-continents',
-      'gen-atlas-regions': 'header-atlas-regions',
-      'gen-atlas-label-output': 'header-atlas-label-output',
-      // The projection a new world's maps open in (M3): Create's own control.
-      'gen-map-projection': 'header-map-projection',
-    };
-    /* Create's built-in answer for each bound control, as its own reset
-       (create-generation-controls.js resetPreferences) sets it, and the
-       name the Your defaults list gives a choice that differs. */
-    const GENERATION_DEFAULTS = {
-      'gen-tier': ['full', 'Simulation detail'],
-      'gen-atlas': [true, 'Illustrated atlas'],
-      'gen-atlas-world': [true, 'World plate'],
-      'gen-atlas-continents': [true, 'Continent plates'],
-      'gen-atlas-regions': [true, 'Region plates'],
-      'gen-atlas-label-output': ['both', 'Atlas lettering'],
-      'gen-atlas-world-format': ['projected', 'World atlas formats'],
-      'gen-map-projection': ['equal-earth', 'Map projection'],
-    };
-
-    /* A binding target is either one element by id, or a radio group named
-       after `name:`. Both answer the same three questions, so the rest of the
-       settings code never has to know which kind it is looking at. */
-    function boundSource(spec) {
-      if (!spec.startsWith('name:')) return doc.getElementById(spec) || null;
-      const group = spec.slice(5);
-      const radios = Array.from(
-        doc.querySelectorAll?.(`input[name="${group}"]`) || []);
-      if (!radios.length) return null;
-      return {
-        radios,
-        get value() {
-          return radios.find(radio => radio.checked)?.value || '';
-        },
-        set value(next) {
-          radios.forEach(radio => { radio.checked = radio.value === next; });
-        },
-        dispatchEvent(event) {
-          const chosen = radios.find(radio => radio.checked) || radios[0];
-          chosen.dispatchEvent(event);
-        },
-      };
-    }
-
     function syncGenerationControls() {
       Object.entries(GENERATION_BINDINGS).forEach(([name, spec]) => {
         const here = dialog.querySelector(`[name="${name}"]`);
-        const source = boundSource(spec);
+        const source = boundSource(doc, spec);
         if (!here) return;
         if (!source) { here.disabled = true; return; }
         if (source.type === 'checkbox') here.checked = source.checked;
@@ -1106,7 +1132,7 @@
     /* Move one of Create's controls the way the author would, so Create's
        own change handler saves its record (cartovox.generationOptions). */
     function setGenerationControl(name, value) {
-      const source = boundSource(GENERATION_BINDINGS[name] || '');
+      const source = boundSource(doc, GENERATION_BINDINGS[name] || '');
       if (!source) return;
       const changed = source.type === 'checkbox'
         ? source.checked !== value : source.value !== value;
@@ -1122,7 +1148,7 @@
       const rows = [];
       Object.entries(GENERATION_DEFAULTS).forEach(([name, [builtIn, label]]) => {
         const here = dialog.querySelector(`[name="${name}"]`);
-        const source = boundSource(GENERATION_BINDINGS[name]);
+        const source = boundSource(doc, GENERATION_BINDINGS[name]);
         if (!here || !source) return;
         const value = source.type === 'checkbox' ? source.checked : source.value;
         if (value === builtIn || value === '') return;
@@ -1718,7 +1744,7 @@
        search never lists them. */
     const find = doc.getElementById('app-settings-find');
     const findCount = doc.getElementById('app-settings-find-count');
-    const SEARCHED = ['appearance', 'accessibility', 'workspace', 'creation', 'performance', 'data', 'updates'];
+    const SEARCHED = ['appearance', 'accessibility', 'workspace', 'customise', 'creation', 'performance', 'data', 'updates'];
     const folded = value => String(value || '').normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
     let shownSection = 'appearance';
@@ -2133,7 +2159,7 @@
       // already owns and let its own change handler persist and re-label.
       const boundTo = GENERATION_BINDINGS[input.name];
       if (boundTo) {
-        const source = boundSource(boundTo);
+        const source = boundSource(doc, boundTo);
         const valueChanged = source && (source.type === 'checkbox'
           ? source.checked !== input.checked : source.value !== input.value);
         if (valueChanged) {
@@ -2185,7 +2211,7 @@
     // Changing a generation control in Create must move this view too, so the
     // two can never show different answers.
     Object.values(GENERATION_BINDINGS).forEach(spec => {
-      const source = boundSource(spec);
+      const source = boundSource(doc, spec);
       const targets = source?.radios || (source ? [source] : []);
       targets.forEach(target => target.addEventListener?.('change', () => {
         if (isOpen()) { syncGenerationControls(); renderYourDefaults(); }

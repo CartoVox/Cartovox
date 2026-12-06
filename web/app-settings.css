@@ -623,3 +623,18 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
     display: none !important;
   }
 }
+
+@layer components {
+  .profile-confirm {
+    color: var(--ink);
+    background: var(--bg-panel);
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    padding: var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-sm);
+  }
+  .profile-confirm::backdrop { background: var(--overlay-scrim); }
+  .profile-confirm li { margin-block: var(--space-1); overflow-wrap: anywhere; }
+  .profile-confirm .customise-actions { justify-content: flex-end; }
+}

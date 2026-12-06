@@ -36551,3 +36551,37 @@ Vector map page edges	Seitenränder der Vektorkarte	Bords de page de la carte ve
 Sea chart projection	Projektion der Seekarte	Projection de la carte marine	Proyección de la carta náutica	Projeção da carta náutica	Odwzorowanie mapy morskiej
 Map look for new worlds	Kartenbild für neue Welten	Aspect de la carte des nouveaux mondes	Aspecto del mapa de los mundos nuevos	Aspeto do mapa dos novos mundos	Wygląd mapy dla nowych światów
 Shallows for new worlds	Flachwasser für neue Welten	Hauts-fonds des nouveaux mondes	Bajíos de los mundos nuevos	Baixios dos novos mundos	Płycizny dla nowych światów
+Lightweight laptop	Sparsamer Laptop	Portable léger	Portátil de bajo consumo	Portátil económico	Lekki profil laptopa
+Profiles	Profile	Profils	Perfiles	Perfis	Profile
+Import profile	Profil importieren	Importer un profil	Importar perfil	Importar perfil	Importuj profil
+Export profile	Profil exportieren	Exporter le profil	Exportar perfil	Exportar perfil	Eksportuj profil
+Reset profile	Profil zurücksetzen	Réinitialiser le profil	Restablecer perfil	Repor perfil	Zresetuj profil
+Apply profile	Profil anwenden	Appliquer le profil	Aplicar perfil	Aplicar perfil	Zastosuj profil
+Save your workspace, appearance, defaults and build settings to a profile file.	Speichere Arbeitsbereich, Darstellung, Standardwerte und Build-Einstellungen in einer Profildatei.	Enregistrez votre espace, votre apparence, vos valeurs par défaut et vos réglages de génération dans un fichier de profil.	Guarda el espacio de trabajo, la apariencia, los valores predeterminados y los ajustes de generación en un archivo de perfil.	Guarde a área de trabalho, o aspeto, as predefinições e as definições de geração num ficheiro de perfil.	Zapisz obszar roboczy, wygląd, ustawienia domyślne i ustawienia generowania w pliku profilu.
+Profile applied	Profil angewendet	Profil appliqué	Perfil aplicado	Perfil aplicado	Profil zastosowany
+Seamless loop	Nahtlose Schleife	Boucle continue	Bucle continuo	Ciclo contínuo	Płynna pętla
+Writing saves	Speichern beim Schreiben	Enregistrement des écrits	Guardado de textos	Gravação de textos	Zapis tekstu
+Custom choices	Eigene Auswahl	Choix personnalisés	Opciones personalizadas	Opções personalizadas	Własne opcje
+{setting} → {value}	{setting} → {value}	{setting} → {value}	{setting} → {value}	{setting} → {value}	{setting} → {value}
+{section} · {count} choices	{section} · {count} Optionen	{section} · {count} choix	{section} · {count} opciones	{section} · {count} opções	{section} · {count} opcji
+Customise · {visibility} visibility choices, {pins} pins, {views} first views	Anpassen · {visibility} Sichtbarkeitsoptionen, {pins} angeheftete Werkzeuge, {views} Startansichten	Personnalisation · {visibility} choix d’affichage, {pins} épingles, {views} vues initiales	Personalización · {visibility} opciones de visibilidad, {pins} elementos fijados, {views} vistas iniciales	Personalização · {visibility} opções de visibilidade, {pins} atalhos afixados, {views} vistas iniciais	Dostosowanie · {visibility} opcji widoczności, {pins} przypięć, {views} widoków początkowych
+Build settings apply in the desktop app.	Build-Einstellungen gelten in der Desktop-App.	Les réglages de génération s’appliquent dans l’application de bureau.	Los ajustes de generación se aplican en la aplicación de escritorio.	As definições de geração aplicam-se na aplicação de computador.	Ustawienia generowania obowiązują w aplikacji komputerowej.
+This profile matches your settings.	Dieses Profil entspricht deinen Einstellungen.	Ce profil correspond à vos réglages.	Este perfil coincide con tus ajustes.	Este perfil corresponde às suas definições.	Ten profil odpowiada Twoim ustawieniom.
+Apply {profile}?	{profile} anwenden?	Appliquer {profile} ?	¿Aplicar {profile}?	Aplicar {profile}?	Zastosować {profile}?
+Choose a CartoVox profile file under 512 KB.	Wähle eine CartoVox-Profildatei unter 512 KB.	Choisissez un fichier de profil CartoVox de moins de 512 Ko.	Elige un archivo de perfil de CartoVox de menos de 512 kB.	Escolha um ficheiro de perfil CartoVox com menos de 512 kB.	Wybierz plik profilu CartoVox o rozmiarze poniżej 512 KB.
+Choose a valid CartoVox profile file.	Wähle eine gültige CartoVox-Profildatei.	Choisissez un fichier de profil CartoVox valide.	Elige un archivo de perfil de CartoVox válido.	Escolha um ficheiro de perfil CartoVox válido.	Wybierz prawidłowy plik profilu CartoVox.
+My CartoVox profile	Mein CartoVox-Profil	Mon profil CartoVox	Mi perfil de CartoVox	O meu perfil CartoVox	Mój profil CartoVox
+Imported profile	Importiertes Profil	Profil importé	Perfil importado	Perfil importado	Zaimportowany profil
+The profile could not be read.	Das Profil konnte nicht gelesen werden.	Le profil n’a pas pu être lu.	No se pudo leer el perfil.	Não foi possível ler o perfil.	Nie udało się odczytać profilu.
+The profile’s build settings could not be saved.	Die Build-Einstellungen des Profils konnten nicht gespeichert werden.	Les réglages de génération du profil n’ont pas pu être enregistrés.	No se pudieron guardar los ajustes de generación del perfil.	Não foi possível guardar as definições de geração do perfil.	Nie udało się zapisać ustawień generowania z profilu.
+Remember workspace tabs	Arbeitsbereichsreiter merken	Mémoriser les onglets de l’espace	Recordar pestañas del espacio	Memorizar separadores da área de trabalho	Zapamiętuj karty obszaru roboczego
+Undo steps	Rückgängig-Schritte	Étapes d’annulation	Pasos para deshacer	Passos de anulação	Kroki cofania
+Memory allowance	Speicherlimit	Limite de mémoire	Límite de memoria	Limite de memória	Limit pamięci
+While you type	Beim Tippen	Pendant la saisie	Mientras escribes	Durante a escrita	Podczas pisania
+When you pause	Während einer Pause	Pendant une pause	Cuando haces una pausa	Quando faz uma pausa	Gdy robisz przerwę
+Once a minute	Einmal pro Minute	Une fois par minute	Una vez por minuto	Uma vez por minuto	Raz na minutę
+Metric	Metrisch	Métrique	Métrico	Métrico	Metryczne
+Imperial	Imperial	Impérial	Imperial	Imperial	Imperialne
+Reduced motion	Reduzierte Bewegung	Mouvement réduit	Movimiento reducido	Movimento reduzido	Ograniczony ruch
+Always	Immer	Toujours	Siempre	Sempre	Zawsze
+Folded	Eingeklappt	Replié	Plegado	Recolhido	Zwinięte

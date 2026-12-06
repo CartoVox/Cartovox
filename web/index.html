@@ -575,6 +575,11 @@
           <span class="title-item-note" data-i18n="Close CartoVox">Close CartoVox</span>
         </button>
       </nav>
+      <details id="title-profiles" class="title-profiles">
+        <summary data-i18n="Profile">Profile</summary>
+        <div></div>
+      </details>
+      <p id="title-profile-status" class="title-profile-status" aria-live="polite"></p>
     </div>
     <!-- The welcome (first-run-tour.js): one card on this screen, shown to
          someone new from the first frame (the head's bootstrap). The example
@@ -878,6 +883,15 @@
          applies immediately, because a Save button that can disagree with what
          is already on screen is worse than no Save button. -->
     <div id="app-settings-host" data-settings-fragment="app-settings.html"></div>
+    <dialog id="profile-confirm" class="profile-confirm" aria-labelledby="profile-confirm-title">
+      <h2 id="profile-confirm-title" data-i18n="Apply profile">Apply profile</h2>
+      <ul id="profile-changes"></ul>
+      <p id="profile-confirm-status" class="settings-hint" aria-live="polite"></p>
+      <div class="customise-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-profile-cancel data-i18n="Cancel">Cancel</button>
+        <button type="button" id="profile-apply" class="btn btn-primary btn-sm" data-i18n="Apply profile">Apply profile</button>
+      </div>
+    </dialog>
 
     <!-- ====================================================== Main ==== -->
     <main class="main-content" id="main-content" tabindex="-1">
@@ -13034,6 +13048,7 @@
   <script src="surface-registry.js" defer></script>
   <script src="surface-customise.js" defer></script>
   <script src="app-settings.js" defer></script>
+  <script src="workspace-profiles.js" defer></script>
   <script src="interface-language.js" defer></script>
   <script src="memory-allowance.js" defer></script>
   <script src="build-resources.js" defer></script>

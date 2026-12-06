@@ -429,6 +429,15 @@
       // (the welcome, Settings, the manual) opened over it.
       const target = event.target;
       if (target !== doc.body && target !== root && !screen.contains(target)) return;
+      const profiles = target.closest?.('#title-profiles');
+      if (profiles && event.key !== 'Tab') {
+        if (profiles.open && event.key === 'Escape') {
+          profiles.open = false;
+          profiles.querySelector('summary')?.focus();
+          event.preventDefault();
+        }
+        return;
+      }
       settle();
       // The welcome is the top panel: Esc closes it first, then goes to
       // the Library. Its own buttons keep their arrow keys and Enter.
@@ -445,7 +454,7 @@
       else if (event.key === 'Enter' && !screen.contains(target)) current?.click();
       else if (event.key === 'Tab') {
         // The Library beneath is hidden: Tab goes round the title screen.
-        const stops = [...screen.querySelectorAll('.title-item, input, button')]
+        const stops = [...screen.querySelectorAll('.title-item, input, button, #title-profiles summary')]
           .filter(node => !node.hidden && node.getClientRects().length);
         const edge = event.shiftKey ? 0 : stops.length - 1;
         const at = stops.indexOf(target);

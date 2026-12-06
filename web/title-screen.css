@@ -1026,3 +1026,27 @@
 }
 
 }
+
+@layer components {
+  .title-profiles {
+    display: inline-block;
+    position: relative;
+    margin-block-start: var(--space-2);
+  }
+  .title-profiles summary { cursor: pointer; padding: var(--space-1) var(--space-2); }
+  .title-profiles > div {
+    display: grid;
+    position: absolute;
+    inset-inline-start: 0;
+    inset-block-end: 100%;
+    min-width: min(13rem, 80vw);
+    max-height: 45vh;
+    overflow: auto;
+    z-index: 2;
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    padding: var(--space-1);
+  }
+  .title-profile-status:empty { display: none; }
+}
