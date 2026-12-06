@@ -89,19 +89,71 @@ def _smoke_test_seconds() -> float | None:
 LINUX_RHI_ENV = "CARTOVOX_QSG_RHI_BACKEND"
 
 
-def _linux_qt_environment(environ=None, platform: Optional[str] = None) -> None:
-    """Run the window's Qt Quick scene on OpenGL on Linux.
+#: The Chromium feature Qt WebEngine must never turn on under CartoVox.
+LINUX_CHROMIUM_NO_VULKAN = "Vulkan"
+#: Where the NVIDIA proprietary driver announces itself once it is loaded.
+NVIDIA_DRIVER_FILE = Path("/proc/driver/nvidia/version")
+#: X11 first, then Wayland if XWayland cannot be reached after all.
+LINUX_XWAYLAND_PLATFORM = "xcb;wayland"
+
+
+def _disable_chromium_feature(environ, feature: str) -> None:
+    """Add ``feature`` to the ``--disable-features=`` list in Qt WebEngine's
+    Chromium switches, keeping every other switch and feature already there.
+    Chromium reads one such list, so it is joined rather than repeated."""
+    key = startup_watch.QTWEBENGINE_FLAGS_ENV
+    words = str(environ.get(key, "")).split()
+    prefix = "--disable-features="
+    for index, word in enumerate(words):
+        if word.startswith(prefix):
+            features = [name for name in word[len(prefix):].split(",") if name]
+            if feature not in features:
+                words[index] = prefix + ",".join(features + [feature])
+            break
+    else:
+        words.append(prefix + feature)
+    environ[key] = " ".join(words)
+
+
+def _nvidia_on_wayland(environ) -> bool:
+    """A Wayland session on the NVIDIA driver with XWayland to fall back on."""
+    wayland = bool(environ.get("WAYLAND_DISPLAY")) or environ.get("XDG_SESSION_TYPE") == "wayland"
+    return wayland and bool(environ.get("DISPLAY")) and NVIDIA_DRIVER_FILE.exists()
+
+
+def _linux_qt_environment(environ=None, platform: Optional[str] = None) -> list[str]:
+    """Set the Qt and Chromium graphics choices CartoVox needs on Linux, and
+    return one line per choice for the log (which does not exist yet).
 
     Qt WebEngine hands the window OpenGL textures. With Qt Quick on Vulkan
     -- some desktops export ``QSG_RHI_BACKEND=vulkan`` for every Qt app --
     the window stays black with "Backend texture is not a Vulkan texture"
     and "Compositor returned null texture" (an Arch tester on an AMD GPU).
     ``CARTOVOX_QSG_RHI_BACKEND`` still chooses another one for diagnosis.
+
+    Chromium itself never gets Vulkan either. When GBM is unavailable it
+    falls back to Vulkan, and on KDE Wayland with an NVIDIA GPU that froze
+    the whole app the moment a dropdown opened (1.1.3): the dropdown is a
+    separate Wayland popup surface and the two threads deadlocked. On that
+    combination the window also runs through XWayland unless
+    ``QT_QPA_PLATFORM`` says otherwise.
     """
     environ = os.environ if environ is None else environ
     if not (platform or sys.platform).startswith("linux"):
-        return
+        return []
+    notes = []
     environ["QSG_RHI_BACKEND"] = environ.get(LINUX_RHI_ENV) or "opengl"
+    _disable_chromium_feature(environ, LINUX_CHROMIUM_NO_VULKAN)
+    notes.append("%s is '%s'" % (startup_watch.QTWEBENGINE_FLAGS_ENV,
+                                 environ[startup_watch.QTWEBENGINE_FLAGS_ENV]))
+    if environ.get("QT_QPA_PLATFORM"):
+        notes.append("QT_QPA_PLATFORM was set to '%s'; kept" % environ["QT_QPA_PLATFORM"])
+    elif _nvidia_on_wayland(environ):
+        environ["QT_QPA_PLATFORM"] = LINUX_XWAYLAND_PLATFORM
+        notes.append("Wayland with the NVIDIA driver: the window runs through XWayland "
+                     "(QT_QPA_PLATFORM=%s); set QT_QPA_PLATFORM=wayland to override"
+                     % LINUX_XWAYLAND_PLATFORM)
+    return notes
 
 
 def _webview_start_options() -> dict:
@@ -1072,7 +1124,7 @@ def main() -> int:
     # a crash).
     if is_worker_process():
         return run_server_worker()
-    _linux_qt_environment()
+    linux_graphics_notes = _linux_qt_environment()
     session = DesktopSession()
     if sys.argv[1:2] == [APPLY_FLAG]:
         if sys.platform not in {"darwin", "linux"} or not getattr(sys, "frozen", False) or len(sys.argv) != 3:
@@ -1129,6 +1181,8 @@ def main() -> int:
         trail = startup_watch.StartupTrail(log_dir)
         log.info("%s (%s) starting on %s, %s logical processors",
                  RELEASE_NAME, APP_VERSION, _system_text(), os.cpu_count() or "?")
+        for note in linux_graphics_notes:
+            log.info("Linux graphics: %s", note)
         if os.environ.get(startup_watch.WEBVIEW2_ARGUMENTS_ENV):
             log.info("%s is set: '%s'", startup_watch.WEBVIEW2_ARGUMENTS_ENV,
                      os.environ[startup_watch.WEBVIEW2_ARGUMENTS_ENV])

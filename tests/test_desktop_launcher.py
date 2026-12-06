@@ -482,6 +482,67 @@ def test_linux_runs_the_window_scene_on_opengl_whatever_the_desktop_exports():
     assert environ == {}
 
 
+
+def test_linux_never_lets_chromium_take_vulkan_and_keeps_other_switches(monkeypatch, tmp_path):
+    """KDE Wayland on an NVIDIA GPU froze the whole app when a dropdown
+    opened: Chromium had fallen back to Vulkan (no GBM) and deadlocked with
+    Qt's Wayland thread. Vulkan stays off whatever else is set."""
+    import desktop.launcher as launcher
+    from desktop import startup_watch
+
+    monkeypatch.setattr(launcher, "NVIDIA_DRIVER_FILE", tmp_path / "absent")
+    key = startup_watch.QTWEBENGINE_FLAGS_ENV
+    environ = {}
+    notes = launcher._linux_qt_environment(environ, platform="linux")
+    assert environ[key] == "--disable-features=Vulkan"
+    assert any(key in note for note in notes)
+    assert "QT_QPA_PLATFORM" not in environ
+
+    environ = {key: "--ignore-gpu-blocklist --disable-features=Foo,Bar"}
+    launcher._linux_qt_environment(environ, platform="linux")
+    assert environ[key] == "--ignore-gpu-blocklist --disable-features=Foo,Bar,Vulkan"
+    launcher._linux_qt_environment(environ, platform="linux")
+    assert environ[key] == "--ignore-gpu-blocklist --disable-features=Foo,Bar,Vulkan"
+
+    # Safe graphics adds its switches afterwards, beside ours.
+    startup_watch.add_qtwebengine_flags(environ)
+    assert environ[key].split()[:2] == ["--ignore-gpu-blocklist", "--disable-features=Foo,Bar,Vulkan"]
+    assert "--disable-gpu" in environ[key].split()
+
+
+def test_wayland_on_nvidia_runs_the_window_through_xwayland(monkeypatch, tmp_path):
+    import desktop.launcher as launcher
+
+    driver = tmp_path / "version"
+    driver.write_text("NVRM version: 565\n")
+    monkeypatch.setattr(launcher, "NVIDIA_DRIVER_FILE", driver)
+    session = {"WAYLAND_DISPLAY": "wayland-0", "DISPLAY": ":0"}
+
+    environ = dict(session)
+    notes = launcher._linux_qt_environment(environ, platform="linux")
+    assert environ["QT_QPA_PLATFORM"] == "xcb;wayland"
+    assert any("XWayland" in note for note in notes)
+
+    # The author's own choice wins.
+    environ = dict(session, QT_QPA_PLATFORM="wayland")
+    notes = launcher._linux_qt_environment(environ, platform="linux")
+    assert environ["QT_QPA_PLATFORM"] == "wayland"
+    assert any("kept" in note for note in notes)
+
+    # No XWayland to fall back on, an X11 session, or another GPU driver.
+    for environ in ({"WAYLAND_DISPLAY": "wayland-0"},
+                    {"DISPLAY": ":0", "XDG_SESSION_TYPE": "x11"}):
+        launcher._linux_qt_environment(environ, platform="linux")
+        assert "QT_QPA_PLATFORM" not in environ
+    monkeypatch.setattr(launcher, "NVIDIA_DRIVER_FILE", tmp_path / "absent")
+    environ = dict(session)
+    launcher._linux_qt_environment(environ, platform="linux")
+    assert "QT_QPA_PLATFORM" not in environ
+
+    environ = dict(session)
+    assert launcher._linux_qt_environment(environ, platform="darwin") == []
+    assert environ == session
+
 class SplashWindow:
     def __init__(self):
         self.loaded = []
