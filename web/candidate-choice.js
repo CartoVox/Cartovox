@@ -363,7 +363,7 @@
         const button = continueButton();
         const blocked = !world ? NOT_CHOSEN : stale() ? STALE : '';
         if (button) {
-          button.textContent = world ? t('Continue with {name} →', { name }) : t('Continue →');
+          button.textContent = world ? t('Next: Build with {name} →', { name }) : t('Next: Build →');
           setDisabled(button, Boolean(blocked), blocked || STALE);
         }
         // The bar says what the way on is waiting for, and nothing once it

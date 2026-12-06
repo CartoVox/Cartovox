@@ -317,8 +317,8 @@
       function syncSegments() {
         const current = tab()?.dataset.createPath || '';
         const state = tab()?.dataset.createRouteState || '';
-        const actions = doc.querySelector?.('#tab-explorer .create-describe-actions');
-        if (actions) {
+        for (const actions of doc.querySelectorAll?.(
+          '#tab-explorer :is(.create-describe-actions, .create-describe-foot)') || []) {
           actions.inert = state === 'asking';
           actions.setAttribute('aria-hidden', String(actions.inert));
         }
@@ -1116,8 +1116,8 @@
         head.appendChild(title);
         const foot = element('div', 'create-stage-foot create-doors-foot');
         foot.dataset.createStatusFor = 'map';
-        const next = element('button', 'btn btn-ghost create-stage-next', t('Continue →'));
-        next.dataset.i18n = 'Continue →';
+        const next = element('button', 'btn btn-primary create-stage-next', t('Next: review coastline →'));
+        next.dataset.i18n = 'Next: review coastline →';
         next.type = 'button';
         next.id = 'btn-create-doors-next';
         next.dataset.createGo = 'review';

@@ -446,7 +446,7 @@ body.create-workspace-ready #app #tab-explorer .create-stage[hidden] { display: 
 
 /* They are buttons and look like buttons (a tester could not tell the
    setup guide and Reset all were clickable as bare words): a tone, an icon,
-   the same height as the step bar's own controls. Search is the primary. */
+   the same height as the step bar's own controls. */
 :where(body.create-workspace-ready) #tab-explorer .create-stage-tools > .btn {
   display: inline-flex;
   align-items: center;
@@ -462,10 +462,6 @@ body.create-workspace-ready #app #tab-explorer .create-stage[hidden] { display: 
   background: var(--bg-panel);
   box-shadow: none;
   color: var(--ink);
-}
-:where(body.create-workspace-ready) #tab-explorer .create-describe-actions > .btn-primary.create-stage-next {
-  color: var(--ink-inverse);
-  text-decoration: none;
 }
 :where(body.create-workspace-ready) #tab-explorer .create-describe-actions {
   margin-left: auto;
@@ -629,7 +625,7 @@ body.create-workspace-ready {
 }
 
 /* The action bar: Back, a line saying what the step needs or has, and the
-   one brass action. The status takes what is left and cuts to one line. */
+   the primary action. The status wraps when room is tight. */
 :where(body.create-workspace-ready) #tab-explorer .create-framed > .create-stage-foot {
   flex: 0 0 auto;
   flex-wrap: nowrap;
@@ -642,13 +638,11 @@ body.create-workspace-ready {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   color: var(--ink-3);
   font-size: var(--text-sm);
   line-height: 1.4;
   text-align: right;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 :where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .create-actionbar-status:empty {
@@ -3049,7 +3043,11 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 /* Choose's way on is a button, brass once building is what is left. */
 :where(body.create-workspace-ready) #tab-explorer .create-stage-foot > .btn:is(.create-stage-next, .candidate-continue) {
   min-height: var(--control-h-sm);
-  padding: 0 var(--space-3);
+  min-width: 0;
+  padding: var(--space-1) var(--space-3);
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-decoration: none;
 }
 
@@ -4009,16 +4007,16 @@ body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"]
 :where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-stage:not(.create-stage-describe) {
   opacity: .35;
 }
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-describe-actions > .btn {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] :is(.create-describe-actions, .create-describe-foot) > .btn {
   color: var(--state-disabled-ink);
   box-shadow: none;
 }
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-describe-actions > .btn-primary {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] :is(.create-describe-actions, .create-describe-foot) > .btn-primary {
   border-color: transparent;
   background-color: var(--state-disabled-fill);
 }
 
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] :is(.create-stage:not(.create-stage-describe), .create-describe-actions) {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] :is(.create-stage:not(.create-stage-describe), .create-describe-actions, .create-describe-foot) {
   pointer-events: none;
 }
 }
@@ -4353,28 +4351,33 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   flex: 1 1 auto;
   min-width: 0;
   padding: 0;
-  overflow: hidden;
   background: transparent;
   color: var(--ink-3);
   font: 400 var(--text-sm)/1.4 var(--sans);
   letter-spacing: 0;
   text-align: right;
   text-transform: none;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-generation-buttons {
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-4);
+}
+
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-generation-buttons > .btn {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop .import-generation-buttons > [hidden] { display: none; }
 
 :where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop [data-confirm-import] {
-  min-width: 200px;
   justify-content: center;
 }
 
@@ -5703,7 +5706,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 
 @layer workspaces {
-  /* Keep the existing compact footer; emphasis belongs to its buttons. */
+  /* Match the search action to the other steps' forward buttons. */
   :where(body.create-workspace-ready) #tab-explorer .create-describe-foot .candidate-search-commit {
     align-items: center;
     gap: var(--space-2);
@@ -5789,6 +5792,9 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     display: block;
   }
   :where(body.create-workspace-ready) #tab-explorer[data-create-detour="true"] .create-search-submit {
+    display: none;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-foot:has(> .create-stage-next[hidden]):not(:has(> .create-stage-back:not([hidden]))) {
     display: none;
   }
   @media (max-width: 620px) {

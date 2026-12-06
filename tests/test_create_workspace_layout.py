@@ -313,7 +313,7 @@ def test_the_brief_opened_off_import_returns_to_it(page):
     assert _current(page) == [], "the brief is not one of this path's steps"
     # The map is the geography, so no seed search stands under the brief.
     assert not page.locator("#btn-roll-batch").is_visible()
-    assert page.locator('.create-describe-foot').count() == 0
+    assert page.locator('.create-describe-foot').is_visible()
     assert page.locator('#btn-create-to-candidates').is_hidden()
     back = page.locator("#btn-create-back-describe")
     assert back.inner_text() == "← Build"
@@ -569,7 +569,7 @@ def test_a_segment_switch_never_flashes_the_chooser(page):
     _frames(page)
     assert page.locator("#tab-explorer").get_attribute("data-create-route-state") == "asking"
     assert not page.locator("#create-start").is_visible()
-    assert page.locator("#tab-explorer .create-describe-actions #btn-create-to-candidates").evaluate(
+    assert page.locator("#tab-explorer .create-describe-foot #btn-create-to-candidates").evaluate(
         "el => getComputedStyle(el).opacity") == "1"
     page.evaluate("document.getElementById('tab-explorer').classList.remove('create-route-switching')")
     assert page.locator("#create-start").is_visible()
@@ -686,7 +686,7 @@ def test_advanced_turns_the_summary_into_what_the_settings_do(browser):
             assert page.locator("#advanced-consequence").is_visible()
             for hidden in ("#brief-reading-title", ".brief-reading-pictures"):
                 assert page.locator(f"#brief-reading {hidden}").is_hidden(), hidden
-            assert page.locator('.create-describe-foot').count() == 0
+            assert page.locator('.create-describe-foot').is_visible()
             assert page.locator('#btn-create-to-candidates').is_visible()
             preview = _rect(page, ".advanced-preview-map")
             assert abs(preview["width"] / preview["height"] - 2) < 0.05, "a reserved 2:1 box"
@@ -1127,7 +1127,7 @@ def test_the_spread_places_the_set_by_what_differs_and_a_dot_chooses(browser):
         dot.click()
         assert page.locator('#seed-grid .candidate-pick[data-seed="1004"]').get_attribute(
             "aria-checked") == "true"
-        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World E →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World E →"
         chosen = page.locator('#candidate-spread-plot .candidate-spread-dot[aria-checked="true"]')
         assert chosen.get_attribute("data-seed") == "1004"
         # Hovering a card lights its dot.
@@ -1285,7 +1285,7 @@ def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
     try:
         _cards(page)
         onward = page.locator("#btn-create-to-choose")
-        assert onward.inner_text() == "Continue →"
+        assert onward.inner_text() == "Next: Build →"
         assert onward.is_disabled()
         assert page.locator("#seed-grid").get_attribute("role") == "radiogroup"
         picks = page.locator("#seed-grid .candidate-pick")
@@ -1306,7 +1306,7 @@ def test_a_card_is_one_radio_of_the_choice_and_the_way_on_names_it(browser):
             assert card.locator(kept).count() == 1, kept
         picks.nth(2).click()
         assert picks.nth(2).get_attribute("aria-checked") == "true"
-        assert onward.inner_text() == "Continue with World C →"
+        assert onward.inner_text() == "Next: Build with World C →"
         assert not onward.is_disabled()
         assert page.locator("#header-seed-input").input_value() == "1002"
         outline = card.evaluate("el => getComputedStyle(el).outlineStyle")
@@ -1354,7 +1354,7 @@ def test_compare_opens_over_the_grid_and_returns_to_it(browser):
         # chooses.
         assert table.locator(".compare-pick.is-selected").count() == 1
         table.locator(".compare-pick").nth(2).click()
-        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World E →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World E →"
         back = page.locator("#btn-candidates-back")
         assert back.inner_text() == "← Back to the grid"
         back.click()
@@ -1412,16 +1412,16 @@ def test_the_24_more_fill_the_same_grid_with_a_way_back_to_the_twelve(browser):
         assert back.inner_text() == "← Back to the 12"
         # The chosen world is still the one on the way on, though it is not
         # one of the 24.
-        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World B →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World B →"
         page.locator("#seed-grid .candidate-pick", has_text="World Q").click()
-        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World Q →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World Q →"
         back.click()
         _frames(page)
         assert page.locator("#seed-grid .candidate-card").count() == 12
         assert page.locator("#create-candidates-title").inner_text() == "12 matches"
         assert not back.is_visible()
         # The one chosen from the 24 stays chosen behind the twelve.
-        assert page.locator("#btn-create-to-choose").inner_text() == "Continue with World Q →"
+        assert page.locator("#btn-create-to-choose").inner_text() == "Next: Build with World Q →"
         assert page.script_errors == []
     finally:
         page.close()
@@ -1676,7 +1676,7 @@ def test_arriving_on_candidates_focuses_the_chosen_card(browser):
 
 
 def test_route_chooser_removes_unavailable_actions_from_keyboard_focus(page):
-    foot = page.locator('#tab-explorer .create-describe-actions')
+    foot = page.locator('#tab-explorer .create-describe-foot')
     action = page.locator('#btn-create-to-candidates')
     assert not foot.evaluate('el=>el.inert')
     page.locator('#create-route-change').click()

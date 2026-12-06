@@ -1127,9 +1127,9 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "by distance from the parent. Every card carries explicit settings "
         "and a separate choice identity through preview and build."),
     "btn-create-to-choose": (
-        "Choose →", "Continue →",
+        "Choose →", "Next: Build →",
         "Delta V5 Create flow, track 2: step 2's one brass button. It names "
-        "the chosen world (Continue with World C →) and stays in place, "
+        "the chosen world (Next: Build with World C →) and stays in place, "
         "disabled with its reason, until a card is chosen."),
     "candidate-taste-influence": (
         "Taste influence", "Taste",

@@ -26,6 +26,54 @@ def _open_advanced(atlas_page):
     return page
 
 
+@pytest.mark.viewports("desktop", "laptop", "compact", "wide")
+def test_forward_actions_take_both_create_routes_to_build(atlas_page):
+    from e2e.test_import_candidates_flow import _coastline
+    from e2e.test_v082_flow import open_create
+
+    page = open_create(atlas_page)
+
+    def forward(selector, label, *, sticky=False):
+        action = page.locator(selector)
+        expect(action).to_have_text(label)
+        expect(action).to_be_enabled()
+        if not sticky:
+            action.scroll_into_view_if_needed()
+        expect(action).to_be_in_viewport(ratio=1)
+        assert action.evaluate("""button => {
+            const label = button.querySelector('span') || button;
+            return label.scrollWidth <= label.clientWidth + 1
+                && button.scrollWidth <= button.clientWidth + 1
+                && button.scrollHeight <= button.clientHeight + 1
+                && getComputedStyle(label).textOverflow !== 'ellipsis';
+        }"""), f"{label} is clipped"
+        return action
+
+    page.locator("#brief-thesis").fill("Islands surround a warm inland sea.")
+    search = forward("#create-stage-describe > .create-stage-foot #btn-create-to-candidates",
+                     "Next: search candidates →", sticky=True)
+    search.click()
+    pick = page.locator("#seed-grid .candidate-card .candidate-pick").first
+    pick.click(timeout=90_000)
+    forward("#btn-create-to-choose", re.compile(r"Next: Build with .+ →")).click()
+    expect(page.locator("#create-stage-build")).to_be_visible()
+    forward("#btn-generate-full", re.compile(r"(Build|Create|Generate) .+"))
+
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    expect(page.locator("#create-doors-title")).to_be_visible()
+    page.locator("#terrain-heightfield-file").set_input_files(
+        {"name": "islands.png", "mimeType": "image/png", "buffer": _coastline()})
+    expect(page.locator("[data-confirm-import]")).to_be_visible()
+    page.locator("#create-step-map").click()
+    forward("#btn-create-doors-next", "Next: review coastline →").click()
+    forward("[data-confirm-import]", "Use this coastline").click()
+    for label in ("Next: Guide layers →", "Next: Your map's details →", "Next: Candidates →"):
+        forward("[data-import-next]", label).click()
+    forward("#btn-import-choices-skip", "Skip to Build →").click()
+    expect(page.locator("#create-stage-build")).to_be_visible()
+    forward("#btn-generate-full", re.compile(r"(Build|Create|Generate) .+"))
+
+
 def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")

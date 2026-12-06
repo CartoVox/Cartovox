@@ -180,7 +180,7 @@ def review_grid(atlas_page, page, data):
     third.click()
     name = third.locator(".candidate-name").inner_text()
     assert name == names[2]
-    assert onward.inner_text() == f"Continue with {name} →"
+    assert onward.inner_text() == f"Next: Build with {name} →"
     assert status.inner_text() == ""
     # The side panel is the chosen world, whole.
     assert page.locator("#candidate-detail").get_attribute("data-detail") == "chosen"
@@ -193,7 +193,7 @@ def review_grid(atlas_page, page, data):
     name = chosen.locator(".candidate-name").inner_text()
     seed = chosen.get_attribute("data-seed")
     assert page.evaluate("document.activeElement.dataset.seed") == seed
-    assert onward.inner_text() == f"Continue with {name} →"
+    assert onward.inner_text() == f"Next: Build with {name} →"
 
     return seed, name, names
 
@@ -281,7 +281,7 @@ def compare_neighbours(atlas_page, page, seed, name, names, whole=whole_search):
     # Returning changes the visible set, not the chosen world. The selected
     # variation remains available to Build until an original match is chosen.
     assert page.evaluate('state.candidateSelected') == int(first_choice)
-    assert onward.inner_text() == f'Continue with {first_name} →'
+    assert onward.inner_text() == f'Next: Build with {first_name} →'
     page.locator(f'#seed-grid .candidate-pick[data-seed="{seed}"]').click()
     assert _chosen(page).get_attribute("data-seed") == seed
 
@@ -340,7 +340,7 @@ def review_build(atlas_page, page, seed, name):
     page.locator("#seed-grid .candidate-card").nth(11).wait_for()
     assert _current(page) == "Candidates"
     assert _chosen(page).get_attribute("data-seed") == seed
-    assert onward.inner_text() == f"Continue with {name} →"
+    assert onward.inner_text() == f"Next: Build with {name} →"
     onward.click()
     page.locator("#create-stage-build").wait_for(state="visible")
     assert page.locator("#create-chosen-seed").inner_text() == seed
