@@ -74,6 +74,43 @@ def test_forward_actions_take_both_create_routes_to_build(atlas_page):
     forward("#btn-generate-full", re.compile(r"(Build|Create|Generate) .+"))
 
 
+@pytest.mark.viewports("wide", "compact")
+def test_candidate_results_fold_and_reopen_when_a_search_begins(atlas_page):
+    from e2e.test_v082_flow import open_create
+
+    page = open_create(atlas_page)
+    page.locator("#brief-thesis").fill("An inland sea and scattered islands.")
+    page.locator("#btn-create-to-candidates").click()
+    grid = page.locator("#seed-grid")
+    pick = grid.locator(".candidate-pick").first
+    pick.wait_for(timeout=90_000)
+    expect(grid).to_have_attribute("aria-busy", "false", timeout=90_000)
+    pick.click()
+    fold = page.locator("#btn-fold-candidate-results")
+    fold.click()
+    expect(grid).to_be_hidden()
+    expect(fold).to_have_text(re.compile(r"Show candidates \(\d+\)"))
+    expect(fold).to_be_in_viewport(ratio=1)
+    expect(page.locator("#candidate-detail-name")).to_be_visible()
+    assert page.evaluate("atlasAppSettings.get().workspace.candidateResultsFolded")
+
+    atlas_page.reload()
+    atlas_page.open_workspace("create", "explorer")
+    expect(fold).to_have_attribute("aria-expanded", "false")
+    expect(grid).to_be_hidden()
+    fold.click()
+    expect(pick).to_be_visible()
+    fold.click()
+    expect(grid).to_be_hidden()
+
+    with page.expect_request("**/api/search"):
+        page.locator("#btn-roll-batch").click()
+    expect(fold).to_have_attribute("aria-expanded", "true")
+    expect(grid).to_be_visible()
+    expect(grid).to_have_attribute("aria-busy", "false", timeout=90_000)
+    assert not page.evaluate("atlasAppSettings.get().workspace.candidateResultsFolded")
+
+
 def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")

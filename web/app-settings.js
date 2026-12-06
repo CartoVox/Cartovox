@@ -102,6 +102,7 @@
       startup: 'library',
       rememberWorkspaceTabs: true,
       surface: 'everything',
+      candidateResultsFolded: false,
       focus: 'everything',
       // The title screen at launch, and its menu's sounds (off until asked for).
       titleScreen: true,
@@ -129,6 +130,7 @@
     'workspace.startup': STARTUPS,
     'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
     'workspace.surface': SURFACES,
+    'workspace.candidateResultsFolded': Object.freeze([true, false]),
     'workspace.focus': [...FOCI, ...Object.keys(WORKSPACE_FOCUS_PAIRS)],
     'workspace.titleScreen': Object.freeze([true, false]),
     'workspace.titleSounds': Object.freeze([false, true]),
@@ -741,7 +743,7 @@
           appearance: { appearance: ['theme', 'density', 'units', 'language', 'ringworldLoop'] },
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
-                                   'surface', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
+                                   'surface', 'candidateResultsFolded', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
           performance: { workspace: ['undoDepth', 'writingSave', 'mapDetail'] },
         };
         const owned = OWNS[name];

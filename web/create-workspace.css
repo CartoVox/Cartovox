@@ -1827,6 +1827,28 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 @layer workspaces {
 
 
+/* The results can give their columns to the chosen world. The same button
+   stays available in the remaining column (above the detail on compact). */
+:where(body.create-workspace-ready) #tab-explorer .candidate-results-fold {
+  margin-bottom: var(--space-2);
+  max-width: 100%;
+  white-space: normal;
+}
+:where(body.create-workspace-ready) #tab-explorer .candidate-board[data-results-folded="true"] #candidate-shape-hint {
+  display: none;
+}
+@media (min-width: 900px) {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-board[data-results-folded="true"] {
+    grid-template-columns: minmax(0, 12rem) minmax(0, 1fr);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-board[data-results-folded="true"] .candidate-main {
+    grid-column: 1;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-board[data-results-folded="true"] .candidate-rail {
+    grid-column: 2;
+  }
+}
+
 /* Before there are results the stage holds only the search's progress and
    its empty state, across the whole frame. */
 :where(body.create-workspace-ready) #tab-explorer:not([data-create-results="true"]) .candidate-main {

@@ -517,7 +517,8 @@ class PreferenceSchemaTests(unittest.TestCase):
                            "textScale": 1.25, "motion": "reduced",
                            "units": "imperial", "explanations": "always", "ringworldLoop": True},
             "workspace": {"startup": "create", "rememberWorkspaceTabs": False,
-                          "surface": "essentials", "focus": "gm", "titleScreen": False,
+                          "surface": "essentials", "candidateResultsFolded": True,
+                          "focus": "gm", "titleScreen": False,
                           "titleSounds": True, "sounds": False, "undoDepth": "deep",
                           "writingSave": "pause", "mapDetail": "sharpest"},
         }

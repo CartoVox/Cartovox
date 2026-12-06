@@ -109,6 +109,7 @@
       "btn-draw-world": "MODE:own",
       "btn-example-world": "NESTED:brief-tab-story",
       "btn-flat-world": "MODE:own",
+      "btn-fold-candidate-results": "MODE:candidates",
       "btn-generate-full": "MODE:build",
       "btn-import-choices-build": "MODE:choices",
       "btn-import-choices-close": "MODE:choices",

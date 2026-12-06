@@ -288,7 +288,27 @@
             : t('← Back to the {count}', { count: matches });
         }
         const grid = elements.seedGrid;
-        if (grid) grid.hidden = compareOpen || variationsOpen;
+        const fold = node('btn-fold-candidate-results');
+        const canFold = !compareOpen && !variationsOpen && (view === 'variations' ? more : matches) > 0;
+        const preferences = win.atlasAppSettings;
+        const prefersFolded = preferences?.get?.()?.workspace?.candidateResultsFolded === true;
+        if (prefersFolded && state.isScanning) {
+          preferences?.set?.({ workspace: { candidateResultsFolded: false } });
+        }
+        const folded = canFold && prefersFolded && !state.isScanning;
+        if (grid) grid.hidden = compareOpen || variationsOpen || folded;
+        if (fold) {
+          fold.hidden = !canFold;
+          fold.disabled = Boolean(state.isScanning);
+          fold.setAttribute('aria-expanded', String(!folded));
+          const label = folded ? t('Show candidates ({count})', { count: view === 'variations' ? more : matches })
+            : t('Fold candidates');
+          if (fold.textContent !== label) fold.textContent = label;
+          // Dynamic text already follows the current interface language.
+          delete fold.dataset.i18n;
+          const board = fold.closest('.candidate-board');
+          if (board) board.dataset.resultsFolded = String(folded);
+        }
         const compare = node('candidate-compare');
         if (compare) compare.hidden = !compareOpen;
         const panel = node('candidate-variation-panel');
@@ -553,6 +573,15 @@
         initialized = true;
         syncResponsivePanels();
         listen(win, 'resize', () => { syncResponsivePanels(); sync(); });
+        const fold = node('btn-fold-candidate-results');
+        listen(fold, 'click', () => {
+          if (state.isScanning) return;
+          win.atlasAppSettings?.set?.({ workspace: {
+            candidateResultsFolded: fold.getAttribute('aria-expanded') === 'true',
+          } });
+          sync();
+        });
+        listen(win, 'atlas:preferences-changed', () => sync());
         listen(elements.seedGrid, 'keydown', onGridKey);
         // A card, or a column of the comparison, is the choosing gesture.
         const onPick = event => {

@@ -780,6 +780,7 @@
     "id:btn-flat-world": "button",
     "id:btn-floor-add": "button",
     "id:btn-focus-map": "button",
+    "id:btn-fold-candidate-results": "button",
     "id:btn-fold-planet": "button",
     "id:btn-gallery-back": "button",
     "id:btn-gallery-close": "button",

@@ -241,6 +241,7 @@
       ['nation-brief-panel', 'create:brief-tab-peoples', 'Nations'],
       ['btn-variation-controls', 'create:candidates', 'Variations'],
       ['btn-open-compare', 'create:candidates', 'Compare'],
+      ['btn-fold-candidate-results', 'create:candidates', 'Fold candidates'],
       ['btn-inspect-candidate-strait', 'create:candidates', 'Inspect a strait'],
       ['btn-import-choices-compare', 'create:choices', 'Compare readings']]) {
       add('create', key, parent, label, { element: key });
