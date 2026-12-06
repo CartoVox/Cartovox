@@ -637,4 +637,15 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   .profile-confirm::backdrop { background: var(--overlay-scrim); }
   .profile-confirm li { margin-block: var(--space-1); overflow-wrap: anywhere; }
   .profile-confirm .customise-actions { justify-content: flex-end; }
+  .computer-facts {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    gap: var(--space-1) var(--space-2);
+  }
+  .computer-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  #computer-review ul { padding-inline-start: var(--space-4); }
+  #computer-review li { margin-block: var(--space-1); }
 }

@@ -68,7 +68,9 @@ def test_the_allowance_is_kept_per_computer_and_bounded(tmp_path, monkeypatch):
     assert performance.describe()["memory_allowance_gb"] is None and performance.allowance_bytes() == 0
     assert performance.save({"memory_allowance_gb": 32})["memory_allowance_gb"] == 32
     assert performance.allowance_bytes() == 32 * performance.GB
-    assert json.loads((tmp_path / performance.FILENAME).read_text()) == {"memory_allowance_gb": 32}
+    assert json.loads((tmp_path / performance.FILENAME).read_text()) == {
+        "memory_allowance_gb": 32, "build_cores": None, "build_priority": "normal",
+    }
     for bad in (2, 65, 12.5, True, "16"):
         with pytest.raises(ValueError):
             performance.save({"memory_allowance_gb": bad})

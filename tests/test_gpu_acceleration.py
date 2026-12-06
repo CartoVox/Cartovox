@@ -52,7 +52,10 @@ def test_gpu_preferences_preserve_memory_and_refuse_unavailable_hardware(monkeyp
     assert (tmp_path/'performance.json').read_bytes()==before
     monkeypatch.setattr(gpu,'status',lambda:{'available':True,'environment_override':False})
     performance.save({'gpu_backend':'metal'});performance.save({'memory_allowance_gb':12})
-    assert json.loads((tmp_path/'performance.json').read_text())=={'memory_allowance_gb':12,'gpu_backend':'metal'}
+    assert json.loads((tmp_path / "performance.json").read_text()) == {
+        "memory_allowance_gb": 12, "gpu_backend": "metal",
+        "build_cores": None, "build_priority": "normal",
+    }
     performance.save({'gpu_backend':'cpu'});assert gpu.choice()=='cpu'
 
 

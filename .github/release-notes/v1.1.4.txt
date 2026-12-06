@@ -38,3 +38,4 @@ CartoVox 1.1.4 follows CartoVox 1.1.3, released on 6 December 2026.
 - Ringworld spill mountains vary in spacing and height, spread down onto the floor, and leave gaps along open seas. The relief map key names them.
 - Export and import CartoVox profiles in Settings › Customise. Pick a starter or a recent profile on the title screen.
 - Ringworlds can hold their air with a transparent field. The floor ends in an open edge overlooking space.
+- Settings › Performance shows this computer’s hardware and offers recommendations you can review before applying.

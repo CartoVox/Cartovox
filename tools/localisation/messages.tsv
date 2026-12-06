@@ -36591,3 +36591,50 @@ A transparent field	Ein transparentes Feld	Un champ transparent	Un campo transpa
 Choose physical rim walls or a transparent field with open edges.	Wähle feste Randwälle oder ein transparentes Feld mit offenen Rändern.	Choisissez des murs physiques ou un champ transparent qui laisse les bords ouverts.	Elige muros físicos en el borde o un campo transparente con bordes abiertos.	Escolha muralhas físicas ou um campo transparente com bordas abertas.	Wybierz fizyczne ściany krawędzi lub przezroczyste pole z otwartymi krawędziami.
 A transparent field holds the air at both edges: walk to the rim and look out into space.	Ein transparentes Feld hält die Luft an beiden Rändern: Geh bis zum Rand und schau ins All.	Un champ transparent retient l’air aux deux bords : marchez jusqu’au bord et regardez dans l’espace.	Un campo transparente retiene el aire en ambos bordes: camina hasta el borde y mira al espacio.	Um campo transparente retém o ar em ambas as bordas: caminhe até à borda e olhe para o espaço.	Przezroczyste pole utrzymuje powietrze na obu krawędziach: podejdź do krawędzi i spójrz w kosmos.
 The ring turns once every {turn}, its floor racing round at {speed} km/s. A transparent air field stands at the open edge {rim} km away.	Der Ring dreht sich alle {turn}; sein Boden rast mit {speed} km/s herum. Das transparente Luftfeld steht am offenen Rand in {rim} km Entfernung.	L’anneau effectue un tour toutes les {turn}, son sol filant à {speed} km/s. Un champ transparent retient l’air au bord ouvert, à {rim} km.	El anillo da una vuelta cada {turn}, con el suelo a {speed} km/s. Un campo transparente contiene el aire en el borde abierto a {rim} km.	O anel gira a cada {turn}, com o chão a {speed} km/s. Um campo transparente retém o ar na borda aberta a {rim} km.	Pierścień obraca się co {turn}, a jego podłoże pędzi z prędkością {speed} km/s. Przezroczyste pole utrzymuje powietrze przy otwartej krawędzi w odległości {rim} km.
+This computer	Dieser Computer	Cet ordinateur	Este equipo	Este computador	Ten komputer
+Use recommended settings	Empfohlene Einstellungen verwenden	Utiliser les réglages recommandés	Usar la configuración recomendada	Usar as definições recomendadas	Użyj zalecanych ustawień
+Apply recommended settings	Empfohlene Einstellungen übernehmen	Appliquer les réglages recommandés	Aplicar la configuración recomendada	Aplicar as definições recomendadas	Zastosuj zalecane ustawienia
+Reading this computer…	Dieser Computer wird erkannt…	Détection de cet ordinateur…	Detectando este equipo…	A detetar este computador…	Wykrywanie parametrów komputera…
+On some Linux systems with NVIDIA and Wayland, Safe graphics keeps the window visible.	Auf manchen Linux-Systemen mit NVIDIA und Wayland bleibt das Fenster mit dem sicheren Grafikmodus sichtbar.	Sur certains systèmes Linux avec NVIDIA et Wayland, le mode graphique sécurisé garde la fenêtre visible.	En algunos sistemas Linux con NVIDIA y Wayland, el modo gráfico seguro mantiene visible la ventana.	Em alguns sistemas Linux com NVIDIA e Wayland, o modo gráfico seguro mantém a janela visível.	W niektórych systemach Linux z NVIDIA i Wayland tryb bezpiecznej grafiki zapobiega znikaniu okna.
+Uses less memory on a computer with 8 GB or less.	Verbraucht auf einem Computer mit höchstens 8 GB weniger Arbeitsspeicher.	Utilise moins de mémoire sur un ordinateur équipé de 8 Go ou moins.	Usa menos memoria en un equipo con 8 GB o menos.	Usa menos memória num computador com 8 GB ou menos.	Zużywa mniej pamięci na komputerze z maksymalnie 8 GB.
+Leaves more capacity for other apps on a computer with four cores or fewer.	Lässt auf einem Computer mit höchstens vier Kernen mehr Leistung für andere Apps frei.	Laisse plus de ressources aux autres applications sur un ordinateur équipé de quatre cœurs ou moins.	Deja más recursos para otras aplicaciones en un equipo con cuatro núcleos o menos.	Deixa mais recursos para outras aplicações num computador com quatro núcleos ou menos.	Zostawia więcej zasobów dla innych aplikacji na komputerze z maksymalnie czterema rdzeniami.
+The saved picture asks less of a computer drawing 3D in software.	Das gespeicherte Bild entlastet einen Computer, der 3D per Software berechnet.	L’image enregistrée sollicite moins un ordinateur qui effectue le rendu 3D par logiciel.	La imagen guardada exige menos al equipo que renderiza 3D por software.	A imagem guardada exige menos de um computador que gera gráficos 3D por software.	Zapisany obraz mniej obciąża komputer renderujący grafikę 3D programowo.
+Source checkout	Arbeitskopie des Quellcodes	Copie locale du code source	Copia local del código fuente	Cópia local do código-fonte	Kopia robocza kodu źródłowego
+Portable	Portabel	Portable	Portátil	Portátil	Przenośna
+AppImage	AppImage	AppImage	AppImage	AppImage	AppImage
+Debian package	Debian-Paket	Paquet Debian	Paquete Debian	Pacote Debian	Pakiet Debiana
+macOS app (DMG)	macOS-App (DMG)	Application macOS (DMG)	Aplicación de macOS (DMG)	Aplicação macOS (DMG)	Aplikacja macOS (DMG)
+Windows Setup	Windows-Installationsprogramm	Programme d’installation Windows	Instalador de Windows	Instalador do Windows	Instalator Windows
+Operating system	Betriebssystem	Système d’exploitation	Sistema operativo	Sistema operativo	System operacyjny
+Desktop session	Desktopsitzung	Session de bureau	Sesión de escritorio	Sessão de ambiente de trabalho	Sesja pulpitu
+Compositor	Compositor	Compositeur	Compositor	Compositor	Kompozytor
+Graphics cards	Grafikkarten	Cartes graphiques	Tarjetas gráficas	Placas gráficas	Karty graficzne
+NVIDIA driver	NVIDIA-Treiber	Pilote NVIDIA	Controlador NVIDIA	Controlador NVIDIA	Sterownik NVIDIA
+Logical cores	Logische Kerne	Cœurs logiques	Núcleos lógicos	Núcleos lógicos	Rdzenie logiczne
+Installed memory	Installierter Arbeitsspeicher	Mémoire installée	Memoria instalada	Memória instalada	Zainstalowana pamięć
+{size} GB	{size} GB	{size} Go	{size} GB	{size} GB	{size} GB
+WebGL renderer	WebGL-Renderer	Moteur de rendu WebGL	Renderizador WebGL	Renderizador WebGL	Moduł renderowania WebGL
+Installation type	Installationsart	Type d’installation	Tipo de instalación	Tipo de instalação	Typ instalacji
+The computer profile could not be read.	Das Computerprofil konnte nicht gelesen werden.	Impossible de lire le profil de l’ordinateur.	No se pudo leer el perfil del equipo.	Não foi possível ler o perfil do computador.	Nie udało się odczytać profilu komputera.
+The computer profile is available in the desktop app.	Das Computerprofil ist in der Desktop-App verfügbar.	Le profil de l’ordinateur est disponible dans l’application de bureau.	El perfil del equipo está disponible en la aplicación de escritorio.	O perfil do computador está disponível na aplicação de computador.	Profil komputera jest dostępny w aplikacji komputerowej.
+No settings changes recommended for this computer.	Für diesen Computer werden keine Einstellungsänderungen empfohlen.	Aucune modification des réglages n’est recommandée pour cet ordinateur.	No se recomienda cambiar la configuración de este equipo.	Não se recomendam alterações às definições deste computador.	Brak zalecanych zmian ustawień dla tego komputera.
+{setting}: {from} → {to}. {reason}	{setting}: {from} → {to}. {reason}	{setting} : {from} → {to}. {reason}	{setting}: {from} → {to}. {reason}	{setting}: {from} → {to}. {reason}	{setting}: {from} → {to}. {reason}
+The recommended settings could not be saved.	Die empfohlenen Einstellungen konnten nicht gespeichert werden.	Impossible d’enregistrer les réglages recommandés.	No se pudo guardar la configuración recomendada.	Não foi possível guardar as definições recomendadas.	Nie udało się zapisać zalecanych ustawień.
+Your newer settings choices were kept.	Ihre neueren Einstellungen wurden beibehalten.	Vos choix plus récents ont été conservés.	Se conservaron los cambios de configuración más recientes.	As suas escolhas mais recentes foram mantidas.	Zachowano Twoje nowsze ustawienia.
+Recommended settings applied.	Empfohlene Einstellungen übernommen.	Réglages recommandés appliqués.	Se aplicó la configuración recomendada.	Definições recomendadas aplicadas.	Zastosowano zalecane ustawienia.
+A setting changed after review. Review the recommendations again.	Eine Einstellung wurde nach der Prüfung geändert. Prüfen Sie die Empfehlungen erneut.	Un réglage a changé après votre vérification. Vérifiez de nouveau les recommandations.	Un ajuste cambió después de la revisión. Vuelve a revisar las recomendaciones.	Uma definição mudou após a revisão. Reveja as recomendações.	Ustawienie zmieniło się po sprawdzeniu. Sprawdź ponownie zalecenia.
+Linux	Linux	Linux	Linux	Linux	Linux
+macOS	macOS	macOS	macOS	macOS	macOS
+X11	X11	X11	X11	X11	X11
+Wayland	Wayland	Wayland	Wayland	Wayland	Wayland
+KDE Plasma	KDE Plasma	KDE Plasma	KDE Plasma	KDE Plasma	KDE Plasma
+GNOME	GNOME	GNOME	GNOME	GNOME	GNOME
+Sway	Sway	Sway	Sway	Sway	Sway
+Hyprland	Hyprland	Hyprland	Hyprland	Hyprland	Hyprland
+Xfce	Xfce	Xfce	Xfce	Xfce	Xfce
+KWin	KWin	KWin	KWin	KWin	KWin
+Mutter	Mutter	Mutter	Mutter	Mutter	Mutter
+AMD	AMD	AMD	AMD	AMD	AMD
+NVIDIA	NVIDIA	NVIDIA	NVIDIA	NVIDIA	NVIDIA
+Intel	Intel	Intel	Intel	Intel	Intel
+Imagination	Imagination	Imagination	Imagination	Imagination	Imagination

@@ -931,6 +931,11 @@
     async function start() {
       win.addEventListener('cartovox:download-saved', onSaved);
       win.addEventListener('atlas:settings-mounted', mountSettings);
+      win.addEventListener('cartovox:graphics-changed', event => {
+        if (!event.detail?.ok) return;
+        graphics = event.detail;
+        showGraphics();
+      });
       win.addEventListener('atlas:interface-language-changed', onUpdateState);
       doc.addEventListener('click', onHelpUpdate);
       doc.addEventListener('click', onSettingsEntry, true);

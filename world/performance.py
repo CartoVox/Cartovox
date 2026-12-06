@@ -29,6 +29,9 @@ from __future__ import annotations
 
 import json
 import os
+import threading
+
+from .ui_text import Text
 
 FILENAME = "performance.json"
 ENV = "CARTOVOX_MEMORY_ALLOWANCE_GB"
@@ -159,11 +162,23 @@ def describe() -> dict:
             "plate_workers": plate_workers(), "min_gb": MIN_GB}
 
 
+_SAVE_LOCK = threading.Lock()
+
+
 def save(body) -> dict:
-    if not isinstance(body, dict) or set(body) - {"memory_allowance_gb", "gpu_backend",
-                                                  "build_cores", "build_priority"}:
+    with _SAVE_LOCK:
+        return _save(body)
+
+
+def _save(body) -> dict:
+    fields = {"memory_allowance_gb", "build_cores", "build_priority"}
+    if not isinstance(body, dict) or set(body) - fields - {"gpu_backend", "expected"}:
         raise ValueError("Send memory_allowance_gb, build_cores or build_priority")
-    saved=read()
+    saved = read()
+    expected = body.get("expected", {})
+    if not isinstance(expected, dict) or set(expected) - fields or any(
+            saved[key] != prior for key, prior in expected.items()):
+        raise ValueError(Text("A setting changed after review. Review the recommendations again."))
     value = _clean(body.get("memory_allowance_gb", saved["memory_allowance_gb"]))
     saved["build_cores"] = _clean_cores(body.get("build_cores", saved["build_cores"]))
     saved["build_priority"] = _clean_priority(body.get("build_priority", saved["build_priority"]))

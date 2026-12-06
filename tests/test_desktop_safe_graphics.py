@@ -31,7 +31,7 @@ def _api(tmp_path, monkeypatch, platform="win32", argv=(), environ=None, place="
 def test_settings_saves_safe_graphics_for_the_next_launch_in_graphics_json(tmp_path, monkeypatch):
     api = _api(tmp_path, monkeypatch)
     state = tmp_path / "one" / "state"
-    assert api.graphics_settings() == {"ok": True, "supported": True, "safe": False, "saved": False,
+    assert api.graphics_settings() == {"ok": True, "supported": True, "safe": False, "saved": False, "choice": None,
                                        "next": False, "automatic": None, "forced_by": None,
                                        "can_restart": False}
     turned_on = api.set_safe_graphics(True)
@@ -56,6 +56,17 @@ def test_settings_saves_safe_graphics_for_the_next_launch_in_graphics_json(tmp_p
     assert json.loads((state / GRAPHICS_FILENAME).read_text(encoding="utf-8"))["safe"] is False
     # Anything but a real true is off.
     assert api.set_safe_graphics("yes")["next"] is False
+
+
+def test_recommendation_cannot_overwrite_newer_safe_graphics_choice(tmp_path, monkeypatch):
+    api = _api(tmp_path, monkeypatch)
+    review = api.graphics_settings()
+    assert api.set_safe_graphics(False)["ok"]
+    refused = api.set_safe_graphics(True, review)
+    assert not refused["ok"]
+    assert "changed after review" in refused["error"]
+    assert not api.graphics_settings()["next"]
+    assert api.set_safe_graphics(True, api.graphics_settings())["next"]
 
 
 def test_a_launch_flag_or_the_variable_decides_and_settings_cannot_change_it(tmp_path, monkeypatch):
@@ -188,7 +199,7 @@ def test_the_settings_switch_saves_for_the_next_start_and_offers_restart():
         await boxListeners.click({ target: { closest: id => (id.includes('restart') ? {} : null) } });
         return { before, after, calls: calls.filter(name => /graphics|restart/.test(name)) };
       });
-    """, {"supported": True, "safe": False, "saved": False, "next": False,
+    """, {"supported": True, "safe": False, "saved": False, "choice": None, "next": False,
           "forced_by": None, "can_restart": True})
     assert result["before"]["hidden"] is False and result["before"]["checked"] is False
     assert result["before"]["restart"] is True
@@ -228,7 +239,7 @@ def test_the_second_display_stop_offers_to_turn_on_safe_graphics():
         return { offered, label: appended[0].textContent, notices: notices.map(n => n.title),
           restart: appended.length, calls: calls.filter(name => /graphics/.test(name)) };
       });
-    """, {"supported": True, "safe": False, "saved": False, "next": False,
+    """, {"supported": True, "safe": False, "saved": False, "choice": None, "next": False,
           "forced_by": None, "can_restart": True},
         {"reason": "crashed", "repeated": True, "safe_graphics": False})
     assert result["offered"] == [

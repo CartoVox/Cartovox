@@ -107,11 +107,14 @@ class DesktopApi:
         # Whether this launch started its window without the GPU
         # (startup_watch.choose_graphics), handed over by the launcher.
         self._safe_graphics = False
+        self._graphics_lock = threading.Lock()
         #: AUTOMATIC_SAFE_GRAPHICS key when this system starts in safe graphics
         #: unless the author turned it off (desktop/startup_watch.py).
         self._safe_automatic = ""
         self._webgl_lock = threading.Lock()
         self._webgl: dict = {"first_view": None, "context_losses": 0, "context_restorations": 0}
+        from desktop.system_profile import Cache
+        self._system_profile = Cache()
         self._updates = (DesktopUpdates(session.app_data_dir, idle=self._update_idle)
                          if getattr(sys, "frozen", False) and platform_asset() else None)
         self._updates_started = False
@@ -345,6 +348,22 @@ class DesktopApi:
                 logger.info("WebGL context %s: view=%s", event, view)
         return {"ok": True}
 
+    def system_profile(self) -> dict:
+        """A cached hardware report and the settings it suggests."""
+        from desktop.system_profile import recommendations
+        profile = self._system_profile.snapshot()
+        if profile is None:
+            return {"ok": True, "pending": True}
+        with self._webgl_lock:
+            profile["webgl"] = self._webgl["first_view"]
+        # Hardware names and driver strings are provided by the system.
+        profile["gpus"] = [{key: self._redact_log(value) for key, value in gpu.items()}
+                           for gpu in profile.get("gpus", [])]
+        for key in ("version", "nvidia_driver"):
+            if profile.get(key):
+                profile[key] = self._redact_log(profile[key])
+        return {"ok": True, "profile": profile, "recommendations": recommendations(profile)}
+
     def graphics_settings(self) -> dict:
         """Safe graphics (desktop/startup_watch.py), for Settings: whether
         this system has the switch, whether this launch has it on, the
@@ -354,20 +373,28 @@ class DesktopApi:
         if not startup_watch.graphics_switch_supported():
             return {"ok": True, "supported": False}
         record = startup_watch.read_graphics(self._session.app_data_dir)
-        saved = record.get("safe") is True
+        choice = record.get("safe")
+        saved = choice is True
         automatic = self._safe_automatic if record.get("safe") is None else ""
         forced = startup_watch.forced_graphics(sys.argv[1:], os.environ)
         return {"ok": True, "supported": True, "safe": bool(self._safe_graphics),
-                "saved": saved, "next": forced[0] if forced else (saved or bool(automatic)),
+                "saved": saved, "choice": choice if isinstance(choice, bool) else None,
+                "next": forced[0] if forced else (saved or bool(automatic)),
                 "automatic": automatic or None,
                 "forced_by": forced[1] if forced else None,
                 "can_restart": self._restart_window is not None}
 
-    def set_safe_graphics(self, on: bool) -> dict:
-        """Save safe graphics on or off for the next time CartoVox starts.
-        A choice the launch flags or the environment make is left alone."""
+    def set_safe_graphics(self, on: bool, expected: dict | None = None) -> dict:
+        """Save Safe graphics for the next launch."""
+        with self._graphics_lock:
+            return self._set_safe_graphics(on, expected)
+
+    def _set_safe_graphics(self, on: bool, expected: dict | None) -> dict:
         from desktop import startup_watch
         settings = self.graphics_settings()
+        if expected is not None and (not isinstance(expected, dict) or any(
+                expected.get(key) != settings.get(key) for key in ("choice", "next", "automatic", "forced_by"))):
+            return {**settings, "ok": False, "error": "A setting changed after review. Review the recommendations again."}
         if not settings["supported"]:
             return {**settings, "ok": False,
                     "error": "Safe graphics is not available on this system."}
@@ -657,9 +684,12 @@ class DesktopApi:
                 str(folders["worlds"]))
             with self._webgl_lock:
                 webgl = dict(self._webgl)
+            system = self.system_profile()
             report = {
                 "schema_version": 2,
                 "webgl": webgl,
+                "system_profile": system.get("profile"),
+                "recommended_settings": system.get("recommendations", []),
                 "created_utc": datetime.now(timezone.utc).isoformat(),
                 "application": {
                     "name": APP_DISPLAY_NAME,

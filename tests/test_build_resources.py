@@ -66,6 +66,17 @@ def test_saving_one_setting_keeps_the_others(machine):
         performance.save({"threads": 3})
 
 
+def test_recommendation_cannot_overwrite_a_newer_author_choice(machine):
+    performance.save({"build_cores": 6})
+    with pytest.raises(ValueError, match="changed after review"):
+        performance.save({"build_cores": 2, "build_priority": "background", "expected": {"build_cores": None}})
+    assert performance.read()["build_cores"] == 6
+    assert performance.read()["build_priority"] == "normal"
+    result = performance.save({"build_cores": 2, "build_priority": "background", "expected": {"build_cores": 6}})
+    assert result["build_cores"] == 2
+    assert result["build_priority"] == "background"
+
+
 def test_a_damaged_file_reads_as_automatic(machine):
     (machine / performance.FILENAME).write_text('{"build_cores": "lots", "build_priority": 7}')
     saved = performance.read()

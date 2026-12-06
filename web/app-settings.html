@@ -607,6 +607,22 @@
                    data-settings-panel="performance"
                    aria-labelledby="settings-heading-performance" hidden>
             <h3 id="settings-heading-performance" data-i18n="Performance">Performance</h3>
+            <fieldset class="settings-field" id="this-computer">
+              <legend data-i18n="This computer">This computer</legend>
+              <dl class="computer-facts"></dl>
+              <button type="button" id="computer-recommend" class="btn btn-ghost btn-sm" disabled
+                      data-i18n="Use recommended settings">Use recommended settings</button>
+              <div id="computer-review" hidden>
+                <ul></ul>
+                <div class="customise-actions">
+                  <button type="button" id="computer-cancel" class="btn btn-ghost btn-sm" data-i18n="Cancel">Cancel</button>
+                  <button type="button" id="computer-apply" class="btn btn-primary btn-sm"
+                          data-i18n="Apply recommended settings">Apply recommended settings</button>
+                </div>
+              </div>
+              <p id="computer-profile-status" class="settings-hint" role="status"
+                 data-i18n="Reading this computer…">Reading this computer…</p>
+            </fieldset>
             <fieldset class="settings-field" id="settings-gpu">
               <legend data-i18n="GPU acceleration">GPU acceleration</legend>
               <select id="settings-gpu-backend" aria-label="GPU acceleration" data-i18n-attrs="aria-label" aria-describedby="settings-gpu-precision settings-gpu-note" disabled hidden>

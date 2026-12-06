@@ -151,6 +151,9 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
         lambda: {"reachable": True, "active_job_count": 0, "safe_to_close": True},
     )
 
+    api._system_profile = SimpleNamespace(snapshot=lambda: {
+        "platform": "linux", "gpus": [{"vendor": "NVIDIA", "device": str(Path.home() / "driver")}],
+    })
     with caplog.at_level("INFO"):
         api.record_webgl("opened", "ring", {"renderer": "llvmpipe\nMesa",
                                            "vendor": "Mesa", "version": "WebGL 2.0"})
@@ -175,6 +178,11 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
                            "vendor": "Mesa", "version": "WebGL 2.0"},
             "context_losses": 1, "context_restorations": 1,
         }
+        assert report["system_profile"]["gpus"][0]["device"] == "<HOME>/driver"
+        assert report["system_profile"]["webgl"] == report["webgl"]["first_view"]
+        assert report["recommended_settings"] == [
+            {"setting": "mapDetail", "value": "original", "rule": "x3-software-webgl"},
+        ]
         assert set(archive.namelist()) == {
             "README.txt",
             "diagnostics.json",
