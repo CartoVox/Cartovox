@@ -17,7 +17,7 @@ from PIL import Image
 
 from world.biomes import BIOME_INDEX
 from world.health import build_saved_simulation_health
-from world.manifest import atomic_write_json
+from world.manifest import atomic_savez_compressed, atomic_write_json
 
 
 WORLD_ID = "world_professionalization"
@@ -159,7 +159,7 @@ def build_professionalization_world(root: Path,
     world = Path(root) / world_id
     world.mkdir(parents=True, exist_ok=True)
     fields = _saved_fields()
-    np.savez_compressed(world / "world_data.npz", **fields)
+    atomic_savez_compressed(world / "world_data.npz", **fields)
 
     config = {
         "config_schema_version": 12,

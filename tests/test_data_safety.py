@@ -110,6 +110,31 @@ def test_a_successful_archive_write_replaces_the_file_completely(tmp_path):
     assert [name for name in os.listdir(tmp_path)] == [target.name]
 
 
+def test_rebuilding_the_browser_fixture_keeps_its_existing_archive_readable(tmp_path, monkeypatch):
+    from tests.professionalization_world import build_professionalization_world
+    from world import manifest
+
+    target = build_professionalization_world(tmp_path) / "world_data.npz"
+    before = target.read_bytes()
+    write = manifest.savez_compressed
+    observed = []
+
+    def check_partial_write(handle, arrays):
+        handle.write(b"unfinished archive")
+        handle.flush()
+        assert target.read_bytes() == before
+        with np.load(target, allow_pickle=False) as live:
+            observed.append(live["land"].shape)
+        handle.seek(0)
+        handle.truncate()
+        write(handle, arrays)
+
+    monkeypatch.setattr(manifest, "savez_compressed", check_partial_write)
+    build_professionalization_world(tmp_path)
+    assert observed == [(24, 48)]
+    assert target.read_bytes() == before
+
+
 def test_the_pipeline_writes_the_archive_through_the_atomic_helper():
     source = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
     assert 'np.savez_compressed(\n            f"{o}/world_data.npz"' not in source
