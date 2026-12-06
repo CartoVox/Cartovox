@@ -48,45 +48,36 @@
     const SURFACES = Object.freeze(['everything', 'essentials']);
     const DEFAULT_SURFACE = 'everything';
 
-    /* The maps a world is actually read from: what the land looks like, what
+    /* What Essentials holds back comes from the one list of every surface
+       (surface-registry.js), so a tool, panel or section is marked there
+       once and the Customise page reads the same mark.
+
+       The maps a world is actually read from: what the land looks like, what
        grows on it, who lives there and how you get about. Everything else in
        the catalogue answers a question a reader has to know to ask -- crust
        history, moisture provenance, maritime accessibility -- and answering
-       it unprompted, forty-five tiles at a time, is the overwhelm itself. */
-    const CORE_MAP_VIEWS = Object.freeze([
-      'relief', 'natural_colour', 'globes', 'biomes', 'biome_key', 'realms', 'civilization',
-      'landmarks_routes', 'drainage', 'temperature', 'precipitation',
-    ]);
+       it unprompted, forty-five tiles at a time, is the overwhelm itself.
 
-    /* The instruments that read the map you are looking at, rather than the
-       laboratories that interrogate the planet behind it. Measure, the lore
-       overlay, the regional lens, turn, zoom and "report something wrong"
-       stay; the climate explainer, climate lab, weather year, director
-       audit, erosion lab, coast lab and Planet Advisor wait until they are
-       asked for. */
-    const ADVANCED_TOOLS = Object.freeze([
-      'btn-climate-explain', 'btn-climate-lab', 'btn-weather-year',
-      'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab', 'btn-planet-advisor',
-      'btn-cataclysm-lab',
-    ]);
+       The instruments that read the map you are looking at stay; the
+       laboratories that interrogate the planet behind it (climate explainer
+       and lab, weather year, plates, erosion, coast, Planet Advisor,
+       cataclysms) wait until they are asked for.
 
-    /* The panels that present the world as a planet. This is the most
-       literal answer to "the current fantasy world I'm working on is not
-       actually a planet": the Planet card and its toggle both go, so there
-       is no dead control left pointing at a hidden panel. */
-    const ADVANCED_PANELS = Object.freeze([
-      'world-planet', 'btn-toggle-planet',
-    ]);
+       The Planet card and its toggle go together, the most literal answer
+       to "my world is not actually a planet": no dead control is left
+       pointing at a hidden panel.
 
-    /* Compendium sections about how CartoVox arrived at the world rather than
-       about the world. "Questions this world raises", "Your canon", the
-       naming studio's conflict queue and the physical dossier are the
-       machinery showing its working. What an author writes with -- realms,
-       cultures, history, places of power, faiths, story hooks, and the two
-       sheets for renaming and describing -- all stays. */
-    const ADVANCED_CODEX_VIEWS = Object.freeze([
-      'questions', 'notes', 'lore_import', 'trade', 'names', 'raw_dossier',
-    ]);
+       Compendium sections about how CartoVox arrived at the world rather
+       than about the world -- the questions it raises, your canon, the naming
+       studio's queue, trade, the physical dossier, importing lore -- are the
+       machinery showing its working; what an author writes with stays. */
+    const registry = globalThis.AtlasSurfaceRegistry
+      || (typeof require === 'function' ? require('./surface-registry.js') : null);
+    const CORE_MAP_VIEWS = registry.ESSENTIAL_MAPS;
+    const ADVANCED_TOOLS = Object.freeze(registry.heldBack('tool').map(entry => entry.element));
+    const ADVANCED_PANELS = Object.freeze(registry.heldBack('panel')
+      .flatMap(entry => [entry.element, entry.toggle].filter(Boolean)));
+    const ADVANCED_CODEX_VIEWS = Object.freeze(registry.heldBack('codex').map(entry => entry.key));
 
     /* Where Essentials holds things back, and what each place's "More"
        entry is called. The entry is the last thing in its place, always in
@@ -98,8 +89,8 @@
       tools: Object.freeze({ more: 'More tools', fewer: 'Fewer tools',
                              items: ADVANCED_TOOLS }),
       view: Object.freeze({ more: 'More view controls', fewer: 'Fewer view controls',
-                            items: Object.freeze(['btn-toggle-planet']),
-                            follows: Object.freeze(['world-planet']) }),
+                            items: Object.freeze(registry.heldBack('panel').map(entry => entry.toggle).filter(Boolean)),
+                            follows: Object.freeze(registry.heldBack('panel').map(entry => entry.element)) }),
       codex: Object.freeze({ more: 'More sections', fewer: 'Fewer sections',
                              items: ADVANCED_CODEX_VIEWS }),
       maps: Object.freeze({ more: 'More maps', fewer: 'Fewer maps',
