@@ -2221,18 +2221,16 @@ DEFINITIONS: Dict[str, str] = {
                        "sets the star's share of the tides; the planet sheet "
                        "also uses it to check that the year and brightness "
                        "you chose fit a real star.",
-    "longitude_of_periapsis_deg": "Where on its orbit the planet passes "
-                                  "closest to its star, as astronomy tables "
-                                  "give it: the longitude of perihelion, in "
-                                  "degrees from the northern spring equinox. "
-                                  "Earth's is 102.9, in early January; 90 "
-                                  "puts it at northern midwinter, 270 at "
-                                  "northern midsummer. For another planet "
-                                  "count from its own spring equinox: the "
-                                  "sun's longitude at the closest approach "
-                                  "less 180, so Mars's 251° gives 71. It "
-                                  "matters only on an eccentric orbit, where "
-                                  "it makes one hemisphere's seasons harsher.",
+    "longitude_of_periapsis_deg": "The direction of closest approach in degrees from the "
+                                  "planet's own northern spring equinox. In a scene, the "
+                                  "longitude of perihelion is ϖ = (Ω + ω) mod 360°. Pause at the "
+                                  "northern spring equinox and read the planet's longitude around "
+                                  "its star. CartoVox uses (Ω + ω − that longitude − 180°) mod 360°. "
+                                  "At Earth's March equinox its longitude around the Sun is 180°, "
+                                  "giving 102.9° for perihelion. For Mars, the Sun's seasonal longitude at closest approach "
+                                  "is 251°, so subtract 180° to get the planet's 71°. A value of "
+                                  "90° puts closest approach at northern midwinter and 270° at "
+                                  "northern midsummer. This matters on an eccentric orbit.",
     "precession_period_years": "How many years the spin axis takes to wobble "
                                "once round its cone, like a spinning top's: "
                                "the star's and moon's pull on the planet's "
@@ -2787,7 +2785,7 @@ HINTS: Dict[str, str] = {
     "year_length_days": "In local days; follows the orbit when kept in step. Longer years swing wider.",
     "star_mass_solar": "Also sets the solar tide and, with the orbit, the year.",
     "orbital_eccentricity": "0 is a circle; Earth's is about 0.017.",
-    "longitude_of_periapsis_deg": "Degrees from the northern spring equinox, as tables give it: Earth 102.9, Mars 71.",
+    "longitude_of_periapsis_deg": "From scene angles, use (Ω + ω − the planet’s longitude at northern spring equinox − 180°) mod 360°.",
     "precession_period_years": "Years for the spin axis to wobble once round its cone; Earth about 25,772.",
     "precession_year": "Which year of the wobble to build; 0 keeps the sky as set.",
     "apsidal_precession_period_years": "Years for the orbit to turn once against the stars; Earth about 112,000.",

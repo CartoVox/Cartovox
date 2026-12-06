@@ -254,6 +254,13 @@
       actions: 'celestial-actions',
     });
 
+    function seasonalPerihelionLongitude(node, argument, planetLongitude) {
+      // The planet-to-star direction at spring equinox is opposite its
+      // position around the star, in the same scene reference frame.
+      const relative = (node % 360 + argument % 360 - planetLongitude % 360 - 180) % 360;
+      return Number((relative < 0 ? relative + 360 : relative).toFixed(10)) % 360;
+    }
+
     function create(context = {}) {
       const doc = context.document || {};
       const state = context.state || {};
@@ -363,6 +370,24 @@
         </label>`;
       }
 
+      function orbitalElementsMarkup() {
+        const field = (name, label) => `
+          <label class="celestial-field">
+            <span>${escapeHtml(label)}</span>
+            <input type="number" data-perihelion-angle="${name}" step="any" required>
+          </label>`;
+        return `<details class="celestial-orbital-elements" data-depth="advanced">
+          <summary>${escapeHtml(t('Enter orbital elements'))}</summary>
+          <p class="side-note">${escapeHtml(t('In the scene, ϖ = (Ω + ω) mod 360°. Pause at northern spring equinox and enter the planet’s longitude around its star. CartoVox uses (Ω + ω − that longitude − 180°) mod 360°.'))}</p>
+          <div class="celestial-field-grid">
+            ${field('node', t('Longitude of ascending node Ω (°)'))}
+            ${field('argument', t('Argument of perihelion ω (°)'))}
+            ${field('equinox', t('Planet’s longitude at its northern spring equinox (°)'))}
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-use-perihelion-elements>${escapeHtml(t('Use calculated longitude'))}</button>
+        </details>`;
+      }
+
       function renderControls() {
         if (!host) return false;
         const fields = schemaFields();
@@ -378,6 +403,7 @@
             <legend data-i18n="${escapeHtml(group.title)}">${escapeHtml(group.title)}</legend>
             <div class="celestial-field-grid">${group.fields.map(spec =>
               controlMarkup(spec, fields.get(spec.name))).join('')}</div>${
+            group.id === 'star' && fields.has('longitude_of_periapsis_deg') ? orbitalElementsMarkup() : ''}${
             group.id === 'host' ? `
             <p class="side-note" data-celestial-host-note hidden data-i18n="One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.">One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.</p>` : ''}
           </fieldset>`).join('');
@@ -1135,9 +1161,23 @@
         if (control && host?.contains?.(control)) applyControl(control);
       }
 
-      function onPreset(event) {
-        const button = event.target?.closest?.('[data-orbit-preset]');
-        if (button && host?.contains?.(button)) applyPreset(button.dataset.orbitPreset);
+      function applyOrbitalElements(button) {
+        const control = host.querySelector('[data-celestial-setting="longitude_of_periapsis_deg"]');
+        if (!control || control.disabled) return;
+        const fields = button.closest('details').querySelectorAll('[data-perihelion-angle]');
+        for (const field of fields) {
+          if (!field.reportValidity()) return;
+        }
+        const [node, argument, planetLongitude] = Array.from(fields, field => field.valueAsNumber);
+        control.value = String(seasonalPerihelionLongitude(node, argument, planetLongitude));
+        applyControl(control);
+      }
+
+      function onControlClick(event) {
+        const preset = event.target?.closest?.('[data-orbit-preset]');
+        if (preset && host?.contains?.(preset)) applyPreset(preset.dataset.orbitPreset);
+        const elements = event.target?.closest?.('[data-use-perihelion-elements]');
+        if (elements && host?.contains?.(elements)) applyOrbitalElements(elements);
       }
 
       function onClick(event) {
@@ -1195,7 +1235,7 @@
         if (initialized) return controller;
         initialized = true;
         listen(host, 'change', onChange);
-        listen(host, 'click', onPreset);
+        listen(host, 'click', onControlClick);
         listen(consequences, 'click', onClick);
         if (ids.actions) listen(doc.getElementById?.(ids.actions), 'click', onClick);
         listen(lighting, 'change', onLightingChange);
@@ -1230,5 +1270,5 @@
       return controller;
     }
 
-    return {create, GROUPS, ORBIT_PRESETS, keplerLocalDays, fieldApplies};
+    return {create, GROUPS, ORBIT_PRESETS, keplerLocalDays, fieldApplies, seasonalPerihelionLongitude};
   }));

@@ -173,6 +173,16 @@ def _run_module(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_scene_perihelion_is_measured_from_the_planets_own_spring_equinox():
+    angles = _run_module("""
+        const convert = celestial.seasonalPerihelionLongitude;
+        return [convert(45, 57.9, 180), convert(45, 225, 0),
+                convert(45, 225, 180), convert(135, 116, 0), convert(0, 0, -180)];
+    """)
+    assert angles == pytest.approx([102.9, 90, 270, 71, 0])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
     result = _run_module("""
       function target() {

@@ -9627,6 +9627,13 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .celestial-input-wrap { display: flex; align-items: center; gap: var(--space-1); }
 .celestial-input-wrap input { width: 100%; min-width: 0; }
 .celestial-input-wrap em { color: var(--ink-3); font-size: var(--text-2xs); font-style: normal; white-space: nowrap; }
+.celestial-orbital-elements { margin-top: var(--space-3); color: var(--ink-2); }
+.celestial-orbital-elements > summary { cursor: pointer; font-size: var(--text-sm); }
+.celestial-orbital-elements > .btn {
+  margin-top: var(--space-2);
+  max-width: 100%;
+  white-space: normal;
+}
 .celestial-switch { display: flex; align-items: center; gap: var(--space-2); grid-column: 1 / -1; }
 .celestial-switch span { display: grid; }
 .celestial-switch small { color: var(--ink-3); }
