@@ -205,7 +205,7 @@ def _allow_speculative_startup_imports() -> bool:
 
 def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
     # Import lazily so headless lifecycle tests do not load the full simulator.
-    from studio import create_server, start_idle_release, warm_map_stack
+    from studio import apply_build_priority, create_server, start_idle_release, warm_map_stack
 
     server, actual_port = create_server(port, host)
     # A first launch has no Matplotlib font cache: build it while the title
@@ -215,6 +215,7 @@ def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
     if server.startup_read_ahead:
         warm_map_stack(delay=MAP_STACK_WARMUP_DELAY_SECONDS)
     start_idle_release()
+    apply_build_priority()
     return server, actual_port
 
 

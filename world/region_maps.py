@@ -763,10 +763,11 @@ def machine_room(world_dir: Optional[str] = None) -> Dict[str, int]:
     except OSError:
         # Unknown: nothing is refused for disk.
         free = total = 0
+    from .performance import usable_cpus
     available, memory = room_for_work()
     return {"disk_free_bytes": free, "disk_total_bytes": total,
             "memory_available_bytes": int(available), "memory_total_bytes": int(memory),
-            "cpus": int(os.cpu_count() or 2)}
+            "cpus": int(usable_cpus())}
 
 
 def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, Any]:

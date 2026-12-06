@@ -416,6 +416,16 @@ def _server_busy() -> bool:
 IDLE_RELEASE = None
 
 
+def apply_build_priority():
+    """Run below the author's other programs when Settings › Performance
+    says Background (world/performance.py); a failure never stops the server."""
+    try:
+        from world.performance import apply_build_priority as apply
+        return apply()
+    except Exception:  # noqa: BLE001
+        return "normal"
+
+
 def start_idle_release():
     """Start the quiet-spell release of the read caches; return it."""
     global IDLE_RELEASE
@@ -1452,6 +1462,7 @@ def run_server(port=8080, host="127.0.0.1"):
     httpd, actual_port = create_server(port, host)
     warm_map_stack()
     start_idle_release()
+    apply_build_priority()
 
     print("-" * 72)
     print(" CARTOVOX — Local Worldbuilding Workspace")

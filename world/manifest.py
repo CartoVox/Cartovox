@@ -378,7 +378,7 @@ def write_deflated(archive, members) -> None:
     # world's largest are 8 MB planes. A machine without that to spare
     # beyond the build's reserve compresses with fewer, or member by member.
     from .generation_performance import artwork_workers
-    workers = artwork_workers(min(DEFLATE_WORKERS, os.cpu_count() or 1), DEFLATE_BYTES_PER_WORKER)
+    workers = artwork_workers(DEFLATE_WORKERS, DEFLATE_BYTES_PER_WORKER)
     if workers <= 1:
         for open_member, fill in members:
             with open_member() as handle:

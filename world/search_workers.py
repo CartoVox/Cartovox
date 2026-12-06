@@ -15,7 +15,6 @@ after another, as the search always did.
 """
 from __future__ import annotations
 
-import os
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any, Dict, Optional
 
@@ -56,7 +55,8 @@ def admitted(cards: int, per_worker: int, available: int, total: int = 0,
     :data:`WORKERS_TOTAL_SHARE` of the memory installed. One when there are
     too few cards to be worth a worker, or the memory cannot be read."""
     from .generation_performance import RESERVE_BYTES
-    cores = int(cpus if cpus is not None else (os.cpu_count() or 2))
+    from .performance import usable_cpus
+    cores = int(cpus if cpus is not None else usable_cpus())
     requested = min(int(cards), MAX_WORKERS, max(1, cores - 1))
     if int(cards) < MIN_PARALLEL_CARDS or requested <= 1 or available <= 0:
         return 1

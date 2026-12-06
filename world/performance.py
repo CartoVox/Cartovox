@@ -1,4 +1,4 @@
-"""How much of this computer CartoVox may use: the memory allowance.
+"""How much of this computer CartoVox may use: memory, cores and priority.
 
 A machine setting, not a world's: it lives in the data folder beside the
 library (``performance.json``) and is chosen in Settings, Creation defaults.
@@ -11,6 +11,19 @@ together (``world.override._render_plates``).
 
 ``CARTOVOX_MEMORY_ALLOWANCE_GB`` overrides the file, for tests and the
 command line.
+
+Cores (``build_cores``): the most processor cores a build's worker pools are
+sized against -- climate seasons, the transport kernel's threads, candidate
+search, continent tiles, atlas plates, artwork. Automatic is every core.
+A thread or worker count never changes a number a build writes (each pool
+documents why), so a world is the same at one core or eighteen; only the
+time differs. ``CARTOVOX_BUILD_CORES`` overrides the file.
+
+Priority (``build_priority``): ``background`` runs the local server, where
+builds run, below your other programs, so a long build gives way to them.
+It is applied when the server starts: an operating system lets a program
+lower its own priority but not raise it back, so a change is in effect from
+the next launch.
 """
 from __future__ import annotations
 
@@ -19,6 +32,10 @@ import os
 
 FILENAME = "performance.json"
 ENV = "CARTOVOX_MEMORY_ALLOWANCE_GB"
+CORES_ENV = "CARTOVOX_BUILD_CORES"
+PRIORITIES = ("normal", "background")
+#: How far ``background`` lowers the server on macOS and Linux (nice).
+BACKGROUND_NICE = 10
 #: The smallest allowance worth offering: one region plate at its usual size.
 MIN_GB = 4
 #: At most this many plates at once, whatever the memory: past it the plates
@@ -40,16 +57,93 @@ def _clean(value):
     return value
 
 
+def _clean_cores(value):
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("Choose Automatic or a whole number of cores from 1")
+    return min(value, os.cpu_count() or 1)
+
+
+def _clean_priority(value):
+    if value is None:
+        return "normal"
+    if value not in PRIORITIES:
+        raise ValueError("Choose Normal or Background priority")
+    return value
+
+
 def read() -> dict:
-    """The saved setting: ``{"memory_allowance_gb": None | int}``."""
+    """The saved setting: ``{"memory_allowance_gb": None | int,
+    "build_cores": None | int, "build_priority": "normal" | "background"}``."""
     path = _path()
     try:
         raw = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-        result={"memory_allowance_gb": _clean(raw.get("memory_allowance_gb"))}
-        if "gpu_backend" in raw:result["gpu_backend"]=raw["gpu_backend"] if raw["gpu_backend"] in ("cpu","metal") else "cpu"
-        return result
-    except (OSError, ValueError, TypeError, AttributeError):
-        return {"memory_allowance_gb": None}
+    except (OSError, ValueError):
+        raw = {}
+    if not isinstance(raw, dict):
+        raw = {}
+    result = {}
+    for key, clean, fallback in (("memory_allowance_gb", _clean, None),
+                                 ("build_cores", _clean_cores, None),
+                                 ("build_priority", _clean_priority, "normal")):
+        try:
+            result[key] = clean(raw.get(key))
+        except (ValueError, TypeError):
+            result[key] = fallback
+    if "gpu_backend" in raw:
+        result["gpu_backend"] = raw["gpu_backend"] if raw["gpu_backend"] in ("cpu", "metal") else "cpu"
+    return result
+
+
+_CORES_SEEN = {"stamp": None, "value": None}
+
+
+def usable_cpus() -> int:
+    """The cores a build's pools are sized against: the setting, else all.
+
+    Read on every call but cached against the file's change time, because
+    the season and kernel pools ask for it many times a build.
+    """
+    cpus = os.cpu_count() or 1
+    raw = os.environ.get(CORES_ENV, "").strip()
+    if raw:
+        try:
+            return max(1, min(cpus, int(raw)))
+        except ValueError:
+            return cpus
+    try:
+        stamp = _path().stat().st_mtime_ns
+    except OSError:
+        return cpus
+    if _CORES_SEEN["stamp"] != stamp:
+        _CORES_SEEN.update(stamp=stamp, value=read()["build_cores"])
+    value = _CORES_SEEN["value"]
+    return max(1, min(cpus, int(value))) if value else cpus
+
+
+#: The priority the running server took when it started.
+_APPLIED = {"priority": "normal"}
+
+
+def apply_build_priority() -> str:
+    """Lower this process (the local server, where builds run) when the
+    saved priority is Background. Called once, as the server starts."""
+    if read()["build_priority"] != "background" or _APPLIED["priority"] == "background":
+        return _APPLIED["priority"]
+    try:
+        if os.name == "nt":
+            import ctypes
+            below_normal = 0x00004000
+            kernel = ctypes.windll.kernel32
+            if not kernel.SetPriorityClass(kernel.GetCurrentProcess(), below_normal):
+                return _APPLIED["priority"]
+        else:
+            os.nice(BACKGROUND_NICE)
+    except (OSError, AttributeError):
+        return _APPLIED["priority"]
+    _APPLIED["priority"] = "background"
+    return "background"
 
 
 def describe() -> dict:
@@ -59,15 +153,20 @@ def describe() -> dict:
     from .gpu_acceleration import status
     return {**read(), "gpu": status(), "installed_gb": round(total / GB, 1) if total else None,
             "available_gb": round(available / GB, 1) if available else None,
-            "processors": os.cpu_count() or 1,
+            "processors": os.cpu_count() or 1, "usable_cores": usable_cpus(),
+            "cores_override": bool(os.environ.get(CORES_ENV, "").strip()),
+            "priority_in_effect": _APPLIED["priority"],
             "plate_workers": plate_workers(), "min_gb": MIN_GB}
 
 
 def save(body) -> dict:
-    if not isinstance(body, dict) or set(body) - {"memory_allowance_gb", "gpu_backend"}:
-        raise ValueError("Send memory_allowance_gb")
+    if not isinstance(body, dict) or set(body) - {"memory_allowance_gb", "gpu_backend",
+                                                  "build_cores", "build_priority"}:
+        raise ValueError("Send memory_allowance_gb, build_cores or build_priority")
     saved=read()
     value = _clean(body.get("memory_allowance_gb", saved["memory_allowance_gb"]))
+    saved["build_cores"] = _clean_cores(body.get("build_cores", saved["build_cores"]))
+    saved["build_priority"] = _clean_priority(body.get("build_priority", saved["build_priority"]))
     if "gpu_backend" in body:
         from .gpu_acceleration import status
         gpu=body["gpu_backend"]
@@ -115,7 +214,8 @@ def plate_budget(cfg):
 
 def plate_workers() -> int:
     """Most plates drawn at once: leave the machine a processor to itself."""
-    return max(1, min(MAX_PLATE_WORKERS, (os.cpu_count() or 2) - 1))
+    cpus = usable_cpus()
+    return max(1, min(MAX_PLATE_WORKERS, cpus - 1 if cpus > 1 else 1))
 
 
 def admits(running, peak, allowance, workers) -> bool:

@@ -557,6 +557,34 @@
               <p class="settings-hint" id="settings-memory-note" data-keep-note></p>
             </fieldset>
 
+            <fieldset class="settings-field" id="settings-build-cores">
+              <legend data-i18n="Cores a build may use">Cores a build may use</legend>
+              <label class="settings-option">
+                <span data-i18n="Cores">Cores</span>
+                <select id="settings-build-cores-select" aria-describedby="settings-build-cores-note"></select>
+              </label>
+              <p class="settings-hint" id="settings-build-cores-note" data-keep-note></p>
+            </fieldset>
+
+            <fieldset class="settings-field" id="settings-build-priority">
+              <legend data-i18n="Build priority">Build priority</legend>
+              <label class="settings-option">
+                <span data-i18n="Priority">Priority</span>
+                <select id="settings-build-priority-select" aria-describedby="settings-build-priority-note">
+                  <option value="normal" data-i18n="Normal">Normal</option>
+                  <option value="background" data-i18n="Background">Background</option>
+                </select>
+              </label>
+              <p class="settings-hint" id="settings-build-priority-note" data-keep-note></p>
+              <button type="button" id="btn-settings-quiet-builds" class="btn btn-ghost btn-sm"
+                      data-i18n="Quiet builds: half the cores, background priority">Quiet builds: half the cores, background priority</button>
+            </fieldset>
+
+            <fieldset class="settings-field" id="settings-network">
+              <legend data-i18n="Network">Network</legend>
+              <p class="settings-hint" data-keep-note data-i18n="CartoVox goes online only to check for and download updates, which you can turn off under Updates &amp; support. Building, maps, exports and your writing stay on this computer.">CartoVox goes online only to check for and download updates, which you can turn off under Updates &amp; support. Building, maps, exports and your writing stay on this computer.</p>
+            </fieldset>
+
           </section>
 
           <section id="settings-panel-data" class="app-settings-panel"

@@ -1237,7 +1237,8 @@ def _previews(world_dir: str, fields: Mapping[str, np.ndarray], rows: Sequence[M
         return []
     # Each preview's ground in the host world's own biomes (world/custom_biomes.py).
     from .custom_biomes import carried
-    with ThreadPoolExecutor(max_workers=max(1, min(len(rows), os.cpu_count() or 4))) as pool:
+    from .performance import usable_cpus
+    with ThreadPoolExecutor(max_workers=max(1, min(len(rows), usable_cpus()))) as pool:
         return list(pool.map(carried(one), rows))
 
 

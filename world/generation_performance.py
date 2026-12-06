@@ -9,7 +9,6 @@ decide afresh on each machine.
 from __future__ import annotations
 
 import contextlib
-import os
 import threading
 
 MAX_WORKERS = 4
@@ -33,6 +32,12 @@ SEASON_BYTES_PER_CELL = 230
 RESERVE_BYTES = 2 * 1024**3
 
 _SCOPE = threading.local()
+
+
+def _cpus() -> int:
+    """The cores Settings › Performance lets a build use (all by default)."""
+    from .performance import usable_cpus
+    return usable_cpus()
 
 
 @contextlib.contextmanager
@@ -67,7 +72,7 @@ def kernel_threads(seasons: int = 1, *, cpus=None) -> int:
     """
     if current_limit() == 1:
         return 1
-    cpus = cpus or os.cpu_count() or 1
+    cpus = cpus or _cpus()
     return max(1, min(MAX_KERNEL_THREADS, int(cpus) // max(1, int(seasons))))
 
 
@@ -88,13 +93,13 @@ def publication_workers(bytes_per_worker: int, city_room: int = 0) -> int:
     ceiling = getattr(_SCOPE, 'publication', None) or MAX_PUBLICATION_WORKERS
     if policy is not None:
         ceiling = min(ceiling, policy)
-    requested = min(max(1, (os.cpu_count() or 1) - 1), ceiling)
+    requested = min(max(1, _cpus() - 1), ceiling)
     return _admit_artwork(requested, bytes_per_worker, city_room)
 
 
 def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:
     """Small independent drawings, bounded by spare RAM and the run's policy."""
-    requested = min(current_limit(), max(1, count), os.cpu_count() or 1)
+    requested = min(current_limit(), max(1, count), _cpus())
     return _admit_artwork(requested, bytes_per_worker)
 
 
@@ -149,7 +154,7 @@ def workers_for(cfg, *, memory=None, cpus=None, limit=None):
     spare = max(0, available - baseline - max(RESERVE_BYTES, available // 5))
     per_worker = season_bytes(cfg)
     seasons = len(getattr(cfg, 'seasons', ()) or ()) or MAX_WORKERS
-    return max(1, min(requested, seasons, cpus or os.cpu_count() or 1,
+    return max(1, min(requested, seasons, cpus or _cpus(),
                       1 + spare // per_worker))
 
 

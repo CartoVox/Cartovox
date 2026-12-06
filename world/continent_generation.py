@@ -685,7 +685,8 @@ def tile_workers(tiles: int, worker_bytes: int, available: int, total: int = 0,
     fifth), and at most :data:`WORKERS_TOTAL_SHARE` of the memory installed
     (``total``; 0 when unknown). One when the memory cannot be read."""
     from .generation_performance import RESERVE_BYTES
-    cores = int(cpus if cpus is not None else (os.cpu_count() or 2))
+    from .performance import usable_cpus
+    cores = int(cpus if cpus is not None else usable_cpus())
     requested = min(max(1, int(tiles)), max(1, cores - 1))
     if requested <= 1 or available <= 0:
         return 1
@@ -702,7 +703,8 @@ def worker_count(tiles: int, *, limit: Optional[int] = None,
     from .read_caches import room_for_work
     if limit is not None:
         tiles = min(max(1, int(tiles)), max(1, int(limit)))
-    if min(max(1, int(tiles)), max(1, (os.cpu_count() or 2) - 1)) <= 1:
+    from .performance import usable_cpus
+    if min(max(1, int(tiles)), max(1, usable_cpus() - 1)) <= 1:
         return 1
     available, total = room_for_work()
     return tile_workers(tiles, worker_bytes, available, total)
