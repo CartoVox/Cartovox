@@ -1277,6 +1277,13 @@
         }
         if (!element) return;
         win.AtlasCreateWorkspaceController?.revealStageOf?.(element);
+        const registry = win.AtlasSurfaceRegistry;
+        for (let node = element; node && node.id !== 'app'; node = node.parentElement) {
+          const row = registry?.forElement(node.id);
+          if (row && win.AtlasSurfaceDepth?.instance?.hidesEntry(row.id)) {
+            win.AtlasSurfaceDepth.instance.revealEntry(row.id);
+          }
+        }
         showHeldBack(element);
         for (let parent = element.parentElement; parent; parent = parent.parentElement) {
           openDetails(parent);

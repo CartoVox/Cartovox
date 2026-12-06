@@ -31,6 +31,8 @@
   // A figure from toFixed in the reader's decimal mark (web/formatting.js).
   const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
+  const customiseModel = globalThis.AtlasSurfaceCustomise
+    || (typeof require === 'function' ? require('./surface-customise.js') : null);
   const STORAGE_KEY = 'cartovox.appPreferences.v1';
   const SCHEMA_VERSION = 1;
   const CHANGE_EVENT = 'atlas:preferences-changed';
@@ -144,7 +146,7 @@
     return {
       version: SCHEMA_VERSION,
       appearance: Object.assign({}, DEFAULTS.appearance),
-      workspace: Object.assign({}, DEFAULTS.workspace),
+      workspace: { ...DEFAULTS.workspace, customise: customiseModel?.normalise() || {} },
     };
   }
 
@@ -193,6 +195,7 @@
       'appearance', source.appearance, DEFAULTS.appearance);
     result.workspace = normalizeSection(
       'workspace', source.workspace, DEFAULTS.workspace);
+    result.workspace.customise = customiseModel?.normalise(result.workspace.customise) || {};
     // The desktop updater owns this preference. Drop the previous browser key.
     delete result.updates;
     return result;
@@ -1549,10 +1552,15 @@
       runFind();
     });
 
+    const customise = customiseModel?.mount({ doc, controller, maps: () =>
+      typeof state !== 'undefined' ? state.mapCatalog : [] });
+
     function showSection(name) {
       if (find?.value) { find.value = ''; clearFind(); }
       shownSection = name;
       if (name === 'releases') releaseNotes?.load();
+      if (name === 'customise') customise?.render();
+      context.AtlasSurfaceDepth?.instance?.paintProfile();
       dialog.querySelectorAll('[data-settings-section]').forEach(tab => {
         const current = tab.dataset.settingsSection === name;
         tab.classList.toggle('is-current', current);
@@ -1584,6 +1592,7 @@
       doc.body.classList.add('app-settings-open');
       launchers().forEach(l => l.setAttribute('aria-expanded', 'true'));
       if (section) showSection(section);
+      else if (shownSection === 'customise') customise?.render();
       syncControls();
       say(t('Saved automatically'));
       // Focus waits in the search field, ready for a word; on a touch

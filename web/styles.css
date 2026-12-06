@@ -4702,7 +4702,7 @@ g.plate-mark * { vector-effect: none; }
 .codex-transfer-group > .toc-list { margin-bottom: var(--space-1); }
 /* Under Essentials a group whose every section is set aside keeps no
    heading of its own. */
-#app[data-surface="essentials"] .codex-nav-group:not(:has(li:not([data-depth="advanced"]))):not(:has(.codex-export-actions)) { display: none; }
+#app[data-surface="essentials"] .codex-nav-group:not(:has(li:not([data-depth="advanced"]), li[data-profile-shown])):not(:has(.codex-export-actions)) { display: none; }
 
 /* --- lore editor ------------------------------------------------------ */
 .lore-editor { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }

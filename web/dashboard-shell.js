@@ -200,14 +200,14 @@
   }
 
   function preferredWorkspaceTab(workspaceId) {
+    const depth = window.AtlasSurfaceDepth?.instance;
+    const offered = tab => tab && !depth?.hidesEntry(`view:${tab}`) &&
+      workspaceForTab(tab) === workspaceId && document.getElementById(`tab-${tab}`);
+    const first = depth?.landing(workspaceId);
+    if (offered(first)) return first;
     const remembered = workspaceTabs[workspaceId];
-    if (remembered && document.querySelector(
-      `.tab-btn[data-workspace="${workspaceId}"][data-tab="${remembered}"]`)) {
-      return remembered;
-    }
-    // A workspace focus may choose the landing (workspace-focus.js).
-    const focused = window.AtlasWorkspaceFocus?.instance?.landing?.(workspaceId, tab => Boolean(
-      document.querySelector(`.tab-btn[data-workspace="${workspaceId}"][data-tab="${tab}"]`)));
+    if (offered(remembered)) return remembered;
+    const focused = window.AtlasWorkspaceFocus?.instance?.landing?.(workspaceId, offered);
     return focused || WORKSPACES[workspaceId]?.defaultTab;
   }
 
@@ -234,6 +234,7 @@
     if (!workspace) return;
     if (document.body.dataset.activeWorkspace !== workspaceId) {
       document.body.dataset.activeWorkspace = workspaceId;
+      window.AtlasSurfaceDepth?.instance?.paintPins();
     }
     rememberLastWorkspace(workspaceId);
     document.querySelectorAll('.workspace-btn').forEach(button => {
@@ -259,9 +260,11 @@
 
   function openTab(tabId) {
     const button = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
-    if (!button) return false;
-    setActiveWorkspace(button.dataset.workspace);
-    button.click();
+    const workspace = workspaceForTab(tabId);
+    if (!workspace || !document.getElementById(`tab-${tabId}`)) return false;
+    setActiveWorkspace(workspace);
+    if (button) button.click();
+    else window.switchTab?.(tabId);
     return true;
   }
 

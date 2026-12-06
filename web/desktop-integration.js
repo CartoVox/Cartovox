@@ -175,7 +175,15 @@
           button.disabled = true;
           setDesktopSupportStatus(
             t('Creating a privacy-conscious diagnostics archive…'));
-          const result = await callDesktop('create_diagnostics_bundle');
+          const workspace = win.atlasAppSettings?.get?.()?.workspace;
+          const choices = workspace?.customise || {};
+          const profile = workspace ? {
+            surface: workspace.surface, focus: workspace.focus,
+            visibility_overrides: Object.keys(choices.visibility || {}).length,
+            pins: (choices.pins || []).length,
+            first_views: Object.keys(choices.firstViews || {}).length,
+          } : null;
+          const result = await callDesktop('create_diagnostics_bundle', profile);
           setDesktopSupportStatus(
             result?.ok ? result.message
               : (result?.error || t('Could not create diagnostics.')),

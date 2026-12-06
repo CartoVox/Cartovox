@@ -67,6 +67,8 @@
         return window.AtlasSurfaceDepth.create({
           document,
           window,
+          switchTab: tab => actions.switchTab(tab),
+          selectMapView: id => selectMapView(id),
           preferences: () => window.atlasAppSettings,
           onChange: () => {
             try { services.mapCatalogDomain?.renderMapCatalog?.(); }

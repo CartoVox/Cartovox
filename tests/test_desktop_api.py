@@ -203,6 +203,21 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
     assert "<ATLAS_WORLDS>" in log
     assert "my private canon" not in log
 
+    with_profile = api.create_diagnostics_bundle({
+        "surface": "essentials", "focus": "novelist+gm",
+        "visibility_overrides": 5, "pins": 2, "first_views": 1,
+        "ignored": "my private canon",
+    })
+    assert with_profile["ok"] is True
+    with zipfile.ZipFile(with_profile["path"]) as archive:
+        report = json.loads(archive.read("diagnostics.json"))
+    assert report["workspace_profile"] == {
+        "surface": "essentials", "focus": "novelist+gm",
+        "visibility_overrides": 5, "pins": 2, "first_views": 1,
+    }
+    assert report["privacy"]["workspace_profile_included"] is True
+    assert "my private canon" not in json.dumps(report)
+
 
 def test_dashboard_support_is_native_only_and_first_run_aware():
     root = Path(__file__).resolve().parents[1]

@@ -34,6 +34,11 @@
             Workspace &amp; layout
           </button>
           <button type="button" class="app-settings-tab"
+                  data-settings-section="customise"
+                  aria-controls="settings-panel-customise" data-i18n="Customise">
+            Customise
+          </button>
+          <button type="button" class="app-settings-tab"
                   data-settings-section="creation"
                   aria-controls="settings-panel-creation" data-i18n="Creation defaults">
             Creation defaults
@@ -468,6 +473,31 @@
                     data-settings-reset-section="workspace" data-i18n="Restore workspace defaults">
               Restore workspace defaults
             </button>
+          </section>
+
+          <section id="settings-panel-customise" class="app-settings-panel"
+                   data-settings-panel="customise" aria-labelledby="settings-heading-customise" hidden>
+            <h3 id="settings-heading-customise" data-i18n="Customise">Customise</h3>
+            <div class="settings-field">
+              <label for="customise-preset" data-i18n="Start from a preset">Start from a preset</label>
+              <p class="settings-hint" data-i18n="Applying a preset replaces your visibility, pins and first views.">Applying a preset replaces your visibility, pins and first views.</p>
+              <div class="customise-actions">
+                <select id="customise-preset"></select>
+                <button type="button" class="btn btn-ghost btn-sm" data-customise-preset data-i18n="Apply preset">Apply preset</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-customise-reset data-i18n="Restore Customise defaults">Restore Customise defaults</button>
+              </div>
+            </div>
+            <div class="settings-field">
+              <label for="customise-workspace" data-i18n="Workspace">Workspace</label>
+              <select id="customise-workspace"></select>
+              <p class="settings-hint" data-i18n="Pins appear next to the workspace tabs. Search can still find tools you hide.">Pins appear next to the workspace tabs. Search can still find tools you hide.</p>
+            </div>
+            <div class="settings-field" data-setting-text="First view">
+              <label for="customise-first-view" data-i18n="First view">First view</label>
+              <select id="customise-first-view"></select>
+            </div>
+            <div id="customise-surfaces"></div>
+            <p id="customise-status" class="settings-hint" aria-live="polite"></p>
           </section>
 
           <section id="settings-panel-creation" class="app-settings-panel"

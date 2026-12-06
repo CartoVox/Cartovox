@@ -520,7 +520,10 @@ class PreferenceSchemaTests(unittest.TestCase):
                           "surface": "essentials", "candidateResultsFolded": True,
                           "focus": "gm", "titleScreen": False,
                           "titleSounds": True, "sounds": False, "undoDepth": "deep",
-                          "writingSave": "pause", "mapDetail": "sharpest"},
+                          "writingSave": "pause", "mapDetail": "sharpest",
+                          "customise": {"visibility": {"tool:btn-climate-lab": False},
+                                        "pins": ["tool:btn-map-measure"],
+                                        "firstViews": {"world": "atlas"}}},
         }
         result = _run_settings(f"""
             const input = {json.dumps(record)};

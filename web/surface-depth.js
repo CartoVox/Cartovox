@@ -73,6 +73,9 @@
        machinery showing its working; what an author writes with stays. */
     const registry = globalThis.AtlasSurfaceRegistry
       || (typeof require === 'function' ? require('./surface-registry.js') : null);
+    const customise = globalThis.AtlasSurfaceCustomise
+      || (typeof require === 'function' ? require('./surface-customise.js') : null);
+    let instance = null;
     const CORE_MAP_VIEWS = registry.ESSENTIAL_MAPS;
     const ADVANCED_TOOLS = Object.freeze(registry.heldBack('tool').map(entry => entry.element));
     const ADVANCED_PANELS = Object.freeze(registry.heldBack('panel')
@@ -139,6 +142,7 @@
 
     function create(context = {}) {
       const doc = context.document || {};
+      const win = context.window || globalThis;
       /* Resolved on use, not captured: the preferences store installs
          itself after this module is created, so holding the value here meant
          a depth the author had chosen was read as absent on every reload. */
@@ -146,6 +150,8 @@
         ? context.preferences() : context.preferences) || null;
       const listeners = [];
       let surface = DEFAULT_SURFACE;
+      let profile = customise.normalise();
+      const shownEntries = new Set();
       /* Places whose held-back things the author asked to see, this
          session. Never written anywhere: showing them is not a change of
          depth. */
@@ -166,10 +172,124 @@
           ?.closest?.('li') || null;
       }
 
+      function scopeFor(row) {
+        if (row.kind === 'tool') return 'tools';
+        if (row.kind === 'codex') return 'codex';
+        if (row.kind === 'map') return 'maps';
+        if (row.kind === 'panel' && row.toggle) return 'view';
+        return null;
+      }
+
+      function entryElements(row) {
+        if (row.kind === 'codex') return [codexItem(row.key)].filter(Boolean);
+        if (row.kind === 'setting') {
+          return [doc.querySelector?.(`[data-settings-section="${row.key}"]`)].filter(Boolean);
+        }
+        if (row.kind === 'view') {
+          return [...doc.querySelectorAll?.(`.tab-btn[data-tab="${row.key}"]`) || []];
+        }
+        return [row.element, row.toggle].filter(Boolean).map(id => doc.getElementById?.(id)).filter(Boolean);
+      }
+
+      function hidesEntry(id) {
+        return customise.hidden(customise.entry(id), surface, profile);
+      }
+
       function scopeElements(scope) {
-        if (scope === 'codex') return ADVANCED_CODEX_VIEWS.map(codexItem).filter(Boolean);
-        return (SCOPES[scope]?.items || [])
-          .map(id => doc.getElementById?.(id)).filter(Boolean);
+        return registry.ENTRIES.filter(row => scopeFor(row) === scope && hidesEntry(row.id))
+          .flatMap(row => row.toggle ? [doc.getElementById?.(row.toggle)].filter(Boolean) : entryElements(row));
+      }
+
+      function paintProfile() {
+        for (const row of registry.ENTRIES) {
+          if (!customise.canHide(row)) continue;
+          const scope = scopeFor(row);
+          const explicit = profile.visibility[row.id];
+          const show = shownEntries.has(row.id) || revealed.has(scope) || explicit === true;
+          for (const element of entryElements(row)) {
+            const set = (name, value) => {
+              if (value && !element.hasAttribute?.(name)) element.setAttribute?.(name, '');
+              else if (!value && element.hasAttribute?.(name)) element.removeAttribute?.(name);
+            };
+            set('data-profile-hidden', explicit === false && !show);
+            set('data-profile-shown', show && row.essentials === false);
+          }
+        }
+        paintPins();
+      }
+
+      function paintPins() {
+        const panel = doc.getElementById?.('workspace-pins');
+        if (!panel) return;
+        const current = doc.body?.dataset.activeWorkspace;
+        const list = panel.querySelector('.workspace-pins-list');
+        const maps = typeof state !== 'undefined' ? state.mapCatalog : [];
+        const mapNames = new Map(customise.mapRows(maps).map(row => [row.id, row.label]));
+        const rows = profile.pins.map(customise.entry).filter(row =>
+          customise.workspaceOf(row) === current && (row.kind !== 'map' || mapNames.has(row.id)));
+        const buttons = rows.map(row => {
+          const button = doc.createElement('button');
+          button.type = 'button';
+          button.className = 'btn btn-ghost btn-sm';
+          button.dataset.profilePin = row.id;
+          button.textContent = t(row.label || mapNames.get(row.id));
+          return button;
+        });
+        if (buttons.map(button => button.outerHTML).join('') !== list.innerHTML) list.replaceChildren(...buttons);
+        panel.hidden = !rows.length;
+      }
+
+      function revealEntry(id, open = true) {
+        if (!customise.entry(id) || open === shownEntries.has(id)) return;
+        if (open) shownEntries.add(id);
+        else shownEntries.delete(id);
+        paint();
+      }
+
+      async function openEntry(id, run = false) {
+        const row = customise.entry(id);
+        if (!row) return;
+        revealEntry(id);
+        if (row.kind === 'setting') {
+          await doc.getElementById('app-settings-host')?.settingsSurface?.open(row.key);
+          paintProfile();
+          return;
+        }
+        let view = row;
+        while (view && view.kind !== 'view') view = registry.get(view.parent);
+        if (view && !doc.getElementById(`tab-${view.key}`)?.classList.contains('active')) {
+          await context.switchTab?.(view.key);
+        }
+        if (row.kind === 'view') return;
+        if (row.kind === 'map') { context.selectMapView?.(row.key); return; }
+        // The event that invoked the command may also dismiss open menus.
+        // Reveal the containing popover on the next paint.
+        await new Promise(resolve => win.requestAnimationFrame(resolve));
+        if (row.kind === 'codex') {
+          if (run) doc.querySelector?.(`.codex-nav-link[data-view="${row.key}"]`)?.click();
+          return;
+        }
+        if (row.kind === 'export' && doc.getElementById('export-dropdown-menu')?.classList.contains('hidden')) {
+          doc.getElementById('btn-export-dropdown')?.click();
+        }
+        const target = doc.getElementById(row.toggle || row.element);
+        if (!target) return;
+        win.AtlasCreateWorkspaceController?.revealStageOf?.(target);
+        for (let node = target.parentElement; node; node = node.parentElement) {
+          if (node.tagName === 'DETAILS') node.open = true;
+        }
+        if (run && target.matches('button, a')) target.click();
+        else {
+          target.scrollIntoView({ block: 'nearest' });
+          target.focus({ preventScroll: true });
+        }
+      }
+
+      function onPin(event) {
+        const button = event.target.closest?.('[data-profile-pin]');
+        if (!button) return;
+        button.closest('details').open = false;
+        openEntry(button.dataset.profilePin, true);
       }
 
       /* The "More" entry of one place: created at the end of the place the
@@ -185,7 +305,7 @@
           || items[0]?.parentElement || null;
         const existing = doc.querySelector?.(`[data-depth-more="${scope}"]`) || null;
         const holder = existing?.closest?.('.surface-more-item') || existing;
-        if (!isEssentials(surface) || !host || !items.length) {
+        if (!host || !items.length) {
           holder?.remove?.();
           return;
         }
@@ -196,7 +316,7 @@
           button.type = 'button';
           button.className = 'surface-more';
           button.setAttribute('data-depth-more', scope);
-          button.title = t('Essentials holds these back. Show them here for now; Tools shown stays Essentials.');
+          button.title = t('Show these items for this session.');
           wrapper = button;
           if (host.tagName === 'UL' || host.tagName === 'OL') {
             wrapper = doc.createElement('li');
@@ -206,7 +326,8 @@
         }
         if (host.lastElementChild !== wrapper) host.appendChild(wrapper);
         const open = revealed.has(scope);
-        const words = moreLabel(scope, items.length, open);
+        const words = open ? t(SCOPES[scope].fewer)
+          : `${t(SCOPES[scope].more)} · ${items.length}`;
         button.textContent = words;
         // The dock names every button it adopts by its text once; keep the
         // name in step with the words, or "Fewer tools" is read as "More".
@@ -225,15 +346,16 @@
           if (open) app.dataset.depthOpen = open;
           else delete app.dataset.depthOpen;
         }
-        for (const scope of SCOPE_ORDER) {
-          const follows = (SCOPES[scope].follows || [])
-            .map(id => doc.getElementById?.(id)).filter(Boolean);
-          for (const element of [...scopeElements(scope), ...follows]) {
+        for (const row of registry.heldBack('tool').concat(registry.heldBack('panel'), registry.heldBack('codex'))) {
+          for (const element of entryElements(row)) {
             element.setAttribute?.('data-depth', 'advanced');
-            element.setAttribute?.('data-depth-scope', scope);
+            element.setAttribute?.('data-depth-scope', scopeFor(row));
           }
+        }
+        for (const scope of SCOPE_ORDER) {
           if (scope !== 'maps') syncMore(scope);
         }
+        paintProfile();
         context.onChange?.(surface);
       }
 
@@ -242,6 +364,7 @@
         if (value === surface) { paint(); return surface; }
         surface = value;
         revealed.clear();
+        shownEntries.clear();
         const store = preferences();
         if (persist && store?.set) {
           try { store.set({ workspace: { surface } }); }
@@ -269,7 +392,9 @@
       /* Take the stored depth without writing it back, which would turn a
          read into a save and announce a change nobody made. */
       function adopt() {
-        const held = preferences()?.get?.()?.workspace?.surface;
+        const workspace = preferences()?.get?.()?.workspace;
+        profile = customise.normalise(workspace?.customise);
+        const held = workspace?.surface;
         if (held !== undefined) set(held, { persist: false });
         else paint();
       }
@@ -288,6 +413,7 @@
       }
 
       function init() {
+        instance = controller;
         surface = normalize(preferences()?.get?.()?.workspace?.surface);
         paint();
         // The preferences store installs itself on DOMContentLoaded, which is
@@ -311,14 +437,25 @@
         // rather than holding a stale copy.
         listen(context.window || globalThis, 'atlas:preferences-changed',
                event => {
-                 const next = event?.detail?.preferences?.workspace?.surface;
-                 if (next !== undefined) set(next, { persist: false });
+                 const workspace = event?.detail?.preferences?.workspace;
+                 if (!workspace) return;
+                 const next = customise.normalise(workspace.customise);
+                 if (JSON.stringify(profile) !== JSON.stringify(next) || event.detail.resetAll) {
+                   revealed.clear();
+                   shownEntries.clear();
+                   profile = next;
+                 }
+                 set(workspace.surface, { persist: false });
                });
         listen(doc, 'click', onMore);
+        listen(doc, 'click', onPin);
+        listen(win, 'atlas:workspace-changed', paintPins);
+        listen(win, 'atlas:interface-language-changed', paintPins);
         return controller;
       }
 
       function dispose() {
+        if (instance === controller) instance = null;
         for (const entry of listeners.splice(0)) {
           entry.target.removeEventListener?.(entry.type, entry.handler);
         }
@@ -328,16 +465,19 @@
         init, dispose, set, toggle, paint, current, reveal,
         isEssentials: () => isEssentials(surface),
         isRevealed: scope => revealed.has(scope),
-        visibleViews: views => visibleViews(views, surface),
-        hiddenCount: views => hiddenCount(views, surface),
-        hidesMap: id => hides('map', id, surface),
-        hidesTool: id => hides('tool', id, surface),
-        hidesCodexView: id => hides('codex', id, surface),
+        hidesEntry, revealEntry, openEntry, paintProfile, paintPins,
+        landing: workspace => profile.firstViews[workspace],
+        isEntryRevealed: id => shownEntries.has(id),
+        visibleViews: views => (views || []).filter(view => !hidesEntry(`map:${view.id}`)),
+        hiddenCount: views => (views || []).filter(view => hidesEntry(`map:${view.id}`)).length,
+        hidesMap: id => hidesEntry(`map:${id}`),
+        hidesTool: id => hidesEntry(`tool:${id}`),
+        hidesCodexView: id => hidesEntry(`codex:${id}`),
       });
       return controller;
     }
 
-    return { create, normalize, isEssentials, visibleViews, hiddenCount, hides,
+    return { get instance() { return instance; }, create, normalize, isEssentials, visibleViews, hiddenCount, hides,
              moreLabel, SURFACES, DEFAULT_SURFACE, CORE_MAP_VIEWS, ADVANCED_TOOLS,
              ADVANCED_CODEX_VIEWS, ADVANCED_PANELS, SCOPES, SCOPE_ORDER };
   }));

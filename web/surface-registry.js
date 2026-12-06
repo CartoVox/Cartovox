@@ -211,7 +211,7 @@
 
     // App settings pages (web/app-settings.html).
     for (const [key, label, extra = {}] of [['appearance', 'Appearance'],
-      ['workspace', 'Workspace & layout'], ['accessibility', 'Accessibility'], ['creation', 'Creation defaults'],
+      ['workspace', 'Workspace & layout'], ['customise', 'Customise'], ['accessibility', 'Accessibility'], ['creation', 'Creation defaults'],
       ['performance', 'Performance'], ['data', 'Data & privacy'],
       ['updates', 'Updates & support'], ['releases', 'Release notes'],
       ['desktop-support', 'Desktop support', { element: 'desktop-support', needs: ['desktop'] }]]) {

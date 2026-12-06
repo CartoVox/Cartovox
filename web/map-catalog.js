@@ -918,7 +918,8 @@
          are one click away, and the library says how many it is holding. */
       function mapMatchesDepth(view, { held = false } = {}) {
         const depth = context.surfaceDepth;
-        if (!depth?.isEssentials?.()) return true;
+        if (!depth) return true;
+        if (!held && depth.isEntryRevealed?.(`map:${view?.id}`)) return true;
         // "More maps" shows the held-back maps here for this session; the
         // depth itself stays Essentials. `held` asks what Essentials holds
         // whether or not they are being shown, which is what the entry counts.
@@ -955,7 +956,7 @@
          reader by a dozen. */
       function heldBackEntryCount() {
         const depth = context.surfaceDepth;
-        if (!depth?.isEssentials?.()) return 0;
+        if (!depth) return 0;
         // Not `.filter(mapMatchesEvidence)`: filter passes the index as the
         // second argument, which this function reads as an evidence class.
         const all = state.mapCatalog.filter(view => mapMatchesEvidence(view) && offeredHere(view));
@@ -1280,6 +1281,7 @@
 
       function drawMapCatalog({reveal = true} = {}) {
         discovery?.syncWorld();
+        context.surfaceDepth?.paintPins?.();
         const focusedBar = doc.activeElement?.closest?.('#map-category-bar')?.id || null;
         const groups = state.mapCatalogGroups.filter(group =>
           catalogViewsForGroup(group.id).length > 0);
@@ -1362,8 +1364,7 @@
         const held = heldBackEntryCount();
         if (elements.layerBar && held > 0 && !searching) {
           const open = Boolean(context.surfaceDepth?.isRevealed?.('maps'));
-          const words = (context.window || globalThis).AtlasSurfaceDepth?.moreLabel?.('maps', held, open)
-            || (open ? 'Fewer maps' : `More maps · ${held}`);
+          const words = open ? t('Fewer maps') : `${t('More maps')} · ${held}`;
           elements.layerBar.insertAdjacentHTML('beforeend',
             `<button type="button" class="surface-more" data-depth-more="maps"
                      aria-expanded="${open}">${escapeHtml(words)}</button>`);

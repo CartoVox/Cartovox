@@ -32,3 +32,4 @@ CartoVox 1.1.4 follows CartoVox 1.1.3, released on 6 December 2026.
 - The Ringworld workshop shows the limit for linked dimensions and explains how to map one stretch of a larger ring using a separate physical radius.
 - Explore in 3D explains when the computer draws without a graphics card. Support bundles include the WebGL renderer and graphics context losses.
 - Export a print-ready sea chart with Cahill or Waterman butterfly faces, depth bands, soundings, harbours and sea lanes.
+- Customise your workspace in Settings: show or hide tools, pin shortcuts and choose the first view for each workspace.

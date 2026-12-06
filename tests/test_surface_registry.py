@@ -15,6 +15,7 @@ removed one: remove its entry.
 
 from __future__ import annotations
 
+import csv
 import json
 import re
 import shutil
@@ -206,3 +207,13 @@ def test_no_world_or_server_code_reads_the_registry():
     for path in [ROOT / "studio.py", *(ROOT / "studio_routes").glob("*.py")]:
         if path.exists():
             assert "surface-registry" not in path.read_text(encoding="utf-8", errors="ignore"), path
+
+
+def test_every_registry_label_is_translated_in_all_interface_languages():
+    path = ROOT / "tools" / "localisation" / "messages.tsv"
+    with path.open(encoding="utf-8", newline="") as file:
+        rows = {row["English"]: row for row in csv.DictReader(file, delimiter="\t")}
+    missing = {(entry["label"], language) for entry in ENTRIES
+               for language in ("de", "fr", "es", "pt", "pl")
+               if not rows.get(entry["label"], {}).get(language)}
+    assert not missing, sorted(missing)

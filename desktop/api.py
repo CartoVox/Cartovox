@@ -637,8 +637,22 @@ class DesktopApi:
             suffix += 1
         return candidate
 
-    def create_diagnostics_bundle(self) -> dict:
+    def create_diagnostics_bundle(self, workspace_profile: dict | None = None) -> dict:
         """Create and reveal a compact bundle that never includes world files."""
+        profile = None
+        if isinstance(workspace_profile, dict):
+            surface = workspace_profile.get("surface")
+            focus = workspace_profile.get("focus")
+            roles = {"novelist", "gm", "cartographer", "worldbuilder"}
+            focus_parts = focus.split("+") if isinstance(focus, str) else []
+            profile = {
+                "surface": surface if surface in ("everything", "essentials") else "everything",
+                "focus": focus if 1 <= len(focus_parts) <= 2 and set(focus_parts) <= roles else "everything",
+            }
+            for key in ("visibility_overrides", "pins", "first_views"):
+                value = workspace_profile.get(key)
+                if type(value) is int and 0 <= value <= 10000:
+                    profile[key] = value
         try:
             target = self._next_bundle_path()
             folders = self._folders
@@ -668,18 +682,16 @@ class DesktopApi:
                     "display_cache": cache_diagnostics,
                 },
                 "local_service": self._server_snapshot(),
+                "workspace_profile": profile,
                 "privacy": {
                     "world_files_included": False,
                     "world_names_included": False,
                     "environment_variables_included": False,
                     "absolute_paths_redacted_from_logs": True,
                     "display_cache_report_contains_world_content": False,
-                    # App settings, custom themes and every other preference
-                    # live in browser storage. This bundle is assembled in
-                    # Python and never reads it, so there is no path by which a
-                    # theme could arrive here. Stated so the absence is a
-                    # promise rather than an accident of the current code.
-                    "app_preferences_included": False,
+                    # The profile contains only known modes and counts.
+                    "workspace_profile_included": profile is not None,
+                    "app_preferences_included": profile is not None,
                     "custom_themes_included": False,
                 },
             }
@@ -687,7 +699,8 @@ class DesktopApi:
                 "CartoVox diagnostics\n"
                 "========================\n\n"
                 "This bundle contains application/build information and the "
-                "redacted desktop, server and crash logs. It does not include generated worlds, "
+                "redacted desktop, server and crash logs, and may include workspace profile "
+                "modes and counts. It does not include generated worlds, "
                 "maps, lore, briefs, shortlist notes, or environment variables. "
                 "Logs can still contain error text supplied by the operating system, "
                 "so you may inspect the text files before sharing the archive.\n"

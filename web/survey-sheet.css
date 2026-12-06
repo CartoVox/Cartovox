@@ -3201,15 +3201,15 @@ body.cmdk-open .ui-tip { display: none; }
    `data-depth-open`, which shows that place's things without changing the
    depth. */
 #app[data-surface="essentials"] [data-depth="advanced"]:not([data-depth-scope]),
-#app[data-surface="essentials"]:not([data-depth-open~="tools"]) [data-depth-scope="tools"],
-#app[data-surface="essentials"]:not([data-depth-open~="view"]) [data-depth-scope="view"],
-#app[data-surface="essentials"]:not([data-depth-open~="codex"]) [data-depth-scope="codex"] {
+#app[data-surface="essentials"]:not([data-depth-open~="tools"]) [data-depth-scope="tools"]:not([data-profile-shown]),
+#app[data-surface="essentials"]:not([data-depth-open~="view"]) [data-depth-scope="view"]:not([data-profile-shown]),
+#app[data-surface="essentials"]:not([data-depth-open~="codex"]) [data-depth-scope="codex"]:not([data-profile-shown]) {
   display: none !important;
 }
 
 /* A Tools heading whose every tool is held back goes with them, so
    Essentials never shows a heading over nothing. */
-#app[data-surface="essentials"]:not([data-depth-open~="tools"]) .world-tool-section:not(:has(> .world-task-action:not([data-depth-scope="tools"]))) {
+#app[data-surface="essentials"]:not([data-depth-open~="tools"]) .world-tool-section:not(:has(> .world-task-action:not([data-depth-scope="tools"]), > .world-task-action[data-profile-shown])) {
   display: none !important;
 }
 }

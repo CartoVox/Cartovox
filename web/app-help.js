@@ -75,9 +75,9 @@
 
       function capabilityTourTasks() {
         const tasks = services.createRoute.catalog?.capability_tour || [];
-        // A guided step that lands on a control the author has chosen not to see
-        // is a dead end with a "Show me" button on it. At Essentials the tour is
-        // a tour of what is actually there.
+        // The requested tour can reveal a hidden tool. Keep passive
+        // suggestions limited to the current workspace profile.
+        if (services.capabilityTour.requested) return tasks;
         return tasks.filter(task => !services.surfaceDepthDomain?.hidesTool?.(task.element)
           && !services.surfaceDepthDomain?.hidesCodexView?.(task.codex_view));
       }
@@ -231,7 +231,7 @@
       }
 
       function goToCapabilityTask(taskId) {
-        const task = capabilityTourTasks().find(row => row.id === taskId);
+        const task = services.createRoute.catalog?.capability_tour?.find(row => row.id === taskId);
         if (!task) return;
         if (task.requires_world && !state.activeWorldId) {
           goToCapabilityPrerequisite();
@@ -250,6 +250,10 @@
         // otherwise the Export menu is immediately closed by the click that asked
         // to open it.
         window.setTimeout(() => {
+          const depth = services.surfaceDepthDomain;
+          const row = window.AtlasSurfaceRegistry?.forElement(task.element);
+          if (row) depth?.revealEntry?.(row.id);
+          if (task.codex_view) depth?.revealEntry?.(`codex:${task.codex_view}`);
           prepareCapabilityTask(task);
           revealControl(task.element);
           // Once, so the card moves with the step, and again after the reveal has

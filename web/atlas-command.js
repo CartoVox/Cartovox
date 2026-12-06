@@ -405,7 +405,11 @@
         // Map layers drawer does, so its row lines up with the rest.
         bands: globalThis.AtlasMapCatalog?.keyColours?.(view) || [],
         needsWorld: true,
-        run: () => { go('studio'); after(() => g('selectMapView')?.(view.id), 60); },
+        run: () => {
+          win.AtlasSurfaceDepth?.instance?.revealEntry(`map:${view.id}`);
+          go('studio');
+          after(() => g('selectMapView')?.(view.id), 60);
+        },
       }));
     }
 
@@ -602,8 +606,23 @@
       return cmd;
     }
 
+    function hiddenSurfaceCommands() {
+      const depth = win.AtlasSurfaceDepth?.instance;
+      const registry = win.AtlasSurfaceRegistry;
+      if (!depth || !registry) return [];
+      const maps = win.AtlasSurfaceCustomise?.mapRows(appState().mapCatalog) || [];
+      return [...registry.ENTRIES, ...maps].filter(row => depth.hidesEntry(row.id)).map(row => ({
+        id: `show:${row.id}`, group: 'Hidden tools',
+        label: uiText('Show {tool}', { tool: uiText(row.label) }),
+        aliases: [row.label], hint: uiText('Show these items for this session.'),
+        needsWorld: ['world', 'write'].includes(win.AtlasSurfaceCustomise?.workspaceOf(row)),
+        run: () => depth.openEntry(row.id, row.kind === 'codex'),
+      }));
+    }
+
     function catalogue() {
       return [
+        ...hiddenSurfaceCommands(),
         ...sectionCommands(), ...listed('actionCommands'), ...listed('preferenceCommands'),
         ...worldCommands(), ...mapViewCommands(), ...placeCommands(), ...toolCommands(),
         ...featureCommands(), ...listed('menuCommands'), ...listed('extraCommands'),
