@@ -2301,9 +2301,10 @@ def inspect(data: bytes, filename: str = "",
         result["source_data_url"] = "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
     result["_land"] = land
     result["_elevation"] = elevation
-    result["preview_data_url"] = render_preview_data_url(result)
-    # The coastline as a plain mask, so the trace viewer can start from it.
+    # The drainage thumbnail uses a small grid. The review and trace must
+    # show the same full working-resolution coastline as the foundation.
     trace_land = result.pop("_trace_land")
+    result["preview_data_url"] = render_preview_data_url(result, land=trace_land)
     result["land_mask_data_url"] = render_mask_data_url(trace_land)
     # The regions the review lets the author swap between land and sea with
     # a click, and which reading made them.
@@ -3109,11 +3110,23 @@ def render_river_overlay(reading: Mapping[str, Any], shape,
         buffer.getvalue()).decode("ascii")
 
 
-def render_preview_data_url(result: Mapping[str, Any]) -> str:
-    """Browser-ready preview without writing an author upload to disk."""
+def render_preview_data_url(result: Mapping[str, Any], *, land: np.ndarray) -> str:
+    """Draw the reviewed land mask with the thumbnail's relief tones."""
+    thumbnail_land = result["_land"]
+    elevation = result["_elevation"]
+    low, high = np.percentile(elevation[thumbnail_land], (2, 98)) if thumbnail_land.any() else (0, 1)
+    ramp = np.clip((elevation - low) / max(high - low, 1.0), 0.0, 1.0)
+    tones = Image.fromarray((1 + 253 * ramp).astype(np.uint8))
+    height, width = land.shape
+    tones = np.array(tones.resize((width, height), Image.Resampling.BILINEAR))
+    tones[~land] = 0
+    tones[_coast(land)] = 255
+    colours = np.linspace((90, 120, 80), (240, 230, 160), 254).astype(np.uint8)
+    palette = np.vstack(((28, 62, 104), colours, (250, 240, 210)))
+    image = Image.fromarray(tones)
+    image.putpalette(palette.astype(np.uint8).tobytes())
     buffer = io.BytesIO()
-    # A palette PNG keeps this response small even for a detailed coastline.
-    _preview_image(result).save(buffer, format="PNG", optimize=True)
+    image.save(buffer, format="PNG", optimize=True)
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
     return f"data:image/png;base64,{encoded}"
 

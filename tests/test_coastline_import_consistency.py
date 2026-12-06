@@ -65,6 +65,9 @@ def test_trace_uses_working_resolution_and_preserves_small_islands():
     assert trace.shape == (1024, 2048)
     assert trace[501, 1401] and not trace[501, 1399]
     assert result["_land"].shape == (240, 480)
+    preview = Image.open(io.BytesIO(base64.b64decode(result["preview_data_url"].split(",")[1])))
+    assert preview.size == image.size
+    np.testing.assert_array_equal(np.asarray(preview) != 0, trace)
 
 
 def test_explicit_mask_and_inversion_keep_the_authors_polarity():

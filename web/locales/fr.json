@@ -26485,6 +26485,7 @@
     "This graphics device cannot draw 3D terrain: it needs WebGL 2.": "Ce périphérique graphique ne peut pas dessiner de relief 3D : il faut WebGL 2.",
     "This graphics device cannot draw frames this large. Choose a smaller size.": "Cet appareil graphique ne peut pas dessiner des images aussi grandes. Choisissez une taille plus petite.",
     "This graphics device cannot draw the 3D view: it needs WebGL 2.": "Ce périphérique graphique ne peut pas dessiner la vue 3D : il faut WebGL 2.",
+    "This grid can lose narrow bays and small islands from your map. Choose Full or build a region to keep more coastline detail.": "Cette grille peut effacer des baies étroites et de petites îles de votre carte. Choisissez la résolution complète ou créez une région pour conserver plus de détails du littoral.",
     "This ground was built by the author as a built island: paved stone standing at its own height behind a sea wall. It is not classified from the climate; whatever the climate here, its cells are Built ground.": "Ce sol a été bâti par l’auteur comme île bâtie : de la pierre pavée à sa propre hauteur derrière une digue. Il n’est pas classé d’après le climat ; quel que soit le climat ici, ses cellules sont du Sol bâti.",
     "This history has no dated years to read by yet.": "Cette histoire n’a pas encore d’années datées à parcourir.",
     "This history is already canon.": "Cette histoire est déjà canonique.",

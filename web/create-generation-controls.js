@@ -607,12 +607,36 @@
           ? `${match[1]}–${match[3]} ${match[2]}` : String(text);
       }
 
+      function renderCoastlineGridNote() {
+        const note = node('create-coastline-grid-note');
+        if (!note) return;
+        const upload = state.terrainImportUpload;
+        const preflight = state.createPreflight?.shape;
+        const coarse = ['sketch', 'quick'].includes(tierValue())
+          && preflight?.tier === tierValue() && preflight.grid && upload?.coastline_shape;
+        let losesDetail = false;
+        if (coarse) {
+          const [height, width] = upload.coastline_shape;
+          const { grid } = preflight;
+          const placement = upload.coastline_placement;
+          const [top, left, bottom, right] = placement?.crop || [0, 0, 1, 1];
+          const rows = placement ? grid.height * placement.placed[0] / placement.canvas[0] : grid.height;
+          const cols = placement ? grid.width * placement.placed[1] / placement.canvas[1] : grid.width;
+          losesDetail = grid.width > 0 && grid.height > 0
+            && (height * (bottom - top) > rows || width * (right - left) > cols);
+        }
+        note.hidden = !losesDetail;
+        const text = losesDetail ? t('This grid can lose narrow bays and small islands from your map. Choose Full or build a region to keep more coastline detail.') : '';
+        if (note.textContent !== text) note.textContent = text;
+      }
+
       /* On the Build step, what the build makes, what it costs and where it
          goes are the decision, so they are on its sheet. */
       function renderBuildDetails(model) {
         const building = reachableSteps(model).includes('build');
         renderMakeCosts();
         if (!building) return building;
+        renderCoastlineGridNote();
         const seed = seedValue();
         const foundation = foundationMapModel();
         const lead = node('create-build-lead');

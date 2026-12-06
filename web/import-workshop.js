@@ -1022,6 +1022,12 @@
           upload.preview_data_url = data.preview_data_url || '';
           upload.placement_data_url = data.placement?.preview_data_url || '';
           upload.placement_land_fraction = reached;
+          upload.coastline_shape = data.source?.working_shape;
+          upload.coastline_placement = data.placement?.enabled ? {
+            canvas: data.placement.canvas_shape,
+            placed: data.placement.placed_shape,
+            crop: data.placement.source_trim_box,
+          } : null;
           upload.land_mask_data_url = data.land_mask_data_url || '';
           upload.sheet_land_share = Number(data.after?.land_share);
           // The regions the reading was decided on, for Swap regions.
@@ -2061,9 +2067,7 @@
           + `<strong>${escapeHtml(String(value))}</strong></div>`;
         const share = Number(after.land_share || 0);
         const drawnWholePlanet = Boolean(upload?.drawn && !cleanup.complete_world && !cleanup.region_world);
-        const coastPreview = upload?.drawn
-          ? (data.preview_data_url || '')
-          : (data.placement?.preview_data_url || data.preview_data_url || '');
+        const coastPreview = data.preview_data_url || '';
         const extreme = share < 0.02 || share > 0.95;
         // The build refuses a sheet that is all one side of the coast
         // (prepare_generation), so say so here, where it can still be fixed,
@@ -2134,9 +2138,7 @@
                  zoom-in cursor without the handle to go with it, so it
                  offered a zoom it could not do; the inspector shows the
                  source with this interpretation over it either way. -->
-            <figure><img src="${coastPreview}" alt="${escapeHtml(t(upload?.drawn ? 'Interpreted coastline' : 'Coastline positioned on the world'))}" title="Zoom in" data-world-placement data-import-zoom data-i18n-attrs="title"${upload?.drawn ? ' data-drawn-coast-preview' : ''}><figcaption>${escapeHtml(upload?.drawn
-              ? t('Interpreted coastline') : cleanup.complete_world
-                ? t('Your map within the world') : t('Interpreted whole-world coastline'))}</figcaption></figure>
+            <figure><img src="${coastPreview}" alt="${escapeHtml(t('Interpreted coastline'))}" title="Zoom in" data-world-placement data-import-zoom data-i18n-attrs="title"${upload?.drawn ? ' data-drawn-coast-preview' : ''}><figcaption>${escapeHtml(t('Interpreted coastline'))}</figcaption></figure>
           </div>
           ${upload?.drawn
             ? `<p class="import-trace-note"><strong data-i18n="Drawn on the blank canvas">Drawn on the blank canvas</strong> · ${escapeHtml(

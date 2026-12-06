@@ -4,6 +4,9 @@ import io
 
 import pytest
 from PIL import Image, ImageDraw
+from playwright.sync_api import expect
+
+from e2e.test_v082_flow import open_create
 
 
 pytestmark = pytest.mark.e2e
@@ -297,3 +300,31 @@ def test_magnetic_anchors_follow_the_reference_coast_in_both_editors(atlas_page)
     points = page.evaluate("worldCanvasDomain.state.activeOutline.points")
     assert len(points) > 3
     assert any(abs(x - 600) < 8 and abs(y - 100) < 8 or abs(x - 200) < 8 and abs(y - 400) < 8 for x, y in points)
+
+
+@pytest.mark.viewports("desktop")
+def test_a_large_coastline_is_reviewed_before_the_build_grid_resamples_it(atlas_page):
+    page = open_create(atlas_page)
+    page.locator('.create-route-segment[data-create-segment="own"]').click()
+    image = Image.new("RGB", (4608, 2304), (24, 72, 156))
+    pen = ImageDraw.Draw(image)
+    pen.ellipse((600, 310, 3300, 1800), fill="white")
+    pen.rectangle((1700, 310, 1711, 450), fill=(24, 72, 156))
+    pen.ellipse((3500, 800, 3520, 820), fill="white")
+    stream = io.BytesIO()
+    image.save(stream, "PNG")
+    with page.expect_response("**/api/import-workshop/inspect", timeout=90_000):
+        page.locator("#terrain-heightfield-file").set_input_files(
+            {"name": "islands.png", "mimeType": "image/png", "buffer": stream.getvalue()})
+    coast = page.locator("img[data-world-placement]")
+    page.wait_for_function("document.querySelector('img[data-world-placement]')?.naturalWidth === 2048")
+    expect(coast).to_have_attribute("alt", "Interpreted coastline")
+    page.locator("[data-confirm-import]").click()
+    page.locator("[data-import-continue]").click()
+    expect(page.locator("#create-stage-build")).to_be_visible()
+    note = page.locator("#create-coastline-grid-note")
+    page.locator(".create-make-option:has(#create-make-quick)").click()
+    expect(note).to_contain_text("narrow bays and small islands", timeout=20_000)
+    expect(note).to_be_visible()
+    page.locator(".create-make-option:has(#create-make-full)").click()
+    expect(note).to_be_hidden()

@@ -1537,7 +1537,7 @@
           `.pill-btn[data-${key}="${value}"]`)?.textContent || '').replace(/\s+/g, ' ').trim();
         // On Import/Draw the land is the author's map, as placed on the planet.
         const placed = DOOR_PATHS.includes(tab()?.dataset.createPath || '')
-          ? doc.querySelector?.('#import-workshop img[data-world-placement]')?.getAttribute?.('src') || ''
+          ? doc.querySelector?.('#import-workshop img[data-import-placement-preview]')?.getAttribute?.('src') || ''
           : '';
         // Once the brief has been drawn (brief-live-preview.js), the land
         // picture is that map, not the land shape's example.
