@@ -115,6 +115,9 @@
           }
           return services.createRoutingDomain.chooseRoute(path);
         }
+        if (path === 'generate' && workspace?.startAtFirstStep) {
+          return workspace.startAtFirstStep();
+        }
         if (workspace?.chooseSegment) {
           workspace.chooseSegment(path);
           return true;

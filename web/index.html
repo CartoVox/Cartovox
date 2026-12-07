@@ -1337,7 +1337,7 @@
           <header class="create-stage-head">
             <div class="create-stage-intro">
               <h1 id="create-describe-title" tabindex="-1" data-i18n="Describe your world">Describe your world</h1>
-              <p data-i18n="Start with your idea. Keep the defaults or refine any section.">Start with your idea. Keep the defaults or refine any section.</p>
+              <p data-i18n="Describe it, set it yourself, or both.">Describe it, set it yourself, or both.</p>
               <!-- What Surprise me rolled (create-surprise.js). -->
               <p id="create-surprise-note" class="create-surprise-note" role="status" aria-live="polite"></p>
               <!-- Search waits for the purpose question beside the brief;
@@ -1367,6 +1367,14 @@
             <p id="create-new-brief-status" role="status"></p>
             <button type="button" id="btn-create-new-brief-undo" class="btn btn-ghost btn-sm" data-i18n="Undo">Undo</button>
           </div>
+          <div class="brief-entry-choices" role="group" aria-label="Ways to describe your world" data-i18n-attrs="aria-label">
+            <button type="button" id="btn-brief-write" class="btn btn-secondary"
+                    data-brief-entry="story" aria-controls="brief-section-story"
+                    data-i18n="Write a few sentences">Write a few sentences</button>
+            <button type="button" id="btn-brief-set" class="btn btn-secondary"
+                    data-brief-entry="planet" aria-controls="brief-section-planet"
+                    data-i18n="Set it yourself">Set it yourself</button>
+          </div>
           <div class="create-frame create-describe-grid">
           <!-- The brief's sections. Each says in a word what it holds;
                create-workspace.js shows one section at a time and keeps the
@@ -1377,11 +1385,11 @@
               <span class="brief-index-heading" aria-hidden="true" data-i18n="Start here">Start here</span>
               <button type="button" role="tab" id="brief-tab-story" class="brief-index-tab"
                       data-brief-section="story" aria-controls="brief-section-story"
-                      aria-selected="true"><svg class="icon brief-index-icon" aria-hidden="true" focusable="false"><use href="#i-brief-story"/></svg><span class="brief-index-name" data-i18n="Story">Story</span><span
+                      aria-selected="false" tabindex="-1"><svg class="icon brief-index-icon" aria-hidden="true" focusable="false"><use href="#i-brief-story"/></svg><span class="brief-index-name" data-i18n="Story">Story</span><span
                       class="brief-index-state" data-brief-state="story"></span></button>
               <button type="button" role="tab" id="brief-tab-planet" class="brief-index-tab"
                       data-brief-section="planet" aria-controls="brief-section-planet"
-                      aria-selected="false" tabindex="-1"><svg class="icon brief-index-icon" aria-hidden="true" focusable="false"><use href="#i-brief-planet"/></svg><span class="brief-index-name" data-i18n="Planet">Planet</span><span
+                      aria-selected="true"><svg class="icon brief-index-icon" aria-hidden="true" focusable="false"><use href="#i-brief-planet"/></svg><span class="brief-index-name" data-i18n="Planet">Planet</span><span
                       class="brief-index-state" data-brief-state="planet"></span></button>
               <button type="button" role="tab" id="brief-tab-land" class="brief-index-tab"
                       data-brief-section="land" aria-controls="brief-section-land"
@@ -1389,7 +1397,7 @@
                       class="brief-index-state" data-brief-state="land"></span></button>
             </div>
             <div class="brief-index-group" role="presentation">
-              <span class="brief-index-heading" aria-hidden="true" data-i18n="Refine as needed">Refine as needed</span>
+              <span class="brief-index-heading" aria-hidden="true" data-i18n="Every setting">Every setting</span>
               <button type="button" role="tab" id="brief-tab-peoples" class="brief-index-tab"
                       data-brief-section="peoples" aria-controls="brief-section-peoples"
                       aria-selected="false" tabindex="-1"><svg class="icon brief-index-icon" aria-hidden="true" focusable="false"><use href="#i-brief-peoples"/></svg><span class="brief-index-name" data-i18n="Peoples">Peoples</span><span
@@ -1412,13 +1420,13 @@
               <button type="button" role="tab" id="brief-tab-advanced" class="brief-index-tab brief-index-advanced"
                       data-brief-section="advanced" aria-controls="brief-section-advanced"
                       aria-selected="false" tabindex="-1"><svg class="icon brief-index-icon" aria-hidden="true" focusable="false"><use href="#i-brief-advanced"/></svg><span class="brief-index-name" data-i18n="Advanced">Advanced</span><span
-                      id="advanced-settings-count" class="brief-index-state" data-i18n="starting">starting</span></button>
+                      id="advanced-settings-count" class="brief-index-state" data-i18n="Search settings">Search settings</span></button>
             </div>
           </nav>
           <div class="brief-panel create-frame-pane">
 
             <section id="brief-section-story" class="brief-section" role="tabpanel"
-                     data-brief-section="story" aria-labelledby="brief-tab-story">
+                     data-brief-section="story" aria-labelledby="brief-tab-story" hidden>
               <header class="brief-section-head">
                 <h2 data-i18n="Your story">Your story</h2>
                 <!-- Supported thesis cues become suggested controls. The full
@@ -1431,8 +1439,10 @@
               </header>
               <label class="brief-field brief-thesis-field">
                 <span data-i18n="Your world in a few sentences">Your world in a few sentences</span>
-                <textarea id="brief-thesis" rows="7" data-create-autofocus placeholder="What the world is, what is scarce or contested, and what the map must show. A warm inner sea binds rival shores; the north is glaciated and difficult. Seafaring cities ring the sea. The map must show the narrow mouth to the ocean." data-i18n-attrs="placeholder" aria-describedby="brief-language-note"></textarea>
+                <textarea id="brief-thesis" rows="7" data-create-autofocus placeholder="What the world is, what is scarce or contested, and what the map must show. A warm inner sea binds rival shores; the north is glaciated and difficult. Seafaring cities ring the sea. The map must show the narrow mouth to the ocean." data-i18n-attrs="placeholder" aria-describedby="brief-story-privacy brief-language-note"></textarea>
               </label>
+              <p id="brief-story-privacy" class="side-note" data-keep-note
+                 data-i18n="CartoVox reads your story on this computer using fixed rules. It uses no AI and sends nothing.">CartoVox reads your story on this computer using fixed rules. It uses no AI and sends nothing.</p>
               <!-- The reading (world/brief.py) knows English words only, so a
                    reader of another interface language is told before writing
                    a description it cannot act on. Hidden in English. -->
@@ -1485,7 +1495,7 @@
                  (tools/build_planet_thumbnails.py) -- and the climate it
                  holds. -->
             <section id="brief-section-planet" class="brief-section" role="tabpanel"
-                     data-brief-section="planet" aria-labelledby="brief-tab-planet" hidden>
+                     data-brief-section="planet" aria-labelledby="brief-tab-planet">
               <header class="brief-section-head"><h2 data-i18n="Planet &amp; climate">Planet &amp; climate</h2></header>
               <div class="brief-section-split">
                 <div class="create-tuning" id="create-tuning">
@@ -2105,7 +2115,7 @@
             <button type="button" id="btn-create-back-describe" class="text-btn create-stage-back"
                     data-create-back hidden data-i18n="← Back">← Back</button>
             <button type="button" id="btn-create-to-candidates" class="btn btn-primary create-stage-next"
-                    data-create-go="candidates" data-i18n="Next: search candidates →">Next: search candidates →</button>
+                    data-create-go="candidates" data-i18n="Search with these settings">Search with these settings</button>
           </div>
           </div>
 
@@ -2488,6 +2498,10 @@
                   <div id="candidate-detail-why" class="candidate-why" hidden>
                     <span class="candidate-why-head" data-i18n="Why this one">Why this one</span>
                     <ul id="candidate-detail-why-list" class="candidate-why-list"></ul>
+                    <div id="candidate-detail-why-controls" hidden>
+                      <p data-i18n="Change these settings">Change these settings</p>
+                      <div data-candidate-settings-links></div>
+                    </div>
                   </div>
                   <ul id="candidate-detail-checks" class="create-choose-checks" aria-label="Fit against the brief" data-i18n-attrs="aria-label"></ul>
                   <ul id="candidate-detail-stories" class="create-choose-stories"></ul>
@@ -13145,6 +13159,7 @@
   <script src="brief-area-effects.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="brief-review-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="brief-ledger.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="create-brief-controls.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="world-brief.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="search-suggestions.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="brief-live-preview.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>

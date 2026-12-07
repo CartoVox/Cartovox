@@ -56,6 +56,7 @@
        author's words and are never a starter's to replace. */
     const CONTROL_FIELDS = Object.freeze({
       'brief-story-frame': ['story_frame'],
+      'planet-pills': [],
       'brief-geology-age': ['geology.age'],
       'brief-coasts': ['geology.coasts'],
       'brief-land': ['topology.land_fraction'],
@@ -1351,6 +1352,8 @@
          promise the author cannot check. */
       /* The reading's own words say what Apply writes, in a plain label
          and the author's value; the settings' internal names stay out. */
+      const controlLinks = cues => globalThis.AtlasCreateBriefControls?.links(cues, doc, state) || '';
+
       function renderCue(cue) {
         const label = t(/^(must_have|prefer)\./.test(String(cue.field))
           ? (cue.replace_rules?.length ? 'Replace check' : 'Add check') : 'Apply');
@@ -1397,7 +1400,7 @@
         return `
           <li class="thesis-cue ${cue.agrees ? 'agrees' : 'differs'}${override ? ' overrides' : ''}">
             ${cue.agrees || !choosingCues ? '' : `<input type="checkbox" class="thesis-cue-select" data-thesis-select="${index}" data-thesis-select-key="${escapeHtml(cueKey(cue))}" ${selectedCues.has(cueKey(cue))?'checked':''} ${applyingCues?'disabled':''} aria-label="${escapeHtml(t('Select suggestion: {suggestion}', { suggestion: reading }))}">`}
-            <span>${said}${override}</span>
+            <span>${said}${override}${controlLinks([cue])}</span>
             ${cue.agrees
               ? `<em>${escapeHtml(t('set'))}</em>`
               : `<span class="thesis-cue-actions"><button type="button" class="btn btn-ghost btn-sm" data-thesis-apply="${
@@ -1425,6 +1428,8 @@
                  title="Preview this phrase alone" data-i18n-attrs="title">“${escapeHtml(cue.evidence)}”</button>`
             : `“${escapeHtml(cue.evidence)}”`;
         const said = `<span class="thesis-chip-word">${words}</span><span class="thesis-chip-arrow" aria-hidden="true">→</span>`;
+        const destination = controlLinks([cue]);
+        const described = `<span class="thesis-chip-reading">${escapeHtml(reading)}</span>${destination}`;
         const close = (attribute, label) => `<button type="button" class="thesis-chip-remove" ${attribute}="${index}" aria-label="${
           escapeHtml(t(label, { suggestion: reading }))}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>`;
         if (cue.dismissed) {
@@ -1436,11 +1441,11 @@
           const why = cue.overrides?.current
             ? t(OVERRIDE_NOTES[cue.overrides.by] || OVERRIDE_NOTES.limits, { current: sayField(cue.overrides, 'current') })
             : t('Not applied yet.');
-          return `<li class="thesis-chip is-waiting" data-tip="${escapeHtml(why)}">${said}<span class="thesis-chip-reading">${escapeHtml(reading)}</span>
+          return `<li class="thesis-chip is-waiting" data-tip="${escapeHtml(why)}">${said}${described}
             <button type="button" class="thesis-chip-action" data-thesis-apply="${escapeHtml(cue.field)}"${value}>${escapeHtml(t('Use this'))}</button>${
             close('data-thesis-dismiss', 'Not what I meant: {suggestion}')}</li>`;
         }
-        return `<li class="thesis-chip is-applied">${said}<span class="thesis-chip-reading">${escapeHtml(reading)}</span>${
+        return `<li class="thesis-chip is-applied">${said}${described}${
           close('data-thesis-chip-remove', 'Remove: {suggestion}')}</li>`;
       }
 
@@ -1530,6 +1535,8 @@
 
       function renderReading(host, data) {
         if (!host) return;
+        globalThis.AtlasCreateBriefControls?.mark(doc, data.cues || [], state,
+          cue => liveApplied.has(liveCueKey(cue)) || !touched.has(cue.control));
         const focusedKey=doc.activeElement?.dataset?.thesisSelectKey;
         const filterFocus=doc.activeElement?.dataset?.reviewFilter;
         const caret=[doc.activeElement?.selectionStart,doc.activeElement?.selectionEnd];
@@ -2719,10 +2726,23 @@
         LIVE_TEXT_FIELDS.forEach(id =>
           listen(doc.getElementById?.(id), 'input', scheduleReading));
         listen(doc.getElementById?.('brief-thesis-reading'), 'click', onReadingClick);
+        listen(doc, 'click', event => {
+          const button = event.target?.closest?.('[data-brief-control], [data-brief-setting]');
+          if (!button) return;
+          trackWork(() => globalThis.AtlasCreateBriefControls?.follow(doc, button, {
+            workspace: doc.defaultView?.AtlasCreateWorkspaceController,
+            reviewSetting: context.reviewSetting,
+          }), { control: button, notice: false });
+        });
         listen(doc.getElementById?.('create-build-account'), 'click', onAccountClick);
         listen(doc.getElementById?.('create-build-account'), 'toggle', onAccountToggle, true);
         listen(doc.getElementById?.('brief-thesis-reading'), 'change', onCueSelection);
         listen(doc.getElementById?.('brief-thesis-reading'), 'input', onReviewFilter);
+        listen(doc.getElementById?.('planet-pills'), 'click', event => {
+          if (!event.target?.closest?.('[data-profile]')) return;
+          markTouched('planet-pills');
+          scheduleReading();
+        });
         listen(doc.getElementById?.('settings-body'), 'input', scheduleReading);
         listen(doc.getElementById?.('header-city-maps'), 'change', scheduleReading);
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);

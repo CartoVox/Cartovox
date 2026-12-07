@@ -86,7 +86,17 @@
       others: (deps.results.visibleWorlds?.() || []).filter(other => key(other) !== key(world)),
     }) : [];
     list.innerHTML = out.join('');
-    holder.hidden = !out.length;
+    const changes = node('candidate-detail-why-controls');
+    let links = '';
+    if (changes) {
+      const cues = world ? (deps.state?.briefReading?.cues || [])
+        .filter(cue => cue.agrees && !cue.dismissed) : [];
+      links = globalThis.AtlasCreateBriefControls?.links(cues, changes.ownerDocument, deps.state) || '';
+      changes.hidden = !links;
+      const options = changes.querySelector('[data-candidate-settings-links]');
+      if (options) options.innerHTML = links || '';
+    }
+    holder.hidden = !out.length && !links;
   }
 
   return Object.freeze({ rows, render, WHY_FIGURES });

@@ -1720,6 +1720,11 @@ def _mark_overrides(cues: List[Dict[str, Any]], settings: Any,
                     if name in advanced and not _same_setting(advanced[name], value)]
             if held:
                 cue["overrides"] = {"by": "advanced", "current": ", ".join(held)}
+        elif cue.get("kind") == "planet" and "planet-pills" in chosen:
+            from .planet_classes import PLANET_PROFILES
+            current = cue.get("current")
+            name = next((entry["name"] for entry in PLANET_PROFILES if entry["profile_id"] == current), current)
+            cue["overrides"] = {"by": "brief", "current": name}
         elif (cue.get("kind") == "brief" and cue.get("control") in chosen
               and field in BRIEF_FIELDS):
             current = cue.get("current")

@@ -1607,7 +1607,12 @@
         // The index entry's word: the preset's, or how many differ from it.
         const badge = doc.getElementById?.('advanced-settings-count');
         if (badge) {
-          const text = count ? t('{count} changed', { count }) : t('starting');
+          const fields = (state.settingsSchema || []).reduce((total, group) => total + group.fields.length, 0);
+          const fromStory = globalThis.AtlasCreateBriefControls?.count(doc, 'advanced');
+          const total = fields ? t('{count} settings, searchable', { count: fields }) : t('Search settings');
+          const changed = fromStory ? t('{count} from your story', { count: fromStory })
+            : count ? t('{count} changed', { count }) : '';
+          const text = [total, changed].filter(Boolean).join(' · ');
           if (badge.textContent !== text) badge.textContent = text;
         }
         (state.settingsSchema || []).forEach(group => {

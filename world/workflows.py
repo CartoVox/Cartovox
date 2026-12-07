@@ -175,9 +175,9 @@ PATHS: tuple = (
         "detail": "Candidate seeds are scored against your brief before you "
                   "build one.",
         "tab": "explorer",
-        "first_action": _action("Write a brief", "explorer",
+        "first_action": _action("Describe your world", "explorer",
                                 "Set the shape of the world you want",
-                                "brief-thesis"),
+                                "create-describe-title"),
     },
     {
         "id": "import",

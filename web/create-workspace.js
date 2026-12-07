@@ -911,9 +911,8 @@
       }
 
       /* A fresh way in (the title screen's New world): Generate's brief,
-         whatever way in was used last -- the brief at its first section
-         with the keyboard in its thesis, never the route or the step an
-         earlier session left on. An earlier search's candidates stay one
+         whatever way in was used last, with Planet showing and focus on
+         the brief heading. An earlier search's candidates stay one
          click on, on the step bar. A remembered route still loading is
          waited for, so it cannot answer over this one. */
       async function startAtFirstStep() {
@@ -932,14 +931,14 @@
           if (typeof answerRoute === 'function') {
             beginSwitch('generate');
             syncSegments();
-            await answerRoute('generate', rememberedPurpose());
+            await answerRoute('generate', rememberedPurpose(), { revealNext: false });
           } else {
             switchSegment('generate');
           }
         }
         syncSegments();
         renderSteps();
-        showBriefSection(BRIEF_SECTIONS[0]);
+        showBriefSection('planet');
         focusStage(STAGE_OF[views.search]);
         return true;
       }
@@ -1293,6 +1292,10 @@
       /* The routing controller asks before it leaves for a next action. A
          door's action opens the pair on this sheet. */
       function claimNextAction(next) {
+        if (next?.element === 'create-describe-title') {
+          startAtFirstStep();
+          return true;
+        }
         const kind = DOOR_ELEMENTS[next?.element];
         if (!kind) return false;
         if (adopting) {
@@ -1332,7 +1335,7 @@
       /* The brief is seven sections, one on screen at a time, listed down
          the left with a word each for what it holds. Every control is the
          brief's own and keeps its id: a section is shown, never rebuilt. */
-      let briefSection = 'story';
+      let briefSection = 'planet';
       let briefObserver = null;
 
       function briefTabs() {
@@ -1570,11 +1573,20 @@
       function syncBrief() {
         const count = briefCounts();
         const states = briefStates(count);
-        for (const [name, text] of Object.entries(states)) {
+        for (const [name, fallback] of Object.entries(states)) {
+          const fromStory = win.AtlasCreateBriefControls?.count(doc, name);
+          const text = fromStory ? t('{count} from your story', { count: fromStory }) : fallback;
           const slot = doc.querySelector?.(`#brief-index [data-brief-state="${name}"]`);
           if (slot && slot.textContent !== text) slot.textContent = text;
           const button = slot?.closest?.('[role="tab"]');
           if (button) button.dataset.tip = `${button.querySelector('.brief-index-name')?.textContent.trim() || name}: ${text}`;
+        }
+        const next = node('btn-create-to-candidates');
+        if (next) {
+          const label = count.words ? 'Next: search candidates →' : 'Search with these settings';
+          if (next.dataset.i18n !== label) next.dataset.i18n = label;
+          const text = t(label);
+          if (next.textContent !== text) next.textContent = text;
         }
         syncWorldSoFar(count);
         // The brief reading already carries search guidance.
@@ -1621,6 +1633,13 @@
           if (button) showBriefSection(button.dataset.briefSection, { reveal: true });
         });
         listen(index, 'keydown', onBriefKey);
+        for (const entry of doc.querySelectorAll?.('[data-brief-entry]') || []) {
+          listen(entry, 'click', () => {
+            const section = entry.dataset.briefEntry;
+            showBriefSection(section, { focus: section !== 'story', reveal: true });
+            if (section === 'story') node('brief-thesis')?.focus();
+          });
+        }
         // The pictures and names in "Your world so far" open their section.
         listen(node('brief-reading'), 'click', event => {
           const go = event.target?.closest?.('[data-brief-go]');
@@ -1654,7 +1673,7 @@
             });
           }
         }
-        showBriefSection(readSection() || 'story', { remember: false });
+        showBriefSection(readSection() || 'planet', { remember: false });
       }
 
       /* A framed pane that scrolls marks the edges with more beyond them
@@ -1725,6 +1744,7 @@
         listen(win, 'atlas:interface-language-changed', () => {
           routes?.setAttribute('aria-label', t('Ways to begin'));
           doors?.setAttribute('aria-label', t('Begin from your own geography'));
+          queueBrief();
         });
         paneEdges();
         return controller;

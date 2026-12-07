@@ -6880,3 +6880,42 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     .ringworld-brief, .ringworld-results { max-height: none; overflow: visible; }
   }
 }
+
+@layer workspaces {
+  .brief-entry-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block: var(--space-2);
+  }
+
+  .brief-entry-choices > button {
+    flex: 1 1 max-content;
+    white-space: normal;
+  }
+
+  .brief-control-link {
+    display: inline;
+    margin-inline: var(--space-1);
+    white-space: normal;
+  }
+
+  .brief-cue-source {
+    display: inline-block;
+    color: var(--ink-2);
+    font-size: var(--text-xs);
+  }
+
+  [data-brief-cue-source="yours"] {
+    color: var(--ink);
+  }
+
+  [data-brief-target-active] {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  #candidate-detail-why-controls {
+    margin-block-start: var(--space-2);
+  }
+}

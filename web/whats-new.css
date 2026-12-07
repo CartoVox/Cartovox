@@ -207,3 +207,35 @@
 #app #map-viewport .panel-empty > strong { color: var(--dock-ink); }
 
 }
+
+@layer components {
+  .wn-create-rail {
+    display: grid;
+    width: min(100%, 24rem);
+    margin: auto;
+    padding: var(--space-3);
+    gap: var(--space-1);
+  }
+
+  .wn-create-rail > span {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    background: var(--well);
+  }
+
+  .wn-create-rail .icon {
+    flex: none;
+  }
+
+  .wn-create-rail small {
+    margin-inline-start: auto;
+  }
+
+  .wn-create-rail > span:first-child {
+    border-color: var(--accent);
+  }
+}

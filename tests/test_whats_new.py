@@ -57,29 +57,30 @@ def _tour(script):
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_update_offers_the_tour_on_its_card_and_a_newcomer_gets_the_welcome():
     result = _tour("""
+      const edition = tour.WHATS_NEW_EDITION;
       // Someone new: the welcome, never the update card.
       const fresh = make();
-      const newcomer = { offered: fresh.offer('1.1'), tour: fresh.isOpen(), updates: shown.length };
+      const newcomer = { offered: fresh.offer(edition), tour: fresh.isOpen(), updates: shown.length };
       fresh.setOpen(false);
       // A Delta author, and an author who read the 1.0 tour: the card, with
       // Take the tour, and never the welcome.
       records.clear();
       records.set(tour.SEEN_KEY, '0.9.18');
-      const delta = { offered: make().offer('1.1'), welcome: false };
+      const delta = { offered: make().offer(edition), welcome: false };
       records.clear();
       records.set(tour.SEEN_KEY, '1.0.1');
       records.set(tour.WHATS_NEW_KEY, '1.0');
       const first = make();
-      const returning = { offered: first.offer('1.1'), tour: first.isOpen() };
-      const again = make().offer('1.1');
+      const returning = { offered: first.offer(edition), tour: first.isOpen() };
+      const again = make().offer(edition);
       process.stdout.write(JSON.stringify({ newcomer, delta, returning, again, shown,
         seen: records.get(tour.SEEN_KEY) }));
     """)
     assert result["newcomer"] == {"offered": True, "tour": True, "updates": 0}
     assert result["returning"] == {"offered": True, "tour": False}
     assert result["again"] is False
-    assert result["shown"] == [["0.9.18", "1.1", True], ["1.0.1", "1.1", True]]
-    assert result["seen"] == "1.1"
+    assert result["shown"] == [["0.9.18", "1.1.5", True], ["1.0.1", "1.1.5", True]]
+    assert result["seen"] == "1.1.5"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

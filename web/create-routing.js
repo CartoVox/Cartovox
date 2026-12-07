@@ -345,7 +345,7 @@
         elements.route?.setAttribute(
           'data-just-set', options.silent ? 'false' : 'true');
         context.loadCreationChecklist?.();
-        if (!options.silent && resolved.next_action) {
+        if (!options.silent && options.revealNext !== false && resolved.next_action) {
           const next = resolved.next_action;
           defer(() => {
             // A shell that hosts the next action on this sheet keeps it here.

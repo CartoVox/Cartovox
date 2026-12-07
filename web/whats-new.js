@@ -63,6 +63,11 @@
     const VOICE = [8, 18, 34, 52, 40, 22, 30, 58, 70, 46, 24, 12, 26, 44, 36, 18, 10, 6];
 
     const ART = Object.freeze({
+      create: () => `<div class="wn-create-rail" aria-hidden="true" data-wn-create-rail>
+        ${['Planet', 'Land', 'Peoples', 'Tongues', 'Tectonics', 'Limits', 'Advanced']
+          .map((label, index) => `<span><svg class="icon" aria-hidden="true"><use href="#i-brief-${label.toLowerCase()}"/></svg>
+            <strong>${t(label)}</strong><small>${t(index ? 'default' : 'From your story')}</small></span>`).join('')}
+      </div>`,
       discover: () => `<svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" class="wn-sky" aria-hidden="true">
           <rect width="560" height="350" class="wn-night"/>
           ${stars(110, 2311)}
@@ -186,6 +191,12 @@
        Each card: its words (catalog messages), its picture, whether Show me
        needs an open world, and the Show me itself. */
     const FEATURES = Object.freeze([
+      {
+        id: 'create',
+        title: 'Set up your world in Create',
+        text: 'Open Planet, Land or another section to set up the world yourself, or write a few sentences. CartoVox reads the story on your computer and shows the settings it can fill from your words. Click any of those settings to review it.',
+        needsWorld: false,
+      },
       {
         id: 'discover',
         title: 'Discover worlds to build',
@@ -401,6 +412,12 @@
       }
 
       const RUN = {
+        async create(ticket) {
+          go('explorer');
+          const control = await until(() => visible('#btn-brief-set'), ticket);
+          control?.click();
+          point(control);
+        },
         async discover(ticket) {
           go('discover');
           point(await until(() => visible('#discover-grid .discover-card'), ticket));

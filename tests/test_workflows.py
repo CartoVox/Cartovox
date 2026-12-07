@@ -239,7 +239,7 @@ class ResolveTests(unittest.TestCase):
             ["btn-roll-batch", "btn-generate-full"])
         self.assertNotIn("btn-quick-preview",
                          [step.get("element") for step in resolved["steps"]])
-        self.assertEqual(resolved["next_action"]["element"], "brief-thesis")
+        self.assertEqual(resolved["next_action"]["element"], "create-describe-title")
         self.assertEqual(resolved["steps"][-1]["label"], "Create Quick world")
 
     def test_post_world_tools_are_not_presented_as_creation_steps(self):

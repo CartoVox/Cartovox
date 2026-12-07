@@ -108,21 +108,26 @@ def test_continue_opens_the_last_world(atlas_page):
 
 
 @pytest.mark.parametrize("path", ["generate", "region", "draw"])
-def test_new_world_opens_the_first_step_of_its_path(atlas_page, path):
+@pytest.mark.parametrize("entry", ["title", "library"])
+def test_new_world_opens_the_first_step_of_its_path(atlas_page, path, entry):
     """Never the route or the step an earlier session left on: whichever way
     in was used last, and with an earlier candidate search and a map review
     both remembered, New world opens Generate's brief -- from its first
-    section, the keyboard in its thesis."""
+    section, with the settings in view."""
     page = atlas_page.page
     page.evaluate("""(path) => {
       localStorage.setItem('cartovox.createRoute', JSON.stringify({path, purpose: 'campaign'}));
       localStorage.setItem('cartovox.createStep.v1', JSON.stringify({search: 'candidates', own: 'review'}));
-      localStorage.setItem('cartovox.createBriefSection.v1', 'planet');
+      localStorage.setItem('cartovox.createBriefSection.v1', 'story');
     }""", path)
-    page = launch(atlas_page)
-    page.locator('[data-title-action="new"]').click()
+    if entry == "title":
+        page = launch(atlas_page)
+        page.locator('[data-title-action="new"]').click()
+        wait_until_left(page)
+    else:
+        atlas_page.reload()
+        page.locator('#tab-archive [data-create-choice="generate"]').click()
     page.locator("#tab-explorer.active").wait_for(state="visible")
-    wait_until_left(page)
     page.wait_for_function("""() => {
       const tab = document.getElementById('tab-explorer');
       return tab.dataset.createPath === 'generate' && tab.dataset.createRouteState === 'resolved';
@@ -130,9 +135,9 @@ def test_new_world_opens_the_first_step_of_its_path(atlas_page, path):
     page.wait_for_function("""() =>
       AtlasCreateWorkspaceController.currentStep() === 'describe'
       && !document.querySelector('#create-foundry [data-create-stage="describe"]').hidden""")
-    page.wait_for_function("document.activeElement?.id === 'brief-thesis'")
+    page.wait_for_function("document.activeElement?.id === 'create-describe-title'")
     assert page.evaluate(
-        "document.getElementById('tab-explorer').dataset.briefSection") == "story"
+        "document.getElementById('tab-explorer').dataset.briefSection") == "planet"
     # The purpose given before is kept; only the way in changed.
     assert page.evaluate(
         "JSON.parse(localStorage.getItem('cartovox.createRoute'))") == {

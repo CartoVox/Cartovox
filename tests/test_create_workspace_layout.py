@@ -205,6 +205,8 @@ def test_a_step_ahead_of_the_work_is_inert_and_says_why(page):
 
 def test_each_step_opens_its_own_stage_and_going_back_keeps_everything(page):
     assert _shown_stage(page) == ["describe"]
+    # A new brief opens on Planet (RD11); "Write a few sentences" opens the story.
+    page.locator("#btn-brief-write").click()
     page.locator("#brief-thesis").fill("A warm inner sea.")
     _publish(page, "describe candidates", progress="choose")
     assert page.locator("#create-step-candidates").get_attribute("aria-disabled") == "false"
@@ -340,7 +342,7 @@ def test_describe_is_an_index_a_section_and_your_world_so_far(page):
     assert stage["y"] + stage["height"] >= tab["y"] + tab["height"] - 1
     assert index["x"] + index["width"] <= brief["x"], "direct sections beside the editor"
     assert page.locator('#brief-index').get_attribute('aria-orientation') == 'vertical'
-    assert page.locator('.brief-index-heading').all_text_contents() == ['Start here', 'Refine as needed']
+    assert page.locator('.brief-index-heading').all_text_contents() == ['Start here', 'Every setting']
     assert brief["width"] >= 560, "the section is the main area, not a drawer"
     assert reading["x"] >= brief["x"] + brief["width"], "the summary sits beside it"
     assert reading["width"] >= 300
@@ -544,11 +546,14 @@ def test_the_chooser_is_a_card_over_the_stage_and_the_brief_stays_live(page):
     page.locator("#create-route-change").click()
     _frames(page)
     start = _rect(page, "#create-start")
-    thesis = _rect(page, "#brief-thesis")
+    # A new brief opens on Planet (RD11): the brief beside the chooser is
+    # the section on screen, and the story is a click away.
+    thesis = _rect(page, "#brief-section-planet")
     strip = _rect(page, "#create-contract")
     assert page.locator("#create-start").is_visible()
-    assert start["x"] >= thesis["x"] + thesis["width"] / 2, "the story stays in view"
+    assert start["x"] >= thesis["x"] + thesis["width"] / 2, "the brief stays in view"
     assert start["y"] >= strip["y"] + strip["height"]
+    page.locator("#btn-brief-write").click()
     assert page.locator("#brief-thesis").is_visible()
     page.locator("#brief-thesis").fill("A warm inner sea.")
     assert page.locator("#brief-thesis").input_value() == "A warm inner sea."
@@ -616,7 +621,7 @@ def test_the_brief_is_eight_sections_one_on_screen(page):
     tabs = page.locator("#brief-index [role='tab']")
     assert tabs.count() == 8
     assert [t.get_attribute("data-brief-section") for t in tabs.all()] == list(SECTIONS)
-    assert _section(page) == ["story"]
+    assert _section(page) == ["planet"]
     homes = {
         "story": ("brief-thesis", "btn-brief-example", "btn-brief-vocabulary",
                   "brief-vocabulary", "brief-story-frame", "quickstart-card"),
@@ -950,6 +955,7 @@ def test_each_section_says_in_a_word_what_it_holds(page):
       '#brief-index [data-brief-state="story"]').textContent === 'empty'""")
     assert state("limits") == "none"
     assert state("land") == "default"
+    page.locator("#btn-brief-write").click()
     page.locator("#brief-thesis").fill("A warm inner sea binds rival shores.")
     page.locator("#brief-tab-limits").click()
     page.locator("#brief-must-have").fill("a long inland sea, two capes")
