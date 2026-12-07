@@ -25,7 +25,7 @@
   /* Each collection's picture is its most telling member, never a world
      another collection's picture could share. */
   const COLLECTIONS = [
-    {id: 'new-worlds', title: 'Worlds to explore in 1.1.5', cover: 'six-straits', members: ['six-straits', 'inward-sea', 'twinlight-basin', 'other-side-of-winter', 'three-moon-coast', 'after-the-rift', 'strait-atlas', 'the-fjordmark']},
+    {id: 'new-worlds', title: 'World shapes and Deep Time', cover: 'six-straits', members: ['six-straits', 'inward-sea', 'twinlight-basin', 'other-side-of-winter', 'three-moon-coast', 'after-the-rift', 'strait-atlas', 'the-fjordmark']},
     {id: 'pirate', title: 'A pirate campaign', cover: 'the-grey-kestrel', members: ['ebb-countries', 'skerryhaven', 'the-grey-kestrel', 'gull-quay', 'the-harbour-watch']},
     {id: 'desert', title: 'A desert saga', cover: 'brass-meridian', members: ['brass-meridian', 'tamsa-wells', 'ashen-teeth', 'last-well-camp', 'style-kiln-almanac']},
     {id: 'mountain', title: 'Under the mountain', cover: 'the-chalk-descent', members: ['mountain-spine', 'the-chalk-descent', 'the-split-cairn', 'the-buried-signal', 'style-frost-etching']},
