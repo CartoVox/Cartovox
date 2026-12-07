@@ -5,7 +5,7 @@ import shutil
 import numpy as np
 import pytest
 
-from browser_helpers import open_library_shape, open_world_shape, show_flat_world_card
+from browser_helpers import open_library_shape, open_world_shape, ring_step, show_flat_world_card
 
 pytestmark = pytest.mark.e2e
 
@@ -20,10 +20,12 @@ def test_search_and_build_flat_world(atlas_page, atlas_server, tmp_path):
     assert dialog.locator('[name=flat_outline]').input_value() == 'ellipse'
     page.wait_for_function("() => document.querySelector('#flat-world-flat-edge option[value=wrap]').disabled")
     assert dialog.locator('[name=detail] option[value=full]').count() == 1
-    dialog.locator('[name=seed]').fill('4450')
+    ring_step(dialog, 'build')
     dialog.locator('[name=civilisation]').select_option('none')
     dialog.locator('[name=generated_languages]').select_option('no')
     dialog.locator('[name=name]').fill('Twin basin test')
+    ring_step(dialog, 'candidates')
+    dialog.locator('[name=seed]').fill('4450')
     with page.expect_response(lambda r: '/api/flat-world/candidate' in r.url) as first:
         dialog.get_by_role('button', name='Find candidates', exact=True).click()
     assert first.value.ok, first.value.text()
@@ -37,9 +39,11 @@ def test_search_and_build_flat_world(atlas_page, atlas_server, tmp_path):
     candidate.get_by_role('button', name='Select', exact=True).click()
     dialog.get_by_label('Preview', exact=True).select_option('outline')
     page.wait_for_function("() => document.querySelector('#flat-world-dialog .ringworld-inspect img')?.naturalWidth > 0")
+    ring_step(dialog, 'light')
     greenhouse = dialog.locator('[name=atmospheric_greenhouse_c]')
     greenhouse.fill('12.123')
     assert greenhouse.evaluate('field => field.validity.valid')
+    ring_step(dialog, 'build')
     assert '4451' in dialog.locator('.ringworld-footer output').inner_text()
     dialog.screenshot(path=tmp_path / 'flat-workshop.png')
     with page.expect_response(lambda r: '/api/flat-world/build' in r.url) as started:

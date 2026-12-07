@@ -22,6 +22,18 @@
   };
   const terrainFields = new Set(['flat_outline', 'flat_edge', 'flat_width_km', 'flat_height_km',
     'target_land_fraction', 'craton_warp', 'max_orogeny_m', 'detail', 'seed', 'recipe']);
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  /* The workshop's steps (web/planar-steps.js), as Ring Create's: each
+     fieldset in index.html names the step it shows on. */
+  const STEPS = [
+    ['sheet', 'Shape & edge', ['A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.',
+      'Start from a preset, then set its outline, its size and what lies at its edge.']],
+    ['light', 'Sun & climate', ['Choose the sun, how high it rides and how far its light reaches, then the year, the warmth and the rain.']],
+    ['terrain', 'Terrain', ['Choose how much of the sheet is land, how ragged its coasts are and how high its mountains rise.']],
+    ['candidates', 'Candidates', ['Search seeds to compare flat worlds made from these settings, or go on to Build without choosing one.']],
+    ['build', 'Build', ['Name the world, choose who lives on it, and build it.']],
+  ];
 
   function request(values) {
     const settings = {};
@@ -52,10 +64,53 @@
         select.setAttribute('aria-labelledby', caption.id);
       }
       const brief = form.querySelector('.ringworld-brief');
+      const footer = form.querySelector('.ringworld-footer');
+      const close = dialog.querySelector('[data-panel-close]');
+      const submit = form.querySelector('[type=submit]');
+      const stage = form.querySelector('.shape-preview');
+      const reading = doc.createElement('p');
+      reading.className = 'ring-stage-reading';
+      reading.setAttribute('aria-live', 'polite');
+      stage.prepend(reading);
+      let chosen = null;
+      let picture = null;
+      const said = name => fields[name].selectedOptions?.[0]?.textContent || fields[name].value;
+      const format = value => Number(value).toLocaleString(undefined, {maximumSignificantDigits: 4});
+      const steps = win.AtlasPlanarSteps.attach({dialog, form, header: dialog.querySelector('header'), close,
+        main: form.querySelector('.ring-steps-main'), brief, footer, submit, steps: STEPS,
+        label: 'Flat world steps', summaryTitle: 'Your flat world',
+        rows: () => ({
+          sheet: [said('recipe'), said('flat_outline'), t('{width} × {height} km', {
+            width: format(fields.flat_width_km.value), height: format(fields.flat_height_km.value)}), said('flat_edge')],
+          light: [said('flat_sun'), t('Year {days} days', {days: format(fields.year_length_days.value)})],
+          terrain: [t('Land share {share}%', {share: Math.round(Number(fields.target_land_fraction.value) * 100)})],
+          candidates: [chosen ? t('Selected seed {seed}', {seed: chosen.seed})
+            : fields.seed.value ? t('Seed {seed}', {seed: fields.seed.value}) : t('A new random seed')],
+        })});
+      const status = form.querySelector('[role=status]');
       const controls = win.AtlasPlanarWorkshop.attach({ring: false, dialog, form, brief,
-        results: form.querySelector('.ringworld-results'), footer: form.querySelector('.ringworld-footer'),
-        close: dialog.querySelector('[data-panel-close]'), submit: form.querySelector('[type=submit]'), batch: fields.count,
-        status: form.querySelector('[role=status]'), payload: () => request(Object.fromEntries(new win.FormData(form)))});
+        results: form.querySelector('.ringworld-results'), footer, close, submit, batch: fields.count,
+        status, payload: () => request(Object.fromEntries(new win.FormData(form))),
+        onRender: ({selected, candidates}) => {
+          // The sheet wears the chosen candidate's relief, or the first one's.
+          chosen = selected;
+          picture = (selected || candidates[0])?.image || null;
+          draw();
+          steps.summarise();
+        }});
+      steps.adopt(status);
+      /* The sheet as it is set: its outline and edge, the sun's path and
+         the reach of its light (shape-previews.js). */
+      function draw() {
+        const values = Object.fromEntries(new win.FormData(form));
+        const sheet = win.AtlasShapePreviews?.drawFlat(stage, values, picture);
+        if (!sheet) return;
+        reading.textContent = sheet.sun === 'fixed'
+          ? t('The sun stands over the middle; its light reaches {reach} km.', {reach: format(Math.round(sheet.reach_km))})
+          : t('The sun circles {path} km from the middle, {inner}–{outer} km over the year; its light reaches {reach} km.', {
+            path: format(Math.round(sheet.path_km)), inner: format(Math.round(sheet.inner_km)),
+            outer: format(Math.round(sheet.outer_km)), reach: format(Math.round(sheet.reach_km))});
+      }
       function refresh() {
         const wrap = fields.flat_edge.querySelector('[value="wrap"]');
         wrap.disabled = fields.flat_outline.value !== 'rectangle';
@@ -65,6 +120,8 @@
           field.disabled = disabled;
           field.closest('label').hidden = disabled;
         }
+        draw();
+        steps.summarise();
       }
       brief.addEventListener('input', event => {
         const key = event.target.name;

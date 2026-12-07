@@ -2201,10 +2201,14 @@
                   <button type="button" id="flat-world-close" class="icon-btn" data-panel-close
                           aria-label="Close Flat world" data-i18n-attrs="aria-label">&times;</button>
                 </header>
-                <p class="side-note" data-i18n="An early look at flat worlds: the plates, sea, sunlight, temperature, winds, rain, rivers and biomes of a world that is a plane. It is saved in your Library and opens on the World map.">An early look at flat worlds: the plates, sea, sunlight, temperature, winds, rain, rivers and biomes of a world that is a plane. It is saved in your Library and opens on the World map.</p>
-                <form id="flat-world-form" class="ringworld-layout">
+                <!-- The workshop walks Ring Create's steps (planar-steps.js):
+                     each fieldset shows on the step its data-step names, and
+                     the sheet beside them is drawn as it is set
+                     (shape-previews.js). Every field keeps its name. -->
+                <form id="flat-world-form">
+                  <div class="ring-steps-main">
                   <div class="ringworld-brief">
-                    <fieldset>
+                    <fieldset data-step="sheet">
                       <legend data-i18n="Geography">Geography</legend>
                       <label><span data-i18n="Preset">Preset</span>
                         <select name="recipe" id="flat-world-recipe">
@@ -2231,7 +2235,7 @@
                           <option value="wrap" data-i18n="Wraps round, east to west and north to south">Wraps round, east to west and north to south</option>
                         </select></label>
                     </fieldset>
-                    <fieldset>
+                    <fieldset data-step="terrain">
                       <legend data-i18n="Terrain">Terrain</legend>
                       <label title="The share of the world that is land, from 0.05 to 0.9." data-i18n-attrs="title"><span data-i18n="Land share">Land share</span>
                         <input type="number" id="flat-world-target-land-fraction" name="target_land_fraction" min="0.05" max="0.9" step="0.001" value="0.3" inputmode="decimal"></label>
@@ -2240,7 +2244,7 @@
                       <label><span data-i18n="Mountain uplift (m)">Mountain uplift (m)</span>
                         <input id="flat-world-max-orogeny-m" name="max_orogeny_m" type="number" min="500" max="12000" step="0.001" value="6100" required></label>
                     </fieldset>
-                    <fieldset>
+                    <fieldset data-step="light">
                       <legend data-i18n="Lighting">Lighting</legend>
                       <label><span data-i18n="The sun">The sun</span>
                         <select id="flat-world-flat-sun" name="flat_sun">
@@ -2257,7 +2261,7 @@
                       <label><span data-i18n="Stellar irradiance (W/m²)">Stellar irradiance (W/m²)</span>
                         <input id="flat-world-stellar-irradiance-wm2" name="stellar_irradiance_wm2" type="number" min="50" max="6000" step="0.001" value="1361" required></label>
                     </fieldset>
-                    <fieldset>
+                    <fieldset data-step="light">
                       <legend data-i18n="Climate">Climate</legend>
                       <label title="The spin you give a world with no turning globe: how far its winds are turned from blowing straight from high pressure to low. 0 does not spin; positive turns them clockwise." data-i18n-attrs="title"><span data-i18n="Wind turn, degrees">Wind turn, degrees</span>
                         <input type="number" id="flat-world-flat-wind-turn-deg" name="flat_wind_turn_deg" min="-90" max="90" step="0.001" value="0" inputmode="decimal"></label>
@@ -2270,8 +2274,10 @@
                       <label><span data-i18n="Annual rainfall (mm)">Annual rainfall (mm)</span>
                         <input id="flat-world-global-mean-precip-mm" name="global_mean_precip_mm" type="number" min="25" max="10000" step="0.001" value="1100" required></label>
                     </fieldset>
-                    <fieldset>
-                      <legend data-i18n="Peoples">Peoples</legend>
+                    <fieldset data-step="build">
+                      <legend data-i18n="Name and peoples">Name and peoples</legend>
+                      <label><span data-i18n="Name">Name</span>
+                        <input type="text" id="flat-world-name" name="name" maxlength="120" value="" autocomplete="off" placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder"></label>
                       <label><span data-i18n="Settlements">Settlements</span>
                         <select name="civilisation" id="flat-world-civilisation">
                           <option value="full" data-i18n="Generated towns">Generated towns</option>
@@ -2294,8 +2300,8 @@
                           <option value="none" data-i18n="None: I bring my own lore">None: I bring my own lore</option>
                         </select></label>
                     </fieldset>
-                    <fieldset>
-                      <legend data-i18n="Generation">Generation</legend>
+                    <fieldset data-step="candidates" class="ring-wide">
+                      <legend data-i18n="Search">Search</legend>
                       <label><span data-i18n="Detail">Detail</span>
                         <select id="flat-world-detail" name="detail">
                           <option value="sketch" selected data-i18n="Sketch">Sketch</option>
@@ -2310,13 +2316,15 @@
                           <option value="6">6</option>
                           <option value="9">9</option>
                         </select></label>
-                      <label><span data-i18n="Name">Name</span>
-                        <input type="text" id="flat-world-name" name="name" maxlength="120" value="" autocomplete="off" placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder"></label>
                     </fieldset>
                   </div>
-                  <section class="ringworld-results">
+                  <section class="ringworld-results" data-step="candidates">
                     <p id="flat-world-status" class="side-note" role="status" aria-live="polite"></p>
                   </section>
+                  </div>
+                  <aside class="ring-stage shape-preview" id="flat-world-preview" aria-label="The flat world" data-i18n-attrs="aria-label">
+                    <p class="side-note" data-i18n="An early look at flat worlds: the plates, sea, sunlight, temperature, winds, rain, rivers and biomes of a world that is a plane. It is saved in your Library and opens on the World map.">An early look at flat worlds: the plates, sea, sunlight, temperature, winds, rain, rivers and biomes of a world that is a plane. It is saved in your Library and opens on the World map.</p>
+                  </aside>
                   <div class="ringworld-footer">
                     <button type="submit" class="btn btn-primary" id="flat-world-build" data-i18n="Build the flat world">Build the flat world</button>
                   </div>
