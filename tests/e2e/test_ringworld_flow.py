@@ -1,6 +1,5 @@
 """Build a ringworld from the Library, then reopen its inner belt."""
 import json
-import shutil
 
 import numpy as np
 
@@ -8,6 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_helpers import open_library_shape, open_world_shape, ring_step, show_flat_world_card
+from conftest import _remove_fixture_tree
 
 pytestmark = pytest.mark.e2e
 
@@ -204,7 +204,7 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     finally:
         atlas_page.leave()
         if (world_dir / 'flat_world.json').exists():
-            shutil.rmtree(world_dir)
+            _remove_fixture_tree(world_dir)
 
 
 @pytest.mark.viewports('desktop')
