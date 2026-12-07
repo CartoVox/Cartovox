@@ -95,3 +95,52 @@ def test_saved_history_reads_back_its_cycle_views_motions_names_and_ground(atlas
     assert download.value.suggested_filename.endswith('.pdf')
     with open(download.value.path(), 'rb') as booklet:
         assert booklet.read(5) == b'%PDF-'
+
+
+def test_author_follows_named_land_through_a_split_and_merge(atlas_page):
+    import base64
+    import io
+    from PIL import Image
+    from tests.test_geologic_lineage import save_lineage_fixture
+
+    image = io.BytesIO()
+    Image.new('RGB', (240, 184), '#23333f').save(image, format='PNG')
+    frame = 'data:image/png;base64,' + base64.b64encode(image.getvalue()).decode('ascii')
+    source = atlas_page.server.data_root / 'worlds/.geologic-history/history_lineage'
+    save_lineage_fixture(source, frame)
+    before = (source / 'history.json').read_bytes()
+    atlas_page.reload()
+    atlas_page.open_workspace('create', 'history')
+    page = atlas_page.page
+    surface = page.locator('#history-frame')
+    expect(surface).to_be_visible()
+    page.wait_for_function("document.querySelector('#history-frame').naturalWidth > 0")
+    button = page.locator('#history-follow-continent')
+    button.click()
+    label = page.locator('#history-follow-caption')
+    expect(label).to_contain_text('arrow keys')
+    box = surface.bounding_box()
+    scale = min(box['width'] / 240, box['height'] / 184)
+    x = box['x'] + (box['width'] - 240 * scale) / 2 + 60 * scale
+    y = box['y'] + (box['height'] - 184 * scale) / 2 + 124 * scale
+    with page.expect_response('**/lineage?*') as pending:
+        page.mouse.click(x, y)
+    assert pending.value.ok, pending.value.text()
+    expect(label).to_contain_text('Following')
+    overlay = page.locator('#history-frame-overlay .history-follow-shape')
+    expect(overlay).to_have_count(1)
+    old_shape = overlay.get_attribute('d')
+    page.locator('#history-step-later').click()
+    expect(label).to_have_text('Following ' + ', '.join(pending.value.json()['eras'][1]['names']))
+    assert overlay.get_attribute('d') != old_shape
+    page.locator('#history-step-later').click()
+    expect(label).to_have_text('Following ' + pending.value.json()['eras'][2]['names'][0])
+    page.locator('#history-step-later').click()
+    expect(label).to_have_text('No matching land in this era.')
+    expect(overlay).to_have_count(0)
+    page.locator('#history-step-kept').click()
+    expect(overlay).to_have_count(1)
+    button.click()
+    expect(label).to_be_hidden()
+    expect(overlay).to_have_count(0)
+    assert (source / 'history.json').read_bytes() == before

@@ -313,17 +313,8 @@ def _anchor(grid: Grid, cells: np.ndarray) -> Dict[str, float]:
     return {"lat": round(float(grid.lat_deg[row]), 3), "lon": round(float(grid.lon_deg[col]), 3)}
 
 
-def era_geography(era: Dict[str, object], index: int) -> Dict[str, object]:
-    """The era's landmasses and oceans, each with a name that follows it.
-
-    A landmass is known by the fragment of the first supercontinent that
-    holds most of its crust, so the continent that drifts off with fragment
-    3 is called the same in every era it lasts; the supercontinent itself is
-    known by its number in the history (the first, the reassembled one...).
-    An ocean is known by the two largest landmasses that border it, so the
-    ocean that opens between two continents keeps its name while it divides
-    them. Regions too small to name at the run's grid stay unnamed.
-    """
+def era_land(era: Dict[str, object], index: int) -> tuple:
+    """The label map, named landmasses and names by component."""
     arrays, grid = era["arrays"], era["grid"]
     manifest = era["manifest"]
     seed = int((manifest.get("config") or {}).get("seed") or 0)
@@ -331,9 +322,8 @@ def era_geography(era: Dict[str, object], index: int) -> Dict[str, object]:
     terrane = arrays["terrane_id"]
     continental = arrays["crust_kind"] == CONTINENTAL
     area = grid.cell_area_km2
-    total = float(area.sum())
     land_area = float(area[land].sum())
-    labels, bodies = label_components(grid, land, min_area_km2=max(total * 0.004, land_area * 0.02))
+    labels, bodies = label_components(grid, land, min_area_km2=max(float(area.sum()) * .004, land_area * .02))
     keys: Dict[int, tuple] = {}
     names: Dict[int, str] = {}
     landmasses = []
@@ -352,14 +342,34 @@ def era_geography(era: Dict[str, object], index: int) -> Dict[str, object]:
                 # by where it stands, to the nearest ten degrees.
                 at = _anchor(grid, cells)
                 key = ("isle", int(round(at["lat"] / 10)) + 9, int(round(at["lon"] / 10)) + 18)
+        name = _past_name(seed, key, "continent")
+        names[body["id"]] = name
         if key in keys.values():
             continue
         keys[body["id"]] = key
-        names[body["id"]] = _past_name(seed, key, "continent")
-        landmasses.append({"name": names[body["id"]],
+        landmasses.append({"name": name,
                            "supercontinent": key[0] == "super",
                            "share_of_land": round(share, 4),
                            **_anchor(grid, cells)})
+    return land, labels, keys, names, landmasses
+
+
+def era_geography(era: Dict[str, object], index: int) -> Dict[str, object]:
+    """The era's landmasses and oceans, each with a name that follows it.
+
+    A landmass is known by the fragment of the first supercontinent that
+    holds most of its crust, so the continent that drifts off with fragment
+    3 is called the same in every era it lasts; the supercontinent itself is
+    known by its number in the history (the first, the reassembled one...).
+    An ocean is known by the two largest landmasses that border it, so the
+    ocean that opens between two continents keeps its name while it divides
+    them. Regions too small to name at the run's grid stay unnamed.
+    """
+    arrays, grid = era["arrays"], era["grid"]
+    seed = int((era["manifest"].get("config") or {}).get("seed") or 0)
+    continental = arrays["crust_kind"] == CONTINENTAL
+    land, labels, keys, names, landmasses = era_land(era, index)
+    total = float(grid.cell_area_km2.sum())
     oceans = []
     water = ~land & ~continental
     basin_labels, basins = label_components(grid, water, min_area_km2=total * 0.03)
@@ -383,7 +393,7 @@ def era_geography(era: Dict[str, object], index: int) -> Dict[str, object]:
     def named(row: int, col: int) -> Dict[str, str]:
         """The landmass or ocean a cell lies in, by name, for the probe."""
         found = {}
-        if int(labels[row, col]) in names:
+        if int(labels[row, col]) in keys:
             found["landmass"] = names[int(labels[row, col])]
         if int(basin_labels[row, col]) in basin_names:
             found["ocean"] = basin_names[int(basin_labels[row, col])]

@@ -396,6 +396,7 @@
       "history-eraser": "MODE:mask",
       "history-feedback-model": "PERSISTENT",
       "history-fill": "MODE:mask",
+      "history-follow-continent": "MODE:playback",
       "history-generated": "MODE:mask",
       "history-land-fraction": "PERSISTENT",
       "history-lookahead": "PERSISTENT",

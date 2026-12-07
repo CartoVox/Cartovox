@@ -1753,6 +1753,7 @@
     "id:history-eraser": "button",
     "id:history-feedback-model": "select",
     "id:history-fill": "button",
+    "id:history-follow-continent": "button",
     "id:history-generated": "button",
     "id:history-land-fraction": "select",
     "id:history-lookahead": "select",

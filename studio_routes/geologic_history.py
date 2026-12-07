@@ -226,6 +226,24 @@ def get_history_era(worlds_root: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_history_lineage(worlds_root: str, query: Query, params: Mapping[str, str],
+                        _body: Mapping[str, Any]) -> JsonResponse:
+    from world.geologic_lineage import continent_lineage
+
+    try:
+        directory, index = _history_era_index(worlds_root, params)
+        x, y = (float(query_value(query, coordinate, "nan")) for coordinate in ("x", "y"))
+        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+            raise ValueError(Text("Choose a point inside the Deep Time map."))
+        return JsonResponse(continent_lineage(directory, index, x, y))
+    except FileNotFoundError:
+        return JsonResponse(error_body(Text("Geological history not found")), 404)
+    except IndexError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (ValueError, KeyError, OSError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_history_era_view(worlds_root: str, _query: Query,
                          params: Mapping[str, str],
                          _body: Mapping[str, Any]) -> RouteResponse:
@@ -612,6 +630,9 @@ HISTORY_ROUTES = (
     _route("GET", "/api/geologic-history/{history_id}/era/{index}",
            r"^/api/geologic-history/(?P<history_id>[^/]+)/era/(?P<index>[0-9]{1,4})$",
            get_history_era),
+    _route("GET", "/api/geologic-history/{history_id}/era/{index}/lineage",
+           r"^/api/geologic-history/(?P<history_id>[^/]+)/era/(?P<index>[0-9]{1,4})/lineage$",
+           get_history_lineage),
     _route("GET", "/api/geologic-history/{history_id}/era/{index}/view/{view}",
            r"^/api/geologic-history/(?P<history_id>[^/]+)/era/(?P<index>[0-9]{1,4})/view/(?P<view>[a-z-]+)$",
            get_history_era_view),

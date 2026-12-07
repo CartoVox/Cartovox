@@ -278,6 +278,10 @@
       let probeNext = null;
       let probePressed = false;
       let probePressHandled = false;
+      let followData = null;
+      let followChoice = false;
+      let followNotice = '';
+      let followRevision = 0;
 
       const frame = () => context.frame || byId('history-frame');
       const historyId = () => history?.id || '';
@@ -406,6 +410,7 @@
         if (!key) return;
         const rows = (KEYS[view] || []).map(([swatch, label]) =>
           `<span class="history-key-item"><i class="history-key-swatch is-${swatch}"></i>${say(label)}</span>`);
+        if (followData) rows.push(`<span class="history-key-item"><i class="history-key-swatch is-followed"></i>${say('Followed land')}</span>`);
         if (byId('history-show-motions')?.checked) {
           // The key's arrow is as long as five cm a year is on the map shown.
           const shown = Math.round((frame()?.getBoundingClientRect?.().width || 720) / 30);
@@ -427,6 +432,24 @@
           parent.appendChild(node);
           return node;
         };
+        if (followData) {
+          const xScale = size.width / followData.width;
+          const yScale = (size.height - FRAME_BANNER) / followData.height;
+          const split = byId('history-compare-split');
+          const cut = split && !split.hidden ? Number(split.value || 50) * size.width / 100 : 0;
+          const drawLand = (era, left, right) => {
+            const pieces = [];
+            for (const [row, col, end] of followData.eras[era]?.runs || []) {
+              const first = Math.max(left, col * xScale);
+              const last = Math.min(right, end * xScale);
+              if (last > first) pieces.push(`M${first},${FRAME_BANNER + row * yScale}H${last}v${yScale}H${first}Z`);
+            }
+            if (pieces.length) add('path', { d: pieces.join(' '), class: 'history-follow-shape' });
+          };
+          if (cut) drawLand(compareIndex(), 0, cut);
+          drawLand(index, cut, size.width);
+        }
+
         const motions = byId('history-show-motions')?.checked && eraRead;
         if (motions) {
           // Five cm a year is about a thirtieth of the map's width: long
@@ -602,7 +625,85 @@
         return { x, y };
       }
 
+      function drawFollowCaption() {
+        const button = byId('history-follow-continent');
+        const line = byId('history-follow-caption');
+        if (button) {
+          const label = followData ? 'Stop following' : followChoice ? 'Cancel selection' : 'Follow a continent';
+          if (button.dataset) button.dataset.i18n = label;
+          button.textContent = say(label);
+          button.setAttribute('aria-pressed', String(Boolean(followChoice || followData)));
+        }
+        if (!line) return;
+        const names = followData?.eras[index]?.names?.join(', ');
+        line.textContent = followNotice || (names ? say('Following {names}', { names })
+          : followData ? say('No matching land in this era.') : '');
+        line.hidden = !line.textContent;
+      }
+
+      function resetFollowing() {
+        followRevision += 1;
+        followData = null;
+        followChoice = false;
+        followNotice = '';
+        drawFollowCaption();
+      }
+
+      function toggleFollowing() {
+        if (followChoice || followData) {
+          resetFollowing();
+          drawOverlay();
+          drawKey();
+          return;
+        }
+        followChoice = true;
+        probePressHandled = false;
+        followNotice = say('Choose land on the map, or move with the arrow keys and press Enter.');
+        drawFollowCaption();
+        frame()?.focus?.();
+      }
+
+      async function chooseFollow(point) {
+        const id = historyId();
+        if (!id || !request) return;
+        const serial = ++followRevision;
+        const divider = byId('history-compare-split');
+        const fromOtherEra = divider && !divider.hidden && point.x < Number(divider.value || 50) / 100;
+        const at = fromOtherEra ? compareIndex() : index;
+        followNotice = say('Tracing the land through the saved eras…');
+        drawFollowCaption();
+        try {
+          const query = new URLSearchParams({ x: String(point.x), y: String(point.y) });
+          const response = await request(`/api/geologic-history/${encodeURIComponent(id)}/era/${at}/lineage?${query}`);
+          const body = await response.json();
+          if (followRevision !== serial) return;
+          if (!response.ok) {
+            const detail = globalThis.AtlasInterfaceLanguage?.say(body.i18n?.error, body.error) ?? body.error;
+            throw new Error(detail || say('The land could not be followed.'));
+          }
+          followData = body;
+          followChoice = false;
+          followNotice = '';
+          probeSerial += 1;
+          probeNext = null;
+          probePoint = null;
+          const card = byId('history-probe');
+          if (card) card.hidden = true;
+          drawOverlay();
+          drawKey();
+        } catch (error) {
+          if (followRevision !== serial) return;
+          followNotice = error.message || say('The land could not be followed.');
+        }
+        drawFollowCaption();
+      }
+
       function onFrameClick(event) {
+        if (followChoice) {
+          const at = framePoint(event);
+          if (at) chooseFollow(at);
+          return;
+        }
         if (probePressHandled) { probePressHandled = false; return; }
         const at = framePoint(event);
         if (at) probeAt(at.x, at.y);
@@ -610,7 +711,7 @@
 
       /* Pressed and dragged: the probe follows the pointer. */
       function onFramePointerDown(event) {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || followChoice) return;
         const at = framePoint(event);
         if (!at) return;
         probePressed = true;
@@ -635,17 +736,28 @@
       function onFrameKey(event) {
         const steps = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
         const from = probePoint || { x: 0.5, y: 0.5 };
+        if (event.key === 'Escape' && followChoice) {
+          event.preventDefault();
+          toggleFollowing();
+          byId('history-follow-continent')?.focus();
+          return;
+        }
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          followProbe(from.x, from.y);
+          if (followChoice) chooseFollow(from);
+          else followProbe(from.x, from.y);
           return;
         }
         const step = steps[event.key];
         if (!step) return;
         event.preventDefault();
         const share = event.shiftKey ? 0.1 : 0.02;
-        followProbe(Math.min(1, Math.max(0, from.x + step[0] * share)),
-          Math.min(1, Math.max(0, from.y + step[1] * share)));
+        const x = Math.min(1, Math.max(0, from.x + step[0] * share));
+        const y = Math.min(1, Math.max(0, from.y + step[1] * share));
+        if (followChoice) {
+          probePoint = { x, y };
+          drawOverlay();
+        } else followProbe(x, y);
       }
 
       /* --- compare with another era ------------------------------------ */
@@ -722,6 +834,7 @@
       /* Called on every era the history viewer shows. */
       function render(nextHistory, nextIndex) {
         const changed = nextHistory !== history;
+        if (nextHistory?.id !== history?.id) resetFollowing();
         history = nextHistory;
         index = Number(nextIndex) || 0;
         if (changed) {
@@ -738,6 +851,7 @@
         drawKey();
         drawCompare();
         drawOverlay();
+        drawFollowCaption();
         if (wantsEra()) readEra();
         // A probe answers for the era it was asked in; a new era asks again.
         if (probePoint && !changed) probeAt(probePoint.x, probePoint.y);
@@ -759,6 +873,11 @@
         const compare = () => { drawCompare(); drawOverlay(); };
         listen(byId('history-compare'), 'change', compare);
         listen(byId('history-compare-split'), 'input', compare);
+        const follow = byId('history-follow-continent');
+        if (follow) {
+          listen(follow, 'click', toggleFollowing);
+          listen(win, 'atlas:interface-language-changed', () => { drawFollowCaption(); drawKey(); });
+        }
         listen(frame(), 'click', onFrameClick);
         listen(byId('history-frame-overlay'), 'click', onFrameClick);
         for (const target of [frame(), byId('history-frame-overlay')]) {

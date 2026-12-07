@@ -955,6 +955,9 @@ a { color: inherit; text-decoration: none; }
 .history-frame-caption span { color: var(--ink-3); font-size: var(--text-xs); text-transform: capitalize; }
 /* A sentence, not a title: capitalised, every word of it read as a heading. */
 .history-frame-caption #history-relative { text-transform: none; }
+.history-frame-caption #history-follow-caption { flex-basis: 100%; text-transform: none; }
+.history-follow-shape { fill: #ffe484; fill-opacity: .46; pointer-events: none; }
+.history-key-swatch.is-followed { background: #ffe484; }
 .history-playback {
   display: flex;
   flex-wrap: wrap;
