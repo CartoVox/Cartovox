@@ -24,6 +24,10 @@
     'target_land_fraction', 'craton_warp', 'max_orogeny_m', 'detail', 'seed', 'recipe']);
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // A figure as the reader's language writes it (web/formatting.js): "1.803 km"
+  // in German, not the device's "1,803"; an English interface is unchanged.
+  const figure = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(Number(value), options, null);
   /* The workshop's steps (web/planar-steps.js), as Ring Create's: each
      fieldset in index.html names the step it shows on. */
   const STEPS = [
@@ -75,7 +79,7 @@
       let chosen = null;
       let picture = null;
       const said = name => fields[name].selectedOptions?.[0]?.textContent || fields[name].value;
-      const format = value => Number(value).toLocaleString(undefined, {maximumSignificantDigits: 4});
+      const format = value => figure(value, {maximumSignificantDigits: 4});
       const status = form.querySelector('[role=status]');
       const steps = win.AtlasPlanarSteps.attach({dialog, form, header: dialog.querySelector('header'), close,
         main: form.querySelector('.ring-steps-main'), brief, footer, submit, steps: STEPS,

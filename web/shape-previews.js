@@ -17,6 +17,10 @@
   'use strict';
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // A figure as the reader's language writes it (web/formatting.js): "1.803 km"
+  // in German, not the device's "1,803"; an English interface is unchanged.
+  const figure = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(Number(value), options, null);
   const SVG = 'http://www.w3.org/2000/svg';
   const DEG = Math.PI / 180;
 
@@ -101,7 +105,7 @@
     svg.replaceChildren();
     return svg;
   }
-  const km = value => t('{km} km', {km: Math.round(value).toLocaleString()});
+  const km = value => t('{km} km', {km: figure(Math.round(value))});
   /* A scale bar of a round length about a fifth of the span. */
   function scaleBar(svg, x, y, pxPerKm, spanKm) {
     const raw = spanKm / 5;

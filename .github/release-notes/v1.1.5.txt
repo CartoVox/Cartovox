@@ -67,6 +67,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Choose Engineered sectors for broad land plates separated by straight sea lanes.
 - Move the central lamp toward one rim, or have it move along the spin axis each year to give the belt seasons. A new lamp starts at 825 W/m², giving the belt an average of about 22 °C. Dimming it cools the belt gradually. Rings close to freezing can be warmer when rebuilt.
 - A ringworld orbiting a star now starts at 0.95 AU (1,512 W/m²) instead of Earth’s distance, because a ring’s floor catches less starlight than a globe. Its belt averages about 15 °C instead of 4 °C, and slightly less light no longer freezes it. The Light step shows how much light reaches the floor and warns when a ring is close to freezing over. The Twilight and Braided presets get brighter lamps so their belts no longer freeze.
+- The Ringworld, Doughnut planet and Flat world workshops write their figures as your interface language does, so a German reader sees 1.803 km rather than 1,803 km.
 - Closing a Ringworld, Doughnut planet or Flat world workshop opened from Create’s World shapes returns the keyboard to World shapes instead of the top of the page.
 
 ## Title screen and settings

@@ -3,6 +3,10 @@
 (() => {
   'use strict';
   const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t(key, values) ?? key;
+  // A figure as the reader's language writes it (web/formatting.js): "1.803 km"
+  // in German, not the device's "1,803"; an English interface is unchanged.
+  const figure = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(Number(value), options, null);
   const element = (tag, text) => {
     const node = document.createElement(tag);
     if (text) node.textContent = t(text);
@@ -315,11 +319,11 @@
         title.textContent = t('Seed {seed}', {seed: row.seed});
         const facts = element('dl');
         const rows = [['Land share', (row.land_fraction * 100).toFixed(1) + '%'],
-          ['Coastline', row.coast_km.toLocaleString() + ' km'], ['Highest point', row.peak_m.toLocaleString() + ' m']];
+          ['Coastline', figure(row.coast_km) + ' km'], ['Highest point', figure(row.peak_m) + ' m']];
         if (row.torus) {
           const gravity = row.torus.gravity;
-          const g = value => (value / 9.80665).toLocaleString(undefined, {maximumFractionDigits: 2});
-          rows.push(['Day', t('{hours} h', {hours: row.torus.spin_hours.toLocaleString(undefined, {maximumFractionDigits: 2})})],
+          const g = value => figure(value / 9.80665, {maximumFractionDigits: 2});
+          rows.push(['Day', t('{hours} h', {hours: figure(row.torus.spin_hours, {maximumFractionDigits: 2})})],
             ['Gravity', t('{least}–{most} g', {least: g(Math.min(gravity.outer, gravity.inner)), most: g(gravity.most)})]);
           if (row.torus.tube) {
             const percent = Math.round((row.torus.tube.wide_by - 1) * 100);

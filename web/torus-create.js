@@ -10,6 +10,10 @@
 (() => {
   'use strict';
   const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t(key, values) ?? key;
+  // A figure as the reader's language writes it (web/formatting.js): "1.803 km"
+  // in German, not the device's "1,803"; an English interface is unchanged.
+  const figure = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(Number(value), options, null);
   const element = (tag, text) => {
     const node = document.createElement(tag);
     if (text) node.textContent = t(text);
@@ -239,7 +243,7 @@
     stageHost.append(reading, warning, strip);
     const control = key => form.elements[key] || brief.querySelector('[name=' + key + ']');
     const advancedFields = () => [density, spin, tubeShape, year, ...['craton_warp', 'max_orogeny_m'].map(control)];
-    const format = value => value.toLocaleString(undefined, {maximumSignificantDigits: 4});
+    const format = value => figure(value, {maximumSignificantDigits: 4});
     let steps = null;
 
     function refresh() {

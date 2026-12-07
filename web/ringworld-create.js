@@ -6,6 +6,10 @@
 (() => {
   'use strict';
   const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t(key, values) ?? key;
+  // A figure as the reader's language writes it (web/formatting.js): "1.803 km"
+  // in German, not the device's "1,803"; an English interface is unchanged.
+  const figure = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(Number(value), options, null);
   const element = (tag, text) => {
     const node = document.createElement(tag);
     if (text) node.textContent = t(text);
@@ -91,7 +95,7 @@
     ['build', 'Build', ['Name the ring, choose who lives on it, and build it.']],
   ];
   const distance = km => {
-    const format = value => value.toLocaleString(undefined, {maximumSignificantDigits: 4});
+    const format = value => figure(value, {maximumSignificantDigits: 4});
     return km < 1 ? t('{m} m', {m: format(km * 1000)}) : t('{km} km', {km: format(km)});
   };
 
@@ -359,7 +363,7 @@
         ? t('The mapped length and physical radius are independent in Author override. The map can show just one stretch of a larger ring.')
         : circumference.validity.rangeOverflow
           ? t('A linked ring can be at most {length} km around. Use Author override for a larger physical radius.', {
-            length: Number(circumference.max).toLocaleString(),
+            length: figure(circumference.max),
           }) : '';
       dimensionNote.hidden = !dimensionHelp;
       if (dimensionNote.textContent !== dimensionHelp) dimensionNote.textContent = dimensionHelp;
@@ -428,7 +432,7 @@
       stretchNote.hidden = !globe.value || !wrapped || !Number.isFinite(squeeze);
       stretchNote.textContent = stretchNote.hidden ? '' : squeeze > 1.01
         ? t('Stretched to fit: the globe’s poles run along the rims and its lands are squeezed {factor}× north to south.', {
-          factor: squeeze.toLocaleString(undefined, {maximumFractionDigits: 1}),
+          factor: figure(squeeze, {maximumFractionDigits: 1}),
         }) : t('Stretched to fit: the globe’s poles run along the rims.');
       globe.setCustomValidity(globe.selectedOptions[0]?.disabled ? t('Choose a saved globe with terrain.') : '');
       pickerHost.hidden = !globe.value || !picker;
@@ -446,7 +450,7 @@
       screens.parentElement.hidden = natural || screens.disabled;
       fraction.disabled = natural || form.elements.ring_daylight.value !== 'custom';
       fraction.parentElement.hidden = natural || fraction.disabled;
-      const format = value => value.toLocaleString(undefined, {maximumSignificantDigits: 4});
+      const format = value => figure(value, {maximumSignificantDigits: 4});
       let summary = Number.isFinite(hours) ? t('Radius {radius} km · spin period {hours} h', {
         radius: format(radius), hours: format(hours),
       }) : '';
@@ -468,13 +472,13 @@
       }
       const habitat = habitatPhysics({radius_km: radius, gravity: gravity.valueAsNumber, rim_m: field ? 0 : rim.valueAsNumber,
         speed_kms: tau * radius / (3600 * hours)});
-      const percent = value => (value * 100).toLocaleString(undefined, {maximumFractionDigits: 2});
+      const percent = value => figure(value * 100, {maximumFractionDigits: 2});
       const lines = [field ? t('A transparent field holds the air at both edges: walk to the rim and look out into space.')
         : t('Air held by the rim walls: {share}% at {temperature}', {share: percent(habitat.air_retained), temperature: window.AtlasUnits.format('temperature-c', 15)})];
       if (!field && habitat.air_warning) {
         lines.push(t('The rim walls are too low to hold the air: {lost}% spills over the rims. Raise them to about {needed} m.', {
           lost: percent(1 - habitat.air_retained),
-          needed: (Math.ceil(habitat.scale_height_km * Math.log(100) / 5) * 5000).toLocaleString(),
+          needed: figure(Math.ceil(habitat.scale_height_km * Math.log(100) / 5) * 5000),
         }));
       }
       lines.push(t('Floor material needed: {strength} MJ/kg ({material})', {
@@ -490,8 +494,8 @@
       const lamp = light.value === 'central' ? {offset_deg: lampOffset.valueAsNumber || 0, swing_deg: lampSwing.valueAsNumber || 0} : null;
       const floorLight = floorSunlight({light: light.value, flux: flux.valueAsNumber, daylight, radius_km: radius,
         width_km: width.valueAsNumber, lamp});
-      const lightWords = {floor: Math.round(floorLight).toLocaleString(), line: Math.round(SNOWBALL_FLOOR_WM2).toLocaleString(),
-        percent: Math.max(1, Math.round((floorLight / SNOWBALL_FLOOR_WM2 - 1) * 100)).toLocaleString()};
+      const lightWords = {floor: figure(Math.round(floorLight)), line: figure(Math.round(SNOWBALL_FLOOR_WM2)),
+        percent: figure(Math.max(1, Math.round((floorLight / SNOWBALL_FLOOR_WM2 - 1) * 100)))};
       const frozen = floorLight < SNOWBALL_FLOOR_WM2;
       const near = !frozen && floorLight < SNOWBALL_FLOOR_WM2 * (1 + NEAR_SNOWBALL_SHARE);
       lightNote.textContent = !Number.isFinite(floorLight) || floorLight <= 0 ? ''
@@ -522,7 +526,7 @@
       return {
         size: [said(scale), t('{length} round, {width} across', {length: distance(circumference.valueAsNumber || 0),
           width: distance(width.valueAsNumber || 0)}), said(air)],
-        light: [said(light), t('{flux} W/m²', {flux: Number(flux.value).toLocaleString()}),
+        light: [said(light), t('{flux} W/m²', {flux: figure(flux.value)}),
           ...(light.value === 'orbital' ? [] : [said(form.elements.ring_daylight)])],
         terrain: globe.value ? [said(globe), said(globeMode), said(landMode)]
           : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})],
