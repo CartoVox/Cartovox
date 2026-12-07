@@ -83,6 +83,72 @@
    step zero, so the sheet simply appears. */
 #app #active-map-img:not(.is-filtering) { animation: cv-map-settle var(--dur-3) var(--ease); }
 @keyframes cv-map-settle { from { opacity: .72; } }
+
+/* What the map is waiting for (map-tiles.js, YT14): a quiet note at the top
+   of the map while a newly chosen layer's tiles come in, or a zoom sharpens
+   the tiles on screen. Its bar fills tile by tile; before the first tile it
+   sweeps instead (still, with reduced motion). It never takes a pointer. */
+#map-viewport > .map-tile-progress {
+  position: absolute;
+  /* Under the World workspace's task rail, where its drawers start. */
+  top: var(--world-drawer-top, var(--space-3));
+  left: 50%;
+  z-index: 7;
+  transform: translateX(-50%);
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  width: max-content;
+  max-width: calc(100% - 2 * var(--space-5));
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border: 1px solid var(--dock-line-strong);
+  border-radius: var(--r);
+  background: var(--dock-surface);
+  box-shadow: var(--shadow-2);
+  color: var(--dock-ink-2);
+  font: 500 var(--text-xs)/1.4 var(--sans);
+  pointer-events: none;
+}
+#map-viewport > .map-tile-progress[hidden] { display: none; }
+.map-tile-progress-count { color: var(--dock-ink-3); font-variant-numeric: tabular-nums; }
+.map-tile-progress-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1px;
+  background: var(--dock-line-strong);
+}
+.map-tile-progress-bar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: var(--dock-accent);
+  transition: width var(--dur-2) var(--ease);
+}
+.map-tile-progress.is-waiting .map-tile-progress-bar > span {
+  width: 30%;
+  animation: map-tile-progress-wait 1.4s ease-in-out infinite;
+}
+@keyframes map-tile-progress-wait {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(340%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-tile-progress.is-waiting .map-tile-progress-bar > span { animation: none; }
+}
+:root[data-motion="reduced"] .map-tile-progress.is-waiting .map-tile-progress-bar > span { animation: none; }
+/* A phone's rail is one button at the left and the Planet button sits under
+   it at the right: the note keeps to the left, clear of it, and wraps. */
+@media (max-width: 760px) {
+  #map-viewport > .map-tile-progress {
+    left: var(--world-workspace-inset, var(--space-2));
+    transform: none;
+    max-width: 60%;
+  }
+}
 }
 
 @media (min-width: 900px) {

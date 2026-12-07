@@ -72,7 +72,8 @@
     const cache = new Map();
     let cacheBytes = 0, layer = null, group = null, token = 0, activeKey = '',
       abort = null, groupOffset = 0, disposed = false, failedRevision = '',
-      failures = 0, retryAt = 0, failedKey = '', groupKey = '', movedCamera = 0, coveringFit = false;
+      failures = 0, retryAt = 0, failedKey = '', groupKey = '', groupView = '', movedCamera = 0,
+      coveringFit = false;
     const node = id => doc.getElementById(id);
     const nativeBacking = doc.defaultView?.CSS?.supports?.('font', '-apple-system-body');
     let backingCamera = -1;
@@ -167,7 +168,91 @@
 
     doc.addEventListener?.('cartovox:map-moved', restoreFitPreview);
 
+    /* What the map is waiting for, said on the map itself (YT14). The status
+       line sits in the folded map menu, so a newly chosen layer whose first
+       tiles took a while (a cold server on a slow PC: 50 s for a tester's
+       "Show on map") gave no sign at all, and a zoom that outran its sharper
+       tiles looked stuck blurry. Shown only once a batch has taken a moment,
+       so a quick one never flickers; gone the moment the batch is published,
+       fails or is replaced. A new layer says "Drawing {name}…", and while its
+       first tile has not come for a while that the first time can take a
+       while; a zoom or pan over tiles already shown says "Sharpening…". */
+    const PROGRESS_AFTER_MS = 400;
+    const SLOW_FIRST_TILE_MS = 2500;
+    const win = doc.defaultView;
+    const later = (callback, ms) => (win?.setTimeout || setTimeout)(callback, ms);
+    const stopLater = id => (win?.clearTimeout || clearTimeout)(id);
+    let progress = null;
+
+    function progressNode() {
+      const existing = node('map-tile-progress');
+      if (existing) return existing;
+      const viewport = node('map-viewport');
+      if (!viewport || !doc.createElement) return null;
+      const box = doc.createElement('div');
+      box.id = 'map-tile-progress';
+      box.className = 'map-tile-progress';
+      box.setAttribute('role', 'status');
+      box.hidden = true;
+      const label = doc.createElement('span'); label.className = 'map-tile-progress-label';
+      // The count changes with every tile: shown, not read out each time.
+      const count = doc.createElement('span'); count.className = 'map-tile-progress-count';
+      count.setAttribute('aria-hidden', 'true');
+      const bar = doc.createElement('span'); bar.className = 'map-tile-progress-bar';
+      bar.setAttribute('aria-hidden', 'true');
+      bar.appendChild(doc.createElement('span'));
+      box.append(label, count, bar);
+      viewport.appendChild(box);
+      return box;
+    }
+
+    function paintProgress() {
+      if (!progress?.shown) return;
+      const box = progressNode();
+      if (!box) return;
+      const [label, count, bar] = box.children;
+      const waiting = !progress.loaded;
+      const slow = waiting && progress.fresh && Date.now() - progress.started >= SLOW_FIRST_TILE_MS;
+      const text = !progress.fresh ? t('Sharpening…')
+        : slow ? t('Preparing the map; the first time can take a while…')
+          : t('Drawing {name}…', { name: progress.title });
+      if (label.textContent !== text) label.textContent = text;
+      count.textContent = t('{done} of {total} tiles', { done: progress.loaded, total: progress.total });
+      bar.firstChild.style.width = `${Math.round(100 * progress.loaded / Math.max(1, progress.total))}%`;
+      box.classList.toggle('is-waiting', waiting);
+      box.dataset.kind = progress.fresh ? 'drawing' : 'sharpening';
+      box.hidden = false;
+    }
+
+    function startProgress(run, view, total, fresh) {
+      const wasShown = Boolean(progress?.shown);
+      endProgress();
+      progress = { run, total, fresh, loaded: 0, started: Date.now(), shown: wasShown,
+        title: t(view.title || view.id), timers: [] };
+      const mine = progress;
+      // A batch that replaces one on screen (a pan while it loads) keeps it shown.
+      if (wasShown) paintProgress();
+      else mine.timers.push(later(() => { if (progress === mine) { mine.shown = true; paintProgress(); } }, PROGRESS_AFTER_MS));
+      if (fresh) mine.timers.push(later(() => { if (progress === mine) paintProgress(); }, SLOW_FIRST_TILE_MS));
+    }
+
+    function stepProgress(run) {
+      if (progress?.run !== run) return;
+      progress.loaded += 1;
+      paintProgress();
+    }
+
+    /* The batch ``run`` is over (any batch, with no run). */
+    function endProgress(run) {
+      if (!progress || (run !== undefined && progress.run !== run)) return;
+      progress.timers.forEach(stopLater);
+      progress = null;
+      const box = node('map-tile-progress');
+      if (box) box.hidden = true;
+    }
+
     function clear() {
+      endProgress();
       showOnlyTiles(false);
       token++;
       // A detail selection can retire a tile batch while its requests are
@@ -186,6 +271,7 @@
 
     function dispose() {
       disposed = true; clear();
+      node('map-tile-progress')?.remove?.();
       doc.removeEventListener?.('cartovox:map-moved', restoreFitPreview);
       for (const entry of cache.values()) context.URL.revokeObjectURL(entry.url);
       cache.clear(); cacheBytes = 0;
@@ -511,6 +597,8 @@
       const signal = abort.signal;
       state.mapDetailPending = true;
       context.setStatus(t('Sharpening the visible map…'));
+      // Tiles of this view already on screen: a zoom or pan sharpening them.
+      startProgress(mine, view, urls.length, !(group && groupKey && groupView === view.id));
       const ready = doc.createElement('div'); ready.className = 'map-sharp-group';
       let next = 0;
       const nodes = new Array(batch.tiles.length);
@@ -519,6 +607,7 @@
           const index = next++;
           const entry = await drawing(urls[index], signal, revision, cap.bundle);
           nodes[index] = await tileNode(batch.tiles[index], entry);
+          stepProgress(mine);
         }
       }
       try {
@@ -526,7 +615,11 @@
         // slots busy while the server bounds native drawing independently.
         const workers = Math.min(cap.bundle ? 6 : 4, urls.length);
         await Promise.all(Array.from({ length: workers }, worker));
-        if (mine !== token || signal.aborted || !eligible(view)) return true;
+        if (mine !== token || signal.aborted || !eligible(view)) {
+          endProgress(mine);
+          return true;
+        }
+        endProgress(mine);
         ready.append(...nodes.map(tile => tile.node));
         if (nodes.some(tile => tile.flow.length)) ready.appendChild(weatherInk(batch, nodes));
         // Drawn while they loaded, perhaps at a zoom that has since moved on.
@@ -540,7 +633,7 @@
           doc.defaultView?.AtlasMapSharpen?.settlementPlaces(doc, ready, batch.tiles,
             urls.map(url => cache.get(url)?.geography));
         }
-        group = ready; groupOffset = batch.offset; groupKey = key;
+        group = ready; groupOffset = batch.offset; groupKey = key; groupView = view.id;
         backingCamera = camera;
         fitPictures = fullFit ? nodes : null;
         fitRasterKey = '';
@@ -577,6 +670,7 @@
           return render(view);
         }
       } catch (error) {
+        endProgress(mine);
         if (mine !== token || signal.aborted) return true;
         showOnlyTiles(false);
         abort.abort(); activeKey = ''; state.mapDetailPending = false;

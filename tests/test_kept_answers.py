@@ -269,3 +269,73 @@ def test_library_warm_only_builds_a_missing_catalogue_on_an_idle_machine(tmp_pat
     for _ in range(2):
         assert get_maps("w1", folder, {"part": ["warm"]}, {}).body == {}
     assert builds == [("w1", folder)]
+
+
+def _fresh_process(monkeypatch):
+    """Forget the digests this process has read, as a new session would."""
+    monkeypatch.setattr(kept_answers, "_DIGESTS", {})
+    monkeypatch.setattr(kept_answers, "_KEPT_DIGESTS", {})
+
+
+def _tile_parts(world, build):
+    from world.map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION
+    return kept_answers.kept_arrays(str(world), SOURCE_PARTS, build, parts=SOURCE_PARTS_VERSION)
+
+
+def test_a_copied_or_touched_world_keeps_its_tile_parts(tmp_path, monkeypatch):
+    """YT14: the map tiles' river courses were made again for a copied world
+    (new inodes and change times) or a touched file; the key is the bytes."""
+    import shutil
+    import numpy as np
+    from world.map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION
+    world = _world(tmp_path)
+    (world / "world_data.npz").write_bytes(b"fields" * 1000)
+    build, calls = _counting({"courses": np.arange(4)})
+    _tile_parts(world, build)
+    # Touched: new modification and change times, the same bytes.
+    later = time.time() + 60
+    for path in (world / "world_data.npz", world / "world_summary.json"):
+        os.utime(path, (later, later))
+    _fresh_process(monkeypatch)
+    _tile_parts(world, build)
+    # Copied without its times (cp -R): every stamp is new.
+    copy = tmp_path / "worlds" / "w1-copy"
+    shutil.copytree(world, copy, copy_function=shutil.copy)
+    _fresh_process(monkeypatch)
+    _tile_parts(copy, build)
+    assert len(calls) == 1
+    # The copy's files were read once; a new session reads none of them.
+    read = []
+    real = kept_answers._content_digest
+    monkeypatch.setattr(kept_answers, "_content_digest",
+                        lambda path, stamp: read.append(path) or real(path, stamp))
+    _fresh_process(monkeypatch)
+    assert kept_answers.arrays_held(str(copy), SOURCE_PARTS, parts=SOURCE_PARTS_VERSION)
+    assert read == []
+
+
+def test_an_edit_to_the_saved_fields_still_makes_the_tile_parts_again(tmp_path, monkeypatch):
+    import numpy as np
+    world = _world(tmp_path)
+    data = world / "world_data.npz"
+    data.write_bytes(b"fields" * 1000)
+    build, calls = _counting({"courses": np.arange(4)})
+    _tile_parts(world, build)
+    # The same size, and its modification time put back: only the bytes moved.
+    stat = data.stat()
+    data.write_bytes(b"FIELDS" * 1000)
+    os.utime(data, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    _tile_parts(world, build)
+    assert len(calls) == 2
+    # And in a new session, with the digests kept on disk.
+    _fresh_process(monkeypatch)
+    _tile_parts(world, build)
+    assert len(calls) == 2
+    data.write_bytes(b"fields" * 999 + b"edited")
+    _fresh_process(monkeypatch)
+    _tile_parts(world, build)
+    assert len(calls) == 3
+    # A removed file is a change too.
+    (world / "plates" / "00-world.webp").unlink()
+    _tile_parts(world, build)
+    assert len(calls) == 4

@@ -12,6 +12,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 ## Maps and exports
 
 - Map detail appears sooner as you zoom. World map tiles reuse memory and drawing workers, and CartoVox spends less time clearing the tile cache, especially on Windows. Close continent tiles reuse the same terrain to draw the land and coastline. Continent, region and finer-detail builds also reuse workers between stages.
+- When you switch map layers, such as to Temperature in Show on map, the map shows that the layer is drawing and counts its tiles. When you zoom, it shows when the view is sharpening. A copied, restored or touched world keeps the map parts it already prepared, so its first tiles appear sooner.
 - Continent maps leave sea around the mainland and nearby islands, and never cut an island at the map edge: an island the edge would slice is taken in whole. Distant islands belonging to a continent still have their own views. Existing continent maps update when you rebuild them.
 - In Map appearance, choose the size, font, outline and background of map names. World, continent and region maps and their exports use your choices. Changing from Classic to Parchment or another look also repaints the open map and its key, including in alternate projections.
 - Hover over a road or settlement to see what it is, or click to read more. The map key identifies the symbols on world, continent and region maps.

@@ -6,12 +6,22 @@ first imports and parses of the hundred readers behind it, for an answer
 that is a pure function of the world's saved files and the running code.
 Kept here, a new session reads it back in a few milliseconds.
 
-The key is every saved file's stamp (name, size, modification and change times, inode)
-under the world folder, less the folders a read itself writes (the hidden
-caches and the projection warps) and ``sky_names.json``, plus the code
-revision and the request's own parts. A save of any file the answer could
-have read is a new key, so an answer can be stale only if its reader reads
-something outside the world folder; such a reader names it in ``roots``.
+The key is every saved file's name, size and content digest under the world
+folder, less the folders a read itself writes (the hidden caches and the
+projection warps) and ``sky_names.json``, plus the code revision and the
+request's own parts. A save of any file the answer could have read is a new
+key, so an answer can be stale only if its reader reads something outside
+the world folder; such a reader names it in ``roots``.
+
+A file's digest is read again only when its stamp (size, modification and
+change times, inode) moves, and the digests are kept beside the answers by
+those stamps. A world copied, restored from a backup or merely touched has
+new stamps and the same bytes: its files are read once, and every kept
+answer still holds. The key used to be the stamps themselves, so a copied
+world rebuilt every answer, its map tiles' river courses among them, and
+its first tile waited for them (YT14: 0.9 s of a 1.9 s first tile on an M5
+for a Quick world, several times that on a slow CPU-only PC).
+
 The answer is stored as the text the server sends, and parsed back to the
 same object: ``json.dumps`` gives back the same bytes.
 """
@@ -28,7 +38,8 @@ from typing import Any, Callable, Iterable
 #: cache of the world (world/storage.py CACHE_DIRS).
 KEPT_DIR = ".kept-answers"
 #: Bump to drop every kept answer after a change to how they are kept.
-VERSION = 1
+#: 2: keyed by the saved files' contents, not their stamps.
+VERSION = 2
 #: Written by reads (the Library's search names), never read by a kept
 #: answer's reader.
 UNSTAMPED_FILES = frozenset({"sky_names.json"})
@@ -40,6 +51,112 @@ WARM_SETTLE_SECONDS = 1.0
 
 _LOCK = threading.Lock()
 _BUILDING: dict[str, threading.Lock] = {}
+
+
+#: The content digests of a world's saved files, by stamp: kept with its
+#: answers, so a new session (and each map tile worker) reads a copied
+#: world's files once between them, not once each.
+DIGESTS_FILE = "file-digests.json"
+#: Digests this process has read, by path and stamp; cleared when it grows
+#: past this many (a library of large worlds opened in one session).
+_DIGEST_LIMIT = 200_000
+_DIGESTS: dict[tuple, str] = {}
+#: Each world's kept digests as last read, by the file's own stamp.
+_KEPT_DIGESTS: dict[str, tuple] = {}
+
+
+def _stamp(stat: os.stat_result) -> tuple:
+    return stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino
+
+
+def _content_digest(path: str, stamp: tuple) -> str:
+    """The digest of a file's bytes, read again only when its stamp moves.
+    A file that changes while it is read is named by its stamp instead,
+    which a later stamp of the settled file never equals."""
+    known = _DIGESTS.get((path, stamp))
+    if known is not None:
+        return known
+    try:
+        with open(path, "rb") as handle:
+            digest = hashlib.file_digest(handle, "sha256").hexdigest()
+        after = _stamp(os.stat(path))
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "unreadable:" + ":".join(map(str, stamp))
+    if after != stamp:
+        return "unsettled:" + ":".join(map(str, after))
+    if len(_DIGESTS) >= _DIGEST_LIMIT:
+        _DIGESTS.clear()
+    _DIGESTS[(path, stamp)] = digest
+    return digest
+
+
+def _digests_path(base: str) -> str:
+    return os.path.join(base, KEPT_DIR, DIGESTS_FILE)
+
+
+def _load_kept_digests(base: str) -> dict:
+    """``{relative path: [size, mtime, ctime, inode, digest]}`` kept for a
+    world, or nothing."""
+    path = _digests_path(base)
+    try:
+        stamp = _stamp(os.stat(path))
+    except OSError:
+        return {}
+    held = _KEPT_DIGESTS.get(base)
+    if held is not None and held[0] == stamp:
+        return held[1]
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            rows = json.load(handle)
+    except (OSError, ValueError):
+        rows = {}
+    if not isinstance(rows, dict):
+        rows = {}
+    _KEPT_DIGESTS[base] = (stamp, rows)
+    return rows
+
+
+def _keep_digests(base: str, rows: dict) -> None:
+    from .windows_safe import atomic_write_text
+    path = _digests_path(base)
+    # Only beside answers already kept: they are what the digests serve, and
+    # a world moved or put in the Trash meanwhile gets no folder back.
+    if not os.path.isdir(os.path.dirname(path)):
+        return
+    try:
+        atomic_write_text(path, json.dumps(rows, separators=(",", ":"), sort_keys=True))
+        _KEPT_DIGESTS[base] = (_stamp(os.stat(path)), rows)
+    except OSError:
+        pass
+
+
+def _content_rows(base: str, rows: list) -> list:
+    """Each stamped file of a world as its name, size and content digest,
+    reusing the digests kept for the world where a file's stamp still
+    matches, and keeping any read afresh."""
+    kept_rows = _load_kept_digests(base)
+    fresh = {}
+    out = []
+    for path, size, mtime, ctime, inode in rows:
+        name = os.path.relpath(path, base)
+        stamp = (size, mtime, ctime, inode)
+        known = kept_rows.get(name)
+        if isinstance(known, list) and len(known) == 5 and tuple(known[:4]) == stamp:
+            digest = known[4]
+            _DIGESTS.setdefault((path, stamp), digest)
+        else:
+            digest = _content_digest(path, stamp)
+            if len(digest) == 64:
+                fresh[name] = [*stamp, digest]
+        out.append((name, size, digest))
+    if fresh:
+        present = {row[0] for row in out}
+        merged = {name: row for name, row in kept_rows.items() if name in present}
+        merged.update(fresh)
+        _keep_digests(base, merged)
+    return out
 
 
 def _tree(path: str, top: bool, rows: list) -> None:
@@ -69,23 +186,28 @@ def _tree(path: str, top: bool, rows: list) -> None:
 
 
 def files_stamp(world_dir: str, roots: Iterable[str] = ()) -> str:
-    """One digest of every saved file's stamp under ``world_dir`` (and of
-    each of ``roots``: a file, or a folder whole), as described above."""
-    rows: list = []
-    _tree(os.path.realpath(world_dir), True, rows)
+    """One digest of every saved file's name, size and content under
+    ``world_dir`` (and of each of ``roots``: a file, or a folder whole), as
+    described above. Only files whose stamps moved are read."""
+    base = os.path.realpath(world_dir)
+    found: list = []
+    _tree(base, True, found)
+    rows: list = _content_rows(base, found)
     for root in roots:
         rows.append((root, "root"))
+        outside: list = []
         if os.path.isdir(root):
-            _tree(os.path.realpath(root), False, rows)
-            continue
-        try:
-            stat = os.stat(root)
-            rows.append((root, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino))
-        except FileNotFoundError:
-            continue
-    base = os.path.realpath(world_dir)
-    text = json.dumps([[os.path.relpath(row[0], base), *row[1:]] for row in rows],
-                      separators=(",", ":"))
+            _tree(os.path.realpath(root), False, outside)
+        else:
+            try:
+                stat = os.stat(root)
+                outside.append((root, *_stamp(stat)))
+            except FileNotFoundError:
+                pass
+        for path, size, mtime, ctime, inode in outside:
+            rows.append((os.path.relpath(path, base), size,
+                         _content_digest(path, (size, mtime, ctime, inode))))
+    text = json.dumps(rows, separators=(",", ":"))
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
