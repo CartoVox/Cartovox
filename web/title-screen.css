@@ -223,6 +223,23 @@
 :root:is([data-title-shape="disc"], [data-title-shape="plate"]) #title-screen .title-sheet { display: grid; }
 :root:is([data-title-shape="disc"], [data-title-shape="plate"]) #title-screen :is(.title-planet-still, #title-globe-canvas) { display: none; }
 :root[data-title-shape="plate"] #title-screen .title-planet::before { display: none; }
+/* A ringworld: its band turning over the sheet (title-ring.js, mounted by
+   title-backdrop.js). The sheet shows until the band has drawn its map,
+   and stays wherever the band is not drawn: reduced motion, no WebGL2,
+   Safe graphics or a software renderer. */
+#title-ring-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 900ms ease;
+}
+:root:not([data-title-shape="plate"]) #title-ring-canvas { display: none; }
+#title-screen.has-ring #title-ring-canvas { opacity: 1; }
+#title-screen.has-ring .title-sheet { opacity: 0; transition: opacity 900ms ease; }
+#title-screen.has-ring .title-sheet-body { animation-play-state: paused; }
 .title-sheet-body {
   position: relative;
   width: min(92%, calc(92% * var(--title-sheet-aspect, 1)));

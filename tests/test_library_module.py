@@ -1301,3 +1301,36 @@ def test_a_disc_still_building_waits_on_its_card_and_never_leads_continue():
     assert result["busy"]["summary"]["id"] == "old"
     assert "Building the disc map" in result["busy"]["card"]
     assert "Building the disc map" not in result["idle"]["card"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_continue_tells_the_title_screen_a_ring_from_a_flat_sheet():
+    """RD13 (1): a ringworld is a flat world whose sheet is its belt
+    unrolled; the title screen turns it as a band, so Continue says so and
+    gives the belt's width over its circumference."""
+    result = _run_library("""
+        const node = () => ({innerHTML: '', hidden: true, classList: {add() {}, remove() {}, toggle() {}},
+                             style: {setProperty() {}, removeProperty() {}}, querySelectorAll() { return []; },
+                             setAttribute() {}});
+        const summary = world => {
+          const controller = library.create({
+            document: {getElementById: id => id === 'library-continue' ? node() : null},
+            state: {}, elements: {archiveGrid: node()}, value: String, displayUnit: () => '',
+          });
+          controller.render([world]);
+          return controller.continueSummary();
+        };
+        return {
+          ring: summary({id: 'arc', name: 'Arc', ready: true, updated_at: 1, stats: {},
+                         flat_world: {sheet_km: [12000, 2000], edge: 'ring', outline: 'rectangle'}}),
+          flat: summary({id: 'sheet', name: 'Sheet', ready: true, updated_at: 1, stats: {},
+                         flat_world: {sheet_km: [4000, 3000], edge: 'walled', outline: 'rectangle'}}),
+          globe: summary({id: 'orb', name: 'Orb', ready: true, updated_at: 1, stats: {}}),
+        };
+    """)
+    ring, flat, globe = result["ring"], result["flat"], result["globe"]
+    assert ring["shape"] == "flat" and ring["ring"] is True
+    assert ring["ringAspect"] == pytest.approx(2000 / 12000)
+    assert ring["sheet"] == "/api/worlds/arc/file/maps/relief.png"
+    assert flat["ring"] is False and flat["ringAspect"] == 0
+    assert globe["ring"] is False and globe["ringAspect"] == 0

@@ -639,6 +639,13 @@
        World map's globe asks for the same, frame removed and seams
        closed); a disc, a region or a flat world is its own sheet, never
        wrapped round a ball. */
+    /* A ring's belt width over its circumference (flat_world sheet_km is
+       [circumference, width]), or 0 when it is not a ring or not known. */
+    function ringAspect(flat) {
+      const [around, across] = Array.isArray(flat?.sheet_km) ? flat.sheet_km.map(Number) : [];
+      return flat?.edge === 'ring' && around > 0 && across > 0 ? across / around : 0;
+    }
+
     function continueSummary() {
       const world = continueWorld(state.savedWorlds);
       if (!world) return null;
@@ -657,6 +664,10 @@
         sheet: region ? region.picture || '' : (flat ? file('maps/relief.png') : ''),
         sheetFallback: flat ? file('01_relief.png') : '',
         region: Boolean(region),
+        // A ringworld is a flat world whose sheet is its belt unrolled, east
+        // joined to west: the title screen turns it as a band (title-ring.js).
+        ring: Boolean(flat && flat.edge === 'ring'),
+        ringAspect: ringAspect(flat),
       };
     }
 

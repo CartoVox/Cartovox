@@ -237,3 +237,59 @@ def test_a_first_launch_opens_on_the_welcome_card_and_the_example_door(atlas_pag
     page.locator("#tab-explorer.active").wait_for(state="visible")
     wait_until_left(page)
     expect(page.locator("#title-welcome")).to_be_hidden()
+
+
+@pytest.mark.viewports('desktop', reason='which picture stands for a ring does not depend on the window')
+def test_a_ringworld_keeps_its_flat_sheet_where_its_band_is_not_drawn(atlas_page, atlas_server):
+    """RD13 (1): the last world a ring, the title screen turns its band
+    (web/title-ring.js) on a graphics card. This browser draws WebGL in
+    software, as Safe graphics leaves a window, and reduced motion is the
+    other way the band is never drawn: both keep the tilted sheet."""
+    import shutil
+
+    page = atlas_page.page
+    started = page.evaluate("""async () => {
+      const response = await fetch('/api/flat-world/build', {method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({kind: 'ringworld', seed: 18, detail: 'sketch',
+                              settings: {generated_lore: 'none', civilisation: 'authored',
+                                         realm_source: 'authored', generated_languages: false}})});
+      return [response.status, await response.json()];
+    }""")
+    assert started[0] == 200, started
+    world_id = started[1]["world_id"]
+    world_dir = atlas_server.world_dir.parent / world_id
+    try:
+        # Built: polled from here (an async predicate is a promise, which
+        # wait_for_function takes as already true).
+        from browser_helpers import wait_until
+        wait_until(lambda: page.evaluate("""async id => (await (await fetch('/api/worlds')).json())
+          .worlds.some(world => world.id === id && world.ready)""", world_id),
+                   lambda: f"The ringworld {world_id} to finish building", timeout=300)
+        page.evaluate("id => localStorage.setItem('fantasymap.activeWorldId', id)", world_id)
+        for reduced in (False, True):
+            page = launch(atlas_page, reduced=reduced)
+            # Continue names the ring (by its generated name) and shows its sheet.
+            page.wait_for_function("""id => document.documentElement.dataset.titleShape === 'plate'
+              && getComputedStyle(document.documentElement).getPropertyValue('--title-sheet').includes(id)""",
+                                   arg=world_id)
+            # The backdrop (and the ring's code) has arrived, and decided.
+            page.locator("#title-screen[data-title-ring]").wait_for(state="attached", timeout=30000)
+            seen = page.evaluate("""() => ({
+              shown: document.getElementById('title-screen').dataset.titleRing,
+              ring: document.getElementById('title-screen').classList.contains('has-ring'),
+              canvas: getComputedStyle(document.getElementById('title-ring-canvas')).opacity,
+              sheet: getComputedStyle(document.querySelector('#title-screen .title-sheet')).opacity,
+            })""")
+            software = page.evaluate("""() => CartoVoxTitleBackdrop.softwareRenderer(
+              document.createElement('canvas').getContext('webgl2'))""")
+            if reduced or software:
+                assert seen == {"shown": "sheet", "ring": False, "canvas": "0", "sheet": "1"}, seen
+            else:
+                # A graphics card (a local run with one): the band over the sheet.
+                assert seen["shown"] == "band" and seen["ring"] is True, seen
+    finally:
+        page.evaluate("() => localStorage.removeItem('fantasymap.activeWorldId')")
+        atlas_page.leave()
+        if (world_dir / "flat_world.json").exists():
+            shutil.rmtree(world_dir, ignore_errors=True)

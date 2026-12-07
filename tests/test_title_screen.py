@@ -694,3 +694,85 @@ def test_the_planet_shader_skips_only_work_whose_weight_is_zero():
     # may round through it.
     assert "if (realism < 1.0)" not in surface and "if (realism > 0.0)" not in surface
     assert "gl_FragColor = vec4(mix(studio, photo, realism), 1.0);" in surface
+
+
+@pytest.mark.skipif(not NODE, reason="Node loads title-ring.js")
+def test_a_ring_is_one_band_with_its_map_inside_reading_east_to_the_right():
+    """RD13 (1): the title's ringworld is its own small drawing (title-ring.js),
+    not a body shape of the World map's planet."""
+    script = """
+      const r = require('./web/title-ring.js');
+      const mesh = r.bandMesh(r.bandHeight(1 / 6), 8);
+      const point = i => Array.from(mesh.points.slice(i * r.STRIDE, (i + 1) * r.STRIDE));
+      const points = Array.from({length: mesh.points.length / r.STRIDE}, (_, i) => point(i));
+      // Every triangle faces the way its normal says.
+      const faced = [];
+      for (let t = 0; t < mesh.triangles.length; t += 3) {
+        const [a, b, c] = [0, 1, 2].map(k => points[mesh.triangles[t + k]]);
+        const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+        faced.push(n[0] * a[3] + n[1] * a[4] + n[2] * a[5] > 0);
+      }
+      process.stdout.write(JSON.stringify({
+        heights: [r.bandHeight(1 / 6), r.bandHeight(1 / 60), r.bandHeight(1 / 600), r.bandHeight(0), r.HEIGHT],
+        count: points.length, triangles: mesh.triangles.length / 3, faced: faced.every(Boolean),
+        ground: points.filter(p => p[8] === r.PART.ground),
+      }));
+    """
+    result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    import math
+    low, high = out["heights"][4]
+    # True proportion where it reads as a band; a default ring (6:1) is a
+    # short tube in truth and is drawn at the tallest band instead.
+    assert out["heights"][:4] == [high, pytest.approx(2 * math.pi / 60), low, 0.42]
+    # Ground, hull and two rim walls, 9 points round each edge.
+    assert out["count"] == 4 * 2 * 9 and out["triangles"] == 4 * 2 * 8 and out["faced"]
+    ground = out["ground"]
+    # The ground faces the centre, north rim (v 0) at the top.
+    assert all(abs(p[3] + p[0]) < 1e-6 and abs(p[5] + p[2]) < 1e-6 for p in ground)
+    assert all((p[7] == 0) == (p[1] > 0) for p in ground)
+    # Seen from outside the near side, across the centre, the far side's
+    # ground (z < 0) runs east (u rising) to the right (x rising).
+    far = sorted((p for p in ground if p[2] < -0.5 and p[1] > 0), key=lambda p: p[0])
+    assert [p[6] for p in far] == sorted(p[6] for p in far)
+    # The map wraps once round: u runs 1 -> 0 with the seam closed.
+    assert {round(p[6], 6) for p in ground} == {round(1 - i / 8, 6) for i in range(9)}
+
+
+@pytest.mark.skipif(not NODE, reason="Node loads title-backdrop.js")
+def test_a_ring_asks_for_a_texture_twice_its_box_and_never_the_example_globe():
+    script = ("const b=require('./web/title-backdrop.js');process.stdout.write(JSON.stringify(["
+              "b.ringTextureSize(1440,900,1,1200),b.ringTextureSize(1512,982,2,1200),"
+              "b.ringTextureSize(1440,900,1,2048),b.ringTextureSize(0,0,2,0),b.RING_SIZES]));")
+    result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout)
+    from world.title_picture import SIZES
+    assert out == [1600, 2560, 0, 0, list(SIZES)]
+    backdrop = (WEB / "title-backdrop.js").read_text(encoding="utf-8")
+    ring = backdrop[backdrop.index("async function showRing"):backdrop.index("function ringTexture(world")]
+    # Every way the flat sheet stays: reduced motion, no WebGL2, Safe
+    # graphics, a software renderer (and a context the browser calls slow).
+    assert "reduced() || !Ring || typeof win.WebGL2RenderingContext !== 'function'" in ring
+    assert "if (await safeGraphics()) {" in ring
+    assert "software: softwareRenderer" in ring
+    assert "firstImage(sheets, '')" in ring and "firstImage([sharp], '')" in ring
+    # A canvas keeps its first context, lost or refused: a fresh one each time.
+    assert "if (canvas) used.replaceWith(canvas);" in ring
+    # What was decided is on the page: the band, or the sheet.
+    assert ring.count("settleRing('sheet')") >= 3 and "settleRing('band')" in ring
+    drawing = (WEB / "title-ring.js").read_text(encoding="utf-8")
+    assert "failIfMajorPerformanceCaveat: true" in drawing
+    assert "if (!gl || options.software?.(gl)) { lose(); return null; }" in drawing
+    # It draws only while shown, and stops when the title screen goes.
+    assert "if (!visible()) return;" in drawing
+    assert "visible: () => title.isShown() && !reduced()" in ring
+    assert "disposing = win.setTimeout(() => { dispose(); dropRing(); }, 400);" in backdrop
+    # The World map's planet has no ring body (the fork's design, not taken).
+    globe = (WEB / "globe.js").read_text(encoding="utf-8")
+    assert "setBodyShape" not in globe and "innerRing" not in globe
+    # Loaded with the title's other living parts, before the backdrop.
+    assert INDEX.index('<script src="title-ring.js"') < INDEX.index('<script src="title-backdrop.js"')
+    assert '<canvas id="title-ring-canvas"></canvas>' in INDEX

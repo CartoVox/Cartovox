@@ -522,6 +522,8 @@
         <canvas id="title-globe-canvas"></canvas>
         <!-- A disc, region or flat world's own sheet, tilted (title-screen.css). -->
         <div class="title-sheet"><div class="title-sheet-body"><div class="title-sheet-face"></div></div></div>
+        <!-- A ringworld's band, turning over its sheet (title-ring.js). -->
+        <canvas id="title-ring-canvas"></canvas>
       </div>
       <div class="title-veil"></div>
     </div>
@@ -13548,6 +13550,7 @@
   <!-- The title screen's menu loads at startup; its turning planet, gamepad,
        sounds and tips follow once the menu can be used. -->
   <script src="title-screen.js" defer></script>
+  <script src="title-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title"></script>
   <script src="title-backdrop.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title"></script>
 
 

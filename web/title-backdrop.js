@@ -1,7 +1,8 @@
 /* The title screen's living part (title-screen.js binds the menu).
 
    Loaded after the menu works, and only while the title screen is up: the
-   world's map and planet, the pointer's parallax, a gamepad, the menu's
+   world's map and planet (a ringworld's turning band, title-ring.js), the
+   pointer's parallax, a gamepad, the menu's
    sounds (off unless the author turns them on) and the tips chip, with
    what is new in this release among the tips. Reduced motion, the app's or the system's,
    keeps the still frame: no planet turning, no drift, no parallax, and
@@ -111,6 +112,19 @@
     return `translate3d(${x}, ${y}, 0)`;
   }
 
+  /* The sizes the server draws a flat world's title picture at
+     (world/title_picture.py SIZES), and the one a ring's band asks for: its
+     map runs once round the band and about half of it faces the viewer
+     across the planet's box, min(76vh, 46vw). 0 when a sheet ``shown``
+     pixels wide will do. */
+  const RING_SIZES = Object.freeze([1600, 2048, 2560]);
+  function ringTextureSize(width, height, ratio, shown = 0) {
+    const need = Math.min(0.76 * (height || 0), 0.46 * (width || 0)) * (ratio || 1) * 2;
+    if (!(need > (shown || 0))) return 0;
+    const size = RING_SIZES.find(value => value >= need) || RING_SIZES[RING_SIZES.length - 1];
+    return size > (shown || 0) ? size : 0;
+  }
+
   /* The current release's bullets as plain sentences: markdown dropped,
      wrapped lines joined, long ones left for the release notes. */
   function releaseLines(body) {
@@ -158,11 +172,12 @@
       if (!globeShown()) dispose();
       else if (globe) wrap(texture(world), world);
       else planet().catch(() => {});
+      showRing(world).catch(() => dropRing());
     }
 
     /* The first of the world's sheets that loads, or the starter world. */
-    function firstImage(urls) {
-      return [...urls, STARTER].reduce((previous, url) => previous.catch(() => new Promise((resolve, reject) => {
+    function firstImage(urls, last = STARTER) {
+      return [...urls, last].filter(Boolean).reduce((previous, url) => previous.catch(() => new Promise((resolve, reject) => {
         const image = new win.Image();
         image.onload = () => resolve(image);
         image.onerror = reject;
@@ -245,6 +260,92 @@
       thinAir();
       wrap(texture(title.world()), title.world());
     }
+
+    /* --- a ringworld: its band, turning ---------------------------------- */
+    /* The last world is a ring: its own map on the inside of a band that
+       turns slowly in the planet's box (title-ring.js), over the tilted
+       sheet title-screen.js has already put up. The sheet stays, and the
+       band never comes, under reduced motion, without WebGL2, under Safe
+       graphics or on a software renderer; the band fades in only once it
+       has drawn its map. */
+    let ring = null;
+    let ringFor = '';
+    let ringAsked = 0;
+    function dropRing() {
+      ringAsked += 1;
+      ring?.dispose();
+      ring = null;
+      ringFor = '';
+      screen.classList.remove('has-ring');
+      delete screen.dataset.titleRing;
+    }
+    /* What a ring world shows once decided, for anyone reading the page:
+       its band ("band") or its tilted sheet ("sheet"). */
+    const settleRing = shown => { screen.dataset.titleRing = shown; };
+    /* Whether this window was started without its graphics card (Settings
+       › Safe graphics, desktop/startup_watch.py); a browser has no switch. */
+    async function safeGraphics() {
+      const ask = win.pywebview?.api?.graphics_settings;
+      if (typeof ask !== 'function') return false;
+      const answer = await Promise.race([Promise.resolve().then(() => ask()).catch(() => null),
+        new Promise(resolve => win.setTimeout(() => resolve(null), 1500))]);
+      return Boolean(answer?.safe);
+    }
+    async function showRing(world) {
+      if (!world?.ring || html.getAttribute('data-title-shape') !== 'plate') { dropRing(); return; }
+      if (ring && ringFor === world.id) { ring.resume(); return; }
+      dropRing();
+      const asked = ringAsked;
+      const Ring = win.CartoVoxTitleRing;
+      if (reduced() || !Ring || typeof win.WebGL2RenderingContext !== 'function') { settleRing('sheet'); return; }
+      if (await safeGraphics()) { if (asked === ringAsked) settleRing('sheet'); return; }
+      if (asked !== ringAsked || !title.isShown() || title.world()?.id !== world.id) return;
+      // A canvas keeps the one context it was ever given, lost or refused:
+      // each band is drawn on a fresh one.
+      const used = doc.getElementById('title-ring-canvas');
+      const canvas = used?.cloneNode?.(false) || null;
+      if (canvas) used.replaceWith(canvas);
+      const made = canvas && Ring.create(canvas, {
+        aspect: world.ringAspect,
+        fps: lightweight(win) ? 30 : 60,
+        software: softwareRenderer,
+        visible: () => title.isShown() && !reduced(),
+        onFirstFrame: () => {
+          if (ring !== made) return;
+          screen.classList.add('has-ring');
+          settleRing('band');
+        },
+        onLost: () => { if (ring === made) { dropRing(); settleRing('sheet'); } },
+      });
+      if (!made) { settleRing('sheet'); return; }
+      ring = made;
+      ringFor = world.id;
+      // The sheet the plate shows first, then the sharper picture for this
+      // screen; never the example globe's texture.
+      const sheets = [world.sheet, world.sheetFallback].filter(Boolean);
+      firstImage(sheets, '').then(image => {
+        if (ring !== made) return;
+        made.setTexture(image);
+        const sharp = ringTexture(world, image.naturalWidth);
+        if (!sharp) return;
+        firstImage([sharp], '').then(better => { if (ring === made) made.setTexture(better); })
+          .catch(() => { /* the sheet stays */ });
+      }).catch(() => { if (ring === made) { dropRing(); settleRing('sheet'); } });
+    }
+    /* The ring's sharper texture, or '' when the sheet will do: its map
+       runs once round the band, so about twice the box's width shows. */
+    function ringTexture(world, shown) {
+      const device = win.screen || {};
+      const size = ringTextureSize(Math.max(device.width || 0, win.innerWidth || 0),
+        Math.max(device.height || 0, win.innerHeight || 0), win.devicePixelRatio, shown);
+      return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}` : '';
+    }
+    win.addEventListener?.('atlas:preferences-changed', () => {
+      // Motion turned down while it turns: the still sheet; turned up: the band.
+      if (reduced()) {
+        if (ring) { dropRing(); settleRing('sheet'); }
+      } else if (title.isShown()) showRing(title.world()).catch(() => dropRing());
+    });
 
     /* The title's planet is a clean ball with a breath of air at its limb:
        the World map's shell at full strength read as a glow round it, and
@@ -439,17 +540,18 @@
         win.clearInterval(timer);
         // The planet's graphics memory goes with it.
         win.clearTimeout(disposing);
-        disposing = win.setTimeout(dispose, 400);
+        disposing = win.setTimeout(() => { dispose(); dropRing(); }, 400);
       } else if (type === 'show') {
         // Opened again over the running app (the rail's logo): the tips
         // turn again; the planet came back with the 'world' just before.
         win.clearTimeout(disposing);
+        ring?.resume();
         turnTips();
       }
     });
     showWorld(title.world());
   }
 
-  return { attach, releaseLines, versionLine, textureSize, parallaxTransform, softwareRenderer,
-    TEXTURE_SIZES, TIPS, TIPS_KEY, PARALLAX, PARALLAX_STEP };
+  return { attach, releaseLines, versionLine, textureSize, ringTextureSize, parallaxTransform, softwareRenderer,
+    TEXTURE_SIZES, RING_SIZES, TIPS, TIPS_KEY, PARALLAX, PARALLAX_STEP };
 }));
