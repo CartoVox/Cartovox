@@ -337,3 +337,55 @@ def test_the_routes_answer_list_record_unknown_and_unlabelled_worlds(tmp_path):
     assert answer.status == 200 and answer.body["needs_update"] is True
     assert answer.body["continents"] == []
     assert not os.path.exists(old / "continents")
+
+
+def test_nearby_islands_extend_the_frame_but_distant_members_keep_their_views(tmp_path):
+    world = _saved_world(tmp_path)
+    analysis = cn.analyse(str(world))
+    grid, labels = analysis["grid"], analysis["labels"]
+    number = analysis["membership"][int(labels[22, 3])]["nearest"]
+    coast = cn._find(analysis, number)
+    island = int(labels[22, 3])
+    distant = int(labels[22, 12])
+    original = cn.frame_landmass(grid, labels, coast["label"])
+    assert cn.in_frame(grid, original, labels).get(island, {}).get("inside", 0) == 0
+    assert coast["in_frame"][island]["inside"] == coast["in_frame"][island]["cells"]
+    record = cn.continent_record(str(world), number)
+    assert distant in {item["label"] for item in record["island_views"]}
+    assert island not in {item["label"] for item in record["island_views"]}
+
+    corners = cn._corners(grid, *np.nonzero(labels == island))
+    for detail in coast["frames"].values():
+        frame = detail.frame
+        x, y = frame.forward_km(*corners)
+        assert (x >= frame.x_min_km + cn.SEA_MARGIN_KM).all()
+        assert (x <= frame.x_min_km + frame.w * frame.cell_km - cn.SEA_MARGIN_KM).all()
+        assert (y <= frame.y_max_km - cn.SEA_MARGIN_KM).all()
+        assert (y >= frame.y_max_km - frame.h * frame.cell_km + cn.SEA_MARGIN_KM).all()
+        assert (np.hypot(x, y) <= detail.reach_km - cn.SEA_MARGIN_KM + 1e-7).all()
+
+
+def test_old_tiles_keep_their_geometry_until_the_new_frame_is_built(tmp_path):
+    from world.continent_generation import TERRAIN_ALGORITHM, generated_fields
+    from world.continent_views import describe
+
+    world = _saved_world(tmp_path)
+    analysis = cn.analyse(str(world))
+    continent = cn._find(analysis, 1)
+    old = cn.frame_landmass(analysis["grid"], analysis["labels"], continent["label"])
+    current = cn.continent_record(str(world), 1)
+    assert old.frame.shape != continent["frames"]["standard"].frame.shape
+    prior = {**current, "algorithm": "continent-frame-2", "status": "generated",
+             "frame": cn.frame_description(old),
+             "levels": {**current["levels"], "standard": {**old.describe(), "tiles": old.tiles}},
+             "generation": {"algorithm": TERRAIN_ALGORITHM}}
+    path = world / "continents" / "1" / "continent.json"
+    path.write_text(json.dumps(prior))
+
+    view = describe(str(world), 1)
+    assert view["status"] == "out_of_date"
+    assert view["frame"]["width"] == old.frame.w
+    assert generated_fields(str(world), 1, ["land"])["land"].shape == old.frame.shape
+    assert json.loads(path.read_text()) == prior
+    path.write_text(json.dumps({**current, "status": "generated", "generation": prior["generation"]}))
+    assert describe(str(world), 1)["frame"]["width"] == current["levels"]["standard"]["width"]

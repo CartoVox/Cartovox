@@ -1383,8 +1383,7 @@ def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[
     zero for a field the world does not save)."""
     from .continent_tiles import WorldCrop
     analysis = cn.analyse(world_dir)
-    continent = cn._find(analysis, number)
-    cf = continent["frames"][LEVEL]
+    cf = cn.map_frame(world_dir, number, LEVEL)
     frame = cf.frame
     names = list(names)
     grid = analysis["grid"]
@@ -1444,7 +1443,7 @@ def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[
 def tile_owner(world_dir: str, number: int) -> np.ndarray:
     """Which tile (by its place in the frame's list) stores each cell of the
     Standard frame, -1 none."""
-    cf = cn.frame_continent(world_dir, number)
+    cf = cn.map_frame(world_dir, number)
     owner = np.full(cf.frame.shape, -1, dtype=np.int32)
     for k, tile in enumerate(cf.tiles):
         path = tile_path(world_dir, number, tile["id"])

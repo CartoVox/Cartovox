@@ -16,6 +16,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Maps and exports
 
+- Continent maps frame the whole mainland and nearby islands with sea around their coasts. Distant islands that belong to the continent still have separate views.
 - Continent and region maps have mile or kilometre hex presets and a custom width. Their Hex map export starts with the current view and grid width.
 - Map appearance adds Map names for size, font, outline and background on world, continent and region maps, with the same saved choices in map exports.
 

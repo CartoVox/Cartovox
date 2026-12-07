@@ -13,7 +13,7 @@ each continent's bounds (``continent_bounds``).
 
 **Frames.** :func:`frame_continent` frames a continent on a Lambert azimuthal
 equal-area grid (``frames.LAEAFrame``) centred on the middle of the smallest
-cap holding its land, over its
+cap holding the mainland and nearby islands. The frame keeps their whole
 land and a 300 km sea margin, at a cell size set by the detail level, cut
 into 512-cell tiles with a 32-cell halo. Only tiles that hold land, or lie
 within the sea margin of land, are listed: open sea farther out is read from
@@ -62,7 +62,9 @@ SCHEMA_VERSION = 1
 #: centroid, so the farthest land is as near the centre as it can be and a
 #: supercontinent's far edge is stretched least (1.58 to 1.46 times on the
 #: Pangaea cohort world; docs/scientific-evidence/continent-c2-2026-10-29).
-ALGORITHM = "continent-frame-2"
+#: continent-frame-3: islands near their nearest continent enlarge the
+#: frame and receive the same sea margin as the mainland.
+ALGORITHM = "continent-frame-3"
 
 #: Detail levels: (target cell in km, the most times finer than the world's
 #: cell it may be). The factor is the power of two nearest the world's cell
@@ -82,6 +84,9 @@ LEVEL_ORDER = ("standard", "fine", "finest")
 
 #: Sea kept round the land, in km of the frame's plane.
 SEA_MARGIN_KM = 300.0
+#: The two shores' sea margins meet at this distance. The nearest-island
+#: reading is between cell centres, so allow one World cell for the shores.
+NEARBY_ISLAND_KM = 2 * SEA_MARGIN_KM
 TILE_CELLS = 512
 HALO_CELLS = 32
 
@@ -275,6 +280,8 @@ def _boundary_cells(grid, mask):
     inner[0] = False
     inner[-1] = False
     inner &= np.roll(mask, 1, axis=1) & np.roll(mask, -1, axis=1)
+    if getattr(grid, "plane", False) and not grid.wraps:
+        inner[:, 0] = inner[:, -1] = False
     return np.nonzero(mask & ~inner)
 
 
@@ -362,7 +369,7 @@ def _extent(grid, mask, lat0, lon0, std_cell_km):
     if not getattr(grid, "plane", False):
         reach = min(reach, 2.0 * float(grid.radius_km))
     return {"x_cells": (i0, i1), "y_cells": (j0, j1), "reach_km": reach,
-            "unreached_corners": int((~keep).sum())}
+            "edge_x": x[keep], "edge_y": y[keep], "unreached_corners": int((~keep).sum())}
 
 
 def _needed_tiles(grid, frame, x, y, nx, ny):
@@ -386,11 +393,12 @@ def _needed_tiles(grid, frame, x, y, nx, ny):
 
 
 def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVEL_ORDER,
-                          land: Optional[np.ndarray] = None) -> Dict[str, ContinentFrame]:
-    """Frame the landmass ``label`` of ``labels`` at each detail level.
+                          land: Optional[np.ndarray] = None, *,
+                          islands: Sequence[int] = ()) -> Dict[str, ContinentFrame]:
+    """Frame the landmass ``label`` and nearby ``islands`` at each detail level.
 
-    The centre is the middle of the smallest cap holding the landmass
-    (:func:`frame_centre`); the extent covers its land
+    The centre is the middle of the smallest cap holding them
+    (:func:`frame_centre`); the extent covers their land
     and :data:`SEA_MARGIN_KM` of sea, snapped to whole Standard cells so
     every level shares it. ``land`` (every landmass, default ``labels > 0``)
     decides which tiles are listed: every landmass in the frame is part of
@@ -401,6 +409,8 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
     mask = labels == label
     if not mask.any():
         raise ValueError(f"no landmass carries label {label}")
+    if islands:
+        mask |= np.isin(labels, islands)
     lat0, lon0 = frame_centre(grid, mask)
     lat0, lon0 = round(lat0, 6), round(lon0, 6)
     std_factor = level_factor(grid, "standard")
@@ -425,7 +435,10 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
             # the continent's: not part of its view.
             keep = np.isfinite(x) & np.isfinite(y)
             keep[keep] = np.hypot(x[keep], y[keep]) <= extent["reach_km"]
-            x, y = x[keep], y[keep]
+            # Hold the projected cell edges too, including a narrow tip
+            # that crosses from a centre into the next tile.
+            x = np.concatenate((x[keep], extent["edge_x"]))
+            y = np.concatenate((y[keep], extent["edge_y"]))
         nx = -(-width // TILE_CELLS)
         ny = -(-height // TILE_CELLS)
         tiles = []
@@ -456,6 +469,31 @@ def frame_continent(world_dir: str, number: int, level: str = "standard") -> Con
     if level not in LEVELS:
         raise ValueError(f"unknown detail level {level!r}")
     return _find(analyse(world_dir), number)["frames"][level]
+
+
+def map_frame(world_dir: str, number: int, level: str = "standard",
+              record: Optional[Mapping[str, Any]] = None) -> ContinentFrame:
+    """The frame a saved map can draw while its new tiles are being prepared.
+
+    An open map keeps a previous frame with that frame's tile coordinates
+    until the build publishes the new record. Planning always uses the
+    fresh frame from :func:`frame_continent`.
+    """
+    from .manifest import read_json
+    if record is None:
+        record = read_json(record_path(world_dir, number), None)
+    if (not isinstance(record, Mapping) or record.get("algorithm") == ALGORITHM
+            or record.get("status") not in ("generated", "partial", "out_of_date")):
+        return frame_continent(world_dir, number, level)
+    from .flat_closer import sheet_for
+    from .frames import LAEAFrame
+    box = record["frame"]
+    detail = record["levels"][level]
+    frame = LAEAFrame(box["lat0"], box["lon0"], detail["cell_km"], detail["width"],
+                      detail["height"], box["radius_km"], x_min_km=box["x_min_km"],
+                      y_max_km=box["y_max_km"], sheet=sheet_for(world_dir))
+    return ContinentFrame(frame, level, detail["factor"], detail["tiles"],
+                          tuple(detail["tile_grid"]), box["reach_km"])
 
 
 def frame_description(cf: ContinentFrame) -> Dict[str, Any]:
@@ -639,10 +677,15 @@ def _analysed(world_dir: str, digest: str) -> Dict[str, Any]:
     label_numbers = {label: number for number, label in number_labels(rows).items()}
     from .world_labels import current_names
     names = current_names(world_dir, summary).get("continents") or {}
+    coast_cell = grid.cell_km if getattr(grid, "plane", False) else world_cell_km(grid)
+    nearby: Dict[int, List[int]] = {}
+    for island, entry in membership.items():
+        if entry["distance_km"] <= NEARBY_ISLAND_KM + coast_cell:
+            nearby.setdefault(entry["nearest"], []).append(island)
     continents = []
     for row in bounds:
         number, label = int(row["number"]), int(row["label"])
-        frames = frame_landmass_levels(grid, labels, label)
+        frames = frame_landmass_levels(grid, labels, label, islands=nearby.get(number, ()))
         seen = in_frame(grid, frames["standard"], labels)
         continents.append({"bounds": dict(row), "number": number, "label": label,
                            "name": names.get(f"L{number}"), "frames": frames,

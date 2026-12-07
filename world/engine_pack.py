@@ -691,11 +691,11 @@ def continent_ground(world_dir: str, number: int) -> Ground:
     from .continent_generation import reaches_path
     from .continent_gazetteer import catalogue
     from .continent_views import arrays, revision, _record
-    from .continents import _find, analyse, world_cell_km
+    from .continents import _find, analyse, map_frame, world_cell_km
     record = _record(world_dir, number)
     analysis = analyse(world_dir)
     continent = _find(analysis, number)
-    frame = continent["frames"]["standard"].frame
+    frame = map_frame(world_dir, number, record=record).frame
     fields = arrays(world_dir, number, SURFACE_NAMES, revision(world_dir, number, record))
     places = []
     try:

@@ -1939,7 +1939,8 @@
             ? `/api/worlds/${encodeURIComponent(current.worldId)}/region-view?${subjectQuery(current)}`
             : `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
           if (!ok || open !== current || updateWatch !== timer || !body.revision
-            || body.revision === current.info.revision) return;
+            || body.revision === current.info.revision
+            || JSON.stringify(body.frame) !== JSON.stringify(current.info.frame)) return;
           current.info = { ...current.info, revision: body.revision };
           stage?.setAttribute('data-revision', String(body.revision));
           draw();
@@ -1963,6 +1964,7 @@
       const sameFrame = JSON.stringify(body.frame) === JSON.stringify(current.info.frame);
       current.info = body;
       if (!(standing && sameFrame)) dropTiles(current);
+      if (!sameFrame && !current.region) fit();
       current.sheet = null;
       layer().reset(current.worldId, current.region
         ? { region: current.region, level: current.level } : current.number);

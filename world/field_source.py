@@ -376,8 +376,8 @@ class ContinentFieldSource(FieldSource):
 
     @property
     def frame(self) -> Frame:
-        from .continents import frame_continent
-        return frame_continent(self.world_dir, self.number).frame
+        from .continents import map_frame
+        return map_frame(self.world_dir, self.number).frame
 
     @property
     def world_detail_fields(self) -> frozenset:

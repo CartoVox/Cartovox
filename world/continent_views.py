@@ -249,8 +249,8 @@ def arrays(world_dir: str, number: int, names: Iterable[str],
 
 
 def _frame(world_dir: str, number: int):
-    from .continents import frame_continent
-    return frame_continent(world_dir, number).frame
+    from .continents import map_frame
+    return map_frame(world_dir, number).frame
 
 
 def _derive(world_dir: str, number: int, rev: str, name: str) -> np.ndarray:
@@ -1778,7 +1778,7 @@ def continent_heightmap(world_dir: str, number: int, bits: int = 16) -> tuple:
     from .heightmap import heightmap_levels, heightmap_png, heightmap_pnginfo
     record = _record(world_dir, number)
     continent = _find(analyse(world_dir), number)
-    frame = continent["frames"]["standard"].frame
+    frame = _frame(world_dir, number)
     elevation = arrays(world_dir, number, ["elevation"], revision(world_dir, number, record))
     levels, scale = heightmap_levels(np.asarray(elevation["elevation"], dtype=float), int(bits))
     scale.update({"projection": "laea", "cell_m": round(frame.cell_km * 1000.0, 3),
@@ -1801,12 +1801,12 @@ def continent_heightmap(world_dir: str, number: int, bits: int = 16) -> tuple:
 def describe(world_dir: str, number: int) -> Dict[str, Any]:
     """The frame, the tile pyramid, the views on offer and the catalogue
     views each stands for: what the browser needs to open a continent."""
-    from .continents import analyse, _find
+    from .continents import analyse, _find, map_frame
     from .flat_closer import with_sheet
     from .continent_detail import summary
     record = _record(world_dir, number)
     continent = _find(analyse(world_dir), number)
-    cf = continent["frames"]["standard"]
+    cf = map_frame(world_dir, number, record=record)
     frame = cf.frame
     detail = _detail(world_dir, number)
     finer = summary(world_dir, number, record)
@@ -1983,9 +1983,7 @@ def overlays(world_dir: str, number: int) -> Dict[str, Any]:
     them. The world's realm borders stand in only while they cannot be."""
     from .continent_generation import reaches_path
     from .continent_peoples import read as read_places
-    from .continents import analyse, _find
-    continent = _find(analyse(world_dir), number)
-    frame = continent["frames"]["standard"].frame
+    frame = _frame(world_dir, number)
     out = {"number": int(number), **overlays_near(world_dir, frame)}
     # The continent's own rivers, routed on its fine ground, as a region's
     # are: the world's run on cells ten times as wide, beside the valleys
