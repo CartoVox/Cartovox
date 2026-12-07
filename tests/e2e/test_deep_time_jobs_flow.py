@@ -74,3 +74,36 @@ def test_actual_cycle_runs_as_job_reconnects_and_cancel_keeps_completed_history(
     assert page.evaluate('state.activeGeologicHistory.id') == completed
     assert page.locator('#btn-select-era').is_enabled()
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+
+@pytest.mark.viewports('desktop', reason='a real 71-era history at standard detail')
+def test_a_long_run_estimates_time_and_keeps_a_scrubbable_timeline(atlas_page):
+    page = _editor(atlas_page)
+    estimate = page.locator('#history-run-estimate')
+    expect(estimate).to_contain_text('including saving the eras')
+    initial = estimate.inner_text()
+    page.locator('#history-duration').select_option('1000')
+    page.locator('#history-lookahead-400').click()
+    expect(estimate).to_contain_text('about two supercontinent cycles')
+    expect(estimate).to_contain_text('choose Standard detail')
+    assert estimate.inner_text() != initial
+    page.locator('#history-resolution').select_option('120')
+    expect(estimate).not_to_contain_text('choose Standard detail')
+    with page.expect_response('**/api/geologic-history/run') as started:
+        page.locator('#btn-run-history').click()
+    assert started.value.status == 202
+    expect(page.locator('#history-run-status')).to_contain_text('Recorded 71 eras', timeout=180_000)
+    assert page.evaluate('state.activeGeologicHistory.config.duration_myr') == 1400
+    assert page.evaluate('state.activeGeologicHistory.config.lookahead_myr') == 400
+    kept = page.evaluate('state.activeGeologicHistory.selected_foundation.selected_age_myr')
+    assert 0 < kept <= 1000
+
+    timeline = page.locator('#history-timeline')
+    expect(timeline).to_have_value('70')
+    expect(timeline).to_have_attribute('aria-valuetext', 'Era 71 of 71, 1400 million years')
+    timeline.press('Home')
+    expect(timeline).to_have_attribute('aria-valuetext', 'Era 1 of 71, 0 million years')
+    timeline.press('End')
+    expect(timeline).to_have_value('70')
+    expect(page.locator('#btn-continue-history-400')).to_be_disabled()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

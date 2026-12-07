@@ -32,6 +32,19 @@
       [255, 105, 180], [0, 128, 255], [210, 180, 140], [124, 252, 0],
     ];
     const PLATE_SCALE = 2;
+    const CONTINUATIONS = Object.freeze([
+      [100, 'btn-continue-history'], [200, 'btn-continue-history-200'], [400, 'btn-continue-history-400'],
+    ]);
+    const STEP_MYR = 5;
+    const SNAPSHOT_MYR = 20;
+
+    function estimateRunSeconds(height, duration) {
+      // Reference runs at heights 120 and 180 kept 71 eras in 1,400 million
+      // years. Scale simulation by steps and saving by the number of eras.
+      const scale = (height / 120) ** 1.5;
+      return Math.ceil(scale * (.1 * Math.ceil(duration / STEP_MYR)
+        + .08 * (1 + Math.ceil(duration / SNAPSHOT_MYR))));
+    }
 
     /* The scheduled phase an era is saved under (world/geologic_history.py
        cycle_phase), as it opens a sentence. */
@@ -273,8 +286,12 @@
           say('{age} million years', { age: Math.round(snapshot.age_myr) });
         doc.getElementById('history-phase').textContent =
           snapshot.phase ? say(PHASE_WORDS[snapshot.phase] || snapshot.phase) : say('Geological era');
-        doc.getElementById('history-timeline-age').textContent =
-          say('{age} million years', { age: Math.round(snapshot.age_myr) });
+        const age = say('{age} million years', { age: Math.round(snapshot.age_myr) });
+        doc.getElementById('history-timeline-age').textContent = age;
+        elements.historyTimeline.setAttribute?.('aria-valuetext', say('{era}, {age}', {
+          era: say('Era {index} of {count}', { index: state.activeGeologicSnapshot + 1, count: history.snapshots.length }),
+          age,
+        }));
         const relative = doc.getElementById('history-relative');
         if (relative) relative.textContent = relativeToPresent(history, snapshot);
         doc.getElementById('history-metrics').innerHTML = [
@@ -480,37 +497,40 @@
         }
       }
 
-      function continuationBlockedReason(history) {
+      function continuationBlockedReason(history, extra) {
         if (!history?.continuation?.available) return history?.continuation?.reason
-          || 'This history has no continuation checkpoint. Start a new cycle to enable continuation.';
+          ? t(history.continuation.reason)
+          : t('This history has no continuation checkpoint. Start a new cycle to enable continuation.');
         const cfg = history.config || {};
         const terminal = Number(history.continuation.terminal_age_myr);
         const step = Number(cfg.step_myr);
         const interval = Number(cfg.snapshot_interval_myr);
         if (![terminal, step, interval].every(Number.isFinite) || step <= 0 || interval <= 0) {
-          return 'This history lacks the interval settings needed for continuation. Start a new cycle.';
+          return t('This history lacks the interval settings needed for continuation. Start a new cycle.');
         }
-        if ((terminal + 100) / step > 400 || (terminal + 100) / interval > 80) {
-          return 'Continuing by 100 million years would exceed the supported 400 steps or 80 timeline intervals. Start a new cycle.';
+        if ((terminal + extra) / step > 400 || (terminal + extra) / interval > 80) {
+          return t('Adding {years} million years would exceed 400 steps or 80 timeline intervals.', { years: extra });
         }
-        if ([step, interval].some(value => Math.abs(100 / value - Math.round(100 / value)) > 1e-7)) {
-          return 'Adding 100 million years does not fit this history’s whole step and snapshot intervals.';
+        if ([step, interval].some(value => Math.abs(extra / value - Math.round(extra / value)) > 1e-7)) {
+          return t('Adding {years} million years does not fit this history’s whole step and snapshot intervals.', { years: extra });
         }
         return '';
       }
 
       function updateContinuationAvailability(history = state.activeGeologicHistory) {
-        const button = doc.getElementById('btn-continue-history');
-        if (!button) return;
-        const reason = t(historyRunning ? 'Wait for the current geological cycle to finish.'
-          : continuationBlockedReason(history) || '');
-        const setDisabled = win.AtlasInteractionState?.setDisabled || null;
-        if (setDisabled) setDisabled(button, Boolean(reason), reason);
-        else {
-          button.disabled = Boolean(reason);
-          if (button.dataset) {
-            if (reason) button.dataset.disabledReason = reason;
-            else delete button.dataset.disabledReason;
+        const setDisabled = win.AtlasInteractionState?.setDisabled;
+        for (const [extra, id] of CONTINUATIONS) {
+          const button = doc.getElementById(id);
+          if (!button) continue;
+          const reason = historyRunning ? t('Wait for the current geological cycle to finish.')
+            : continuationBlockedReason(history, extra);
+          if (setDisabled) setDisabled(button, Boolean(reason), reason);
+          else {
+            button.disabled = Boolean(reason);
+            if (button.dataset) {
+              if (reason) button.dataset.disabledReason = reason;
+              else delete button.dataset.disabledReason;
+            }
           }
         }
       }
@@ -625,8 +645,12 @@
         state.activeGeologicHistory = history;
         updateContinuationAvailability(history);
         const continuationNote = doc.getElementById('history-continuation-note');
-        if (continuationNote) continuationNote.textContent = t(continuationBlockedReason(history)
-          || 'Continue from the final era into a new history. The original stays saved; the original climate and plate timing continue.');
+        if (continuationNote) {
+          const available = CONTINUATIONS.some(([extra]) => !continuationBlockedReason(history, extra));
+          continuationNote.textContent = available
+            ? t('Start a new history from the final era. The original stays saved.')
+            : continuationBlockedReason(history, CONTINUATIONS[0][0]);
+        }
         const stageStatus = doc.getElementById('history-stage-result');
         if (stageStatus) stageStatus.textContent = '';
         setHistoryStageMode(false);
@@ -1119,6 +1143,7 @@
            click and said nothing (R11, 24 October). */
         const runIdentity = doc.getElementById('history-run-identity');
         const runSummary = doc.getElementById('history-run-summary');
+        const runEstimate = doc.getElementById('history-run-estimate');
         const runVersus = doc.getElementById('history-run-versus');
         const runBlocked = doc.getElementById('history-run-blocked');
         const runBlockedText = doc.getElementById('history-run-blocked-reason');
@@ -1129,6 +1154,7 @@
             seed: String(doc.getElementById('history-seed')?.value || '60613'),
             duration: Math.round(Number(doc.getElementById('history-duration')?.value || 420)),
             ahead,
+            height: Number(doc.getElementById('history-resolution')?.value || 180),
             detail: detailName(doc.getElementById('history-resolution')?.value || 180),
           };
         };
@@ -1148,6 +1174,21 @@
             runSummary.textContent = run.ahead
               ? say('Seed {seed} · {duration} million years and {ahead} ahead · {detail} timeline', run)
               : say('Seed {seed} · {duration} million years · {detail} timeline', run);
+          }
+          if (runEstimate) {
+            const seconds = estimateRunSeconds(run.height, run.duration + run.ahead);
+            const time = seconds < 60
+              ? say('{count} sec', { count: Math.ceil(seconds / 5) * 5 })
+              : say('{count} min', { count: Math.round(seconds / 60) });
+            runEstimate.textContent = say('About {time} on the reference computer, including saving the eras.', { time });
+            if (run.duration >= 1000) {
+              runEstimate.textContent += ' ' + say('Room for about two supercontinent cycles.');
+            }
+            // The Detailed archive approaches the 256 MiB checkpoint cap
+            // around 33 saved eras, including the initial crust.
+            if (run.height >= 180 && run.duration + run.ahead >= 32 * SNAPSHOT_MYR) {
+              runEstimate.textContent += ' ' + say('For a long run you want to continue later, choose Standard detail. A long Detailed run may exceed the continuation checkpoint size.');
+            }
           }
           const viewed = state.activeGeologicHistory;
           if (runVersus) {
@@ -2061,16 +2102,16 @@
           if (doc.hidden) stopHistoryPlayback();
         });
         listen(elements.btnEditHistoryFoundation, 'click', openHistoryEditor);
-        listen(doc.getElementById('btn-continue-history'), 'click', async () => {
+        async function continueHistory(extra) {
           const history = state.activeGeologicHistory;
-          if (historyRunning || continuationBlockedReason(history)) return;
+          if (historyRunning || continuationBlockedReason(history, extra)) return;
           historyRunning = true;
           setRunBusy(true);
           updateRunAvailability();
           try {
             const response = await request(`/api/geologic-history/${encodeURIComponent(history.id)}/continue`, {
               method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ extra_myr: 100 }),
+              body: JSON.stringify({ extra_myr: extra }),
             });
             const job = await response.json();
             if (!response.ok) throw new Error(job.error || t('Could not continue this history'));
@@ -2085,7 +2126,10 @@
               updateRunAvailability();
             }
           }
-        });
+        }
+        for (const [extra, id] of CONTINUATIONS) {
+          listen(doc.getElementById(id), 'click', () => continueHistory(extra));
+        }
         // A history that ran on another orbit runs again on the world's own,
         // with the controls as they stand.
         listen(doc.getElementById('btn-history-rerun-orbit'), 'click', () => {
@@ -2105,8 +2149,8 @@
               doc.getElementById('history-duration').value || 420),
             lookahead_myr: Number(
               doc.getElementById('history-lookahead')?.value || 0),
-            step_myr: 5,
-            snapshot_interval_myr: 20,
+            step_myr: STEP_MYR,
+            snapshot_interval_myr: SNAPSHOT_MYR,
             n_plates: Number(
               doc.getElementById('history-plates').value || 12),
             continental_fraction: Number(

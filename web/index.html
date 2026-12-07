@@ -3046,6 +3046,8 @@
                   <option value="300" data-i18n="300 million years">300 million years</option>
                   <option value="420" selected data-i18n="420 million years">420 million years</option>
                   <option value="600" data-i18n="600 million years">600 million years</option>
+                  <option value="800" data-i18n="800 million years">800 million years</option>
+                  <option value="1000" data-i18n="1,000 million years">1,000 million years</option>
                 </select>
               </label>
               <!-- Four buttons rather than a native drop-down: on Windows the
@@ -3138,6 +3140,7 @@
             <div id="history-run-identity" class="history-run-identity">
               <span class="history-run-identity-label" data-i18n="The run you’re configuring">The run you’re configuring</span>
               <strong id="history-run-summary"></strong>
+              <small id="history-run-estimate"></small>
               <small id="history-run-versus" hidden></small>
             </div>
             <button id="btn-run-history" class="btn btn-primary history-run" type="button" data-i18n="Simulate the cycle">
@@ -3277,8 +3280,14 @@
                 <div class="history-actions history-era-actions">
                   <button id="btn-select-era" class="btn btn-ghost" type="button" data-i18n="Keep this era as foundation">Keep this era as foundation</button>
                   <button id="btn-promote-era" class="btn btn-primary" type="button" disabled data-i18n="Generate a finished world from it">Generate a finished world from it</button>
-                  <button type="button" id="btn-continue-history" class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="Simulate 100 million years ahead">Simulate 100 million years ahead</button>
                 </div>
+                <div class="history-continuation-actions" role="group" aria-label="Simulate ahead" data-i18n-attrs="aria-label">
+                  <span data-i18n="Simulate ahead">Simulate ahead</span>
+                  <button type="button" id="btn-continue-history" class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+100 million years">+100 million years</button>
+                  <button type="button" id="btn-continue-history-200" class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+200 million years">+200 million years</button>
+                  <button type="button" id="btn-continue-history-400" class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+400 million years">+400 million years</button>
+                </div>
+                <p id="history-continuation-note" class="side-note" role="status" aria-live="polite" data-keep-note></p>
               </div>
               <div class="history-playback" role="group" aria-label="Deep Time playback controls" data-i18n-attrs="aria-label">
                 <button id="history-step-earlier" class="btn btn-ghost btn-sm" type="button"
@@ -3403,7 +3412,6 @@
                 <button type="button" id="btn-find-history-stage" class="btn btn-ghost btn-sm" data-i18n="Find matching era">Find matching era</button>
                 <p id="history-stage-result" class="side-note" role="status" aria-live="polite"></p>
               </div>
-              <p id="history-continuation-note" class="side-note" role="status" aria-live="polite" data-i18n="Continue from the final era into a new history; the original stays saved.">Continue from the final era into a new history; the original stays saved.</p>
               <div id="history-orbit" class="history-orbit" hidden>
                 <span class="field-label" data-i18n="The orbit this history ran on">The orbit this history ran on</span>
                 <p id="history-orbit-note" class="side-note"></p>

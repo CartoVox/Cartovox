@@ -39,7 +39,8 @@ def test_continue_history_publishes_new_timeline_and_keeps_original(atlas_page):
         atlas_page.reload()
         atlas_page.open_workspace('create', 'history')
         page.wait_for_function('(id) => state.activeGeologicHistory?.id === id', arg=history_id)
-        button = page.locator('#btn-continue-history')
+        button = page.locator('#btn-continue-history-200')
+        expect(page.locator('#btn-continue-history-400')).to_be_enabled()
         expect(button).to_be_enabled()
         expect(page.locator('#history-continuation-note')).to_contain_text('original stays saved')
         # Scrubbing to an earlier era changes only the inspected frame;
@@ -47,18 +48,19 @@ def test_continue_history_publishes_new_timeline_and_keeps_original(atlas_page):
         page.locator('#history-timeline').evaluate("el => {el.value='0'; el.dispatchEvent(new Event('input'));}")
         with page.expect_response(f'**/api/geologic-history/{history_id}/continue') as pending:
             button.click()
+        assert pending.value.request.post_data_json == {'extra_myr': 200}
         assert pending.value.status == 202
         continuation_id = pending.value.json()['history_id']
         assert continuation_id != history_id
         page.wait_for_function('(id) => state.activeGeologicHistory?.id === id', arg=continuation_id, timeout=30000)
         expect(page.locator('#history-run-status')).to_contain_text('Recorded', timeout=30000)
         result = page.evaluate('state.activeGeologicHistory')
-        assert result['config']['duration_myr'] == 140
+        assert result['config']['duration_myr'] == 240
         assert result['selected_foundation']['selected_age_myr'] == 20
         assert result['continued_from']['terminal_age_myr'] == 40
         timeline = page.locator('#history-timeline')
         expect(timeline).to_have_value(str(len(result['snapshots']) - 1))
-        expect(page.locator('#history-age')).to_have_text('140 million years')
+        expect(page.locator('#history-age')).to_have_text('240 million years')
         expect(page.locator('#history-run-status')).to_contain_text('Showing the newest era')
         expect(page.locator('#history-grid-scale')).to_contain_text('798 km')
         expect(page.locator('.history-frame-shell #history-hotspot-label')).to_have_text('Volcanic hotspots')

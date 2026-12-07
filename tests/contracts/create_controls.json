@@ -358,6 +358,8 @@
       "btn-cancel-history": "PERSISTENT",
       "btn-close-history-editor": "MODE:mask",
       "btn-continue-history": "MODE:playback",
+      "btn-continue-history-200": "MODE:playback",
+      "btn-continue-history-400": "MODE:playback",
       "btn-edit-history-foundation": "MODE:playback",
       "btn-find-history-stage": "MODE:playback",
       "btn-history-rerun-orbit": "MODE:playback",

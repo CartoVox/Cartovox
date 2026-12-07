@@ -992,6 +992,9 @@ a { color: inherit; text-decoration: none; }
 }
 .history-timeline input { width: 100%; }
 .history-era-actions { flex-wrap: wrap; margin-top: var(--space-2); }
+.history-continuation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.history-continuation-actions > span { font-size: var(--text-xs); color: var(--ink-2); }
+.history-timeline #history-continuation-note { margin: var(--space-2) 0 0; }
 .history-hotspot-label {
   position: absolute;
   top: var(--space-2);

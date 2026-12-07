@@ -658,6 +658,8 @@
     "id:btn-contagion-map": "button",
     "id:btn-continents": "button",
     "id:btn-continue-history": "button",
+    "id:btn-continue-history-200": "button",
+    "id:btn-continue-history-400": "button",
     "id:btn-copy-chosen-seed": "button",
     "id:btn-copy-recipe-code": "button",
     "id:btn-create-back-build": "button",

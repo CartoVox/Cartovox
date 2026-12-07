@@ -419,9 +419,9 @@ def test_continuation_resumes_terminal_checkpoint_and_preserves_original(tmp_pat
             np.testing.assert_array_equal(prior[key], later[key])
     # The continued run can itself be extended from its new terminal state.
     second = dispatch_history_route('POST', f'/api/geologic-history/{result["id"]}/continue',
-        worlds_root=str(tmp_path), body={'extra_myr': 100})
+        worlds_root=str(tmp_path), body={'extra_myr': 400})
     again = wait_for_history(tmp_path, second)
-    assert again['config']['duration_myr'] == 300
+    assert again['config']['duration_myr'] == 600
     assert again['continued_from']['forcing_duration_myr'] == 100
 
 

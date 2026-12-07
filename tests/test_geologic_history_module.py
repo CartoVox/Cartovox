@@ -213,10 +213,12 @@ def test_continuation_control_explains_limits_and_interval_alignment():
           continuation:{available,terminal_age_myr:terminal},snapshots:[]});
         return {disabled:node('btn-continue-history').disabled,
           reason:node('btn-continue-history').dataset.disabledReason || '',
-          note:node('history-continuation-note').textContent};
+          note:node('history-continuation-note').textContent,
+          jumps:[200,400].map(extra => !node('btn-continue-history-' + extra).disabled)};
       };
       return {ordinary:show(420,5,20),lastAllowed:show(1900,5,50),
         steps:show(2000,5,50),eras:show(1520,5,20),unaligned:show(300,5,30),
+        longerOnly:show(400,5,40), visibleAt1500:show(1500,5,20),
         legacy:show(420,5,20,false),reenabled:show(420,5,20)};
     """)
     for name in ('ordinary', 'lastAllowed', 'reenabled'):
@@ -231,3 +233,11 @@ def test_continuation_control_explains_limits_and_interval_alignment():
     assert 'whole step and snapshot intervals' in result['unaligned']['reason']
     assert result['legacy']['disabled'] is True
     assert 'no continuation checkpoint' in result['legacy']['reason']
+
+
+    assert result['ordinary']['jumps'] == [True, True]
+    assert result['lastAllowed']['jumps'] == [False, False]
+    assert result['longerOnly']['disabled'] is True
+    assert result['longerOnly']['jumps'] == [True, True]
+    assert 'original stays saved' in result['longerOnly']['note']
+    assert result['visibleAt1500']['jumps'] == [False, False]

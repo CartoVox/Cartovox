@@ -421,7 +421,7 @@ def post_history_run(worlds_root: str, _query: Query,
         substellar_lon = max(-180.0, min(180.0, float(body.get("substellar_lon_deg", 0.0))))
         seed = int(body.get("seed", 60613))
         height = max(48, min(180, int(body.get("height", 120))))
-        duration = max(100.0, min(800.0, float(body.get("duration_myr", 420))))
+        duration = max(100.0, min(1000.0, float(body.get("duration_myr", 420))))
         # Time past the present, on top of the past. The past keeps its own
         # tempo -- breakup and convergence are timed from `duration` below --
         # and the extension simply lets the cycle carry on closing.
