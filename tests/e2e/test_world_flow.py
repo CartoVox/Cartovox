@@ -268,8 +268,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # Fantasy Grounds Unity, Owlbear Rodeo and Roll20 packs (e9934035a); 54
     # with the schematic network map and the props, GM screen and standees;
     # 55 with the interlocking map tiles beside the terrain kit, and 56 with
-    # the style pack (7593bb692).
-    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 58
+    # the style pack (7593bb692); 59 in 1.1.5 with the Sea chart poster
+    # (e1c2d2250).
+    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 59
     assert menu.locator("#btn-dl-style-pack").count() == 1
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"

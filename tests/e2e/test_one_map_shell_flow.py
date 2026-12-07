@@ -134,11 +134,14 @@ def _acts_on_the_map(atlas_page, kind):
     page.locator("#map-view-menu > summary").click()
 
     # The world's own exports open over the map, which stays open; a disc,
-    # whose world is the disc, does not offer them.
+    # whose world is the disc, does not offer them, nor (since 1.1.5,
+    # e1c2d2250) the whole world's Sea chart poster beside them.
     page.locator("#btn-export-dropdown").click()
-    world_exports = page.locator('#continent-export-items [data-continent-export="world"]')
+    world_items = page.locator('#continent-export-items [data-continent-export="world"]')
+    world_exports = page.locator('#continent-export-items [data-continent-export="world"]:not([data-world-format])')
     if kind == "disc":
-        assert world_exports.is_hidden()
+        assert world_items.count() == 2
+        assert all(item.is_hidden() for item in world_items.all())
         page.locator("#btn-export-dropdown").click()
     else:
         world_exports.click()

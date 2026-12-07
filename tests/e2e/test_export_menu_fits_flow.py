@@ -116,10 +116,11 @@ def test_export_intents_preview_the_world_and_open_the_selected_format(atlas_pag
     intents = menu.locator('.export-intent')
     expect(intents).to_have_count(5)
     # Two picks per intent, except Play at the table, which since 1.0.2 also
-    # offers the Fantasy Grounds Unity, Owlbear Rodeo and Roll20 packs, and
+    # offers the Fantasy Grounds Unity, Owlbear Rodeo and Roll20 packs,
     # Share and publish (UI audit 2.1): World website, World Bible and the
-    # Spinning globe.
-    for intent, picks in zip(intents.all(), (2, 3, 5, 2, 2)):
+    # Spinning globe, and Print a poster, which since 1.1.5 offers the Sea
+    # chart poster between the Large map and the Bound atlas (e1c2d2250).
+    for intent, picks in zip(intents.all(), (3, 3, 5, 2, 2)):
         intent.locator('summary').click()
         expect(intent.locator('[data-export-format]:visible')).to_have_count(picks)
         expect(menu.locator('.export-intent[open]')).to_have_count(1)
