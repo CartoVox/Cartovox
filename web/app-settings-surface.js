@@ -169,6 +169,9 @@
       nativeInfo = event.detail || null;
       loadAppInfo();
     });
+    context.addEventListener?.('atlas:interface-language-changed', () => {
+      if (appInfo) renderAbout();
+    });
 
     async function loadAppInfo() {
       const native = nativeInfo;
@@ -276,11 +279,14 @@
       host.replaceChildren();
       aboutRows().forEach(([label, value]) => {
         const term = doc.createElement('dt');
-        term.textContent = label;
+        // The labels stay English in the copied support text; on screen they
+        // are the reader's. "Build" here is the kind of build, a noun, so it
+        // has its own key rather than the catalogue's verb.
+        term.textContent = t(label === 'Build' ? 'Build|app' : label);
         const detail = doc.createElement('dd');
         // Text nodes, never innerHTML: this renders values that came from the
         // native bridge.
-        detail.textContent = String(value);
+        detail.textContent = label === 'Build' ? t(String(value)) : String(value);
         host.append(term, detail);
       });
       // Native-only actions explain themselves rather than sitting disabled.
@@ -299,7 +305,7 @@
           const row = doc.createElement('div');
           row.className = 'settings-path-row';
           const name = doc.createElement('span');
-          name.textContent = label;
+          name.textContent = t(label);
           const code = doc.createElement('code');
           code.textContent = String(value);
           row.append(name, code);

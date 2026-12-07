@@ -81,6 +81,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Reopen CartoVox after visiting a ringworld to see its map on the inside of a slowly turning band. Reduced motion, Safe graphics and software rendering keep the tilted map.
 - The title screen responds to the pointer and draws its planet with less work. With software rendering the planet turns at 30 frames per second.
 - Settings › Performance explains which systems use the processor for builds and shows which renderer the desktop app recorded for 3D.
+- Settings › Updates & support shows the app’s version, build and platform, and the data folders, in your interface language, and follows a language change without reopening.
 
 ## Privacy
 
