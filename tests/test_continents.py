@@ -389,3 +389,70 @@ def test_old_tiles_keep_their_geometry_until_the_new_frame_is_built(tmp_path):
     assert json.loads(path.read_text()) == prior
     path.write_text(json.dumps({**current, "status": "generated", "generation": prior["generation"]}))
     assert describe(str(world), 1)["frame"]["width"] == current["levels"]["standard"]["width"]
+
+
+def _far_island_world():
+    """A 360 x 180 world: a continent with a long peninsula, a neighbouring
+    continent to its west and a far island (not near the continent) that the
+    corner of the continent's frame would cut."""
+    grid = Grid(360, 180, RADIUS)
+    land = np.zeros((grid.h, grid.w), dtype=bool)
+    land[70:90, 170:190] = True      # the continent
+    land[70:72, 190:215] = True      # ... and its peninsula east
+    land[65:95, 140:168] = True      # the neighbouring continent, two cells west
+    land[91:97, 214:220] = True      # the far island past the south-east corner
+    return grid, land
+
+
+def test_a_far_island_on_the_frame_edge_is_taken_in_whole_but_a_neighbour_is_not(tmp_path, monkeypatch):
+    grid, land = _far_island_world()
+    labels = cn.landmass_labels(grid, land)
+    rows = _rows(grid, labels)
+    world = tmp_path / "world_far_island"
+    world.mkdir()
+    np.savez_compressed(world / "world_data.npz", land=land, landmass_id=labels,
+                        elevation=np.where(land, 500.0, -3000.0).astype(np.float32))
+    summary = {"landmasses": rows, "continent_bounds": cn.continent_bounds(grid, labels, rows)}
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    (world / "world_config.json").write_text(json.dumps({"radius_km": RADIUS}))
+    (world / "world.json").write_text(json.dumps({"id": world.name, "active_revision": "r0001"}))
+
+    mainland, neighbour, island = (int(labels[80, 180]), int(labels[80, 150]), int(labels[94, 217]))
+    analysis = cn.analyse(str(world))
+    assert {c["label"] for c in analysis["continents"]} == {mainland, neighbour}
+    entry = analysis["membership"][island]
+    assert entry["distance_km"] > cn.NEARBY_ISLAND_KM + cn.world_cell_km(grid)
+    continent = next(c for c in analysis["continents"] if c["label"] == mainland)
+
+    # The mainland's own frame cuts the island and the neighbour.
+    old = cn.frame_landmass(grid, labels, mainland)
+    seen = cn.in_frame(grid, old, labels)
+    assert 0 < seen[island]["inside"] < seen[island]["cells"]
+    assert 0 < seen[neighbour]["inside"] < seen[neighbour]["cells"]
+
+    # The whole-island frame holds the island whole, with the sea margin,
+    # and still only part of the neighbour.
+    seen = continent["in_frame"]
+    assert seen[island]["inside"] == seen[island]["cells"]
+    assert 0 < seen[neighbour]["inside"] < seen[neighbour]["cells"]
+    corners = cn._corners(grid, *np.nonzero(labels == island))
+    for detail in continent["frames"].values():
+        assert detail.cut_islands == []
+        frame = detail.frame
+        x, y = frame.forward_km(*corners)
+        assert (x >= frame.x_min_km + cn.SEA_MARGIN_KM).all()
+        assert (x <= frame.x_min_km + frame.w * frame.cell_km - cn.SEA_MARGIN_KM).all()
+        assert (y <= frame.y_max_km - cn.SEA_MARGIN_KM).all()
+        assert (y >= frame.y_max_km - frame.h * frame.cell_km + cn.SEA_MARGIN_KM).all()
+        assert (np.hypot(x, y) <= detail.reach_km - cn.SEA_MARGIN_KM + 1e-7).all()
+    record = cn.continent_record(str(world), continent["number"])
+    assert record["algorithm"] == "continent-frame-4"
+    rows_in_frame = {row["label"]: row for row in record["landmasses_in_frame"]}
+    assert rows_in_frame[island]["whole"] and not rows_in_frame[neighbour]["whole"]
+    assert rows_in_frame[neighbour]["continent"] is not None
+
+    # With no rounds left the island stays cut and the frame says so.
+    monkeypatch.setattr(cn, "WHOLE_ISLAND_ROUNDS", 0)
+    capped = cn.frame_landmass_levels(grid, labels, mainland, ("standard",),
+                                      continents=[mainland, neighbour])["standard"]
+    assert capped.cut_islands == [island]

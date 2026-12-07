@@ -14,11 +14,12 @@ each continent's bounds (``continent_bounds``).
 **Frames.** :func:`frame_continent` frames a continent on a Lambert azimuthal
 equal-area grid (``frames.LAEAFrame``) centred on the middle of the smallest
 cap holding the mainland and nearby islands. The frame keeps their whole
-land and a 300 km sea margin, at a cell size set by the detail level, cut
-into 512-cell tiles with a 32-cell halo. Only tiles that hold land, or lie
-within the sea margin of land, are listed: open sea farther out is read from
-the world. The extent is the same at every level, so finer cells nest in
-coarser ones.
+land and a 300 km sea margin, and takes in whole, with the same margin, any
+other island its edge would cut (never another continent), at a cell size
+set by the detail level, cut into 512-cell tiles with a 32-cell halo. Only
+tiles that hold land, or lie within the sea margin of land, are listed:
+open sea farther out is read from the world. The extent is the same at
+every level, so finer cells nest in coarser ones.
 
 **Membership.** Every landmass inside the frame is part of the continent's
 view (owner decision 5). An island beyond it belongs to a continent when that
@@ -64,7 +65,12 @@ SCHEMA_VERSION = 1
 #: Pangaea cohort world; docs/scientific-evidence/continent-c2-2026-10-29).
 #: continent-frame-3: islands near their nearest continent enlarge the
 #: frame and receive the same sea margin as the mainland.
-ALGORITHM = "continent-frame-3"
+#: continent-frame-4 (7 December 2026): an island the frame's edge would cut,
+#: however far out, is taken in whole with its own sea margin and the frame
+#: is made again, round after round; neighbouring continents are never taken
+#: in. Maps built on an older frame keep drawing it until they are rebuilt
+#: (:func:`map_frame`).
+ALGORITHM = "continent-frame-4"
 
 #: Detail levels: (target cell in km, the most times finer than the world's
 #: cell it may be). The factor is the power of two nearest the world's cell
@@ -89,6 +95,11 @@ SEA_MARGIN_KM = 300.0
 NEARBY_ISLAND_KM = 2 * SEA_MARGIN_KM
 TILE_CELLS = 512
 HALO_CELLS = 32
+#: Rounds of taking in the islands a frame cuts: each widens the frame, which
+#: can reach another island. An island still cut after the last round (or
+#: one that cannot be projected whole from the centre) stays cut and is
+#: listed in the frame's ``cut_islands``.
+WHOLE_ISLAND_ROUNDS = 6
 
 #: A plate is the continent's when at least this share of its land rides on
 #: it; the plates under a few coastal cells are its neighbours'.
@@ -319,6 +330,8 @@ class ContinentFrame:
         self.tiles = tiles
         self.grid_tiles = grid_tiles
         self.reach_km = reach_km
+        #: Islands the frame still cuts (see :data:`WHOLE_ISLAND_ROUNDS`).
+        self.cut_islands: List[int] = []
 
     def inside(self, rows: slice = slice(None), cols: slice = slice(None)) -> np.ndarray:
         """Which cells of the frame (or of its ``[rows, cols]``) lie within
@@ -392,9 +405,23 @@ def _needed_tiles(grid, frame, x, y, nx, ny):
     return found
 
 
+def _fits(grid, island_mask, lat0, lon0) -> bool:
+    """Whether every corner of an island projects from the centre, inside
+    the plane's reach of the sphere less the sea margin."""
+    from .frames import LAEAFrame
+    probe = LAEAFrame(lat0, lon0, 1.0, 1, 1, float(grid.radius_km))
+    x, y = probe.forward_km(*_corners(grid, *_boundary_cells(grid, island_mask)))
+    if not (np.isfinite(x).all() and np.isfinite(y).all()):
+        return False
+    if getattr(grid, "plane", False):
+        return True
+    return bool(np.hypot(x, y).max() + SEA_MARGIN_KM <= 2.0 * float(grid.radius_km))
+
+
 def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVEL_ORDER,
                           land: Optional[np.ndarray] = None, *,
-                          islands: Sequence[int] = ()) -> Dict[str, ContinentFrame]:
+                          islands: Sequence[int] = (),
+                          continents: Optional[Sequence[int]] = None) -> Dict[str, ContinentFrame]:
     """Frame the landmass ``label`` and nearby ``islands`` at each detail level.
 
     The centre is the middle of the smallest cap holding them
@@ -403,6 +430,12 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
     every level shares it. ``land`` (every landmass, default ``labels > 0``)
     decides which tiles are listed: every landmass in the frame is part of
     the view, however small.
+
+    Given ``continents`` (the labels of every continent), the frame keeps
+    islands whole: any other landmass it holds only part of is taken in
+    with its own sea margin and the frame is made again, for up to
+    :data:`WHOLE_ISLAND_ROUNDS` rounds. Continents are never taken in: a
+    neighbour may show in part.
     """
     from .frames import LAEAFrame
     labels = np.asarray(labels)
@@ -411,11 +444,40 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
         raise ValueError(f"no landmass carries label {label}")
     if islands:
         mask |= np.isin(labels, islands)
-    lat0, lon0 = frame_centre(grid, mask)
-    lat0, lon0 = round(lat0, 6), round(lon0, 6)
     std_factor = level_factor(grid, "standard")
     std_cell = world_cell_km(grid) / std_factor
-    extent = _extent(grid, mask, lat0, lon0, std_cell)
+    # Never pulled in whole: the continents, this landmass and the label
+    # every landmass past the 65,534 largest shares.
+    fixed = {int(label), int(LABEL_MAX)} | {int(k) for k in (continents or ())}
+    taken = {int(k) for k in islands}
+    unfit: set = set()
+    cut: List[int] = []
+    for attempt in range(WHOLE_ISLAND_ROUNDS + 1):
+        lat0, lon0 = frame_centre(grid, mask)
+        lat0, lon0 = round(lat0, 6), round(lon0, 6)
+        extent = _extent(grid, mask, lat0, lon0, std_cell)
+        if continents is None:
+            break
+        (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
+        box = LAEAFrame(lat0, lon0, std_cell, i1 - i0, j1 - j0, float(grid.radius_km),
+                        x_min_km=i0 * std_cell, y_max_km=j1 * std_cell)
+        held = in_frame(grid, ContinentFrame(box, "standard", std_factor, [], (0, 0),
+                                             extent["reach_km"]), labels)
+        cut = sorted(k for k, v in held.items() if 0 < v["inside"] < v["cells"] and k not in fixed)
+        new = [k for k in cut if k not in taken and k not in unfit]
+        if attempt == WHOLE_ISLAND_ROUNDS or not new:
+            break
+        grow = []
+        for k in new:
+            island = labels == k
+            if _fits(grid, island, lat0, lon0):
+                grow.append(k)
+            else:
+                unfit.add(k)
+        if not grow:
+            break
+        taken.update(grow)
+        mask |= np.isin(labels, grow)
     (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
     land = labels > 0 if land is None else np.asarray(land, dtype=bool)
     land_rows, land_cols = np.nonzero(land)
@@ -452,6 +514,7 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
                                    max(c0 - HALO_CELLS, 0), min(c1 + HALO_CELLS, width)]})
         cf = ContinentFrame(frame, level, factor, tiles, (ny, nx), extent["reach_km"])
         cf.unreached_corners = extent["unreached_corners"]
+        cf.cut_islands = list(cut)
         out[level] = cf
     return out
 
@@ -685,7 +748,8 @@ def _analysed(world_dir: str, digest: str) -> Dict[str, Any]:
     continents = []
     for row in bounds:
         number, label = int(row["number"]), int(row["label"])
-        frames = frame_landmass_levels(grid, labels, label, islands=nearby.get(number, ()))
+        frames = frame_landmass_levels(grid, labels, label, islands=nearby.get(number, ()),
+                                       continents=list(continent_labels))
         seen = in_frame(grid, frames["standard"], labels)
         continents.append({"bounds": dict(row), "number": number, "label": label,
                            "name": names.get(f"L{number}"), "frames": frames,
