@@ -203,7 +203,7 @@ class ThemeImportSecurityTests(unittest.TestCase):
         self.assertEqual(result["empty"], "")
 
     def test_the_renderer_uses_text_nodes_for_every_untrusted_string(self):
-        module = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        module = (WEB / "app-settings-surface.js").read_text(encoding="utf-8")
         block = code_between(module, "function renderThemeList",
                              "function renderDraftFields")
         self.assertIn("name.textContent = theme.name", block)
@@ -344,7 +344,7 @@ class ThemeRecoveryTests(unittest.TestCase):
 
 
     def test_an_export_carries_the_theme_and_nothing_else(self):
-        module = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        module = (WEB / "app-settings-surface.js").read_text(encoding="utf-8")
         # Assert on the payload, not the whole function: the reassuring
         # sentence shown to the author legitimately contains the words this
         # test is looking for.

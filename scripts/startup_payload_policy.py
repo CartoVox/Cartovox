@@ -21,10 +21,16 @@ from urllib.parse import unquote, urlsplit
 #: before first paint, so the surface registry and its customise model are
 #: read by the shell (about 26 KB); the title screen lists profiles
 #: (workspace-profiles.js, about 17 KB); and Settings › Performance gained
-#: its build, undo and system-profile scripts (about 17 KB). Bring it back
-#: down in 1.1.5 by loading the Settings-only scripts when Settings mounts
-#: (1.1.5 board, RD7).
-LIBRARY_SCRIPT_BUDGET_BYTES = 2_340_000
+#: its build, undo and system-profile scripts (about 17 KB).
+#: Back to 2,280,000 for 1.1.5 (7 Dec, RD7): App settings' own scripts are
+#: the `settings` workspace group, asked for with the dialog's markup the
+#: first time it opens -- the dialog's behaviour (app-settings-surface.js,
+#: split from the preferences, about 55 KB), system-profile, memory-allowance
+#: and build-resources (about 22 KB) -- and the release notes (about 6 KB)
+#: load with Settings or the update card. What first paint reads stays: the
+#: preferences, the surface registry and customise model, the title screen's
+#: profile list and undo-depth, which the editors read.
+LIBRARY_SCRIPT_BUDGET_BYTES = 2_280_000
 WORKSPACE_SCRIPT_TYPE = "application/x-cartovox-workspace"
 EXECUTABLE_SCRIPT_TYPES = frozenset(("", "module", "text/javascript", "application/javascript"))
 

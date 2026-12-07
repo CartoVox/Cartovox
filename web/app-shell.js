@@ -21,7 +21,9 @@
             history: 'history', 'region-project': 'world', discover: 'discover'},
           // Create's sheet (`brief`) comes before Create and before a world:
           // opening one reads and resets the sheet the next world starts from.
-          dependencies: {create: ['brief'], world: ['planet', 'art', 'brief'], render: ['art'], manuscript: ['art']},
+          // App settings and the update card both show release notes.
+          dependencies: {create: ['brief'], world: ['planet', 'art', 'brief'], render: ['art'], manuscript: ['art'],
+            settings: ['release-notes'], 'update-card': ['release-notes']},
         });
       }
 

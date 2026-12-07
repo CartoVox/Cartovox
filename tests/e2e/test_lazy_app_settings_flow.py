@@ -120,6 +120,10 @@ def test_eager_settings_reference_measurement(atlas_page):
         response = route.fetch()
         markup = response.text().replace(
             '    <div id="app-settings-host" data-settings-fragment="app-settings.html"></div>', fragment)
+        # The dialog's own scripts were eager then too.
+        for group in ('settings', 'release-notes'):
+            markup = markup.replace(
+                f' type="application/x-cartovox-workspace" data-workspace-asset="{group}"', '')
         eager.append(markup)
         route.fulfill(response=response, body=markup)
     atlas_page.failures.ignore_navigation_aborts = True

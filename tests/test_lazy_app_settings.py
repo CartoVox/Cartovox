@@ -33,3 +33,23 @@ def test_settings_fragment_can_be_read_from_sealed_installed_assets(tmp_path):
     assert b'id="app-settings"' in body
     assert etag
     assert assets.read('../app-settings.html') is None
+
+
+def test_settings_scripts_load_with_the_dialog_and_the_library_stays_in_budget():
+    from scripts.startup_payload_policy import (
+        assert_library_budget, eager_source_bytes, source_inventory)
+    inventory = source_inventory(ROOT / 'web/index.html')
+    deferred = {row.src for row in inventory if row.deferred_workspace}
+    for script in ('app-settings-surface.js', 'system-profile.js', 'memory-allowance.js',
+                   'build-resources.js', 'release-notes.js'):
+        assert script in deferred, script
+    # First paint reads these: the preferences, Tools shown and Customise,
+    # the title screen's profile list and the editors' undo depth.
+    for script in ('app-settings.js', 'surface-registry.js', 'surface-customise.js',
+                   'workspace-profiles.js', 'undo-depth.js'):
+        assert script not in deferred, script
+    assert_library_budget(eager_source_bytes(inventory), 'source')
+    app_settings = (ROOT / 'web/app-settings.js').read_text()
+    assert "ensure('settings')" in app_settings
+    assert "settings: ['release-notes'], 'update-card': ['release-notes']" in (
+        ROOT / 'web/app-shell.js').read_text()

@@ -38,6 +38,7 @@ def settings(playwright_browser):
     page.goto("http://cartovox.test/")
     page.add_style_tag(content=(WEB / "app-settings.css").read_text(encoding="utf-8"))
     page.add_script_tag(content=(WEB / "app-settings.js").read_text(encoding="utf-8"))
+    page.add_script_tag(content=(WEB / "app-settings-surface.js").read_text(encoding="utf-8"))
     page.evaluate("""() => {
       window.createChanges = [];
       for (const control of document.querySelectorAll('#create-stand-ins input, #create-stand-ins select')) {
