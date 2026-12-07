@@ -483,20 +483,27 @@ def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
         if scope == 'continent':
             from e2e.map_shell import choose
 
-            choose(page, '#continent-projection-select', 'equirectangular')
+            # A projection sheet that has room for a place's name and mark:
+            # since the frame took in nearby islands (eea953498, 774ffa2bb)
+            # the continent's own name can crowd its one capital off the
+            # equirectangular sheet, so the next projection is read too.
+            for projection in ('equirectangular', 'albers'):
+                geometry = _read(page, f'{world_path}/continent-tile?number={number}'
+                                 f'&kind=projection-geometry&projection={projection}&symbols=1')
+                if geometry['places']:
+                    break
+            assert geometry['places'], 'a projected sheet shows a place mark'
+            choose(page, '#continent-projection-select', projection)
             page.locator('#btn-zoom-reset').click()
-            expect(page.locator('#continent-stage')).to_have_attribute('data-projection', 'equirectangular')
+            expect(page.locator('#continent-stage')).to_have_attribute('data-projection', projection)
             expect(page.locator('#continent-stage')).to_have_attribute('aria-busy', 'false', timeout=60_000)
             page.wait_for_function('Boolean(AtlasContinentMaps.instance.viewCentre())')
-            geometry = _read(page, f'{world_path}/continent-tile?number={number}'
-                             '&kind=projection-geometry&projection=equirectangular&symbols=1')
             projected = min(geometry['places'], key=lambda mark: abs(mark['x'] - .5) + abs(mark['y'] - .5))
-            frame = _read(page, f'{world_path}/continent-map?number={number}')['frame']
+            page.wait_for_function('Boolean(AtlasContinentMaps.instance.sheetBox())')
+            sheet = page.evaluate('AtlasContinentMaps.instance.sheetBox()')
             bounds = page.locator('#continent-canvas').bounding_box()
-            fit = .94 * min(bounds['width'] / frame['width'], bounds['height'] / frame['height'])
-            width = frame['width'] * fit
-            x = bounds['x'] + bounds['width'] / 2 + (projected['x'] - .5) * width
-            y = bounds['y'] + bounds['height'] / 2 + (projected['y'] - .5) * width / geometry['aspect']
+            x = bounds['x'] + sheet['x'] + projected['x'] * sheet['width']
+            y = bounds['y'] + sheet['y'] + projected['y'] * sheet['height']
             page.mouse.move(x, y)
             expect(readout).to_contain_text(projected['name'])
             page.mouse.click(x, y)
