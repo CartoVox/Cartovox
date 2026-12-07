@@ -1089,6 +1089,21 @@
                   <p class="region-level-note" id="region-level-note" data-i18n="Climate, wind and rain are solved down to about 1 km cells; finer relief, coasts and channels are drawn to match them.">Climate, wind and rain are solved down to about 1 km cells; finer relief, coasts and channels are drawn to match them.</p>
                   <p class="region-level-note disc-only" data-i18n="Peak memory depends on how many tiles are built together. Fine detail drawn from simulated ground takes less disk space per cell.">Peak memory depends on how many tiles are built together. Fine detail drawn from simulated ground takes less disk space per cell.</p>
                 </fieldset>
+
+                <!-- The disc's land share and its globe's seed, as the other
+                     shaped workshops offer them; blank leaves the request as
+                     it always was (world/disc_worlds.py clean_land_share). -->
+                <fieldset class="region-field disc-only" id="disc-land-seed">
+                  <legend data-i18n="Land and seed">Land and seed</legend>
+                  <div class="region-choice-grid">
+                    <label class="region-select"><span data-i18n="Land share">Land share</span>
+                      <input type="number" id="disc-land" data-disc-setting="target_land_fraction" min="0.05" max="0.9" step="0.01" inputmode="decimal" aria-describedby="disc-land-note"></label>
+                    <label class="region-select"><span data-i18n="Seed">Seed</span>
+                      <input type="number" id="disc-seed" min="0" max="2147483647" step="1" inputmode="numeric" aria-describedby="disc-seed-note"></label>
+                  </div>
+                  <p class="region-level-note" id="disc-land-note" data-i18n="The part of the disc that is land, from 0.05 to 0.9. Leave it blank and the planet and your words decide.">The part of the disc that is land, from 0.05 to 0.9. Leave it blank and the planet and your words decide.</p>
+                  <p class="region-level-note" id="disc-seed-note" data-i18n="The same seed and settings make the same disc. Leave it blank for a new disc each time.">The same seed and settings make the same disc. Leave it blank for a new disc each time.</p>
+                </fieldset>
               </div>
 
               <div class="create-region-side">

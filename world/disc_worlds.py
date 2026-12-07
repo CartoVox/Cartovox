@@ -117,6 +117,11 @@ DEFAULTS = {"size": "3000km", "sun": "rim", "span": "wide", "edge": "falls",
             "faces": "one", "light": "flip", "lean": "temperate"}
 #: How many faces a disc has: one, or a front and a back (world/disc_faces.py).
 FACE_COUNTS = ("one", "two")
+#: The share of the disc that is land, when the author sets one
+#: (``target_land_fraction``, the other shaped workshops' own range): its
+#: globe's sea level is solved for it over the disc alone
+#: (world/tectonics.py). Unset, the planet and the words decide, as before.
+LAND_SHARE = (0.05, 0.9)
 #: What a two-sided disc's climate will be, from its light and its lean.
 FACES_SAYS = {
     ("flip", "warm"): "Each face lit evenly as it turns to the sun: warm all over, with mild seasons, the two faces' days and seasons opposite.",
@@ -225,7 +230,25 @@ def clean_disc(body: Mapping[str, Any]) -> Dict[str, Any]:
            "preset": row["id"] if row else None}
     if two:
         out.update(clean_faces(raw))
+    land = clean_land_share(raw)
+    if land is not None:
+        out["target_land_fraction"] = land
     return out
+
+
+def clean_land_share(raw: Mapping[str, Any]) -> Optional[float]:
+    """The disc's land share (:data:`LAND_SHARE`), or None when not set."""
+    value = raw.get("target_land_fraction")
+    if value in (None, ""):
+        return None
+    try:
+        share = float(value)
+    except (TypeError, ValueError):
+        share = math.nan
+    if isinstance(value, bool) or not math.isfinite(share) \
+            or not LAND_SHARE[0] <= share <= LAND_SHARE[1]:
+        raise DiscWorldError(f"The disc's land share must be from {LAND_SHARE[0]:g} to {LAND_SHARE[1]:g}")
+    return round(share, 4)
 
 
 def clean_faces(raw: Mapping[str, Any]) -> Dict[str, Any]:
@@ -504,6 +527,9 @@ def host_overrides(disc: Mapping[str, Any]) -> Dict[str, Any]:
     sun over the hub, a star standing over the pole."""
     out: Dict[str, Any] = {"world_shape": "disc", "disc_rim_deg": float(disc["rim_deg"]),
                            "radius_km": float(disc["globe_radius_km"])}
+    if disc.get("target_land_fraction") is not None:
+        # The author's land share wins over the planet's and the words'.
+        out["target_land_fraction"] = float(disc["target_land_fraction"])
     if two_sided(disc):
         # A back: its globe's south cap, lit as its light says; its peoples
         # kept apart from the front's when they are unaware of them.

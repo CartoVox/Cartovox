@@ -60,6 +60,21 @@ def test_the_globe_is_shaped_for_the_disc_and_a_sun_over_the_hub_stands_over_its
     assert dw.host_tier(dw.clean_disc({"size": "2000km"})) == "sketch"
 
 
+def test_a_land_share_reaches_the_globe_only_when_the_author_sets_one():
+    # Unset, the disc and its globe are as they always were.
+    for faces in ("one", "two"):
+        plain = dw.clean_disc({"disc": {"faces": faces}})
+        assert "target_land_fraction" not in plain
+        assert "target_land_fraction" not in dw.host_overrides(plain)
+        assert dw.clean_disc({"disc": {"faces": faces, "target_land_fraction": ""}}) == plain
+        set_ = dw.clean_disc({"disc": {"faces": faces, "target_land_fraction": "0.55"}})
+        assert set_["target_land_fraction"] == 0.55
+        assert dw.host_overrides(set_)["target_land_fraction"] == 0.55
+    for wrong in (0.01, 0.95, "lots", True, float("nan")):
+        with pytest.raises(dw.DiscWorldError, match="land share"):
+            dw.clean_disc({"disc": {"target_land_fraction": wrong}})
+
+
 def test_the_disc_plan_says_each_level_and_its_globe_before_there_is_a_world():
     room = {"disk_free_bytes": 500 * 1024 ** 3, "disk_total_bytes": 1000 * 1024 ** 3,
             "memory_available_bytes": 32 * 1024 ** 3, "cpus": 8}

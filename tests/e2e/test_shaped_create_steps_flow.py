@@ -151,3 +151,50 @@ def test_the_disc_draws_its_climate_rings(atlas_page):
     expect(page.locator('#disc-preview-key')).to_contain_text('Two faces', timeout=15000)
     rows = scan(page)
     assert not rows, format_rows(rows)
+
+
+def test_the_disc_takes_a_land_share_and_a_seed(atlas_page):
+    """Blank, the disc is asked for as it always was; a land share and a
+    seed go with Make the disc, and one out of range is shown, not sent."""
+    page = atlas_page.page
+    sent = []
+
+    def grab(route):
+        sent.append(route.request.post_data_json)
+        route.fulfill(status=400, json={'error': 'Held by the journey'})
+    page.route('**/api/region-world/host', grab)
+    open_library_shape(page, 'disc')
+    make = page.locator('#btn-region-find')
+    make.wait_for(state='visible')
+    land = page.get_by_role('spinbutton', name='Land share')
+    seed = page.get_by_role('spinbutton', name='Seed')
+    expect(land).to_have_value('')
+    expect(seed).to_have_value('')
+    expect(page.locator('#disc-land-note')).to_be_visible()
+    with page.expect_response('**/api/region-world/host'):
+        make.click()
+    expect(page.locator('#region-describe-status')).to_have_text('Held by the journey')
+    assert 'seed' not in sent[-1] and 'target_land_fraction' not in sent[-1]['disc']
+    land.fill('0.95')
+    make.click()
+    assert not land.evaluate('field => field.validity.valid')
+    assert len(sent) == 1
+    land.fill('0.45')
+    seed.fill('4242')
+    with page.expect_response('**/api/region-world/host'):
+        make.click()
+    assert len(sent) == 2
+    assert sent[-1]['seed'] == 4242 and sent[-1]['disc']['target_land_fraction'] == 0.45
+    # Each held request is reported in the console once, the last a moment
+    # after its response.
+    message = 'Failed to load resource: the server responded with a status of 400 (Bad Request)'
+    errors = atlas_page.failures.console_errors
+    for _ in range(100):
+        if errors.count(message) >= len(sent):
+            break
+        page.wait_for_timeout(50)
+    assert errors.count(message) == len(sent)
+    for _ in sent:
+        errors.remove(message)
+    rows = scan(page)
+    assert not rows, format_rows(rows)

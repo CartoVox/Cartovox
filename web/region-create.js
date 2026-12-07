@@ -296,6 +296,11 @@
         span: el('disc-span')?.value || 'wide', edge: el('disc-edge')?.value || 'falls',
         warm: el('disc-warm')?.value || 'rim', band: el('disc-band')?.value || 'usual',
         cold: el('disc-cold')?.value || 'none',
+        // The author's land share, only when one is set: blank leaves the
+        // planet and the words to decide, as before. One out of range is
+        // shown by its field (find), never read.
+        ...(el('disc-land')?.value && el('disc-land').checkValidity()
+          ? { target_land_fraction: Number(el('disc-land').value) } : {}),
         // A ring placed or a band sized at a distance of the author's own.
         ...Object.fromEntries(['warm', 'band', 'cold']
           .filter(name => el(`disc-${name}`)?.value === 'custom')
@@ -331,6 +336,13 @@
       hide('disc-cold-km-field', two || hubSun || body.cold !== 'custom');
       hide('disc-band-field', two);
       hide('disc-band-km-field', two || body.band !== 'custom');
+    }
+
+    /* The seed the disc's globe is built from, or null for a new one. */
+    function discSeed() {
+      const field = el('disc-seed');
+      if (shape() !== 'disc' || !field || field.value === '') return null;
+      return Number(field.value);
     }
 
     /* The disc's diameter, as the sheet says it. */
@@ -563,6 +575,7 @@
         for (const name of ['warm', 'band', 'cold']) {
           if (el(`disc-${name}-km`) && kept.disc[`${name}_km`]) el(`disc-${name}-km`).value = kept.disc[`${name}_km`];
         }
+        if (el('disc-land')) el('disc-land').value = kept.disc.target_land_fraction ?? '';
       }
       syncDiscSun();
       set(el('region-latitude'), kept.latitude_band);
@@ -849,8 +862,10 @@
       const { polity: _polity, ...steering } = values.choices || {};
       // A disc's Edge is drawn, not built: a new one keeps its globe.
       const { edge: _edge, ...disc } = values.disc || {};
+      // A disc's own seed builds its globe again; none keeps the key as it was.
+      const seed = values.shape === 'disc' ? discSeed() : null;
       return JSON.stringify([values.brief, plan?.host?.tier || '', steering, values.orbit || {},
-        values.shape || 'region', disc]);
+        values.shape || 'region', disc, ...(seed === null ? [] : [seed])]);
     }
 
     function progress(barId, stepId, data) {
@@ -904,6 +919,14 @@
 
     async function find() {
       if (busy) return;
+      // A disc's land share or seed that is out of range is shown, not sent.
+      if (shape() === 'disc') {
+        const wrong = ['disc-land', 'disc-seed'].map(el).find(field => field && !field.checkValidity());
+        if (wrong) {
+          wrong.reportValidity();
+          return;
+        }
+      }
       const values = inputs();
       const chosenLevel = plan?.levels?.[values.level];
       if (chosenLevel && chosenLevel.estimate?.fits === false) {
@@ -922,9 +945,10 @@
           pendingReplace = null;
           host = null;
           const name = String(el('region-name')?.value || '').trim();
+          const seed = values.shape === 'disc' ? discSeed() : null;
           status('region-describe-status', t('Building its planet…'));
           const { ok, body } = await postJson('/api/region-world/host', {
-            ...values, ...(name ? { name } : {}), ...(replaces ? { replaces } : {}) });
+            ...values, ...(seed === null ? {} : { seed }), ...(name ? { name } : {}), ...(replaces ? { replaces } : {}) });
           if (!ok) {
             status('region-describe-status', body.error || t('The planet could not be started.'), 'error');
             return;
@@ -957,7 +981,8 @@
             el('region-candidates-note').textContent = ended.error || t('The planet could not be built.');
             return;
           }
-          host = { worldId: ended.world_id, key: hostKey(values), at: Date.now() };
+          host = { worldId: ended.world_id, key: hostKey(values), at: Date.now(),
+            ...(Number.isInteger(body.seed) ? { seed: body.seed } : {}) };
         }
         show('candidates');
         await search(values);
@@ -987,6 +1012,8 @@
       if (busy || shape() !== 'disc') return;
       const replaces = host?.worldId;
       host = null;
+      // A new seed: the one set would only make the same disc again.
+      if (el('disc-seed')) el('disc-seed').value = '';
       // The globe searched for these choices goes with them when the next
       // one is asked for (post_region_world_host "replaces").
       if (replaces) pendingReplace = replaces;
@@ -1036,7 +1063,7 @@
         list.innerHTML = row ? `<li><button type="button" class="region-candidate${back ? ' disc-two-faces' : ''}" data-region-candidate="0" aria-pressed="false">
           ${back ? `<span class="disc-face-previews"><img src="${escapeHtml(row.preview)}" alt="${escapeHtml(t('The front'))}"><img src="${escapeHtml(back.preview)}" alt="${escapeHtml(t('The back'))}"></span>`
             : `<img src="${escapeHtml(row.preview)}" alt="${escapeHtml(t('The disc'))}">`}
-          <span class="region-candidate-head"><strong>${escapeHtml(t('The disc'))}</strong></span>
+          <span class="region-candidate-head"><strong>${escapeHtml(t('The disc'))}</strong>${Number.isInteger(host?.seed) ? `<span class="region-candidate-score">${escapeHtml(t('Seed {seed}', { seed: host.seed }))}</span>` : ''}</span>
           <span class="region-candidate-facts">${escapeHtml(back ? `${t('The front')}: ${discModel(row).facts}` : discModel(row).facts)}</span>
           ${back ? `<span class="region-candidate-facts">${escapeHtml(`${t('The back')}: ${discModel(back).facts}`)}</span>` : ''}
         </button></li>` : '';
@@ -1082,6 +1109,7 @@
         [t('Size'), t('A disc {size} km across', { size: discSize() })],
         [t('Detail'), `${t(LEVEL_NAMES[values.level])} · ${levelPlan ? cellText(levelPlan.cell_m) : ''}`],
         [t('Climate'), discModel(row).facts],
+        ...(Number.isInteger(host?.seed) ? [[t('Seed'), String(host.seed)]] : []),
         [t('Estimate'), levelPlan ? levelModel(levelPlan).estimate : ''],
       ] : [
         [t('Size'), dimensionsText(candidates.size.width_km, candidates.size.height_km)],
