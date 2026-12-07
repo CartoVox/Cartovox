@@ -149,6 +149,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "mountain_guide": "tectonics",
     "geologic_history": "tectonics",
     "geologic_history_jobs": "tectonics",
+    # Age my world: a saved globe's plates run forward (world/geologic_from_world.py).
+    "geologic_from_world": "tectonics",
     # Deep Time's saved continuation reads the grid it resumes on.
     "geologic_checkpoint": "tectonics",
     "frame": "tectonics",

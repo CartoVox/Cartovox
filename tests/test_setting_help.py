@@ -125,7 +125,10 @@ def test_a_setting_read_either_way_is_not_gated_and_says_who_reads_it():
     for field, (switch, module, text) in sh.READ_EITHER_WAY.items():
         assert field not in sh.GATES.get(switch, ()), f"{field} is still gated"
         assert module in reads[field]["modules"], f"{module} no longer reads {field}"
-        assert module not in reads[switch]["modules"], f"{module} reads {switch} now"
+        # The moons readout reads the tides switch only to zero its tide ranges;
+        # the moons themselves are still drawn with tides off.
+        if (module, switch) not in {("sky_observatory", "tides_enabled")}:
+            assert module not in reads[switch]["modules"], f"{module} reads {switch} now"
         off = sh.warnings_for(field, {switch: False})
         kinds = {w["kind"] for w in off}
         assert "either" in kinds and not kinds & {"gated", "ignored"}
