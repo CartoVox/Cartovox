@@ -48,14 +48,18 @@ def built(tmp_path_factory):
     cfg, _ = enforce_studio_quality(get_preset_config("balanced"), tier="sketch")
     build_world(dataclasses.replace(cfg, seed=11, out_dir=world), atlas_enabled=False,
                 prepare_deferred_atlas=False)
-    rows = cn.analyse(world)["continents"]
-    number = min(rows, key=lambda c: c["frames"]["standard"].frame.w
-                 * c["frames"]["standard"].frame.h)["number"]
+    analysis = cn.analyse(world)
+    continent = min(analysis["continents"], key=lambda c: c["frames"]["standard"].frame.w
+                    * c["frames"]["standard"].frame.h)
+    number = continent["number"]
     gen.generate(world, number, workers=1)
     patch = pytest.MonkeyPatch()
     patch.setattr(rm, "DETAIL_LEVELS", {"standard": 300, "high": 600, "ultra": 1200})
-    frame = cv._frame(world, number)
-    rid = rm.create_region(world, {"kind": "centre", "lat": frame.lat0, "lon": frame.lon0,
+    # Anchor the inland probe to the mainland. The map frame also covers
+    # nearby islands and its centre can lie offshore.
+    mainland = analysis["labels"] == continent["label"]
+    lat, lon = cn.frame_centre(analysis["grid"], mainland)
+    rid = rm.create_region(world, {"kind": "centre", "lat": round(lat, 6), "lon": round(lon, 6),
                                    "width": 300, "height": 240}, "Probe")["id"]
     # The catalogue needs a fixed, small map; other tests exercise admission
     # against low RAM. The free memory of concurrent test workers varies.
