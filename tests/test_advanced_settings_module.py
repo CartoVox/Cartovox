@@ -144,8 +144,9 @@ def test_numeric_inputs_clamp_and_gate_help_refresh_is_debounced():
     assert result["delays"] == [200, 900]
     assert result["dirty"] is True
     assert result["status"] == "1 override will apply to the next generate."
-    # The index entry's word for Advanced: how many differ from the preset.
-    assert result["badge"] == "1 changed"
+    # The index entry's word for Advanced: its search (no schema is loaded
+    # here, so no field count) and how many differ from the preset.
+    assert result["badge"] == "Search settings · 1 changed"
     assert result["timers"] == 1  # the transient clamp highlight remains
     assert result["calls"] == ["draft", "contract"]
 
