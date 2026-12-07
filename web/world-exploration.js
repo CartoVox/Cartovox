@@ -1440,14 +1440,14 @@
           'length-m', stats.mean_land_elevation_m, 0)],
         ['Highest point', displayUnit(
           'length-m', stats.highest_elevation_m, 0)],
-        ['Ecology', stats.dominant_biome || '—'],
+        ['Ecology', stats.dominant_biome ? t(stats.dominant_biome) : '—'],
         ['Mean climate', stats.mean_temperature_c == null ? '—'
           : `${displayUnit('temperature-c', stats.mean_temperature_c, 1)} · ${displayUnit('precipitation-mm', stats.mean_rainfall_mm || 0, currentUnits() === 'imperial' ? 1 : 0)}`],
-        ['Largest realm', stats.dominant_realm || 'Unclaimed / mixed'],
+        ['Largest realm', stats.dominant_realm || t('Unclaimed / mixed')],
       ];
       doc.getElementById('region-summary').innerHTML = entries.map(
         ([label, value]) =>
-          `<div class="region-stat"><span>${escapeHtml(label)}</span><strong title="${escapeHtml(value)}">${escapeHtml(value)}</strong></div>`
+          `<div class="region-stat"><span data-i18n="${escapeHtml(label)}">${escapeHtml(t(label))}</span><strong>${escapeHtml(value)}</strong></div>`
       ).join('') + `<p class="region-narrative">${
         (region.narrative || []).map(escapeHtml).join('. ')}${
         region.narrative?.length ? '.' : ''}</p>${smallLensNote(region)}`;
@@ -1525,7 +1525,7 @@
         `<option value="${value}" ${value === selectedRadius ? 'selected' : ''}>${escapeHtml(displayUnit('distance-km', value, 0))}</option>`
       ).join('');
       view.innerHTML = (data.views || []).map(row =>
-        `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`
+        `<option value="${escapeHtml(row.id)}" data-i18n="${escapeHtml(row.label)}">${escapeHtml(t(row.label))}</option>`
       ).join('');
     }
 

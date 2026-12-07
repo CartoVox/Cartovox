@@ -179,6 +179,7 @@ LAYOUT = frozenset({
     "test_move_island_flow.py",
     "test_nations_flow.py",
     "test_no_clipped_text.py",
+    "test_area_preview_language_flow.py",
     "test_notes_inbox_flow.py",
     "test_oblique_controls_flow.py",
     "test_panel_contract_flow.py",

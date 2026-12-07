@@ -4208,7 +4208,12 @@ g.plate-mark * { vector-effect: none; }
   z-index: 2;
   background: var(--dock-bg);
 }
-.region-controls { display: grid; grid-template-columns: minmax(0, 1.3fr) .8fr .8fr; gap: var(--space-2); padding: 10px var(--space-3); }
+/* Move the close-up, then the named region, on rows of their own: the
+   region and the map view carry the longest words (German's "Auf der Karte
+   wählen", a region's own title) and a third of the panel cut them. */
+.region-controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-2); padding: 10px var(--space-3); }
+.region-controls > button, .region-controls label:first-of-type { grid-column: 1 / -1; }
+.region-controls > button { justify-self: start; }
 .region-controls label { display: grid; gap: var(--space-1); min-width: 0; color: var(--ink-3); font-size: var(--text-2xs); letter-spacing: .05em; text-transform: uppercase; }
 .region-controls select { width: 100%; min-height: 31px; padding: var(--space-1) var(--space-5) var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunken); color: var(--ink); font: var(--text-xs) var(--sans); }
 .region-map-frame { margin: 0 var(--space-3); overflow: hidden; aspect-ratio: 2 / 1; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunken); }
@@ -4216,7 +4221,7 @@ g.plate-mark * { vector-effect: none; }
 .region-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin: var(--space-3) var(--space-3); overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--line); }
 .region-stat { min-width: 0; padding: var(--space-2); background: var(--bg-panel); }
 .region-stat span { display: block; color: var(--ink-3); font-size: var(--text-2xs); letter-spacing: .06em; text-transform: uppercase; }
-.region-stat strong { display: block; margin-top: var(--space-1); overflow: hidden; color: var(--ink); font-size: var(--text-sm); text-overflow: ellipsis; white-space: nowrap; }
+.region-stat strong { display: block; margin-top: var(--space-1); color: var(--ink); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .region-narrative { grid-column: 1 / -1; padding: var(--space-2) var(--space-3); background: var(--bg-panel); color: var(--ink-2); font-family: var(--serif); font-size: var(--text-sm); line-height: 1.45; }
 .region-nearby { padding: 0 var(--space-3) var(--space-3); }
 .region-nearby > strong { display: block; margin-bottom: 6px; color: var(--ink-3); font-size: var(--text-2xs); letter-spacing: .08em; text-transform: uppercase; }
@@ -8149,8 +8154,6 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .map-measure-saved { flex: 0 0 auto; width: 100%; }
   .map-measure-list { max-height: 52px; }
   .region-explorer { inset: 8px 8px 48px; width: auto; max-height: none; }
-  .region-controls { grid-template-columns: minmax(0, 1fr) 1fr; }
-  .region-controls label:first-child { grid-column: 1 / -1; }
   .region-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lore-overlay-panel { top: 8px; left: 8px; }
   .lore-feature-card { top: 8px; right: 8px; }
