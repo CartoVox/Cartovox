@@ -27,6 +27,13 @@ def test_five_languages_persist_switch_and_leave_authored_data(atlas_page,tmp_pa
         selector.select_option(language)
         expect(page.locator('html')).to_have_attribute('lang',language)
         expect(dialog.locator('#settings-heading-appearance')).to_have_text(appearance)
+        # The command and the new workshop reuse the published feature names.
+        action = page.evaluate("AtlasInterfaceLanguage.t('Export a Deep Time video or GIF')")
+        feature = {'de': 'Tiefen Zeit', 'fr': 'Temps géologiques', 'es': 'Tiempo geológico',
+                   'pt': 'Tempo geológico', 'pl': 'Czasu geologicznego'}[language]
+        assert feature in action
+        if language == 'de':
+            assert 'Startwert' in page.evaluate("AtlasInterfaceLanguage.t('A new random seed')")
         assert page.evaluate("lang=>JSON.parse(localStorage.getItem('cartovox.appPreferences.v1')).appearance.language===lang",language)
         # Newly mounted explicit UI gets the same messages; ordinary authored
         # text with the same words stays verbatim, including field values.

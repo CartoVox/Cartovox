@@ -64,6 +64,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Title screen and settings
 
+- The five translated interfaces use consistent names for Deep Time, seeds, candidate worlds and their controls. Measurements and French punctuation follow the local number and spacing conventions.
 - The What’s new tour opens the 1.1.5 controls for Deep Time, maps, moons and optional usage reports.
 - Reopen CartoVox after visiting a ringworld to see its map on the inside of a slowly turning band. Reduced motion, Safe graphics and software rendering keep the tilted map.
 - The title screen responds to the pointer and draws its planet with less work. With software rendering the planet turns at 30 frames per second.
