@@ -72,6 +72,12 @@ def test_brief_reference_inserts_examples_into_story_and_limits(atlas_page):
     page.wait_for_function("state.briefReading?.cues.some(cue => cue.field === 'settings.axial_tilt_deg')")
     expect(page.locator("#brief-thesis-reading")).to_contain_text("Methane or acid seas")
 
+    story.fill("A chain of islands under twin suns with several moons.")
+    page.wait_for_function("""state.briefReading?.cues.some(cue => cue.field === 'settings.star_system')
+      && state.briefReading.cues.some(cue => cue.value === 'archipelago')""")
+    expect(page.locator("#brief-thesis-reading")).to_contain_text("Sky setup")
+    story.fill("A sea of liquid methane. Tilt 30°.")
+
     page.locator("#brief-tab-limits").click()
     prefer = page.locator("#brief-prefer")
     prefer.fill("many islands")

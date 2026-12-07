@@ -498,10 +498,16 @@ BUILT_QUALIFIERS = (
 #: "Ancient observatories", "ancient stone towers": history, not terrain.
 ANCIENT_BUILT = rf"\bancient\s+{BUILT_QUALIFIERS}{BUILT_THINGS}\b"
 
+_RELATIVE_STRAIT = re.compile(
+    r"\b(?:split|divided|separated|parted) by (?:an?\s+)?"
+    r"(?:[\w-]+\s+){0,3}(?:straits?|sea channels?|narrows)\b")
+_STRAIT_PAIR = re.compile(r"\b(?:two|2) (?:major |great )?(?:continents|landmasses)\s+"
+               + _RELATIVE_STRAIT.pattern)
 THESIS_CUES = (
     # --- the silhouette ---------------------------------------------------
     (r"\b(archipelag\w*|island chains?|scattered islands|thousand islands|"
      r"shattered isles|island realms?|sea of islands|island kingdoms|"
+     r"chains? of islands|strings? of islands|scattering of islands|islands scattered across|"
      r"island nations|countless islands|islands everywhere|island-?strewn)\b",
      "topology.archetype", "archipelago", Text("a shattered archipelago")),
     # A plain "sea" is an inner one only where the words put it inside the
@@ -522,8 +528,8 @@ THESIS_CUES = (
      "topology.archetype", "pangaea", Text("one great continent")),
     # The other four land shapes had no words at all, so the app's own
     # example descriptions for them suggested some other shape.
-    (r"\b(rifted (?:world|continents?|lands?)|a world of rifts|"
-     r"(?:continent|land|world) (?:is )?tearing in half|torn continents?)\b",
+    (r"\b(rifted (?:world|continents?|lands?)|a world of rifts|continent splitting along deep rift valleys|"
+     r"(?:continent|land|world) (?:is )?tearing in half|torn continents?|continent tearing itself apart|split landmass)\b",
      "topology.archetype", "rifted", Text("a rifted world")),
     (r"\b(drowned continents?|flooded continents?|sunken continents?|"
      r"half-?drowned (?:lands?|continents?)|"
@@ -532,13 +538,14 @@ THESIS_CUES = (
     (r"\b(fjord ?lands?|reaching peninsulas|a world of (?:fjords|peninsulas)|"
      r"peninsulas everywhere)\b",
      "topology.archetype", "fjordland", Text("a fjordland of peninsulas")),
-    (r"\b(ring of land|belt of land|girdle (?:of land|around)|"
+    (r"\b(ring of land|belt of land|belt of (?:hot|warm) land (?:along|around) the equator|girdle (?:of land|around)|"
      r"equatorial (?:belt|ring|continent)|ring continent|"
      r"land (?:circles|girdles|rings) the (?:world|equator|planet))\b",
      "topology.archetype", "equatorial_belt", Text("an equatorial belt of land")),
     (r"\b(twin continents?|two continents|two great continents|two worlds|"
      r"paired continents|facing continents|two hemispheres)\b",
      "topology.archetype", "twin_hemispheres", Text("twin continents")),
+    (_STRAIT_PAIR.pattern, "topology.archetype", "rifted", Text("a rifted world")),
     # An old world and a new one: a wide, islandless ocean between two
     # zones of continents, whatever the silhouette.
     (r"\b(old worlds? and (?:the |a )?new worlds?|the new world|"
@@ -610,7 +617,7 @@ THESIS_CUES = (
      r"rainy|rain-?lashed|rain-?swept|soggy|damp|drizzl\w*|"
      r"wet(?!\s+seasons?))\b",
      "climate.wetness", "lush", Text("lush, wet lands")),
-    (r"\b(deserts?|arid|droughts?|dry ?lands?|drylands?|parched|dust ?bowls?|"
+    (r"\b(deserts?|arid|droughts?|world of ergs|sandy ergs|dry ?lands?|drylands?|parched|dust ?bowls?|"
      r"waste(?:land)?s?|badlands?|salt ?flats?|salt ?pans?|dunes?|rainless|"
      r"scrub|sun-?baked|dusty|sand ?seas?|thirsty lands?|"
      r"dry (?:world|planet|continents?|climate|country|interior))\b",
@@ -781,7 +788,7 @@ THESIS_CUES = (
 #: table, pasting its own example produced no suggestion at all.
 THESIS_PLANET_CUES = (
     (r"\b(great moon|huge moon|enormous moon|vast tides?|macrotidal|"
-     r"tide ?tables?|tidal flats?|tidal races?|the tide crosses|"
+     r"strong tides?|great tides?|tide ?tables?|tidal flats?|tidal races?|the tide crosses|"
      r"moon drags)\b",
      "macrotidal", Text("a great moon and macrotidal coasts")),
     (r"\b(turns once a month|month-?long days?|the long day|slow rotator|"
@@ -837,6 +844,13 @@ THESIS_PLANET_CUES = (
 _GLOBAL_VOLCANIC_CHAINS = {"n_hotspots": 15, "hotspot_chain_length": 9}
 
 THESIS_SETTING_CUES = (
+    # These are the switches used by Discover's ringed and binary worlds.
+    (r"\b(ringed worlds?|ringed planets?|planetary rings|a ring across the sky|"
+     r"bright rings around the planet|girdled by broad bright rings)\b",
+     {"rings_enabled": True}, Text("Planetary rings")),
+    (r"\b(two suns|twin suns|binary stars?|binary suns?|double star|"
+     r"planet orbiting two stars|world circling a pair of stars)\b",
+     {"star_system": "circumbinary"}, Text("Two suns")),
     # --- the crust --------------------------------------------------------
     (r"\b(many plates|restless crust|shattered crust|plate boundaries "
      r"everywhere|a crust in pieces|grinding plates)\b",
@@ -918,10 +932,10 @@ THESIS_SETTING_CUES = (
     (r"\b(fierce sun|blazing star|bright sun|white sun|hard light)\b",
      {"star_luminosity_solar": 1.6, "orbital_distance_au": 1.28},
      Text("a bright star, further out")),
-    (r"\b(long years?|the year is long|a year of|slow year)\b",
+    (r"\b(long years?|the year is long|a year of|slow year|long seasons)\b",
      {"year_length_days": 900.0},
      Text("a long year")),
-    (r"\b(short days?|fast-?spinning|quick rotation|the day is short|"
+    (r"\b(short days?|fast-?spinning|fast spin|rapid rotation|quick rotation|the day is short|"
      r"racing sun)\b",
      {"day_length_hours": 15.0},
      Text("a short day and strong Coriolis")),
@@ -1226,14 +1240,11 @@ DISC_WORLD_WORDS = (r"\b(flat world|flat earth|flat disc|flat disk|disc world|di
                     r"worlds edge|falls off the edge|fall off the edge|rimfall)\b")
 
 THESIS_UNSUPPORTED = (
-    (r"\b(two moons|twin moons|three moons|second moon|many moons|"
+    (r"\b(two moons|twin moons|three moons|second moon|many moons|several moons|multiple moons|"
      r"moons hang)\b",
      Text("Create shapes one dominant moon. After the build, add up to eight more "
           "in Sky & planet, Sky setup: their tides add to the coast's, and a check "
           "says whether the moons keep their orbits.")),
-    (r"\b(ringed (world|planet)|the rings?|a ring across the sky)\b",
-     Text("Rings aren't modelled, so they cast no shadow and add no light. Keep "
-          "them in your story.")),
     # A flat, round world with an Edge is a disc world (world/disc_worlds.py):
     # the reading points at its own way to begin, as it does at Exomoon mode.
     (DISC_WORLD_WORDS,
@@ -1264,9 +1275,6 @@ THESIS_UNSUPPORTED = (
      Text("A genre doesn't shape the ground by itself. Say what the land, "
           "climate and peoples are like, or begin from one under Start from "
           "a genre.")),
-    (r"\b(binary (star|sun)s?|two suns|twin suns|double star)\b",
-     Text("CartoVox models one star. A second sun can be part of your story, but "
-          "it won't change the sunlight or the seasons.")),
     (r"\b(floating islands?|sky ?islands?|islands? in the sky|"
      r"levitating (rock|stone|land))\b",
      Text("CartoVox can't build floating land as terrain. It can be one of the "
@@ -1739,9 +1747,6 @@ def _mark_overrides(cues: List[Dict[str, Any]], settings: Any,
 
 # A candidate may contain a narrow channel, but the brief cannot place one
 # between specific landmasses or require their compass alignment.
-_RELATIVE_STRAIT = re.compile(
-    r"\b(?:split|divided|separated|parted) by (?:an?\s+)?"
-    r"(?:[\w-]+\s+){0,3}(?:straits?|sea channels?|narrows)\b")
 _NORTH_SOUTH = re.compile(r"\b(?:north\s*[-–/]\s*south|south\s*[-–/]\s*north)\b")
 _PLACED_ISLANDS = re.compile(
     # Floating isles are placed as authored places of power by thesis_places.
@@ -1979,6 +1984,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
         if any(match.start() < end and start < match.end() for start,end in [*switch_spans,*numeric_spans]):
             continue
+        if value == "twin_hemispheres" and _STRAIT_PAIR.match(lowered, match.start()):
+            # The author placed the coasts next to each other. Twin Hemispheres
+            # puts an ocean between them; the rifted cue keeps narrow seas.
+            continue
         if field == "topology.archetype" and value in _COUNTED_SILHOUETTES:
             if any(match.start() < end and start < match.end()
                    for start, end in counts["size_spans"]):
@@ -2018,7 +2027,9 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         # sea with a place is still a sea the world must hold: it is kept
         # aside, and becomes the must-have below when another silhouette
         # holds the geography ("one continent with a central inland sea").
-        if any(
+        # The qualified strait is both a narrow-sea silhouette and a local
+        # width the generator cannot promise. Preserve its separate warning.
+        if _pattern != _STRAIT_PAIR.pattern and any(
                 match.start() < end and start < match.end()
                 for start, end in places["spans"]):
             if ((field, value) == ("topology.archetype", "inland_sea")
@@ -2198,8 +2209,9 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             setting_hits,
             key=lambda hit: hit[0].start()):
         evidence = match.group(0)
-        if "resource_mountain_bias" in values and (_negated(lowered, match) or
-                re.search(r"\b(?:not|without|no|avoid)\s+(?:any\s+)?$", lowered[max(0, match.start()-32):match.start()])):
+        if ({"resource_mountain_bias", "rings_enabled", "star_system"} & values.keys()
+                and (_negated(lowered, match) or
+                re.search(r"\b(?:not|without|no|avoid)\s+(?:a\s+|any\s+)?$", lowered[max(0, match.start()-32):match.start()]))):
             continue
         if re.fullmatch(r"(?:ash(?:en)?|blighted|cursed) waste(?:land)?s?", match.group(0)):
             negated = _negated(lowered, match)
@@ -3735,6 +3747,7 @@ def _split_alternatives(body: str) -> List[str]:
 #: author would ever type. Those rows declare what to show instead.
 #: Keyed by a distinctive fragment of the pattern it belongs to.
 PHRASE_EXAMPLES = {
+    _STRAIT_PAIR.pattern: ("two continents divided by a narrow strait", "2 landmasses separated by a sea channel"),
     "metal[ -]rich": ("metal-rich mountains", "ore-rich mountains", "mountains rich in metals"),
     "polities|empires": ("six warring realms", "6 territories",
                          "three kingdoms", "4 rival nations"),

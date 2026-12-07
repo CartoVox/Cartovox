@@ -244,7 +244,11 @@ def test_a_planet_cue_agrees_when_that_planet_is_already_chosen():
 def test_what_atlas_cannot_model_is_said_rather_than_ignored():
     reading = B.read_thesis(
         "A ringed world with two moons, tidally locked under twin suns.")
-    assert len(reading["unsupported"]) >= 3
+    settings = {key: value for cue in reading["cues"] if cue["kind"] == "setting"
+                for key, value in cue["value"].items()}
+    assert settings["star_system"] == "circumbinary"
+    assert settings["rings_enabled"] is True
+    assert not any("one star" in note or "no shadow" in note for note in reading["unsupported"])
     assert all("moon" not in cue["label"] for cue in reading["cues"]), (
         "an unmodelled request must not be dressed up as an applied control")
     assert any("Sky setup" in note for note in reading["unsupported"])
@@ -714,3 +718,42 @@ def test_every_genre_start_asks_for_a_different_world():
     assert len(set(readings.values())) == len(readings)
 
 
+
+@pytest.mark.parametrize("story, field, value", [
+    ("Only a scattering of islands above it.", "topology.archetype", "archipelago"),
+    ("Warm green islands scattered across tropical seas.", "topology.archetype", "archipelago"),
+    ("A string of islands.", "topology.archetype", "archipelago"),
+    ("Two continents divided by a narrow strait.", "topology.archetype", "rifted"),
+    ("2 landmasses separated by a sea channel.", "topology.archetype", "rifted"),
+    ("Two continents across a wide ocean.", "topology.archetype", "twin_hemispheres"),
+    ("A belt of hot land along the equator.", "topology.archetype", "equatorial_belt"),
+    ("A great continent splitting along deep rift valleys.", "topology.archetype", "rifted"),
+    ("A continent tearing itself apart.", "topology.archetype", "rifted"),
+    ("A world of ergs.", "climate.wetness", "arid"),
+    ("Strong tides.", "planet.profile", "macrotidal"),
+    ("Fast spin and long seasons.", "settings.day_length_hours", {"day_length_hours": 15.0}),
+    ("Fast spin and long seasons.", "settings.year_length_days", {"year_length_days": 900.0}),
+    ("Two suns cross a belt of desert.", "settings.star_system", {"star_system": "circumbinary"}),
+    ("Girdled by broad bright rings.", "settings.rings_enabled", {"rings_enabled": True}),
+])
+def test_discover_and_tester_phrases_reach_their_controls(story, field, value):
+    reading = B.read_thesis(story)
+    assert any(cue["field"] == field and cue["value"] == value for cue in reading["cues"])
+
+
+@pytest.mark.parametrize("story", ["The rings of a tree.", "No twin suns.", "Not a ringed world."])
+def test_incidental_or_declined_sky_phrases_leave_the_sky_alone(story):
+    assert not any(cue["field"] in {"settings.rings_enabled", "settings.star_system"}
+                   for cue in B.read_thesis(story)["cues"])
+
+
+def test_several_moons_names_the_sky_setup_instead_of_changing_the_primary():
+    reading = B.read_thesis("Several moons rise over the coast.")
+    assert any("Sky setup" in note for note in reading["unsupported"])
+    assert not any("moon" in cue["field"] for cue in reading["cues"])
+
+def test_channel_between_continents_keeps_both_the_count_and_local_limit():
+    reading = B.read_thesis("Two continents divided by a narrow strait.")
+    assert any(cue["field"] == "must_have.continent_count" for cue in reading["cues"])
+    assert any("Inspect the channels" in note for note in reading["unsupported"])
+    assert not any(cue["value"] == "twin_hemispheres" for cue in reading["cues"])
