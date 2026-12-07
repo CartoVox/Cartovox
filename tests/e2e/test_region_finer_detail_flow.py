@@ -37,11 +37,13 @@ def _region(world_dir):
     from world import continents as cn
     from world import region_generation as rg
     from world import region_maps as rm
-    rows = cn.analyse(str(world_dir))["continents"]
-    smallest = min(rows, key=lambda c: c["frames"]["standard"].frame.w
+    analysis = cn.analyse(str(world_dir))
+    smallest = min(analysis["continents"], key=lambda c: c["frames"]["standard"].frame.w
                    * c["frames"]["standard"].frame.h)
-    frame = smallest["frames"]["standard"].frame
-    extent = {"kind": "centre", "lat": frame.lat0, "lon": frame.lon0, "width": 50,
+    # The middle of the continent's own land: since eea953498 its map frame
+    # also takes in nearby islands, and the frame's centre can lie offshore.
+    lat, lon = cn.frame_centre(analysis["grid"], analysis["labels"] == smallest["label"])
+    extent = {"kind": "centre", "lat": round(lat, 6), "lon": round(lon, 6), "width": 50,
               "height": 50, "unit": "mi"}
     rid = rm.create_region(str(world_dir), extent, "Finer test")["id"]
     rg.generate(str(world_dir), rid, "standard")
