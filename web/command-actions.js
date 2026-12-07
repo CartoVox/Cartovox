@@ -367,7 +367,7 @@
         id: `export:${control.id}`, group: 'Export', label: title,
         hint: [uiText('World · Map'), uiText('Export'), formats].filter(Boolean).join(' · '),
         keywords: `export download save ${formats.replace(/·/g, ' ')}`,
-        aliases: [`${title} ${formats.replace(/·/g, ' ')}`],
+        aliases: [`${title} ${formats.replace(/·/g, ' ')}`, ...(context.aliases?.(`export:${control.id}`) || [])],
         needsWorld: true,
         ...(onlyByName ? { onlyByName } : {}),
         run: () => { go('studio'); after(() => click(control.id), 80); },

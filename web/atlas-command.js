@@ -586,7 +586,7 @@
        (command-actions.js), each made from these helpers. */
     function listed(name) {
       return lists()?.[name]?.({ doc, win, go, after, click, advanced, revealBrief, showCheat, showMessages,
-        uiText, plainCaption, g, WORKSPACES, TAB_LABELS, TAB_OF_SECTION,
+        uiText, plainCaption, g, aliases: aliasesOf, WORKSPACES, TAB_LABELS, TAB_OF_SECTION,
         MAP_TOOL_IDS: MAP_TOOLS.map(row => row[0]) }) || [];
     }
 

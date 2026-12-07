@@ -1264,6 +1264,7 @@
             ${escapeHtml(t('Hexcrawl or hex map'))}</button>
           <button type="button" role="menuitem" data-continent-export="print-tiles"
                   id="continent-export-print-tiles">${escapeHtml(t('Interlocking map tiles'))}</button>
+          <button type="button" role="menuitem" data-continent-export="world" data-world-format="btn-dl-sea-chart">${escapeHtml(t('Sea chart poster of the whole world'))}</button>
           <button type="button" role="menuitem" data-continent-export="world">${escapeHtml(t('Exports of the whole world'))}</button>
         </div>`);
       const dropdown = el('btn-export-dropdown')?.parentElement;
@@ -2085,8 +2086,9 @@
       el('continent-projection-control').hidden = Boolean(open.info.disc) || sheetMap;
       // A disc's world is its disc: no exports of a globe behind it.
       const exports = el('continent-export-items');
-      const worldItem = exports?.querySelector('[data-continent-export="world"]');
-      if (worldItem) worldItem.hidden = Boolean(open.info.disc) || sheetMap;
+      for (const item of exports?.querySelectorAll('[data-continent-export="world"]') || []) {
+        item.hidden = Boolean(open.info.disc) || sheetMap;
+      }
       el('continent-projection-select').innerHTML = (open.info.projections || [{ id: 'laea', title: 'Lambert azimuthal equal-area' }])
         .map(row => `<option value="${escapeHtml(row.id)}"${row.id === open.projection ? ' selected' : ''}>${escapeHtml(t(row.title))}</option>`).join('');
       syncCompare();
@@ -5601,9 +5603,13 @@
     /* The world's own exports, from a continent or region map: the World
        map's Export menu opens over the map, which stays open. A disc's
        world is its disc, so a disc does not offer them. */
-    function worldExports() {
+    function worldExports(format) {
       closeExportMenu();
       if (!open || open.info.disc) return;
+      if (format) {
+        win.AtlasMapShell?.instance?.worldClick(format);
+        return;
+      }
       el('export-dropdown-menu')?.classList.add('continent-world-exports');
       // After this click has finished: the World menu closes on a click
       // outside it, and this one is.
@@ -5862,7 +5868,7 @@
         else if (kind === 'heightmap') downloadHeightmap();
         else if (kind === 'engine-pack') openEnginePack();
         else if (kind === 'print-tiles') openPrintTiles();
-        else if (kind === 'world') worldExports();
+        else if (kind === 'world') worldExports(exportItem.dataset.worldFormat);
         else openLargeMap();
         return;
       }

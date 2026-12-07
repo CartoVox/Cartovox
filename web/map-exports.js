@@ -388,6 +388,7 @@
         listen(doc, 'click', closeMenu);
         listen(doc, 'keydown', onDocumentKey);
         listen(node('btn-dl-vector-map'), 'click', showVectorSetup);
+        listen(node('btn-dl-sea-chart'), 'click', showSeaChartSetup);
         listen(node('vector-map-style'), 'change', applyVectorLook);
         for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-realm-palette', 'vector-map-size', 'vector-map-layers',
           'vector-map-themes', 'vector-map-wind-season', 'vector-map-edges', 'vector-map-colour',
@@ -1263,6 +1264,12 @@
 
       function renderVectorSetup() {
         const choices = vectorChoices();
+        const nameplate = node('vector-map-name');
+        if (nameplate) {
+          const title = choices.style === 'sea-chart' ? 'Sea chart poster' : 'Vector map';
+          nameplate.dataset.i18n = title;
+          nameplate.textContent = t(title);
+        }
         const lookNote = node('vector-map-style-note');
         if (lookNote) lookNote.textContent = choices.style === 'wall'
           ? t('Height tints, strong hill shading, ranked names, numbered graticule, an elevation scale and globes. Change any layer afterwards.')
@@ -1433,7 +1440,17 @@
         }
       }
 
-      function showVectorSetup(event) {
+      function showSeaChartSetup(event) {
+        event?.preventDefault?.();
+        if (!state.activeWorldId || state.activeWorldData?.flat_world
+            || globalThis.AtlasContinentMaps?.instance?.disc?.()) {
+          announce('unavailable', t('Sea chart poster'), t('Open a saved globe to make a butterfly chart.'));
+          return null;
+        }
+        return showVectorSetup(event, 'sea-chart');
+      }
+
+      function showVectorSetup(event, preset) {
         event?.preventDefault?.();
         const worldId = requireWorld(t('A vector map needs a saved world'),
           t('Open or generate a committed world before exporting a vector map.'));
@@ -1448,7 +1465,11 @@
         if (defaultsStatus) defaultsStatus.textContent = '';
         populateVectorRealmPalettes(worldId);
         followViewInVectorSetup();
-        const choices = renderVectorSetup();
+        if (preset) {
+          node('vector-map-style').value = preset;
+          node('vector-map-size').value = 'poster-24x36';
+        }
+        const choices = preset ? applyVectorLook() : renderVectorSetup();
         node('vector-map-format')?.focus?.();
         return choices;
       }
@@ -3696,6 +3717,7 @@
         downloadMapProvenance,
         exportSvg,
         showVectorSetup,
+        showSeaChartSetup,
         showStarPosterSetup,
         renderVectorSetup,
         startVectorDownload,

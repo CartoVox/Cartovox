@@ -6555,6 +6555,7 @@
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-poster" aria-describedby="export-intent-poster-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-poster"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-poster" data-i18n="Print a poster">Print a poster</span><span class="export-intent-note" id="export-intent-poster-note" data-i18n="A large, sharp map or a bound atlas, ready to print.">A large, sharp map or a bound atlas, ready to print.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-large-map"><span class="export-item-title" data-i18n="Large map">Large map</span><span class="export-badge">PNG · SVG · PDF</span></button>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-sea-chart"><span class="export-item-title" data-i18n="Sea chart poster">Sea chart poster</span><span class="export-badge" data-i18n="PDF">PDF</span></button>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-atlas-pdf"><span class="export-item-title" data-i18n="Bound atlas">Bound atlas</span><span class="export-badge">PDF</span></button>
                           </details>
                           <details class="export-intent" name="export-intent">
@@ -6656,6 +6657,10 @@
                                 </span>
                                 <span class="export-badge">SVG · PDF</span>
                               </a>
+                              <button type="button" id="btn-dl-sea-chart" class="export-item" role="menuitem">
+                                <span class="export-item-text"><span class="export-item-title" data-i18n="Sea chart poster">Sea chart poster</span></span>
+                                <span class="export-badge" data-i18n="PDF">PDF</span>
+                              </button>
                               <a href="#" id="btn-dl-large-map" class="export-item" role="menuitem"
                                  data-tip="The whole world at up to 16K, drawn tile by tile in any of the World map's projections" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
@@ -10236,7 +10241,7 @@
         <div class="modal-head">
           <div>
             <span class="eyebrow" data-vector-only data-i18n="Map deliverable">Map deliverable</span>
-            <h2 id="vector-map-title"><span data-vector-only data-i18n="Vector map">Vector map</span><span data-star-poster-only data-i18n="Star-map wall poster">Star-map wall poster</span></h2>
+            <h2 id="vector-map-title"><span id="vector-map-name" data-vector-only data-i18n="Vector map">Vector map</span><span data-star-poster-only data-i18n="Star-map wall poster">Star-map wall poster</span></h2>
           </div>
           <button type="button" id="btn-vector-map-close" class="close-modal" data-panel-close
                   aria-label="Close vector map setup" data-i18n-attrs="aria-label">&times;</button>

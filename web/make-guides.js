@@ -42,17 +42,17 @@
       note:'Let a map sit beside the words, with its own caption and a place on the page.', steps:[
         {title:'Open the chapter', text:'Choose or create a book and chapter in the writing desk. Your existing draft stays with its chapter.', action:'chapter-open', label:'Open writing desk'},
         {title:'Put a map on the page', text:'Place the cursor and choose a saved map or city plan. Set its caption and placement in the dialog, or edit the inserted map reference in a Markdown chapter.', action:'chapter-map', label:'Choose a chapter map'},
-        {title:'Read it as a book', text:'Review the pages, then choose Print / PDF or another book format from Export.', action:'chapter-read', label:'Read the book', secondary:{action:'chapter-export',label:'Book export formats'}},
+        {title:'Read it as a book', text:'Review the pages, then choose Print / PDF or another book format from Export.', action:'chapter-read', label:'Read the book', secondary:[{action:'chapter-export',label:'Book export formats'}]},
       ]},
     {id:'artwork', title:'For sharing', subtitle:'A finished map', icon:'i-export',
       note:'Compose a map with a point of view, then take the finished artwork with you.', steps:[
         {title:'Find the map’s character', text:'Compare illustrated art directions and adjust terrain, water and ink in Render Studio.', action:'artwork-look', label:'Choose the look'},
         {title:'Make it yours', text:'Add titles, captions, symbols and other artwork. Existing custom details stay editable.', action:'artwork-edit', label:'Arrange the artwork'},
-        {title:'Preview, then export', text:'Check the composition and output sizes. Create a render bundle, then download its finished files.', action:'artwork-export', label:'Preview & export', secondary:{action:'atlas-export',label:'Or bind an atlas PDF'}},
+        {title:'Preview, then export', text:'Check the composition and output sizes. Create a render bundle, then download its finished files.', action:'artwork-export', label:'Preview & export', secondary:[{action:'atlas-export',label:'Or bind an atlas PDF'}, {action:'sea-chart',label:'Sea chart poster'}]},
       ]},
   ];
   const stepsOf = guide => [guide.steps, ...(guide.routes || []).map(route => route.steps)].flat();
-  const actions = new Set(['library','create', ...GUIDES.flatMap(guide => stepsOf(guide).flatMap(step => [step.action, step.secondary?.action].filter(Boolean)))]);
+  const actions = new Set(['library','create', ...GUIDES.flatMap(guide => stepsOf(guide).flatMap(step => [step.action, ...(step.secondary || []).map(link => link.action)]))]);
 
   function illustration(id) {
     const ground = '<path d="M8 47 31 35 52 43 78 29 103 37 126 23 152 30" fill="none" stroke="currentColor" opacity=".35"/><path d="m28 31 8-14 9 14m33-9 8-13 10 14" fill="none" stroke="currentColor"/>';
@@ -97,7 +97,7 @@
         <span class="make-step-number" aria-hidden="true">0${index + 1}</span>
         <div><h3>${esc(t(step.title))}</h3><p>${esc(t(step.text))}</p><div class="make-step-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-make-action="${step.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(step.label))} <span aria-hidden="true">↗</span></button>
-        ${step.secondary ? `<button type="button" class="text-btn" data-make-action="${step.secondary.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(step.secondary.label))}</button>` : ''}
+        ${(step.secondary || []).map(link => `<button type="button" class="text-btn" data-make-action="${link.action}" ${!world || busy ? 'disabled' : ''}>${esc(t(link.label))}</button>`).join('')}
         </div></div></li>`).join('');
       surface().dataset.guide = selected;
     }

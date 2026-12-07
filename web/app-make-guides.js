@@ -97,6 +97,7 @@
             services.mapExportsDomain.showHexSetup(null, {projectId:project?.id});
             reveal('hexcrawl-region'); return;
           }
+          if (action === 'sea-chart') { services.mapExportsDomain.showSeaChartSetup(); return; }
           if (action === 'atlas-export') {
             await services.mapExportsDomain.exportPdfAtlas(); current(); reveal('atlas-pdf-page'); return;
           }

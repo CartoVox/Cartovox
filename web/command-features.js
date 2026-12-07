@@ -82,6 +82,7 @@
     'guide:region': ['play map', 'hex map', 'hexcrawl'],
     'guide:chapter': ['map in a book', 'chapter map'],
     'guide:artwork': ['finished map', 'poster map'],
+    'export:btn-dl-sea-chart': ['sea chart', 'nautical chart', 'butterfly poster'],
   });
 
   function aliases(key) {

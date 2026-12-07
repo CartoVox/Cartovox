@@ -296,8 +296,13 @@ def test_sea_chart_poster_downloads_on_the_waterman_butterfly(atlas_page):
     view.click()
     atlas_page.wait_for_map_ready()
 
-    _open_setup(page)
-    page.locator("#vector-map-style").select_option("sea-chart")
+    page.locator("#btn-export-dropdown").click()
+    page.get_by_role("menuitem", name="Print a poster").click()
+    page.locator('[data-export-format="btn-dl-sea-chart"]').click()
+    page.locator("#vector-map-modal").wait_for(state="visible")
+    assert not page.locator("#export-dropdown-menu").is_visible()
+    assert page.locator("#vector-map-style").input_value() == "sea-chart"
+    assert page.locator("#vector-map-name").inner_text() == "Sea chart poster"
     assert "Waterman butterfly" in page.locator("#vector-map-projection").inner_text()
     assert page.locator("#vector-map-size").input_value() == "poster-24x36"
     assert page.locator("#vector-map-land").input_value() == "flat"
@@ -320,3 +325,80 @@ def test_sea_chart_poster_downloads_on_the_waterman_butterfly(atlas_page):
     assert facts["colour"] == "cmyk" and facts["page_in"] == [36.0, 24.0]
     text = PdfReader(path).pages[0].extract_text()
     assert "Sea chart" in text and "Waterman butterfly" in text and "Compass rose" in text
+
+
+@pytest.mark.viewports("desktop", "laptop", "compact")
+def test_sea_chart_is_findable_from_make_and_search(atlas_page):
+    from playwright.sync_api import expect
+    from e2e.browser_helpers import search_entry
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    projection = page.evaluate('AtlasMapProjection.activeId()')
+    atlas_page.open_workspace('make', 'make')
+    page.locator('[data-make-guide="artwork"]').click()
+    page.get_by_role('button', name='Sea chart poster', exact=True).click()
+
+    modal = page.locator('#vector-map-modal')
+
+    def print_preset():
+        expect(modal.get_by_role('heading', name='Sea chart poster')).to_be_visible()
+        expect(modal.locator('#vector-map-style')).to_have_value('sea-chart')
+        expect(modal.locator('#vector-map-size')).to_have_value('poster-24x36')
+        expect(modal.locator('#vector-map-format')).to_have_value('pdf')
+        expect(modal.locator('#vector-map-colour')).to_have_value('cmyk')
+        expect(modal.locator('#vector-map-projection')).to_contain_text('Cahill butterfly')
+        for layer in ('routes', 'harbours', 'soundings', 'sea-depths'):
+            expect(modal.locator(f'input[name="vector-map-layer"][value="{layer}"]')).to_be_checked()
+        expect(modal.locator('#vector-map-preflight')).to_contain_text('36 x 24 in landscape, CMYK')
+
+    print_preset()
+    modal.locator('#vector-map-size').select_option('poster-18x24')
+    modal.locator('#btn-vector-map-cancel').click()
+
+    search_entry(page).click()
+    field = page.locator('.cmdk-input')
+    result = page.locator('.cmdk-section[data-group="Export"] .cmdk-row', has_text='Sea chart poster')
+    for query in ('sea chart', 'nautical chart', 'butterfly poster'):
+        field.fill(query)
+        expect(result).to_be_visible()
+        expect(result).to_have_count(1)
+    result.click()
+    print_preset()
+    assert page.evaluate('AtlasMapProjection.activeId()') == projection
+
+
+def test_sea_chart_export_keeps_the_continent_and_region_views(atlas_page):
+    from playwright.sync_api import expect
+    from e2e.test_continent_map_flow import _drawn
+    from e2e.test_continent_names_flow import _build_world as named_world, WORLD_NAME as NAMED_WORLD
+    from world.continent_gazetteer import catalogue
+    from world.region_generation import generate
+    from world.region_maps import create_region
+
+    world_dir, number = named_world()
+    town = next(row for row in catalogue(str(world_dir), number)['places']
+                if row['class'] in {'capital', 'city', 'town'})
+    region = create_region(str(world_dir), {
+        'kind': 'centre', 'lat': town['lat'], 'lon': town['lon'],
+        'width': 50, 'height': 50, 'unit': 'mi',
+    }, 'Sea chart region')['id']
+    generate(str(world_dir), region, 'standard')
+
+    page = atlas_page.page
+    atlas_page.reload()
+    page.get_by_role('button', name=f'Open {NAMED_WORLD}', exact=True).click()
+    atlas_page.wait_for_map_ready()
+    for scope in ('continent', 'region'):
+        page.evaluate("""([scope, number, region]) => scope === 'region'
+          ? AtlasContinentMaps.instance.openRegion(region, 'standard')
+          : AtlasContinentMaps.instance.openContinent(number)""", [scope, number, region])
+        _drawn(page, 'relief')
+        before = page.evaluate('AtlasContinentMaps.instance.captureMap()')
+        page.locator('#btn-export-dropdown').click()
+        page.get_by_role('menuitem', name='Sea chart poster of the whole world').click()
+        modal = page.locator('#vector-map-modal')
+        expect(modal.get_by_role('heading', name='Sea chart poster')).to_be_visible()
+        expect(modal.locator('#vector-map-projection')).to_contain_text('Cahill butterfly')
+        modal.locator('#btn-vector-map-cancel').click()
+        assert page.evaluate('AtlasContinentMaps.instance.captureMap()') == before
