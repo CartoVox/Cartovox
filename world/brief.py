@@ -3864,7 +3864,7 @@ def vocabulary() -> Dict[str, Any]:
                 ("land coverage 25–40%", "Requires land to cover 25–40% of the world."),
             ],
             "prefer": [
-                ("highest peak 6 ± 1 km", "Ranks candidates with a highest peak between 5 and 7 km higher."),
+                ("highest peak 6 ± 1 km", "Ranks candidates higher when their highest peak is 5 to 7 km."),
             ],
             "avoid": [
                 ("polar land at least 10%", "Rules out candidates with 10% or more polar land."),
