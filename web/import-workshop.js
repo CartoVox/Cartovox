@@ -48,6 +48,10 @@
       const trackWork = (task, options) => Helpers.trackWork(task, options);
       const schedule = context.setTimeout || setTimeout;
       const cancel = context.clearTimeout || clearTimeout;
+      const importShapes = Object.freeze({
+        flat: 'Flat world', disc: 'Disc world', 'disc-two': 'Two-sided disc',
+        ringworld: 'Ringworld', torus: 'Doughnut planet',
+      });
       const cleanup = {
         // `{id: {value, unit}}` for the interview's typed measurements, the
         // numbers an author already has about their own map.
@@ -61,6 +65,7 @@
         despeckle: true,
         sea_level: null,
         ocean_sensitivity: 0.22,
+        shape: null,
         complete_world: false,
         completion_fill: 'generated',
         coverage_fraction: 0.68,
@@ -136,6 +141,7 @@
         cleanup.speck_cells = 8;
         cleanup.sea_level = null;
         cleanup.ocean_sensitivity = 0.22;
+        cleanup.shape = null;
         cleanup.complete_world = false;
         cleanup.completion_fill = 'generated';
         cleanup.coverage_fraction = 0.68;
@@ -970,6 +976,7 @@
               // A drawing's painted cover counts like a colour map's classes
               // when the interview decides which questions to ask.
               drawn: Boolean(upload.drawn),
+              ...(cleanup.shape ? { shape: cleanup.shape } : {}),
               complete_world: cleanup.extent_chosen ? cleanup.complete_world : null,
               completion_fill: cleanup.completion_fill,
               coverage_fraction: cleanup.coverage_fraction,
@@ -1023,6 +1030,7 @@
           upload.source_data_url = data.source_data_url || '';
           upload.preview_data_url = data.preview_data_url || '';
           upload.placement_data_url = data.placement?.preview_data_url || '';
+          upload.shape_placement = data.shape_placement || null;
           upload.placement_land_fraction = reached;
           upload.coastline_shape = data.source?.working_shape;
           upload.coastline_placement = data.placement?.enabled ? {
@@ -1090,6 +1098,7 @@
             sea_level: Number.isFinite(Number(data.sea_level))
               ? Number(data.sea_level) : seaLevel,
             ocean_sensitivity: cleanup.ocean_sensitivity,
+            ...(cleanup.shape ? { shape: cleanup.shape } : {}),
             complete_world: cleanup.complete_world,
             completion_fill: cleanup.completion_fill,
             coverage_fraction: cleanup.coverage_fraction,
@@ -2086,6 +2095,37 @@
         return t('Coastline not confirmed yet');
       }
 
+      function renderShapeOptions(placement) {
+        const entry = (value, label) =>
+          `<option value="${value}" ${cleanup.shape === value ? 'selected' : ''}>${escapeHtml(t(label))}</option>`;
+        let summary = '';
+        if (placement) {
+          const {shape, fit, width_km: width, height_km: height} = placement;
+          const distance = km => globalThis.AtlasUnits.format('distance-km', km);
+          const facts = [];
+          if (shape === 'disc' || shape === 'disc-two') {
+            facts.push(t('Each face is {width} across. Seawater fills the space around your map.', { width: distance(width) }));
+            if (shape === 'disc-two') {
+              facts.push(t('The left half of the image goes on the front and the right half goes on the back.'));
+            }
+          } else {
+            facts.push(t('The surface opens out to {width} × {height}.', {
+              width: distance(width), height: distance(height),
+            }));
+            if (shape === 'ringworld') facts.push(t('Left and right edges meet around the belt.'));
+            if (shape === 'torus') facts.push(t('Left meets right around the hole. Top meets bottom around the tube.'));
+            if (fit === 'pad') facts.push(t('The map keeps its proportions. Seawater fills the spare space.'));
+            if (fit === 'stretch') facts.push(t('The map stretches to fit the supported proportions of this shape.'));
+          }
+          summary = `<p class="side-note" data-import-shape-fit>${escapeHtml(facts.join(' '))}</p>`;
+        }
+        return `<label class="composer-field"><span>${escapeHtml(t('World shape'))}</span>
+            <select data-import-world-shape><option value="">${escapeHtml(t('Globe'))}</option>
+              ${Object.entries(importShapes).map(([value, label]) => entry(value, label)).join('')}
+            </select>
+          </label>${summary}`;
+      }
+
       function renderImportWorkshop(panel, data) {
         const upload = state.terrainImportUpload;
         pickSets = [];
@@ -2349,14 +2389,16 @@
                preview takes the whole main area. -->
           <div class="import-review-layout import-page" data-import-page="placement">
           <div class="import-visuals import-placement-visuals">
-            <figure class="import-placement-figure"><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Your coastline placed on the world" title="Zoom in" data-import-zoom data-import-placement-preview data-i18n-attrs="title alt"><figcaption>${escapeHtml(cleanup.complete_world
+            <figure class="import-placement-figure"><img src="${(cleanup.shape ? data.land_mask_data_url : data.placement?.preview_data_url) || data.preview_data_url || ''}" alt="Your coastline placed on the world" title="Zoom in" data-import-zoom data-import-placement-preview data-i18n-attrs="title alt"><figcaption>${escapeHtml(cleanup.shape ? t('Coastline confirmed') : cleanup.complete_world
               ? (cleanup.completion_fill === 'generated'
                 ? t('Your map within the world · purple: land CartoVox will generate around it')
                 : t('Your map within the world · ocean all around it'))
               : t('Your map as the whole planet · left and right edges meet, top and bottom are the poles'))}</figcaption></figure>
           </div>
           <div class="import-controls" role="region" aria-label="Placement options" tabindex="0" data-i18n-attrs="aria-label">
-          <!-- Where the map stands now, before what changes it. -->
+          ${data.rebuild_snapshot ? '' : renderShapeOptions(data.shape_placement)}
+          <div class="import-globe-placement" ${cleanup.shape ? 'hidden' : ''}>
+          <!-- Where the globe stands now, before what changes it. -->
           <div class="import-placement-facts">
             ${data.placement ? `<p class="import-placement-summary" data-import-world-share>
               ${upload?.drawn
@@ -2431,6 +2473,7 @@
               <small data-i18n="Very small islands can vanish when the map is shrunk.">Very small islands can vanish when the map is shrunk.</small>
             </div>
           </fieldset>
+          </div>
           </div>
           </div>
           <!-- Page 3, guide layers: a card per kind, each saying how its
@@ -3050,6 +3093,7 @@
         cleanup.preserve_world = interpretation.preserve_world === true;
         cleanup.outcome = OUTCOME_IDS.includes(interpretation.outcome)
           ? interpretation.outcome : 'reconstruct';
+        cleanup.shape = Object.hasOwn(importShapes, interpretation.shape) ? interpretation.shape : null;
         cleanup.extent_chosen = true;
         const operations = new Set((interpretation.operations || [])
           .map(step => String(step?.op || '')));
@@ -4082,6 +4126,16 @@
           }
           if (event.target.dataset.importRegion !== undefined) {
             readRegionWorld(panel);
+            return;
+          }
+          if (event.target.dataset.importWorldShape !== undefined) {
+            cleanup.shape = Object.hasOwn(importShapes, event.target.value) ? event.target.value : null;
+            cleanup.extent_chosen = Boolean(cleanup.shape);
+            cleanup.complete_world = false;
+            cleanup.region_world = null;
+            cleanup.preserve_world = false;
+            regionStart = null;
+            void inspectImportSource();
             return;
           }
           if (event.target.dataset.importExtent !== undefined) {

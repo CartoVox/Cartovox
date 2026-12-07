@@ -14,11 +14,11 @@ def open_create(atlas_page):
     if page.locator('#create-start').is_visible():
         page.get_by_role('button', name='Generate a world').click()
         page.get_by_role('button', name='Writing and world building').click()
-        # Answering the route lands on its next action, the brief's first
-        # field, a moment later; that opens the Describe step, so a journey
-        # that moves on must wait for it rather than race it.
+        # A new brief opens on Planet. Let the route finish before a journey
+        # takes the Import/Draw door or attaches its file.
         page.wait_for_function(
-            "document.activeElement?.id === 'brief-thesis'", timeout=10_000)
+            "document.getElementById('tab-explorer')?.dataset.briefSection === 'planet' "
+            "&& document.activeElement?.id === 'create-describe-title'", timeout=10_000)
     return page
 
 

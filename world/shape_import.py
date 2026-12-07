@@ -1,0 +1,214 @@
+"""Place a confirmed import on the surface of a non-globe world."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from io import BytesIO
+import math
+
+import numpy as np
+from PIL import Image, PngImagePlugin
+
+from .ui_text import Text
+
+SHAPES = ("flat", "disc", "disc-two", "ringworld", "torus")
+
+
+@dataclass(frozen=True)
+class Placement:
+    shape: str
+    source_ratio: float
+    width_km: float
+    height_km: float
+
+    @property
+    def faces(self) -> int:
+        return 2 if self.shape == "disc-two" else 1
+
+    @property
+    def disc(self) -> bool:
+        return self.shape in ("disc", "disc-two")
+
+    @property
+    def fit(self) -> str:
+        if self.disc:
+            return "pad"
+        if math.isclose(self.source_ratio, self.width_km / self.height_km, rel_tol=0.005):
+            return "exact"
+        return "pad" if self.shape == "flat" else "stretch"
+
+    def public(self) -> dict:
+        return {"shape": self.shape, "source_ratio": self.source_ratio,
+                "width_km": self.width_km, "height_km": self.height_km, "fit": self.fit}
+
+
+def disc_settings(shape: str) -> dict:
+    from .disc_worlds import clean_disc
+    return clean_disc({"faces": "two" if shape == "disc-two" else "one"})
+
+
+def plan(shape: str, height: int, width: int) -> Placement:
+    ratio = width / height
+    if shape == "flat":
+        # Use a default 6,000 km across, widening a tall sheet when its
+        # height would otherwise cross the flat workshop's size limits.
+        across = min(40000.0, max(500.0, min(6000.0, 40000.0 * ratio)))
+        down = min(40000.0, max(500.0, across / ratio))
+    elif shape == "ringworld":
+        across = 12000.0
+        down = min(across / 2, max(5.0, across / ratio))
+    elif shape == "torus":
+        from .torus_world import ASPECT, MAJOR_KM
+        across = math.tau * MAJOR_KM[2]
+        down = across / min(ASPECT[1], max(ASPECT[0], ratio))
+    elif shape in ("disc", "disc-two"):
+        across = down = disc_settings(shape)["diameter_km"]
+    else:
+        raise ValueError(Text("Choose an available world shape for this map."))
+    return Placement(shape, ratio, across, down)
+
+
+def build_settings(placement: Placement) -> dict:
+    if placement.shape == "flat":
+        return {"world_shape": "flat", "flat_outline": "rectangle", "flat_edge": "sea",
+                "flat_width_km": placement.width_km, "flat_height_km": placement.height_km}
+    if placement.shape == "ringworld":
+        from .ringworld import settings
+        return settings({"flat_width_km": placement.width_km, "flat_height_km": placement.height_km,
+                         "ring_rim_sea_percent": 0})
+    if placement.shape == "torus":
+        from .torus_world import settings
+        # For a circular tube the two chart circumferences have ratio R/r.
+        # The usual non-circular tube would shift the ratio after the fit.
+        return settings({"torus_aspect": placement.width_km / placement.height_km,
+                         "torus_tube_scale": 0.0})
+    from .disc_worlds import host_overrides
+    return host_overrides(disc_settings(placement.shape))
+
+
+def _flat_spans(placement: Placement) -> tuple[float, float]:
+    target = placement.width_km / placement.height_km
+    return min(1.0, placement.source_ratio / target), min(1.0, target / placement.source_ratio)
+
+
+def _disc_spans(placement: Placement) -> tuple[float, float]:
+    # A rectangle with its corners on the rim, expressed as fractions of
+    # the face diameter. Each half of a two-sided sheet is its own rectangle.
+    ratio = placement.source_ratio / placement.faces
+    diagonal = math.hypot(ratio, 1.0)
+    return ratio / diagonal, 1.0 / diagonal
+
+
+def _disc_frame(disc: dict, face: str):
+    from .disc_shape import FACE_CENTRES
+    from .frames import LAEAFrame
+    return LAEAFrame(*FACE_CENTRES[face], 1.0, 1, 1, disc["globe_radius_km"])
+
+
+def map_point(placement: Placement, lon: float, lat: float) -> list[float]:
+    """Move geometry with the same source-to-surface map as the raster."""
+    if placement.disc:
+        disc = disc_settings(placement.shape)
+        x = (float(lon) + 180.0) / 360.0 * placement.faces
+        face = "back" if placement.faces == 2 and x >= 1.0 else "front"
+        x -= face == "back"
+        width, height = _disc_spans(placement)
+        across = (x - 0.5) * width * disc["diameter_km"]
+        north = float(lat) / 180.0 * height * disc["diameter_km"]
+        lat, lon = _disc_frame(disc, face).inverse_km(across, north)
+    elif placement.fit == "pad":
+        width, height = _flat_spans(placement)
+        lon, lat = lon * width, lat * height
+    return [round(float(lon), 6), round(float(lat), 6)]
+
+
+def _samples(placement: Placement, source_shape: tuple[int, int]):
+    """Fractions of the source at each output cell, with a mask for the sea pad."""
+    if placement.disc:
+        disc = disc_settings(placement.shape)
+        columns = max(1024, min(2048, max(source_shape) * 2))
+        rows = columns // 2
+        lon = (np.arange(columns) + 0.5) * 360 / columns - 180
+        lat = 90 - (np.arange(rows) + 0.5) * 180 / rows
+        width, height = _disc_spans(placement)
+        x, y = _disc_frame(disc, "front").forward_km(lat[:, None], lon[None, :])
+        if placement.faces == 2:
+            bx, by = _disc_frame(disc, "back").forward_km(lat[:, None], lon[None, :])
+            back = lat[:, None] < 0
+            x, y = np.where(back, bx, x), np.where(back, by, y)
+        x = x / (width * disc["diameter_km"]) + 0.5
+        y = 0.5 - y / (height * disc["diameter_km"])
+        inside = (x >= 0) & (x < 1) & (y >= 0) & (y < 1)
+        if placement.faces == 2:
+            x = (x + back) / 2
+        return x, y, inside
+    if placement.fit != "pad":
+        return None
+    width, height = _flat_spans(placement)
+    rows = max(1, min(2048, math.ceil(source_shape[0] / height)))
+    columns = max(1, min(2048, math.ceil(source_shape[1] / width)))
+    x = ((np.arange(columns)[None, :] + 0.5) / columns - 0.5) / width + 0.5
+    y = ((np.arange(rows)[:, None] + 0.5) / rows - 0.5) / height + 0.5
+    return x, y, (x >= 0) & (x < 1) & (y >= 0) & (y < 1)
+
+
+def _sample(array, samples, outside):
+    if samples is None:
+        return array
+    x, y, inside = samples
+    rows, columns = array.shape[:2]
+    # Safe indices even outside the disc. Those samples are replaced below.
+    i = (np.clip(np.nan_to_num(x), 0, 1) * columns).astype(int).clip(0, columns - 1)
+    j = (np.clip(np.nan_to_num(y), 0, 1) * rows).astype(int).clip(0, rows - 1)
+    result = array[j, i]
+    result[~inside] = outside
+    return result
+
+
+def place_rasters(preparation: dict, placement: Placement) -> None:
+    """Keep every guide in register with the imported land and water."""
+    report = preparation["report"]
+    source_shape = tuple(report["working_shape"])
+    report["shape_placement"] = placement.public()
+    samples = _samples(placement, source_shape)
+    if samples is None:
+        return
+    source = BytesIO(preparation["data"])
+    output = BytesIO()
+    if preparation["extension"] == ".npz":
+        with np.load(source, allow_pickle=False) as archive:
+            np.savez_compressed(output,
+                elevation=_sample(archive["elevation"], samples, -1000),
+                authored_land=_sample(archive["authored_land"], samples, 0))
+    else:
+        with Image.open(source) as image:
+            categorical = preparation["terrain_image_mode"] == "land-water"
+            array = np.asarray(image.convert("RGB") if categorical else image)
+            outside = (24, 72, 156) if categorical else 0
+            meta = PngImagePlugin.PngInfo()
+            for key, value in image.text.items():
+                meta.add_text(key, value)
+            Image.fromarray(_sample(array, samples, outside)).save(output, format="PNG", pnginfo=meta)
+    preparation["data"] = output.getvalue()
+    if preparation.get("class_index") is not None:
+        from .map_intent import NO_READING
+        preparation["class_index"] = _sample(preparation["class_index"], samples, NO_READING)
+    if preparation.get("mountain_guide") is not None:
+        guide = preparation["mountain_guide"]
+        guide["level"] = _sample(guide["level"], samples, 0)
+    if preparation.get("tectonic_guide") is not None:
+        guide = preparation["tectonic_guide"]
+        guide["plate_id"] = _sample(guide["plate_id"], samples, -1)
+        guide["authored_land"] = _sample(guide["authored_land"], samples, False)
+
+
+def placed_picture(picture: Image.Image, placement: Placement) -> Image.Image:
+    """Keep the authored art on the same frame as the simulated coastline."""
+    samples = _samples(placement, (picture.height, picture.width))
+    if samples is not None:
+        return Image.fromarray(_sample(np.asarray(picture), samples, (24, 72, 156)))
+    scale = min(2048 / max(placement.width_km, placement.height_km),
+                picture.width / placement.width_km)
+    return picture.resize((max(1, round(placement.width_km * scale)),
+                           max(1, round(placement.height_km * scale))),
+                          Image.Resampling.LANCZOS)

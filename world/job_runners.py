@@ -459,6 +459,34 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                 write_imported_map(out_dir)
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 handle.log(f"[import] the imported map was not kept as a sheet: {exc}")
+        placement = (terrain_preparation or {}).get("shape_placement")
+        if placement and placement.disc:
+            from .continent_generation import GenerationStopped
+            from .disc_worlds import extent, region_size, two_sided
+            from .region_generation import generate
+            from .region_maps import create_region
+            from .region_peoples import build as settle_face
+            from .region_worlds import MANIFEST_KEY, record_choice
+
+            disc = spec.manifest_extras[MANIFEST_KEY]["disc"]
+            front = create_region(out_dir, extent(disc), display_name)
+            chosen = record_choice(out_dir, front["id"], 90.0, 0.0, region_size(disc), "standard")
+            faces = [front]
+            if two_sided(disc):
+                back = create_region(out_dir, extent(disc, "back"), display_name)
+                faces.append(back)
+                update_manifest(out_dir, {MANIFEST_KEY: {**chosen, "back_region": back["id"]}})
+            for face in faces:
+                if handle.stop_requested():
+                    raise GenerationCancelled()
+                handle.update(current_step=Text("Drawing the imported disc face…"))
+                try:
+                    generate(out_dir, face["id"], "standard", log=handle.log, stop=handle.stop_requested)
+                except GenerationStopped as exc:
+                    raise GenerationCancelled() from exc
+                settle_face(out_dir, face["id"], "standard", log=handle.log)
+            if handle.stop_requested():
+                raise GenerationCancelled()
         _discard_live_fields(out_dir)
         update_manifest(out_dir, {"project_status": "completed"})
         # The world's own recipe: what it was built from, in one readable

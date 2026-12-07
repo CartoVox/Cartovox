@@ -71,8 +71,16 @@
         return EDITION_VALUES.includes(value) ? value : 'none';
       }
 
+      function shapedImport() {
+        return state.terrainImportUpload?.shape_placement || null;
+      }
+
+      function makeAtlas() {
+        return Boolean(node('header-atlas')?.checked) && !shapedImport();
+      }
+
       function actionModel() {
-        const atlas = Boolean(node('header-atlas')?.checked);
+        const atlas = makeAtlas();
         const tier = tierValue();
         const edition = editionValue();
         return workflow?.actionModel?.({ atlas, tier, edition }) || {
@@ -193,10 +201,13 @@
             state.settingsValues[field.name]}${state.settingsHelp?.[field.name]?.unit
             ? ` ${state.settingsHelp[field.name].unit}` : ''}`);
         const later = [
-          node('header-atlas')?.checked ? '' : say('illustrated atlas plates'),
+          makeAtlas() ? '' : say('illustrated atlas plates'),
           node('header-city-maps') && !node('header-city-maps').checked ? say('city maps') : '',
         ].filter(Boolean);
+        const shapeName = node('import-workshop')?.querySelector?.('[data-import-world-shape]')
+          ?.selectedOptions?.[0]?.textContent;
         return [
+          ...(shapedImport() && shapeName ? [['World shape', shapeName]] : []),
           ['Land shape', upload.drawn
             ? say('Your drawing, {name}', { name: upload.name || '' })
             : say('{name}, read as {kind}', { name: upload.name || '', kind: say(MAP_KINDS[kind] || 'a map') })],
@@ -416,7 +427,8 @@
         if (model.path === 'own') {
           const map = foundationMapModel();
           if (!map) return ['map'];
-          return ['map', ...MAP_PAGES, ...(map.confirmed ? ['choices', 'build'] : [])];
+          const buildSteps = shapedImport() ? ['build'] : ['choices', 'build'];
+          return ['map', ...MAP_PAGES, ...(map.confirmed ? buildSteps : [])];
         }
         // Candidates owns depth and search, including before the first run
         // and after the current settings stop matching an earlier set.
@@ -479,7 +491,7 @@
         const action = actionModel();
         const consequence = action.consequence
           || t('A saved world you can rebuild exactly');
-        if (!node('header-atlas')?.checked) return consequence;
+        if (!makeAtlas()) return consequence;
         // Each set of plates is its own message, so a language words the
         // list as it needs.
         const picked = ['header-atlas-world', 'header-atlas-continents', 'header-atlas-regions']
@@ -519,7 +531,7 @@
       const MAKE_VALUES = Object.freeze(['sketch', 'quick', 'full', 'atlas']);
 
       function makeValue() {
-        return node('header-atlas')?.checked ? 'atlas' : tierValue();
+        return makeAtlas() ? 'atlas' : tierValue();
       }
 
       function changed(control) {
@@ -529,7 +541,7 @@
       }
 
       function chooseMake(value) {
-        if (!MAKE_VALUES.includes(value)) return makeValue();
+        if (!MAKE_VALUES.includes(value) || (value === 'atlas' && shapedImport())) return makeValue();
         const atlas = value === 'atlas';
         // The atlas keeps the world detail already chosen for its plates;
         // coming to it from a world choice it starts at Full.
@@ -553,7 +565,11 @@
 
       function syncMake() {
         const value = makeValue();
+        const shape = shapedImport();
+        const note = node('create-shape-output-note');
+        if (note) note.hidden = !shape;
         (doc.querySelectorAll?.('input[name="create-make"]') || []).forEach(radio => {
+          if (radio.value === 'atlas') radio.disabled = Boolean(shape);
           radio.checked = radio.value === value;
           radio.closest?.('.create-make-option')?.classList?.toggle(
             'is-selected', radio.checked);
@@ -1004,7 +1020,7 @@
       }
 
       function syncAtlasOptions() {
-        const atlasEnabled = Boolean(node('header-atlas')?.checked);
+        const atlasEnabled = makeAtlas();
         const labelOutput = node('header-atlas-label-output');
         const labelDetail = node('header-atlas-label-detail');
         const labelProfile = node('header-atlas-label-profile');

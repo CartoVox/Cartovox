@@ -1387,6 +1387,7 @@ body {
 #app .world-canvas-group { border-radius: var(--r-md); }
 #app .world-canvas-group .btn,
 #app .import-viewer-group .btn { height: var(--control-h-sm); }
+#app .import-globe-placement:not([hidden]) { display: contents; }
 #app .editor-tool-btn,
 #app .sculpt-tool-group button,
 #app .director-map-tool {

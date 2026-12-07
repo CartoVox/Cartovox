@@ -262,6 +262,11 @@ def write_lore(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any],
         lore = apply_lore_overrides(lore, author, names=dict(named), regiment_context={
             "summary": world_summary, "realms": geometry["realms"],
             "population": world_summary.get("population_reference"), "previous": []})
+    # The Library and World map read the summary title. The generated names
+    # above stay intact for later lore edits and rebuilds.
+    if lore.get("world_name"):
+        world_summary["names"] = {**named, "world": lore["world_name"]}
+        world_summary["world_name"] = lore["world_name"]
     world_summary["lore"] = lore
     world_summary["arms"] = heraldry.summary_rows(
         heraldry.write(out_dir, lore=lore, summary=world_summary, seed=int(cfg.seed)))

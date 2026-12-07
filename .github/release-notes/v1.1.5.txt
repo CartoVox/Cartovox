@@ -29,6 +29,8 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Create
 
+- Import a map onto a flat world, a one- or two-sided disc, a ringworld or a doughnut planet. The placement step shows how the image fits and which edges meet.
+- Flat worlds, ringworlds and doughnut planets keep the name you enter at Build.
 - Set up a world directly in Create or write a story that fills settings locally. New worlds start on Planet. Story cues and candidate explanations link back to the controls they use.
 - Ringworlds add an Engineered sectors terrain pattern: one broad land plate per sector, parted by straight sea lanes across the belt.
 - A ringworld drawn from a saved globe can take the whole globe instead of one great circle. The globe is stretched to fit, with its poles along the rims, and the workshop says how much it is squeezed. You can also slide the globe along the belt to choose what sits at the map's seam, and raise or lower its sea to the land share you set.

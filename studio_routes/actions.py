@@ -903,6 +903,11 @@ def post_import_workshop_inspect(body: Body, _params: Mapping[str, str],
                              if isinstance(body.get("painted_classes"), list)
                              else []),
             guides=guides, follow_biomes=follow_biomes)
+        shape = body.get("shape")
+        if shape is not None:
+            from world.shape_import import plan
+            reading = result["source"]
+            result["shape_placement"] = plan(shape, *(reading.get("working_shape") or reading["shape"])).public()
     except (TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
     return JsonResponse(json_safe(result))

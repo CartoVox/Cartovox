@@ -185,6 +185,11 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
     rng = np.random.default_rng(int(cfg.seed))
     t = time.time()
     tec = flat_tectonics.build(grid, cfg, rng, destination=out_dir)
+    if cfg.terrain_heightmap_path:
+        from .terrain_import import import_heightfield
+        terrain = import_heightfield(cfg, grid, reference_elevation=tec.elevation)
+        tec.elevation = np.where(grid.inside, terrain.elevation, 0)
+        tec.land = terrain.land & grid.inside
     marks = sculpt_marks(out_dir)
     if marks:
         tec.elevation = apply_sculpt(grid, tec.elevation, marks)

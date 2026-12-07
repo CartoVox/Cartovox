@@ -1012,6 +1012,11 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
         raise ValueError(
             "Review the interpreted coastline and choose Use "
             "this coastline before generating")
+    shape = interpretation.get("shape")
+    if shape is not None:
+        from world.shape_import import SHAPES
+        if shape not in SHAPES:
+            raise ValueError(Text("Choose an available world shape for this map."))
     operations = interpretation.get("operations") or []
     if not isinstance(operations, list):
         raise ValueError("map cleanup operations must be a list")
@@ -1034,7 +1039,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             "ocean_sensitivity", 0.22)),
         max_source_bytes=source_limit,
         crop_frame=interpretation.get("crop_frame") is not False,
-        complete_world=bool(interpretation.get("complete_world", False)),
+        complete_world=not shape and bool(interpretation.get("complete_world", False)),
         completion_fill=str(interpretation.get("completion_fill", "generated")),
         coverage_fraction=float(interpretation.get(
             "coverage_fraction", 0.68)),
@@ -1066,6 +1071,13 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             str(c) for c in (((terrain_upload.get("drawn") or {}).get("cover") or {})
                              .get("classes") or [])
             if isinstance(c, str)] if isinstance(terrain_upload.get("drawn"), dict) else [])
+    placement = None
+    if shape:
+        from world.shape_import import plan
+        if preparation.get("rebuild_snapshot"):
+            raise ValueError(Text("A saved rebuild map keeps its original world shape."))
+        placement = plan(shape, *preparation["report"]["working_shape"])
+        preparation["shape_placement"] = placement
     preparation["report"]["source_sha256"] = (
         hashlib.sha256(source_bytes).hexdigest())
     if isinstance(preparation["report"].get("mosaic"), dict):
@@ -1232,6 +1244,13 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
                              else None),
             "land_share": round(float(drawn.get("land_share") or 0.0), 4),
         }
+    if placement:
+        from world.shape_import import map_point, place_rasters
+        names = preparation["report"].get("map_labels") or {}
+        for group in ("labels", "cities"):
+            for label in names.get(group, ()):
+                label["lon"], label["lat"] = map_point(placement, label["lon"], label["lat"])
+        place_rasters(preparation, placement)
     return {
         "preparation": preparation,
         "bytes": preparation["data"],
@@ -1276,6 +1295,10 @@ def _keep_mosaic_sections(mosaic: Any, preparation: dict, source_limit: int) -> 
 def _place_drawn_geometry(geometry: dict, preparation: dict) -> dict:
     """Keep drawing annotations registered with a resized regional map."""
     from world.drawn_rivers import place_geometry
+    placement = preparation.get("shape_placement")
+    if placement:
+        from world.shape_import import map_point
+        return place_geometry(geometry, {}, project=lambda lon, lat: map_point(placement, lon, lat))
     return place_geometry(geometry, preparation["report"].get("world_completion") or {})
 
 
@@ -1401,6 +1424,16 @@ def post_generate(body: Body, context: Context,
         except (ValueError, TypeError, binascii.Error, OSError,
                 Image.DecompressionBombError) as exc:
             return JsonResponse(error_body(exc), 400)
+        placement = terrain["preparation"].get("shape_placement")
+        if placement:
+            from world.shape_import import build_settings, disc_settings
+            user_overrides = {**user_overrides, **build_settings(placement)}
+            atlas = False
+            if placement.disc:
+                from world import disc_worlds as dw, region_worlds as rw
+                disc = disc_settings(placement.shape)
+                record = rw.host_record(dw.region_size(disc), "standard", None, None, None, None, disc=disc)
+                manifest_extras = {**(manifest_extras or {}), rw.MANIFEST_KEY: record}
         # An Azgaar map's own name is the world's until the author types one.
         world_name = world_name or str(
             (terrain["preparation"]["report"].get("drawn_canvas") or {}).get("world_name") or "")

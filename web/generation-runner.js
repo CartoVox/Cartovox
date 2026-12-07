@@ -894,7 +894,8 @@
           overrides.generated_lore = options.generatedLore;
         }
         const overrideCount = Object.keys(overrides).length;
-        const candidate = context.chosenCandidate?.(seed) || null;
+        const shape = imported?.interpretation?.shape;
+        const candidate = shape ? null : context.chosenCandidate?.(seed) || null;
         const discoveryBox = node('collection-discover');
         const discovering = Boolean(discoveryBox?.checked && !imported
           && !options.foundationHistoryId && !candidate);
@@ -905,7 +906,7 @@
         state.rememberedRecipe = context.rememberGenerationRecipe?.(preset, worldName) || null;
         context.setGenerationRecipeNote?.(null);
         const atlasNode = node('header-atlas');
-        const atlas = atlasNode ? Boolean(atlasNode.checked) : true;
+        const atlas = !shape && (atlasNode ? Boolean(atlasNode.checked) : true);
         const atlasOptions = context.collectAtlasOptions?.() || {};
         const tier = (() => {
           const chosen = doc?.querySelector?.(

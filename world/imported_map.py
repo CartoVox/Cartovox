@@ -71,6 +71,11 @@ def compose(world_dir: str) -> Optional[Image.Image]:
     bounds = frame.get("bounds")
     if frame.get("applied") and isinstance(bounds, list) and len(bounds) == 4:
         picture = picture.crop(tuple(int(value) for value in bounds))
+    shape = (recipe.get("shape_placement") or {}).get("shape")
+    if shape:
+        from .shape_import import placed_picture, plan
+        size = recipe.get("working_shape") or (picture.height, picture.width)
+        return placed_picture(picture, plan(shape, *size))
     completion = recipe.get("world_completion") or {}
     if not completion.get("enabled"):
         width = max(MIN_WIDTH, min(MAX_WIDTH, picture.width))

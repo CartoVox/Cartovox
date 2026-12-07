@@ -673,6 +673,7 @@
           const button = item.querySelector('.create-step');
           const index = list.indexOf(step);
           const open = reachable.has(step);
+          if (step === 'choices') item.hidden = reachable.has('build') && !open;
           const mark = step === current ? 'current'
             : !open ? 'ahead' : index < currentIndex ? 'done' : 'open';
           item.dataset.stepState = mark;
@@ -729,7 +730,8 @@
       function labelMapPages(family, current, reachable) {
         const page = family === 'own' && !detour ? current : '';
         const index = MAP_PAGES.indexOf(page);
-        const target = index >= 0 ? MAP_PAGES[index + 1] || 'choices' : '';
+        const nextStep = reachable.has('build') && !reachable.has('choices') ? 'build' : 'choices';
+        const target = index >= 0 ? MAP_PAGES[index + 1] || nextStep : '';
         const confirmed = reachable.has('build');
         for (const next of doc.querySelectorAll?.('#create-foundry [data-import-next]') || []) {
           next.hidden = !target || (!confirmed && (page === 'review' || target === 'choices'));

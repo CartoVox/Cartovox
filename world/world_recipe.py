@@ -138,6 +138,7 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
                              or "author"),
         "confirmed": False,
     }
+    placement = report.get("shape_placement")
     outcome = report.get("outcome")
     if isinstance(outcome, Mapping) and outcome.get("choice"):
         # What the author wanted from the map (world/import_outcomes.py);
@@ -157,6 +158,8 @@ def _terrain_from_world(world_dir: str, revision: Mapping[str, Any],
             str(k): str(v) for k, v in interview["answers"].items()
             if isinstance(k, str) and isinstance(v, str)}
     original = _find_file(world_dir, "source_map_original")
+    if original and isinstance(placement, Mapping):
+        interpretation["shape"] = placement.get("shape")
     prepared = _find_file(world_dir, "source_heightfield")
     source = original or prepared
     if source is None:
@@ -647,6 +650,9 @@ def _normalise_terrain(raw: Any, notes: List[str], problems: List[str],
             "confirmed": False,
         },
     }
+    from .shape_import import SHAPES
+    if interpretation_raw.get("shape") in SHAPES:
+        terrain["interpretation"]["shape"] = interpretation_raw["shape"]
     from .import_outcomes import DEFAULT as DEFAULT_OUTCOME, OUTCOMES
     if interpretation_raw.get("outcome") in OUTCOMES \
             and interpretation_raw.get("outcome") != DEFAULT_OUTCOME:

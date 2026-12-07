@@ -851,19 +851,22 @@ def place_point(lon: float, lat: float, placement: Mapping[str, Any]) -> List[fl
             round(90 - (top + fy * (bottom - top)) / height * 180, 6)]
 
 
-def place_geometry(geometry: Mapping[str, Any], placement: Mapping[str, Any]) -> Dict[str, Any]:
+def place_geometry(geometry: Mapping[str, Any], placement: Mapping[str, Any], *,
+                   project=None) -> Dict[str, Any]:
     """Every point and line of drawn-canvas geometry moved with its sheet."""
-    if not placement or not placement.get("enabled"):
-        return dict(geometry)
+    if project is None:
+        if not placement or not placement.get("enabled"):
+            return dict(geometry)
+        project = lambda lon, lat: place_point(lon, lat, placement)
     output: Dict[str, Any] = {}
     for key, rows in geometry.items():
         output[key] = []
         for row in rows:
             placed = dict(row)
             if "points" in row:
-                placed["points"] = [place_point(*p, placement) for p in row["points"]]
+                placed["points"] = [project(*p) for p in row["points"]]
             if "lon" in row and "lat" in row:
-                placed["lon"], placed["lat"] = place_point(row["lon"], row["lat"], placement)
+                placed["lon"], placed["lat"] = project(row["lon"], row["lat"])
             output[key].append(placed)
     return output
 
