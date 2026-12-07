@@ -665,7 +665,10 @@ def test_finished_background_atlas_says_so_briefly_then_clears_itself():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_a_completed_region_notice_clears_when_leaving_the_map_or_after_its_hold():
+@pytest.mark.parametrize("kind", ["region_map", "continent_map"])
+def test_a_completed_region_notice_clears_when_leaving_the_map_or_after_its_hold(kind):
+    # A finished continent map left standing in Create › Deep Time opened the
+    # old world's continent from "Open the map" (YouTube stream, 54:11).
     result = _run_module("""
         function node() {
           const values = new Set(['hidden']);
@@ -693,7 +696,7 @@ def test_a_completed_region_notice_clears_when_leaving_the_map_or_after_its_hold
           clearTimeout: id => timers.delete(id),
         });
         const hidden = () => ids['generation-dock'].classList.contains('hidden');
-        const region = {world_id: 'world_region', kind: 'region_map', status: 'completed'};
+        const region = {world_id: 'world_region', kind: '__KIND__', status: 'completed'};
         const running = {...region, status: 'running'};
         const tick = () => {
           const [id, timer] = timers.entries().next().value;
@@ -730,7 +733,7 @@ def test_a_completed_region_notice_clears_when_leaving_the_map_or_after_its_hold
         const discStays = !hidden() && timers.size === 0;
         return {shownOnMap, goneOnWrite, workingOnWrite, finishedOnWrite, hold,
                 fades, goneAfterHold, anotherRunShows, discStays};
-    """)
+    """.replace("__KIND__", kind))
     assert result == {
         "shownOnMap": True,
         "goneOnWrite": True,

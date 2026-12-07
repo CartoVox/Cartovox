@@ -230,3 +230,10 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     assert page.evaluate(
         "() => JSON.stringify([state.mapZoom, state.mapPan, state.activeLayer])") == world_view
     assert not page.locator("#generated-map-library .continent-unavailable").count()
+
+    # The finished continent's notice belongs to the map. In Create › Deep Time
+    # its "Open the map" read as Deep Time's own result and took the author
+    # back to this continent (YouTube stream, 54:11).
+    atlas_page.open_workspace("create", "history")
+    page.wait_for_function(
+        "() => document.getElementById('generation-dock').classList.contains('hidden')")

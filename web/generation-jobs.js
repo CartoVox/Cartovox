@@ -30,8 +30,13 @@
   const QUIET_FADE_MS = 400;
   const REGION_DONE_MS = 12000;
 
+  /* A finished closer map (a region's or a continent's) is offered on the
+     map it was built from. Left standing in another workspace, its "Open
+     the map" read as that page's own result: Create › Deep Time's opened
+     the last continent built of the old world. */
+  const CLOSER_MAPS = new Set(['region_map', 'continent_map']);
   function regionReady(job) {
-    return job?.kind === 'region_map' && job.subject !== 'disc' && job.status === 'completed';
+    return CLOSER_MAPS.has(job?.kind) && job.subject !== 'disc' && job.status === 'completed';
   }
 
   function regionTab(tabId) {
@@ -244,7 +249,7 @@
       if (doneRegion && activeTab && !regionTab(activeTab)) {
         dismissedRegionWorld = job.world_id;
         forget(job.world_id);
-        if (dock.worldId === job.world_id && dock.job?.kind === 'region_map') hide();
+        if (dock.worldId === job.world_id && CLOSER_MAPS.has(dock.job?.kind)) hide();
         return;
       }
       if (dock.dismissed && dock.worldId === job.world_id
@@ -257,7 +262,7 @@
       // started, but it is live and can still be cancelled.
       const queued = job.status === 'queued';
       const running = job.status === 'running' || queued;
-      if (running && job.kind === 'region_map') {
+      if (running && CLOSER_MAPS.has(job.kind)) {
         dismissedRegionWorld = null;
         dock.dismissed = false;
       }
