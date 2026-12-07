@@ -35664,7 +35664,7 @@
     "{done} of {goal} words today": "{done} mots sur {goal} aujourd’hui",
     "{done} of {goal} words · {share}%": "{done} mots sur {goal} · {share} %",
     "{done} of {total} seeds checked": "{done} graines sur {total} vérifiées",
-    "{done} of {total} tiles": "{done} tuiles sur {total}",
+    "{done} of {total} tiles": "{done} {done|one:tuile|other:tuiles} sur {total}",
     "{done} of {total} · Ready to build": "{done} sur {total} · Prêt à construire",
     "{done} of {total} · {step} next": "{done} sur {total} · Ensuite : {step}",
     "{done} words today": "{done} mots aujourd’hui",

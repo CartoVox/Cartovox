@@ -597,3 +597,14 @@ def test_polish_counts_in_the_shipped_catalogue():
         count => ui.message(pl, '{count} cards', {count}))));
     """)
     assert result == ['1 karta', '2 karty', '12 kart', '22 karty', '2.5 karty']
+
+
+def test_the_map_tile_count_agrees_with_its_number_in_french():
+    # "1 tuiles sur 8" under a World map layer while its tiles came in.
+    result = node("""
+      const ui = require('./web/interface-language.js');
+      const fr = ui.catalog(require('./web/locales/fr.json'), 'fr');
+      process.stdout.write(JSON.stringify([0, 1, 2].map(
+        done => ui.message(fr, '{done} of {total} tiles', {done, total: 8}))));
+    """)
+    assert result == ['0 tuile sur 8', '1 tuile sur 8', '2 tuiles sur 8']
