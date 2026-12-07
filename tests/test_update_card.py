@@ -89,22 +89,22 @@ def test_it_is_offered_once_per_version_and_never_with_the_welcome():
       records.set(tour.SEEN_KEY, '1.0.0');
       records.set(tour.WHATS_NEW_KEY, '1.0');
       const first = make();
-      const offered = first.offer('1.1');
+      const offered = first.offer(tour.WHATS_NEW_EDITION);
       const welcome = first.isOpen() || root.hasAttribute(tour.WELCOME_ATTRIBUTE);
-      const again = make().offer('1.1');
+      const again = make().offer(tour.WHATS_NEW_EDITION);
       // Someone new is welcomed and never told about an update.
       records.clear();
       const fresh = make();
-      const newcomer = fresh.offer('1.1');
-      process.stdout.write(JSON.stringify({ offered, welcome, again, updates,
+      const newcomer = fresh.offer(tour.WHATS_NEW_EDITION);
+      process.stdout.write(JSON.stringify({ offered, welcome, again, updates, edition: tour.WHATS_NEW_EDITION,
         newcomer, newcomerOpen: fresh.isOpen() }));
     """)
     assert result["offered"] is True
     assert result["welcome"] is False
     assert result["again"] is False
     # The card is told the build last run, so it can list what came since,
-    # and that it offers the tour: the 1.0 tour was seen, 1.1's was not.
-    assert result["updates"] == [["1.0.0", "1.1", True]]
+    # and that it offers the tour: the 1.0 tour was seen, this edition's was not.
+    assert result["updates"] == [["1.0.0", result["edition"], True]]
     assert result["newcomer"] is True and result["newcomerOpen"] is True
 
 
