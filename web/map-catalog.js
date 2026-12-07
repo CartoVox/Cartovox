@@ -2350,6 +2350,7 @@
               if (currentGraticule) catalog.presentation.graticule = currentGraticule;
               else delete catalog.presentation.graticule;
             }
+            const previousLook = state.mapPresentation?.appearance_revision;
             state.mapPresentation = catalog.presentation || null;
             syncProjectionControl();
             if (state.mapEvidenceFilter !== 'all'
@@ -2372,6 +2373,9 @@
               ? state.mapCatalog.find(view => view.id === state.activeLayer) : null;
             state.mapCatalog = resolved.views;
             state.mapCatalogGroups = resolved.groups;
+            if (win.CustomEvent && state.mapPresentation?.appearance_revision !== previousLook) {
+              doc.dispatchEvent?.(new win.CustomEvent('cartovox:map-look-changed', { detail: { worldId } }));
+            }
             const selected = resolved.selected;
             if (catalog.record_part === 'opening') onOpening?.();
             if (!selected) {

@@ -2235,11 +2235,12 @@
     }
 
     /* A reprojected sheet of the open view (world/continent_projections.py),
-       fetched once per view, season and projection. */
+       fetched once for the view, projection and look it was drawn in. */
     function sheet() {
       // The grid's spacing and marked lines are drawn into the sheet.
       const lines = grid()?.sheetQuery() || '';
-      const key = `${open.view}|${open.season || ''}|${open.projection}|${choicesQuery()}|${open.overlays.labels}|${lines}|${detailQuery()}`;
+      const look = appearanceQuery();
+      const key = `${open.view}|${open.season || ''}|${open.projection}|${choicesQuery()}|${open.overlays.labels}|${lines}|${detailQuery()}${look}`;
       if (open.sheet?.key === key) return open.sheet;
       const picture = new win.Image();
       const entry = { key, picture, ready: false, failed: false };
@@ -2253,7 +2254,7 @@
       };
       picture.src = `${subjectRoute(open, 'tile')}&kind=projection&projection=${encodeURIComponent(open.projection)}`
         + `&view=${encodeURIComponent(open.view)}${open.season ? `&season=${open.season}` : ''}&px=1600&rev=${open.info.revision}${detailQuery()}${choicesQuery()}`
-        + `&labels=${open.overlays.labels ? 1 : 0}&lang=${encodeURIComponent(win.__atlasInterfaceLanguage?.language?.() || 'en')}${lines}`;
+        + `&labels=${open.overlays.labels ? 1 : 0}&lang=${encodeURIComponent(win.__atlasInterfaceLanguage?.language?.() || 'en')}${lines}${look}`;
       open.sheet = entry;
       return entry;
     }
@@ -3197,7 +3198,7 @@
     }
 
     /* The open view's own classes (world/continent_catalog.py `key`, its
-       `categories`), fetched once per view with the view's defaults; null
+       `categories`), fetched once per view and look with the view's defaults; null
        until they come, when the key and the tiles are drawn again. */
     function ownClasses() {
       const held = open.classes.get(open.view);
@@ -3207,9 +3208,9 @@
       const current = open;
       const view = open.view;
       getJson(`${subjectRoute(open, 'tile')}&kind=key&view=${encodeURIComponent(view)}`
-        + `&rev=${open.info.revision}`)
+        + `&rev=${open.info.revision}${appearanceQuery()}`)
         .then(({ ok, body }) => {
-          if (!ok || open !== current || !Array.isArray(body.categories)) return;
+          if (!ok || open !== current || open.classes.get(view) !== entry || !Array.isArray(body.categories)) return;
           entry.categories = body.categories;
           if (open.view === view) refreshChoices();
         })
@@ -3230,9 +3231,9 @@
       open.keys.set(id, entry);
       const current = open;
       getJson(`${subjectRoute(open, 'tile')}&kind=key&view=${encodeURIComponent(open.view)}`
-        + `${open.season ? `&season=${open.season}` : ''}&rev=${open.info.revision}${choicesQuery()}`)
+        + `${open.season ? `&season=${open.season}` : ''}&rev=${open.info.revision}${choicesQuery()}${appearanceQuery()}`)
         .then(({ ok, body }) => {
-          if (!ok || open !== current) return;
+          if (!ok || open !== current || open.keys.get(id) !== entry) return;
           entry.body = body;
           if (`${open.view}|${open.season || ''}|${choicesQuery()}` === id) win.renderMapLayerLegend?.(null);
         })
@@ -6462,6 +6463,13 @@
       win.AtlasMapShell?.instance?.attach(shellEngine());
       // A click anywhere but the map's own Export menu puts it away (the
       // stage's own clicks are onStageClick's).
+      doc.addEventListener('cartovox:map-look-changed', event => {
+        if (!open || event.detail?.worldId !== open.worldId) return;
+        open.keys.clear();
+        open.classes.clear();
+        win.renderMapLayerLegend?.(null);
+        draw();
+      });
       doc.addEventListener('cartovox:colour-ramps-changed', event => {
         if (open && event.detail?.worldId === open.worldId) {
           open.keys.clear();

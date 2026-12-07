@@ -25,6 +25,8 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Maps and exports
 
+- Map look changes such as Classic to Parchment repaint the open continent or region and its map key, including in alternate projections.
+
 - Open Sea chart poster from Make, Export or search to start a print-ready butterfly chart with depth bands, soundings, harbours and sea lanes.
 - Hover over roads and settlement marks to identify them, or click to read more. The map key names the symbols on world, continent and region maps.
 - Continent maps frame the whole mainland and nearby islands with sea around their coasts. Distant islands that belong to the continent still have separate views.

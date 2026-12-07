@@ -699,7 +699,11 @@ def test_palette_save_keeps_filters_refreshes_controls_and_cleans_up_listeners()
       const filter={selected:new Set(['forest']),overlays:{rivers:false}};
       const state={...baseState,mapPresentation:{projection:'robinson',
         map_style:'natural',style_options:options},dynamicMapFilters:{biomes:filter}};
-      const sent=[];
+      const sent=[], changed=[];
+      windowTarget.CustomEvent = class {
+        constructor(type, options) { this.type=type; this.detail=options.detail; }
+      };
+      document.dispatchEvent = event => changed.push([event.type, event.detail]);
       const controller=mapCatalog.create({document,window:windowTarget,state,elements,
         URL,origin:'http://localhost',requestAnimationFrame:()=>{},
         mapWorkspace:{catalogueSelection:()=>({views:[{id:'relief',group:'terrain',
@@ -714,7 +718,7 @@ def test_palette_save_keeps_filters_refreshes_controls_and_cleans_up_listeners()
       controller.init();controller.syncProjectionControl();
       controller.changeMapStyle('dusk').then(ok=>{
         controller.dispose();
-        process.stdout.write(JSON.stringify({ok,sent,style:nodes['map-style-select'].value,
+        process.stdout.write(JSON.stringify({ok,sent,changed,style:nodes['map-style-select'].value,
           disabled:nodes['map-style-select'].disabled,projection:state.mapPresentation.projection,
           selected:[...filter.selected],rivers:filter.overlays.rivers,
           listeners:nodes['map-style-select'].listeners.get('change').size,
@@ -722,6 +726,7 @@ def test_palette_save_keeps_filters_refreshes_controls_and_cleans_up_listeners()
       });
     """)
     assert result['ok'] is True and result['sent'] == [{'map_style': 'dusk'}]
+    assert result['changed'] == [['cartovox:map-look-changed', {'worldId': 'world-a'}]]
     assert result['style'] == 'dusk' and result['projection'] == 'robinson'
     assert result['selected'] == ['forest'] and result['rivers'] is False
     assert result['listeners'] == 0 and result['disabled'] is False
