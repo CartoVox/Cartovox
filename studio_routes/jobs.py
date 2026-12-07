@@ -2063,7 +2063,7 @@ def post_health_repair(world_id: str, world_dir: str, body: Body,
     if "basin_action" in body:
         return _post_basin_repair(world_id, world_dir, body, context)
 
-    from world.build_estimate import quote
+    from world.build_estimate import plates_to_draw, quote
     from world.build_history import load as load_build_history
     from world.build_stamp import world_generator_notice
     from world.health_repair import repair_plan, repair_preview, said
@@ -2089,10 +2089,15 @@ def post_health_repair(world_id: str, world_dir: str, body: Body,
     label = str(plan["label"])
     atlas = (os.path.isdir(os.path.join(world_dir, "plates"))
              or os.path.exists(os.path.join(world_dir, "16_atlas_world.png")))
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    if not isinstance(summary, dict):
+        summary = {}
     try:
         estimate = sidecars(quote("rebuild", width=int(saved.get("width") or 0),
                                   height=int(saved.get("height") or 0), atlas=atlas,
-                                  history=load_build_history()))
+                                  history=load_build_history(),
+                                  plates=plates_to_draw(summary) if atlas else None,
+                                  finish=summary.get("atlas_render")))
     except (TypeError, ValueError):
         estimate = None
     described = {"label": label, "changed": plan["changed"], "estimate": estimate,

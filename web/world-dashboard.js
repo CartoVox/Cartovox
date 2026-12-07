@@ -1593,14 +1593,24 @@
             ? say(preview.data.preview.i18n?.message, preview.data.preview.message || '') : '';
           const status = preview.loading ? t('Measuring what it reaches on the saved world…')
             : preview.error || '';
+          const estimate = preview.data?.estimate;
+          const time = say(estimate?.i18n?.range_text, estimate?.range_text || '');
+          const applyLabel = time ? t('Apply and rebuild · about {time}', { time }) : t('Apply and rebuild');
+          const local = basinCandidates(check).length
+            ? t('For a single basin, use {action} to change its outlet.', { action: t('Repair a basin outlet') })
+            : '';
           return `<div class="health-repair-preview" data-health-repair-card="${escapeHtml(check.id)}" role="group" aria-label="${escapeHtml(t('Repair preview'))}">
             <strong>${escapeHtml(title)}</strong>
             ${guidance ? `<p>${escapeHtml(guidance)}</p>` : ''}
             ${reach ? `<p>${escapeHtml(reach)}</p>` : ''}
             ${status ? `<p class="health-repair-status" role="status">${escapeHtml(status)}</p>` : ''}
-            <p class="health-repair-note">${escapeHtml(t('Nothing has been changed yet. Apply rebuilds the world; its history keeps the world as it is now, to go back to.'))}</p>
+            <p>${escapeHtml(t('This setting applies across the whole world and requires a full rebuild.'))}</p>
+            ${local ? `<p>${escapeHtml(local)}</p>` : ''}
+            <p class="health-repair-note">${escapeHtml(t('Your current world is kept in its history as a restore point when you apply.'))}</p>
+            ${preview.data && !time ? `<p>${escapeHtml(t('Estimate unavailable'))}</p>` : ''}
+            ${time && estimate?.basis === 'reference' ? `<p>${escapeHtml(t('Time is estimated on a reference computer.'))}</p>` : ''}
             <span class="health-check-actions">
-              <button type="button" class="health-action health-action-repair" data-ui-action="health-repair-apply" data-check-id="${escapeHtml(check.id)}" ${preview.data ? '' : 'disabled'}>${escapeHtml(t('Apply and rebuild'))}</button>
+              <button type="button" class="health-action health-action-repair" data-ui-action="health-repair-apply" data-check-id="${escapeHtml(check.id)}" ${preview.data ? '' : 'disabled'}>${escapeHtml(applyLabel)}</button>
               ${preview.data?.preview?.place || check.place?.cells?.length ? `<button type="button" class="health-action" data-ui-action="health-repair-show" data-check-id="${escapeHtml(check.id)}">${escapeHtml(t('Show on map'))}</button>` : ''}
               <button type="button" class="health-action" data-ui-action="health-repair-discard" data-check-id="${escapeHtml(check.id)}">${escapeHtml(t('Discard'))}</button>
             </span>

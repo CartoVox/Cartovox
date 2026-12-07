@@ -19,6 +19,7 @@ from pathlib import Path
 
 from e2e.map_shell import show_tasks
 import pytest
+from playwright.sync_api import expect
 
 from e2e.browser_helpers import wait_for_saved
 
@@ -199,8 +200,16 @@ def test_a_setting_repair_is_previewed_beside_its_finding_and_discarded_unwritte
 
     def preview():
         finding = _finding(atlas_page, "scattered as single specks")
-        finding.get_by_role("button", name="Preview repair", exact=True).click()
-        card.wait_for(state="visible")
+        with page.expect_response("**/health-repair") as pending:
+            finding.get_by_role("button", name="Preview repair", exact=True).click()
+        estimate = pending.value.json()["estimate"]
+        assert 0 < estimate["range_seconds"][0] <= estimate["range_seconds"][1]
+        apply = card.get_by_role("button", name=f"Apply and rebuild · about {estimate['range_text']}", exact=True)
+        expect(apply).to_be_enabled()
+        expect(card.get_by_text(
+            "This setting applies across the whole world and requires a full rebuild.")).to_be_visible()
+        if estimate["basis"] == "reference":
+            expect(card.get_by_text("Time is estimated on a reference computer.")).to_be_visible()
         page.wait_for_function("""() => document.querySelector(
           "[data-health-repair-card='ecology.biome_speckle']")?.textContent.includes('one more pass reaches')""")
 

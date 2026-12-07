@@ -140,6 +140,7 @@ def test_a_setting_repair_is_planned_and_previewed_without_writing(world):
 
 def test_the_route_previews_then_launches_an_in_place_rebuild_with_a_restore_point(world):
     from studio_routes.jobs import dispatch_job_route
+    from world.build_estimate import quote
 
     directory, _checks = world
     launches = []
@@ -154,8 +155,19 @@ def test_the_route_previews_then_launches_an_in_place_rebuild_with_a_restore_poi
 
     for body in ({}, {"check_id": ""}, {"check_id": "terrain.compact_inland_seas"}):
         assert dispatch(body).status == 400, body
+    finish = {"quality": "draft", "selection": {"include_regions": False}}
+    (directory / "plates").mkdir()
+    (directory / "world_summary.json").write_text(json.dumps({
+        "atlas_render": finish,
+        "atlas_plates": [{"file": "world.png"}, {"file": "continent.png"}],
+    }), encoding="utf-8")
     before = _folder_hashes(str(directory))
-    preview = dispatch({"check_id": "ecology.biome_speckle", "preview": True})
+    with patch("world.build_estimate.quote", wraps=quote) as estimate:
+        preview = dispatch({"check_id": "ecology.biome_speckle", "preview": True})
+    assert estimate.call_args.kwargs["plates"] == (2, 2)
+    assert estimate.call_args.kwargs["finish"] == finish
+    assert preview.body["estimate"]["range_seconds"][1] > 0
+    assert "range_text" in preview.body["estimate"]["i18n"]
     assert preview.status == 200 and not launches
     assert preview.body["preview"]["cells"] > 0
     assert preview.body["preview"]["i18n"]["message"]["key"].startswith("On the saved map")
