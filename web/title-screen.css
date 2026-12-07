@@ -1031,7 +1031,6 @@
   .title-profiles {
     display: inline-block;
     position: relative;
-    margin-block-start: var(--space-2);
   }
   .title-profiles summary { cursor: pointer; padding: var(--space-1) var(--space-2); }
   .title-profiles > div {
@@ -1048,5 +1047,6 @@
     border-radius: var(--r-sm);
     padding: var(--space-1);
   }
+  .title-profile-status { margin: 0; }
   .title-profile-status:empty { display: none; }
 }

@@ -16,6 +16,10 @@ def test_the_memory_allowance_is_chosen_saved_and_put_back(atlas_page, tmp_path)
     assert select.evaluate("node=>[...node.options].map(o=>o.value)")[:2] == ['', '8']
     stored = atlas_page.server.data_root / 'performance.json'
     expected=json.loads(stored.read_text()) if stored.exists() else {}
+    # Saving writes the whole machine record: the build cores and priority
+    # (Settings › Performance, M2) come along at their defaults.
+    expected.setdefault('build_cores', None)
+    expected.setdefault('build_priority', 'normal')
     select.select_option('8')
     note.get_by_text('Saved; it applies from the next atlas drawn.', exact=False).wait_for()
     stored = atlas_page.server.data_root / 'performance.json'

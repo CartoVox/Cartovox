@@ -50,6 +50,8 @@ def test_mountains_are_painted_over_the_coast_and_reach_the_build(atlas_page, tm
     page.mouse.up()
     page.locator('[data-import-mountain-brush="high"]').click()
     assert page.locator('[data-import-mountain-brush="high"]').get_attribute('aria-pressed') == 'true'
+    # Reaching the brushes can scroll the page under the sheet: measure again.
+    box = canvas.bounding_box()
     page.mouse.move(*at(0.64, 0.42))
     page.mouse.down()
     page.mouse.move(*at(0.66, 0.44))

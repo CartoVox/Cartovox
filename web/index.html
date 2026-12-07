@@ -575,11 +575,6 @@
           <span class="title-item-note" data-i18n="Close CartoVox">Close CartoVox</span>
         </button>
       </nav>
-      <details id="title-profiles" class="title-profiles">
-        <summary data-i18n="Profile">Profile</summary>
-        <div></div>
-      </details>
-      <p id="title-profile-status" class="title-profile-status" aria-live="polite"></p>
     </div>
     <!-- The welcome (first-run-tour.js): one card on this screen, shown to
          someone new from the first frame (the head's bootstrap). The example
@@ -693,6 +688,14 @@
         <button type="button" class="title-postcard" id="title-postcard" hidden
                 data-tip="The planet as it turns behind the menu, at 4K on a starfield" data-i18n-attrs="data-tip"><svg class="icon"
                 aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Planet picture">Planet picture</span></button>
+        <!-- Profiles (workspace-profiles.js) sit with the other utilities
+             here, not under the menu, so the update line stays in view on a
+             phone without scrolling. -->
+        <details id="title-profiles" class="title-profiles">
+          <summary data-i18n="Profile">Profile</summary>
+          <div></div>
+        </details>
+        <p id="title-profile-status" class="title-profile-status" aria-live="polite"></p>
         <label class="title-start-option"><input type="checkbox" id="title-screen-start" checked> <span data-i18n="Start with the title screen">Start with the title screen</span></label>
         <span class="title-version" id="title-version" data-i18n-ignore></span>
       </div>

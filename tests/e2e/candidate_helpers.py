@@ -130,7 +130,7 @@ def review_grid(atlas_page, page, data):
         assert str(row["seed"]) not in grid_text
     assert page.locator("#seed-grid .candidate-generate").count() == 0
     onward = page.locator("#btn-create-to-choose")
-    assert onward.inner_text() == "Continue →" and onward.is_disabled()
+    assert onward.inner_text() == "Next: Build →" and onward.is_disabled()
     # Build is open before a world is chosen (93f0c4e4): it is also where a
     # seed is entered without searching.
     assert page.locator("#create-step-build").get_attribute("aria-disabled") != "true"
