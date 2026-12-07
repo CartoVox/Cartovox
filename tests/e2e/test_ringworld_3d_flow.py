@@ -157,6 +157,24 @@ def _solve(page, path):
     return answer.value.request.post_data_json, answer.value.json()
 
 
+def _rim_reach(rim):
+    """The last listed place the rim transit reaches from the first. A town on
+    an islet between the spokes, out in the open sea, has no rim route (the
+    ring's 1.1.5 model put the archipelago's last-listed town on one)."""
+    from world.paths import worlds_root
+    from world.travel import solve_travel_route
+    from world.travel_ground import TravelRouteUnavailable
+
+    world_dir = str(Path(worlds_root()) / WORLD_ID)
+    for end in reversed(rim[1:]):
+        try:
+            solve_travel_route(world_dir, rim[0], end, mode="rim")
+        except TravelRouteUnavailable:
+            continue
+        return end
+    raise AssertionError("no place on the ring is reached by its rim transit")
+
+
 def _rim_transit(atlas_page):
     """Journey Lab's Rim transit speed: shown only while a leg rides the rim
     transit (the Mode, or a stop's Getting there), starting at the world's
@@ -168,7 +186,7 @@ def _rim_transit(atlas_page):
     _setup(page)
     rim = page.evaluate("() => state.travelCatalog.places.filter(p => p.modes.includes('rim')).map(p => p.id)")
     page.locator('#travel-start').select_option(rim[0])
-    page.locator('#travel-end').select_option(rim[-1])
+    page.locator('#travel-end').select_option(_rim_reach(rim))
     field = page.locator('#travel-rim-speed-field')
     page.locator('#travel-mode').select_option('foot')
     expect(field).to_be_hidden()
