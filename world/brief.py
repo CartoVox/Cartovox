@@ -1228,8 +1228,9 @@ DISC_WORLD_WORDS = (r"\b(flat world|flat earth|flat disc|flat disk|disc world|di
 THESIS_UNSUPPORTED = (
     (r"\b(two moons|twin moons|three moons|second moon|many moons|"
      r"moons hang)\b",
-     Text("CartoVox models one dominant moon. A second moon can live in your "
-          "story, but it won't pull on the tides.")),
+     Text("Create shapes one dominant moon. After the build, add up to eight more "
+          "in Sky & planet, Sky setup: their tides add to the coast's, and a check "
+          "says whether the moons keep their orbits.")),
     (r"\b(ringed (world|planet)|the rings?|a ring across the sky)\b",
      Text("Rings aren't modelled, so they cast no shadow and add no light. Keep "
           "them in your story.")),

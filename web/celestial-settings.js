@@ -407,10 +407,23 @@
             group.id === 'star' ? `
             <p class="side-note orbit-climate-hint" data-keep-note data-i18n="A dimmer star or a wider orbit generally makes the world colder.">${escapeHtml(t('A dimmer star or a wider orbit generally makes the world colder.'))}</p>` : ''}${
             group.id === 'star' && fields.has('longitude_of_periapsis_deg') ? orbitalElementsMarkup() : ''}${
+            group.id === 'satellite' ? moreMoonsMarkup() : ''}${
             group.id === 'host' ? `
             <p class="side-note" data-celestial-host-note hidden data-i18n="One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.">One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.</p>` : ''}
           </fieldset>`).join('');
         return true;
+      }
+
+      /* These settings shape one dominant moon; more live in the world's
+         Sky setup (web/sky-observatory.js), where their tides add to this
+         one's and a check says whether the set keeps its orbits. The button
+         opens the open world's Sky setup at its moons. */
+      function moreMoonsMarkup() {
+        const line = 'More moons: after the build, Sky & planet › Sky setup holds up to eight more. Their tides add to this moon’s, they help steady the tilt, and a check says whether the set keeps its orbits.';
+        return `
+            <p class="side-note celestial-more-moons" data-keep-note data-i18n="${escapeHtml(line)}">${escapeHtml(t(line))}</p>${
+            context.openSkyMoons ? `
+            <button type="button" class="text-btn" data-open-sky-moons hidden data-i18n="Open Sky setup at its moons">${escapeHtml(t('Open Sky setup at its moons'))}</button>` : ''}`;
       }
 
       /* The presets come first where the panel can apply them as one edit
@@ -533,6 +546,9 @@
         });
         const note = host.querySelector?.('[data-celestial-host-note]');
         if (note) note.hidden = !moon;
+        // Only an open world has a Sky setup to open.
+        const skyMoons = host.querySelector?.('[data-open-sky-moons]');
+        if (skyMoons) skyMoons.hidden = !state.activeWorldId;
         renderLighting();
       }
 
@@ -1183,6 +1199,8 @@
         if (preset && host?.contains?.(preset)) applyPreset(preset.dataset.orbitPreset);
         const elements = event.target?.closest?.('[data-use-perihelion-elements]');
         if (elements && host?.contains?.(elements)) applyOrbitalElements(elements);
+        const moons = event.target?.closest?.('[data-open-sky-moons]');
+        if (moons && host?.contains?.(moons) && state.activeWorldId) context.openSkyMoons?.();
       }
 
       function onClick(event) {

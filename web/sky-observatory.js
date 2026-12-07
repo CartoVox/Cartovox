@@ -114,7 +114,7 @@
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
   let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null,earth=null,earthWorld=null,eclipses=null,eclipseWorld=null,discNight='';
-  let study=null,studyVersion=0,orreryView=null,eclipseVersion=0;
+  let study=null,studyVersion=0,orreryView=null,eclipseVersion=0,showMoons=false;
   const listeners=[];const node=id=>doc?.getElementById(id);
   function listen(el,type,fn){if(el?.addEventListener){el.addEventListener(type,fn);listeners.push([el,type,fn]);}}
   function status(text){const el=node('sky-status');if(el)el.textContent=text;}
@@ -138,7 +138,7 @@
     // An asteroid belt for the orrery (world/planetary_system.py); 0 is none.
     ['belt_inner_au','Asteroid belt from (AU)'],['belt_outer_au','Asteroid belt to (AU)']
    ];
-   node('sky-setup').innerHTML=`<div class="sky-fields">${settings.filter(([k])=>!data?.flat_sheet||k==='star_seed').map(([k,l])=>control(k,l,draft[k])).join('')}</div>`+solsticeEclipseForm()+Object.keys(fields).filter(kind=>data?.flat_sheet?['moons','planets'].includes(kind):(kind!=='host_moons'||data?.host)).map(kind=>{const legend=(data?.flat_sheet&&kind==='moons')?'Moons':{moons:'Additional moons',host_moons:'Moons of the giant host',planets:'Companion planets',impacts:'Authored impact zones'}[kind];return `<fieldset><legend data-i18n="${escape(legend)}">${escape(t(legend))}</legend>${(draft[kind]||[]).map((row,index)=>`<div class="sky-body-row sky-fields" data-sky-kind="${kind}" data-sky-index="${index}">${fields[kind].map(([k,l])=>`<label><span data-i18n="${escape(l)}">${escape(t(l))}</span><input data-sky-body="${k}" type="${k==='name'?'text':k==='colour'?'color':'number'}" ${k==='name'?'maxlength="80"':k==='colour'?'':'step="any"'} value="${escape(row[k]??(k==='colour'?'#c9a46b':''))}"></label>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-remove="${kind}" data-index="${index}" data-i18n="Remove">${escape(t('Remove'))}</button></div>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-add="${kind}" data-i18n="Add" ${(draft[kind]?.length||0)>=bodyLimits[kind]?'disabled':''}>${escape(t('Add'))}</button></fieldset>`;}).join('')+
+   node('sky-setup').innerHTML=`<div class="sky-fields">${settings.filter(([k])=>!data?.flat_sheet||k==='star_seed').map(([k,l])=>control(k,l,draft[k])).join('')}</div>`+solsticeEclipseForm()+Object.keys(fields).filter(kind=>data?.flat_sheet?['moons','planets'].includes(kind):(kind!=='host_moons'||data?.host)).map(kind=>{const legend=(data?.flat_sheet&&kind==='moons')?'Moons':{moons:'Additional moons',host_moons:'Moons of the giant host',planets:'Companion planets',impacts:'Authored impact zones'}[kind];const moonSet=kind==='moons'&&!data?.flat_sheet;return `<fieldset${moonSet?' data-sky-fieldset="moons"':''}><legend data-i18n="${escape(legend)}">${escape(t(legend))}</legend>${(draft[kind]||[]).map((row,index)=>`<div class="sky-body-row sky-fields" data-sky-kind="${kind}" data-sky-index="${index}">${fields[kind].map(([k,l])=>`<label><span data-i18n="${escape(l)}">${escape(t(l))}</span><input data-sky-body="${k}" type="${k==='name'?'text':k==='colour'?'color':'number'}" ${k==='name'?'maxlength="80"':k==='colour'?'':'step="any"'} value="${escape(row[k]??(k==='colour'?'#c9a46b':''))}"></label>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-remove="${kind}" data-index="${index}" data-i18n="Remove">${escape(t('Remove'))}</button></div>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-add="${kind}" data-i18n="Add" ${(draft[kind]?.length||0)>=bodyLimits[kind]?'disabled':''}>${escape(t('Add'))}</button>${moonSet?'<div id="sky-moon-set" class="sky-moon-set" role="status" aria-live="polite"></div>':''}</fieldset>`;}).join('')+
     `<label><span data-i18n="Constellation names">${escape(t('Constellation names'))}</span><textarea id="sky-constellation-names" rows="3" maxlength="1000" data-i18n-attrs="placeholder" placeholder="${escape(t('One name per line'))}">${escape(draft.constellation_names.join('\n'))}</textarea></label>`;
   }
   /* The date in the world's own calendar: its moon's months when it has a
@@ -413,6 +413,7 @@
    if(focus)report.querySelector(`[data-sky-reading="${focus}"] > summary`)?.focus({preventScroll:true});
    if(data.flat_sheet&&!data.flat_sheet.inside)report.textContent=t('Outside the world');
    node('sky-warnings').textContent=data.screen.warnings.join(' · ');
+   renderMoonSet();
    // The server's English limits (world/sky_observatory.py), a sentence at a time.
    node('sky-limits').textContent=String(data.limits||'').split(/(?<=\.)\s+(?=[A-Z])/).map(sentence=>t(sentence)).join(' ');
    node('sky-moon-study').hidden=Boolean(data.flat_sheet||data.disc||(!data.host&&!data.moons.length));
@@ -426,6 +427,34 @@
    study=null;studyVersion++;node('sky-study-run').disabled=false;
    node('sky-study-status').textContent='';node('sky-study-results').textContent='';
   }
+  /* Under the Sky setup's moons: whether the saved set keeps its orbits
+     (the N-body run and the Roche, Hill and spacing checks of
+     world/sky_observatory.py screen), the tide the moons raise together and
+     whether together they steady the tilt (moon_set). */
+  function moonSetMarkup(){
+   const screen=data?.screen,set=data?.moon_set;
+   if(!screen||!set)return '';
+   const figure=(value,digits=1)=>deviceNumber(Number(value),{maximumFractionDigits:digits});
+   const n=screen.n_body||{},count=(data.moons||[]).length;
+   const lines=[];
+   if(!count)lines.push(`<p>${escape(t('No moons to check.'))}</p>`);
+   else{
+    const values={orbits:figure(n.outer_orbits,0),days:figure(n.simulated_days,0)};
+    let verdict,tone='ok';
+    if(!n.stable){tone='warn';verdict=t('Not stable: the set comes apart within {days} Earth days of an N-body run.',{days:figure(Math.max(n.simulated_days,.1),1)});}
+    else if(!n.complete)verdict=t('No moon came apart before the step limit, {orbits} orbits of the outermost moon. Run the Moon orbital study for a longer check.',values);
+    else if((screen.screening_warnings||[]).length){tone='caution';verdict=t('Plausibly stable: every moon kept its orbit for {orbits} orbits of the outermost ({days} Earth days) in an N-body run, but these rules of thumb warn:',values);}
+    else verdict=t('Plausibly stable: every moon kept its orbit for {orbits} orbits of the outermost ({days} Earth days) in an N-body run, and the Roche, Hill and spacing checks pass.',values);
+    lines.push(`<p class="sky-moon-verdict" data-tone="${tone}"><strong>${escape(verdict)}</strong></p>`);
+    if(!n.stable&&(n.findings||[]).length)lines.push(`<ul>${n.findings.map(event=>`<li>${escape(studyFinding(event))}</li>`).join('')}</ul>`);
+    if(n.stable&&n.complete&&(screen.screening_warnings||[]).length)lines.push(`<ul>${screen.screening_warnings.map((warning,index)=>`<li>${escape(globalThis.AtlasInterfaceLanguage?.say(screen.screening_messages?.[index],warning)??warning)}</li>`).join('')}</ul>`);
+    if(set.added&&set.tides_enabled)lines.push(`<p>${escape(t('Together the moons raise a {total} m equilibrium tide, {main} m of it from the dominant moon. Shelves and bays amplify the sum; rebuild the world to carry a changed set to its coasts.',{total:figure(set.total_range_m,2),main:figure(set.main_range_m,2)}))}</p>`);
+    if(set.tilt)lines.push(`<p>${escape(t(set.tilt.steadied?'The moons give {share}% of the pull that turns the axis (Earth’s Moon gives {earth}%): enough to steady the tilt, as the Moon steadies Earth’s.':'The moons give {share}% of the pull that turns the axis (Earth’s Moon gives {earth}%): too little to steady the tilt, which could wander over millions of years as Mars’s does.',{share:figure(set.tilt.moons_share*100,0),earth:figure(set.tilt.earth_moon_share*100,0)}))}</p>`);
+   }
+   lines.push(`<p class="side-note">${escape(t('This checks the saved moons. Save the sky setup to check your changes.'))}</p>`);
+   return lines.join('');
+  }
+  function renderMoonSet(){const el=node('sky-moon-set');if(el)el.innerHTML=moonSetMarkup();}
   function studyFinding(event){
    const [first,second]=event.names;
    const name=first==='This world'?t('This world'):first;
@@ -555,7 +584,10 @@
     data=body;if(first||!draft){revision=body.revision;draft=body.setup;form();node('sky-save').disabled=false;}
     // On a disc the observer starts on it: halfway out, below the hub.
     const at=discPoint(Number(node('sky-lat').value)||0,Number(node('sky-lon').value)||0);
-    if(first&&at&&Math.hypot(at.x,at.y)>body.disc.rim_km){const start=discLatLon(0,-body.disc.rim_km/2);node('sky-lat').value=unsignedZero(start.lat.toFixed(3));node('sky-lon').value=unsignedZero(start.lon.toFixed(3));return refresh();}node('sky-play').disabled=false;node('sky-export').disabled=false;render();renderEclipses();status('');return true;
+    if(first&&at&&Math.hypot(at.x,at.y)>body.disc.rim_km){const start=discLatLon(0,-body.disc.rim_km/2);node('sky-lat').value=unsignedZero(start.lat.toFixed(3));node('sky-lon').value=unsignedZero(start.lon.toFixed(3));return refresh();}node('sky-play').disabled=false;node('sky-export').disabled=false;render();renderEclipses();status('');
+    // Create's moon settings open the sky at its added moons.
+    if(showMoons){showMoons=false;const moons=host.querySelector('[data-sky-fieldset="moons"]');moons?.scrollIntoView?.({block:'start'});moons?.querySelector('[data-sky-add]')?.focus?.({preventScroll:true});}
+    return true;
    }catch(error){if(token===version&&state.activeWorldId===id){data=null;node('sky-play').disabled=true;node('sky-map').hidden=true;node('sky-stars').hidden=true;node('sky-report').textContent='';status(error.message);node('sky-refresh').hidden=false;}}
    finally{if(token===version)node('sky-stage').setAttribute('aria-busy','false');}
   }
@@ -597,6 +629,8 @@
    if(options.layer&&LAYERS.some(([k])=>k===options.layer)){node('sky-layer').value=options.layer;key();}
    // The Planet card's Compared with Earth opens on that section.
    const earthSection=node('sky-earth');if(earthSection){earthSection.open=!flat&&options.section==='earth';if(earthSection.open){loadEarth();win?.requestAnimationFrame?.(()=>earthSection.scrollIntoView?.({block:'nearest'}));}}
+   // Create's moon settings open the Sky setup at its added moons.
+   showMoons=!flat&&options.section==='moons';const setupSection=node('sky-setup-section');if(setupSection&&showMoons)setupSection.open=true;
   for(const key of ['sky-save','sky-play','sky-export'])node(key).disabled=true;returnFocus=doc.activeElement;host.showModal();
    node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);
    // The year's length arrives with the first view; until then the slider

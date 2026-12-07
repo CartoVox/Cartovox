@@ -155,6 +155,12 @@
 .sky-fields label,.sky-observatory textarea { display:flex; flex-direction:column; min-width:0; font-size:var(--text-sm); gap:var(--space-1); }
 .sky-fields input,.sky-fields select,.sky-observatory textarea { width:100%; min-width:0; box-sizing:border-box; }
 .sky-body-row { padding:var(--space-3) 0; border-bottom:1px solid var(--line); }
+/* Whether the moons keep their orbits, under the Sky setup's moons. */
+.sky-moon-set { margin-top:var(--space-3); padding-left:var(--space-3); border-left:2px solid var(--line); font-size:var(--text-sm); }
+.sky-moon-set p, .sky-moon-set ul { margin:0 0 var(--space-2); }
+.sky-moon-set ul { padding-left:var(--space-4); }
+.sky-moon-set:has([data-tone="caution"]) { border-left-color:var(--warning); }
+.sky-moon-set:has([data-tone="warn"]) { border-left-color:var(--danger); }
 .sky-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr)); gap:var(--space-2) var(--space-4); margin:0; }
 .sky-metrics dt { font-size:var(--text-xs); color:var(--ink-3); }
 .sky-metrics dd { margin:0; font-size:var(--text-sm); font-variant-numeric:tabular-nums; }

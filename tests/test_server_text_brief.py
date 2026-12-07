@@ -121,7 +121,7 @@ def test_the_reading_route_carries_a_message_for_every_sentence():
     assert warm["i18n"]["note"]["values"]["said"] == "warm"
     assert warm["i18n"]["note"]["values"]["label"] == {"key": "a warm world", "values": {}}
     assert any(row.get("i18n", {}).get("message") for row in clash["messages"])
-    assert clash["i18n"]["unsupported"][0]["key"].startswith("CartoVox models one dominant moon")
+    assert clash["i18n"]["unsupported"][0]["key"].startswith("Create shapes one dominant moon")
 
 
 def test_author_words_stay_as_written():
@@ -190,9 +190,9 @@ def test_the_create_panel_says_the_reading_in_the_readers_language(tmp_path):
     panel = result["panel"]
     assert "eine kalte Welt" in panel, "a suggestion's reading is said"
     assert "„warm“ verlangt: eine warme Welt" in panel, "an echo is said, the quoted words stay"
-    assert "CartoVox modelliert einen vorherrschenden Mond." in panel
+    assert "Create formt einen vorherrschenden Mond." in panel
     assert "Für genaue Zahlen nutze Muss vorhanden sein, Bevorzugen oder Vermeiden." in panel
-    assert "CartoVox models one dominant moon" not in panel
+    assert "Create shapes one dominant moon" not in panel
     assert "Reiche und Siedlungen: Keine Völker baut überhaupt keine Reiche" in result["messages"]
     assert 'data-message="Realms & settlements: No peoples' in result["messages"]
-    assert "eine kalte Welt" in result["ledger"] and "CartoVox modelliert" in result["ledger"]
+    assert "eine kalte Welt" in result["ledger"] and "Create formt einen vorherrschenden Mond" in result["ledger"]

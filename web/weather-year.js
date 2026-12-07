@@ -2352,6 +2352,9 @@
         isInitialized: () => initialized,
         hasYear: () => Boolean(year.index),
         snapshot: () => snapshot(),
+        // Sky & planet from elsewhere: Create's moon settings open it at
+        // the Sky setup's added moons.
+        openSky: (options = {}) => observatory?.open(options),
       });
       return controller;
     }

@@ -60,6 +60,52 @@ def semidiurnal_period_hours(day_length_hours: float,
     return 24.0 / (2.0 * relative_cycles_day)
 
 
+def planet_mass_earth(cfg) -> float:
+    """The planet's mass in Earth masses, from its gravity and radius."""
+    radius_km = float(cfg.radius_km)
+    return max(float(cfg.gravity) / EARTH_GRAVITY_MS2
+               * (radius_km / EARTH_RADIUS_KM) ** 2, 1e-9)
+
+
+def moon_equilibrium_range_m(radius_km: float, planet_mass: float, moon) -> float:
+    """The equilibrium tide range one moon raises, in metres: R (m / M)
+    (R / d)^3 from mean sea level, doubled to a range and projected by the
+    orbit's inclination. Moons' ranges add: at springs every tide is in
+    step, so the coast's forcing is their sum (``Tides.run``)."""
+    distance = max(float(moon["distance_km"]), radius_km * 1.01)
+    amplitude = (radius_km * 1000.0
+                 * (float(moon["mass_lunar"]) * LUNAR_MASS_EARTH / planet_mass)
+                 * (radius_km / distance) ** 3)
+    amplitude *= 0.75 + 0.25 * abs(math.cos(math.radians(float(moon["inclination_deg"]))))
+    return float(2.0 * amplitude)
+
+
+def added_moons(cfg):
+    """The moons added in the world's Sky setup (``sky_scenario.json``,
+    world/sky_observatory.py), or none: a world without the file, or whose
+    file cannot be read, has none."""
+    out_dir = getattr(cfg, "out_dir", None)
+    if not out_dir or not os.path.isfile(os.path.join(out_dir, "sky_scenario.json")):
+        return []
+    from .sky_observatory import load
+    try:
+        return list(load(out_dir)["moons"])
+    except (OSError, ValueError):
+        return []
+
+
+def added_moon_month_local_days(cfg, moon) -> float:
+    """An added moon's month in the world's own days: Kepler's law
+    calibrated on Earth's Moon, as the sky draws it
+    (world/sky_observatory.py ``bodies``)."""
+    planet = (float(cfg.gravity) / EARTH_GRAVITY_MS2
+              * (float(cfg.radius_km) / EARTH_RADIUS_KM) ** 2)
+    return (27.3217 * (float(moon["distance_km"]) / 384400.) ** 1.5
+            * math.sqrt((1 + LUNAR_MASS_EARTH)
+                        / (planet + float(moon["mass_lunar"]) * LUNAR_MASS_EARTH))
+            * 24 / float(cfg.day_length_hours))
+
+
 class Tides:
     def __init__(self, grid, cfg, elevation, land, orbital_state=None, lake=None):
         self.g = grid
@@ -116,38 +162,45 @@ class Tides:
         tide-raising law as the dominant moon's, R (m / M) (R / d)^3, each
         doubled from mean sea level to a range and projected by its orbit's
         inclination. A world whose sky has no extra moons has none."""
-        out_dir = getattr(self.cfg, "out_dir", None)
-        if not out_dir or not os.path.isfile(os.path.join(out_dir, "sky_scenario.json")):
-            return {}
-        from .sky_observatory import load
-        try:
-            moons = load(out_dir)["moons"]
-        except (OSError, ValueError):
-            return {}
         radius_km = float(self.cfg.radius_km)
-        planet_mass_earth = max(float(self.cfg.gravity) / EARTH_GRAVITY_MS2
-                                * (radius_km / EARTH_RADIUS_KM) ** 2, 1e-9)
-        ranges = {}
-        for moon in moons:
-            distance = max(float(moon["distance_km"]), radius_km * 1.01)
-            amplitude = (radius_km * 1000.0
-                         * (float(moon["mass_lunar"]) * LUNAR_MASS_EARTH / planet_mass_earth)
-                         * (radius_km / distance) ** 3)
-            amplitude *= 0.75 + 0.25 * abs(math.cos(math.radians(float(moon["inclination_deg"]))))
-            ranges[str(moon["name"])] = float(2.0 * amplitude)
-        return ranges
+        mass = planet_mass_earth(self.cfg)
+        return {str(moon["name"]): moon_equilibrium_range_m(radius_km, mass, moon)
+                for moon in added_moons(self.cfg)}
+
+    def _leading_moon(self):
+        """The mass and month (local days) of the moon whose tide sets the
+        rhythm: the dominant moon's, unless a moon added in the sky raises a
+        larger equilibrium tide than it does (or the dominant moon has no
+        mass), when that moon's own. A host-locked moon's rhythm is its
+        host's, and a world with no added moons keeps the dominant moon's."""
+        cfg = self.cfg
+        own = (self._moon_mass(), getattr(cfg, "moon_orbital_period_days", 27.3217))
+        if self.host:
+            return own, None
+        moons = added_moons(cfg)
+        if not moons:
+            return own, None
+        radius_km = float(cfg.radius_km)
+        mass = planet_mass_earth(cfg)
+        lead = max(moons, key=lambda moon: moon_equilibrium_range_m(radius_km, mass, moon))
+        lunar_range, _ = self._equilibrium_components()
+        if moon_equilibrium_range_m(radius_km, mass, lead) <= lunar_range:
+            return own, None
+        return ((float(lead["mass_lunar"]), added_moon_month_local_days(cfg, lead)),
+                str(lead["name"]))
 
     def _moon_mass(self):
         return max(float(getattr(self.cfg, "moon_mass_lunar", 0.0)), 0.0)
 
     def _semidiurnal_period_hours(self):
+        (moon_mass, moon_month), _name = self._leading_moon()
         if (getattr(self.cfg, "illumination_mode", "rotating") == "fixed"
-                and is_moonless(self._moon_mass())):
+                and is_moonless(moon_mass)):
             return None  # stationary stellar direction cannot cross a meridian
         return semidiurnal_period_hours(
             self.cfg.day_length_hours,
-            getattr(self.cfg, "moon_orbital_period_days", 27.3217),
-            self._moon_mass(),
+            moon_month,
+            moon_mass,
             self.cfg)
 
     def _closed_basin_ranges(self, basins, equilibrium):
@@ -347,6 +400,11 @@ class Tides:
             # them records its tides as it always did.
             self.stats["extra_moon_equilibrium_range_m"] = {
                 name: (value if self.enabled else 0.0) for name, value in extra.items()}
+            _lead, name = self._leading_moon()
+            if name is not None:
+                # An added moon that outpulls the dominant one sets the
+                # rhythm of high and low water.
+                self.stats["semidiurnal_moon"] = name
         if self.host:
             self.stats.update({
                 "host_static_bulge_m": self.host["static_range_m"],

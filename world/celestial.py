@@ -743,7 +743,9 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "The wobble's own estimate assumes a fluid planet's bulge; a real planet's interior sets its true rate.",
             "The tilt's swing is simulated at one year of its cycle; Deep Time follows the whole swing. The moon's nod of the axis is shown, not simulated.",
             "The orbit is a prescribed climatology, not an N-body stability simulation.",
-            "One dominant moon drives tides and the calendar; additional satellites are not yet simulated.",
+            ("One dominant moon sets the calendar's months. Moons added later in Sky & planet, "
+             "Sky setup, add their tides to its own, join it in steadying the tilt and are "
+             "checked for whether they keep their orbits."),
             "Tidal values are equilibrium ranges amplified from generated shelves and bays, not hourly tide tables.",
         ],
     }

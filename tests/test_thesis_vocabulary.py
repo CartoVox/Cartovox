@@ -247,7 +247,7 @@ def test_what_atlas_cannot_model_is_said_rather_than_ignored():
     assert len(reading["unsupported"]) >= 3
     assert all("moon" not in cue["label"] for cue in reading["cues"]), (
         "an unmodelled request must not be dressed up as an applied control")
-    assert any("one dominant moon" in note for note in reading["unsupported"])
+    assert any("Sky setup" in note for note in reading["unsupported"])
 
 
 def test_the_reading_still_only_suggests():

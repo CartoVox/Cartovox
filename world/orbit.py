@@ -314,8 +314,23 @@ def nutation_arcsec(precession_years, moon_share, inclination_deg,
                  * float(node_years) / (2.0 * np.pi))
 
 
-def moon_share_of_wobble(source) -> float:
-    """The dominant moon's share of the torque that wobbles the axis."""
+def added_moons_pull(moons) -> float:
+    """What moons added in the Sky setup pull on the planet's equatorial
+    bulge, in the units the wobble sums (solar masses over AU cubed): each
+    moon's mass over its distance cubed, added. The torques of several moons
+    on one bulge add, as their tides do (world/tides.py)."""
+    pull = 0.0
+    for moon in moons or ():
+        distance = max(float(moon["distance_km"]), 1.0) / AU_KM
+        pull += (max(float(moon["mass_lunar"]), 0.0) * LUNAR_MASS_EARTH
+                 / SOLAR_MASS_EARTH / distance ** 3)
+    return pull
+
+
+def moon_share_of_wobble(source, added_moons=()) -> float:
+    """The moons' share of the torque that wobbles the axis: the dominant
+    moon's, with every moon added in the Sky setup (``added_moons``) beside
+    it."""
     source = _source(source)
     distance = max(float(getattr(source, "orbital_distance_au", 1.0) or 1.0), 1e-6)
     eccentricity = min(max(float(getattr(source, "orbital_eccentricity", 0.0) or 0.0), 0.0), 0.99)
@@ -324,7 +339,37 @@ def moon_share_of_wobble(source) -> float:
     moon_distance = max(float(getattr(source, "moon_distance_km", 384_400.0) or 1.0), 1.0) / AU_KM
     moon = (max(float(getattr(source, "moon_mass_lunar", 1.0) or 0.0), 0.0) * LUNAR_MASS_EARTH
             / SOLAR_MASS_EARTH / moon_distance ** 3)
+    if added_moons:
+        moon += added_moons_pull(added_moons)
     return moon / (star + moon) if star + moon > 0.0 else 0.0
+
+
+#: Moons steady a tilt when they give at least this share of the torque that
+#: wobbles the axis (Earth's Moon gives about 0.68). See ``moons_steady_tilt``.
+STEADY_TILT_MOON_SHARE = 0.5
+
+
+def moons_steady_tilt(source, added_moons=()) -> Dict[str, object]:
+    """Whether the planet's moons, together, steady its tilt.
+
+    A tilt wanders chaotically when the axis's wobble falls into step with
+    the slow turning of the planet's orbit (Laskar and Robutel 1993); a large
+    moon steadies Earth's by speeding the wobble past those rates. Every moon
+    pulls on the same equatorial bulge, each as its mass over its distance
+    cubed, so the moons' pulls add (``added_moons_pull``) and the rule reads
+    their sum: the moons steady the tilt when they give at least
+    ``STEADY_TILT_MOON_SHARE`` of the torque that turns the axis, the star
+    giving the rest. Earth's Moon gives about 68%; Mars's moons almost none.
+    A rule of thumb, not an integration of the axis: the chaotic zones also
+    depend on the sibling planets the build does not model.
+    """
+    share = moon_share_of_wobble(source, added_moons)
+    earth = moon_share_of_wobble({"orbital_distance_au": 1.0, "orbital_eccentricity": 0.0167,
+                                  "star_mass_solar": 1.0, "moon_mass_lunar": 1.0,
+                                  "moon_distance_km": 384_400.0})
+    return {"moons_share": float(share), "earth_moon_share": float(earth),
+            "steadied": bool(share >= STEADY_TILT_MOON_SHARE),
+            "threshold": STEADY_TILT_MOON_SHARE}
 
 
 #: Spin-orbit locks a world may be in: a free spin, Mercury's three turns
@@ -389,7 +434,7 @@ def resolve_spin_orbit(cfg):
     return replace(cfg, **derived) if derived else cfg
 
 
-def physical_precession_period_years(source) -> Optional[float]:
+def physical_precession_period_years(source, added_moons=()) -> Optional[float]:
     """The wobble a planet like this would have, in Earth years, or None.
 
     A spinning planet bulges at its equator, and the star's and moon's pull
@@ -423,6 +468,9 @@ def physical_precession_period_years(source) -> Optional[float]:
     moon_distance = max(number("moon_distance_km", 384_400.0), 1.0) / AU_KM
     moon = (max(number("moon_mass_lunar", 1.0), 0.0) * LUNAR_MASS_EARTH
             / SOLAR_MASS_EARTH / moon_distance ** 3)
+    if added_moons:
+        # Moons added in the Sky setup pull on the same bulge.
+        moon += added_moons_pull(added_moons)
     earth_moon = (LUNAR_MASS_EARTH / SOLAR_MASS_EARTH
                   / (384_400.0 / AU_KM) ** 3)
     pull = (star + moon) / (1.0 + earth_moon)

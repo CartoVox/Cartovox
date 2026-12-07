@@ -512,6 +512,8 @@ celestialSettingsDomain = workspaceAssets.defer('brief', () => window.AtlasCeles
     globalThis.AtlasInterfaceLanguage?.t?.('moving permanent day/night') || 'moving permanent day/night'),
   applyPreset: (values, label) => advancedSettingsDomain.applyValues(values, label),
   openAdvanced: () => openAdvancedSettings({ group: 'THE PLANET' }),
+  // The open world's added moons live in its Sky setup (web/sky-observatory.js).
+  openSkyMoons: () => weatherYearDomain.openSky({ section: 'moons' }),
 }), { syncFromState: () => {} });
 
 const importViewerDomain = workspaceAssets.defer('create', () => appActions.composeImportViewerDomain());

@@ -285,6 +285,35 @@ def screen(cfg, moons, mass, *, extended=False):
                       f"the system's age.")
 
 
+def moon_set(cfg, setup):
+    """What the planet's moons do together, for the Sky setup's moons: the
+    equilibrium tide they raise between them (each moon's range, added, as
+    the build's tides add them: world/tides.py) beside the dominant moon's
+    alone, and whether together they steady the tilt (world/orbit.py
+    ``moons_steady_tilt``). A host-locked moon's axis is its host's, so it
+    has no tilt reading."""
+    from .exomoon import enabled as is_exomoon
+    from .orbit import moons_steady_tilt
+    from .tides import moon_equilibrium_range_m, planet_mass_earth
+    radius_km = float(cfg.radius_km)
+    planet = planet_mass_earth(cfg)
+    main = (moon_equilibrium_range_m(radius_km, planet, dict(
+        mass_lunar=cfg.moon_mass_lunar, distance_km=cfg.moon_distance_km,
+        inclination_deg=cfg.moon_inclination_deg)) if cfg.moon_mass_lunar > 0 else 0.0)
+    added = [moon_equilibrium_range_m(radius_km, planet, moon) for moon in setup['moons']]
+    tides = bool(getattr(cfg, 'tides_enabled', True))
+    tilt = None if is_exomoon(cfg) else moons_steady_tilt(cfg, setup['moons'])
+    return dict(added=len(setup['moons']),
+                main_range_m=round(main, 4) if tides else 0.0,
+                added_range_m=round(sum(added), 4) if tides else 0.0,
+                total_range_m=round(main + sum(added), 4) if tides else 0.0,
+                tides_enabled=tides,
+                tilt=None if tilt is None else dict(
+                    moons_share=round(tilt['moons_share'], 4),
+                    earth_moon_share=round(tilt['earth_moon_share'], 4),
+                    steadied=tilt['steadied']))
+
+
 def local_angles(position, observer):
     delta = position - observer
     length = np.linalg.norm(delta, axis=-1)
@@ -1351,6 +1380,7 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         **({'meteor_streams': meteor_streams(cfg, solar_lon, _tilt, theta, zenith)}
            if layer == 'stars' else {}),
         moons=reports, planets=companions, screen=suitability, eclipse_tracks=tracks,
+        moon_set=moon_set(cfg, setup),
         solstice_eclipse_available=_has_solstice_calendar(cfg),
         authored_eclipse=_authored_eclipse(cfg, setup),
         local_daylight_hours=local_daylight, day_length_hours=cfg.day_length_hours,
