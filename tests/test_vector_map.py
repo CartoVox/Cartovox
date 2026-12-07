@@ -19,6 +19,7 @@ import math
 import os
 import re
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -620,3 +621,31 @@ def test_every_pin_icon_flattens_inside_its_box():
     assert closed and tuple(points[-1]) == (4.0, 0.0)
     with pytest.raises(ValueError):
         polylines("M0")
+
+
+def test_vector_name_style_changes_the_names_without_rebuilding_the_coast(world):
+    from studio_routes.world_exports import get_svg
+    from world.presentation import load_presentation, save_presentation
+
+    previous = load_presentation(world).get("map_names", {})
+    sheet = Path(world) / "vectors" / "world_map.svg"
+    get_svg("fixture", world, {}, {})
+    base = sheet.read_bytes()
+    try:
+        save_presentation(world, {"map_names": {"scale": 125, "font": "sans",
+                          "outline": "none", "background": "on", "opacity": 40}})
+        result = get_svg("fixture", world, {}, {})
+        assert result.content_type == "image/svg+xml"
+        assert b".city-label { font-size: 17.5px; }" in result.body
+        assert b"font-family: Archivo" in result.body
+        assert b'flood-opacity="0.4"' in result.body
+        assert sheet.read_bytes() == base
+
+        document, _text, root = _svg(world)
+        names = [node for node in root.iter(f"{{{SVG_NS}}}text")
+                 if "Archivo" in node.get("font-family", "")]
+        assert names and all(node.get("stroke") is None for node in names)
+        assert any(node.get("fill-opacity") == "0.4" for node in root.iter(f"{{{SVG_NS}}}rect"))
+        assert vm.to_pdf(document).startswith(b"%PDF")
+    finally:
+        save_presentation(world, {"map_names": previous})

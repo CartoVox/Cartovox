@@ -285,16 +285,24 @@ def get_svg(world_id: str, world_dir: str, _query: Query,
             }, 404 if isinstance(failure, FileNotFoundError) else 500)
         return JsonResponse(error_body(Text("SVG map not found")), 404)
     from studio_routes.parsers import query_flag, BinaryResponse
-    if query_flag(_query, "key", False):
-        from world.map_key import append_svg_key, catalog_key
+    from world.presentation import load_presentation
+    typography = load_presentation(world_dir).get("map_names")
+    with_key = query_flag(_query, "key", False)
+    download_name = f"{_stem(world_dir)}_world_map.svg"
+    if typography or with_key:
         with open(svg_path, "rb") as source:
             body = source.read()
-        key = catalog_key(world_dir, "vector_sheet")
-        if key is not None:
-            return BinaryResponse(append_svg_key(body, key), "image/svg+xml", body_etag=True)
-    return FileResponse(
-        svg_path, download_name=f"{_stem(world_dir)}_world_map.svg",
-        content_type="image/svg+xml")
+        if typography:
+            from world.map_name_style import vector_sheet_style
+            body = vector_sheet_style(body, typography)
+        if with_key:
+            from world.map_key import append_svg_key, catalog_key
+            key = catalog_key(world_dir, "vector_sheet")
+            if key is not None:
+                body = append_svg_key(body, key)
+                download_name = None
+        return BinaryResponse(body, "image/svg+xml", body_etag=True, download_name=download_name)
+    return FileResponse(svg_path, download_name=download_name, content_type="image/svg+xml")
 
 
 def get_polyhedral_map(world_id: str, world_dir: str, query: Query,

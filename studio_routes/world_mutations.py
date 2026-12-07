@@ -848,6 +848,12 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
         if style not in MAP_STYLES:
             return JsonResponse(error_body(Text("Unknown map style")), 400)
         updates["map_style"] = style
+    if "map_names" in body:
+        from world.map_name_style import clean as clean_names
+        try:
+            updates["map_names"] = clean_names(body["map_names"])
+        except ValueError as exc:
+            return JsonResponse(error_body(exc), 400)
     if "shallows" in body:
         from world.map_appearance import SHALLOWS
         shallows = str(body["shallows"]).strip().lower()

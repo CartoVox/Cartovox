@@ -876,6 +876,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     resolved_textures = _clean_textures(textures, texture_root, world_dir=world_dir)
 
     local_only = scene_canvas and not set(chosen) - LOCAL_SCENE_LAYERS
+    typography = None
     tiles = tile_grid(width, tile, height=height, geographic=not scene_canvas)
     single = max(width, height) <= SINGLE_IMAGE_MAX_WIDTH
     if local_only:
@@ -903,11 +904,17 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     else:
         source = Source(world_dir)
         from .presentation import load_presentation
-        map_style = load_presentation(world_dir)["map_style"]
+        from .map_name_style import patch_label_style
+        presentation = load_presentation(world_dir)
+        map_style = presentation["map_style"]
+        typography = presentation.get("map_names")
+        label_style = dict(appearance["layer_styles"].get("labels", {}))
+        if typography and "labels" in chosen:
+            patch_label_style(label_style, typography)
         if appearance["map_style"] != "world":
             map_style = appearance["map_style"]
-        have = availability(source, width, appearance["layer_styles"].get("labels", {}).get("size", 1),
-            appearance["layer_styles"].get("labels", {}).get("font", "serif"), lay_out_labels=False)
+        have = availability(source, width, label_style.get("size", 1),
+            label_style.get("font", "serif"), lay_out_labels=False)
         symbols, omitted = cartography.settlement_records(source, width,
             appearance["settlement_density"], appearance["layer_styles"].get("settlements", {}).get("size", 1),
             {"window": resolve_window(source, window_box), "resolution": {"width": width, "height": height}})
@@ -941,9 +948,9 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
             source, appearance, width, resolve_window(source, window_box)["cells"])
         placed, collisions = place_labels(edited_records, {}, columns=source.columns, rows=source.rows,
             window_cells=resolve_window(source, window_box)["cells"],
-            sheet_width=width, sheet_height=height, label_scale=appearance["layer_styles"].get("labels", {}).get("size", 1),
-            font_face=appearance["layer_styles"].get("labels", {}).get("font", "serif"),
-            halo_width=appearance["layer_styles"].get("labels", {}).get("halo_width", 1),
+            sheet_width=width, sheet_height=height, label_scale=label_style.get("size", 1),
+            font_face=label_style.get("font", "serif"),
+            halo_width=label_style.get("halo_width", 1),
             density=appearance["label_layout"]["density"],
             marks=cartography.painted_label_marks(source, {
                 "resolution": {"width": width, "height": height}, "appearance": appearance,
@@ -1001,6 +1008,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "base": base,
         "map_style": map_style,
         "appearance": appearance,
+        **({"map_names": typography} if typography else {}),
         "label_editor": label_editor,
         "landmark_editor": [] if local_only else [{"id": str(r["id"]), "name": r.get("name", r["id"]), "category": r["category"]} for r in cartography.lore_records(source, "landmarks")],
         # The saved described regions and political divisions an author can
@@ -2966,7 +2974,8 @@ def _font_for(cache: Dict[str, Any], size: int, face: str = "serif"):
             return fonts[key]
         # A face may carry a weight, ``display@800`` (world/atlas.py ``_font``).
         base, _, weight = str(face).partition("@")
-        style = {"serif": "body", "italic": "italic", "display": "display"}.get(base, "body")
+        from .map_name_style import FACES
+        style = FACES.get(base, "body")
         fonts[key] = _font(key[0], f"{style}@{weight}" if weight else style)
     return fonts[key]
 
@@ -3194,7 +3203,10 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
     ox, oy = window.origin
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(image, "RGBA")
-    base_size = max(9.0, sheet_width / 150.0) * cartography.style(window.plan, "labels").get("size", 1)
+    spec = cartography.style(window.plan, "labels")
+    base_size = max(9.0, sheet_width / 150.0) * spec.get("size", 1)
+    halo = cartography.halo_color(window.plan, "labels")
+    background = spec.get("background_opacity", 0)
 
     for record in placed:
         left, top, right, bottom = record["box"]
@@ -3227,21 +3239,24 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
                 line_end_y = round(record["text_y"]) - oy
                 draw.line((line_start_x, line_start_y, line_end_x, line_end_y), fill=colour[:-1] + (155,),
                           width=max(1, round(record["size"] / 12)))
-            stroke = round(max(1, record["size"] / 9) * cartography.style(window.plan, "labels").get("halo_width", 1))
+            if background:
+                draw.rectangle((round(left + shift) - ox, round(top) - oy,
+                                round(right + shift) - ox, round(bottom) - oy),
+                               fill=halo[:3] + (round(background * 255),))
+            stroke = round(max(1, record["size"] / 9) * spec.get("halo_width", 1))
             if record.get("angle"):
                 # A turned name is lettered upright on its own small sheet,
                 # turned, and laid down at a whole sheet pixel, so every tile
                 # lays down the same pixels.
-                turned = _turned_text(record["name"], font, colour, stroke,
-                                      cartography.halo_color(window.plan, "labels"), record["angle"])
-                left = int(round(record["text_x"] + shift - turned.width / 2)) - ox
-                top = int(round(record["text_y"] - turned.height / 2)) - oy
-                _composite_clipped(image, turned, left, top)
+                turned = _turned_text(record["name"], font, colour, stroke, halo, record["angle"])
+                text_left = int(round(record["text_x"] + shift - turned.width / 2)) - ox
+                text_top = int(round(record["text_y"] - turned.height / 2)) - oy
+                _composite_clipped(image, turned, text_left, text_top)
                 continue
             draw.text((record["text_x"] + shift - ox, record["text_y"] - oy),
                       record["name"], font=font, fill=colour, anchor=record["anchor"],
                       stroke_width=stroke,
-                      stroke_fill=cartography.halo_color(window.plan, "labels"))
+                      stroke_fill=halo)
         if not record.get("water") and "settlements" not in window.plan["layer_ids"]:
             radius = max(1.5, base_size * .14)
             for shift in (-sheet_width, 0, sheet_width):
@@ -3309,7 +3324,8 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
             used_author_fonts.setdefault(record["font"], []).append(str(record["name"]))
             svg_family = f'"{author_css}", serif'
         else:
-            svg_family = font.getname()[0] + ", serif"
+            fallback = "sans-serif" if record["font"] == "sans" else "serif"
+            svg_family = f"{font.getname()[0]}, {fallback}"
         ink = label_ink(plan_data, record)
         halo = cartography.halo_color(plan_data, "labels")
         halo_width = round(max(1, record["size"] / 9) * spec.get("halo_width", 1))
@@ -3332,6 +3348,10 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
                     "stroke": svg_colour(ink), "stroke-opacity": str(155 / 255),
                     "stroke-width": str(max(1, round(record["size"] / 12))),
                 })
+            if spec.get("background_opacity"):
+                ET.SubElement(copy, "rect", {"x": f"{left + shift:.6f}", "y": f"{top:.6f}",
+                    "width": f"{right - left:.6f}", "height": f"{bottom - top:.6f}",
+                    "fill": svg_colour(halo), "fill-opacity": str(spec["background_opacity"])})
             attrs = {
                 "x": f"{record['text_x'] + shift:.6f}", "y": f"{record['text_y']:.6f}",
                 "font-family": svg_family, "font-size": str(record["size"]),
@@ -3345,10 +3365,11 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
                 # SVG turns clockwise; the sheet's angle is anticlockwise.
                 attrs["transform"] = (f"rotate({-float(record['angle']):.3f} "
                                       f"{record['text_x'] + shift:.6f} {record['text_y']:.6f})")
-            halo_text = ET.SubElement(copy, "text", {**attrs, "fill": svg_colour(halo),
-                                      "stroke": svg_colour(halo), "stroke-width": str(halo_width * 2),
-                                      "stroke-linejoin": "round", "opacity": str(halo[3] / 255)})
-            halo_text.text = str(record["name"])
+            if halo_width:
+                halo_text = ET.SubElement(copy, "text", {**attrs, "fill": svg_colour(halo),
+                                          "stroke": svg_colour(halo), "stroke-width": str(halo_width * 2),
+                                          "stroke-linejoin": "round", "opacity": str(halo[3] / 255)})
+                halo_text.text = str(record["name"])
             ink_text = ET.SubElement(copy, "text", {**attrs, "fill": svg_colour(ink)})
             ink_text.text = str(record["name"])
         if not record.get("water") and "settlements" not in plan_data["layer_ids"]:

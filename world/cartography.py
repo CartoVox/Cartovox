@@ -953,6 +953,10 @@ def ordered_layers(chosen, order, layer_ids):
 
 def style(plan, layer):
     spec = plan.get("appearance", {}).get("layer_styles", {}).get(layer, {})
+    if layer == "labels" and plan.get("map_names"):
+        from .map_name_style import patch_label_style
+        spec = dict(spec)
+        patch_label_style(spec, plan["map_names"])
     # An illustrated sheet's recipe ink follows the chosen look (C-27).
     from .map_illustration import look_ink
     return look_ink(plan, layer, spec)

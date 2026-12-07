@@ -120,7 +120,7 @@
      centred where it was and moved `shift` px along the line: each glyph's
      centre and angle (degrees, screen up positive, as the server gives
      them). */
-  function relay(points, advances, shift = 0) {
+  function relay(points, advances, shift = 0, extend = false) {
     if (points.length < 2) return points.map(([x, y]) => [x, y, 0]);
     const lengths = [0];
     for (let i = 1; i < points.length; i += 1) {
@@ -142,7 +142,7 @@
       const a = points[segment - 1];
       const b = points[segment];
       const piece = lengths[segment] - lengths[segment - 1] || 1;
-      const f = (s - lengths[segment - 1]) / piece;
+      const f = ((extend ? at : s) - lengths[segment - 1]) / piece;
       const angle = Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180 / Math.PI;
       out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, angle]);
     }
@@ -176,7 +176,8 @@
     // shrink with it, so they still never touch.
     const shrink = Math.min(1, stretch);
     const style = label.style || {};
-    const size = Number(style.size_px || 10) * shrink;
+    const nameScale = view.nameScale || 1;
+    const size = Number(style.size_px || 10) * shrink * nameScale;
     const height = size * 1.25;
     const chars = Array.from(String(label.text || ''));
     const advances = textAdvances(label.text, size, Number(style.tracking_em || 0));
@@ -191,7 +192,7 @@
       // the ground its middle moves as the zoom does, by this much from
       // where the zoom it was set at put it, so it never jumps at the next.
       const along = Number.isFinite(label.variant) ? (0.5 - label.variant) * width * (1 - stretch) : 0;
-      const placed = stretch > 1.02 ? relay(points, advances, along)
+      const placed = stretch > 1.02 || nameScale !== 1 ? relay(points, advances, along, nameScale !== 1)
         : label.glyphs.map((g, i) => [points[i][0], points[i][1], g[3]]);
       placed.forEach(([x, y, angle], i) => {
         const ch = chars[i] ?? '';
@@ -257,6 +258,17 @@
       x += advance;
     });
     return out;
+  }
+
+  function namePlates(shape) {
+    // Follow a curved name in short steps and keep place markers outside the plate.
+    const boxes = Array.isArray(shape.label.lines) && shape.label.lines.length > 1
+      ? shape.boxes.slice(0, shape.label.lines.length)
+      : shape.textBox ? [shape.textBox]
+        : shape.glyphs.map(glyph => [glyph.x - glyph.advance / 2, glyph.y - shape.size * 0.58,
+          glyph.x + glyph.advance / 2, glyph.y + shape.size * 0.58]);
+    return boxes.map(([left, top, right, bottom]) =>
+      [left - 1, top - 1, right + 1, bottom + 1]);
   }
 
   /* The ink, the halo and the face a label is lettered in. */
@@ -361,13 +373,30 @@
       // Lowest priority first, so the most important are drawn on top.
       kept.sort((a, b) => (a.priority - b.priority) || String(b.id).localeCompare(String(a.id)));
       const look = options.look || {};
+      const styles = globalThis.AtlasMapNameStyle;
+      const choice = styles?.style(look.names);
+      const nameScale = (choice?.scale ?? 100) / 100;
       for (const label of kept) {
-        const shape = geometry(label, view);
+        const shape = geometry(label, { ...view, nameScale });
         if (shape.boxes.every(box => box[2] < -40 || box[0] > view.width + 40 || box[3] < -40 || box[1] > view.height + 40)) continue;
-        shape.lettering = letteringFor(label, look);
+        const baseFace = letteringFor(label, look);
+        shape.lettering = choice ? styles.lettering(baseFace, choice) : baseFace;
+        shape.outline = choice ? styles.outline(choice) : 1;
+        shape.background = choice ? styles.background(choice) : 0;
         shape.chosen = options.chosen === label.id;
         last.push(shape);
-        if (!options.collect) draw(ctx, shape, shape.lettering, shape.chosen);
+      }
+      if (nameScale > 1) {
+        const accepted = [];
+        for (const shape of last.reverse()) {
+          if (!accepted.some(other => shape.boxes.some(box => other.boxes.some(hit => overlap(box, hit, 2))))) {
+            accepted.push(shape);
+          }
+        }
+        last = accepted.reverse();
+      }
+      if (!options.collect) {
+        for (const shape of last) draw(ctx, shape, shape.lettering, shape.chosen);
       }
       return { complete, zoom };
     }
@@ -379,6 +408,18 @@
       ctx.lineCap = 'round';
       ctx.strokeStyle = lettering.halo;
       ctx.fillStyle = lettering.ink;
+      if (shape.background) {
+        ctx.save();
+        ctx.globalAlpha = shape.background;
+        ctx.fillStyle = lettering.halo;
+        // Fill all steps in one operation so adjoining glyphs share one opacity.
+        ctx.beginPath();
+        for (const [left, top, right, bottom] of namePlates(shape)) {
+          ctx.rect(left, top, right - left, bottom - top);
+        }
+        ctx.fill();
+        ctx.restore();
+      }
       if (shape.mark) markPath(ctx, shape.mark, label, lettering);
       const font = `${lettering.italic ? 'italic ' : ''}${lettering.weight} ${size.toFixed(2)}px ${lettering.family}`;
       ctx.font = font;
@@ -389,8 +430,8 @@
       if (plain > room * 1.02) ctx.font = `${lettering.italic ? 'italic ' : ''}${lettering.weight} ${(size * room / plain).toFixed(2)}px ${lettering.family}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = Math.max(2, size * 0.28);
-      for (const pass of ['stroke', 'fill']) {
+      ctx.lineWidth = Math.max(2, size * 0.28) * shape.outline;
+      for (const pass of (shape.outline ? ['stroke', 'fill'] : ['fill'])) {
         for (const glyph of shape.glyphs) {
           if (!glyph.ch.trim()) continue;
           if (glyph.angle) {
@@ -508,6 +549,6 @@
 
   return {
     TILE_PX, textAdvances, labelZoom, cellPx, tilesAt, relay, textBox, overlap, geometry,
-    letteringFor, createLayer, bounds,
+    letteringFor, createLayer, bounds, namePlates,
   };
 }));

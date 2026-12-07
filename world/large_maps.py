@@ -44,7 +44,7 @@ import re
 import shutil
 import time
 import uuid
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -1455,7 +1455,8 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
                   features: bool = True, places: bool = True, satellite: bool = False,
                   keep_out: Sequence[Tuple[float, float, float, float]] = (),
                   origin: Optional[Tuple[float, float]] = None,
-                  geographic: bool = False
+                  geographic: bool = False,
+                  typography: Optional[Mapping[str, Any]] = None
                   ) -> Tuple[List[Dict[str, Any]], int]:
     """The names shown at the export's label zoom, magnified with the map:
     each with its boxes (export pixels), its glyphs, face and mark. Names
@@ -1471,6 +1472,11 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
     ppc = cell_px(shape[0], shape[1], zoom)
     # The export's first pixel, in the labels' own pixels at this ratio.
     oy, ox = (0.0, 0.0) if origin is None else (origin[0] * layout.scale, origin[1] * layout.scale)
+    from .map_name_style import DEFAULT
+    typography = typography or DEFAULT
+    name_scale = typography["scale"] / 100
+    family = {"look": None, "display": "caps", "serif": "serif",
+              "italic": "italic", "sans": "sans"}[typography["font"]]
     out = []
     for label in placed["labels"]:
         if not (label["min_zoom"] <= zoom <= label["max_zoom"]):
@@ -1478,6 +1484,8 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
         is_place = label["kind"] == "place"
         if (is_place and not places) or (not is_place and not features):
             continue
+        if name_scale != 1:
+            label = {**label, "size": label["size"] * name_scale}
         geometry = label_layout(label, label["variant"], zoom, shape)
         if geometry is None:
             continue
@@ -1542,8 +1550,15 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
                 mark = (float(at[0]), float(at[1]), mark[2])
         out.append({"id": label["id"], "kind": label["kind"], "class": label["class"],
                     "text": label["text"], "boxes": boxes, "glyphs": glyphs, "size": size,
-                    "face": _face(label, satellite), "bold": bool(label.get("bold")),
+                    "face": family or _face(label, satellite), "bold": bool(label.get("bold")),
                     "group": _group(label), "mark": mark, "priority": label["priority"]})
+    if name_scale > 1:
+        kept = []
+        for name in sorted(out, key=lambda row: (-row["priority"], str(row["id"]))):
+            if not any(_overlaps(box, other) for row in kept for other in row["boxes"]
+                       for box in name["boxes"]):
+                kept.append(name)
+        out = kept
     return out, zoom
 
 
@@ -1641,12 +1656,16 @@ def _overlaps(a, b, pad: float = 2.0) -> bool:
 
 def _lettering_items(names: Sequence[Mapping[str, Any]], ratio: float,
                      satellite: bool, style: str = "natural",
-                     lettering: Optional[Mapping[str, str]] = None
-                     ) -> Tuple[List[Shape], List[Lettering]]:
+                     lettering: Optional[Mapping[str, str]] = None,
+                     typography: Optional[Mapping[str, Any]] = None
+                     ) -> Tuple[List[Shape], List[Union[Shape, Lettering]]]:
     """Each name's mark and lettering in the look's inks, or in an art
     direction's (``lettering``: its ink, water ink and halo)."""
     marks: List[Shape] = []
-    letters: List[Lettering] = []
+    from .map_name_style import DEFAULT, OUTLINE, background_alpha
+    typography = typography or DEFAULT
+    opacity = background_alpha(typography)
+    letters: List[Union[Shape, Lettering]] = []
     look = {**LOOK_LETTERING.get(style, {}), **(lettering or {})}
     halo = rgba(look.get("halo", HALO))
     width = float(look.get("width", 0.28))
@@ -1664,8 +1683,23 @@ def _lettering_items(names: Sequence[Mapping[str, Any]], ratio: float,
             x, y, across = name["mark"]
             kind = name["class"] if name["kind"] == "place" else name["kind"]
             marks.extend(_mark(kind, x, y, across, ink, mark_halo, ratio))
+        if opacity:
+            from matplotlib.path import Path
+            # Each glyph contributes one step of a plate along its baseline.
+            # A compound fill gives their overlaps the same opacity.
+            rectangles = []
+            for _ch, x, y, _angle, advance in name["glyphs"]:
+                left, right = x - advance / 2 - ratio, x + advance / 2 + ratio
+                top, bottom = y - size * 0.58 - ratio, y + size * 0.58 + ratio
+                rectangles.append(Path(np.array([(left, top), (right, top), (right, bottom),
+                                                 (left, bottom), (left, top)]),
+                                       [1, 2, 2, 2, 79]))
+            if rectangles:
+                plate = Path.make_compound_path(*rectangles)
+                letters.append(Shape(plate.vertices, plate.codes, fill=mark_halo[:3] + (opacity,)))
         letters.append(Lettering(name["glyphs"], name["face"], size, ink,
-                                 halo=mark_halo, halo_width=max(2.0 * ratio, size * width),
+                                 halo=mark_halo,
+                                 halo_width=max(2.0 * ratio, size * width) * OUTLINE[typography["outline"]],
                                  bold=name["bold"]))
     return marks, letters
 
@@ -2047,15 +2081,18 @@ def build_scene(subject: Subject, layout: Layout, request: Mapping[str, Any], *,
         subject.peak_heights = request.get("peak_heights")
         placed = subject.labels()
         if placed is not None:
+            from .map_name_style import read as read_names
+            from .presentation import load_presentation
+            typography = read_names(load_presentation(subject.world_dir))
             origin = placed.get("origin")
             names, zoom = export_labels(placed["placed"], placed["shape"], layout,
                                         features="labels" in layers, places="places" in layers,
                                         satellite=satellite, keep_out=keep_out, origin=origin,
-                                        geographic=bool(placed.get("geographic")))
+                                        geographic=bool(placed.get("geographic")), typography=typography)
             _zoom, ratio = layout.label_zoom(placed["placed"]["zooms"],
                                              layout.labels_long_px(placed["shape"], origin))
             marks, letters = _lettering_items(names, ratio, satellite, subject.map_style,
-                                              inks.get("lettering"))
+                                              inks.get("lettering"), typography)
             scene.add("place-marks", marks)
             scene.add("names", letters)
             info.update({"label_zoom": zoom, "label_ratio": round(ratio, 4), "names": len(names)})

@@ -265,3 +265,25 @@ def test_png_only_world_does_not_offer_a_palette_it_cannot_draw(tmp_path):
     from world.map_catalog import build_map_catalog
     Image.new('RGB', (24, 12), 'blue').save(tmp_path / '01_relief.png')
     assert build_map_catalog('old', str(tmp_path))['presentation']['style_options'] == []
+
+
+def test_map_name_style_validates_and_survives_other_appearance_edits(tmp_path):
+    from studio_routes.world_mutations import patch_presentation
+    from world.map_name_style import DEFAULT
+    from world.presentation import appearance_revision
+
+    world = str(tmp_path)
+    revision = appearance_revision(world)
+    assert "map_names" not in load_presentation(world)
+    settings = {"scale": 150, "font": "sans", "outline": "thin", "background": "on", "opacity": 20}
+    saved = patch_presentation("fixture", world, {"map_names": settings}, {})
+    assert saved.status == 200 and saved.body["map_names"] == settings
+    assert appearance_revision(world) == revision, "a name style must not invalidate the terrain"
+    for bad in ({"scale": 74}, {"opacity": True}, {"font": []}, {"outline": "thick"}, {"background": None}):
+        status = patch_presentation("fixture", world, {"map_names": bad}, {})
+        assert status.status == 400 and "i18n" in status.body
+        assert load_presentation(world)["map_names"] == settings
+    save_presentation(world, {"projection": "equirectangular"})
+    assert load_presentation(world)["map_names"] == settings
+    save_presentation(world, {"map_names": DEFAULT})
+    assert "map_names" not in load_presentation(world)

@@ -14,6 +14,10 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Continent maps draw each close tile's ground once for both the picture and its coastline.
 - Continent, region and finer-detail builds keep one set of worker processes for all their stages instead of starting a new set for each.
 
+## Maps and exports
+
+- Map appearance adds Map names for size, font, outline and background on world, continent and region maps, with the same saved choices in map exports.
+
 ## Fixes
 
 - Performance settings explain where builds use the processor and show which renderer the desktop app recorded for 3D.

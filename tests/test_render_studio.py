@@ -988,3 +988,34 @@ def test_water_names_take_their_own_colour(world):
     with pytest.raises(ValueError, match="water names"):
         rs.plan(world, resolution=512, layers=["rivers"],
                 appearance={"layer_styles": {"rivers": {"water_color": "#3355aa"}}})
+
+
+def test_saved_map_name_style_is_used_in_studio_svg_and_raster(world):
+    from xml.etree import ElementTree as ET
+
+    from world.presentation import load_presentation, save_presentation
+
+    previous = load_presentation(world).get("map_names", {})
+    settings = {"scale": 150, "font": "sans", "outline": "none", "background": "on", "opacity": 40}
+    try:
+        before = rs.plan(world, resolution=1024, layers=["labels"])
+        save_presentation(world, {"map_names": settings})
+        planned = rs.plan(world, resolution=1024, layers=["labels"])
+        src = rs.Source(world)
+        old = {row["id"]: row for row in rs.placed_labels(src, before, {})}
+        new = rs.placed_labels(src, planned, {})
+        assert new and all(row["font"] == "sans" for row in new)
+        shared = [row for row in new if row["id"] in old and old[row["id"]]["size"] > 8]
+        assert shared and all(row["size"] > old[row["id"]]["size"] for row in shared)
+        assert planned["appearance"] == before["appearance"]
+        svg = ET.fromstring(rs.place_labels_svg(planned, new))
+        ns = {"s": "http://www.w3.org/2000/svg"}
+        assert svg.findall(".//s:rect[@fill-opacity='0.4']", ns)
+        assert not [node for node in svg.findall(".//s:text", ns) if node.get("stroke")]
+        assert any("Archivo" in node.get("font-family", "") for node in svg.findall(".//s:text", ns))
+
+        tile = {"x": 0, "y": 0, **planned["resolution"]}
+        names = rs._layer_labels(rs._Window(src, planned, tile, noise=None), {})
+        assert np.any(names[..., 3] == 102)
+    finally:
+        save_presentation(world, {"map_names": previous})

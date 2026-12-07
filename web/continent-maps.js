@@ -1235,6 +1235,11 @@
           <button type="button" class="text-btn" data-colour-ramps-open>${escapeHtml(t('Colour ramps'))}</button>
           <p class="side-note continent-appearance-note">${escapeHtml(t('The World map’s detail, sharpening, detail preview, time strip, lettering and symbols wait on the World map; this map’s finer detail is in the line at the top right, and its symbols are drawn on its large map and Render Studio sheet.'))}</p>
         </div>`);
+      doc.addEventListener('cartovox:map-name-style', () => {
+        if (!open) return;
+        if (overLayer?.names) overLayer.names.zoom = null;
+        draw();
+      });
       const political = el('map-political-layers');
       if (political) political.after(overlays); else stage.appendChild(overlays);
       // The map's own exports open from the dock's Export.
@@ -4645,6 +4650,7 @@
       const token = (name, fallback) => (styles?.getPropertyValue(name) || '').trim() || fallback;
       return {
         satellite,
+        names: appState().mapPresentation?.map_names,
         sans: token('--sans', 'Archivo, sans-serif'),
         ink: token('--map-rail-symbol', 'rgb(244, 240, 230)'),
         halo: token('--map-scrim', 'rgba(8, 12, 20, 0.8)'),

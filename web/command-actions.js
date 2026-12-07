@@ -544,6 +544,8 @@
       { id: 'planet:second-star', group: 'Control', label: 'Second star', hint: [uiText('Create'), uiText('Planet')].join(' · '),
         keywords: 'two suns binary stars double star companion star twin suns', feature: true,
         run: () => advanced({ setting: 'star_system' }) },
+      meridian('map-name-style', 'Map names', 'text size font labels outline halo map lettering type size',
+        control => { if (control) { control.open = true; control.querySelector('summary')?.focus(); } }),
       meridian('map-meridian-range', 'Central meridian', 'meridian turn the world wrap cut seam longitude',
         control => control?.focus?.()),
       meridian('map-meridian-ocean', 'Centre on ocean', 'center on ocean meridian seam keep continent whole',

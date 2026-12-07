@@ -313,6 +313,10 @@ class Label:
     sans: bool = False
     #: A pale edge round the letters (a wall map's names over relief).
     halo: Optional[str] = None
+    face: Optional[str] = None
+    outline: float = 1.0
+    plate_opacity: float = 0.0
+    plate_width: float = 0.0
 
 
 @dataclass
@@ -1134,10 +1138,10 @@ def _band_colours(stops: Sequence[Tuple[float, Tuple[int, int, int]]]):
 _WIDTHS: Dict[Tuple[str, bool], float] = {}
 
 
-def _measured_width(text: str, bold: bool = False) -> float:
+def _measured_width(text: str, bold: bool = False, face: str = "look") -> float:
     """A line's advance at 1 point in the PDF's serif (PDF_SERIF), from the
     font file Matplotlib embeds, remembered."""
-    key = (text, bool(bold))
+    key = (text, bool(bold), face)
     if key not in _WIDTHS:
         from matplotlib.font_manager import FontProperties
         from matplotlib.textpath import TextToPath
@@ -1145,6 +1149,10 @@ def _measured_width(text: str, bold: bool = False) -> float:
         if engine is None:
             engine = _measured_width.engine = TextToPath()
         prop = FontProperties(family=PDF_SERIF, weight="bold" if bold else "normal", size=100.0)
+        if face != "look":
+            from .atlas import _face_path
+            from .map_name_style import FACES
+            prop.set_file(_face_path(FACES[face]))
         if len(_WIDTHS) > 50000:
             _WIDTHS.clear()
         _WIDTHS[key] = engine.get_text_width_height_descent(text, prop, ismath=False)[0] / 100.0
@@ -1215,6 +1223,8 @@ class _Builder:
         self.source = source if source is not None else Source(world_dir)
         self.shape = self.source.elevation.shape
         presentation = load_presentation(world_dir)
+        from .map_name_style import read as read_names
+        self.name_style = read_names(presentation)
         sheet = sheet_projection(world_dir, options, presentation)
         self.requested = sheet["requested"]
         self.fallback = sheet["fallback"]
@@ -2463,13 +2473,33 @@ class _Builder:
             return False
         return self.lens.whole(box)
 
+    def name_size(self, points: float) -> float:
+        return self.size(points) * (self.name_style["scale"] / 100)
+
+    def style_names(self, target: Layer) -> None:
+        from .map_name_style import OUTLINE, background_alpha
+        opacity = background_alpha(self.name_style)
+        for item in walk_items([target]):
+            if not isinstance(item, Label):
+                continue
+            face = self.name_style["font"]
+            if face != "look":
+                item.face = face
+                item.italic = face == "italic"
+            item.outline = OUTLINE[self.name_style["outline"]]
+            if opacity:
+                item.plate_opacity = opacity
+                item.plate_width = self._text_width(item.text, item.size, item.spacing, bold=item.bold)
+
     def _text_width(self, text: str, size: float, spacing: float = 0.0, caps: bool = False,
                     bold: bool = False) -> float:
         """A name's width in points. A wall map measures it in the face the
         PDF embeds (its names are packed close, so a guess would let them
         touch); the standard sheet keeps its guess."""
-        if self.wall:
-            return (_measured_width(text, bold) * size * 1.03
+        # A builder made for measuring alone has no world's name style.
+        face = getattr(self, "name_style", {}).get("font", "look")
+        if self.wall or face != "look":
+            return (_measured_width(text, bold, face) * size * 1.03
                     + max(0, len(text) - 1) * spacing)
         return len(text) * size * (0.62 if caps else 0.5) + max(0, len(text) - 1) * spacing
 
@@ -2634,7 +2664,7 @@ class _Builder:
             for row in rows:
                 if row["tier"] != tier or not row["name"]:
                     continue
-                size = self.size(tiers[tier][0])
+                size = self.name_size(tiers[tier][0])
                 spot = self._place(row["name"], row["x"], row["y"], size, 3.4 * self.scale,
                                    force=tier == "capital")
                 if spot:
@@ -2646,7 +2676,7 @@ class _Builder:
 
         if "places-of-power" in self.layers_on:
             for row in self.power_rows():
-                size = self.size(5.5)
+                size = self.name_size(5.5)
                 spot = self._place(row["name"], row["x"], row["y"], size, 4.0 * self.scale)
                 if spot:
                     powers.items.append(Label(self.ids(f"name {row['name']}"), row["name"], spot[0],
@@ -2659,7 +2689,7 @@ class _Builder:
         for row in rows:
             if row["tier"] != "town" or not row["name"]:
                 continue
-            size = self.size(tiers["town"][0])
+            size = self.name_size(tiers["town"][0])
             spot = self._place(row["name"], row["x"], row["y"], size, 2.6 * self.scale)
             if spot:
                 places.items.append(Label(self.ids(f"name {row['name']}"), row["name"], spot[0],
@@ -2677,7 +2707,7 @@ class _Builder:
                 if where is None or not self.lens.visible(where[1]):
                     continue
                 x, y = self.lens.point(*where)
-                size = self.size(5.5)
+                size = self.name_size(5.5)
                 spot = self._place(str(row["name"]), x, y, size, 3.0 * self.scale)
                 if spot:
                     built.items.append(Label(self.ids(f"name {row['name']}"), str(row["name"]),
@@ -2718,7 +2748,7 @@ class _Builder:
         def name_places(tiers: Sequence[str]) -> None:
             for tier in tiers:
                 base, bold, offset = ranks[tier]
-                size = self.size(base)
+                size = self.name_size(base)
                 for row in rows:
                     if row["tier"] != tier or not row["name"]:
                         continue
@@ -2737,7 +2767,7 @@ class _Builder:
         self._summit_labels(summits)
         if "places-of-power" in self.layers_on:
             for row in self.power_rows():
-                size = self.size(5.6)
+                size = self.name_size(5.6)
                 spot = self._place(row["name"], row["x"], row["y"], size, 4.0 * self.type)
                 if spot:
                     powers.items.append(Label(self.ids(f"name {row['name']}"), row["name"], spot[0],
@@ -2796,7 +2826,7 @@ class _Builder:
         """A summit as a wall map marks it: a small dark triangle, its name
         and its height in metres; an unnamed one by its height alone."""
         radius = round(1.5 * self.mark_scale, 2)
-        size = self.size(5.4)
+        size = self.name_size(5.4)
         for row in self.summit_rows():
             box = (row["x"] - radius, row["y"] - radius, row["x"] + radius, row["y"] + radius)
             if not self._fits(box):
@@ -2843,7 +2873,7 @@ class _Builder:
             if self.wall:
                 # Wide-spaced capitals in the borders' own red-brown, a step
                 # up or down from the realm's heart when a place sits there.
-                size = self.size(float(np.clip(7.0 + 80.0 * math.sqrt(count / total), 7.0, 15.0)))
+                size = self.name_size(float(np.clip(7.0 + 80.0 * math.sqrt(count / total), 7.0, 15.0)))
                 text = name.upper()
                 spacing = round(size * 0.3, 2)
                 for dy in (0.0, -1.3, 1.3, -2.6, 2.6):
@@ -2853,7 +2883,7 @@ class _Builder:
                                                   anchor="middle", spacing=spacing))
                         break
                 continue
-            size = self.size(float(np.clip(6.0 + 60.0 * math.sqrt(count / total), 6.0, 13.0)))
+            size = self.name_size(float(np.clip(6.0 + 60.0 * math.sqrt(count / total), 6.0, 13.0)))
             text = name.upper()
             spacing = round(size * 0.18, 2)
             if self._centred(text, x, y, size, spacing=spacing, caps=True):
@@ -2874,7 +2904,7 @@ class _Builder:
                 if self.wall:
                     base = (5.6 if key == "lake_sites" else 14.0 if key == "ocean_sites"
                             else 10.0 if area > 5e6 else 7.5)
-                size = self.size(base)
+                size = self.name_size(base)
                 name = str(entry["name"])
                 spacing = round(size * (0.15 if base >= 7 else 0.0), 2)
                 ink = WATER_TEXT if key == "lake_sites" else self.sea_text()
@@ -3018,7 +3048,7 @@ class _Builder:
                 continue
             points = np.asarray(_smooth_polyline(points, window=3))
             degrees = cell_degrees(points[:, 1], points[:, 0], self.shape)
-            size = self.size(6.8 if self.wall else 6.0)
+            size = self.name_size(6.8 if self.wall else 6.0)
             self._path_label(target, str(name), degrees, size, RANGE_INK, caps=True,
                              spacing=round(size * (0.28 if self.wall else 0.2), 2))
 
@@ -3054,7 +3084,7 @@ class _Builder:
                     np.asarray(stretch)[:, 0], np.asarray(stretch)[:, 1], self.shape, centred=False))
                 stretch = np.asarray(_smooth_polyline([tuple(p) for p in stretch], window=7))
                 where = self._path_label(target, str(name), stretch,
-                                         self.size(5.4 if self.wall else 5.0), self.inks["river"],
+                                         self.name_size(5.4 if self.wall else 5.0), self.inks["river"],
                                          italic=True, clear_of=set_at)
                 if where is not None:
                     set_at.append(where)
@@ -3620,6 +3650,10 @@ class _Builder:
         for layer_id in LAYER_IDS:
             if layer_id in self.layers_on:
                 layer = makers[layer_id]()
+                if layer_id == "labels":
+                    for branch in layer.sublayers:
+                        if branch.label != "World name":
+                            self.style_names(branch)
                 if not layer.empty():
                     layers.append(layer)
         if self.wall and "labels" in self.layers_on:
@@ -3831,18 +3865,32 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
             "width": _number(item.width), "height": _number(item.height),
             "preserveAspectRatio": "none", "xlink:href": data}) + "/>")
     elif isinstance(item, Label):
-        attrs = {"id": item.id, "font-family": SANS if item.sans else SERIF,
+        from .map_name_style import FAMILIES
+        attrs = {"id": item.id, "font-family": FAMILIES.get(item.face, SANS if item.sans else SERIF),
                  "font-size": _number(item.size),
                  "fill": item.fill,
                  "font-style": "italic" if item.italic else None,
                  "font-weight": "bold" if item.bold else None,
                  "letter-spacing": _number(item.spacing) if item.spacing else None,
                  "text-anchor": item.anchor if item.anchor != "start" else None}
-        if item.halo:
+        if item.halo and item.outline:
             # The pale edge under the letters, drawn first (paint-order).
-            attrs.update({"stroke": item.halo, "stroke-width": _number(_halo_width(item.size)),
+            attrs.update({"stroke": item.halo, "stroke-width": _number(_halo_width(item.size) * item.outline),
                           "stroke-linejoin": "round", "paint-order": "stroke"})
         text = escape(item.text)
+        if item.plate_opacity:
+            x, y, angle = item.x, item.y, 0.0
+            if item.path is not None and len(item.path) >= 2:
+                x, y, angle = _midpoint_angle(item.path)
+            width = item.plate_width + item.size * 0.3
+            offset = {"middle": width / 2, "end": width}.get(item.anchor, item.size * 0.15)
+            top = y - item.size * (0.65 if item.path is not None else 0.96)
+            out.append(f"{indent}<rect" + _attrs({
+                "x": _number(x - offset), "y": _number(top), "width": _number(width),
+                "height": _number(item.size * 1.25), "fill": item.halo or "#fff",
+                "fill-opacity": _number(item.plate_opacity),
+                "transform": f"rotate({_number(-angle)} {_number(x)} {_number(y)})" if angle else None,
+            }) + "/>")
         if item.path is not None:
             guide = f"{item.id}-path"
             defs.append(f'    <path id={quoteattr(guide)} d={quoteattr(path_data([item.path], False))}/>')
@@ -4191,13 +4239,22 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0, edges: str = "marg
                             ha={"start": "left", "end": "right"}.get(item.anchor, "center"),
                             va="baseline" if item.path is None else "center",
                             rotation=angle, rotation_mode="anchor")
-                if item.halo:
+                if item.face:
+                    from matplotlib.font_manager import FontProperties
+                    from .atlas import _face_path
+                    from .map_name_style import FACES
+                    text["fontproperties"] = FontProperties(fname=_face_path(FACES[item.face]))
+                if item.plate_opacity:
+                    text["bbox"] = dict(boxstyle="square,pad=0.15", facecolor=item.halo or "#fff",
+                                        edgecolor="none", alpha=item.plate_opacity)
+                if item.halo and item.outline:
                     # The pale edge as outlines under the name, which itself
                     # stays live text in the embedded font.
                     from matplotlib.patheffects import Stroke
                     axes.text(x, y, item.text, zorder=order(), path_effects=[Stroke(
-                        linewidth=_halo_width(item.size), foreground=item.halo,
+                        linewidth=_halo_width(item.size) * item.outline, foreground=item.halo,
                         joinstyle="round")], **text)
+                    text.pop("bbox", None)
                 axes.text(x, y, item.text, zorder=order(), **text)
 
         def walk(layer: Layer) -> None:

@@ -667,16 +667,22 @@ class _Sheet:
             return img
         from .analysis import CONTINENT_MIN_AREA_KM2, label_components
         from .labels import LabelPlacer, component_interior_points, dilate
+        from .map_name_style import read as read_names, FACES, OUTLINE, background_alpha
 
+        typography = read_names(names)
+        override = FACES.get(typography["font"])
+        outline = OUTLINE[typography["outline"]]
+        face = override or face
+        sea_face = override or "italic"
         wet = ~self.land_cells
         lp = LabelPlacer(img, margin=max(10.0, self.W * 0.012), water=wet,
                          ppc=self.ppc)
-        base = max(11, int(self.W * 0.016 * scale))
+        base = round(max(11, int(self.W * 0.016 * scale)) * typography["scale"] / 100)
         f_cont = [(_font(base, face), track, None),
                   (_font(int(base * 0.78), face), track, None),
                   (_font(int(base * 0.62), face), 1, None)]
-        f_sea = [(_font(int(base * 0.78), "italic"), track, None),
-                 (_font(int(base * 0.6), "italic"), 1, None)]
+        f_sea = [(_font(int(base * 0.78), sea_face), track, None),
+                 (_font(int(base * 0.6), sea_face), 1, None)]
 
         def xy(row, col):
             return ((col + 0.5) * self.ppc, (row + 0.5) * self.ppc)
@@ -684,7 +690,7 @@ class _Sheet:
         if oceans:
             for site in names.get("ocean_sites", []):
                 lp.area([xy(site["row"], site["col"])], site["name"], f_sea,
-                        fill=sea_ink or ink, halo=sea_halo or halo, halo_w=3,
+                        fill=sea_ink or ink, halo=sea_halo or halo, halo_w=round(3 * outline),
                         pad=10, want="water", wet_max=0.10)
 
         _lab, comps = label_components(self.grid, self.land_cells,
@@ -700,8 +706,17 @@ class _Sheet:
             cands = [xy(y, x) for y, x, _d in component_interior_points(
                 cells, m.shape, n=3)]
             if cands:
-                lp.area(cands, nm, f_cont, fill=ink, halo=halo, halo_w=4, pad=12,
+                lp.area(cands, nm, f_cont, fill=ink, halo=halo, halo_w=round(4 * outline), pad=12,
                         on=dilate(m, 2), on_min=0.80)
+        alpha = background_alpha(typography)
+        if alpha and lp.boxes:
+            from PIL import ImageColor
+            plates = Image.new("RGBA", img.size)
+            draw = ImageDraw.Draw(plates)
+            rgb = ImageColor.getrgb(halo) if isinstance(halo, str) else halo
+            for box, _group in lp.boxes:
+                draw.rectangle(box, fill=tuple(rgb[:3]) + (round(alpha * 255),))
+            img.paste(plates, mask=plates.getchannel("A"))
         lp.flush()
         img.info[STYLE_LABEL_BOXES] = json.dumps([list(box) for box, _group in lp.boxes])
         return img
@@ -1443,6 +1458,11 @@ def _render_style(world_dir, style_key, grid, fields, hydro, width_px, prepared,
                   anchor=None):
     """One style drawn from the saved fields (``_saved_style_fields``, or a
     window of them placed on the world by ``anchor``) on ``grid``."""
+    if names:
+        from .presentation import load_presentation
+        typography = load_presentation(world_dir).get("map_names")
+        if typography:
+            names = {**names, "map_names": typography}
     if style_key in {"tolkien", "nautical", "modern"}:
         return STYLE_RENDERERS[style_key][1](
             grid, fields.elevation, fields.land, hydro, names=names,
@@ -1727,6 +1747,11 @@ def _style_source(world_dir, style_key=None):
     # The author's realm colours redraw the realm sheet. Only that sheet of
     # a world that has some carries the key, so every other style, and every
     # world without one, stays current.
+    if style_key in {"tolkien", "nautical", "modern", "ink", "imhof", "grimdark"}:
+        from .presentation import load_presentation
+        typography = load_presentation(world_dir).get("map_names")
+        if typography:
+            source["map_names"] = typography
     if style_key != 'realms':
         return source
     from .colour_ramps import realm_palette_colours

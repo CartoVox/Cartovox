@@ -56,6 +56,8 @@ def river_profile(plan: Any) -> Tuple[float, bool]:
 
 def letter_face(plan: Any, face: str) -> str:
     """The face a name is set in under this look."""
+    if plan.get("map_names", {}).get("font", "look") != "look":
+        return face
     return LETTER_FACES.get(look_of(plan), {}).get(face, face)
 
 

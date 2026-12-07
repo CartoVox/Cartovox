@@ -1151,6 +1151,7 @@ _VENDOR_FACES = {
     "display": ["Cinzel-Variable.ttf"],
     "body": ["Newsreader-Variable.ttf"],
     "italic": ["Newsreader-Italic-Variable.ttf"],
+    "sans": ["Archivo-Variable.ttf"],
 }
 
 
@@ -1176,6 +1177,7 @@ def _mpl_font_dir():
 
 
 _FACE_STACKS = {
+    "sans": ([], ["/System/Library/Fonts/Supplemental/Arial.ttf"], ["DejaVuSans.ttf"]),
     "display": (["EBGaramond-SemiBold.ttf", "Cinzel-Regular.ttf",
                  "IMFellEnglish-Regular.ttf", "EBGaramond-Regular.ttf"],
                 ["/System/Library/Fonts/Supplemental/Didot.ttc",

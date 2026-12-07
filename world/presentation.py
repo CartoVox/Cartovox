@@ -241,6 +241,10 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
            "map_style": normalise_map_style(data.get("map_style")),
            "shallows": normalise_shallows(data.get("shallows")),
            "rivers": normalise_rivers(data.get("rivers"))}
+    from .map_name_style import DEFAULT as DEFAULT_NAMES, read as read_names
+    names = read_names(data)
+    if names != DEFAULT_NAMES:
+        out["map_names"] = names
     # Present only when chosen, so a world that never chose one writes the
     # file it always wrote.
     if data.get("home_view") in HOME_VIEWS:
@@ -470,6 +474,12 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
     current = load_presentation(world_dir)
     if "projection" in updates:
         current["projection"] = normalise_projection(updates.get("projection"))
+    if "map_names" in updates:
+        from .map_name_style import DEFAULT as DEFAULT_NAMES, clean as clean_names
+        names = clean_names(updates["map_names"])
+        current.pop("map_names", None)
+        if names != DEFAULT_NAMES:
+            current["map_names"] = names
     if "map_style" in updates:
         from .map_appearance import normalise_map_style
         current["map_style"] = normalise_map_style(updates["map_style"])

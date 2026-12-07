@@ -536,6 +536,8 @@
       const places = coordinatePlaces(k);
       const coordinate = value => (value * k).toFixed(places);
       const dimension = value => (value * k).toFixed(Math.max(places, 3));
+      const styles = globalThis.AtlasMapNameStyle;
+      const choice = styles?.style(state.mapPresentation?.map_names);
       const textScale = Math.max(0.6, Math.min(1.8, Number(state.mapLettering?.textSize) || 1));
       const view = {
         frame,
@@ -571,7 +573,7 @@
         const size = Number(raw.style?.size_px || 10);
         const label = { ...raw, set_zoom: setZoom,
           style: { ...(raw.style || {}), size_px: (close ? Math.max(13, size) : size) * textScale } };
-        let shape = lettering.geometry?.(label, view);
+        let shape = lettering.geometry?.(label, { ...view, nameScale: (choice?.scale ?? 100) / 100 });
         if (!shape || !shape.glyphs.length) continue;
         const lines = Array.isArray(label.lines) && label.lines.length > 1;
         if (!lines && broken(shape, parted)) {
@@ -592,7 +594,8 @@
       for (const { label, shape } of declutter(entries, onMap, townMarks(screen))) {
         shape.width = shape.glyphs.reduce((sum, glyph) => sum + (glyph.advance || 0), 0);
         // An ocean is lettered as the continent maps letter a sea.
-        const face = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
+        const baseFace = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
+        const face = choice ? styles.lettering(baseFace, choice) : baseFace;
         const water = face.group === 'water';
         const open = sea && ON_WATER.has(label.kind);
         const ink = sheet ? (water ? sheet.seaInk : sheet.ink)
@@ -607,7 +610,7 @@
         const haloPx = Math.max(reach[0], Math.min(reach[1], shape.size * (paper?.width || 0.1)));
         // Water is lettered in an italic face, its capitals included: a
         // display face's capitals do not slope.
-        const family = face.italic ? SERIF_ITALIC : face.family;
+        const family = face.italic && (!choice || choice.font === 'look') ? SERIF_ITALIC : face.family;
         const group = doc.createElementNS(SVG, 'g');
         group.setAttribute('class', `map-name is-${label.kind}`);
         group.dataset.name = label.id;
@@ -618,7 +621,22 @@
         if (face.italic) group.setAttribute('font-style', 'italic');
         group.setAttribute('fill', ink);
         group.setAttribute('stroke', halo);
-        group.setAttribute('stroke-width', dimension(haloPx * 2));
+        group.setAttribute('stroke-width', dimension(haloPx * 2 * (choice ? styles.outline(choice) : 1)));
+        const opacity = choice ? styles.background(choice) : 0;
+        if (opacity) {
+          for (const [left, top, right, bottom] of lettering.namePlates(shape)) {
+            const plate = doc.createElementNS(SVG, 'rect');
+            plate.setAttribute('class', 'map-name-background');
+            plate.setAttribute('x', coordinate(left));
+            plate.setAttribute('y', coordinate(top));
+            plate.setAttribute('width', dimension(right - left));
+            plate.setAttribute('height', dimension(bottom - top));
+            plate.setAttribute('fill', halo);
+            plate.setAttribute('fill-opacity', String(opacity));
+            plate.setAttribute('stroke', 'none');
+            group.appendChild(plate);
+          }
+        }
         if (shape.mark) {
           const r = shape.mark.size / 2;
           const { x, y } = shape.mark;
@@ -829,6 +847,7 @@
       listen(node('map-names-regions'), 'change', event => setRegions(event.target.checked));
       listen(doc, 'cartovox:regions-changed', invalidateNames);
       listen(doc, 'cartovox:map-names-changed', invalidateNames);
+      listen(doc, 'cartovox:map-name-style', sync);
       // The lettering switches (Text, Text size) govern these names too.
       listen(node('map-lettering-text'), 'change', () => setTimer(sync, 0));
       listen(node('map-lettering-textSize'), 'change', () => setTimer(sync, 0));

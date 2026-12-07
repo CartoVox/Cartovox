@@ -3094,7 +3094,9 @@ def _catalogue_record(world_id: str, world_dir: str, views: list[dict], presenta
     # and the vector sheet keep their own geometry.
     from .presentation import (describe as describe_projection, appearance_revision,
                                viewing_projection, world_parallels)
+    from .map_name_style import revision as name_revision
     presentation["appearance_revision"] = appearance_revision(world_dir)
+    names_revision = name_revision(presentation)
     # The parallels the grid can mark: this world's equator, tropics and
     # polar circles, from the tilt its seasons see.
     presentation["parallels"] = world_parallels(world_dir)
@@ -3149,6 +3151,8 @@ def _catalogue_record(world_id: str, world_dir: str, views: list[dict], presenta
                 view["value_scale"] = _relief_scale(world_dir)
             # Availability changed after capability construction; its source
             # dimensions already describe the 1x result that route will draw.
+        if view.get("url") and (view["id"].startswith("style_") or view["id"] == "vector_sheet"):
+            view["url"] = _with_query(view["url"], "name_revision", names_revision)
         view["resolution"] = capability
         from .map_tile_views import FLOW_VIEWS
         from .map_tiles import TERRAIN_VIEWS, VIEWS as TILE_VIEWS

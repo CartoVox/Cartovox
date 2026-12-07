@@ -254,3 +254,116 @@ def test_a_continents_names_are_drawn_opened_found_and_focused(atlas_page):
     page.keyboard.press("Escape")
     page.wait_for_function("() => document.getElementById('continent-stage').hidden")
     assert not page.evaluate("AtlasContinentMaps.instance.isOpen()")
+
+
+@pytest.mark.viewports('desktop', reason='one generated world, continent and region share a saved name style')
+def test_map_name_style_is_searchable_and_applies_to_each_map(atlas_page):
+    from playwright.sync_api import expect
+    from tests.e2e.test_map_names_flow import SHOWN
+    from world.continent_gazetteer import catalogue
+    from world.region_generation import generate
+    from world.region_maps import create_region
+
+    page = atlas_page.page
+    world, number = _build_world()
+    city = next(place for place in catalogue(str(world), number)["places"]
+                if place["class"] in {"capital", "city", "town"})
+    region = create_region(str(world), {
+        "kind": "centre", "lat": city["lat"], "lon": city["lon"],
+        "width": 50, "height": 50, "unit": "mi",
+    }, "Lettering test region")["id"]
+    generate(str(world), region, "standard")
+
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    atlas_page.wait_for_map_ready()
+    page.wait_for_function(SHOWN, timeout=60_000)
+    ground = page.locator("#active-map-img").get_attribute("src")
+    before = page.locator("#map-name-layer .map-name").evaluate_all(
+        """nodes => Object.fromEntries(nodes.map(node => [node.dataset.name,
+          Number(node.getAttribute('font-size'))]))""")
+
+    page.keyboard.press("ControlOrMeta+k")
+    palette = page.locator(".cmdk-input")
+    palette.fill("text size")
+    page.locator(".cmdk-row").filter(has_text="Map names").click()
+    expect(page.locator("#map-name-style")).to_have_attribute("open", "")
+    size = page.locator("#map-name-size")
+    size.focus()
+    size.press("Home")
+    expect(size).to_have_value("75")
+    expect(size).to_be_enabled()
+    size.press("End")
+    expect(size).to_have_value("200")
+    font = page.locator("#map-name-font")
+    font.select_option("sans")
+    page.locator("#map-name-outline").select_option("none")
+    background = page.locator("#map-name-background")
+    background.select_option("on")
+    opacity = page.locator("#map-name-opacity")
+    expect(opacity).to_be_enabled()
+    opacity.press("Home")
+    expect(opacity).to_be_enabled()
+    opacity.press("ArrowRight")
+
+    group = page.locator("#map-name-layer .map-name").first
+    expect(group).to_have_attribute("font-family", "Archivo, sans-serif")
+    expect(group).to_have_attribute("stroke-width", "0.000")
+    expect(group.locator(".map-name-background").first).to_have_attribute("fill-opacity", "0.05")
+    after = page.locator("#map-name-layer .map-name").evaluate_all(
+        """nodes => Object.fromEntries(nodes.map(node => [node.dataset.name,
+          Number(node.getAttribute('font-size'))]))""")
+    common = set(before) & set(after)
+    assert common
+    assert all(after[key] == pytest.approx(before[key] * 2, abs=.005) for key in common)
+    expect(page.locator("#active-map-img")).to_have_attribute("src", ground)
+
+    # Observe the text operations on the close-map canvas, including when it
+    # letters into an offscreen stamp. Canvas has no text nodes to inspect.
+    page.evaluate("""() => {
+      const proto = CanvasRenderingContext2D.prototype;
+      const originals = {fillText: proto.fillText, strokeText: proto.strokeText};
+      window.testNamePaint = [];
+      for (const [method, original] of Object.entries(originals)) {
+        proto[method] = function (...args) {
+          if (this.font.includes('Archivo')) window.testNamePaint.push([method, this.font]);
+          return original.apply(this, args);
+        };
+      }
+      window.restoreNamePaint = () => Object.assign(proto, originals);
+    }""")
+    page.locator("#map-view-menu > summary").click()
+    try:
+        atlas_page.open_world_tool("#btn-continents")
+        page.locator(f'#continents-panel .continent-card[data-continent="{number}"] '
+                     '[data-continent-action="open"]').click()
+        _names_settled(page)
+        assert _drawn(page)
+        _no_two_touch(_drawn(page))
+        _assert_plain_names_without_outline(page)
+
+        page.evaluate("() => { window.testNamePaint.length = 0; }")
+        page.evaluate("r => AtlasContinentMaps.instance.openRegion(r, 'standard')", region)
+        _names_settled(page)
+        assert _drawn(page)
+        _assert_plain_names_without_outline(page)
+        page.locator("#map-view-menu > summary").click()
+        if page.locator("#map-name-style").get_attribute("open") is None:
+            page.locator("#map-name-style > summary").click()
+        expect(font).to_have_value("sans")
+        expect(size).to_have_value("200")
+        expect(opacity).to_have_value("5")
+    finally:
+        page.evaluate("() => window.restoreNamePaint()")
+
+    saved = _read(page, f"/api/worlds/{WORLD_ID}/presentation")["map_names"]
+    assert saved == {"scale": 200, "font": "sans", "outline": "none", "background": "on", "opacity": 5}
+
+
+def _assert_plain_names_without_outline(page):
+    paints = page.evaluate("() => window.testNamePaint")
+    assert paints
+    # Geographic name stamps use an explicit weight. The canvas also draws
+    # independent text such as the grid, which uses a different font string.
+    name_paints = [method for method, font in paints if font.startswith(("500 ", "600 "))]
+    assert name_paints and set(name_paints) == {"fillText"}

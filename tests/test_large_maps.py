@@ -628,3 +628,25 @@ def test_a_disc_export_draws_no_coast_or_symbol_past_its_rim():
     globe = SimpleNamespace(coast=coast)
     assert len(lm.coast_lines(globe, layout, lambda: False)) == 2
     assert lm._past_rim(globe, layout) is None
+
+
+def test_map_names_style_carries_to_the_geographic_export(continent, tmp_path):
+    from world.presentation import load_presentation, save_presentation
+
+    world = str(continent)
+    previous = load_presentation(world).get("map_names", {})
+    request = _request(size=2048, format="svg", layers=["labels", "places"])
+    try:
+        save_presentation(world, {"map_names": {"scale": 125, "font": "sans",
+                          "outline": "none", "background": "on", "opacity": 40}})
+        target = str(tmp_path / "name-style.svg")
+        result = lm.export(world, request, target)
+        assert result["counts"]["names"] > 0
+        svg = ET.parse(target).getroot()
+        ns = {"s": "http://www.w3.org/2000/svg"}
+        layer = svg.find("s:g[@id='names']", ns)
+        assert layer is not None
+        assert layer.findall(".//s:path[@fill-opacity='0.4']", ns)
+        assert not layer.findall(".//s:use[@stroke-width]", ns)
+    finally:
+        save_presentation(world, {"map_names": previous})

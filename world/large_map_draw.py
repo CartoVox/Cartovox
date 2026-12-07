@@ -52,6 +52,7 @@ FONT_DIR = os.path.join(ROOT, "web", "vendor", "fonts")
 #: the theme's sans), and the families the SVG names for them.
 FACES = {
     "caps": ("Cinzel-Variable.ttf", "Cinzel, Georgia, serif"),
+    "serif": ("Newsreader-Variable.ttf", "Newsreader, Georgia, serif"),
     "italic": ("Newsreader-Italic-Variable.ttf", "Newsreader, Georgia, serif"),
     "sans": ("Archivo-Variable.ttf", "Archivo, Helvetica, Arial, sans-serif"),
 }

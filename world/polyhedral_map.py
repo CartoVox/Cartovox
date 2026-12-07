@@ -288,7 +288,7 @@ class _Builder(vm._Builder):
             if lat is None or lon is None:
                 continue
             x, y = self.lens.point(lon, lat)
-            size = self.size(10.0)
+            size = self.name_size(10.0)
             text = name.upper()
             spacing = round(size * 0.22, 2)
             if self._centred(text, x, y, size, spacing=spacing, caps=True):
@@ -317,6 +317,7 @@ class _Builder(vm._Builder):
                 if self.poly["names"]:
                     continents = vm.Layer(self.ids("Continent-names"), "Continent names")
                     self.continent_labels(continents)
+                    self.style_names(continents)
                     layer.sublayers.insert(0, continents)
         under = [layer for layer in (self.tabs_layer(), self.picture_layer(width_px)) if layer]
         over = [layer for layer in (self.bands_layer(), self.hex_layer()) if layer]

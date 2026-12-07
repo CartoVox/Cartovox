@@ -427,6 +427,8 @@
         elements.mapProjectionSelect?.addEventListener?.(
           'change', handleProjectionChange);
         node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
+        node('map-name-style')?.addEventListener?.('input', previewNameStyle);
+        node('map-name-style')?.addEventListener?.('change', saveNameStyle);
         node('map-shallows-select')?.addEventListener?.('change', handleShallowsChange);
         node('map-realm-palette-select')?.addEventListener?.('change', handleRealmPaletteChange);
         node('btn-map-look-defaults')?.addEventListener?.('click', saveLookDefaults);
@@ -476,6 +478,8 @@
         creationVersion += 1;
         elements.mapProjectionSelect?.removeEventListener?.('change', handleProjectionChange);
         node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
+        node('map-name-style')?.removeEventListener?.('input', previewNameStyle);
+        node('map-name-style')?.removeEventListener?.('change', saveNameStyle);
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
         node('map-realm-palette-select')?.removeEventListener?.('change', handleRealmPaletteChange);
         node('btn-map-look-defaults')?.removeEventListener?.('click', saveLookDefaults);
@@ -1885,11 +1889,12 @@
       /* The projection control shows the world's presentation and, when
          changed, saves it with the world and redraws the open map in it. */
       let presentationSaving = false;
+      let namesSaving = false;
 
       function syncProjectionControl() {
         const presentation = state.mapPresentation;
         const current = state.mapCatalog?.find(view => view.id === state.activeLayer);
-        const disabled = presentationSaving || !presentation || !state.activeWorldId
+        const disabled = presentationSaving || namesSaving || !presentation || !state.activeWorldId
           || KeyView.enabled(state, current);
         const select = elements.mapProjectionSelect;
         if (select) {
@@ -1898,6 +1903,7 @@
         }
         syncPolyhedralTurnControl(disabled);
         syncMeridianControl(disabled);
+        globalThis.AtlasMapNameStyle?.controls(doc, presentation?.map_names, disabled);
         const styleSelect = node('map-style-select');
         const options = presentation?.style_options || [];
         if (styleSelect) {
@@ -1997,7 +2003,7 @@
       }
 
       async function changePresentation(updates) {
-        if (!state.activeWorldId || presentationSaving) return false;
+        if (!state.activeWorldId || presentationSaving || namesSaving) return false;
         const worldId = state.activeWorldId;
         const layer = state.activeLayer;
         // A "Saved" under Make these my defaults spoke of the look before this one.
@@ -2143,6 +2149,50 @@
 
       function handleMeridianOcean() {
         changeCentralMeridian('ocean');
+      }
+
+      function previewNameStyle(event) {
+        const input = event.target;
+        if (!input?.dataset?.mapNameStyle || input.type !== 'range' || namesSaving) return;
+        const out = node(`${input.id}-value`);
+        const value = t('{percent}%', { percent: input.value });
+        input.setAttribute('aria-valuetext', value);
+        if (out) out.textContent = value;
+      }
+
+      async function saveNameStyle(event) {
+        const worldId = state.activeWorldId;
+        const helper = globalThis.AtlasMapNameStyle;
+        if (!helper || !worldId || !event.target?.dataset?.mapNameStyle || presentationSaving || namesSaving) return;
+        const before = state.mapPresentation?.map_names;
+        const names = helper.inputStyle(doc, event.target, before);
+        const status = node('map-name-style-status');
+        if (!names || !status) return;
+        namesSaving = true;
+        syncProjectionControl();
+        helper.controls(doc, names, true);
+        status.textContent = t('Saving map appearance…');
+        try {
+          const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/presentation`, {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ map_names: names }),
+          });
+          if (!response.ok) throw Error();
+          const saved = await response.json();
+          if (state.activeWorldId !== worldId || !initialized) return;
+          state.mapPresentation = { ...state.mapPresentation, map_names: saved.map_names };
+          status.textContent = '';
+          doc.dispatchEvent(new CustomEvent('cartovox:map-name-style'));
+          // Clear baked-name URLs for other sheets without reopening the
+          // current map if it draws its names on a separate layer.
+          await loadMapCatalog(null, undefined, { keepCurrentDrawing: true });
+        } catch (_error) {
+          if (state.activeWorldId === worldId) status.textContent = t('Could not save the map name settings.');
+        } finally {
+          namesSaving = false;
+          if (worldId !== state.activeWorldId) status.textContent = '';
+          syncProjectionControl();
+        }
       }
 
       function changeMapStyle(style) {
