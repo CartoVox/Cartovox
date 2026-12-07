@@ -233,6 +233,7 @@ LAYOUT = frozenset({
     "test_travel_map_first_flow.py",
     "test_travel_result_flow.py",
     "test_travel_sheets_flow.py",
+    "test_release_tour_flow.py",
     "test_update_card_flow.py",
     "test_v11_rebuild_reference_flow.py",
     "test_vector_editing_flow.py",

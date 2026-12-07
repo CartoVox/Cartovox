@@ -110,9 +110,6 @@
           state: () => state,
           switchTab,
           edition: window.CartoVoxFirstRunTour?.WHATS_NEW_EDITION,
-          selectMapView: view => actions.selectMapView(view),
-          // The city builder opens in its own tab, as its links do.
-          openPage: href => actions.trackWork(() => services.embeddedPagesDomain.open(href), { notice: false }),
           onOwnWorlds: () => switchTab('archive'),
           markSeen: () => window.CartoVoxFirstRunTour?.markWhatsNewSeen(localStorage),
           // Its opener has gone (the update card) or is hidden (the manual):
