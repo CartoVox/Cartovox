@@ -27,7 +27,6 @@ outputs/
 !/docs/reference/*.md
 # Finished plans, dated comparisons and superseded drafts, archived with a
 # banner so they stop reading as current. See docs/stale/README.md.
-!/docs/stale/*.md
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
 !/docs/HANDOFF-1.0.md
@@ -84,26 +83,17 @@ outputs/
 !docs/screenshots/*.jpg
 # The river guide's test map (tests/test_river_guide.py).
 !tests/fixtures/river_guide/*.png
-!docs/scientific-evidence/ocean-currents-2026-09-06/*.png
 !docs/scientific-evidence/ocean-currents-2026-09-06/*.md
-!docs/scientific-evidence/mountain-grain-2026-09-12/*.png
 !docs/scientific-evidence/mountain-grain-2026-09-12/*.md
-!docs/scientific-evidence/horton-bifurcation-2026-09-27/*.png
 !docs/scientific-evidence/horton-bifurcation-2026-09-27/*.md
-!docs/scientific-evidence/lake-stream-order-2026-09-28/*.png
 !docs/scientific-evidence/lake-stream-order-2026-09-28/*.md
-!docs/scientific-evidence/desert-sand-2026-09-28/*.png
 !docs/scientific-evidence/desert-sand-2026-09-28/*.md
-!docs/scientific-evidence/deep-time-continent-plates-2026-09-25/*.png
 !docs/scientific-evidence/deep-time-continent-plates-2026-09-25/*.md
 !docs/scientific-evidence/deep-time-plates-2026-10-15/*.md
-!docs/scientific-evidence/regional-refinement-2026-09-28/*.png
 !docs/scientific-evidence/regional-refinement-2026-09-28/*.md
 !docs/scientific-evidence/regional-refinement-followups-2026-09-28/*.md
-!docs/scientific-evidence/wetlands-2026-09-28/*.png
 !docs/scientific-evidence/wetlands-2026-09-28/*.md
 !docs/scientific-evidence/wet-flat-soils-2026-09-28/*.md
-!docs/scientific-evidence/high-latitudes-2026-09-28/*.png
 !docs/scientific-evidence/high-latitudes-2026-09-28/*.md
 !docs/scientific-evidence/delta-v9-region-landforms/*.md
 !docs/scientific-evidence/card-promises-2026-10-15/*.md
@@ -113,7 +103,6 @@ outputs/
 !docs/scientific-evidence/fjords-2026-10-18/*.md
 !docs/scientific-evidence/city-plan-scale-2026-10-24/*.md
 !docs/scientific-evidence/tongue-stress-2026-11-05/*.md
-!docs/DELTA-V9-IMPLEMENTATION-2026-10-13.md
 
 # Runtime logs and local configuration
 # build_history.json is how long this machine's own builds took. It is local
@@ -176,15 +165,11 @@ Thumbs.db
 .stignore
 
 # Active review and its rolling implementation record.
-!/docs/DELTA-V6-REVIEW-2026-10-04.md
-!/docs/DELTA-V6-IMPLEMENTATION-2026-10-04.md
 !/docs/ACCESSIBILITY-AND-STARTUP-CHECKS.md
 !/tests/vendor/axe-core/PROVENANCE.md
 !/tests/vendor/axe-core/README.md
 !/FUTURE-WORKS.md
 !/POSITIONING-AND-ONBOARDING.md
-!/docs/DELTA-V6-NEXT-WORK.md
-!/docs/stale/NEXT-THREE-FEATURES.md
 
 # Optional frontend dependency installs
 node_modules/
@@ -218,8 +203,6 @@ node_modules/
 !web/assets/create/planets/*.webp
 # The title screen's starter backdrop; tools/build_title_art.py.
 !web/title/*.webp
-# What's new: renders made with the app on a sandbox Sketch world (web/whats-new.js says which).
-!web/whats-new/*.webp
 # Render Studio's art direction cards, each drawn on a real world; tools/build_look_thumbnails.py.
 !web/assets/looks/*.webp
 # The Map look gallery's pictures, one per look on one real world; tools/build_map_look_swatches.py.
@@ -247,11 +230,6 @@ node_modules/
 .Rhistory
 # The 2026-09-16 Survey Sheet mockups and before-captures, archived with
 # their plan in docs/stale/; the app does not load these.
-!/docs/stale/survey-sheet/mockups/*.png
-!/docs/stale/survey-sheet/mockups/*.html
-!/docs/stale/survey-sheet/mockups/*.css
-!/docs/stale/survey-sheet/mockups/*.svg
-!/docs/stale/survey-sheet/before/*.jpg
 !web/start-generate.jpg
 !web/start-import.jpg
 !web/start-draw.jpg
@@ -270,41 +248,18 @@ node_modules/
 services/delta-service/.wrangler/
 services/delta-service/node_modules/
 !docs/scientific-evidence/painted-stamps-2026-09-28/README.md
-!docs/scientific-evidence/painted-stamps-2026-09-28/contact-sheet-painted.png
-!docs/scientific-evidence/painted-stamps-2026-09-28/contact-sheet-drawn.png
-!docs/scientific-evidence/painted-stamps-2026-09-28/crop-4k-painted.png
-!docs/scientific-evidence/painted-stamps-2026-09-28/crop-4k-drawn.png
-!docs/scientific-evidence/world-trust-measurements-2026-10-08/before.png
-!docs/scientific-evidence/world-trust-measurements-2026-10-08/after.png
 # Keep the figures and run logs referenced by the world-trust evidence packets.
-!docs/scientific-evidence/world-trust-*/*.png
-!docs/scientific-evidence/world-trust-*/*.log
 
 # Disposable world-trust hierarchy cohorts retained across goal continuations.
 .tmp-world-trust-hierarchy-20261009/
 !docs/scientific-evidence/grassland-biomes-2026-10-13/*.md
-!docs/scientific-evidence/grassland-biomes-2026-10-13/*.png
-!docs/scientific-evidence/grassland-biomes-2026-10-13/*.log
 !docs/scientific-evidence/delta-v9-atlas-memory/*.md
-!docs/scientific-evidence/delta-v9-atlas-memory/*.png
-!docs/scientific-evidence/delta-v9-atlas-memory/*.log
 !docs/scientific-evidence/delta-v9-generation-performance/*.md
-!docs/scientific-evidence/delta-v9-generation-performance/*.png
-!docs/scientific-evidence/delta-v9-generation-performance/*.log
 !docs/scientific-evidence/delta-v9-neighbour-variations/*.md
-!docs/scientific-evidence/delta-v9-neighbour-variations/*.png
-!docs/scientific-evidence/delta-v9-neighbour-variations/*.log
-!docs/DELTA-V9-SECOND-BATCH-2026-10-13.md
 !docs/scientific-evidence/delta-v9-saved-low-memory/*.md
-!docs/scientific-evidence/delta-v9-saved-low-memory/*.log
 !docs/scientific-evidence/numeric-import-coastline-2026-10-13/*.md
-!docs/scientific-evidence/numeric-import-coastline-2026-10-13/*.png
 # Local guide-video captures are not release source inputs.
 /tools/guide-videos/
-!docs/delta-v9-onboarding-2026-10-13/*.md
-!docs/delta-v9-onboarding-2026-10-13/*.png
-!docs/delta-v9-onboarding-2026-10-13/*.webp
-!docs/DELTA-V9-THIRD-BATCH-2026-10-13.md
 !docs/scientific-evidence/low-memory-epoch14-2026-10-15/*.md
 !docs/scientific-evidence/polar-child-maps-2026-10-15/*.md
 !docs/scientific-evidence/atlas-memory-full-2026-10-15/*.md
@@ -366,10 +321,6 @@ services/delta-service/node_modules/
 !docs/scientific-evidence/windward-slopes-2026-11-12/*.md
 !docs/scientific-evidence/v1-climate-2026-11-13/*.md
 !docs/ui-evidence/v11-*-2026-10-20/*.md
-!docs/testing/orogen-remaining-workflows-2026-10-19.md
-!docs/testing/orogen-workflow-batch-2026-10-19.md
-!docs/testing/sculpt-side-palette-2026-10-21.md
-!docs/testing/create-generation-expansion-2026-10-21.md
 # How a translator reviews a language catalogue (the review packets link here).
 !/docs/interface-language-review.md
 !docs/scientific-evidence/import-candidates-2026-10-23/*.md
