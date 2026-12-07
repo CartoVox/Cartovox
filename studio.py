@@ -435,6 +435,14 @@ def start_idle_release():
     return IDLE_RELEASE
 
 
+def start_map_tile_pool():
+    """Draw the World map's tiles on worker processes that keep the open
+    world warm (world/map_tile_pool.py); return the pool. Nothing starts
+    until a world is opened."""
+    from world.map_tile_pool import enable
+    return enable()
+
+
 def _canon_edit_path(path: str) -> bool:
     return path.endswith(("/lore_overrides", "/lore_overrides/merge"))
 
@@ -1462,6 +1470,7 @@ def run_server(port=8080, host="127.0.0.1"):
     httpd, actual_port = create_server(port, host)
     warm_map_stack()
     start_idle_release()
+    start_map_tile_pool()
     apply_build_priority()
 
     print("-" * 72)

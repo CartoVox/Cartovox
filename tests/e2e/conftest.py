@@ -650,6 +650,10 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
     prior_matplotlib = os.environ.get("MPLCONFIGDIR")
     os.environ["CARTOVOX_DATA_DIR"] = str(data_root)
     os.environ["MPLCONFIGDIR"] = str(matplotlib_root)
+    # As the app does, the World map's tiles are drawn on worker processes
+    # (world/map_tile_pool.py): two a shard, beside the other shards.
+    prior_map_workers = os.environ.get("CARTOVOX_MAP_WORKERS")
+    os.environ.setdefault("CARTOVOX_MAP_WORKERS", "2")
 
     import studio
 
@@ -673,6 +677,7 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
         # request, where an edit holding the project's documents waited on
         # the import and every other save in those seconds was refused (409).
         studio.warm_map_stack().join()
+        studio.start_map_tile_pool()
         from http_request_lifecycle import RequestLifecycle
         request_lifecycle = RequestLifecycle().install(server)
         thread = threading.Thread(
@@ -713,6 +718,14 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
             server.server_close()
         if thread is not None:
             thread.join(timeout=5)
+        from world import map_tile_pool
+        if map_tile_pool.active() is not None:
+            map_tile_pool.active().close()
+            map_tile_pool._POOL = None
+        if prior_map_workers is None:
+            os.environ.pop("CARTOVOX_MAP_WORKERS", None)
+        else:
+            os.environ["CARTOVOX_MAP_WORKERS"] = prior_map_workers
         studio.StudioHandler.log_message = original_log_message
         if prior_data is None:
             os.environ.pop("CARTOVOX_DATA_DIR", None)

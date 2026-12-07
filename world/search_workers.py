@@ -127,6 +127,10 @@ def draw_cards(requests: Iterable[Dict[str, Any]], workers: int,
     from concurrent.futures import ProcessPoolExecutor
     from concurrent.futures.process import BrokenProcessPool
     from .power_throttling import keep_full_speed
+    # The World map's tile workers were counted as memory these may use
+    # (world/read_caches.py room_for_work): they hand it back now.
+    from .map_tile_pool import stop as stop_map_workers
+    stop_map_workers()
     pool = ProcessPoolExecutor(max_workers=int(workers),
                                mp_context=multiprocessing.get_context("spawn"),
                                initializer=keep_full_speed)

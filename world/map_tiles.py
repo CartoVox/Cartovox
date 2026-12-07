@@ -1965,7 +1965,44 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
     """One tile's picture (or, with ``geography``, its ink) of ``view``.
     ``rivers``, ``lakes`` and ``graticule`` left None take the view's own
     defaults; ``variant`` and ``palette`` are a painted measure's property
-    and colour gradient, ``season`` a seasonal view's season."""
+    and colour gradient, ``season`` a seasonal view's season.
+
+    In the server a tile is drawn by a worker process that keeps the world
+    warm (world/map_tile_pool.py), and here when there is none: the same
+    drawing, to the same bytes."""
+    asked = dict(include=include, rivers=rivers, lakes=lakes, graticule=graticule,
+                 projection=projection, variant=variant, palette=palette, season=season)
+    plan = tile_plan(world_dir, view, level, x, y, expected_revision=expected_revision, **asked)
+    from . import map_tile_pool
+    pool = map_tile_pool.active()
+    if pool is not None:
+        # Where the author is looking: what is drawn ahead of them.
+        pool.observe(plan, asked)
+    drawing = hold_tile(plan)
+    try:
+        with drawing:
+            if not plan.drawn():
+                if pool is None or not pool.draw(plan):
+                    draw_planned(plan)
+    finally:
+        let_go_tile(plan, drawing)
+    return plan.json_path if geography else plan.png_path
+
+
+class TilePlan(SimpleNamespace):
+    """Where a tile of a view is kept and what it is drawn from: all that
+    ``_draw_into`` reads, so a worker process can draw it as well."""
+
+    def drawn(self) -> bool:
+        return self.png_path.exists() and self.json_path.exists()
+
+
+def tile_plan(world_dir: str, view: str, level: int, x: int, y: int,
+              *, expected_revision: str | None = None, include=None, rivers=None,
+              lakes=None, graticule=None, projection='equirectangular',
+              variant=None, palette=None, season=None) -> TilePlan:
+    """The tile ``render_tile`` is asked for, checked, at the view's revision
+    now (:class:`StaleTileRevision` when that is not ``expected_revision``)."""
     if view not in VIEWS:
         raise ValueError(f"interactive tiles support {', '.join(sorted(VIEWS))}")
     bounds = tile_bounds(level, x, y)
@@ -2010,19 +2047,41 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
         png_path, json_path = cache_dir / f"{name}.png", cache_dir / f"{name}.json"
         if png_path.is_symlink() or json_path.is_symlink():
             raise OSError('The tile cache must be inside the saved world.')
-        # One drawing per tile: its picture and its ink are asked for at
-        # once, and the second request waits for the first's files.
-        drawing = _DRAWING.setdefault(str(png_path), threading.Lock())
-    try:
-        with drawing:
-            if not (png_path.exists() and json_path.exists()):
-                _draw_into(world_dir, stamp, view, bounds, options, cache_dir,
-                           png_path, json_path)
-    finally:
-        with _LOCK:
-            if _DRAWING.get(str(png_path)) is drawing and not drawing.locked():
-                del _DRAWING[str(png_path)]
-    return json_path if geography else png_path
+    return TilePlan(world_dir=world_dir, view=view, level=level, x=x, y=y, stamp=stamp,
+                    bounds=bounds, options=options, cache_dir=cache_dir,
+                    png_path=png_path, json_path=json_path)
+
+
+def hold_tile(plan: TilePlan) -> threading.Lock:
+    """The lock one drawing of ``plan``'s tile holds. Its picture and its ink
+    are asked for at once, and the second request waits for the first's
+    files; so does a request for a tile being drawn ahead of the author."""
+    with _LOCK:
+        return _DRAWING.setdefault(str(plan.png_path), threading.Lock())
+
+
+def let_go_tile(plan: TilePlan, drawing: threading.Lock) -> None:
+    with _LOCK:
+        if _DRAWING.get(str(plan.png_path)) is drawing and not drawing.locked():
+            del _DRAWING[str(plan.png_path)]
+
+
+def draw_planned(plan: TilePlan) -> None:
+    """Draw ``plan``'s tile into its files, in this process."""
+    _draw_into(plan.world_dir, plan.stamp, plan.view, plan.bounds, plan.options,
+               plan.cache_dir, plan.png_path, plan.json_path)
+
+
+def warm_source(world_dir: str, levels=()) -> None:
+    """Load ``world_dir``'s tile source now, as the first tile would, so the
+    first tile finds it (an open or a finished build; world/map_tile_pool.py
+    in each worker, here when tiles are drawn in this process); and its
+    rivers chosen for each of ``levels``, which the first tile of a level
+    chose (0.1 to 0.2 s each on a Full world)."""
+    with _LOCK:
+        source = _source(world_dir, revision(world_dir), True)
+    for level in levels:
+        _runs_at(source, TILE_SIZE * 2 ** (int(level) + 1))
 
 
 def _read_relief_raster(receipt, png_path, key):

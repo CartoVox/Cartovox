@@ -330,10 +330,12 @@ def test_default_server_factory_respects_the_desktop_startup_warming_policy(monk
     monkeypatch.setattr(studio, "create_server", lambda port, host: (FakeServer(), port))
     monkeypatch.setattr(studio, "warm_map_stack",
                         lambda delay=0.0: calls.append(("warm", delay)))
+    # The World map's tile workers are enabled (none start until a world opens).
+    monkeypatch.setattr(studio, "start_map_tile_pool", lambda: calls.append(("tiles",)))
     server, port = lifecycle._default_server_factory(43125, "127.0.0.1")
     assert isinstance(server, FakeServer) and port == 43125
     assert server.startup_read_ahead is startup_read_ahead
-    assert calls == ([("warm", lifecycle.MAP_STACK_WARMUP_DELAY_SECONDS)] if startup_read_ahead else [])
+    assert calls == ([("warm", lifecycle.MAP_STACK_WARMUP_DELAY_SECONDS)] if startup_read_ahead else []) + [("tiles",)]
     assert 0 < lifecycle.MAP_STACK_WARMUP_DELAY_SECONDS <= 5
 
 

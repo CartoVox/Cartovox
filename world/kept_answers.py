@@ -325,8 +325,13 @@ def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None
         if not os.path.isdir(world_dir):
             return
         if held(world_dir, "maps", parts=world_id) and tiles:
-            return
+            break
         time.sleep(WARM_SETTLE_SECONDS)
+    # The World map's tile workers take the new world while the author reads
+    # the finished notice: its first zoom finds the source loaded and its
+    # opening view drawn (world/map_tile_pool.py).
+    from .map_tile_pool import target
+    target(world_dir)
 
 
 def warm_in_background(world_id: str, world_dir: str,
@@ -344,7 +349,8 @@ OPEN_QUIET_LIMIT_SECONDS = 30.0
 
 
 def keep_tile_source_when_quiet(world_dir: str,
-                                log: Callable[[str], None] | None = None) -> None:
+                                log: Callable[[str], None] | None = None,
+                                *, load: bool = False) -> None:
     """Keep the tile source's drawn parts, if they are not, once the server
     has been quiet a moment after a world's open (studio_routes/library.py
     ``warm_open``).
@@ -352,7 +358,9 @@ def keep_tile_source_when_quiet(world_dir: str,
     A finished build keeps them; a world first opened after an update (a
     new code revision) has none, and its first realms tile made them, about
     1.5 s on a Quick world. Never for a Low memory world: making them peaks
-    near 100 MB at Quick. Nothing is held in memory afterwards.
+    near 100 MB at Quick. Nothing is held in memory afterwards, unless
+    ``load``: the server draws the tiles itself (no tile workers,
+    world/map_tile_pool.py) and loads the source now for the first tile.
     """
     from .low_memory import PROFILE, saved_profile
     from .server_activity import wait_for_quiet
@@ -366,9 +374,12 @@ def keep_tile_source_when_quiet(world_dir: str,
     from .jobs import MEMORY_GATE, REGISTRY
     if MEMORY_GATE.occupant() is not None or REGISTRY.active_snapshot():
         return
-    from .map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION, keep_source
+    from .map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION, keep_source, warm_source
     try:
-        if os.path.isdir(world_dir) and not arrays_held(
+        if load and os.path.isdir(world_dir):
+            from .map_tile_pool import PRIMED_LEVELS
+            warm_source(world_dir, PRIMED_LEVELS)
+        elif os.path.isdir(world_dir) and not arrays_held(
                 world_dir, SOURCE_PARTS, parts=SOURCE_PARTS_VERSION):
             keep_source(world_dir)
     except Exception as exc:  # noqa: BLE001 - the first tile makes them itself

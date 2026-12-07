@@ -357,7 +357,14 @@ def _warm_open(world_id: str, world_dir: str) -> None:
         import traceback
         traceback.print_exc()
         return
-    kept_answers.keep_tile_source_when_quiet(world_dir, log=print)
+    # The World map's tile workers take the world now, so its first zoom
+    # finds the source loaded (world/map_tile_pool.py). Without them the
+    # server loads it itself once it is quiet.
+    from world import map_tile_pool
+    if map_tile_pool.target(world_dir):
+        return
+    kept_answers.keep_tile_source_when_quiet(world_dir, log=print,
+                                             load=map_tile_pool.active() is not None)
 
 
 def warm_open(world_id: str, world_dir: str) -> threading.Thread:

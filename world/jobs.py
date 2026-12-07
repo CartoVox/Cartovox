@@ -602,8 +602,12 @@ def worker_health(job: Mapping[str, Any]) -> dict[str, Any]:
 
 def _release_read_caches() -> None:
     """What the server read for open worlds is not needed while a build
-    simulates beside it (world/read_caches.py). Never fails a build."""
+    simulates beside it (world/read_caches.py), nor are the World map's
+    tile workers (world/map_tile_pool.py), which the next tile starts
+    again. Never fails a build."""
     try:
+        from .map_tile_pool import stop
+        stop()
         from .read_caches import release
         release()
     except Exception:  # noqa: BLE001 - a memory courtesy, not a step

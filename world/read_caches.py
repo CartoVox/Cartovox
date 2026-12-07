@@ -203,7 +203,10 @@ def room_for_work() -> Tuple[int, int]:
     if available <= 0 or total <= 0:
         return int(available), int(total)
     try:
-        spare = held_bytes() + parked_bytes()
+        # The World map's tile workers too: work that wants the memory
+        # winds them down before it starts (world/map_tile_pool.py).
+        from .map_tile_pool import held_bytes as map_worker_bytes
+        spare = held_bytes() + parked_bytes() + map_worker_bytes()
     except Exception:  # noqa: BLE001 - a reading, never a failure
         spare = 0
     return int(min(total, available + spare)), int(total)

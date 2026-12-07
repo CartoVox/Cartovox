@@ -283,7 +283,7 @@ def test_the_read_ahead_reads_the_catalogue_then_keeps_the_tile_source(tmp_path,
     monkeypatch.setattr(kept_answers, "map_catalog",
                         lambda world_id, folder: order.append(("catalogue", world_id)))
     monkeypatch.setattr(kept_answers, "keep_tile_source_when_quiet",
-                        lambda folder, log=None: order.append(("tiles", folder)))
+                        lambda folder, log=None, load=False: order.append(("tiles", folder)))
     thread = library.warm_open("w1", str(world))
     thread.join(timeout=60)
     assert not thread.is_alive()
