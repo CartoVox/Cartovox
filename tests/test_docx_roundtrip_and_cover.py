@@ -159,3 +159,19 @@ def test_full_wrap_cover_refuses_restricted_author_font(tmp_path, monkeypatch):
     }, {})
     assert resp.status == 400
     assert "forbids" in resp.body["error"].lower() or "restricted" in resp.body["error"].lower()
+
+
+def test_every_built_in_cover_font_is_a_file_the_app_ships():
+    """The built-in faces once named files that never existed, so covers fell
+    back to Pillow's default face without saying so."""
+    import os
+    from PIL import ImageFont
+    from world.manuscript import cover_builder
+    from world.paths import resource_path
+    for key, (_label, relative) in cover_builder._BUILTIN_FONTS.items():
+        path = resource_path(relative)
+        assert os.path.isfile(path), (key, relative)
+        assert relative.startswith("web/vendor/fonts/"), "the installer bundles web/vendor"
+        ImageFont.truetype(str(path), 24)
+        assert cover_builder._resolve_font_path(key) == str(path) or \
+            os.path.samefile(cover_builder._resolve_font_path(key), path)

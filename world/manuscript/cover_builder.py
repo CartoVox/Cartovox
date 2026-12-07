@@ -74,9 +74,9 @@ TRIM_SIZES: Dict[str, Dict[str, Any]] = {
 }
 
 _BUILTIN_FONTS: Dict[str, Tuple[str, str]] = {
-    "cinzel": ("Cinzel (Display)", "assets/fonts/Cinzel-Regular.ttf"),
-    "archivo": ("Archivo (Sans)", "assets/fonts/Archivo-Regular.ttf"),
-    "atkinson": ("Atkinson Hyperlegible", "assets/fonts/AtkinsonHyperlegible-Regular.ttf"),
+    "cinzel": ("Cinzel (Display)", "web/vendor/fonts/Cinzel-Variable.ttf"),
+    "archivo": ("Archivo (Sans)", "web/vendor/fonts/Archivo-Variable.ttf"),
+    "atkinson": ("Atkinson Hyperlegible", "web/vendor/fonts/AtkinsonHyperlegible-Regular.ttf"),
 }
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 

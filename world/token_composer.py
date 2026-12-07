@@ -101,8 +101,8 @@ def _load_font(size_px: int, font_spec: str = "", world_dir: str = "") -> ImageF
                 return ImageFont.truetype(fp, max(10, int(size_px)))
             except OSError:
                 pass
-    for rel in ("assets/fonts/Cinzel-Regular.ttf", "assets/fonts/AtkinsonHyperlegible-Regular.ttf",
-                "assets/fonts/Archivo-Regular.ttf"):
+    for rel in ("web/vendor/fonts/Cinzel-Variable.ttf", "web/vendor/fonts/AtkinsonHyperlegible-Regular.ttf",
+                "web/vendor/fonts/Archivo-Variable.ttf"):
         p = resource_path(rel)
         if os.path.isfile(p):
             try:
