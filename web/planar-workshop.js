@@ -90,6 +90,8 @@
     torus_major_km: "Distance from the doughnut’s centre to the middle of its tube. The long way round is 2π times this.",
     torus_aspect: "The major radius over the tube’s radius. Near 1 the hole almost closes; above 3 a real ring would bead into moons.",
     torus_density_gcc: "Mean density of the rock. Denser doughnuts pull harder and must spin faster to hold their shape.",
+    torus_tube: "Keep the flattened egg shape the spin gives the tube, or set how far it departs from round yourself.",
+    torus_tube_scale: "How far the tube’s cross-section departs from a circle: 0 keeps it round, 1 is the shape physics gives, 3 exaggerates it.",
     torus_spin: "Spin at the rate that holds the doughnut’s shape, or set your own day.",
     torus_spin_hours: "Hours per rotation. Faster than the doughnut’s own spin flings the outer equator lighter.",
     torus_star: "Brighten the star until the ground gets Earth’s mean sunlight, or set the star’s light yourself.",
