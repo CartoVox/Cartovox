@@ -3017,7 +3017,9 @@
        instead while it is open (setToolLayer), and the tools that read the
        hidden globe behind a disc read it as the disc. */
     function syncMapToolAvailability() {
-      const closer = Boolean(open);
+      // A disc is its world's own map, with no World map behind it to send
+      // the author to: its tools stay on it.
+      const closer = Boolean(open) && !open.info?.disc;
       const setDisabled = win.AtlasInteractionState?.setDisabled;
       if (!setDisabled) return;
       for (const [id, reason] of Object.entries(WORLD_TOOL_REASONS)) {
