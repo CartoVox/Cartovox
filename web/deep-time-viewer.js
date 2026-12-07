@@ -632,7 +632,7 @@
           const label = followData ? 'Stop following' : followChoice ? 'Cancel selection' : 'Follow a continent';
           if (button.dataset) button.dataset.i18n = label;
           button.textContent = say(label);
-          button.setAttribute('aria-pressed', String(Boolean(followChoice || followData)));
+          button.setAttribute?.('aria-pressed', String(Boolean(followChoice || followData)));
         }
         if (!line) return;
         const names = followData?.eras[index]?.names?.join(', ');
