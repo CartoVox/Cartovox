@@ -64,6 +64,11 @@ def test_the_audit_brief_reads_five_continents_ranked_by_size():
     ("Five continents: two large, one medium and two small.", 5, True),
     ("The world has five continents, two large and three small.", 5, True),
     ("Two large continents and three small ones.", 5, True),
+    # One noun at the end names every size in the list.
+    ("Two large and two small continents.", 4, True),
+    ("The world has two large, one medium and two small continents.", 5, True),
+    # A count and how it ranks, in one phrase.
+    ("Three continents of different sizes.", 3, True),
     ("A moon with deep oceans and four major continents. Two continents are "
      "huge.", 4, False),
     ("Two large continents.", 2, False),
@@ -119,6 +124,7 @@ def test_inland_seas_in_the_plural_are_read():
     ("A continent covers the north pole.", "prefer.north_pole_land_share", "land at the north pole"),
     ("Open sea at the south pole.", "prefer.south_pole_land_share", "sea at the south pole"),
     ("Continents of a similar size.", "prefer.continent_size_ratio", "even continent sizes"),
+    ("Five continents of a similar size.", "prefer.continent_size_ratio", "even continent sizes"),
     ("A few islands dot the coast.", "prefer.island_count", "some islands"),
 ])
 def test_shape_phrases_become_measured_prefer_checks(thesis, field, rule):

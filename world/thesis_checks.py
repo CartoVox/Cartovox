@@ -69,6 +69,8 @@ _COMPILED = tuple((re.compile(pattern, re.I), rule, label)
 #: What the size ranks of "two large, one medium and two small" are
 #: measured as: the larger half at least twice the smaller half.
 GRADED_RULE = "graded continent sizes"
+#: How the continents rank by size, which may be said of a counted total.
+SIZE_RULES = frozenset((GRADED_RULE, "even continent sizes"))
 #: The rule an archipelago becomes beside a stated continent count.
 ISLANDS_RULE = "many islands"
 
@@ -132,21 +134,27 @@ def check_cue(rule: str, label: str, *, at: int, evidence: str,
 
 
 def read_checks(text: str, brief: Mapping[str, Any],
-                skip: Sequence[Tuple[int, int]] = ()) -> Tuple[List[Dict[str, Any]], List[Tuple[int, int]]]:
+                skip: Sequence[Tuple[int, int]] = (),
+                counted: Sequence[Tuple[int, int]] = ()
+                ) -> Tuple[List[Dict[str, Any]], List[Tuple[int, int]]]:
     """Measured shape requests in the description, and the spans they read.
 
     One request per metric: the first phrase wins, as it does for every
     control, and a later phrase for the same measure is left to the echoes
-    the caller already reports for other controls.
+    the caller already reports for other controls. ``counted`` is where a
+    continent count was read: no phrase reads those words again, except how
+    the counted continents rank by size -- "three continents of different
+    sizes" is a count and a ranking, and the ranking used to be dropped.
     """
     cues: List[Dict[str, Any]] = []
     spans: List[Tuple[int, int]] = []
     seen: set = set()
     hits = []
     for pattern, rule, label in _COMPILED:
+        blocked = [*skip] if rule in SIZE_RULES else [*skip, *counted]
         for match in pattern.finditer(text):
             if any(match.start() < end and start < match.end()
-                   for start, end in [*skip, *spans]):
+                   for start, end in [*blocked, *spans]):
                 continue
             pole = _pole(match)
             words = rule.format(pole=pole)

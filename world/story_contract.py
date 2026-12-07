@@ -197,6 +197,9 @@ _SIZE_BARE = re.compile(r"\b" + _COUNT + r"\s+(?:are|is)\s+" + _DEGREE + _SIZE +
 _SIZE_ADJECTIVE = re.compile(
     r"\b" + _COUNT + r"\s+" + _DEGREE + _SIZE
     + r"(?:[\s-]sized)?\s+(?:continents?|ones|landmasses)\b", re.I)
+#: "Two large", the head of a list whose noun comes at its end.
+_SIZE_HEAD = re.compile(r"\b" + _COUNT + r"\s+" + _DEGREE + _SIZE + r"\b", re.I)
+_LIST_NOUN = re.compile(r"\bcontinents?\s*$", re.I)
 #: The rest of a list of sizes: ", one medium and two smaller".
 _SIZE_MORE = re.compile(
     r"\s*(?:[,:]\s*(?:and\s+|while\s+|with\s+)?|;\s*|\s+and\s+)" + _COUNT
@@ -261,6 +264,17 @@ def continent_reading(thesis: str) -> dict:
 
     for match in _SIZE_PREDICATE.finditer(text):
         add(match, "predicate")
+    for match in _SIZE_HEAD.finditer(text):
+        # "Two large and two small continents": one noun at the end of the
+        # list names every size in it. Read as nothing before, so a world
+        # asked for that way was neither counted nor graded.
+        if overlaps(match.start("count"), match.end()):
+            continue
+        rest, last = match.end(), None
+        while (more := _SIZE_MORE.match(text, rest)) is not None:
+            last, rest = more, more.end()
+        if last is not None and _LIST_NOUN.search(last.group(0)):
+            add(match, "adjective")
     for match in _SIZE_ADJECTIVE.finditer(text):
         add(match, "adjective")
     first_mention = next(iter(_MENTION.finditer(text)), None)

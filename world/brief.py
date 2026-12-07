@@ -1675,7 +1675,7 @@ def _shape_check_cues(text: str, brief: Dict[str, Any], counts: Dict[str, Any],
                         at=start, evidence=evidence, brief=brief)
         if cue:
             cues.append(cue)
-    found, _spans = read_checks(text, brief, skip=[*skip, *counts["spans"]])
+    found, _spans = read_checks(text, brief, skip=skip, counted=counts["spans"])
     held = {cue["field"]: cue for cue in cues}
     for cue in found:
         won = held.get(cue["field"])
@@ -3411,6 +3411,20 @@ def brief_overrides(raw: Optional[Dict[str, Any]], baseline: Any = None
     return archetype, overrides
 
 
+def _size_grading(brief: Dict[str, Any]) -> Optional[Tuple[str, float]]:
+    """The Must have or Prefer list asking for continents of graded sizes,
+    and how far to grow the larger half for it; None when neither asks."""
+    from .metrics import author_rule_spec
+    for key, mode in (("must_have", "must"), ("prefer", "prefer")):
+        for rule in brief.get(key) or []:
+            spec = author_rule_spec(rule, mode)
+            low = spec.get("low")
+            if (spec.get("kind") == "range" and spec.get("metric") == "continent_size_ratio"
+                    and low is not None and low > 1.0):
+                return key, round(min(4.0, max(2.5, 1.25 * float(low))), 3)
+    return None
+
+
 def compile_choices(brief: Dict[str, Any], baseline: Any
                     ) -> Tuple[Dict[str, Any], Dict[str, str]]:
     """What a read brief asks of the engine, and which control asked.
@@ -3468,6 +3482,18 @@ def compile_choices(brief: Dict[str, Any], baseline: Any
             put(key, {"continent_target": max(
                 1, min(MAX_CONTINENTS, band_target(band)))})
             break
+    # Large and small continents, on a counted world, are laid down large
+    # and small. Counted continents are drawn near one size, so a count with
+    # "graded continent sizes" met both on one seed in thirty
+    # (2026-12-07, 32 seeds each of two, three and four continents); grown
+    # 2.5 times, on two in three, the count itself about as often as before.
+    counted = (overrides.get("continent_target")
+               or int(getattr(baseline, "continent_target", 0) or 0) > 0
+               or max(int(overrides.get("continent_zones") or 0),
+                      int(getattr(baseline, "continent_zones", 0) or 0)) > 1)
+    grading = _size_grading(brief) if counted else None
+    if grading is not None:
+        put(grading[0], {"continent_size_grading": grading[1]})
 
     geology = brief.get("geology", {})
     age, mountains = geology.get("age", AUTO), geology.get("mountains", AUTO)

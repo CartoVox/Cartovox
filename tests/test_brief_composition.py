@@ -144,6 +144,21 @@ def test_an_advanced_change_wins_over_the_brief_and_the_planet():
     assert cfg.global_mean_precip_mm == 500.0 and cfg.axial_tilt_deg == 30.0
 
 
+def test_large_and_small_continents_on_a_counted_world_are_laid_down_so():
+    """Counted continents are drawn near one size: four of them met "graded
+    continent sizes" on one seed in thirty-two. The rule now grows the
+    larger half, and only where continents are counted."""
+    brief = _brief()
+    brief["prefer"] = ["large and small continents"]
+    assert "continent_size_grading" not in compose(brief, None, {})["overrides"]
+    brief["must_have"] = ["exactly 4 major continents"]
+    assert compose(brief, None, {})["overrides"]["continent_size_grading"] == 2.5
+    assert _cfg(brief, None, {}).continent_size_grading == 2.5
+    brief["prefer"] = ["continents of similar size"]
+    assert "continent_size_grading" not in compose(brief, None, {})["overrides"]
+    assert CONFIG.continent_size_grading == 1.0
+
+
 def test_the_build_compiles_what_the_cards_compile(tmp_path):
     from world.generation_inputs import compiled_overrides
     from world.config import apply_dict_overrides

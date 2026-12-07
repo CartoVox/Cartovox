@@ -313,6 +313,7 @@ def previewable() -> List[str]:
 #: would be two identical pictures.
 MAP_FIELDS = (
     "target_land_fraction", "continental_crust_fraction", "continent_target",
+    "continent_size_grading",
     "n_assemblies", "n_cratons", "n_microcontinents", "continent_zones",
     "craton_max_latitude_deg", "lone_craton_chance", "center_continents",
     "coast_raggedness", "n_plates", "primary_ridge_count", "plate_motion_coherence",

@@ -338,6 +338,11 @@ class PlanetConfig:
     # it, so "thirty continents" is a thing the geography aims at rather than
     # a number the seed search hopes to stumble on. 0 keeps the cratons.
     continent_target: int = 0
+    # How many times the larger half of those counted continents is grown
+    # against the smaller half: "two large and two small". 1 draws every
+    # continent's share alike, as counted worlds always were; a Large and
+    # small continents rule in the World Brief sets it.
+    continent_size_grading: float = 1.0
     # Zones group those continents, with wider sea between groups than
     # within them. Cold zones sit toward the poles. An isolated zone has
     # 1,800 km of open ocean around it and no sea lane in or out.
@@ -1325,6 +1330,7 @@ LIMITS = {
     "n_assemblies": (1, 60),
     "n_microcontinents": (0, 200),
     "continent_target": (0, 60),
+    "continent_size_grading": (1.0, 4.0),
     "continent_zones": (0, 12),
     "continent_cold_zones": (0, 12),
     "continent_isolated_zones": (0, 12),
@@ -1898,7 +1904,9 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    ring_globe_land_mode) and its lamp's place on the axis
 #:    (ring_lamp_offset_deg, ring_lamp_swing_deg), read only by a ring; the
 #:    defaults build every ring as before.
-CONFIG_SCHEMA_VERSION = 55
+#: 56 adds continent_size_grading (1 keeps every counted world's continent
+#:    sizes as they were).
+CONFIG_SCHEMA_VERSION = 56
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

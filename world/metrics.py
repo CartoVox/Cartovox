@@ -414,6 +414,16 @@ CARD_TO_BUILD_DRIFT = {
     # closer together (correlation 0.72: a shallow card builds deeper).
     "land_pair_compactness": (False, -0.003, 0.022),
     "rift_valley_depth_m": (False, -23.0, 230.0),
+    # 2026-12-07: 144 cards of the nine geographies' starter briefs against
+    # the same seeds at 720 x 360. Without a row these four were left out of
+    # the margin, so a card passing or missing "graded continent sizes" or
+    # "most land in the north" ranked as if it had not been asked. The size
+    # ratio jumps when a small continent crosses the size line, hence the
+    # wide relative spread.
+    "continent_size_ratio": (True, 0.0, 0.441),
+    "northern_land_share": (False, 0.0, 0.009),
+    "north_pole_land_share": (False, 0.0, 0.021),
+    "south_pole_land_share": (False, 0.0, 0.023),
     # Solved to its target, so it does not move; the floor keeps it finite.
     "land_fraction": (False, 0.0, 0.002),
     "land_area_mkm2": (False, 0.0, 0.05),
@@ -421,7 +431,7 @@ CARD_TO_BUILD_DRIFT = {
 #: The least a relative spread is taken to be, near a value of nothing.
 _DRIFT_FLOOR = {"coast_complexity": 1.0, "coastline_thousand_km": 10.0,
                 "island_count": 1.0, "land_component_count": 1.0,
-                "highest_peak_m": 100.0}
+                "highest_peak_m": 100.0, "continent_size_ratio": 0.5}
 
 
 def _build_margin(metric: Any, raw: float, low: Any, high: Any,

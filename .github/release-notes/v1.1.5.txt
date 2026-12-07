@@ -34,6 +34,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Create’s moon settings link to Sky setup, where you can add up to eight more moons. Each contributes to coastal tides, the strongest sets the rhythm of high water, and their combined pull helps steady the planet’s tilt. Sky setup also checks whether their orbits hold.
 - Create and Deep Time use the Sun and Earth as reference points for star and orbit settings. Deep Time explains how tilt, orbit and ice affect climate.
 - For measurements such as year length, you can enter up to three decimal places. Saved and calculated values keep their original precision.
+- Candidate search ranks a world that nearly meets one of your limits above one that misses it by far. Asking for continents of different sizes, such as "two large and two small continents" or "three continents of different sizes", now counts the continents and grows some larger than others, so most candidates match where almost none did before.
 
 ## Deep Time
 

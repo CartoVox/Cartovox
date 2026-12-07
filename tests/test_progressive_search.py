@@ -306,3 +306,38 @@ def test_a_margin_reads_the_drift_the_build_brings():
     # A count passes at its bound: half a step either side is the edge.
     assert _build_margin('major_continent_count', 7.0, 3, 7, 1) == 0.5
     assert _build_margin('dragon_population', 3.0, 1, None, 1) is None
+
+
+def test_a_near_miss_on_a_preference_ranks_above_a_far_one():
+    """Pass/fail alone scored a size ratio of 1.9 against "graded continent
+    sizes" (at least 2) the same as 1.05, so a shortlist that could keep
+    every wish but one showed cards that all gave up the same one."""
+    from world.metrics import evaluate_brief_contract
+    from world.search import _quality, _range_miss
+    brief = {**starter_brief(), 'must_have': ['exactly 4 major continents'],
+             'prefer': ['graded continent sizes']}
+
+    def card(ratio):
+        fields = metrics(4)
+        fields.update(continent_size_ratio=ratio, shape_signature=[1] * 288)
+        return {'seed': 1, 'metrics': fields,
+                'contract': evaluate_brief_contract(brief, fields)}
+    near, far, kept = card(1.9), card(1.05), card(2.4)
+    assert near['contract']['score'] == far['contract']['score'] < kept['contract']['score']
+    assert _quality(kept) > _quality(near) > _quality(far)
+    graded = next(check for check in near['contract']['checks']
+                  if check.get('metric') == 'continent_size_ratio')
+    assert 0 < _range_miss(graded) < 0.2
+    # An avoided range is missed by how far inside it the value sits.
+    assert _range_miss({'kind': 'range', 'passed': False, 'value': 11.0,
+                        'low': 10.0, 'high': 20.0, 'outside': True,
+                        'metric': 'highest_peak_m'}) == pytest.approx(1 / 3)
+    assert _range_miss({**graded, 'passed': True}) is None
+
+
+def test_every_measured_rule_has_a_build_drift():
+    """A rule with no drift row was left out of the margin, so the cards
+    that kept it best ranked as if it had not been asked."""
+    from world.metrics import CARD_TO_BUILD_DRIFT, RULE_PHRASES
+    asked = {metric for _terms, (metric, *_bounds), _complaint in RULE_PHRASES}
+    assert asked <= set(CARD_TO_BUILD_DRIFT)

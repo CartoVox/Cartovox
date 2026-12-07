@@ -1592,6 +1592,11 @@ DEFINITIONS: Dict[str, str] = {
                         "sea around it. 0 leaves it to the cratons, which "
                         "make four to six on most seeds. A Must-have "
                         "continent count sets this for you.",
+    "continent_size_grading": "How many times larger the bigger half of the "
+                              "counted continents is grown than the smaller "
+                              "half. 1 lays them all down near one size. A "
+                              "Large and small continents line in Must have "
+                              "or Prefer sets this for you.",
     "continent_zones": "Group the continents into this many zones, with "
                        "wider sea between zones than within one. 0 or 1 "
                        "keeps a single group.",
@@ -2898,6 +2903,7 @@ HINTS: Dict[str, str] = {
     "continental_crust_fraction": "Share of the globe, shelves included.",
     "n_microcontinents": "Rifted-off fragments and large islands.",
     "continent_target": "0 leaves it to the cratons, usually four to six.",
+    "continent_size_grading": "1 keeps counted continents near one size; 2.5 makes two large and two small.",
     "continent_zones": "Groups continents with wider sea between groups; 0 or 1 is one group.",
     "continent_cold_zones": "Zones toward the poles; the first two take the poles.",
     "continent_isolated_zones": "Zones ringed by 1,800 km of ocean with no sea lanes.",
@@ -3292,8 +3298,9 @@ QUESTIONS: Tuple[Dict[str, Any], ...] = (
                 "land_relief", "n_hotspots")},
     {"id": "land", "question": "How much land, and what shape?",
      "fields": ("target_land_fraction", "continental_crust_fraction",
-                "continent_target", "n_cratons", "n_microcontinents",
-                "coast_raggedness", "continent_zones", "n_interior_basins")},
+                "continent_target", "continent_size_grading", "n_cratons",
+                "n_microcontinents", "coast_raggedness", "continent_zones",
+                "n_interior_basins")},
     {"id": "coasts", "question": "What are the coasts and seas like?",
      "fields": ("coast_raggedness", "coastal_erosion", "coastal_deposition",
                 "shelf_outer_km", "shelf_sea_depth_m", "reef_max_depth_m",

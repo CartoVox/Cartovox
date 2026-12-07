@@ -164,6 +164,35 @@ def _layered(zones: Dict[str, Any]) -> bool:
 MARGIN_POINTS = 8.0
 
 
+def _range_miss(check: Dict[str, Any]) -> Optional[float]:
+    """How far a measured range check misses, 0 (on its bound) to 1.
+
+    Measured against 30% of the bound it misses, as a continent count is
+    against 30% of its aim; a count of islands or landmasses gets at least
+    two. None for a check that passed, was not measured or is a continent
+    count (ranked by its own gap).
+    """
+    if (check.get("kind") not in ("range", "topology") or check.get("passed") is not False
+            or check.get("value") is None):
+        return None
+    value, low, high = float(check["value"]), check.get("low"), check.get("high")
+    if check.get("outside"):
+        # Inside a range the author avoids: the way out is the nearer bound.
+        ways = ([(value - low, low)] if low is not None else []) + (
+            [(high - value, high)] if high is not None else [])
+        miss, bound = min(ways, key=lambda way: way[0])
+    elif low is not None and value < low:
+        miss, bound = low - value, low
+    elif high is not None and value > high:
+        miss, bound = value - high, high
+    else:
+        return None
+    from .metrics import COUNT_METRICS
+    reach = max(0.3 * abs(float(bound)),
+                2.0 if check.get("metric") in COUNT_METRICS else 1e-9)
+    return min(max(float(miss), 0.0) / reach, 1.0)
+
+
 def _quality(candidate: Dict[str, Any]) -> float:
     """How well a candidate keeps the brief, for ranking it.
 
@@ -191,6 +220,17 @@ def _quality(candidate: Dict[str, Any]) -> float:
         score -= weight * min(float(check["gap"]) / reach, 1.0)
         centre = abs(float(check["value"]) - float(check["aim"]))
         score -= 2.0 * importance * min(centre / reach, 1.0)
+    # A measured range the card misses ranks by how far it misses, as a
+    # count does. Pass/fail alone scored a size ratio of 1.9 against "graded
+    # continent sizes" (at least 2) the same as 1.05, so a shortlist that
+    # could keep every wish but one showed twelve cards that all gave up
+    # the same one, the furthest from it first.
+    for check in contract.get("checks") or []:
+        miss = _range_miss(check)
+        if miss is None:
+            continue
+        importance = check.get("weight", 1.) if check.get("mode") == "prefer" else 1.
+        score -= (30.0 if check.get("hard") else 12.0 * importance) * miss
     # Marked mountains a card leaves at sea are mountains its build cannot
     # raise (world/mountain_guide.py card_coverage).
     from .mountain_guide import uncovered_penalty

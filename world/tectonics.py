@@ -1820,6 +1820,12 @@ class Tectonics:
         # continent trimmed below the counting threshold is one the author
         # asked for and did not get.
         share = rng.lognormal(0.0, 0.18, count)
+        grading = float(cfg.continent_size_grading)
+        if grading != 1.0:
+            # "Two large and two small": the first half of the nuclei, which
+            # sit wherever farthest-point sampling put them, take the larger
+            # shares. Read after the draw, so the random stream is the same.
+            share = share * np.where(np.arange(count) < count // 2, grading, 1.0)
         share /= share.sum()
         step = max(1, g.w // 360)
         area = g.cell_area_km2[::step, ::step]
