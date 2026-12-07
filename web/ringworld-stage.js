@@ -112,7 +112,9 @@
   }
 
   function distance(km) {
-    const format = value => value.toLocaleString(undefined, {maximumSignificantDigits: 4});
+    // As the reader's language writes it (web/formatting.js): "1.910 km" in German.
+    const format = value => (globalThis.AtlasFormatting?.localeString
+      ?? ((number, given) => number.toLocaleString(undefined, given)))(value, {maximumSignificantDigits: 4}, null);
     return km < 1 ? t('{m} m', {m: format(km * 1000)}) : t('{km} km', {km: format(km)});
   }
 
