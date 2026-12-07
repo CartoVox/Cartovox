@@ -152,9 +152,13 @@ def test_the_fields_go_when_the_build_ends_and_the_pictures_stay(tmp_path):
 
 def test_every_way_a_generation_ends_discards_the_fields():
     source = (ROOT / "world" / "job_runners.py").read_text(encoding="utf-8")
-    runner = next(node for node in ast.parse(source).body
-                  if isinstance(node, ast.FunctionDef) and node.name == "run_generation")
-    body = ast.get_source_segment(source, runner)
+    functions = {node.name: node for node in ast.parse(source).body
+                 if isinstance(node, ast.FunctionDef)}
+    # run_generation may prepare a Discover era first; every path then hands
+    # the build to _build_generation, which owns the endings.
+    entry = ast.get_source_segment(source, functions["run_generation"])
+    assert entry.count("_build_generation(handle, spec)") == 2
+    body = ast.get_source_segment(source, functions["_build_generation"])
     completed = body.index('update_manifest(out_dir, {"project_status": "completed"})')
     cancelled = body.index("except GenerationCancelled")
     failed = body.index("except Exception as exc:", cancelled)

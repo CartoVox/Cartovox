@@ -186,7 +186,10 @@ def test_a_new_world_starts_with_the_switch_on_and_an_older_one_stays_off(tmp_pa
 def test_run_generation_turns_the_switch_on_before_the_build():
     import inspect
     from world import job_runners
-    source = inspect.getsource(job_runners.run_generation)
+    # run_generation hands every build to _build_generation (after a Discover
+    # era, when there is one), so the switch is checked where the build runs.
+    assert "_build_generation(handle, spec)" in inspect.getsource(job_runners.run_generation)
+    source = inspect.getsource(job_runners._build_generation)
     assert source.index("begin_world(out_dir)") < source.index("build_world(cfg")
 
 
