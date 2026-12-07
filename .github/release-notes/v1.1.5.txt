@@ -21,7 +21,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Privacy
 
-- Anonymous usage reports, off unless you turn them on. After your first finished build CartoVox asks once (Not now, Send usage reports, or Show me what's sent); Settings › Data & privacy has the switch, the exact next report, Reset id and Delete what was sent. Reports say which tools you use, how long builds take and what goes wrong, never your worlds, names, writing, file paths or anything you type, and are never sold. The licence (version 3.2, section 6.4) says the same.
+- Anonymous usage reports, off unless you turn them on. After your first finished build CartoVox asks once (Not now, Send usage reports, or Show me what's sent); Settings › Data & privacy has the switch, the exact next report, Reset id and Delete what was sent. Reports say which tools you use, how long builds take and what goes wrong, never your worlds, names, writing, file paths or anything you type, and are never sold. The licence (section 6.4) says the same.
 
 ## Maps and exports
 
