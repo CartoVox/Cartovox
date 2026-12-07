@@ -355,6 +355,7 @@
       "ui-action:clear-comparison": "NESTED:btn-open-compare"
     },
     "deep-time": {
+      "btn-age-world": "PERSISTENT",
       "btn-cancel-history": "PERSISTENT",
       "btn-close-history-editor": "MODE:mask",
       "btn-continue-history": "MODE:playback",
@@ -371,6 +372,12 @@
       "btn-run-history": "PERSISTENT",
       "btn-select-era": "MODE:playback",
       "history-adopt-plates": "MODE:mask",
+      "history-age-100": "PERSISTENT",
+      "history-age-200": "PERSISTENT",
+      "history-age-300": "PERSISTENT",
+      "history-age-400": "PERSISTENT",
+      "history-age-world": "PERSISTENT",
+      "history-age-world-select": "PERSISTENT",
       "history-animation-export": "MODE:playback",
       "history-animation-export-captions": "MODE:playback",
       "history-animation-export-download": "MODE:playback",

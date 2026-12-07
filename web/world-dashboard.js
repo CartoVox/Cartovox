@@ -1034,6 +1034,9 @@
                     data-ui-action="replicate-world"
                     title="Load the seed and every input this world was built from into Create" data-i18n="Replicate this world" data-i18n-attrs="title">Replicate this world</button>
             <button type="button" class="btn btn-ghost btn-sm"
+                    data-ui-action="age-world-deep-time"
+                    title="Run this world's plates, land and climate 100 to 400 million years forward in Deep Time; this world stays as it is" data-i18n="Age this world" data-i18n-attrs="title">Age this world</button>
+            <button type="button" class="btn btn-ghost btn-sm"
                     data-ui-action="export-world-recipe"
                     title="One JSON file with the seed, preset, settings, World Brief, realm roster, tectonic intent and foundation map" data-i18n="Export recipe" data-i18n-attrs="title">Export recipe</button>
           </div>

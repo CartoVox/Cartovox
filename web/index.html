@@ -3037,6 +3037,27 @@
               <p data-i18n="Plates break a supercontinent apart; keep the era you like.">Plates break a supercontinent apart; keep the era you like.</p>
             </div>
 
+            <!-- Age my world: a history whose first era is a built globe
+                 (web/deep-time-age-world.js). -->
+            <details id="history-age-world" class="history-expert history-age-world">
+              <summary data-i18n="Start from a world…">Start from a world…</summary>
+              <p class="side-note" data-keep-note data-i18n="Age a globe you built: its plates, land and climate are the first era. Keeping an era builds a new world; yours is never changed.">Age a globe you built: its plates, land and climate are the first era. Keeping an era builds a new world; yours is never changed.</p>
+              <label class="brief-field"><span data-i18n="World to age">World to age</span>
+                <select id="history-age-world-select" aria-describedby="history-age-world-note" disabled></select>
+              </label>
+              <div class="brief-field history-age-duration" role="group" aria-labelledby="history-age-duration-label">
+                <span id="history-age-duration-label" data-i18n="How far ahead">How far ahead</span>
+                <div class="history-lookahead-choices" role="radiogroup" aria-labelledby="history-age-duration-label">
+                  <button type="button" id="history-age-100" class="pill-btn" role="radio" data-age-myr="100" aria-checked="true" data-i18n="+100 million years">+100 million years</button>
+                  <button type="button" id="history-age-200" class="pill-btn" role="radio" data-age-myr="200" aria-checked="false" data-i18n="+200 million years">+200 million years</button>
+                  <button type="button" id="history-age-300" class="pill-btn" role="radio" data-age-myr="300" aria-checked="false" data-i18n="+300 million years">+300 million years</button>
+                  <button type="button" id="history-age-400" class="pill-btn" role="radio" data-age-myr="400" aria-checked="false" data-i18n="+400 million years">+400 million years</button>
+                </div>
+              </div>
+              <p id="history-age-world-note" class="side-note" role="status" aria-live="polite"></p>
+              <button id="btn-age-world" class="btn btn-primary history-run" type="button" disabled data-i18n="Age this world">Age this world</button>
+            </details>
+
             <div class="history-fields">
               <label class="brief-field"><span data-i18n="Geology seed">Geology seed</span>
                 <input id="history-seed" type="number" value="60613">
@@ -13398,6 +13419,7 @@
   <script src="deep-time-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="deep-time-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="deep-time-events.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
+  <script src="deep-time-age-world.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="geologic-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="map-density.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

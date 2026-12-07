@@ -197,6 +197,23 @@
         run: () => doc.querySelector('[data-open-import]')?.click() },
       { id: 'act:draw', group: 'Action', label: 'Draw a world on the blank canvas',
         run: () => doc.querySelector('[data-open-draw]')?.click() },
+      /* Age my world (deep-time-age-world.js): the open globe as a Deep
+         Time history's first era, run forward; the World's build record
+         has the same door. */
+      { id: 'act:age-world', group: 'Action', label: 'Age my world',
+        hint: 'Run this world 100 to 400 million years into the future in Deep Time',
+        keywords: 'deep time future forward aging age drift plates geology million years',
+        needsWorld: true,
+        // Through the World's own door (app-shell.js "age-world-deep-time").
+        run: () => {
+          const door = doc.createElement('button');
+          door.type = 'button';
+          door.hidden = true;
+          door.dataset.uiAction = 'age-world-deep-time';
+          doc.body.append(door);
+          door.click();
+          door.remove();
+        } },
       { id: 'act:deep-time', group: 'Action', label: 'Simulate a Deep Time cycle',
         run: () => { go('history'); after(() => click('btn-run-history'), 80); } },
       { id: 'act:deep-time-video', group: 'Action', label: 'Export a Deep Time video or GIF',

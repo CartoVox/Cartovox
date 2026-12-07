@@ -498,7 +498,7 @@ JOB_CONTROL_SUFFIXES = (
     "/atlas/render-deferred", "/atlas/render-unlabelled",
     "/atlas/render-variants", "/erosion-lab/accept", "/climate-apply", "/rules-apply", "/coast-lab/apply", "/generated-lore", "/civilisation", "/naming-families", "/nation-tongues",
     "/render-studio/render", "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
-    "/history/run", "/geologic-history/run",
+    "/history/run", "/geologic-history/run", "/geologic-history/from-world",
 )
 
 

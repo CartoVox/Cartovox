@@ -188,6 +188,13 @@
         frame: elements.historyFrame,
         seek: index => { stopHistoryPlayback(); renderGeologicSnapshot(index); },
         temperature: value => displayUnit('temperature-c', Number(value), 0, { fixed: true })}) || null;
+      // Age my world: a history started from a built globe
+      // (web/deep-time-age-world.js); it follows its job through this one.
+      const AgeWorld = typeof module !== 'undefined' && module.exports
+        ? require('./deep-time-age-world.js') : globalThis.AtlasDeepTimeAgeWorld;
+      let followHistoryJob = () => {};
+      const ageWorld = AgeWorld?.create({document: doc, window: win, state, fetch: request,
+        follow: id => followHistoryJob(id), busy: () => historyRunning}) || null;
       let initialized = false;
       let historyRunning = false;
       let generatedRequest = 0;
@@ -400,6 +407,12 @@
          kept era. Say where this frame is relative to that present, because
          "the future" is only visible as such once something is the present. */
       function relativeToPresent(history, snapshot) {
+        const agedFrom = history?.aged_from?.world_name;
+        if (agedFrom) {
+          const after = Math.round(Number(snapshot.age_myr));
+          return after ? t('{years} million years after {world} as built', { years: after, world: agedFrom })
+            : t('{world} as built', { world: agedFrom });
+        }
         const present = Number(history?.selected_foundation?.selected_age_myr);
         if (!Number.isFinite(present)) return '';
         const offset = Math.round(Number(snapshot.age_myr) - present);
@@ -424,6 +437,7 @@
             + (ahead ? ` (${say('{years} million years ahead', { years: Math.round(ahead) })})` : ''),
           `${row.snapshot_count ?? 0} eras`,
           row.painted_plates ? 'painted plates' : '',
+          row.aged_from ? t('Aged from {world}', { world: row.aged_from }) : '',
           when,
         ].filter(Boolean).join(' · ');
       }
@@ -955,7 +969,10 @@
               const kept = Number(history?.selected_foundation?.selected_age_myr);
               const keptNote = Number.isFinite(kept)
                 ? ` ${t('Holding {age} million years as the foundation — scrub to any other era and keep that one instead.', { age: Math.round(kept) })}` : '';
-              const paintedNote = cfg.plate_mask
+              const agedFrom = history?.aged_from?.world_name;
+              const paintedNote = agedFrom
+                ? ` ${t('The first era is {world} as built; {world} itself is unchanged.', { world: agedFrom })}`
+                : cfg.plate_mask
                 ? ` ${t('The {count} plates you painted carried their outlines through the run.', { count: cfg.n_plates })}` : '';
               const aheadNote = history?.continued_from || Number(cfg.lookahead_myr) > 0
                 ? ` ${t('Showing the newest era. Use Kept era to return to the foundation.')}` : '';
@@ -1008,6 +1025,7 @@
           updateRunAvailability();
           pollJob(id, pollVersion);
         };
+        followHistoryJob = followJob;
         restoreHistoryJob = async () => {
           let id;
           try { id = storage?.getItem(JOB_KEY); } catch (_error) { return false; }
@@ -2453,6 +2471,7 @@
         if (initialized) return controller;
         initialized = true;
         setupGeologicHistory();
+        ageWorld?.init();
         animation.init();
         viewer?.init();
         listen(doc.getElementById?.('history-booklet-download'), 'click', event => {
@@ -2470,6 +2489,7 @@
       function dispose() {
         if (!initialized) return;
         animation.dispose();
+        ageWorld?.dispose();
         viewer?.dispose();
         stopJobPolling();
         generatedRequest += 1;
@@ -2504,6 +2524,7 @@
         open: openSavedHistory,
         refreshSaved: refreshSavedHistories,
         relativeToPresent,
+        ageWorld: worldId => ageWorld?.reveal(worldId),
         isInitialized: () => initialized,
       });
       return controller;

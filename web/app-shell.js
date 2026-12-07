@@ -486,6 +486,11 @@
             case 'restore-revision':
               actions.restoreRevision(control.dataset.revisionId);
               break;
+            case 'age-world-deep-time':
+              switchTab('history');
+              services.geologicHistoryDomain.ageWorld(state.activeWorldId)?.catch?.(error =>
+                announceInteraction?.('unavailable', error.message));
+              break;
             case 'open-geologic-history':
               switchTab('history');
               services.geologicHistoryDomain.open(control.dataset.historyId).catch(error =>

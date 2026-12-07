@@ -57,6 +57,10 @@ class HistorySpec:
     tectonic_tempo: str = "measured"
     source_history_id: str | None = None
     extra_myr: float = 100.0
+    # Age my world: the built world the first era is read from (read only),
+    # and what the history records of it (world/geologic_from_world.py).
+    source_world_dir: str | None = None
+    aged_from: Mapping[str, Any] | None = None
 
 
 def _beat(directory: str) -> None:
@@ -101,6 +105,14 @@ def run_history(handle, spec: HistorySpec) -> None:
                 original = os.path.join(source, name)
                 if os.path.isfile(original):
                     shutil.copyfile(original, os.path.join(staging, name))
+        elif spec.source_world_dir:
+            from .geologic_from_world import after_run, drawing_pngs, seed_cycle
+            cycle, fidelity = seed_cycle(spec.source_world_dir, spec.cfg)
+            for name, raw in zip(("initial_continent.png", "initial_plates.png"), drawing_pngs(cycle)):
+                with open(os.path.join(staging, name), "wb") as stream:
+                    stream.write(raw)
+            history = cycle.run(cancel_callback=handle.cancel, progress_callback=progress)
+            fidelity = after_run(history, fidelity)
         else:
             cycle = GeologicCycle(spec.cfg, spec.initial_mask, spec.plate_mask)
             history = cycle.run(cancel_callback=handle.cancel, progress_callback=progress)
@@ -111,7 +123,13 @@ def run_history(handle, spec: HistorySpec) -> None:
             progress_callback=lambda fraction, label: handle.progress(.70 + .25 * fraction, label))
         from .geologic_checkpoint import save_checkpoint
         manifest["continuation"] = save_checkpoint(cycle, history, staging)
+        if spec.source_world_dir:
+            manifest["aged_from"] = {**dict(spec.aged_from or {}), "fidelity": fidelity}
         if source:
+            # A continued aged world is still that world's future.
+            aged = (read_json(os.path.join(source, "history.json"), {}) or {}).get("aged_from")
+            if isinstance(aged, Mapping):
+                manifest["aged_from"] = dict(aged)
             manifest["continued_from"] = {
                 "history_id": spec.source_history_id,
                 "terminal_age_myr": history.config.duration_myr - spec.extra_myr,
@@ -160,7 +178,8 @@ def _launch(spec: HistorySpec):
         "history_id": spec.history_id, "kind": KIND, "owner_pid": os.getpid(),
         "owner_token": SERVER_TOKEN, "created_at": time.time(), "config": vars(spec.cfg),
         "controls": {"tectonic_tempo": spec.tectonic_tempo},
-        "continued_from": spec.source_history_id})
+        "continued_from": spec.source_history_id,
+        **({"aged_from": dict(spec.aged_from)} if spec.aged_from else {})})
     _beat(directory)
     body, status = REGISTRY.launch(JobLaunch(
         world_id=spec.history_id, seed=spec.cfg.seed, preset="Deep Time",

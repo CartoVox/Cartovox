@@ -115,7 +115,8 @@ def list_geologic_histories(worlds_root: str) -> list[dict[str, Any]]:
             "lookahead_myr": config.get("lookahead_myr") or 0.0,
             "height": config.get("height"),
             "n_plates": config.get("n_plates"),
-            "painted_plates": bool(config.get("plate_mask")),
+            "painted_plates": bool(config.get("plate_mask")) and not manifest.get("aged_from"),
+            "aged_from": str((manifest.get("aged_from") or {}).get("world_name") or "") or None,
             "snapshot_count": len(manifest.get("snapshots") or []),
             "selected_age_myr": selected.get("selected_age_myr"),
             "modified_at": os.path.getmtime(
@@ -566,6 +567,56 @@ def post_history_continue(worlds_root: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_world_sources(worlds_root: str, _query: Query,
+                      _params: Mapping[str, str], _body: Mapping[str, Any]) -> JsonResponse:
+    """The built worlds Age my world can start from, each saying whether it
+    can (world/geologic_from_world.py: globes only for now)."""
+    from world.geologic_from_world import DURATIONS, world_source
+    rows = []
+    try:
+        names = os.listdir(worlds_root)
+    except OSError:
+        names = []
+    for name in names:
+        folder = os.path.join(worlds_root, name)
+        if name.startswith(".") or not (os.path.isfile(os.path.join(folder, "world_config.json"))
+                                        and os.path.isfile(os.path.join(folder, "world_data.npz"))):
+            continue
+        rows.append(world_source(folder, name))
+    rows.sort(key=lambda row: (not row["supported"], row["name"].casefold()))
+    return JsonResponse({"worlds": rows, "durations_myr": list(DURATIONS)})
+
+
+def post_history_from_world(worlds_root: str, _query: Query,
+                            _params: Mapping[str, str], body: Mapping[str, Any]) -> JsonResponse:
+    """Age my world: a new history whose first era is a built globe, run
+    100 to 400 million years forward. The world is only read."""
+    from studio_routes.request import resolve_world_directory
+    from world.geologic_from_world import (
+        DEFAULT_HEIGHT, history_config, require_globe, source_record)
+    from world.geologic_history_jobs import HistorySpec, launch_history
+    try:
+        world_id = str(body.get("world_id") or "")
+        world_dir, problem = resolve_world_directory(worlds_root, world_id)
+        if problem is not None:
+            return JsonResponse(problem.body, problem.status)
+        require_globe(world_dir, world_id)
+        extra = float(body.get("extra_myr", 100))
+        cfg = history_config(world_dir, extra_myr=extra,
+                             height=int(body.get("height", DEFAULT_HEIGHT)),
+                             tempo=str(body.get("tectonic_tempo") or "measured"))
+        result, status = launch_history(HistorySpec(
+            f"history_{uuid.uuid4().hex[:12]}", worlds_root, cfg,
+            # The future the author asked for is the era kept to begin with.
+            selected_age_myr=float(cfg.duration_myr),
+            tectonic_tempo=str(body.get("tectonic_tempo") or "measured"),
+            source_world_dir=world_dir,
+            aged_from=source_record(world_id, world_dir, extra)))
+        return JsonResponse(result, status)
+    except Exception as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_history_job(worlds_root: str, _query: Query, params: Mapping[str, str],
                     _body: Mapping[str, Any]) -> JsonResponse:
     from world.geologic_history_jobs import history_job_status
@@ -618,6 +669,8 @@ HISTORY_ROUTES = (
     _route("GET", "/api/geologic-history/initial-continent",
            r"^/api/geologic-history/initial-continent$",
            get_initial_continent),
+    _route("GET", "/api/geologic-history/world-sources",
+           r"^/api/geologic-history/world-sources$", get_world_sources),
     _route("GET", "/api/geologic-history/{history_id}/job",
            r"^/api/geologic-history/(?P<history_id>[^/]+)/job$", get_history_job),
     _route("POST", "/api/geologic-history/{history_id}/cancel",
@@ -643,6 +696,8 @@ HISTORY_ROUTES = (
            r"^/api/geologic-history/initial-plates$", post_initial_plates),
     _route("POST", "/api/geologic-history/run",
            r"^/api/geologic-history/run$", post_history_run),
+    _route("POST", "/api/geologic-history/from-world",
+           r"^/api/geologic-history/from-world$", post_history_from_world),
     _route("POST", "/api/geologic-history/{history_id}/continue",
            r"^/api/geologic-history/(?P<history_id>[^/]+)/continue$",
            post_history_continue),

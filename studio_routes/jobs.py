@@ -1505,6 +1505,15 @@ def post_generate(body: Body, context: Context,
             return JsonResponse(
                 error_body(Text("Select an era from that geological history first")),
                 400)
+        # An aged world's era is still that planet: its star, orbit, day and
+        # size come with it, under anything the author changed in Create
+        # (world/geologic_from_world.py PLANET_SETTINGS).
+        aged = (read_json(os.path.join(foundation_dir, "history.json"), {}) or {}).get("aged_from")
+        settings = aged.get("settings") if isinstance(aged, Mapping) else None
+        if isinstance(settings, Mapping):
+            from world.geologic_from_world import PLANET_SETTINGS
+            user_overrides = {**{key: value for key, value in settings.items()
+                                 if key in PLANET_SETTINGS}, **user_overrides}
 
     # A seed is a recipe input, not a project identity. Every commit gets its
     # own folder, named for the world where its name is already known (an
