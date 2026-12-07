@@ -23,9 +23,9 @@
         id: 'star',
         title: 'Star & orbit',
         fields: Object.freeze([
-          Object.freeze({name: 'star_mass_solar', label: 'Star mass', unit: 'Suns'}),
-          Object.freeze({name: 'star_luminosity_solar', label: 'Luminosity', unit: 'Suns'}),
-          Object.freeze({name: 'orbital_distance_au', label: 'Orbital distance', unit: 'AU'}),
+          Object.freeze({name: 'star_mass_solar', label: 'Star mass', unit: 'Suns', hint: '1.0 = the Sun’s mass.'}),
+          Object.freeze({name: 'star_luminosity_solar', label: 'Luminosity', unit: 'Suns', hint: '1.0 = the Sun’s brightness.'}),
+          Object.freeze({name: 'orbital_distance_au', label: 'Orbital distance', unit: 'AU', hint: '1 AU = Earth’s distance from the Sun.'}),
           Object.freeze({name: 'orbital_eccentricity', label: 'Eccentricity', unit: ''}),
           Object.freeze({name: 'year_length_days', label: 'Year length', unit: 'local days'}),
           Object.freeze({name: 'day_length_hours', label: 'Day length', unit: 'hours'}),
@@ -369,6 +369,7 @@
                    step="${step}"${min}${max}>
             ${spec.unit ? `<em>${escapeHtml(spec.unit)}</em>` : ''}
           </span>
+          ${spec.hint ? `<small class="orbit-field-hint" data-keep-note data-i18n="${escapeHtml(spec.hint)}">${escapeHtml(t(spec.hint))}</small>` : ''}
         </label>`;
       }
 
@@ -405,6 +406,8 @@
             <legend data-i18n="${escapeHtml(group.title)}">${escapeHtml(group.title)}</legend>
             <div class="celestial-field-grid">${group.fields.map(spec =>
               controlMarkup(spec, fields.get(spec.name))).join('')}</div>${
+            group.id === 'star' ? `
+            <p class="side-note orbit-climate-hint" data-keep-note data-i18n="A dimmer star or a wider orbit generally makes the world colder.">${escapeHtml(t('A dimmer star or a wider orbit generally makes the world colder.'))}</p>` : ''}${
             group.id === 'star' && fields.has('longitude_of_periapsis_deg') ? orbitalElementsMarkup() : ''}${
             group.id === 'host' ? `
             <p class="side-note" data-celestial-host-note hidden data-i18n="One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.">One face always toward the host: it sets the day, year and tilt, eclipses the near side's noon and takes the place of the world's own moon.</p>` : ''}

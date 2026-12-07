@@ -190,3 +190,33 @@ def test_an_author_picks_an_orbit_preset_and_takes_it_back(atlas_page):
                                                                        timeout=20_000)
     clipped = [row for row in scan(page) if 'celestial' in row['selector']]
     assert not clipped, format_rows(clipped)
+
+
+def test_climate_inputs_explain_sun_and_earth_reference_values(atlas_page):
+    page = open_create(atlas_page)
+    designer = _open_designer(page)
+    star = designer.locator('[data-celestial-group="star"]')
+    expect(star.get_by_text('1.0 = the Sun’s mass.', exact=True)).to_be_visible()
+    expect(star.get_by_text('1.0 = the Sun’s brightness.', exact=True)).to_be_visible()
+    expect(star.get_by_text('1 AU = Earth’s distance from the Sun.', exact=True)).to_be_visible()
+    expect(star.locator('.orbit-climate-hint')).to_contain_text('makes the world colder')
+    _enter(page, 'star_luminosity_solar', 0.35)
+    assert page.evaluate('state.settingsValues.star_luminosity_solar') == 0.35
+
+    atlas_page.open_workspace('create', 'history')
+    climate = page.locator('#history-climate-settings')
+    climate.locator(':scope > summary').click()
+    expect(climate.get_by_label('Star luminosity', exact=True)).to_have_accessible_description(
+        '1.0 = the Sun’s brightness.')
+    expect(climate.get_by_label('Orbital distance', exact=True)).to_have_accessible_description(
+        '1 AU = Earth’s distance from the Sun.')
+    expect(climate.locator('#history-star-luminosity-hint')).to_be_visible()
+    expect(climate.locator('#history-orbital-distance-hint')).to_be_visible()
+    expect(climate.locator('.orbit-climate-hint')).to_be_visible()
+    expect(climate.get_by_text('pushes the ground down', exact=False)).to_be_visible()
+    expect(climate.get_by_text('help pace ice ages', exact=False)).to_be_visible()
+
+    page.evaluate("atlasAppSettings.set({appearance:{language:'fr'}})")
+    expect(climate.locator('#history-star-luminosity-hint')).to_have_text('1,0 = la luminosité du Soleil.')
+    expect(climate.locator('#history-orbital-distance-hint')).to_have_text('1 UA = la distance de la Terre au Soleil.')
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

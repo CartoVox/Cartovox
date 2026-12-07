@@ -3095,26 +3095,31 @@
               </details>
             </div>
             <details id="history-climate-settings" class="history-expert"><summary data-i18n="Climate &amp; orbital settings">Climate &amp; orbital settings</summary>
-              <label class="brief-field"><span data-i18n="Star luminosity">Star luminosity</span>
-                <input id="history-star-luminosity" type="number" min="0.0001" max="1000" step="any" value="1.0">
-              </label>
-              <label class="brief-field"><span data-i18n="Orbital distance">Orbital distance</span>
-                <input id="history-orbital-distance" type="number" min="0.01" max="1000" step="any" value="1.0">
-              </label>
+              <div class="brief-field">
+                <label for="history-star-luminosity" data-i18n="Star luminosity">Star luminosity</label>
+                <input id="history-star-luminosity" type="number" min="0.0001" max="1000" step="any" value="1.0" aria-describedby="history-star-luminosity-hint">
+                <small id="history-star-luminosity-hint" class="orbit-field-hint" data-keep-note data-i18n="1.0 = the Sun’s brightness.">1.0 = the Sun’s brightness.</small>
+              </div>
+              <div class="brief-field">
+                <label for="history-orbital-distance" data-i18n="Orbital distance">Orbital distance</label>
+                <input id="history-orbital-distance" type="number" min="0.01" max="1000" step="any" value="1.0" aria-describedby="history-orbital-distance-hint">
+                <small id="history-orbital-distance-hint" class="orbit-field-hint" data-keep-note data-i18n="1 AU = Earth’s distance from the Sun.">1 AU = Earth’s distance from the Sun.</small>
+              </div>
+              <p class="side-note orbit-climate-hint" data-keep-note data-i18n="A dimmer star or a wider orbit generally makes the world colder.">A dimmer star or a wider orbit generally makes the world colder.</p>
 
             <label class="brief-field history-feedback-field"><span data-i18n="Feedback model">Feedback model</span>
               <select id="history-feedback-model">
                 <option value="ice_isostasy_v1" selected data-i18n="Ice, isostasy &amp; sea level · v1">Ice, isostasy &amp; sea level · v1</option>
                 <option value="legacy" data-i18n="Off · no ice feedbacks">Off · no ice feedbacks</option>
               </select>
-              <small data-i18n="Ice sheets load the crust and lower the sea in cold eras.">Ice sheets load the crust and lower the sea in cold eras.</small>
+              <small class="orbit-field-hint" data-keep-note data-i18n="Ice on land lowers the sea and pushes the ground down in cold eras.">Ice on land lowers the sea and pushes the ground down in cold eras.</small>
             </label>
             <label class="switch history-cycle-switch">
               <input type="checkbox" id="history-milankovitch" checked>
               <span class="switch-track"><span class="switch-thumb"></span></span>
               <span class="switch-text">
                 <strong data-i18n="Milankovitch cycles">Milankovitch cycles</strong>
-                <em data-i18n="Orbital cycles that pace the ice ages.">Orbital cycles that pace the ice ages.</em>
+                <em data-keep-note data-i18n="Slow changes in tilt and orbit shift summer warmth and help pace ice ages.">Slow changes in tilt and orbit shift summer warmth and help pace ice ages.</em>
               </span>
             </label>
 

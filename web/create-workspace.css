@@ -5729,6 +5729,8 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 .history-expert > summary { color: var(--ink-2); font-size: var(--text-base); cursor: pointer; }
 .history-expert > :is(label, .brief-field) { margin-top: var(--space-3); }
 .history-expert > .brief-field { display: grid; }
+.orbit-field-hint { color: var(--ink-2); font-size: var(--text-xs); line-height: 1.4; }
+.orbit-climate-hint { margin: var(--space-2) 0 0; }
 #history-start-preview { display: block; width: min(100%, 640px); height: auto; aspect-ratio: 2 / 1; margin: 0 auto var(--space-4); border: 1px solid var(--line); }
 #history-start-preview[hidden] { display: none; }
 /* Keep the era and fullscreen control outside the scientific drawing. */
