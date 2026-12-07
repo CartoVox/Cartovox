@@ -189,9 +189,12 @@ def test_a_lake_or_sea_that_is_placed_stays_placed():
     heart = read_thesis("A single continent with a lake at its heart.")
     assert any("lake at its heart" in row["text"]
                for row in heart["places"]["leftovers"])
-    # "The sea in the middle of the world" is the ocean, not an inner sea.
-    assert not read_thesis("Islands scattered across the sea in the middle "
-                           "of the world.")["cues"]
+    # "The sea in the middle of the world" is the ocean, not an inner sea;
+    # the scattered islands themselves read as an archipelago (N8).
+    ocean = read_thesis("Islands scattered across the sea in the middle "
+                        "of the world.")
+    assert {(cue["field"], cue["value"]) for cue in ocean["cues"]} == {
+        ("topology.archetype", "archipelago")}
     # A negated placed sea asks for nothing.
     held = read_thesis("A single continent, no inland sea in the north.")
     assert "must_have.inland_sea" not in {cue["field"] for cue in held["cues"]}
