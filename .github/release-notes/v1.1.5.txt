@@ -13,6 +13,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Zooming into the map draws its detail sooner, most of all on Windows: each tile reuses its working memory instead of asking the system for it a thousand times, and the tile cache is tidied every few seconds instead of after every tile.
 - Continent maps draw each close tile's ground once for both the picture and its coastline.
 - Continent, region and finer-detail builds keep one set of worker processes for all their stages instead of starting a new set for each.
+- The title screen follows the pointer without restyling the menu on every move, and its planet skips lighting work that added nothing, so the picture is the same with less drawing. On a computer drawing without its graphics card, the planet turns at 30 frames a second.
 
 ## Maps and exports
 

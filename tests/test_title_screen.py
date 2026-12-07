@@ -622,3 +622,75 @@ def test_a_discs_pictures_are_natural_colour_and_clear_past_its_edge(tmp_path, m
         assert shown.mode == "RGBA" and shown.size == (1600, 1600)
         assert shown.getpixel((800, 800))[3] == 255
         assert shown.getpixel((2, 2))[3] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="Node loads title-backdrop.js")
+def test_parallax_moves_three_layers_by_transform_not_by_restyling_the_screen():
+    """RD13 (2): each pointer move wrote two custom properties on the title
+    screen, which every element under it inherited, so the whole menu was
+    restyled per frame. The three layers now get their own transform, and
+    a move too small to see is not written at all."""
+    script = ("const b=require('./web/title-backdrop.js');process.stdout.write(JSON.stringify(["
+              "b.PARALLAX,b.PARALLAX_STEP,b.parallaxTransform(0.123,-0.5,-22,-16,'-50%'),"
+              "b.parallaxTransform(-0,0,-4,-3,''),b.parallaxTransform(1,1,-10,-8,'')]));")
+    result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    layers, step, planet, still, edge = json.loads(result.stdout)
+    # The same reach as the old custom-property rules, layer by layer.
+    assert layers == [[".title-stars", -4, -3, ""], [".title-pan", -10, -8, ""],
+                      [".title-planet", -22, -16, "-50%"]]
+    assert 0 < step * 22 < 0.25, "a skipped move is under a quarter of a pixel on the planet"
+    assert planet == "translate3d(-2.706px, calc(-50% + 8px), 0)"
+    assert still == "translate3d(0px, 0px, 0)" and edge == "translate3d(-10px, -8px, 0)"
+    css = (WEB / "title-screen.css").read_text(encoding="utf-8")
+    backdrop = (WEB / "title-backdrop.js").read_text(encoding="utf-8")
+    assert "--title-px" not in css + backdrop and "--title-py" not in css + backdrop
+    # Each layer still starts where it was and eases as before.
+    for selector, start in ((".title-stars", "translate3d(0, 0, 0)"), (".title-pan", "translate3d(0, 0, 0)"),
+                            (".title-planet", "translate3d(0, -50%, 0)")):
+        rule = re.search(re.escape(selector) + r" \{(.*?)\n\}", css, re.S).group(1)
+        assert f"transform: {start};" in rule and "transition: transform" in rule
+    # Drift and twinkle stay (owner, 6 Dec).
+    assert "animation: title-twinkle" in css and "title-drift 90s" in css
+
+
+@pytest.mark.skipif(not NODE, reason="Node loads title-backdrop.js")
+def test_software_drawing_is_told_from_a_graphics_card():
+    script = """
+      const b = require('./web/title-backdrop.js');
+      const gl = name => ({ RENDERER: 7937, getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 37446 }),
+                            getParameter: key => (key === 37446 ? name : 'WebKit WebGL') });
+      process.stdout.write(JSON.stringify([
+        'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (LLVM 10.0.0)), SwiftShader driver)',
+        'llvmpipe (LLVM 15.0.7, 256 bits)', 'ANGLE (Microsoft, Microsoft Basic Render Driver (WARP))',
+        'ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Pro, Unspecified Version)',
+        'ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+      ].map(name => b.softwareRenderer(gl(name))).concat([b.softwareRenderer(null),
+        b.softwareRenderer({ getExtension: () => { throw new Error('lost'); } })])));
+    """
+    result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [True, True, True, False, False, False, False]
+    backdrop = (WEB / "title-backdrop.js").read_text(encoding="utf-8")
+    # The caps are for a slow machine or software drawing only.
+    assert "fps: lightweight(win) ? 30 : 60" in backdrop
+    assert "if (softwareRenderer(globe.renderer?.getContext?.())) {" in backdrop
+
+
+def test_the_planet_shader_skips_only_work_whose_weight_is_zero():
+    """RD13 (2): town lights and the sun's sharp point are skipped where they
+    would add exactly 0, which kept the title planet bit-identical on Metal
+    and SwiftShader in a 32-pose comparison. The sea's glint is not
+    branched: on Metal a branch round it moved one pixel by one level at
+    zero realism, so it stays as it was."""
+    globe = (WEB / "globe.js").read_text(encoding="utf-8")
+    surface = globe[globe.index("const SURFACE_FRAGMENT"):globe.index("const CLOUD_SCALE")]
+    assert "if (cityLights > 0.0 && hasNight < 0.5 && sun < 0.02) {" in surface
+    assert "float dark = smoothstep(0.02, -0.22, sun);" in surface  # 0 from 0.02 up: the guard's edge
+    assert "if (towns > 0.0) {" in surface
+    assert "(sunPoint > 0.0 ? pow(nh, 1400.0) * 1.1 * sunPoint : 0.0)" in surface
+    assert "if (water > 0.0" not in surface
+    # The studio light is worked out under full realism too: the last mix
+    # may round through it.
+    assert "if (realism < 1.0)" not in surface and "if (realism > 0.0)" not in surface
+    assert "gl_FragColor = vec4(mix(studio, photo, realism), 1.0);" in surface

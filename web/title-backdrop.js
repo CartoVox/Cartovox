@@ -27,6 +27,18 @@
     return Boolean(Number(nav.hardwareConcurrency) && nav.hardwareConcurrency <= 4);
   }
 
+  /* Whether a WebGL context is drawn by the processor rather than a
+     graphics card: SwiftShader, llvmpipe or WARP, as Safe graphics or a
+     blocked driver leaves the window (flythrough.js webglReadout reads the
+     same names). */
+  function softwareRenderer(gl) {
+    try {
+      const debug = gl?.getExtension?.('WEBGL_debug_renderer_info');
+      const name = String(gl?.getParameter?.(debug ? debug.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+      return /SwiftShader|llvmpipe|softpipe|software|WARP/i.test(name);
+    } catch (_error) { return false; }
+  }
+
   /* The footer's release: the label and the version, or the label alone
      when it already says the version ("CartoVox 1.0" for 1.0.0, not
      "CartoVox 1.0 · 1.0.0"); "Delta V16.1 · 0.9.18" keeps both. */
@@ -78,6 +90,25 @@
     if (!(need > (shown || 0))) return 0;
     const size = TEXTURE_SIZES.find(value => value >= need) || TEXTURE_SIZES[TEXTURE_SIZES.length - 1];
     return size > (shown || 0) ? size : 0;
+  }
+
+  /* The pointer's parallax: each layer's reach in CSS pixels at the
+     screen's edge (pointer -1..1 across it), and the offset its own rule
+     in title-screen.css already holds (the planet is centred by -50%). */
+  const PARALLAX = Object.freeze([
+    ['.title-stars', -4, -3, ''],
+    ['.title-pan', -10, -8, ''],
+    ['.title-planet', -22, -16, '-50%'],
+  ]);
+  /* The least pointer move, in those -1..1 units, that moves the layers. */
+  const PARALLAX_STEP = 0.01;
+
+  /* One layer's transform for a pointer at (px, py). */
+  function parallaxTransform(px, py, reachX, reachY, base = '') {
+    const pixels = value => `${Number((value || 0).toFixed(3))}px`;
+    const x = pixels(px * reachX);
+    const y = base ? `calc(${base} + ${pixels(py * reachY)})` : pixels(py * reachY);
+    return `translate3d(${x}, ${y}, 0)`;
   }
 
   /* The current release's bullets as plain sentences: markdown dropped,
@@ -200,6 +231,14 @@
         globe = null;
       }
       if (!globe?.ready) { globe = null; return; }
+      // Drawn by the processor (Safe graphics, a blocked driver): thirty
+      // frames a second at one pixel per CSS pixel, so the menu beside it
+      // keeps its share of a busy CPU. A graphics card keeps the full turn.
+      if (softwareRenderer(globe.renderer?.getContext?.())) {
+        globe.options.fps = 30;
+        globe.renderer.setPixelRatio?.(1);
+        globe.onResize?.();
+      }
       // Back a little from the World map's framing, so the planet's
       // atmosphere fits inside the canvas instead of being cut square.
       globe.camera.position.z = 2.62;
@@ -222,17 +261,30 @@
     win.addEventListener?.('atlas:preferences-changed', thinAir);
 
     /* --- parallax --------------------------------------------------------- */
+    /* Three depths, each moved by its own transform (title-screen.css eases
+       it): the stars least, the sky more, the planet most. Set on those
+       three layers alone, not as custom properties on the screen, which
+       every element under it inherited, so each pointer move restyled the
+       whole menu. A move smaller than PARALLAX_STEP (under a quarter of a
+       pixel on the planet) changes nothing and is not written. */
+    const layers = PARALLAX.map(([selector, x, y, base]) => [screen.querySelector?.(selector), x, y, base])
+      .filter(([layer]) => layer?.style);
     let frame = 0;
+    let leaned = { x: 0, y: 0 };
     screen.addEventListener('pointerleave', () => globe?.setParallax?.(0, 0));
     screen.addEventListener('pointermove', event => {
       if (reduced() || frame) return;
       frame = win.requestAnimationFrame(() => {
         frame = 0;
         const box = screen.getBoundingClientRect();
-        const px = (event.clientX - box.left) / box.width * 2 - 1;
-        const py = (event.clientY - box.top) / box.height * 2 - 1;
-        screen.style.setProperty('--title-px', px.toFixed(3));
-        screen.style.setProperty('--title-py', py.toFixed(3));
+        if (!box.width || !box.height) return;
+        const px = Number(((event.clientX - box.left) / box.width * 2 - 1).toFixed(3));
+        const py = Number(((event.clientY - box.top) / box.height * 2 - 1).toFixed(3));
+        if (Math.abs(px - leaned.x) + Math.abs(py - leaned.y) < PARALLAX_STEP) return;
+        leaned = { x: px, y: py };
+        layers.forEach(([layer, x, y, base]) => {
+          layer.style.transform = parallaxTransform(px, py, x, y, base);
+        });
         // The planet leans a little toward the pointer, as the map drifts.
         globe?.setParallax?.(px, py, 0.05);
       });
@@ -398,5 +450,6 @@
     showWorld(title.world());
   }
 
-  return { attach, releaseLines, versionLine, textureSize, TEXTURE_SIZES, TIPS, TIPS_KEY };
+  return { attach, releaseLines, versionLine, textureSize, parallaxTransform, softwareRenderer,
+    TEXTURE_SIZES, TIPS, TIPS_KEY, PARALLAX, PARALLAX_STEP };
 }));

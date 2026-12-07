@@ -187,19 +187,29 @@ const SURFACE_FRAGMENT = `
     float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
     // The sun's own point in the sea, then its spread: sunPoint 0 keeps the
     // sheen and drops the point (the title's planet, where it read as a stray dot).
-    float spark = pow(nh, 1400.0) * 1.1 * sunPoint + pow(nh, 90.0) * 0.16 + pow(nh, 12.0) * 0.03;
+    // Skipped where its weight is exactly 0, as the town lights below are:
+    // the same picture to the bit, without the work.
+    float spark = (sunPoint > 0.0 ? pow(nh, 1400.0) * 1.1 * sunPoint : 0.0)
+      + pow(nh, 90.0) * 0.16 + pow(nh, 12.0) * 0.03;
     photo += vec3(1.0, 0.95, 0.86) * water * spark * (0.55 + fresnel) * smoothstep(0.0, 0.15, sun) * glint;
     // Lights on the night side's land, for a planet with no night picture of
     // its own (the title screen's): warm clusters with brighter specks in
-    // them, fading in past the terminator. Off (0) everywhere else.
-    if (cityLights > 0.0 && hasNight < 0.5) {
-      vec3 p = normalize(vObject);
+    // them, fading in past the terminator. Off (0) everywhere else. Not
+    // worked out where they are exactly 0 -- by day (dark is 0 from a sun of
+    // 0.02 up), at sea or on ice, and between towns -- so most of the title
+    // planet no longer pays for three noise lookups that added nothing.
+    // Screenshot-identical (tests/test_title_screen.py names the guard).
+    if (cityLights > 0.0 && hasNight < 0.5 && sun < 0.02) {
       float ice = smoothstep(0.72, 0.9, min(s.r, min(s.g, s.b)));
       float land = (1.0 - water) * (1.0 - ice);
-      float towns = smoothstep(0.58, 0.86, noise3(p * 16.0)) * smoothstep(0.35, 0.7, noise3(p * 5.0 + 7.0));
-      float specks = smoothstep(0.74, 0.97, noise3(p * 150.0));
-      float dark = smoothstep(0.02, -0.22, sun);
-      photo += vec3(1.0, 0.7, 0.36) * (towns * 0.16 + towns * specks * 0.9) * land * dark * cityLights;
+      vec3 p = normalize(vObject);
+      float towns = land > 0.0
+        ? smoothstep(0.58, 0.86, noise3(p * 16.0)) * smoothstep(0.35, 0.7, noise3(p * 5.0 + 7.0)) : 0.0;
+      if (towns > 0.0) {
+        float specks = smoothstep(0.74, 0.97, noise3(p * 150.0));
+        float dark = smoothstep(0.02, -0.22, sun);
+        photo += vec3(1.0, 0.7, 0.36) * (towns * 0.16 + towns * specks * 0.9) * land * dark * cityLights;
+      }
     }
     // Looking through more air toward the limb: blue on the day side,
     // a warm band at the terminator, nothing on the night side.

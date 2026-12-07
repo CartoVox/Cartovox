@@ -55,7 +55,8 @@
 .title-stars {
   position: absolute;
   inset: calc(-1 * var(--space-5));
-  transform: translate3d(calc(var(--title-px, 0) * -4px), calc(var(--title-py, 0) * -3px), 0);
+  /* Moved toward the pointer by title-backdrop.js (its own transform). */
+  transform: translate3d(0, 0, 0);
   transition: transform 1200ms cubic-bezier(.2, .7, .2, 1);
   animation: title-fade 2400ms ease-out 300ms both;
 }
@@ -88,11 +89,12 @@
   animation: title-twinkle 11s ease-in-out 2s infinite alternate-reverse;
 }
 :root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="atlas-light"]) .title-stars { display: none; }
-/* Two depths of parallax, set from the pointer by title-backdrop.js. */
+/* Two more depths of parallax, each layer's transform set from the
+   pointer by title-backdrop.js (PARALLAX), eased here. */
 .title-pan {
   position: absolute;
   inset: calc(-1 * var(--space-5));
-  transform: translate3d(calc(var(--title-px, 0) * -10px), calc(var(--title-py, 0) * -8px), 0);
+  transform: translate3d(0, 0, 0);
   transition: transform 900ms cubic-bezier(.2, .7, .2, 1);
 }
 /* One sky behind every world (tools/build_title_art.py --backdrop): never a
@@ -126,7 +128,7 @@
   right: max(4vw, calc(50vw - 700px));
   width: min(76vh, 46vw);
   aspect-ratio: 1;
-  transform: translate3d(calc(var(--title-px, 0) * -22px), calc(-50% + var(--title-py, 0) * -16px), 0);
+  transform: translate3d(0, -50%, 0);
   transition: transform 900ms cubic-bezier(.2, .7, .2, 1);
   animation: title-planet-in 1500ms cubic-bezier(.16, .8, .24, 1) 120ms both;
 }
