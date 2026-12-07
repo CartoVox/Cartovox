@@ -242,3 +242,22 @@ def test_hex_lattice_stays_in_the_map_frame_and_limits_very_dense_draws():
     for row in got["rows"]:
         ordinal = round(row["y"] / (5 * math.sqrt(3) / 2))
         assert row["left"] % 5 == pytest.approx((ordinal & 1) * 2.5)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_typed_hex_width_in_miles_is_on_the_fields_step():
+    # A number field's 0.001 step counts from its min. 1 km in miles
+    # (0.621371...) as the min refused every typed width such as 12.5 mi.
+    got = _node("""process.stdout.write(JSON.stringify({
+      metric: grid.hexWidthBounds('metric'), imperial: grid.hexWidthBounds('imperial'),
+      low: grid.hexWidthKm(grid.hexWidthBounds('imperial').min, 'imperial'),
+      high: grid.hexWidthKm(grid.hexWidthBounds('imperial').max, 'imperial'),
+    }));""")
+    assert got["metric"] == {"min": 1, "max": 2000}
+    assert got["imperial"] == {"min": 0.622, "max": 1242.742}
+    # On the 0.001 step from zero, so 12.5 or 2.5 mi is (value - min) / step whole.
+    for value in (12.5, 2.5, 6.214):
+        steps = (value - got["imperial"]["min"]) * 1000
+        assert steps == pytest.approx(round(steps), abs=1e-6)
+    # The bounds are themselves widths the map accepts.
+    assert got["low"] is not None and got["high"] is not None

@@ -73,6 +73,16 @@
     return Number.isFinite(km) && km >= 1 && km <= 2000 ? Number(km.toFixed(9)) : null;
   }
 
+  /* The typed width's bounds in the reader's unit, on the field's 0.001
+     step. A number field's step counts from its min: 1 km in miles
+     (0.621371...) left 12.5 mi between two allowed values, so a typed
+     width in miles was refused. Rounded inward, every three-decimal width
+     from 1 km to 2,000 km is allowed. */
+  function hexWidthBounds(system) {
+    const scale = Units.convert('distance-km', 1, system);
+    return { min: Math.ceil(scale * 1000) / 1000, max: Math.floor(2000 * scale * 1000) / 1000 };
+  }
+
   function hexRows(box, width) {
     const radius = width / Math.sqrt(3);
     const pitch = radius * 1.5;
@@ -643,8 +653,9 @@
         }
         nodes.preset.value = match === undefined ? 'custom' : String(match);
         nodes.width.value = String(Number(Units.convert('distance-km', hexKm(), system).toFixed(3)));
-        nodes.width.min = String(Units.convert('distance-km', 1, system));
-        nodes.width.max = String(Units.convert('distance-km', 2000, system));
+        const bounds = hexWidthBounds(system);
+        nodes.width.min = String(bounds.min);
+        nodes.width.max = String(bounds.max);
         // HTML measures a numeric step from min. One kilometre in miles is
         // fractional, so a fixed 0.001 step would reject even 2.5 miles.
         nodes.width.step = win.AtlasFormatting?.decimalStep(nodes.width.value, nodes.width.min) || 'any';
@@ -741,7 +752,7 @@
 
   return Object.freeze({
     create, SPACINGS, kmPerDegree, frameExtentDeg, offeredSpacings, openingSpacing, pixelsPerDegree,
-    majorSpacing, gridPlan, traceLine, paint, marksKey, STORAGE_KEY, HEX_PRESETS, hexWidthKm, hexRows,
+    majorSpacing, gridPlan, traceLine, paint, marksKey, STORAGE_KEY, HEX_PRESETS, hexWidthKm, hexWidthBounds, hexRows,
     DISC_SPACINGS, discLatitude, discDistance, discLongitude, discSpacings, discPlan, discSpan,
   });
 }));
