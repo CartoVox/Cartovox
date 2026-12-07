@@ -1373,10 +1373,11 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "read as words that had been cut off; the label opens the same "
         "dialog without it."),
     "btn-region-lens:armed": (
-        "Choose centre…", "Choose centre",
-        "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
-        "read as words that had been cut off; the label opens the same "
-        "dialog without it."),
+        "Choose centre…", "Area preview",
+        "YT13 (77bd43b35): armed, the button keeps the tool's name (Area "
+        "preview, or Zoom to a spot on a continent or region map); its "
+        "pressed state, the Tools trigger and the map's hint line (Click the "
+        "map to preview an area) say it is waiting for a click."),
     "btn-climate-explain:armed": (
         "Choose climate cell…", "Choose climate cell",
         "No text cut off (user, 2026-10-02): a trailing ellipsis on a label "
