@@ -746,6 +746,38 @@
       }
     }
 
+    /* The disc from above as the plan places its rings: its climate hub to
+       rim, its Edge and its sun, with a key of the zones it has. */
+    function drawDisc() {
+      const holder = el('disc-preview');
+      const previews = globalThis.AtlasShapePreviews;
+      if (!holder || !previews) return;
+      const disc = shape() === 'disc' ? plan?.disc : null;
+      holder.hidden = !disc;
+      if (!disc) return;
+      const zones = previews.drawDisc(holder, disc);
+      const key = el('disc-preview-key');
+      key.replaceChildren(...previews.discLegend(zones).map(([zone, label]) => {
+        const item = doc.createElement('li');
+        const swatch = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        swatch.setAttribute('viewBox', '0 0 12 12');
+        swatch.setAttribute('aria-hidden', 'true');
+        const dot = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        Object.entries({ cx: 6, cy: 6, r: 6, class: `shape-preview-zone-${zone}` })
+          .forEach(([name, value]) => dot.setAttribute(name, String(value)));
+        swatch.append(dot);
+        const words = doc.createElement('span');
+        words.textContent = t(label);
+        item.append(swatch, words);
+        return item;
+      }));
+      if (disc.faces === 'two') {
+        const item = doc.createElement('li');
+        item.textContent = t('Two faces: each face has its own light');
+        key.append(item);
+      }
+    }
+
     function renderPlan() {
       applyWords();
       applyRegionChoices();
@@ -773,6 +805,7 @@
           : [plan?.climate_says, plan?.climate_band_says].filter(Boolean).map(key => ({ key, values: {} })))
           .map(said => t(said.key, said.values || {})).join(' ');
       }
+      drawDisc();
       const reading = el('region-reading');
       if (reading && shape() === 'disc') {
         const asks = [...(plan?.words?.asks || []).map(ask => t(ask.says)),
@@ -1254,7 +1287,9 @@
         if (['disc-warm', 'disc-band', 'disc-cold', 'disc-face-count', 'disc-light'].includes(event.target.id)) syncDiscSun();
         if (event.target.id === 'region-host-shape') syncHostShape();
         if (event.target.name === 'disc-sun') syncDiscSun();
-        else if (['region-level', 'region-unit', 'region-latitude', 'disc-size', 'disc-sun'].includes(event.target.name || event.target.id)
+        // The sun's place is read again too: its climate note and rings
+        // follow it (the plan was left on the old sun before).
+        if (['region-level', 'region-unit', 'region-latitude', 'disc-size', 'disc-sun'].includes(event.target.name || event.target.id)
           || event.target.dataset?.regionChoice || event.target.dataset?.discSetting) schedulePlan();
         // The Star and orbit's baseline is the chosen planet's.
         if (event.target.id === 'region-planet' && orbit.settingsSchema.length) loadOrbit();

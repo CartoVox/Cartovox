@@ -120,7 +120,12 @@ body.create-workspace-ready #app #tab-explorer:is([data-create-path="region"], [
 #app .region-select { display: grid; gap: var(--space-1); min-width: 0; color: var(--ink-2); font: 500 var(--text-xs)/1.3 var(--sans); }
 /* The warm ring's choices are whole phrases ("Auf halbem Weg: kalte Nabe
    und kalter Rand"); a menu cannot wrap, so it takes the grid's full row. */
-#app #disc-warm-field { grid-column: 1 / -1; }
+#app #disc-warm-field, #app #disc-light-field { grid-column: 1 / -1; }
+/* The coin-flip's phrase is the longest; on a phone it takes the menu's
+   inner padding to show whole. */
+@media (max-width: 760px) {
+  #app #disc-light { padding-inline-start: var(--space-1); }
+}
 #app .region-select select, #app .region-select input { width: 100%; min-width: 0; }
 #app .region-select[hidden] { display: none; }
 /* Surprise me, under the menus it rolls, with what it rolled beside it. */
