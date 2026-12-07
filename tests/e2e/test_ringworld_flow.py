@@ -6,7 +6,7 @@ import numpy as np
 
 import pytest
 
-from browser_helpers import open_library_shape, open_world_shape, show_flat_world_card
+from browser_helpers import open_library_shape, open_world_shape, ring_step, show_flat_world_card
 
 pytestmark = pytest.mark.e2e
 
@@ -21,27 +21,32 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     assert close.bounding_box()['x'] > dialog.bounding_box()['x'] + dialog.bounding_box()['width'] / 2
     close.click()
     open_world_shape(page, 'ringworld')
-    form.locator('[name=name]').fill('Meridian Ring')
+    # Size & air, then each step in turn from the step bar.
     assert not form.locator('[name=rpm]').is_visible()
     form.locator('[name=controls]').select_option('advanced')
     form.locator('[name=physics]').select_option('override')
     form.locator('[name=period]').fill('48')
     form.locator('[name=ring_physics_note]').fill('Gravity generators under the floor')
+    form.locator('[name=recipe]').select_option('ocean')
+    assert form.locator('[name=ring_landform]').input_value() == 'archipelago'
+    form.locator('[name=rotation_direction]').select_option('retrograde')
+    ring_step(dialog, 'light')
     form.locator('[name=ring_light_source]').select_option('orbital')
     assert not form.locator('[name=day_length_hours]').is_visible()
     form.locator('[name=brightness]').select_option('1000')
     assert form.locator('[name=stellar_irradiance_wm2]').input_value() == '1000'
     form.locator('[name=ring_light_source]').select_option('distributed')
-    form.locator('[name=seed]').fill('2144')
-    form.locator('[name=recipe]').select_option('ocean')
-    assert form.locator('[name=ring_landform]').input_value() == 'archipelago'
-    form.locator('[name=ring_sectors]').fill('6')
     form.locator('[name=ring_daylight]').select_option('0.75')
     form.locator('[name=ring_screens]').fill('4')
-    form.locator('[name=rotation_direction]').select_option('retrograde')
+    ring_step(dialog, 'terrain')
+    form.locator('[name=ring_sectors]').fill('6')
     form.locator('[name=ring_globe]').select_option(atlas_server.world_dir.name)
     form.locator('[name=ring_inclination_deg]').fill('60')
     form.locator('[name=ring_node_deg]').fill('23')
+    ring_step(dialog, 'build')
+    form.locator('[name=name]').fill('Meridian Ring')
+    ring_step(dialog, 'candidates')
+    form.locator('[name=seed]').fill('2144')
     with page.expect_response(lambda r: '/api/ringworld/candidate' in r.url) as first:
         form.get_by_role('button', name='Find candidates', exact=True).click()
     assert first.value.ok, first.value.text()
@@ -64,6 +69,7 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     page.wait_for_function("() => document.querySelector('.ringworld-inspect img')?.naturalWidth === 600")
     form.get_by_role('button', name='Shortlist', exact=True).click()
     page.locator('#ringworld-dialog').screenshot(path=tmp_path / 'ringworld-workshop.png')
+    ring_step(dialog, 'build')
     form.locator('[name=generated_lore]').select_option('none')
     measures = second.locator('dd').all_text_contents()
     dialog = page.locator('#ringworld-dialog')
@@ -212,6 +218,8 @@ def test_inspect_workshop_settings_and_wide_candidates(atlas_page):
         expect(tip).to_have_text(width.get_attribute('aria-description'))
         width.fill('18000')
         workshop.locator('[name=flat_height_km]').fill('1000')
+        if kind == 'ringworld':
+            ring_step(workshop, 'candidates')
         workshop.locator('[name=seed]').fill('701')
         workshop.get_by_role('button', name='Find candidates', exact=True).click()
         cards = workshop.locator('.ringworld-cards article')
@@ -306,14 +314,18 @@ def test_ring_spill_mountains_are_named_in_the_workshop_and_map_key(atlas_page):
     page = atlas_page.page
     open_library_shape(page, "ringworld")
     form = page.locator("#ringworld-dialog form")
+    dialog = page.locator("#ringworld-dialog")
     form.locator('[name="controls"]').select_option("advanced")
+    ring_step(dialog, "terrain")
     form.locator('[name="ring_spill_mountains"]').select_option("yes")
     spill = form.locator('[name="ring_spill_mountains"]')
     hint = "Spill mountains: sediment pumped from the seas and piled against the walls."
     assert spill.get_attribute("aria-description") == hint
-    form.locator('[name="name"]').fill("Alluvial Ring")
+    ring_step(dialog, "candidates")
     form.locator('[name="seed"]').fill("761")
     form.locator('[name="detail"]').select_option("sketch")
+    ring_step(dialog, "build")
+    form.locator('[name="name"]').fill("Alluvial Ring")
     form.locator('[name="civilisation"]').select_option("none")
     with page.expect_response(lambda r: r.url.endswith("/api/flat-world/build")) as started:
         form.locator('[type="submit"]').click()
@@ -336,9 +348,12 @@ def test_ringworld_transparent_field_exposes_the_open_edge(atlas_page):
     choice = form.locator('[name="ring_air_holder"]')
     rim = form.locator('[name="ring_rim_height_m"]')
     spill = form.locator('[name="ring_spill_mountains"]')
+    dialog = page.locator("#ringworld-dialog")
     expect(choice).to_have_value("walls")
     rim.fill("12345")
+    ring_step(dialog, "terrain")
     spill.select_option("yes")
+    ring_step(dialog, "size")
     choice.select_option("field")
     expect(rim).to_be_hidden()
     expect(spill).to_be_disabled()
@@ -349,9 +364,11 @@ def test_ringworld_transparent_field_exposes_the_open_edge(atlas_page):
     expect(rim).to_have_value("12345")
     expect(spill).to_have_value("yes")
     choice.select_option("field")
-    form.locator('[name="name"]').fill("Open Ring")
+    ring_step(dialog, "candidates")
     form.locator('[name="seed"]').fill("761")
     form.locator('[name="detail"]').select_option("sketch")
+    ring_step(dialog, "build")
+    form.locator('[name="name"]').fill("Open Ring")
     form.locator('[name="civilisation"]').select_option("none")
     with page.expect_response(lambda r: r.url.endswith("/api/flat-world/build")) as started:
         form.locator('[type="submit"]').click()

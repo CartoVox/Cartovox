@@ -117,7 +117,9 @@
       building: 'Building the doughnut planet…', subtitle: 'Doughnut planet'},
   };
 
-  function attach({ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload}) {
+  /* ``onRender`` hears the candidates and the selected one each time the
+     list is drawn (the ringworld's stage wears the chosen one's relief). */
+  function attach({ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload, onRender}) {
     const kind = KINDS[torus ? 'torus' : ring ? 'ring' : 'flat'];
     // A ringworld or a doughnut is built once and its workshop closed.
     const once = Boolean(ring || torus);
@@ -333,6 +335,7 @@
         kind.empty));
       if (focused?.dataset.control && dialog.matches(':modal')) results.querySelector('[data-control="' + focused.dataset.control + '"]')?.focus();
       controls();
+      onRender?.({selected, candidates: [...candidates]});
     }
 
     async function runSearch() {

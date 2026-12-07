@@ -42,6 +42,13 @@ def open_library_shape(page, shape):
     menu.locator(LIBRARY_SHAPES[shape]).click()
 
 
+def ring_step(dialog, step):
+    """Open one step of the ringworld workshop (ringworld-create.js) from its
+    step bar: size, light, terrain, candidates or build."""
+    dialog.locator(f'.ring-steps-bar [data-ring-step="{step}"] button').click()
+    dialog.locator(f'.ring-steps-bar [data-ring-step="{step}"][data-step-state="current"]').wait_for()
+
+
 def show_flat_world_card(page):
     """Bring back a just-opened ringworld's, flat world's or doughnut's card.
 

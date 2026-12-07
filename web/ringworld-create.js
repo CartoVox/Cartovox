@@ -1,4 +1,7 @@
-/* The ring's dimensions are the length and width of its unrolled inner floor. */
+/* The ringworld workshop, in steps: Size & air, Light, Terrain, Candidates
+   (web/planar-workshop.js) and Build, beside the ring itself
+   (web/ringworld-stage.js). The ring's dimensions are the length and width
+   of its unrolled inner floor. */
 (() => {
   'use strict';
   const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t(key, values) ?? key;
@@ -50,6 +53,23 @@
   };
   const DETAIL_CELLS = {sketch: 360 * 180, quick: 720 * 360, full: 1440 * 720};
 
+  /* The workshop's steps, in order, each with its lead. Every control lives
+     on one step, but the form is still one form: each field reaches the
+     server under the name it always had, so saved recipes, Advanced and the
+     API read the same keys. */
+  const STEPS = [
+    ['size', 'Size & air', ['The inner belt wraps from east to west. Its two rims bound the map.',
+      'Set how big the ring is, how it spins and what holds its air.']],
+    ['light', 'Light', ['Choose what lights the floor, how bright it is, and how day and night pass over it.']],
+    ['terrain', 'Terrain', ['Let the workshop raise the land, or draw the belt from one of your saved globes.']],
+    ['candidates', 'Candidates', ['Search seeds to compare belts made from these settings, or go on to Build without choosing one.']],
+    ['build', 'Build', ['Name the ring, choose who lives on it, and build it.']],
+  ];
+  const distance = km => {
+    const format = value => value.toLocaleString(undefined, {maximumSignificantDigits: 4});
+    return km < 1 ? t('{m} m', {m: format(km * 1000)}) : t('{km} km', {km: format(km)});
+  };
+
   function open(source = null) {
     const dialogId = source ? 'ringworld-variant-dialog' : 'ringworld-dialog';
     const existing = document.getElementById(dialogId);
@@ -60,22 +80,66 @@
       }
       return;
     }
+    const stages = window.AtlasRingworldStage;
     const dialog = element('dialog');
     dialog.id = dialogId;
-    dialog.className = 'flat-world-dialog ringworld-workshop';
+    dialog.className = 'flat-world-dialog ringworld-workshop ring-steps';
     dialog.setAttribute('aria-labelledby', dialogId + '-title');
     const heading = element('h2', 'Ringworld workshop');
     heading.id = dialogId + '-title';
-    const description = element('p', 'The inner belt wraps from east to west. Its two rims bound the map.');
+    // The step bar: every step can be opened at any time, and nothing typed
+    // on one is lost by going to another.
+    const bar = element('nav');
+    bar.className = 'ring-steps-bar';
+    bar.setAttribute('aria-label', t('Ringworld steps'));
+    const stepList = element('ol');
+    const stepItems = {};
+    STEPS.forEach(([id, title], index) => {
+      const item = element('li');
+      item.dataset.ringStep = id;
+      const go = element('button');
+      go.type = 'button';
+      go.className = 'ring-step';
+      const number = element('span');
+      number.className = 'ring-step-num';
+      number.textContent = String(index + 1);
+      const name = element('span', title);
+      name.className = 'ring-step-name';
+      go.append(number, name);
+      go.addEventListener('click', () => goTo(id));
+      item.append(go);
+      stepList.append(item);
+      stepItems[id] = item;
+    });
+    bar.append(stepList);
     const form = element('form');
-    form.className = 'ringworld-layout';
+    form.className = 'ring-steps-form';
+    const main = element('div');
+    main.className = 'ring-steps-main';
+    const intro = element('div');
+    intro.className = 'ring-steps-intro';
+    const stepCount = element('p');
+    stepCount.className = 'ring-steps-count';
+    const stepTitle = element('h3');
+    stepTitle.tabIndex = -1;
+    const stepLead = element('p');
+    stepLead.className = 'ring-steps-lead';
+    intro.append(stepCount, stepTitle, stepLead);
     const brief = element('div');
     brief.className = 'ringworld-brief';
     const results = element('section');
     results.className = 'ringworld-results';
+    results.dataset.step = 'candidates';
+    main.append(intro, brief, results);
+    // The ring itself, beside every step: the 3D band (or the section
+    // alone) and the engineering readings.
+    const stageHost = element('aside');
+    stageHost.className = 'ring-stage';
+    stageHost.setAttribute('aria-label', t('The ring'));
     let group;
-    function section(title) {
+    function section(title, step) {
       group = element('fieldset');
+      group.dataset.step = step;
       group.append(element('legend', title));
       brief.append(group);
     }
@@ -106,16 +170,26 @@
       for (const [value, label] of rows) select.add(new Option(t(label), value));
       return field(name, title, select);
     }
+    function note(live = 'polite') {
+      const node = element('p');
+      node.className = 'field-note';
+      if (live === 'status') node.setAttribute('role', 'status');
+      else node.setAttribute('aria-live', live);
+      group.append(node);
+      return node;
+    }
 
-    section('Workshop settings');
+    // Simple or Advanced holds for every step.
+    group = element('div');
+    group.className = 'ring-depth';
+    group.dataset.step = 'size light terrain';
+    brief.append(group);
     const depth = choice('controls', 'Settings', [['simple', 'Simple'], ['advanced', 'Advanced']]);
-    section('Habitat');
+
+    /* 1 · Size & air */
+    section('Habitat', 'size');
     const scale = choice('scale', 'Habitat scale', [['ring', 'Mid-sized ring'], ['habitat', 'Small habitat cylinder'],
       ['huge', 'Huge ring']]);
-    const scaleNote = element('p');
-    scaleNote.className = 'field-note';
-    scaleNote.setAttribute('aria-live', 'polite');
-    group.append(scaleNote);
     const recipes = {
       garden: {ring_landform: 'continental', target_land_fraction: .35, ring_daylight: '0.5',
         ring_screens: 1, stellar_irradiance_wm2: 700},
@@ -131,12 +205,11 @@
     const recipe = choice('recipe', 'Habitat preset', [['garden', 'Garden belt'], ['ocean', 'Ocean belt'],
       ['highland', 'Highland belt'], ['twilight', 'Twilight belt'], ['braided', 'Braided belt'], ['custom', 'Custom']]);
     const circumference = number('flat_width_km', 'Circumference (km)', 12000, 5, 40000, 'any');
-    const dimensionNote = element('p');
-    dimensionNote.className = 'field-note';
-    dimensionNote.setAttribute('role', 'status');
-    dimensionNote.hidden = true;
-    group.append(dimensionNote);
     const width = number('flat_height_km', 'Belt width (km)', 2000, 5, 20000, 'any');
+    const scaleNote = note();
+    const dimensionNote = note('status');
+    dimensionNote.hidden = true;
+    section('Spin', 'size');
     const gravity = number('gravity', 'Surface gravity (m/s²)', 9.80665, 0.5, 40, 'any');
     const physics = choice('physics', 'Habitat physics', [['linked', 'Linked dimensions and spin'], ['override', 'Author override']]);
     const radiusInput = number('radius', 'Radius (km)', '', 0.000001, 1e9, 'any');
@@ -144,18 +217,23 @@
     const rpm = number('rpm', 'Revolutions per minute', '', 0.00000000001, 1e7, 'any');
     const speed = number('speed', 'Rim speed (km/s)', '', 0.00000000001, 1e12, 'any');
     for (const input of [radiusInput, periodInput, rpm, speed]) input.required = true;
-    const note = field('ring_physics_note', 'Lore explanation (optional)', element('input'));
-    note.maxLength = 500;
+    const lore = field('ring_physics_note', 'Lore explanation (optional)', element('input'));
+    lore.maxLength = 500;
     choice('rotation_direction', 'Spin direction', [['prograde', 'Prograde'], ['retrograde', 'Retrograde']]);
+    section('Air and rims', 'size');
     const air = choice('ring_air_holder', 'Air held by', [['walls', 'Rim walls'], ['field', 'A transparent field']]);
     const rim = number('ring_rim_height_m', 'Rim height (m)', 50000, 0, 2000000, 'any');
     number('ring_rim_sea_percent', 'Sea inside each rim (% of belt width)', 2, 0, 8, 'any');
     const transit = number('ring_transit_kmh', 'Rim transit speed (km/h)', 600, 0, 20000, 'any');
-    section('Lighting');
+
+    /* 2 · Light */
+    section('Light source', 'light');
+    group.classList.add('ring-wide');
     const light = choice('ring_light_source', 'Light source', [['central', 'Central lamp'], ['orbital', 'Orbiting a star'], ['distributed', 'Local lighting infrastructure']]);
     const brightness = choice('brightness', 'Light intensity', [['custom', 'Custom'], ['400', 'Arctic summer light · 400 W/m²'],
       ['700', 'Bright afternoon · 700 W/m²'], ['1000', 'Sahara noon · 1,000 W/m²'], ['1361', 'Earth orbit · 1,361 W/m²']]);
     const flux = number('stellar_irradiance_wm2', 'Incident light (W/m²)', 700, 50, 6000, 'any');
+    section('Day and night', 'light');
     choice('ring_daylight', 'Lighting', [
       ['0.5', 'Equal day and night'], ['0.25', 'Long nights'], ['0.75', 'Long days'],
       ['1', 'Continuous daylight'], ['custom', 'Custom'],
@@ -163,21 +241,37 @@
     const screens = number('ring_screens', 'Shadow screens', 1, 1, 32, 1);
     const fraction = number('custom_daylight', 'Daylight fraction', 0.5, 0.1, 1, 'any');
     number('day_length_hours', 'Lighting cycle (hours)', 24, 1, 2000, 'any');
+    section('The lamp on the axis', 'light');
     const lampOffset = number('ring_lamp_offset_deg', 'Lamp offset toward the north rim (°)', 0, -40, 40, 'any');
     const lampSwing = number('ring_lamp_swing_deg', 'Yearly lamp swing (°)', 0, 0, 40, 'any');
-    section('Terrain');
+
+    /* 3 · Terrain */
+    section('Terrain source', 'terrain');
+    group.classList.add('ring-source');
     const globe = choice('ring_globe', 'Terrain source', [['', 'Generate terrain']]);
-    const inclination = number('ring_inclination_deg', 'Great-circle inclination (°)', 0, 0, 180, 'any');
-    const node = number('ring_node_deg', 'Ascending node longitude (°)', 0, -180, 180, 'any');
     const globeMode = choice('ring_globe_mode', 'Globe placement', [['great_circle', 'One great circle of the globe'],
       ['full_wrap', 'The whole globe, stretched onto the belt']]);
-    const stretchNote = element('p');
-    stretchNote.className = 'field-note';
-    stretchNote.setAttribute('aria-live', 'polite');
-    group.append(stretchNote);
+    const pickerHost = element('div');
+    pickerHost.className = 'ring-picker';
+    group.append(pickerHost);
+    const inclination = number('ring_inclination_deg', 'Great-circle inclination (°)', 0, 0, 180, 'any');
+    const node = number('ring_node_deg', 'Ascending node longitude (°)', 0, -180, 180, 'any');
     const phase = number('ring_globe_phase_deg', 'Seam position along the globe (°)', 0, -180, 180, 'any');
     const landMode = choice('ring_globe_land_mode', 'Coasts', [['exact', "The globe's own coasts"],
       ['adjusted', 'Sea re-levelled to the land share']]);
+    const stretchNote = note();
+    // A picked line is typed into the same fields, as if the author had.
+    const typed = (input, value) => {
+      input.value = String(value);
+      input.dispatchEvent(new Event('input', {bubbles: true}));
+    };
+    const picker = stages?.createPicker(pickerHost, {
+      onCircle: circle => {
+        inclination.value = String(circle.inclination_deg);
+        typed(node, circle.node_deg);
+      },
+      onSeam: lon => typed(phase, stages.seamPhase(lon)),
+    });
     async function listGlobes() {
       try {
         const response = await fetch('/api/worlds?terrain_globes=1');
@@ -199,39 +293,57 @@
         status.textContent = t('Could not load the saved globes.');
       }
     }
+    section('Pattern', 'terrain');
     const landform = choice('ring_landform', 'Terrain pattern', [['continental', 'Continental belt'],
       ['archipelago', 'Island chains'], ['spine', 'Continental spine'], ['strait', 'Central strait'],
       ['braided', 'Braided ridges'], ['engineered', 'Engineered sectors']]);
     const sectors = number('ring_sectors', 'Repeats around the belt', 4, 1, 24, 1);
-    const spill = choice('ring_spill_mountains', 'Spill mountains', [['no', 'None'], ['yes', 'Sediment piled against the rim walls']]);
     const strength = number('ring_pattern_strength', 'Pattern strength (0–1)', .75, 0, 1, 'any');
+    const spill = choice('ring_spill_mountains', 'Spill mountains', [['no', 'None'], ['yes', 'Sediment piled against the rim walls']]);
+    section('Land and sea', 'terrain');
+    number('target_land_fraction', 'Land share', 0.35, 0.05, 0.9, 'any');
     number('craton_warp', 'Coastline distortion (0–0.5)', .115, 0, .5, 'any');
     number('max_orogeny_m', 'Mountain uplift (m)', 6100, 500, 12000, 'any');
     number('flat_wind_turn_deg', 'Wind deflection (°)', 0, -85, 85, 'any');
-    number('target_land_fraction', 'Land share', 0.35, 0.05, 0.9, 'any');
-    section('Peoples');
+
+    /* 4 · Candidates: what the search draws, and the search itself. */
+    section('Search', 'candidates');
+    group.classList.add('ring-wide');
+    choice('detail', 'Detail', [['sketch', 'Sketch'], ['quick', 'Quick'], ['full', 'Full']]);
+    number('seed', 'Seed', '', 0, 2147483647, 1);
+    const batch = choice('count', 'Search depth', [['3', '3'], ['6', '6'], ['9', '9']]);
+
+    /* 5 · Build */
+    section('Name and peoples', 'build');
+    const name = field('name', 'Name', element('input'));
+    name.maxLength = 120;
     choice('civilisation', 'Settlements', [['full', 'Generated towns'], ['authored', 'Only the places I place'],
       ['none', 'No peoples — a physical world']]);
     choice('realm_source', 'Realms', [['generated', 'Generated realms'], ['authored', 'Only the realms I draw']]);
     choice('generated_languages', 'Languages', [['yes', 'Generate languages'], ['no', 'None']]);
     choice('generated_lore', 'Suggested lore', [['suggestions', 'Suggest lore for me'], ['none', 'None: I bring my own lore']]);
-    section('Generation');
-    choice('detail', 'Detail', [['sketch', 'Sketch'], ['quick', 'Quick'], ['full', 'Full']]);
-    number('seed', 'Seed', '', 0, 2147483647, 1);
-    const batch = choice('count', 'Search depth', [['3', '3'], ['6', '6'], ['9', '9']]);
-    const name = field('name', 'Name', element('input'));
-    name.maxLength = 120;
+    const summary = element('section');
+    summary.className = 'ring-summary';
+    summary.dataset.step = 'build';
+    summary.setAttribute('aria-labelledby', dialogId + '-summary');
+    const summaryTitle = element('h4', 'Your ring');
+    summaryTitle.id = dialogId + '-summary';
+    const summaryList = element('dl');
+    summary.append(summaryTitle, summaryList);
+    brief.append(summary);
 
     const reading = element('output');
+    reading.className = 'ring-stage-reading';
     reading.setAttribute('aria-live', 'polite');
     const engineering = element('output');
     engineering.className = 'ringworld-engineering';
     engineering.setAttribute('aria-live', 'polite');
+    const stage = stages?.createStage(stageHost);
+    stageHost.append(reading, engineering);
     const advancedFields = [physics, radiusInput, periodInput, rpm, speed, gravity,
       brief.querySelector('[name=rotation_direction]'), flux, brief.querySelector('[name=ring_rim_sea_percent]'), transit,
       lampOffset, lampSwing,
       ...['craton_warp', 'max_orogeny_m', 'flat_wind_turn_deg'].map(key => brief.querySelector('[name=' + key + ']'))];
-    // The form is assembled below; find controls through the brief until then.
     function refresh(changed) {
       if (changed === scale) {
         for (const [key, value] of Object.entries(SCALES[scale.value])) form.elements[key].value = value;
@@ -271,7 +383,7 @@
         if (input !== changed) input.value = !Number.isFinite(value) ? ''
           : input === radiusInput ? String(value) : String(Number(value.toPrecision(12)));
       }
-      note.parentElement.hidden = !advanced || !overridden;
+      lore.parentElement.hidden = !advanced || !overridden;
       if (changed === light && light.value === 'orbital' && brightness.value === '700') flux.value = '1361';
       if (changed === brightness && brightness.value !== 'custom') flux.value = brightness.value;
       if (changed !== brightness) brightness.value = ['400','700','1000','1361'].includes(flux.value) ? flux.value : 'custom';
@@ -320,6 +432,10 @@
           factor: squeeze.toLocaleString(undefined, {maximumFractionDigits: 1}),
         }) : t('Stretched to fit: the globe’s poles run along the rims.');
       globe.setCustomValidity(globe.selectedOptions[0]?.disabled ? t('Choose a saved globe with terrain.') : '');
+      pickerHost.hidden = !globe.value || !picker;
+      // Disabled fields are not sent, so the wrapped globe's node is nought.
+      picker?.update({globe: globe.value, mode: globeMode.value, inclination: inclination.valueAsNumber,
+        node: wrapped ? 0 : node.valueAsNumber, phase: phase.valueAsNumber});
       landform.disabled = Boolean(globe.value);
       landform.parentElement.hidden = Boolean(globe.value);
       for (const input of [sectors, strength]) {
@@ -368,7 +484,52 @@
       if (overridden) lines.push(t('Gravity is the author’s, not the spin’s alone; these readings use it.'));
       engineering.textContent = Number.isFinite(habitat.hoop_specific_strength_jkg) ? lines.join(' · ') : '';
       engineering.dataset.warning = !field && habitat.air_warning ? 'air' : '';
+      // The band and the section show what these numbers say, to scale.
+      const daylight = form.elements.ring_daylight.value === 'custom' ? fraction.valueAsNumber
+        : Number(form.elements.ring_daylight.value);
+      const shown = [width.valueAsNumber, radius, rim.valueAsNumber, habitat.scale_height_km];
+      if (stage && shown.every(value => Number.isFinite(value) && value >= 0) && radius > 0 && width.valueAsNumber > 0) {
+        stage.update({width_km: width.valueAsNumber, radius_km: radius, rim_km: rim.valueAsNumber / 1000, field,
+          air_km: habitat.scale_height_km, sea_share: (Number(form.elements.ring_rim_sea_percent.value) || 0) / 100,
+          light: light.value, screens: screens.valueAsNumber || 1, daylight: Number.isFinite(daylight) ? daylight : 0.5,
+          lamp: light.value === 'central' ? {offset_deg: lampOffset.valueAsNumber || 0, swing_deg: lampSwing.valueAsNumber || 0} : null});
+      }
+      // A fieldset whose every field is put away goes with them.
+      for (const set of brief.querySelectorAll('fieldset')) {
+        set.toggleAttribute('data-empty', ![...set.children].some(child => child.tagName !== 'LEGEND' && !child.hidden));
+      }
+      summarise();
     }
+
+    /* Build's summary: each earlier step in a line, with the way back to it. */
+    let chosen = null;
+    const chosenSeed = () => chosen ? t('Selected seed {seed}', {seed: chosen.seed})
+      : form.elements.seed.value ? t('Seed {seed}', {seed: form.elements.seed.value}) : t('A new random seed');
+    function summarise() {
+      const said = control => control.selectedOptions?.[0]?.textContent || control.value;
+      const rows = {
+        size: [said(scale), t('{length} round, {width} across', {length: distance(circumference.valueAsNumber || 0),
+          width: distance(width.valueAsNumber || 0)}), said(air)],
+        light: [said(light), t('{flux} W/m²', {flux: Number(flux.value).toLocaleString()}),
+          ...(light.value === 'orbital' ? [] : [said(form.elements.ring_daylight)])],
+        terrain: globe.value ? [said(globe), said(globeMode), said(landMode)]
+          : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})],
+        candidates: [chosenSeed()],
+      };
+      summaryList.replaceChildren();
+      for (const [id, title] of STEPS) {
+        if (!rows[id]) continue;
+        const term = element('dt', title);
+        const words = element('dd');
+        const text = element('span');
+        text.textContent = rows[id].filter(Boolean).join(' · ');
+        const change = button('Change', () => goTo(id));
+        change.setAttribute('aria-label', t('Change {step}', {step: t(title)}));
+        words.append(text, change);
+        summaryList.append(term, words);
+      }
+    }
+
     const header = element('header');
     header.className = 'panel-title-row';
     const close = button('Close', () => dialog.close());
@@ -377,16 +538,96 @@
     close.setAttribute('aria-label', t('Close Ringworld workshop'));
     close.title = t('Close Ringworld workshop');
     close.textContent = '×';
-    header.append(heading, close);
+    header.append(heading, bar, close);
     const submit = element('button', 'Build ringworld');
     submit.type = 'submit';
     submit.className = 'btn btn-primary';
+    const back = button('Back', () => goTo(STEPS[stepIndex() - 1][0]));
+    back.classList.add('ring-steps-back');
+    const forward = element('button');
+    forward.type = 'button';
+    forward.className = 'btn btn-primary';
+    forward.addEventListener('click', advance);
     const footer = element('div');
     footer.className = 'ringworld-footer';
-    footer.append(submit);
-    form.append(brief, results, footer);
-    dialog.append(header, description, reading, engineering, form);
+    footer.append(back, forward, submit);
+    form.append(main, stageHost, footer);
+    dialog.append(header, form);
     document.body.append(dialog);
+
+    let step = 'size';
+    const stepIndex = () => STEPS.findIndex(([id]) => id === step);
+    function goTo(id, {focus = true} = {}) {
+      step = id;
+      form.dataset.step = id;
+      for (const holder of form.querySelectorAll('[data-step]')) {
+        holder.toggleAttribute('data-off', !holder.dataset.step.split(' ').includes(id));
+      }
+      const index = stepIndex();
+      const [, title, lead] = STEPS[index];
+      STEPS.forEach(([other], position) => {
+        const item = stepItems[other];
+        item.dataset.stepState = position < index ? 'done' : position === index ? 'current' : 'next';
+        if (position === index) item.firstElementChild.setAttribute('aria-current', 'step');
+        else item.firstElementChild.removeAttribute('aria-current');
+      });
+      stepCount.textContent = t('Step {number} of {count}', {number: index + 1, count: STEPS.length});
+      stepTitle.textContent = t(title);
+      stepLead.textContent = lead.map(sentence => t(sentence)).join(' ');
+      back.hidden = index === 0;
+      forward.hidden = id === 'build';
+      submit.hidden = id !== 'build';
+      if (!forward.hidden) forward.textContent = t('Next: {step} →', {step: t(STEPS[index + 1][1])});
+      const chosen = footer.querySelector('output');
+      if (chosen) chosen.hidden = id !== 'candidates' && id !== 'build';
+      summarise();
+      main.scrollTop = 0;
+      if (focus) stepTitle.focus({preventScroll: true});
+    }
+
+    /* Next checks this step's own fields first. A field Simple puts away is
+       brought back by Advanced so its problem can be shown. */
+    function reveal(control) {
+      const holder = control.closest('[data-step]');
+      const home = holder?.dataset.step.split(' ') || [];
+      if (home.length && !home.includes(step)) goTo(home[0], {focus: false});
+      if (control.closest('label')?.hidden && depth.value !== 'advanced') {
+        depth.value = 'advanced';
+        refresh();
+      }
+    }
+    function advance() {
+      const own = [...brief.querySelectorAll(`[data-step="${step}"] [name]`)].filter(control => !control.disabled);
+      const invalid = own.find(control => !control.checkValidity());
+      if (invalid) {
+        reveal(invalid);
+        invalid.reportValidity();
+        return;
+      }
+      goTo(STEPS[stepIndex() + 1][0]);
+    }
+    // Finding candidates or building checks every step; the first problem
+    // opens the step it is on.
+    let revealing = false;
+    form.addEventListener('invalid', event => {
+      if (revealing) return;
+      revealing = true;
+      queueMicrotask(() => { revealing = false; });
+      reveal(event.target);
+    }, true);
+    // Return in a setting moves on a step (in a search filter it does
+    // nothing); only Build's builds.
+    form.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || step === 'build' || !event.target.matches('input')) return;
+      event.preventDefault();
+      if (brief.contains(event.target)) advance();
+    });
+    form.addEventListener('submit', event => {
+      if (step === 'build') return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      advance();
+    });
 
     function payload() {
       const {name, seed, detail, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics, radius, period, rpm, speed, ...settings} = Object.fromEntries(new FormData(form));
@@ -406,8 +647,20 @@
     }
 
     const status = element('p');
+    status.className = 'ring-steps-status';
     const workshop = window.AtlasPlanarWorkshop.attach({ring: true, dialog, form, results, brief, footer,
-      close, submit, batch, status, payload});
+      close, submit, batch, status, payload, onRender: ({selected, candidates}) => {
+        // The band wears the chosen candidate, or the first one found.
+        chosen = selected;
+        stage?.setPicture((selected || candidates[0])?.image || null);
+        summarise();
+      }});
+    // What is chosen, search progress and build errors show on every step,
+    // between Back and the way on.
+    const says = element('div');
+    says.className = 'ring-steps-says';
+    says.append(footer.querySelector('output'), status);
+    footer.insertBefore(says, forward);
     brief.addEventListener('input', event => {
       if (event.target === recipe && recipes[recipe.value]) {
         for (const [key, value] of Object.entries(recipes[recipe.value])) form.elements[key].value = value;
@@ -439,6 +692,7 @@
         if (form.elements[key] && value != null) form.elements[key].value = value;
       }
     }
+    goTo('size', {focus: false});
     refresh();
     dialog.showModal();
     dialog.addEventListener('refresh-globes', listGlobes);
