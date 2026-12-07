@@ -1784,8 +1784,12 @@
       for (const mark of doc.querySelectorAll('[data-scene-size-unit]')) mark.textContent = units.unit;
       const size = Number(node('render-object-size').value), aspect = Number(node('render-object-aspect').value);
       if (!(size > 0) || !(aspect > 0)) return;
-      writeField(node('render-object-down'), size / 100 * units.sheet);
-      writeField(node('render-object-across'), size / 100 * units.sheet * aspect);
+      // Size keeps its exact share; the measures it gives drop the float's
+      // last-digit noise, so an 18 by 5 ft shape reads back 18 by 5, not
+      // 17.999999999999996 by 4.999999999999999.
+      const measure = value => Number(value.toPrecision(12));
+      writeField(node('render-object-down'), measure(size / 100 * units.sheet));
+      writeField(node('render-object-across'), measure(size / 100 * units.sheet * aspect));
     }
     // Typing a width or depth in feet sets Size and Width stretch; the other
     // measure keeps its value. The stretch runs from a quarter to four times.

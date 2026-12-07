@@ -117,7 +117,8 @@ def test_an_object_is_sized_in_the_scene_units(atlas_page):
     # An eighteen-foot wall, five feet deep, on a sixty-foot sheet.
     down.fill('5')
     across.fill('18')
-    expect(page.locator('#render-object-size')).to_have_value('8.3333')
+    # Size keeps its exact share of the sheet (411322dde), 25/3 %.
+    page.wait_for_function("Math.abs(Number(document.getElementById('render-object-size').value) - 25 / 3) < 1e-9")
     expect(page.locator('#render-object-aspect')).to_have_value('3.6')
     page.locator('#btn-object-apply').click()
     page.get_by_role('tab', name='Objects', exact=True).click()
