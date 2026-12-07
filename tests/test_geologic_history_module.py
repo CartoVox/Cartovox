@@ -181,6 +181,30 @@ def test_restore_queries_the_history_index_without_inventing_a_world():
     assert result == ["/api/geologic-histories"]
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_saved_history_list_reads_in_the_readers_language():
+    # "Seed 60613 · 300 millions d'années · 16 eras": the seed, the era
+    # count and painted plates were English in every interface.
+    result = _run("""
+      const select = {innerHTML: '', disabled: true, closest: () => null};
+      const said = [];
+      const controller = geologic.create({elements:{historyResult:{}},
+        document: {getElementById: id => id === 'history-saved' ? select : null},
+        window: {AtlasInterfaceLanguage: {t(key, values = {}) {
+          said.push(key);
+          return '«' + key.replace(/\\{(\\w+)\\}/g, (m, name) => String(values[name])) + '»';
+        }}},
+        async fetch() {
+          return {ok: true, async json() { return {histories: [
+            {id: 'h1', seed: 7, duration_myr: 300, snapshot_count: 16, painted_plates: true}]}; }};
+        }});
+      return controller.refreshSaved('h1', () => true).then(() => ({said, html: select.innerHTML}));
+    """)
+    assert {"Seed {seed}", "{count} eras", "painted plates"} <= set(result["said"])
+    assert "«Seed 7»" in result["html"] and "«16 eras»" in result["html"]
+    assert "«painted plates»" in result["html"]
+
+
 def test_history_composition_carries_editor_and_forwards_commands():
     from app_composition_probe import run_app_section
     result = run_app_section("history", """

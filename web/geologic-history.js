@@ -432,11 +432,11 @@
           : '';
         const ahead = Number(row.lookahead_myr || 0);
         return [
-          `Seed ${row.seed ?? '?'}`,
+          say('Seed {seed}', { seed: row.seed ?? '?' }),
           say('{age} million years', { age: Math.round(Number(row.duration_myr || 0)) })
             + (ahead ? ` (${say('{years} million years ahead', { years: Math.round(ahead) })})` : ''),
-          `${row.snapshot_count ?? 0} eras`,
-          row.painted_plates ? 'painted plates' : '',
+          say('{count} eras', { count: row.snapshot_count ?? 0 }),
+          row.painted_plates ? say('painted plates') : '',
           row.aged_from ? t('Aged from {world}', { world: row.aged_from }) : '',
           when,
         ].filter(Boolean).join(' · ');
