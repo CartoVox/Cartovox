@@ -2358,7 +2358,7 @@
           const pending = confirm({
             eyebrow: say('Deep Time'),
             title: say('The world you’re about to make'),
-            description: say('A new world in the Library, made from the {age} million years era of seed {seed}. This history and your other worlds stay as they are.', { age, seed }),
+            description: say('A new world in the Library, made from seed {seed} at {age} million years. This history and your other worlds stay as they are.', { age, seed }),
             confirmLabel: say('Build this world'),
             content: box,
             wide: true,
