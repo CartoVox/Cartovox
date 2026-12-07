@@ -7022,6 +7022,18 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
      and each planar control's explanation as a line under it
      (planar-steps.js). */
   .planar-hint { color: var(--ink-2); font-size: var(--text-xs); line-height: 1.35; }
+  /* A preset menu's choices as small pictures under it (presetPictures):
+     each name wraps rather than being cut off. */
+  .shape-preset-pictures { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.5rem), 1fr));
+    gap: var(--space-2); }
+  .shape-preset-picture { display: grid; justify-items: center; align-content: start; gap: var(--space-1); min-width: 0;
+    padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--sheet-2);
+    color: var(--ink-2); font-size: var(--text-xs); line-height: 1.3; text-align: center; cursor: pointer; }
+  .shape-preset-picture:hover { background: var(--bg-hover); }
+  .shape-preset-picture[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+  .shape-preset-name { overflow-wrap: anywhere; white-space: normal; }
+  .shape-preset-art { display: block; width: 100%; }
+  .shape-preset-art .shape-preview-svg { width: 100%; max-width: 5.5rem; max-height: 4.5rem; }
   .shape-preview { align-content: start; }
   .ring-stage.shape-preview { grid-template-rows: none; }
   .shape-preview-svg { display: block; width: 100%; max-width: 440px; height: auto; max-height: 52vh; margin-inline: auto; overflow: visible; }

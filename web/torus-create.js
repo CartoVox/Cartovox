@@ -168,6 +168,13 @@
     section('Doughnut', 'shape');
     const preset = choice('torus_preset', 'Doughnut preset', [['earthlike', 'Earthlike torus'],
       ['thin', 'Thin ring'], ['fat', 'Fat torus'], ['inner_sea', 'Inner sea'], ['custom', 'Custom']]);
+    // Each preset's doughnut to scale, small, beside the menu.
+    const pictures = globalThis.AtlasShapePreviews?.presetPictures(preset, (host, key) => {
+      const {torus_major_km: major_km, torus_aspect: aspect, torus_density_gcc: density_gcc} = PRESETS[key];
+      const facts = shape({major_km, aspect, density_gcc});
+      globalThis.AtlasShapePreviews.drawTorus(host, {major_km, aspect, outer_km: facts.outer_km,
+        inner_km: facts.inner_km, wide_by: facts.wide_by}, {bare: true});
+    });
     const major = number('torus_major_km', 'Major radius R (km)', 6114, 500, 6366, 'any');
     const aspect = number('torus_aspect', 'Aspect R / r', 2.04, 1.1, 12, 'any');
     const density = number('torus_density_gcc', 'Density (g/cm³)', 5.51, 1, 12, 'any');
@@ -277,6 +284,7 @@
       for (const set of brief.querySelectorAll('fieldset')) {
         set.toggleAttribute('data-empty', ![...set.children].some(child => child.tagName !== 'LEGEND' && !child.hidden));
       }
+      pictures?.sync();
       steps?.summarise();
     }
     /* The section in a phrase: "tube 38% wider than tall, its narrow end

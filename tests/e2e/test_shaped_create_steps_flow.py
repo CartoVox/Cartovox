@@ -52,8 +52,17 @@ def test_the_flat_world_walks_steps_beside_its_sheet(atlas_page):
     expect(dialog.locator('label:has([name=flat_outline]) .planar-hint')).to_be_visible()
     _fits(page, '#flat-world-dialog')
 
-    # A preset redraws the sheet: an ellipse under two suns.
-    dialog.get_by_role('combobox', name='Preset', exact=True).select_option('twins')
+    # A preset redraws the sheet: an ellipse under two suns. Each preset is
+    # a small picture under the menu too, and choosing one chooses it there.
+    pictures = dialog.locator('.shape-preset-pictures button')
+    expect(pictures).to_have_count(5)
+    twins = pictures.filter(has_text='Twin-sun basin')
+    expect(twins.locator('ellipse.shape-preview-night')).to_have_count(1)
+    expect(twins.locator('circle.shape-preview-sun')).to_have_count(2)
+    expect(pictures.filter(has_text='Continental')).to_have_attribute('aria-pressed', 'true')
+    twins.click()
+    expect(dialog.get_by_role('combobox', name='Preset', exact=True)).to_have_value('twins')
+    expect(twins).to_have_attribute('aria-pressed', 'true')
     expect(sheet.locator('ellipse.shape-preview-night')).to_have_count(1)
     expect(sheet.locator('circle.shape-preview-sun')).to_have_count(2)
     # Next checks this step's own fields and stays on it.
@@ -102,8 +111,11 @@ def test_the_doughnut_walks_steps_beside_its_shape(atlas_page):
     hole = shape.locator('circle.shape-preview-hole')
     earthlike_hole = float(hole.get_attribute('r'))
     _fits(page, '#torus-dialog')
-    # The thin ring: a big hole, a round tube.
-    dialog.locator('[name=torus_preset]').select_option('thin')
+    # The thin ring: a big hole, a round tube, chosen from its picture.
+    pictures = dialog.locator('.shape-preset-pictures button')
+    expect(pictures).to_have_count(4)
+    pictures.filter(has_text='Thin ring').click()
+    expect(dialog.locator('[name=torus_preset]')).to_have_value('thin')
     assert float(hole.get_attribute('r')) > 3 * earthlike_hole
     assert wide_by() == pytest.approx(1.06, abs=0.02)
     # An Advanced field that is wrong is brought back to be shown.

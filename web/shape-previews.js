@@ -113,8 +113,9 @@
 
   /* The flat world: the sheet to its own proportions, its edge, the sun's
      mean path and the season's inner and outer paths, the light at one
-     moment (the reach round the sun) and a candidate's relief under it. */
-  function drawFlat(host, values, image = null) {
+     moment (the reach round the sun) and a candidate's relief under it.
+     `bare` leaves out the scale bar, for a preset's small picture. */
+  function drawFlat(host, values, image = null, {bare = false} = {}) {
     const g = flatGeometry(values);
     const span = Math.max(g.width_km, g.height_km);
     const px = 360 / span;
@@ -123,7 +124,7 @@
     const pad = 14;
     const cx = pad + w / 2;
     const cy = pad + h / 2;
-    const svg = picture(host, `0 0 ${w + 2 * pad} ${h + 2 * pad + 18}`, t('The flat world from above'));
+    const svg = picture(host, `0 0 ${w + 2 * pad} ${h + 2 * pad + (bare ? 0 : 18)}`, t('The flat world from above'));
     const clipId = (host.id || 'flat') + '-sheet-clip';
     const clip = svgNode('clipPath', {id: clipId});
     const shape = () => g.outline === 'ellipse'
@@ -165,33 +166,35 @@
     for (const [x, y] of suns) {
       svg.append(svgNode('circle', {cx: cx + x * px, cy: cy + y * px, r: 5, class: 'shape-preview-sun'}));
     }
-    scaleBar(svg, pad, h + 2 * pad + 12, px, g.width_km);
+    if (!bare) scaleBar(svg, pad, h + 2 * pad + 12, px, g.width_km);
     return g;
   }
 
   /* The doughnut from above (the hole, the tube and its centre line) and
      side on (the spin axis and the tube's section either side), to one
-     scale. */
-  function drawTorus(host, facts) {
+     scale. `bare` leaves out the words and the scale bar, for a preset's
+     small picture. */
+  function drawTorus(host, facts, {bare = false} = {}) {
     const g = torusGeometry(facts);
     if (![g.outer_radius_km, g.hole_radius_km, g.tall_km].every(Number.isFinite) || !(g.outer_radius_km > 0)) return g;
     const size = 320;
     const px = (size / 2 - 10) / g.outer_radius_km;
     const side = g.tall_km * px;
-    const top = 22;
-    const height = top + size + 30 + side + 40;
+    const top = bare ? 0 : 22;
+    const below = bare ? 10 : 30;
+    const height = top + size + below + side + (bare ? 12 : 40);
     const svg = picture(host, `0 0 ${size} ${height}`, t('The doughnut planet from above and side on'));
     const c = size / 2;
     const cy = top + c;
-    svg.append(svgNode('text', {x: 0, y: 14, class: 'shape-preview-label'}, t('From above')));
+    if (!bare) svg.append(svgNode('text', {x: 0, y: 14, class: 'shape-preview-label'}, t('From above')));
     svg.append(svgNode('circle', {cx: c, cy, r: g.outer_radius_km * px, class: 'shape-preview-ground'}));
     svg.append(svgNode('circle', {cx: c, cy, r: g.hole_radius_km * px, class: 'shape-preview-hole'}));
     svg.append(svgNode('circle', {cx: c, cy, r: g.major_km * px, class: 'shape-preview-path'}));
-    if (g.hole_radius_km * px > 40) {
+    if (!bare && g.hole_radius_km * px > 40) {
       svg.append(svgNode('text', {x: c, y: cy + 4, class: 'shape-preview-label', 'text-anchor': 'middle'}, t('The hole')));
     }
-    svg.append(svgNode('text', {x: 0, y: top + size + 20, class: 'shape-preview-label'}, t('Side on')));
-    const y = top + size + 30 + side / 2;
+    if (!bare) svg.append(svgNode('text', {x: 0, y: top + size + 20, class: 'shape-preview-label'}, t('Side on')));
+    const y = top + size + below + side / 2;
     svg.append(svgNode('line', {x1: c, y1: y - side / 2 - 10, x2: c, y2: y + side / 2 + 10, class: 'shape-preview-axis'}));
     for (const sense of [-1, 1]) {
       const centre = c + sense * g.major_km * px;
@@ -200,7 +203,7 @@
       svg.append(svgNode('ellipse', {cx: (outer + inner) / 2, cy: y, rx: Math.abs(outer - inner) / 2,
         ry: Math.max(0.5, side / 2), class: 'shape-preview-ground'}));
     }
-    scaleBar(svg, 0, height - 6, px, 2 * g.outer_radius_km);
+    if (!bare) scaleBar(svg, 0, height - 6, px, 2 * g.outer_radius_km);
     return g;
   }
 
@@ -242,6 +245,53 @@
     return seen.map(id => [id, ZONES.find(zone => zone[1] === id)[2]]);
   }
 
+  /* A preset menu's choices as small pictures, drawn by the code above at
+     small size, put after the menu's label: a button each that chooses
+     its preset as the menu does (the menu stays, and says which is
+     chosen). `draw(host, value)` draws one preset bare into its host. */
+  function presetPictures(select, draw) {
+    const holder = document.createElement('div');
+    holder.className = 'shape-preset-pictures';
+    holder.setAttribute('role', 'group');
+    const named = select.getAttribute('aria-labelledby');
+    if (named) holder.setAttribute('aria-labelledby', named);
+    const buttons = [];
+    for (const option of select.options) {
+      if (option.value === 'custom') continue;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'shape-preset-picture';
+      button.dataset.preset = option.value;
+      const art = document.createElement('span');
+      art.className = 'shape-preset-art';
+      // The flat sheet's clip is named after its host.
+      art.id = `${select.id || select.name}-picture-${option.value}`;
+      draw(art, option.value);
+      art.querySelector('svg')?.setAttribute('aria-hidden', 'true');
+      const name = document.createElement('span');
+      name.className = 'shape-preset-name';
+      name.textContent = option.textContent;
+      if (option.dataset.i18n) name.dataset.i18n = option.dataset.i18n;
+      button.append(art, name);
+      button.addEventListener('click', () => {
+        if (select.value === option.value) return;
+        select.value = option.value;
+        for (const kind of ['input', 'change']) select.dispatchEvent(new Event(kind, {bubbles: true}));
+      });
+      buttons.push(button);
+    }
+    holder.append(...buttons);
+    const sync = () => {
+      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.preset === select.value));
+    };
+    // A setting moved by hand makes the menu Custom; the pictures follow.
+    select.form?.addEventListener('input', sync);
+    select.form?.addEventListener('change', sync);
+    sync();
+    (select.closest('label') || select).after(holder);
+    return {holder, sync};
+  }
+
   return Object.freeze({flatGeometry, torusGeometry, discClimateLat, discZones, discLegend,
-    drawFlat, drawTorus, drawDisc, ZONES, PATH_SHARE});
+    drawFlat, drawTorus, drawDisc, presetPictures, ZONES, PATH_SHARE});
 }));

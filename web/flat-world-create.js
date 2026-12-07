@@ -99,6 +99,11 @@
           steps.summarise();
         }});
       steps.adopt(status);
+      // Each recipe's sheet, small, beside the menu: its outline, edge and suns.
+      const pictures = win.AtlasShapePreviews?.presetPictures(fields.recipe, (host, key) => {
+        win.AtlasShapePreviews.drawFlat(host, {...Object.fromEntries(new win.FormData(form)), ...recipes[key]},
+          null, {bare: true});
+      });
       /* The sheet as it is set: its outline and edge, the sun's path and
          the reach of its light (shape-previews.js). */
       function draw() {
@@ -121,6 +126,7 @@
           field.closest('label').hidden = disabled;
         }
         draw();
+        pictures?.sync();
         steps.summarise();
       }
       brief.addEventListener('input', event => {
