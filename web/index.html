@@ -3277,6 +3277,22 @@
                 </div>
                 <input id="history-timeline" type="range" min="0" max="0" value="0" step="1"
                        aria-label="Select a geological era" data-i18n-attrs="aria-label">
+                <div id="history-timeline-events" hidden>
+                  <div id="history-event-track" class="history-event-track" role="group" aria-label="Timeline events" data-i18n-attrs="aria-label"></div>
+                  <details class="history-event-details">
+                    <summary data-i18n="Timeline events">Timeline events</summary>
+                    <div class="history-event-filters" role="group" aria-label="Filter timeline events" data-i18n-attrs="aria-label">
+                      <button type="button" class="pill-btn" data-history-event-filter="all" aria-pressed="true" data-i18n="All events">All events</button>
+                      <button type="button" class="pill-btn is-rift" data-history-event-filter="rift" aria-pressed="false" data-i18n="Rifts">Rifts</button>
+                      <button type="button" class="pill-btn is-collision" data-history-event-filter="collision" aria-pressed="false" data-i18n="Collisions">Collisions</button>
+                      <button type="button" class="pill-btn is-mountain" data-history-event-filter="mountain" aria-pressed="false" data-i18n="Mountain belts">Mountain belts</button>
+                      <button type="button" class="pill-btn is-supercontinent" data-history-event-filter="supercontinent" aria-pressed="false" data-i18n="Supercontinents">Supercontinents</button>
+                      <button type="button" class="pill-btn is-ice" data-history-event-filter="ice" aria-pressed="false" data-i18n="Ice ages">Ice ages</button>
+                    </div>
+                    <ol id="history-event-list" class="history-event-list"></ol>
+                    <p id="history-event-empty" hidden role="status" data-i18n="No events of this kind in the saved eras.">No events of this kind in the saved eras.</p>
+                  </details>
+                </div>
                 <div class="history-actions history-era-actions">
                   <button id="btn-select-era" class="btn btn-ghost" type="button" data-i18n="Keep this era as foundation">Keep this era as foundation</button>
                   <button id="btn-promote-era" class="btn btn-primary" type="button" disabled data-i18n="Generate a finished world from it">Generate a finished world from it</button>
@@ -3324,6 +3340,7 @@
                     <strong id="history-age"></strong>
                     <span id="history-phase" data-i18n="assembled supercontinent">assembled supercontinent</span>
                     <span id="history-relative" class="history-relative"></span>
+                    <span id="history-event-caption" class="history-event-caption" hidden></span>
                   </div>
                 </div>
               </div>
@@ -13374,6 +13391,7 @@
   <script src="svg-islands.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="deep-time-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="deep-time-viewer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
+  <script src="deep-time-events.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="geologic-history.js" defer type="application/x-cartovox-workspace" data-workspace-asset="history"></script>
   <script src="map-density.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

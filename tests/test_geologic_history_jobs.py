@@ -236,6 +236,7 @@ def test_actual_async_job_matches_direct_solver_and_saved_fields_exactly(tmp_pat
     assert [row["name"] for row in archived.pop("supercontinents")]
     # So is the orbit the run used, read from its saved config.
     assert isinstance(archived.pop("orbit_run", {}), dict)
+    assert isinstance(archived.pop("timeline_events"), list)
     for snapshot in archived["snapshots"]: snapshot.pop("frame_url", None)
     assert archived == expected
     with np.load(final / "history_data.npz") as actual, np.load(expected_dir / "history_data.npz") as baseline:

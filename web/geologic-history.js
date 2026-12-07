@@ -270,6 +270,13 @@
         else startHistoryPlayback();
       }
 
+      const timelineEvents = win.AtlasDeepTimeEvents?.create({
+        document: doc, say, listen, jump: index => {
+          stopHistoryPlayback();
+          renderGeologicSnapshot(index);
+        },
+      });
+
       function renderGeologicSnapshot(index) {
         const history = state.activeGeologicHistory;
         if (!history?.snapshots?.length) return;
@@ -281,6 +288,7 @@
         elements.historyTimeline.value = String(state.activeGeologicSnapshot);
         syncPlayback();
         viewer?.render(history, state.activeGeologicSnapshot);
+        timelineEvents?.render(history, state.activeGeologicSnapshot);
         elements.historyFrame.src = viewer?.frameUrl(snapshot) || snapshot.frame_url || '';
         doc.getElementById('history-age').textContent =
           say('{age} million years', { age: Math.round(snapshot.age_myr) });
@@ -2098,6 +2106,10 @@
         listen(elements.historyPlaySpeed, 'change', () => {
           if (state.historyPlaybackTimer) startHistoryPlayback();
         });
+        if (timelineEvents) {
+          timelineEvents.init();
+          listen(win, 'atlas:interface-language-changed', timelineEvents.relabel);
+        }
         listen(doc, 'visibilitychange', () => {
           if (doc.hidden) stopHistoryPlayback();
         });

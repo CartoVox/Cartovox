@@ -65,7 +65,9 @@ def valid_history_manifest(manifest: Any) -> bool:
 
 def history_response(history_id: str,
                      manifest: Mapping[str, Any]) -> dict[str, Any]:
-    """Add local HTTP frame URLs to a durable history manifest."""
+    """Add frame URLs and timeline annotations to a durable history manifest."""
+    from world.geologic_timeline import public_timeline_events
+
     public = dict(manifest)
     public.setdefault("climate_forcing", {
         "illumination_mode": (manifest.get("config") or {}).get("illumination_mode", "rotating"),
@@ -87,6 +89,7 @@ def history_response(history_id: str,
                 f"/api/geologic-history/{urllib.parse.quote(history_id)}/frame/"
                 f"{urllib.parse.quote(filename)}")
         public["snapshots"].append(row)
+    public["timeline_events"] = public_timeline_events(public["snapshots"])
     return public
 
 
