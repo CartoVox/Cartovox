@@ -87,8 +87,9 @@ def test_hover_reading_lines_say_what_and_why():
     assert result["wind"].startswith("trade easterlies: from the ENE, 5.9 m/s — Bent west.")
     assert result["calm"].startswith("westerlies: calm, 0.0 m/s")
     assert result["biome"] == "Wetland / marsh · Aw Tropical savanna, dry winter · 26.2 °C · 737 mm"
-    assert result["relief"] == "sea floor -3000 m · Open ocean"
-    assert "6,841 km² drains through here" in result["drainage"]
+    # Figures group thousands with a no-break space (web/formatting.js).
+    assert result["relief"] == "sea floor -3\u00a0000 m · Open ocean"
+    assert "6\u00a0841 km² drains through here" in result["drainage"]
     assert result["none"] == "" and result["layers"] >= 10
     assert result["coord"] == "12.3°S 56.8°E"
 
