@@ -996,7 +996,7 @@ a { color: inherit; text-decoration: none; }
 .history-continuation-actions > span { font-size: var(--text-xs); color: var(--ink-2); }
 .history-timeline #history-continuation-note { margin: var(--space-2) 0 0; }
 #history-timeline-events { margin-top: -6px; }
-.history-event-track { position: relative; height: 18px; margin: 0 12px; }
+.history-event-track { position: relative; height: 18px; margin: 0 var(--space-3); }
 .history-event-marker {
   position: absolute;
   top: 0;
