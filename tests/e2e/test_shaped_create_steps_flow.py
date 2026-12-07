@@ -138,6 +138,56 @@ def test_the_doughnut_walks_steps_beside_its_shape(atlas_page):
     dialog.get_by_role('button', name='Close Doughnut planet workshop').click()
 
 
+
+@pytest.mark.parametrize("shape,selector,story,settings", [
+    ("flat", "#flat-world-dialog", "a flat world with a wall of ice at the edge",
+     {"flat_edge": "walled"}),
+    ("torus", "#torus-dialog", "a doughnut with fast spin and long seasons",
+     {"torus_spin_hours": "2", "torus_year_earth_days": "900"}),
+    ("ringworld", "#ringworld-dialog", "a cold ring with a dim sun and several moons",
+     {"brightness": "400", "stellar_irradiance_wm2": "400"}),
+])
+def test_workshop_reads_words_and_keeps_authored_choices(atlas_page, shape, selector, story, settings):
+    page = atlas_page.page
+    open_library_shape(page, shape)
+    dialog = page.locator(selector)
+    first_step = _current(dialog)
+    box = dialog.locator(".workshop-story")
+    box.locator("summary").click()
+    use = box.get_by_role("button", name="Use description")
+    expect(use).to_be_disabled()
+    box.get_by_role("textbox").fill(story)
+    use.click()
+    expect(box.get_by_role("status")).to_contain_text("Settings from your words")
+    for name, value in settings.items():
+        expect(dialog.locator(f"[name={name}]")).to_have_value(value)
+    if shape == "flat":
+        expect(box.get_by_role("status")).to_contain_text("No workshop setting for: ice")
+        dialog.locator(".shape-preset-pictures button").filter(has_text="Continental").click()
+        use.click()
+        expect(box.get_by_role("status")).to_contain_text("Kept your settings")
+        expect(dialog.locator("[name=flat_edge]")).to_have_value("sea")
+    elif shape == "ringworld":
+        expect(box.get_by_role("status")).to_contain_text("No workshop setting for: several moons")
+        ring_step(dialog, "light")
+        expect(box).to_be_hidden()
+        dialog.locator("[name=brightness]").select_option("1000")
+        ring_step(dialog, first_step)
+        use.click()
+        expect(box.get_by_role("status")).to_contain_text("Kept your settings")
+        expect(dialog.locator("[name=stellar_irradiance_wm2]")).to_have_value("1000")
+    else:
+        ring_step(dialog, "sun")
+        dialog.locator("[name=torus_year_earth_days]").fill("600")
+        ring_step(dialog, first_step)
+        use.click()
+        expect(box.get_by_role("status")).to_contain_text("Kept your settings for: long seasons")
+        expect(dialog.locator("[name=torus_year_earth_days]")).to_have_value("600")
+    box.get_by_role("textbox").fill(" ")
+    expect(use).to_be_disabled()
+    expect(box.get_by_role("status")).to_have_text("")
+
+
 def test_the_disc_draws_its_climate_rings(atlas_page):
     page = atlas_page.page
     open_library_shape(page, 'disc')

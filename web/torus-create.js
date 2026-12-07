@@ -321,6 +321,7 @@
     let chosen = null;
     const said = input => input.selectedOptions?.[0]?.textContent || input.value;
     steps = window.AtlasPlanarSteps.attach({dialog, form, header, close, main, brief, footer, submit,
+      story: {shape: 'torus', saved: source?.settings, presets: {torus_preset: PRESETS}},
       label: 'Doughnut planet steps', summaryTitle: 'Your doughnut', steps: STEPS,
       rows: () => ({
         shape: [said(preset), t('R {major} km · R / r {aspect}', {major: format(major.valueAsNumber || 0),

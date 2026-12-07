@@ -25,11 +25,120 @@
     return node;
   }
 
+  function attachStory(dialog, form, brief, step, {shape, saved, presets}) {
+    const holder = element('details');
+    holder.dataset.step = step;
+    holder.className = 'ring-wide workshop-story';
+    const label = element('label', 'Describe your world in English (optional)');
+    const input = element('textarea');
+    input.rows = 2;
+    input.maxLength = 4000;
+    label.append(input);
+    const use = button('Use description', apply);
+    use.disabled = true;
+    const status = element('p');
+    status.setAttribute('role', 'status');
+    holder.append(element('summary', 'Describe it'), label, use, status);
+    brief.prepend(holder);
+
+    const protectedFields = new Set(Object.keys(saved || {}));
+    const aliases = [
+      ['brightness', 'stellar_irradiance_wm2', 'torus_star'],
+      ['torus_spin', 'torus_spin_hours', 'day_length_hours'],
+      ['year_length_days', 'torus_year_earth_days'],
+    ];
+    let applying = false;
+    const beforeEdit = new WeakMap();
+    function protect(event) {
+      const {name, value} = event.target;
+      if (applying || !name) return;
+      beforeEdit.set(event, [...form.elements].filter(control => control.name)
+        .map(control => [control, control.value]));
+      protectedFields.add(name);
+      Object.keys(presets[name]?.[value] || {}).forEach(key => protectedFields.add(key));
+    }
+    form.addEventListener('input', protect, true);
+    form.addEventListener('change', protect, true);
+    // A preset or a linked physical control can also move a second field.
+    for (const type of ['input', 'change']) form.addEventListener(type, event => {
+      for (const [control, previous] of beforeEdit.get(event) || []) {
+        if (control.value !== previous) protectedFields.add(control.name);
+      }
+    });
+    function held(name) {
+      return protectedFields.has(name) || aliases.some(group =>
+        group.includes(name) && group.some(key => protectedFields.has(key)));
+    }
+    let revision = 0;
+    dialog.addEventListener('close', () => {
+      revision++;
+      use.disabled = !input.value.trim();
+    });
+    input.addEventListener('input', event => {
+      event.stopPropagation();
+      revision++;
+      use.disabled = !input.value.trim();
+      status.textContent = '';
+    });
+    async function apply() {
+      const thesis = input.value.trim();
+      if (!thesis) return;
+      const version = ++revision;
+      use.disabled = true;
+      try {
+        const response = await fetch('/api/brief/reading', {method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({workshop_shape: shape, thesis})});
+        if (!response.ok) throw new Error();
+        const {proposals, unavailable} = await response.json();
+        if (revision !== version || !dialog.open) return;
+        const applied = [], kept = [];
+        applying = true;
+        for (const {words, fields} of proposals) {
+          const entries = Object.entries(fields);
+          if (entries.some(([key]) => held(key) && String(fields[key]) !== form.elements[key]?.value)) {
+            kept.push(words);
+            continue;
+          }
+          if (!entries.every(([key, value]) => {
+            const control = form.elements[key];
+            if (!control) return false;
+            if (control.disabled && !(key === 'torus_spin_hours' && fields.torus_spin === 'override')
+                && !(key === 'stellar_irradiance_wm2' && fields.torus_star === 'custom')) return false;
+            if (control.options) return [...control.options].some(option => option.value === String(value));
+            return Number.isFinite(Number(value)) && (!control.min || value >= Number(control.min))
+              && (!control.max || value <= Number(control.max));
+          })) {
+            unavailable.push(words);
+            continue;
+          }
+          for (const [key, value] of entries) {
+            const control = form.elements[key];
+            if (control.value === String(value)) continue;
+            control.value = String(value);
+            control.dispatchEvent(new Event('input', {bubbles: true}));
+          }
+          applied.push(words);
+        }
+        status.textContent = [
+          applied.length && t('Settings from your words: {words}', {words: applied.join(', ')}),
+          kept.length && t('Kept your settings for: {words}', {words: kept.join(', ')}),
+          unavailable.length && t('No workshop setting for: {words}', {words: unavailable.join(', ')}),
+        ].filter(Boolean).join(' · ') || t('No workshop settings matched these words.');
+      } catch {
+        if (revision === version) status.textContent = t('Could not read the description. Try again.');
+      } finally {
+        applying = false;
+        if (revision === version) use.disabled = !input.value.trim();
+      }
+    }
+  }
+
   /* `steps` is [[id, title, [lead sentences]], ...], the last one Build.
      `rows()` gives Build's summary: step id → its words. `onReveal(control)`
      brings back a control Simple put away, so its problem can be shown. */
   function attach({dialog, form, header, close, main, brief, footer, submit, steps, label,
-    summaryTitle, rows, onReveal, onStep}) {
+    summaryTitle, rows, onReveal, onStep, story}) {
     dialog.classList.add('ring-steps');
     form.classList.add('ring-steps-form');
     const bar = element('nav');
@@ -67,6 +176,7 @@
     lead.className = 'ring-steps-lead';
     intro.append(count, title, lead);
     main.prepend(intro);
+    if (story) attachStory(dialog, form, brief, steps[0][0], story);
 
     let summaryList = null;
     if (rows) {

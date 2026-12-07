@@ -6940,6 +6940,9 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
   .ring-steps .ringworld-brief fieldset { margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
   .ring-steps .ringworld-brief fieldset > p { grid-column: 1 / -1; margin: 0; }
+  .workshop-story textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+  .workshop-story > * + * { margin-top: var(--space-2); }
+  .workshop-story p:empty { margin: 0; }
   .ring-depth, .ring-steps .ring-wide { grid-column: 1 / -1; }
   /* A saved globe as the source: its fields down one side, the globe the
      belt's line is picked on down the other. */

@@ -76,8 +76,10 @@
       let picture = null;
       const said = name => fields[name].selectedOptions?.[0]?.textContent || fields[name].value;
       const format = value => Number(value).toLocaleString(undefined, {maximumSignificantDigits: 4});
+      const status = form.querySelector('[role=status]');
       const steps = win.AtlasPlanarSteps.attach({dialog, form, header: dialog.querySelector('header'), close,
         main: form.querySelector('.ring-steps-main'), brief, footer, submit, steps: STEPS,
+        story: {shape: 'flat', saved: source?.settings, presets: {recipe: recipes}},
         label: 'Flat world steps', summaryTitle: 'Your flat world',
         rows: () => ({
           sheet: [said('recipe'), said('flat_outline'), t('{width} × {height} km', {
@@ -87,7 +89,6 @@
           candidates: [chosen ? t('Selected seed {seed}', {seed: chosen.seed})
             : fields.seed.value ? t('Seed {seed}', {seed: fields.seed.value}) : t('A new random seed')],
         })});
-      const status = form.querySelector('[role=status]');
       const controls = win.AtlasPlanarWorkshop.attach({ring: false, dialog, form, brief,
         results: form.querySelector('.ringworld-results'), footer, close, submit, batch: fields.count,
         status, payload: () => request(Object.fromEntries(new win.FormData(form))),

@@ -550,6 +550,7 @@
     // lost by going to another. Next checks the step's own fields; one
     // Simple put away is brought back by Advanced so its problem shows.
     const steps = window.AtlasPlanarSteps.attach({dialog, form, header, close, main, brief, footer, submit,
+      story: {shape: 'ringworld', saved: source?.settings, presets: {recipe: recipes, scale: SCALES}},
       steps: STEPS, label: 'Ringworld steps', summaryTitle: 'Your ring', rows,
       onReveal: control => {
         if (control.closest('label')?.hidden && depth.value !== 'advanced') {

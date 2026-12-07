@@ -30,6 +30,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Create and Sky setup
 
+- In Flat world, Doughnut planet and Ringworld, describe the world in English to fill in matching settings. The workshop keeps choices you already made and shows which words it could use.
 - Explore seven new Discover worlds, including a six-sector ring, a two-sided disc, a three-moon coast and a world shaped by 200 million years of plate motion.
 - New worlds start on Planet. Set up the world yourself, write a story, or use both. CartoVox reads the story locally. Its suggestions and candidate explanations link to the settings they affect. In Story and Limits, Words the brief understands lets you insert examples into the story, Must have, Prefer or Avoid.
 - Import a map onto a flat world, either or both faces of a disc, a ringworld or a doughnut planet. Preview how it fits and where the edges meet. Flat worlds, ringworlds and doughnut planets have illustrated start cards and keep the name you enter at Build.

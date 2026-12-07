@@ -110,6 +110,9 @@ def post_brief_reading(body: Mapping[str, Any]) -> JsonResponse:
         return JsonResponse({"error": "thesis must be text"}, 400)
     if isinstance(thesis, str) and len(thesis) > 4000:
         return JsonResponse(error_body(Text("A thesis is at most 4000 characters")), 400)
+    if body.get("workshop_shape") in ("flat", "torus", "ringworld"):
+        from world.shaped_story import read_workshop_story
+        return JsonResponse(read_workshop_story(body["workshop_shape"], thesis or ""))
     brief = body.get("brief") if isinstance(body.get("brief"), dict) else None
     settings = body.get("settings") if isinstance(body.get("settings"), dict) else None
     profile = body.get("planet_profile")
