@@ -237,3 +237,60 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     atlas_page.open_workspace("create", "history")
     page.wait_for_function(
         "() => document.getElementById('generation-dock').classList.contains('hidden')")
+
+
+@pytest.mark.viewports('desktop', reason='one layout is enough for a camera check')
+def test_closeup_on_a_continent_looks_closer_there(atlas_page):
+    """Tools › Close-up on a zoomed continent looked closer nowhere: it stayed
+    armed and fired on the World map later, far out (YouTube stream, 1:07)."""
+    page = atlas_page.page
+    world_dir = _build_world()
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
+    atlas_page.wait_for_map_ready()
+    world_view = page.evaluate("() => JSON.stringify([state.mapZoom, state.mapPan, state.activeLayer])")
+    atlas_page.open_world_tool("#btn-continents")
+    page.locator("#continents-panel .continent-card").first.wait_for(state="visible", timeout=120_000)
+    listing = page.evaluate(
+        "async id => (await (await fetch(`/api/worlds/${id}/continents`)).json()).continents", WORLD_ID)
+    number = min((row for row in listing if _roads_on(world_dir, row["bounds"]["label"])),
+                 key=lambda row: (row["levels"]["standard"]["tile_count"], row["area_km2"]))["number"]
+    card = page.locator(f'#continents-panel .continent-card[data-continent="{number}"]')
+    if card.locator('[data-continent-action="generate"]').count():
+        card.locator('[data-continent-action="generate"]').click()
+    card.locator('.continent-card-status[data-status="generated"]').wait_for(timeout=600_000)
+    card.locator('[data-continent-action="open"]').click()
+    _drawn(page, "relief")
+    page.locator("#btn-zoom-in").click()
+    _drawn(page, "relief")
+
+    # --- the guard ---
+    atlas_page.open_world_tool("#btn-region-lens")
+    box = page.locator("#continent-canvas").bounding_box()
+    x, y = box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.55
+    clicked = page.evaluate("([x, y]) => AtlasContinentMaps.instance.placeAt(x, y)", [x, y])
+    scale = page.evaluate("AtlasContinentMaps.instance.camera().scale")
+    page.mouse.click(x, y)
+    page.wait_for_function(
+        "() => !document.getElementById('continent-stage').hasAttribute('data-flying')")
+    centre = page.evaluate("""() => { const r = document.getElementById('continent-canvas').getBoundingClientRect();
+      return AtlasContinentMaps.instance.placeAt(r.left + r.width / 2, r.top + r.height / 2); }""")
+    assert page.evaluate("AtlasContinentMaps.instance.isOpen()")
+    assert page.evaluate("AtlasContinentMaps.instance.camera().scale") > scale * 2
+    assert abs(centre["lat"] - clicked["lat"]) < 0.3 and abs(centre["lon"] - clicked["lon"]) < 0.5
+    assert not page.evaluate("state.regionLensArmed")
+    assert page.locator("#region-explorer").is_hidden()
+    assert page.locator("#btn-region-lens").get_attribute("aria-pressed") == "false"
+
+    # Armed then left: the World map's next click is not a close-up.
+    atlas_page.open_world_tool("#btn-region-lens")
+    page.locator("#continent-scope-world").click()
+    page.wait_for_function("() => document.getElementById('continent-stage').hidden")
+    assert not page.evaluate("state.regionLensArmed")
+    assert page.evaluate(
+        "() => JSON.stringify([state.mapZoom, state.mapPan, state.activeLayer])") == world_view
+    img = page.locator("#active-map-img").bounding_box()
+    page.mouse.click(img["x"] + img["width"] * 0.3, img["y"] + img["height"] * 0.4)
+    page.wait_for_timeout(1500)
+    assert page.locator("#region-explorer").is_hidden()

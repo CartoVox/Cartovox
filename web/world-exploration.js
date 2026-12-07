@@ -1284,9 +1284,13 @@
         regionRequest += 1;
         state.pendingRegion = null;
         elements.regionExplorer?.classList.add('hidden');
+        // A continent or region map open over the World map takes the
+        // click itself and looks closer there (continent-maps.js
+        // closeUpAt); the hidden World map's view is left as it is.
+        const ownMap = win.AtlasContinentMaps?.instance?.isOpen?.();
         const view = currentMapView();
-        if (!view || view.layout !== 'world-map'
-            || view.inspectable === false) selectMapView('relief');
+        if (!ownMap && (!view || view.layout !== 'world-map'
+            || view.inspectable === false)) selectMapView('relief');
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent =
             t('Choose the centre of the close-up');

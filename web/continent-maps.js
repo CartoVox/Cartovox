@@ -82,6 +82,8 @@
   });
   /* A flight to a found place, in ms (none with reduced motion). */
   const FLIGHT_MS = 420;
+  // How much closer Tools > Close-up brings the spot clicked on this map.
+  const CLOSE_UP_ZOOM = 4;
   // A map opened from the World map dives in from where the World map
   // shows it, over this long; from this much further out than its fit
   // when the World map does not show it.
@@ -1671,6 +1673,29 @@
       return true;
     }
 
+    /* Tools > Close-up armed while this map is open (world-exploration.js
+       setRegionLensArmed): the click is the spot to look closer at, on this
+       map. The World map's close-up reads the coarse world cells, coarser
+       than this map's own, and its lens left armed fired on the World map
+       after the map was left (YouTube stream, 1:07). The map flies in on
+       the spot; past Standard's cells its finer detail is built there
+       (scheduleDetail, run when the flight comes to rest). */
+    function closeUpAt(x, y) {
+      if (!open || !appState().regionLensArmed) return false;
+      win.setRegionLensArmed?.(false);
+      if (open.projection !== 'laea') {
+        zoomBy(CLOSE_UP_ZOOM, x, y);
+        return true;
+      }
+      const { width, height } = size();
+      const camera = open.camera;
+      const frame = open.info.frame;
+      const fx = (camera.cx + (x - width / 2) / camera.scale) / frame.width;
+      const fy = (camera.cy + (y - height / 2) / camera.scale) / frame.height;
+      flyTo(Math.min(1, Math.max(0, fx)), Math.min(1, Math.max(0, fy)), camera.scale * CLOSE_UP_ZOOM);
+      return true;
+    }
+
     /* A click while a tool places something: its spot, on the frame; on a
        projection sheet, the spot of the map's own frame the server reads
        under it (world/continent_projections.py sheet_point), as a reading
@@ -2871,6 +2896,9 @@
     function close() {
       openRequest += 1;
       if (!open) return;
+      // A Close-up armed on this map is put down with it: armed, it took
+      // the next click on the World map, far from where the author was.
+      if (appState().regionLensArmed) win.setRegionLensArmed?.(false);
       const worldLayer = open.worldLayer;
       closeCard();
       closeFind(true);
@@ -5776,7 +5804,7 @@
     function showHoverPlace(event) {
       const readout = el('map-mouse-coords');
       if (!readout || !open?.camera || open.projection !== 'laea') return;
-      if (measurer?.isOn()) return;
+      if (measurer?.isOn() || appState().regionLensArmed) return;
       const rect = canvas.getBoundingClientRect();
       const { width, height } = size();
       const camera = open.camera;
@@ -5843,8 +5871,10 @@
           const rect = canvas.getBoundingClientRect();
           const x = event.clientX - rect.left;
           const y = event.clientY - rect.top;
-          // Measuring takes the click as a point; else a name, or a
-          // place's mark, opens its card; elsewhere, a reading.
+          // Tools > Close-up looks closer here; measuring takes the click
+          // as a point; else a name, or a place's mark, opens its card;
+          // elsewhere, a reading.
+          if (closeUpAt(x, y)) return;
           if (measurer?.click(x, y)) return;
           if (placeToolPoint(x, y)) return;
           if (pickToolPoint(x, y)) return;
