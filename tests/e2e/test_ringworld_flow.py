@@ -62,7 +62,7 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     cards = form.locator('.ringworld-cards article')
     cards.nth(2).wait_for(timeout=120000)
     form.locator('.ringworld-filters summary').click()
-    minimum = form.get_by_label('Minimum peak elevation (m)', exact=True)
+    minimum = form.get_by_role('spinbutton', name='Minimum peak elevation (m)', exact=True)
     minimum.fill('999999')
     assert cards.count() == 0
     minimum.fill('')
