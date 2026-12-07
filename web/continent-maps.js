@@ -6461,8 +6461,7 @@
         host.addEventListener(type, event => event.stopPropagation());
       });
       win.AtlasMapShell?.instance?.attach(shellEngine());
-      // A click anywhere but the map's own Export menu puts it away (the
-      // stage's own clicks are onStageClick's).
+      // A new map look (Classic, Parchment…) redraws the open sheet and its key.
       doc.addEventListener('cartovox:map-look-changed', event => {
         if (!open || event.detail?.worldId !== open.worldId) return;
         open.keys.clear();
@@ -6470,6 +6469,8 @@
         win.renderMapLayerLegend?.(null);
         draw();
       });
+      // A click anywhere but the map's own Export menu puts it away (the
+      // stage's own clicks are onStageClick's).
       doc.addEventListener('cartovox:colour-ramps-changed', event => {
         if (open && event.detail?.worldId === open.worldId) {
           open.keys.clear();
