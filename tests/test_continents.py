@@ -430,23 +430,24 @@ def test_a_far_island_on_the_frame_edge_is_taken_in_whole_but_a_neighbour_is_not
     assert 0 < seen[island]["inside"] < seen[island]["cells"]
     assert 0 < seen[neighbour]["inside"] < seen[neighbour]["cells"]
 
-    # The whole-island frame holds the island whole, with the sea margin,
-    # and still only part of the neighbour.
+    # The settled frame holds the island whole, a World cell clear of the
+    # edge, and still only part of the neighbour.
     seen = continent["in_frame"]
     assert seen[island]["inside"] == seen[island]["cells"]
     assert 0 < seen[neighbour]["inside"] < seen[neighbour]["cells"]
+    clear = cn._edge_clearance_km(grid) - 1e-6
     corners = cn._corners(grid, *np.nonzero(labels == island))
     for detail in continent["frames"].values():
         assert detail.cut_islands == []
         frame = detail.frame
         x, y = frame.forward_km(*corners)
-        assert (x >= frame.x_min_km + cn.SEA_MARGIN_KM).all()
-        assert (x <= frame.x_min_km + frame.w * frame.cell_km - cn.SEA_MARGIN_KM).all()
-        assert (y <= frame.y_max_km - cn.SEA_MARGIN_KM).all()
-        assert (y >= frame.y_max_km - frame.h * frame.cell_km + cn.SEA_MARGIN_KM).all()
-        assert (np.hypot(x, y) <= detail.reach_km - cn.SEA_MARGIN_KM + 1e-7).all()
+        assert (x >= frame.x_min_km + clear).all()
+        assert (x <= frame.x_min_km + frame.w * frame.cell_km - clear).all()
+        assert (y <= frame.y_max_km - clear).all()
+        assert (y >= frame.y_max_km - frame.h * frame.cell_km + clear).all()
+        assert (np.hypot(x, y) <= detail.reach_km - clear + 1e-7).all()
     record = cn.continent_record(str(world), continent["number"])
-    assert record["algorithm"] == "continent-frame-4"
+    assert record["algorithm"] == "continent-frame-5"
     rows_in_frame = {row["label"]: row for row in record["landmasses_in_frame"]}
     assert rows_in_frame[island]["whole"] and not rows_in_frame[neighbour]["whole"]
     assert rows_in_frame[neighbour]["continent"] is not None
@@ -456,3 +457,123 @@ def test_a_far_island_on_the_frame_edge_is_taken_in_whole_but_a_neighbour_is_not
     capped = cn.frame_landmass_levels(grid, labels, mainland, ("standard",),
                                       continents=[mainland, neighbour])["standard"]
     assert capped.cut_islands == [island]
+
+
+def _save(tmp_path, name, grid, land):
+    labels = cn.landmass_labels(grid, land)
+    rows = _rows(grid, labels)
+    world = tmp_path / name
+    world.mkdir()
+    np.savez_compressed(world / "world_data.npz", land=land, landmass_id=labels,
+                        elevation=np.where(land, 500.0, -3000.0).astype(np.float32))
+    summary = {"landmasses": rows, "continent_bounds": cn.continent_bounds(grid, labels, rows)}
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    (world / "world_config.json").write_text(json.dumps({"radius_km": RADIUS}))
+    (world / "world.json").write_text(json.dumps({"id": world.name, "active_revision": "r0001"}))
+    return world, labels
+
+
+def _edge_cells(grid, frame, rows, cols):
+    """Cells whose centre is inside ``frame`` while a corner lies outside."""
+    out = []
+    w_km, h_km = frame.w * frame.cell_km, frame.h * frame.cell_km
+    for r in rows:
+        for c in cols:
+            x, y = frame.forward_km(*cn._corners(grid, np.array([r]), np.array([c])))
+            cx, cy = frame.forward_km(np.array([grid.lat2d_deg[r, c]]),
+                                      np.array([grid.lon2d_deg[r, c]]))
+            centre_in = (0 <= cx[0] - frame.x_min_km < w_km
+                         and 0 <= frame.y_max_km - cy[0] < h_km)
+            corner_out = ((x < frame.x_min_km) | (x > frame.x_min_km + w_km)
+                          | (y > frame.y_max_km) | (y < frame.y_max_km - h_km)).any()
+            if centre_in and corner_out:
+                out.append((r, c))
+    return out
+
+
+def _held_clear(grid, labels, island, detail):
+    """Whether every corner of the island is a World cell inside the frame."""
+    clear = cn._edge_clearance_km(grid) - 1e-6
+    frame = detail.frame
+    x, y = frame.forward_km(*cn._corners(grid, *np.nonzero(labels == island)))
+    return bool((x >= frame.x_min_km + clear).all()
+                and (x <= frame.x_min_km + frame.w * frame.cell_km - clear).all()
+                and (y <= frame.y_max_km - clear).all()
+                and (y >= frame.y_max_km - frame.h * frame.cell_km + clear).all())
+
+
+def _left_out(grid, labels, island, detail):
+    """Whether no corner of the island is inside the frame."""
+    frame = detail.frame
+    x, y = frame.forward_km(*cn._corners(grid, *np.nonzero(labels == island)))
+    return bool(((x < frame.x_min_km) | (x > frame.x_min_km + frame.w * frame.cell_km)
+                 | (y > frame.y_max_km) | (y < frame.y_max_km - frame.h * frame.cell_km)).all())
+
+
+def test_an_island_whose_centres_are_all_inside_but_whose_cells_cross_the_edge_is_taken_whole(tmp_path):
+    """The browser world's smallest continent drew an island sliced at its
+    west edge though every one of its cell centres lay in the frame
+    (continent-frame-5): an island is cut by its cell edges, not centres."""
+    grid, land = _far_island_world()
+    land[91:97, 214:220] = False
+    mainland_only = cn.landmass_labels(grid, land)
+    nominal = cn.frame_landmass(grid, mainland_only, int(mainland_only[80, 180]))
+    found = _edge_cells(grid, nominal.frame, range(92, 100), range(196, 212))
+    assert found, "no cell straddles the frame's south edge with its centre inside"
+    r, c = found[0]
+    land[r - 1:r + 1, c:c + 2] = True
+    world, labels = _save(tmp_path, "world_edge_island", grid, land)
+    island = int(labels[r, c])
+    analysis = cn.analyse(str(world))
+    assert analysis["membership"][island]["distance_km"] > cn.NEARBY_ISLAND_KM + cn.world_cell_km(grid)
+    continent = next(x for x in analysis["continents"] if x["label"] == int(labels[80, 180]))
+
+    # Counted by centres, the nominal frame held the island whole: the bug.
+    seen = cn.in_frame(grid, nominal, labels)
+    assert seen[island]["inside"] == seen[island]["cells"]
+    assert island in cn._edge_islands(
+        cn._island_corners(grid, labels, nominal.frame.lat0, nominal.frame.lon0,
+                           {int(labels[80, 180]), int(labels[80, 150])}),
+        (nominal.frame.x_min_km, nominal.frame.x_min_km + nominal.frame.w * nominal.frame.cell_km,
+         nominal.frame.y_max_km - nominal.frame.h * nominal.frame.cell_km, nominal.frame.y_max_km),
+        nominal.reach_km, 0.0)
+    # The settled frame keeps it whole, clear of the edge, at every level.
+    for detail in continent["frames"].values():
+        assert detail.cut_islands == []
+        assert _held_clear(grid, labels, island, detail)
+
+
+def test_an_island_just_past_the_edge_is_left_out_and_the_land_keeps_its_sea(tmp_path):
+    """The nearer move wins: a long island whose coast runs just past the
+    edge (its drawn coast would touch it) is left out, the edge stopping a
+    World cell short of it, and the mainland keeps at least
+    MIN_SEA_MARGIN_KM of sea on that side."""
+    grid, land = _far_island_world()
+    land[91:97, 214:220] = False
+    mainland = cn.landmass_labels(grid, land)
+    label = int(mainland[80, 180])
+    nominal = cn.frame_landmass(grid, mainland, label)
+    found = _edge_cells(grid, nominal.frame, range(92, 100), range(196, 212))
+    assert found
+    r, c = found[0]
+    land[r + 1:r + 13, c:c + 3] = True   # from the row below the edge, twelve rows south
+    world, labels = _save(tmp_path, "world_long_island", grid, land)
+    island = int(labels[r + 1, c])
+    analysis = cn.analyse(str(world))
+    assert analysis["membership"][island]["distance_km"] > cn.NEARBY_ISLAND_KM + cn.world_cell_km(grid)
+    neighbour = int(labels[80, 150])
+    box = (nominal.frame.x_min_km, nominal.frame.x_min_km + nominal.frame.w * nominal.frame.cell_km,
+           nominal.frame.y_max_km - nominal.frame.h * nominal.frame.cell_km, nominal.frame.y_max_km)
+    corners = cn._island_corners(grid, labels, nominal.frame.lat0, nominal.frame.lon0,
+                                 {label, neighbour})
+    assert island in cn._edge_islands(corners, box, nominal.reach_km, cn._edge_clearance_km(grid))
+    continent = next(x for x in analysis["continents"] if x["label"] == label)
+    mainland_corners = cn._corners(grid, *np.nonzero(labels == label))
+    for detail in continent["frames"].values():
+        assert detail.cut_islands == []
+        assert _left_out(grid, labels, island, detail)
+        frame = detail.frame
+        _x, y = frame.forward_km(*mainland_corners)
+        south = frame.y_max_km - frame.h * frame.cell_km
+        assert float(y.min()) - south >= cn.MIN_SEA_MARGIN_KM - 1e-6
+        assert float(y.min()) - south < cn.SEA_MARGIN_KM

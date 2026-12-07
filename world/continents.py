@@ -70,7 +70,15 @@ SCHEMA_VERSION = 1
 #: is made again, round after round; neighbouring continents are never taken
 #: in. Maps built on an older frame keep drawing it until they are rebuilt
 #: (:func:`map_frame`).
-ALGORITHM = "continent-frame-4"
+#: continent-frame-5 (7 December 2026): an island is cut when its cell
+#: edges, not just its cell centres, cross the frame's edge or come within a
+#: World cell of it (the browser world's smallest continent drew island 34
+#: sliced at its west edge with every centre inside). Each edge then moves,
+#: without re-centring, to the nearest place that crosses no island: the
+#: island is taken in whole or left out, and the framed land keeps at least
+#: half its sea margin. Re-centring round after round ran away across an
+#: archipelago (16,000 km frames on world_19121a02486a).
+ALGORITHM = "continent-frame-5"
 
 #: Detail levels: (target cell in km, the most times finer than the world's
 #: cell it may be). The factor is the power of two nearest the world's cell
@@ -95,11 +103,14 @@ SEA_MARGIN_KM = 300.0
 NEARBY_ISLAND_KM = 2 * SEA_MARGIN_KM
 TILE_CELLS = 512
 HALO_CELLS = 32
-#: Rounds of taking in the islands a frame cuts: each widens the frame, which
-#: can reach another island. An island still cut after the last round (or
-#: one that cannot be projected whole from the centre) stays cut and is
-#: listed in the frame's ``cut_islands``.
+#: Rounds of moving the frame's edges off the islands they would cut
+#: (:func:`_settle_edges`): the edges meet at the corners, so one edge's move
+#: can reach an island on another. An island still cut after the last round
+#: is listed in the frame's ``cut_islands``.
 WHOLE_ISLAND_ROUNDS = 6
+#: The least sea an edge keeps round the framed land when it stops short of
+#: an island it cannot take in.
+MIN_SEA_MARGIN_KM = 0.5 * SEA_MARGIN_KM
 
 #: A plate is the continent's when at least this share of its land rides on
 #: it; the plates under a few coastal cells are its neighbours'.
@@ -405,17 +416,117 @@ def _needed_tiles(grid, frame, x, y, nx, ny):
     return found
 
 
-def _fits(grid, island_mask, lat0, lon0) -> bool:
-    """Whether every corner of an island projects from the centre, inside
-    the plane's reach of the sphere less the sea margin."""
+def _edge_clearance_km(grid) -> float:
+    """Sea kept between the frame's edge and an island it takes in or leaves
+    out: one World cell, the width over which a continent's finer coast is
+    drawn from the World's (a land cell's coast can reach its own edge, and
+    the coast forms move it a little more)."""
+    return float(grid.cell_km if getattr(grid, "plane", False) else world_cell_km(grid))
+
+
+def _plane_box(extent, std_cell):
+    (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
+    return i0 * std_cell, i1 * std_cell, j0 * std_cell, j1 * std_cell
+
+
+def _island_corners(grid, labels, lat0, lon0, skip):
+    """Plane km of every other landmass's outer cell corners, from the
+    centre: label -> (x, y), non-finite where a corner cannot be projected."""
     from .frames import LAEAFrame
     probe = LAEAFrame(lat0, lon0, 1.0, 1, 1, float(grid.radius_km))
-    x, y = probe.forward_km(*_corners(grid, *_boundary_cells(grid, island_mask)))
-    if not (np.isfinite(x).all() and np.isfinite(y).all()):
-        return False
-    if getattr(grid, "plane", False):
-        return True
-    return bool(np.hypot(x, y).max() + SEA_MARGIN_KM <= 2.0 * float(grid.radius_km))
+    rows, cols = _boundary_cells(grid, labels > 0)
+    lab = labels[rows, cols].astype(np.int64)
+    keep = ~np.isin(lab, list(skip))
+    rows, cols, lab = rows[keep], cols[keep], lab[keep]
+    if lab.size == 0:
+        return {}
+    x, y = probe.forward_km(*_corners(grid, rows, cols))
+    lab4 = np.tile(lab, 4)
+    order = np.argsort(lab4, kind="stable")
+    found, starts = np.unique(lab4[order], return_index=True)
+    ends = np.append(starts[1:], order.size)
+    return {int(k): (x[order[a:b]], y[order[a:b]]) for k, a, b in zip(found, starts, ends)}
+
+
+def _edge_islands(corners, box, reach, clear) -> List[int]:
+    """Landmasses the frame's edge (or its reach) runs through: some of
+    their cell corners in the frame or within ``clear`` of its edge, and not
+    all of them ``clear`` inside it. Counted on cell corners, not centres:
+    an island whose centres are all in the frame can still run off it."""
+    x0, x1, y0, y1 = box
+    out = []
+    for k, (x, y) in corners.items():
+        ok = np.isfinite(x) & np.isfinite(y)
+        r = np.hypot(np.where(ok, x, 0.0), np.where(ok, y, 0.0))
+        held = ok & (x >= x0 + clear) & (x <= x1 - clear) & (y >= y0 + clear) \
+            & (y <= y1 - clear) & (r <= reach - clear)
+        if held.all():
+            continue
+        near = ok & (x > x0 - clear) & (x < x1 + clear) & (y > y0 - clear) \
+            & (y < y1 + clear) & (r < reach + clear)
+        if near.any():
+            out.append(k)
+    return sorted(out)
+
+
+def _settle_edges(extent, std_cell, corners, clear, rounds, sphere_km):
+    """Move each edge of the frame off the islands it would run through.
+
+    An edge goes to the nearest place, outward or inward of where the sea
+    margin puts it, that crosses no island and keeps ``clear`` of sea to
+    every island: the island is then taken in whole or left out. An edge
+    never comes nearer the framed land than :data:`MIN_SEA_MARGIN_KM`, and
+    the reach grows over an island it would cut (up to the sphere's
+    ``sphere_km``). Edges meet at the corners, so this runs ``rounds``
+    times or until nothing moves. Nothing is re-centred, so the frame
+    cannot run away across an archipelago."""
+    (n_i0, n_i1), (n_j0, n_j1) = extent["x_cells"], extent["y_cells"]
+    mx0, mx1 = float(extent["edge_x"].min()), float(extent["edge_x"].max())
+    my0, my1 = float(extent["edge_y"].min()), float(extent["edge_y"].max())
+    boxes = {}
+    for k, (x, y) in corners.items():
+        if np.isfinite(x).all() and np.isfinite(y).all():
+            boxes[k] = (float(x.min()), float(x.max()), float(y.min()), float(y.max()),
+                        float(np.hypot(x, y).min()), float(np.hypot(x, y).max()))
+
+    def place(nominal, lo_limit, hi_limit, spans):
+        """The free cell edge nearest ``nominal`` within the limits (cells);
+        ``spans`` are the blocked (lo, hi) km intervals."""
+        candidates = {nominal}
+        for lo, hi in spans:
+            candidates.add(math.floor(lo / std_cell))
+            candidates.add(math.ceil(hi / std_cell))
+        free = [c for c in candidates if lo_limit <= c <= hi_limit
+                and not any(lo < c * std_cell < hi for lo, hi in spans)]
+        if not free:
+            return nominal
+        return min(free, key=lambda c: (abs(c - nominal), c))
+
+    reach = extent["reach_km"]
+    for _ in range(rounds):
+        before = (extent["x_cells"], extent["y_cells"], reach)
+        (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
+        x0, x1, y0, y1 = i0 * std_cell, i1 * std_cell, j0 * std_cell, j1 * std_cell
+        live = {k: b for k, b in boxes.items() if b[4] < reach + clear}
+        across_y = [(b[0] - clear, b[1] + clear) for b in live.values()
+                    if b[3] > y0 - clear and b[2] < y1 + clear]
+        across_x = [(b[2] - clear, b[3] + clear) for b in live.values()
+                    if b[1] > x0 - clear and b[0] < x1 + clear]
+        far = sphere_km / std_cell
+        i0 = place(n_i0, -far, math.floor((mx0 - MIN_SEA_MARGIN_KM) / std_cell), across_y)
+        i1 = place(n_i1, math.ceil((mx1 + MIN_SEA_MARGIN_KM) / std_cell), far, across_y)
+        j0 = place(n_j0, -far, math.floor((my0 - MIN_SEA_MARGIN_KM) / std_cell), across_x)
+        j1 = place(n_j1, math.ceil((my1 + MIN_SEA_MARGIN_KM) / std_cell), far, across_x)
+        extent["x_cells"], extent["y_cells"] = (int(i0), int(i1)), (int(j0), int(j1))
+        x0, x1, y0, y1 = i0 * std_cell, i1 * std_cell, j0 * std_cell, j1 * std_cell
+        for b in live.values():
+            inside = b[1] > x0 - clear and b[0] < x1 + clear and b[3] > y0 - clear \
+                and b[2] < y1 + clear
+            if inside and b[5] > reach - clear:
+                reach = max(reach, min(b[5] + clear, sphere_km))
+        if (extent["x_cells"], extent["y_cells"], reach) == before:
+            break
+    extent["reach_km"] = reach
 
 
 def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVEL_ORDER,
@@ -432,10 +543,10 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
     the view, however small.
 
     Given ``continents`` (the labels of every continent), the frame keeps
-    islands whole: any other landmass it holds only part of is taken in
-    with its own sea margin and the frame is made again, for up to
-    :data:`WHOLE_ISLAND_ROUNDS` rounds. Continents are never taken in: a
-    neighbour may show in part.
+    islands whole: each edge moves to the nearest place that runs through
+    no island, so an island it would cut is taken in whole or left out
+    (:func:`_settle_edges`, for up to :data:`WHOLE_ISLAND_ROUNDS` rounds).
+    Continents are never taken in: a neighbour may show in part.
     """
     from .frames import LAEAFrame
     labels = np.asarray(labels)
@@ -446,38 +557,22 @@ def frame_landmass_levels(grid, labels, label: int, levels: Sequence[str] = LEVE
         mask |= np.isin(labels, islands)
     std_factor = level_factor(grid, "standard")
     std_cell = world_cell_km(grid) / std_factor
-    # Never pulled in whole: the continents, this landmass and the label
-    # every landmass past the 65,534 largest shares.
-    fixed = {int(label), int(LABEL_MAX)} | {int(k) for k in (continents or ())}
-    taken = {int(k) for k in islands}
-    unfit: set = set()
+    lat0, lon0 = frame_centre(grid, mask)
+    lat0, lon0 = round(lat0, 6), round(lon0, 6)
+    extent = _extent(grid, mask, lat0, lon0, std_cell)
     cut: List[int] = []
-    for attempt in range(WHOLE_ISLAND_ROUNDS + 1):
-        lat0, lon0 = frame_centre(grid, mask)
-        lat0, lon0 = round(lat0, 6), round(lon0, 6)
-        extent = _extent(grid, mask, lat0, lon0, std_cell)
-        if continents is None:
-            break
-        (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
-        box = LAEAFrame(lat0, lon0, std_cell, i1 - i0, j1 - j0, float(grid.radius_km),
-                        x_min_km=i0 * std_cell, y_max_km=j1 * std_cell)
-        held = in_frame(grid, ContinentFrame(box, "standard", std_factor, [], (0, 0),
-                                             extent["reach_km"]), labels)
-        cut = sorted(k for k, v in held.items() if 0 < v["inside"] < v["cells"] and k not in fixed)
-        new = [k for k in cut if k not in taken and k not in unfit]
-        if attempt == WHOLE_ISLAND_ROUNDS or not new:
-            break
-        grow = []
-        for k in new:
-            island = labels == k
-            if _fits(grid, island, lat0, lon0):
-                grow.append(k)
-            else:
-                unfit.add(k)
-        if not grow:
-            break
-        taken.update(grow)
-        mask |= np.isin(labels, grow)
+    if continents is not None:
+        # Never kept whole: the continents, this landmass and its nearby
+        # islands (framed above), and the label every landmass past the
+        # 65,534 largest shares.
+        skip = ({int(label), int(LABEL_MAX)} | {int(k) for k in continents}
+                | {int(k) for k in islands})
+        clear = _edge_clearance_km(grid)
+        corners = _island_corners(grid, labels, lat0, lon0, skip)
+        sphere = (float("inf") if getattr(grid, "plane", False)
+                  else 2.0 * float(grid.radius_km))
+        _settle_edges(extent, std_cell, corners, clear, WHOLE_ISLAND_ROUNDS, sphere)
+        cut = _edge_islands(corners, _plane_box(extent, std_cell), extent["reach_km"], clear)
     (i0, i1), (j0, j1) = extent["x_cells"], extent["y_cells"]
     land = labels > 0 if land is None else np.asarray(land, dtype=bool)
     land_rows, land_cols = np.nonzero(land)
