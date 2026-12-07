@@ -540,6 +540,10 @@ CREATE = {
 #: `id:<id>` are the same control. Renaming the visible label of a control
 #: with no id changes its identity (`label:<tag>:<text>`), so it lands here.
 RENAMED: dict[str, tuple[str, str]] = {
+    "label:summary:Start from a world…": (
+        "label:summary:Age my world",
+        "1.1.5 bug hunt: Deep Time's Age my world fold is named for the feature; a label never ends in an ellipsis.",
+    ),
     "label:summary:Export animation|occurrence:5": (
         "label:summary:Export video / GIF",
         "Deep Time names its playback exporter for the video and GIF outputs and places it beside Play.",
