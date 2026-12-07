@@ -38,6 +38,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Simulation health shows the estimated time on Apply and rebuild before confirmation, and explains when a repair requires the whole world or can use a basin outlet cut.
 - Numeric controls accept three decimal places for continuous measurements, including year length in Create. Calculated and saved values keep their original precision.
 - Performance settings explain where builds use the processor and show which renderer the desktop app recorded for 3D.
+- Settings explains where to manage automatic update checks and optional anonymous usage reports.
 - A finished continent map's "Open the map" notice no longer follows you into Create. In Deep Time it read as Deep Time's own result and opened the old world's continent instead.
 - Deep Time spells out million years, explains the tectonic grid and labels volcanic hotspots on the map. Simulating ahead shows the newest era, playback stops at the end unless Loop is on, and Keep this era sits above the map beside the timeline.
 - World, continent and region map readings and the Weather Year now follow your choice of Metric or Imperial.
