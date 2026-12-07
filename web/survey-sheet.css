@@ -4406,7 +4406,9 @@ body { --graticule: none; }
   #app .create-choice[data-route-choice="region"]::before { background-image: url("start-region.jpg"); }
   #app .create-choice[data-route-choice="disc"]::before { background-image: url("start-disc.jpg"); }
   #app .create-choice[data-route-choice="deep_time"]::before { background-image: url("start-deep-time.jpg"); }
-  #app .create-choice[data-route-door="flat"]::before { background-image: url("assets/discover/flat-world/map.webp"); }
+  #app .create-choice[data-route-door="ringworld"]::before { background-image: url("start-ringworld.jpg"); }
+  #app .create-choice[data-route-door="torus"]::before { background-image: url("start-torus.jpg"); }
+  #app .create-choice[data-route-door="flat"]::before { background-image: url("start-flat.jpg"); }
   #app .create-choice > strong { padding: 0 14px; font-family: var(--serif); font-size: var(--text-xl); font-weight: 500; line-height: 1.2; }
   #app .create-choice > span { padding: 0 14px; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.45; }
   #app .create-choice > em { display: block; padding: 6px 14px 0; margin-top: auto; color: var(--ink-3); font-style: normal; font-size: var(--text-sm); font-weight: 500; }
@@ -4739,7 +4741,9 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
   #app .create-choice[data-route-choice="region"]::before { background-image: url("start-region.jpg"); }
   #app .create-choice[data-route-choice="disc"]::before { background-image: url("start-disc.jpg"); }
   #app .create-choice[data-route-choice="deep_time"]::before { background-image: url("start-deep-time.jpg"); }
-  #app .create-choice[data-route-door="flat"]::before { background-image: url("assets/discover/flat-world/map.webp"); }
+  #app .create-choice[data-route-door="ringworld"]::before { background-image: url("start-ringworld.jpg"); }
+  #app .create-choice[data-route-door="torus"]::before { background-image: url("start-torus.jpg"); }
+  #app .create-choice[data-route-door="flat"]::before { background-image: url("start-flat.jpg"); }
   #app .create-choice > strong { padding-top: 10px; font-family: var(--serif); font-size: var(--text-lg); font-weight: 500; }
   #app .create-choice > span { padding-bottom: 10px; color: var(--ink-3); font-size: var(--text-sm); }
   #app .create-choice > em { display: none; }

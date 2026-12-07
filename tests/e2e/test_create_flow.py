@@ -11,6 +11,29 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
+@pytest.mark.viewports("desktop", "laptop", "compact", "wide")
+def test_every_create_start_door_displays_artwork(atlas_page):
+    page = atlas_page.page
+    page.evaluate("atlasAppSettings.set({workspace:{surface:'everything'}})")
+    atlas_page.open_workspace("create", "explorer")
+    cards = page.locator("#create-start-choices .create-choice")
+    expected = page.evaluate("AtlasCreateWorkspace.START_DOORS.map(door => door.id)")
+    expect(cards).to_have_count(len(expected))
+
+    for card, door in zip(cards.all(), expected, strict=True):
+        expect(card).to_be_visible()
+        assert card.evaluate("card => card.dataset.routeDoor || card.dataset.routeChoice") == door
+        assert card.evaluate("""async (card, door) => {
+            const asset = 'start-' + door.replace('_', '-') + '.jpg';
+            const background = getComputedStyle(card, '::before').backgroundImage;
+            if (!background.endsWith('/' + asset + '")')) return false;
+            const picture = new Image();
+            picture.src = background.slice(5, -2);
+            await picture.decode();
+            return picture.naturalWidth > 0 && picture.naturalHeight > 0;
+        }""", door), door
+
+
 def _open_advanced(atlas_page):
     """Describe's Advanced section: the brief's eighth, under Limits."""
     page = atlas_page.page
