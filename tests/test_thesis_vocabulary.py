@@ -741,6 +741,36 @@ def test_discover_and_tester_phrases_reach_their_controls(story, field, value):
     assert any(cue["field"] == field and cue["value"] == value for cue in reading["cues"])
 
 
+@pytest.mark.parametrize("story", ["A temperate world.", "Lands in the temperate belts.",
+                                  "The continents lie in temperate latitudes.", "No tropical land."])
+def test_placing_temperate_land_uses_the_same_latitude_as_a_limit(story):
+    name = "craton_min_latitude_deg"
+    reading = B.read_thesis(story)
+    by_field = {cue["field"]: cue for cue in reading["cues"]}
+    rule = B.normalize_brief({"must_have": ["temperate world"]})
+    overrides, _ = B.compile_choices(rule, CONFIG)
+    assert by_field[f"settings.{name}"]["value"] == {name: overrides[name]} == {name: 40.0}
+    assert "climate.wetness" not in by_field
+    agreed = B.read_thesis(story, settings={name: 40.0})
+    assert next(cue for cue in agreed["cues"] if cue["field"] == f"settings.{name}")["agrees"]
+
+
+@pytest.mark.parametrize("story", ["", "A temperate climate.", "A temperate forest.",
+                                  "Not a temperate world.", "No tropical land mammals."])
+def test_climate_or_incidental_words_leave_continental_latitude_alone(story):
+    cues = B.read_thesis(story)["cues"]
+    assert all(cue["field"] != "settings.craton_min_latitude_deg" for cue in cues)
+    if story == "A temperate climate.":
+        assert [(cue["field"], cue["value"]) for cue in cues] == [("climate.temperature", "auto")]
+
+
+def test_temperate_belts_can_have_independently_authored_heat_and_rain():
+    story = "Lands in the temperate belts, with a warm climate and wet forests."
+    cues = {cue["field"]: cue["value"] for cue in B.read_thesis(story)["cues"]}
+    assert cues["climate.temperature"] == "warm" and cues["climate.wetness"] == "lush"
+    assert cues["settings.craton_min_latitude_deg"] == {"craton_min_latitude_deg": 40.0}
+
+
 @pytest.mark.parametrize("story", ["The rings of a tree.", "No twin suns.", "Not a ringed world."])
 def test_incidental_or_declined_sky_phrases_leave_the_sky_alone(story):
     assert not any(cue["field"] in {"settings.rings_enabled", "settings.star_system"}

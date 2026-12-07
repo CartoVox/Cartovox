@@ -13,6 +13,21 @@ LANTERN_SEA = ("An ocean world of island chains and rival seafaring cities along
                "volcanic arc, while ancient observatories watch the moon from the highest peaks.")
 
 
+@pytest.mark.viewports("desktop")
+def test_temperate_land_in_the_story_reaches_its_setting(atlas_page):
+    page = open_brief(atlas_page)
+    field = page.locator('#brief-thesis')
+    reading = page.locator('#brief-thesis-reading')
+    field.fill("A temperate climate.")
+    expect(reading.locator('.thesis-chip').filter(has_text='temperate')).to_be_visible()
+    target = reading.locator('[data-brief-setting="craton_min_latitude_deg"]')
+    expect(target).to_have_count(0)
+    field.fill("No tropical land.")
+    expect(reading.locator('.thesis-chip.is-applied').filter(has_text='no tropical land')).to_be_visible()
+    expect(target.first).to_be_visible()
+    expect(page.locator('#brief-wetness')).to_have_value('auto')
+
+
 def test_ancient_observatories_raise_no_clash_and_a_real_clash_can_be_settled(atlas_page):
     page = open_brief(atlas_page)
     reading = page.locator('#brief-thesis-reading')

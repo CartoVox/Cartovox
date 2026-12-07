@@ -43,6 +43,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Create and Deep Time use the Sun and Earth as reference points for star and orbit settings. Deep Time explains how tilt, orbit and ice affect climate.
 - For measurements such as year length, you can enter up to three decimal places. Saved and calculated values keep their original precision.
 - Candidate search ranks a world that nearly meets one of your limits above one that misses it by far. Asking for continents of different sizes, such as "two large and two small continents" or "three continents of different sizes", now counts the continents and grows some larger than others, so most candidates match where almost none did before.
+- Story descriptions such as “a temperate world” or “lands in the temperate belts” can place continental nuclei at least 40° from the equator. Asking for a temperate climate still controls temperature alone.
 - A "temperate world" line now keeps the continents out of the tropics, and "few islands" or avoiding "many islands" keeps only the largest islands above the sea while the rest become shallow banks. Far more candidates now match these lines; Advanced settings shows them as Craton minimum latitude and Island limit.
 
 ## Deep Time

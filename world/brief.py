@@ -841,9 +841,19 @@ THESIS_PLANET_CUES = (
 #: enforces both: every field is a real, author-visible setting inside its
 #: own limits, and no field here is one the brief controls already compile
 #: to — a cue must never quietly fight the control beside it.
+# Land placement and climate are independent. Keep a geographic phrase's
+# span so "no tropical land" does not also suggest a dry global climate.
+_TEMPERATE_LAND = re.compile(
+    r"\b(?:(?:lands?|continents?|landmasses?) (?:lie |lies |mostly )?in (?:the )?"
+    r"temperate (?:belts?|latitudes?|zones?)|no tropical land"
+    r"(?=\s*(?:$|[,.!?;:]|\b(?:and|but|anywhere|at all)\b)))\b"
+)
+_TEMPERATE_STORY = rf"\btemperate (?:world|planet)\b|{_TEMPERATE_LAND.pattern}"
 _GLOBAL_VOLCANIC_CHAINS = {"n_hotspots": 15, "hotspot_chain_length": 9}
 
 THESIS_SETTING_CUES = (
+    (_TEMPERATE_STORY, {"craton_min_latitude_deg": 40.0},
+     Text("Start continents at least 40° from the equator")),
     # These are the switches used by Discover's ringed and binary worlds.
     (r"\b(ringed worlds?|ringed planets?|planetary rings|a ring across the sky|"
      r"bright rings around the planet|girdled by broad bright rings)\b",
@@ -1981,7 +1991,10 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     grouped = grouping["spans"] if grouping else []
     placed_inner_sea: List[tuple] = []
     refused_silhouettes: List[str] = []
+    land_belts = [match.span() for match in _TEMPERATE_LAND.finditer(lowered)]
     for match, (_pattern, field, value, label) in _matches(THESIS_CUES, lowered):
+        if field.startswith("climate.") and any(start <= match.start() < end for start, end in land_belts):
+            continue
         if any(match.start() < end and start < match.end() for start,end in [*switch_spans,*numeric_spans]):
             continue
         if value == "twin_hemispheres" and _STRAIT_PAIR.match(lowered, match.start()):
@@ -2209,7 +2222,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
             setting_hits,
             key=lambda hit: hit[0].start()):
         evidence = match.group(0)
-        if ({"resource_mountain_bias", "rings_enabled", "star_system"} & values.keys()
+        if ({"resource_mountain_bias", "rings_enabled", "star_system", "craton_min_latitude_deg"} & values.keys()
                 and (_negated(lowered, match) or
                 re.search(r"\b(?:not|without|no|avoid)\s+(?:a\s+|any\s+)?$", lowered[max(0, match.start()-32):match.start()]))):
             continue
@@ -3778,6 +3791,7 @@ def _split_alternatives(body: str) -> List[str]:
 #: author would ever type. Those rows declare what to show instead.
 #: Keyed by a distinctive fragment of the pattern it belongs to.
 PHRASE_EXAMPLES = {
+    _TEMPERATE_STORY: ("a temperate world", "lands in the temperate belts", "no tropical land"),
     _STRAIT_PAIR.pattern: ("two continents divided by a narrow strait", "2 landmasses separated by a sea channel"),
     "metal[ -]rich": ("metal-rich mountains", "ore-rich mountains", "mountains rich in metals"),
     "polities|empires": ("six warring realms", "6 territories",
