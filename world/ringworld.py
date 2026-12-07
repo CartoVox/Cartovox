@@ -16,10 +16,20 @@ from .ui_text import Text
 #: atmosphere even on a warm belt (:func:`air_retained`); the 1.5 km walls
 #: rings had before held about a sixth of it.
 DEFAULT_RIM_M = 50000
+#: The central lamp a new ring gets, W/m2 at the midline by day. A belt is
+#: nearly one temperature rim to rim with no seasons, so it freezes all at
+#: once when its coldest floor reaches the freezing ramp
+#: (world/flat_climate.py RING_ALBEDO_PASSES). 700 W/m2 left the belt at
+#: +4 °C, a few per cent above that edge, and any lamp moved off the plane
+#: froze it. At 825 the belt averages about 22 °C; it stays temperate with
+#: the lamp 10 % dimmer (about 10 °C), 20 degrees off the plane (about 7 °C,
+#: the far rim near freezing) or swinging 20 degrees a year (about 16 °C),
+#: and a snowball still waits below about 670 W/m2.
+DEFAULT_LAMP_WM2 = 825
 
 DEFAULTS = {"flat_width_km": 12000, "flat_height_km": 2000, "gravity": 9.80665,
             "ring_rim_height_m": DEFAULT_RIM_M, "ring_rim_sea_percent": 2.0, "ring_daylight": 0.5, "day_length_hours": 24,
-            "stellar_irradiance_wm2": 700, "target_land_fraction": 0.35}
+            "stellar_irradiance_wm2": DEFAULT_LAMP_WM2, "target_land_fraction": 0.35}
 
 
 def _choices(name):

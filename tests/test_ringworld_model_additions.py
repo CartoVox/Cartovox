@@ -156,3 +156,65 @@ def test_the_almanac_follows_the_lamp():
     assert overhead["noon_altitude_deg"] == 90
     plain = dict(setup, cfg=_ring())
     assert flat_almanac.sun_day(plain, 0, 0, 1.0)["declination_deg"] is None
+
+
+@pytest.fixture(scope="module")
+def belt():
+    """A small default ring's ground, built once: its climate is then run
+    under each lamp (world/flat_climate.py RING_ALBEDO_PASSES)."""
+    from world.flat_tectonics import build
+    from world.planar_grid import planar_grid_for
+    cfg = _ring()
+    cfg.width, cfg.height, cfg.seed = 128, 64, 7
+    grid = planar_grid_for(cfg)
+    tec = build(grid, cfg, np.random.default_rng(cfg.seed))
+    floor = grid.inside & (ringworld.wall_profile(grid) == 0)
+
+    def climate(**raw):
+        from world import flat_climate
+        lit = _ring(**raw)
+        lit.width, lit.height, lit.seed = cfg.width, cfg.height, cfg.seed
+        clim = flat_climate.simulate(grid, lit, flat_sun.sunlight(grid, lit), tec.elevation, tec.land)
+        t = clim.temperature_c
+        rows = np.array([t[r][floor[r]].mean() for r in range(grid.h) if floor[r].any()])
+        return float(t[floor].mean()), float((t[floor] < 0).mean()), rows
+    return climate
+
+
+def test_a_default_ring_stays_habitable_when_its_lamp_is_dimmed_or_moved(belt):
+    """The belt is nearly one temperature rim to rim, so it froze all at once:
+    4 % less light took a 700 W/m2 ring from +4 °C to -34 °C. The default
+    lamp now keeps the belt temperate across +-10 % and with the lamp moved
+    20 degrees off the plane or swinging 20 degrees a year."""
+    lamp = ringworld.DEFAULT_LAMP_WM2
+    plain, plain_ice, plain_rows = belt()
+    assert 15 < plain < 30 and plain_ice < 0.01 and np.ptp(plain_rows) < 5
+    for scale in (0.9, 1.1):
+        mean, ice, _rows = belt(stellar_irradiance_wm2=lamp * scale)
+        assert 5 < mean < 40 and ice < 0.05
+    # Dimming is gradual: about 1.5 °C per 10 W/m2, no step.
+    means = [belt(stellar_irradiance_wm2=lamp * s)[0] for s in (0.9, 0.95, 1.0)]
+    assert 0 < means[1] - means[0] < 12 and 0 < means[2] - means[1] < 12
+    offset, offset_ice, rows = belt(ring_lamp_offset_deg=20)
+    assert 0 < offset < plain and offset_ice < 0.4
+    # The lit rim stays warm and the far one cools: a contrast, not a freeze.
+    assert rows[0] > rows[-1] + 8 and rows[0] > 5
+    swing, swing_ice, _rows = belt(ring_lamp_swing_deg=20)
+    assert 5 < swing < plain and swing_ice < 0.05
+
+
+def test_a_much_dimmer_lamp_still_freezes_the_belt(belt):
+    """A snowball is still the belt's fate under a weak lamp; the warm state
+    is found whenever there is one, not given everywhere."""
+    mean, ice, rows = belt(stellar_irradiance_wm2=ringworld.DEFAULT_LAMP_WM2 * 0.7)
+    assert mean < -20 and ice == 1 and rows.max() < -15
+
+
+def test_a_belt_with_a_warm_state_is_found_in_it(belt):
+    """At 685 W/m2 the belt has a stable state a little above freezing. The
+    albedo passes used to start from each cell's own equilibrium, which ices
+    the dim rims, and three passes walked the belt most of the way to a
+    snowball (-11 °C); starting ice-free with the heat carried, and passing
+    until the ice settles, finds the warm state."""
+    mean, ice, _rows = belt(stellar_irradiance_wm2=685)
+    assert mean > 0 and ice < 0.3

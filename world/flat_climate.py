@@ -94,6 +94,17 @@ LAPSE_C_PER_KM = 6.5
 SEA_FREEZE_C = -1.8
 #: Passes of the energy balance, each with the albedo of the one before.
 ALBEDO_PASSES = 3
+#: A ring's belt (world/ringworld.py) is a few heat reaches wide and has no
+#: seasons under a still lamp, so it is nearly one temperature rim to rim and
+#: its ice is all or nothing: across the freezing ramp the ice's brightening
+#: outweighs the heat lost to space (S dalbedo/dT > OLR_B), the bistable belt
+#: of Budyko's model. The passes then decide which state the belt is in, so a
+#: ring starts ice-free with its heat already carried (not from each cell's
+#: own equilibrium, which ices the dim rims and walked a belt with a warm
+#: state into a snowball) and passes until its albedo settles, at most this
+#: many times.
+RING_ALBEDO_PASSES = 40
+RING_ALBEDO_SETTLED = 1e-3
 
 #: Thermal pressure: hPa per °C of warmth about the field smoothed over
 #: :data:`PRESSURE_SMOOTH_KM`.
@@ -501,11 +512,15 @@ def energy_balance(cg, cfg, sun_c, land_share, currents=None) -> EnergyBalance:
     if currents is not None:
         advection = _carried_heat(grid, currents, share)
     months = np.clip((flux * (1.0 - ALBEDO) - a) / OLR_B, -80.0, 60.0)
+    ring = grid.edge == "ring"
+    # A ring's belt starts ice-free and passes until its ice settles
+    # (RING_ALBEDO_PASSES); every other sheet as before.
+    albedo = np.full_like(flux, ALBEDO) if ring else _albedo(months)
     solution = None
     residual = 0.0
     iterations = 0
     spectrum = None
-    for _pass in range(ALBEDO_PASSES):
+    for _pass in range(RING_ALBEDO_PASSES if ring else ALBEDO_PASSES):
         moist = moist_factor(months.mean(axis=0))
         moist_pad = np.append(moist, 1.0)
         reach = (HEAT_REACH_KM * 1000.0) ** 2 / (dx * dx)
@@ -516,7 +531,7 @@ def energy_balance(cg, cfg, sun_c, land_share, currents=None) -> EnergyBalance:
             coefficient = coefficient * faces_metric.diffusion
         base = OLR_B + coefficient.sum(axis=0) + np.maximum(advection, 0.0).sum(axis=0)
         off = (np.minimum(advection, 0.0) - coefficient)[:, None, :]
-        forcing = flux * (1.0 - _albedo(months)) - a
+        forcing = flux * (1.0 - albedo) - a
         spectrum = np.fft.rfft(forcing, axis=0)
         diag = base[None, :] + 1j * omega[:, None] * capacity[None, :]
         diag = np.where(inside[None, :], diag, 1.0)
@@ -525,6 +540,10 @@ def energy_balance(cg, cfg, sun_c, land_share, currents=None) -> EnergyBalance:
                                               x0=solution, tol=2e-6, maxiter=2000)
         residual = float(rows.max())
         months = np.fft.irfft(solution, n=MONTHS, axis=0)
+        settled = _albedo(months)
+        if ring and float(np.abs(settled - albedo)[:, inside].max(initial=0.0)) < RING_ALBEDO_SETTLED:
+            break
+        albedo = settled
     # Each cell's land and sea surfaces: the year's mean is the air's, the
     # swing each one's own for its capacity, coupled to the air.
     land_hat = solution.copy()

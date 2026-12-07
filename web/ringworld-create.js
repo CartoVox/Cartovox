@@ -192,7 +192,7 @@
       ['huge', 'Huge ring']]);
     const recipes = {
       garden: {ring_landform: 'continental', target_land_fraction: .35, ring_daylight: '0.5',
-        ring_screens: 1, stellar_irradiance_wm2: 700},
+        ring_screens: 1, stellar_irradiance_wm2: 825},
       ocean: {ring_landform: 'archipelago', target_land_fraction: .18, ring_daylight: '0.5',
         ring_screens: 2, stellar_irradiance_wm2: 760},
       highland: {ring_landform: 'spine', target_land_fraction: .64, ring_daylight: '0.75',
@@ -231,8 +231,8 @@
     group.classList.add('ring-wide');
     const light = choice('ring_light_source', 'Light source', [['central', 'Central lamp'], ['orbital', 'Orbiting a star'], ['distributed', 'Local lighting infrastructure']]);
     const brightness = choice('brightness', 'Light intensity', [['custom', 'Custom'], ['400', 'Arctic summer light · 400 W/m²'],
-      ['700', 'Bright afternoon · 700 W/m²'], ['1000', 'Sahara noon · 1,000 W/m²'], ['1361', 'Earth orbit · 1,361 W/m²']]);
-    const flux = number('stellar_irradiance_wm2', 'Incident light (W/m²)', 700, 50, 6000, 'any');
+      ['825', 'Bright afternoon · 825 W/m²'], ['1000', 'Sahara noon · 1,000 W/m²'], ['1361', 'Earth orbit · 1,361 W/m²']]);
+    const flux = number('stellar_irradiance_wm2', 'Incident light (W/m²)', 825, 50, 6000, 'any');
     section('Day and night', 'light');
     choice('ring_daylight', 'Lighting', [
       ['0.5', 'Equal day and night'], ['0.25', 'Long nights'], ['0.75', 'Long days'],
@@ -384,9 +384,9 @@
           : input === radiusInput ? String(value) : String(Number(value.toPrecision(12)));
       }
       lore.parentElement.hidden = !advanced || !overridden;
-      if (changed === light && light.value === 'orbital' && brightness.value === '700') flux.value = '1361';
+      if (changed === light && light.value === 'orbital' && brightness.value === '825') flux.value = '1361';
       if (changed === brightness && brightness.value !== 'custom') flux.value = brightness.value;
-      if (changed !== brightness) brightness.value = ['400','700','1000','1361'].includes(flux.value) ? flux.value : 'custom';
+      if (changed !== brightness) brightness.value = ['400','825','1000','1361'].includes(flux.value) ? flux.value : 'custom';
       flux.parentElement.hidden = !advanced && brightness.value !== 'custom';
       for (const key of ['target_land_fraction', 'max_orogeny_m', 'craton_warp']) {
         const field = form.elements[key];
