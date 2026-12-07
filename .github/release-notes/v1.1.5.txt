@@ -40,6 +40,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Create’s moon settings link to Sky setup, where you can add up to eight more moons. Each contributes to coastal tides, the strongest sets the rhythm of high water, and their combined pull helps steady the planet’s tilt. Sky setup also checks whether their orbits hold.
 - Create’s star, orbit and moon settings show their units and choices, such as local days and the spin direction, in your interface language.
 - The detail cards for a region or disc world break their build estimate between words in every language, so German no longer splits Datenträger across two lines.
+- After you change the interface language, Create’s sky summary, the note under the brief’s map, and Sky setup’s Saved message and annual eclipse choices switch at once instead of waiting for a restart.
 - In Sky setup, adding a moon, planet or impact zone moves the keyboard to its name, and removing one returns it to Add instead of the top of the page.
 - Create and Deep Time use the Sun and Earth as reference points for star and orbit settings. Deep Time explains how tilt, orbit and ice affect climate.
 - For measurements such as year length, you can enter up to three decimal places. Saved and calculated values keep their original precision.

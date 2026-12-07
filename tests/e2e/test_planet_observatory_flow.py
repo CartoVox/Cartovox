@@ -195,3 +195,19 @@ def test_recurring_solstice_eclipse_survives_reopening(atlas_page):
     page.locator('#sky-save').click()
     expect(page.locator('#sky-status')).to_have_text('Saved')
     expect(page.locator('#sky-authored-eclipse')).to_be_hidden()
+
+
+def test_sky_setup_follows_a_language_switch(atlas_page):
+    """Sky setup's Saved and its annual-eclipse choices were left in English
+    after a switch until the page reloaded."""
+    page, _ = _open(atlas_page)
+    page.locator('#sky-setup-section > summary').click()
+    page.locator('#sky-save').click()
+    expect(page.locator('#sky-status')).to_have_text('Saved')
+    page.evaluate("() => { void window.__atlasInterfaceLanguage.set('de'); }")
+    expect(page.locator('#sky-status')).to_have_text('Gespeichert')
+    expect(page.locator('#sky-setup')).to_contain_text('Jährliche Sonnenfinsternis')
+    expect(page.locator('#sky-setup')).to_contain_text('Sommersonnenwende im Norden')
+    page.evaluate("() => { void window.__atlasInterfaceLanguage.set('en'); }")
+    expect(page.locator('#sky-status')).to_have_text('Saved')
+    expect(page.get_by_role('radio', name='Northern summer solstice')).to_be_visible()

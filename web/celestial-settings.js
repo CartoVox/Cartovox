@@ -1263,6 +1263,11 @@
         if (ids.actions) listen(doc.getElementById?.(ids.actions), 'click', onClick);
         listen(lighting, 'change', onLightingChange);
         if (lighting) listen(doc.getElementById?.('permanent-light-map'), 'click', onLightingMap);
+        // The chip and the readings are written in the reader's language,
+        // the server's sentences too, so a language change asks again.
+        listen(doc.defaultView, 'atlas:interface-language-changed', () => {
+          if (state.settingsValues) scheduleRefresh();
+        });
         render();
         return controller;
       }

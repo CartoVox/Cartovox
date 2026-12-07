@@ -122,12 +122,12 @@
   function solsticeEclipseForm(){
    if(!data?.solstice_eclipse_available)return '';
    return `<fieldset>
-    <legend>${escape(t('Annual solar eclipse'))}</legend>
-    <p class="side-note">${escape(t('A moon’s orbit slowly swivels. Eclipse seasons drift as its orbit turns, and a solar eclipse still needs a new moon.'))}</p>
+    <legend data-i18n="Annual solar eclipse">${escape(t('Annual solar eclipse'))}</legend>
+    <p class="side-note" data-i18n="A moon’s orbit slowly swivels. Eclipse seasons drift as its orbit turns, and a solar eclipse still needs a new moon.">${escape(t('A moon’s orbit slowly swivels. Eclipse seasons drift as its orbit turns, and a solar eclipse still needs a new moon.'))}</p>
     <div class="sky-solstice-options">${Object.entries(SOLSTICE_ECLIPSES).map(([key,label])=>`<label>
      <input type="radio" name="sky-solstice-eclipse" value="${key}" ${draft.solstice_eclipse===key?'checked':''}>
-     <span>${escape(t(label))}</span></label>`).join('')}</div>
-    <p class="side-note">${escape(t('Choose a solstice to record a fictional solar eclipse every year. The simulated eclipses and shadow map keep using the modeled orbits.'))}</p>
+     <span data-i18n="${escape(label)}">${escape(t(label))}</span></label>`).join('')}</div>
+    <p class="side-note" data-i18n="Choose a solstice to record a fictional solar eclipse every year. The simulated eclipses and shadow map keep using the modeled orbits.">${escape(t('Choose a solstice to record a fictional solar eclipse every year. The simulated eclipses and shadow map keep using the modeled orbits.'))}</p>
    </fieldset>`;
   }
   function form(){if(!draft)return;
@@ -742,7 +742,7 @@
      <section id="sky-constellations" class="sky-constellations" aria-labelledby="sky-cons-title" hidden></section>
      <section id="sky-body-map" class="sky-body-map" aria-labelledby="sky-bm-title" hidden></section>
     </div>
-    <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite"></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><label class="sky-export-what"><span class="sr-only" data-i18n="What to export">${escape(t('What to export'))}</span><select id="sky-export-what">${EXPORTS.map(([value,label])=>`<option value="${value}">${escape(t(label))}</option>`).join('')}</select></label><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
+    <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite" data-i18n-live></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><label class="sky-export-what"><span class="sr-only" data-i18n="What to export">${escape(t('What to export'))}</span><select id="sky-export-what">${EXPORTS.map(([value,label])=>`<option value="${value}">${escape(t(label))}</option>`).join('')}</select></label><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
    listen(host.querySelector('.sky-close'),'click',close);
    listen(node('sky-edit-constellations'),'click',editConstellations);
    listen(node('sky-body-maps'),'click',()=>mapBody(null));

@@ -406,3 +406,40 @@ def test_the_moon_period_is_in_local_days_for_the_tide_too():
     period = semidiurnal_period_hours(48.0, 27.32, 1.0)
     assert period == pytest.approx(24.0 / (2.0 * abs(1.0 / 2.0 - 1.0 / 54.64)), rel=1e-6)
     assert semidiurnal_period_hours(24.0, 27.32, 1.0) == pytest.approx(12.456, abs=0.001)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_summary_chip_follows_a_language_change():
+    said = _run_module("""
+      let language = 'en';
+      globalThis.AtlasInterfaceLanguage = {t: (key, values = {}) =>
+        (language === 'de' ? 'DE:' : '') + key.replace(/\\{(\\w+)\\}/g, (m, name) => String(values[name]))};
+      const view = new EventTarget();
+      const chip = {textContent: ''};
+      let pending = null;
+      const summary = {satellite: {enabled: false}, rotation: {day_length_hours: 24, direction: 'prograde'},
+        orbit: {authored_year_local_days: 365}, star: {flux_ratio_to_atlas_reference: 1}};
+      const controller = celestial.create({
+        document: {defaultView: view, getElementById: id => id === 'celestial-summary-chip' ? chip : null},
+        state: {settingsSchema: [], settingsValues: {}, settingsBaseline: {}},
+        fetch: async () => ({ok: true, json: async () => summary}),
+        setTimeout: callback => { pending = callback; return 1; },
+        clearTimeout: () => {},
+      });
+      const settle = async () => { const run = pending; pending = null; run?.();
+        for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
+      return (async () => {
+        controller.init();
+        await settle();
+        const before = chip.textContent;
+        language = 'de';
+        view.dispatchEvent(new Event('atlas:interface-language-changed'));
+        await settle();
+        const after = chip.textContent;
+        controller.dispose();
+        return [before, after];
+      })();
+    """)
+    before, after = said
+    assert before.startswith("24 h day") and "DE:" not in before
+    assert after.startswith("DE:24 h day") and "DE:tides off" in after

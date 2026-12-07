@@ -84,6 +84,9 @@
         line.id = NOTE;
         line.className = 'side-note brief-reading-live-note';
         line.setAttribute?.('role', 'status');
+        // Said again in the new language when the reader switches
+        // (web/interface-language.js resay).
+        line.setAttribute?.('data-i18n-live', '');
         holder.insertAdjacentElement?.('afterend', line);
       }
       if (!line) return;
