@@ -318,7 +318,7 @@
         const title = element('h4');
         title.textContent = t('Seed {seed}', {seed: row.seed});
         const facts = element('dl');
-        const rows = [['Land share', (row.land_fraction * 100).toFixed(1) + '%'],
+        const rows = [['Land share', figure(row.land_fraction * 100, {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '%'],
           ['Coastline', figure(row.coast_km) + ' km'], ['Highest point', figure(row.peak_m) + ' m']];
         if (row.torus) {
           const gravity = row.torus.gravity;

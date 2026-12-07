@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from browser_helpers import open_library_shape, open_world_shape
+from browser_helpers import open_library_shape, open_world_shape, ring_step
 
 pytestmark = pytest.mark.e2e
 
@@ -45,3 +45,18 @@ def test_the_flat_world_workshop_writes_german_figures(atlas_page):
     for english in ("2,000 km", "1,910 km", "0.7702 h", "5.846 km"):
         assert english not in words, (english, words)
     assert "5,846 km" in words, words
+    ring.locator("header button").last.click()
+
+    # A doughnut candidate's card: its land share was "30.0%" in German.
+    open_world_shape(page, "torus")
+    torus = page.locator("#torus-dialog")
+    ring_step(torus, "candidates")
+    torus.locator("[name=seed]").fill("7")
+    count = torus.locator("[name=count]")
+    count.select_option(count.locator("option").first.get_attribute("value"))
+    find = page.evaluate("AtlasInterfaceLanguage.t('Find candidates')")
+    torus.get_by_role("button", name=find, exact=True).click()
+    card = torus.locator(".ringworld-cards article").first
+    card.wait_for(timeout=120_000)
+    facts = card.locator("dd").all_inner_texts()
+    assert re.fullmatch(r"\d+,\d%", facts[0]), facts

@@ -20,6 +20,10 @@
   const TAU = Math.PI * 2;
   const wrap180 = value => ((value + 180) % 360 + 360) % 360 - 180;
   const round = (value, places = 2) => Number(value.toFixed(places)) || 0;
+  // A reading as the reader's language writes it (web/formatting.js): "12,5" in German.
+  const figure = (value, options) => (globalThis.AtlasFormatting?.localeString
+    ?? ((number, given) => number.toLocaleString(undefined, given)))(Number(value), options, null);
+  const tenths = value => figure(value, {minimumFractionDigits: 1, maximumFractionDigits: 1});
 
   /* -- The saved globe's great circle ------------------------------------- */
 
@@ -784,9 +788,9 @@ void main() {
         button.hidden = circle.mode === 'full_wrap';
       }
       const where = ({lat, lon}) => t('{lat}° {ns}, {lon}° {ew}', {
-        lat: Math.abs(lat).toFixed(1), ns: t(lat < 0 ? 'S' : 'N'), lon: Math.abs(lon).toFixed(1), ew: t(lon < 0 ? 'W' : 'E')});
+        lat: tenths(Math.abs(lat)), ns: t(lat < 0 ? 'S' : 'N'), lon: tenths(Math.abs(lon)), ew: t(lon < 0 ? 'W' : 'E')});
       reading.textContent = problem || (circle.mode === 'full_wrap'
-        ? t('Click the globe where the map’s east–west seam should fall. Seam at {lon}° longitude.', {lon: round(wrap180(circle.phase + 180), 1)})
+        ? t('Click the globe where the map’s east–west seam should fall. Seam at {lon}° longitude.', {lon: figure(round(wrap180(circle.phase + 180), 1))})
         : t('The belt runs from A ({a}) toward B ({b}). Click the globe to move point {next}.', {
           a: where(points.A), b: where(points.B), next}));
       canvas.setAttribute('aria-label', t('A saved globe with the belt’s line drawn on it. Drag or use the arrow keys to turn it; the number fields beside it set the same line.'));
