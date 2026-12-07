@@ -5,7 +5,7 @@ import shutil
 
 import pytest
 
-from browser_helpers import open_library_shape, open_world_shape
+from browser_helpers import open_library_shape, open_world_shape, ring_step
 
 pytestmark = pytest.mark.e2e
 
@@ -22,14 +22,18 @@ def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path)
     assert close.bounding_box()['x'] > dialog.bounding_box()['x'] + dialog.bounding_box()['width'] / 2
     close.click()
     open_world_shape(page, 'torus')
+    # Each control says what it does in a line under it, not a hover tip.
     assert dialog.locator('.ringworld-brief [name]').evaluate_all("""controls =>
-      controls.every(c => c.closest('label').dataset.tip && c.getAttribute('aria-description'))""")
+      controls.every(c => c.name === 'controls'
+        || (c.closest('label').querySelector('.planar-hint') && c.getAttribute('aria-description')))""")
     form.locator('[name=torus_preset]').select_option('thin')
     assert form.locator('[name=torus_aspect]').input_value() == '8'
     assert 'Dyson' in dialog.locator('.ringworld-engineering').inner_text()
     reading = dialog.locator('.torus-reading').inner_text()
     assert 'day 7.633 h' in reading and 'tube 6% wider than tall' in reading, reading
+    ring_step(dialog, 'build')
     form.locator('[name=name]').fill('Ouroboros')
+    ring_step(dialog, 'candidates')
     form.locator('[name=seed]').fill('7')
     form.locator('[name=count]').select_option('3')
     with page.expect_response(lambda r: '/api/torus/candidate' in r.url) as first:
@@ -43,6 +47,7 @@ def test_build_a_doughnut_planet_and_loop_it(atlas_page, atlas_server, tmp_path)
     form.get_by_role('combobox', name='Preview', exact=True).select_option('portrait')
     page.wait_for_function("() => document.querySelector('.ringworld-inspect img')?.naturalWidth === 600")
     dialog.screenshot(path=tmp_path / 'torus-workshop.png')
+    ring_step(dialog, 'build')
     with page.expect_response(lambda response: response.url.endswith('/api/flat-world/build')) as started:
         form.locator('[type=submit]').click()
     assert started.value.ok, started.value.text()

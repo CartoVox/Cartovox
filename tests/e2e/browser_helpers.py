@@ -43,8 +43,10 @@ def open_library_shape(page, shape):
 
 
 def ring_step(dialog, step):
-    """Open one step of the ringworld workshop (ringworld-create.js) from its
-    step bar: size, light, terrain, candidates or build."""
+    """Open one step of a stepped workshop from its step bar: the ringworld's
+    (ringworld-create.js: size, light, terrain, candidates, build), the
+    doughnut's (shape, sun, ...) or the flat world's (sheet, light, ...),
+    the last two walked by planar-steps.js."""
     dialog.locator(f'.ring-steps-bar [data-ring-step="{step}"] button').click()
     dialog.locator(f'.ring-steps-bar [data-ring-step="{step}"][data-step-state="current"]').wait_for()
 

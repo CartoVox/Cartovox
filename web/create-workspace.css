@@ -7017,6 +7017,55 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 
 @layer workspaces {
+  /* The shapes drawn as their settings change (shape-previews.js): the flat
+     world's sheet and sun, the doughnut to scale, the disc's climate rings;
+     and each planar control's explanation as a line under it
+     (planar-steps.js). */
+  .planar-hint { color: var(--ink-2); font-size: var(--text-xs); line-height: 1.35; }
+  .shape-preview { align-content: start; }
+  .ring-stage.shape-preview { grid-template-rows: none; }
+  .shape-preview-svg { display: block; width: 100%; max-width: 440px; height: auto; max-height: 52vh; margin-inline: auto; overflow: visible; }
+  .shape-preview-candidate { display: grid; gap: var(--space-1); margin: 0; }
+  .shape-preview-candidate img { display: block; width: 100%; height: auto; border-radius: var(--r-sm); }
+  .shape-preview-candidate figcaption { color: var(--ink-2); font-size: var(--text-sm); }
+  .shape-preview-label { fill: var(--ink-2); font: 500 var(--text-xs) var(--sans); }
+  .shape-preview-night { fill: color-mix(in srgb, var(--ink) 14%, var(--bg-sunken)); }
+  .shape-preview-light { fill: color-mix(in srgb, var(--warning) 30%, transparent); }
+  .shape-preview-relief { opacity: .85; }
+  .shape-preview-path { fill: none; stroke: var(--warning); stroke-width: 1.5; stroke-dasharray: 4 3; }
+  .shape-preview-season { fill: none; stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 3; }
+  .shape-preview-edge { fill: none; stroke: var(--info); stroke-width: 2; }
+  .shape-preview-edge-walled { stroke: var(--ink-2); stroke-width: 4; }
+  .shape-preview-edge-wrap { stroke: var(--accent); stroke-dasharray: 6 4; }
+  .shape-preview-wrap { stroke: var(--accent); stroke-width: 2; stroke-linecap: round; }
+  .shape-preview-sun { fill: var(--warning); stroke: var(--bg-raised); stroke-width: 1.5; }
+  .shape-preview-scale { stroke: var(--ink-2); stroke-width: 2; }
+  .shape-preview-ground { fill: color-mix(in srgb, var(--ok) 35%, var(--bg-sunken)); stroke: var(--ink-2); stroke-width: 1; }
+  .shape-preview-hole { fill: var(--bg-sunken); stroke: var(--ink-2); stroke-width: 1; }
+  .shape-preview-axis { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3; }
+  .shape-preview-edge-band { fill: none; stroke-width: 6; }
+  .shape-preview-edge-band.shape-preview-edge-falls { stroke: var(--info); stroke-dasharray: 2 2; }
+  .shape-preview-edge-band.shape-preview-edge-ice { stroke: color-mix(in srgb, var(--info) 35%, var(--ink)); }
+  .shape-preview-zone-tropical { fill: color-mix(in srgb, var(--danger) 60%, var(--bg-sunken)); }
+  .shape-preview-zone-warm { fill: color-mix(in srgb, var(--warning) 60%, var(--bg-sunken)); }
+  .shape-preview-zone-temperate { fill: color-mix(in srgb, var(--ok) 55%, var(--bg-sunken)); }
+  .shape-preview-zone-cold { fill: color-mix(in srgb, var(--info) 50%, var(--bg-sunken)); }
+  .shape-preview-zone-polar { fill: color-mix(in srgb, var(--info) 18%, var(--bg-raised)); }
+  /* The disc's picture beside its settings, with a key of its zones. */
+  .disc-preview { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr); gap: var(--space-3); align-items: center; }
+  .disc-preview[hidden] { display: none; }
+  .disc-preview .shape-preview-svg { max-height: 240px; }
+  .disc-preview-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: 0; padding: 0; list-style: none;
+    color: var(--ink-2); font-size: var(--text-sm); }
+  .disc-preview-key li { display: inline-flex; align-items: center; gap: var(--space-1); }
+  .disc-preview-key svg { width: 12px; height: 12px; flex: none; }
+  @media (max-width: 760px) {
+    .disc-preview { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+    .disc-preview .shape-preview-svg { max-width: 240px; }
+  }
+}
+
+@layer workspaces {
   .brief-entry-choices {
     display: flex;
     flex-wrap: wrap;

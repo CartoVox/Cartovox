@@ -1,0 +1,247 @@
+/* Live pictures of the worlds that are not a globe, drawn as their settings
+   change and before any search: the flat world's sheet with its edge, the
+   sun's path and the reach of its light (world/flat_sun.py); the doughnut
+   planet to scale from above and side on (world/torus_world.py, the
+   section from torus-create.js shape()); and the disc's climate from hub
+   to rim (world/disc_shape.py climate_lat_deg on the plan's own rings).
+
+   The geometry functions are plain and run under Node
+   (tests/test_shape_previews.py holds them to the Python models); the
+   draw functions build SVG into a host element. */
+(function attachAtlasShapePreviews(root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasShapePreviews = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function shapePreviewsModule() {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const SVG = 'http://www.w3.org/2000/svg';
+  const DEG = Math.PI / 180;
+
+  /* world/flat_sun.py: a circling sun's mean path is half the sheet's
+     half-diagonal from its middle, swinging by the season swing; a twin's
+     second sun rides opposite, its path swinging against the first's. */
+  const PATH_SHARE = 0.5;
+  function flatGeometry(values) {
+    const width = Math.max(1, Number(values.flat_width_km) || 6000);
+    const height = Math.max(1, Number(values.flat_height_km) || 4000);
+    const half = 0.5 * Math.hypot(width, height);
+    const sun = ['circling', 'fixed', 'twin'].includes(values.flat_sun) ? values.flat_sun : 'circling';
+    const swing = Math.min(Math.max(Number(values.flat_season_swing) || 0, 0), 0.9);
+    const mean = sun === 'fixed' ? 0 : PATH_SHARE * half;
+    return {
+      width_km: width, height_km: height, outline: values.flat_outline === 'ellipse' ? 'ellipse' : 'rectangle',
+      edge: ['sea', 'walled', 'wrap'].includes(values.flat_edge) ? values.flat_edge : 'sea', sun,
+      path_km: mean, inner_km: mean * (1 - swing), outer_km: mean * (1 + swing),
+      reach_km: Math.max(1, (Number(values.flat_sun_reach) || 1.2) * half),
+      height_above_km: Math.max(1, Number(values.flat_sun_height_km) || 3000),
+    };
+  }
+
+  /* The doughnut to scale: R, its tube's reach out to the outer equator and
+     in to the inner (torus-create.js shape()), and how much wider than tall
+     its section is. */
+  function torusGeometry({major_km, aspect, outer_km, inner_km, wide_by}) {
+    const minor = major_km / aspect;
+    const tau = 2 * Math.PI;
+    const out = Number.isFinite(outer_km) ? outer_km / tau - major_km : minor;
+    const inward = Number.isFinite(inner_km) ? major_km - inner_km / tau : minor;
+    const across = out + inward;
+    const tall = across / Math.max(1, Number(wide_by) || 1);
+    return {major_km, minor_km: minor, outer_reach_km: out, inner_reach_km: inward,
+      outer_radius_km: major_km + out, hole_radius_km: Math.max(0, major_km - inward), tall_km: tall};
+  }
+
+  /* world/disc_shape.py climate_lat_deg, as the plan's disc record places
+     its rings, and how far that ground is from the sun's own latitude: a
+     sun over the rim circles over the latitude 0 ring; one over the hub
+     stands over latitude 90. Zones by that distance. */
+  const ZONES = [[15, 'tropical', 'Tropical'], [30, 'warm', 'Warm'], [50, 'temperate', 'Temperate'],
+    [66, 'cold', 'Cold'], [91, 'polar', 'Polar']];
+  function discClimateLat(arcDeg, disc) {
+    const ring = Number(disc.warm_ring_deg ?? 90);
+    const scale = Number(disc.climate_scale ?? 1);
+    const cold = Number(disc.cold_ring_deg ?? 0);
+    if (ring === 90 && scale === 1 && !(cold > 0)) return 90 - arcDeg;
+    if (cold > 0) return Math.min(Math.max(90 - scale * Math.abs(arcDeg - cold), 0), 90);
+    return Math.min(Math.max(scale * (ring - arcDeg), -90), 90);
+  }
+  function discZones(disc, rings = 48) {
+    const rim = Number(disc.rim_km);
+    const radius = Number(disc.globe_radius_km);
+    if (!(rim > 0) || !(radius > 0)) return [];
+    const rows = [];
+    for (let i = 0; i < rings; i++) {
+      const plane = rim * (i + 0.5) / rings;
+      const arc = 2 * Math.asin(Math.min(1, plane / (2 * radius))) / DEG;
+      const lat = discClimateLat(arc, disc);
+      const fromSun = disc.sun === 'hub' ? 90 - lat : Math.abs(lat);
+      const zone = ZONES.find(([limit]) => fromSun < limit) || ZONES.at(-1);
+      rows.push({from_km: rim * i / rings, to_km: rim * (i + 1) / rings, lat, zone: zone[1]});
+    }
+    return rows;
+  }
+
+  function svgNode(tag, attrs = {}, text = '') {
+    const node = document.createElementNS(SVG, tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+    if (text) node.textContent = text;
+    return node;
+  }
+  function picture(host, viewBox, label) {
+    let svg = host.querySelector('svg.shape-preview-svg');
+    if (!svg) {
+      svg = svgNode('svg', {class: 'shape-preview-svg', role: 'img'});
+      host.prepend(svg);
+    }
+    svg.setAttribute('viewBox', viewBox);
+    svg.setAttribute('aria-label', label);
+    svg.replaceChildren();
+    return svg;
+  }
+  const km = value => t('{km} km', {km: Math.round(value).toLocaleString()});
+  /* A scale bar of a round length about a fifth of the span. */
+  function scaleBar(svg, x, y, pxPerKm, spanKm) {
+    const raw = spanKm / 5;
+    const step = 10 ** Math.floor(Math.log10(raw));
+    const length = [1, 2, 5, 10].map(f => f * step).find(v => v >= raw) || raw;
+    svg.append(svgNode('line', {x1: x, y1: y, x2: x + length * pxPerKm, y2: y, class: 'shape-preview-scale'}),
+      svgNode('text', {x, y: y - 4, class: 'shape-preview-label'}, km(length)));
+  }
+
+  /* The flat world: the sheet to its own proportions, its edge, the sun's
+     mean path and the season's inner and outer paths, the light at one
+     moment (the reach round the sun) and a candidate's relief under it. */
+  function drawFlat(host, values, image = null) {
+    const g = flatGeometry(values);
+    const span = Math.max(g.width_km, g.height_km);
+    const px = 360 / span;
+    const w = g.width_km * px;
+    const h = g.height_km * px;
+    const pad = 14;
+    const cx = pad + w / 2;
+    const cy = pad + h / 2;
+    const svg = picture(host, `0 0 ${w + 2 * pad} ${h + 2 * pad + 18}`, t('The flat world from above'));
+    const clipId = (host.id || 'flat') + '-sheet-clip';
+    const clip = svgNode('clipPath', {id: clipId});
+    const shape = () => g.outline === 'ellipse'
+      ? svgNode('ellipse', {cx, cy, rx: w / 2, ry: h / 2})
+      : svgNode('rect', {x: pad, y: pad, width: w, height: h});
+    clip.append(shape());
+    const defs = svgNode('defs');
+    defs.append(clip);
+    svg.append(defs);
+    const sheet = shape();
+    sheet.setAttribute('class', 'shape-preview-night');
+    svg.append(sheet);
+    const lit = svgNode('g', {'clip-path': `url(#${clipId})`});
+    if (image) {
+      lit.append(svgNode('image', {href: image, x: pad, y: pad, width: w, height: h, preserveAspectRatio: 'none',
+        class: 'shape-preview-relief'}));
+    }
+    // The light at one moment: round each sun as far as its reach.
+    const suns = g.sun === 'fixed' ? [[0, 0]] : g.sun === 'twin'
+      ? [[g.path_km, 0], [-g.path_km, 0]] : [[g.path_km, 0]];
+    for (const [x, y] of suns) {
+      lit.append(svgNode('circle', {cx: cx + x * px, cy: cy + y * px, r: g.reach_km * px, class: 'shape-preview-light'}));
+    }
+    if (g.sun !== 'fixed') {
+      for (const [radius, kind] of [[g.inner_km, 'season'], [g.outer_km, 'season'], [g.path_km, 'path']]) {
+        if (radius > 0) lit.append(svgNode('circle', {cx, cy, r: radius * px, class: `shape-preview-${kind}`}));
+      }
+    }
+    svg.append(lit);
+    const edge = shape();
+    edge.setAttribute('class', `shape-preview-edge shape-preview-edge-${g.edge}`);
+    svg.append(edge);
+    if (g.edge === 'wrap') {
+      for (const [x1, y1, x2, y2] of [[pad - 8, cy, pad + 4, cy], [pad + w + 8, cy, pad + w - 4, cy],
+        [cx, pad - 8, cx, pad + 4], [cx, pad + h + 8, cx, pad + h - 4]]) {
+        svg.append(svgNode('line', {x1, y1, x2, y2, class: 'shape-preview-wrap'}));
+      }
+    }
+    for (const [x, y] of suns) {
+      svg.append(svgNode('circle', {cx: cx + x * px, cy: cy + y * px, r: 5, class: 'shape-preview-sun'}));
+    }
+    scaleBar(svg, pad, h + 2 * pad + 12, px, g.width_km);
+    return g;
+  }
+
+  /* The doughnut from above (the hole, the tube and its centre line) and
+     side on (the spin axis and the tube's section either side), to one
+     scale. */
+  function drawTorus(host, facts) {
+    const g = torusGeometry(facts);
+    if (![g.outer_radius_km, g.hole_radius_km, g.tall_km].every(Number.isFinite) || !(g.outer_radius_km > 0)) return g;
+    const size = 320;
+    const px = (size / 2 - 10) / g.outer_radius_km;
+    const side = g.tall_km * px;
+    const top = 22;
+    const height = top + size + 30 + side + 40;
+    const svg = picture(host, `0 0 ${size} ${height}`, t('The doughnut planet from above and side on'));
+    const c = size / 2;
+    const cy = top + c;
+    svg.append(svgNode('text', {x: 0, y: 14, class: 'shape-preview-label'}, t('From above')));
+    svg.append(svgNode('circle', {cx: c, cy, r: g.outer_radius_km * px, class: 'shape-preview-ground'}));
+    svg.append(svgNode('circle', {cx: c, cy, r: g.hole_radius_km * px, class: 'shape-preview-hole'}));
+    svg.append(svgNode('circle', {cx: c, cy, r: g.major_km * px, class: 'shape-preview-path'}));
+    if (g.hole_radius_km * px > 40) {
+      svg.append(svgNode('text', {x: c, y: cy + 4, class: 'shape-preview-label', 'text-anchor': 'middle'}, t('The hole')));
+    }
+    svg.append(svgNode('text', {x: 0, y: top + size + 20, class: 'shape-preview-label'}, t('Side on')));
+    const y = top + size + 30 + side / 2;
+    svg.append(svgNode('line', {x1: c, y1: y - side / 2 - 10, x2: c, y2: y + side / 2 + 10, class: 'shape-preview-axis'}));
+    for (const sense of [-1, 1]) {
+      const centre = c + sense * g.major_km * px;
+      const outer = centre + sense * g.outer_reach_km * px;
+      const inner = centre - sense * g.inner_reach_km * px;
+      svg.append(svgNode('ellipse', {cx: (outer + inner) / 2, cy: y, rx: Math.abs(outer - inner) / 2,
+        ry: Math.max(0.5, side / 2), class: 'shape-preview-ground'}));
+    }
+    scaleBar(svg, 0, height - 6, px, 2 * g.outer_radius_km);
+    return g;
+  }
+
+  /* The disc from above: its climate rings hub to rim, its Edge, and its
+     sun, over the hub or circling over its warmest ring. */
+  function drawDisc(host, disc) {
+    const two = disc?.faces === 'two';
+    const zones = disc && !two ? discZones(disc) : [];
+    const size = 220;
+    const c = size / 2;
+    const rim = Number(disc?.rim_km) || 1;
+    const px = (c - 14) / rim;
+    const svg = picture(host, `0 0 ${size} ${size + 22}`, t('The disc from above'));
+    if (!disc) return zones;
+    svg.append(svgNode('circle', {cx: c, cy: c, r: rim * px + 8,
+      class: `shape-preview-edge-band shape-preview-edge-${disc.edge === 'ice' ? 'ice' : 'falls'}`}));
+    if (two) svg.append(svgNode('circle', {cx: c, cy: c, r: rim * px, class: 'shape-preview-ground'}));
+    for (const row of [...zones].reverse()) {
+      svg.append(svgNode('circle', {cx: c, cy: c, r: row.to_km * px, class: `shape-preview-zone-${row.zone}`}));
+    }
+    if (!two && disc.sun === 'hub') {
+      svg.append(svgNode('circle', {cx: c, cy: c, r: 6, class: 'shape-preview-sun'}));
+    } else if (!two) {
+      // The sun circles over the warmest ring: where |lat| is least.
+      const warmest = zones.reduce((best, row) => (Math.abs(row.lat) < Math.abs(best.lat) ? row : best), zones[0]);
+      const at = warmest ? (warmest.from_km + warmest.to_km) / 2 : rim;
+      svg.append(svgNode('circle', {cx: c, cy: c, r: at * px, class: 'shape-preview-path'}),
+        svgNode('circle', {cx: c + at * px, cy: c, r: 5, class: 'shape-preview-sun'}));
+    }
+    svg.append(svgNode('text', {x: c, y: size + 16, class: 'shape-preview-label', 'text-anchor': 'middle'},
+      t('{size} across', {size: km(2 * rim)})));
+    return zones;
+  }
+
+  /* The legend for the disc's zones, the ones it has, hub first. */
+  function discLegend(zones) {
+    const seen = [];
+    for (const row of zones) if (!seen.includes(row.zone)) seen.push(row.zone);
+    return seen.map(id => [id, ZONES.find(zone => zone[1] === id)[2]]);
+  }
+
+  return Object.freeze({flatGeometry, torusGeometry, discClimateLat, discZones, discLegend,
+    drawFlat, drawTorus, drawDisc, ZONES, PATH_SHARE});
+}));

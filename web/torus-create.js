@@ -2,7 +2,11 @@
    world, its map the strip unrolled from the doughnut, wrapping east to west
    round the hole and north to south round the tube. The server reckons its
    gravity, spin and sunlight (world/torus_world.py); this sheet reads out
-   what follows from the shape alone, and the candidates carry the rest. */
+   what follows from the shape alone, and the candidates carry the rest.
+   It walks Ring Create's steps (planar-steps.js: Shape & spin, Sun and
+   seasons, Terrain, Candidates, Build) beside the doughnut drawn to scale
+   (shape-previews.js). Every field keeps its name and the request is the
+   one the single-page sheet sent. */
 (() => {
   'use strict';
   const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t(key, values) ?? key;
@@ -92,6 +96,17 @@
     };
   }
 
+  /* The workshop's steps, in order, each with its lead
+     (web/planar-steps.js walks them). */
+  const STEPS = [
+    ['shape', 'Shape & spin', ['A torus-shaped planet. Its map is the doughnut unrolled: it wraps east to west round the hole and north to south round the tube.',
+      'Set how big it is, how fat its tube is and how it spins.']],
+    ['sun', 'Sun and seasons', ['Choose how bright its star is, how far its axis tilts and how long its year runs.']],
+    ['terrain', 'Terrain', ['Choose how the land lies round the doughnut and how much of it there is.']],
+    ['candidates', 'Candidates', ['Search seeds to compare doughnuts made from these settings, or go on to Build without choosing one.']],
+    ['build', 'Build', ['Name the doughnut, choose who lives on it, and build it.']],
+  ];
+
   function open(source = null) {
     const dialogId = source ? 'torus-variant-dialog' : 'torus-dialog';
     const existing = document.getElementById(dialogId);
@@ -105,16 +120,19 @@
     dialog.setAttribute('aria-labelledby', dialogId + '-title');
     const heading = element('h2', 'Doughnut planet workshop');
     heading.id = dialogId + '-title';
-    const description = element('p', 'A torus-shaped planet. Its map is the doughnut unrolled: it wraps east to west round the hole and north to south round the tube.');
     const form = element('form');
-    form.className = 'ringworld-layout';
+    const main = element('div');
+    main.className = 'ring-steps-main';
     const brief = element('div');
     brief.className = 'ringworld-brief';
     const results = element('section');
     results.className = 'ringworld-results';
+    results.dataset.step = 'candidates';
+    main.append(brief, results);
     let group;
-    function section(title) {
+    function section(title, step) {
       group = element('fieldset');
+      group.dataset.step = step;
       group.append(element('legend', title));
       brief.append(group);
     }
@@ -140,56 +158,82 @@
       return field(name, title, select);
     }
 
-    section('Workshop settings');
+    // Simple or Advanced holds for every settings step.
+    group = element('div');
+    group.className = 'ring-depth';
+    group.dataset.step = 'shape sun terrain';
+    brief.append(group);
     const depth = choice('controls', 'Settings', [['simple', 'Simple'], ['advanced', 'Advanced']]);
-    section('Doughnut');
+    /* 1 · Shape & spin */
+    section('Doughnut', 'shape');
     const preset = choice('torus_preset', 'Doughnut preset', [['earthlike', 'Earthlike torus'],
       ['thin', 'Thin ring'], ['fat', 'Fat torus'], ['inner_sea', 'Inner sea'], ['custom', 'Custom']]);
     const major = number('torus_major_km', 'Major radius R (km)', 6114, 500, 6366, 'any');
     const aspect = number('torus_aspect', 'Aspect R / r', 2.04, 1.1, 12, 'any');
     const density = number('torus_density_gcc', 'Density (g/cm³)', 5.51, 1, 12, 'any');
-    const spin = choice('torus_spin', 'Spin', [['linked', 'The spin that holds its shape'], ['override', 'Author override']]);
-    const hours = number('torus_spin_hours', 'Day length (hours)', '', 1, 2000, 'any');
     const tubeShape = choice('torus_tube', 'Tube shape', [['physical', 'The level shape physics gives'],
       ['override', 'Author override']]);
     const tubeScale = number('torus_tube_scale', 'Departure from round (0 round, 1 physics, up to 3)', 1, 0, 3, 'any');
+    section('Spin', 'shape');
+    const spin = choice('torus_spin', 'Spin', [['linked', 'The spin that holds its shape'], ['override', 'Author override']]);
+    const hours = number('torus_spin_hours', 'Day length (hours)', '', 1, 2000, 'any');
     const note = field('torus_physics_note', 'Lore explanation (optional)', element('input'));
     note.maxLength = 500;
-    section('Sun and seasons');
+    /* 2 · Sun and seasons */
+    section('Sun and seasons', 'sun');
     const star = choice('torus_star', 'Starlight', [['earth', 'Earthlike sunlight'], ['custom', 'Custom']]);
     const flux = number('stellar_irradiance_wm2', 'Incident light (W/m²)', 1361, 50, 6000, 'any');
-    number('axial_tilt_deg', 'Axial tilt (°)', 23.44, 0, 90, 'any');
+    const tilt = number('axial_tilt_deg', 'Axial tilt (°)', 23.44, 0, 90, 'any');
     const year = number('torus_year_earth_days', 'Year (Earth days)', 365.25, 10, 5000, 'any');
-    section('Terrain');
+    /* 3 · Terrain */
+    section('Terrain', 'terrain');
     const landform = choice('torus_landform', 'Terrain pattern', [['continental', 'Continents anywhere'],
       ['inner_sea', 'A sea round the inner equator'], ['outer_band', 'A band round the outer equator'],
       ['archipelago', 'Island chains']]);
     const strength = number('torus_pattern_strength', 'Pattern strength (0–1)', .75, 0, 1, 'any');
     number('craton_warp', 'Coastline distortion (0–0.5)', .115, 0, .5, 'any');
     number('max_orogeny_m', 'Mountain uplift (m)', 6100, 500, 12000, 'any');
-    number('target_land_fraction', 'Land share', 0.3, 0.05, 0.9, 'any');
-    section('Peoples');
+    const land = number('target_land_fraction', 'Land share', 0.3, 0.05, 0.9, 'any');
+    /* 4 · Candidates */
+    section('Search', 'candidates');
+    group.classList.add('ring-wide');
+    choice('detail', 'Detail', [['sketch', 'Sketch'], ['quick', 'Quick'], ['full', 'Full']]);
+    const seed = number('seed', 'Seed', '', 0, 2147483647, 1);
+    const batch = choice('count', 'Search depth', [['3', '3'], ['6', '6'], ['9', '9']]);
+    /* 5 · Build */
+    section('Name and peoples', 'build');
+    const name = field('name', 'Name', element('input'));
+    name.maxLength = 120;
     choice('civilisation', 'Settlements', [['full', 'Generated towns'], ['authored', 'Only the places I place'],
       ['none', 'No peoples — a physical world']]);
     choice('realm_source', 'Realms', [['generated', 'Generated realms'], ['authored', 'Only the realms I draw']]);
     choice('generated_languages', 'Languages', [['yes', 'Generate languages'], ['no', 'None']]);
     choice('generated_lore', 'Suggested lore', [['suggestions', 'Suggest lore for me'], ['none', 'None: I bring my own lore']]);
-    section('Generation');
-    choice('detail', 'Detail', [['sketch', 'Sketch'], ['quick', 'Quick'], ['full', 'Full']]);
-    number('seed', 'Seed', '', 0, 2147483647, 1);
-    const batch = choice('count', 'Search depth', [['3', '3'], ['6', '6'], ['9', '9']]);
-    const name = field('name', 'Name', element('input'));
-    name.maxLength = 120;
 
+    // The doughnut itself, beside every step: to scale from above and side
+    // on, what follows from its shape, and the chosen candidate's strip.
+    const stageHost = element('aside');
+    stageHost.className = 'ring-stage shape-preview';
+    stageHost.id = dialogId + '-preview';
+    stageHost.setAttribute('aria-label', t('The doughnut planet'));
     const reading = element('output');
     reading.className = 'torus-reading';
     reading.setAttribute('aria-live', 'polite');
     const warning = element('output');
     warning.className = 'ringworld-engineering';
     warning.setAttribute('aria-live', 'polite');
+    const strip = element('figure');
+    strip.className = 'shape-preview-candidate';
+    strip.hidden = true;
+    const stripImage = element('img');
+    stripImage.alt = '';
+    const stripCaption = element('figcaption');
+    strip.append(stripImage, stripCaption);
+    stageHost.append(reading, warning, strip);
     const control = key => form.elements[key] || brief.querySelector('[name=' + key + ']');
     const advancedFields = () => [density, spin, tubeShape, year, ...['craton_warp', 'max_orogeny_m'].map(control)];
     const format = value => value.toLocaleString(undefined, {maximumSignificantDigits: 4});
+    let steps = null;
 
     function refresh() {
       const advanced = depth.value === 'advanced';
@@ -227,6 +271,13 @@
         lines.push(t('Faster than its own spin the outer equator grows lighter, and too fast flings it off.'));
       }
       warning.textContent = lines.join(' · ');
+      globalThis.AtlasShapePreviews?.drawTorus(stageHost, {major_km: major.valueAsNumber,
+        aspect: aspect.valueAsNumber, outer_km: facts.outer_km, inner_km: facts.inner_km, wide_by: facts.wide_by});
+      // A fieldset whose every field is put away goes with them.
+      for (const set of brief.querySelectorAll('fieldset')) {
+        set.toggleAttribute('data-empty', ![...set.children].some(child => child.tagName !== 'LEGEND' && !child.hidden));
+      }
+      steps?.summarise();
     }
     /* The section in a phrase: "tube 38% wider than tall, its narrow end
        toward the hole". */
@@ -254,9 +305,30 @@
     const footer = element('div');
     footer.className = 'ringworld-footer';
     footer.append(submit);
-    form.append(brief, results, footer);
-    dialog.append(header, description, reading, warning, form);
+    form.append(main, stageHost, footer);
+    dialog.append(header, form);
     document.body.append(dialog);
+
+    /* Build's summary: each earlier step in a line, with the way back. */
+    let chosen = null;
+    const said = input => input.selectedOptions?.[0]?.textContent || input.value;
+    steps = window.AtlasPlanarSteps.attach({dialog, form, header, close, main, brief, footer, submit,
+      label: 'Doughnut planet steps', summaryTitle: 'Your doughnut', steps: STEPS,
+      rows: () => ({
+        shape: [said(preset), t('R {major} km · R / r {aspect}', {major: format(major.valueAsNumber || 0),
+          aspect: format(aspect.valueAsNumber || 0)}), said(spin)],
+        sun: [star.value === 'custom' ? t('{flux} W/m²', {flux: format(flux.valueAsNumber || 0)}) : said(star),
+          t('Axial tilt {tilt}°', {tilt: format(tilt.valueAsNumber || 0)})],
+        terrain: [said(landform), t('Land share {share}%', {share: Math.round((land.valueAsNumber || 0) * 100)})],
+        candidates: [chosen ? t('Selected seed {seed}', {seed: chosen.seed})
+          : seed.value ? t('Seed {seed}', {seed: seed.value}) : t('A new random seed')],
+      }),
+      onReveal: input => {
+        if (input.closest('label')?.hidden && depth.value !== 'advanced') {
+          depth.value = 'advanced';
+          refresh();
+        }
+      }});
 
     function payload() {
       const {name, seed, detail, torus_preset: _preset, count, controls: _controls, torus_spin, torus_tube, ...settings} = Object.fromEntries(new FormData(form));
@@ -276,7 +348,18 @@
 
     const status = element('p');
     const workshop = window.AtlasPlanarWorkshop.attach({torus: true, dialog, form, results, brief, footer,
-      close, submit, batch, status, payload});
+      close, submit, batch, status, payload, onRender: ({selected, candidates}) => {
+        // The strip of the chosen candidate, or the first one found.
+        chosen = selected;
+        const row = selected || candidates[0];
+        strip.hidden = !row;
+        if (row) {
+          stripImage.src = row.image;
+          stripCaption.textContent = t('Seed {seed}', {seed: row.seed}) + ' · ' + t('Strip');
+        }
+        steps.summarise();
+      }});
+    steps.adopt(status);
     function apply(values) {
       for (const [key, value] of Object.entries(values)) {
         const field = control(key);
