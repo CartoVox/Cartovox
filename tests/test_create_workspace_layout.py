@@ -855,6 +855,16 @@ def test_world_shapes_menu_by_keyboard_and_depth(page):
     page.keyboard.press("Space")
     assert page.evaluate(focused) == "disc"
     page.keyboard.press("Escape")
+    # A workshop opens with the keyboard on World shapes, so its dialog
+    # gives the keyboard back there when it closes, not to the page (the
+    # row it was chosen from is hidden by then).
+    page.evaluate("""() => { window.AtlasRingworldCreate = { open: () => {
+      window.focusAtOpen = document.activeElement.dataset.createSegment || document.activeElement.tagName; } }; }""")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    assert page.evaluate(focused) == "ringworld"
+    page.keyboard.press("Enter")
+    assert page.evaluate("window.focusAtOpen") == "shapes"
     # The flat world is experimental: at Essentials its row is held back,
     # as its card is, and the arrows skip it.
     page.evaluate("document.getElementById('app').dataset.surface = 'essentials'")

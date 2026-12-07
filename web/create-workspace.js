@@ -434,7 +434,10 @@
           words.append(name, note);
           item.append(icon(row.icon), words);
           listen(item, 'click', () => {
-            setShapesOpen(false);
+            // The keyboard waits on World shapes, so a workshop dialog that
+            // closes gives it back there; the hidden row would leave it on
+            // the page.
+            setShapesOpen(false, { focus: 'button' });
             openShape(row);
           });
           menu.appendChild(item);
