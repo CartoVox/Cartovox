@@ -25,8 +25,6 @@ outputs/
 # User-facing reference, moved out of a README that had grown past 2,000
 # lines. Repository documentation the README links to has to ship.
 !/docs/reference/*.md
-# Finished plans, dated comparisons and superseded drafts, archived with a
-# banner so they stop reading as current. See docs/stale/README.md.
 !/docs/PERFORMANCE.md
 !/docs/RELEASE-READINESS.md
 !/docs/HANDOFF-1.0.md
@@ -228,8 +226,6 @@ node_modules/
 /*.html
 /tools/name_scan*.py
 .Rhistory
-# The 2026-09-16 Survey Sheet mockups and before-captures, archived with
-# their plan in docs/stale/; the app does not load these.
 !web/start-generate.jpg
 !web/start-import.jpg
 !web/start-draw.jpg
@@ -248,7 +244,6 @@ node_modules/
 services/delta-service/.wrangler/
 services/delta-service/node_modules/
 !docs/scientific-evidence/painted-stamps-2026-09-28/README.md
-# Keep the figures and run logs referenced by the world-trust evidence packets.
 
 # Disposable world-trust hierarchy cohorts retained across goal continuations.
 .tmp-world-trust-hierarchy-20261009/
