@@ -26,6 +26,22 @@ DEFAULT_RIM_M = 50000
 #: the far rim near freezing) or swinging 20 degrees a year (about 16 °C),
 #: and a snowball still waits below about 670 W/m2.
 DEFAULT_LAMP_WM2 = 825
+#: A ring orbiting a star (``ring_light_source`` "orbital") sees it 45
+#: degrees above its plane. Its floor faces the axis, so a stretch of floor
+#: catches the star only on the far side of each spin, at cos(45°) times
+#: the positive half-cosine of where it is round the ring: averaged over
+#: day and night, cos(45°) / pi = 0.225 of the starlight, where a globe
+#: gets a quarter (its disc over its surface).
+ORBITAL_GAIN = math.cos(math.pi / 4) / math.pi
+#: Earth's sunlight, W/m2, and the star a ring orbiting it gets by default:
+#: the distance at which its floor averages what Earth's globe does (1361 / 4,
+#: 340 W/m2), about 0.95 AU from a Sun. At Earth's own 1361 the floor gets
+#: 306 W/m2, only 5 % above the belt's snowball (:func:`snowball_floor_wm2`).
+EARTH_WM2 = 1361
+DEFAULT_ORBIT_WM2 = round(EARTH_WM2 / 4 / ORBITAL_GAIN)
+#: A ring whose floor's light is less than this share above its snowball
+#: line is near its freezing cliff (the Create page warns).
+NEAR_SNOWBALL_SHARE = 0.10
 
 DEFAULTS = {"flat_width_km": 12000, "flat_height_km": 2000, "gravity": 9.80665,
             "ring_rim_height_m": DEFAULT_RIM_M, "ring_rim_sea_percent": 2.0, "ring_daylight": 0.5, "day_length_hours": 24,
@@ -45,6 +61,8 @@ def settings(raw):
     out = {"world_shape": "flat", "flat_edge": "ring", "flat_outline": "rectangle",
            "flat_season_swing": 0.0, "flat_wind_turn_deg": 0.0}
     for key, default in DEFAULTS.items():
+        if key == "stellar_irradiance_wm2" and raw.get("ring_light_source") == "orbital":
+            default = DEFAULT_ORBIT_WM2
         value = raw.get(key, default)
         low, high = (0.05, 0.9) if key == "target_land_fraction" else LIMITS[key]
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
@@ -486,9 +504,7 @@ def sunlight(grid, cfg):
     habitat = properties(cfg)
     radius = habitat["radius_km"]
     if cfg.ring_light_source == "orbital":
-        # A distant sun 45 degrees above the ring plane. The projected
-        # positive half-cosine averages to 1/pi over a full rotation.
-        gain = math.cos(math.pi / 4) / math.pi
+        gain = ORBITAL_GAIN
     elif cfg.ring_light_source == "distributed":
         gain = cfg.ring_daylight
     elif lamp_moves(cfg):
@@ -528,6 +544,41 @@ def lamp_north_km(cfg, radius_km, phase):
     brightest strip shifts toward one rim and, with a yearly bob, swings
     from rim to rim as seasons. The rim walls' own shadows are left out."""
     return radius_km * math.tan(math.radians(lamp_declination_deg(cfg, phase)))
+
+
+def floor_sunlight_wm2(cfg):
+    """The light the belt's floor gets averaged over day, night, the year
+    and rim to rim, W/m2: :func:`sunlight` in closed form. Under a central
+    lamp the falloff ``(R / sqrt(R**2 + y**2))**3`` integrates across the
+    belt to ``R / W [s / sqrt(1 + s**2)]`` between its rims at ``s = y / R``."""
+    from .flat_sun import MONTHS
+    if cfg.ring_light_source == "orbital":
+        return cfg.stellar_irradiance_wm2 * ORBITAL_GAIN
+    if cfg.ring_light_source == "distributed":
+        return cfg.stellar_irradiance_wm2 * cfg.ring_daylight
+    radius = cfg.ring_radius_km or cfg.flat_width_km / math.tau
+    half = cfg.flat_height_km / 2
+
+    def across(north):
+        low, high = (-half - north) / radius, (half - north) / radius
+        return radius / cfg.flat_height_km * (high / math.hypot(1, high) - low / math.hypot(1, low))
+    norths = ([lamp_north_km(cfg, radius, math.tau * (month + 0.5) / MONTHS) for month in range(MONTHS)]
+              if lamp_moves(cfg) else [0.0])
+    return cfg.stellar_irradiance_wm2 * cfg.ring_daylight * sum(map(across, norths)) / len(norths)
+
+
+def snowball_floor_wm2(cfg):
+    """The floor light below which a belt has no warm state, W/m2.
+
+    A belt is narrower than the air's heat reach and seasonless, so it is
+    nearly one temperature rim to rim and its ice is all or nothing
+    (world/flat_climate.py RING_ALBEDO_PASSES): the warm state is lost when
+    the belt's ice-free balance ``S (1 - ALBEDO) = A + B T`` reaches the top
+    of the freezing ramp, 0 °C. Measured cliffs sit 0-2 % above this line
+    (a lamp's dimmer rims freeze a little sooner)."""
+    from .flat_climate import ALBEDO, FREEZE_RAMP_C, OLR_A, OLR_B
+    greenhouse = float(getattr(cfg, "atmospheric_greenhouse_c", 0.0) or 0.0)
+    return (OLR_A - OLR_B * greenhouse + OLR_B * FREEZE_RAMP_C[0]) / (1 - ALBEDO)
 
 
 def clock_offset(cfg, x_fraction):

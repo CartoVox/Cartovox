@@ -40,6 +40,30 @@
       material: (MATERIALS.find(([, strength]) => strength >= need) || ['beyond'])[0],
     };
   }
+  /* The floor's light averaged over day, night, the year and rim to rim,
+     and the line under which the belt has no warm state: world/ringworld.py
+     floor_sunlight_wm2 and snowball_floor_wm2 (OLR_A / (1 - ALBEDO) with no
+     greenhouse), DEFAULT_ORBIT_WM2 and NEAR_SNOWBALL_SHARE. A belt is one
+     temperature rim to rim, so it freezes all at once below that line. */
+  const ORBITAL_GAIN = Math.cos(Math.PI / 4) / Math.PI;
+  const DEFAULT_ORBIT_WM2 = 1512;
+  const SNOWBALL_FLOOR_WM2 = 203.3 / (1 - 0.3);
+  const NEAR_SNOWBALL_SHARE = 0.1;
+  function floorSunlight({light, flux, daylight, radius_km, width_km, lamp}) {
+    if (light === 'orbital') return flux * ORBITAL_GAIN;
+    if (light === 'distributed') return flux * daylight;
+    const half = width_km / 2;
+    const across = north => {
+      const low = (-half - north) / radius_km;
+      const high = (half - north) / radius_km;
+      return radius_km / width_km * (high / Math.hypot(1, high) - low / Math.hypot(1, low));
+    };
+    const norths = lamp && (lamp.offset_deg || lamp.swing_deg)
+      ? Array.from({length: 12}, (_, month) => radius_km * Math.tan(Math.PI / 180
+        * (lamp.offset_deg + lamp.swing_deg * Math.sin(2 * Math.PI * (month + 0.5) / 12))))
+      : [0];
+    return flux * daylight * norths.reduce((sum, north) => sum + across(north), 0) / norths.length;
+  }
   /* Rings by size. A habitat cylinder a few km across, lit through its sky
      windows; a ring a few thousand km round; and the largest ring the map
      holds, with what the simulation can and cannot show at that size. */
@@ -199,9 +223,9 @@
       highland: {ring_landform: 'spine', target_land_fraction: .64, ring_daylight: '0.75',
         ring_screens: 3, stellar_irradiance_wm2: 520},
       twilight: {ring_landform: 'strait', target_land_fraction: .45, ring_daylight: '0.25',
-        ring_screens: 8, stellar_irradiance_wm2: 1100},
+        ring_screens: 8, stellar_irradiance_wm2: 1650},
       braided: {ring_landform: 'braided', target_land_fraction: .42, ring_daylight: '0.5',
-        ring_screens: 4, stellar_irradiance_wm2: 720},
+        ring_screens: 4, stellar_irradiance_wm2: 780},
     };
     const recipe = choice('recipe', 'Habitat preset', [['garden', 'Garden belt'], ['ocean', 'Ocean belt'],
       ['highland', 'Highland belt'], ['twilight', 'Twilight belt'], ['braided', 'Braided belt'], ['custom', 'Custom']]);
@@ -232,8 +256,10 @@
     group.classList.add('ring-wide');
     const light = choice('ring_light_source', 'Light source', [['central', 'Central lamp'], ['orbital', 'Orbiting a star'], ['distributed', 'Local lighting infrastructure']]);
     const brightness = choice('brightness', 'Light intensity', [['custom', 'Custom'], ['400', 'Arctic summer light · 400 W/m²'],
-      ['825', 'Bright afternoon · 825 W/m²'], ['1000', 'Sahara noon · 1,000 W/m²'], ['1361', 'Earth orbit · 1,361 W/m²']]);
+      ['825', 'Bright afternoon · 825 W/m²'], ['1000', 'Sahara noon · 1,000 W/m²'], ['1361', 'Earth orbit · 1,361 W/m²'],
+      [String(DEFAULT_ORBIT_WM2), 'Orbit at 0.95 AU · 1,512 W/m²']]);
     const flux = number('stellar_irradiance_wm2', 'Incident light (W/m²)', 825, 50, 6000, 'any');
+    const lightNote = note();
     section('Day and night', 'light');
     choice('ring_daylight', 'Lighting', [
       ['0.5', 'Equal day and night'], ['0.25', 'Long nights'], ['0.75', 'Long days'],
@@ -392,9 +418,16 @@
           : input === radiusInput ? String(value) : String(Number(value.toPrecision(12)));
       }
       lore.parentElement.hidden = !advanced || !overridden;
-      if (changed === light && light.value === 'orbital' && brightness.value === '825') flux.value = '1361';
+      // A ring round a star sits where its floor gets Earth's light
+      // (world/ringworld.py DEFAULT_ORBIT_WM2); at Earth's own distance it
+      // is a few per cent from freezing over. A lamp a preset set is no
+      // star's light either; a value the author typed stays.
+      const orbit = String(DEFAULT_ORBIT_WM2);
+      const lampPreset = ['825', ...Object.values(recipes).map(lamp => String(lamp.stellar_irradiance_wm2))];
+      if (changed === light && light.value === 'orbital' && lampPreset.includes(flux.value)) flux.value = orbit;
+      else if (changed === light && light.value !== 'orbital' && brightness.value === orbit) flux.value = '825';
       if (changed === brightness && brightness.value !== 'custom') flux.value = brightness.value;
-      if (changed !== brightness) brightness.value = ['400','825','1000','1361'].includes(flux.value) ? flux.value : 'custom';
+      if (changed !== brightness) brightness.value = ['400', '825', '1000', '1361', orbit].includes(flux.value) ? flux.value : 'custom';
       flux.parentElement.hidden = !advanced && brightness.value !== 'custom';
       for (const key of ['target_land_fraction', 'max_orogeny_m', 'craton_warp']) {
         const field = form.elements[key];
@@ -495,12 +528,24 @@
       // The band and the section show what these numbers say, to scale.
       const daylight = form.elements.ring_daylight.value === 'custom' ? fraction.valueAsNumber
         : Number(form.elements.ring_daylight.value);
+      const lamp = light.value === 'central' ? {offset_deg: lampOffset.valueAsNumber || 0, swing_deg: lampSwing.valueAsNumber || 0} : null;
+      const floorLight = floorSunlight({light: light.value, flux: flux.valueAsNumber, daylight, radius_km: radius,
+        width_km: width.valueAsNumber, lamp});
+      const lightWords = {floor: Math.round(floorLight).toLocaleString(), line: Math.round(SNOWBALL_FLOOR_WM2).toLocaleString(),
+        percent: Math.max(1, Math.round((floorLight / SNOWBALL_FLOOR_WM2 - 1) * 100)).toLocaleString()};
+      const frozen = floorLight < SNOWBALL_FLOOR_WM2;
+      const near = !frozen && floorLight < SNOWBALL_FLOOR_WM2 * (1 + NEAR_SNOWBALL_SHARE);
+      lightNote.textContent = !Number.isFinite(floorLight) || floorLight <= 0 ? ''
+        : frozen ? t('The floor gets {floor} W/m² of light, averaged over day and night: under the {line} W/m² a belt needs to stay above freezing, so this ring freezes over.', lightWords)
+          : near ? t('The floor gets {floor} W/m² of light, averaged over day and night: only {percent}% above the {line} W/m² under which the whole belt freezes over at once.', lightWords)
+            : t('The floor gets {floor} W/m² of light, averaged over day and night; Earth averages 340.', lightWords);
+      lightNote.dataset.warning = frozen ? 'frozen' : near ? 'near' : '';
       const shown = [width.valueAsNumber, radius, rim.valueAsNumber, habitat.scale_height_km];
       if (stage && shown.every(value => Number.isFinite(value) && value >= 0) && radius > 0 && width.valueAsNumber > 0) {
         stage.update({width_km: width.valueAsNumber, radius_km: radius, rim_km: rim.valueAsNumber / 1000, field,
           air_km: habitat.scale_height_km, sea_share: (Number(form.elements.ring_rim_sea_percent.value) || 0) / 100,
           light: light.value, screens: screens.valueAsNumber || 1, daylight: Number.isFinite(daylight) ? daylight : 0.5,
-          lamp: light.value === 'central' ? {offset_deg: lampOffset.valueAsNumber || 0, swing_deg: lampSwing.valueAsNumber || 0} : null});
+          lamp});
       }
       // A fieldset whose every field is put away goes with them.
       for (const set of brief.querySelectorAll('fieldset')) {

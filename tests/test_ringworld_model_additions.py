@@ -218,3 +218,58 @@ def test_a_belt_with_a_warm_state_is_found_in_it(belt):
     until the ice settles, finds the warm state."""
     mean, ice, _rows = belt(stellar_irradiance_wm2=685)
     assert mean > 0 and ice < 0.3
+
+
+def test_a_ring_round_its_star_sits_well_above_its_snowball(belt):
+    """A ring lit by its star got Earth's 1361 W/m2, but its floor catches
+    cos(45°) / pi of the starlight (a globe a quarter): 306 W/m2, 5 % above
+    the belt's snowball near 290, so a few per cent less light froze it. A
+    new orbital ring sits where its floor gets Earth's 340 W/m2, and keeps a
+    warm belt with 10 % less light."""
+    cfg = _ring(ring_light_source="orbital")
+    assert cfg.stellar_irradiance_wm2 == ringworld.DEFAULT_ORBIT_WM2 == 1512
+    assert ringworld.floor_sunlight_wm2(cfg) == pytest.approx(ringworld.EARTH_WM2 / 4, abs=0.5)
+    line = ringworld.snowball_floor_wm2(cfg)
+    assert ringworld.floor_sunlight_wm2(cfg) >= 1.10 * line
+    earth = _ring(ring_light_source="orbital", stellar_irradiance_wm2=ringworld.EARTH_WM2)
+    assert ringworld.floor_sunlight_wm2(earth) < 1.06 * line
+    mean, ice, _rows = belt(ring_light_source="orbital")
+    assert 10 < mean < 25 and ice < 0.05
+    # The cliff is more than 10 % below the default: still warm at 1/1.1 of
+    # its light, a snowball at 0.8 of it.
+    mean, ice, _rows = belt(ring_light_source="orbital", stellar_irradiance_wm2=ringworld.DEFAULT_ORBIT_WM2 / 1.10)
+    assert mean > 0 and ice < 0.5
+    mean, ice, _rows = belt(ring_light_source="orbital", stellar_irradiance_wm2=ringworld.DEFAULT_ORBIT_WM2 * 0.8)
+    assert mean < -20 and ice == 1
+
+
+def test_the_snowball_line_is_where_the_belt_freezes(belt):
+    """Each light's belt freezes within a few per cent above the line the
+    Create page warns by: the cliff is the line, not a lamp's quirk."""
+    line = ringworld.snowball_floor_wm2(_ring())
+    for source, raw in (("central", {}), ("orbital", {}), ("distributed", {})):
+        cfg = _ring(ring_light_source=source, **raw)
+        above = cfg.stellar_irradiance_wm2 * line * 1.04 / ringworld.floor_sunlight_wm2(cfg)
+        below = cfg.stellar_irradiance_wm2 * line * 0.99 / ringworld.floor_sunlight_wm2(cfg)
+        assert belt(ring_light_source=source, stellar_irradiance_wm2=above)[0] > -5, source
+        assert belt(ring_light_source=source, stellar_irradiance_wm2=below)[0] < -20, source
+
+
+def test_create_presets_and_its_orbit_match_the_model():
+    """The Create page reckons the floor's light and the snowball line as
+    world/ringworld.py does, and none of its belt presets is near the line."""
+    import re
+    from pathlib import Path
+    source = (Path(__file__).resolve().parents[1] / "web" / "ringworld-create.js").read_text(encoding="utf-8")
+    assert f"const DEFAULT_ORBIT_WM2 = {ringworld.DEFAULT_ORBIT_WM2};" in source
+    assert f"const NEAR_SNOWBALL_SHARE = {ringworld.NEAR_SNOWBALL_SHARE:g};" in source
+    from world.flat_climate import ALBEDO, OLR_A
+    assert f"const SNOWBALL_FLOOR_WM2 = {OLR_A:g} / (1 - {ALBEDO:g});" in source
+    assert ringworld.snowball_floor_wm2(_ring()) == pytest.approx(OLR_A / (1 - ALBEDO))
+    block = source[source.index("const recipes = {"):source.index("};", source.index("const recipes = {"))]
+    presets = re.findall(r"(\w+): \{[^}]*ring_daylight: '([\d.]+)',\s*ring_screens: \d+, stellar_irradiance_wm2: (\d+)\}", block)
+    assert len(presets) == 5
+    line = ringworld.snowball_floor_wm2(_ring())
+    for name, daylight, flux in presets:
+        cfg = _ring(ring_daylight=float(daylight), stellar_irradiance_wm2=float(flux))
+        assert ringworld.floor_sunlight_wm2(cfg) >= (1 + ringworld.NEAR_SNOWBALL_SHARE) * line, name

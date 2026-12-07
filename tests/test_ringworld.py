@@ -145,12 +145,12 @@ def test_authored_spin_and_light_models():
     assert spec["spin_gravity_ms2"] < .01 < spec["gravity_ms2"]
     assert spec["physics_note"] == "Floor generators"
     assert spec["daylight_fraction"] == .5 and ringworld.clock_offset(cfg, .25) == .25
-    assert np.allclose(flat_sun.sunlight(grid, cfg).annual, ringworld.DEFAULT_LAMP_WM2 * math.cos(math.pi / 4) / math.pi)
+    assert np.allclose(flat_sun.sunlight(grid, cfg).annual, ringworld.DEFAULT_ORBIT_WM2 * math.cos(math.pi / 4) / math.pi)
     setup = dict(grid=grid, cfg=cfg, day_hours=48, model="orbital")
     assert flat_almanac.sun_day(setup, 0, 0, 0)["daylight_hours"] == 24
     assert flat_almanac.light_at(setup, 0, 24).mean() == .5
     cfg.ring_light_source = "distributed"
-    assert np.allclose(flat_sun.sunlight(grid, cfg).annual, ringworld.DEFAULT_LAMP_WM2 * .75)
+    assert np.allclose(flat_sun.sunlight(grid, cfg).annual, ringworld.DEFAULT_ORBIT_WM2 * .75)
     assert ringworld.properties(cfg)["cycle_hours"] == 24
 
 

@@ -5,6 +5,7 @@ import shutil
 import numpy as np
 
 import pytest
+from playwright.sync_api import expect
 
 from browser_helpers import open_library_shape, open_world_shape, ring_step, show_flat_world_card
 
@@ -33,7 +34,15 @@ def test_build_and_reopen_ringworld(atlas_page, atlas_server, tmp_path):
     ring_step(dialog, 'light')
     form.locator('[name=ring_light_source]').select_option('orbital')
     assert not form.locator('[name=day_length_hours]').is_visible()
+    # A ring round a star starts where its floor gets Earth's light; at
+    # Earth's own distance the Light step says it is near freezing over.
+    assert form.locator('[name=stellar_irradiance_wm2]').input_value() == '1512'
+    light_note = dialog.locator('.field-note', has_text='The floor gets')
+    expect(light_note).to_have_text('The floor gets 340 W/m² of light, averaged over day and night; Earth averages 340.')
+    form.locator('[name=brightness]').select_option('1361')
+    expect(light_note).to_contain_text('only 5% above the 290 W/m²')
     form.locator('[name=brightness]').select_option('1000')
+    expect(light_note).to_contain_text('so this ring freezes over')
     assert form.locator('[name=stellar_irradiance_wm2]').input_value() == '1000'
     form.locator('[name=ring_light_source]').select_option('distributed')
     form.locator('[name=ring_daylight]').select_option('0.75')
