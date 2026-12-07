@@ -469,6 +469,9 @@ body:not(.continent-map-open) #app .continent-note { display: none; }
 /* The closer map has its own grid. Keep its controls below the navigation
    rail and left of the centered Keyboard map disclosure. True size borrows
    the grid card's look but draws on closer maps too, so its card stays. */
+.continent-hex-controls:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.continent-hex-controls .continent-hex-width { width: 5.5em; }
+
 body.continent-map-open #app #map-viewport > .map-grid-card:not(.continent-grid, .true-size-card),
 body.continent-map-open #app #map-viewport > .map-grid-labels { display: none; }
 #app #map-viewport > .continent-grid[hidden] { display: none; }

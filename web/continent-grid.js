@@ -61,6 +61,67 @@
   const MAJOR_INK = 'rgba(244, 236, 216, 0.7)';
   /* A meridian or parallel is traced through the frame in this many steps. */
   const SAMPLES = 96;
+  // Hex width is flat side to flat side, as in world/hexcrawl.py.
+  const HEX_PRESETS = Object.freeze({ metric: [2, 5, 10, 20, 40], imperial: [1, 3, 6, 12, 24] });
+  const MAX_HEXES_DRAWN = 12000;
+  const MIN_HEX_PIXELS = 7;
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
+
+  function hexWidthKm(width, system) {
+    const km = Number(width) / Units.convert('distance-km', 1, system);
+    return Number.isFinite(km) && km >= 1 && km <= 2000 ? Number(km.toFixed(9)) : null;
+  }
+
+  function hexRows(box, width) {
+    const radius = width / Math.sqrt(3);
+    const pitch = radius * 1.5;
+    const first = Math.floor((box.top - radius) / pitch);
+    const last = Math.ceil((box.bottom + radius) / pitch);
+    const across = Math.ceil((box.right - box.left) / width) + 3;
+    if ((last - first + 1) * across > MAX_HEXES_DRAWN) return null;
+    return Array.from({ length: last - first + 1 }, (_, index) => {
+      const row = first + index;
+      const shift = (row & 1) * width / 2;
+      return { y: row * pitch, left: Math.floor((box.left - shift) / width) * width + shift, across };
+    });
+  }
+
+  function paintHexes(ctx, view, width, spacing, look) {
+    const rows = hexRows(view.hexBounds, width);
+    if (!rows) return null;
+    const radius = width / Math.sqrt(3);
+    const corners = [[0, -radius], [width/2, -radius/2], [width/2, radius/2],
+      [0, radius], [-width/2, radius/2], [-width/2, -radius/2]];
+    ctx.save();
+    if (view.frame) {
+      ctx.beginPath();
+      ctx.rect(view.frame.x, view.frame.y, view.frame.width, view.frame.height);
+      ctx.clip();
+    }
+    ctx.beginPath();
+    let count = 0;
+    // Each edge belongs to one hex. The coordinates stay in the saved map's
+    // frame so a pan, zoom or a change of projection cannot shift the grid.
+    for (const row of rows) {
+      for (let col = 0; col < row.across; col += 1) {
+        const x = row.left + col * width;
+        const points = corners.slice(0, 4).map(([dx, dy]) => view.hexProject(x + dx, row.y + dy));
+        for (let at = 1; at < points.length; at += 1) {
+          const a = points[at - 1], b = points[at];
+          if (!a || !b || Math.hypot(a[0] - b[0], a[1] - b[1]) > Math.max(80, spacing * 4)) continue;
+          ctx.moveTo(...a);
+          ctx.lineTo(...b);
+          count += 1;
+        }
+      }
+    }
+    ctx.strokeStyle = look?.satellite ? 'rgba(244, 236, 216, .7)' : 'rgba(38, 48, 50, .65)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    return count;
+  }
 
   /* A disc's ring spacings, km, and the bearing between its spokes. */
   const DISC_SPACINGS = Object.freeze([25, 50, 100, 200, 250, 500, 1000]);
@@ -360,7 +421,8 @@
     const el = id => doc.getElementById(id);
     const appState = () => globalThis.AtlasHelpers?.appState?.() || win.state || {};
     const worldId = () => viewer.current()?.worldId || null;
-    const grid = { on: false, size: { continent: '', region: '', disc: '' }, nodes: {}, lines: null, built: false };
+    const grid = { on: false, size: { continent: '', region: '', disc: '' },
+      mode: {}, hex: {}, nodes: {}, lines: null, built: false };
 
     function remembered() {
       try {
@@ -370,12 +432,18 @@
           if (SPACINGS.includes(Number(saved[kind]))) grid.size[kind] = String(Number(saved[kind]));
         }
         if (DISC_SPACINGS.includes(Number(saved.disc))) grid.size.disc = String(Number(saved.disc));
+        for (const kind of ['continent', 'region', 'disc']) {
+          if (saved.mode?.[kind] === 'hex') grid.mode[kind] = 'hex';
+          const km = hexWidthKm(saved.hex?.[kind], 'metric');
+          if (km) grid.hex[kind] = km;
+        }
       } catch (_error) { /* private mode, or a damaged record */ }
     }
 
     function remember() {
       try {
-        win.localStorage.setItem(STORAGE_KEY, JSON.stringify({ on: grid.on, ...grid.size }));
+        win.localStorage.setItem(STORAGE_KEY, JSON.stringify({ on: grid.on, ...grid.size,
+          mode: grid.mode, hex: grid.hex }));
       } catch (_error) { /* private mode */ }
     }
 
@@ -386,6 +454,25 @@
     function kind() {
       if (disc()) return 'disc';
       return viewer.current()?.region ? 'region' : 'continent';
+    }
+
+    const hexMode = () => grid.mode[kind()] === 'hex';
+    const hexKm = () => grid.hex[kind()] || hexWidthKm(HEX_PRESETS[Units.current()][2], Units.current());
+
+    function setMode(mode) {
+      grid.mode[kind()] = mode === 'hex' ? 'hex' : 'square';
+      if (hexMode()) grid.hex[kind()] ??= hexKm();
+      setOn(true);
+    }
+
+    function saveHexWidth(width) {
+      const km = hexWidthKm(width, Units.current());
+      if (km) {
+        grid.hex[kind()] = km;
+        remember();
+        syncControls();
+        viewer.redraw();
+      }
     }
 
     function offered() {
@@ -467,12 +554,39 @@
         changed: () => viewer.redraw(),
         measure: () => viewer.measure?.(),
       });
+      const option = (value, caption) => make('option', null, { value, text: t(caption) });
+      const mode = make('select', 'map-grid-pick', { id: 'continent-grid-mode', 'aria-label': t('Grid shape') });
+      mode.append(option('square', 'Graticule'), option('hex', 'Hexes'));
+      const preset = make('select', 'map-grid-pick', { id: 'continent-hex-preset', 'aria-label': t('Hex width preset') });
+      const width = make('input', 'map-grid-pick continent-hex-width', { id: 'continent-hex-width',
+        type: 'number', inputmode: 'decimal', step: 'any' });
+      const hexControls = make('div', 'continent-hex-controls');
+      const units = make('label', null, { for: width.id });
+      const exportButton = make('button', 'text-btn', { type: 'button',
+        id: 'continent-hex-export', text: t('Export hex map') });
+      hexControls.append(preset, width, units, exportButton);
+      Object.assign(grid.nodes, { mode, preset, width, units, hexControls, exportButton });
       grid.nodes.note = make('span', 'map-grid-note', { role: 'status' });
-      card.append(grid.nodes.title, grid.nodes.size, grid.lines.toggle, grid.nodes.note, grid.lines.panel);
+      card.append(grid.nodes.title, mode, grid.nodes.size, grid.lines.toggle, hexControls, grid.nodes.note, grid.lines.panel);
       host.appendChild(card);
       // The map under the card pans on a press: the card keeps its own.
       for (const type of ['pointerdown', 'mousedown', 'wheel', 'dblclick', 'click']) {
         card.addEventListener(type, event => event.stopPropagation());
+      }
+      mode.addEventListener('change', () => setMode(mode.value));
+      preset.addEventListener('change', () => {
+        if (preset.value === 'custom') width.focus();
+        else saveHexWidth(preset.value);
+      });
+      width.addEventListener('change', () => {
+        if (width.validity.valid && width.value) saveHexWidth(width.value);
+        else width.reportValidity();
+      });
+      exportButton.addEventListener('click', () => viewer.exportHex?.(hexKm()));
+      if (win.MutationObserver) {
+        new win.MutationObserver(() => {
+          if (viewer.current() && grid.on) { syncControls(); viewer.redraw(); }
+        }).observe(doc.documentElement, { attributes: true, attributeFilter: ['data-unit-system'] });
       }
       grid.nodes.size.addEventListener('change', () => {
         grid.size[kind()] = grid.nodes.size.value;
@@ -506,6 +620,34 @@
         grid.nodes.size.dataset.choices = key;
       }
       grid.nodes.size.value = String(chosen());
+      const hex = hexMode();
+      const nodes = grid.nodes;
+      nodes.mode.value = hex ? 'hex' : 'square';
+      nodes.size.hidden = hex;
+      grid.lines.toggle.hidden = hex;
+      if (hex) grid.lines.setOpen(false);
+      nodes.hexControls.hidden = !hex;
+      if (hex) {
+        const system = Units.current();
+        const unit = t(Units.unit('distance-km', system));
+        const match = HEX_PRESETS[system].find(width => hexWidthKm(width, system) === hexKm());
+        if (nodes.preset.dataset.system !== system) {
+          nodes.preset.replaceChildren(...[...HEX_PRESETS[system], 'custom'].map(width => {
+            const option = doc.createElement('option');
+            option.value = String(width);
+            option.textContent = width === 'custom' ? t('Custom')
+              : Units.format('distance-km', hexWidthKm(width, system), { system });
+            return option;
+          }));
+          nodes.preset.dataset.system = system;
+        }
+        nodes.preset.value = match === undefined ? 'custom' : String(match);
+        nodes.width.value = String(Number(Units.convert('distance-km', hexKm(), system).toFixed(3)));
+        nodes.width.min = String(Units.convert('distance-km', 1, system));
+        nodes.width.max = String(Units.convert('distance-km', 2000, system));
+        nodes.width.setAttribute('aria-label', t('Hex width ({unit})', { unit }));
+        nodes.units.textContent = unit;
+      }
       el('btn-map-grid')?.setAttribute('aria-pressed', String(grid.on));
       grid.lines.sync();
     }
@@ -523,10 +665,24 @@
       const current = viewer.current();
       const stage = viewer.stage();
       if (!current || !grid.on) {
-        stage?.removeAttribute('data-grid-step');
+        for (const key of ['step', 'mode', 'lines', 'marks']) stage?.removeAttribute(`data-grid-${key}`);
         return;
       }
       const view = viewer.view();
+      if (hexMode()) {
+        const hex = viewer.hexView?.();
+        const km = hexKm();
+        const spacing = km / (hex?.kmPerPixel || Infinity);
+        const width = km / current.info.frame.cell_km;
+        const drawn = spacing >= MIN_HEX_PIXELS && hex ? paintHexes(ctx, hex, width, spacing, look) : null;
+        grid.nodes.note.textContent = drawn === null ? t('Zoom in to see hexes at this size.') : '';
+        stage?.setAttribute('data-grid-step', String(km));
+        stage?.setAttribute('data-grid-mode', 'hex');
+        stage?.setAttribute('data-grid-lines', String(drawn || 0));
+        stage?.setAttribute('data-grid-marks', '0');
+        return;
+      }
+      stage?.setAttribute('data-grid-mode', 'square');
       const shown = disc();
       const span = shown ? discSpan(shown, current.info.frame.radius_km)
         : Extras().visibleSpan(view.width, view.height, view.unproject);
@@ -547,13 +703,13 @@
     /* A reprojected sheet's grid, drawn by the server: its spacing and the
        marked lines' fingerprint, or nothing while the grid is off. */
     function sheetQuery() {
-      if (!grid.on || !viewer.current()) return '';
+      if (!grid.on || !viewer.current() || hexMode()) return '';
       return `&grid=${encodeURIComponent(chosen())}&marks=${marksKey(marks())}`;
     }
 
     /* The grid an export carries: its spacing while it is on, else null. */
     function exportGrid() {
-      if (!grid.on || !viewer.current()) return null;
+      if (!grid.on || !viewer.current() || hexMode()) return null;
       // A disc's export draws its own rings (world/large_maps.py disc_graticule).
       return { step: disc() ? null : chosen() };
     }
@@ -570,7 +726,7 @@
 
     remembered();
     return {
-      sync, setOn, toggle: () => setOn(!grid.on), isOn: () => grid.on, paintOver, sheetQuery, exportGrid,
+      sync, setOn, setMode, hexMode, hexKm, toggle: () => setOn(!grid.on), isOn: () => grid.on, paintOver, sheetQuery, exportGrid,
       spacing: () => chosen(), offered,
       closeLines: () => {
         if (!grid.lines?.isOpen()) return false;
@@ -582,7 +738,7 @@
 
   return Object.freeze({
     create, SPACINGS, kmPerDegree, frameExtentDeg, offeredSpacings, openingSpacing, pixelsPerDegree,
-    majorSpacing, gridPlan, traceLine, paint, marksKey, STORAGE_KEY,
+    majorSpacing, gridPlan, traceLine, paint, marksKey, STORAGE_KEY, HEX_PRESETS, hexWidthKm, hexRows,
     DISC_SPACINGS, discLatitude, discDistance, discLongitude, discSpacings, discPlan, discSpan,
   });
 }));

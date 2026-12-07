@@ -221,3 +221,24 @@ def test_measure_area_is_the_area_the_closed_path_encloses():
     side = 2 * EARTH_KM * math.sin(math.radians(1) / 2) * math.sqrt(2)
     assert result["disc"] == pytest.approx(side ** 2, rel=0.001)
     assert result["two"] == 0
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_hex_lattice_stays_in_the_map_frame_and_limits_very_dense_draws():
+    got = _node("""process.stdout.write(JSON.stringify({
+      presets: grid.HEX_PRESETS,
+      imperial: grid.HEX_PRESETS.imperial.map(width => grid.hexWidthKm(width, 'imperial')),
+      metric: grid.HEX_PRESETS.metric.map(width => grid.hexWidthKm(width, 'metric')),
+      typed: grid.hexWidthKm(2.75, 'imperial'),
+      tooSmall: grid.hexWidthKm(.1, 'imperial'),
+      rows: grid.hexRows({left: 117, top: 102, right: 172, bottom: 152}, 5),
+      dense: grid.hexRows({left: 0, top: 0, right: 10000, bottom: 10000}, 1)
+    }));""")
+    assert got["presets"] == {"metric": [2, 5, 10, 20, 40], "imperial": [1, 3, 6, 12, 24]}
+    assert got["metric"] == [2, 5, 10, 20, 40]
+    assert got["imperial"] == pytest.approx([n * MILE_KM for n in [1, 3, 6, 12, 24]])
+    assert got["typed"] == pytest.approx(2.75 * MILE_KM)
+    assert got["dense"] is None and got["tooSmall"] is None
+    for row in got["rows"]:
+        ordinal = round(row["y"] / (5 * math.sqrt(3) / 2))
+        assert row["left"] % 5 == pytest.approx((ordinal & 1) * 2.5)

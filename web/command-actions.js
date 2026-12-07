@@ -546,6 +546,19 @@
         run: () => advanced({ setting: 'star_system' }) },
       meridian('map-name-style', 'Map names', 'text size font labels outline halo map lettering type size',
         control => { if (control) { control.open = true; control.querySelector('summary')?.focus(); } }),
+      { id: 'view:hex-grid', group: 'Map tool', label: 'Hex grid',
+        hint: uiText('Map appearance'), keywords: 'hex hexes hexcrawl hex map',
+        feature: true, needsWorld: true,
+        run: () => {
+          const viewer = doc.defaultView;
+          const closer = viewer?.AtlasContinentMaps?.instance;
+          if (closer?.isOpen()) {
+            closer.setGridMode('hex');
+            return;
+          }
+          go('studio');
+          after(() => viewer?.AtlasMapExtras?.instance?.setGrid('hex'), 80);
+        } },
       meridian('map-meridian-range', 'Central meridian', 'meridian turn the world wrap cut seam longitude',
         control => control?.focus?.()),
       meridian('map-meridian-ocean', 'Centre on ocean', 'center on ocean meridian seam keep continent whole',

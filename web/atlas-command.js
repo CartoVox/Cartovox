@@ -93,7 +93,7 @@
     ['btn-map-split', 'Split view', 'v', 'compare two maps side by side swipe'],
     ['btn-map-timeline', 'Time strip', 'h'],
     ['btn-map-hd', 'Detail preview', 'd', 'add terrain detail finer hd region'],
-    ['btn-map-grid', 'Map grid', 'g'],
+    ['btn-map-grid', 'Map grid', 'g', 'hex hexes hexcrawl hex grid graticule'],
     ['btn-map-true-size', 'True size: real places at their real size', null,
       'true size real scale compare earth europe britain japan mediterranean usa america texas australia india france italy how big'],
     // R is the Close-up; U was the free letter nearest at hand.

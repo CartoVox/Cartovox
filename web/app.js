@@ -867,6 +867,7 @@ window.AtlasEditorBridge = Object.freeze({
   reloadAtlasPlates: () => atlasPlateBrowserDomain.load(),
   armAtlasPlateRectangle: () => atlasPlateBrowserDomain.armPlateRectangle(),
   cancelAtlasPlateRectangle: () => atlasPlateBrowserDomain.cancelRectangle(),
+  openHexMap: options => mapExportsDomain.showHexSetup(null, options),
   // The Realm tool's founding rebuild runs in the job dock like any other.
   followJob: () => restoreGenerationState(),
   // A job another route started (Create's flat-world sheet, a flat world's

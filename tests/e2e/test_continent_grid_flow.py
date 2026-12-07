@@ -178,3 +178,88 @@ def _journey(atlas_page, world_dir, number, latitude):
     page.keyboard.press("Escape")
     page.evaluate("AtlasContinentMaps.instance.close()")
     assert page.locator("#btn-map-grid").get_attribute("aria-pressed") == "true"
+
+
+@pytest.mark.viewports('desktop', reason='one real continent and region cover the shared hex controls')
+def test_playable_hex_grids_and_exports_follow_each_closer_map(continent_grid_world, atlas_page, tmp_path):
+    from urllib.parse import parse_qs, urlsplit
+    import zipfile
+
+    from PIL import Image
+    from playwright.sync_api import expect
+    from world.continent_views import _frame
+    from world.region_generation import generate
+    from world.region_maps import create_region
+
+    world_dir, number, _ = continent_grid_world
+    frame = _frame(str(world_dir), number)
+    region = create_region(str(world_dir), {"kind": "centre", "lat": frame.lat0, "lon": frame.lon0,
+                           "width": 50, "height": 50, "unit": "mi"}, "Hex crawl region")["id"]
+    generate(str(world_dir), region, "standard")
+    page = atlas_page.page
+    atlas_page.reload()
+    page.locator(f'#archive-grid button.card-media-open[data-world-id="{WORLD_ID}"]').click()
+    atlas_page.wait_for_map_ready()
+    page.evaluate("number => AtlasContinentMaps.instance.openContinent(number)", number)
+    _drawn(page)
+
+    page.keyboard.press("ControlOrMeta+k")
+    page.locator(".cmdk-input").fill("hex")
+    page.get_by_role("option", name="Hex grid Map appearance", exact=True).click()
+    expect(page.locator("#continent-grid")).to_be_visible()
+    mode = page.locator("#continent-grid-mode")
+    preset = page.locator("#continent-hex-preset")
+    size = page.locator("#continent-hex-width")
+    expect(mode).to_have_value("hex")
+    assert preset.locator("option").all_text_contents() == ["2 km", "5 km", "10 km", "20 km", "40 km", "Custom"]
+    preset.select_option("2")
+    stage = page.locator("#continent-stage")
+    expect(stage).to_have_attribute("data-grid-step", "2")
+
+    page.evaluate("() => atlasAppSettings.set({appearance: {units: 'imperial'}})")
+    expect(preset.locator("option").first).to_have_text("1 mi")
+    assert preset.locator("option").all_text_contents() == ["1 mi", "3 mi", "6 mi", "12 mi", "24 mi", "Custom"]
+    expect(stage).to_have_attribute("data-grid-step", "2")
+    preset.select_option("24")
+    expect(stage).to_have_attribute("data-grid-step", "38.624256")
+
+    page.evaluate("id => AtlasContinentMaps.instance.openRegion(id, 'standard')", region)
+    _drawn(page)
+    mode.select_option("hex")
+    preset.select_option("3")
+    expect(stage).to_have_attribute("data-grid-step", "4.828032")
+    page.wait_for_function("Number(document.getElementById('continent-stage').dataset.gridLines) > 0")
+    preset.select_option("custom")
+    size.fill("2.5")
+    size.press("Tab")
+    expect(stage).to_have_attribute("data-grid-step", "4.02336")
+    preset.select_option("1")
+
+    def download(fmt, filename, route):
+        page.locator("#continent-hex-export").click()
+        dialog = page.locator("#hexcrawl-modal")
+        expect(dialog).to_be_visible()
+        expect(page.locator("#hexcrawl-size")).to_have_value("1.609344")
+        expect(page.locator("#hexcrawl-region")).to_have_value("view")
+        page.locator("#hexcrawl-format").select_option(fmt)
+        page.locator("#hexcrawl-pixels").select_option("2048")
+        with page.expect_request(lambda r: route in r.url and "preview" not in r.url) as sent, \
+                page.expect_download(timeout=120_000) as saved:
+            page.locator("#btn-hexcrawl-export").click()
+        target = tmp_path / filename
+        saved.value.save_as(str(target))
+        expect(dialog).to_be_hidden()
+        query = parse_qs(urlsplit(sent.value.url).query)
+        assert query["size_km"] == ["1.609344"]
+        assert 0 < float(query["north"][0]) - float(query["south"][0]) < 2
+        assert 0 < float(query["east"][0]) - float(query["west"][0]) < 2
+        return target
+
+    with Image.open(download("png", "closer.png", "/export/hexcrawl?")) as image:
+        assert json.loads(image.text["cartovox:hexmap"])["size_km"] == 1.609344
+    with zipfile.ZipFile(download("dd2vtt", "closer.zip", "/export/vtt-map?")) as bundle:
+        assert json.loads(bundle.read("hexes.json"))["size_km"] == 1.609344
+    expect(stage).to_have_attribute("data-subject", "region")
+    expect(stage).to_have_attribute("data-grid-step", "1.609344")
+    mode.select_option("square")
+    expect(stage).to_have_attribute("data-grid-mode", "square")

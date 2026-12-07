@@ -1260,6 +1260,8 @@
                   id="continent-export-heightmap">${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
           <button type="button" role="menuitem" data-continent-export="engine-pack"
                   id="continent-export-engine-pack">${escapeHtml(t('Game engine pack'))}</button>
+          <button type="button" role="menuitem" data-continent-export="hex">
+            ${escapeHtml(t('Hexcrawl or hex map'))}</button>
           <button type="button" role="menuitem" data-continent-export="print-tiles"
                   id="continent-export-print-tiles">${escapeHtml(t('Interlocking map tiles'))}</button>
           <button type="button" role="menuitem" data-continent-export="world">${escapeHtml(t('Exports of the whole world'))}</button>
@@ -1626,7 +1628,7 @@
       const geometry = sheetGeometry();
       if (!geometry || !open.sheetBox) return null;
       return { width, height, sheet: { geometry, box: open.sheetBox },
-        project: (lon, lat) => sheetScreen(lat, lon) };
+        project: (lon, lat) => sheetScreen(lat, lon), unproject: sheetPlaceAt };
     }
 
     /* A tool's picture on the map's own plane (a layer's `framePicture`)
@@ -1750,11 +1752,86 @@
       return true;
     }
 
+    function samplesInView(view) {
+      if (!view) return [];
+      const box = view.frame || view.sheet.box;
+      const left = Math.max(0, box.x), top = Math.max(0, box.y);
+      const right = Math.min(view.width, box.x + box.width);
+      const bottom = Math.min(view.height, box.y + box.height);
+      if (right <= left || bottom <= top) return [];
+      const places = [];
+      for (let row = 0; row <= 8; row++) {
+        for (let col = 0; col <= 8; col++) {
+          const place = view.unproject(left + (right - left) * col / 8, top + (bottom - top) * row / 8);
+          if (place && onMap(place.lat, place.lon)) places.push(place);
+        }
+      }
+      return places;
+    }
+
+    function hexView() {
+      if (!open) return null;
+      const frame = open.info.frame;
+      const { width, height } = size();
+      if (open.projection === 'laea') {
+        const view = screenView();
+        const box = view.frame;
+        const scale = open.camera.scale;
+        return {
+          frame: box, kmPerPixel: frame.cell_km / scale,
+          hexBounds: {
+            left: Math.max(0, -box.x / scale), top: Math.max(0, -box.y / scale),
+            right: Math.min(frame.width, (width - box.x) / scale),
+            bottom: Math.min(frame.height, (height - box.y) / scale),
+          },
+          hexProject: (x, y) => [box.x + x * scale, box.y + y * scale],
+        };
+      }
+      const view = sheetView(width, height);
+      const points = samplesInView(view).map(({ lat, lon }) => laea()?.toFraction(frame, lat, lon)).filter(Boolean);
+      if (!points.length) return null;
+      const xs = points.map(point => point.fx * frame.width);
+      const ys = points.map(point => point.fy * frame.height);
+      return {
+        kmPerPixel: sheetKmPerPixel(),
+        hexBounds: { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) },
+        hexProject(x, y) {
+          const place = laea()?.fromFraction(frame, x / frame.width, y / frame.height);
+          return place && onMap(place.lat, place.lon) ? view.project(place.lon, place.lat) : null;
+        },
+      };
+    }
+
+    function exportHexMap(km = grid()?.hexKm()) {
+      if (!open) return;
+      const { width, height } = size();
+      const view = open.projection === 'laea' ? screenView() : sheetView(width, height);
+      const places = samplesInView(view);
+      if (places.length < 3) {
+        note(t('Move the view onto the map before exporting hexes.'));
+        return;
+      }
+      // Use the viewport's shortest arc so a region that straddles the
+      // antimeridian exports its view instead of almost the whole planet.
+      const lons = places.map(place => place.lon).sort((a, b) => a - b);
+      const lats = places.map(place => place.lat);
+      let widest = lons[0] + 360 - lons[lons.length - 1];
+      let west = lons[0];
+      for (let i = 1; i < lons.length; i++) {
+        const gap = lons[i] - lons[i - 1];
+        if (gap > widest) { west = lons[i]; widest = gap; }
+      }
+      const rounded = value => Number(value.toFixed(6));
+      closeExportMenu();
+      bridge().openHexMap?.({ km, bounds: { west: rounded(west), east: rounded(west + 360 - widest),
+        north: rounded(Math.max(...lats)), south: rounded(Math.min(...lats)) } });
+    }
+
     function viewerFor() {
       return Object.freeze({
         current: () => open,
         stage: () => stage,
-        view: screenView,
+        view: screenView, hexView, exportHex: exportHexMap,
         redraw: () => draw(),
         measure: () => measuring()?.setOn(true),
       });
@@ -3839,6 +3916,7 @@
         // the sheet through its projection.
         const onSheet = toolLayers.size ? sheetView(width, height) : null;
         if (onSheet) paintToolLayers(ctx, onSheet);
+        if (grid()?.hexMode()) grid().paintOver(ctx, look());
         placeShell();
         stage?.setAttribute('aria-busy', busy ? 'true' : 'false');
         // The map's own tiles are not drawn: their fetches stop.
@@ -5778,6 +5856,7 @@
           const scope = open.region ? `region:${open.region}:${open.level || 'standard'}` : `continent:${open.number}`;
           win.AtlasPropsStudio?.open({document: doc, worldId: open.worldId, kind: 'field_plate', scope});
         }
+        else if (kind === 'hex') exportHexMap();
         else if (kind === 'heightmap') downloadHeightmap();
         else if (kind === 'engine-pack') openEnginePack();
         else if (kind === 'print-tiles') openPrintTiles();
@@ -6366,6 +6445,7 @@
 
     return Object.freeze({
       init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit, finishedInDock,
+      setGridMode: mode => grid()?.setMode(mode),
       isOpen: () => Boolean(open),
       current: () => (open ? { number: open.number, region: open.region, level: open.level, home: open.home,
         view: open.view, season: open.season, projection: open.projection, disc: open.info.disc || null } : null),

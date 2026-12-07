@@ -983,3 +983,27 @@ def test_a_flat_top_picture_is_a_pointy_top_one_turned():
         assert (flat["width"], flat["height"], flat["hex_px"]) == (pointy["height"], pointy["width"], pointy["hex_px"])
     assert hex_map.cell_centre("flat", 1, 0, 60) == pytest.approx((60 / math.sqrt(3) * 2.5, 60.0))
     assert hex_map.cell_centre("square", 2, 3, 40) == (100.0, 140.0)
+
+
+@pytest.mark.parametrize('size', [1.609344, 2, 4.828032, 38.624256, 40])
+def test_playable_hex_width_reaches_png_and_vtt(world, size):
+    import zipfile
+
+    from world import vtt_maps
+
+    from world.manifest import ensure_manifest, record_revision
+
+    ensure_manifest(str(world), world_id="testland", seed=4242, name="Testland", project_status="completed")
+    record_revision(str(world), kind="generate", label="Hex map test", resolved_config={"seed": 4242})
+    bounds = {"north": 11.43, "south": 10.62, "west": 20.56, "east": 21.41}
+    options = {"long_side": 2048, "compass": False}
+    png, metadata = hex_map.png(str(world), size, bounds, **options)
+    data, native = vtt_maps.build(str(world), "dd2vtt", size, bounds, options=options)
+    assert metadata["size_km"] == native["size_km"] == size
+    assert metadata["grid"] == native["grid"] == "pointy"
+    assert metadata["hex_width_px"] == native["hex_width_px"]
+    with Image.open(io.BytesIO(png)) as image, zipfile.ZipFile(io.BytesIO(data)) as bundle:
+        assert json.loads(image.text["cartovox:hexmap"])["size_km"] == size
+        sheet = json.loads(bundle.read("hexes.json"))
+        assert sheet["size_km"] == size and sheet["region"] == bounds
+        assert len(sheet["hexes"]) == hexcrawl.plan(6371, size, bounds)["hexes"]

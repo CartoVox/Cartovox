@@ -2306,6 +2306,8 @@
         return true;
       }
 
+      let closerHexBounds = null;
+
       /* The region: what is on screen when the map is zoomed in, one of the
          world's child maps, or the whole world. */
       function hexRegion() {
@@ -2320,6 +2322,7 @@
                    west: round(start), east: round(start + east - west) };
         }
         if (choice !== 'view') return null;
+        if (closerHexBounds) return closerHexBounds;
         const bounds = context.visibleBounds?.();
         if (!bounds || ![bounds.north, bounds.south, bounds.west, bounds.east].every(Number.isFinite)
           || !(bounds.south < bounds.north)) return null;
@@ -2604,6 +2607,13 @@
         modal.dataset.worldId = worldId;
         restoreHexChoices();
         listChildMaps();
+        closerHexBounds = options.bounds || null;
+        if (closerHexBounds) {
+          node('hexcrawl-region').value = 'view';
+          node('hexcrawl-grid').value = 'pointy';
+          if (Number.isFinite(options.km)) node('hexcrawl-size').value = String(options.km);
+          if (node('hexcrawl-vtt-map').value === 'reference') node('hexcrawl-vtt-map').value = 'hex';
+        }
         if (options.projectId) {
           const select = node('hexcrawl-region');
           const choice = `child:${options.projectId}`;
@@ -2616,6 +2626,7 @@
 
       function closeHexSetup() {
         node('hexcrawl-modal')?.classList?.add('hidden');
+        closerHexBounds = null;
         hexPreviewVersion += 1;
         if (hexPreviewTimer) { clearTimeoutFn(hexPreviewTimer); hexPreviewTimer = null; }
       }
