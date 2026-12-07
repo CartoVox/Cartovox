@@ -56,6 +56,26 @@ def test_continue_history_publishes_new_timeline_and_keeps_original(atlas_page):
         assert result['config']['duration_myr'] == 140
         assert result['selected_foundation']['selected_age_myr'] == 20
         assert result['continued_from']['terminal_age_myr'] == 40
+        timeline = page.locator('#history-timeline')
+        expect(timeline).to_have_value(str(len(result['snapshots']) - 1))
+        expect(page.locator('#history-age')).to_have_text('140 million years')
+        expect(page.locator('#history-run-status')).to_contain_text('Showing the newest era')
+        expect(page.locator('#history-grid-scale')).to_contain_text('798 km')
+        expect(page.locator('.history-frame-shell #history-hotspot-label')).to_have_text('Volcanic hotspots')
+        expect(page.locator('#history-hotspot-label')).to_be_visible()
+        keep = page.locator('.history-timeline #btn-select-era')
+        expect(keep).to_be_visible()
+        assert timeline.bounding_box()['y'] < keep.bounding_box()['y'] < page.locator('#history-frame').bounding_box()['y']
+
+        expect(page.locator('#history-play-loop')).not_to_be_checked()
+        page.locator('#history-step-earlier').click()
+        page.locator('#history-play-speed').select_option('240')
+        play = page.locator('#history-play-toggle')
+        play.click()
+        expect(play).to_have_text('Replay from the first era')
+        expect(timeline).to_have_value(str(len(result['snapshots']) - 1))
+        page.locator('#history-step-kept').click()
+        expect(page.locator('#history-age')).to_have_text('20 million years')
         assert not any(address.endswith('/select') for address in requests)
         assert original == {p.relative_to(source): p.read_bytes() for p in source.rglob('*') if p.is_file()}
         with np.load(source / 'history_data.npz') as prior, np.load(root / continuation_id / 'history_data.npz') as later:

@@ -27,7 +27,7 @@ def test_saved_history_reads_back_its_cycle_views_motions_names_and_ground(atlas
     eras = page.evaluate('state.activeGeologicHistory.snapshots.length')
     assert page.locator('#history-cycle-chart .history-cycle-band').count() == eras
     expect(page.locator('#history-cycle-chart .history-cycle-kept')).to_have_count(1)
-    expect(page.locator('#history-cycle-story')).to_contain_text('Myr')
+    expect(page.locator('#history-cycle-story')).to_contain_text('million years')
 
     # Plate motions and past names draw over the frame from the era route.
     page.locator('#history-show-motions').check()

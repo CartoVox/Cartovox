@@ -28,11 +28,12 @@ from .geologic_history import (
     FOSSIL_SHELF_MYR, HISTORY_FRAME_RENDER_SCALE, ORE_BELTS,
     _history_frame_font, empty_record, history_from_json, ore_belts)
 from .sphere import Grid
+from .ui_text import Text
 from .windows_safe import replacing
 
 #: The views a saved era can be drawn as, besides its climate frame.
 ERA_VIEWS = ("rock-age", "elevation", "plates", "shaped-by", "fossils", "ores")
-ERA_VIEW_VERSION = "2"
+ERA_VIEW_VERSION = "3"
 
 #: One colour per plate, as the painting editor shows them
 #: (web/geologic-history.js PLATE_COLOURS), so plate 3 is the same plate
@@ -588,8 +589,9 @@ def render_era_view(era: Dict[str, object], view: str, output_path: str) -> str:
     label = {"rock-age": "rock age", "elevation": "height",
              "plates": "plates", "shaped-by": "last shaped by",
              "fossils": "fossils and limestone", "ores": "ore belts"}[view]
+    age = Text("{age} million years", age=round(era["age_myr"]))
     ImageDraw.Draw(canvas).text(
-        (18, 18), f"{era['age_myr']:.0f} Myr  |  {label}",
+        (18, 18), f"{age}  |  {label}",
         fill="#e8edf3", font=_history_frame_font())
     metadata = PngInfo()
     metadata.add_text("cartovox-era-view", ERA_VIEW_VERSION)

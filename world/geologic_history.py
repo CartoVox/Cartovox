@@ -111,7 +111,7 @@ def ore_belts(event_mask: np.ndarray, continental: np.ndarray) -> Dict[str, np.n
 
 HISTORY_FRAME_RENDER_SCALE = 5
 HISTORY_FRAME_BANNER_HEIGHT = 64
-HISTORY_FRAME_RENDER_VERSION = "3"
+HISTORY_FRAME_RENDER_VERSION = "4"
 PAINTED_INITIAL_SPEED_MAX_DEG_MYR = 2.0
 
 
@@ -518,7 +518,7 @@ class CycleConfig:
                     or not isinstance(speed, (int, float, np.integer, np.floating))
                     or not np.isfinite(speed)
                     or not 0.0 <= speed <= PAINTED_INITIAL_SPEED_MAX_DEG_MYR):
-                raise ValueError("starting angular speed must be finite and between 0 and 2 degrees per Myr")
+                raise ValueError(Text("Use a starting angular speed from 0 to 2 degrees per million years, or leave it blank."))
         if self.ice_thickness_per_degree_m < 0 or self.ice_max_thickness_m < 0:
             raise ValueError("ice thickness controls must be non-negative")
         return self
@@ -4060,7 +4060,7 @@ class GeologicCycle:
             events = self.step(dt)
             if progress_callback is not None:
                 progress_callback(float(self.state.time_myr) / target,
-                                  Text("Simulating {time} of {target} Myr", time=f"{self.state.time_myr:g}",
+                                  Text("Simulating {time} of {target} million years", time=f"{self.state.time_myr:g}",
                                        target=f"{target:g}"))
             for name, value in events.items():
                 cumulative[name] = cumulative.get(name, 0) + int(value)
@@ -4489,7 +4489,7 @@ def render_snapshot(snapshot: GeologicSnapshot, output_path: str,
                                 metrics["largest_continental_component_share"]))
     icehouse = (metrics.get("glacial_epoch") or {}).get("state") == "icehouse"
     draw.text((18, 18),
-              f"{snapshot.age_myr:.0f} Myr  |  "
+              f"{Text('{age} million years', age=round(snapshot.age_myr))}  |  "
               f"{bodies} landmass{'' if bodies == 1 else 'es'}  |  "
               f"largest {largest:.0%}"
               + ("  |  ice age" if icehouse else ""),

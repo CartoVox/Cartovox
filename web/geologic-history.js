@@ -107,7 +107,10 @@
       const snapshot = snapshots[found];
       const metrics = measured(snapshot);
       return { index: found,
-        message: `Latest matching saved era: ${Math.round(snapshot.age_myr)} Myr. ${stage.label}: ${metrics.bodies} landmasses; ${Math.round(metrics.share * 100)}% of dry land in the largest. Criterion: ${stage.criterion}. Preview only; use Keep this era as foundation to choose it.` };
+        message: t('Latest matching saved era: {age} million years. {stage}: {count} landmasses; {share}% of dry land in the largest. Criterion: {criterion}. Preview only; use Keep this era as foundation to choose it.', {
+          age: Math.round(snapshot.age_myr), stage: t(stage.label), count: metrics.bodies,
+          share: Math.round(metrics.share * 100), criterion: t(stage.criterion),
+        }) };
     }
 
     function create(context = {}) {
@@ -205,15 +208,23 @@
         return fixed(value, digits, suffix);
       }
 
+      function syncPlayback() {
+        const button = elements.historyPlayToggle;
+        if (!button) return;
+        const count = state.activeGeologicHistory?.snapshots?.length || 0;
+        const playing = Boolean(state.historyPlaybackTimer);
+        const finished = count > 1 && state.activeGeologicSnapshot === count - 1;
+        button.textContent = say(playing ? '❚❚ Pause history'
+          : finished ? 'Replay from the first era' : '▶ Play history');
+        button.setAttribute('aria-pressed', String(playing));
+      }
+
       function stopHistoryPlayback() {
         if (state.historyPlaybackTimer && clearIntervalFn) {
           clearIntervalFn(state.historyPlaybackTimer);
         }
         state.historyPlaybackTimer = null;
-        if (elements.historyPlayToggle) {
-          elements.historyPlayToggle.textContent = say('▶ Play history');
-          elements.historyPlayToggle.setAttribute('aria-pressed', 'false');
-        }
+        syncPlayback();
       }
 
       function historyPlaybackStep() {
@@ -238,8 +249,7 @@
           160, Number(elements.historyPlaySpeed?.value || 900));
         state.historyPlaybackTimer = setIntervalFn(
           historyPlaybackStep, interval);
-        elements.historyPlayToggle.textContent = say('❚❚ Pause history');
-        elements.historyPlayToggle.setAttribute('aria-pressed', 'true');
+        syncPlayback();
       }
 
       function toggleHistoryPlayback() {
@@ -256,14 +266,15 @@
         const metrics = snapshot.metrics || {};
         const orbit = metrics.orbital_state || {};
         elements.historyTimeline.value = String(state.activeGeologicSnapshot);
+        syncPlayback();
         viewer?.render(history, state.activeGeologicSnapshot);
         elements.historyFrame.src = viewer?.frameUrl(snapshot) || snapshot.frame_url || '';
         doc.getElementById('history-age').textContent =
-          `${Math.round(snapshot.age_myr)} Myr`;
+          say('{age} million years', { age: Math.round(snapshot.age_myr) });
         doc.getElementById('history-phase').textContent =
           snapshot.phase ? say(PHASE_WORDS[snapshot.phase] || snapshot.phase) : say('Geological era');
         doc.getElementById('history-timeline-age').textContent =
-          `${Math.round(snapshot.age_myr)} Myr`;
+          say('{age} million years', { age: Math.round(snapshot.age_myr) });
         const relative = doc.getElementById('history-relative');
         if (relative) relative.textContent = relativeToPresent(history, snapshot);
         doc.getElementById('history-metrics').innerHTML = [
@@ -361,9 +372,9 @@
         const present = Number(history?.selected_foundation?.selected_age_myr);
         if (!Number.isFinite(present)) return '';
         const offset = Math.round(Number(snapshot.age_myr) - present);
-        if (offset === 0) return 'The present · the era the world is built from';
-        if (offset < 0) return `${-offset} million years before the present`;
-        return `${offset} million years after the present`;
+        if (offset === 0) return say('The present · the era the world is built from');
+        return say(offset < 0 ? '{years} million years before the present'
+          : '{years} million years after the present', { years: Math.abs(offset) });
       }
 
       function historyLabel(row) {
@@ -378,7 +389,8 @@
         const ahead = Number(row.lookahead_myr || 0);
         return [
           `Seed ${row.seed ?? '?'}`,
-          `${Math.round(Number(row.duration_myr || 0))} Myr${ahead ? ` (${Math.round(ahead)} ahead)` : ''}`,
+          say('{age} million years', { age: Math.round(Number(row.duration_myr || 0)) })
+            + (ahead ? ` (${say('{years} million years ahead', { years: Math.round(ahead) })})` : ''),
           `${row.snapshot_count ?? 0} eras`,
           row.painted_plates ? 'painted plates' : '',
           when,
@@ -411,7 +423,7 @@
         return rows;
       }
 
-      async function openSavedHistory(historyId, isCurrent = () => initialized) {
+      async function openSavedHistory(historyId, isCurrent = () => initialized, afterRun = false) {
         if (!historyId) return null;
         if (elements.historyRunStatus) {
           elements.historyRunStatus.textContent = t('Reopening that history…');
@@ -431,7 +443,9 @@
         }, { region: elements.historyResult, notice: { title: 'Still reopening the history',
           detail: 'Every era of the saved history is being read back.' } });
         if (!isCurrent()) return null;
-        try { showGeologicHistory(history); }
+        try {
+          showGeologicHistory(history, afterRun && Boolean(history.continued_from || Number(history.config?.lookahead_myr) > 0));
+        }
         catch (error) { error.historyUnavailable = true; throw error; }
         if (elements.historyRunStatus) {
           const config = history.config || {};
@@ -477,10 +491,10 @@
           return 'This history lacks the interval settings needed for continuation. Start a new cycle.';
         }
         if ((terminal + 100) / step > 400 || (terminal + 100) / interval > 80) {
-          return 'Continuing by 100 Myr would exceed the supported 400 steps or 80 timeline intervals. Start a new cycle.';
+          return 'Continuing by 100 million years would exceed the supported 400 steps or 80 timeline intervals. Start a new cycle.';
         }
         if ([step, interval].some(value => Math.abs(100 / value - Math.round(100 / value)) > 1e-7)) {
-          return 'The 100 Myr continuation does not fit this history’s whole step and snapshot intervals.';
+          return 'Adding 100 million years does not fit this history’s whole step and snapshot intervals.';
         }
         return '';
       }
@@ -488,8 +502,8 @@
       function updateContinuationAvailability(history = state.activeGeologicHistory) {
         const button = doc.getElementById('btn-continue-history');
         if (!button) return;
-        const reason = historyRunning ? 'Wait for the current geological cycle to finish.'
-          : continuationBlockedReason(history);
+        const reason = t(historyRunning ? 'Wait for the current geological cycle to finish.'
+          : continuationBlockedReason(history) || '');
         const setDisabled = win.AtlasInteractionState?.setDisabled || null;
         if (setDisabled) setDisabled(button, Boolean(reason), reason);
         else {
@@ -606,13 +620,13 @@
         if (rerun) rerun.hidden = false;
       }
 
-      function showGeologicHistory(history) {
+      function showGeologicHistory(history, newest = false) {
         stopHistoryPlayback();
         state.activeGeologicHistory = history;
         updateContinuationAvailability(history);
         const continuationNote = doc.getElementById('history-continuation-note');
-        if (continuationNote) continuationNote.textContent = continuationBlockedReason(history)
-          || t('Continue from the final era into a new history. The original stays saved; the original climate and plate timing continue.');
+        if (continuationNote) continuationNote.textContent = t(continuationBlockedReason(history)
+          || 'Continue from the final era into a new history. The original stays saved; the original climate and plate timing continue.');
         const stageStatus = doc.getElementById('history-stage-result');
         if (stageStatus) stageStatus.textContent = '';
         setHistoryStageMode(false);
@@ -647,7 +661,7 @@
                 : 'Its tide has drawn the orbit inward, from {start} km at the start to {today} km at the present.',
               { start: km(drift.eras[0]), today: km(today) })}`;
               if (Number.isFinite(Number(drift.at_roche_limit_myr))) {
-                forcingNote.textContent += ` ${t('Before {age} Myr the orbit would lie inside the Roche limit: the moon is younger than this history, which holds it at the limit until then.',
+                forcingNote.textContent += ` ${t('Before {age} million years the orbit would lie inside the Roche limit: the moon is younger than this history, which holds it at the limit until then.',
                   { age: Math.round(Number(drift.at_roche_limit_myr)) })}`;
               }
               // The tide's plumes follow its heat as the orbit drifts.
@@ -672,13 +686,23 @@
         const selectedAge = Number(
           history.selected_foundation?.selected_age_myr);
         let selectedIndex = snapshots.length - 1;
-        if (Number.isFinite(selectedAge)) {
+        if (!newest && Number.isFinite(selectedAge)) {
           selectedIndex = snapshots.reduce((best, item, index) =>
             Math.abs(Number(item.age_myr) - selectedAge)
               < Math.abs(Number(snapshots[best].age_myr) - selectedAge)
               ? index : best, 0);
         }
         renderGeologicSnapshot(selectedIndex);
+        const scale = doc.getElementById('history-grid-scale');
+        if (scale) {
+          const {radius_km: radius, height} = history.config || {};
+          const valid = Number(radius) > 0 && Number(height) > 0;
+          scale.hidden = !valid;
+          if (valid) {
+            const size = displayUnit('distance-km', Math.PI * radius / height, 0);
+            scale.textContent = say('Tectonic grid cells are about {size} from north to south.', { size });
+          }
+        }
       }
 
       async function restoreLatestGeologicHistory() {
@@ -877,7 +901,7 @@
             paintJob(job);
             if (job.status === 'completed') {
               try {
-                await openSavedHistory(id, () => version === pollVersion && initialized);
+                await openSavedHistory(id, () => version === pollVersion && initialized, true);
               } catch (error) {
                 if (!error.historyUnavailable) throw error;
                 job.status = 'failed';
@@ -889,14 +913,13 @@
               const cfg = history?.config || job.config || {};
               const kept = Number(history?.selected_foundation?.selected_age_myr);
               const keptNote = Number.isFinite(kept)
-                ? ` ${t('Holding {age} Myr as the foundation — scrub to any other era and keep that one instead.', { age: Math.round(kept) })}` : '';
+                ? ` ${t('Holding {age} million years as the foundation — scrub to any other era and keep that one instead.', { age: Math.round(kept) })}` : '';
               const paintedNote = cfg.plate_mask
                 ? ` ${t('The {count} plates you painted carried their outlines through the run.', { count: cfg.n_plates })}` : '';
-              const aheadNote = Number(cfg.lookahead_myr) > 0
-                ? ` ${t('The last {years} million years lie ahead of it: scrub right to see where the plates go next, or keep a future era and build the world there.', { years: Math.round(cfg.lookahead_myr) })}` : '';
-              elements.historyRunStatus.textContent = `${t('Recorded {count} eras across {years} million years at {width}×{height} tectonic detail.', {
-                count: history?.snapshots?.length || 0, years: Math.round(cfg.duration_myr),
-                width: cfg.width, height: cfg.height })}${paintedNote}${keptNote}${aheadNote}`;
+              const aheadNote = history?.continued_from || Number(cfg.lookahead_myr) > 0
+                ? ` ${t('Showing the newest era. Use Kept era to return to the foundation.')}` : '';
+              elements.historyRunStatus.textContent = `${t('Recorded {count} eras across {years} million years.', {
+                count: history?.snapshots?.length || 0, years: Math.round(cfg.duration_myr) })}${paintedNote}${keptNote}${aheadNote}`;
               }
             }
             if (job.status === 'cancelled' || job.status === 'failed') {
@@ -1060,7 +1083,7 @@
            default written for a different moment. */
         const runBlockedReason = () => {
           if (historyRunning) return 'Simulating the cycle now. The button returns when the run finishes.';
-          if (plateSpeedInvalid) return 'Use a starting angular speed from 0 to 2 degrees per Myr, or leave it blank.';
+          if (plateSpeedInvalid) return 'Use a starting angular speed from 0 to 2 degrees per million years, or leave it blank.';
           if (maskSource === 'loading') return 'The starting crust is still being prepared.';
           // Both ways on sit right under it; "draw" alone hid the outline
           // one press away.
@@ -1123,8 +1146,8 @@
           const run = configuredRun();
           if (runSummary) {
             runSummary.textContent = run.ahead
-              ? say('Seed {seed} · {duration} Myr and {ahead} ahead · {detail} timeline', run)
-              : say('Seed {seed} · {duration} Myr · {detail} timeline', run);
+              ? say('Seed {seed} · {duration} million years and {ahead} ahead · {detail} timeline', run)
+              : say('Seed {seed} · {duration} million years · {detail} timeline', run);
           }
           const viewed = state.activeGeologicHistory;
           if (runVersus) {
@@ -1134,7 +1157,7 @@
             runVersus.textContent = !shown || historyRunning ? ''
               : same
                 ? say('The same settings as the history you’re viewing. Simulating makes a new history beside it.')
-                : say('Not the history you’re viewing, which is seed {seed} · {duration} Myr · {detail} timeline. Simulating makes a new history; that one stays saved.', shown);
+                : say('Not the history you’re viewing, which is seed {seed} · {duration} million years · {detail} timeline. Simulating makes a new history; that one stays saved.', shown);
             runVersus.hidden = !runVersus.textContent;
           }
           const blocked = Boolean(reason) && !historyRunning;
@@ -1206,7 +1229,7 @@
         const renderPlateSpeed = () => {
           plateSpeedInvalid = false;
           if (plateSpeedLabel) plateSpeedLabel.textContent = currentPlate
-            ? t('Plate {plate} · starting speed (°/Myr)', { plate: currentPlate }) : t('Select a painted plate');
+            ? t('Plate {plate} · starting speed (degrees per million years)', { plate: currentPlate }) : t('Select a painted plate');
           if (!plateSpeed) return;
           plateSpeed.setCustomValidity?.('');
           plateSpeed.value = plateSpeeds[currentPlate] === undefined
@@ -1221,7 +1244,7 @@
           plateSpeedInvalid = Boolean(plateSpeed.validity?.badInput
             || text && (!Number.isFinite(value) || value < 0 || value > 2));
           plateSpeed.setCustomValidity?.(plateSpeedInvalid
-            ? 'Use a speed from 0 to 2 degrees per Myr, or leave it blank.' : '');
+            ? t('Use a starting angular speed from 0 to 2 degrees per million years, or leave it blank.') : '');
           return !plateSpeedInvalid;
         };
         const commitPlateSpeed = () => {
@@ -2160,7 +2183,7 @@
             }
             showGeologicHistory(result.history);
             elements.historyRunStatus.textContent =
-              t('{age} Myr is now the foundation for the finished world.', { age: Math.round(result.foundation.selected_age_myr) });
+              t('{age} million years is now the foundation for the finished world.', { age: Math.round(result.foundation.selected_age_myr) });
           } catch (error) {
             elements.historyRunStatus.textContent =
               t('Could not select that era: {error}', { error: error.message });
@@ -2220,7 +2243,7 @@
           const list = doc.createElement('ul');
           list.className = 'history-world-inherits';
           const rows = [
-            say('From this history: seed {seed} and the era at {age} Myr, with its land, plates and climate cycle.', { seed, age }),
+            say('From this history: seed {seed} and the era at {age} million years, with its land, plates and climate cycle.', { seed, age }),
             say('World detail: {tier}', { tier: say(tier) }),
             atlas && !atlas.checked ? say('Without an illustrated atlas') : say('With an illustrated atlas'),
             opening ? say('Your brief: “{words}”', { words: opening })
@@ -2252,7 +2275,7 @@
           const pending = confirm({
             eyebrow: say('Deep Time'),
             title: say('The world you’re about to make'),
-            description: say('A new world in the Library, made from the {age} Myr era of seed {seed}. This history and your other worlds stay as they are.', { age, seed }),
+            description: say('A new world in the Library, made from the {age} million years era of seed {seed}. This history and your other worlds stay as they are.', { age, seed }),
             confirmLabel: say('Build this world'),
             content: box,
             wide: true,

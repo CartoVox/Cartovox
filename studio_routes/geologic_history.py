@@ -534,7 +534,7 @@ def post_history_continue(worlds_root: str, _query: Query,
                 or target / cycle.cfg.snapshot_interval_myr > 80
                 or any(abs(extra / d - round(extra / d)) > 1e-7 for d in
                        (cycle.cfg.step_myr, cycle.cfg.snapshot_interval_myr))):
-            raise ValueError("Continue in whole snapshot and step intervals up to 400 Myr, within 400 steps and 80 eras")
+            raise ValueError(Text("Continue in whole snapshot and step intervals up to 400 million years, within 400 steps and 80 eras."))
         selected = manifest.get("selected_foundation") or {}
         result, status = launch_history(HistorySpec(
             f"history_{uuid.uuid4().hex[:12]}", worlds_root, history.config,

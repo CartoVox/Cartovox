@@ -167,11 +167,11 @@ def test_the_cycle_is_staged_and_told_from_the_measured_land():
     assert result["stages"] == ["assembled", "breakup", "dispersed", "dispersed",
                                 "gathering", "assembled"]
     story = result["story"]
-    assert "One supercontinent at 0 Myr, with 100% of the land in one mass." in story
-    assert "It had broken apart by 40 Myr." in story
-    assert "Most dispersed at 80 Myr: 4 landmasses, the largest holding 42%." in story
+    assert "One supercontinent at 0 million years, with 100% of the land in one mass." in story
+    assert "It had broken apart by 40 million years." in story
+    assert "Most dispersed at 80 million years: 4 landmasses, the largest holding 42%." in story
     assert "one full cycle of about 200 million years" in story
-    assert "The kept era, 120 Myr, stands among dispersed continents." in story
+    assert "The kept era, 120 million years, stands among dispersed continents." in story
 
 
 @pytest.mark.skipif(not NODE, reason="node is required")
@@ -285,6 +285,6 @@ def test_the_cycle_story_names_its_supercontinents():
       const say = (key, values = {{}}) => key.replace(/\\{{(\\w+)\\}}/g, (m, n) => String(values[n]));
       return viewer.cycleStory({json.dumps(history)}, say);
     """)
-    assert "One supercontinent, Varuunel, at 0 Myr, with 100% of the land in one mass." in result
-    assert "Varuunel had broken apart by 40 Myr." in result
-    assert "Reassembled as Ostra by 200 Myr: one full cycle of about 200 million years." in result
+    assert "One supercontinent, Varuunel, at 0 million years, with 100% of the land in one mass." in result
+    assert "Varuunel had broken apart by 40 million years." in result
+    assert "Reassembled as Ostra by 200 million years: one full cycle of about 200 million years." in result

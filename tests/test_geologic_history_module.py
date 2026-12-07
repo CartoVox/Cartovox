@@ -153,7 +153,7 @@ def test_snapshot_rendering_preserves_metrics_events_and_foundation_state():
         percent:controller.formatMetric(0.55, 'percent')};
     """)
     assert result["frame"] == "/frame.png"
-    assert result["age"] == "80 Myr"
+    assert result["age"] == "80 million years"
     assert "Largest landmass" in result["metrics"]
     assert "55%" in result["metrics"]
     assert "18.3 C" in result["metrics"]

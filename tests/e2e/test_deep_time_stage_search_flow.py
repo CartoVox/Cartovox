@@ -37,10 +37,10 @@ def test_stage_search_previews_matching_era_and_reports_a_missing_stage(atlas_pa
     atlas_page.reload()
     atlas_page.open_workspace('create', 'history')
     expect(page.locator('#history-result')).to_be_visible()
-    expect(page.locator('#history-age')).to_have_text('0 Myr')
+    expect(page.locator('#history-age')).to_have_text('0 million years')
     page.locator('#history-stage-target').select_option('dispersed')
     page.locator('#btn-find-history-stage').click()
-    expect(page.locator('#history-age')).to_have_text('40 Myr')
+    expect(page.locator('#history-age')).to_have_text('40 million years')
     expect(page.locator('#history-timeline')).to_have_value('1')
     expect(page.locator('#history-stage-result')).to_contain_text('4 landmasses; 45%')
     expect(page.locator('#history-stage-result')).to_contain_text('Preview only')
@@ -50,13 +50,13 @@ def test_stage_search_previews_matching_era_and_reports_a_missing_stage(atlas_pa
     page.locator('#history-stage-target').select_option('breakup')
     page.locator('#btn-find-history-stage').click()
     expect(page.locator('#history-stage-result')).to_contain_text('No saved era matches')
-    expect(page.locator('#history-age')).to_have_text('40 Myr')
+    expect(page.locator('#history-age')).to_have_text('40 million years')
     page.screenshot(path=str(tmp_path / 'deep-time-stage-search.png'))
 
     # Reopening a saved history restores its foundation and clears the old
     # search explanation; another history must not inherit a match message.
     page.locator('#history-saved').select_option('history_stages')
-    expect(page.locator('#history-age')).to_have_text('0 Myr')
+    expect(page.locator('#history-age')).to_have_text('0 million years')
     expect(page.locator('#history-stage-result')).to_have_text('')
     assert writes == []
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')

@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from world import jobs
 from world.audit import analyze_previews, render_contact_sheet
@@ -620,13 +621,14 @@ class GeologicHistoryTests(unittest.TestCase):
             with Image.open(frame_path) as upgraded:
                 self.assertEqual(upgraded.size, (240, 184))
                 np.testing.assert_array_equal(np.asarray(upgraded), expected)
-                # A same-size old PNG also needs the improved plate strokes.
+                # A same-size frame from version 3 also needs the readable age caption.
                 legacy_pixels = upgraded.copy()
-            legacy_pixels.info.clear()
-            legacy_pixels.save(frame_path)
+            metadata = PngInfo()
+            metadata.add_text("cartovox-history-render", "3")
+            legacy_pixels.save(frame_path, pnginfo=metadata)
             ensure_saved_history_frame(root, frame_name)
             with Image.open(frame_path) as upgraded:
-                self.assertEqual(upgraded.info['cartovox-history-render'], '3')
+                self.assertEqual(upgraded.info['cartovox-history-render'], '4')
                 np.testing.assert_array_equal(np.asarray(upgraded), expected)
 
     def test_cycle_is_deterministic_and_records_real_boundary_events(self):

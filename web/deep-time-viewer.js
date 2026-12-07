@@ -100,28 +100,28 @@
       } else {
         const name = nameAt(snapshots[first]);
         parts.push(name
-          ? say('One supercontinent, {name}, at {age} Myr, with {share}% of the land in one mass.',
+          ? say('One supercontinent, {name}, at {age} million years, with {share}% of the land in one mass.',
             { name, age: age(snapshots[first]), share: percent(share(snapshots[first])) })
-          : say('One supercontinent at {age} Myr, with {share}% of the land in one mass.',
+          : say('One supercontinent at {age} million years, with {share}% of the land in one mass.',
             { age: age(snapshots[first]), share: percent(share(snapshots[first])) }));
         const broke = stages.findIndex((stage, index) => index > first && stage !== 'assembled');
         if (broke > 0) {
           parts.push(name
-            ? say('{name} had broken apart by {age} Myr.', { name, age: age(snapshots[broke]) })
-            : say('It had broken apart by {age} Myr.', { age: age(snapshots[broke]) }));
+            ? say('{name} had broken apart by {age} million years.', { name, age: age(snapshots[broke]) })
+            : say('It had broken apart by {age} million years.', { age: age(snapshots[broke]) }));
           let lowest = broke;
           snapshots.forEach((row, index) => {
             if (index >= broke && share(row) < share(snapshots[lowest])) lowest = index;
           });
           const bodies = Math.round(Number(snapshots[lowest].metrics?.land_components) || 0);
-          parts.push(say('Most dispersed at {age} Myr: {count} landmasses, the largest holding {share}%.',
+          parts.push(say('Most dispersed at {age} million years: {count} landmasses, the largest holding {share}%.',
             { age: age(snapshots[lowest]), count: bodies, share: percent(share(snapshots[lowest])) }));
           const again = stages.findIndex((stage, index) => index > lowest && stage === 'assembled');
           const next = again > 0 ? nameAt(snapshots[again]) : '';
           const cycle = again > 0 ? { age: age(snapshots[again]), length: age(snapshots[again]) - age(snapshots[first]) } : null;
           parts.push(!cycle ? say('The continents have not reassembled by the last era.')
-            : next ? say('Reassembled as {name} by {age} Myr: one full cycle of about {length} million years.', { name: next, ...cycle })
-              : say('Reassembled by {age} Myr: one full cycle of about {length} million years.', cycle));
+            : next ? say('Reassembled as {name} by {age} million years: one full cycle of about {length} million years.', { name: next, ...cycle })
+              : say('Reassembled by {age} million years: one full cycle of about {length} million years.', cycle));
         }
       }
       const kept = Number(history.selected_foundation?.selected_age_myr);
@@ -135,7 +135,7 @@
           dispersed: 'among dispersed continents',
           gathering: 'while the continents gather again',
         }[stages[index]];
-        if (words) parts.push(say('The kept era, {age} Myr, stands {stage}.',
+        if (words) parts.push(say('The kept era, {age} million years, stands {stage}.',
           { age: Math.round(kept), stage: say(words) }));
       }
       return parts.join(' ');
@@ -400,6 +400,8 @@
         ],
       };
       function drawKey() {
+        const hotspots = byId('history-hotspot-label');
+        if (hotspots) hotspots.hidden = !['climate', 'shaped-by'].includes(view);
         const key = byId('history-frame-key');
         if (!key) return;
         const rows = (KEYS[view] || []).map(([swatch, label]) =>
@@ -670,7 +672,7 @@
         image.hidden = !on;
         if (note) {
           const row = on ? history.snapshots[other] : null;
-          note.textContent = row ? say('Left of the divider: {age} Myr', { age: Math.round(Number(row.age_myr)) }) : '';
+          note.textContent = row ? say('Left of the divider: {age} million years', { age: Math.round(Number(row.age_myr)) }) : '';
         }
         if (!on) return;
         const url = frameUrl(history.snapshots[other], other);

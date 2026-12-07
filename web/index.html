@@ -3062,9 +3062,9 @@
                 </select>
                 <div class="history-lookahead-choices" role="radiogroup" aria-labelledby="history-lookahead-label">
                   <button type="button" id="history-lookahead-0" class="pill-btn" role="radio" data-lookahead="0" aria-checked="true" data-i18n="Present">Present</button>
-                  <button type="button" id="history-lookahead-100" class="pill-btn" role="radio" data-lookahead="100" aria-checked="false" data-i18n="+100 My">+100 My</button>
-                  <button type="button" id="history-lookahead-200" class="pill-btn" role="radio" data-lookahead="200" aria-checked="false" data-i18n="+200 My">+200 My</button>
-                  <button type="button" id="history-lookahead-400" class="pill-btn" role="radio" data-lookahead="400" aria-checked="false" data-i18n="+400 My">+400 My</button>
+                  <button type="button" id="history-lookahead-100" class="pill-btn" role="radio" data-lookahead="100" aria-checked="false" data-i18n="+100 million years">+100 million years</button>
+                  <button type="button" id="history-lookahead-200" class="pill-btn" role="radio" data-lookahead="200" aria-checked="false" data-i18n="+200 million years">+200 million years</button>
+                  <button type="button" id="history-lookahead-400" class="pill-btn" role="radio" data-lookahead="400" aria-checked="false" data-i18n="+400 million years">+400 million years</button>
                 </div>
                 <small data-i18n="Runs on past the present, to show where plates go next.">Runs on past the present, to show where plates go next.</small>
               </div>
@@ -3221,7 +3221,7 @@
               <div id="history-plate-tools" class="history-plate-tools hidden" role="group" aria-label="Plate painting" data-i18n-attrs="aria-label">
                 <div id="history-plate-swatches" class="history-plate-swatches" role="radiogroup" aria-label="Plate to paint" data-i18n-attrs="aria-label"></div>
                 <label class="history-brush-control" for="history-plate-speed">
-                  <span id="history-plate-speed-label" data-i18n="Plate 1 · starting speed (°/Myr)">Plate 1 · starting speed (°/Myr)</span>
+                  <span id="history-plate-speed-label" data-i18n="Plate 1 · starting speed (degrees per million years)">Plate 1 · starting speed (degrees per million years)</span>
                   <input id="history-plate-speed" type="number" min="0" max="2" step="any"
                          placeholder="Use the run's tempo" disabled aria-describedby="history-plate-speed-note" data-i18n-attrs="placeholder">
                 </label>
@@ -3261,15 +3261,51 @@
             </div>
 
             <div id="history-result" class="history-result hidden">
+              <div class="history-timeline">
+                <div class="history-timeline-labels">
+                  <span data-i18n="Initial assembly">Initial assembly</span><span id="history-timeline-age"></span><span data-i18n="Last era">Last era</span>
+                </div>
+                <input id="history-timeline" type="range" min="0" max="0" value="0" step="1"
+                       aria-label="Select a geological era" data-i18n-attrs="aria-label">
+                <div class="history-actions history-era-actions">
+                  <button id="btn-select-era" class="btn btn-ghost" type="button" data-i18n="Keep this era as foundation">Keep this era as foundation</button>
+                  <button id="btn-promote-era" class="btn btn-primary" type="button" disabled data-i18n="Generate a finished world from it">Generate a finished world from it</button>
+                  <button type="button" id="btn-continue-history" class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="Simulate 100 million years ahead">Simulate 100 million years ahead</button>
+                </div>
+              </div>
+              <div class="history-playback" role="group" aria-label="Deep Time playback controls" data-i18n-attrs="aria-label">
+                <button id="history-step-earlier" class="btn btn-ghost btn-sm" type="button"
+                        title="Step back one era" data-i18n="‹ Earlier" data-i18n-attrs="title">‹ Earlier</button>
+                <button id="history-play-toggle" class="btn btn-ghost btn-sm" type="button"
+                        aria-pressed="false" data-i18n="▶ Play history">▶ Play history</button>
+                <button id="history-step-later" class="btn btn-ghost btn-sm" type="button"
+                        title="Step on one era" data-i18n="Later ›" data-i18n-attrs="title">Later ›</button>
+                <button id="history-step-kept" class="btn btn-ghost btn-sm" type="button"
+                        title="Jump back to the era your world is built from" data-i18n="Kept era" data-i18n-attrs="title">Kept era</button>
+                <label data-i18n="Speed">Speed
+                  <select id="history-play-speed">
+                    <option value="1600">0.5×</option>
+                    <option value="900" selected>1×</option>
+                    <option value="450">2×</option>
+                    <option value="240">4×</option>
+                  </select>
+                </label>
+                <label class="history-loop" data-i18n="Loop"><input id="history-play-loop" type="checkbox"> Loop</label>
+                <span id="history-play-position" data-i18n="Era 1 of 1">Era 1 of 1</span>
+              </div>
               <div class="history-frame-shell" data-map-surface data-map-label="Deep Time map">
                 <img id="history-frame" tabindex="0"
                      alt="Selected geological era; click or drag to read the ground, or move the probe with the arrow keys"
                      data-i18n-attrs="alt">
                 <img id="history-frame-compare" class="history-frame-compare" alt="" hidden>
                 <svg id="history-frame-overlay" class="history-frame-overlay" aria-hidden="true"></svg>
+                <span id="history-hotspot-label" class="history-hotspot-label">
+                  <i class="history-key-swatch is-hotspot" aria-hidden="true"></i>
+                  <span data-i18n="Volcanic hotspots">Volcanic hotspots</span>
+                </span>
                 <div class="map-view-controls history-view-controls">
                   <div class="history-frame-caption">
-                    <strong id="history-age" data-i18n="0 Myr">0 Myr</strong>
+                    <strong id="history-age"></strong>
                     <span id="history-phase" data-i18n="assembled supercontinent">assembled supercontinent</span>
                     <span id="history-relative" class="history-relative"></span>
                   </div>
@@ -3301,30 +3337,11 @@
                 <span id="history-compare-note" class="history-compare-note" role="status" aria-live="polite"></span>
               </div>
               <div id="history-frame-key" class="history-frame-key"></div>
+              <p id="history-grid-scale" class="side-note" data-keep-note hidden></p>
               <!-- Kept open: folded, its mark had no caption of its own to sit by
-                   and landed inside the era's age, which then read "0 Myri". -->
+                   and landed inside the era's age, which then included a stray icon. -->
               <p class="history-probe-hint side-note" data-keep-note data-i18n="Click the map to ask what that ground is and everything that shaped it.">Click the map to ask what that ground is and everything that shaped it.</p>
               <div id="history-probe" class="history-probe" role="status" aria-live="polite" hidden></div>
-              <div class="history-playback" role="group" aria-label="Deep Time playback controls" data-i18n-attrs="aria-label">
-                <button id="history-step-earlier" class="btn btn-ghost btn-sm" type="button"
-                        title="Step back one era" data-i18n="‹ Earlier" data-i18n-attrs="title">‹ Earlier</button>
-                <button id="history-play-toggle" class="btn btn-ghost btn-sm" type="button"
-                        aria-pressed="false" data-i18n="▶ Play history">▶ Play history</button>
-                <button id="history-step-later" class="btn btn-ghost btn-sm" type="button"
-                        title="Step on one era" data-i18n="Later ›" data-i18n-attrs="title">Later ›</button>
-                <button id="history-step-kept" class="btn btn-ghost btn-sm" type="button"
-                        title="Jump back to the era your world is built from" data-i18n="Kept era" data-i18n-attrs="title">Kept era</button>
-                <label data-i18n="Speed">Speed
-                  <select id="history-play-speed">
-                    <option value="1600">0.5×</option>
-                    <option value="900" selected>1×</option>
-                    <option value="450">2×</option>
-                    <option value="240">4×</option>
-                  </select>
-                </label>
-                <label class="history-loop" data-i18n="Loop"><input id="history-play-loop" type="checkbox" checked> Loop</label>
-                <span id="history-play-position" data-i18n="Era 1 of 1">Era 1 of 1</span>
-              </div>
               <details id="history-animation-export" class="animation-export">
                 <summary data-i18n="Export animation">Export animation</summary>
                 <p class="side-note" data-i18n="Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.">Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.</p>
@@ -3355,13 +3372,8 @@
               </details>
               <p id="history-play-narration" class="history-play-narration" aria-live="polite"></p>
               <div class="history-timeline">
-                <div class="history-timeline-labels">
-                  <span data-i18n="Initial assembly">Initial assembly</span><span id="history-timeline-age" data-i18n="0 Myr">0 Myr</span><span data-i18n="Last era">Last era</span>
-                </div>
                 <svg id="history-cycle-chart" class="history-cycle-chart" viewBox="0 0 1000 64" preserveAspectRatio="none"
                      role="img" aria-label="The supercontinent cycle across the saved eras" data-i18n-attrs="aria-label" hidden></svg>
-                <input id="history-timeline" type="range" min="0" max="0" value="0" step="1"
-                       aria-label="Select a geological era" data-i18n-attrs="aria-label">
                 <div class="history-cycle-key" aria-hidden="true">
                   <span><i class="history-key-swatch is-assembled"></i><span data-i18n="One supercontinent">One supercontinent</span></span>
                   <span><i class="history-key-swatch is-breakup"></i><span data-i18n="Breaking apart">Breaking apart</span></span>
@@ -3384,9 +3396,6 @@
                 <button type="button" id="btn-find-history-stage" class="btn btn-ghost btn-sm" data-i18n="Find matching era">Find matching era</button>
                 <p id="history-stage-result" class="side-note" role="status" aria-live="polite"></p>
               </div>
-              <div class="history-actions">
-                <button type="button" id="btn-continue-history" class="btn btn-ghost btn-sm" disabled data-i18n="Continue history (+100 Myr)">Continue history (+100 Myr)</button>
-              </div>
               <p id="history-continuation-note" class="side-note" role="status" aria-live="polite" data-i18n="Continue from the final era into a new history; the original stays saved.">Continue from the final era into a new history; the original stays saved.</p>
               <div id="history-orbit" class="history-orbit" hidden>
                 <span class="field-label" data-i18n="The orbit this history ran on">The orbit this history ran on</span>
@@ -3401,8 +3410,6 @@
               </div>
               <div class="history-actions">
                 <button id="btn-edit-history-foundation" class="btn btn-ghost" type="button" data-i18n="Edit starting continent">Edit starting continent</button>
-                <button id="btn-select-era" class="btn btn-ghost" type="button" data-i18n="Keep this era as foundation">Keep this era as foundation</button>
-                <button id="btn-promote-era" class="btn btn-primary" type="button" disabled data-i18n="Generate a finished world from it">Generate a finished world from it</button>
               </div>
             </div>
           </div>
