@@ -37,6 +37,10 @@ def test_area_preview_reads_whole_in_german(atlas_page):
     labels = page.locator("#region-summary .region-stat > span").all_inner_texts()
     assert [label.lower() for label in labels][:3] == ["land", "mittlere höhe", "höchster punkt"]
     assert page.locator("#region-view option").first.inner_text() == "Physisches Relief"
+    # The narrative under the readings is the server's, said from its messages.
+    narrative = page.locator("#region-summary .region-narrative").first.inner_text()
+    assert narrative.startswith("Eine "), narrative
+    assert "mapped" not in narrative and "region" not in narrative, narrative
 
     cut = [row for row in scan(page, "#region-explorer *")
            if row["selector"].startswith(("#region", "div.region", "#btn-move-region"))

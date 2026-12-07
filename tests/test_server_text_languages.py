@@ -154,7 +154,8 @@ def test_a_health_report_says_every_check_from_catalog_messages(tmp_path):
 
 
 @pytest.mark.parametrize("name", ["campaign-battle.js", "campaign-board.js", "campaign-table.js", "campaign.js",
-                                  "editor.js", "sculpt-river-lines.js", "world-dashboard.js"])
+                                  "editor.js", "sculpt-river-lines.js", "world-dashboard.js",
+                                  "world-exploration.js"])
 def test_the_surfaces_say_the_server_text_from_its_message(name):
     source = (ROOT / "web" / name).read_text(encoding="utf-8")
     assert "AtlasInterfaceLanguage?.say(" in source
@@ -310,3 +311,33 @@ def test_the_rebuild_review_says_its_reasons_and_statements_from_catalog_message
                                                            share="31%", limit="15%")}]}, "")[0]
     assert reason["detail"] == "The edit reaches 31% of the land, more than 15%."
     assert english(reason["i18n"]["detail"]) == reason["detail"] and sorted(keys(reason["i18n"]) - known) == []
+
+
+def test_the_area_preview_narrative_is_said_from_catalog_messages():
+    from world.regions import _regional_narrative
+    biome = BIOMES[3][1]
+    said, lines = set(), []
+    for share in (.1, .5, .9):
+        lines = _regional_narrative({"land_share": share, "dominant_biome": biome,
+                                     "mean_rainfall_mm": 1240, "dominant_realm": "Vel Aran"},
+                                    [{"name": "Ashford"}, {"name": "Brennmoor"}])
+        for line in lines:
+            assert english(line.message()) == line
+            said |= keys(line.message())
+    # The English is what the preview always wrote.
+    assert lines == ["A predominantly overland region", f"{biome} is the most common mapped ecology",
+                     "Mean land rainfall is about 1,240 mm per year", "Vel Aran occupies the largest mapped share",
+                     "2 named or authored features lie inside the lens"]
+    assert len(said) == 8 and sorted(said - catalog()) == []
+    script = f"""
+      const fs=require('fs'),ui=require('./web/interface-language.js');
+      const de=JSON.parse(fs.readFileSync('./web/locales/de.json','utf8')).messages;
+      globalThis.__atlasInterfaceLanguage={{t:(key,values)=>ui.message(de,key,values),language:()=>'de'}};
+      process.stdout.write(JSON.stringify({json.dumps([line.message() for line in lines])}
+        .map(message=>ui.say(message,'unused'))));
+    """
+    german = json.loads(subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True,
+                                       check=True).stdout)
+    assert german[0] == "Eine überwiegend festländische Region"
+    assert german[2].startswith("Der mittlere Niederschlag an Land beträgt etwa 1")
+    assert german[4] == "In diesem Gebiet liegen 2 benannte oder eigene Merkmale"

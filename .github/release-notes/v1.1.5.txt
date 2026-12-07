@@ -28,6 +28,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - When you close Tools or one of its panels, the toolbar briefly highlights the button that opens it again.
 - Simulation health shows the estimated time on Apply and rebuild. It also tells you when cutting an outlet for one basin can repair the problem locally.
 - Area preview shows its readings, the main biome and its map styles in your interface language, and long biome and region names are no longer cut off.
+- Area preview’s short description of the area, such as how much is sea and how much rain falls, is written in your interface language too.
 
 ## Create and Sky setup
 

@@ -16,6 +16,7 @@ from .lore_map import build_lore_overlay
 from .manifest import load_json, read_shared_json
 from .planar_grid import Sheet, sheet_of
 from .resources import RESOURCE_NAMES
+from .ui_text import Figure, Text
 
 
 from .regional_art import ART_VIEWS
@@ -338,6 +339,7 @@ def lens_summary(world_dir: str, lat: float, lon: float,
             nearby.append({**feature, "distance_km": round(distance)})
     nearby.sort(key=lambda row: (row["distance_km"], row["name"]))
     title = realm_name or biome_name or "Close-up"
+    narrative = _regional_narrative(stats, nearby)
     return {
         "schema_version": REGION_SCHEMA_VERSION,
         "title": title,
@@ -346,11 +348,14 @@ def lens_summary(world_dir: str, lat: float, lon: float,
         "bounds": [round(value, 5) for value in _bounds(lat, lon, radius_km, sheet)],
         "stats": stats,
         "nearby_features": nearby[:40],
-        "narrative": _regional_narrative(stats, nearby),
+        "narrative": narrative,
         "resolution": _lens_resolution(world_dir, sheet.radius_km if sheet else planet_radius, radius_km),
         "model_note": ("Regional values summarize saved grid cells within the chosen distance on the sheet."
                        if sheet else "Regional values summarize saved grid cells inside a great-circle lens; "
                        "they do not run a second simulation."),
+        # The narrative's messages, so the client says it in the reader's
+        # language (world/ui_text.py); the English above is unchanged.
+        "i18n": {"narrative": [line.message() for line in narrative]},
     }
 
 
@@ -385,21 +390,21 @@ def _lens_resolution(world_dir: str, planet_radius_km: float,
     }
 
 
-def _regional_narrative(stats: Mapping[str, Any], nearby: list[dict]) -> list[str]:
+def _regional_narrative(stats: Mapping[str, Any], nearby: list[dict]) -> list[Text]:
     notes = []
     if stats.get("land_share") is not None:
         share = float(stats["land_share"])
-        notes.append("A maritime region" if share < .35 else (
-            "A coast-dominated region" if share < .72 else "A predominantly overland region"))
+        notes.append(Text("A maritime region") if share < .35 else (
+            Text("A coast-dominated region") if share < .72 else Text("A predominantly overland region")))
     if stats.get("dominant_biome"):
-        notes.append(f"{stats['dominant_biome']} is the most common mapped ecology")
+        notes.append(Text("{biome} is the most common mapped ecology", biome=Text(stats["dominant_biome"])))
     if stats.get("mean_rainfall_mm") is not None:
-        rain = int(stats["mean_rainfall_mm"])
-        notes.append(f"Mean land rainfall is about {rain:,} mm per year")
+        notes.append(Text("Mean land rainfall is about {rain} mm per year",
+                          rain=Figure(int(stats["mean_rainfall_mm"]), ",")))
     if stats.get("dominant_realm"):
-        notes.append(f"{stats['dominant_realm']} occupies the largest mapped share")
+        notes.append(Text("{realm} occupies the largest mapped share", realm=stats["dominant_realm"]))
     if nearby:
-        notes.append(f"{len(nearby)} named or authored features lie inside the lens")
+        notes.append(Text("{count} named or authored features lie inside the lens", count=len(nearby)))
     return notes
 
 

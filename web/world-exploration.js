@@ -1449,7 +1449,10 @@
         ([label, value]) =>
           `<div class="region-stat"><span data-i18n="${escapeHtml(label)}">${escapeHtml(t(label))}</span><strong>${escapeHtml(value)}</strong></div>`
       ).join('') + `<p class="region-narrative">${
-        (region.narrative || []).map(escapeHtml).join('. ')}${
+        // Each sentence in the reader's language, from the message the
+        // server sent beside its English (world/regions.py).
+        (region.narrative || []).map((line, index) => escapeHtml(
+          globalThis.AtlasInterfaceLanguage?.say(region.i18n?.narrative?.[index], line) ?? line)).join('. ')}${
         region.narrative?.length ? '.' : ''}</p>${smallLensNote(region)}`;
       const nearby = region.nearby_features || [];
       doc.getElementById('region-nearby').innerHTML = nearby.length
