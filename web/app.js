@@ -736,7 +736,9 @@ const titleScreenDomain = window.CartoVoxTitleScreen.create({
 
 const worldPanelDomain = appActions.composeWorldPanelDomain();
 
-const worldExplorationDomain = workspaceAssets.defer('world', () => appActions.composeWorldExplorationDomain(), {syncLore: () => {}, syncAll: () => {}, refreshVisibility: () => {}, closeFeature: () => {}, render: () => {}, renderRegionCatalog: () => {}});
+// Until World's own scripts load, no map shows its road and settlement marks:
+// the legend asks for none rather than loading World (and three.js) to say so.
+const worldExplorationDomain = workspaceAssets.defer('world', () => appActions.composeWorldExplorationDomain(), {syncLore: () => {}, syncAll: () => {}, refreshVisibility: () => {}, closeFeature: () => {}, render: () => {}, renderRegionCatalog: () => {}, markLegend: () => []});
 
 // Named, pinpointed mineral and gem deposits placed from the world's own
 // geology (world/deposits.py), as pins over the world map with a filter,
