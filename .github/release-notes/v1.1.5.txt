@@ -23,6 +23,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Map tools
 
+- Open Area preview or Zoom to a spot from the keyboard, move with the arrow keys and press Enter to choose the location. The usage report preview also accepts keyboard focus, and the ring workshop announces changes to its measurements once.
 - Climate explanations, hotspots, daylight and map reports now use the open continent or region. Tools that need the World map say so. Area preview on the World map and Zoom to a spot on closer maps tell you where to click. Changing maps cancels a pending click.
 - When you close Tools or one of its panels, the toolbar briefly highlights the button that opens it again.
 - Simulation health shows the estimated time on Apply and rebuild. It also tells you when cutting an outlet for one basin can repair the problem locally.

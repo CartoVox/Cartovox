@@ -322,7 +322,7 @@
     reading.setAttribute('aria-live', 'polite');
     const engineering = element('output');
     engineering.className = 'ringworld-engineering';
-    engineering.setAttribute('aria-live', 'polite');
+    reading.setAttribute('aria-atomic', 'true');
     const stage = stages?.createStage(stageHost);
     stageHost.append(reading, engineering);
     const advancedFields = [physics, radiusInput, periodInput, rpm, speed, gravity,
@@ -447,15 +447,16 @@
       fraction.disabled = natural || form.elements.ring_daylight.value !== 'custom';
       fraction.parentElement.hidden = natural || fraction.disabled;
       const format = value => value.toLocaleString(undefined, {maximumSignificantDigits: 4});
-      reading.textContent = Number.isFinite(hours) ? t('Radius {radius} km · spin period {hours} h', {
+      let summary = Number.isFinite(hours) ? t('Radius {radius} km · spin period {hours} h', {
         radius: format(radius), hours: format(hours),
       }) : '';
       if (overridden && hours > 0 && radius > 0) {
         const acceleration = radius * 1000 * (tau / (hours * 3600)) ** 2;
-        reading.textContent += ' · ' + t('Gravity from spin: {spin} m/s² · effective gravity: {gravity} m/s²', {
+        summary += ' · ' + t('Gravity from spin: {spin} m/s² · effective gravity: {gravity} m/s²', {
           spin: format(acceleration), gravity: format(gravity.valueAsNumber),
         });
       }
+      if (reading.textContent !== summary) reading.textContent = summary;
       const cells = DETAIL_CELLS[form.elements.detail?.value] || DETAIL_CELLS.sketch;
       const cell = Math.sqrt(circumference.valueAsNumber * width.valueAsNumber / cells);
       scaleNote.textContent = cell < 1 ? t('Each map cell spans about {cell} m at this detail.', {cell: format(cell * 1000)})

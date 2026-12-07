@@ -636,9 +636,10 @@
         }
         if (!line) return;
         const names = followData?.eras[index]?.names?.join(', ');
-        line.textContent = followNotice || (names ? say('Following {names}', { names })
+        const caption = followNotice || (names ? say('Following {names}', { names })
           : followData ? say('No matching land in this era.') : '');
-        line.hidden = !line.textContent;
+        if (line.textContent !== caption) line.textContent = caption;
+        line.hidden = !caption;
       }
 
       function resetFollowing() {

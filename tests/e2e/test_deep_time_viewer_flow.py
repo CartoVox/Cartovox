@@ -143,4 +143,23 @@ def test_author_follows_named_land_through_a_split_and_merge(atlas_page):
     button.click()
     expect(label).to_be_hidden()
     expect(overlay).to_have_count(0)
+    # The same selection works without a pointer. Esc returns to its opener.
+    button.press("Enter")
+    expect(surface).to_be_focused()
+    surface.press("Escape")
+    expect(button).to_be_focused()
+    button.press("Enter")
+    surface.press("Shift+ArrowLeft")
+    surface.press("Enter")
+    expect(label).to_contain_text("Following")
+    button.press("Enter")
+    events = page.locator("#history-timeline-events")
+    events.locator("summary").press("Enter")
+    event_filter = events.locator('[data-history-event-filter="supercontinent"]')
+    event_filter.press("Enter")
+    expect(event_filter).to_have_attribute("aria-pressed", "true")
+    entry = page.locator("#history-event-list button").last
+    entry.press("Enter")
+    expect(entry).to_have_attribute("aria-current", "true")
+    expect(entry).to_be_focused()
     assert (source / 'history.json').read_bytes() == before

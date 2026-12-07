@@ -271,18 +271,33 @@ def test_closeup_previews_the_world_or_zooms_the_closer_map(atlas_page):
     page.locator("#btn-zoom-in").click()
     _drawn(page, "relief")
 
-    def zoom_to_spot(x_fraction, y_fraction):
-        atlas_page.open_world_tool("#btn-region-lens")
+    def arm_with_keyboard():
+        if not tool.is_visible():
+            page.locator("#map-tools-menu > summary").press("Enter")
+        tool.press("Enter")
+
+    def zoom_to_spot(x_fraction, y_fraction, *, keyboard=False):
+        if keyboard:
+            arm_with_keyboard()
+        else:
+            atlas_page.open_world_tool("#btn-region-lens")
         expect(tool).to_have_text("Zoom to a spot")
         expect(tool).to_have_attribute("aria-controls", "continent-stage")
         expect(readout).to_have_text("Click the map to zoom to that spot")
         canvas = page.locator("#continent-canvas")
         expect(canvas).to_have_css("cursor", "zoom-in")
+        if keyboard:
+            expect(canvas).to_be_focused()
+            expect(canvas).to_have_attribute("aria-description", "Use the arrow keys to pan. Press Enter to zoom to the centre of the map.")
+            canvas.press("ArrowLeft")
         box = canvas.bounding_box()
         x, y = box["x"] + box["width"] * x_fraction, box["y"] + box["height"] * y_fraction
         clicked = page.evaluate("([x, y]) => AtlasContinentMaps.instance.placeAt(x, y)", [x, y])
         scale = page.evaluate("AtlasContinentMaps.instance.camera().scale")
-        page.mouse.click(x, y)
+        if keyboard:
+            canvas.press("Enter")
+        else:
+            page.mouse.click(x, y)
         page.wait_for_function(
             "() => !document.getElementById('continent-stage').hasAttribute('data-flying')")
         centre = page.evaluate("""() => {
@@ -290,7 +305,8 @@ def test_closeup_previews_the_world_or_zooms_the_closer_map(atlas_page):
           return AtlasContinentMaps.instance.placeAt(r.left + r.width / 2, r.top + r.height / 2);
         }""")
         assert page.evaluate("AtlasContinentMaps.instance.isOpen()")
-        assert page.evaluate("AtlasContinentMaps.instance.camera().scale") > scale * 2
+        # A second zoom on the continent can reach its scale limit.
+        assert page.evaluate("AtlasContinentMaps.instance.camera().scale") > (scale if keyboard else scale * 2)
         assert centre["lat"] == pytest.approx(clicked["lat"], abs=0.03)
         assert centre["lon"] == pytest.approx(clicked["lon"], abs=0.05)
         expect(page.locator("#region-explorer")).to_be_hidden()
@@ -301,6 +317,7 @@ def test_closeup_previews_the_world_or_zooms_the_closer_map(atlas_page):
     page.evaluate("window.atlasAppSettings.set({appearance:{language:'en'}})")
     expect(tool).to_have_text("Zoom to a spot")
     zoom_to_spot(0.6, 0.55)
+    zoom_to_spot(0.5, 0.5, keyboard=True)
     town = next(row for row in catalogue(str(world_dir), number)["places"]
                 if row["class"] in {"capital", "city", "town"})
     region = create_region(str(world_dir), {"kind": "centre", "lat": town["lat"], "lon": town["lon"],
@@ -312,7 +329,7 @@ def test_closeup_previews_the_world_or_zooms_the_closer_map(atlas_page):
     page.evaluate("region => AtlasContinentMaps.instance.openRegion(region, 'standard')", region)
     _drawn(page, "relief")
     expect(tool).to_have_attribute("aria-pressed", "false")
-    zoom_to_spot(0.53, 0.52)
+    zoom_to_spot(0.5, 0.5, keyboard=True)
 
     # Returning to the World restores its camera and Area preview tool.
     atlas_page.open_world_tool("#btn-region-lens")
@@ -322,12 +339,12 @@ def test_closeup_previews_the_world_or_zooms_the_closer_map(atlas_page):
     assert page.evaluate(
         "() => JSON.stringify([state.mapZoom, state.mapPan, state.activeLayer])") == world_view
     expect(page.locator("#region-explorer")).to_be_hidden()
-    atlas_page.open_world_tool("#btn-region-lens")
+    arm_with_keyboard()
+    expect(page.locator("#keyboard-map-surface")).to_be_focused()
     expect(tool).to_have_text("Area preview")
     expect(tool).to_have_attribute("aria-controls", "region-explorer")
     expect(readout).to_have_text("Click the map to preview an area")
-    img = page.locator("#active-map-img").bounding_box()
-    page.mouse.click(img["x"] + img["width"] * 0.3, img["y"] + img["height"] * 0.4)
+    page.locator("#keyboard-map-surface").press("Enter")
     expect(page.locator("#region-explorer")).to_be_visible()
     page.wait_for_function("state.activeRegion !== null")
     assert page.evaluate(

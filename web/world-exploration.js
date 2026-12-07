@@ -1320,6 +1320,10 @@
         button.textContent = closer ? t('Zoom to a spot') : t('Area preview');
         button.setAttribute('aria-controls', closer ? 'continent-stage' : 'region-explorer');
       }
+      const canvas = closer && doc.getElementById('continent-canvas');
+      if (canvas) canvas.setAttribute('aria-description', state.regionLensArmed
+        ? t('Use the arrow keys to pan. Press Enter to zoom to the centre of the map.')
+        : t('Arrow keys pan, + and − zoom, Enter reads the middle of the map'));
       if (state.regionLensArmed && elements.mapMouseCoords) {
         elements.mapMouseCoords.textContent = closer
           ? t('Click the map to zoom to that spot')
@@ -1607,8 +1611,24 @@
         if (key === 'textSize' || key === 'iconSize') listen(input,'input',event=>previewMapLettering({[key]:value(event)}));
         listen(input,'change',event=>setMapLettering({[key]:value(event)}));
       }
-      listen(regionButton, 'click', () =>
-        state.regionLensArmed ? cancelRegionSelection() : setRegionLensArmed(true));
+      listen(regionButton, 'click', event => {
+        if (state.regionLensArmed) return cancelRegionSelection();
+        setRegionLensArmed(true);
+        if (event.detail !== 0 || !state.regionLensArmed) return;
+        // The dock closes its disclosure after the tool's click bubbles.
+        win.requestAnimationFrame(() => {
+          if (!state.regionLensArmed) return;
+          if (win.AtlasContinentMaps?.instance?.isOpen?.()) {
+            doc.getElementById('continent-canvas')?.focus({preventScroll: true});
+          } else {
+            const cursor = doc.getElementById('keyboard-map-control');
+            if (!cursor) return;
+            cursor.dataset.keyboardRevealed = '';
+            cursor.open = true;
+            doc.getElementById('keyboard-map-surface')?.focus({preventScroll: true});
+          }
+        });
+      });
       listen(doc, 'keydown', event => {
         if (event.key === 'Escape' && state.regionLensArmed && !event.defaultPrevented) {
           event.preventDefault();

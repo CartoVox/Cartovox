@@ -6155,7 +6155,7 @@
           draw();
         } else if (event.key === 'Enter' && open) {
           const { width, height } = size();
-          readAt(width / 2, height / 2);
+          if (!closeUpAt(width / 2, height / 2)) readAt(width / 2, height / 2);
         } else return;
         event.preventDefault();
       });
