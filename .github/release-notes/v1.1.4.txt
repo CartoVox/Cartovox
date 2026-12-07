@@ -9,34 +9,44 @@ CartoVox 1.1.4 follows CartoVox 1.1.3, released on 6 December 2026.
 - Ringworlds can hold their air with a transparent field and an open edge.
 - On Linux with Wayland and NVIDIA, CartoVox opens and runs reliably.
 
-## Settings
+## Settings and the app
 
 - Settings › Performance can now limit how many cores a build uses and run builds at background priority, so a long build leaves your computer usable. Quiet builds sets both at once. The world a seed makes is the same whatever you choose; only the time changes. The page also says plainly what goes online: only update checks.
 - Settings › Performance also chooses how many undo steps editors remember (fewer saves memory, many more lets you go further back), how often the Manuscript saves your writing, and how sharp a map is when it opens. Restore performance defaults puts every choice on the page back.
 - Make your own defaults. In the vector map setup, Make these my defaults keeps the sheet look, format, paper, colour and page edges for next time. Under Map look it keeps the look, shallows and projection your next new world starts with. Settings › Creation defaults lists everything you have saved, with Forget beside each one. Worlds you have already made keep their own choices.
+- Customise your workspace in Settings: show or hide tools, pin shortcuts and choose the first view for each workspace.
+- Export and import CartoVox profiles in Settings › Customise. Pick a starter or a recent profile on the title screen.
+- Settings › Performance shows this computer’s hardware and offers recommendations you can review before applying.
 
 ## Create
 
 - Enter the ascending node, argument of perihelion, and the planet’s position at northern spring equinox to convert orbital elements to CartoVox’s seasonal angle.
 - Fold search results away for more room to read the selected world. The next search opens the results again.
+- Create puts the next action at the bottom of each step, so you can finish your brief and find where to go next without using the step strip.
 
-## Create
+## Imported and drawn worlds
 
 - River guide imports show the colours found in the picture so you can assign each paint to rivers, lakes, or basin outlines. Adjust how many colours to look for and compare them with the original.
+- Imported coastline previews keep the detail of the coastline reading. Build flags when a Sketch or Quick grid may lose small islands and narrow bays.
+- Paint the mountains on an imported map draws over the whole coastline again, at the card’s full width.
+
+## Maps and exports
+
+- Export a print-ready sea chart with Cahill or Waterman butterfly faces, depth bands, soundings, harbours and sea lanes.
+
+## Ringworlds
+
+- The Ringworld workshop shows the limit for linked dimensions and explains how to map one stretch of a larger ring using a separate physical radius.
+- Ringworld spill mountains vary in spacing and height, spread down onto the floor, and leave gaps along open seas. The relief map key names them.
+- Ringworlds can hold their air with a transparent field. The floor ends in an open edge overlooking space.
+
+## Linux and graphics
+
+- On Linux, opening a dropdown no longer freezes CartoVox on a Wayland desktop with an NVIDIA graphics card. The window now runs through XWayland there with Safe graphics on, so it no longer opens blank; turn Safe graphics off in Settings, or set QT_QPA_PLATFORM=wayland, to use the graphics card again. In Safe graphics, the 3D views are drawn in software.
+- On Linux, CartoVox uses the desktop file picker when its portal is running. You can type a path when opening a map, choosing a folder, or saving a file.
+- Explore in 3D explains when the computer draws without a graphics card. Support bundles include the WebGL renderer and graphics context losses.
 
 ## Fixes
 
 - Accept the licence once with I agree. On Windows, the app uses the acceptance recorded by Setup.
 - No Discord? Report a bug on GitHub instead: Help and Settings › Updates & support link to a short bug form.
-- Imported coastline previews keep the detail of the coastline reading. Build flags when a Sketch or Quick grid may lose small islands and narrow bays.
-- Create puts the next action at the bottom of each step, so you can finish your brief and find where to go next without using the step strip.
-- On Linux, opening a dropdown no longer freezes CartoVox on a Wayland desktop with an NVIDIA graphics card. The window now runs through XWayland there with Safe graphics on, so it no longer opens blank; turn Safe graphics off in Settings, or set QT_QPA_PLATFORM=wayland, to use the graphics card again. In Safe graphics, the 3D views are drawn in software.
-- On Linux, CartoVox uses the desktop file picker when its portal is running. You can type a path when opening a map, choosing a folder, or saving a file.
-- The Ringworld workshop shows the limit for linked dimensions and explains how to map one stretch of a larger ring using a separate physical radius.
-- Explore in 3D explains when the computer draws without a graphics card. Support bundles include the WebGL renderer and graphics context losses.
-- Export a print-ready sea chart with Cahill or Waterman butterfly faces, depth bands, soundings, harbours and sea lanes.
-- Customise your workspace in Settings: show or hide tools, pin shortcuts and choose the first view for each workspace.
-- Ringworld spill mountains vary in spacing and height, spread down onto the floor, and leave gaps along open seas. The relief map key names them.
-- Export and import CartoVox profiles in Settings › Customise. Pick a starter or a recent profile on the title screen.
-- Ringworlds can hold their air with a transparent field. The floor ends in an open edge overlooking space.
-- Settings › Performance shows this computer’s hardware and offers recommendations you can review before applying.
