@@ -349,8 +349,12 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
         notes.append(Text("The second sun rides half a day behind the first: it rises and sets "
                           "about local midnight."))
     if setup["model"] not in ("central", "orbital", "distributed", "torus"):
-        notes.append(Text("A flat world has no orbit: no equinoxes, and no moon to keep phases "
-                          "or tides by."))
+        from .sky_observatory import authored_moon_count
+        if authored_moon_count(world_dir):
+            notes.append(Text("Sky setup lists moons for this sheet. Their phases and tides have no model on a flat world."))
+        else:
+            notes.append(Text("A flat world has no orbit: no equinoxes, and no moon to keep phases "
+                              "or tides by."))
     out["note"] = Joined(notes, " ")
     out["i18n"] = messages(out, ("note",))
     return out

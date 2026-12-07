@@ -26,6 +26,11 @@ def test_a_flat_world_gets_a_moon_and_maps_it(atlas_page, atlas_server):
         atlas_page.reload()
         page.locator(f'#archive-grid button.card-media-open[data-world-id="{world_id}"]').click()
         page.wait_for_function("id => state.activeWorldId === id", arg=world_id)
+        facts = page.locator('#flat-world-card-facts')
+        toggle = page.locator('#btn-toggle-flat-world')
+        if toggle.get_attribute('aria-pressed') == 'false':
+            toggle.click()
+        assert facts.locator('dt').filter(has_text="Moons in Sky setup").count() == 0
         atlas_page.open_world_tool("#btn-day-night")
         setup = page.locator('#sky-setup')
         setup.locator('fieldset').first.wait_for(state='attached', timeout=60000)
@@ -43,6 +48,9 @@ def test_a_flat_world_gets_a_moon_and_maps_it(atlas_page, atlas_server):
             page.locator('#sky-save').evaluate("button => button.click()")
         assert saved.value.ok, saved.value.text()
         assert [row['name'] for row in saved.value.json()['setup']['moons']] == ['Moon', 'Moon 2']
+        count = facts.locator('dt:text-is("Moons in Sky setup") + dd')
+        count.wait_for(state='attached')
+        assert count.text_content() == '2'
         maps = page.locator('#sky-body-maps')
         maps.wait_for(state='visible')
         maps.click()

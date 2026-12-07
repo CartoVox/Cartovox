@@ -132,6 +132,14 @@ def load(world_dir):
     return clean(json.loads(path.read_text(encoding='utf-8'))) if path.exists() else clean({})
 
 
+def authored_moon_count(world_dir):
+    """An optional map fact. The sky editor itself reports unreadable setups."""
+    try:
+        return len(load(world_dir)["moons"])
+    except (OSError, ValueError, TypeError):
+        return 0
+
+
 def aurora_oval_of(setup):
     """The auroral oval of a sky setup: rings at one magnetic latitude round
     each magnetic pole, nearer the equator in a more active scenario, and

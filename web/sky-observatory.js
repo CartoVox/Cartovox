@@ -596,6 +596,9 @@
   async function save(){pause();if(!draft||worldId!==state.activeWorldId)return;const epoch=draftEpoch,id=worldId,saveToken=++saveVersion;
    const button=node('sky-save');button.disabled=true;status(t('Saving…'));
    try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,setup:draft})});const body=await response.json();
+    if (response.ok && saveToken === saveVersion && state.activeWorldId === id && data?.flat_sheet) {
+      win?.AtlasFlatWorldMap?.instance?.skySaved?.(id, body.setup);
+    }
     if(saveToken!==saveVersion||state.activeWorldId!==id||!host.open)return;if(!response.ok)throw Error(t(body.error||'Could not save sky'));
     revision=body.revision;
     if(epoch===draftEpoch){draft=body.setup;form();}

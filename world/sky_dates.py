@@ -344,7 +344,9 @@ def day_report(world_dir: str, absolute: float) -> Dict[str, Any]:
     sky = _sky(world_dir)
     if sky is None:
         out["sky"] = None
-        out["note"] = Text("A flat world's sky has no moons or planets to read.")
+        from .sky_observatory import authored_moon_count
+        out["note"] = (Text("Sky setup lists moons for this sheet. Their phases and tides have no model on a flat world.") if authored_moon_count(world_dir)
+                       else Text("A flat world's sky has no moons or planets to read."))
         return out
     cfg, setup = sky
     moons, _sun, _solar, _tilt = _moons_at(cfg, setup, math.floor(absolute) + 0.5)

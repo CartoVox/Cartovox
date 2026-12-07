@@ -191,6 +191,7 @@
     const settings = card.workshop?.settings || {};
     return [
       [t('Sheet'), t('{width} × {height}', { width: Units.format('distance-km', sheet[0]), height: Units.format('distance-km', sheet[1]) })],
+      ...(card.moon_count ? [[t('Moons in Sky setup'), grouped(card.moon_count)]] : []),
       ...(card.ringworld ? [
         ...(settings.ring_globe ? [
           [t('Terrain source'), settings.ring_globe],
@@ -848,6 +849,15 @@
       dialog.showModal();
     }
 
+    function skySaved(id, setup) {
+      if (world?.id !== id || !card || card.ringworld || card.torus) return;
+      const count = setup.moons.length;
+      if (count === (card.moon_count || 0)) return;
+      if (count) card.moon_count = count;
+      else delete card.moon_count;
+      renderCard();
+    }
+
     /* Called as any world opens (app-library.js openWorldNow). */
     function worldOpened(record) {
       const previousId = world?.id;
@@ -948,7 +958,7 @@
     }
 
     return Object.freeze({
-      init, worldOpened, rebuild, setPlacing, comparisonSubmission, worldId: () => world?.id,
+      init, worldOpened, skySaved, rebuild, setPlacing, comparisonSubmission, worldId: () => world?.id,
       opened: () => ({ world, card }),
       workshopRecipe: () => card?.workshop,
       state: () => ({ open: open(), putAway, placing, busy, saved: [...saved], added: [...added] }),

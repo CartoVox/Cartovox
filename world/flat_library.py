@@ -124,6 +124,11 @@ def record(world_dir: str) -> Dict[str, Any]:
         card["ringworld"] = dict(flat["ringworld"], **_ring_engineering(world_dir, flat["ringworld"], config))
     if "torus" in flat:
         card["torus"] = flat["torus"]
+    if "ringworld" not in flat and "torus" not in flat:
+        from .sky_observatory import authored_moon_count
+        moon_count = authored_moon_count(world_dir)
+        if moon_count:
+            card["moon_count"] = moon_count
     if flat.get("outline") != "mask":
         from .flat_workshop import SHEET_FIELDS
         from .generation_quality import tier_for_grid
