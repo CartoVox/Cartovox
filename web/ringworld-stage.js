@@ -351,7 +351,7 @@ void main() {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) || 'shader');
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) || 'GL_COMPILE_STATUS');
     return shader;
   }
 
@@ -424,7 +424,7 @@ void main() {
         context.attachShader(program, compile(context, context.VERTEX_SHADER, VERTEX));
         context.attachShader(program, compile(context, context.FRAGMENT_SHADER, FRAGMENT));
         context.linkProgram(program);
-        if (!context.getProgramParameter(program, context.LINK_STATUS)) throw new Error('link');
+        if (!context.getProgramParameter(program, context.LINK_STATUS)) throw new Error(context.getProgramInfoLog(program) || 'GL_LINK_STATUS');
       } catch (_error) {
         return fallback('webgl');
       }
