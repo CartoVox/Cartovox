@@ -4,63 +4,58 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Highlights
 
-- Fixes from your reports after CartoVox 1.1.4.
-- Rough edges smoothed across the app.
-- Translations and layouts checked again.
-
-## Title screen
-
-- When the last world you opened is a ringworld, the title screen shows it as a slowly turning band with your world's own map on its inside. Reduced motion, Safe graphics and computers drawing without a graphics card keep the tilted map as before.
-
-## Speed
-
-- Zooming into the map draws its detail sooner, most of all on Windows: each tile reuses its working memory instead of asking the system for it a thousand times, and the tile cache is tidied every few seconds instead of after every tile.
-- Continent maps draw each close tile's ground once for both the picture and its coastline.
-- Continent, region and finer-detail builds keep one set of worker processes for all their stages instead of starting a new set for each.
-- The title screen follows the pointer without restyling the menu on every move, and its planet skips lighting work that added nothing, so the picture is the same with less drawing. On a computer drawing without its graphics card, the planet turns at 30 frames a second.
-
-## Privacy
-
-- Anonymous usage reports, off unless you turn them on. After your first finished build CartoVox asks once (Not now, Send usage reports, or Show me what's sent); Settings › Data & privacy has the switch, the exact next report, Reset id and Delete what was sent. Reports say which tools you use, how long builds take and what goes wrong, never your worlds, names, writing, file paths or anything you type, and are never sold. The licence (section 6.4) says the same.
+- Zoom in and see map detail sooner.
+- Follow a continent through Deep Time and export its journey as a film.
+- Build a planet with several moons and see how they shape its tides.
+- Set up a world by hand or use a story to fill in the settings.
 
 ## Maps and exports
 
-- Map look changes such as Classic to Parchment repaint the open continent or region and its map key, including in alternate projections.
-- Open Sea chart poster from Make, Export or search to start a print-ready butterfly chart with depth bands, soundings, harbours and sea lanes.
-- Hover over roads and settlement marks to identify them, or click to read more. The map key names the symbols on world, continent and region maps.
-- Continent maps frame the whole mainland and nearby islands with sea around their coasts, and never cut an island at the map edge: any island the edge would slice is taken in whole. Existing continent maps update when you rebuild them. Distant islands that belong to the continent still have separate views.
-- Continent and region maps have mile or kilometre hex presets and a custom width. Their Hex map export starts with the current view and grid width.
-- Map appearance adds Map names for size, font, outline and background on world, continent and region maps, with the same saved choices in map exports.
+- Map detail appears sooner as you zoom. World map tiles reuse memory and drawing workers, and CartoVox spends less time clearing the tile cache, especially on Windows. Close continent tiles reuse the same terrain to draw the land and coastline. Continent, region and finer-detail builds also reuse workers between stages.
+- Continent maps leave sea around the mainland and nearby islands, and never cut an island at the map edge: an island the edge would slice is taken in whole. Distant islands belonging to a continent still have their own views. Existing continent maps update when you rebuild them.
+- In Map appearance, choose the size, font, outline and background of map names. World, continent and region maps and their exports use your choices. Changing from Classic to Parchment or another look also repaints the open map and its key, including in alternate projections.
+- Hover over a road or settlement to see what it is, or click to read more. The map key identifies the symbols on world, continent and region maps.
+- On a continent or region, choose a hex width in miles or kilometres, or type your own. Hex map exports use that width and the area on screen.
+- Open Sea chart poster from Make, Export or search for a butterfly chart with depth bands, soundings, harbours and sea lanes, ready for print.
+- Map readings and Weather Year use your choice of Metric or Imperial on world, continent and region maps.
 
-## Fixes
+## Map tools
 
-- The map toolbar highlights Tools for a few seconds after you close the menu or a tool panel, so you can find it again.
-- Simulation health shows the estimated time on Apply and rebuild before confirmation, and explains when a repair requires the whole world or can use a basin outlet cut.
-- Numeric controls accept three decimal places for continuous measurements, including year length in Create. Calculated and saved values keep their original precision.
-- Performance settings explain where builds use the processor and show which renderer the desktop app recorded for 3D.
-- Settings explains where to manage automatic update checks and optional anonymous usage reports.
-- A finished continent map's "Open the map" notice no longer follows you into Create. In Deep Time it read as Deep Time's own result and opened the old world's continent instead.
-- Deep Time spells out million years, explains the tectonic grid and labels volcanic hotspots on the map. Simulating ahead shows the newest era, playback stops at the end unless Loop is on, and Keep this era sits above the map beside the timeline.
-- World, continent and region map readings and the Weather Year now follow your choice of Metric or Imperial.
-- Tools offers Area preview on the World map and Zoom to a spot on continent and region maps. The map shows what to click, and a pending click clears when you change maps.
-- Tools now use the open continent or region for local actions, including climate explanations, hotspots, daylight, and map reports. Tools that need the World map say so.
+- Climate explanations, hotspots, daylight and map reports now use the open continent or region. Tools that need the World map say so. Area preview on the World map and Zoom to a spot on closer maps tell you where to click. Changing maps cancels a pending click.
+- When you close Tools or one of its panels, the toolbar briefly highlights the button that opens it again.
+- Simulation health shows the estimated time on Apply and rebuild. It also tells you when cutting an outlet for one basin can repair the problem locally.
 
-## Create
+## Create and Sky setup
 
-- Deep Time runs up to 1,000 million years before look-ahead, estimates the time before Simulate, and can continue in 100-, 200- or 400-million-year jumps when the saved timeline allows.
-- Deep Time marks rifts, collisions, mountain building, supercontinents and ice ages on the timeline. Filter the events, jump to an era, or see its events during playback.
-- Deep Time puts video and GIF export beside Play history and in search. Playback exports cover the whole timeline and can include its event captions.
-- Deep Time can follow a continent as you scrub and play the saved eras. Its named land stays highlighted as it drifts, joins other land and breaks apart.
-- Create and Deep Time explain star and orbit values against the Sun and Earth. Deep Time describes how tilt, orbit and ice change the climate.
-- Import a map onto a flat world, a one- or two-sided disc, a ringworld or a doughnut planet. The placement step shows how the image fits and which edges meet.
-- Flat worlds, ringworlds and doughnut planets keep the name you enter at Build.
-- Ringworld, Doughnut planet and Flat world show their own CartoVox renders on Create’s start cards.
-- Set up a world directly in Create or write a story that fills settings locally. New worlds start on Planet. Story cues and candidate explanations link back to the controls they use.
-- Words the brief understands explains supported phrases in Story and Limits. Click an example to add it to the story, Must have, Prefer or Avoid.
-- Ringworlds add an Engineered sectors terrain pattern: one broad land plate per sector, parted by straight sea lanes across the belt.
-- A ringworld drawn from a saved globe can take the whole globe instead of one great circle. The globe is stretched to fit, with its poles along the rims, and the workshop says how much it is squeezed. You can also slide the globe along the belt to choose what sits at the map's seam, and raise or lower its sea to the land share you set.
-- A ringworld's central lamp can sit toward one rim and bob along the spin axis once a year, which moves the brightest strip and gives the belt seasons. Existing rings build exactly as before.
-- The Ringworld workshop is now five steps: Size & air, Light, Terrain, Candidates and Build. The ring stands beside every step as a 3D band you can turn and a cross-section drawn to scale, and the band wears a candidate's terrain once you search. On a saved globe you pick the belt's great circle, or the seam of the whole globe, by clicking the globe itself. Saved recipes and Advanced settings read the same settings as before.
-- A new ringworld's central lamp starts at 825 W/m² instead of 700, so its belt averages about 22 °C instead of 4 °C. Dimming the lamp a little, or moving it toward a rim, now cools the belt gradually instead of freezing it over; a much dimmer lamp still freezes it. Rings near freezing may come out a little warmer when rebuilt.
-- Age my world: start Deep Time from a globe you built and run its plates, land and climate 100 to 400 million years forward, in ten-million-year eras. Keep any era to build a new world on the same planet; the original world is never changed. Find it under Deep Time › Start from a world…, the World's build record, or search "Age my world".
-- Several moons, with physics: Create's moon settings point to Sky & planet › Sky setup, which holds up to eight more moons. Every moon's tide adds to the coast, the strongest sets the rhythm of high water, the moons steady the tilt together, and the setup says plainly whether the set keeps its orbits. Worlds without added moons build exactly as before.
+- New worlds start on Planet. Set up the world yourself, write a story, or use both. CartoVox reads the story locally. Its suggestions and candidate explanations link to the settings they affect. In Story and Limits, Words the brief understands lets you insert examples into the story, Must have, Prefer or Avoid.
+- Import a map onto a flat world, either or both faces of a disc, a ringworld or a doughnut planet. Preview how it fits and where the edges meet. Flat worlds, ringworlds and doughnut planets have illustrated start cards and keep the name you enter at Build.
+- Create’s moon settings link to Sky setup, where you can add up to eight more moons. Each contributes to coastal tides, the strongest sets the rhythm of high water, and their combined pull helps steady the planet’s tilt. Sky setup also checks whether their orbits hold.
+- Create and Deep Time use the Sun and Earth as reference points for star and orbit settings. Deep Time explains how tilt, orbit and ice affect climate.
+- For measurements such as year length, you can enter up to three decimal places. Saved and calculated values keep their original precision.
+
+## Deep Time
+
+- Choose Age my world to see a globe you built 100 to 400 million years later, in steps of ten million years. Keep an era to build a separate world. Open it from Deep Time, the world’s build record or search.
+- Start a simulation up to 1,000 million years long and see its estimated running time before pressing Simulate. Where the saved timeline allows, continue by 100, 200 or 400 million years.
+- Deep Time spells out million years, explains the grid’s level of detail and labels volcanic hotspots on the map. Simulating ahead opens the newest era. Keep this era sits beside the timeline, and playback stops at the end unless you choose Loop.
+- Follow a named continent as it drifts, splits and joins other land. Filter timeline markers for rifts, collisions, mountain building, supercontinents and ice ages, then jump to an event or read its caption during playback.
+- Save the whole timeline as a video or GIF, with optional event captions. Find the export beside Play history or in search.
+- Starting a new world clears the previous continent’s Open the map notice, so an old result can no longer lead you away from Deep Time.
+
+## Ringworlds
+
+- The five workshop steps cover Size & air, Light, Terrain, Candidates and Build. Turn the 3D ring beside each step, inspect its cross-section to scale, and see a candidate’s terrain on the band.
+- Wrap a whole saved globe around a ring with its poles at the rims, or take a strip along a great circle. Click the globe to choose the circle or seam. The workshop shows how much the map stretches and lets you adjust sea level to fit your chosen land share.
+- Choose Engineered sectors for broad land plates separated by straight sea lanes.
+- Move the central lamp toward one rim, or have it move along the spin axis each year to give the belt seasons. A new lamp starts at 825 W/m², giving the belt an average of about 22 °C. Dimming it cools the belt gradually. Rings close to freezing can be warmer when rebuilt.
+
+## Title screen and settings
+
+- Reopen CartoVox after visiting a ringworld to see its map on the inside of a slowly turning band. Reduced motion, Safe graphics and software rendering keep the tilted map.
+- The title screen responds to the pointer and draws its planet with less work. With software rendering the planet turns at 30 frames per second.
+- Settings › Performance explains which systems use the processor for builds and shows which renderer the desktop app recorded for 3D.
+
+## Privacy
+
+- Anonymous usage reports are off by default. After your first finished build, you can decline, opt in or see what would be sent. Reports cover basic device information, tools used, build times and errors. Your worlds, names, writing, file paths and anything you type stay private. Reports are never sold.
+- Settings › Data & privacy lets you preview the exact next report, turn reporting off, reset its ID or delete what you sent. The licence describes reporting in section 6.4. Manage automatic update checks separately in Settings › Updates & support.
