@@ -1825,6 +1825,9 @@
       dialog.querySelectorAll('[data-settings-panel]').forEach(panel => {
         panel.hidden = panel.dataset.settingsPanel !== name;
       });
+      if (context.CustomEvent) {
+        context.dispatchEvent?.(new context.CustomEvent('atlas:settings-section-shown', { detail: name }));
+      }
     }
 
     function isOpen() { return !dialog.hidden; }

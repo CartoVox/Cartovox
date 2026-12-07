@@ -49,6 +49,23 @@
       facts.append(name, words);
     }
 
+    function drawFacts(body, graphics) {
+      const drawing = document.getElementById('settings-gpu-drawing');
+      if (!drawing || (!body && !graphics?.supported)) return;
+      const renderer = body?.profile?.webgl?.renderer;
+      const software = body?.recommendations?.some(row => row.rule === 'x3-software-webgl');
+      drawing.querySelector('[data-webgl-renderer]').textContent = renderer && renderer !== 'unavailable'
+        ? (software ? t('{renderer} (software rendering)', { renderer }) : renderer)
+        : renderer === 'unavailable' ? t('Renderer name unavailable')
+          : t('Open a 3D view to see its renderer.');
+      const safe = drawing.querySelector('[data-safe-graphics-state]');
+      drawing.querySelector('[data-safe-graphics-fact]').hidden = safe.hidden = !graphics?.supported;
+      if (graphics?.supported) {
+        safe.textContent = graphics.safe ? t('On for this launch') : t('Off for this launch');
+      }
+      drawing.hidden = false;
+    }
+
     function fill(profile) {
       facts.replaceChildren();
       const systems = { linux: 'Linux', macos: 'macOS', windows: 'Windows' };
@@ -110,7 +127,10 @@
         return;
       }
       try {
-        const body = await report();
+        // A desktop that cannot say its graphics state still shows the computer.
+        const graphics = Promise.resolve().then(() => native()?.graphics_settings?.()).catch(() => null);
+        const [body, drawing] = await Promise.all([report(), graphics]);
+        drawFacts(body, drawing);
         if (!body) throw Error();
         fill(body.profile);
         status.textContent = '';
@@ -214,6 +234,10 @@
 
     window.addEventListener('atlas:interface-language-changed', load);
     window.addEventListener('pywebviewready', load);
+    window.addEventListener('cartovox:graphics-changed', load);
+    window.addEventListener('atlas:settings-section-shown', event => {
+      if (event.detail === 'performance') load();
+    });
     load();
   }
 

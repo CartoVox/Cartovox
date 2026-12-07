@@ -45,7 +45,7 @@
         const gpu = value.gpu;
         gpuSelect.hidden = gpuPrecision.hidden = !gpu.supported_platform;
         if (!gpu.supported_platform) {
-          gpuNote.textContent = t('GPU acceleration is available only on Macs. Your CPU builds the same worlds.');
+          gpuNote.textContent = t('World builds use the processor on Windows and Linux. GPU acceleration for builds is an experiment on Macs.');
           return;
         }
         savedGpu=value.gpu_backend || 'cpu';

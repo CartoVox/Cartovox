@@ -19,17 +19,39 @@ def test_gpu_choice_and_cpu_fallback_remain_accessible(atlas_page, theme, monkey
     selector=page.locator('#settings-gpu-backend');note=page.locator('#settings-gpu-note')
     from world import gpu_acceleration
 
+    desktop = """() => {
+        window.fakeDrawing = {renderer: 'NVIDIA GeForce RTX 4070', safe: false};
+        window.pywebview = {api: {
+            system_profile: async () => ({
+                ok: true, profile: {gpus: [], webgl: {renderer: window.fakeDrawing.renderer}},
+                recommendations: window.fakeDrawing.safe ? [{rule: 'x3-software-webgl'}] : [],
+            }),
+            graphics_settings: async () => ({ok: true, supported: true, safe: window.fakeDrawing.safe}),
+        }};
+    }"""
     if gpu_acceleration.sys.platform == 'darwin':
         expect(selector).to_be_visible()
         expect(selector).to_be_enabled()
         _check_mac_gpu_choice(atlas_page, selector, note)
         monkeypatch.setattr(gpu_acceleration, 'sys', SimpleNamespace(platform='win32'))
         atlas_page.reload()
-        page.locator('[data-app-settings-launcher]:visible').click()
-        page.locator('[data-settings-section="performance"]').click()
 
+    page.evaluate(desktop)
+    page.evaluate("window.dispatchEvent(new Event('pywebviewready'))")
+    if not page.locator('[data-settings-section="performance"]').is_visible():
+        page.locator('[data-app-settings-launcher]:visible').click()
+    page.locator('[data-settings-section="performance"]').click()
     expect(note).to_have_text(
-        'GPU acceleration is available only on Macs. Your CPU builds the same worlds.')
+        'World builds use the processor on Windows and Linux. GPU acceleration for builds is an experiment on Macs.')
+    gpu = page.locator('#settings-gpu')
+    expect(gpu).to_contain_text('The map window and 3D views can still use your graphics card.')
+    expect(gpu.locator('[data-webgl-renderer]')).to_have_text('NVIDIA GeForce RTX 4070')
+    expect(gpu.locator('[data-safe-graphics-state]')).to_have_text('Off for this launch')
+    page.evaluate("Object.assign(window.fakeDrawing, {renderer: 'SwiftShader', safe: true})")
+    page.locator('[data-settings-section="appearance"]').click()
+    page.locator('[data-settings-section="performance"]').click()
+    expect(gpu.locator('[data-webgl-renderer]')).to_have_text('SwiftShader (software rendering)')
+    expect(gpu.locator('[data-safe-graphics-state]')).to_have_text('On for this launch')
     expect(selector).to_be_hidden()
     expect(page.locator('#settings-gpu-precision')).to_be_hidden()
     assert hashlib.sha256(source.read_bytes()).hexdigest()==before
