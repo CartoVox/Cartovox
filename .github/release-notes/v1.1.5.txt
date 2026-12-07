@@ -16,7 +16,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Continent maps leave sea around the mainland and nearby islands, and never cut an island at the map edge: an island the edge would slice is taken in whole. Distant islands belonging to a continent still have their own views. Existing continent maps update when you rebuild them.
 - In Map appearance, choose the size, font, outline and background of map names. World, continent and region maps and their exports use your choices. Changing from Classic to Parchment or another look also repaints the open map and its key, including in alternate projections.
 - Hover over a road or settlement to see what it is, or click to read more. The map key identifies the symbols on world, continent and region maps.
-- On a continent or region, choose a hex width in miles or kilometres, or type your own. Hex map exports use that width and the area on screen.
+- On a continent or region, choose a hex width in miles or kilometres, or type your own, including fractional miles. Hex map exports use that width and the area on screen.
 - Open Sea chart poster from Make, Export or search for a butterfly chart with depth bands, soundings, harbours and sea lanes, ready for print.
 - Map readings and Weather Year use your choice of Metric or Imperial on world, continent and region maps.
 - Updating an open continent map after its world changed no longer leaves blank tiles where the old ones were just cleared.
@@ -66,6 +66,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Title screen and settings
 
+- Command search finds shaped-world workshops, story keywords, moon setup, hex width and Deep Time playback by the names people use for them.
 - The five translated interfaces use consistent names for Deep Time, seeds, candidate worlds and their controls. Measurements and French punctuation follow the local number and spacing conventions.
 - The What’s new tour opens the 1.1.5 controls for Deep Time, maps, moons and optional usage reports.
 - Reopen CartoVox after visiting a ringworld to see its map on the inside of a slowly turning band. Reduced motion, Safe graphics and software rendering keep the tilted map.

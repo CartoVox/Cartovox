@@ -88,6 +88,13 @@
       if (tries === 40) go('studio');
       if (tries > 0) after(() => openWorldStudio(name, act, tries - 1), 100);
     };
+    const names = (...keys) => keys.flatMap(key => [key, uiText(key)]);
+    const shapes = [
+      ['flat', 'Flat world', '[data-open-flat-world]', 'Flat world workshop', 'flat sheet plane'],
+      ['torus', 'Doughnut planet', '[data-open-torus]', 'Doughnut planet workshop', 'torus donut doughnut planet'],
+      ['ringworld', 'Ringworld', '[data-open-ringworld]', 'Ringworld workshop', 'ring world habitat cylinder'],
+      ['disc', 'Disc world', '#home-shapes-menu [data-create-choice="disc"]', 'A disc world', 'disc disk world'],
+    ];
     const settingsTab = name => () => doc.getElementById('app-settings-host')?.settingsSurface?.open(name);
     return [
       { id: 'act:generate', group: 'Action', label: 'Generate world', hint: 'Full simulation with the current brief and seed',
@@ -187,6 +194,30 @@
         run: () => { go('studio'); after(() => click('btn-dl-engine-pack'), 80); } },
       { id: 'act:tongue', group: 'Action', label: 'Define a tongue', hint: 'Blend real-language sounds into a naming language',
         run: () => { go('explorer'); after(() => click('btn-add-tongue'), 80); } },
+      ...shapes.map(([shape, label, selector, workshop, words]) => ({
+        id: 'act:workshop-' + shape, group: 'Action', label, feature: true,
+        hint: uiText('World shapes'), aliases: names(workshop), keywords: words + ' workshop create build world shapes',
+        run: () => doc.querySelector(selector)?.click(),
+      })),
+      { id: 'act:brief-vocabulary', group: 'Action', label: 'Words the brief understands', feature: true,
+        aliases: names('Story keywords'), keywords: 'brief vocabulary dictionary writing prompts example phrases',
+        run: async () => {
+          await go('explorer');
+          const start = doc.getElementById('create-start');
+          if (start && start.getClientRects().length) click('create-start-skip');
+          const button = doc.getElementById('btn-brief-vocabulary');
+          if (!button) return;
+          revealBrief(button);
+          if (button.getAttribute('aria-expanded') !== 'true') button.click();
+          button.focus();
+        } },
+      { id: 'act:sky-moons', group: 'Action', label: 'Sky setup', feature: true, needsWorld: true,
+        aliases: names('Add more moons', 'Additional moons', 'Open Sky setup at its moons'),
+        keywords: 'sky setup moons moon orbits stability tides satellites several multiple',
+        run: async () => {
+          await go('studio');
+          doc.dispatchEvent(new win.CustomEvent('cartovox:open-sky', {detail: {section: 'moons'}}));
+        } },
       { id: 'act:thesis', group: 'Action', label: 'Write what the world is about', hint: 'The thesis in the World Brief',
         run: () => { go('explorer'); after(() => { revealBrief(doc.getElementById('brief-thesis')); doc.getElementById('brief-thesis')?.focus(); }, 80); } },
       { id: 'act:guide', group: 'Action', label: 'Open the setup guide',
@@ -216,8 +247,21 @@
         } },
       { id: 'act:deep-time', group: 'Action', label: 'Simulate a Deep Time cycle',
         run: () => { go('history'); after(() => click('btn-run-history'), 80); } },
+      { id: 'act:follow-continent', group: 'Action', label: 'Follow a continent', feature: true,
+        aliases: names('Track a landmass'), keywords: 'follow track continent drift plate movement across eras',
+        run: async () => {
+          await go('history');
+          const follow = doc.getElementById('history-follow-continent');
+          if (follow?.getClientRects().length && !follow.disabled) {
+            if (follow.getAttribute('aria-pressed') !== 'true') follow.click();
+            follow.focus();
+          } else {
+            const saved = doc.getElementById('history-saved');
+            (saved?.getClientRects().length && !saved.disabled ? saved : doc.getElementById('history-duration'))?.focus();
+          }
+        } },
       { id: 'act:deep-time-video', group: 'Action', label: 'Export a Deep Time video or GIF',
-        keywords: 'video gif timelapse time-lapse animation share geological history',
+        aliases: names('Export playback'), keywords: 'playback export movie film video gif timelapse time-lapse animation share geological history',
         run: async () => {
           await go('history');
           const panel = doc.getElementById('history-animation-export');
@@ -291,7 +335,8 @@
       { id: 'set:workspace', group: 'Settings', label: 'Workspace & layout', run: settingsTab('workspace') },
       { id: 'set:creation', group: 'Settings', label: 'Creation defaults', run: settingsTab('creation') },
       { id: 'set:performance', group: 'Settings', label: 'Performance', run: settingsTab('performance') },
-      { id: 'set:data', group: 'Settings', label: 'Data & privacy', run: settingsTab('data') },
+      { id: 'set:data', group: 'Settings', label: 'Data & privacy',
+        aliases: names('Usage reports'), keywords: 'usage report privacy data sharing telemetry opt in', run: settingsTab('data') },
       { id: 'set:updates', group: 'Settings', label: 'Updates & support',
         aliases: ['Check for updates', uiText('Check for updates')], run: settingsTab('updates') },
       { id: 'set:releases', group: 'Settings', label: 'Release notes', run: settingsTab('releases') },
@@ -572,6 +617,13 @@
         run: () => advanced({ setting: 'star_system' }) },
       meridian('map-name-style', 'Map names', 'text size font labels outline halo map lettering type size',
         control => { if (control) { control.open = true; control.querySelector('summary')?.focus(); } }),
+      { id: 'view:hex-width', group: 'Map tool', label: 'Hex width', feature: true, needsWorld: true,
+        hint: uiText('Open a continent or region to set its hex width.'),
+        aliases: ['Hex size', uiText('Hex size')], keywords: 'hex grid width spacing miles kilometres kilometers',
+        run: async () => {
+          await go('studio');
+          doc.defaultView?.AtlasContinentMaps?.instance?.openHexWidth();
+        } },
       { id: 'view:hex-grid', group: 'Map tool', label: 'Hex grid',
         hint: uiText('Map appearance'), keywords: 'hex hexes hexcrawl hex map',
         feature: true, needsWorld: true,

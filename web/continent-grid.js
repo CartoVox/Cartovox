@@ -645,6 +645,9 @@
         nodes.width.value = String(Number(Units.convert('distance-km', hexKm(), system).toFixed(3)));
         nodes.width.min = String(Units.convert('distance-km', 1, system));
         nodes.width.max = String(Units.convert('distance-km', 2000, system));
+        // HTML measures a numeric step from min. One kilometre in miles is
+        // fractional, so a fixed 0.001 step would reject even 2.5 miles.
+        nodes.width.step = win.AtlasFormatting?.decimalStep(nodes.width.value, nodes.width.min) || 'any';
         nodes.width.setAttribute('aria-label', t('Hex width ({unit})', { unit }));
         nodes.units.textContent = unit;
       }

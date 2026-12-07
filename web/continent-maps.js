@@ -983,6 +983,7 @@
       }
     }
 
+    let hexWidthWorld = null;
     function showPanel() {
       panel()?.classList.remove('hidden');
       button()?.setAttribute('aria-pressed', 'true');
@@ -990,8 +991,19 @@
     }
 
     function hidePanel() {
+      hexWidthWorld = null;
       panel()?.classList.add('hidden');
       button()?.setAttribute('aria-pressed', 'false');
+    }
+
+    function openHexWidth() {
+      if (open) {
+        grid()?.setMode('hex');
+        el('continent-hex-width')?.focus();
+      } else {
+        hexWidthWorld = appState().activeWorldId;
+        showPanel();
+      }
     }
 
     function togglePanel() {
@@ -2403,6 +2415,7 @@
       // From a dossier in another workspace: the World map first. A region
       // world's home opens wherever the world is opened to.
       if (!subject.home && !el('tab-studio')?.classList.contains('active')) await win.switchTab?.('studio');
+      const focusHexWidth = hexWidthWorld === worldId && !subject.handoff && !subject.home;
       hidePanel();
       note(subject.region ? t('Opening the region…') : t('Opening the continent…'));
       // The stage, and the note in it, show only once the map is read: the
@@ -2495,7 +2508,8 @@
       draw();
       note(open.region ? regionNote(body) : t('{name}: the continent’s own fields at {cell} cells', {
         name: body.name || '', cell: measure('distance-km', body.frame.cell_km, 1) }));
-      canvas?.focus({ preventScroll: true });
+      if (focusHexWidth) openHexWidth();
+      else canvas?.focus({ preventScroll: true });
       dive();
       if (subject.waitForGround) {
         await waitForFirstGround(opened, subject.signal);
@@ -6527,7 +6541,7 @@
 
     return Object.freeze({
       init, load, openContinent, openRegion, openHome, close, setView, zoomBy, fit, finishedInDock,
-      setGridMode: mode => grid()?.setMode(mode),
+      openHexWidth, setGridMode: mode => grid()?.setMode(mode),
       isOpen: () => Boolean(open),
       current: () => (open ? { number: open.number, region: open.region, level: open.level, home: open.home,
         view: open.view, season: open.season, projection: open.projection, disc: open.info.disc || null } : null),

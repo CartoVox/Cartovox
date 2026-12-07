@@ -22,6 +22,28 @@ def _palette(page, words):
     return field
 
 
+@pytest.mark.viewports("desktop")
+def test_release_search_opens_workshops_story_reference_and_sky_setup(atlas_page):
+    page = atlas_page.page
+
+    def run(words, command):
+        field = _palette(page, words)
+        result = page.locator(f'.cmdk-row[data-cmd-id="{command}"]')
+        expect(result).to_be_visible()
+        field.press("Enter")
+
+    run("Doughnut planet workshop", "act:workshop-torus")
+    expect(page.locator("#torus-dialog")).to_be_visible()
+    page.locator("#torus-dialog [data-panel-close], #torus-dialog .close-modal").first.click()
+    run("Story keywords", "act:brief-vocabulary")
+    expect(page.locator("#brief-vocabulary")).to_be_visible()
+    expect(page.locator("#btn-brief-vocabulary")).to_have_attribute("aria-expanded", "true")
+    atlas_page.open_workspace("home", "archive")
+    atlas_page.open_fixture_world()
+    run("Add more moons", "act:sky-moons")
+    expect(page.locator('#sky-setup [data-sky-add="moons"]')).to_be_visible(timeout=30000)
+
+
 def test_a_word_from_a_chapter_opens_the_chapter_at_it(atlas_page):
     from world.manuscript import create_book, create_chapter
     page, world = atlas_page.page, atlas_page.server.world_dir

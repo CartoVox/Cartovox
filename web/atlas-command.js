@@ -569,7 +569,7 @@
         hint: [uiText('World · Map'), keyOf.get(id) ? `Key ${keyOf.get(id).toUpperCase()}` : ''].filter(Boolean).join(' · '),
         keywords: keywords || '',
         // "Coast Lab: what the sea did to the coasts" is the Coast Lab.
-        aliases: [label.split(':')[0], ...aliasesOf(`tool:${id}`)], feature: true,
+        aliases: [label.split(':')[0], ...aliasesOf(`tool:${id}`).flatMap(key => [key, uiText(key)])], feature: true,
         purpose: purposeOf(doc.getElementById(id)).replace(/\s+·\s+key \S+$/, ''),
         needsWorld: true,
         run: () => { go('studio'); after(() => click(id), 80); },
