@@ -7098,6 +7098,11 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     margin-block: var(--space-2);
   }
 
+  /* On the sheet's own inset, like the head above and the frame below. */
+  #tab-explorer .create-framed > .brief-entry-choices {
+    padding-inline: var(--create-margin);
+  }
+
   .brief-entry-choices > button {
     flex: 1 1 max-content;
     white-space: normal;

@@ -1560,8 +1560,9 @@
           planet ? name('planet-pills', 'profile', planet) : '');
         const counts = node('brief-reading-counts');
         if (counts) {
-          const advanced = Number(String(node('advanced-settings-count')?.textContent || '0')
-            .replace(/\D+/g, '')) || 0;
+          // advanced-settings.js publishes the change count beside its
+          // words; the words lead with how many settings there are.
+          const advanced = Number(node('advanced-settings-count')?.dataset?.changed) || 0;
           // In words, not the mono tally "1 limit" it was.
           const parts = [
             count.rules ? counted(count.rules, '1 search rule you set', '{count} search rules you set') : '',
@@ -1674,7 +1675,7 @@
             if (!host) continue;
             briefObserver.observe(host, {
               subtree: true, childList: true, characterData: true,
-              attributes: true, attributeFilter: ['class'],
+              attributes: true, attributeFilter: ['class', 'data-changed'],
             });
           }
         }

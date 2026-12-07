@@ -1616,6 +1616,9 @@
             : count ? t('{count} changed', { count }) : '';
           const text = [total, changed].filter(Boolean).join(' · ');
           if (badge.textContent !== text) badge.textContent = text;
+          // The brief's reading counts the changes; the words now also hold
+          // the field total, so the number travels on its own.
+          if (badge.dataset) badge.dataset.changed = String(count || 0);
         }
         (state.settingsSchema || []).forEach(group => {
           const changed = changedIn(group);

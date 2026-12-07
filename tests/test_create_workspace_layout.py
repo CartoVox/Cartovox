@@ -978,6 +978,42 @@ def test_each_section_says_in_a_word_what_it_holds(page):
     assert "2 search rules you set" in page.locator("#brief-reading-counts").inner_text()
 
 
+def test_the_reading_counts_advanced_changes_not_the_settings_total(page):
+    """The Advanced badge reads "378 settings, searchable" (81c9765c9); its
+    digits were taken as the change count, so every untouched brief said
+    "378 Advanced changes". The count travels on the badge's data-changed."""
+    badge = page.locator("#advanced-settings-count")
+    badge.evaluate("""el => { el.textContent = '378 settings, searchable';
+      el.dataset.changed = '0'; }""")
+    _frames(page, 3)
+    page.locator("#brief-tab-limits").click()
+    page.locator("#brief-must-have").fill("a long inland sea")
+    page.wait_for_function("""() => document.querySelector(
+      '#brief-reading-counts').textContent.includes('search rule')""")
+    assert "Advanced change" not in page.locator("#brief-reading-counts").inner_text()
+    badge.evaluate("""el => { el.textContent = '378 settings, searchable · 2 changed';
+      el.dataset.changed = '2'; }""")
+    page.wait_for_function("""() => document.querySelector(
+      '#brief-reading-counts').textContent.includes('2 Advanced changes')""")
+
+
+@pytest.mark.parametrize("width", [1280, 2560])
+def test_the_two_ways_in_sit_on_the_sheet_inset(browser, width):
+    """Write a few sentences / Set it yourself line up with the title above
+    and the frame below; they bled to the stage's edges at every layout."""
+    page = _open(browser, width=width, height=900)
+    try:
+        write = _rect(page, "#btn-brief-write")
+        write_set = _rect(page, "#btn-brief-set")
+        title = _rect(page, "#create-describe-title")
+        new_brief = _rect(page, "#btn-reset-create-defaults")
+        assert abs(write["x"] - title["x"]) <= 1, (write, title)
+        assert abs((write_set["x"] + write_set["width"])
+                   - (new_brief["x"] + new_brief["width"])) <= 1, (write_set, new_brief)
+    finally:
+        page.close()
+
+
 def test_every_land_shape_choice_has_its_own_picture():
     """The pictures are the simulation's own previews of each geography,
     built by tools/build_shape_thumbnails.py. A geography added without one

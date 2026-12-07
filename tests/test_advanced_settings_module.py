@@ -137,7 +137,7 @@ def test_numeric_inputs_clamp_and_gate_help_refresh_is_debounced():
       controller.dispose();
       process.stdout.write(JSON.stringify({clamped,value:range.value,delays,
         dirty:row.classList.values.has('dirty'),status:status.textContent,
-        badge:badge.textContent,timers:timers.size,calls}));
+        badge:badge.textContent,changed:badge.dataset.changed,timers:timers.size,calls}));
     """)
     assert result["clamped"] == 2
     assert result["value"] == 2
@@ -147,6 +147,9 @@ def test_numeric_inputs_clamp_and_gate_help_refresh_is_debounced():
     # The index entry's word for Advanced: its search (no schema is loaded
     # here, so no field count) and how many differ from the preset.
     assert result["badge"] == "Search settings · 1 changed"
+    # The count on its own, for the brief's reading: the words lead with
+    # the field total once the schema is loaded.
+    assert result["changed"] == "1"
     assert result["timers"] == 1  # the transient clamp highlight remains
     assert result["calls"] == ["draft", "contract"]
 
