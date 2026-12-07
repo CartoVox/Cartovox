@@ -185,6 +185,9 @@ def test_scene_perihelion_is_measured_from_the_planets_own_spring_equinox():
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
     result = _run_module("""
+      // The reader's language, marked so the test sees what went through it.
+      globalThis.AtlasInterfaceLanguage = {t: (key, values = {}) =>
+        '«' + key.replace(/\\{(\\w+)\\}/g, (m, name) => String(values[name])) + '»'};
       function target() {
         return {
           innerHTML: '', adds: [], removes: [],
@@ -251,7 +254,11 @@ def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
         value: state.settingsValues.day_length_hours,
         spin: state.settingsValues.rotation_direction,
         spinSelect: host.innerHTML.includes('<select data-celestial-setting="rotation_direction"')
-          && host.innerHTML.includes('<option value="retrograde">'),
+          && host.innerHTML.includes('<option value="retrograde"'),
+        // A choice and a unit are the reader's words (they were English
+        // in every interface), and keep their key for a language switch.
+        spinWords: host.innerHTML.includes('data-i18n="Retrograde">«Retrograde»</option>'),
+        unitWords: host.innerHTML.includes('<em data-i18n="local days">«local days»</em>'),
         listeners: host.adds.concat(consequences.adds, actions.adds),
         removed: host.removes.concat(consequences.removes, actions.removes),
         calls,
@@ -265,6 +272,8 @@ def test_browser_controller_owns_lifecycle_and_updates_shared_settings():
     assert result["spun"] is True
     assert result["spin"] == "retrograde"
     assert result["spinSelect"] is True
+    assert result["spinWords"] is True
+    assert result["unitWords"] is True
     # The host listens for its presets' clicks as well as its controls.
     assert result["listeners"] == ["change", "click", "click", "click"]
     assert result["removed"] == ["change", "click", "click", "click"]

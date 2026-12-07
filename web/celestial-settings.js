@@ -346,8 +346,8 @@
                   const label = typeof choice === 'string'
                     ? choice : (choice.label || choice.value);
                   const selected = String(choiceValue) === String(value) ? ' selected' : '';
-                  return `<option value="${escapeHtml(String(choiceValue))}"${selected}>${
-                    escapeHtml(String(label))}</option>`;
+                  return `<option value="${escapeHtml(String(choiceValue))}"${selected} data-i18n="${
+                    escapeHtml(String(label))}">${escapeHtml(t(String(label)))}</option>`;
                 }).join('')}</select>
             </span>
           </label>`;
@@ -365,7 +365,7 @@
             <input type="number" data-celestial-setting="${spec.name}"
                    data-type="${type}" value="${escapeHtml(numericValue(value))}"
                    step="${step}"${min}${max}>
-            ${spec.unit ? `<em>${escapeHtml(spec.unit)}</em>` : ''}
+            ${spec.unit ? `<em data-i18n="${escapeHtml(spec.unit)}">${escapeHtml(t(spec.unit))}</em>` : ''}
           </span>
           ${spec.hint ? `<small class="orbit-field-hint" data-keep-note data-i18n="${escapeHtml(spec.hint)}">${escapeHtml(t(spec.hint))}</small>` : ''}
         </label>`;
