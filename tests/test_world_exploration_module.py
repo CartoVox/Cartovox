@@ -39,6 +39,7 @@ def test_world_exploration_lifecycle_owns_its_listeners_once():
         if (!controls.has(id)) controls.set(id, {
           addEventListener(type) { changes.push(['add', id, type]); },
           removeEventListener(type) { changes.push(['remove', id, type]); },
+          setAttribute() {},
         });
         return controls.get(id);
       };
@@ -270,7 +271,7 @@ def test_map_tools_restore_the_default_pointer_hint_when_disarmed():
     assert result == {
         "climate": "Choose a map cell to explain its climate",
         "climateReset": "Hover for coordinates",
-        "region": "Choose the centre of the close-up",
+        "region": "Click the map to preview an area",
         "regionReset": "Hover for coordinates",
     }
 

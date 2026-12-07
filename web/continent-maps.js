@@ -6127,7 +6127,7 @@
       canvas.addEventListener('pointercancel', () => { drag = null; toolPress = null; });
       canvas.addEventListener('pointerleave', () => {
         const readout = el('map-mouse-coords');
-        if (readout && open) readout.textContent = t('Hover for coordinates');
+        if (readout && open && !appState().regionLensArmed) readout.textContent = t('Hover for coordinates');
       });
       canvas.addEventListener('wheel', event => {
         if (!open) return;

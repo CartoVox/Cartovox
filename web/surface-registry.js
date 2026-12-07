@@ -105,7 +105,7 @@
     // Map-dock tools, in the order the Tools menu lists them.
     const tools = [
       ['btn-map-measure', 'Measure'], ['btn-lore-overlay', 'Lore overlay'],
-      ['btn-region-lens', 'Regional lens'], ['btn-turn-world', 'Turn the world'],
+      ['btn-region-lens', 'Area preview'], ['btn-turn-world', 'Turn the world'],
       ['btn-report-map', 'Report something wrong'], ['btn-world-facts', 'World facts'],
       ['btn-regions', 'Regions'], ['btn-continents', 'Continents and regions'],
       ['btn-nations', 'Nations'], ['btn-political-hierarchy', 'States and counties'],

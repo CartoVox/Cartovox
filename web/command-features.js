@@ -68,6 +68,7 @@
     'tool:btn-day-night': ['day & night', 'daylight', 'sunrise and sunset', 'Maps of moons and planets', 'Moon maps', 'Planet maps'],
     'tool:btn-open-render': ['map art', 'artwork', 'map styles', 'decorate the seas', 'sea ornaments',
       'coast style', 'symbol packs'],
+    'tool:btn-region-lens': ['Area preview', 'Zoom to a spot', 'Close-up'],
     'tool:btn-lore-overlay': ['wrecks', 'hoards', 'shipwrecks', 'buried treasure'],
     'tool:btn-weather-year': ['weather', 'storms', 'seasons'],
     'tool:btn-place-finder': ['place finder', 'find a place', 'search places'],

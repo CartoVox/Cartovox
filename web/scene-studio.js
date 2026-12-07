@@ -288,7 +288,7 @@ let renderStudioDomain;
       if (!world) speak('scene-region-help', 'Choose a world to see its saved working maps.');
       else if (data.regions.length === 1) speak('scene-region-help', '1 saved working map available. Refresh choices after creating one in another tab.');
       else if (data.regions.length) speak('scene-region-help', '{count} saved working maps available. Refresh choices after creating one in another tab.', {count: data.regions.length});
-      else speak('scene-region-help', 'No saved working maps in this world. Use Close-up on the world map, choose a location, then Open as working map. Generated realms and map layers are not saved working maps.');
+      else speak('scene-region-help', 'No saved working maps in this world. Use Area preview on the World map, choose a place, then select Open as working map.');
       const create = node('scene-region-create'); create.hidden = !world;
       if (world) create.href = '/?' + new URLSearchParams({scene_world: world, scene_create_region: '1'});
       linkReady = true;

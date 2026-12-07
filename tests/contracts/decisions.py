@@ -1175,8 +1175,9 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "header name. Since the tester round it is the dock button itself "
         "(no second Sculpt tile in the Tools menu)."),
     "btn-region-lens": (
-        "Regional lens", "Close-up",
-        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
+        "Regional lens", "Area preview",
+        "YT13: The World tool previews an area. The same button on a continent "
+        "or region map says Zoom to a spot and zooms there."),
     "btn-saved-child-maps": (
         "Child maps", "Working maps",
         "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),

@@ -40,7 +40,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - A finished continent map's "Open the map" notice no longer follows you into Create. In Deep Time it read as Deep Time's own result and opened the old world's continent instead.
 - Deep Time spells out million years, explains the tectonic grid and labels volcanic hotspots on the map. Simulating ahead shows the newest era, playback stops at the end unless Loop is on, and Keep this era sits above the map beside the timeline.
 - World, continent and region map readings and the Weather Year now follow your choice of Metric or Imperial.
-- Tools › Close-up on a continent or region map now flies in on the spot you click. Before, it did nothing there and later opened a World close-up somewhere else once you went back to the World map.
+- Tools offers Area preview on the World map and Zoom to a spot on continent and region maps. The map shows what to click, and a pending click clears when you change maps.
 - Tools now use the open continent or region for local actions, including climate explanations, hotspots, daylight, and map reports. Tools that need the World map say so.
 
 ## Create

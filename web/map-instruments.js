@@ -27,7 +27,7 @@
   const TOOLS = Object.freeze([
     { id: 'cell-inspector', label: 'Cell inspector' },
     { id: 'lore-feature-card', label: 'Place card' },
-    { id: 'region-explorer', label: 'Close-up' },
+    { id: 'region-explorer', label: 'Area preview' },
     { id: 'deposits-panel', label: 'Deposits', control: 'btn-deposits' },
     { id: 'climate-adjust-panel', label: 'Climate', control: 'btn-climate-adjust' },
     { id: 'climate-lab-panel', label: 'Climate Lab', control: 'btn-climate-lab' },

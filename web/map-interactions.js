@@ -1008,7 +1008,7 @@
         }
         if (state.regionLensArmed) {
           elements.mapMouseCoords.textContent =
-            t('Choose the centre of the close-up');
+            t('Click the map to preview an area');
           return;
         }
         if (!currentMapIsInspectable()) {

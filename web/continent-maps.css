@@ -86,6 +86,7 @@
   display: block; width: 100%; height: 100%;
   cursor: grab; touch-action: none;
 }
+#app #map-viewport.is-picking-closeup .continent-canvas:not(:active) { cursor: zoom-in; }
 #app .continent-canvas:active { cursor: grabbing; }
 #app .continent-canvas:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: -2px; }
 /* The map's canvases, warped as one while the World map hands over. */

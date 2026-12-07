@@ -71,7 +71,7 @@
     ['btn-lore-overlay', 'Landmarks and routes', 'l'],
     ['btn-deposits', 'Deposits: metals, gems, minerals, oil and gas', 'o'],
     ['btn-climate-explain', 'Explain climate here', 'c'],
-    ['btn-region-lens', 'Close-up', 'r', 'regional lens closer look zoom area'],
+    ['btn-region-lens', 'Area preview or zoom to a spot', 'r', 'close-up regional lens closer look zoom area'],
     ['btn-climate-lab', 'Climate Lab', 'k'],
     ['btn-weather-year', 'Weather year', 'y'],
     ['btn-day-night', 'Sky & planet', null,

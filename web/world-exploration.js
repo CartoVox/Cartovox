@@ -1313,6 +1313,20 @@
       if (state.atlasRectangleArmed) context.cancelAtlasRectangle?.();
     }
 
+    function syncRegionTool() {
+      const closer = Boolean(win.AtlasContinentMaps?.instance?.isOpen?.());
+      const button = doc.getElementById('btn-region-lens');
+      if (button) {
+        button.textContent = closer ? t('Zoom to a spot') : t('Area preview');
+        button.setAttribute('aria-controls', closer ? 'continent-stage' : 'region-explorer');
+      }
+      if (state.regionLensArmed && elements.mapMouseCoords) {
+        elements.mapMouseCoords.textContent = closer
+          ? t('Click the map to zoom to that spot')
+          : t('Click the map to preview an area');
+      }
+    }
+
     function setRegionLensArmed(armed) {
       if(armed)cancelAtlasSelection();
       if (armed && state.climateExplainArmed) setClimateExplainArmed(false);
@@ -1324,10 +1338,7 @@
       // shows where the author looks: the Tools trigger and the cursor.
       doc.getElementById('map-tools-menu')?.classList.toggle('is-armed', state.regionLensArmed);
       doc.getElementById('map-viewport')?.classList.toggle('is-picking-closeup', state.regionLensArmed);
-      if (button) {
-        button.textContent = state.regionLensArmed
-          ? t('Choose centre') : t('Close-up');
-      }
+      syncRegionTool();
       if (state.regionLensArmed) {
         regionReturn = state.activeRegion && !elements.regionExplorer?.classList.contains('hidden')
           ? {world: state.activeWorldId, region: state.activeRegion} : null;
@@ -1343,10 +1354,6 @@
         const view = currentMapView();
         if (!ownMap && (!view || view.layout !== 'world-map'
             || view.inspectable === false)) selectMapView('relief');
-        if (elements.mapMouseCoords) {
-          elements.mapMouseCoords.textContent =
-            t('Choose the centre of the close-up');
-        }
       } else if (elements.mapMouseCoords && !state.climateExplainArmed) {
         elements.mapMouseCoords.textContent = defaultMapMouseHint();
       }
@@ -1417,7 +1424,7 @@
       state.activeRegion = region;
       regionActions(true);
       doc.getElementById('region-title').textContent =
-        region.title || t('Close-up');
+        region.title || t('Area preview');
       const image = doc.getElementById('region-map-image');
       if (image) { image.hidden = false; image.src = regionImageUrl(region); }
       const stats = region.stats || {};
@@ -1627,8 +1634,14 @@
         elements.regionExplorer?.classList.add('hidden'));
       listen(doc.getElementById('btn-close-lore-feature'),
         'click', closeLoreFeature);
-      // A map of its own opened or closed: the landmarks move to it or back.
-      listen(doc, 'cartovox:own-map', () => { if (state.loreMapData) renderLoreOverlay(); });
+      // A click armed for one map must be made on that map.
+      listen(doc, 'cartovox:own-map', () => {
+        if (state.regionLensArmed) setRegionLensArmed(false);
+        else syncRegionTool();
+        if (state.loreMapData) renderLoreOverlay();
+      });
+      listen(win, 'atlas:interface-language-changed', syncRegionTool);
+      syncRegionTool();
       listen(doc.getElementById('lore-overlay-relations'), 'change', event => {
         state.relationsRealm = event.target.value || '';
         renderLoreOverlay();

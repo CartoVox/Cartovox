@@ -240,10 +240,16 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
 
 
 @pytest.mark.viewports('desktop', reason='one layout is enough for a camera check')
-def test_closeup_on_a_continent_looks_closer_there(atlas_page):
-    """Tools › Close-up on a zoomed continent looked closer nowhere: it stayed
-    armed and fired on the World map later, far out (YouTube stream, 1:07)."""
+def test_closeup_previews_the_world_or_zooms_the_closer_map(atlas_page):
+    """The map says what the next click will do and acts on the open scope."""
+    from playwright.sync_api import expect
+    from world.continent_gazetteer import catalogue
+    from world.region_generation import generate
+    from world.region_maps import create_region
+
     page = atlas_page.page
+    tool = page.locator("#btn-region-lens")
+    readout = page.locator("#map-mouse-coords")
     world_dir = _build_world()
     atlas_page.reload()
     page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
@@ -265,35 +271,67 @@ def test_closeup_on_a_continent_looks_closer_there(atlas_page):
     page.locator("#btn-zoom-in").click()
     _drawn(page, "relief")
 
-    # --- the guard ---
-    atlas_page.open_world_tool("#btn-region-lens")
-    box = page.locator("#continent-canvas").bounding_box()
-    x, y = box["x"] + box["width"] * 0.6, box["y"] + box["height"] * 0.55
-    clicked = page.evaluate("([x, y]) => AtlasContinentMaps.instance.placeAt(x, y)", [x, y])
-    scale = page.evaluate("AtlasContinentMaps.instance.camera().scale")
-    page.mouse.click(x, y)
-    page.wait_for_function(
-        "() => !document.getElementById('continent-stage').hasAttribute('data-flying')")
-    centre = page.evaluate("""() => { const r = document.getElementById('continent-canvas').getBoundingClientRect();
-      return AtlasContinentMaps.instance.placeAt(r.left + r.width / 2, r.top + r.height / 2); }""")
-    assert page.evaluate("AtlasContinentMaps.instance.isOpen()")
-    assert page.evaluate("AtlasContinentMaps.instance.camera().scale") > scale * 2
-    assert abs(centre["lat"] - clicked["lat"]) < 0.3 and abs(centre["lon"] - clicked["lon"]) < 0.5
-    assert not page.evaluate("state.regionLensArmed")
-    assert page.locator("#region-explorer").is_hidden()
-    assert page.locator("#btn-region-lens").get_attribute("aria-pressed") == "false"
+    def zoom_to_spot(x_fraction, y_fraction):
+        atlas_page.open_world_tool("#btn-region-lens")
+        expect(tool).to_have_text("Zoom to a spot")
+        expect(tool).to_have_attribute("aria-controls", "continent-stage")
+        expect(readout).to_have_text("Click the map to zoom to that spot")
+        canvas = page.locator("#continent-canvas")
+        expect(canvas).to_have_css("cursor", "zoom-in")
+        box = canvas.bounding_box()
+        x, y = box["x"] + box["width"] * x_fraction, box["y"] + box["height"] * y_fraction
+        clicked = page.evaluate("([x, y]) => AtlasContinentMaps.instance.placeAt(x, y)", [x, y])
+        scale = page.evaluate("AtlasContinentMaps.instance.camera().scale")
+        page.mouse.click(x, y)
+        page.wait_for_function(
+            "() => !document.getElementById('continent-stage').hasAttribute('data-flying')")
+        centre = page.evaluate("""() => {
+          const r = document.getElementById('continent-canvas').getBoundingClientRect();
+          return AtlasContinentMaps.instance.placeAt(r.left + r.width / 2, r.top + r.height / 2);
+        }""")
+        assert page.evaluate("AtlasContinentMaps.instance.isOpen()")
+        assert page.evaluate("AtlasContinentMaps.instance.camera().scale") > scale * 2
+        assert centre["lat"] == pytest.approx(clicked["lat"], abs=0.03)
+        assert centre["lon"] == pytest.approx(clicked["lon"], abs=0.05)
+        expect(page.locator("#region-explorer")).to_be_hidden()
+        expect(tool).to_have_attribute("aria-pressed", "false")
 
-    # Armed then left: the World map's next click is not a close-up.
+    page.evaluate("window.atlasAppSettings.set({appearance:{language:'fr'}})")
+    expect(tool).to_have_text("Zoomer sur un point")
+    page.evaluate("window.atlasAppSettings.set({appearance:{language:'en'}})")
+    expect(tool).to_have_text("Zoom to a spot")
+    zoom_to_spot(0.6, 0.55)
+    town = next(row for row in catalogue(str(world_dir), number)["places"]
+                if row["class"] in {"capital", "city", "town"})
+    region = create_region(str(world_dir), {"kind": "centre", "lat": town["lat"], "lon": town["lon"],
+                           "width": 50, "height": 50, "unit": "mi"}, "Zoom region")["id"]
+    generate(str(world_dir), region, "standard")
+
+    # An armed click belongs to this map, even when switching to another local map.
+    atlas_page.open_world_tool("#btn-region-lens")
+    page.evaluate("region => AtlasContinentMaps.instance.openRegion(region, 'standard')", region)
+    _drawn(page, "relief")
+    expect(tool).to_have_attribute("aria-pressed", "false")
+    zoom_to_spot(0.53, 0.52)
+
+    # Returning to the World restores its camera and Area preview tool.
     atlas_page.open_world_tool("#btn-region-lens")
     page.locator("#continent-scope-world").click()
     page.wait_for_function("() => document.getElementById('continent-stage').hidden")
     assert not page.evaluate("state.regionLensArmed")
     assert page.evaluate(
         "() => JSON.stringify([state.mapZoom, state.mapPan, state.activeLayer])") == world_view
+    expect(page.locator("#region-explorer")).to_be_hidden()
+    atlas_page.open_world_tool("#btn-region-lens")
+    expect(tool).to_have_text("Area preview")
+    expect(tool).to_have_attribute("aria-controls", "region-explorer")
+    expect(readout).to_have_text("Click the map to preview an area")
     img = page.locator("#active-map-img").bounding_box()
     page.mouse.click(img["x"] + img["width"] * 0.3, img["y"] + img["height"] * 0.4)
-    page.wait_for_timeout(1500)
-    assert page.locator("#region-explorer").is_hidden()
+    expect(page.locator("#region-explorer")).to_be_visible()
+    page.wait_for_function("state.activeRegion !== null")
+    assert page.evaluate(
+        "() => JSON.stringify([state.mapZoom, state.mapPan, state.activeLayer])") == world_view
 
 
 @pytest.mark.viewports("desktop", "compact", reason="the dock moves Tools on compact maps")
