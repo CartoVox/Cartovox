@@ -372,6 +372,7 @@
       "btn-select-era": "MODE:playback",
       "history-adopt-plates": "MODE:mask",
       "history-animation-export": "MODE:playback",
+      "history-animation-export-captions": "MODE:playback",
       "history-animation-export-download": "MODE:playback",
       "history-animation-export-format": "MODE:playback",
       "history-animation-export-fps": "MODE:playback",

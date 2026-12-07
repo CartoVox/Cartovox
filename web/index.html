@@ -3310,6 +3310,28 @@
                         title="Step back one era" data-i18n="‹ Earlier" data-i18n-attrs="title">‹ Earlier</button>
                 <button id="history-play-toggle" class="btn btn-ghost btn-sm" type="button"
                         aria-pressed="false" data-i18n="▶ Play history">▶ Play history</button>
+                <details id="history-animation-export" class="animation-export history-playback-export">
+                  <summary data-i18n="Export video / GIF">Export video / GIF</summary>
+                  <p class="side-note" data-i18n="Export every saved era up to the frame limit. Longer histories sample evenly from the first era to the last.">Export every saved era up to the frame limit. Longer histories sample evenly from the first era to the last.</p>
+                  <div class="animation-export-options">
+                    <label data-i18n="Format">Format <select id="history-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="webp" data-i18n="Animated WebP">Animated WebP</option><option value="mp4" selected data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
+                    <label data-i18n="Map">Map <select id="history-animation-export-view" data-animation-view><option value="climate" data-i18n="Climate">Climate</option><option value="rock-age" data-i18n="Rock age">Rock age</option><option value="elevation" data-i18n="Height">Height</option><option value="plates" data-i18n="Plates|tectonic">Plates</option><option value="shaped-by" data-i18n="Last shaped by">Last shaped by</option><option value="fossils" data-i18n="Fossils">Fossils</option><option value="ores" data-i18n="Ore belts">Ore belts</option></select></label>
+                    <label data-i18n="Width">Width <select id="history-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960">960 px</option><option value="1280" selected>1280 px</option></select></label>
+                    <label data-i18n="Frames">Frames <input id="history-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="96" step="1"></label>
+                    <label data-i18n="Frames / second">Frames / second <input id="history-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="8" step="1"></label>
+                  </div>
+                  <label id="history-animation-captions-row" class="history-export-captions" hidden>
+                    <input id="history-animation-export-captions" type="checkbox" data-animation-captions>
+                    <span data-i18n="Include timeline event captions">Include timeline event captions</span>
+                  </label>
+                  <div class="animation-export-actions">
+                    <button id="history-animation-export-start" data-animation-start type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved frames">Export saved frames</button>
+                    <button id="history-animation-export-stop" data-animation-stop type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Stop export">Stop export</button>
+                    <a id="history-animation-export-download" data-animation-download class="btn btn-ghost btn-sm" download hidden data-i18n="Download animation">Download animation</a>
+                    <a id="history-animation-export-info" data-animation-info class="btn btn-ghost btn-sm" download hidden data-i18n="Export details">Export details</a>
+                  </div>
+                  <p data-animation-status class="side-note" role="status" aria-live="polite" data-i18n="Choose settings, then export the saved frames.">Choose settings, then export the saved frames.</p>
+                </details>
                 <button id="history-step-later" class="btn btn-ghost btn-sm" type="button"
                         title="Step on one era" data-i18n="Later ›" data-i18n-attrs="title">Later ›</button>
                 <button id="history-step-kept" class="btn btn-ghost btn-sm" type="button"
@@ -3375,24 +3397,6 @@
                    and landed inside the era's age, which then included a stray icon. -->
               <p class="history-probe-hint side-note" data-keep-note data-i18n="Click the map to ask what that ground is and everything that shaped it.">Click the map to ask what that ground is and everything that shaped it.</p>
               <div id="history-probe" class="history-probe" role="status" aria-live="polite" hidden></div>
-              <details id="history-animation-export" class="animation-export">
-                <summary data-i18n="Export animation">Export animation</summary>
-                <p class="side-note" data-i18n="Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.">Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.</p>
-                <div class="animation-export-options">
-                  <label data-i18n="Format">Format <select id="history-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="webp" data-i18n="Animated WebP">Animated WebP</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
-                  <label data-i18n="Map">Map <select id="history-animation-export-view"><option value="climate" data-i18n="Climate">Climate</option><option value="rock-age" data-i18n="Rock age">Rock age</option><option value="elevation" data-i18n="Height">Height</option><option value="plates" data-i18n="Plates|tectonic">Plates</option><option value="shaped-by" data-i18n="Last shaped by">Last shaped by</option><option value="fossils" data-i18n="Fossils">Fossils</option><option value="ores" data-i18n="Ore belts">Ore belts</option></select></label>
-                  <label data-i18n="Width">Width <select id="history-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
-                  <label data-i18n="Frames">Frames <input id="history-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
-                  <label data-i18n="Frames / second">Frames / second <input id="history-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
-                </div>
-                <div class="animation-export-actions">
-                  <button id="history-animation-export-start" data-animation-start type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved frames">Export saved frames</button>
-                  <button id="history-animation-export-stop" data-animation-stop type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Stop export">Stop export</button>
-                  <a id="history-animation-export-download" data-animation-download class="btn btn-ghost btn-sm" download hidden data-i18n="Download animation">Download animation</a>
-                  <a id="history-animation-export-info" data-animation-info class="btn btn-ghost btn-sm" download hidden data-i18n="Export details">Export details</a>
-                </div>
-                <p data-animation-status class="side-note" role="status" aria-live="polite" data-i18n="Choose settings, then export the saved frames.">Choose settings, then export the saved frames.</p>
-              </details>
               <details id="history-booklet-export" class="animation-export">
                 <summary data-i18n="Print the history">Print the history</summary>
                 <p class="side-note" data-i18n="A short illustrated booklet of this history to hand out: era maps, the supercontinent cycle, its named lands and seas, and its key events.">A short illustrated booklet of this history to hand out: era maps, the supercontinent cycle, its named lands and seas, and its key events.</p>

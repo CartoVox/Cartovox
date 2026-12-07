@@ -172,8 +172,14 @@
       const Animations = typeof module !== 'undefined' && module.exports
         ? require('./animation-exports.js') : globalThis.AtlasAnimationExports;
       const animation = Animations.create({document: doc, window: win, fetch: request,
-        id: 'history-animation-export', source: () => ({kind: 'deep-time', history_id: state.activeGeologicHistory?.id || '',
-          view: doc.getElementById?.('history-animation-export-view')?.value || 'climate'})});
+        id: 'history-animation-export', source: () => ({
+          kind: 'deep-time',
+          history_id: state.activeGeologicHistory?.id || '',
+          view: doc.getElementById?.('history-animation-export-view')?.value || 'climate',
+          event_captions: Boolean(state.activeGeologicHistory?.timeline_events?.length
+            && doc.getElementById?.('history-animation-export-captions')?.checked),
+          language: globalThis.__atlasInterfaceLanguage?.language?.() || 'en',
+        })});
       // The cycle chart, other views, plate motions, the ground probe and
       // the comparison divider (web/deep-time-viewer.js).
       const Viewer = typeof module !== 'undefined' && module.exports
@@ -651,6 +657,9 @@
       function showGeologicHistory(history, newest = false) {
         stopHistoryPlayback();
         state.activeGeologicHistory = history;
+        const captions = doc.getElementById('history-animation-captions-row');
+        if (captions) captions.hidden = !history.timeline_events?.length;
+        animation.restore();
         updateContinuationAvailability(history);
         const continuationNote = doc.getElementById('history-continuation-note');
         if (continuationNote) {

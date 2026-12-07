@@ -31,7 +31,7 @@
     function busy(value) {
       if (node('start')) node('start').disabled = value;
       if (node('stop')) node('stop').hidden = !value;
-      for (const name of ['kind', 'format', 'width', 'frames', 'fps']) if (node(name)) node(name).disabled = value;
+      for (const name of ['kind', 'format', 'width', 'frames', 'fps', 'view', 'captions']) if (node(name)) node(name).disabled = value;
     }
     function cancelTimer() { if (timer !== null) clearTimer?.(timer); timer = null; }
     function download(url, info) {

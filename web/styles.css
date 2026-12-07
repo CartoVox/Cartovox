@@ -982,6 +982,10 @@ a { color: inherit; text-decoration: none; }
   font: inherit;
 }
 .history-playback input { accent-color: var(--accent); }
+#history-animation-export { margin: 0; }
+#history-animation-export[open] { flex: 1 0 100%; order: 1; }
+#history-animation-export label.history-export-captions { margin-block: var(--space-2); }
+#history-animation-export label.history-export-captions[hidden] { display: none; }
 .history-playback > span { margin-left: auto; color: var(--ink-3); font-family: var(--mono); font-size: var(--text-xs); }
 .history-play-narration { margin: -12px 2px -8px; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.5; }
 .history-timeline {

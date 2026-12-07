@@ -127,6 +127,38 @@ def test_deep_time_samples_across_the_entire_saved_span(sources):
     assert current.frames == 5 and current.options["saved_eras"] == 5
 
 
+def test_deep_time_sample_keeps_a_skipped_events_localized_caption(sources):
+    _root, _world, source = sources
+    path = source / "history.json"
+    history = json.loads(path.read_text())
+    history["snapshots"][3]["events_since_previous_snapshot"] = {"opened_rift": 2}
+    atomic_write_json(str(path), history)
+    current = animations.prepare(source, sources[0] / ".animations", "captioned", {
+        "kind": "deep-time", "frames": 4, "event_captions": True, "language": "fr",
+    })
+    assert [row["index"] for row in current.options["snapshots"]] == [0, 1, 2, 4]
+    assert current.options["snapshots"][-1]["event_captions"] == ["Des rifts s’ouvrent dans la croûte continentale."]
+    images = list(animations.source_frames(current))
+    assert len({image.size for image in images}) == 1
+    assert images[0].height == 960 // 2 + 112
+    assert np.any(np.asarray(images[-1])[50:110] != [24, 32, 44])
+
+
+def test_deep_time_limits_large_frame_sets_and_retains_both_ends(sources):
+    _root, _world, source = sources
+    path = source / "history.json"
+    history = json.loads(path.read_text())
+    prototype = history["snapshots"][0]
+    history["snapshots"] = [{**prototype, "age_myr": index * 20} for index in range(121)]
+    atomic_write_json(str(path), history)
+    current = animations.prepare(source, sources[0] / ".animations", "long", {
+        "kind": "deep-time", "frames": 96,
+    })
+    indices = [row["index"] for row in current.options["snapshots"]]
+    assert len(indices) == 96 and (indices[0], indices[-1]) == (0, 120)
+    assert set(np.diff(indices)) == {1, 2}
+
+
 @pytest.mark.parametrize("options", [
     {"kind": "invented"}, {"format": "exe"}, {"width": 700}, {"fps": True},
     {"fps": 0}, {"frames": 97}, {"frames": 2.5}, {"layer": "unknown"}, {"ice": "no"},

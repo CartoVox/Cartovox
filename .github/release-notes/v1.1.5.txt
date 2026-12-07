@@ -39,6 +39,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 - Deep Time runs up to 1,000 million years before look-ahead, estimates the time before Simulate, and can continue in 100-, 200- or 400-million-year jumps when the saved timeline allows.
 - Deep Time marks rifts, collisions, mountain building, supercontinents and ice ages on the timeline. Filter the events, jump to an era, or see its events during playback.
+- Deep Time puts video and GIF export beside Play history and in search. Playback exports cover the whole timeline and can include its event captions.
 - Create and Deep Time explain star and orbit values against the Sun and Earth. Deep Time describes how tilt, orbit and ice change the climate.
 - Import a map onto a flat world, a one- or two-sided disc, a ringworld or a doughnut planet. The placement step shows how the image fits and which edges meet.
 - Flat worlds, ringworlds and doughnut planets keep the name you enter at Build.

@@ -199,6 +199,15 @@
         run: () => doc.querySelector('[data-open-draw]')?.click() },
       { id: 'act:deep-time', group: 'Action', label: 'Simulate a Deep Time cycle',
         run: () => { go('history'); after(() => click('btn-run-history'), 80); } },
+      { id: 'act:deep-time-video', group: 'Action', label: 'Export a Deep Time video or GIF',
+        keywords: 'video gif timelapse time-lapse animation share geological history',
+        run: async () => {
+          await go('history');
+          const panel = doc.getElementById('history-animation-export');
+          if (!panel) return;
+          panel.open = true;
+          panel.querySelector('summary')?.focus();
+        } },
       { id: 'act:advanced', group: 'Action', label: 'Open Advanced world settings',
         run: () => advanced() },
       { id: 'act:recipe-save', group: 'Action', label: 'Save the Create sheet as a recipe',

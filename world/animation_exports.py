@@ -22,7 +22,7 @@ from .freshness import digest, file_hash
 from .jobs import GenerationCancelled
 from .manifest import atomic_write_json, read_json
 from .windows_safe import rename_path
-from .ui_text import Text
+from .ui_text import Figure, Text, language, say
 
 MAX_FRAMES = 96
 WIDTHS = (640, 960, 1280)
@@ -152,8 +152,28 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
         view = str(body.get("view") or "climate")
         if view != "climate" and view not in ERA_VIEWS:
             raise ValueError("Choose the climate, rock age, height, plates, last-shaped-by, fossils or ore-belts view.")
+        captions = body.get("event_captions", False)
+        if not isinstance(captions, bool):
+            raise ValueError(Text("Choose whether to include timeline event captions."))
+        language_code = language(body.get("language"))
         options = {"snapshots": [{**rows[index], "index": index} for index in selected],
-                   "saved_eras": len(rows), "view": view}
+                   "saved_eras": len(rows), "view": view, "language": language_code}
+        if captions:
+            from .geologic_timeline import timeline_events
+
+            by_era = {row["index"]: row["events"] for row in timeline_events(rows)}
+            previous = -1
+            for row in options["snapshots"]:
+                index = row["index"]
+                # A shortened animation still carries events between its
+                # sampled eras. Say them on the next frame we actually draw.
+                row["event_captions"] = list(dict.fromkeys(
+                    say(event["caption"], language_code)
+                    for era in range(previous + 1, index + 1)
+                    for event in by_era.get(era, ())
+                ))
+                previous = index
+            options["event_captions"] = True
         inputs = ("history.json", "history_data.npz", *names)
     else:
         if not os.path.isfile(os.path.join(source_dir, "world_data.npz")):
@@ -579,12 +599,12 @@ def assert_current(spec):
         raise ValueError("The saved source changed during export. Start a fresh export; no animation was published.")
 
 
-def caption(image, width, text, subtitle=None, aspect=2.0):
+def caption(image, width, text, subtitle=None, aspect=2.0, *, subtitle_lines=1):
     """Fixed size preserves the full source aspect; the caption travels with
     it, and a subtitle (a Chronicle frame's events) under it. A frame is two
     wide to one high unless ``aspect`` says otherwise (a ring's long belt)."""
     height = round(width / aspect)
-    band = 76 if subtitle is not None else 48
+    band = 76 + 18 * (subtitle_lines - 1) if subtitle is not None else 48
     canvas = Image.new("RGB", (width, height + band), "#18202c")
     image = image.convert("RGB")
     image.thumbnail((width, height), Image.Resampling.LANCZOS)
@@ -599,10 +619,25 @@ def caption(image, width, text, subtitle=None, aspect=2.0):
     draw = ImageDraw.Draw(canvas)
     draw.text((12, 14), text, fill="#f2f2e6", font=font)
     if subtitle:
-        line = subtitle
-        while len(line) > 4 and draw.textlength(line, font=small) > width - 24:
-            line = line[:-2].rstrip(" …") + "…"
-        draw.text((12, 14 + size + 10), line, fill="#c9c2a8", font=small)
+        lines = [subtitle]
+        if subtitle_lines > 1:
+            lines = []
+            line = ""
+            for word in subtitle.split():
+                combined = f"{line} {word}" if line else word
+                if line and draw.textlength(combined, font=small) > width - 24:
+                    lines.append(line)
+                    line = word
+                else:
+                    line = combined
+            if line:
+                lines.append(line)
+        for i, line in enumerate(lines[:subtitle_lines]):
+            if i == subtitle_lines - 1 and len(lines) > subtitle_lines:
+                line += "…"
+            while len(line) > 4 and draw.textlength(line, font=small) > width - 24:
+                line = line[:-2].rstrip(" …") + "…"
+            draw.text((12, 14 + size + 10 + 18 * i), line, fill="#c9c2a8", font=small)
     return canvas
 
 
@@ -615,17 +650,30 @@ def source_frames(spec, check=lambda: None):
         yield from _ring_night_frames(spec, check)
         return
     if spec.kind == "deep-time":
+        from .geologic_history import HISTORY_FRAME_BANNER_HEIGHT
+
         view = spec.options.get("view") or "climate"
-        label = {"rock-age": " | rock age", "elevation": " | height",
-                 "plates": " | plates", "shaped-by": " | last shaped by",
-                 "fossils": " | fossils and limestone", "ores": " | ore belts"}.get(view, "")
-        for index, row in enumerate(spec.options["snapshots"]):
+        label = {"rock-age": "Rock age", "elevation": "Height", "plates": "Plates|tectonic",
+                 "shaped-by": "Last shaped by", "fossils": "Fossils", "ores": "Ore belts"}.get(view, "Climate")
+        code = spec.options.get("language", "en")
+        for row in spec.options["snapshots"]:
             path = Path(spec.source_dir) / row["frame"]
             if view != "climate":
                 from .geologic_history_eras import ensure_era_view
                 path = Path(ensure_era_view(spec.source_dir, int(row["index"]), view))
+            heading = " · ".join(say(part, code) for part in (
+                Text("Deep Time"), Text("{age} million years", age=Figure(float(row["age_myr"]), "g")),
+                Text(label), Text("Era {index} of {count}", index=row["index"] + 1, count=spec.options["saved_eras"]),
+            ))
+            subtitle = (" ".join(row.get("event_captions", ())) if spec.options.get("event_captions") else None)
             with Image.open(path) as image:
-                yield caption(image, spec.width, f"Deep Time | {row['age_myr']:g} Myr{label} | kept era {index + 1}/{spec.frames}")
+                # The saved native frame has its own English banner. Keep the
+                # drawing and use one caption in the interface's language.
+                if image.height * 2 - image.width == HISTORY_FRAME_BANNER_HEIGHT * 2:
+                    with image.crop((0, HISTORY_FRAME_BANNER_HEIGHT, image.width, image.height)) as map_image:
+                        yield caption(map_image, spec.width, heading, subtitle, subtitle_lines=3)
+                else:
+                    yield caption(image, spec.width, heading, subtitle, subtitle_lines=3)
         return
     if spec.kind == "weather-year":
         from .weather_year import LAYERS, display_factor, load_year, paint_frame, step_date
