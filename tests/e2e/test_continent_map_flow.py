@@ -296,6 +296,51 @@ def test_closeup_on_a_continent_looks_closer_there(atlas_page):
     assert page.locator("#region-explorer").is_hidden()
 
 
+@pytest.mark.viewports("desktop", "compact", reason="the dock moves Tools on compact maps")
+def test_tools_shows_the_way_back_after_close(atlas_page):
+    from playwright.sync_api import expect
+    from tests.e2e.test_continent_names_flow import _build_world as named_world, WORLD_NAME as NAMED_WORLD
+    from world.continent_gazetteer import catalogue
+    from world.region_generation import generate
+    from world.region_maps import create_region
+
+    world_dir, number = named_world()
+    town = next(row for row in catalogue(str(world_dir), number)["places"]
+                if row["class"] in {"capital", "city", "town"})
+    region = create_region(str(world_dir), {"kind": "centre", "lat": town["lat"], "lon": town["lon"],
+                           "width": 50, "height": 50, "unit": "mi"}, "Tools reentry")["id"]
+    generate(str(world_dir), region, "standard")
+
+    page = atlas_page.page
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {NAMED_WORLD}", exact=True).click()
+    atlas_page.wait_for_map_ready()
+    trigger = page.locator("#map-tools-menu > summary")
+    cue = page.locator("#map-tools-menu.is-reopen-cued > summary")
+    panel = page.locator("#climate-lab-panel")
+    for scope in ("world", "continent", "region"):
+        if scope == "continent":
+            page.evaluate("number => AtlasContinentMaps.instance.openContinent(number)", number)
+        elif scope == "region":
+            page.evaluate("region => AtlasContinentMaps.instance.openRegion(region, 'standard')", region)
+        if scope != "world":
+            _drawn(page, "relief")
+        capture = """() => AtlasContinentMaps.instance.isOpen()
+          ? AtlasContinentMaps.instance.captureMap() : [state.mapZoom, state.mapPan, state.activeLayer]"""
+        before = page.evaluate(capture)
+        trigger.click()
+        trigger.click()
+        expect(cue).to_be_visible()
+        trigger.click()
+        expect(cue).to_have_count(0)
+        page.locator("#btn-climate-lab").click()
+        expect(panel).to_be_visible()
+        page.locator("#btn-close-climate-lab").click()
+        expect(panel).to_be_hidden()
+        expect(cue).to_be_visible()
+        assert page.evaluate(capture) == before
+
+
 @pytest.mark.viewports('desktop', reason='one zoomed continent and one built region exercise the shared Tools menu')
 def test_tools_use_the_open_continent_and_region(atlas_page):
     from playwright.sync_api import expect

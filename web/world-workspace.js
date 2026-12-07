@@ -194,6 +194,7 @@
       let observer = null;
       let rail = null;
       let toolMenu = null;
+      let toolsCueTimer = 0;
       let toolList = null;
       // The Tools menu's two columns, and each closer map's line by its tile.
       let toolColumns = null;
@@ -311,6 +312,21 @@
         }
       }
 
+      function clearToolsCue() {
+        if (!toolsCueTimer) return;
+        win.clearTimeout(toolsCueTimer);
+        toolsCueTimer = 0;
+        toolMenu?.classList.remove('is-reopen-cued');
+      }
+
+      function cueTools() {
+        if (!active || !toolMenu || toolMenu.open || toolMenu.classList.contains('is-active')
+            || !toolMenu.getClientRects().length) return;
+        clearToolsCue();
+        toolMenu.classList.add('is-reopen-cued');
+        toolsCueTimer = win.setTimeout(clearToolsCue, 4000);
+      }
+
       function setActiveTask(taskId) {
         activeTask = taskId || null;
         const layout = node('tab-studio')?.querySelector('.studio-layout');
@@ -333,7 +349,10 @@
         const toolsActive = activeTask === 'tools'
           && Object.entries(PANEL_TASK).some(([id, task]) =>
             task === 'tools' && id !== 'editor-toolbar' && panelIsOpen(id));
+        const wasToolsActive = toolMenu?.classList.contains('is-active');
         toolMenu?.classList.toggle('is-active', toolsActive);
+        if (toolsActive) clearToolsCue();
+        else if (wasToolsActive) cueTools();
       }
 
       function toolsMenuOpen() {
@@ -431,6 +450,7 @@
           // the menu that owns it is open is the actual question.
           const menu = control.closest?.('details');
           if (menu && menu.open) return;
+          cueTools();
           // Where focus actually lands when a dialog closes varies: the
           // document, or a control still inside the dialog that is now
           // hidden. Both are dead ends, and "is it on something the author
@@ -725,7 +745,12 @@
         listen(toolList, 'click', handleActionClick);
         listen(toolMenu, 'toggle', () => {
           // Closing tucks a focus's Other tools again.
-          if (!toolMenu.open) { othersOpen = false; return; }
+          if (!toolMenu.open) {
+            othersOpen = false;
+            cueTools();
+            return;
+          }
+          clearToolsCue();
           userActionRevision += 1;
           syncToolSections();
         });
@@ -1431,6 +1456,7 @@
         readoutObserver?.disconnect?.();
         readoutObserver = null;
         rail?.remove?.();
+        clearToolsCue();
         toolMenu?.classList.remove('is-active');
         doc.body?.classList.remove('world-workspace-ready');
         active = false;

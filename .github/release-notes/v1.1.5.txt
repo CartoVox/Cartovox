@@ -33,6 +33,8 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Fixes
 
+- The map toolbar highlights Tools for a few seconds after you close the menu or a tool panel, so you can find it again.
+
 - Simulation health shows the estimated time on Apply and rebuild before confirmation, and explains when a repair requires the whole world or can use a basin outlet cut.
 - Numeric controls accept three decimal places for continuous measurements, including year length in Create. Calculated and saved values keep their original precision.
 - Performance settings explain where builds use the processor and show which renderer the desktop app recorded for 3D.

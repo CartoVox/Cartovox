@@ -344,12 +344,17 @@ def test_compact_sculptor_leaves_the_whole_plate_clickable(page):
 
 
 def test_escape_closes_only_the_transient_tools_menu_and_restores_focus(page):
+    page.clock.install()
     trigger = page.locator("#map-tools-menu > summary")
     trigger.click()
     assert page.locator("#map-tools-menu > .map-dock-popover").is_visible()
     page.keyboard.press("Escape")
     assert not page.locator("#map-tools-menu > .map-dock-popover").is_visible()
     assert trigger.evaluate("el => el === document.activeElement")
+    cue = page.locator("#map-tools-menu.is-reopen-cued")
+    cue.wait_for(state="visible")
+    page.clock.fast_forward(4100)
+    cue.wait_for(state="detached")
 
 
 def test_escape_puts_the_front_tool_panel_away_once_nothing_else_wants_it(page):
@@ -364,6 +369,7 @@ def test_escape_puts_the_front_tool_panel_away_once_nothing_else_wants_it(page):
     page.keyboard.press("Escape")
     page.wait_for_function("!document.getElementById('map-tools-menu').open")
     assert panel.is_visible()
+    assert not page.locator("#map-tools-menu.is-reopen-cued").count()
     # A key someone else handled is not also a close.
     page.evaluate("""() => document.addEventListener('keydown', function once(event) {
       event.preventDefault(); document.removeEventListener('keydown', once, true);
@@ -375,6 +381,11 @@ def test_escape_puts_the_front_tool_panel_away_once_nothing_else_wants_it(page):
     page.keyboard.press("Escape")
     page.wait_for_function("document.getElementById('climate-lab-panel').classList.contains('hidden')")
     assert trigger.evaluate("el => el === document.activeElement")
+    cue = page.locator("#map-tools-menu.is-reopen-cued")
+    cue.wait_for(state="visible")
+    trigger.click()
+    cue.wait_for(state="detached")
+    page.keyboard.press("Escape")
     # The Sculptor's own button gets focus back from its workbench.
     page.locator("#btn-open-sculptor").click()
     page.locator("#editor-toolbar summary").first.focus()

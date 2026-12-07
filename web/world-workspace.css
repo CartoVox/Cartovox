@@ -2490,6 +2490,11 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   background-color: var(--dock-accent-dim);
   box-shadow: inset 0 -2px 0 var(--dock-accent-hi);
 }
+#app #tab-studio #map-tools-menu.is-reopen-cued:not([open]) > summary {
+  color: var(--dock-accent-hi);
+  background-color: var(--dock-accent-dim);
+  box-shadow: inset 0 0 0 2px var(--dock-accent-hi);
+}
 #app #tab-studio .map-dock-corner button:enabled:hover {
   background-color: var(--dock-bg-hover);
   color: var(--dock-ink);
