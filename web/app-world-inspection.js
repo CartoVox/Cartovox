@@ -161,6 +161,8 @@
           inspectMapCell,
           syncMapOverlays: actions.syncMapOverlays,
           syncMapLettering: () => services.worldExplorationDomain?.syncLettering?.(),
+          mapMarkAt: (...args) => services.worldExplorationDomain?.markAt?.(...args),
+          openMapPlace: id => services.worldExplorationDomain?.openFeature?.(id),
           updateMapResolutionBadge: actions.updateMapResolutionBadge,
           scheduleAutoMapDetail: actions.scheduleAutoMapDetail,
           switchTab: actions.switchTab,

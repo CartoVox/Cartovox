@@ -367,3 +367,138 @@ def _assert_plain_names_without_outline(page):
     # independent text such as the grid, which uses a different font string.
     name_paints = [method for method, font in paints if font.startswith(("500 ", "600 "))]
     assert name_paints and set(name_paints) == {"fillText"}
+
+
+@pytest.mark.viewports('desktop', reason='one world build checks marks in all three map scopes')
+def test_roads_and_settlement_symbols_are_readable_from_the_map(atlas_page):
+    from playwright.sync_api import expect
+    from world.continent_gazetteer import catalogue
+    from world.region_generation import generate
+    from world.region_maps import create_region
+
+    page = atlas_page.page
+    world, number = _build_world()
+    town = next(place for place in catalogue(str(world), number)['places']
+                if place['class'] in {'capital', 'city', 'town'})
+    region = create_region(str(world), {
+        'kind': 'centre', 'lat': town['lat'], 'lon': town['lon'],
+        'width': 90, 'height': 90, 'unit': 'mi',
+    }, 'Map marks region')['id']
+    generate(str(world), region, 'standard')
+
+    atlas_page.reload()
+    page.get_by_role('button', name=f'Open {WORLD_NAME}', exact=True).click()
+    atlas_page.wait_for_map_ready()
+    page.wait_for_function("state.loreMapData?.worldId === state.activeWorldId")
+
+    readout = page.locator('#map-mouse-coords')
+    inspector = page.locator('#cell-inspector-title')
+
+    def key_contains(symbol):
+        toggle = page.locator('#btn-map-legend')
+        expect(toggle).to_be_visible()
+        if toggle.get_attribute('aria-expanded') == 'true':
+            toggle.click()
+        expect(toggle).to_have_text('Key')
+        toggle.click()
+        expect(page.locator(f'#map-layer-legend [data-map-symbol="{symbol}"]').first).to_be_visible()
+
+    # The Settlement sheet draws the same saved roads as the World overlay.
+    road = page.evaluate("""state.loreMapData.routes.filter(route => route.category === 'roads')
+      .sort((a, b) => b.length_km - a.length_km)[0]""")
+    segment = max(road['segments'], key=len)
+    lon, lat = segment[len(segment) // 2]
+    page.evaluate("([lat, lon]) => focusWorldMapCoordinate(lat, lon, 'civilization', false)", [lat, lon])
+    page.wait_for_function("state.activeLayer === 'civilization' && state.mapZoom > 1")
+    atlas_page.wait_for_map_ready()
+
+    def world_point(lat, lon):
+        return page.evaluate("""([lat, lon]) => AtlasMapGeometry.latLonToPoint(
+          AtlasMapGeometry.geoRectForImage(document.querySelector('#active-map-img'),
+            state.mapCatalog.find(row => row.id === state.activeLayer).geo_frame), lat, lon)""", [lat, lon])
+
+    at = world_point(lat, lon)
+    page.mouse.move(at['x'], at['y'])
+    expect(readout).to_contain_text(road['name'])
+    page.mouse.click(at['x'], at['y'])
+    expect(inspector).to_contain_text(road['name'])
+    page.locator('#btn-close-cell-inspector').click()
+    key_contains('line')
+
+    capital = page.evaluate("state.loreMapData.features.find(place => place.sheet_mark === 'capital')")
+    page.evaluate("([lat, lon]) => focusWorldMapCoordinate(lat, lon, 'civilization', false)",
+                  [capital['lat'], capital['lon']])
+    atlas_page.wait_for_map_ready()
+    at = world_point(capital['lat'], capital['lon'])
+    page.mouse.move(at['x'], at['y'])
+    expect(readout).to_contain_text(capital['name'])
+    page.mouse.click(at['x'], at['y'])
+    expect(page.locator('#lore-feature-name')).to_have_text(capital['name'])
+    page.locator('#btn-close-lore-feature').click()
+
+    # Political overlays use a star and the same live route reading.
+    page.evaluate("([lat, lon]) => focusWorldMapCoordinate(lat, lon, 'realms', false)", [lat, lon])
+    page.wait_for_function("state.activeLayer === 'realms'")
+    atlas_page.wait_for_map_ready()
+    key_contains('capital-star')
+    at = world_point(lat, lon)
+    page.mouse.move(at['x'], at['y'])
+    expect(readout).to_contain_text(road['name'])
+
+    world_path = f'/api/worlds/{WORLD_ID}'
+    for scope in ('continent', 'region'):
+        if scope == 'continent':
+            page.evaluate("number => AtlasContinentMaps.instance.openContinent(number)", number)
+            routes = _read(page, f'{world_path}/continent-overlays?number={number}')['settled']['routes']
+            route = next(route for route in routes if route['category'] == 'roads')
+            name = route['name']
+        else:
+            page.evaluate("id => AtlasContinentMaps.instance.openRegion(id, 'standard')", region)
+            roads = _read(page, f'{world_path}/region-maps/{region}/roads?level=standard')['roads']
+            route = max(roads, key=lambda row: row['length_km'])
+            name = ' to '.join(route['endpoint_names'])
+
+        _names_settled(page)
+        place = next(label for label in _drawn(page) if label['place'])
+        bounds = page.locator('#continent-canvas').bounding_box()
+        x1, y1, x2, y2 = place['boxes'][-1]
+        page.mouse.move(bounds['x'] + (x1 + x2) / 2, bounds['y'] + (y1 + y2) / 2)
+        expect(readout).to_contain_text(place['text'])
+        _click_label(page, place)
+        expect(page.locator('#continent-dossier')).to_have_attribute('data-feature', place['place'])
+        page.locator('#continent-dossier [data-continent-close]').click()
+
+        page.evaluate("([x, y]) => AtlasContinentMaps.instance.flyTo(x, y, 1e6)",
+                      route['path'][len(route['path']) // 2])
+        _names_settled(page)
+        bounds = page.locator('#continent-canvas').bounding_box()
+        x, y = bounds['x'] + bounds['width'] / 2, bounds['y'] + bounds['height'] / 2
+        page.mouse.move(x, y)
+        expect(readout).to_contain_text(name)
+        page.mouse.click(x, y)
+        expect(inspector).to_contain_text(name)
+        page.locator('#btn-close-cell-inspector').click()
+        key_contains('line')
+
+        if scope == 'continent':
+            from e2e.map_shell import choose
+
+            choose(page, '#continent-projection-select', 'equirectangular')
+            page.locator('#btn-zoom-reset').click()
+            expect(page.locator('#continent-stage')).to_have_attribute('data-projection', 'equirectangular')
+            expect(page.locator('#continent-stage')).to_have_attribute('aria-busy', 'false', timeout=60_000)
+            page.wait_for_function('Boolean(AtlasContinentMaps.instance.viewCentre())')
+            geometry = _read(page, f'{world_path}/continent-tile?number={number}'
+                             '&kind=projection-geometry&projection=equirectangular&symbols=1')
+            projected = min(geometry['places'], key=lambda mark: abs(mark['x'] - .5) + abs(mark['y'] - .5))
+            frame = _read(page, f'{world_path}/continent-map?number={number}')['frame']
+            bounds = page.locator('#continent-canvas').bounding_box()
+            fit = .94 * min(bounds['width'] / frame['width'], bounds['height'] / frame['height'])
+            width = frame['width'] * fit
+            x = bounds['x'] + bounds['width'] / 2 + (projected['x'] - .5) * width
+            y = bounds['y'] + bounds['height'] / 2 + (projected['y'] - .5) * width / geometry['aspect']
+            page.mouse.move(x, y)
+            expect(readout).to_contain_text(projected['name'])
+            page.mouse.click(x, y)
+            expect(page.locator('#continent-dossier')).to_have_attribute('data-feature', projected['id'])
+            page.locator('#continent-dossier [data-continent-close]').click()

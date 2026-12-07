@@ -32,7 +32,7 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_world_exploration_lifecycle_owns_all_seventeen_listeners_once():
+def test_world_exploration_lifecycle_owns_its_listeners_once():
     result = _run("""
       const changes = [], controls = new Map();
       const control = id => {
@@ -79,6 +79,7 @@ def test_world_exploration_lifecycle_owns_all_seventeen_listeners_once():
             ("lore-overlay-relations", "change"),
             ("lore-overlay-categories", "change"),
             ("lore-map-overlay", "pointerdown"),
+            ("lore-map-overlay", "pointerover"),
             ("lore-map-overlay", "click"),
             ("lore-map-overlay", "keydown"),
             ("lore-feature-card", "click"),

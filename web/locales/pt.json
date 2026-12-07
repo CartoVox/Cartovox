@@ -36211,6 +36211,7 @@
     "{name} · {distance} AU": "{name} · {distance} UA",
     "{name} · {distance} around · {count} corners": "{name} · {distance} de perímetro · {count} vértices",
     "{name} · {distance} km": "{name} · {distance} km",
+    "{name} · {kind}": "{name} · {kind}",
     "{name} · {length} straight line": "{name} · linha reta de {length}",
     "{name} · {length} stroke{tail}": "{name} · traço de {length}{tail}",
     "{name} · {people} people": "{name} · {people} pessoas",

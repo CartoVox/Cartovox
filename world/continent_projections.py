@@ -214,7 +214,7 @@ def sheet_point(subject, projection: str, sx: float, sy: float) -> Optional[Tupl
     return fx, fy
 
 
-def sheet_geometry(subject, projection: str) -> Dict[str, Any]:
+def sheet_geometry(subject, projection: str, *, include_places: bool = False) -> Dict[str, Any]:
     """What a viewer needs to carry points between a sheet and the globe
     itself, as :func:`sheet_point` does: the projection's centre and
     constants, and the projected box the sheet shows (``[x0, x1, y0, y1]``,
@@ -227,6 +227,16 @@ def sheet_geometry(subject, projection: str) -> Dict[str, Any]:
         out.update({"n": proj.n, "c": proj.c, "rho0": proj.rho0})
     if proj.kind == "equirectangular":
         out["k"] = proj.k
+    if include_places:
+        from PIL import Image, ImageDraw
+        draw = ImageDraw.Draw(Image.new("RGBA", (1, 1)))
+        to_px = _to_sheet(proj, (x0, x1, y0, y1), width, height)
+        out["places"] = [
+            {"id": label["place"], "name": label["text"], "kind": label["class"],
+             "x": round(x / width, 6), "y": round(y / height, 6)}
+            for label, x, y, *_ in _name_layout(draw, subject, to_px, width, height)
+            if label.get("place") and label.get("mark")
+        ]
     return out
 
 
@@ -399,12 +409,9 @@ def whole_map_names(subject) -> list:
     return out
 
 
-def _draw_names(image, subject, to_px) -> None:
-    """The map's names where they stand on the sheet, each with a halo, a
-    place's with its mark; a name that would crowd another is left out."""
-    from PIL import ImageDraw
-    draw = ImageDraw.Draw(image)
-    unit = max(image.width, image.height) / 1600.0
+def _name_layout(draw, subject, to_px, width, height):
+    """The names the projected sheet has room to draw."""
+    unit = max(width, height) / 1600.0
     taken = []
     for label in whole_map_names(subject):
         x, y = (float(v) for v in to_px(label["lat"], label["lon"]))
@@ -417,16 +424,24 @@ def _draw_names(image, subject, to_px) -> None:
         mark = bool(label.get("mark"))
         tx, ty = (x + 5 * unit, y - h / 2) if mark else (x - w / 2, y - h / 2)
         box = (tx - 2, ty - 2, tx + w + 2, ty + h + 2)
-        if box[0] < 0 or box[1] < 0 or box[2] > image.width or box[3] > image.height:
+        if box[0] < 0 or box[1] < 0 or box[2] > width or box[3] > height:
             continue
         if any(box[0] < b[2] and b[0] < box[2] and box[1] < b[3] and b[1] < box[3] for b in taken):
             continue
         taken.append(box)
-        if mark:
+        yield label, x, y, (tx - left, ty - top), text, font
+
+
+def _draw_names(image, subject, to_px) -> None:
+    """The map's names where they stand on the sheet, each with a halo."""
+    from PIL import ImageDraw
+    draw = ImageDraw.Draw(image)
+    unit = max(image.width, image.height) / 1600.0
+    for label, x, y, at, text, font in _name_layout(draw, subject, to_px, image.width, image.height):
+        if label.get("mark"):
             r = 2.6 * unit
             draw.ellipse((x - r, y - r, x + r, y + r), fill=NAME_INK, outline=HALO, width=1)
-        draw.text((tx - left, ty - top), text, font=font, fill=NAME_INK, stroke_width=2,
-                  stroke_fill=HALO)
+        draw.text(at, text, font=font, fill=NAME_INK, stroke_width=2, stroke_fill=HALO)
 
 
 TITLES = {"albers": "Albers equal-area conic", "equirectangular": "Equirectangular",

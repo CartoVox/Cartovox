@@ -972,6 +972,13 @@
         return action ? `${coordinate} · ${action}` : coordinate;
       }
 
+      function mapMark(event) {
+        const editor = context.mapEditor?.();
+        if (editor && editor.activeTool !== 'view') return null;
+        if (state.mapPickHandler || context.hotspotsArmed?.() || context.depositPlacing?.()) return null;
+        return context.mapMarkAt?.(event.clientX, event.clientY, currentGeoRect(event));
+      }
+
       function handleImageMouseMove(event) {
         // The readout follows a hovering hand; one that is dragging the map
         // reads nothing, and writing the coordinates on every move of a drag
@@ -1011,7 +1018,8 @@
           return;
         }
         const point = mapPoint(event);
-        const text = point ? coordinateText(point) : t('Move onto the map');
+        const mark = point && mapMark(event);
+        const text = point ? coordinateText(point, win.AtlasMapMarkReading?.text(mark)) : t('Move onto the map');
         // Written only when it changes: the same words rewritten restyle the
         // page, and the next move's reading of the map's box pays for it.
         if (elements.mapMouseCoords.textContent !== text) elements.mapMouseCoords.textContent = text;
@@ -1066,12 +1074,18 @@
             point.lat, point.lon, { explainClimate: true });
           return;
         }
-        if (state.activeLayer === 'natural_regions') {
+        const mark = mapMark(event);
+        if (!mark && state.activeLayer === 'natural_regions') {
           context.inspectMapCell?.(
             point.lat, point.lon, { openNaturalRegion: true });
           return;
         }
-        context.inspectMapCell?.(point.lat, point.lon);
+        if (mark?.place) {
+          context.openMapPlace?.(mark.id);
+          return;
+        }
+        if (mark) context.inspectMapCell?.(point.lat, point.lon, { selectionLabel: win.AtlasMapMarkReading.text(mark) });
+        else context.inspectMapCell?.(point.lat, point.lon);
       }
 
       function closeCellInspector() {

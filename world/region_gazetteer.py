@@ -74,9 +74,11 @@ def places(world_dir: str, rid: str, level: str = "standard",
 def roads(world_dir: str, rid: str, level: str = "standard") -> Dict[str, Any]:
     """The region's roads and tracks, crossings and harbours."""
     record = rp.read(world_dir, rid, level)
+    names = {place["id"]: place["name"] for place in record["places"]}
     return {"region": rid, "level": level, "algorithm": rp.PEOPLES_ALGORITHM,
             "frame": _frame(record),
-            "roads": [{k: v for k, v in road.items() if k != "work_path"}
+            "roads": [{**{k: v for k, v in road.items() if k != "work_path"},
+                       "endpoint_names": [names.get(end) for end in road.get("endpoints", [])]}
                       for road in record["roads"]],
             "crossings": [{k: v for k, v in x.items() if k != "work_cell"}
                           for x in record["crossings"]],

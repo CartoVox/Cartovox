@@ -309,6 +309,7 @@
         toggle.dataset.label = label;
         toggle.setAttribute('aria-label', label);
         toggle.title = label;
+        toggle.textContent = collapsed ? t('Key') : '';
       }
     }
 

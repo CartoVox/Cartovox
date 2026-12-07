@@ -161,7 +161,8 @@ def get_continent_tile(world_dir: str, query: Query) -> RouteResponse:
         from world.continent_projections import sheet_geometry
         from world.large_maps import ContinentSubject
         return JsonResponse(sheet_geometry(ContinentSubject(world_dir, number),
-                                           query_value(query, "projection", "") or ""),
+                                           query_value(query, "projection", "") or "",
+                                           include_places=query_value(query, "symbols") == "1"),
                             cache_control=cache)
     if kind == "projection":
         from world.continent_projections import render

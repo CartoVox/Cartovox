@@ -221,11 +221,16 @@
          folded key's line; more (the Satellite look's ground covers) make
          the key a card, as a key with choices is, so none is cut off. */
       function swatchRow(swatches) {
-        const row = swatches.map(swatch => `
-            <span class="map-property-swatch">
-              <i style="--map-property-swatch:${escape(swatch.colour)}" aria-hidden="true"></i>
-              <span data-i18n="${escape(swatch.label)}">${escape(swatch.label)}</span>
-            </span>`).join('');
+        const row = swatches.map(swatch => {
+          const icon = { 'capital-star': 'capital', 'port-anchor': 'port' }[swatch.symbol];
+          const glyph = icon && globalThis.AtlasWorldExploration?.markerGlyph(icon);
+          return `<span class="map-property-swatch">
+              <i style="--map-property-swatch:${escape(swatch.colour)}"${swatch.symbol
+                ? ` data-map-symbol="${escape(swatch.symbol)}"` : ''} aria-hidden="true">${glyph
+                ? `<svg viewBox="-7 -8 14 16" aria-hidden="true">${glyph}</svg>` : ''}</i>
+              <span data-i18n="${escape(swatch.label)}">${escape(t(swatch.label))}</span>
+            </span>`;
+        }).join('');
         return swatches.length > 1 ? `<div class="map-property-controls map-property-swatches">${row}</div>` : row;
       }
 
@@ -553,6 +558,19 @@
       }
 
       function render(view) {
+        renderView(view);
+        if (!target) return;
+        const marks = view?.marks || [];
+        const old = target.querySelector?.('[data-map-marks]');
+        const key = JSON.stringify(marks);
+        if (old?.dataset?.mapMarks === key) return;
+        old?.remove();
+        if (!marks.length) return;
+        target.insertAdjacentHTML('beforeend', `<div data-map-marks="${escape(key)}">${swatchRow(marks)}</div>`);
+        target.classList.remove('hidden');
+      }
+
+      function renderView(view) {
         if (view?.dynamic && !['scalar', 'variants', 'natural'].includes(view.dynamic.mode)) {
           const filter = context.dynamicMapFilter?.(view);
           const structure = JSON.stringify([view.id, view.title, view.dynamic,

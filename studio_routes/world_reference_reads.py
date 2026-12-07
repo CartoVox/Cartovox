@@ -199,7 +199,7 @@ def get_lore_map(_world_id: str, world_dir: str, _query: Query,
             return JsonResponse(kept(
                 world_dir, "lore-map",
                 lambda: build_lore_overlay(world_dir, prepare=False),
-                parts=os.path.basename(world_dir), roots=(str(scenes_root()),)))
+                parts=(os.path.basename(world_dir), "sheet-marks"), roots=(str(scenes_root()),)))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:

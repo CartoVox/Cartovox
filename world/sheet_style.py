@@ -147,10 +147,11 @@ def settlement_key():
         "label": "Settlement suitability", "unit": "", "minimum": 0.0, "maximum": 1.0,
         "gradient": _gradient_stops(SUITABILITY_STOPS, 0.0, 1.0), "log": False,
         "swatches": [
-            {"label": "Capital", "colour": _hex(CAPITAL_MARK[0])},
-            {"label": "Regional centre", "colour": _hex(CENTRE_MARK[1])},
-            {"label": "Road", "colour": CIVILIZATION_ROAD_STYLE["trunk"][2]},
-            {"label": "Sea lane", "colour": CIVILIZATION_SEA_LANE_STYLE[2]},
+            {"label": "Capital", "colour": _hex(CAPITAL_MARK[0]), "symbol": "capital"},
+            {"label": "Regional centre", "colour": _hex(CENTRE_MARK[0]), "symbol": "dot"},
+            {"label": "Town", "colour": _hex(TOWN_MARK[0]), "symbol": "dot"},
+            {"label": "Road", "colour": CIVILIZATION_ROAD_STYLE["trunk"][2], "symbol": "line"},
+            {"label": "Sea lane", "colour": CIVILIZATION_SEA_LANE_STYLE[2], "symbol": "dashed"},
         ],
     }
 
@@ -163,9 +164,10 @@ def landmarks_key():
         "gradient": _gradient_stops(LANDMARK_GROUND_STOPS, 0.0, LANDMARK_GROUND_TOP_M),
         "log": False,
         "swatches": [
-            {"label": "Capital", "colour": _hex(CAPITAL_MARK[0])},
-            {"label": "Road", "colour": CIVILIZATION_ROAD_STYLE["trunk"][2]},
-            {"label": "Sea lane", "colour": CIVILIZATION_SEA_LANE_STYLE[2]},
+            {"label": "Capital", "colour": _hex(CAPITAL_MARK[0]), "symbol": "capital"},
+            {"label": "Regional centre", "colour": _hex(CENTRE_MARK[0]), "symbol": "dot"},
+            {"label": "Road", "colour": CIVILIZATION_ROAD_STYLE["trunk"][2], "symbol": "line"},
+            {"label": "Sea lane", "colour": CIVILIZATION_SEA_LANE_STYLE[2], "symbol": "dashed"},
             {"label": "Place of power", "colour": _hex(POWER_MARK[0])},
             {"label": "Author landmark", "colour": _hex(AUTHOR_MARK[0])},
             {"label": "Held pass", "colour": _hex(PASS_MARK[0])},

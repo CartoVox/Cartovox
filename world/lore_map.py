@@ -8,6 +8,7 @@ into one small, migration-safe overlay contract for the dashboard.
 from __future__ import annotations
 
 import os
+from types import SimpleNamespace
 from typing import Any, Dict, Iterable, Mapping
 
 from . import annotations as anno
@@ -361,6 +362,21 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
     # name and the size its city has now, wherever the overlay finds it.
     from .city_world import map_marks
     city_marks = map_marks(world_dir)
+    from .render import _civilization_town_labels
+    sheet_places = {
+        f"{prefix}{index}": mark
+        for group, prefix, mark in (("cradles", "C", "capital"),
+                                    ("secondary_centres", "s", "centre"))
+        for index, _row in enumerate(summary.get(group) or [], 1)
+    }
+    civ = SimpleNamespace(cradles=summary.get("cradles") or [],
+                          secondary=summary.get("secondary_centres") or [],
+                          towns=summary.get("towns") or [])
+    try:
+        sheet_places.update({f"t{index}": "town" for index, _row in _civilization_town_labels(civ)})
+    except (AttributeError, TypeError, KeyError, ValueError):
+        # Some older summaries have towns without valid map coordinates.
+        pass
 
     def add(row: dict) -> None:
         mark = city_marks.get(row["id"]) if row.get("category") in ("capitals", "settlements", "ports") else None
@@ -371,6 +387,8 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             # A river town's city on its drawn river: the ``centre`` its dot is drawn at.
             row["city"] = {key: mark[key] for key in ("people", "size", "footprint", "walls", "streets", "quarters",
                                                       "docks", "bridges", "figures", "centre") if key in mark}
+        if row["id"] in sheet_places:
+            row["sheet_mark"] = sheet_places[row["id"]]
         marker = (row["name"].strip().lower(), round(row["lat"] * 20),
                   round(row["lon"] * 20))
         if marker in seen:
@@ -520,7 +538,7 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             ranked = sorted(rows, key=lambda pair: float(pair[1].get("suitability") or 0.0), reverse=True)
             rows = [pair for index, pair in enumerate(ranked)
                     if index < limit or f"{prefix}{pair[0]}" in capital_ids
-                    or f"{prefix}{pair[0]}" in city_marks]
+                    or f"{prefix}{pair[0]}" in city_marks or f"{prefix}{pair[0]}" in sheet_places]
         for index, item in rows:
             point = _point(item)
             if not point:

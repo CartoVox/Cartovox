@@ -753,7 +753,8 @@
           services.mapLegendDomain.render(null);
           return;
         }
-        return services.mapLegendDomain.render(view);
+        const marks = services.worldExplorationDomain?.markLegend?.(view);
+        return services.mapLegendDomain.render(marks?.length ? { ...view, marks } : view);
       }
 
       return {

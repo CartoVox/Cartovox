@@ -227,10 +227,22 @@ def _node(script: str) -> dict:
 @pytest.mark.skipif(NODE is None, reason="node is required for the viewer")
 @pytest.mark.parametrize("kind", ["albers", "equirectangular", "orthographic"])
 def test_a_sheet_carries_points_as_the_servers_projection_does(kind):
-    from world.continent_projections import Projection, sheet_geometry
+    from world.continent_projections import Projection, sheet_geometry, sheet_point
     frame = LAEAFrame(48.0, 20.0, 15.0, 200, 140, 6371.0)
-    spec = sheet_geometry(_Subject(frame), kind)
+    subject = _Subject(frame)
+    subject.labels = lambda: {
+        "shape": [frame.h, frame.w],
+        "placed": {"zooms": [0], "labels": [
+            {"zoom": 0, "place": "town-1", "class": "town", "text": "Mill End",
+             "mark": True, "anchor": [100, 70], "size": 12},
+        ]},
+    }
+    spec = sheet_geometry(subject, kind, include_places=True)
     assert spec["projection"] == kind and len(spec["box"]) == 4
+    mark, = spec["places"]
+    assert (mark["id"], mark["name"], mark["kind"]) == ("town-1", "Mill End", "town")
+    assert sheet_point(subject, kind, mark["x"], mark["y"]) == pytest.approx(
+        (100.5 / frame.w, 70.5 / frame.h), abs=1e-5)
     lat_all = np.asarray(frame.lat_deg)
     proj = Projection(kind, frame.lat0, frame.lon0, (float(lat_all.min()), float(lat_all.max())))
     points = [[40.0, 10.0], [55.0, 31.0], [48.0, 20.0], [44.5, 26.0]]

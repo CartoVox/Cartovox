@@ -203,6 +203,57 @@
       ? (state[`${politicalKey()}OverlayCategories`] || politicalDefaults(currentMapView()?.id))
       : (state.loreOverlayCategories || new Set());
     let renderedMapView = null;
+    let marks = null;
+    const settlementKind = feature => feature.category === 'capitals' ? 'capital'
+      : feature.category === 'ports' ? 'port' : feature.sheet_mark || 'settlement';
+    const settlementCategories = new Set(['capitals', 'settlements', 'ports']);
+
+    function markLegend(view) {
+      if (!overlayEnabled() || elements.loreMapOverlay?.classList.contains('hidden')
+          || ['civilization', 'landmarks_routes'].includes(view?.id)) return [];
+      const selected = overlayCategories();
+      const legend = {
+        capitals: ['Capital', 'capital-star'], settlements: ['Settlement', 'dot'],
+        ports: ['Port', 'port-anchor'], roads: ['Road', 'line'],
+        sea_lanes: ['Sea lane', 'dashed'], railways: ['Railway', 'dashed'],
+      };
+      return (state.loreMapData?.categories || []).flatMap(category => {
+        const entry = legend[category.id];
+        if (!entry || !category.count || !selected.has(category.id)) return [];
+        if (settlementCategories.has(category.id) && state.mapLettering?.icons === false) return [];
+        return [{ label: entry[0], colour: category.colour, symbol: entry[1] }];
+      });
+    }
+
+    function markAt(clientX, clientY, plate) {
+      const data = state.loreMapData;
+      const reading = win.AtlasMapMarkReading;
+      if (!reading || !data || data.worldId !== state.activeWorldId || !plate?.width || !plate.height) return null;
+      const view = currentMapView()?.id;
+      const baked = view === 'civilization' || view === 'landmarks_routes';
+      const overlay = overlayEnabled() && !elements.loreMapOverlay?.classList.contains('hidden');
+      if (!baked && !overlay) return null;
+      const categories = overlayCategories();
+      if (!baked && ![...reading.roadCategories].some(category => categories.has(category))) return null;
+      const projection = lens();
+      const key = [view, projection?.activeId?.(), projection?.centreLongitude?.()].join('|');
+      if (marks?.data !== data || marks.key !== key) {
+        const places = (data.features || []).filter(feature => feature.sheet_mark
+          && (view !== 'landmarks_routes' || feature.sheet_mark !== 'town')).flatMap(feature => {
+          const fraction = mapGeometry.latLonToFraction(feature.lat, feature.lon);
+          return fraction ? [{ ...feature, ...fraction, kind: feature.sheet_mark, place: true }] : [];
+        });
+        const routes = (data.routes || []).filter(route => reading.roadCategories.has(route.category))
+          .flatMap(route => (route.segments || []).flatMap(segment =>
+            linePlateRuns(segment, 1, 1, mapGeometry.latLonToFraction)
+              .map(run => reading.line(route, run.map(({ x, y }) => [x, y])))));
+        marks = { data, key, places, routes };
+      }
+      const x = (clientX - plate.left) / plate.width, y = (clientY - plate.top) / plate.height;
+      return (baked && reading.hitPlace(marks.places, x, y, plate.width, plate.height))
+        || reading.hitLine(marks.routes, x, y, plate.width, plate.height,
+          row => baked || categories.has(row.category));
+    }
     // A map of its own open over the World map (a disc, a continent, a
     // region: continent-maps.js): the landmarks are drawn on it.
     const ownMap = () => {
@@ -910,6 +961,7 @@
       const note = doc.getElementById('lore-overlay-note');
       if (note) note.textContent = '';
       refreshLoreOverlayVisibility();
+      if (!ownMap()) win.renderMapLayerLegend?.(currentMapView());
     }
 
     /* The landmarks on a map of its own, drawn through its plane: those it
@@ -1588,6 +1640,15 @@
       });
       listen(elements.loreMapOverlay, 'pointerdown',
         event => event.stopPropagation());
+      listen(elements.loreMapOverlay, 'pointerover', event => {
+        if (sculpting() || state.mapMeasureEnabled || state.regionLensArmed || state.mapPickHandler) return;
+        const id = event.target.closest?.('[data-lore-feature]')?.dataset.loreFeature;
+        const feature = state.loreMapData?.features?.find(row => row.id === id);
+        const readout = doc.getElementById('map-mouse-coords');
+        if (readout && settlementCategories.has(feature?.category) && win.AtlasMapMarkReading) {
+          readout.textContent = win.AtlasMapMarkReading.text({ ...feature, kind: settlementKind(feature) });
+        }
+      });
       function waterworksFlowSvg(flow) {
         if (!flow || !Array.isArray(flow.before_m3s) || !Array.isArray(flow.after_m3s) || flow.before_m3s.length < 2) return '';
         const before = flow.before_m3s.map(Number);
@@ -1844,6 +1905,7 @@
       syncAll: syncMapOverlays,
       closeFeature: closeLoreFeature,
       openFeature: openLoreFeature,
+      markAt, markLegend,
       setLoreEnabled: setLoreOverlayEnabled,
       setLettering: setMapLettering,
       overlayEnabled, overlayCategories, setCategory: setOverlayCategory, setOverlayCategories,

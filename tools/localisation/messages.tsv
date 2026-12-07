@@ -21411,6 +21411,7 @@ Removed the flag of {name}.	Flagge von {name} entfernt.	Drapeau de {name} retir�
 Saved the flag of {name}.	Flagge von {name} gespeichert.	Drapeau de {name} enregistré.	Bandera de {name} guardada.	Bandeira de {name} guardada.	Zapisano flagę: {name}.
 Merge 1 page	1 Seite zusammenführen	Fusionner 1 page	Fusionar 1 página	Fundir 1 página	Scal 1 stronę
 Merge {count} pages	{count} Seiten zusammenführen	Fusionner {count} pages	Fusionar {count} páginas	Fundir {count} páginas	Scal strony: {count}
+{name} · {kind}	{name} · {kind}	{name} · {kind}	{name} · {kind}	{name} · {kind}	{name} · {kind}
 {title} is {name} · {kind}	{title} ist {name} · {kind}	{title} est {name} · {kind}	{title} es {name} · {kind}	{title} é {name} · {kind}	{title} to {name} · {kind}
 Other names, separated by ;	Andere Namen, getrennt durch ;	Autres noms, séparés par ;	Otros nombres, separados por ;	Outros nomes, separados por ;	Inne nazwy, oddzielone ;
 Name: value, one per line	Name: Wert, einer pro Zeile	Nom : valeur, un par ligne	Nombre: valor, uno por línea	Nome: valor, um por linha	Nazwa: wartość, jedna w wierszu

@@ -1401,7 +1401,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   background: var(--dock-bg-hover);
 }
 #app #tab-studio #map-viewport #map-dock-readout > #map-layer-legend.is-legend-collapsed {
-  width: 32px;
+  width: max-content;
   min-width: 32px;
   height: 32px;
   min-height: 32px;
@@ -1414,10 +1414,40 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   display: none;
 }
 #app #tab-studio #map-viewport #map-layer-legend.is-legend-collapsed > .map-legend-toggle {
-  inset: 0;
+  position: static;
+  width: auto;
+  height: 100%;
+  padding-inline: var(--space-2);
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+#app #tab-studio .map-property-swatch i[data-map-symbol="dot"] { border-radius: 50%; }
+#app #tab-studio .map-property-swatch i[data-map-symbol="capital"] {
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--line-strong) 26%, var(--map-property-swatch) 28%);
+}
+#app #tab-studio .map-property-swatch i[data-map-symbol="line"],
+#app #tab-studio .map-property-swatch i[data-map-symbol="dashed"] {
+  background: none;
+  height: 0;
+  border: 0;
+  border-top: 2px solid var(--map-property-swatch);
+}
+#app #tab-studio .map-property-swatch i[data-map-symbol="dashed"] { border-top-style: dashed; }
+#app #tab-studio .map-property-swatch i:has(> svg) {
+  height: 12px;
+  border: 0;
+  background: none;
+}
+#app #tab-studio .map-property-swatch i > svg {
+  display: block;
   width: 100%;
   height: 100%;
+  color: var(--map-property-swatch);
+  fill: none;
+  stroke: currentColor;
 }
+#app #tab-studio .map-property-swatch i > svg .is-solid { fill: currentColor; }
 #app #tab-studio #map-viewport .map-legend-toggle[aria-expanded="false"]::before {
   margin-top: var(--space-1);
   transform: rotate(-135deg);

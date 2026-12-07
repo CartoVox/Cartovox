@@ -839,7 +839,8 @@
       return place(lat, lon0 + Math.atan2(x * Math.sin(arc),
         rho * Math.cos(arc) * Math.cos(lat0) - y * Math.sin(arc) * Math.sin(lat0)));
     }
-    return { kind, forward, inverse, box: spec.box.map(Number), aspect: Number(spec.aspect) || 1 };
+    return { kind, forward, inverse, box: spec.box.map(Number), aspect: Number(spec.aspect) || 1,
+      places: spec.places || [] };
   }
 
   function create(doc, win) {
@@ -1570,7 +1571,7 @@
       const current = open;
       const entry = { projection: open.projection, value: null };
       open.sheetGeometry = entry;
-      void getJson(`${subjectRoute(open, 'tile')}&kind=projection-geometry&projection=${encodeURIComponent(open.projection)}`
+      void getJson(`${subjectRoute(open, 'tile')}&kind=projection-geometry&projection=${encodeURIComponent(open.projection)}&symbols=1`
         + `&rev=${open.info.revision}`).then(({ ok, body }) => {
         if (!ok || open !== current || current.sheetGeometry !== entry) return;
         entry.value = sheetProjection(body);
@@ -2229,6 +2230,7 @@
       if (!open) return;
       open.projection = open.info.disc || open.info.frame?.sheet ? 'laea' : projection || 'laea';
       syncBar();
+      win.renderMapLayerLegend?.(null);
       draw();
     }
 
@@ -3258,13 +3260,28 @@
       const view = worldKeyView();
       if (view === undefined) return undefined;
       const drawn = drawnKey();
-      if (!view) return drawn ? ownKeyView(drawn) : null;
+      const marks = [];
+      if (open.projection === 'laea' && open.overlays.roads) {
+        if (open.lines?.roads.length || open.lines?.routes.some(route =>
+          route.category === 'roads')) marks.push({ label: 'Road', colour: ROUTE_STYLES.trunk.ink, symbol: 'line' });
+        if (open.lines?.routes.some(route => route.category === 'railways')) {
+          marks.push({ label: 'Railway', colour: ROUTE_STYLES.railway.ink, symbol: 'dashed' });
+        }
+        if (open.lines?.routes.some(route => route.category === 'sea_lanes')) {
+          marks.push({ label: 'Sea lane', colour: ROUTE_STYLES.sea_lane.ink, symbol: 'dashed' });
+        }
+      }
+      if (open.overlays.labels && (open.projection !== 'laea' || open.overlays.places)) {
+        if (!open.region) marks.push({ label: 'Capital', colour: 'currentColor', symbol: 'dot' });
+        marks.push({ label: 'Settlement', colour: 'currentColor', symbol: 'dot' });
+      }
+      if (!view) return { ...(drawn ? ownKeyView(drawn) : {}), marks };
       if (view.dynamic.mode === 'scalar' && drawn?.value_scale) {
         const scale = view.dynamic.value_scale || drawn.value_scale;
-        return { ...view, dynamic: { ...view.dynamic, value_scale: { ...scale,
+        return { ...view, marks, dynamic: { ...view.dynamic, value_scale: { ...scale,
           minimum: drawn.value_scale.minimum, maximum: drawn.value_scale.maximum } } };
       }
-      return view;
+      return { ...view, marks };
     }
 
     /* The key's choices for the open view, as its tiles and exports carry
@@ -3660,13 +3677,15 @@
         levels: Object.keys(BORDER_STYLES).map(level => ({
           level, lines: (settled?.borders?.[level] || []).map(points => onFrame(points)),
         })),
-        roads: (roads.ok ? roads.body.roads || [] : []).map(road => ({ rank: road.rank, points: onFrame(road.path) })),
-        routes: (settled?.routes || []).map(route => ({ rank: route.rank, points: onFrame(route.path) })),
+        roads: (roads.ok ? roads.body.roads || [] : []).map(road =>
+          win.AtlasMapMarkReading.line({ ...road, kind: road.rank }, onFrame(road.path))),
+        routes: (settled?.routes || []).map(route => win.AtlasMapMarkReading.line(route, onFrame(route.path))),
         crossings: (settled?.crossings || []).map(row => ({ kind: row.kind, at: onFrame([row.at])[0] })),
         divisions: (divisions.ok ? divisions.body.divisions || [] : []).flatMap(row => (row.outline || [])
           .map(ring => onFrame([...ring, ring[0]]))),
       };
       stage?.setAttribute('data-routes', String(current.lines.routes.length));
+      win.renderMapLayerLegend?.(null);
       draw();
     }
 
@@ -5037,10 +5056,8 @@
         ctx.strokeStyle = 'rgba(120, 82, 44, 0.85)';
         ctx.globalAlpha = weight;
         for (const road of lines.roads) {
+          if (!visibleRegionRoad(road)) continue;
           const style = ROAD_STYLES[road.rank] || ROAD_STYLES.track;
-          if (zoom < style.zoom) continue;
-          const [left, top, right, bottom] = lineBox(road.points);
-          if (Math.hypot(right - left, bottom - top) * open.camera.scale < REGION_ROAD_MIN_PX) continue;
           ctx.lineWidth = style.width * weight;
           ctx.setLineDash(style.dash);
           polyline(ctx, road.points, toScreen);
@@ -5221,7 +5238,7 @@
 
     // -- reading a cell ----------------------------------------------------
 
-    async function readAt(px, py) {
+    async function readAt(px, py, mark) {
       if (!open) return;
       if (open.projection !== 'laea') {
         // On a sheet: the reading of the map's own cell shown there.
@@ -5247,7 +5264,7 @@
       const current = open;
       const { ok, body } = await getJson(`${subjectRoute(current, 'cell')}&fx=${fx.toFixed(6)}&fy=${fy.toFixed(6)}`);
       if (open !== current || !ok) return;
-      showReading(body);
+      showReading(body, mark);
     }
 
     /* A place given in the world's degrees (a World facts record, an
@@ -5269,12 +5286,13 @@
       return true;
     }
 
-    function showReading(cell) {
+    function showReading(cell, mark) {
       const inspector = el('cell-inspector');
       const host = el('cell-inspector-body');
       if (!inspector || !host) return;
       const title = el('cell-inspector-title');
-      if (title) title.textContent = t('{name} · fine cell', { name: open?.region ? regionTitle(open.info) : open?.info?.name || t('Continent') });
+      if (title) title.textContent = win.AtlasMapMarkReading?.text(mark)
+        || t('{name} · fine cell', { name: open?.region ? regionTitle(open.info) : open?.info?.name || t('Continent') });
       // On a disc a place is so far from the hub, on a bearing; past the
       // rim is the Edge.
       const where = cell.hub
@@ -5977,18 +5995,47 @@
        bearing, as the cell card says. A continent, region or disc map left
        "Hover for coordinates" standing however the pointer moved. A map
        shown in another projection is a sheet read only by a click. */
+    function visibleRegionRoad(road) {
+      const style = ROAD_STYLES[road.rank] || ROAD_STYLES.track;
+      const [left, top, right, bottom] = road.bounds;
+      const camera = open.camera;
+      return camera.scale / camera.fit >= style.zoom
+        && Math.hypot(right - left, bottom - top) * camera.scale >= REGION_ROAD_MIN_PX;
+    }
+
+    function roadAt(x, y) {
+      if (!open?.lines || open.projection !== 'laea' || !open.overlays.roads) return null;
+      const { width, height } = size();
+      const { cx, cy, scale } = open.camera;
+      const fx = cx + (x - width / 2) / scale, fy = cy + (y - height / 2) / scale;
+      const reading = win.AtlasMapMarkReading;
+      return reading.hitLine(open.lines.roads, fx, fy, scale, scale, visibleRegionRoad)
+        || reading.hitLine(open.lines.routes, fx, fy, scale, scale);
+    }
+
+    function sheetPlaceMark(x, y) {
+      const box = open.sheetBox;
+      if (!open.overlays.labels || !box || !sheet().ready) return null;
+      const places = sheetGeometry()?.places;
+      if (!places?.length) return null;
+      return win.AtlasMapMarkReading.hitPlace(places, (x - box.x) / box.width,
+        (y - box.y) / box.height, box.width, box.height);
+    }
+
     function showHoverPlace(event) {
       const readout = el('map-mouse-coords');
-      if (!readout || !open?.camera || open.projection !== 'laea') return;
+      if (!readout || !open?.camera) return;
       if (measurer?.isOn() || appState().regionLensArmed) return;
       const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left, y = event.clientY - rect.top;
+      const projected = open.projection !== 'laea';
       const { width, height } = size();
       const camera = open.camera;
       const frame = open.info.frame;
-      const fx = (camera.cx + (event.clientX - rect.left - width / 2) / camera.scale) / frame.width;
-      const fy = (camera.cy + (event.clientY - rect.top - height / 2) / camera.scale) / frame.height;
+      const fx = (camera.cx + (x - width / 2) / camera.scale) / frame.width;
+      const fy = (camera.cy + (y - height / 2) / camera.scale) / frame.height;
       const inside = fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1;
-      const place = inside ? laea()?.fromFraction(frame, fx, fy) : null;
+      const place = projected ? sheetPlaceAt(x, y) : inside ? laea()?.fromFraction(frame, fx, fy) : null;
       let text = t('Move onto the map');
       const disc = open.info.disc;
       if (disc?.globe_radius_km && place && Number.isFinite(place.lat)) {
@@ -5999,6 +6046,13 @@
         const lat = Math.abs(place.lat).toFixed(1);
         const lon = Math.abs(place.lon).toFixed(1);
         text = `${decimal(lat)}°${place.lat >= 0 ? 'N' : 'S'} ${decimal(lon)}°${place.lon >= 0 ? 'E' : 'W'}`;
+      }
+      if (place && !appState().mapPickHandler && !appState().climateExplainArmed) {
+        const placeLabel = !projected && open.overlays.labels && open.overlays.places ? layer().hit(x, y) : null;
+        const mark = projected ? sheetPlaceMark(x, y)
+          : placeLabel?.place ? { name: placeLabel.text, kind: placeLabel.class } : roadAt(x, y);
+        const description = win.AtlasMapMarkReading?.text(mark);
+        if (description) text = description;
       }
       if (readout.textContent !== text) readout.textContent = text;
     }
@@ -6055,9 +6109,19 @@
           if (placeToolPoint(x, y)) return;
           if (appState().climateExplainArmed) { readAt(x, y); return; }
           if (pickToolPoint(x, y)) return;
-          const label = open && open.overlays.labels ? layer().hit(x, y) : null;
-          if (label) openCard(label.feature || label.place || label.id);
-          else readAt(x, y);
+          if (open?.projection !== 'laea') {
+            const mark = open && sheetPlaceMark(x, y);
+            if (mark) openCard(mark.id);
+            else readAt(x, y);
+            return;
+          }
+          const label = open.overlays.labels ? layer().hit(x, y) : null;
+          if (label?.place) openCard(label.place);
+          else {
+            const road = roadAt(x, y);
+            if (label && !road) openCard(label.feature || label.id);
+            else readAt(x, y, road);
+          }
         }
       });
       canvas.addEventListener('pointercancel', () => { drag = null; toolPress = null; });
@@ -6145,6 +6209,7 @@
         const key = event.target?.dataset?.overlay;
         if (!open || !key) return;
         open.overlays[key] = Boolean(event.target.checked);
+        win.renderMapLayerLegend?.(null);
         draw();
       });
       // The map swallows pointer events for panning; keep the stage's own.
