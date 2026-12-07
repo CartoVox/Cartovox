@@ -218,17 +218,24 @@ def test_inspect_workshop_settings_and_wide_candidates(atlas_page):
     ]:
         launch()
         workshop = page.locator(f'#{kind}-dialog')
-        assert workshop.locator('.ringworld-brief [name]').evaluate_all("""controls =>
-          controls.every(c => c.closest('label').dataset.tip && c.getAttribute('aria-description'))""")
         width = workshop.locator('[name=flat_width_km]')
-        width.hover()
-        tip = workshop.get_by_role('tooltip')
-        expect(tip).to_be_visible()
-        expect(tip).to_have_text(width.get_attribute('aria-description'))
+        if kind == 'ringworld':
+            # The ring explains each control in a hover tip.
+            assert workshop.locator('.ringworld-brief [name]').evaluate_all("""controls =>
+              controls.every(c => c.closest('label').dataset.tip && c.getAttribute('aria-description'))""")
+            width.hover()
+            tip = workshop.get_by_role('tooltip')
+            expect(tip).to_be_visible()
+            expect(tip).to_have_text(width.get_attribute('aria-description'))
+        else:
+            # The flat world's steps (planar-steps.js) say it in a line under it.
+            assert workshop.locator('.ringworld-brief [name]').evaluate_all("""controls =>
+              controls.every(c => c.getAttribute('aria-description'))""")
+            expect(workshop.locator('label:has([name=flat_width_km]) .planar-hint')).to_have_text(
+                width.get_attribute('aria-description'))
         width.fill('18000')
         workshop.locator('[name=flat_height_km]').fill('1000')
-        if kind == 'ringworld':
-            ring_step(workshop, 'candidates')
+        ring_step(workshop, 'candidates')
         workshop.locator('[name=seed]').fill('701')
         workshop.get_by_role('button', name='Find candidates', exact=True).click()
         cards = workshop.locator('.ringworld-cards article')

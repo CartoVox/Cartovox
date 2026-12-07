@@ -1,7 +1,7 @@
-/* The steps a planar workshop walks, as Ring Create's (ringworld-create.js)
-   do: a step bar in the header, the step's lead over its fields, Back and
-   Next round Build, and Build's summary with the way back to each step.
-   The flat world's and the doughnut planet's workshops walk them.
+/* The steps a stepped workshop walks: a step bar in the header, the step's
+   lead over its fields, Back and Next round Build, and Build's summary with
+   the way back to each step. The ringworld's, the flat world's and the
+   doughnut planet's workshops walk them.
 
    The form stays one form: every field keeps its name, so the request each
    workshop sends is the one it always sent. A holder with `data-step` shows
@@ -180,9 +180,10 @@
     });
 
     /* After the workshop is attached: what is chosen and the search's
-       progress show between Back and the way on, on every step, and each
-       control's explanation is a line under it rather than a hover tip. */
-    function adopt(status) {
+       progress show between Back and the way on, on every step, and (unless
+       `hints` is false) each control's explanation is a line under it
+       rather than a hover tip. */
+    function adopt(status, {hints = true} = {}) {
       const says = element('div');
       says.className = 'ring-steps-says';
       status.classList.add('ring-steps-status');
@@ -190,7 +191,7 @@
       if (chosen) says.append(chosen);
       says.append(status);
       footer.insertBefore(says, forward);
-      for (const control of brief.querySelectorAll('label > [name][aria-description]:not([name=controls])')) {
+      for (const control of hints ? brief.querySelectorAll('label > [name][aria-description]:not([name=controls])') : []) {
         const holder = control.closest('label');
         if (holder.querySelector('.planar-hint')) continue;
         const hint = element('span');

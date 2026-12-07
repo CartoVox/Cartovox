@@ -1,7 +1,8 @@
 /* The ringworld workshop, in steps: Size & air, Light, Terrain, Candidates
    (web/planar-workshop.js) and Build, beside the ring itself
-   (web/ringworld-stage.js). The ring's dimensions are the length and width
-   of its unrolled inner floor. */
+   (web/ringworld-stage.js). The steps are walked by web/planar-steps.js,
+   as the flat world's and the doughnut's are. The ring's dimensions are
+   the length and width of its unrolled inner floor. */
 (() => {
   'use strict';
   const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t(key, values) ?? key;
@@ -111,50 +112,16 @@
     dialog.setAttribute('aria-labelledby', dialogId + '-title');
     const heading = element('h2', 'Ringworld workshop');
     heading.id = dialogId + '-title';
-    // The step bar: every step can be opened at any time, and nothing typed
-    // on one is lost by going to another.
-    const bar = element('nav');
-    bar.className = 'ring-steps-bar';
-    bar.setAttribute('aria-label', t('Ringworld steps'));
-    const stepList = element('ol');
-    const stepItems = {};
-    STEPS.forEach(([id, title], index) => {
-      const item = element('li');
-      item.dataset.ringStep = id;
-      const go = element('button');
-      go.type = 'button';
-      go.className = 'ring-step';
-      const number = element('span');
-      number.className = 'ring-step-num';
-      number.textContent = String(index + 1);
-      const name = element('span', title);
-      name.className = 'ring-step-name';
-      go.append(number, name);
-      go.addEventListener('click', () => goTo(id));
-      item.append(go);
-      stepList.append(item);
-      stepItems[id] = item;
-    });
-    bar.append(stepList);
     const form = element('form');
     form.className = 'ring-steps-form';
     const main = element('div');
     main.className = 'ring-steps-main';
-    const intro = element('div');
-    intro.className = 'ring-steps-intro';
-    const stepCount = element('p');
-    stepCount.className = 'ring-steps-count';
-    const stepTitle = element('h3');
-    stepTitle.tabIndex = -1;
-    const stepLead = element('p');
-    stepLead.className = 'ring-steps-lead';
-    intro.append(stepCount, stepTitle, stepLead);
     const brief = element('div');
     brief.className = 'ringworld-brief';
     const results = element('section');
     results.className = 'ringworld-results';
     results.dataset.step = 'candidates';
-    main.append(intro, brief, results);
+    main.append(brief, results);
     // The ring itself, beside every step: the 3D band (or the section
     // alone) and the engineering readings.
     const stageHost = element('aside');
@@ -349,15 +316,6 @@
     choice('realm_source', 'Realms', [['generated', 'Generated realms'], ['authored', 'Only the realms I draw']]);
     choice('generated_languages', 'Languages', [['yes', 'Generate languages'], ['no', 'None']]);
     choice('generated_lore', 'Suggested lore', [['suggestions', 'Suggest lore for me'], ['none', 'None: I bring my own lore']]);
-    const summary = element('section');
-    summary.className = 'ring-summary';
-    summary.dataset.step = 'build';
-    summary.setAttribute('aria-labelledby', dialogId + '-summary');
-    const summaryTitle = element('h4', 'Your ring');
-    summaryTitle.id = dialogId + '-summary';
-    const summaryList = element('dl');
-    summary.append(summaryTitle, summaryList);
-    brief.append(summary);
 
     const reading = element('output');
     reading.className = 'ring-stage-reading';
@@ -551,16 +509,16 @@
       for (const set of brief.querySelectorAll('fieldset')) {
         set.toggleAttribute('data-empty', ![...set.children].some(child => child.tagName !== 'LEGEND' && !child.hidden));
       }
-      summarise();
+      steps.summarise();
     }
 
     /* Build's summary: each earlier step in a line, with the way back to it. */
     let chosen = null;
     const chosenSeed = () => chosen ? t('Selected seed {seed}', {seed: chosen.seed})
       : form.elements.seed.value ? t('Seed {seed}', {seed: form.elements.seed.value}) : t('A new random seed');
-    function summarise() {
+    function rows() {
       const said = control => control.selectedOptions?.[0]?.textContent || control.value;
-      const rows = {
+      return {
         size: [said(scale), t('{length} round, {width} across', {length: distance(circumference.valueAsNumber || 0),
           width: distance(width.valueAsNumber || 0)}), said(air)],
         light: [said(light), t('{flux} W/m²', {flux: Number(flux.value).toLocaleString()}),
@@ -569,18 +527,6 @@
           : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})],
         candidates: [chosenSeed()],
       };
-      summaryList.replaceChildren();
-      for (const [id, title] of STEPS) {
-        if (!rows[id]) continue;
-        const term = element('dt', title);
-        const words = element('dd');
-        const text = element('span');
-        text.textContent = rows[id].filter(Boolean).join(' · ');
-        const change = button('Change', () => goTo(id));
-        change.setAttribute('aria-label', t('Change {step}', {step: t(title)}));
-        words.append(text, change);
-        summaryList.append(term, words);
-      }
     }
 
     const header = element('header');
@@ -591,96 +537,28 @@
     close.setAttribute('aria-label', t('Close Ringworld workshop'));
     close.title = t('Close Ringworld workshop');
     close.textContent = '×';
-    header.append(heading, bar, close);
+    header.append(heading, close);
     const submit = element('button', 'Build ringworld');
     submit.type = 'submit';
     submit.className = 'btn btn-primary';
-    const back = button('Back', () => goTo(STEPS[stepIndex() - 1][0]));
-    back.classList.add('ring-steps-back');
-    const forward = element('button');
-    forward.type = 'button';
-    forward.className = 'btn btn-primary';
-    forward.addEventListener('click', advance);
     const footer = element('div');
     footer.className = 'ringworld-footer';
-    footer.append(back, forward, submit);
+    footer.append(submit);
+    // The step bar, the step's lead, Back and Next, and Build's summary.
+    // Every step can be opened at any time, and nothing typed on one is
+    // lost by going to another. Next checks the step's own fields; one
+    // Simple put away is brought back by Advanced so its problem shows.
+    const steps = window.AtlasPlanarSteps.attach({dialog, form, header, close, main, brief, footer, submit,
+      steps: STEPS, label: 'Ringworld steps', summaryTitle: 'Your ring', rows,
+      onReveal: control => {
+        if (control.closest('label')?.hidden && depth.value !== 'advanced') {
+          depth.value = 'advanced';
+          refresh();
+        }
+      }});
     form.append(main, stageHost, footer);
     dialog.append(header, form);
     document.body.append(dialog);
-
-    let step = 'size';
-    const stepIndex = () => STEPS.findIndex(([id]) => id === step);
-    function goTo(id, {focus = true} = {}) {
-      step = id;
-      form.dataset.step = id;
-      for (const holder of form.querySelectorAll('[data-step]')) {
-        holder.toggleAttribute('data-off', !holder.dataset.step.split(' ').includes(id));
-      }
-      const index = stepIndex();
-      const [, title, lead] = STEPS[index];
-      STEPS.forEach(([other], position) => {
-        const item = stepItems[other];
-        item.dataset.stepState = position < index ? 'done' : position === index ? 'current' : 'next';
-        if (position === index) item.firstElementChild.setAttribute('aria-current', 'step');
-        else item.firstElementChild.removeAttribute('aria-current');
-      });
-      stepCount.textContent = t('Step {number} of {count}', {number: index + 1, count: STEPS.length});
-      stepTitle.textContent = t(title);
-      stepLead.textContent = lead.map(sentence => t(sentence)).join(' ');
-      back.hidden = index === 0;
-      forward.hidden = id === 'build';
-      submit.hidden = id !== 'build';
-      if (!forward.hidden) forward.textContent = t('Next: {step} →', {step: t(STEPS[index + 1][1])});
-      const chosen = footer.querySelector('output');
-      if (chosen) chosen.hidden = id !== 'candidates' && id !== 'build';
-      summarise();
-      main.scrollTop = 0;
-      if (focus) stepTitle.focus({preventScroll: true});
-    }
-
-    /* Next checks this step's own fields first. A field Simple puts away is
-       brought back by Advanced so its problem can be shown. */
-    function reveal(control) {
-      const holder = control.closest('[data-step]');
-      const home = holder?.dataset.step.split(' ') || [];
-      if (home.length && !home.includes(step)) goTo(home[0], {focus: false});
-      if (control.closest('label')?.hidden && depth.value !== 'advanced') {
-        depth.value = 'advanced';
-        refresh();
-      }
-    }
-    function advance() {
-      const own = [...brief.querySelectorAll(`[data-step="${step}"] [name]`)].filter(control => !control.disabled);
-      const invalid = own.find(control => !control.checkValidity());
-      if (invalid) {
-        reveal(invalid);
-        invalid.reportValidity();
-        return;
-      }
-      goTo(STEPS[stepIndex() + 1][0]);
-    }
-    // Finding candidates or building checks every step; the first problem
-    // opens the step it is on.
-    let revealing = false;
-    form.addEventListener('invalid', event => {
-      if (revealing) return;
-      revealing = true;
-      queueMicrotask(() => { revealing = false; });
-      reveal(event.target);
-    }, true);
-    // Return in a setting moves on a step (in a search filter it does
-    // nothing); only Build's builds.
-    form.addEventListener('keydown', event => {
-      if (event.key !== 'Enter' || step === 'build' || !event.target.matches('input')) return;
-      event.preventDefault();
-      if (brief.contains(event.target)) advance();
-    });
-    form.addEventListener('submit', event => {
-      if (step === 'build') return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      advance();
-    });
 
     function payload() {
       const {name, seed, detail, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics, radius, period, rpm, speed, ...settings} = Object.fromEntries(new FormData(form));
@@ -706,14 +584,12 @@
         // The band wears the chosen candidate, or the first one found.
         chosen = selected;
         stage?.setPicture((selected || candidates[0])?.image || null);
-        summarise();
+        steps.summarise();
       }});
     // What is chosen, search progress and build errors show on every step,
-    // between Back and the way on.
-    const says = element('div');
-    says.className = 'ring-steps-says';
-    says.append(footer.querySelector('output'), status);
-    footer.insertBefore(says, forward);
+    // between Back and the way on. Ring Create's explanations stay its hover
+    // tips.
+    steps.adopt(status, {hints: false});
     brief.addEventListener('input', event => {
       if (event.target === recipe && recipes[recipe.value]) {
         for (const [key, value] of Object.entries(recipes[recipe.value])) form.elements[key].value = value;
@@ -750,7 +626,7 @@
         }
       }
     }
-    goTo('size', {focus: false});
+    steps.goTo('size', {focus: false});
     refresh();
     dialog.showModal();
     dialog.addEventListener('refresh-globes', listGlobes);

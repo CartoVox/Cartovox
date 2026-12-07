@@ -171,6 +171,8 @@ def test_the_disc_takes_a_land_share_and_a_seed(atlas_page):
     expect(land).to_have_value('')
     expect(seed).to_have_value('')
     expect(page.locator('#disc-land-note')).to_be_visible()
+    # The plan is read first (a plan read later clears the line's error).
+    expect(page.locator('#disc-preview svg.shape-preview-svg')).to_be_visible(timeout=30000)
     with page.expect_response('**/api/region-world/host'):
         make.click()
     expect(page.locator('#region-describe-status')).to_have_text('Held by the journey')
