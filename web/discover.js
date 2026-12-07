@@ -25,13 +25,16 @@
   /* Each collection's picture is its most telling member, never a world
      another collection's picture could share. */
   const COLLECTIONS = [
+    {id: 'new-worlds', title: 'Worlds to explore in 1.1.5', cover: 'six-straits', members: ['six-straits', 'inward-sea', 'twinlight-basin', 'other-side-of-winter', 'three-moon-coast', 'after-the-rift', 'strait-atlas', 'the-fjordmark']},
     {id: 'pirate', title: 'A pirate campaign', cover: 'the-grey-kestrel', members: ['ebb-countries', 'skerryhaven', 'the-grey-kestrel', 'gull-quay', 'the-harbour-watch']},
     {id: 'desert', title: 'A desert saga', cover: 'brass-meridian', members: ['brass-meridian', 'tamsa-wells', 'ashen-teeth', 'last-well-camp', 'style-kiln-almanac']},
     {id: 'mountain', title: 'Under the mountain', cover: 'the-chalk-descent', members: ['mountain-spine', 'the-chalk-descent', 'the-split-cairn', 'the-buried-signal', 'style-frost-etching']},
   ];
 
   /** "World", "Ship", "Style pack": what one row of any shelf makes. */
-  function kindLabel(kind) {
+  function kindLabel(kind, shape) {
+    if (kind === 'flat' && shape === 'ringworld') return t('Ringworld');
+    if (kind === 'flat' && shape === 'torus') return t('Doughnut planet');
     return {
       world: t('World'), region: t('Region'), disc: t('Disc world'), flat: t('Flat world'),
       city: t('City'), dungeon: t('Dungeon'), ship: t('Ship'), scene: t('Scene'),
@@ -72,7 +75,8 @@
   function searchRows(rows, query) {
     const words = fold(query).split(/\s+/).filter(Boolean);
     return rows.filter(row => {
-      const fields = [row.name, t(row.name), row.pitch, t(row.pitch), ...(row.tags || []),
+      const fields = [row.name, t(row.name), row.pitch, t(row.pitch), row.special, t(row.special || ''),
+        kindLabel(row.kind, row.recipe?.kind), row.recipe?.kind, ...(row.tags || []),
         ...(row.tags || []).map(tagLabel)];
       const text = fields.map(fold).join(' ');
       return words.every(word => text.includes(word));
@@ -141,7 +145,7 @@
     let shelf = 'world';
     let collection = null;
     let detailOpener = null;
-    const shelves = {world: 'Worlds', region: 'Regions', disc: 'Disc worlds', flat: 'Flat worlds',
+    const shelves = {world: 'Worlds', region: 'Regions', disc: 'Disc worlds', flat: 'Flat, ring and doughnut worlds',
       city: 'Cities', dungeon: 'Dungeons', ship: 'Ships', scene: 'Scenes', tabletop: 'Tabletop',
       style: 'Style packs'};
     let catalogue = null;
@@ -296,7 +300,7 @@
     function renderPicks() {
       const rows = allRows();
       node('discover-featured').innerHTML = dailyPicks(rows).map(row =>
-        pickButton('data-discover-pick', row.id, row.kind ? t(row.name) : row.name, kindLabel(row.kind), row)).join('');
+        pickButton('data-discover-pick', row.id, row.kind ? t(row.name) : row.name, kindLabel(row.kind, row.recipe?.kind), row)).join('');
       node('discover-collections').innerHTML = COLLECTIONS.map(group => {
         const cover = rows.find(row => row.id === group.cover);
         const count = group.members.filter(id => rows.some(row => row.id === id)).length;

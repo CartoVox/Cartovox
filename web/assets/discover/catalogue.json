@@ -6477,6 +6477,432 @@
     "plate": "weight-of-water/plate.webp",
     "card": "weight-of-water/card.webp"
    }
+  },
+  {
+   "id": "three-moon-coast",
+   "name": "Hrafnodal",
+   "pitch": "Three moons pull at the same coast.",
+   "special": "Open Sky setup to compare the moons, check their orbits and read their combined tide.",
+   "tags": [
+    "tides",
+    "sky",
+    "coasts"
+   ],
+   "rarity": "uncommon",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Hrafnodal",
+    "seed": 44035,
+    "preset": "balanced",
+    "tier": "sketch",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {},
+    "planet_profile": "macrotidal",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "drowned",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 4,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 30,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 29.1,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6363,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     45
+    ],
+    "bytes": [
+     74825920,
+     151552640
+    ],
+    "measured_seconds": 38.4,
+    "measured_bytes": 162773822
+   },
+   "previews": {
+    "globe": "three-moon-coast/globe.webp",
+    "map": "three-moon-coast/map.webp",
+    "plate": "three-moon-coast/plate.webp",
+    "card": "three-moon-coast/card.webp"
+   },
+   "setup": {
+    "moons": [
+     {
+      "name": "Lo",
+      "mass_lunar": 0.012,
+      "distance_km": 90000,
+      "radius_km": 420,
+      "phase_deg": 30
+     },
+     {
+      "name": "Sene",
+      "mass_lunar": 0.09,
+      "distance_km": 480000,
+      "radius_km": 750,
+      "phase_deg": 154
+     }
+    ]
+   }
+  },
+  {
+   "id": "after-the-rift",
+   "name": "Vaurdun",
+   "pitch": "Walk the coast left by 200 million years of plate motion.",
+   "special": "Build the last era of a Deep Time run, then use Age my world to see where its plates go next.",
+   "tags": [
+    "continents",
+    "mountains",
+    "coasts"
+   ],
+   "rarity": "common",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Vaurdun",
+    "seed": 76288,
+    "preset": "rifted",
+    "tier": "sketch",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {},
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "rifted",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 2,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 45,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 33.1,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 5644,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     45
+    ],
+    "bytes": [
+     74825920,
+     151552640
+    ],
+    "measured_seconds": 32.6,
+    "measured_bytes": 148353617
+   },
+   "previews": {
+    "globe": "after-the-rift/globe.webp",
+    "map": "after-the-rift/map.webp",
+    "plate": "after-the-rift/plate.webp",
+    "card": "after-the-rift/card.webp"
+   },
+   "setup": {
+    "era_myr": 200
+   }
+  },
+  {
+   "id": "strait-atlas",
+   "name": "Aearion",
+   "pitch": "Open a continent map and follow its coast out to the islands.",
+   "special": "Compare its mainland frame with the World map, then export a closer view with a three-mile hex grid.",
+   "tags": [
+    "continents",
+    "islands",
+    "coasts"
+   ],
+   "rarity": "common",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Aearion",
+    "seed": 51266,
+    "preset": "drowned",
+    "tier": "sketch",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {},
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "drowned",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 4,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 30,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 28.1,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6225,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     45
+    ],
+    "bytes": [
+     74825920,
+     151552640
+    ],
+    "measured_seconds": 31.6,
+    "measured_bytes": 169326681
+   },
+   "previews": {
+    "globe": "strait-atlas/globe.webp",
+    "map": "strait-atlas/map.webp",
+    "plate": "strait-atlas/plate.webp",
+    "card": "strait-atlas/card.webp"
+   }
   }
  ],
  "entries": [
@@ -7718,7 +8144,7 @@
    "id": "the-four-returns",
    "kind": "flat",
    "name": "The Four Returns",
-   "pitch": "Every edge leads home.",
+   "pitch": "Trace a river across one edge of this flat world and find it on the opposite side.",
    "special": "Cross a square sheet by either pair of opposite edges.",
    "recipe": {
     "seed": 18490,
@@ -9550,7 +9976,7 @@
    "id": "the-lamplit-hoop",
    "kind": "flat",
    "name": "The Lamplit Hoop",
-   "pitch": "A spinning ring under a lamp that never sets.",
+   "pitch": "Follow the land around a spinning ring under a lamp that never sets.",
    "special": "Fifty-kilometre walls hold the air in, cold winds pour off them across the belt, and mountains of spilled silt stand at their feet.",
    "recipe": {
     "kind": "ringworld",
@@ -9562,7 +9988,7 @@
      "ring_landform": "braided"
     }
    },
-   "picture": "assets/discover/the-lamplit-hoop/map.webp",
+   "picture": "assets/discover/the-lamplit-hoop/globe.webp",
    "previews": {
     "map": "the-lamplit-hoop/map.webp",
     "plate": "the-lamplit-hoop/plate.webp",
@@ -9595,7 +10021,7 @@
      "global_rainfall_change_pct": 80
     }
    },
-   "picture": "assets/discover/the-orchard-drum/map.webp",
+   "picture": "assets/discover/the-orchard-drum/globe.webp",
    "previews": {
     "map": "the-orchard-drum/map.webp",
     "plate": "the-orchard-drum/plate.webp",
@@ -9624,7 +10050,7 @@
      "axial_tilt_deg": 23.44
     }
    },
-   "picture": "assets/discover/the-hollow-crown/map.webp",
+   "picture": "assets/discover/the-hollow-crown/globe.webp",
    "previews": {
     "map": "the-hollow-crown/map.webp",
     "plate": "the-hollow-crown/plate.webp",
@@ -9633,6 +10059,119 @@
    },
    "measured_seconds": 14.0,
    "measured_bytes": 58036634
+  },
+  {
+   "id": "six-straits",
+   "kind": "flat",
+   "name": "Six Straits",
+   "pitch": "Sail between six engineered land plates on the inside of a ring.",
+   "special": "Turn the band to follow the straight sea lanes from one sector to the next.",
+   "recipe": {
+    "kind": "ringworld",
+    "detail": "sketch",
+    "seed": 61146,
+    "settings": {
+     "ring_landform": "engineered",
+     "ring_sectors": 6,
+     "ring_pattern_strength": 1,
+     "target_land_fraction": 0.55
+    }
+   },
+   "picture": "assets/discover/six-straits/globe.webp",
+   "previews": {
+    "map": "six-straits/map.webp",
+    "plate": "six-straits/plate.webp",
+    "globe": "six-straits/globe.webp",
+    "card": "six-straits/card.webp"
+   },
+   "measured_seconds": 17.7,
+   "measured_bytes": 52778059
+  },
+  {
+   "id": "inward-sea",
+   "kind": "flat",
+   "name": "The Inward Sea",
+   "pitch": "Explore a doughnut planet whose sea follows the inside of the ring.",
+   "special": "Compare the inner shore with the outer coast in the doughnut view.",
+   "recipe": {
+    "kind": "torus",
+    "detail": "sketch",
+    "seed": 73114,
+    "settings": {
+     "torus_landform": "inner_sea",
+     "torus_major_km": 6114,
+     "torus_aspect": 2.04,
+     "torus_pattern_strength": 1.0,
+     "target_land_fraction": 0.45
+    }
+   },
+   "picture": "assets/discover/inward-sea/globe.webp",
+   "previews": {
+    "map": "inward-sea/map.webp",
+    "plate": "inward-sea/plate.webp",
+    "globe": "inward-sea/globe.webp",
+    "card": "inward-sea/card.webp"
+   },
+   "measured_seconds": 16.7,
+   "measured_bytes": 65184174
+  },
+  {
+   "id": "twinlight-basin",
+   "kind": "flat",
+   "name": "Twinlight Basin",
+   "pitch": "Trace the water across a broad flat world lit by two suns.",
+   "special": "Compare the sunlight and relief maps to see where mountains divide the basins.",
+   "recipe": {
+    "detail": "sketch",
+    "seed": 31264,
+    "settings": {
+     "flat_outline": "ellipse",
+     "flat_width_km": 6000,
+     "flat_height_km": 3200,
+     "flat_sun": "twin",
+     "flat_edge": "walled",
+     "target_land_fraction": 0.63
+    }
+   },
+   "picture": "assets/discover/twinlight-basin/plate.webp",
+   "previews": {
+    "map": "twinlight-basin/map.webp",
+    "plate": "twinlight-basin/plate.webp",
+    "globe": "twinlight-basin/globe.webp",
+    "card": "twinlight-basin/card.webp"
+   },
+   "measured_seconds": 11.4,
+   "measured_bytes": 42864000
+  },
+  {
+   "id": "other-side-of-winter",
+   "kind": "disc",
+   "name": "The Other Side of Winter",
+   "pitch": "Turn over a two-sided disc and explore its other face.",
+   "special": "Open each face from Continents & regions and compare the coasts around the rim.",
+   "recipe": {
+    "seed": 71154,
+    "shape": "disc",
+    "level": "standard",
+    "disc": {
+     "size": "3000km",
+     "sun": "rim",
+     "faces": "two",
+     "edge": "falls",
+     "cold": "middle"
+    },
+    "lat": 90,
+    "lon": 0
+   },
+   "picture": "assets/discover/other-side-of-winter/plate.webp",
+   "previews": {
+    "map": "other-side-of-winter/map.webp",
+    "plate": "other-side-of-winter/plate.webp",
+    "globe": "other-side-of-winter/globe.webp",
+    "card": "other-side-of-winter/card.webp"
+   },
+   "measured_seconds": 108.7,
+   "measured_bytes": 1255279337
   }
  ]
 }

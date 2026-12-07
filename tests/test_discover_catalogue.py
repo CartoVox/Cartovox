@@ -26,7 +26,7 @@ def test_the_catalogue_was_made_with_this_generator():
 
 def test_the_catalogue_is_sound_and_every_picture_is_there():
     assert discover.validate(CATALOGUE) == []
-    assert len(CATALOGUE["worlds"]) >= 47
+    assert len(CATALOGUE["worlds"]) >= 50
     folder = FOLDER.parent
     for row in CATALOGUE["worlds"]:
         for kind in discover.PREVIEW_KINDS:
@@ -103,6 +103,21 @@ def test_every_recipe_reads_as_a_build_request():
     assert discover.generation_body(CATALOGUE["worlds"][0], name="Elsewhere II")["name"] == "Elsewhere II"
 
 
+def test_special_worlds_apply_their_starting_conditions():
+    worlds = {row["id"]: row for row in CATALOGUE["worlds"]}
+    def body(key):
+        return discover.generation_body(worlds[key])
+    assert [moon["name"] for moon in body("three-moon-coast")["discover_setup"]["moons"]] == ["Lo", "Sene"]
+    assert body("after-the-rift")["discover_setup"] == {"era_myr": 200}
+    assert "discover_setup" not in body("strait-atlas")
+    assert all("setup" not in row for row in discover.public(CATALOGUE)["worlds"])
+    for invalid in ({"era_myr": True}, {"era_myr": -200}, {"unknown": 100}):
+        row = dict(worlds["after-the-rift"], setup=invalid)
+        assert discover.validate(dict(CATALOGUE, worlds=[row]))
+        with pytest.raises(ValueError):
+            discover.generation_body(row)
+
+
 def test_validate_names_what_is_wrong():
     assert discover.validate([]) == ["The Discover catalogue must be a JSON object"]
     broken = json.loads(json.dumps(CATALOGUE))
@@ -151,6 +166,9 @@ def test_build_route_starts_an_ordinary_generation_from_the_recipe(tmp_path, mon
     body, extras = calls[0]
     assert body["seed"] == row["recipe"]["seed"] and body["name"] == f"{row['name']} II"
     assert extras == {discover.MANIFEST_KEY: row["id"]}
+    from world.manifest import update_manifest, load_manifest
+    update_manifest(str(tmp_path / "taken"), extras)
+    assert load_manifest(str(tmp_path / "taken"))[discover.MANIFEST_KEY] == row["id"]
     # With no clash the simulation names the world, as it named the catalogue's.
     (tmp_path / "taken" / "world.json").write_text(json.dumps({"name": "Someone else"}))
     route.post_discover_build({"id": row["id"]}, context)
@@ -220,8 +238,7 @@ def test_every_shelf_supplies_real_pictures_and_valid_editor_recipes():
             assert {r["recipe"]["preset"] for r in rows if "preset" in r["recipe"]} == set(PRESETS)
             assert sum("style_file" in r for r in rows) >= 10
         else:
-            # Flat worlds hold a thirteenth: the doughnut planet beside the rings.
-            assert 10 <= len(rows) <= 13, (kind, len(rows))
+            assert len(rows) >= 10, kind
         assert len({json.dumps(entry["recipe"], sort_keys=True) for entry in rows}) == len(rows), kind
     public = discover.public(CATALOGUE)
     for entry in public["entries"]:

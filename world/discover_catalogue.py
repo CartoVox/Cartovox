@@ -33,7 +33,7 @@ CATALOGUE_SCHEMA_VERSION = 1
 CATALOGUE_PATH = "assets/discover/catalogue.json"
 RARITIES = ("common", "uncommon", "rare", "legendary", "mythic")
 PREVIEW_KINDS = ("globe", "map", "plate", "card")
-#: 47 worlds, ten entries per ordinary shelf and ten downloadable styles.
+#: The bundled previews share a single size budget.
 #: Raised to 12 MiB in 1.1.2 when the shelves reached 10.4 MB, leaving room for
 #: further entries without a new decision each time.
 MAX_CATALOGUE_BYTES = 12 * 1024 * 1024
@@ -108,6 +108,11 @@ def validate(catalogue: Any) -> List[str]:
         recipe = row.get("recipe")
         if not isinstance(recipe, Mapping) or not isinstance(recipe.get("seed"), int):
             problems.append(f"Discover entry {label!r} has no recipe with a seed")
+        if "setup" in row:
+            try:
+                clean_setup(row["setup"])
+            except ValueError as exc:
+                problems.append(f"Discover entry {label!r}: {exc}")
         previews = row.get("previews")
         if not isinstance(previews, Mapping) or any(
                 not isinstance(previews.get(kind), str) or not previews[kind].endswith(".webp")
@@ -135,6 +140,8 @@ def validate(catalogue: Any) -> List[str]:
             covers = {f"{folder}/map.webp"}
             if row["kind"] in SHAPES:
                 covers.add(f"{folder}/plate.webp")
+            if row["kind"] == "flat" and row["recipe"].get("kind") in ("ringworld", "torus"):
+                covers.add(f"{folder}/globe.webp")
             if "style_file" in row and (row["kind"] != "style" or "manifest" not in row["recipe"]
                                         or row["style_file"] != f"assets/discover/{row['id']}/{row['id']}.cvxstyle"):
                 raise ValueError(f"{row['id']} has an invalid style file")
@@ -184,6 +191,23 @@ def unique_name(name: str, taken: Iterable[str]) -> str:
     return f"{name} {number}"
 
 
+def clean_setup(value: Any) -> dict:
+    """Optional starting moons and a kept geological era for a seeded globe."""
+    from .ui_text import Text
+    if not isinstance(value, Mapping) or set(value) - {"moons", "era_myr"}:
+        raise ValueError(Text("Unknown starting conditions for this Discover world."))
+    result = {}
+    if "moons" in value:
+        from .sky_observatory import clean
+        result["moons"] = clean({"moons": value["moons"]})["moons"]
+    if "era_myr" in value:
+        age = value["era_myr"]
+        if type(age) is not int or age not in (100, 200, 400):
+            raise ValueError(Text("Choose a Discover era of 100, 200 or 400 million years."))
+        result["era_myr"] = age
+    return result
+
+
 def generation_body(row: Mapping[str, Any], *, name: Optional[str] = None) -> Dict[str, Any]:
     """``POST /api/generate``'s request for one entry's recipe.
 
@@ -211,6 +235,8 @@ def generation_body(row: Mapping[str, Any], *, name: Optional[str] = None) -> Di
         "tectonic_intent": recipe["tectonic_intent"],
         "nation_brief": recipe["nation_brief"],
     }
+    if row.get("setup"):
+        body["discover_setup"] = clean_setup(row["setup"])
     if name:
         body["name"] = name
     return body
@@ -224,7 +250,7 @@ def public(catalogue: Mapping[str, Any], *, current_epoch: Optional[int] = None)
     worlds = []
     for row in catalogue.get("worlds") or []:
         recipe = row.get("recipe") or {}
-        worlds.append({key: value for key, value in row.items() if key != "recipe"}
+        worlds.append({key: value for key, value in row.items() if key not in ("recipe", "setup")}
                       | {"seed": recipe.get("seed"), "tier": recipe.get("tier"),
                          "planet_profile": recipe.get("planet_profile"),
                          "preset": recipe.get("preset")})

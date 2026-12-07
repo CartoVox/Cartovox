@@ -55,6 +55,7 @@ class GenerationSpec:
     #: The planet type, composed under the brief (world/composition.py);
     #: ``user_overrides`` are the Advanced changes alone.
     planet_profile: str | None = None
+    discover_setup: Mapping[str, Any] | None = None
 
 
 def kept_era_ice_age(cfg: PlanetConfig, foundation_path: str,
@@ -235,6 +236,30 @@ def write_terrain_files(out_dir: str, spec: GenerationSpec) -> None:
 
 
 def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
+    setup = spec.discover_setup or {}
+    if "era_myr" in setup:
+        import tempfile
+        from .geologic_history import CycleConfig, GeologicCycle, save_foundation
+        # The ordinary build copies the kept foundation into its permanent
+        # world directory. The intermediate files belong only to this job.
+        age = setup["era_myr"]
+        cfg = CycleConfig(seed=spec.seed, width=180, height=90, duration_myr=age,
+                          lookahead_myr=0, snapshot_interval_myr=20)
+        with tempfile.TemporaryDirectory(prefix="cvx-discover-era-") as folder:
+            try:
+                history = GeologicCycle(cfg).run(cancel_callback=handle.cancel)
+            except GenerationCancelled as exc:
+                handle.cancelled(exc, Text("Cancelled."), str(exc))
+                return
+            save_foundation(history.nearest_snapshot(age), cfg, folder)
+            path = os.path.join(folder, "selected_foundation.json")
+            spec = dataclasses.replace(spec, foundation_path=path)
+            _build_generation(handle, spec)
+        return
+    _build_generation(handle, spec)
+
+
+def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     from generate import build_world
     from .generation_quality import enforce_studio_quality
     from .manager import delete_world, rebuild_index, register_world
@@ -361,6 +386,13 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
     # Every build solves its climate seasons side by side when this machine
     # has spare memory for them; Low memory keeps to one at a time.
     try:
+        if spec.discover_setup and "moons" in spec.discover_setup:
+            from . import sky_observatory
+            os.makedirs(spec.out_dir, exist_ok=True)
+            sky_observatory.save(spec.out_dir, {
+                "revision": sky_observatory.revision(spec.out_dir),
+                "setup": {"moons": spec.discover_setup["moons"]},
+            })
         if (terrain_preparation or {}).get('world_reproduction') is not None:
             from .world_reproduction import restore
             cfg = restore(out_dir, terrain_preparation['world_reproduction'],

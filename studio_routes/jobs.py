@@ -1413,6 +1413,15 @@ def post_generate(body: Body, context: Context,
         if refusal:
             return JsonResponse(error_body(refusal), 400)
     foundation_history_id = str(body.get("foundation_history_id") or "")
+    discover_setup = None
+    if "discover_setup" in body:
+        from world.discover_catalogue import clean_setup
+        try:
+            discover_setup = clean_setup(body["discover_setup"])
+        except (TypeError, ValueError) as exc:
+            return JsonResponse(error_body(exc), 400)
+        if discover_setup.get("era_myr") and (foundation_history_id or body.get("terrain_import")):
+            return JsonResponse(error_body(Text("Choose one source for the world’s terrain.")), 400)
     terrain = None
     if body.get("terrain_import"):
         if foundation_history_id:
@@ -1553,7 +1562,7 @@ def post_generate(body: Body, context: Context,
         terrain_preparation=terrain["preparation"] if terrain else None,
         nation_brief=nation_brief, tectonic_intent=tectonic_intent,
         manifest_extras=dict(manifest_extras) if manifest_extras else None,
-        planet_profile=inputs["planet_profile"])
+        planet_profile=inputs["planet_profile"], discover_setup=discover_setup)
     memory_bytes = tier_estimate_bytes(tier, memory_profile)
     grid = ((terrain or {}).get("preparation") or {}).get("rebuild_grid")
     if grid:

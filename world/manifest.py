@@ -1744,7 +1744,7 @@ def update_manifest(world_dir: str, updates: Dict[str, Any]) -> Dict[str, Any]:
                "builds",
                # A region world's home map (world/region_worlds.py).
                "region_world",
-               "interrupted_job", "example_world", "starter_world", "collection_discovery", "collection_card_id",
+               "discover_entry", "interrupted_job", "example_world", "starter_world", "collection_discovery", "collection_card_id",
                # When the author put the world on the Library's Archived
                # shelf (world/manager.update_world); None once restored.
                "archived_at"}
