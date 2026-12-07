@@ -180,7 +180,7 @@ class PlanetConfig:
     ring_rim_sea_percent: float = 0.0  # older saved rings keep their original shoreline
     ring_rim_height_m: float = 1500.0
     ring_air_holder: str = "walls"
-    ring_landform: str = "continental"
+    ring_landform: str = "continental"  # the land's layout round a generated belt; "engineered" is built sector plates
     ring_sectors: int = 4               # repeats around a patterned belt
     ring_pattern_strength: float = 0.75
     ring_light_source: str = "central"
@@ -190,8 +190,22 @@ class PlanetConfig:
     ring_globe: str = ""
     ring_inclination_deg: float = 0.0
     ring_node_deg: float = 0.0
+    # A ring drawn from a saved globe (world/ringworld.py globe_belt): the
+    # strip it takes (one great circle, or the whole globe stretched pole to
+    # rim), where along it the map's seam falls, and whether its sea is
+    # re-levelled to the land share. The defaults copy the circle as before.
+    ring_globe_mode: str = "great_circle"
+    ring_globe_phase_deg: float = 0.0  # the seam's place along the source, degrees past the ascending node
+    ring_globe_land_mode: str = "exact"
     ring_screens: int = 1             # evenly spaced shadows along the belt
     ring_daylight: float = 0.5         # fraction of a lighting cycle exposed to the central lamp
+    # The central lamp's place along the spin axis, as its height above the
+    # floor's midline seen from the midline (degrees toward the north rim),
+    # and the amplitude of a yearly bob along the axis round that place: a
+    # ring round a star is stable against moving along its axis, so it
+    # oscillates there. Zero for both keeps the lamp on the ring's plane.
+    ring_lamp_offset_deg: float = 0.0
+    ring_lamp_swing_deg: float = 0.0
     ring_spill_mountains: bool = False  # sediment piled against the rim walls (world/ringworld.py)
     ring_transit_kmh: float = 600.0    # the rim transit's pace in the Journey Lab; 0 is none
     # A doughnut planet (flat_edge "torus", world/torus_world.py): its
@@ -969,6 +983,13 @@ CONFIG = PlanetConfig()
 # different simulation mode.
 SETTING_CHOICES = {
     "ring_air_holder": (("walls", "Rim walls"), ("field", "A transparent field")),
+    "ring_landform": (("continental", "Continental belt"), ("archipelago", "Island chains"),
+                      ("spine", "Continental spine"), ("strait", "Central strait"),
+                      ("braided", "Braided ridges"), ("engineered", "Engineered sectors")),
+    "ring_globe_mode": (("great_circle", "One great circle of the globe"),
+                        ("full_wrap", "The whole globe, stretched onto the belt")),
+    "ring_globe_land_mode": (("exact", "The globe's own coasts"),
+                             ("adjusted", "Sea re-levelled to the land share")),
     "illumination_mode": (("rotating", "Rotating day and night"),
                           ("fixed", "Permanent day and night (approximate climate)")),
     "world_shape": (
@@ -1201,6 +1222,11 @@ LIMITS = {
     "ring_radius_km": (0.0, 1e9),
     "ring_inclination_deg": (0.0, 180.0),
     "ring_node_deg": (-180.0, 180.0),
+    "ring_globe_phase_deg": (-180.0, 180.0),
+    # Past 40 degrees either way the lamp would sit beyond a typical belt's
+    # rim walls, whose shadows this model leaves out.
+    "ring_lamp_offset_deg": (-40.0, 40.0),
+    "ring_lamp_swing_deg": (0.0, 40.0),
     "ring_screens": (1, 32),
     "ring_sectors": (1, 24),
     "ring_pattern_strength": (0.0, 1.0),
@@ -1508,6 +1534,8 @@ _HIDDEN_IN_STUDIO = {
     "ring_landform", "ring_sectors", "ring_pattern_strength",
     "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
     "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_spill_mountains", "ring_transit_kmh",
+    "ring_globe_mode", "ring_globe_phase_deg", "ring_globe_land_mode",
+    "ring_lamp_offset_deg", "ring_lamp_swing_deg",
     "torus_major_km", "torus_minor_km", "torus_density_gcc", "torus_spin_hours",
     "torus_landform", "torus_pattern_strength", "torus_physics_note", "torus_tube_scale",
     "flat_sun", "flat_sun_height_km", "flat_sun_reach", "flat_season_swing",
@@ -1866,7 +1894,11 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    disc_flip_lean_deg (1 face builds every disc as before).
 #: 54 adds torus_tube_scale, the doughnut planet's tube section against the
 #:    level one physics gives (read only by a doughnut planet).
-CONFIG_SCHEMA_VERSION = 54
+#: 55 adds a ring's globe placement (ring_globe_mode, ring_globe_phase_deg,
+#:    ring_globe_land_mode) and its lamp's place on the axis
+#:    (ring_lamp_offset_deg, ring_lamp_swing_deg), read only by a ring; the
+#:    defaults build every ring as before.
+CONFIG_SCHEMA_VERSION = 55
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

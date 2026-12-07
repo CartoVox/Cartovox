@@ -131,7 +131,9 @@ def record(world_dir: str) -> Dict[str, Any]:
         if flat.get("edge") == "ring":
             from .ringworld import DEFAULTS
             fields = (*DEFAULTS, "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
-                      "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_landform", "ring_sectors", "ring_pattern_strength",
+                      "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_globe_mode", "ring_globe_phase_deg",
+                      "ring_globe_land_mode", "ring_lamp_offset_deg", "ring_lamp_swing_deg",
+                      "ring_landform", "ring_sectors", "ring_pattern_strength",
                       "rotation_direction", "ring_screens", "craton_warp", "max_orogeny_m",
                       "ring_spill_mountains", "ring_transit_kmh", "ring_air_holder",
                       "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")

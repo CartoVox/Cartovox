@@ -475,6 +475,9 @@ MODULE_FIELD_SYSTEM: Dict[Tuple[str, str], str] = {
     ("ringworld", "ring_rim_height_m"): "tectonics",
     ("ringworld", "ring_air_holder"): "tectonics",
     ("ringworld", "ring_rim_sea_percent"): "tectonics",
+    ("ringworld", "ring_globe_mode"): "tectonics",
+    ("ringworld", "ring_globe_phase_deg"): "tectonics",
+    ("ringworld", "ring_globe_land_mode"): "tectonics",
     ("torus_world", "torus_landform"): "tectonics",
     ("torus_world", "torus_pattern_strength"): "tectonics",
     ("torus_world", "torus_physics_note"): "atlas",
@@ -1242,6 +1245,19 @@ def _plain(value: Any) -> Any:
 
 DEFINITIONS: Dict[str, str] = {
     "ring_air_holder": "Choose physical rim walls or a transparent field with open edges.",
+    "ring_globe_mode": "Copy one great circle of a saved globe at its own scale, or "
+                       "stretch the whole globe onto the belt: its poles run along "
+                       "the rims and its north-south is squeezed against its east-west.",
+    "ring_globe_phase_deg": "Slide the saved globe along the belt: which part of it "
+                            "sits at the map's east-west seam.",
+    "ring_globe_land_mode": "Keep the saved globe's own coasts, or raise or lower its "
+                            "sea until the belt holds the land share asked for.",
+    "ring_lamp_offset_deg": "Move the central lamp along the spin axis toward one rim, "
+                            "as its height above the belt's midline in degrees. The "
+                            "brightest, warmest strip moves with it.",
+    "ring_lamp_swing_deg": "Let the central lamp bob along the spin axis once a year by "
+                           "this many degrees either side: the bright strip swings "
+                           "toward each rim in turn and the belt has seasons.",
     # --- the seeds ---
     "story_seed": "A second seed for everything that is story rather than "
                   "ground: places of power, names, lore and city plans. "

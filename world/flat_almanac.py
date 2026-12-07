@@ -181,11 +181,16 @@ def sun_day(setup, x_km: float, y_km: float, phase: float) -> Dict[str, Any]:
         fraction = 0.5 if setup["model"] == "orbital" else setup["cfg"].ring_daylight
         hours = day_hours * fraction
         radius = setup["cfg"].ring_radius_km or setup["grid"].width_km / math.tau
-        altitude = {"orbital": 45.0, "distributed": 90.0}.get(setup["model"], math.degrees(math.atan2(radius, abs(y_km))))
+        from .ringworld import lamp_declination_deg, lamp_moves, lamp_north_km
+        moves = lamp_moves(setup["cfg"])
+        beneath = lamp_north_km(setup["cfg"], radius, phase) if moves else 0.0
+        altitude = {"orbital": 45.0, "distributed": 90.0}.get(
+            setup["model"], math.degrees(math.atan2(radius, abs(y_km - beneath))))
         return {"daylight_hours": round(hours, 2), "sunrise": _clock((day_hours - hours) / 2) if fraction < 1 else None,
                 "sunset": _clock((day_hours + hours) / 2) if fraction < 1 else None,
                 "noon_altitude_deg": round(altitude, 1),
-                "declination_deg": None, "polar": "day" if fraction == 1 else None}
+                "declination_deg": round(lamp_declination_deg(setup["cfg"], phase), 2) if moves else None,
+                "polar": "day" if fraction == 1 else None}
     reach = setup["reach_km"]
     height = setup["height_km"]
     bearing = math.atan2(y_km, x_km)

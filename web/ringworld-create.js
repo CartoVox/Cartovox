@@ -163,10 +163,21 @@
     const screens = number('ring_screens', 'Shadow screens', 1, 1, 32, 1);
     const fraction = number('custom_daylight', 'Daylight fraction', 0.5, 0.1, 1, 'any');
     number('day_length_hours', 'Lighting cycle (hours)', 24, 1, 2000, 'any');
+    const lampOffset = number('ring_lamp_offset_deg', 'Lamp offset toward the north rim (°)', 0, -40, 40, 'any');
+    const lampSwing = number('ring_lamp_swing_deg', 'Yearly lamp swing (°)', 0, 0, 40, 'any');
     section('Terrain');
     const globe = choice('ring_globe', 'Terrain source', [['', 'Generate terrain']]);
     const inclination = number('ring_inclination_deg', 'Great-circle inclination (°)', 0, 0, 180, 'any');
     const node = number('ring_node_deg', 'Ascending node longitude (°)', 0, -180, 180, 'any');
+    const globeMode = choice('ring_globe_mode', 'Globe placement', [['great_circle', 'One great circle of the globe'],
+      ['full_wrap', 'The whole globe, stretched onto the belt']]);
+    const stretchNote = element('p');
+    stretchNote.className = 'field-note';
+    stretchNote.setAttribute('aria-live', 'polite');
+    group.append(stretchNote);
+    const phase = number('ring_globe_phase_deg', 'Seam position along the globe (°)', 0, -180, 180, 'any');
+    const landMode = choice('ring_globe_land_mode', 'Coasts', [['exact', "The globe's own coasts"],
+      ['adjusted', 'Sea re-levelled to the land share']]);
     async function listGlobes() {
       try {
         const response = await fetch('/api/worlds?terrain_globes=1');
@@ -190,7 +201,7 @@
     }
     const landform = choice('ring_landform', 'Terrain pattern', [['continental', 'Continental belt'],
       ['archipelago', 'Island chains'], ['spine', 'Continental spine'], ['strait', 'Central strait'],
-      ['braided', 'Braided ridges']]);
+      ['braided', 'Braided ridges'], ['engineered', 'Engineered sectors']]);
     const sectors = number('ring_sectors', 'Repeats around the belt', 4, 1, 24, 1);
     const spill = choice('ring_spill_mountains', 'Spill mountains', [['no', 'None'], ['yes', 'Sediment piled against the rim walls']]);
     const strength = number('ring_pattern_strength', 'Pattern strength (0–1)', .75, 0, 1, 'any');
@@ -218,6 +229,7 @@
     engineering.setAttribute('aria-live', 'polite');
     const advancedFields = [physics, radiusInput, periodInput, rpm, speed, gravity,
       brief.querySelector('[name=rotation_direction]'), flux, brief.querySelector('[name=ring_rim_sea_percent]'), transit,
+      lampOffset, lampSwing,
       ...['craton_warp', 'max_orogeny_m', 'flat_wind_turn_deg'].map(key => brief.querySelector('[name=' + key + ']'))];
     // The form is assembled below; find controls through the brief until then.
     function refresh(changed) {
@@ -266,7 +278,8 @@
       flux.parentElement.hidden = !advanced && brightness.value !== 'custom';
       for (const key of ['target_land_fraction', 'max_orogeny_m', 'craton_warp']) {
         const field = form.elements[key];
-        field.disabled = Boolean(globe.value);
+        // A globe's sea re-levelled to the land share still reads the share.
+        field.disabled = Boolean(globe.value) && !(key === 'target_land_fraction' && landMode.value === 'adjusted');
         field.parentElement.hidden = field.disabled || (!advanced && advancedFields.includes(field));
       }
       if (changed === depth && !advanced && advancedFields.some(field => !field.checkValidity() && field.parentElement.hidden)) {
@@ -284,10 +297,28 @@
         input.disabled = natural;
         input.parentElement.hidden = natural;
       }
-      for (const input of [inclination, node]) {
+      // Only a central lamp has a place on the spin axis to move along.
+      for (const input of [lampOffset, lampSwing]) {
+        input.disabled = light.value !== 'central';
+        input.parentElement.hidden = input.disabled || !advanced;
+      }
+      const wrapped = globeMode.value === 'full_wrap';
+      for (const input of [globeMode, phase, landMode]) {
         input.disabled = !globe.value;
         input.parentElement.hidden = input.disabled;
       }
+      for (const input of [inclination, node]) {
+        input.disabled = !globe.value || wrapped;
+        input.parentElement.hidden = input.disabled;
+      }
+      // The whole globe is an equirectangular map laid on the belt: its
+      // equator is twice a meridian, the belt circumference / width times.
+      const squeeze = circumference.valueAsNumber / (2 * width.valueAsNumber);
+      stretchNote.hidden = !globe.value || !wrapped || !Number.isFinite(squeeze);
+      stretchNote.textContent = stretchNote.hidden ? '' : squeeze > 1.01
+        ? t('Stretched to fit: the globe’s poles run along the rims and its lands are squeezed {factor}× north to south.', {
+          factor: squeeze.toLocaleString(undefined, {maximumFractionDigits: 1}),
+        }) : t('Stretched to fit: the globe’s poles run along the rims.');
       globe.setCustomValidity(globe.selectedOptions[0]?.disabled ? t('Choose a saved globe with terrain.') : '');
       landform.disabled = Boolean(globe.value);
       landform.parentElement.hidden = Boolean(globe.value);
@@ -366,7 +397,8 @@
       if (settings.ring_daylight === 'custom') settings.ring_daylight = custom_daylight;
       for (const key of Object.keys(settings)) {
         if (key === 'generated_languages' || key === 'ring_spill_mountains') settings[key] = settings[key] === 'yes';
-        else if (!['generated_lore', 'civilisation', 'realm_source', 'rotation_direction', 'ring_landform', 'ring_globe', 'ring_light_source', 'ring_physics_note', 'ring_air_holder'].includes(key)) {
+        else if (!['generated_lore', 'civilisation', 'realm_source', 'rotation_direction', 'ring_landform', 'ring_globe', 'ring_light_source', 'ring_physics_note', 'ring_air_holder',
+          'ring_globe_mode', 'ring_globe_land_mode'].includes(key)) {
           settings[key] = Number(settings[key]);
         }
       }
@@ -383,7 +415,8 @@
       refresh(event.target);
       if (['controls', 'physics', 'ring_physics_note', 'brightness', 'ring_light_source', 'period', 'rpm', 'speed', 'name', 'count', 'civilisation', 'realm_source', 'generated_languages', 'generated_lore',
         'gravity', 'rotation_direction', 'ring_daylight', 'ring_screens', 'custom_daylight',
-        'stellar_irradiance_wm2', 'day_length_hours', 'flat_wind_turn_deg', 'ring_transit_kmh'].includes(event.target.name)) return;
+        'stellar_irradiance_wm2', 'day_length_hours', 'flat_wind_turn_deg', 'ring_transit_kmh',
+        'ring_lamp_offset_deg', 'ring_lamp_swing_deg'].includes(event.target.name)) return;
       workshop.reset();
     });
     if (source) dialog.addEventListener('close', () => dialog.remove(), {once: true});

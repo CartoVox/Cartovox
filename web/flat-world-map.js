@@ -194,10 +194,17 @@
       ...(card.ringworld ? [
         ...(settings.ring_globe ? [
           [t('Terrain source'), settings.ring_globe],
-          [t('Great-circle inclination (°)'), grouped(settings.ring_inclination_deg, 2)],
-          [t('Ascending node longitude (°)'), grouped(settings.ring_node_deg, 2)],
+          ...(settings.ring_globe_mode === 'full_wrap'
+            ? [[t('Globe placement'), t('The whole globe, stretched onto the belt')]]
+            : [[t('Great-circle inclination (°)'), grouped(settings.ring_inclination_deg, 2)],
+              [t('Ascending node longitude (°)'), grouped(settings.ring_node_deg, 2)]]),
+          ...(settings.ring_globe_phase_deg ? [[t('Seam position along the globe (°)'), grouped(settings.ring_globe_phase_deg, 2)]] : []),
+          ...(settings.ring_globe_land_mode === 'adjusted' ? [[t('Coasts'), t('Sea re-levelled to the land share')]] : []),
         ] : [[t('Terrain pattern'), t(({continental: 'Continental belt', archipelago: 'Island chains',
-          spine: 'Continental spine', strait: 'Central strait', braided: 'Braided ridges'})[card.ringworld.landform] || 'Continental belt')]]),
+          spine: 'Continental spine', strait: 'Central strait', braided: 'Braided ridges',
+          engineered: 'Engineered sectors'})[card.ringworld.landform] || 'Continental belt')]]),
+        ...(card.sun === 'central' && settings.ring_lamp_offset_deg ? [[t('Lamp offset toward the north rim (°)'), grouped(settings.ring_lamp_offset_deg, 2)]] : []),
+        ...(card.sun === 'central' && settings.ring_lamp_swing_deg ? [[t('Yearly lamp swing (°)'), grouped(settings.ring_lamp_swing_deg, 2)]] : []),
         [t('Circumference'), Units.format('distance-km', card.ringworld.circumference_km)],
         [t('Belt width'), Units.format('distance-km', card.ringworld.width_km)],
         [t('Surface gravity (m/s²)'), grouped(card.ringworld.gravity_ms2, 2)],

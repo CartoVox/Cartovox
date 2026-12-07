@@ -22,11 +22,16 @@ DEFAULTS = {"flat_width_km": 12000, "flat_height_km": 2000, "gravity": 9.80665,
             "stellar_irradiance_wm2": 700, "target_land_fraction": 0.35}
 
 
-LANDFORMS = ("continental", "archipelago", "spine", "strait", "braided")
+def _choices(name):
+    from .config import SETTING_CHOICES
+    return tuple(key for key, _label in SETTING_CHOICES[name])
+
+
+LANDFORMS = _choices("ring_landform")
 
 
 def settings(raw):
-    from .config import LIMITS, SETTING_CHOICES
+    from .config import LIMITS
     out = {"world_shape": "flat", "flat_edge": "ring", "flat_outline": "rectangle",
            "flat_season_swing": 0.0, "flat_wind_turn_deg": 0.0}
     for key, default in DEFAULTS.items():
@@ -37,14 +42,18 @@ def settings(raw):
         out[key] = float(value)
     if out["flat_height_km"] > out["flat_width_km"] / 2:
         raise ValueError(Text("The belt width must be at most half its circumference."))
-    for key in ("ring_spin_hours", "ring_radius_km", "ring_inclination_deg", "ring_node_deg"):
+    for key in ("ring_spin_hours", "ring_radius_km", "ring_inclination_deg", "ring_node_deg",
+                "ring_globe_phase_deg", "ring_lamp_offset_deg", "ring_lamp_swing_deg"):
         value = raw.get(key, 0.0)
         low, high = LIMITS[key]
-        if type(value) not in (float, int) or not low <= value <= high:
+        if type(value) not in (float, int) or not math.isfinite(value) or not low <= value <= high:
             raise ValueError(Text("A ringworld setting is outside its allowed range."))
         if key in ("ring_spin_hours", "ring_radius_km") and 0 < value < 1e-6:
             raise ValueError(Text("A ringworld setting is outside its allowed range."))
-        out[key] = value
+        # The settings older than schema 55 keep the number type a saved
+        # recipe sent, so their rings save the same config as before.
+        out[key] = float(value) if key in ("ring_globe_phase_deg", "ring_lamp_offset_deg",
+                                           "ring_lamp_swing_deg") else value
     for key, size in (("ring_physics_note", 500), ("ring_globe", 180)):
         value = raw.get(key, "")
         if not isinstance(value, str) or len(value) > size:
@@ -68,7 +77,9 @@ def settings(raw):
     out["ring_screens"] = screens
     for key, allowed in (("ring_landform", LANDFORMS),
                          ("ring_light_source", ("central", "orbital", "distributed")),
-                         ("ring_air_holder", tuple(key for key, _ in SETTING_CHOICES["ring_air_holder"])),
+                         ("ring_air_holder", _choices("ring_air_holder")),
+                         ("ring_globe_mode", _choices("ring_globe_mode")),
+                         ("ring_globe_land_mode", _choices("ring_globe_land_mode")),
                          ("rotation_direction", ("prograde", "retrograde")),
                          ("generated_lore", ("suggestions", "none")),
                          ("civilisation", ("full", "authored", "none")),
@@ -108,6 +119,16 @@ def shape_continents(score, grid, cfg, coast_noise):
         pattern = -3 * np.minimum(abs(across - 0.62 * wave), abs(across + 0.62 * wave))
     elif cfg.ring_landform == "strait":
         pattern = 1.6 * abs(across - centre)
+    elif cfg.ring_landform == "engineered":
+        # Land laid out by its builders, not raised by plates: one broad,
+        # square-shouldered plate per sector, kept off the rims, with a
+        # straight sea lane across the whole belt between neighbours. The
+        # lanes lie where the sectors meet, so they close round the seam.
+        sector = (cfg.ring_sectors * angle + phase) / math.tau
+        along = 2 * np.abs(sector % 1.0 - 0.5)  # 0 mid-plate, 1 in a lane
+        # A superellipse: flat in the middle, falling steeply at its sides.
+        reach = (along ** 8 + np.abs(across / 0.85) ** 8) ** (1 / 8)
+        pattern = 2.4 * (0.8 - reach)
     else:  # a meandering continental spine
         pattern = -2.4 * abs(across - centre)
     return (1 - 0.8 * cfg.ring_pattern_strength) * score + cfg.ring_pattern_strength * pattern
@@ -191,9 +212,35 @@ def globe_belt(grid, cfg, destination=None):
             with replacing(snapshot, suffix=".npz") as temporary:
                 np.savez_compressed(temporary, source_id=source_id, elevation=elevation)
 
-    # Rotate an equatorial band about its ascending node. The two ends
-    # coincide, including for meridians passing through both poles.
-    along = grid.x2d_km * math.tau / grid.width_km
+    lon, lat = globe_coordinates(grid, cfg)
+    rows, columns = elevation.shape
+    sampled = _sample_points(elevation, (lon / math.tau + 0.5) * columns - 0.5,
+                             (0.5 - lat / math.pi) * rows - 0.5)
+    if cfg.ring_globe_land_mode == "adjusted":
+        # Re-level the copied sea (as a globe with more or less water would
+        # stand) so the open floor, the rim walls left out, holds the land
+        # share asked for; the rim seas then take their own small share.
+        floor = grid.inside & (wall_profile(grid) == 0) if rim_height(cfg) > 0 else grid.inside
+        share = float(np.clip(cfg.target_land_fraction, 0.05, 0.9))
+        sampled = sampled - float(np.quantile(sampled[floor], 1.0 - share))
+    return sampled
+
+
+def globe_coordinates(grid, cfg):
+    """Each cell's (longitude, latitude) on the source globe, radians.
+
+    ``great_circle`` rotates an equatorial band about its ascending node:
+    the two ends coincide, including for meridians through both poles, and
+    the belt keeps the globe's own scale, so a belt as wide as the globe is
+    round covers it. ``full_wrap`` lays the whole globe on the belt as an
+    equirectangular map: longitude round the ring, the poles along the
+    rims. Its two directions are scaled apart unless the belt is half as
+    wide as it is round (:func:`globe_stretch`). ``ring_globe_phase_deg``
+    slides the source past the seam in both."""
+    along = grid.x2d_km * math.tau / grid.width_km + math.radians(cfg.ring_globe_phase_deg)
+    if cfg.ring_globe_mode == "full_wrap":
+        lat = (math.pi / 2) * grid.y2d_km / (grid.height_km / 2)
+        return along + math.radians(cfg.ring_node_deg), lat
     across = grid.y2d_km * math.tau / grid.width_km
     tilt = math.radians(cfg.ring_inclination_deg)
     x = np.cos(across) * np.cos(along)
@@ -201,9 +248,14 @@ def globe_belt(grid, cfg, destination=None):
     z = np.sin(across)
     lat = np.arcsin(np.clip(y * math.sin(tilt) + z * math.cos(tilt), -1, 1))
     lon = np.arctan2(y * math.cos(tilt) - z * math.sin(tilt), x) + math.radians(cfg.ring_node_deg)
-    rows, columns = elevation.shape
-    return _sample_points(elevation, (lon / math.tau + 0.5) * columns - 0.5,
-                          (0.5 - lat / math.pi) * rows - 0.5)
+    return lon, lat
+
+
+def globe_stretch(circumference_km, width_km):
+    """How many times more a whole globe wrapped onto a belt is squeezed
+    north to south than east to west: its equator is twice as long as a
+    meridian from pole to pole, the belt ``circumference / width`` times."""
+    return circumference_km / (2 * width_km)
 
 
 def candidate(request):
@@ -429,12 +481,43 @@ def sunlight(grid, cfg):
         gain = math.cos(math.pi / 4) / math.pi
     elif cfg.ring_light_source == "distributed":
         gain = cfg.ring_daylight
+    elif lamp_moves(cfg):
+        # The lamp off the ring's plane, by month: the same law with the
+        # floor measured from the point beneath it.
+        north_km = np.array([lamp_north_km(cfg, radius, math.tau * (month + 0.5) / MONTHS)
+                             for month in range(MONTHS)])
+        gain = (radius / np.hypot(radius, grid.y2d_km[None] - north_km[:, None, None])) ** 3 * cfg.ring_daylight
     else:
         gain = (radius / np.hypot(radius, grid.y2d_km)) ** 3 * cfg.ring_daylight
     flux = cfg.stellar_irradiance_wm2 * gain
     shape = (MONTHS, grid.h, grid.w)
     return FlatSunlight(np.broadcast_to(flux, shape), np.full(shape, habitat["daylight_fraction"]),
                         cfg.ring_light_source, (0.0,) * MONTHS)
+
+
+def lamp_moves(cfg):
+    """Whether a central lamp sits off the ring's plane at some time of year.
+    A distant sun or lamps along the floor have no place on the axis."""
+    return cfg.ring_light_source == "central" and bool(cfg.ring_lamp_offset_deg or cfg.ring_lamp_swing_deg)
+
+
+def lamp_declination_deg(cfg, phase):
+    """The lamp's height above the ring's plane, seen from the floor's
+    midline, at a phase of the year (radians from its start): its steady
+    offset plus a sinusoidal bob along the axis, one swing a year."""
+    return cfg.ring_lamp_offset_deg + cfg.ring_lamp_swing_deg * math.sin(phase)
+
+
+def lamp_north_km(cfg, radius_km, phase):
+    """How far north of the ring's plane the central lamp stands, km.
+
+    A lamp on the spin axis lights a floor at radius R and distance y from
+    the point beneath it with flux S (R / sqrt(R**2 + y**2))**3: the inverse
+    square of the slant distance times the cosine of its incidence on a floor
+    facing the axis. Moving the lamp along the axis moves that point, so the
+    brightest strip shifts toward one rim and, with a yearly bob, swings
+    from rim to rim as seasons. The rim walls' own shadows are left out."""
+    return radius_km * math.tan(math.radians(lamp_declination_deg(cfg, phase)))
 
 
 def clock_offset(cfg, x_fraction):
