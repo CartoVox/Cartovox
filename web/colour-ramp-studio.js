@@ -7,7 +7,7 @@
 
    Five kinds: colours by height (land above the sea, the sea below it, in
    metres: Render Studio's Colours by height takes one as its own),
-   temperature in °C and rain in mm a year (they join the Colour gradient
+   canonical temperature and rain a year (they join the Colour gradient
    choices of the maps read in those units), relative ramps over 0-100% of
    any scalar map, and realm palettes (colours handed out in order).
    Export writes them all as one preset file; Import adds a file's ramps to
@@ -23,6 +23,8 @@
   if (root) root.AtlasColourRampStudio = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function colourRampStudioModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
 
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -30,12 +32,12 @@
   const PRESET_FORMAT = 'cartovox-colour-ramps';
   const MAX_STOPS = 16;
   const KINDS = Object.freeze([
-    ['height', 'Colours by height'], ['temperature', 'Temperature (°C)'],
+    ['height', 'Colours by height'], ['temperature', 'Temperature'],
     ['precipitation', 'Rain (mm a year)'], ['relative', 'Any map (0–100%)'], ['realms', 'Realm palette'],
   ]);
   /* Each value kind's units and range: world/colour_ramps.py LIMITS. */
   const LIMITS = Object.freeze({
-    temperature: ['°C', -90, 70], precipitation: ['mm', 0, 15000], relative: ['%', 0, 100],
+    temperature: [Units.unit('temperature-c', 'metric'), -90, 70], precipitation: ['mm', 0, 15000], relative: ['%', 0, 100],
     land: ['m', 0, 9000], sea: ['m', -11000, 0],
   });
   /* What a new ramp of each kind starts as. */

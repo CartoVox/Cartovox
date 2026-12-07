@@ -23,6 +23,8 @@
   if (root) root.AtlasMapGeometry = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
 
   const FULL_FRAME = { x0: 0, y0: 0, x1: 1, y1: 1 };
 
@@ -331,10 +333,9 @@
   function sheetPointText(point) {
     const at = sheetPointKm(point);
     if (!at) return null;
-    const figure = value => (globalThis.AtlasFormatting?.localeString
-      ?? ((number, given) => number.toLocaleString('en-US', given)))(
-      Math.round(Math.abs(value)), { maximumFractionDigits: 0 });
-    return `${figure(at.x)} km ${at.x >= 0 ? 'E' : 'W'} · ${figure(at.y)} km ${at.y >= 0 ? 'N' : 'S'}`;
+    const figure = value => Units.format('distance-km', Math.abs(value));
+    const direction = word => globalThis.AtlasInterfaceLanguage?.t?.(word) ?? word;
+    return `${figure(at.x)} ${direction(at.x >= 0 ? 'E' : 'W')} · ${figure(at.y)} ${direction(at.y >= 0 ? 'N' : 'S')}`;
   }
 
   /** Great-circle distance on the saved world's sphere, never an Earth

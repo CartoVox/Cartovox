@@ -4,6 +4,8 @@
   if (root) root.AtlasCampaign = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function campaignModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -52,9 +54,9 @@
 
   function groundRowNote(row) {
     const parts = [];
-    if (Number.isFinite(row.ground_midday_c)) parts.push(`midday ground ${row.ground_midday_c} °C`);
-    if (Number.isFinite(row.ground_predawn_c)) parts.push(`predawn ground ${row.ground_predawn_c} °C`);
-    if (Number.isFinite(row.ground_c)) parts.push(`ground ${row.ground_c} °C day and night`);
+    if (Number.isFinite(row.ground_midday_c)) parts.push(t('midday ground {temperature}', { temperature: Units.format('temperature-c', row.ground_midday_c) }));
+    if (Number.isFinite(row.ground_predawn_c)) parts.push(t('predawn ground {temperature}', { temperature: Units.format('temperature-c', row.ground_predawn_c) }));
+    if (Number.isFinite(row.ground_c)) parts.push(t('ground {temperature} day and night', { temperature: Units.format('temperature-c', row.ground_c) }));
     if (groundLightWords[row.ground_light]) parts.push(groundLightWords[row.ground_light]);
     if (row.ground) parts.push(row.ground);
     return parts.join(' · ');
@@ -70,7 +72,7 @@
         `${storm.name || 'winter front'} · ${storm.category} · ${storm.distance_km} km`));
       if (row.gust_ms) flags.push(`gusts ${row.gust_ms} m/s`);
       (row.extremes || []).forEach(spell => flags.push(spell.kind === 'heatwave'
-        ? `heatwave, up to ${spell.temperature_c} °C` : `cold snap, down to ${spell.temperature_c} °C`));
+        ? t('heatwave, up to {temperature}', { temperature: Units.format('temperature-c', spell.temperature_c) }) : t('cold snap, down to {temperature}', { temperature: Units.format('temperature-c', spell.temperature_c) })));
       if (row.ice) flags.push('sea ice');
       if (Number(row.rain) >= 0.45) flags.push('rain');
       if (ship && Number(row.alignment) < -0.2) flags.push('headwind');
@@ -134,7 +136,7 @@
         '```json', JSON.stringify(weather.original_route), '```', '');
     }
     if (Number.isFinite(weather.hottest_ground_c)) lines.push(
-      `Hottest ground: ${weather.hottest_ground_c} °C${weather.hottest_ground ? ` (${weather.hottest_ground})` : ''}. `
+      `Hottest ground: ${Units.format('temperature-c', weather.hottest_ground_c)}${weather.hottest_ground ? ` (${weather.hottest_ground})` : ''}. `
       + `${weather.scorching_ground_days ?? 'Unknown'} scorching days of ${weather.ground_days ?? 'unknown'} ground readings.`, '');
     if (weather.ground_status?.status === 'unavailable') lines.push(
       `Ground underfoot: ${weather.ground_status.note}`, '');
@@ -159,7 +161,7 @@
     lines.push('## Day by day', '', '| Day | Date | Where | Wind | Temperature | Notes |', '| --- | --- | --- | --- | --- | --- |');
     (weather.timeline || []).forEach(row => lines.push(
       `| ${row.day} | ${row.date} | ${row.at_sea ? 'at sea' : 'ashore'} | ${row.wind_ms} m/s toward ${row.wind_toward} `
-      + `| ${row.temperature_c} °C | ${[...(row.flags || []), groundRowNote(row),
+      + `| ${Units.format('temperature-c', row.temperature_c)} | ${[...(row.flags || []), groundRowNote(row),
         Number.isFinite(row.ground_stellar_flux_wm2) ? `sunlight ${row.ground_stellar_flux_wm2} W/m2` : '',
         Number.isFinite(row.ground_declination_deg) ? `declination ${row.ground_declination_deg}°` : '',
         Number.isFinite(row.ground_pressure_bar) ? `local pressure ${row.ground_pressure_bar} bar` : '']
@@ -1313,7 +1315,7 @@ function trackWeatherMarkup(track) {
       cyclones: weather.cyclones === 1 ? t('1 cyclone') : t('{count} cyclones', {count: weather.cyclones}),
       fronts: weather.fronts === 1 ? t('1 front') : t('{count} fronts', {count: weather.fronts}) })
     : t('no storm within reach');
-  const rows = (weather.timeline || []).map(row => `<li><strong>${escapeHtml(row.day)}</strong><span>${escapeHtml(row.date)} · ${escapeHtml(row.at_sea ? t('at sea') : t('ashore'))} · ${escapeHtml(t('wind {speed} m/s toward {direction}', {speed: row.wind_ms, direction: row.wind_toward}))} · ${escapeHtml(row.temperature_c)} °C${groundRowNote(row) ? ` · ${escapeHtml(groundRowNote(row))}` : ''}${(row.flags || []).length ? ` · ${escapeHtml(row.flags.join(' · '))}` : ''}</span></li>`).join('');
+  const rows = (weather.timeline || []).map(row => `<li><strong>${escapeHtml(row.day)}</strong><span>${escapeHtml(row.date)} · ${escapeHtml(row.at_sea ? t('at sea') : t('ashore'))} · ${escapeHtml(t('wind {speed} m/s toward {direction}', {speed: row.wind_ms, direction: row.wind_toward}))} · ${escapeHtml(Units.format('temperature-c', row.temperature_c))}${groundRowNote(row) ? ` · ${escapeHtml(groundRowNote(row))}` : ''}${(row.flags || []).length ? ` · ${escapeHtml(row.flags.join(' · '))}` : ''}</span></li>`).join('');
   const tides = (weather.tides || []).map(row => `<li><strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.state)} · ${escapeHtml(t('{range} m range', {range: row.expected_range_m}))}</span></li>`).join('');
   return `<details class="campaign-track-weather">
     <summary><span class="campaign-track-verdict is-${escapeHtml(weather.verdict)}">${escapeHtml(weather.verdict)}</span> ${escapeHtml(t('leaves {date} · {days} days · {storms}', {date: weather.departure_date, days: weather.adjusted_days, storms}))}</summary>

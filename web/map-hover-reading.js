@@ -14,12 +14,9 @@
   if (root) root.AtlasMapHoverReading = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
-  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
-  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
-  // A figure as the reader's language writes it (web/formatting.js): an
-  // English interface keeps the device's own, as toLocaleString() wrote it.
-  const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
-    ?? ((number, given) => number.toLocaleString(undefined, given)))(value, options, null);
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
+  const measure = (kind, value, digits, options = {}) => Units.format(kind, value, { digits, ...options });
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -62,7 +59,14 @@
   function readingText(kind, source) {
     if (!source) return '';
     const reading = globalThis.AtlasInterfaceLanguage?.sayAll?.(source) ?? source;
-    if (kind === 'layer') return reading.layer_reading?.line || t('No saved reading at this cell');
+    if (kind === 'layer') {
+      const scalar = reading.layer_reading;
+      const unit = Units.kindForMetricUnit(scalar?.unit);
+      if (unit && scalar.label && scalar.value != null) {
+        return t('{label}: {value}', { label: scalar.label, value: measure(unit, scalar.value, 2) });
+      }
+      return scalar?.line || t('No saved reading at this cell');
+    }
     if (kind === 'species') {
       const line = source.species?.line || '';
       return globalThis.AtlasInterfaceLanguage?.say?.(source.species?.i18n?.line, line) ?? line;
@@ -77,23 +81,23 @@
       const w = reading.wind;
       if (!w) return '';
       const from = w.from ? t('from the {direction}', { direction: w.from }) : t('calm');
-      return t('{belt}: {from}, {speed} m/s — {why}', {
-        belt: w.belt, from, speed: decimalText(Number(w.speed).toFixed(1)), why: w.why });
+      return t('{belt}: {from}, {speed} — {why}', {
+        belt: w.belt, from, speed: measure('wind-ms', w.speed, 1, { fixed: true }), why: w.why });
     }
     if (kind === 'biome') {
       const parts = [];
       if (reading.biome) parts.push(reading.biome.name);
       if (reading.koppen) parts.push(`${reading.koppen.code} ${reading.koppen.name}`);
-      if (reading.temperature_c != null) parts.push(`${reading.temperature_c} °C`);
-      if (reading.precipitation_mm != null) parts.push(`${reading.precipitation_mm} mm`);
+      if (reading.temperature_c != null) parts.push(measure('temperature-c', reading.temperature_c));
+      if (reading.precipitation_mm != null) parts.push(measure('precipitation-mm', reading.precipitation_mm));
       return parts.join(' · ');
     }
     if (kind === 'temperature') {
-      return reading.temperature_c != null ? t('{value} °C annual mean', { value: reading.temperature_c })
+      return reading.temperature_c != null ? t('{value} annual mean', { value: measure('temperature-c', reading.temperature_c) })
         + (reading.koppen ? ` · ${reading.koppen.code}` : '') : '';
     }
     if (kind === 'precipitation') {
-      return reading.precipitation_mm != null ? t('{value} mm a year', { value: reading.precipitation_mm })
+      return reading.precipitation_mm != null ? t('{value} a year', { value: measure('precipitation-mm', reading.precipitation_mm) })
         + (reading.koppen ? ` · ${reading.koppen.code}` : '') : '';
     }
     if (kind === 'aridity') {
@@ -103,10 +107,10 @@
     if (kind === 'relief') {
       const parts = [];
       if (reading.elevation_m != null) {
-        const metres = Math.round(reading.elevation_m);
+        const height = measure('length-m', reading.elevation_m);
         parts.push(reading.land && reading.elevation_m < 0
-          ? t('{value} m below sea level', { value: Math.round(-reading.elevation_m) })
-          : reading.land ? `${metres} m` : t('sea floor {value} m', { value: metres }));
+          ? t('{value} below sea level', { value: measure('length-m', -reading.elevation_m) })
+          : reading.land ? height : t('sea floor {value}', { value: height }));
       }
       if (reading.biome) parts.push(reading.biome.name);
       return parts.join(' · ');
@@ -114,7 +118,7 @@
     if (kind === 'drainage') {
       const parts = [];
       if (reading.drainage_km2 != null && reading.land) {
-        parts.push(t('{value} km² drains through here', { value: deviceNumber(Math.round(reading.drainage_km2)) }));
+        parts.push(t('{value} drains through here', { value: measure('area-km2', reading.drainage_km2) }));
       }
       if (reading.biome) parts.push(reading.biome.name);
       return parts.join(' · ');

@@ -303,7 +303,7 @@
         }
       }
 
-      /* A measured bound in the author's units: "16–25 °C", "above 22 °C",
+      /* A measured bound in the author's units: "16 to 25 degrees", "above 22 degrees",
          "below 1,800 m"; depth reads "0–40 m" or "deeper than 150 m". */
       function needText(row) {
         const kind = units.kindForMetricUnit?.(row.unit);
@@ -315,7 +315,7 @@
         const tail = suffix ? ` ${suffix}` : '';
         const low = row.low == null ? null : Number(row.low);
         const high = row.high == null ? null : Number(row.high);
-        // "−12 to 8 °C", not "-12–8 °C", which reads as one number.
+        // "−12 to 8 degrees", not "-12–8 degrees", which reads as one number.
         if (low != null && high != null) {
           return low < 0 || high < 0
             ? t('{low} to {high}', { low: shown(low), high: shown(high) }) + tail

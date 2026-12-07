@@ -28,10 +28,9 @@
   if (root) root.AtlasContinentWeather = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function continentWeatherModule() {
   'use strict';
-  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
-  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
-  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
-  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
+  const measure = (kind, value, digits, options = {}) => Units.format(kind, value, { digits, ...options });
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
@@ -393,28 +392,28 @@
       const rows = [
         [t('Date'), say(reading.i18n?.date, reading.date)],
         [t('Season'), season],
-        [t('Temperature'), `${decimalText(unsignedZero(Number(reading.temperature_c).toFixed(1)))} °C`],
+        [t('Temperature'), `${measure('temperature-c', reading.temperature_c, 1, { fixed: true })}`],
         [t('Rain'), reading.wet ? t('Wet') : t('Dry')],
-        [t('Wind'), t('{speed} m/s toward {compass}', { speed: decimalText(Number(reading.wind_ms).toFixed(1)), compass: compassWord(reading.wind_toward) })],
+        [t('Wind'), t('{speed} toward {compass}', { speed: measure('wind-ms', reading.wind_ms, 1), compass: compassWord(reading.wind_toward) })],
       ];
       for (const storm of reading.storms || []) {
         const kind = storm.kind === 'frontal' ? t('winter front') : storm.kind === 'cyclone' ? t('cyclone') : storm.kind;
-        rows.push([t('Storm'), t('{name}, {km} km away', { name: storm.name || kind, km: storm.distance_km })]);
-        if (storm.gust) rows.push([t('Gusts'), t('{speed} m/s', { speed: storm.gust })]);
+        rows.push([t('Storm'), t('{name}, {km} away', { name: storm.name || kind, km: measure('distance-km', storm.distance_km) })]);
+        if (storm.gust) rows.push([t('Gusts'), measure('wind-ms', storm.gust)]);
       }
       for (const spell of reading.spells || []) {
         rows.push(spell.kind === 'heatwave'
-          ? [t('Heatwave'), t('up to {temperature} °C', { temperature: spell.temperature_c })]
-          : [t('Cold snap'), t('down to {temperature} °C', { temperature: spell.temperature_c })]);
+          ? [t('Heatwave'), t('up to {temperature}', { temperature: measure('temperature-c', spell.temperature_c) })]
+          : [t('Cold snap'), t('down to {temperature}', { temperature: measure('temperature-c', spell.temperature_c) })]);
       }
       const extremes = reading.extremes || {};
       if (extremes.heatwave_days != null) {
-        rows.push([t('Heatwaves'), t('{days} days a year, peak {temperature} °C', {
-          days: extremes.heatwave_days, temperature: extremes.heatwave_peak_c })]);
+        rows.push([t('Heatwaves'), t('{days} days a year, peak {temperature}', {
+          days: extremes.heatwave_days, temperature: measure('temperature-c', extremes.heatwave_peak_c) })]);
       }
       if (extremes.gust_1yr_ms != null) {
-        rows.push([t('Strongest gusts'), t('{yearly} m/s a year, {decade} m/s a decade', {
-          yearly: extremes.gust_1yr_ms, decade: extremes.gust_10yr_ms })]);
+        rows.push([t('Strongest gusts'), t('{yearly} a year, {decade} a decade', {
+          yearly: measure('wind-ms', extremes.gust_1yr_ms), decade: measure('wind-ms', extremes.gust_10yr_ms) })]);
       }
       // A plain block: the cell inspector makes its own <section>s tabs.
       return `<div class="continent-weather-today" data-weather-today="${escapeHtml(reading.step)}">

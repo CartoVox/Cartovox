@@ -9,6 +9,8 @@
   if (root) root.AtlasPlaceClimate = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function placeClimateModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure from toFixed in the reader's decimal mark (web/formatting.js).
   const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
@@ -85,13 +87,12 @@
   }
 
   function temperature(value) {
-    if (value == null) return '—';
-    return current.units === 'imperial' ? `${decimalText(unsignedZero((value * 9 / 5 + 32).toFixed(1)))} °F` : `${decimalText(unsignedZero(Number(value).toFixed(1)))} °C`;
+    return Units.format('temperature-c', value, { system: current.units, fixed: true });
   }
 
   function rain(value) {
-    if (value == null) return '—';
-    return current.units === 'imperial' ? `${decimalText((value / 25.4).toFixed(2))} in` : `${Math.round(value)} mm`;
+    const digits = current.units === 'imperial' ? 2 : 0;
+    return Units.format('precipitation-mm', value, { system: current.units, digits, fixed: true });
   }
 
   /* The climate box: a row per measure, a column per month and the year. */
@@ -206,8 +207,8 @@
       // globe's degrees.
       const hub = data.place?.disc;
       if (hub && !place.name) {
-        const where = t('{distance} km from the hub, bearing {bearing}°', {
-          distance: decimalText(Math.round(Number(hub.distance_km) || 0)), bearing: decimalText(Math.round(Number(hub.bearing_deg) || 0)) });
+        const where = t('{distance} from the hub, bearing {bearing}°', {
+          distance: Units.format('distance-km', hub.distance_km, { system: place.units }), bearing: decimalText(Math.round(Number(hub.bearing_deg) || 0)) });
         // A two-sided disc says which face the place is on.
         const face = hub.face === 'back' ? t('The back') : hub.face === 'front' ? t('The front') : '';
         host.querySelector('#place-climate-title').textContent = face ? `${where} · ${face}` : where;
@@ -246,7 +247,7 @@
     build(doc);
     current = {
       worldId: options.worldId, lat: Number(options.lat), lon: Number(options.lon),
-      name: options.name || '', units: options.units || 'metric',
+      name: options.name || '', units: options.units || Units.current(),
       fetch: options.fetch || ((...args) => globalThis.fetch(...args)), view: 'chart',
     };
     const title = current.name || `${decimalText(Math.abs(current.lat).toFixed(2))}°${current.lat >= 0 ? 'N' : 'S'} · ${decimalText(Math.abs(current.lon).toFixed(2))}°${current.lon >= 0 ? 'E' : 'W'}`;

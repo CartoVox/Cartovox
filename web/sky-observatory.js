@@ -2,6 +2,7 @@
 (function attach(root,factory){'use strict';const api=Object.freeze(factory());
  if(typeof module!=='undefined'&&module.exports)module.exports=api;if(root)root.AtlasSkyObservatory=api;
 }(typeof globalThis!=='undefined'?globalThis:this,function(){'use strict';
+ const Units=typeof module!=='undefined'&&module.exports?require('./units.js'):globalThis.AtlasUnits;
  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
  // A figure as the reader's language writes it (web/formatting.js): an
@@ -40,13 +41,13 @@
  /* The world beside Earth (world/planet_comparison.py): each row's label,
     with its unit, and its decimals. A row whose change is a difference
     (degrees) says "+2.4", the rest say how many times Earth's. */
- const EARTH_ROWS={radius_km:['Radius (km)',0],surface_area_mkm2:['Surface area (million km²)',1],gravity_ms2:['Surface gravity (m/s²)',2],
+ const EARTH_ROWS={radius_km:['Radius',0,'distance-km'],surface_area_mkm2:['Surface area',1,'million-area-km2'],gravity_ms2:['Surface gravity (m/s²)',2],
   day_hours:['Day (hours)',1],year_local_days:['Year (its own days)',1],year_earth_days:['Year (Earth days)',1],axial_tilt_deg:['Axial tilt (°)',1],
   eccentricity:['Orbital eccentricity',3],starlight_wm2:['Starlight (W/m²)',0],surface_pressure_bar:['Surface pressure (bar)',2],
-  mean_temperature_c:['Mean temperature (°C)',1],mean_rain_mm:['Rain a year, world mean (mm)',0],land_pct:['Land (% of the surface)',1],
-  ice_sheet_mkm2:['Ice sheets (million km²)',2],mean_land_height_m:['Mean land height (m)',0],highest_m:['Highest point (m)',0],
-  deepest_m:['Deepest point (m)',0],moon_mass:['Moon mass (Moons)',2],moon_distance_km:['Moon distance (km)',0],
-  month_local_days:['Month (its own days)',2],longest_river_km:['Longest river (km)',0]};
+  mean_temperature_c:['Mean temperature',1,'temperature-c'],mean_rain_mm:['Rain a year, world mean',0,'precipitation-mm'],land_pct:['Land (% of the surface)',1],
+  ice_sheet_mkm2:['Ice sheets',2,'million-area-km2'],mean_land_height_m:['Mean land height',0,'length-m'],highest_m:['Highest point',0,'length-m'],
+  deepest_m:['Deepest point',0,'length-m'],moon_mass:['Moon mass (Moons)',2],moon_distance_km:['Moon distance',0,'distance-km'],
+  month_local_days:['Month (its own days)',2],longest_river_km:['Longest river',0,'distance-km']};
  const formatNumber=(value,digits)=>deviceNumber(Number(value),{minimumFractionDigits:digits,maximumFractionDigits:digits,signDisplay:'negative'});
  /* The night sky's dome at a sun height, zenith then horizon: night below
     18 degrees down, blending through astronomical, nautical and civil
@@ -62,9 +63,12 @@
  /* How a row differs from Earth's, in a few characters. Exported for tests. */
  function earthChange(row){
   if(row.world===null||row.world===undefined)return row.moonless?t('No moon'):'—';
-  const digits=EARTH_ROWS[row.id]?.[1]??1;
+  const [,digits=1,kind]=EARTH_ROWS[row.id]||[];
   if(row.ratio===null||row.ratio===undefined){
-   const step=10**-digits;if(Math.abs(row.difference)<step/2)return t('As Earth');
+   const differenceKind=kind==='temperature-c'?'temperature-delta-c':kind;
+   const difference=differenceKind?Units.convert(differenceKind,row.difference):row.difference;
+   const step=10**-digits;if(Math.abs(difference)<step/2)return t('As Earth');
+   if(differenceKind)return Units.format(differenceKind,row.difference,{digits,sign:true});
    return `${row.difference>0?'+':'−'}${formatNumber(Math.abs(row.difference),digits)}`;
   }
   if(Math.abs(row.ratio-1)<.005)return t('As Earth');
@@ -90,9 +94,10 @@
  }
  function earthTable(body){
   const radius=body.rows.find(row=>row.id==='radius_km')?.world||6371;
-  const rows=body.rows.filter(row=>EARTH_ROWS[row.id]).map(row=>{const[label,digits]=EARTH_ROWS[row.id];
-   const world=row.world===null||row.world===undefined?'—':formatNumber(row.world,digits);
-   return `<tr data-earth-row="${escape(row.id)}"><th scope="row">${escape(t(label))}</th><td>${escape(world)}</td><td>${escape(formatNumber(row.earth,digits))}</td><td>${escape(earthChange(row))}</td></tr>`;}).join('');
+  const rows=body.rows.filter(row=>EARTH_ROWS[row.id]).map(row=>{const[label,digits,kind]=EARTH_ROWS[row.id];
+   const figure=value=>kind?Units.format(kind,value,{digits:kind==='precipitation-mm'&&Units.current()==='imperial'?1:digits}):formatNumber(value,digits);
+   const world=row.world===null||row.world===undefined?'—':figure(row.world);
+   return `<tr data-earth-row="${escape(row.id)}"><th scope="row">${escape(t(label))}</th><td>${escape(world)}</td><td>${escape(figure(row.earth))}</td><td>${escape(earthChange(row))}</td></tr>`;}).join('');
   return `${earthDiscs(radius)}<table class="sky-earth-table"><thead><tr><th scope="col">${escape(t('Figure'))}</th><th scope="col">${escape(t('This world'))}</th><th scope="col">${escape(t('Earth'))}</th><th scope="col">${escape(t('Change'))}</th></tr></thead><tbody>${rows}</tbody></table>`
    +(body.rotation==='retrograde'?`<p class="side-note">${escape(t('This world turns backwards: its sun rises in the west.'))}</p>`:'')
    +runawayNote(body.runaway_greenhouse)

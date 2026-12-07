@@ -27,6 +27,8 @@
   if (root) root.AtlasFlatWorldMap = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function flatWorldMapModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const say = (message, english) => globalThis.AtlasInterfaceLanguage?.say?.(message, english) ?? english;
@@ -84,9 +86,9 @@
     const signed = value => (value >= 0 ? '+' : '−') + grouped(Math.abs(value) * 100, 2);
     const rows = ring.air_holder === 'field'
       ? [[t('Air held by'), t('A transparent field holds the air at both edges: walk to the rim and look out into space.')]]
-      : [[t('Air held by the rim walls'), t('{share}% (scale height {height} km at {temperature} °C)', {
-        share: percent(ring.air_retained), height: grouped(ring.scale_height_km, 1),
-        temperature: grouped(ring.air_temperature_c, 1) })]];
+      : [[t('Air held by the rim walls'), t('{share}% (scale height {height} at {temperature})', {
+        share: percent(ring.air_retained), height: Units.format('distance-km', ring.scale_height_km, { digits: 1 }),
+        temperature: Units.format('temperature-c', ring.air_temperature_c) })]];
     if (ring.air_warning) {
       rows.push([t('Air warning'), t('The rim walls are too low to hold the air: {lost}% spills over the rims. Raise them to about {needed} m.', {
         lost: percent(1 - ring.air_retained),
@@ -112,8 +114,8 @@
     }
     if (ring.transit_kmh > 0) {
       rows.push(
-        [t('Rim transit'), t('Round the ring in {hours} h at {speed} km/h', {
-          hours: grouped(ring.transit_hours_round, 1), speed: grouped(ring.transit_kmh) })],
+        [t('Rim transit'), t('Round the ring in {hours} h at {speed}', {
+          hours: grouped(ring.transit_hours_round, 1), speed: Units.format('speed-kmh', ring.transit_kmh) })],
         [t('Weight on the rim transit'), t('{spinward}% spinward, {antispinward}% antispinward', {
           spinward: signed(ring.transit_weight_change.spinward),
           antispinward: signed(ring.transit_weight_change.antispinward) })],
@@ -134,12 +136,12 @@
     const earths = value => grouped((Number(value) || 0) / 9.80665, 2);
     return [
       [t('Terrain pattern'), t(TORUS_LANDFORMS[torus.landform] || TORUS_LANDFORMS.continental)],
-      [t('Major radius R (km)'), grouped(torus.major_km)],
-      [t('Tube radius r (km)'), grouped(torus.minor_km)],
+      [t('Major radius R'), Units.format('distance-km', torus.major_km)],
+      [t('Tube radius r'), Units.format('distance-km', torus.minor_km)],
       [t('Aspect R / r'), grouped(torus.aspect, 2)],
-      [t('Outer equator (km round)'), grouped(torus.outer_circumference_km)],
-      [t('Inner equator (km round)'), grouped(torus.inner_circumference_km)],
-      [t('Round the tube (km)'), grouped(torus.tube_circumference_km)],
+      [t('Outer equator'), Units.format('distance-km', torus.outer_circumference_km)],
+      [t('Inner equator'), Units.format('distance-km', torus.inner_circumference_km)],
+      [t('Round the tube'), Units.format('distance-km', torus.tube_circumference_km)],
       ...tubeFacts(torus.tube),
       [t('Mass'), t('{mass} Earth masses', { mass: grouped(torus.mass_earths, 3) })],
       [t('Day length (hours)'), grouped(torus.spin_hours, 2)],
@@ -162,11 +164,11 @@
   function tubeFacts(tube) {
     if (!tube) return [];
     const percent = Math.round((Number(tube.wide_by) - 1) * 100);
-    const size = { width: grouped(tube.width_km), height: grouped(tube.height_km), percent };
-    const shape = tube.round || percent < 1 ? t('Round, {width} km across', size)
-      : tube.point === 'inward' ? t('{width} km wide and {height} km tall: {percent}% wider than tall, its narrow end toward the hole', size)
-        : tube.point === 'outward' ? t('{width} km wide and {height} km tall: {percent}% wider than tall, its narrow end outward', size)
-          : t('{width} km wide and {height} km tall: {percent}% wider than tall', size);
+    const size = { width: Units.format('distance-km', tube.width_km), height: Units.format('distance-km', tube.height_km), percent };
+    const shape = tube.round || percent < 1 ? t('Round, {width} across', size)
+      : tube.point === 'inward' ? t('{width} wide and {height} tall: {percent}% wider than tall, its narrow end toward the hole', size)
+        : tube.point === 'outward' ? t('{width} wide and {height} tall: {percent}% wider than tall, its narrow end outward', size)
+          : t('{width} wide and {height} tall: {percent}% wider than tall', size);
     const rows = [[t('Tube shape'), shape]];
     if (Number(tube.scale) !== 1) {
       rows.push([t('Tube shape'), t('The author’s: {scale}× the departure from round physics gives.', { scale: grouped(tube.scale, 2) })]);
@@ -182,14 +184,13 @@
 
   /* The card's facts, as [label, value] rows. */
   function facts(card) {
-    const range = (stat, unit, digits = 0) => (stat
-      ? t('{low} to {high} {unit}', { low: grouped(stat.min, digits), high: grouped(stat.max, digits), unit })
-      : '—');
+    const range = (stat, kind, digits = 0) => stat
+      ? Units.range(kind, [stat.min, stat.max], { digits, separator: ` ${t('to')} ` }) : '—';
     const sheet = card.sheet_km || [0, 0];
     const grid = card.grid || {};
     const settings = card.workshop?.settings || {};
     return [
-      [t('Sheet'), t('{width} × {height} km', { width: grouped(sheet[0]), height: grouped(sheet[1]) })],
+      [t('Sheet'), t('{width} × {height}', { width: Units.format('distance-km', sheet[0]), height: Units.format('distance-km', sheet[1]) })],
       ...(card.ringworld ? [
         ...(settings.ring_globe ? [
           [t('Terrain source'), settings.ring_globe],
@@ -197,21 +198,21 @@
           [t('Ascending node longitude (°)'), grouped(settings.ring_node_deg, 2)],
         ] : [[t('Terrain pattern'), t(({continental: 'Continental belt', archipelago: 'Island chains',
           spine: 'Continental spine', strait: 'Central strait', braided: 'Braided ridges'})[card.ringworld.landform] || 'Continental belt')]]),
-        [t('Circumference (km)'), grouped(card.ringworld.circumference_km)],
-        [t('Belt width (km)'), grouped(card.ringworld.width_km)],
+        [t('Circumference'), Units.format('distance-km', card.ringworld.circumference_km)],
+        [t('Belt width'), Units.format('distance-km', card.ringworld.width_km)],
         [t('Surface gravity (m/s²)'), grouped(card.ringworld.gravity_ms2, 2)],
         [t('Spin period (hours)'), grouped(card.ringworld.rotation_hours, 2)],
-        [t('Radius (km)'), grouped(card.ringworld.radius_km, 1)],
+        [t('Radius'), Units.format('distance-km', card.ringworld.radius_km, { digits: 1 })],
         ...(card.ringworld.rpm == null ? [] : [
           [t('Revolutions per minute'), grouped(card.ringworld.rpm, 5)],
-          [t('Rim speed (km/s)'), grouped(card.ringworld.speed_kms, 3)],
+          [t('Rim speed'), Units.format('speed-kms', card.ringworld.speed_kms, { digits: 3 })],
           [t('Gravity from spin (m/s²)'), grouped(card.ringworld.spin_gravity_ms2, 3)],
         ]),
         ...engineeringFacts(card.ringworld),
         ...(card.ringworld.physics_note ? [[t('Lore explanation (optional)'), card.ringworld.physics_note]] : []),
         [t('Spin direction'), t(card.ringworld.rotation_direction === 'retrograde' ? 'Retrograde' : 'Prograde')],
         [t('Shadow screens'), grouped(card.sun === 'orbital' || card.ringworld.daylight_fraction === 1 ? 0 : card.ringworld.screens)],
-        ...(card.ringworld.air_holder === 'field' ? [] : [[t('Rim height (m)'), grouped(card.ringworld.rim_height_m)]]),
+        ...(card.ringworld.air_holder === 'field' ? [] : [[t('Rim height'), Units.format('length-m', card.ringworld.rim_height_m)]]),
         [t('Incident light (W/m²)'), grouped(card.ringworld.lamp_wm2)],
         [t('Lighting cycle (hours)'), grouped(card.ringworld.cycle_hours)],
         [t('Daylight fraction'), grouped(card.ringworld.daylight_fraction, 2)],
@@ -219,13 +220,13 @@
       ...torusFacts(card.torus),
       [t('The edge'), t(EDGE_WORDS[card.edge] || EDGE_WORDS.sea)],
       [t('The sun'), t(SUN_WORDS[card.sun] || SUN_WORDS.circling)],
-      [t('Cells'), t('{columns} × {rows}, {km} km each', {
-        columns: grouped(grid.width), rows: grouped(grid.height), km: grouped(grid.cell_km, 1) })],
+      [t('Cells'), t('{columns} × {rows}, {km} each', {
+        columns: grouped(grid.width), rows: grouped(grid.height), km: Units.format('distance-km', grid.cell_km, { digits: 1 }) })],
       [t('Land'), t('{share}% of the world', { share: grouped((card.land_share || 0) * 100, 1) })],
       [t('Tectonic plates'), grouped(card.plates)],
-      [t('Heights'), range(card.elevation_m, 'm')],
-      [t('Temperature on land'), range(card.temperature_c, '°C', 1)],
-      [t('Rain on land'), range(card.rain_mm, 'mm')],
+      [t('Heights'), range(card.elevation_m, 'length-m')],
+      [t('Temperature on land'), range(card.temperature_c, 'temperature-c', 1)],
+      [t('Rain on land'), range(card.rain_mm, 'precipitation-mm', Units.current() === 'imperial' ? 1 : 0)],
     ];
   }
 
@@ -817,7 +818,7 @@
             tile.setAttribute('aria-pressed', 'true');
             selected = extent;
             active = tile;
-            status.textContent = label + ' · ' + t('{width} × {height} km', {width: grouped(sectorWidth), height: grouped(side)});
+            status.textContent = label + ' · ' + t('{width} × {height}', {width: Units.format('distance-km', sectorWidth), height: Units.format('distance-km', side)});
           });
           tile.className = 'belt-sector';
           tile.setAttribute('aria-pressed', 'false');

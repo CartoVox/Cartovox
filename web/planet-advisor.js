@@ -21,6 +21,8 @@
   if (root) root.AtlasPlanetAdvisor = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -116,7 +118,7 @@
     const bits = [];
     if (cradle.biome) bits.push(t(cradle.biome));
     if (Number.isFinite(cradle.precip_mm)) bits.push(`${Math.round(cradle.precip_mm)} mm`);
-    if (Number.isFinite(cradle.temp_annual_c)) bits.push(`${cradle.temp_annual_c.toFixed(0)} °C`);
+    if (Number.isFinite(cradle.temp_annual_c)) bits.push(Units.format('temperature-c', cradle.temp_annual_c, { digits: 0 }));
     // The world's own coastal line (civilization.COASTAL_KM), not a number of its own.
     if (cradle.coastal) bits.push(t('coastal'));
     if (cradle.port) bits.push(t('harbour'));

@@ -20,6 +20,8 @@
   if (root) root.AtlasContinentGazetteer = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function continentGazetteerModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -82,14 +84,7 @@
   /* A measure in the author's units (units.js), or metric without it. */
   function measure(kind, value, digits = null) {
     if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
-    const units = globalThis.AtlasUnits;
-    const options = digits === null ? {} : { digits };
-    if (units?.format) return units.format(kind, Number(value), options);
-    const suffix = {
-      'distance-km': 'km', 'area-km2': 'km²', 'length-m': 'm', 'temperature-c': '°C',
-      'precipitation-mm-year': 'mm/year', 'flow-m3s': 'm³/s',
-    }[kind] || '';
-    return `${grouped(value, digits ?? 1)} ${suffix}`.trim();
+    return Units.format(kind, value, { digits });
   }
 
   function kindLabel(kind, placeClass = null) {
@@ -254,8 +249,8 @@
     // On a disc a place is so far from the hub, on a bearing, as the map's
     // own readings say it (world/region_gazetteer.py _on_disc).
     if (dossier.hub) {
-      rows.unshift([t('Where'), t('{distance} km from the hub, bearing {bearing}°', {
-        distance: grouped(dossier.hub.distance_km), bearing: grouped(dossier.hub.bearing_deg) })]);
+      rows.unshift([t('Where'), t('{distance} from the hub, bearing {bearing}°', {
+        distance: measure('distance-km', dossier.hub.distance_km, 0), bearing: grouped(dossier.hub.bearing_deg) })]);
     }
     const focus = focusable(dossier)
       ? `<button type="button" class="btn btn-primary btn-sm" data-continent-focus="${escapeHtml(id)}">${escapeHtml(t('Focus'))}</button>`

@@ -16,6 +16,8 @@
   if (root) root.AtlasManuscriptScenes = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function manuscriptScenesModule(Text, World) {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
@@ -405,8 +407,8 @@
         parts.push(`<div class="ms-world-group"><h5 data-i18n="Daylight">Daylight</h5>${fact(t('Sunrise'), data.daylight.sunrise)}${fact(t('Sunset'), data.daylight.sunset)}${fact(t('Hours of light'), data.daylight.hours)}${fact(t('At this hour'), data.daylight.hour_word)}${fact(t('Note'), data.daylight.note)}</div>`);
       }
       if (data.weather) {
-        const next = (data.weather.next || []).map(row => `<li>${escapeHtml(t('Day {day}: {sky}, {water}, {temperature} °C', { day: row.day, sky: row.sky, water: row.water, temperature: row.temperature_c }))}</li>`).join('');
-        parts.push(`<div class="ms-world-group"><h5 data-i18n="Weather">Weather</h5>${fact(t('Sky'), `${data.weather.sky}, ${data.weather.water}`)}${fact(t('Temperature'), `${data.weather.temperature_c} °C`)}${fact(t('Wind'), t('{wind} from the {direction}', { wind: data.weather.wind, direction: data.weather.wind_from }))}
+        const next = (data.weather.next || []).map(row => `<li>${escapeHtml(t('Day {day}: {sky}, {water}, {temperature}', { day: row.day, sky: row.sky, water: row.water, temperature: Units.format('temperature-c', row.temperature_c) }))}</li>`).join('');
+        parts.push(`<div class="ms-world-group"><h5 data-i18n="Weather">Weather</h5>${fact(t('Sky'), `${data.weather.sky}, ${data.weather.water}`)}${fact(t('Temperature'), Units.format('temperature-c', data.weather.temperature_c))}${fact(t('Wind'), t('{wind} from the {direction}', { wind: data.weather.wind, direction: data.weather.wind_from }))}
           ${(data.weather.storms || []).map(storm => fact(t('Storm'), t('{storm} {km} km away, winds {wind} m/s', { storm: storm.name || storm.kind, km: storm.distance_km, wind: storm.wind }))).join('')}
           ${next ? `<ul class="ms-world-next">${next}</ul>` : ''}${data.weather.source === 'seasons' ? '<p class="ms-world-note" data-i18n="From the four saved seasons, not day by day.">From the four saved seasons, not day by day.</p>' : ''}</div>`);
       }

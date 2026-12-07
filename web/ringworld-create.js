@@ -11,7 +11,7 @@
      ring (air_retained, engineering): the share of an isothermal
      atmosphere below the rim walls' tops in the spin's falling gravity, and
      the specific strength the spinning floor's hoop tension asks (rim speed
-     squared). Create assumes a 15 °C belt before the ring is built. */
+     squared). Create assumes a 15 Celsius belt before the ring is built. */
   const AIR_MOLAR_KG = 0.0289644;
   const GAS_CONSTANT = 8.314462618;
   const AIR_HELD_WARNING = 0.99;
@@ -323,7 +323,7 @@
         speed_kms: tau * radius / (3600 * hours)});
       const percent = value => (value * 100).toLocaleString(undefined, {maximumFractionDigits: 2});
       const lines = [field ? t('A transparent field holds the air at both edges: walk to the rim and look out into space.')
-        : t('Air held by the rim walls: {share}% at 15 °C', {share: percent(habitat.air_retained)})];
+        : t('Air held by the rim walls: {share}% at {temperature}', {share: percent(habitat.air_retained), temperature: window.AtlasUnits.format('temperature-c', 15)})];
       if (!field && habitat.air_warning) {
         lines.push(t('The rim walls are too low to hold the air: {lost}% spills over the rims. Raise them to about {needed} m.', {
           lost: percent(1 - habitat.air_retained),

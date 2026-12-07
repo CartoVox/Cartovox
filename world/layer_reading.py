@@ -129,8 +129,10 @@ def reading(directory, view, row, col, parameters=None):
         if named:
             return dict(value=value, line=Text("{label}: {value}", label=_named(label),
                                                value=_named(named["label"])))
-        return dict(value=value, line=Text("{label}: {value}", label=_named(label),
-                                           value=_reading_value(value, scale.get('unit', ''))))
+        unit = scale.get("unit", "")
+        return dict(value=value, unit=unit, label=_named(label),
+                    line=Text("{label}: {value}", label=_named(label),
+                              value=_reading_value(value, unit)))
     return dict(value=value, line=Text("{title}: nothing drawn here", title=Text(_view_title(view))))
 
 

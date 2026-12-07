@@ -34,12 +34,12 @@
     ?? ((number, given) => number.toLocaleString('en-GB', given)))(value, options, 'en-GB');
   // A figure from toFixed in the reader's decimal mark (web/formatting.js).
   const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
-  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
-  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // The workbench's words in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
 
   const TYPED = Object.freeze({
     '<f4': Float32Array, '<i2': Int16Array, '<u2': Uint16Array,
@@ -155,7 +155,7 @@
         }
       }
       if (land > 0) {
-        rows.push(['Mean land temperature', `${decimalText(unsignedZero((warmth / land).toFixed(1)))} °C`]);
+        rows.push(['Mean land temperature', Units.format('temperature-c', warmth / land, { digits: 1, fixed: true })]);
         const top = [...area.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
         rows.push(['Most of the land is', top.map(([id, value]) =>
           `${names[id] || 'unclassified'} ${percent(value / land)}`).join(', ')]);
@@ -393,7 +393,7 @@
         const i = cellIndex(header, point.lat, point.lon);
         const name = header.biome_names?.[arrays.biome_id[i]];
         if (name) parts.push(name);
-        parts.push(t('{value} °C mean', { value: decimalText(unsignedZero((arrays.temperature_c[i] * (header.scales?.temperature_c || 0.1)).toFixed(1))) }));
+        parts.push(t('{value} mean', { value: Units.format('temperature-c', arrays.temperature_c[i] * (header.scales?.temperature_c || 0.1), { digits: 1 }) }));
         parts.push(t('{value} mm of rain a year', { value: localeNumber(Math.round(arrays.precipitation_mm[i])) }));
       }
       return parts.join(' · ');

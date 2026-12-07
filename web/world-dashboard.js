@@ -553,7 +553,7 @@
           ${regionRows.length ? `<dl class="dashboard-region-facts" aria-label="${escapeHtml(t('The region'))}">${regionRows
             .map(([term, said]) => `<div><dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(said)}</dd></div>`).join('')}</dl>`
             : regionWorld ? `<p class="dashboard-region-pending">${escapeHtml(regionWorld.disc
-              ? t('Disc world · {size} km across', { size: localeNumber(Number(regionWorld.disc.diameter_km || 0)) })
+              ? t('Disc world · {size} across', { size: displayUnit('distance-km', regionWorld.disc.diameter_km, 0) })
               : t('Region · {size}', { size: regionWorld.size }))} · ${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}</p>`
             : `<ul class="dashboard-facts">${facts.slice(0, 3).map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`}
           ${renderVersionUpdate(versionUpdate)}
@@ -1565,7 +1565,7 @@
             </label>
             ${status ? `<p role="status">${escapeHtml(status)}</p>` : ''}
             ${data ? `<p>${escapeHtml(t('Outlet cut · {count} cells · up to {depth} m deep', { count: value(data.cuts.length), depth: value(Math.round(data.depth_m)) }))}</p>
-            <p>${escapeHtml(t('Downstream · {count} land cells beyond the basin · {area} km² of contributing ground', { count: value(data.downstream_cells), area: value(data.catchment_km2) }))}</p>
+            <p>${escapeHtml(t('Downstream · {count} land cells beyond the basin · {area} of contributing ground', { count: value(data.downstream_cells), area: displayUnit('area-km2', data.catchment_km2, 0) }))}</p>
             <p>${escapeHtml(t('Downstream shows where water can drain on the saved ground. It does not estimate flood depth.'))}</p>
             <div class="map-basin-key">
               <span class="map-basin-key-basin">${escapeHtml(t('Basin'))}</span>

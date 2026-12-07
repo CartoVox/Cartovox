@@ -15,6 +15,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function customBiomesModule() {
     'use strict';
+    const Units = typeof module !== 'undefined' && module.exports
+      ? require('./units.js') : globalThis.AtlasUnits;
     const fill = (key, values = {}) => String(key).replace(/\{(\w+)\}/g,
       (match, name) => (name in values ? String(values[name]) : match));
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -48,8 +50,8 @@
     ]);
     // Each climate bound, its label and its step.
     const ENVELOPE = Object.freeze([
-      ['temp_mean_c', 'Mean year (°C)', 1], ['temp_warmest_c', 'Warmest month (°C)', 1],
-      ['temp_coldest_c', 'Coldest month (°C)', 1], ['rain_mm', 'Rain a year (mm)', 50],
+      ['temp_mean_c', 'Mean year ({unit})', 1], ['temp_warmest_c', 'Warmest month ({unit})', 1],
+      ['temp_coldest_c', 'Coldest month ({unit})', 1], ['rain_mm', 'Rain a year (mm)', 50],
       ['seasonality', 'How seasonal the rain is (0–1)', 0.05],
       ['elevation_m', 'Height (m)', 100], ['wetness', 'How wet the soil stays (0–1)', 0.05],
     ]);
@@ -189,7 +191,7 @@
       let species = options.species || null;
 
       const choiceList = (rows, chosen) => rows.map(([value, label]) =>
-        `<option value="${escapeHtml(value)}"${value === chosen ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('');
+        `<option value="${escapeHtml(value)}"${value === chosen ? ' selected' : ''}>${escapeHtml(t(label, { unit: Units.unit('temperature-c', 'metric') }))}</option>`).join('');
       const kindLabel = kind => t((KINDS.find(row => row[0] === kind) || KINDS[5])[1]);
 
       function card(biome, index) {
@@ -200,16 +202,16 @@
         const bounds = ENVELOPE.map(([key, label, step]) => {
           const bound = biome.envelope[key] || {};
           return `<div class="custom-biome-bound">
-              <span>${escapeHtml(t(label))}</span>
+              <span>${escapeHtml(t(label, { unit: Units.unit('temperature-c', 'metric') }))}</span>
               <input type="number" step="${step}" data-env="${key}" data-bound="min" value="${bound.min ?? ''}"
-                     placeholder="${escapeHtml(t('any'))}" aria-label="${escapeHtml(t('{label}, at least', { label: t(label) }))}">
+                     placeholder="${escapeHtml(t('any'))}" aria-label="${escapeHtml(t('{label}, at least', { label: t(label, { unit: Units.unit('temperature-c', 'metric') }) }))}">
               <input type="number" step="${step}" data-env="${key}" data-bound="max" value="${bound.max ?? ''}"
-                     placeholder="${escapeHtml(t('any'))}" aria-label="${escapeHtml(t('{label}, at most', { label: t(label) }))}">
+                     placeholder="${escapeHtml(t('any'))}" aria-label="${escapeHtml(t('{label}, at most', { label: t(label, { unit: Units.unit('temperature-c', 'metric') }) }))}">
             </div>`;
         }).join('');
         const replaces = FAMILIES.map(([family, label]) => `<label class="custom-biome-check">
             <input type="checkbox" data-replace="${family}"${biome.replaces.includes(family) ? ' checked' : ''}>
-            <span>${escapeHtml(t(label))}</span></label>`).join('');
+            <span>${escapeHtml(t(label, { unit: Units.unit('temperature-c', 'metric') }))}</span></label>`).join('');
         const picked = biome.signature_species || [];
         const available = species && [
           ...picked.map(id => species.find(row => row.id === id) || { id, name: id, author: true }),

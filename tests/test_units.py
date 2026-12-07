@@ -5,6 +5,7 @@ from source_helpers import english_markup
 
 
 import json
+import re
 import shutil
 import subprocess
 import textwrap
@@ -121,6 +122,41 @@ class UnitConversionTests(unittest.TestCase):
             "wind": "wind-ms",
             "relative": None,
         })
+
+
+def test_display_temperature_symbols_stay_in_the_unit_formatter():
+    pattern = re.compile(r"°C|&deg;C|&#0*176;C|\\u00[bB]0C")
+    leaks = [
+        f"{path.name}:{number}"
+        for path in sorted(WEB.glob("*.js")) if path.name != "units.js"
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        if pattern.search(line)
+    ]
+    assert not leaks, "Use AtlasUnits for Celsius: " + ", ".join(leaks)
+
+
+def test_weather_temperature_and_temperature_departure_use_different_conversions():
+    result = _run_units("""
+        const system = 'imperial';
+        process.stdout.write(JSON.stringify([
+          units.format('temperature-c', 27.1, {system}),
+          units.format('temperature-delta-c', 2, {system, sign: true}),
+          units.format('precipitation-mm', 25.4, {system}),
+          units.format('distance-km', 16.09344, {system}),
+        ]));
+    """)
+    assert result == ["80.8 °F", "+3.6 °F", "1 in", "10 mi"]
+
+
+def test_a_dynamic_map_reading_uses_the_same_display_units():
+    result = _run_units("""
+        const readings = require('./web/map-hover-reading.js');
+        globalThis.document = {documentElement: {getAttribute: () => 'imperial'}};
+        const data = {layer_reading: {label: 'Temperature', value: 20,
+          unit: units.unit('temperature-c', 'metric'), line: 'Metric fallback'}};
+        process.stdout.write(JSON.stringify(readings.readingText('layer', data)));
+    """)
+    assert result == "Temperature: 68 °F"
 
 
 class UnitIntegrationTests(unittest.TestCase):

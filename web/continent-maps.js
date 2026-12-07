@@ -60,6 +60,9 @@
   if (root) root.AtlasContinentMaps = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function continentMapsModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
+  const measure = (kind, value, digits, options = {}) => Units.format(kind, value, { digits, ...options });
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -255,7 +258,8 @@
 
   function areaText(km2) {
     const value = Number(km2) || 0;
-    return value >= 1e6 ? `${grouped(value / 1e6, 1)} M km²` : `${grouped(value)} km²`;
+    return value >= 1e6 ? measure('million-area-km2', value / 1e6, 1, { fixed: true })
+      : measure('area-km2', value, 0);
   }
 
   function bytesText(bytes) {
@@ -281,9 +285,9 @@
     const facts = [
       { label: t('Area'), value: areaText(row?.area_km2) },
       { label: t('Detail'), value: standard.tile_count === 1
-        ? t('{cell} km cells · 1 tile', { cell: grouped(standard.cell_km || 0, 1) })
-        : t('{cell} km cells · {tiles} tiles', {
-          cell: grouped(standard.cell_km || 0, 1), tiles: grouped(standard.tile_count || 0) }) },
+        ? t('{cell} cells · 1 tile', { cell: measure('distance-km', standard.cell_km || 0, 2) })
+        : t('{cell} cells · {tiles} tiles', {
+          cell: measure('distance-km', standard.cell_km || 0, 2), tiles: grouped(standard.tile_count || 0) }) },
     ];
     if (measured && status !== 'not_generated' && status !== 'building') {
       facts.push({ label: t('On disk'), value: bytesText(measured.disk_bytes) });
@@ -642,8 +646,8 @@
     },
     where(disc, lat, lon) {
       const at = discPlane.reading(disc, lat, lon);
-      return t('{distance} km from the hub, bearing {bearing}°', {
-        distance: grouped(Math.round(at.distance_km)), bearing: Math.round(at.bearing_deg) % 360 });
+      return t('{distance} from the hub, bearing {bearing}°', {
+        distance: measure('distance-km', at.distance_km), bearing: Math.round(at.bearing_deg) % 360 });
     },
     inside(disc, lat, lon) {
       return discPlane.reading(disc, lat, lon).distance_km <= Number(disc.rim_km);
@@ -2324,8 +2328,8 @@
       const opened = open;
       if (!subject.waitForGround) loadOverlays(opened);
       draw();
-      note(open.region ? regionNote(body) : t('{name}: the continent’s own fields at {cell} km cells', {
-        name: body.name || '', cell: grouped(body.frame.cell_km, 1) }));
+      note(open.region ? regionNote(body) : t('{name}: the continent’s own fields at {cell} cells', {
+        name: body.name || '', cell: measure('distance-km', body.frame.cell_km, 1) }));
       canvas?.focus({ preventScroll: true });
       dive();
       if (subject.waitForGround) {
@@ -2341,8 +2345,8 @@
         note(t('The world changed since this map was built; updating the tiles it reaches…'));
         sculpt().bringUpToDate(opened).then(() => {
           if (open !== opened) return;
-          note(opened.region ? regionNote(opened.info) : t('{name}: the continent’s own fields at {cell} km cells', {
-            name: opened.info.name || '', cell: grouped(opened.info.frame.cell_km, 1) }));
+          note(opened.region ? regionNote(opened.info) : t('{name}: the continent’s own fields at {cell} cells', {
+            name: opened.info.name || '', cell: measure('distance-km', opened.info.frame.cell_km, 1) }));
         });
       }
       return true;
@@ -2845,7 +2849,7 @@
     function regionNote(info) {
       const finest = info.frame.cell_km;
       const simulated = (info.steps || []).filter(step => step.kind === 'simulated').pop();
-      const cell = value => (value >= 1 ? `${grouped(value, 1)} km` : `${grouped(value * 1000)} m`);
+      const cell = value => (value >= 1 ? measure('distance-km', value, 1) : measure('length-m', value * 1000));
       return simulated && simulated.cell_km > finest * 1.01
         ? t('{name}: {cell} cells; climate and water are simulated at {climate}, finer relief and coasts are drawn to match', {
           name: regionTitle(info), cell: cell(finest), climate: cell(simulated.cell_km) })
@@ -4206,7 +4210,7 @@
       const km = open?.projection === 'laea' ? workedCellKm() : null;
       badge.hidden = !km;
       if (!km) return;
-      const cell = km >= 1 ? `${grouped(km, km >= 10 ? 0 : 1)} km` : `${grouped(km * 1000)} m`;
+      const cell = km >= 1 ? measure('distance-km', km, km >= 10 ? 0 : 1) : measure('length-m', km * 1000);
       const text = t('{cell} cells', { cell });
       if (badge.textContent !== text) {
         badge.textContent = text;
@@ -5086,18 +5090,20 @@
       // On a disc a place is so far from the hub, on a bearing; past the
       // rim is the Edge.
       const where = cell.hub
-        ? t('{distance} km from the hub, bearing {bearing}°', {
-          distance: grouped(cell.hub.distance_km), bearing: grouped(cell.hub.bearing_deg) })
+        ? t('{distance} from the hub, bearing {bearing}°', {
+          distance: measure('distance-km', cell.hub.distance_km), bearing: grouped(cell.hub.bearing_deg) })
         : `${grouped(Math.abs(cell.latitude), 2)}°${cell.latitude >= 0 ? 'N' : 'S'}, ${grouped(Math.abs(cell.longitude), 2)}°${cell.longitude >= 0 ? 'E' : 'W'}`;
       const rows = [
         [t('Where'), where],
         // A two-sided disc's cell says which face it is on.
         ...(cell.hub?.face ? [[t('Face'), cell.hub.face === 'back' ? t('The back') : t('The front')]] : []),
         [t('Ground'), cell.edge ? t('The Edge') : cell.land ? t('Land') : t('Sea')],
-        [t('Height'), `${grouped(cell.elevation_m)} m`],
-        [t('Temperature'), t('{mean} °C a year · {cold} to {warm} °C', {
-          mean: grouped(cell.temperature_c, 1), cold: grouped(cell.coldest_c, 1), warm: grouped(cell.warmest_c, 1) })],
-        [t('Rain'), `${grouped(cell.precipitation_mm)} mm`],
+        [t('Height'), measure('length-m', cell.elevation_m)],
+        [t('Temperature'), t('{mean} a year · {range}', {
+          mean: measure('temperature-c', cell.temperature_c, 1, { fixed: true }),
+          range: Units.range('temperature-c', [cell.coldest_c, cell.warmest_c], {
+            digits: 1, fixed: true, separator: ` ${t('to')} ` }) })],
+        [t('Rain'), measure('precipitation-mm', cell.precipitation_mm, Units.current() === 'imperial' ? 1 : 0)],
       ];
       if (cell.koppen) rows.push([t('Köppen'), `${cell.koppen.code} · ${cell.koppen.name}`]);
       // A continent's reading is of the finest level built where it lies.
@@ -5111,7 +5117,7 @@
       }
       if (cell.detail) {
         rows.push([t('Detail'), cell.detail === 'procedural'
-          ? t('Drawn to match its {cell} km climate cell', { cell: grouped(cell.climate_cell_km, 2) })
+          ? t('Drawn to match its {cell} climate cell', { cell: measure('distance-km', cell.climate_cell_km, 2) })
           : t('Simulated')]);
       }
       if (cell.rock) rows.push([t('Rock'), cell.rock]);
@@ -5122,16 +5128,17 @@
       if (cell.own_regions?.length) rows.push([t('Your regions'), cell.own_regions.map(row => row.name).join(', ')]);
       const world = cell.world_cell || {};
       const worldRows = [
-        [t('Height'), `${grouped(world.elevation_m)} m`],
-        [t('Temperature'), `${grouped(world.temperature_c, 1)} °C`],
-        [t('Rain'), `${grouped(world.precipitation_mm)} mm`],
+        [t('Height'), measure('length-m', world.elevation_m)],
+        [t('Temperature'), measure('temperature-c', world.temperature_c, 1, { fixed: true })],
+        [t('Rain'), measure('precipitation-mm', world.precipitation_mm, Units.current() === 'imperial' ? 1 : 0)],
       ];
       if (world.biome) worldRows.push([t('Biome'), world.biome]);
       const table = list => `<dl class="continent-reading">${list.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('')}</dl>`;
       const lead = cell.region
-        ? (cell.cell_km >= 1 ? t('A {cell} km cell of the region map', { cell: grouped(cell.cell_km, 2) })
-          : t('A {cell} m cell of the region map', { cell: grouped(cell.cell_km * 1000, cell.cell_km < 0.01 ? 1 : 0) }))
-        : t('A {cell} km cell of the continent map', { cell: grouped(cell.cell_km, 1) });
+        ? t('A {cell} cell of the region map', { cell: cell.cell_km >= 1
+          ? measure('distance-km', cell.cell_km, 2)
+          : measure('length-m', cell.cell_km * 1000, cell.cell_km < 0.01 ? 1 : 0) })
+        : t('A {cell} cell of the continent map', { cell: measure('distance-km', cell.cell_km, 1) });
       host.innerHTML = `<p class="continent-reading-note">${escapeHtml(lead)}</p>
         ${table(rows)}
         <h4 class="continent-reading-head">${escapeHtml(cell.hub ? t('The climate cell it lies in')

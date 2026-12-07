@@ -24,6 +24,8 @@
   if (root) root.AtlasCampaignBattle = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function campaignBattleModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure from toFixed in the reader's decimal mark (web/formatting.js).
   const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -233,7 +235,7 @@
       if (weather.source === 'none') return say(weather.i18n?.note, weather.note) || t('No weather year: clear weather is assumed.');
       if (weather.source === 'chosen') return t('Weather chosen: {condition}.', {condition: conditionWord(weather.condition)});
       const parts = [`${weather.date ? `${weather.date}: ` : ''}${conditionWord(weather.condition)}`,
-        weather.temperature_c != null ? `${weather.temperature_c} °C` : '',
+        weather.temperature_c != null ? Units.format('temperature-c', weather.temperature_c) : '',
         weather.wind_ms != null ? t('wind {speed} m/s', {speed: weather.wind_ms}) : ''];
       if (weather.storms?.length) parts.push(t('storm near: {places}', {places: weather.storms.join(', ')}));
       return t('Weather from the weather year, {details}.', {details: parts.filter(Boolean).join(', ')});

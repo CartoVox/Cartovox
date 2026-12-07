@@ -190,7 +190,7 @@
           ? seasons.map(season => `${Math.round(season.storage * 100)}%`).join(' / ') : null;
         return [
           ['Soil water by season', cellValue(full),
-            t("Share of the {capacity} mm the soil holds at field capacity, each season's mean.", { capacity: soil.capacity_mm })],
+            t("Share of the {capacity} the soil holds at field capacity, each season's mean.", { capacity: displayUnit('precipitation-mm', soil.capacity_mm) })],
           ['Evaporation, actual / possible', cellMeasurementRange('precipitation-mm', [soil.aet_mm, soil.pet_mm], mm),
             'What the soil gave up to plants and air over the year, against what the warmth could have evaporated.'],
           ['Water deficit / surplus', cellMeasurementRange('precipitation-mm', [soil.deficit_mm, soil.surplus_mm], mm),

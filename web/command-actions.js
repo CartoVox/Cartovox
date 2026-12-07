@@ -28,8 +28,8 @@
     ['Theme', 'appearance', 'theme', 'system', 'Follow system'],
     ['Interface density', 'appearance', 'density', 'comfortable', 'Comfortable'],
     ['Interface density', 'appearance', 'density', 'compact', 'Compact'],
-    ['Display units', 'appearance', 'units', 'metric', 'Metric · km, m, °C'],
-    ['Display units', 'appearance', 'units', 'imperial', 'Imperial · mi, ft, °F'],
+    ['Display units', 'appearance', 'units', 'metric', 'Metric'],
+    ['Display units', 'appearance', 'units', 'imperial', 'Imperial'],
     ['Explanations', 'appearance', 'explanations', 'folded', 'On hover'],
     ['Explanations', 'appearance', 'explanations', 'always', 'Always show'],
     ['Text size', 'appearance', 'textScale', 1, '100%'],
@@ -284,12 +284,16 @@
     const pairs = Object.entries(win.AtlasAppSettings?.WORKSPACE_FOCUS_PAIRS || {}).map(([key, label]) =>
       ['Workspace focus', 'workspace', 'focus', key, label]);
     return [...PREFERENCE_CHOICES, ...pairs].map(([legend, section, field, value, option]) => {
-      const label = `${uiText(legend)}: ${uiText(option)}`;
+      const symbols = field === 'units' && win.AtlasUnits
+        ? ['distance-km', 'length-m', 'temperature-c'].map(kind => win.AtlasUnits.unit(kind, value)).join(', ')
+        : '';
+      const caption = symbols ? `${option} · ${symbols}` : option;
+      const label = `${uiText(legend)}: ${uiText(caption)}`;
       const current = now?.[section]?.[field] === value;
       return {
         id: `pref:${section}.${field}=${value}`, group: 'Settings', label,
         hint: current ? uiText('In use') : uiText('App settings'),
-        keywords: `${legend} ${option} preference app settings ${field === 'focus' ? value.split('+').map(id => FOCUS_WORDS[id] || '').join(' ') : ''}`,
+        keywords: `${legend} ${caption} preference app settings ${field === 'focus' ? value.split('+').map(id => FOCUS_WORDS[id] || '').join(' ') : ''}`,
         run: () => {
           if (current) return;
           settings.set({ [section]: { [field]: value } });

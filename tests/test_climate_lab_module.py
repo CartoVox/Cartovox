@@ -71,7 +71,7 @@ def test_climate_lab_lifecycle_owns_each_listener_once_and_disposes():
     assert "Axial tilt" in result["options"]
     # What a tester looking for a warmer or colder planet asks for leads.
     assert result["firstParameter"] == ["global_temperature_change_c",
-                                        "Global temperature change (± °C)"]
+                                        "Global temperature change"]
     assert "Greenhouse warming" not in result["options"]
 
 

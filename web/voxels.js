@@ -5,6 +5,8 @@
   if (root) root.AtlasVoxels = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure from toFixed in the reader's decimal mark (web/formatting.js).
   const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   // A figure as the reader's language writes it (web/formatting.js): an
@@ -41,7 +43,7 @@
       biomes: '',
       elevation: 'Green lowlands → brown mountains → pale summits. Blue-gray seafloor.',
       realms: 'Each territory has a distinct color. Unclaimed land uses elevation colors.',
-      temperature: 'Blue −30 °C → cream 10 °C → red 40 °C. End colors include values beyond this range.',
+      temperature: 'Blue {cold} → cream {mild} → red {hot}. End colors include values beyond this range.',
       rainfall: 'Sand 0 → blue 3,000 mm/year. Blue includes wetter cells.',
     };
     function listen(element, name, handler, options) {
@@ -520,7 +522,10 @@
         {width: data.width, height: data.height, faces: deviceNumber(result.faces), sourceWidth: data.source_width, sourceHeight: data.source_height})
         + ' ' + (region ? t('Regional view.') : t('Whole world.'));
       detailNote();
-      $('legend').textContent = legends[$('mode').value] || '';
+      $('legend').textContent = $('mode').value === 'temperature'
+        ? t(legends.temperature, { cold: Units.format('temperature-c', -30, {digits: 0}),
+          mild: Units.format('temperature-c', 10, {digits: 0}), hot: Units.format('temperature-c', 40, {digits: 0}) })
+        : legends[$('mode').value] || '';
       $('legend').hidden = !$('legend').textContent;
       $('export').disabled = false;
       $('dialog').dataset.ready = 'true';
@@ -617,7 +622,7 @@
       const waterKind = t(f.elevation[i] <= 0 ? 'Ocean' : f.lake[i] ? 'Lake' : f.is_river[i] ? 'River' : 'Land');
       $('inspection').textContent = t('{lat}° latitude · {lon}° longitude', {lat: decimalText(unsignedZero(cell.lat.toFixed(2))), lon: decimalText(unsignedZero(cell.lon.toFixed(2)))}) + '\n'
         + `${deviceNumber(f.elevation[i], {signDisplay: 'negative'})} m · ${data.biomes[f.biome_id[i]].name}\n`
-        + t('{temperature} °C · {rain} mm/year', {temperature: decimalText(unsignedZero(f.temp_annual[i].toFixed(1))), rain: deviceNumber(Math.round(f.precip_annual[i]))}) + '\n'
+        + t('{temperature} · {rain}', {temperature: Units.format('temperature-c', f.temp_annual[i]), rain: Units.format('precipitation-mm-year', f.precip_annual[i])}) + '\n'
         + `${waterKind}${f.realm[i] >= 0 ? ` · ${t('Territory {number}', {number: f.realm[i] + 1})}` : ''}`;
       $('region').disabled = false;
       disposeObject(marker);

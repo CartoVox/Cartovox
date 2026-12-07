@@ -18,8 +18,8 @@
   if (root) root.AtlasCampaignTable = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function campaignTableModule() {
   'use strict';
-  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
-  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
 
   // Option labels are catalog messages, said through t() as each list is
   // drawn. "Open" is a verb elsewhere in the catalog, so the quest status
@@ -28,8 +28,6 @@
   const QUEST_STATUSES = [['open', 'Open', 'Open (quest status)'], ['done', 'Done'], ['failed', 'Failed']];
   const OPERATION_KINDS = [['advance', 'Advance'], ['retreat', 'Retreat'], ['raid', 'Raid'], ['supply', 'Supply line']];
   const SVG = 'http://www.w3.org/2000/svg';
-  // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
-  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
   // Interface text in the reader's language (web/interface-language.js),
   // and text the server wrote, from the message it sent beside its English.
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -936,7 +934,7 @@
     const today = {key: '', data: null, pending: null};
     const calendars = {worldId: null, rows: [], pending: null};
     const weatherWord = word => (word ? t(word) : '');
-    const temperature = value => `${decimalText(unsignedZero(Number(value).toFixed(0)))} °C`;
+    const temperature = value => Units.format('temperature-c', value, { digits: 0 });
 
     function todayKey(current) {
       const party = (current?.tokens || []).find(row => row.kind === 'party') || (current?.tokens || [])[0];
@@ -973,7 +971,7 @@
       const outlook = data.outlook || [];
       if (outlook.length) {
         const summary = data.outlook_summary;
-        // A week at one temperature is said once, not "25 °C to 25 °C".
+        // A week at one temperature is said once, not "25 degrees twice".
         const low = temperature(summary.low_c), high = temperature(summary.high_c);
         const said = low === high
           ? t('The next {count} days: {temperature}, {wet} wet, {storms} stormy', {

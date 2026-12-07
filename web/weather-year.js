@@ -9,17 +9,15 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function weatherYearModule() {
     'use strict';
+    const Units = typeof module !== 'undefined' && module.exports
+      ? require('./units.js') : globalThis.AtlasUnits;
+    const measure = (kind, value, digits, options = {}) => Units.format(kind, value, { digits, ...options });
     // A figure from toFixed in the reader's decimal mark (web/formatting.js).
     const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
     // A figure that rounds to nothing has no sign: -0.0 reads 0.0 (web/formatting.js).
     const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
-    // A change shows its sign, except one that rounds to nothing: +1.2, -0.4, 0.0.
-    const signedChange = text => {
-      const shown = unsignedZero(text);
-      return shown.startsWith('-') || /^[0.]+$/.test(shown) ? shown : `+${shown}`;
-    };
     // The panel's words in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -1323,21 +1321,21 @@
           escapeHtml(t('{count} landfalls', { count: total.landfalls })),
         ];
         if (total.strongest) {
-          parts.push(escapeHtml(t('strongest {name} ({category}, {wind} m/s)', {
+          parts.push(escapeHtml(t('strongest {name} ({category}, {wind})', {
             name: total.strongest.name, category: stormCategoryWord(total.strongest.category),
-            wind: total.strongest.peak_wind,
+            wind: measure('wind-ms', total.strongest.peak_wind),
           })));
         }
         const extremes = data.extremes?.summary;
         if (extremes) {
           const hottest = extremes.hottest?.peak_c;
           parts.push(escapeHtml(!extremes.hottest ? t('{count} heatwaves', { count: extremes.heatwaves })
-            : extremes.heatwaves === 1 ? t('1 heatwave, hottest {temperature} °C', { temperature: hottest })
-              : t('{count} heatwaves, hottest {temperature} °C', { count: extremes.heatwaves, temperature: hottest })));
+            : extremes.heatwaves === 1 ? t('1 heatwave, hottest {temperature}', { temperature: measure('temperature-c', hottest) })
+              : t('{count} heatwaves, hottest {temperature}', { count: extremes.heatwaves, temperature: measure('temperature-c', hottest) })));
           if (extremes.cold_snaps) {
             const coldest = extremes.coldest?.low_c;
-            parts.push(escapeHtml(extremes.cold_snaps === 1 ? t('1 cold snap, coldest {temperature} °C', { temperature: coldest })
-              : t('{count} cold snaps, coldest {temperature} °C', { count: extremes.cold_snaps, temperature: coldest })));
+            parts.push(escapeHtml(extremes.cold_snaps === 1 ? t('1 cold snap, coldest {temperature}', { temperature: measure('temperature-c', coldest) })
+              : t('{count} cold snaps, coldest {temperature}', { count: extremes.cold_snaps, temperature: measure('temperature-c', coldest) })));
           }
         }
         const ice = data.ice?.summary;
@@ -1353,8 +1351,8 @@
         }
         const offset = Number(character.sea_offset_c || 0);
         if (offset) {
-          parts.push(escapeHtml(t('sea {offset} °C against the climatology', {
-            offset: decimalText(signedChange(offset.toFixed(1))),
+          parts.push(escapeHtml(t('sea {offset} against the climatology', {
+            offset: measure('temperature-delta-c', offset, 1, { sign: true }),
           })));
         }
         host.innerHTML = parts.join(' · ');
@@ -1370,13 +1368,13 @@
         const rows = cyclones.slice(0, 24).map(event => {
           const landfalls = (event.landfalls || []).length;
           const tide = landfalls && event.landfalls[0].tide_range_m
-            ? ` ${t('on a {range} m tide', { range: event.landfalls[0].tide_range_m })}` : '';
+            ? ` ${t('on a {range} tide', { range: measure('length-m', event.landfalls[0].tide_range_m, 1) })}` : '';
           const where = landfalls
             ? (landfalls === 1 ? t('1 landfall') : t('{count} landfalls', { count: landfalls })) + tide
             : t('stays at sea');
-          const gust = event.peak_gust ? `, ${t('gusts {gust} m/s', { gust: event.peak_gust })}` : '';
+          const gust = event.peak_gust ? `, ${t('gusts {gust}', { gust: measure('wind-ms', event.peak_gust) })}` : '';
           const line = [stormCategoryWord(event.category), eventDate(event),
-            `${t('{days} days, peak {wind} m/s', { days: event.days, wind: event.peak_wind })}${gust}, ${where}`].join(' · ');
+            `${t('{days} days, peak {wind}', { days: event.days, wind: measure('wind-ms', event.peak_wind) })}${gust}, ${where}`].join(' · ');
           return `<li><span class="weather-year-swatch" style="background:${escapeHtml(stormColour(event))}"></span>`
             + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(event.name)}</button>`
             + `<span class="side-note">${escapeHtml(line)}</span></li>`;
@@ -1403,15 +1401,15 @@
         const heat = spells.filter(event => event.kind === 'heatwave');
         if (heat.length) {
           const hottest = heat.reduce((best, event) => (event.peak_c > best.peak_c ? event : best));
-          const line = heat.length === 1 ? t('1 heatwave, up to {temperature} °C', { temperature: hottest.peak_c })
-            : t('{count} heatwaves, the hottest up to {temperature} °C', { count: heat.length, temperature: hottest.peak_c });
+          const line = heat.length === 1 ? t('1 heatwave, up to {temperature}', { temperature: measure('temperature-c', hottest.peak_c) })
+            : t('{count} heatwaves, the hottest up to {temperature}', { count: heat.length, temperature: measure('temperature-c', hottest.peak_c) });
           rows.push(`<li>${swatch(SPELL_COLOURS.heatwave)}`
             + `<button type="button" data-event-id="${escapeHtml(hottest.id)}">${escapeHtml(t('Heatwave'))}</button>`
             + `<span class="side-note">${escapeHtml([eventDate(hottest), line].join(' · '))}</span></li>`);
         }
         spells.filter(event => event.kind === 'cold_snap').slice(0, 6).forEach(event => {
           const line = [eventDate(event),
-            t('{days} days, down to {temperature} °C', { days: event.days, temperature: event.low_c })].join(' · ');
+            t('{days} days, down to {temperature}', { days: event.days, temperature: measure('temperature-c', event.low_c) })].join(' · ');
           rows.push(`<li>${swatch(SPELL_COLOURS.cold_snap)}`
             + `<button type="button" data-event-id="${escapeHtml(event.id)}">${escapeHtml(t('Cold snap'))}</button>`
             + `<span class="side-note">${escapeHtml(line)}</span></li>`);
@@ -1434,9 +1432,9 @@
         const swatch = colour => `<span class="weather-year-swatch" style="background:${escapeHtml(colour)}"></span>`;
         const extent = (data.ice?.extent || [])[year.step];
         if (extent && (extent.north_km2 || extent.south_km2)) {
-          const million = value => decimalText((Number(value) / 1e6).toFixed(1));
+          const million = value => measure('million-area-km2', Number(value) / 1e6, 1, { fixed: true });
           rows.push(`<li>${swatch(ICEBERG_COLOUR)}<span class="side-note">${escapeHtml(t(
-            'Sea ice: {north} million km² in the north, {south} million km² in the south',
+            'Sea ice: {north} in the north, {south} in the south',
             { north: million(extent.north_km2), south: million(extent.south_km2) }))}</span></li>`);
         }
         const window = stepWindow(year.step);
@@ -1446,8 +1444,8 @@
           rows.push(`<li>${swatch(ICEBERG_COLOUR)}`
             + `<button type="button" data-event-id="${escapeHtml(largest.id)}">${escapeHtml(t('Icebergs'))}</button>`
             + `<span class="side-note">${escapeHtml(bergs.length === 1
-              ? t('1 adrift, calved {length} m long', { length: largest.length_m })
-              : t('{count} adrift, the largest calved {length} m long', { count: bergs.length, length: largest.length_m }))}</span></li>`);
+              ? t('1 adrift, calved {length} long', { length: measure('length-m', largest.length_m) })
+              : t('{count} adrift, the largest calved {length} m long', { count: bergs.length, length: measure('length-m', largest.length_m) }))}</span></li>`);
         }
         (data.blooms?.events || []).filter(event => (event.steps || []).includes(year.step)).slice(0, 6).forEach(event => {
           const line = [eventDate(event),
@@ -1846,6 +1844,14 @@
         }
       }
 
+      function layerValue(value, symbol) {
+        const kind = Units.kindForMetricUnit(symbol);
+        const digits = Math.abs(value) >= 100 ? 0 : 1;
+        if (kind) return measure(kind, value, digits);
+        const unit = symbol && symbol !== 'rel' && symbol !== 'index' ? ` ${t(symbol)}` : '';
+        return `${decimalText(unsignedZero(Number(value).toFixed(digits)))}${unit}`;
+      }
+
       function renderLegend() {
         const host = node('weather-year-legend');
         const spec = (year.index?.layers || []).find(row => row.id === year.layer);
@@ -1864,10 +1870,9 @@
           </div>`;
           return;
         }
-        const unit = spec.unit === 'C' ? '°C' : (spec.unit === 'rel' || spec.unit === 'index' ? '' : ` ${spec.unit}`);
-        host.innerHTML = `<span>${escapeHtml(spec.min)}${escapeHtml(unit)}</span>`
+        host.innerHTML = `<span>${escapeHtml(layerValue(spec.min, spec.unit))}</span>`
           + `<span class="weather-year-ramp" style="background:${escapeHtml(legendGradient(spec.stops))}"></span>`
-          + `<span>${escapeHtml(spec.max)}${escapeHtml(unit)}</span>`
+          + `<span>${escapeHtml(layerValue(spec.max, spec.unit))}</span>`
           + `<span class="side-note" style="grid-column: 1 / -1">${escapeHtml(say(spec.i18n?.note, spec.note || ''))}</span>`;
       }
 
@@ -1900,9 +1905,7 @@
         if (value === null || value === undefined) return '';
         const spec = (year.index?.layers || []).find(row => row.id === year.layer);
         const label = say(spec?.i18n?.label, spec?.label || year.layer);
-        const unit = data.unit === 'C' ? ' °C' : (data.unit === 'rel' || data.unit === 'index' ? '' : ` ${data.unit}`);
-        const digits = Math.abs(value) >= 100 ? 0 : 1;
-        return `${label} ${decimalText(unsignedZero(Number(value).toFixed(digits)))}${unit}`;
+        return `${label} ${layerValue(value, data.unit)}`;
       }
 
       /* With the weather on the World map, the pointer reads it there, as
@@ -1927,8 +1930,8 @@
           const y = ((90 - at.lat) / 180) * wind.rows;
           const u = sampleField(wind.u, wind.rows, wind.cols, x, y);
           const v = sampleField(wind.v, wind.rows, wind.cols, x, y);
-          parts.push(t('wind {speed} m/s toward {compass}', {
-            speed: decimalText(Math.hypot(u, v).toFixed(1)), compass: compassWord(compassFrom(u, v)) }));
+          parts.push(t('wind {speed} toward {compass}', {
+            speed: measure('wind-ms', Math.hypot(u, v), 1, { fixed: true }), compass: compassWord(compassFrom(u, v)) }));
         }
         const text = parts.filter(Boolean).join(' · ');
         if (!text) { chip.hidden = true; return; }
@@ -1973,8 +1976,8 @@
           const y = fy * wind.rows;
           const u = sampleField(wind.u, wind.rows, wind.cols, x, y);
           const v = sampleField(wind.v, wind.rows, wind.cols, x, y);
-          parts.push(t('wind {speed} m/s toward {compass}', {
-            speed: decimalText(Math.hypot(u, v).toFixed(1)), compass: compassWord(compassFrom(u, v)) }));
+          parts.push(t('wind {speed} toward {compass}', {
+            speed: measure('wind-ms', Math.hypot(u, v), 1, { fixed: true }), compass: compassWord(compassFrom(u, v)) }));
         }
         const current = loadedVectors('current', 0);
         if (current && node('weather-year-currents')?.checked) {
@@ -2006,13 +2009,13 @@
         if (which === 'heat') {
           const days = grid.heatwave_days?.[row]?.[col];
           if (days === null || days === undefined) return '';
-          return t('heatwaves {days} days a year, peak {temperature} °C', {
-            days, temperature: grid.heatwave_peak_c?.[row]?.[col] });
+          return t('heatwaves {days} days a year, peak {temperature}', {
+            days, temperature: measure('temperature-c', grid.heatwave_peak_c?.[row]?.[col]) });
         }
         const yearly = grid.gust_1yr_ms?.[row]?.[col];
         if (yearly === null || yearly === undefined) return '';
-        return t('gusts {yearly} m/s a year, {decade} m/s a decade', {
-          yearly, decade: grid.gust_10yr_ms?.[row]?.[col] });
+        return t('gusts {yearly} a year, {decade} a decade', {
+          yearly: measure('wind-ms', yearly), decade: measure('wind-ms', grid.gust_10yr_ms?.[row]?.[col]) });
       }
 
       // ---- transport -------------------------------------------------------
@@ -2174,12 +2177,22 @@
         listen(doc, 'visibilitychange', () => {
           if (doc.hidden) { pause(); stopAnimation(); } else startAnimation();
         });
-        listen(win, 'atlas:interface-language-changed', () => {
+        const refreshReadings = () => {
           if (panel.classList.contains('hidden')) return;
           renderLegend();
           renderSummary();
           renderLog();
+          node('weather-year-reading')?.classList.add('hidden');
+          const chip = node('map-weather-reading');
+          if (chip) chip.hidden = true;
+        };
+        let displaySystem = Units.current();
+        listen(win, 'atlas:preferences-changed', () => {
+          if (displaySystem === Units.current()) return;
+          displaySystem = Units.current();
+          refreshReadings();
         });
+        listen(win, 'atlas:interface-language-changed', refreshReadings);
         listen(node('btn-sky-observatory'), 'click', () => {pause();stopAnimation();observatory?.open();});
         // Day and night has its own Tools button: people looked for it there,
         // not behind the Weather drawer.

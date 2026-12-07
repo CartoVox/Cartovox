@@ -25,6 +25,8 @@
   if (root) root.AtlasRegionImport = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function regionImportModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -71,8 +73,8 @@
       ground: t('{ground} up to {height} m', { ground, height: grouped(row.peak_m) }),
       facts: [
         latLonText(row.lat, row.lon),
-        t('{temperature} °C a year', { temperature: grouped(row.temperature_c, 1) }),
-        t('{rain} mm of rain', { rain: grouped(row.precipitation_mm) }),
+        t('{temperature} a year', { temperature: Units.format('temperature-c', row.temperature_c) }),
+        t('{rain} of rain', { rain: Units.format('precipitation-mm', row.precipitation_mm) }),
       ].join(' · '),
       conflicts: Array.isArray(row.conflicts) ? row.conflicts : [],
     };

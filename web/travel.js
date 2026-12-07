@@ -13,6 +13,8 @@
   if (root) root.AtlasTravel = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (formatting) {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps the device's own, as toLocaleString() wrote it.
   const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -462,10 +464,10 @@
       const scorching = summary.scorching_ground_days === 1 ? t('1 scorching day')
         : t('{count} scorching days', { count: summary.scorching_ground_days });
       const hottest = summary.ground_light === 'fixed'
-        ? t('hottest under the fixed star about {temperature} °C on {ground}', {
-          temperature: summary.hottest_ground_c, ground: groundWord(summary.hottest_ground) })
-        : t('hottest at midday about {temperature} °C on {ground}', {
-          temperature: summary.hottest_ground_c, ground: groundWord(summary.hottest_ground) });
+        ? t('hottest under the fixed star about {temperature} on {ground}', {
+          temperature: Units.format('temperature-c', summary.hottest_ground_c), ground: groundWord(summary.hottest_ground) })
+        : t('hottest at midday about {temperature} on {ground}', {
+          temperature: Units.format('temperature-c', summary.hottest_ground_c), ground: groundWord(summary.hottest_ground) });
       if (el.weatherSummary) {
         el.weatherSummary.innerHTML = `
         <div class="travel-metrics">
@@ -497,22 +499,22 @@
         el.weatherTimeline.innerHTML = rows.map(row => {
           const flags = [];
           if (row.storms?.length) {
-            row.storms.forEach(storm => flags.push(`<span class="travel-weather-flag">${escapeHtml(storm.name || t('front'))} · ${escapeHtml(categoryWord(storm.category))} · ${escapeHtml(storm.distance_km)} km</span>`));
+            row.storms.forEach(storm => flags.push(`<span class="travel-weather-flag">${escapeHtml(storm.name || t('front'))} · ${escapeHtml(categoryWord(storm.category))} · ${escapeHtml(Units.format('distance-km', storm.distance_km))}</span>`));
           }
           if (row.gust_ms) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('gusts {gust} m/s', { gust: row.gust_ms }))}</span>`);
           (row.extremes || []).forEach(spell => flags.push(`<span class="travel-weather-flag">${escapeHtml(spell.kind === 'heatwave'
-            ? t('heatwave, up to {temperature} °C', { temperature: spell.temperature_c })
-            : t('cold snap, down to {temperature} °C', { temperature: spell.temperature_c }))}</span>`));
+            ? t('heatwave, up to {temperature}', { temperature: Units.format('temperature-c', spell.temperature_c) })
+            : t('cold snap, down to {temperature}', { temperature: Units.format('temperature-c', spell.temperature_c) }))}</span>`));
           if (row.ice) flags.push('<span class="travel-weather-flag" data-i18n="sea ice">sea ice</span>');
           if (row.rain >= 0.45) flags.push('<span class="travel-weather-flag" data-i18n="rain">rain</span>');
-          if (row.ground_midday_c >= 45) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('ground {temperature} °C at midday', { temperature: row.ground_midday_c }))}</span>`);
-          if (row.ground_c >= 45) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('ground {temperature} °C day and night', { temperature: row.ground_c }))}</span>`);
+          if (row.ground_midday_c >= 45) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('ground {temperature} at midday', { temperature: Units.format('temperature-c', row.ground_midday_c) }))}</span>`);
+          if (row.ground_c >= 45) flags.push(`<span class="travel-weather-flag">${escapeHtml(t('ground {temperature} day and night', { temperature: Units.format('temperature-c', row.ground_c) }))}</span>`);
           if (isShip && row.alignment < -0.2) flags.push('<span class="travel-weather-flag" data-i18n="headwind">headwind</span>');
           const classes = [row.storms?.length || row.extremes?.length ? 'is-storm' : '', row.ice ? 'is-ice' : ''].filter(Boolean).join(' ');
           const line = [
             say(row.i18n?.date, row.date), row.at_sea ? t('at sea') : t('ashore'),
             t('wind {speed} m/s toward {compass}', { speed: row.wind_ms, compass: compassWord(row.wind_toward) }),
-            `${row.temperature_c} °C`,
+            Units.format('temperature-c', row.temperature_c),
           ].join(' · ');
           return `<li class="${classes}"><strong>${row.day}</strong><span>${escapeHtml(line)}${flags.length ? ' ' : ''}${flags.join(' ')}</span></li>`;
         }).join('');
@@ -553,8 +555,8 @@
         const at = sheetFraction(row);
         if (!at) return '';
         const r = row.kind === 'cyclone' ? 5 : 3.5;
-        const title = t('day {day}: {name} · {category} · {distance} km', {
-          day: row.day, name: row.name || t('winter front'), category: categoryWord(row.category), distance: row.distance_km,
+        const title = t('day {day}: {name} · {category} · {distance}', {
+          day: row.day, name: row.name || t('winter front'), category: categoryWord(row.category), distance: Units.format('distance-km', row.distance_km),
         });
         return `<circle class="travel-weather-mark${row.kind === 'frontal' ? ' is-frontal' : ''}" cx="${(at.x * 1000).toFixed(2)}" cy="${(at.y * 500).toFixed(2)}" r="${r}"><title>${escapeHtml(title)}</title></circle>`;
       }).join('');

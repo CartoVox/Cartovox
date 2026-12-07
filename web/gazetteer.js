@@ -13,6 +13,8 @@
   if (root) root.AtlasGazetteer = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function gazetteerModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure from toFixed in the reader's decimal mark (web/formatting.js).
   const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const Helpers = typeof module !== 'undefined' && module.exports
@@ -345,7 +347,7 @@
           ? ` <small>${esc(row.local_label)}</small>` : '';
         const notes = (row.notes || []).length
           ? `<tr class="ms-season-notes"><td colspan="5">${esc(row.notes.join('; '))}</td></tr>` : '';
-        return `<tr><th>${esc(row.label)}${local}</th><td>${row.temperature_c == null ? '—' : `${Math.round(row.temperature_c)} °C`}</td><td>${row.rain_mm == null ? '—' : `${row.rain_mm} mm`}</td><td>${row.daylight_hours == null ? '—' : `${row.daylight_hours} h`}</td><td>${esc(row.wind_from || '—')}</td></tr>${notes}`;
+        return `<tr><th>${esc(row.label)}${local}</th><td>${Units.format('temperature-c', row.temperature_c, { digits: 0 })}</td><td>${Units.format('precipitation-mm', row.rain_mm)}</td><td>${row.daylight_hours == null ? '—' : `${row.daylight_hours} h`}</td><td>${esc(row.wind_from || '—')}</td></tr>${notes}`;
       }).join('');
       return `<details class="ms-section" data-ms-section="year" open><summary data-i18n="A year here">A year here</summary><table class="ms-seasons"><thead><tr><th>${esc(t('Season'))}</th><th>${esc(t('Temp'))}</th><th>${esc(t('Rain'))}</th><th>${esc(t('Daylight'))}</th><th>${esc(t('Wind'))}</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note" data-i18n="Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.">Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.</p></details>`;
     }

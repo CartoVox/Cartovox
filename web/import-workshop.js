@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function importWorkshopModule() {
     'use strict';
+    const Units = typeof module !== 'undefined' && module.exports
+      ? require('./units.js') : globalThis.AtlasUnits;
     // A figure from toFixed in the reader's decimal mark (web/formatting.js).
     const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     // A figure as the reader's language writes it (web/formatting.js): an
@@ -1422,13 +1424,13 @@
               <span class="import-key-name">${escapeHtml(row.name)}${row.shares_colour_with
                 ? ` <em>${escapeHtml(t('(shares {code}\'s colour)', { code: row.shares_colour_with }))}</em>` : ''}</span>
               <span class="import-key-hex">${escapeHtml(row.hex)}</span>
-              <span class="import-key-cover">→ ${escapeHtml(row.cover_label)} · ${escapeHtml(String(row.typical_c))} °C, ${escapeHtml(localeNumber(Number(row.typical_mm)))} mm</span>
+              <span class="import-key-cover">→ ${escapeHtml(row.cover_label)} · ${escapeHtml(Units.format('temperature-c', row.typical_c))}, ${escapeHtml(Units.format('precipitation-mm', row.typical_mm))}</span>
             </div>`).join('')}</div>` : '<p class="side-note" data-keep-note data-i18n="The colour table is loading.">The colour table is loading.</p>';
           return `<ul class="import-guide-rule-list">
             <li><strong data-i18n="Matched, not guessed:">Matched, not guessed:</strong> ${escapeHtml(t('every pixel is matched to the nearest colour of the standard Köppen–Geiger palette (Beck et al. 2018, the colours most published Köppen maps use). Within {tolerance} of that colour (straight-line RGB distance, about {perChannel} per channel) it counts as that zone.', {
               tolerance: String(tolerance), perChannel: Math.round(tolerance / Math.sqrt(3)) }))}</li>
             <li><strong data-i18n="Not recognised:">Not recognised:</strong> ${escapeHtml(t('thin seams between two zones and thin lettering take their neighbours\' zone first. Any other colour (borders, labels, a legend box, a colour outside the palette) is left to the simulation, and its share is reported. If most of your land matches no zone, the map is refused.'))}</li>
-            <li><strong data-i18n="What a zone does:">What a zone does:</strong> ${escapeHtml(t('its cover (the table) becomes the biome while "Follow" is on, the kind chosen by the simulated climate; and the yearly warmth and rainfall are pulled part of the way toward the zone\'s typical values: by default rainfall 60% of the way and warmth half of it, never more than 10 °C. "How closely should the climate follow your colours?" on Details sets how far.'))}</li>
+            <li><strong data-i18n="What a zone does:">What a zone does:</strong> ${escapeHtml(t('its cover (the table) becomes the biome while "Follow" is on, the kind chosen by the simulated climate; and the yearly warmth and rainfall are pulled part of the way toward the zone\'s typical values: by default rainfall 60% of the way and warmth half of it, never more than {limit}. "How closely should the climate follow your colours?" on Details sets how far.', { limit: Units.format('temperature-delta-c', 10) }))}</li>
             <li><strong data-i18n="What it does not do:">What it does not do:</strong> ${escapeHtml(t('it does not set monthly temperatures or the season the rain falls in, so the world\'s own Köppen map, read from its simulated climate, can differ in places.'))}</li>
             <li>${escapeHtml(t('Best drawn at the same size and over the same area as your main map.'))}</li>
           </ul>
@@ -1951,7 +1953,7 @@
         if (kind === 'koppen') {
           return (guideKeys?.koppen?.codes || []).filter(row => !row.shares_colour_with)
             .map(row => ({ hex: row.hex, rgb: row.rgb, name: `${row.code} · ${row.name}`,
-              becomes: `${row.cover_label} · ${row.typical_c} °C, ${localeNumber(Number(row.typical_mm))} mm` }));
+              becomes: `${row.cover_label} · ${Units.format('temperature-c', row.typical_c)}, ${Units.format('precipitation-mm', row.typical_mm)}` }));
         }
         return (guideKeys?.biome?.classes || []).map(row => ({ hex: row.hex, rgb: row.rgb,
           name: row.label, becomes: row.rule }));

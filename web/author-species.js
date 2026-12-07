@@ -18,10 +18,10 @@
     ['runners', t('Runners')]];
   const SEASONS = () => [['spring', t('Spring')], ['summer', t('Summer')], ['autumn', t('Autumn')],
     ['winter', t('Winter')], ['all', t('All year')]];
-  const LAND_BANDS = () => [['temp_annual', t('Annual temperature (°C)')],
-    ['temp_coldest', t('Coldest month (°C)')], ['temp_warmest', t('Warmest month (°C)')],
+  const LAND_BANDS = () => [['temp_annual', t('Annual temperature ({unit})', { unit: root.AtlasUnits.unit('temperature-c', 'metric') })],
+    ['temp_coldest', t('Coldest month ({unit})', { unit: root.AtlasUnits.unit('temperature-c', 'metric') })], ['temp_warmest', t('Warmest month ({unit})', { unit: root.AtlasUnits.unit('temperature-c', 'metric') })],
     ['precip', t('Annual rain (mm)')], ['elevation', t('Elevation (m)')], ['canopy', t('Canopy share (0–1)')]];
-  const SEA_BANDS = () => [['sst', t('Sea temperature (°C)')], ['sst_coldest', t('Coldest sea temperature (°C)')],
+  const SEA_BANDS = () => [['sst', t('Sea temperature ({unit})', { unit: root.AtlasUnits.unit('temperature-c', 'metric') })], ['sst_coldest', t('Coldest sea temperature ({unit})', { unit: root.AtlasUnits.unit('temperature-c', 'metric') })],
     ['depth', t('Water depth (m)')], ['productivity', t('Sea productivity (0–1)')]];
   const LAND_FACTORS = () => [['slope_min', t('Minimum slope (rise/run)')],
     ['slope_max', t('Maximum slope (rise/run)')], ['fertility', t('How much fertile soil matters (0–1)')]];

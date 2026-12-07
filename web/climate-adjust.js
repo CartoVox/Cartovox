@@ -21,6 +21,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function climateAdjustModule() {
     'use strict';
+    const Units = typeof module !== 'undefined' && module.exports
+      ? require('./units.js') : globalThis.AtlasUnits;
     // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps the device's own, as toLocaleString() wrote it.
     const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -172,25 +174,26 @@
         const rainValue = el('climate-adjust-rain-value');
         const warmthValue = el('climate-adjust-temperature-value');
         if (rainValue) rainValue.textContent = `${signed(rain)}%`;
-        if (warmthValue) warmthValue.textContent = `${signed(warmth, 1)} °C`;
+        if (warmthValue) warmthValue.textContent = Units.format('temperature-delta-c', warmth, { sign: true });
         const budget = Number(settings?.global_mean_precip_mm);
         const greenhouse = Number(settings?.atmospheric_greenhouse_c);
         const rainNote = el('climate-adjust-rain-note');
         if (rainNote) {
           rainNote.textContent = Number.isFinite(budget) && budget > 0
-            ? (rain ? t('{from} → {to} mm of rain a year over the planet', {
-              from: deviceNumber(Math.round(budget)),
-              to: deviceNumber(Math.round(budget * (1 + rain / 100))) })
-              : t('This world: {value} mm of rain a year over the planet', {
-                value: deviceNumber(Math.round(budget)) }))
+            ? (rain ? t('{from} → {to} of rain a year over the planet', {
+              from: Units.format('precipitation-mm', budget),
+              to: Units.format('precipitation-mm', budget * (1 + rain / 100)) })
+              : t('This world: {value} of rain a year over the planet', {
+                value: Units.format('precipitation-mm', budget) }))
             : '';
         }
         const warmthNote = el('climate-adjust-temperature-note');
         if (warmthNote) {
           warmthNote.textContent = !Number.isFinite(greenhouse) ? ''
-            : warmth ? t('Every temperature {change} °C (greenhouse warming {from} → {to} °C)', {
-              change: signed(warmth, 1), from: signed(greenhouse, 1), to: signed(greenhouse + warmth, 1) })
-              : t('This world: greenhouse warming {value} °C', { value: signed(greenhouse, 1) });
+            : warmth ? t('Every temperature {change} (greenhouse warming {from} → {to})', {
+              change: Units.format('temperature-delta-c', warmth, { sign: true }),
+              from: Units.format('temperature-delta-c', greenhouse), to: Units.format('temperature-delta-c', greenhouse + warmth) })
+              : t('This world: greenhouse warming {value}', { value: Units.format('temperature-delta-c', greenhouse, { sign: true }) });
         }
         syncDisc();
         const asked = Object.keys(changes()).length > 0;

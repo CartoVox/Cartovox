@@ -32,6 +32,8 @@
     'volume-km3': Object.freeze({ metric: [1, 'km³'], imperial: [0.239912758578927, 'mi³'], digits: 2 }),
     'flow-m3s': Object.freeze({ metric: [1, 'm³/s'], imperial: [35.3146667214886, 'ft³/s'], digits: 2 }),
     'volume-m3-day': Object.freeze({ metric: [1, 'm³/day'], imperial: [35.3146667214886, 'ft³/day'], digits: 1 }),
+    'speed-kmh': Object.freeze({ metric: [1, 'km/h'], imperial: [0.621371192237334, 'mph'], digits: 0 }),
+    'speed-kms': Object.freeze({ metric: [1, 'km/s'], imperial: [0.621371192237334, 'mi/s'], digits: 1 }),
     'wind-ms': Object.freeze({ metric: [1, 'm/s'], imperial: [2.2369362920544, 'mph'], digits: 1 }),
     'density-per-10000-km2': Object.freeze({ metric: [1, '/ 10,000 km²'], imperial: [2.589988110336, '/ 10,000 sq mi'], digits: 1 }),
     'lapse-c-km': Object.freeze({ metric: [1, '°C/km'], imperial: [0.54864, '°F/1,000 ft'], digits: 2 }),

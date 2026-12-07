@@ -22,6 +22,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function deepTimeViewerModule() {
     'use strict';
+    const Units = typeof module !== 'undefined' && module.exports
+      ? require('./units.js') : globalThis.AtlasUnits;
     // A figure from toFixed in the reader's decimal mark (web/formatting.js).
     const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
     // A figure as the reader's language writes it (web/formatting.js): an
@@ -250,7 +252,7 @@
       const win = context.window || {};
       const request = context.fetch;
       const seek = context.seek || (() => {});
-      const temperature = context.temperature || (value => `${Math.round(value)} °C`);
+      const temperature = context.temperature || (value => Units.format('temperature-c', value, { digits: 0 }));
       const warn = context.warn || (() => {});
       const say = (key, values = {}) => win.AtlasInterfaceLanguage?.t?.(key, values)
         ?? key.replace(/\|[a-z][a-z0-9-]*$/, '')

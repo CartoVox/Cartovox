@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function climateLabModule() {
     'use strict';
+    const Units = typeof module !== 'undefined' && module.exports
+      ? require('./units.js') : globalThis.AtlasUnits;
     // A figure as the reader's language writes it (web/formatting.js): an
     // English interface keeps the device's own, as toLocaleString() wrote it.
     const deviceNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -29,7 +31,7 @@
     // takes a new value, and its field starts from the world's own.
     const TEMPERATURE = 'global_temperature_change_c';
     const PARAMETERS = Object.freeze([
-      Object.freeze([TEMPERATURE, 'Global temperature change (± °C)']),
+      Object.freeze([TEMPERATURE, 'Global temperature change']),
       Object.freeze(['axial_tilt_deg', 'Axial tilt']),
       Object.freeze(['day_length_hours', 'Day length']),
       Object.freeze(['year_length_days', 'Year length']),
@@ -41,7 +43,7 @@
     // A flat world's climate reads its own sun and spin, not a globe's tilt,
     // day or orbit (world/flat_lab.py): its comparison offers these.
     const FLAT_PARAMETERS = Object.freeze([
-      Object.freeze([TEMPERATURE, 'Global temperature change (± °C)']),
+      Object.freeze([TEMPERATURE, 'Global temperature change']),
       Object.freeze(['stellar_irradiance_wm2', 'Stellar flux']),
       Object.freeze(['year_length_days', 'Year length']),
       Object.freeze(['flat_sun_height_km', 'Sun height']),
@@ -353,13 +355,14 @@
         return lines.length ? `<p class="side-note climate-comparison-reading" data-keep-note>${escapeHtml(lines.join(' '))}</p>` : '';
       }
 
-      /* "Global temperature +5 °C (greenhouse warming 0 → 5)", or
+      /* "Global temperature change with greenhouse warming", or
          "Axial tilt 24.5 → 30". */
       function changeText(parameter, changed) {
         if (parameter === 'global_temperature_change_c' && changed) {
           const step = Number(changed.change) || 0;
-          return t('Global temperature {change} °C (greenhouse warming {from} → {to})', {
-            change: `${step < 0 ? '−' : '+'}${Math.abs(step)}`, from: changed.from, to: changed.to });
+          return t('Global temperature {change} (greenhouse warming {from} → {to})', {
+            change: Units.format('temperature-delta-c', step, { sign: true }),
+            from: Units.number('temperature-delta-c', changed.from), to: Units.number('temperature-delta-c', changed.to) });
         }
         return `${t(changed?.label || parameter)} ${changed?.from} → ${changed?.to}`;
       }
@@ -383,7 +386,7 @@
         if (input && 'placeholder' in input) {
           input.placeholder = change ? t('e.g. +5 or −5') : t('new value');
           input.setAttribute?.('aria-label', change
-            ? t('Change in global temperature, °C') : t('New climate value'));
+            ? t('Change in global temperature, {unit}', { unit: Units.unit('temperature-delta-c', 'metric') }) : t('New climate value'));
           if (prefill) input.value = value === null ? '' : String(value);
         }
         if (note) {

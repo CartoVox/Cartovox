@@ -7,6 +7,8 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this,
   function celestialSettingsModule() {
     'use strict';
+    const Units = typeof module !== 'undefined' && module.exports
+      ? require('./units.js') : globalThis.AtlasUnits;
     // A figure from toFixed in the reader's decimal mark (web/formatting.js).
     const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -182,7 +184,7 @@
         note: "A long oval orbit: a short, fierce summer at the closest approach and a long, cold winter far out, as a comet's. The orbit widens to keep the year's sunlight.",
         // An orbit this oval gets 1.25 times a round one's year of sunlight
         // at the same distance (world/orbit.py annual_mean_stellar_flux), and
-        // built at the author's distance it ran 36 °C with no cold season.
+        // built at the author's distance it ran at 36 Celsius with no cold season.
         keepYearlySunlight: true,
         values: Object.freeze({
           axial_tilt_deg: 10, orbital_eccentricity: 0.6, longitude_of_periapsis_deg: 90,
@@ -1061,10 +1063,10 @@
           </article>
           <article class="celestial-consequence" data-celestial-heating>
             <span data-i18n="Stellar heating">Stellar heating</span>
-            <strong>${escapeHtml(t("{flux} W/m² · {ratio}× Earth's · {offset} °C", {
+            <strong>${escapeHtml(t("{flux} W/m² · {ratio}× Earth's · {offset}", {
               flux: numberText(summary.star.annual_mean_flux_w_m2),
               ratio: decimalText(Number(summary.star.flux_ratio_to_earth).toFixed(2)),
-              offset: signed(summary.star.temperature_offset_c) }))}</strong>
+              offset: Units.format('temperature-delta-c', summary.star.temperature_offset_c, { sign: true }) }))}</strong>
             <p class="side-note">${escapeHtml(summary.star.effect)}</p>
           </article>
           ${starConsequence(summary.star)}

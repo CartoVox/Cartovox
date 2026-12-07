@@ -7,11 +7,13 @@
   if (root) root.AtlasBestiary = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure from toFixed in the reader's decimal mark (web/formatting.js).
   const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
   const LIMITS = [
-    ['temp', 'Yearly temperature, °C', -60, 60, 1],
+    ['temp', 'Yearly temperature, {unit}', -60, 60, 1],
     ['rain', 'Yearly rain, mm', 0, 12000, 50],
     ['elevation', 'Height, m', -500, 9000, 50],
     ['canopy', 'Tree cover, 0 to 1', 0, 1, 0.05],
@@ -83,9 +85,9 @@
         return;
       }
       const value = row || {name: '', description: '', danger: 2, lair: '', biomes: [], near_volcanoes: false, near_power: false};
-      const limits = LIMITS.map(([key, label, low, high, step]) => `<div class="btn-row"><span>${escape(t(label))}</span>
-        <input id="bestiary-${key}_min" type="number" min="${low}" max="${high}" step="${step}" value="${value[key + '_min'] ?? ''}" placeholder="${escape(t('lowest'))}" aria-label="${escape(t('{limit}: lowest', {limit: t(label)}))}">
-        <input id="bestiary-${key}_max" type="number" min="${low}" max="${high}" step="${step}" value="${value[key + '_max'] ?? ''}" placeholder="${escape(t('highest'))}" aria-label="${escape(t('{limit}: highest', {limit: t(label)}))}"></div>`).join('');
+      const limits = LIMITS.map(([key, label, low, high, step]) => `<div class="btn-row"><span>${escape(t(label, {unit: Units.unit('temperature-c', 'metric')}))}</span>
+        <input id="bestiary-${key}_min" type="number" min="${low}" max="${high}" step="${step}" value="${value[key + '_min'] ?? ''}" placeholder="${escape(t('lowest'))}" aria-label="${escape(t('{limit}: lowest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}">
+        <input id="bestiary-${key}_max" type="number" min="${low}" max="${high}" step="${step}" value="${value[key + '_max'] ?? ''}" placeholder="${escape(t('highest'))}" aria-label="${escape(t('{limit}: highest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}"></div>`).join('');
       const biomes = (data?.biomes || []).map(item => `<option value="${escape(item.id)}"${value.biomes.includes(item.id) ? ' selected' : ''}>${escape(t(item.name))}</option>`).join('');
       const page = row ? `<figure class="bestiary-range"><img src="${escape(url('/range?id=' + encodeURIComponent(row.id) + '&r=' + data.revision))}" alt="${escape(t('Where {name} lives', {name: row.name}))}" width="360" height="180">
           <figcaption>${escape(t('{share}% of the land', {share: decimalText((row.range_share * 100).toFixed(1))}))}${row.realms?.length ? ' · ' + escape(t('Met in {realms}', {realms: row.realms.join(', ')})) : ''}${row.lairs?.length ? ' · ' + escape(t('Lairs: {lairs}', {lairs: row.lairs.join(', ')})) : ''}</figcaption></figure>` : '';

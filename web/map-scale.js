@@ -221,6 +221,7 @@
       // The "at the equator" line is written in the interface language, so a
       // change of language redraws it without waiting for the map to move.
       win.addEventListener('atlas:interface-language-changed', schedule);
+      win.addEventListener('atlas:preferences-changed', schedule);
       schedule();
     }
 

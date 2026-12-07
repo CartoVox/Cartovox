@@ -35,6 +35,8 @@
   if (root) root.AtlasRegionCreate = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function regionCreateModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -42,7 +44,7 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
-  const units = () => globalThis.AtlasUnits;
+  const units = () => Units;
   const KM_PER_MI = 1.609344;
 
   function distanceText(km, digits = 0) {
@@ -153,12 +155,12 @@
   /* What a disc's card says: its land, its hub's and its rim's climate,
      its highest ground. */
   function discModel(row) {
-    const degrees = value => (value === null || value === undefined ? '–' : grouped(value, 1));
+    const degrees = value => Units.format('temperature-c', value);
     return {
       facts: [
         t('{share}% land', { share: Math.round((Number(row.land_share) || 0) * 100) }),
-        t('{hub} °C at the hub, {rim} °C at the rim', { hub: degrees(row.hub_temperature_c), rim: degrees(row.rim_temperature_c) }),
-        t('{rain} mm of rain', { rain: grouped(row.precipitation_mm) }),
+        t('{hub} at the hub, {rim} at the rim', { hub: degrees(row.hub_temperature_c), rim: degrees(row.rim_temperature_c) }),
+        t('{rain} of rain', { rain: Units.format('precipitation-mm', row.precipitation_mm) }),
         t('up to {height} m', { height: grouped(row.highest_m) }),
       ].join(' · '),
     };
@@ -172,9 +174,9 @@
       latLonText(row.lat, row.lon),
       t('{share}% land', { share: Math.round((Number(row.land_share) || 0) * 100) }),
       t('{temperature} a year', {
-        temperature: units()?.format('temperature-c', row.temperature_c) ?? `${grouped(row.temperature_c, 1)} °C` }),
+        temperature: Units.format('temperature-c', row.temperature_c) }),
       t('{rain} of rain', {
-        rain: units()?.format('precipitation-mm', row.precipitation_mm) ?? `${grouped(row.precipitation_mm)} mm` }),
+        rain: Units.format('precipitation-mm', row.precipitation_mm) }),
       t('up to {height}', {
         height: units()?.format('length-m', row.highest_m) ?? `${grouped(row.highest_m)} m` }),
     ];

@@ -21,6 +21,8 @@
   if (root) root.AtlasRegionMaps = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function regionMapsModule() {
   'use strict';
+  const Units = typeof module !== 'undefined' && module.exports
+    ? require('./units.js') : globalThis.AtlasUnits;
   // A figure as the reader's language writes it (web/formatting.js): an
   // English interface keeps en-US's own "2,000".
   const localeNumber = (value, options) => (globalThis.AtlasFormatting?.localeString
@@ -79,8 +81,8 @@
 
   function cellText(km) {
     const value = Number(km) || 0;
-    return value >= 1 ? t('{size} km cells', { size: grouped(value, 1) })
-      : t('{size} m cells', { size: grouped(value * 1000, value < 0.01 ? 1 : 0) });
+    return value >= 1 ? t('{size} cells', { size: Units.format('distance-km', value, { digits: 1 }) })
+      : t('{size} cells', { size: Units.format('length-m', value * 1000, { digits: value < 0.01 ? 1 : 0 }) });
   }
 
   /* What one region's card says, from the listing; `building` holds the
