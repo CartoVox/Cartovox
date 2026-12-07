@@ -223,9 +223,11 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     installing = (root / "docs/reference/installing.md").read_text()
     assert "never updated silently" in installing
     assert "urgent security fix" in installing
-    # The README states the one automatic request and the author's control.
-    assert "It only checks for new versions" in readme
-    assert "you can turn that off" in readme
+    # Both guides distinguish optional reports from the automatic update check.
+    for guide in (readme, installing):
+        words = " ".join(guide.split())
+        assert "unless you turn on anonymous usage reports" in words
+        assert "It also checks for new versions, and you can turn that off" in words
 
 
 @pytest.mark.parametrize("fields,expected", [
