@@ -7,6 +7,8 @@ import pytest
 
 from conftest import opened_world_id
 
+from e2e.test_v082_flow import story_box
+
 pytestmark = pytest.mark.e2e
 
 
@@ -25,7 +27,7 @@ def test_selected_grade_recovery_card_preview_and_saved_config_agree(
     from world.generation_inputs import inputs_hash, structural_inputs
 
     page = open_create(atlas_page)
-    page.locator('#brief-thesis').fill('')
+    story_box(page).fill('')
     page.locator('#brief-tab-planet').click()
     page.locator(f'#planet-pills [data-profile="{profile}"]').click()
     if control == 'brief-mountains':
@@ -99,7 +101,7 @@ def test_visible_grade_notes_and_custom_numbers_recover(
     from e2e.test_v082_flow import open_create
 
     page = open_create(atlas_page)
-    page.locator('#brief-thesis').fill('')
+    story_box(page).fill('')
     page.locator('#brief-tab-planet').click()
     page.locator(f'#planet-pills [data-profile="{profile}"]').click()
     if control == 'brief-mountains':

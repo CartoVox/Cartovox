@@ -8,6 +8,8 @@ from playwright.sync_api import expect
 from e2e.test_create_expansion_flow import _describe
 from world.brief import normalize_brief
 
+from e2e.test_v082_flow import story_box
+
 pytestmark=pytest.mark.e2e
 
 
@@ -50,7 +52,7 @@ def test_star_orbit_moon_folds_away_and_keeps_its_values(atlas_page,theme,tmp_pa
 
 def test_numbers_the_description_cannot_use_are_reported_beside_the_ones_it_offers(atlas_page):
     page=_describe(atlas_page)
-    page.locator('#brief-thesis').fill('An island of radius 1200 km. Erosion passes 3, plate count 24.5, '
+    story_box(page).fill('An island of radius 1200 km. Erosion passes 3, plate count 24.5, '
         'land coverage 40%.')
     page.wait_for_function('state.briefReading?.unsupported.length===3')
     assert page.evaluate("state.briefReading.cues.map(cue=>cue.field)")==['settings.target_land_fraction']
@@ -67,7 +69,7 @@ def test_biome_thresholds_named_in_prose_point_at_advanced_which_sets_and_keeps_
     # back with the Advanced control that holds it, and that control sets it.
     page=_describe(atlas_page);climate=normalize_brief(page.evaluate('state.activeBrief'))['climate']
     before=page.evaluate('structuredClone(state.settingsValues)')
-    page.locator('#brief-thesis').fill('treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, '
+    story_box(page).fill('treeline latitude falloff 200 feet per degree, minimum reef temperature 77 °F, '
         'tropical wetness floor 30 inches/year, coastal plain height 300 feet')
     page.wait_for_function('state.briefReading?.unsupported.length===4')
     assert page.evaluate('state.briefReading.cues')==[]
@@ -93,7 +95,7 @@ def test_biome_thresholds_named_in_prose_point_at_advanced_which_sets_and_keeps_
 @pytest.mark.parametrize('theme',['dark','light'])
 def test_setup_checks_show_current_and_repaired_settings(atlas_page,theme,tmp_path):
     page=_describe(atlas_page);atlas_page.set_theme(theme)
-    page.locator('#brief-thesis').fill('tides off, moon mass 2 lunar masses')
+    story_box(page).fill('tides off, moon mass 2 lunar masses')
     tides=page.locator('[data-setup-check="tides_disabled"]')
     tides.filter(has_text='Current setup').wait_for()
     assert tides.evaluate('node => node.scrollWidth <= node.clientWidth + 1')
@@ -103,7 +105,7 @@ def test_setup_checks_show_current_and_repaired_settings(atlas_page,theme,tmp_pa
     page.locator('[data-setting-row="tides_enabled"]').wait_for(state='visible')
     assert float(page.evaluate('state.settingsValues.moon_mass_lunar'))==2
     page.locator('#brief-tab-story').click()
-    page.locator('#brief-thesis').fill('tides on, moon mass 2 lunar masses')
+    story_box(page).fill('tides on, moon mass 2 lunar masses')
     page.wait_for_function('state.briefReading?.setup_checks.length===0')
     atlas_page.reload();_describe(atlas_page)
     page.wait_for_function('state.briefReading?.setup_checks.length===0')

@@ -6,6 +6,8 @@ choice is pending, and a dismissed word survives reloading the brief.
 import pytest
 from playwright.sync_api import expect
 
+from e2e.test_v082_flow import open_create, story_box
+
 pytestmark = pytest.mark.e2e
 
 BRIEF = ("Elaris is a habitable rocky moon of the gas giant Vaelor, with five "
@@ -15,14 +17,8 @@ BRIEF = ("Elaris is a habitable rocky moon of the gas giant Vaelor, with five "
 
 
 def open_brief(atlas_page):
-    atlas_page.open_workspace('create', 'explorer')
-    page = atlas_page.page
-    # A reloaded page resumes the route it was on; a fresh one asks.
-    for name in ('Generate a world', 'Writing and world building'):
-        button = page.get_by_role('button', name=name)
-        if button.count() and button.first.is_visible():
-            button.first.click()
-    page.locator('#brief-thesis').wait_for(state='visible')
+    page = open_create(atlas_page)
+    story_box(page)
     return page
 
 

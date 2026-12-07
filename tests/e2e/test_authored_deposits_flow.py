@@ -8,14 +8,14 @@ import pytest
 from playwright.sync_api import expect
 
 from test_sculpt_protection_flow import raise_sculptor
-from test_v082_flow import open_create
+from e2e.test_v082_flow import open_create, story_box
 
 pytestmark = pytest.mark.e2e
 
 
 def test_metal_rich_mountains_brief_applies_and_survives_reload(atlas_page):
     page = open_create(atlas_page)
-    page.locator('#brief-thesis').fill('A world with metal-rich mountains.')
+    story_box(page).fill('A world with metal-rich mountains.')
     abundance = page.evaluate('state.settingsValues.resource_abundance')
     page.wait_for_function('state.settingsValues.resource_mountain_bias === 1')
     assert page.evaluate('state.settingsValues.resource_abundance') == abundance

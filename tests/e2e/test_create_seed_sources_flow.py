@@ -9,6 +9,8 @@ from e2e.test_create_expansion_flow import _describe
 from tests.test_neighbour_variations import fake_preview
 from world.search import search_candidates, wire_result
 
+from e2e.test_v082_flow import story_box
+
 pytestmark=pytest.mark.e2e
 
 
@@ -81,7 +83,7 @@ def test_seed_modes_replay_rank_copy_and_restore_without_changing_the_world(atla
 
 def test_new_numeric_vocabulary_selectively_applies_and_survives_reload(atlas_page):
     page=_describe(atlas_page)
-    page.locator('#brief-thesis').fill('unclaimed land share 35%, town spacing 100 miles, minor realm count 12')
+    story_box(page).fill('unclaimed land share 35%, town spacing 100 miles, minor realm count 12')
     page.locator('.thesis-chip.is-applied').filter(has_text='minor realm count').wait_for()
     page.wait_for_function('Math.abs(Number(state.settingsValues.wilderness_share)-.35)<1e-8 && Math.abs(Number(state.settingsValues.town_min_separation_km)-160.9344)<1e-8')
     assert int(page.evaluate('state.settingsValues.n_minor_realms')) == 12

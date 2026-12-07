@@ -4,6 +4,8 @@ from playwright.sync_api import expect
 
 from e2e.test_create_flow import _open_advanced
 
+from e2e.test_v082_flow import story_box
+
 pytestmark = pytest.mark.e2e
 
 
@@ -28,7 +30,7 @@ def test_local_sharing_code_restores_sheet_after_confirmation(atlas_page, tmp_pa
     page.locator('#create-step-describe').click()
     page.locator('#brief-tab-story').click()
     thesis = 'A warm inner sea binds rival shores.'
-    page.locator('#brief-thesis').fill(thesis)
+    story_box(page).fill(thesis)
     page.evaluate("openAdvancedSettings({setting:'relief_scale'})")
     relief = page.locator('#settings-body [data-setting="relief_scale"][type="number"]')
     relief.fill('1.7')
@@ -42,7 +44,7 @@ def test_local_sharing_code_restores_sheet_after_confirmation(atlas_page, tmp_pa
     page.screenshot(path=str(tmp_path / 'sharing-code.png'))
 
     page.locator('#brief-tab-story').click()
-    page.locator('#brief-thesis').fill('A different world.')
+    story_box(page).fill('A different world.')
     page.locator('#create-step-build').click()
     page.locator('#header-seed-input').fill('999')
     page.locator('#header-memory-profile').select_option('standard')
@@ -91,7 +93,7 @@ def test_a_recipe_without_a_brief_loads_an_empty_brief(atlas_page, tmp_path):
     page.on('request', lambda request: launches.append(request.url)
             if request.method == 'POST' and request.url.endswith('/api/generate') else None)
     page.locator('#brief-tab-story').click()
-    page.locator('#brief-thesis').fill('A brief from an earlier session.')
+    story_box(page).fill('A brief from an earlier session.')
     page.locator('#brief-tab-planet').click()
     page.locator('#brief-temperature').select_option('cold')
     page.wait_for_function("state.activeBrief?.climate?.temperature === 'cold'")

@@ -1,13 +1,11 @@
 """Visible fixed-light and reviewed feature placement survive real recipe loading."""
 import json
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from tests.e2e.test_v082_flow import open_create
+from e2e.test_v082_flow import open_create, story_box
 
 pytestmark = pytest.mark.e2e
-ARTIFACTS = Path('/tmp/cartovox-v9-world-setup-e2e')
 
 
 def change_number(locator, value):
@@ -57,7 +55,8 @@ def load_recipe(page, recipe, tmp_path):
 
 def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     page = open_create(atlas_page)
-    ARTIFACTS.mkdir(exist_ok=True)
+    artifacts = tmp_path / 'world-setup-shots'
+    artifacts.mkdir()
     name = atlas_page.viewport['name']
     page.locator('#brief-tab-planet').click()
     expect(page.locator('#permanent-light-toggle')).not_to_be_checked()
@@ -73,7 +72,7 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     change_number(page.locator('#permanent-light-lat'), 45)
     change_number(page.locator('#permanent-light-lon'), 90)
     page.locator('#permanent-light').scroll_into_view_if_needed()
-    page.screenshot(path=str(ARTIFACTS / f'fixed-light-{name}.png'))
+    page.screenshot(path=str(artifacts / f'fixed-light-{name}.png'))
     fixed_recipe = page.evaluate('collectWorldRecipe()')
     page.locator('#permanent-light-toggle').uncheck()
     assert page.evaluate('state.settingsValues.illumination_mode') == 'rotating'
@@ -92,7 +91,7 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
 
     page.locator('#brief-tab-story').click()
     with page.expect_response('**/api/brief/reading', timeout=30000):
-        page.locator('#brief-thesis').fill('mountains in northwest, desert to the east, forests to the south')
+        story_box(page).fill('mountains in northwest, desert to the east, forests to the south')
     host = page.locator('#brief-placed-features')
     expect(host.locator('[data-place-apply]')).to_have_count(3)
     assert page.evaluate('(collectWorldRecipe().brief.region_briefs || []).length') == 0
@@ -117,7 +116,7 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     change_number(row.locator('[data-place-field="lon"]'), -90)
     assert page.evaluate('(collectWorldRecipe().brief.region_briefs || []).length') == 0
     host.locator('.thesis-places > summary').scroll_into_view_if_needed()
-    page.screenshot(path=str(ARTIFACTS / f'placed-features-review-{name}.png'))
+    page.screenshot(path=str(artifacts / f'placed-features-review-{name}.png'))
     row.locator('[data-place-apply]').click()
     expect(host.locator('[data-place-remove]')).to_have_count(1)
     # Apply the remaining reviewed regions through the same controls.
@@ -128,7 +127,7 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     moved = next(item for item in recipe['brief']['region_briefs'] if item['id'] == region_id)
     assert (moved['lat'], moved['lon'], moved['radius_km']) == (45, -90, 640)
     host.scroll_into_view_if_needed()
-    page.screenshot(path=str(ARTIFACTS / f'placed-features-{name}.png'))
+    page.screenshot(path=str(artifacts / f'placed-features-{name}.png'))
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
 
     # Clear a visible area and lighting, then restore via the actual recipe file UI.
@@ -159,7 +158,7 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     page.locator('#brief-tab-story').click()
     expect(page.locator('#brief-placed-features [data-place-remove]')).to_have_count(32)
     with page.expect_response('**/api/brief/reading', timeout=30000):
-        page.locator('#brief-thesis').fill('mountains in northeast')
+        story_box(page).fill('mountains in northeast')
     pending = page.locator('#brief-placed-features [data-place-apply]')
     expect(pending).to_have_count(1)
     expect(pending).to_be_disabled()

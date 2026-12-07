@@ -6,6 +6,8 @@ import pytest
 
 from e2e.neighbour_variations_helpers import _build_sketch, _sharp_candidate
 
+from e2e.test_v082_flow import story_box
+
 pytestmark = pytest.mark.e2e
 
 
@@ -56,7 +58,7 @@ def test_weighted_requirements_and_authored_areas_survive_reopening(atlas_page,t
     area = page.locator('.thesis-place-row').nth(1)
     area.locator('[data-place-field="name"]').fill('Frost')
     area.locator('[data-place-field="enabled"]').uncheck()
-    page.locator('#brief-thesis').fill('forests 500 km east of Ember')
+    story_box(page).fill('forests 500 km east of Ember')
     page.get_by_role('button',name='Apply area',exact=True).click()
     page.wait_for_function("state.activeBrief.region_briefs.length===3")
     saved = page.evaluate('structuredClone(state.activeBrief)')
@@ -73,7 +75,7 @@ def test_weighted_requirements_and_authored_areas_survive_reopening(atlas_page,t
 def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,tmp_path):
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
-    page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, polar sea temperature 23 °F, air pressure 1.2 bar, town spacing 100 miles, minor realm count 12, unclaimed land share 35%, automatic foundation waterline off, foundation land heights guide, atlas palette parchment, atlas titles off, name apostrophe policy forbid, magic system cost moderate, atlas depth contours off')
+    story_box(page).fill('tides off, disable city maps, global annual rainfall 40 inches/year, polar sea temperature 23 °F, air pressure 1.2 bar, town spacing 100 miles, minor realm count 12, unclaimed land share 35%, automatic foundation waterline off, foundation land heights guide, atlas palette parchment, atlas titles off, name apostrophe policy forbid, magic system cost moderate, atlas depth contours off')
     page.wait_for_function('Math.abs(Number(state.settingsValues.town_min_separation_km)-160.9344)<1e-9')
     page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
     page.locator('#brief-tab-planet').click()

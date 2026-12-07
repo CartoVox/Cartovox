@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from e2e.test_v082_flow import story_box
+
 pytestmark = pytest.mark.e2e
 
 
@@ -15,7 +17,7 @@ def test_measured_rifts_and_glaciated_scenario_survive_real_search_and_sharper_p
 
     page = open_create(atlas_page)
     prose = 'The Old Empire calls its drowned heart the Rift.'
-    page.locator('#brief-thesis').fill(prose)
+    story_box(page).fill(prose)
     page.locator('#brief-tab-land').click()
     page.locator('#preset-pills [data-preset="rifted"]').click()
     page.locator('#brief-tab-planet').click()

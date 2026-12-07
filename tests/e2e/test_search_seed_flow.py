@@ -4,6 +4,8 @@ from pathlib import Path
 
 import pytest
 
+from e2e.test_v082_flow import story_box
+
 pytestmark = pytest.mark.e2e
 
 
@@ -13,7 +15,7 @@ def test_recorded_search_seed_survives_choice_repeat_history_and_reload(atlas_pa
     if page.get_by_role('button', name='Generate a world').is_visible():
         page.get_by_role('button', name='Generate a world').click()
         page.get_by_role('button', name='Writing and world building').click()
-    page.locator('#brief-thesis').fill('Rival kingdoms and coast roads.')
+    story_box(page).fill('Rival kingdoms and coast roads.')
     page.locator('#create-step-candidates').click()
     page.locator('#candidate-search-depth').select_option('24')
     note = page.locator('#candidate-search-seed')

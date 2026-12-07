@@ -8,6 +8,7 @@ from unittest.mock import patch
 import pytest
 
 from e2e.test_create_expansion_flow import _describe
+from e2e.test_v082_flow import story_box
 from tests.test_neighbour_variations import fake_preview
 from world.search import controlled_variations, search_candidates, wire_result
 from world.variation_controls import AXES, catalog
@@ -153,6 +154,7 @@ def test_essentials_holds_back_the_specialist_search_controls(atlas_page):
     page.evaluate("atlasAppSettings.set({workspace:{surface:'everything'}})")
     assert page.locator('#btn-variation-controls').is_visible()
     page.locator('#create-step-describe').click()
+    story_box(page)
     page.locator('#brief-placed-features .thesis-places > summary').click()
     page.get_by_role('button', name='Add circular area', exact=True).click()
     row = page.locator('.thesis-place-row').first

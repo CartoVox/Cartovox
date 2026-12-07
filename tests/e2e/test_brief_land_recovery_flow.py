@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from e2e.test_v082_flow import open_create
+from e2e.test_v082_flow import open_create, story_box
 
 pytestmark = pytest.mark.e2e
 
@@ -107,7 +107,7 @@ def test_restored_target_release_starter_and_reload_are_deliberate(atlas_page, t
     page.locator("#brief-tab-land").click()
     expect(note).to_contain_text("targets 30.5% land")
     page.locator("#brief-tab-story").click()
-    page.locator("#brief-thesis").fill(authored + " Another authored sentence.")
+    story_box(page).fill(authored + " Another authored sentence.")
     exact = page.evaluate("JSON.parse(localStorage.getItem('fantasymap.worldBrief'))")
     assert exact["topology"]["land_fraction"] == [.285, .325]
     assert exact["thesis"] == authored + " Another authored sentence."

@@ -22,6 +22,15 @@ def open_create(atlas_page):
     return page
 
 
+def story_box(page):
+    """Open the Story editor from the current Describe section."""
+    thesis = page.locator('#brief-thesis')
+    if not thesis.is_visible():
+        page.locator('#btn-brief-write').click()
+    thesis.wait_for(state='visible')
+    return thesis
+
+
 def test_geojson_import_opens_inspection(atlas_page):
     page = open_create(atlas_page)
     data = {'type':'Polygon','coordinates':[[[-90,-40],[90,-40],[90,40],[-90,40],[-90,-40]]]}

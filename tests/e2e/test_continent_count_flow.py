@@ -9,6 +9,8 @@ import re
 
 import pytest
 
+from e2e.test_v082_flow import open_create, story_box
+
 pytestmark = pytest.mark.e2e
 
 TESTER = ("The world consists of 30 continents. 30 continents are divided into "
@@ -19,10 +21,8 @@ TESTER = ("The world consists of 30 continents. 30 continents are divided into "
 
 
 def open_brief(atlas_page):
-    atlas_page.open_workspace('create', 'explorer')
-    page = atlas_page.page
-    page.get_by_role('button', name='Generate a world').click()
-    page.get_by_role('button', name='Writing and world building').click()
+    page = open_create(atlas_page)
+    story_box(page)
     return page
 
 

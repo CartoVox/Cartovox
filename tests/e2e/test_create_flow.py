@@ -7,6 +7,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from e2e.test_v082_flow import story_box
 
 pytestmark = pytest.mark.e2e
 
@@ -72,7 +73,7 @@ def test_forward_actions_take_both_create_routes_to_build(atlas_page):
         }"""), f"{label} is clipped"
         return action
 
-    page.locator("#brief-thesis").fill("Islands surround a warm inland sea.")
+    story_box(page).fill("Islands surround a warm inland sea.")
     search = forward("#create-stage-describe > .create-stage-foot #btn-create-to-candidates",
                      "Next: search candidates →", sticky=True)
     search.click()
@@ -102,7 +103,7 @@ def test_candidate_results_fold_and_reopen_when_a_search_begins(atlas_page):
     from e2e.test_v082_flow import open_create
 
     page = open_create(atlas_page)
-    page.locator("#brief-thesis").fill("An inland sea and scattered islands.")
+    story_box(page).fill("An inland sea and scattered islands.")
     page.locator("#btn-create-to-candidates").click()
     grid = page.locator("#seed-grid")
     pick = grid.locator(".candidate-pick").first
@@ -199,11 +200,8 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     # Candidates can open before the first search, and owns all depth choices.
     assert page.locator('#create-step-candidates').get_attribute('aria-disabled') == 'false'
     assert page.locator('.create-describe-foot #brief-budget-choices').count() == 0
-    # Every depth says how long it takes, not how many seeds it tries.
-    depths = page.locator('#candidate-search-depth option').all_text_contents()
-    assert len(depths) == 6
-    assert all(re.fullmatch(r'[^·]+ · (?:under 2 s|about [1-9]\d* (?:s|min))', depth)
-               for depth in depths), depths
+    depths = page.locator('#candidate-search-depth option')
+    expect(depths).to_have_count(6)
     # Results-only controls wait for results, on their own stage.
     assert not page.locator("#btn-roll-similar").is_visible()
     assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
@@ -227,8 +225,11 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator('#create-step-describe').click()
     stage('describe').wait_for(state='visible')
 
-    page.locator("#brief-thesis").fill(
+    story_box(page).fill(
         "A warm inner sea connects rival ports beneath a glaciated north.")
+    # The depth estimates follow the first reading of the author's story.
+    estimate = re.compile(r'^[^·]+ · (?:under 2 s|about [1-9]\d* (?:s|min))$')
+    expect(depths).to_have_text([estimate] * 6, timeout=60_000)
     # With a brief, the search is the one brass action; the step bar stays
     # on Describe until the author moves, and its model says the search is
     # next.

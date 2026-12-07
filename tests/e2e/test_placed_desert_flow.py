@@ -14,6 +14,8 @@ import pytest
 
 from e2e.candidate_helpers import BUILD_TIMEOUT, SEARCH_TIMEOUT, whole_search
 
+from e2e.test_v082_flow import story_box
+
 pytestmark = pytest.mark.e2e
 
 SENTENCE = "A large desert in the center of the continent"
@@ -44,7 +46,7 @@ def test_the_testers_desert_is_applied_searched_shown_built_and_kept(atlas_page)
     with page.expect_response(lambda response: response.url.endswith("/api/search")
                               and response.json().get("status") == "completed",
                               timeout=SEARCH_TIMEOUT) as pending:
-        page.locator("#brief-thesis").fill(SENTENCE)
+        story_box(page).fill(SENTENCE)
         page.locator("#btn-create-to-candidates").click()
     searched = next(body for body in sent if body and "brief" in body)
     assert searched["brief"]["climate_zones"] == [

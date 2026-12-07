@@ -1,6 +1,8 @@
 """A real search exposes usable passing candidates before its seed budget ends."""
 import pytest
 
+from e2e.test_v082_flow import story_box
+
 pytestmark = pytest.mark.e2e
 
 
@@ -10,7 +12,7 @@ def test_early_candidate_can_be_kept_compared_and_carried_through_completion(atl
     if page.get_by_role('button', name='Generate a world').is_visible():
         page.get_by_role('button', name='Generate a world').click()
         page.get_by_role('button', name='Writing and world building').click()
-    page.locator('#brief-thesis').fill('A world of rival kingdoms and coast roads.')
+    story_box(page).fill('A world of rival kingdoms and coast roads.')
     # Deep: with Quick's 24 seeds the first passing world could arrive in the
     # search's last poll, and the journey then saw a finished grid, not a
     # search still running beside the card it chose.

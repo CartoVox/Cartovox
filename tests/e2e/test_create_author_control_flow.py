@@ -3,6 +3,8 @@ import pytest
 
 from e2e.test_create_expansion_flow import _describe
 
+from e2e.test_v082_flow import story_box
+
 pytestmark=pytest.mark.e2e
 
 
@@ -47,11 +49,12 @@ def test_editing_a_range_preserves_importance_and_survives_background_reading(at
 
 def test_local_features_and_vocabulary_search_work_together(atlas_page,tmp_path):
     page=_describe(atlas_page)
+    thesis = story_box(page)
     panel=page.locator('#brief-placed-features .thesis-places')
     if panel.get_attribute('open') is None: panel.locator('summary').click()
     page.get_by_role('button',name='Add circular area',exact=True).click()
     page.locator('[data-place-field="name"]').first.fill('Ember')
-    page.locator('#brief-thesis').fill('salt marsh in the northeast, cave system 500 km east of Ember')
+    thesis.fill('salt marsh in the northeast, cave system 500 km east of Ember')
     page.wait_for_function('state.briefReading?.places?.proposals.length===2')
     assert page.evaluate('state.briefReading.cues')==[]
     page.get_by_role('button',name='Apply area',exact=True).first.click()
@@ -87,6 +90,7 @@ def test_local_features_and_vocabulary_search_work_together(atlas_page,tmp_path)
 @pytest.mark.parametrize('theme',['dark','light'])
 def test_area_tuning_reordering_and_reset_keep_the_authored_work(atlas_page,theme,tmp_path):
     page=_describe(atlas_page);atlas_page.set_theme(theme)
+    story_box(page)
     panel=page.locator('#brief-placed-features .thesis-places')
     if panel.get_attribute('open') is None: panel.locator('> summary').click()
     page.get_by_role('button',name='Add circular area',exact=True).click()
@@ -111,7 +115,8 @@ def test_area_tuning_reordering_and_reset_keep_the_authored_work(atlas_page,them
     assert page.locator('.thesis-place-row').nth(1).get_by_role('button',name='Move area later',exact=True).is_disabled()
     saved=page.evaluate('structuredClone(state.activeBrief.region_briefs)')
     assert saved[0]['terrain_bearing_deg']==saved[1]['terrain_bearing_deg']==90
-    atlas_page.reload();_describe(atlas_page)
+    atlas_page.reload()
+    story_box(_describe(atlas_page))
     page.wait_for_function("state.activeBrief.region_briefs[0].name==='Frost'")
     assert page.evaluate('state.activeBrief.region_briefs')==saved
     first=page.locator('.thesis-place-row').first

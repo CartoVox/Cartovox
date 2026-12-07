@@ -12,6 +12,9 @@ from playwright.sync_api import expect
 
 from e2e.browser_helpers import whole_search
 
+from e2e.test_v082_flow import story_box
+
+
 SEARCH_TIMEOUT = 240_000
 # A Quick world takes about 1½ minutes alone; shards share the cores.
 BUILD_TIMEOUT = 600_000
@@ -23,7 +26,7 @@ def _brief(atlas_page):
     if page.get_by_role("button", name="Generate a world").is_visible():
         page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
-    page.locator("#brief-thesis").fill(
+    story_box(page).fill(
         "A broken archipelago of rival sea kingdoms around one inner sea.")
     return page
 

@@ -8,6 +8,8 @@ from e2e.test_create_expansion_flow import _describe, _exact
 from world.brief_placement import resolve
 from world.thesis_places import PLACEMENT_WORDS
 
+from e2e.test_v082_flow import story_box
+
 pytestmark=pytest.mark.e2e
 
 
@@ -24,6 +26,7 @@ def _add(page,name,lat,lon,shape='circular'):
 @pytest.mark.parametrize('theme',['dark','light'])
 def test_reviewed_positioning_preserves_controls_and_requires_fresh_references(atlas_page,theme,tmp_path):
     page=_describe(atlas_page);atlas_page.set_theme(theme)
+    story_box(page)
     panel=page.locator('#brief-placed-features .thesis-places')
     if panel.get_attribute('open') is None: panel.locator('> summary').click()
     _add(page,'Ember',0,179);_add(page,'Frost',0,-179)
@@ -92,7 +95,7 @@ def test_reviewed_positioning_preserves_controls_and_requires_fresh_references(a
 
 def test_coordinate_and_bearing_vocabulary_remain_reviewed_local_features(atlas_page,tmp_path):
     page=_describe(atlas_page)
-    page.locator('#brief-thesis').fill('forests at 25 N, 60 W with radius 500 miles; day length 30 hours')
+    story_box(page).fill('forests at 25 N, 60 W with radius 500 miles; day length 30 hours')
     page.wait_for_function('state.briefReading?.places?.proposals.length===1 && state.briefReading.cues.length===1')
     cue=page.locator('.thesis-chip.is-applied').filter(has_text='day length')
     cue.wait_for()
@@ -116,6 +119,7 @@ def test_coordinate_and_bearing_vocabulary_remain_reviewed_local_features(atlas_
 @pytest.mark.viewports('desktop',reason='Dynamic localization shares one runtime at every viewport.')
 def test_positioning_translates_without_resetting_the_authored_values(atlas_page):
     page=_describe(atlas_page)
+    story_box(page)
     panel=page.locator('#brief-placed-features .thesis-places')
     if panel.get_attribute('open') is None: panel.locator('> summary').click()
     _add(page,'Ember',0,179);area=_add(page,'Frost',25,60)
