@@ -209,13 +209,16 @@ def test_add_and_move_on_a_continent_its_sheet_and_a_region(atlas_page):
     from world import region_maps as rm
     page = atlas_page.page
     world_dir = _build_world()
-    rows = cn.analyse(str(world_dir))["continents"]
-    smallest = min(rows, key=lambda c: c["frames"]["standard"].frame.w * c["frames"]["standard"].frame.h)
+    analysis = cn.analyse(str(world_dir))
+    smallest = min(analysis["continents"],
+                   key=lambda c: c["frames"]["standard"].frame.w * c["frames"]["standard"].frame.h)
     number = smallest["number"]
     if cn.continent_record(str(world_dir), number).get("status") != "generated":
         gen.generate(str(world_dir), number, workers=1)
-    frame = smallest["frames"]["standard"].frame
-    rid = rm.create_region(str(world_dir), {"kind": "centre", "lat": frame.lat0, "lon": frame.lon0,
+    # The region sits on the mainland: since eea953498 a continent's frame
+    # also takes in its nearby islands, so the frame's centre can be at sea.
+    lat, lon = cn.frame_centre(analysis["grid"], analysis["labels"] == smallest["label"])
+    rid = rm.create_region(str(world_dir), {"kind": "centre", "lat": round(lat, 6), "lon": round(lon, 6),
                                             "width": 50, "height": 50, "unit": "mi"}, "Deposit region")["id"]
     rg.generate(str(world_dir), rid, "standard")
     edits = world_dir / "deposit_edits.json"
