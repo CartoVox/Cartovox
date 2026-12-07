@@ -305,7 +305,7 @@ def previewable() -> List[str]:
 # A pair of quick maps: the setting now, and changed
 # ---------------------------------------------------------------------------
 
-#: The twenty Advanced settings an author reaches for that the quick map can
+#: The Advanced settings an author reaches for that the quick map can
 #: show: each measurably moves the land or the relief of a 60 x 30 card
 #: (seed 60613, balanced: a quarter-range step changes from 0.8% to 52% of
 #: the cells between land and sea). Climate, rivers and peoples settings are
@@ -315,7 +315,8 @@ MAP_FIELDS = (
     "target_land_fraction", "continental_crust_fraction", "continent_target",
     "continent_size_grading",
     "n_assemblies", "n_cratons", "n_microcontinents", "continent_zones",
-    "craton_max_latitude_deg", "lone_craton_chance", "center_continents",
+    "craton_max_latitude_deg", "craton_min_latitude_deg",
+    "lone_craton_chance", "center_continents",
     "coast_raggedness", "n_plates", "primary_ridge_count", "plate_motion_coherence",
     "n_hotspots", "hotspot_chain_length", "n_interior_basins", "land_relief",
     "glacial_sea_level_drop_m", "radius_km",

@@ -1657,6 +1657,12 @@ DEFINITIONS: Dict[str, str] = {
                                "be seeded. 90 removes the limit. Land still "
                                "reaches roughly a craton radius further "
                                "poleward than this.",
+    "craton_min_latitude_deg": "How near the equator a continental nucleus "
+                               "may be seeded. 0 removes the limit. Land "
+                               "still reaches roughly a craton radius "
+                               "further toward the equator than this. A "
+                               "Temperate world line in Must have or Prefer "
+                               "sets this for you.",
     "continental_base_m": "The height continental crust sits at before any "
                           "mountain building is added.",
     "oceanic_base_m": "The depth ordinary oceanic crust sits at.",
@@ -2109,6 +2115,11 @@ DEFINITIONS: Dict[str, str] = {
                  "and the volcanic arcs where plates meet.",
     "n_microcontinents": "How many small fragments break off the continents "
                          "and drift as large islands.",
+    "island_limit": "How many islands stand above the sea. The largest are "
+                    "kept and the rest sink to shallow banks, with the land "
+                    "they held added along the coasts. -1 keeps every "
+                    "island. A Few islands line in Must have or Prefer, or "
+                    "Many islands under Avoid, sets this for you.",
     "max_orogeny_m": "How high the tallest mountain belts can grow where "
                      "continents collide.",
     "continental_crust_fraction": "How much of the globe is continental "
@@ -2904,6 +2915,7 @@ HINTS: Dict[str, str] = {
     "craton_shape_spread": "0 makes every landmass alike; higher lets one come out wildly lobed.",
     "continental_crust_fraction": "Share of the globe, shelves included.",
     "n_microcontinents": "Rifted-off fragments and large islands.",
+    "island_limit": "Most islands kept above the sea; -1 keeps them all.",
     "continent_target": "0 leaves it to the cratons, usually four to six.",
     "continent_size_grading": "1 keeps counted continents near one size; 2.5 makes two large and two small.",
     "continent_zones": "Groups continents with wider sea between groups; 0 or 1 is one group.",
@@ -2915,6 +2927,7 @@ HINTS: Dict[str, str] = {
     "coast_margin_typing": "Trench-facing coasts stay straight, rifted ones bayed, showing plate motion.",
     "coastal_erosion": "Soft ground between hard headlands becomes bays; hard rock stands as capes.",
     "craton_max_latitude_deg": "How near the poles continents may start; 90 removes the limit.",
+    "craton_min_latitude_deg": "How near the equator continents may start; 0 removes the limit.",
     # --- tectonics: relief ---
     "continental_base_m": "Height of continental crust before mountains are added.",
     "max_orogeny_m": "Height of the tallest collision belt.",
@@ -3301,8 +3314,8 @@ QUESTIONS: Tuple[Dict[str, Any], ...] = (
     {"id": "land", "question": "How much land, and what shape?",
      "fields": ("target_land_fraction", "continental_crust_fraction",
                 "continent_target", "continent_size_grading", "n_cratons",
-                "n_microcontinents", "coast_raggedness", "continent_zones",
-                "n_interior_basins")},
+                "n_microcontinents", "island_limit", "coast_raggedness",
+                "continent_zones", "n_interior_basins")},
     {"id": "coasts", "question": "What are the coasts and seas like?",
      "fields": ("coast_raggedness", "coastal_erosion", "coastal_deposition",
                 "shelf_outer_km", "shelf_sea_depth_m", "reef_max_depth_m",

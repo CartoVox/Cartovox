@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = shutil.which("node")
 
 
-def test_twenty_settings_each_with_a_clear_change():
-    assert len(MAP_FIELDS) == len(set(MAP_FIELDS)) == 20
+def test_each_map_setting_has_a_clear_change():
+    assert len(MAP_FIELDS) == len(set(MAP_FIELDS)) == 22
     assert MAP_GRID == (60, 30)
     for name in MAP_FIELDS:
         assert name in LIMITS or name in SETTING_CHOICES or name == "center_continents", name

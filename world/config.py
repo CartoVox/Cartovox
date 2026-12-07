@@ -330,6 +330,13 @@ class PlanetConfig:
     craton_shape_spread: float = 0.38
     continental_crust_fraction: float = 0.395  # of the globe, including shelves
     n_microcontinents: int = 7                 # rifted-off fragments / big islands
+    # How many islands (40,000 km² and up, short of a continent) stand above
+    # the sea once it has found its level. Most of a world's islands are the
+    # fringe of its own continental crust, cut off where the sea floods a
+    # neck: the largest are kept, the rest sink to shallow banks, and the
+    # sea is solved again for the same land. -1 keeps every island. A Few
+    # islands line in the World Brief sets it.
+    island_limit: int = -1
 
     # --- a counted world ---------------------------------------------------
     # The cratons above weld into `n_assemblies` clusters, which is why a
@@ -380,6 +387,12 @@ class PlanetConfig:
     # Keeps continental nuclei out of the polar caps. 90 = no limit. Land still
     # reaches roughly one craton radius (~15 deg) further poleward than this.
     craton_max_latitude_deg: float = 58.0
+    # Keeps continental nuclei out of the tropics: nuclei drawn nearer the
+    # equator than this are spread into the band between it and the polar
+    # limit above, evenly by area. 0 = no limit, as every world was drawn.
+    # Land still reaches roughly one craton radius further toward the
+    # equator. A Temperate world line in the World Brief sets it.
+    craton_min_latitude_deg: float = 0.0
 
     # ================================================================
     # TECTONICS — relief
@@ -1346,6 +1359,8 @@ LIMITS = {
     "continental_crust_fraction": (0.02, 0.95),
     "lone_craton_chance": (0.0, 1.0),
     "craton_max_latitude_deg": (0.0, 90.0),
+    "craton_min_latitude_deg": (0.0, 60.0),
+    "island_limit": (-1, 200),
     "rift_flood_share": (0.0, 1.0),
     "rift_segment_share": (0.05, 1.0),
     "rift_segment_scale": (1.0, 200.0),
@@ -1906,7 +1921,10 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    defaults build every ring as before.
 #: 56 adds continent_size_grading (1 keeps every counted world's continent
 #:    sizes as they were).
-CONFIG_SCHEMA_VERSION = 56
+#: 57 adds craton_min_latitude_deg (0 keeps nuclei anywhere up to the polar
+#:    limit) and island_limit (-1 keeps every island); the defaults build
+#:    every world as before.
+CONFIG_SCHEMA_VERSION = 57
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

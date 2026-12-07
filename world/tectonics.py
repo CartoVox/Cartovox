@@ -73,6 +73,24 @@ def ease_latitude(lat, lim):
     return np.sign(lat) * np.where(size > knee, eased, size)
 
 
+def away_from_equator(lat, low, lim):
+    """Move a latitude (radians) at least ``low`` from the equator.
+
+    The band from the equator to ``lim`` is spread over the band from
+    ``low`` to ``lim``, linearly in the sine of the latitude: nuclei drawn
+    evenly over the sphere stay evenly spread by area, only in a narrower
+    band, and keep their hemisphere and the order they were drawn in.
+    """
+    lim = min(float(lim), np.pi / 2)
+    low = min(float(low), lim - np.deg2rad(5.0))
+    if low <= 0.0:
+        return lat
+    top = np.sin(lim)
+    size = np.minimum(np.sin(np.abs(lat)), top)
+    spread = np.sin(low) + size * (top - np.sin(low)) / top
+    return np.where(lat < 0.0, -1.0, 1.0) * np.arcsin(spread)
+
+
 def is_dry_world(cfg) -> bool:
     return float(getattr(cfg, "target_land_fraction", 0.3)) >= DRY_WORLD_LAND_FRACTION
 
@@ -1334,12 +1352,17 @@ class Tectonics:
             # A disc's nuclei stand on the disc (world/disc_shape.py).
             return disc_shape.squeeze(v, self.cfg)
         lim_deg = self.cfg.craton_max_latitude_deg
-        if lim_deg >= 89.0:
+        low_deg = float(self.cfg.craton_min_latitude_deg)
+        if lim_deg >= 89.0 and low_deg <= 0.0:
             return v
         lim = np.deg2rad(lim_deg)
         lat = np.arcsin(np.clip(v[2], -1.0, 1.0))
         lon = np.arctan2(v[1], v[0])
-        lat = ease_latitude(lat, lim)
+        if lim_deg < 89.0:
+            lat = ease_latitude(lat, lim)
+        if low_deg > 0.0:
+            # A temperate world: no nucleus in the tropics either.
+            lat = away_from_equator(lat, np.deg2rad(low_deg), np.deg2rad(min(lim_deg, 90.0)))
         return np.array([np.cos(lat) * np.cos(lon),
                          np.cos(lat) * np.sin(lon),
                          np.sin(lat)])
@@ -1547,12 +1570,16 @@ class Tectonics:
         """`_temperate_pull` against a latitude limit other than the config's."""
         if disc_shape.is_disc(self.cfg):
             return disc_shape.squeeze(v, self.cfg)
-        if lim_deg >= 89.0:
+        low_deg = float(self.cfg.craton_min_latitude_deg)
+        if lim_deg >= 89.0 and low_deg <= 0.0:
             return v
         lim = np.deg2rad(lim_deg)
         lat = np.arcsin(np.clip(v[..., 2], -1.0, 1.0))
         lon = np.arctan2(v[..., 1], v[..., 0])
-        lat = ease_latitude(lat, lim)
+        if lim_deg < 89.0:
+            lat = ease_latitude(lat, lim)
+        if low_deg > 0.0:
+            lat = away_from_equator(lat, np.deg2rad(low_deg), np.deg2rad(min(lim_deg, 90.0)))
         return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon),
                          np.sin(lat)], axis=-1)
 
@@ -3516,6 +3543,48 @@ class Tectonics:
         }
         return graded
 
+    def hold_island_count(self, elev, level):
+        """Keep at most ``island_limit`` islands above the sea.
+
+        On a supercontinent three islands in four are its own continental
+        crust: the sea, solved for the land's share, stands over the low
+        necks of the lobed fringe and leaves their ends standing. Fewer
+        hotspots, fewer microcontinents or smoother coasts hardly touch
+        them. So the islands the limit leaves out, smallest first, sink to
+        shallow banks a little below the inner shelf, and the sea is solved
+        again for the same land, which the larger landmasses take up along
+        their coasts. Islets under the island size are left alone. -1 keeps
+        every island and changes nothing.
+        """
+        cfg, g = self.cfg, self.grid
+        limit = int(cfg.island_limit)
+        if limit < 0 or is_dry_world(cfg):
+            return elev, level
+        from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
+                               label_components)
+        bank = min(float(cfg.shelf_depth_inner_m), -20.0)
+        drowned = 0
+        # The sea a little lower can bare a new island; a few rounds settle it.
+        for _ in range(4):
+            _, parts = label_components(g, elev > level, min_area_km2=ISLAND_MIN_AREA_KM2,
+                                        describe=False)
+            islands = sorted((part for part in parts
+                              if part["area_km2"] < CONTINENT_MIN_AREA_KM2),
+                             key=lambda part: -part["area_km2"])
+            if len(islands) <= limit:
+                break
+            elev = elev.copy()
+            for part in islands[limit:]:
+                rows, cols = np.asarray(part["cells"]).T
+                top = float(elev[rows, cols].max())
+                # A bank keeps a trace of the island's shape: its old
+                # summit is the shallowest ground.
+                elev[rows, cols] = level + bank - 0.1 * (top - elev[rows, cols])
+                drowned += 1
+            level = self.solve_sea_level(elev)
+        self.islands_drowned = drowned
+        return elev, level
+
     def break_narrow_land(self, elev, level):
         """
         A strip of land a couple of cells wide is an island chain, not a blade.
@@ -3724,6 +3793,7 @@ class Tectonics:
         elev = self.break_narrow_land(elev, level)
         self._report(0.86)
         level = self.solve_sea_level(elev)
+        elev, level = self.hold_island_count(elev, level)
         if disc_shape.is_disc(self.cfg):
             # A disc's Edge is always sea, graded as any coast.
             elev = disc_shape.hold_rim_sea(elev, level, self.grid.lat2d, self.cfg)

@@ -3437,6 +3437,32 @@ def _size_grading(brief: Dict[str, Any]) -> Optional[Tuple[str, float]]:
     return None
 
 
+def _shape_levers(brief: Dict[str, Any]) -> List[Tuple[str, str, Any]]:
+    """The measured lines a setting lays down rather than leaves to the
+    seed: (list, setting, value) for Few islands, Avoid many islands and a
+    Temperate world, each a ceiling on what is measured.
+
+    A ceiling of H islands keeps three in five of them, so a build a little
+    busier than its card still keeps the line; a ceiling of H% tropical land
+    keeps nuclei 58 - H degrees from the equator (40 for a Temperate world).
+    """
+    from .metrics import author_rule_spec
+    levers: Dict[str, Tuple[str, Any]] = {}
+    for key, mode in (("must_have", "must"), ("prefer", "prefer"), ("avoid", "avoid")):
+        for rule in brief.get(key) or []:
+            spec = author_rule_spec(rule, mode)
+            high = spec.get("high")
+            if (spec.get("kind") != "range" or spec.get("outside") or high is None
+                    or spec.get("low") is not None):
+                continue
+            if spec.get("metric") == "island_count":
+                levers.setdefault("island_limit", (key, max(0, int(round(0.6 * float(high))))))
+            elif spec.get("metric") == "tropical_land_share" and float(high) < 30.0:
+                levers.setdefault("craton_min_latitude_deg",
+                                  (key, float(min(50.0, max(20.0, 58.0 - float(high))))))
+    return [(key, name, value) for name, (key, value) in levers.items()]
+
+
 def compile_choices(brief: Dict[str, Any], baseline: Any
                     ) -> Tuple[Dict[str, Any], Dict[str, str]]:
     """What a read brief asks of the engine, and which control asked.
@@ -3506,6 +3532,11 @@ def compile_choices(brief: Dict[str, Any], baseline: Any
     grading = _size_grading(brief) if counted else None
     if grading is not None:
         put(grading[0], {"continent_size_grading": grading[1]})
+    # Few islands and a Temperate world: no seed-to-seed chance moved them
+    # (2026-12-07, 36 seeds: Avoid many islands on a supercontinent held on
+    # 13, a Temperate world on 1), so the line sets the lever that does.
+    for key, name, value in _shape_levers(brief):
+        put(key, {name: value})
 
     geology = brief.get("geology", {})
     age, mountains = geology.get("age", AUTO), geology.get("mountains", AUTO)
