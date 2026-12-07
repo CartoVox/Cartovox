@@ -748,8 +748,17 @@
     listen(trigger, 'click', () => {
       if (disposed || dialog.open || document.body.dataset.worldState !== 'saved') return;
       world = getWorld(); if (!world?.id) return;
-      region = null;
-      $('world-name').textContent = world.name || t('Saved world');
+      const closer = root.AtlasContinentMaps?.instance;
+      const point = closer?.viewCentre?.();
+      const reading = closer?.captureMap?.();
+      const canvas = $('dialog').ownerDocument.getElementById('continent-canvas');
+      const radius = Number(closer?.frame?.()?.radius_km);
+      const widthKm = Number(closer?.kmPerPixel?.()) * canvas?.clientWidth;
+      const degrees = widthKm * 180 / (Math.PI * radius);
+      region = point && Number.isFinite(degrees)
+        ? { lat: point.lat, lon: point.lon, span: Math.min(180, Math.max(5, degrees)) } : null;
+      if (region && $('surface').value === 'planet') $('surface').value = 'smooth';
+      $('world-name').textContent = region && reading?.name ? reading.name : world.name || t('Saved world');
       $('rotate').checked = false;
       syncControls(); syncFlight(); dialog.showModal(); load();
     });

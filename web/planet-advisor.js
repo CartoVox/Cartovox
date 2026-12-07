@@ -309,12 +309,24 @@
       if (!control || !panel()?.contains(control)) return;
       const kind = control.getAttribute('data-advisor');
       if (kind === 'focus') {
-        g('focusHealthFinding')?.(Number(control.dataset.latitude), Number(control.dataset.longitude),
-          control.dataset.layer || 'relief', control.dataset.checkId || '');
+        const lat = Number(control.dataset.latitude);
+        const lon = Number(control.dataset.longitude);
+        const maps = win.AtlasContinentMaps?.instance;
+        if (maps?.isOpen()) {
+          if (!maps.focusPlace(lat, lon)) win.AtlasEditorBridge?.notify?.('info', t('This place lies outside the open map.'));
+        } else {
+          g('focusHealthFinding')?.(lat, lon, control.dataset.layer || 'relief', control.dataset.checkId || '');
+        }
       } else if (kind === 'repair') {
         g('prepareHealthRepair')?.(encodeURIComponent(control.dataset.checkId || ''));
       } else if (kind === 'view') {
-        if (control.dataset.view) g('selectMapView')?.(control.dataset.view);
+        if (!control.dataset.view) return;
+        const maps = win.AtlasContinentMaps?.instance;
+        if (maps?.isOpen()) {
+          if (!maps.openCatalogView(control.dataset.view)) {
+            win.AtlasEditorBridge?.notify?.('info', t('Open the World map to see this layer.'));
+          }
+        } else g('selectMapView')?.(control.dataset.view);
       } else if (kind === 'tectonics') {
         el('btn-director-audit')?.click();
       } else if (kind === 'climate') {

@@ -108,7 +108,11 @@
     function cancelRectangle(){
       const active = state.atlasRectangleArmed;
       state.atlasRectangleArmed=false;rectangleFirst=null;rectangleWorld=null;rectangleTarget='form';
-      if (active) { rectangleButton(); rectangleHint(); }
+      if (active) {
+        win.AtlasContinentMaps?.instance?.setToolLayer('atlas-frame', null);
+        rectangleButton();
+        rectangleHint();
+      }
     }
 
     function armRectangle(target = 'form') {
@@ -117,10 +121,17 @@
       context.prepareRectangle?.();
       rectangleTarget = target === 'plate' ? 'plate' : 'form';
       rectangleWorld=state.activeWorldId;rectangleFirst=null;
+      const maps = win.AtlasContinentMaps?.instance;
+      if (maps?.isOpen()) {
+        maps.setToolLayer('atlas-frame', { onPlace: (lat, lon) => rectanglePoint({ lat, lon }) });
+      }
       state.atlasRectangleArmed=true;
       state.regionLensArmed=false;state.mapMeasureEnabled=false;state.climateExplainArmed=false;
       rectangleButton('Choose first atlas corner');
-      switchTab('studio');selectMapView('relief');
+      if (!maps?.isOpen()) {
+        switchTab('studio');
+        selectMapView('relief');
+      }
       rectangleHint('Atlas: choose first corner · Esc cancels');
     }
 
@@ -1520,6 +1531,7 @@
       initialized = true;
       listen(doc.getElementById('atlas-poster-paper'), 'change', updatePoster);
       listen(doc.getElementById('atlas-poster-pages'), 'change', updatePoster);
+      listen(doc, 'cartovox:own-map', () => { if (state.atlasRectangleArmed) cancelRectangle(); });
       listen(doc.getElementById('btn-atlas-rectangle'),'click',armRectangle);
       listen(doc.getElementById('atlas-choose-rectangle'),'click',armRectangle);
       listen(doc.getElementById('atlas-generate-subject'),'change',event=>{

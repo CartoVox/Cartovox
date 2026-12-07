@@ -236,18 +236,21 @@
 
       function captureShot() {
         const canvas = doc.getElementById?.('report-shot-canvas');
+        const maps = (doc.defaultView || globalThis).AtlasContinentMaps?.instance;
+        const closer = maps?.isOpen();
         const image = doc.getElementById?.('active-map-img');
         const status = doc.getElementById?.('report-status');
-        if (!canvas || !image || !image.naturalWidth) {
+        if (!canvas || (closer ? !maps.capturePicture(canvas) : !image?.naturalWidth)) {
           if (status) status.textContent = t('No map is open to capture.');
           return;
         }
-        const width = Math.min(image.naturalWidth, 1600);
-        const height = Math.round(
-          image.naturalHeight * (width / image.naturalWidth));
-        canvas.width = width;
-        canvas.height = height;
-        canvas.getContext('2d').drawImage(image, 0, 0, width, height);
+        if (!closer) {
+          const width = Math.min(image.naturalWidth, 1600);
+          const height = Math.round(image.naturalHeight * (width / image.naturalWidth));
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext('2d').drawImage(image, 0, 0, width, height);
+        }
         report.hasShot = true;
         if (status) {
           status.textContent =
@@ -312,10 +315,11 @@
           renderChecklist();
           const where = doc.getElementById?.('report-place');
           if (where) {
-            where.textContent = place
+            where.textContent = place && Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
               ? t('Reporting {latitude}, {longitude} on the {layer} layer.', {
                 latitude: decimalText(unsignedZero(place.latitude.toFixed(3))), longitude: decimalText(unsignedZero(place.longitude.toFixed(3))), layer: place.layer })
-              : t('No particular place — reporting the world as a whole.');
+              : place?.layer ? t('Reporting the {layer} map.', { layer: place.layer })
+                : t('No particular place — reporting the world as a whole.');
           }
           doc.getElementById?.('report-shot')?.classList.toggle(
             'hidden', !report.share.screenshot);
@@ -433,7 +437,16 @@
           open(state.reportPlace, event?.currentTarget || null);
         });
         listen(doc.getElementById?.('btn-report-map'), 'click', event => {
-          open(state.reportPlace || null, event?.currentTarget || null);
+          const maps = (doc.defaultView || globalThis).AtlasContinentMaps?.instance;
+          if (!maps?.isOpen()) {
+            open(state.reportPlace || null, event?.currentTarget || null);
+            return;
+          }
+          const map = maps.captureMap();
+          const centre = maps.viewCentre();
+          const layer = map?.name ? `${map.name} · ${t(map.view)}` : t('Map');
+          open({ latitude: centre?.lat ?? null, longitude: centre?.lon ?? null, layer },
+            event?.currentTarget || null);
         });
         listen(doc.getElementById?.('report-modal'), 'click', event => {
           if (event.target.id === 'report-modal') close();

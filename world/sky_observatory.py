@@ -1341,8 +1341,11 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         # Hours of sun in a solar day: a 3:2 world's is two orbits long.
         local_daylight = round(float(daylight_hours(math.radians(sun_lat), dec,
                                                     solar_day)), 3)
+    prime_day = (day + math.floor(clock_fraction)) % cfg.year_length_days
+    prime_hour = (clock_fraction % 1.0) * cfg.day_length_hours
     return dict(
         schema_version=VERSION, revision=stamp, setup=setup, day=day, hour=hour,
+        prime_day=prime_day, prime_hour=prime_hour,
         image='data:image/png;base64,' + base64.b64encode(png).decode(),
         stars=points, constellations=constellations, catalogue=catalogue,
         **({'meteor_streams': meteor_streams(cfg, solar_lon, _tilt, theta, zenith)}
@@ -1364,8 +1367,7 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
                          # This moment on the prime meridian's clock, so the
                          # disc's own map draws its night for the very moment
                          # (world/frame_weather.py night_png day, prime_hour).
-                         prime_hour=round((clock_fraction * cfg.day_length_hours)
-                                          % cfg.day_length_hours, 4),
+                         prime_hour=prime_hour,
                          region=disc.get('region'))}
            if disc is not None else {}))
 

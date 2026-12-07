@@ -332,19 +332,17 @@
   function metrics(rows) {
    return `<dl class="sky-metrics">${rows.map(([name,value])=>`<div><dt>${escape(t(name))}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl>`;
   }
-  /* On a disc whose own map is open behind the explorer, the Day & night
-     layer's moment is drawn on that map too: its night side and town lights
-     at this day and hour (world/frame_weather.py night_png), the sun over
-     the disc's own climate latitudes. Taken away with any other layer and
-     when the explorer closes. */
-  function discMapNight(){
+  /* Draw the observatory's moment over the saved ground of the open map.
+     It uses the same solar clock and that map's own town lights. */
+  function mapNight(){
    const maps=win?.AtlasContinentMaps?.instance||globalThis.AtlasContinentMaps?.instance;
    const open=maps?.isOpen?.()?maps.current?.():null;
-   const wanted=data?.disc&&open?.disc&&open.region&&node('sky-layer').value==='daylight'&&host?.open;
+   const wanted=open&&Number.isFinite(data?.prime_hour)&&node('sky-layer').value==='daylight'&&host?.open;
    if(!wanted){if(discNight){maps?.setToolLayer?.('daylight',null);discNight='';}return;}
-   const query=new URLSearchParams({region:open.region,level:open.level||'standard',kind:'night',season:'midsummer',
-    day:String(Number(data.day)||0),prime_hour:String(Number(data.disc.prime_hour)||0)});
-   const url=`/api/worlds/${encodeURIComponent(state.activeWorldId)}/region-weather?${query}`;
+   const subject=open.region?{region:open.region,level:open.level||'standard'}:{number:open.number};
+   const query=new URLSearchParams({...subject,kind:'night',season:open.season||'midsummer',
+    day:String(data.prime_day),prime_hour:String(data.prime_hour)});
+   const url=`/api/worlds/${encodeURIComponent(state.activeWorldId)}/${open.region?'region':'continent'}-weather?${query}`;
    if(url===discNight)return;discNight=url;
    const picture=new (win?.Image||globalThis.Image)();
    picture.onload=()=>{if(discNight!==url)return;const canvas=doc.createElement('canvas');canvas.width=picture.naturalWidth;canvas.height=picture.naturalHeight;
@@ -354,7 +352,7 @@
   }
   function render() {
    if(!data)return;
-   discMapNight();key();
+   mapNight();key();
    const stars=node('sky-layer').value==='stars';node('sky-stage').classList.toggle('is-sky-chart',stars);node('sky-map').hidden=stars;node('sky-stars').hidden=!stars;
    // A disc's picture is the disc, square; its hidden globe's degrees are not offered.
    node('sky-stage').classList.toggle('is-disc',Boolean(data.disc));node('sky-position').hidden=Boolean(data.disc);

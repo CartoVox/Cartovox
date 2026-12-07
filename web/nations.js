@@ -1082,26 +1082,34 @@
       return ui.mode === 'paint' || ui.mode === 'add' || ui.mode === 'border';
     }
 
-    function onPointerDown(event) {
-      if (!isOpen() || !wantsMap() || event.button !== 0) return;
-      if (!event.target?.closest?.('#map-container')) return;
-      const point = mapPoint(event);
-      if (!point) return;
-      event.preventDefault();
-      event.stopPropagation();
+    const closerMap = () => {
+      const maps = win.AtlasContinentMaps?.instance;
+      return maps?.isOpen() ? maps : null;
+    };
+
+    function startMapPress(event, point) {
+      if (!isOpen() || !wantsMap() || event.button !== 0 || !point) return false;
       if (ui.mode === 'add') {
         // The click that ends this press placed a capital; it must not also
         // open the cell inspector, which would put this panel away.
         ui.swallowClickUntil = Date.now() + 1000;
         placeCapital(point);
-        return;
+      } else {
+        beginStroke(event, point);
       }
-      event.target.setPointerCapture?.(event.pointerId);
-      beginStroke(event, point);
+      return true;
+    }
+
+    function onPointerDown(event) {
+      if (closerMap() || !event.target?.closest?.('#map-container')) return;
+      if (!startMapPress(event, mapPoint(event))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (ui.stroke) event.target.setPointerCapture?.(event.pointerId);
     }
 
     function onPointerMove(event) {
-      if (!isOpen() || !wantsMap()) return;
+      if (closerMap() || !isOpen() || !wantsMap()) return;
       const point = mapPoint(event);
       if (ui.stroke && point) {
         extendStroke(event, point);
@@ -1119,7 +1127,7 @@
     function onClickCapture(event) {
       const swallowed = Date.now() < (ui.swallowClickUntil || 0);
       ui.swallowClickUntil = 0;
-      if (!isOpen() || !(wantsMap() || swallowed)) return;
+      if (closerMap() || !isOpen() || !(wantsMap() || swallowed)) return;
       if (!event.target?.closest?.('#map-container')) return;
       event.preventDefault();
       event.stopPropagation();
@@ -1235,6 +1243,32 @@
 
     /* The tint, laid over the sheet like the Sculptor's overlays: in
        degrees on the Stretched sheet, warped to any other projection. */
+    function drawCloserOverlay(maps, show) {
+      const stage = node('continent-stage');
+      const takingInput = isOpen() && wantsMap();
+      stage?.classList.toggle('continent-nations-editing', takingInput);
+      const pixels = show ? overlayPixels() : null;
+      const canvas = pixels && maps.projectGlobePicture({
+        width: ui.field.width, height: ui.field.height, data: pixels,
+      });
+      if (!canvas && !takingInput) {
+        maps.setToolLayer('nations', null);
+        return;
+      }
+      maps.setToolLayer('nations', {
+        framePicture: canvas ? { canvas } : null,
+        pointer: takingInput ? {
+          down: ({ event, place }) => startMapPress(event, place),
+          move: ({ event, place }) => {
+            if (!ui.stroke || !place) return false;
+            extendStroke(event, place);
+            return true;
+          },
+          up: ({ event }) => { onPointerUp(event); return true; },
+        } : null,
+      });
+    }
+
     function syncOverlay() {
       const canvas = node('nations-map-overlay');
       const img = node('active-map-img');
@@ -1242,6 +1276,13 @@
       const show = isOpen() && ui.field && ui.world === worldId()
         && (ui.selected !== null || ui.stroke || ui.adding || ui.preview || nationPending().length
           || (ui.data?.waiting || []).length);
+      const maps = closerMap();
+      if (maps) {
+        canvas.classList.add('hidden');
+        drawCloserOverlay(maps, show);
+        return;
+      }
+      node('continent-stage')?.classList.remove('continent-nations-editing');
       if (!show) {
         canvas.classList.add('hidden');
         return;
@@ -1889,6 +1930,11 @@
       listen(doc, 'keydown', onKey, true);
       listen(doc, 'cartovox:pending-edits', () => { if (isOpen()) render(); });
       listen(doc, 'cartovox:map-turned', scheduleOverlay);
+      listen(doc, 'cartovox:own-map', () => {
+        hideCursor();
+        if (wantsMap()) endMode();
+        scheduleOverlay();
+      });
       // A zoom refits the brush ring to the screen where it stands.
       listen(doc, 'cartovox:map-moved', () => { if (ui.cursorAt) drawCursor(ui.cursorAt); });
       listen(win, 'resize', scheduleOverlay);

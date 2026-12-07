@@ -140,10 +140,34 @@
 
   function hideOverlay() {
     overlay?.classList.add('hidden');
+    globalThis.AtlasContinentMaps?.instance?.setToolLayer('trade-flows', null);
+  }
+
+  function drawCloser(maps, data) {
+    overlay?.classList.add('hidden');
+    const lines = data.flows.map(flow => ({
+      points: flow.points.map(([lat, lon]) => [lon, lat]),
+      width: 1.2 + 4 * flow.weight,
+      colour: 'rgba(243, 164, 64, 0.82)',
+      clipToFrame: true,
+    }));
+    const points = [...data.makers.map(row => ({
+      lat: row.lat, lon: row.lon, id: `maker-${row.name}`,
+      radius: 2.5 + Math.min(4, row.weight / 2), colour: '#f3a440',
+    })), ...data.markets.filter(row => !row.local).map(row => ({
+      lat: row.lat, lon: row.lon, id: `market-${row.name}`, radius: 4, colour: '#7ad0f8',
+      shape: 'M-4 -4H4V4H-4Z',
+    }))];
+    maps.setToolLayer('trade-flows', { lines, points });
   }
 
   /* Lay the flows over the map at its present projection, zoom and frame. */
   function sync() {
+    const maps = globalThis.AtlasContinentMaps?.instance;
+    if (maps?.isOpen() && view?.flows && panel?.open) {
+      drawCloser(maps, view.flows);
+      return;
+    }
     const svg = buildOverlay();
     const image = doc.getElementById('active-map-img');
     const geometry = globalThis.AtlasMapGeometry;

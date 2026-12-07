@@ -294,3 +294,132 @@ def test_closeup_on_a_continent_looks_closer_there(atlas_page):
     page.mouse.click(img["x"] + img["width"] * 0.3, img["y"] + img["height"] * 0.4)
     page.wait_for_timeout(1500)
     assert page.locator("#region-explorer").is_hidden()
+
+
+@pytest.mark.viewports('desktop', reason='one zoomed continent and one built region exercise the shared Tools menu')
+def test_tools_use_the_open_continent_and_region(atlas_page):
+    from playwright.sync_api import expect
+    from tests.e2e.test_continent_names_flow import _build_world as named_world, WORLD_NAME as NAMED_WORLD
+    from world.continent_gazetteer import catalogue
+    from world.region_generation import generate
+    from world.region_maps import create_region
+
+    world_dir, number = named_world()
+    town = next(row for row in catalogue(str(world_dir), number)["places"]
+                if row["class"] in {"capital", "city", "town"})
+    region = create_region(str(world_dir), {"kind": "centre", "lat": town["lat"], "lon": town["lon"],
+                           "width": 50, "height": 50, "unit": "mi"}, "Tools region")["id"]
+    generate(str(world_dir), region, "standard")
+
+    page = atlas_page.page
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {NAMED_WORLD}", exact=True).click()
+    atlas_page.wait_for_map_ready()
+
+    for scope in ("continent", "region"):
+        page.evaluate("""([kind, number, region]) => kind === 'region'
+          ? AtlasContinentMaps.instance.openRegion(region, 'standard')
+          : AtlasContinentMaps.instance.openContinent(number)""", [scope, number, region])
+        _drawn(page, "relief")
+        page.locator('#btn-zoom-in').click()
+        _drawn(page, "relief")
+        local = page.evaluate("AtlasContinentMaps.instance.captureMap()")
+        world = page.evaluate("JSON.stringify([state.activeLayer, state.mapZoom, state.mapPan])")
+
+        def stayed():
+            assert page.evaluate("AtlasContinentMaps.instance.captureMap()") == local
+            assert page.evaluate("JSON.stringify([state.activeLayer, state.mapZoom, state.mapPan])") == world
+
+        # Each of the existing compatible tools opens on the closer map.
+        for trigger, panel, close in [
+            ('btn-lore-overlay', 'lore-overlay-panel', '#btn-close-lore-overlay'),
+            ('btn-deposits', 'deposits-panel', '#btn-close-deposits'),
+            ('btn-world-facts', 'world-facts-panel', '#btn-close-world-facts'),
+            ('btn-continents', 'continents-panel', '#btn-close-continents'),
+            ('btn-open-render', 'continent-export', '#continent-export [data-large-map-close]'),
+            ('btn-regions', 'regions-panel', '#btn-close-regions'),
+            ('btn-erosion-lab', 'erosion-lab-panel', '#btn-close-erosion-lab'),
+            ('btn-coast-lab', 'coast-lab-panel', '#btn-close-coast-lab'),
+            ('btn-climate-lab', 'climate-lab-panel', '#btn-close-climate-lab'),
+            ('btn-weather-year', 'weather-year-panel', '#btn-close-weather-year'),
+            ('btn-cataclysm-lab', 'cataclysm-lab-panel', '#btn-close-cataclysm-lab'),
+            ('btn-name-forge', 'name-forge', '#name-forge [data-panel-close]'),
+            ('btn-contagion-map', 'travel-contagion', '#travel-contagion [data-panel-close]'),
+            ('btn-trade-flows', 'trade-flows', '#trade-flows [data-panel-close]'),
+            ('btn-nations', 'nations-panel', '#btn-close-nations'),
+            ('btn-planet-advisor', 'planet-advisor-panel', '#btn-close-planet-advisor'),
+        ]:
+            atlas_page.open_world_tool(f"#{trigger}")
+            expect(page.locator(f"#{panel}")).to_be_visible(timeout=60_000)
+            stayed()
+            page.locator(close).click()
+        atlas_page.open_world_tool('#btn-map-measure')
+        expect(page.locator('#btn-map-measure')).to_have_attribute('aria-pressed', 'true')
+        page.keyboard.press('Escape')
+        stayed()
+        atlas_page.open_world_tool('#btn-region-lens')
+        page.keyboard.press('Escape')
+        stayed()
+
+        # The first corner and Escape both belong to this map.
+        atlas_page.open_world_tool('#btn-atlas-rectangle')
+        canvas = page.locator('#continent-canvas')
+        box = canvas.bounding_box()
+        px, py = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.click(px, py)
+        expect(page.locator('#btn-atlas-rectangle')).to_contain_text('Choose opposite atlas corner')
+        page.keyboard.press('Escape')
+        stayed()
+
+        atlas_page.open_world_tool('#btn-climate-explain')
+        with page.expect_response(lambda reply: f'/{scope}-cell?' in reply.url, timeout=90_000):
+            page.mouse.click(px, py)
+        expect(page.locator('#cell-why')).to_contain_text('Why is the climate here?', timeout=90_000)
+        expect(page.locator('#cell-inspector-body')).to_contain_text('world climate model')
+        page.keyboard.press('Escape')
+        page.locator('#btn-close-cell-inspector').click()
+        stayed()
+
+        atlas_page.open_world_tool('#btn-add-hotspot')
+        page.mouse.click(px, py)
+        expect(page.locator('#hotspot-label')).to_be_visible(timeout=60_000)
+        page.locator('#btn-close-lore-feature').click()
+        stayed()
+
+        atlas_page.open_world_tool('#btn-saved-child-maps')
+        expect(page.locator('#map-working-maps')).to_contain_text('Working maps in this view')
+        page.locator('#map-working-maps [data-working-maps-close]').click()
+        stayed()
+
+        with page.expect_response(lambda reply: f'/{scope}-weather?' in reply.url
+                                  and 'kind=night' in reply.url, timeout=90_000):
+            atlas_page.open_world_tool('#btn-day-night')
+        page.locator('#sky-observatory [data-panel-close]').click()
+        stayed()
+
+        with page.expect_request(lambda request: '/voxels?' in request.url
+                                 and all(key + '=' in request.url for key in ('span', 'lat', 'lon')),
+                                 timeout=90_000):
+            atlas_page.open_world_tool('#btn-open-voxels')
+        page.locator('#voxel-close').click()
+        stayed()
+
+        atlas_page.open_world_tool('#btn-report-map')
+        expect(page.locator('#report-modal')).to_be_visible()
+        expect(page.locator('#report-place')).to_contain_text(local['name'])
+        page.locator('[data-report-section="screenshot"]').check()
+        page.locator('#btn-report-shot-capture').click()
+        assert page.locator('#report-shot-canvas').evaluate("""canvas =>
+          Math.abs(canvas.width / canvas.height -
+            document.getElementById('continent-canvas').width /
+            document.getElementById('continent-canvas').height) < .02
+          && canvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] > 0""")
+        page.locator('#btn-close-report').click()
+        stayed()
+
+        page.locator('#map-tools-menu > summary').click()
+        expect(page.locator('#btn-turn-world')).to_be_disabled()
+        expect(page.locator('#btn-turn-world')).to_have_attribute(
+            'aria-description', 'Open the World map to turn the planet.')
+        page.locator('#map-tools-menu > summary').click()
+        stayed()

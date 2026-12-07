@@ -320,3 +320,15 @@ def test_authored_solstice_eclipse_uses_the_saved_season_without_rewriting_track
     assert calendar['authored_eclipse'] == {'hemisphere': hemisphere, 'day': expected_day}
     assert sky.view(str(world))['authored_eclipse'] == calendar['authored_eclipse']
     assert sky._authored_eclipse(dataclasses.replace(cfg, illumination_mode='fixed'), setup) is None
+
+
+def test_daylight_exposes_the_prime_meridian_clock_for_closer_maps(world):
+    from world.config import CONFIG, rotation_sign
+    from world.sky_observatory import view
+
+    day = 3
+    result = view(str(world), day=day, hour=0, lat=0, lon=90)
+    assert result["day"] == day
+    fraction = -rotation_sign(CONFIG) / 4
+    assert result["prime_day"] == day + math.floor(fraction)
+    assert result["prime_hour"] == pytest.approx((fraction % 1) * result["day_length_hours"])

@@ -1606,12 +1606,97 @@ function setupRegionalProjects() {
 
 // ==========================================================================
 
+    let workingMapsDialog = null;
+
+    function workingMapsPicker() {
+      if (workingMapsDialog) return workingMapsDialog;
+      const dialog = document.createElement('dialog');
+      dialog.id = 'map-working-maps';
+      dialog.className = 'map-working-maps';
+      dialog.setAttribute('aria-labelledby', 'map-working-maps-title');
+      dialog.innerHTML = `
+        <div class="modal-head">
+          <h2 id="map-working-maps-title"></h2>
+          <button type="button" class="icon-btn modal-close" data-working-maps-close>×</button>
+        </div>
+        <div class="modal-body map-working-maps-results" aria-live="polite"></div>
+        <button type="button" class="btn btn-ghost" data-working-maps-all></button>`;
+      const close = dialog.querySelector('[data-working-maps-close]');
+      const all = dialog.querySelector('[data-working-maps-all]');
+      listen(close, 'click', () => dialog.close());
+      listen(all, 'click', async () => {
+        dialog.close();
+        await switchTab('region-project', { refresh: true });
+        const library = document.getElementById('region-project-library');
+        if (library) {
+          library.open = true;
+          library.scrollIntoView?.({ block: 'nearest' });
+        }
+      });
+      document.body.appendChild(dialog);
+      listen(document, 'cartovox:own-map', () => dialog.close());
+      workingMapsDialog = { dialog, title: dialog.querySelector('h2'), close, all,
+        results: dialog.querySelector('.map-working-maps-results') };
+      return workingMapsDialog;
+    }
+
+    async function showWorkingMaps(maps) {
+      const { dialog, title, close, results, all } = workingMapsPicker();
+      const world = state.activeWorldId;
+      const subject = maps.subjectKey();
+      const viewport = document.getElementById('continent-canvas').getBoundingClientRect();
+      const kmPerPixel = maps.kmPerPixel() || 1;
+      title.textContent = t('Working maps in this view');
+      close.setAttribute('aria-label', t('Close'));
+      all.textContent = t('All working maps');
+      results.textContent = t('Reading parent-linked working maps…');
+      if (!dialog.open) dialog.showModal();
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(world)}/regional-projects`);
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (!dialog.open || state.activeWorldId !== world || maps.subjectKey() !== subject) return;
+        const near = (data.projects || []).filter(({ center, radius_km }) => {
+          const point = center && maps.screenAt(center.lat, center.lon);
+          if (!point) return false;
+          const reach = radius_km / kmPerPixel;
+          return point.x + reach >= viewport.left && point.x - reach <= viewport.right
+            && point.y + reach >= viewport.top && point.y - reach <= viewport.bottom;
+        });
+        results.replaceChildren();
+        if (!near.length) results.textContent = t('No saved working maps overlap this view.');
+        for (const project of near) {
+          const item = document.createElement('button');
+          item.textContent = project.title;
+          item.className = 'btn btn-ghost';
+          item.type = 'button';
+          item.addEventListener('click', async () => {
+            try {
+              await regionalProjectCommand({ action: 'activate', project_id: project.id },
+                { busy: { control: item, working: 'Opening…' } });
+              if (dialog.open && world === state.activeWorldId && maps.subjectKey() === subject) {
+                dialog.close();
+                switchTab('region-project');
+              }
+            } catch (_error) {
+              if (dialog.open) results.textContent = t('Could not open the working map.');
+            }
+          });
+          results.appendChild(item);
+        }
+      } catch (_error) {
+        if (dialog.open) results.textContent = t('Could not load working maps');
+      }
+    }
+
     function dispose() {
       while (ownedListeners.length) {
         const listener = ownedListeners.pop();
         listener.target.removeEventListener?.(
           listener.type, listener.handler, listener.options);
       }
+      workingMapsDialog?.dialog.remove();
+      workingMapsDialog = null;
       state.regionalRouteDrag = null;
       state.regionalSculptStroke = null;
       dataEpoch += 1;
@@ -1636,6 +1721,7 @@ function setupRegionalProjects() {
       dispose,
       active: activeRegionalProject,
       load: loadRegionalProjects,
+      showInView: showWorkingMaps,
       createFromLens: createRegionalProjectFromLens,
       createAt: createRegionalProjectAt,
       openRegion: openRegionChildMap,

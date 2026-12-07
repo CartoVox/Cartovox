@@ -1323,8 +1323,9 @@
       }
       if (state.climateExplainArmed) {
         const view = currentMapView();
-        if (!view || view.layout !== 'world-map'
-            || view.inspectable === false) selectMapView('relief');
+        if (!win.AtlasContinentMaps?.instance?.isOpen?.()
+            && (!view || view.layout !== 'world-map'
+            || view.inspectable === false)) selectMapView('relief');
         if (elements.mapMouseCoords) {
           elements.mapMouseCoords.textContent =
             t('Choose a map cell to explain its climate');

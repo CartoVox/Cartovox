@@ -866,6 +866,7 @@ window.AtlasEditorBridge = Object.freeze({
   redrawAtlasPlates: stems => atlasPlateBrowserDomain.redrawPlates(stems),
   reloadAtlasPlates: () => atlasPlateBrowserDomain.load(),
   armAtlasPlateRectangle: () => atlasPlateBrowserDomain.armPlateRectangle(),
+  cancelAtlasPlateRectangle: () => atlasPlateBrowserDomain.cancelRectangle(),
   // The Realm tool's founding rebuild runs in the job dock like any other.
   followJob: () => restoreGenerationState(),
   // A job another route started (Create's flat-world sheet, a flat world's
@@ -891,6 +892,7 @@ window.AtlasEditorBridge = Object.freeze({
   // A shape finer than the world's cells is sculpted on a refined child
   // map of its spot (regional-projects.js).
   refineChildMapAt: place => regionalProjectsDomain.createAt(place),
+  showLocalWorkingMaps: maps => regionalProjectsDomain.showInView(maps),
   // The Sculptor's "Show on map" frames its pending edits in the map the
   // author is reading (sculpt-changes.js): a point in the plate's layout
   // space, centred at that zoom, with no change of map view.

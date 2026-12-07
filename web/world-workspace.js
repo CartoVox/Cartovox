@@ -803,6 +803,13 @@
          what is shown rather than why: a closer map's line goes with its
          tile, a heading over no tiles goes with them, and the sections
          left share the two columns evenly, in their order. */
+      function showWorkingMapLibrary() {
+        return Promise.resolve(win.switchTab?.('region-project', { refresh: true })).then(() => {
+          const library = node('region-project-library');
+          if (library) { library.open = true; library.scrollIntoView?.({ block: 'nearest' }); }
+        });
+      }
+
       function toolShown(control) {
         if (control.hidden || control.classList.contains('hidden')) return false;
         return win.getComputedStyle?.(control)?.display !== 'none';
@@ -1331,11 +1338,11 @@
         const childrenLabel = element('span', '', t('Working maps'));
         childrenLabel.dataset.i18n = 'Working maps';
         children.append(childrenLabel);
-        listen(children, 'click', async () => {
+        listen(children, 'click', () => {
           hideToolsMenu();
-          await win.switchTab?.('region-project', {refresh: true});
-          const library = node('region-project-library');
-          if (library) { library.open = true; library.scrollIntoView?.({block: 'nearest'}); }
+          const maps = win.AtlasContinentMaps?.instance;
+          if (maps?.isOpen()) win.AtlasEditorBridge?.showLocalWorkingMaps?.(maps);
+          else showWorkingMapLibrary();
         });
         panel.appendChild(children);
 

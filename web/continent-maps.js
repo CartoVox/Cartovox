@@ -657,6 +657,14 @@
   });
   /* The disc picture's reach past the rim (world/disc_worlds.py FRAME_PAST_RIM). */
   const DISC_PAST_RIM = 1.06;
+  const WORLD_TOOL_REASONS = Object.freeze({
+    'btn-turn-world': 'Open the World map to turn the planet.',
+    'btn-vector-editor': 'Open the World map to edit the world’s vectors.',
+    'world-sketch-toggle': 'Open Render Studio to draw on this map, or return to the World map to sketch there.',
+    'btn-director-audit': 'Open the World map to inspect the planet’s plates.',
+    'btn-political-hierarchy': 'Open the Compendium to edit the world’s political tiers.',
+    'btn-climate-adjust': 'Open the World map to adjust the whole planet’s climate.',
+  });
   const DISC_VOID = [13, 16, 24];
 
   /* The pixels of an equirectangular picture of a whole globe, or null. */
@@ -1424,6 +1432,11 @@
         }
         for (const line of layer.lines || []) {
           ctx.save();
+          if (line.clipToFrame && !view.sheet) {
+            ctx.beginPath();
+            ctx.rect(view.frame.x, view.frame.y, view.frame.width, view.frame.height);
+            ctx.clip();
+          }
           if (line.fill) {
             // A filled line (True size's silhouette) is filled through every
             // point the frame can project, held to the map's own rectangle,
@@ -1449,7 +1462,7 @@
           ctx.beginPath();
           let pen = false;
           for (const [lon, lat] of line.points || []) {
-            const at = onMap(lat, lon) ? view.project(lon, lat) : null;
+            const at = line.clipToFrame || onMap(lat, lon) ? view.project(lon, lat) : null;
             if (!at) { pen = false; continue; }
             if (pen) ctx.lineTo(at[0], at[1]); else ctx.moveTo(at[0], at[1]);
             pen = true;
@@ -2212,6 +2225,44 @@
       };
     }
 
+    function viewCentre() {
+      if (!open || !canvas) return null;
+      const box = canvas.getBoundingClientRect();
+      return placeAt(box.left + box.width / 2, box.top + box.height / 2);
+    }
+
+    function projectGlobePicture(pixels) {
+      if (!open) return null;
+      const frame = open.info.frame;
+      const scale = Math.min(1, 360 / Math.max(frame.width, frame.height));
+      return layFlat(pixels, {
+        width: Math.max(1, Math.round(frame.width * scale)),
+        height: Math.max(1, Math.round(frame.height * scale)),
+      }, (fx, fy) => {
+        const point = laea()?.fromFraction(frame, fx, fy);
+        return point && onMap(point.lat, point.lon) ? point : null;
+      }, [0, 0, 0, 0]);
+    }
+
+    function capturePicture(target) {
+      if (!open || !canvas?.width || !canvas.height) return false;
+      const frame = canvas.getBoundingClientRect();
+      if (!(frame.width > 0 && frame.height > 0)) return false;
+      target.width = Math.min(canvas.width, 1600);
+      target.height = Math.round(target.width * frame.height / frame.width);
+      const ctx = target.getContext('2d');
+      const scale = target.width / frame.width;
+      for (const layer of [canvas, el('continent-over'), el('continent-names')]) {
+        if (!layer || layer.hidden || !layer.width || !layer.height) continue;
+        const box = layer.getBoundingClientRect();
+        if (box.width > 0 && box.height > 0) {
+          ctx.drawImage(layer, (box.left - frame.left) * scale, (box.top - frame.top) * scale,
+            box.width * scale, box.height * scale);
+        }
+      }
+      return true;
+    }
+
     /* A saved view's map opened again where it looked; false when it can
        no longer be opened (deleted, or not built). */
     async function restoreMap(spec) {
@@ -2867,7 +2918,26 @@
        map (Landmarks, Deposits, the Erosion Lab's overlay) draw on this one
        instead while it is open (setToolLayer), and the tools that read the
        hidden globe behind a disc read it as the disc. */
+    function syncMapToolAvailability() {
+      const closer = Boolean(open);
+      const setDisabled = win.AtlasInteractionState?.setDisabled;
+      if (!setDisabled) return;
+      for (const [id, reason] of Object.entries(WORLD_TOOL_REASONS)) {
+        const control = el(id);
+        if (!control) continue;
+        if (closer) {
+          if (control.disabled && !Object.hasOwn(control.dataset, 'closerDisabled')) continue;
+          control.dataset.closerDisabled = '';
+          setDisabled(control, true, reason);
+        } else if (Object.hasOwn(control.dataset, 'closerDisabled')) {
+          delete control.dataset.closerDisabled;
+          setDisabled(control, false);
+        }
+      }
+    }
+
     function announceMap() {
+      syncMapToolAvailability();
       toolLayers.clear();
       const detail = { open: Boolean(open), disc: open?.info.disc || null };
       if (typeof win.CustomEvent === 'function') {
@@ -2904,6 +2974,8 @@
       // A Close-up armed on this map is put down with it: armed, it took
       // the next click on the World map, far from where the author was.
       if (appState().regionLensArmed) win.setRegionLensArmed?.(false);
+      if (appState().climateExplainArmed) win.setClimateExplainArmed?.(false);
+      appState().reportPlace = null;
       const worldLayer = open.worldLayer;
       closeCard();
       closeFind(true);
@@ -5179,10 +5251,21 @@
           : t('The world cell it lies in (row {row}, column {col})', { row: world.row, col: world.col }))}</h4>
         ${table(worldRows)}`;
       host.dataset.continentCell = `${cell.row},${cell.col}`;
-      // On a disc the World map is never shown, so Explain climate reads
-      // the place clicked on the disc: its climate cell's causes, each a
-      // departure from the ring at its distance from the hub.
-      if (cell.hub && !cell.edge && appState().climateExplainArmed && win.explainCellClimate) {
+      if (!cell.edge && Number.isFinite(cell.latitude) && Number.isFinite(cell.longitude)) {
+        appState().reportPlace = {
+          latitude: cell.latitude, longitude: cell.longitude,
+          layer: `${open.info.name || t(open.region ? 'Region' : 'Continent')} · ${t(open.info.views.find(row => row.id === open.view)?.title || open.view)}`,
+        };
+      }
+      // The reading uses the finer cell. Attribution uses the world's
+      // climate run at those same coordinates.
+      if (!cell.edge && appState().climateExplainArmed && win.explainCellClimate) {
+        if (!cell.hub) {
+          const source = doc.createElement('p');
+          source.className = 'continent-reading-note';
+          source.textContent = t('The explanation uses the world climate model at this point.');
+          host.appendChild(source);
+        }
         host.insertAdjacentHTML('beforeend', '<div id="cell-why" class="cell-why"></div>');
         win.explainCellClimate(cell.latitude, cell.longitude);
       }
@@ -5883,6 +5966,7 @@
           if (closeUpAt(x, y)) return;
           if (measurer?.click(x, y)) return;
           if (placeToolPoint(x, y)) return;
+          if (appState().climateExplainArmed) { readAt(x, y); return; }
           if (pickToolPoint(x, y)) return;
           const label = open && open.overlays.labels ? layer().hit(x, y) : null;
           if (label) openCard(label.feature || label.place || label.id);
@@ -6098,7 +6182,10 @@
       // continent.
       if (sculptor?.key(event)) return;
       if (gridLayer?.closeLines()) return;
-      if (measurer?.isOn()) measurer.setOn(false);
+      if (appState().atlasRectangleArmed) bridge().cancelAtlasPlateRectangle?.();
+      else if (appState().climateExplainArmed) win.setClimateExplainArmed?.(false);
+      else if (appState().regionLensArmed) win.setRegionLensArmed?.(false);
+      else if (measurer?.isOn()) measurer.setOn(false);
       else if (sculptor?.active()) sculptor.hide();
       else if (!el('continent-find')?.hidden) closeFind(true);
       else if (open.compare) setCompare(false);
@@ -6238,6 +6325,7 @@
       // The World map zoomed past its deepest over a built continent.
       doc.addEventListener('wheel', onWorldWheel, { passive: true });
       doc.addEventListener('cartovox:map-moved', onWorldMoved);
+      win.addEventListener('atlas:interface-language-changed', syncMapToolAvailability);
       // A city saved in the city builder: its town is drawn and named as it
       // stands now, with no rebuild of the map.
       doc.addEventListener('cartovox:city-saved', event => {
@@ -6341,7 +6429,13 @@
       showPanel, hidePanel, openLargeMap, openPlates, closePlates, reload, refreshDetail,
       sculpt: () => sculpt(),
       living: () => livingLayer?.state() || null,
-      legendView, refreshChoices, captureMap, restoreMap,
+      legendView, refreshChoices, captureMap, capturePicture, projectGlobePicture, restoreMap, viewCentre,
+      openCatalogView: id => {
+        const target = open && continentViewFor(id, open.info);
+        if (!target) return false;
+        setView(target.view, target.season, target.projection || 'laea');
+        return true;
+      },
       /* The open view's title, as the View list shows it. */
       viewTitle: () => (open ? t(open.info.views.find(row => row.id === open.view)?.title || open.view) : ''),
       /* The open map's canvas, for a saved view's preview. */

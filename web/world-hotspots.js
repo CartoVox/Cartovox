@@ -102,6 +102,18 @@
       return value;
     }
 
+    const closer = () => (doc.defaultView || globalThis).AtlasContinentMaps?.instance;
+    let placingOnCloser = false;
+
+    function syncCloserPlacement() {
+      const maps = closer();
+      const placing = maps?.isOpen() && ((armed && !armedMap) || (drawing && !draft?.map));
+      if (placing || placingOnCloser) {
+        maps?.setToolLayer('hotspot', placing ? { onPlace: (lat, lon) => placeAt(lat, lon) } : null);
+        placingOnCloser = Boolean(placing);
+      }
+    }
+
     let note = '';
     function status(text) {
       note = text;
@@ -117,6 +129,7 @@
       button?.setAttribute('aria-pressed', String(world));
       if (button) button.textContent = world ? t('Choose its place') : t('Hotspot');
       if (!armedMap) context.hint?.(world ? t('Click the map where the hotspot goes · Escape cancels') : null);
+      syncCloserPlacement();
       context.placingChanged?.();
     }
 
@@ -133,6 +146,7 @@
       if (!draft?.map) {
         context.hint?.(drawing ? t('Click the map to add points to the outline · Escape stops') : null);
       }
+      syncCloserPlacement();
       context.placingChanged?.();
     }
 
@@ -417,15 +431,24 @@
 
     function init() {
       node('btn-add-hotspot')?.addEventListener('click', () => setArmed(!armed));
+      doc.addEventListener('cartovox:own-map', () => {
+        if (placingOnCloser) {
+          setArmed(false);
+          setDrawing(false);
+        } else {
+          syncCloserPlacement();
+        }
+      });
       // Closing the place card mid-edit leaves nothing drawing behind it.
       node('btn-close-lore-feature')?.addEventListener('click', () => {
         if (draft && !draft.host) { draft = null; setDrawing(false); syncDraft(); }
       });
       doc.addEventListener('keydown', event => {
         if (event.key !== 'Escape') return;
+        if (placingOnCloser) event.preventDefault();
         if (drawing) { setDrawing(false); if (draft) render(); status('Outline paused. Add points to carry on, or save.'); }
         else if (armed) setArmed(false);
-      });
+      }, true);
     }
 
     return { init, load, placeAt, edit, show, open, close, setArmed, pinsFor,

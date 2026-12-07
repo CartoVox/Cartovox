@@ -2196,7 +2196,12 @@
         listen(node('btn-sky-observatory'), 'click', () => {pause();stopAnimation();observatory?.open();});
         // Day and night has its own Tools button: people looked for it there,
         // not behind the Weather drawer.
-        listen(node('btn-day-night'), 'click', () => {pause();stopAnimation();observatory?.open({layer: 'daylight'});});
+        listen(node('btn-day-night'), 'click', () => {
+          pause();
+          stopAnimation();
+          const point = globalThis.AtlasContinentMaps?.instance?.viewCentre?.();
+          observatory?.open({ layer: 'daylight', lat: point?.lat, lon: point?.lon });
+        });
         // A cell's Night sky here opens the sky over that place (cell-inspector.js).
         listen(doc, 'cartovox:open-sky', event => {
           pause();

@@ -110,6 +110,7 @@ body.continent-map-open #app :is(#map-resolution-badge, #map-projection-control,
   .map-symbols-control, .map-symbols-drawing-control, .map-minimap, .map-split-img,
   .map-split-divider, .map-split-labels, .map-timeline, .map-timeline-frame, .map-timeline-overlay,
   #active-map-related, #map-compare-row, #btn-open-current-map, #map-download-menu, #btn-favourite-map) { display: none; }
+#app .continent-nations-editing .continent-canvas { cursor: crosshair; }
 /* A disc has no globe for the locator to place it on. */
 body.disc-world-open #app #btn-map-minimap { display: none; }
 /* The scope, after Find places at the end of the top rail. */
