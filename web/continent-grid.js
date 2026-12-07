@@ -559,7 +559,7 @@
       mode.append(option('square', 'Graticule'), option('hex', 'Hexes'));
       const preset = make('select', 'map-grid-pick', { id: 'continent-hex-preset', 'aria-label': t('Hex width preset') });
       const width = make('input', 'map-grid-pick continent-hex-width', { id: 'continent-hex-width',
-        type: 'number', inputmode: 'decimal', step: 'any' });
+        type: 'number', inputmode: 'decimal', step: '0.001' });
       const hexControls = make('div', 'continent-hex-controls');
       const units = make('label', null, { for: width.id });
       const exportButton = make('button', 'text-btn', { type: 'button',

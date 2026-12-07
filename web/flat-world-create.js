@@ -78,7 +78,9 @@
         const values = {...source.settings, seed: source.seed, detail: source.detail, recipe: 'custom'};
         for (const [key, value] of Object.entries(values)) {
           if (!fields[key] || value == null) continue;
-          if (fields[key].type === 'number' && key !== 'seed') fields[key].step = 'any';
+          if (fields[key].type === 'number' && key !== 'seed') {
+            fields[key].step = win.AtlasFormatting?.decimalStep(value, fields[key].min) ?? 'any';
+          }
           fields[key].value = key === 'generated_languages' ? (value ? 'yes' : 'no') : value;
         }
       }

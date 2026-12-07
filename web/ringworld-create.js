@@ -162,7 +162,8 @@
     }
     function number(name, title, value, min, max, step) {
       const input = element('input');
-      Object.assign(input, {type: 'number', value, min, max, step, required: value !== ''});
+      const precision = step === 'any' ? globalThis.AtlasFormatting?.decimalStep(value, min) ?? step : step;
+      Object.assign(input, {type: 'number', value, min, max, step: precision, required: value !== ''});
       return field(name, title, input);
     }
     function choice(name, title, rows) {
@@ -346,7 +347,11 @@
       ...['craton_warp', 'max_orogeny_m', 'flat_wind_turn_deg'].map(key => brief.querySelector('[name=' + key + ']'))];
     function refresh(changed) {
       if (changed === scale) {
-        for (const [key, value] of Object.entries(SCALES[scale.value])) form.elements[key].value = value;
+        for (const [key, value] of Object.entries(SCALES[scale.value])) {
+          const field = form.elements[key];
+          field.value = value;
+          if (field.type === 'number') field.step = globalThis.AtlasFormatting?.decimalStep(value, field.min) ?? 'any';
+        }
       }
       const advanced = depth.value === 'advanced';
       for (const input of advancedFields) input.parentElement.hidden = !advanced;
@@ -361,7 +366,10 @@
       let radius = circumference.valueAsNumber / tau;
       if (changed === radiusInput && !overridden) {
         radius = radiusInput.valueAsNumber;
-        if (radius > 0) circumference.value = String(radius * tau);
+        if (radius > 0) {
+          circumference.value = String(radius * tau);
+          circumference.step = globalThis.AtlasFormatting?.decimalStep(circumference.value, circumference.min) ?? 'any';
+        }
       } else if (overridden && radiusInput.value) radius = radiusInput.valueAsNumber;
       const dimensionHelp = overridden
         ? t('The mapped length and physical radius are independent in Author override. The map can show just one stretch of a larger ring.')
@@ -689,7 +697,12 @@
         values.ring_daylight = 'custom';
       }
       for (const [key, value] of Object.entries(values)) {
-        if (form.elements[key] && value != null) form.elements[key].value = value;
+        const field = form.elements[key];
+        if (!field || value == null) continue;
+        field.value = value;
+        if (field.type === 'number' && field.step !== '1') {
+          field.step = globalThis.AtlasFormatting?.decimalStep(value, field.min) ?? 'any';
+        }
       }
     }
     goTo('size', {focus: false});

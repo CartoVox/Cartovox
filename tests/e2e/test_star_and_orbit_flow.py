@@ -220,3 +220,30 @@ def test_climate_inputs_explain_sun_and_earth_reference_values(atlas_page):
     expect(climate.locator('#history-star-luminosity-hint')).to_have_text('1,0 = la luminosité du Soleil.')
     expect(climate.locator('#history-orbital-distance-hint')).to_have_text('1 UA = la distance de la Terre au Soleil.')
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+
+
+def test_year_keeps_full_precision_across_create_controls(atlas_page):
+    page = open_create(atlas_page)
+    _open_designer(page)
+    _enter(page, 'orbital_distance_au', 1.123)
+    expected = page.evaluate('AtlasCelestialSettings.keplerLocalDays(state.settingsValues)')
+    year = page.locator('[data-celestial-setting="year_length_days"]')
+    assert expected != round(expected, 3)
+    assert float(year.input_value()) == pytest.approx(expected, abs=1e-12)
+    assert page.evaluate('state.settingsValues.year_length_days') == expected
+
+    page.locator('#brief-tab-advanced').click()
+    page.locator('#settings-search').fill('Year length')
+    advanced = page.locator('#settings-body [data-setting="year_length_days"]')
+    expect(advanced).to_be_visible()
+    assert float(advanced.input_value()) == pytest.approx(expected, abs=1e-12)
+    advanced.fill('499.123')
+    advanced.dispatch_event('change')
+    assert advanced.evaluate('field => field.validity.valid')
+    assert page.evaluate('collectWorldRecipe().overrides.year_length_days') == 499.123
+
+    _open_designer(page)
+    expect(year).to_have_value('499.123')
+    assert year.evaluate('field => field.validity.valid')
+    _enter(page, 'year_length_days', 501.257)
+    assert page.evaluate('collectWorldRecipe().overrides.year_length_days') == 501.257

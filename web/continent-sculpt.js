@@ -613,11 +613,11 @@
         </div>
         <div class="continent-sculpt-settings">
           <label class="continent-field" id="continent-sculpt-size-field"><span>${escapeHtml(t('Size (km)'))}</span>
-            <input type="number" id="continent-sculpt-size" min="${MIN_RADIUS_KM}" max="${MAX_RADIUS_KM}" step="1"></label>
+            <input type="number" id="continent-sculpt-size" min="${MIN_RADIUS_KM}" max="${MAX_RADIUS_KM}" step="0.001"></label>
           <label class="continent-field" id="continent-sculpt-height-field"><span>${escapeHtml(t('Height (m)'))}</span>
-            <input type="number" id="continent-sculpt-height" min="1" max="6000" step="10"></label>
+            <input type="number" id="continent-sculpt-height" min="1" max="6000" step="0.001"></label>
           <label class="continent-field" id="continent-sculpt-target-field" hidden><span>${escapeHtml(t('Level (m)'))}</span>
-            <input type="number" id="continent-sculpt-target" min="-6000" max="6000" step="10"></label>
+            <input type="number" id="continent-sculpt-target" min="-6000" max="6000" step="0.001"></label>
           <label class="continent-field" id="continent-sculpt-strength-field"><span>${escapeHtml(t('Strength'))}</span>
             <input type="range" id="continent-sculpt-strength" min="0.05" max="1" step="0.05"></label>
           <label class="continent-field" id="continent-sculpt-crater-field" hidden><span>${escapeHtml(t('Kind'))}</span>

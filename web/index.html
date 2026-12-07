@@ -1066,10 +1066,10 @@
                   </div>
                   <div class="region-custom" id="region-custom" hidden>
                     <label><span data-i18n="Width">Width</span>
-                      <input type="number" id="region-width" min="10" max="8000" step="any" value="150" inputmode="decimal"></label>
+                      <input type="number" id="region-width" min="10" max="8000" step="0.001" value="150" inputmode="decimal"></label>
                     <span aria-hidden="true">×</span>
                     <label><span data-i18n="Height">Height</span>
-                      <input type="number" id="region-height" min="10" max="8000" step="any" value="100" inputmode="decimal"></label>
+                      <input type="number" id="region-height" min="10" max="8000" step="0.001" value="100" inputmode="decimal"></label>
                     <label><span data-i18n="Unit|measure">Unit</span>
                       <select id="region-unit"><option value="mi" data-i18n="miles">miles</option><option value="km" data-i18n="km">km</option></select></label>
                   </div>
@@ -1135,7 +1135,7 @@
                         <option value="custom" data-i18n="At a distance of my own">At a distance of my own</option>
                       </select></label>
                     <label class="region-select" id="disc-warm-km-field" hidden><span data-i18n="Warmest ring, km from the hub">Warmest ring, km from the hub</span>
-                      <input type="number" id="disc-warm-km" data-disc-setting="warm_km" min="0" max="5000" step="10" value="750" inputmode="decimal"></label>
+                      <input type="number" id="disc-warm-km" data-disc-setting="warm_km" min="0" max="5000" step="0.001" value="750" inputmode="decimal"></label>
                     <label class="region-select" id="disc-cold-field"><span data-i18n="A cold ring">A cold ring</span>
                       <select id="disc-cold" data-disc-setting="cold">
                         <option value="none" data-i18n="None">None</option>
@@ -1145,7 +1145,7 @@
                         <option value="custom" data-i18n="At a distance of my own">At a distance of my own</option>
                       </select></label>
                     <label class="region-select" id="disc-cold-km-field" hidden><span data-i18n="Cold ring, km from the hub">Cold ring, km from the hub</span>
-                      <input type="number" id="disc-cold-km" data-disc-setting="cold_km" min="0" max="5000" step="10" value="750" inputmode="decimal"></label>
+                      <input type="number" id="disc-cold-km" data-disc-setting="cold_km" min="0" max="5000" step="0.001" value="750" inputmode="decimal"></label>
                     <label class="region-select" id="disc-band-field"><span data-i18n="The warm band">The warm band</span>
                       <select id="disc-band" data-disc-setting="band">
                         <option value="usual" data-i18n="Usual width">Usual width</option>
@@ -1154,7 +1154,7 @@
                         <option value="custom" data-i18n="A width of my own">A width of my own</option>
                       </select></label>
                     <label class="region-select" id="disc-band-km-field" hidden><span data-i18n="Km from the ring to the other extreme">Km from the ring to the other extreme</span>
-                      <input type="number" id="disc-band-km" data-disc-setting="band_km" min="0" max="5000" step="10" value="1000" inputmode="decimal"></label>
+                      <input type="number" id="disc-band-km" data-disc-setting="band_km" min="0" max="5000" step="0.001" value="1000" inputmode="decimal"></label>
                     <label class="region-select"><span data-i18n="The Edge">The Edge</span>
                       <select id="disc-edge" data-disc-setting="edge">
                         <option value="falls" data-i18n="The sea falls over it">The sea falls over it</option>
@@ -1517,9 +1517,9 @@
                     <div id="permanent-light-placement" hidden>
                       <div class="celestial-field-grid">
                         <label class="celestial-field"><span data-i18n="Star-facing latitude (°)">Star-facing latitude (°)</span>
-                          <input id="permanent-light-lat" type="number" min="-90" max="90" step="1" value="0"></label>
+                          <input id="permanent-light-lat" type="number" min="-90" max="90" step="0.001" value="0"></label>
                         <label class="celestial-field"><span data-i18n="Star-facing longitude (°)">Star-facing longitude (°)</span>
-                          <input id="permanent-light-lon" type="number" min="-180" max="180" step="1" value="0"></label>
+                          <input id="permanent-light-lon" type="number" min="-180" max="180" step="0.001" value="0"></label>
                       </div>
                       <canvas id="permanent-light-map" width="720" height="360"
                         role="img" aria-label="Permanent light and dark hemispheres on a world coordinate map" data-i18n-attrs="aria-label"></canvas>
@@ -1887,8 +1887,8 @@
                     <label class="brief-field"><span data-i18n="Measure">Measure</span><select id="brief-limit-metric"><option data-i18n="Open Limits to load choices">Open Limits to load choices</option></select></label>
                     <p class="side-note" id="brief-limit-metric-note" data-keep-note></p>
                     <div class="brief-limit-bounds">
-                      <label class="brief-field"><span data-i18n="Minimum">Minimum</span><input type="number" id="brief-limit-min" inputmode="decimal"></label>
-                      <label class="brief-field"><span data-i18n="Maximum">Maximum</span><input type="number" id="brief-limit-max" inputmode="decimal"></label>
+                      <label class="brief-field"><span data-i18n="Minimum">Minimum</span><input type="number" step="0.001" id="brief-limit-min" inputmode="decimal"></label>
+                      <label class="brief-field"><span data-i18n="Maximum">Maximum</span><input type="number" step="0.001" id="brief-limit-max" inputmode="decimal"></label>
                     </div>
                     <label class="brief-field"><span data-i18n="How important?">How important?</span><select id="brief-limit-range-mode">
                       <option value="must_have" data-i18n="Must have this range">Must have this range</option><option value="prefer" selected data-i18n="Prefer this range">Prefer this range</option><option value="avoid" data-i18n="Avoid this range">Avoid this range</option></select></label>
@@ -2215,9 +2215,9 @@
                           <option value="ellipse" data-i18n="An ellipse">An ellipse</option>
                         </select></label>
                       <label><span data-i18n="Width, km">Width, km</span>
-                        <input type="number" id="flat-world-flat-width-km" name="flat_width_km" min="500" max="40000" step="100" value="6000" inputmode="decimal"></label>
+                        <input type="number" id="flat-world-flat-width-km" name="flat_width_km" min="500" max="40000" step="0.001" value="6000" inputmode="decimal"></label>
                       <label><span data-i18n="Height, km">Height, km</span>
-                        <input type="number" id="flat-world-flat-height-km" name="flat_height_km" min="500" max="40000" step="100" value="4000" inputmode="decimal"></label>
+                        <input type="number" id="flat-world-flat-height-km" name="flat_height_km" min="500" max="40000" step="0.001" value="4000" inputmode="decimal"></label>
                       <label><span data-i18n="The edge">The edge</span>
                         <select id="flat-world-flat-edge" name="flat_edge">
                           <option value="sea" selected data-i18n="Open sea all round">Open sea all round</option>
@@ -2228,11 +2228,11 @@
                     <fieldset>
                       <legend data-i18n="Terrain">Terrain</legend>
                       <label title="The share of the world that is land, from 0.05 to 0.9." data-i18n-attrs="title"><span data-i18n="Land share">Land share</span>
-                        <input type="number" id="flat-world-target-land-fraction" name="target_land_fraction" min="0.05" max="0.9" step="0.05" value="0.3" inputmode="decimal"></label>
+                        <input type="number" id="flat-world-target-land-fraction" name="target_land_fraction" min="0.05" max="0.9" step="0.001" value="0.3" inputmode="decimal"></label>
                       <label><span data-i18n="Coastline distortion (0–0.5)">Coastline distortion (0–0.5)</span>
-                        <input id="flat-world-craton-warp" name="craton_warp" type="number" min="0" max="0.5" step="any" value="0.115" required></label>
+                        <input id="flat-world-craton-warp" name="craton_warp" type="number" min="0" max="0.5" step="0.001" value="0.115" required></label>
                       <label><span data-i18n="Mountain uplift (m)">Mountain uplift (m)</span>
-                        <input id="flat-world-max-orogeny-m" name="max_orogeny_m" type="number" min="500" max="12000" step="any" value="6100" required></label>
+                        <input id="flat-world-max-orogeny-m" name="max_orogeny_m" type="number" min="500" max="12000" step="0.001" value="6100" required></label>
                     </fieldset>
                     <fieldset>
                       <legend data-i18n="Lighting">Lighting</legend>
@@ -2243,26 +2243,26 @@
                           <option value="twin" data-i18n="Two suns circling">Two suns circling</option>
                         </select></label>
                       <label title="How high the sun rides over the plane. A low sun warms the ground beneath it far more than the rest; a high one lights the world evenly." data-i18n-attrs="title"><span data-i18n="Sun height, km">Sun height, km</span>
-                        <input type="number" id="flat-world-flat-sun-height-km" name="flat_sun_height_km" min="100" max="40000" step="100" value="3000" inputmode="decimal"></label>
+                        <input type="number" id="flat-world-flat-sun-height-km" name="flat_sun_height_km" min="100" max="40000" step="0.001" value="3000" inputmode="decimal"></label>
                       <label title="How far the sunlight falls, as a share of half the sheet's diagonal. Past it is night; a short reach makes long nights and cold edges." data-i18n-attrs="title"><span data-i18n="How far the light reaches">How far the light reaches</span>
-                        <input type="number" id="flat-world-flat-sun-reach" name="flat_sun_reach" min="0.3" max="4" step="0.1" value="1.2" inputmode="decimal"></label>
+                        <input type="number" id="flat-world-flat-sun-reach" name="flat_sun_reach" min="0.3" max="4" step="0.001" value="1.2" inputmode="decimal"></label>
                       <label title="How far the circling sun moves in and out over the year: 0 has no seasons, 0.9 sweeps from the middle almost to the edges." data-i18n-attrs="title"><span data-i18n="Season swing">Season swing</span>
-                        <input type="number" id="flat-world-flat-season-swing" name="flat_season_swing" min="0" max="0.9" step="0.05" value="0.35" inputmode="decimal"></label>
+                        <input type="number" id="flat-world-flat-season-swing" name="flat_season_swing" min="0" max="0.9" step="0.001" value="0.35" inputmode="decimal"></label>
                       <label><span data-i18n="Stellar irradiance (W/m²)">Stellar irradiance (W/m²)</span>
-                        <input id="flat-world-stellar-irradiance-wm2" name="stellar_irradiance_wm2" type="number" min="50" max="6000" step="any" value="1361" required></label>
+                        <input id="flat-world-stellar-irradiance-wm2" name="stellar_irradiance_wm2" type="number" min="50" max="6000" step="0.001" value="1361" required></label>
                     </fieldset>
                     <fieldset>
                       <legend data-i18n="Climate">Climate</legend>
                       <label title="The spin you give a world with no turning globe: how far its winds are turned from blowing straight from high pressure to low. 0 does not spin; positive turns them clockwise." data-i18n-attrs="title"><span data-i18n="Wind turn, degrees">Wind turn, degrees</span>
-                        <input type="number" id="flat-world-flat-wind-turn-deg" name="flat_wind_turn_deg" min="-90" max="90" step="5" value="0" inputmode="decimal"></label>
+                        <input type="number" id="flat-world-flat-wind-turn-deg" name="flat_wind_turn_deg" min="-90" max="90" step="0.001" value="0" inputmode="decimal"></label>
                       <label title="How much the spin strengthens toward the top of the sheet. 0 keeps it even, so the gyres turn evenly; higher crowds the strongest currents against the western shores; past 1 the spin turns the other way toward the foot. Read only when the winds are turned." data-i18n-attrs="title"><span data-i18n="Spin gradient">Spin gradient</span>
-                        <input type="number" id="flat-world-flat-spin-gradient" name="flat_spin_gradient" min="0" max="2" step="0.1" value="0.5" inputmode="decimal"></label>
+                        <input type="number" id="flat-world-flat-spin-gradient" name="flat_spin_gradient" min="0" max="2" step="0.001" value="0.5" inputmode="decimal"></label>
                       <label><span data-i18n="Year length (days)">Year length (days)</span>
-                        <input id="flat-world-year-length-days" name="year_length_days" type="number" min="1" max="100000" step="any" value="402" required></label>
+                        <input id="flat-world-year-length-days" name="year_length_days" type="number" min="1" max="100000" step="0.001" value="402" required></label>
                       <label><span data-i18n="Greenhouse warming (°C)">Greenhouse warming (°C)</span>
-                        <input id="flat-world-atmospheric-greenhouse-c" name="atmospheric_greenhouse_c" type="number" min="-80" max="120" step="any" value="0" required></label>
+                        <input id="flat-world-atmospheric-greenhouse-c" name="atmospheric_greenhouse_c" type="number" min="-80" max="120" step="0.001" value="0" required></label>
                       <label><span data-i18n="Annual rainfall (mm)">Annual rainfall (mm)</span>
-                        <input id="flat-world-global-mean-precip-mm" name="global_mean_precip_mm" type="number" min="25" max="10000" step="any" value="1100" required></label>
+                        <input id="flat-world-global-mean-precip-mm" name="global_mean_precip_mm" type="number" min="25" max="10000" step="0.001" value="1100" required></label>
                     </fieldset>
                     <fieldset>
                       <legend data-i18n="Peoples">Peoples</legend>
@@ -2435,7 +2435,7 @@
                     <label class="brief-field"><span data-i18n="Number of variations">Number of variations</span><select id="candidate-variation-count"></select></label>
                     <label class="brief-field"><span data-i18n="Rank variations by">Rank variations by</span><select id="candidate-variation-ranking"></select></label>
                     <label class="brief-field"><span data-i18n="Variation amount basis">Variation amount basis</span><select id="candidate-variation-amount-mode"><option value="standard" data-i18n="Standard dimension offsets">Standard dimension offsets</option><option value="relative" data-i18n="Percentage of current settings">Percentage of current settings</option></select></label>
-                    <label id="candidate-variation-relative-field" class="brief-field" hidden><span data-i18n="Relative maximum change (%)">Relative maximum change (%)</span><input id="candidate-variation-relative-percent" type="number" step="any" value="25" disabled></label>
+                    <label id="candidate-variation-relative-field" class="brief-field" hidden><span data-i18n="Relative maximum change (%)">Relative maximum change (%)</span><input id="candidate-variation-relative-percent" type="number" step="0.001" value="25" disabled></label>
                   </div>
                   <fieldset class="candidate-dimension-set">
                     <legend data-i18n="Allow changes to">Allow changes to</legend>
@@ -3106,7 +3106,7 @@
               </div>
               <div class="brief-field">
                 <label for="history-orbital-distance" data-i18n="Orbital distance">Orbital distance</label>
-                <input id="history-orbital-distance" type="number" min="0.01" max="1000" step="any" value="1.0" aria-describedby="history-orbital-distance-hint">
+                <input id="history-orbital-distance" type="number" min="0.01" max="1000" step="0.001" value="1.0" aria-describedby="history-orbital-distance-hint">
                 <small id="history-orbital-distance-hint" class="orbit-field-hint" data-keep-note data-i18n="1 AU = Earth’s distance from the Sun.">1 AU = Earth’s distance from the Sun.</small>
               </div>
               <p class="side-note orbit-climate-hint" data-keep-note data-i18n="A dimmer star or a wider orbit generally makes the world colder.">A dimmer star or a wider orbit generally makes the world colder.</p>
@@ -3232,7 +3232,7 @@
                 <div id="history-plate-swatches" class="history-plate-swatches" role="radiogroup" aria-label="Plate to paint" data-i18n-attrs="aria-label"></div>
                 <label class="history-brush-control" for="history-plate-speed">
                   <span id="history-plate-speed-label" data-i18n="Plate 1 · starting speed (degrees per million years)">Plate 1 · starting speed (degrees per million years)</span>
-                  <input id="history-plate-speed" type="number" min="0" max="2" step="any"
+                  <input id="history-plate-speed" type="number" min="0" max="2" step="0.001"
                          placeholder="Use the run's tempo" disabled aria-describedby="history-plate-speed-note" data-i18n-attrs="placeholder">
                 </label>
                 <small id="history-plate-speed-note" class="hint" data-i18n="Paint a plate, then set its angular speed. Blank uses the run&#x27;s tempo. The plate keeps it through the reassembly; a block it welds to moves as one, and rifting can change it.">Paint a plate, then set its angular speed. Blank uses the run's tempo. The plate keeps it through the reassembly; a block it welds to moves as one, and rifting can change it.</small>
@@ -3941,9 +3941,9 @@
                           <output id="editor-island-svg-status" aria-live="polite"></output>
                         </div>
                         <label for="editor-island-svg-size" title="How far the drawing's longer side reaches on the ground when you click to place it; a drag sets it to the pointer instead" data-i18n="Across (km)" data-i18n-attrs="title">Across (km)</label>
-                        <input type="number" id="editor-island-svg-size" min="1" max="20000" step="10" value="400">
+                        <input type="number" id="editor-island-svg-size" min="1" max="20000" step="0.001" value="400">
                         <label for="editor-island-svg-turn" title="How far the drawing is turned clockwise from north; a drag turns it to the pointer instead" data-i18n="Turn (°)" data-i18n-attrs="title">Turn (°)</label>
-                        <input type="number" id="editor-island-svg-turn" min="0" max="359" step="5" value="0">
+                        <input type="number" id="editor-island-svg-turn" min="0" max="359" step="0.001" value="0">
                       </div>
                       <div class="slider sculpt-target-control" data-sculpt-control="polygon-sides" hidden>
                         <label for="editor-polygon-sides" title="How many sides the polygon has, 3 to 64" data-i18n="Sides" data-i18n-attrs="title">Sides</label>
@@ -4038,7 +4038,7 @@
                       </label>
                       <div class="slider sculpt-target-control" data-sculpt-control="target" hidden>
                         <label for="editor-target-input" title="The height this brush moves the ground toward" data-i18n="Target" data-i18n-attrs="title">Target</label>
-                        <input type="number" id="editor-target-input" step="10" min="-11000" max="9000" value="200">
+                        <input type="number" id="editor-target-input" step="0.001" min="-11000" max="9000" value="200">
                         <span class="sculpt-target-unit">m</span>
                         <button type="button" id="btn-sculpt-eyedropper" class="btn btn-ghost btn-sm"
                                 aria-pressed="false" title="Pick the height from the map (or Ctrl-click with the brush)" data-i18n="Pick" data-i18n-attrs="title">Pick</button>
@@ -4268,7 +4268,7 @@
                           <button type="button" class="btn btn-ghost btn-sm" data-plate-motion-preset="fast" title="About 10 cm a year, as the Pacific plate runs" data-i18n-attrs="title" disabled data-i18n="Fast">Fast</button>
                         </div>
                         <label class="plate-motion-speed-field" for="editor-plate-motion-speed"><span data-i18n="Speed, cm/yr">Speed, cm/yr</span>
-                          <input type="number" id="editor-plate-motion-speed" min="0.5" max="60" step="0.5" disabled>
+                          <input type="number" id="editor-plate-motion-speed" min="0.5" max="60" step="0.001" disabled>
                         </label>
                         <button type="button" id="btn-plate-motion-reverse" class="btn btn-secondary btn-sm" disabled data-i18n="Reverse its motion">Reverse its motion</button>
                         <p class="side-note" id="editor-plate-motion-note" data-keep-note data-i18n="A new motion reshapes the land along every boundary of the plate: ranges rise where plates now meet, rifts open where they part, and the old ones wear away. Apply rebuilds the whole world from its plates; your own sculpting, drawn ranges and kept places are laid back on top.">A new motion reshapes the land along every boundary of the plate: ranges rise where plates now meet, rifts open where they part, and the old ones wear away. Apply rebuilds the whole world from its plates; your own sculpting, drawn ranges and kept places are laid back on top.</p>
@@ -4697,7 +4697,7 @@
                     <label data-i18n="Contour interval (m)">Contour interval (m) <input id="render-contour-interval" type="number" min="100" max="5000" step="100" value="500"></label>
                     <label data-i18n="Coordinate grid spacing (°)">Coordinate grid spacing (°) <input id="render-grid-step" type="number" min="5" max="90" step="5" value="30"></label>
                     <label data-i18n="Scale bar units">Scale bar units <select id="render-scale-unit"><option value="km" data-i18n="Kilometres">Kilometres</option><option value="mi" data-i18n="Miles">Miles</option><option value="nmi" data-i18n="Nautical miles">Nautical miles</option></select></label>
-                    <label data-i18n="Settlement density">Settlement density <input id="render-settlement-density" type="number" min="0.25" max="2" step="0.25" value="1"></label>
+                    <label data-i18n="Settlement density">Settlement density <input id="render-settlement-density" type="number" min="0.25" max="2" step="0.001" value="1"></label>
                   </div>
                   <details class="render-custom-ramp-panel">
                     <summary data-i18n="Colours by height">Colours by height</summary>
@@ -4742,28 +4742,28 @@
                     <p class="side-note" data-i18n="Paint on the drawing canvas further down this panel. Dragging on the map itself only moves the map.">Paint on the drawing canvas further down this panel. Dragging on the map itself only moves the map.</p>
                     <div class="render-row">
                       <label data-i18n="Paint tool">Paint tool <select id="render-paint-tool"><option value="brush" data-i18n="Brush">Brush</option><option value="erase" data-i18n="Eraser">Eraser</option><option value="stamp" data-i18n="Scatter stamps">Scatter stamps</option><option value="pick" data-i18n="Pick colour from the map">Pick colour from the map</option></select></label>
-                      <label data-i18n="Opacity (%)">Opacity (%) <input id="render-paint-opacity" type="number" min="0" max="100" step="5" value="80"></label>
+                      <label data-i18n="Opacity (%)">Opacity (%) <input id="render-paint-opacity" type="number" min="0" max="100" step="0.001" value="80"></label>
                       <label data-i18n="Pen pressure">Pen pressure <select id="render-paint-pressure"><option value="both" data-i18n="Size and strength">Size and strength</option><option value="size" data-i18n="Size">Size</option><option value="opacity" data-i18n="Strength">Strength</option><option value="none" data-i18n="Ignore">Ignore</option></select></label>
                     </div>
                     <div id="render-paint-brush-options" class="render-row">
                       <label id="render-paint-color-row" data-i18n="Colour">Colour <input id="render-paint-color" type="color" value="#6b4f2a"></label>
-                      <label data-i18n="Size (% of sheet width)">Size (% of sheet width) <input id="render-paint-size" type="number" min="0.05" max="25" step="0.05" value="1.5"></label>
-                      <label data-i18n="Hardness (%)">Hardness (%) <input id="render-paint-hardness" type="number" min="0" max="100" step="5" value="60"></label>
-                      <label data-i18n="Texture (%)">Texture (%) <input id="render-paint-grain" type="number" min="0" max="100" step="5" value="0" title="Breaks the paint up like dry brush on rough paper" data-i18n-attrs="title"></label>
+                      <label data-i18n="Size (% of sheet width)">Size (% of sheet width) <input id="render-paint-size" type="number" min="0.05" max="25" step="0.001" value="1.5"></label>
+                      <label data-i18n="Hardness (%)">Hardness (%) <input id="render-paint-hardness" type="number" min="0" max="100" step="0.001" value="60"></label>
+                      <label data-i18n="Texture (%)">Texture (%) <input id="render-paint-grain" type="number" min="0" max="100" step="0.001" value="0" title="Breaks the paint up like dry brush on rough paper" data-i18n-attrs="title"></label>
                     </div>
                     <div id="render-paint-stamp-options" hidden>
                       <div class="render-row">
                         <label data-i18n="Stamp">Stamp <select id="render-paint-stamp"><option value="range" data-i18n="Mountain range">Mountain range</option><option value="forest" data-i18n="Forest">Forest</option><option value="mountain" data-i18n="Mountains">Mountains</option><option value="hill" data-i18n="Hills">Hills</option><option value="volcano" data-i18n="Volcanoes">Volcanoes</option><option value="pine" data-i18n="Pines">Pines</option><option value="broadleaf" data-i18n="Broadleaf trees">Broadleaf trees</option><option value="tropical" data-i18n="Tropical trees">Tropical trees</option><option value="dead" data-i18n="Dead trees">Dead trees</option><option value="reeds" data-i18n="Reeds">Reeds</option><option value="swamp" data-i18n="Swamp trees (painted)">Swamp trees (painted)</option><option value="grass" data-i18n="Grass tufts (painted)">Grass tufts (painted)</option><option value="dune" data-i18n="Dunes (painted)">Dunes (painted)</option><option value="town" data-i18n="Towns (painted)">Towns (painted)</option><option value="city" data-i18n="Cities (painted)">Cities (painted)</option><option value="castle" data-i18n="Castles (painted)">Castles (painted)</option><option value="ruins" data-i18n="Ruins (painted)">Ruins (painted)</option><option value="hamlet" data-i18n="Hamlets (painted)">Hamlets (painted)</option><option value="village" data-i18n="Villages (painted)">Villages (painted)</option><option value="port" data-i18n="Ports (painted)">Ports (painted)</option><option value="open_city" data-i18n="Open cities (painted)">Open cities (painted)</option><option value="capital" data-i18n="Capitals (painted)">Capitals (painted)</option><option value="serpent" data-i18n="Sea serpent">Sea serpent</option><option value="whale" data-i18n="Whale">Whale</option><option value="kraken" data-i18n="Kraken">Kraken</option><option value="galleon" data-i18n="Galleon under sail">Galleon under sail</option><option value="wind_head" data-i18n="Wind head">Wind head</option><option value="rose" data-i18n="Small compass rose">Small compass rose</option><option value="art" data-i18n="Your artwork">Your artwork</option></select></label>
                         <label id="render-paint-art-row" hidden data-i18n="Artwork">Artwork <select id="render-paint-art"></select></label>
-                        <label data-i18n="Stamp size (% of sheet width)">Stamp size (% of sheet width) <input id="render-paint-stamp-size" type="number" min="0.05" max="25" step="0.05" value="1.5"></label>
+                        <label data-i18n="Stamp size (% of sheet width)">Stamp size (% of sheet width) <input id="render-paint-stamp-size" type="number" min="0.05" max="25" step="0.001" value="1.5"></label>
                         <label data-i18n="Snow">Snow <select id="render-paint-snow"><option value="0" data-i18n="None">None</option><option value="1" data-i18n="Dusting">Dusting</option><option value="2" data-i18n="Caps">Caps</option><option value="3" data-i18n="Deep">Deep</option></select></label>
                       </div>
                       <div class="render-row">
-                        <label data-i18n="Spacing (× size)">Spacing (× size) <input id="render-paint-spacing" type="number" min="0.1" max="4" step="0.05" value="0.38"></label>
-                        <label data-i18n="Scatter (× size)">Scatter (× size) <input id="render-paint-jitter" type="number" min="0" max="4" step="0.1" value="0.2"></label>
-                        <label data-i18n="Size variation (%)">Size variation (%) <input id="render-paint-scale-jitter" type="number" min="0" max="100" step="5" value="30"></label>
-                        <label data-i18n="Rotation (± degrees)">Rotation (± degrees) <input id="render-paint-rotate-jitter" type="number" min="0" max="180" step="5" value="0" title="How far each stamp may turn either way" data-i18n-attrs="title"></label>
-                        <label data-i18n="Colour variation (%)">Colour variation (%) <input id="render-paint-color-jitter" type="number" min="0" max="100" step="5" value="0" title="How much each stamp's colour may vary: lighter or darker, warmer or cooler" data-i18n-attrs="title"></label>
+                        <label data-i18n="Spacing (× size)">Spacing (× size) <input id="render-paint-spacing" type="number" min="0.1" max="4" step="0.001" value="0.38"></label>
+                        <label data-i18n="Scatter (× size)">Scatter (× size) <input id="render-paint-jitter" type="number" min="0" max="4" step="0.001" value="0.2"></label>
+                        <label data-i18n="Size variation (%)">Size variation (%) <input id="render-paint-scale-jitter" type="number" min="0" max="100" step="0.001" value="30"></label>
+                        <label data-i18n="Rotation (± degrees)">Rotation (± degrees) <input id="render-paint-rotate-jitter" type="number" min="0" max="180" step="0.001" value="0" title="How far each stamp may turn either way" data-i18n-attrs="title"></label>
+                        <label data-i18n="Colour variation (%)">Colour variation (%) <input id="render-paint-color-jitter" type="number" min="0" max="100" step="0.001" value="0" title="How much each stamp's colour may vary: lighter or darker, warmer or cooler" data-i18n-attrs="title"></label>
                         <label data-i18n="Seed">Seed <input id="render-paint-seed" type="number" min="0" max="2147483647" step="1" value="1" title="The same seed scatters the same way; each stroke moves it on by one" data-i18n-attrs="title"></label>
                         <button id="btn-paint-seed" type="button" class="btn btn-ghost btn-sm" data-i18n="New seed">New seed</button>
                       </div>
@@ -4789,8 +4789,8 @@
                       <label data-i18n="Grid">Grid <select id="render-scene-grid"><option value="square" data-i18n="Square">Square</option><option value="hex" data-i18n="Hex">Hex</option><option value="none" data-i18n="None">None</option></select></label>
                       <label data-i18n="Columns">Columns <input id="render-scene-columns" type="number" min="10" max="100" step="1" value="40"></label>
                       <label data-i18n="Grid ink">Grid ink <input id="render-scene-color" type="color" value="#6f6657"></label>
-                      <label data-i18n="Grid opacity">Grid opacity <input id="render-scene-opacity" type="number" min="0" max="1" step="0.05" value="0.3"></label>
-                      <label data-i18n="Distance per cell">Distance per cell <input id="render-scene-cell_size" type="number" min="1" max="1000" step="1" value="5"></label>
+                      <label data-i18n="Grid opacity">Grid opacity <input id="render-scene-opacity" type="number" min="0" max="1" step="0.001" value="0.3"></label>
+                      <label data-i18n="Distance per cell">Distance per cell <input id="render-scene-cell_size" type="number" min="1" max="1000" step="0.001" value="5"></label>
                       <label data-i18n="Scene unit">Scene unit <select id="render-scene-unit"><option value="ft" data-i18n="Feet">Feet</option><option value="m" data-i18n="Metres">Metres</option><option value="mi" data-i18n="Miles">Miles</option><option value="km" data-i18n="Kilometres">Kilometres</option><option value="squares" data-i18n="Game squares">Game squares</option></select></label>
                     </div>
                     <div class="render-row">
@@ -4804,9 +4804,9 @@
                       <p class="side-note" data-i18n="Shapes with a height cast shadows from one sun.">Shapes with a height cast shadows from one sun.</p>
                       <label data-i18n="Height and shadow"><input id="render-scene-sun-enabled" type="checkbox"> Height and shadow</label>
                       <div class="render-row">
-                        <label data-i18n="Light from (°)">Light from (°) <input id="render-scene-sun-azimuth" type="number" min="0" max="360" step="5"></label>
-                        <label data-i18n="Height of light (°)">Height of light (°) <input id="render-scene-sun-altitude" type="number" min="5" max="89" step="1"></label>
-                        <label data-i18n="Strength">Strength <input id="render-scene-sun-strength" type="number" min="0" max="1" step="0.05"></label>
+                        <label data-i18n="Light from (°)">Light from (°) <input id="render-scene-sun-azimuth" type="number" min="0" max="360" step="0.001"></label>
+                        <label data-i18n="Height of light (°)">Height of light (°) <input id="render-scene-sun-altitude" type="number" min="5" max="89" step="0.001"></label>
+                        <label data-i18n="Strength">Strength <input id="render-scene-sun-strength" type="number" min="0" max="1" step="0.001"></label>
                         <label data-i18n="Detail">Detail <select id="render-scene-sun-quality"><option value="subtle" data-i18n="Subtle">Subtle</option><option value="full" data-i18n="Full">Full</option></select></label>
                         <label data-i18n="Shadow colour">Shadow colour <input id="render-scene-sun-shade" type="color"></label>
                       </div>
@@ -4904,25 +4904,25 @@
                       <button id="btn-object-zoom-in" type="button" aria-label="Zoom in" title="Zoom into the drawing" data-i18n-attrs="aria-label title">+</button>
                       <label data-i18n="Canvas zoom">Canvas zoom <select id="render-object-zoom" title="Scale relative to the canvas width" data-i18n-attrs="title"><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label>
                     </div>
-                    <label data-i18n="Snap (% of sheet width)">Snap (% of sheet width) <input id="render-object-snap" type="number" min="0" max="10" step="0.5" value="0"></label>
+                    <label data-i18n="Snap (% of sheet width)">Snap (% of sheet width) <input id="render-object-snap" type="number" min="0" max="10" step="0.001" value="0"></label>
                     <label title="Points, stamps and moved objects settle on the scene grid: a cell&#x27;s corner or centre, or a hex&#x27;s centre. G turns it on or off; hold Alt to place freely." data-i18n-attrs="title"><input id="render-object-grid-snap" type="checkbox"> <span data-i18n="Snap to the scene grid">Snap to the scene grid</span></label>
                     <label data-i18n="Snap to artwork"><input id="render-object-art-snap" type="checkbox"> Snap to artwork</label>
                     <label title="Drawing points, dragged vertices and moved objects settle on the nearest line of the reference map image: its coasts, rivers, borders and colour edges. Hold Alt to place freely." data-i18n-attrs="title" data-i18n="Snap to reference map lines"><input id="render-object-reference-snap" type="checkbox" disabled> Snap to reference map lines</label>
-                    <label data-i18n="Brush / wall width">Brush / wall width <input id="render-object-brush-width" type="number" min="0.25" max="40" step="0.25" value="5"></label>
+                    <label data-i18n="Brush / wall width">Brush / wall width <input id="render-object-brush-width" type="number" min="0.25" max="40" step="0.001" value="5"></label>
                   </div>
                   <details><summary data-i18n="Artwork snapping behaviour">Artwork snapping behaviour</summary><p class="side-note" data-i18n="Alt bypasses snapping. Lasts while this map is open.">Alt bypasses snapping. Lasts while this map is open.</p></details>
                   <div class="render-row">
                     <label title="Paint a texture instead of a colour: it repeats on the scene grid" data-i18n-attrs="title"><span data-i18n="Paint with">Paint with</span> <select id="render-brush-texture"><option value="" data-i18n="Brush colour">Brush colour</option><option value="cobbles" data-i18n="Cobbles">Cobbles</option><option value="flagstones" data-i18n="Flagstones">Flagstones</option><option value="planks" data-i18n="Planks">Planks</option><option value="grass" data-i18n="Grass">Grass</option><option value="sand" data-i18n="Sand">Sand</option><option value="water" data-i18n="Water">Water</option><option value="deep_water" data-i18n="Deep water">Deep water</option></select></label>
                     <label data-i18n="Brush colour">Brush colour <input id="render-brush-color" type="color" value="#567b43"></label>
-                    <label data-i18n="Brush strength">Brush strength <input id="render-brush-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
-                    <label data-i18n="Brush softness (px at 1K)">Brush softness (px at 1K) <input id="render-brush-blur" type="number" min="0" max="20" step="0.5" value="0"></label>
+                    <label data-i18n="Brush strength">Brush strength <input id="render-brush-opacity" type="number" min="0" max="1" step="0.001" value="1"></label>
+                    <label data-i18n="Brush softness (px at 1K)">Brush softness (px at 1K) <input id="render-brush-blur" type="number" min="0" max="20" step="0.001" value="0"></label>
                   </div>
                   <details><summary data-i18n="Object mask brush">Object mask brush</summary>
                     <p class="side-note" data-i18n="Masks follow the object’s transforms; restoring reveals only its own pixels.">Masks follow the object’s transforms; restoring reveals only its own pixels.</p>
                     <div class="render-row">
                       <label data-i18n="Mask diameter (% of base object width)">Mask diameter (% of base object width) <input id="render-mask-width" type="number" min="1" max="100" value="25"></label>
                       <label data-i18n="Mask softness (%)">Mask softness (%) <input id="render-mask-softness" type="number" min="0" max="100" value="50"></label>
-                      <label data-i18n="Mask strength">Mask strength <input id="render-mask-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
+                      <label data-i18n="Mask strength">Mask strength <input id="render-mask-opacity" type="number" min="0" max="1" step="0.001" value="1"></label>
                     </div>
                     <p id="render-mask-status" class="side-note" role="status"></p>
                     <button id="btn-mask-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear selected object mask">Clear selected object mask</button>
@@ -4930,8 +4930,8 @@
                   <details data-disabled-hint="Select an unlocked path or polygon to edit its points."><summary data-i18n="Curve and point editing">Curve and point editing</summary>
                     <label data-i18n="Active anchor">Active anchor <select id="render-curve-anchor"></select></label>
                     <div class="render-row">
-                      <label data-i18n="Anchor from left (%)">Anchor from left (%) <input id="render-anchor-x" type="number" min="0" max="100" step="any"></label>
-                      <label data-i18n="Anchor from top (%)">Anchor from top (%) <input id="render-anchor-y" type="number" min="0" max="100" step="any"></label>
+                      <label data-i18n="Anchor from left (%)">Anchor from left (%) <input id="render-anchor-x" type="number" min="0" max="100" step="0.001"></label>
+                      <label data-i18n="Anchor from top (%)">Anchor from top (%) <input id="render-anchor-y" type="number" min="0" max="100" step="0.001"></label>
                       <button id="btn-anchor-move" type="button" class="btn btn-ghost btn-sm" data-i18n="Move anchor">Move anchor</button>
                     </div>
                     <div class="btn-row">
@@ -4973,14 +4973,14 @@
                     <details id="render-layer-appearance"><summary data-i18n="Layer appearance and mask">Layer appearance and mask</summary>
                       <p class="side-note" data-i18n="Erasers and masks stay inside this layer.">Erasers and masks stay inside this layer.</p>
                       <div class="render-row">
-                        <label data-i18n="Layer opacity (0–1)">Layer opacity (0–1) <input id="render-layer-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
+                        <label data-i18n="Layer opacity (0–1)">Layer opacity (0–1) <input id="render-layer-opacity" type="number" min="0" max="1" step="0.001" value="1"></label>
                         <label data-i18n="Blend with layers below">Blend with layers below <select id="render-layer-blend"><option value="normal" data-i18n="Normal">Normal</option><option value="multiply" data-i18n="Multiply — darken">Multiply — darken</option><option value="screen" data-i18n="Screen — lighten">Screen — lighten</option></select></label>
                       </div>
                       <p class="side-note" data-i18n="Paint the mask with Hide parts or Restore under All canvas tools.">Paint the mask with Hide parts or Restore under All canvas tools.</p>
                       <div class="render-row">
-                        <label data-i18n="Mask diameter (% of canvas width)">Mask diameter (% of canvas width) <input id="render-layer-mask-width" type="number" min="0.1" max="100" step="0.1" value="10"></label>
+                        <label data-i18n="Mask diameter (% of canvas width)">Mask diameter (% of canvas width) <input id="render-layer-mask-width" type="number" min="0.1" max="100" step="0.001" value="10"></label>
                         <label data-i18n="Mask softness (%)">Mask softness (%) <input id="render-layer-mask-softness" type="number" min="0" max="100" value="50"></label>
-                        <label data-i18n="Mask strength">Mask strength <input id="render-layer-mask-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
+                        <label data-i18n="Mask strength">Mask strength <input id="render-layer-mask-opacity" type="number" min="0" max="1" step="0.001" value="1"></label>
                       </div>
                       <p id="render-layer-mask-status" class="side-note" role="status"></p>
                       <button id="btn-layer-mask-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear active layer mask">Clear active layer mask</button>
@@ -5007,7 +5007,7 @@
                     </div>
                     <details id="render-lighting-atmosphere"><summary data-i18n="Fine-tune overall darkness">Fine-tune overall darkness</summary>
                       <div class="render-row">
-                        <label data-i18n="Darkness (0–0.95)">Darkness (0–0.95) <input id="render-lighting-darkness" type="number" min="0" max="0.95" step="0.05" value="0.45"></label>
+                        <label data-i18n="Darkness (0–0.95)">Darkness (0–0.95) <input id="render-lighting-darkness" type="number" min="0" max="0.95" step="0.001" value="0.45"></label>
                         <label data-i18n="Shadow colour">Shadow colour <input id="render-lighting-shade" type="color" value="#172033"></label>
                       </div>
                     </details>
@@ -5023,11 +5023,11 @@
                       <div class="render-row">
                         <label data-i18n="Light name">Light name <input id="render-light-name" maxlength="80" value="Light"></label>
                         <label data-i18n="Light colour">Light colour <input id="render-light-color" type="color" value="#ffd58a"></label>
-                        <label data-i18n="From left (%)">From left (%) <input id="render-light-x" type="number" min="0" max="100" step="0.1" value="50"></label>
-                        <label data-i18n="From top (%)">From top (%) <input id="render-light-y" type="number" min="0" max="100" step="0.1" value="50"></label>
-                        <label data-i18n="Light radius (% canvas width)">Light radius (% canvas width) <input id="render-light-radius" type="number" min="0.5" max="100" step="0.5" value="14"></label>
-                        <label data-i18n="Light strength">Light strength <input id="render-light-intensity" type="number" min="0" max="1" step="0.05" value="0.8"></label>
-                        <label data-i18n="Edge softness">Edge softness <input id="render-light-softness" type="number" min="0" max="1" step="0.05" value="0.7"></label>
+                        <label data-i18n="From left (%)">From left (%) <input id="render-light-x" type="number" min="0" max="100" step="0.001" value="50"></label>
+                        <label data-i18n="From top (%)">From top (%) <input id="render-light-y" type="number" min="0" max="100" step="0.001" value="50"></label>
+                        <label data-i18n="Light radius (% canvas width)">Light radius (% canvas width) <input id="render-light-radius" type="number" min="0.5" max="100" step="0.001" value="14"></label>
+                        <label data-i18n="Light strength">Light strength <input id="render-light-intensity" type="number" min="0" max="1" step="0.001" value="0.8"></label>
+                        <label data-i18n="Edge softness">Edge softness <input id="render-light-softness" type="number" min="0" max="1" step="0.001" value="0.7"></label>
                       </div>
                       <button id="btn-light-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply selected light">Apply selected light</button>
                     </details>
@@ -5060,12 +5060,12 @@
                     <p class="side-note" data-i18n="Two landmarks set position, rotation and scale together.">Two landmarks set position, rotation and scale together.</p>
                     <label data-i18n="Show reference in editor"><input id="render-reference-visible" type="checkbox"> Show reference in editor</label>
                     <label data-i18n="Include reference beneath exported artwork"><input id="render-reference-export" type="checkbox"> Include reference beneath exported artwork</label>
-                    <div class="render-row"><label data-i18n="Reference opacity">Reference opacity <input id="render-reference-opacity" type="number" min="0" max="1" step="0.05" value="0.5"></label></div>
+                    <div class="render-row"><label data-i18n="Reference opacity">Reference opacity <input id="render-reference-opacity" type="number" min="0" max="1" step="0.001" value="0.5"></label></div>
                     <details><summary data-i18n="Exact reference placement (optional)">Exact reference placement (optional)</summary><div class="render-row">
-                      <label data-i18n="Reference centre from left (%)">Reference centre from left (%) <input id="render-reference-x" type="number" min="0" max="100" step="any" value="50"></label>
-                      <label data-i18n="Reference centre from top (%)">Reference centre from top (%) <input id="render-reference-y" type="number" min="0" max="100" step="any" value="50"></label>
-                      <label data-i18n="Reference rotation (degrees clockwise)">Reference rotation (degrees clockwise) <input id="render-reference-rotation" type="number" min="-180" max="180" step="any" value="0"></label>
-                      <label data-i18n="Reference width (% of sheet)">Reference width (% of sheet) <input id="render-reference-width" type="number" min="0.001" max="400" step="any" value="100"></label>
+                      <label data-i18n="Reference centre from left (%)">Reference centre from left (%) <input id="render-reference-x" type="number" min="0" max="100" step="0.001" value="50"></label>
+                      <label data-i18n="Reference centre from top (%)">Reference centre from top (%) <input id="render-reference-y" type="number" min="0" max="100" step="0.001" value="50"></label>
+                      <label data-i18n="Reference rotation (degrees clockwise)">Reference rotation (degrees clockwise) <input id="render-reference-rotation" type="number" min="-180" max="180" step="0.001" value="0"></label>
+                      <label data-i18n="Reference width (% of sheet)">Reference width (% of sheet) <input id="render-reference-width" type="number" min="0.001" max="400" step="0.001" value="100"></label>
                     </div></details>
                     <button id="btn-reference-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply reference settings">Apply reference settings</button>
                     <p id="render-reference-status" role="status" aria-live="polite"></p>
@@ -5075,8 +5075,8 @@
                   <div id="render-reference-alignment" hidden>
                     <div id="render-reference-geographic-inputs" hidden>
                       <div class="render-row">
-                        <label data-i18n="Destination latitude">Destination latitude <input id="render-reference-latitude" type="number" min="-90" max="90" step="any" value="0"></label>
-                        <label data-i18n="Destination longitude">Destination longitude <input id="render-reference-longitude" type="number" min="-180" max="180" step="any" value="0"></label>
+                        <label data-i18n="Destination latitude">Destination latitude <input id="render-reference-latitude" type="number" min="-90" max="90" step="0.001" value="0"></label>
+                        <label data-i18n="Destination longitude">Destination longitude <input id="render-reference-longitude" type="number" min="-180" max="180" step="0.001" value="0"></label>
                       </div>
                       <button id="btn-reference-geographic-point" type="button" class="btn btn-ghost btn-sm" data-i18n="Use world coordinates">Use world coordinates</button>
                     </div>
@@ -5094,7 +5094,7 @@
                         <option value="fit" data-i18n="Fit: keep the map&#x27;s shape">Fit: keep the map's shape</option>
                         <option value="warp" data-i18n="Warp: bend it through every point">Warp: bend it through every point</option>
                       </select></label>
-                      <label data-i18n="Image central meridian (°)">Image central meridian (°) <input id="render-reference-meridian" type="number" min="-180" max="180" step="any" placeholder="From the points" data-i18n-attrs="placeholder"></label>
+                      <label data-i18n="Image central meridian (°)">Image central meridian (°) <input id="render-reference-meridian" type="number" min="-180" max="180" step="0.001" placeholder="From the points" data-i18n-attrs="placeholder"></label>
                     </div>
                     <p class="side-note" data-i18n="Blue: image landmarks · orange: destinations. A warp checks each point against the warp the others make.">Blue: image landmarks · orange: destinations. A warp checks each point against the warp the others make.</p>
                     <button id="btn-reference-align-back" type="button" class="btn btn-ghost btn-sm" data-i18n="Back one alignment point">Back one alignment point</button>
@@ -5150,7 +5150,7 @@
                       <button id="btn-arrange-centers-y" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal vertical centre spacing">Equal vertical centre spacing</button>
                     </div>
                     <div class="render-row">
-                      <label data-i18n="Fixed gap (% of sheet width)">Fixed gap (% of sheet width) <input id="render-arrange-gap" type="number" min="0" max="50" step="0.5" value="2"></label>
+                      <label data-i18n="Fixed gap (% of sheet width)">Fixed gap (% of sheet width) <input id="render-arrange-gap" type="number" min="0" max="50" step="0.001" value="2"></label>
                       <button id="btn-arrange-gap-x" data-disabled-hint="Select at least two unlocked items to set a gap or spread them apart." type="button" class="btn btn-ghost btn-sm" data-i18n="Fixed horizontal gap">Fixed horizontal gap</button>
                       <button id="btn-arrange-gap-y" data-disabled-hint="Select at least two unlocked items to set a gap or spread them apart." type="button" class="btn btn-ghost btn-sm" data-i18n="Fixed vertical gap">Fixed vertical gap</button>
                       <button id="btn-arrange-spread" data-disabled-hint="Select at least two unlocked items to set a gap or spread them apart." type="button" class="btn btn-ghost btn-sm" data-i18n="Spread overlapping items apart">Spread overlapping items apart</button>
@@ -5178,7 +5178,7 @@
                       <label data-i18n="Load structure file">Load structure file <input id="render-structure-import" type="file" accept=".json,application/json"></label>
                     </div>
                     <div class="render-row">
-                      <label data-i18n="Placement scale (%)">Placement scale (%) <input id="render-structure-scale" type="number" min="10" max="400" value="100"></label>
+                      <label data-i18n="Placement scale (%)">Placement scale (%) <input id="render-structure-scale" type="number" step="0.001" min="10" max="400" value="100"></label>
                       <label data-i18n="Group each placed copy"><input id="render-structure-group" type="checkbox" checked> Group each placed copy</label>
                       <label title="A copy placed from the saved structure library stays linked to it and can take its later versions." data-i18n-attrs="title" data-i18n="Keep copies linked to the saved structure"><input id="render-structure-link" type="checkbox" checked> Keep copies linked to the saved structure</label>
                     </div>
@@ -5193,12 +5193,12 @@
                       <label data-i18n="Linked copy">Linked copy <select id="structure-links-list" size="4"></select></label>
                       <p id="structure-links-info"></p>
                       <div class="render-row">
-                        <label data-i18n="Across (%)">Across (%) <input id="structure-link-x" type="number" min="0" max="100" step="0.1"></label>
-                        <label data-i18n="Down (%)">Down (%) <input id="structure-link-y" type="number" min="0" max="100" step="0.1"></label>
-                        <label data-i18n="Copy size (%)">Copy size (%) <input id="structure-link-scale" type="number" min="10" max="400" step="1"></label>
-                        <label data-i18n="Turn (°)">Turn (°) <input id="structure-link-rotation" type="number" min="-180" max="180" step="1"></label>
+                        <label data-i18n="Across (%)">Across (%) <input id="structure-link-x" type="number" min="0" max="100" step="0.001"></label>
+                        <label data-i18n="Down (%)">Down (%) <input id="structure-link-y" type="number" min="0" max="100" step="0.001"></label>
+                        <label data-i18n="Copy size (%)">Copy size (%) <input id="structure-link-scale" type="number" min="10" max="400" step="0.001"></label>
+                        <label data-i18n="Turn (°)">Turn (°) <input id="structure-link-rotation" type="number" min="-180" max="180" step="0.001"></label>
                         <label data-i18n="Tint">Tint <input id="structure-link-tint" type="color" value="#b04a2f"></label>
-                        <label data-i18n="Tint strength (%)">Tint strength (%) <input id="structure-link-tint-strength" type="number" min="0" max="100" step="5" value="0"></label>
+                        <label data-i18n="Tint strength (%)">Tint strength (%) <input id="structure-link-tint-strength" type="number" min="0" max="100" step="0.001" value="0"></label>
                       </div>
                       <div class="btn-row">
                         <button id="btn-structure-link-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply to this copy">Apply to this copy</button>
@@ -5316,7 +5316,7 @@
                       <label data-i18n="Lock this group"><input id="render-group-locked" type="checkbox"> Lock this group</label>
                     </div>
                     <div class="render-row">
-                      <label data-i18n="Group opacity (%)">Group opacity (%) <input id="render-group-opacity" type="number" min="0" max="100" step="5" value="100"></label>
+                      <label data-i18n="Group opacity (%)">Group opacity (%) <input id="render-group-opacity" type="number" min="0" max="100" step="0.001" value="100"></label>
                       <label data-i18n="Group blend">Group blend <select id="render-group-blend" aria-label="Group blend" data-i18n-attrs="aria-label"><option value="normal" data-i18n="Normal">Normal</option><option value="multiply" data-i18n="Multiply">Multiply</option><option value="screen" data-i18n="Screen">Screen</option></select></label>
                     </div>
                     <p id="render-group-name-status" role="status" aria-live="polite"></p>
@@ -5358,8 +5358,8 @@
                       <button id="btn-pivot-reset" type="button" class="btn btn-ghost btn-sm" data-i18n="Reset pivot">Reset pivot</button>
                     </div>
                     <details><summary data-i18n="Exact pivot position (optional)">Exact pivot position (optional)</summary><div class="render-row">
-                      <label data-i18n="Pivot from left (%)">Pivot from left (%) <input id="render-pivot-x" type="number" min="-100" max="200" step="any" value="50"></label>
-                      <label data-i18n="Pivot from top (%)">Pivot from top (%) <input id="render-pivot-y" type="number" min="-100" max="200" step="any" value="50"></label>
+                      <label data-i18n="Pivot from left (%)">Pivot from left (%) <input id="render-pivot-x" type="number" min="-100" max="200" step="0.001" value="50"></label>
+                      <label data-i18n="Pivot from top (%)">Pivot from top (%) <input id="render-pivot-y" type="number" min="-100" max="200" step="0.001" value="50"></label>
                       <button id="btn-pivot-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply pivot">Apply pivot</button>
                     </div></details>
                     <label data-i18n="Keep this pivot when the selection changes"><input id="render-pivot-keep" type="checkbox"> Keep this pivot when the selection changes</label>
@@ -5367,26 +5367,26 @@
                     <p class="side-note" data-i18n="An editor guide only; never exported.">An editor guide only; never exported.</p>
                   </details>
                   <div class="render-row">
-                    <label data-i18n="Selection scale">Selection scale <input id="render-selection-scale" type="number" min="0.25" max="4" step="0.05" value="1"></label>
-                    <label data-i18n="Selection rotation (°)">Selection rotation (°) <input id="render-selection-angle" type="number" min="-180" max="180" step="1" value="0"></label>
+                    <label data-i18n="Selection scale">Selection scale <input id="render-selection-scale" type="number" min="0.25" max="4" step="0.001" value="1"></label>
+                    <label data-i18n="Selection rotation (°)">Selection rotation (°) <input id="render-selection-angle" type="number" min="-180" max="180" step="0.001" value="0"></label>
                     <button id="btn-selection-transform" type="button" class="btn btn-ghost btn-sm" data-i18n="Transform selection">Transform selection</button>
                   </div>
                   <label data-i18n="Lock selected object"><input id="render-object-lock" data-disabled-hint="Select an object on an unlocked layer first." type="checkbox"> Lock selected object</label>
                   <fieldset id="render-object-fields" disabled data-disabled-hint="Select an object on the canvas first.">
                     <div class="render-row">
                       <label data-i18n="Object name">Object name <input id="render-object-name" maxlength="80" required></label>
-                      <label data-i18n="Horizontal (%)">Horizontal (%) <input id="render-object-x" type="number" min="0" max="100" step="any" required></label>
-                      <label data-i18n="Vertical (%)">Vertical (%) <input id="render-object-y" type="number" min="0" max="100" step="any" required></label>
-                      <label data-i18n="Size (% of sheet width)">Size (% of sheet width) <input id="render-object-size" type="number" min="0.25" max="100" step="any" required></label>
-                      <label data-i18n="Width stretch">Width stretch <input id="render-object-aspect" type="number" min="0.25" max="4" step="any" required></label>
+                      <label data-i18n="Horizontal (%)">Horizontal (%) <input id="render-object-x" type="number" min="0" max="100" step="0.001" required></label>
+                      <label data-i18n="Vertical (%)">Vertical (%) <input id="render-object-y" type="number" min="0" max="100" step="0.001" required></label>
+                      <label data-i18n="Size (% of sheet width)">Size (% of sheet width) <input id="render-object-size" type="number" min="0.25" max="100" step="0.001" required></label>
+                      <label data-i18n="Width stretch">Width stretch <input id="render-object-aspect" type="number" min="0.25" max="4" step="0.001" required></label>
                       <!-- A scene's object measured in the scene's own units (render-objects.js sceneSize). -->
-                      <label hidden><span><span data-i18n="Width">Width</span> (<span data-scene-size-unit>ft</span>)</span> <input id="render-object-across" type="number" min="0" step="any"></label>
-                      <label hidden><span><span data-i18n="Depth">Depth</span> (<span data-scene-size-unit>ft</span>)</span> <input id="render-object-down" type="number" min="0" step="any"></label>
-                      <label data-i18n="Rotation (°)">Rotation (°) <input id="render-object-angle" type="number" min="-180" max="180" step="any" required></label>
-                      <label data-i18n="Shear across (°)">Shear across (°) <input id="render-object-shear_x" type="number" min="-60" max="60" step="any" required title="Slants the object sideways, as a sheet of paper pushed at the top; 0 leaves it upright" data-i18n-attrs="title"></label>
-                      <label data-i18n="Shear down (°)">Shear down (°) <input id="render-object-shear_y" type="number" min="-60" max="60" step="any" required title="Slants the object up or down, as a sheet of paper pushed at one side; 0 leaves it level" data-i18n-attrs="title"></label>
-                      <label data-i18n="Opacity">Opacity <input id="render-object-opacity" type="number" min="0" max="1" step="0.05" required></label>
-                      <label data-i18n="Stroke width">Stroke width <input id="render-object-width" type="number" min="0.25" max="40" step="0.25" required></label>
+                      <label hidden><span><span data-i18n="Width">Width</span> (<span data-scene-size-unit>ft</span>)</span> <input id="render-object-across" type="number" min="0" step="0.001"></label>
+                      <label hidden><span><span data-i18n="Depth">Depth</span> (<span data-scene-size-unit>ft</span>)</span> <input id="render-object-down" type="number" min="0" step="0.001"></label>
+                      <label data-i18n="Rotation (°)">Rotation (°) <input id="render-object-angle" type="number" min="-180" max="180" step="0.001" required></label>
+                      <label data-i18n="Shear across (°)">Shear across (°) <input id="render-object-shear_x" type="number" min="-60" max="60" step="0.001" required title="Slants the object sideways, as a sheet of paper pushed at the top; 0 leaves it upright" data-i18n-attrs="title"></label>
+                      <label data-i18n="Shear down (°)">Shear down (°) <input id="render-object-shear_y" type="number" min="-60" max="60" step="0.001" required title="Slants the object up or down, as a sheet of paper pushed at one side; 0 leaves it level" data-i18n-attrs="title"></label>
+                      <label data-i18n="Opacity">Opacity <input id="render-object-opacity" type="number" min="0" max="1" step="0.001" required></label>
+                      <label data-i18n="Stroke width">Stroke width <input id="render-object-width" type="number" min="0.25" max="40" step="0.001" required></label>
                       <label data-i18n="Ink">Ink <input id="render-object-stroke" type="color"></label>
                       <label data-i18n="Fill">Fill <input id="render-object-fill" type="color"></label>
                     </div>
@@ -5397,17 +5397,17 @@
                       <label hidden data-i18n="Door">Door <select id="render-object-door_state"><option value="closed" data-i18n="Closed">Closed</option><option value="open" data-i18n="Open">Open</option><option value="locked" data-i18n="Locked">Locked</option><option value="secret" data-i18n="Secret">Secret</option></select></label>
                       <label hidden title="The stair or trapdoor on another floor this one joins. On the tabletop a token that steps onto either comes out at the other" data-i18n-attrs="title"><span data-i18n="Leads to">Leads to</span> <select id="render-object-stair_to"><option value="" data-i18n="Nowhere">Nowhere</option></select></label>
                       <label data-i18n="Texture for drawing">Texture for drawing <select id="render-object-texture"><option value="" data-i18n="None">None</option></select></label>
-                      <label data-i18n="Texture tile (% of width)">Texture tile (% of width) <input id="render-object-texture_tile" type="number" min="0" max="100" step="any" required title="How wide one tile of the texture repeats, in percent of the sheet's width; 0 stretches it once across the shape" data-i18n-attrs="title"></label>
+                      <label data-i18n="Texture tile (% of width)">Texture tile (% of width) <input id="render-object-texture_tile" type="number" min="0" max="100" step="0.001" required title="How wide one tile of the texture repeats, in percent of the sheet's width; 0 stretches it once across the shape" data-i18n-attrs="title"></label>
                       <label data-i18n="Blend">Blend <select id="render-object-blend"><option value="normal" data-i18n="Normal">Normal</option><option value="multiply" data-i18n="Multiply">Multiply</option><option value="screen" data-i18n="Screen">Screen</option><option value="erase" data-i18n="Erase earlier artwork">Erase earlier artwork</option></select></label>
-                      <label data-i18n="Soft edges (px at 1K)">Soft edges (px at 1K) <input id="render-object-blur" type="number" min="0" max="20" step="0.5"></label>
-                      <label data-i18n="Shadow opacity">Shadow opacity <input id="render-object-shadow" type="number" min="0" max="1" step="0.05"></label>
-                      <label data-i18n="Shadow blur">Shadow blur <input id="render-object-shadow_blur" type="number" min="0" max="20" step="0.5"></label>
-                      <label data-i18n="Shadow horizontal">Shadow horizontal <input id="render-object-shadow_x" type="number" min="-30" max="30" step="0.5"></label>
-                      <label data-i18n="Shadow vertical">Shadow vertical <input id="render-object-shadow_y" type="number" min="-30" max="30" step="0.5"></label>
+                      <label data-i18n="Soft edges (px at 1K)">Soft edges (px at 1K) <input id="render-object-blur" type="number" min="0" max="20" step="0.001"></label>
+                      <label data-i18n="Shadow opacity">Shadow opacity <input id="render-object-shadow" type="number" min="0" max="1" step="0.001"></label>
+                      <label data-i18n="Shadow blur">Shadow blur <input id="render-object-shadow_blur" type="number" min="0" max="20" step="0.001"></label>
+                      <label data-i18n="Shadow horizontal">Shadow horizontal <input id="render-object-shadow_x" type="number" min="-30" max="30" step="0.001"></label>
+                      <label data-i18n="Shadow vertical">Shadow vertical <input id="render-object-shadow_y" type="number" min="-30" max="30" step="0.001"></label>
                       <label data-i18n="Shadow colour">Shadow colour <input id="render-object-shadow_color" type="color"></label>
                     </div>
                     <div class="render-row">
-                      <label><span data-i18n="Height in scene units">Height in scene units<span data-scene-size-unit-suffix hidden></span></span> <input id="render-object-height" type="number" min="0" max="500" step="any"></label>
+                      <label><span data-i18n="Height in scene units">Height in scene units<span data-scene-size-unit-suffix hidden></span></span> <input id="render-object-height" type="number" min="0" max="500" step="0.001"></label>
                     </div>
                     <p class="side-note" data-i18n="Height in the scene’s own units, from 0 to 500; fractions such as 0.2 are kept. Shapes with a height cast shadows.">Height in the scene’s own units, from 0 to 500; fractions such as 0.2 are kept. Shapes with a height cast shadows.</p>
                     <p class="side-note" data-i18n="Softness and shadow distances are pixels at 1K, scaled for export.">Softness and shadow distances are pixels at 1K, scaled for export.</p>
@@ -5438,13 +5438,13 @@
                     <div class="render-row">
                       <label data-i18n="Display text">Display text <input id="render-place-text" type="text" maxlength="160" required></label>
                       <label data-i18n="Typeface">Typeface <select id="render-place-font"><option value="" data-i18n="Use layer typeface">Use layer typeface</option><option value="serif" data-i18n="Serif">Serif</option><option value="italic" data-i18n="Italic serif">Italic serif</option><option value="display" data-i18n="Display capitals">Display capitals</option></select></label>
-                      <label data-i18n="Relative text size">Relative text size <input id="render-place-size" type="number" min="0.25" max="4" step="0.05" value="1" required></label>
-                      <label data-i18n="Turn the name (degrees)">Turn the name (degrees) <input id="render-place-angle" type="number" min="-90" max="90" step="1" value="0" required></label>
+                      <label data-i18n="Relative text size">Relative text size <input id="render-place-size" type="number" min="0.25" max="4" step="0.001" value="1" required></label>
+                      <label data-i18n="Turn the name (degrees)">Turn the name (degrees) <input id="render-place-angle" type="number" min="-90" max="90" step="0.001" value="0" required></label>
                       <label data-i18n="Label hierarchy">Label hierarchy <select id="render-place-priority"><option value="" data-i18n="Automatic from place type">Automatic from place type</option><option value="primary" data-i18n="Primary — largest and placed first">Primary — largest and placed first</option><option value="secondary" data-i18n="Secondary — medium importance">Secondary — medium importance</option><option value="supporting" data-i18n="Supporting — smallest and placed last">Supporting — smallest and placed last</option></select></label>
                       <label data-i18n="Placement">Placement <select id="render-place-position"><option value="auto" data-i18n="Automatic collision-aware position">Automatic collision-aware position</option><option value="manual" data-i18n="Exact text centre">Exact text centre</option></select></label>
                       <label data-i18n="Preferred automatic side">Preferred automatic side <select id="render-place-side" data-disabled-hint="Choose Automatic collision-aware position to set a preferred side."><option value="" data-i18n="Best available side">Best available side</option><option value="n" data-i18n="Above">Above</option><option value="ne" data-i18n="Above-right">Above-right</option><option value="e" data-i18n="Right">Right</option><option value="se" data-i18n="Below-right">Below-right</option><option value="s" data-i18n="Below">Below</option><option value="sw" data-i18n="Below-left">Below-left</option><option value="w" data-i18n="Left">Left</option><option value="nw" data-i18n="Above-left">Above-left</option></select></label>
-                      <label data-i18n="Horizontal (%)">Horizontal (%) <input id="render-place-x" data-disabled-hint="Choose Exact text centre under Placement to set coordinates." type="number" min="0" max="100" step="0.1" required></label>
-                      <label data-i18n="Vertical (%)">Vertical (%) <input id="render-place-y" data-disabled-hint="Choose Exact text centre under Placement to set coordinates." type="number" min="0" max="100" step="0.1" required></label>
+                      <label data-i18n="Horizontal (%)">Horizontal (%) <input id="render-place-x" data-disabled-hint="Choose Exact text centre under Placement to set coordinates." type="number" min="0" max="100" step="0.001" required></label>
+                      <label data-i18n="Vertical (%)">Vertical (%) <input id="render-place-y" data-disabled-hint="Choose Exact text centre under Placement to set coordinates." type="number" min="0" max="100" step="0.001" required></label>
                     </div>
                     <label data-i18n="Always show this name even if it overlaps another label"><input id="render-place-force" type="checkbox"> Always show this name even if it overlaps another label</label>
                     <label data-i18n="Draw a leader line from the place to displaced text"><input id="render-place-leader" type="checkbox"> Draw a leader line from the place to displaced text</label>
@@ -5641,9 +5641,9 @@
                     <option value="sea" data-i18n="Paint sea">Paint sea</option>
                   </select></label>
                 <label><span data-i18n="Brush reach, km">Brush reach, km</span>
-                  <input id="flat-sculpt-radius" type="number" min="10" max="5000" step="10" value="300" inputmode="decimal"></label>
+                  <input id="flat-sculpt-radius" type="number" min="10" max="5000" step="0.001" value="300" inputmode="decimal"></label>
                 <label><span data-i18n="Height change, m">Height change, m</span>
-                  <input id="flat-sculpt-amount" type="number" min="10" max="6000" step="50" value="800" inputmode="decimal"></label>
+                  <input id="flat-sculpt-amount" type="number" min="10" max="6000" step="0.001" value="800" inputmode="decimal"></label>
                 <div class="flat-sculpt-buttons">
                   <button type="button" id="flat-sculpt-place" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Place marks">Place marks</button>
                   <button type="button" id="flat-sculpt-undo" class="btn btn-ghost btn-sm" data-i18n="Undo last mark">Undo last mark</button>
@@ -6081,7 +6081,7 @@
                         <option value="custom" data-i18n="At a distance of my own">At a distance of my own</option>
                       </select></label>
                     <label class="climate-adjust-select" for="climate-adjust-disc-warm-km" id="climate-adjust-disc-warm-km-field" hidden><span data-i18n="Warmest ring, km from the hub">Warmest ring, km from the hub</span>
-                      <input type="number" id="climate-adjust-disc-warm-km" min="0" max="5000" step="10" inputmode="decimal"></label>
+                      <input type="number" id="climate-adjust-disc-warm-km" min="0" max="5000" step="0.001" inputmode="decimal"></label>
                     <label class="climate-adjust-select" for="climate-adjust-disc-cold" id="climate-adjust-disc-cold-field"><span data-i18n="A cold ring">A cold ring</span>
                       <select id="climate-adjust-disc-cold">
                         <option value="none" data-i18n="None">None</option>
@@ -6091,7 +6091,7 @@
                         <option value="custom" data-i18n="At a distance of my own">At a distance of my own</option>
                       </select></label>
                     <label class="climate-adjust-select" for="climate-adjust-disc-cold-km" id="climate-adjust-disc-cold-km-field" hidden><span data-i18n="Cold ring, km from the hub">Cold ring, km from the hub</span>
-                      <input type="number" id="climate-adjust-disc-cold-km" min="0" max="5000" step="10" inputmode="decimal"></label>
+                      <input type="number" id="climate-adjust-disc-cold-km" min="0" max="5000" step="0.001" inputmode="decimal"></label>
                     <label class="climate-adjust-select" for="climate-adjust-disc-band"><span data-i18n="The warm band">The warm band</span>
                       <select id="climate-adjust-disc-band">
                         <option value="usual" data-i18n="Usual width">Usual width</option>
@@ -6100,7 +6100,7 @@
                         <option value="custom" data-i18n="A width of my own">A width of my own</option>
                       </select></label>
                     <label class="climate-adjust-select" for="climate-adjust-disc-band-km" id="climate-adjust-disc-band-km-field" hidden><span data-i18n="Km from the ring to the other extreme">Km from the ring to the other extreme</span>
-                      <input type="number" id="climate-adjust-disc-band-km" min="0" max="5000" step="10" inputmode="decimal"></label>
+                      <input type="number" id="climate-adjust-disc-band-km" min="0" max="5000" step="0.001" inputmode="decimal"></label>
                     <p id="climate-adjust-disc-note" class="side-note" data-keep-note></p>
                   </fieldset>
                   <div class="btn-row">
@@ -6473,7 +6473,7 @@
                   </div>
                   <div class="map-measure-instrument-options">
                     <label><span data-i18n="Tower height (m)">Tower height (m)</span>
-                      <input id="map-measure-tower" type="number" min="0" max="2000" step="5" value="30"></label>
+                      <input id="map-measure-tower" type="number" min="0" max="2000" step="0.001" value="30"></label>
                     <label class="map-measure-refraction"><input id="map-measure-refraction" type="checkbox">
                       <span data-i18n="Bend light with the air">Bend light with the air</span></label>
                   </div>
@@ -7327,10 +7327,10 @@
                   </select>
                 </label>
                 <label class="travel-field"><span data-i18n="Brush radius (km)">Brush radius (km)</span>
-                  <input id="region-sculpt-size" type="number" min="0.5" max="400" step="any" value="25">
+                  <input id="region-sculpt-size" type="number" min="0.5" max="400" step="0.001" value="25">
                 </label>
                 <label class="travel-field"><span data-i18n="Height (m)">Height (m)</span>
-                  <input id="region-sculpt-height" type="number" min="1" max="3000" step="any" value="300">
+                  <input id="region-sculpt-height" type="number" min="1" max="3000" step="0.001" value="300">
                 </label>
                 <label class="travel-field"><span data-i18n="Strength (%)">Strength (%)</span>
                   <input id="region-sculpt-strength" type="range" min="5" max="100" step="5" value="60">
@@ -7416,10 +7416,10 @@
                 </select></label>
                 <fieldset id="atlas-rectangle-fields" hidden disabled><legend data-i18n="Rectangle coordinates">Rectangle coordinates</legend>
                   <label data-i18n="Title">Title<input id="atlas-region-title" maxlength="120" value="Selected atlas region"></label>
-                  <label data-i18n="South">South<input id="atlas-region-south" type="number" min="-90" max="90" step="any"></label>
-                  <label data-i18n="North">North<input id="atlas-region-north" type="number" min="-90" max="90" step="any"></label>
-                  <label data-i18n="West">West<input id="atlas-region-west" type="number" min="-180" max="180" step="any"></label>
-                  <label data-i18n="East">East<input id="atlas-region-east" type="number" min="-180" max="180" step="any"></label>
+                  <label data-i18n="South">South<input id="atlas-region-south" type="number" min="-90" max="90" step="0.001"></label>
+                  <label data-i18n="North">North<input id="atlas-region-north" type="number" min="-90" max="90" step="0.001"></label>
+                  <label data-i18n="West">West<input id="atlas-region-west" type="number" min="-180" max="180" step="0.001"></label>
+                  <label data-i18n="East">East<input id="atlas-region-east" type="number" min="-180" max="180" step="0.001"></label>
                   <button id="atlas-choose-rectangle" type="button" class="btn btn-ghost btn-sm" data-i18n="Choose two corners on map">Choose two corners on map</button>
                   <small data-i18n="West greater than east crosses the date line.">West greater than east crosses the date line.</small>
                 </fieldset>
@@ -7607,7 +7607,7 @@
               <select id="travel-mode" disabled><option value="" data-i18n="Open a world first">Open a world first</option></select>
             </label>
             <label class="travel-field" id="travel-rim-speed-field" hidden><span data-i18n="Rim transit speed (km/h)">Rim transit speed (km/h)</span>
-              <input id="travel-rim-speed" type="number" min="10" max="20000" step="10" inputmode="numeric">
+              <input id="travel-rim-speed" type="number" min="10" max="20000" step="0.001" inputmode="numeric">
             </label>
             <!-- Stops on the way (travel.js stopRow): a journey of several legs,
                  each reached by its own way of travel with days of rest there;
@@ -8041,8 +8041,8 @@
                   <fieldset class="campaign-battle-fields">
                     <legend data-i18n="Where and when">Where and when</legend>
                     <div class="campaign-battle-row">
-                      <label class="travel-field"><span data-i18n="Latitude">Latitude</span><input id="campaign-battle-lat" type="number" min="-90" max="90" step="0.01" inputmode="decimal"></label>
-                      <label class="travel-field"><span data-i18n="Longitude">Longitude</span><input id="campaign-battle-lon" type="number" min="-180" max="180" step="0.01" inputmode="decimal"></label>
+                      <label class="travel-field"><span data-i18n="Latitude">Latitude</span><input id="campaign-battle-lat" type="number" min="-90" max="90" step="0.001" inputmode="decimal"></label>
+                      <label class="travel-field"><span data-i18n="Longitude">Longitude</span><input id="campaign-battle-lon" type="number" min="-180" max="180" step="0.001" inputmode="decimal"></label>
                       <label class="travel-field"><span data-i18n="Campaign day">Campaign day</span><input id="campaign-battle-day" type="number" min="1" step="1" inputmode="numeric"></label>
                     </div>
                     <div class="campaign-battle-row">
@@ -10267,10 +10267,10 @@
             </label>
             <label id="vector-map-custom" hidden><span data-i18n="Custom size">Custom size</span>
               <span class="vector-map-custom-row">
-                <input type="number" id="vector-map-page-width" min="4" max="2000" step="any" value="24"
+                <input type="number" id="vector-map-page-width" min="4" max="2000" step="0.001" value="24"
                        aria-label="Custom width" data-i18n-attrs="aria-label">
                 <span aria-hidden="true">x</span>
-                <input type="number" id="vector-map-page-height" min="4" max="2000" step="any" value="36"
+                <input type="number" id="vector-map-page-height" min="4" max="2000" step="0.001" value="36"
                        aria-label="Custom height" data-i18n-attrs="aria-label">
                 <select id="vector-map-page-unit" aria-label="Unit" data-i18n-attrs="aria-label"
                         data-i18n-aria-label="Unit|measure">
@@ -10636,20 +10636,20 @@
           </div>
           <div id="print-stl-flat-fields" class="atlas-pdf-fields">
             <label><span data-i18n="Width, mm">Width, mm</span>
-              <input id="print-stl-width" type="number" min="50" max="500" step="10" value="200"
+              <input id="print-stl-width" type="number" min="50" max="500" step="0.001" value="200"
                      aria-describedby="print-stl-plan"></label>
             <label><span data-i18n="Relief height, mm">Relief height, mm</span>
-              <input id="print-stl-relief" type="number" min="1" max="60" step="1" value="12"
+              <input id="print-stl-relief" type="number" min="1" max="60" step="0.001" value="12"
                      aria-describedby="print-stl-plan"></label>
             <label><span data-i18n="Base, mm">Base, mm</span>
-              <input id="print-stl-base" type="number" min="1" max="20" step="0.5" value="3"></label>
+              <input id="print-stl-base" type="number" min="1" max="20" step="0.001" value="3"></label>
           </div>
           <div id="print-stl-globe-fields" class="atlas-pdf-fields hidden">
             <label><span data-i18n="Diameter, mm">Diameter, mm</span>
-              <input id="print-stl-diameter" type="number" min="50" max="300" step="10" value="150"
+              <input id="print-stl-diameter" type="number" min="50" max="300" step="0.001" value="150"
                      aria-describedby="print-stl-plan"></label>
             <label><span data-i18n="Relief exaggeration, times">Relief exaggeration, times</span>
-              <input id="print-stl-exaggeration" type="number" min="1" max="100" step="1" value="20"
+              <input id="print-stl-exaggeration" type="number" min="1" max="100" step="0.001" value="20"
                      aria-describedby="print-stl-plan"></label>
             <label><span data-i18n="Body">Body</span>
               <select id="print-stl-body">
@@ -10658,7 +10658,7 @@
               </select>
             </label>
             <label><span data-i18n="Wall, mm">Wall, mm</span>
-              <input id="print-stl-wall" type="number" min="1.2" max="10" step="0.2" value="2.4"
+              <input id="print-stl-wall" type="number" min="1.2" max="10" step="0.001" value="2.4"
                      aria-describedby="print-stl-plan"></label>
             <label><span data-i18n="Stand">Stand</span>
               <select id="print-stl-stand">
@@ -10705,7 +10705,7 @@
         <div class="modal-body atlas-pdf-body">
           <div class="atlas-pdf-fields">
             <label><span data-tip="Flat side to flat side" data-i18n-attrs="data-tip" data-i18n="Hex width, km">Hex width, km</span>
-              <input id="hexcrawl-size" type="number" min="1" max="2000" step="any" value="100"
+              <input id="hexcrawl-size" type="number" min="1" max="2000" step="0.001" value="100"
                      aria-describedby="hexcrawl-plan"></label>
             <label><span data-i18n="Region">Region</span>
               <select id="hexcrawl-region">
@@ -12908,7 +12908,7 @@
         </div>
         <div class="tok-row">
           <label class="tok-check"><input id="tok-facing-on" type="checkbox"><span data-i18n="Facing arrow">Facing arrow</span></label>
-          <label><span data-i18n="Angle (°)">Angle (°)</span><input id="tok-facing-deg" type="number" min="0" max="359" value="0" disabled></label>
+          <label><span data-i18n="Angle (°)">Angle (°)</span><input id="tok-facing-deg" type="number" step="0.001" min="0" max="359" value="0" disabled></label>
           <label class="tok-check"><input id="tok-status-on" type="checkbox"><span data-i18n="Status ring">Status ring</span></label>
           <label><span data-i18n="Status colour">Status colour</span><input id="tok-status-color" type="color" value="#4fd18b" disabled></label>
         </div>

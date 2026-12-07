@@ -806,13 +806,13 @@
       panel.className = 'render-curve-handle-fields';
       panel.innerHTML = `<legend data-i18n="Cubic handles · local coordinates">Cubic handles · local coordinates</legend>
         <div class="render-curve-handle-pair">
-          <label data-i18n="Incoming X">Incoming X <input id="render-handle-in-x" aria-label="Incoming handle X" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
-          <label data-i18n="Incoming Y">Incoming Y <input id="render-handle-in-y" aria-label="Incoming handle Y" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <label data-i18n="Incoming X">Incoming X <input id="render-handle-in-x" aria-label="Incoming handle X" type="number" min="-1" max="1" step="0.001" data-i18n-attrs="aria-label"></label>
+          <label data-i18n="Incoming Y">Incoming Y <input id="render-handle-in-y" aria-label="Incoming handle Y" type="number" min="-1" max="1" step="0.001" data-i18n-attrs="aria-label"></label>
           <button id="btn-handle-in-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply incoming">Apply incoming</button>
         </div>
         <div class="render-curve-handle-pair">
-          <label data-i18n="Outgoing X">Outgoing X <input id="render-handle-out-x" aria-label="Outgoing handle X" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
-          <label data-i18n="Outgoing Y">Outgoing Y <input id="render-handle-out-y" aria-label="Outgoing handle Y" type="number" min="-1" max="1" step="any" data-i18n-attrs="aria-label"></label>
+          <label data-i18n="Outgoing X">Outgoing X <input id="render-handle-out-x" aria-label="Outgoing handle X" type="number" min="-1" max="1" step="0.001" data-i18n-attrs="aria-label"></label>
+          <label data-i18n="Outgoing Y">Outgoing Y <input id="render-handle-out-y" aria-label="Outgoing handle Y" type="number" min="-1" max="1" step="0.001" data-i18n-attrs="aria-label"></label>
           <button id="btn-handle-out-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply outgoing">Apply outgoing</button>
         </div>
         <label class="render-curve-link" data-i18n="Link future handle moves"><input id="render-handle-link" type="checkbox">Link future handle moves</label>
@@ -1681,7 +1681,7 @@
         const pair = isDrawing && activeDrawing.handles.length ? activeDrawing.handles[activeVertex] : null;
         for (const [side, prefix] of [[0, 'in'], [1, 'out']]) {
           for (const [coordinate, suffix] of [[0, 'x'], [1, 'y']]) {
-            node(`render-handle-${prefix}-${suffix}`).value = pair ? String(pair[side][coordinate]) : '';
+            writeField(node(`render-handle-${prefix}-${suffix}`), pair ? pair[side][coordinate] : '');
           }
         }
         node('render-handle-link').checked = !!activeDrawing?.linked_handles?.[activeVertex];
@@ -1705,7 +1705,7 @@
         : uiText('Select a drawn path or polygon.');
       selectionChanged?.();
       if (!item) return;
-      for (const key of numericKeys) node(`render-object-${key}`).value = item[key];
+      for (const key of numericKeys) writeField(node(`render-object-${key}`), item[key]);
       for (const key of ['dash', 'cap', 'join', 'door_state', 'texture', 'blend']) node(`render-object-${key}`).value = item[key];
       // Only a Door says whether it is open; a tabletop export reads it.
       const doorLabel = node('render-object-door_state')?.closest('label');
@@ -1784,8 +1784,8 @@
       for (const mark of doc.querySelectorAll('[data-scene-size-unit]')) mark.textContent = units.unit;
       const size = Number(node('render-object-size').value), aspect = Number(node('render-object-aspect').value);
       if (!(size > 0) || !(aspect > 0)) return;
-      node('render-object-down').value = roundSize(size / 100 * units.sheet);
-      node('render-object-across').value = roundSize(size / 100 * units.sheet * aspect);
+      writeField(node('render-object-down'), size / 100 * units.sheet);
+      writeField(node('render-object-across'), size / 100 * units.sheet * aspect);
     }
     // Typing a width or depth in feet sets Size and Width stretch; the other
     // measure keeps its value. The stretch runs from a quarter to four times.
@@ -1793,12 +1793,12 @@
       const units = sceneSize();
       const across = Number(node('render-object-across').value), down = Number(node('render-object-down').value);
       if (!units || !(across > 0) || !(down > 0)) return;
-      node('render-object-size').value = String(Math.round(clamp(down / units.sheet * 100, .25, 100) * 10000) / 10000);
+      writeField(node('render-object-size'), clamp(down / units.sheet * 100, .25, 100));
       const aspect = clamp(across / down, .25, 4);
-      node('render-object-aspect').value = String(Math.round(aspect * 10000) / 10000);
+      writeField(node('render-object-aspect'), aspect);
       if (aspect !== across / down) {
         message(uiText('A shape is at most four times as wide as it is deep. This one is now {size} {unit} wide.', {size: roundSize(down * aspect), unit: units.unit}));
-        if (changed === 'across') node('render-object-across').value = roundSize(down * aspect);
+        if (changed === 'across') writeField(node('render-object-across'), down * aspect);
       }
     }
 
@@ -4150,6 +4150,11 @@
           }
         }
       }, delta > 0 ? 'raise artwork' : 'lower artwork');
+    }
+
+    function writeField(field, value) {
+      field.value = value ?? '';
+      if (field.type === 'number') field.step = globalThis.AtlasFormatting?.decimalStep(value, field.min) ?? 'any';
     }
 
     function applyFields() {

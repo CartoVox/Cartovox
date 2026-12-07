@@ -71,7 +71,7 @@
           + refs.map(ref => `<option value="${esc(ref.key)}" ${ref.key === chosen ? 'selected' : ''}>${esc(ref.label)}</option>`).join('');
         const option = (field, value, label, i18n = true) => `<option value="${value}" ${row[field] === value ? 'selected' : ''}${
           i18n ? ` data-i18n="${esc(label)}"` : ''}>${esc(label)}</option>`;
-        const number = (field, label, value) => `<label><span data-i18n="${esc(label)}">${esc(label)}</span><input type="number" data-position-field="${field}" value="${esc(value)}" step="any"></label>`;
+        const number = (field, label, value) => `<label><span data-i18n="${esc(label)}">${esc(label)}</span><input type="number" data-position-field="${field}" value="${esc(value)}" step="0.001"></label>`;
         return `<details class="thesis-place-position" data-depth="advanced" ${open ? 'open' : ''}><summary data-i18n="Position from reference places">Position from reference places</summary>
         <p class="side-note" data-i18n="Calculate a position, review its coordinates, then apply it. Applied positions stay fixed when reference places move.">Calculate a position, review its coordinates, then apply it. Applied positions stay fixed when reference places move.</p>
         <div class="thesis-place-fields">

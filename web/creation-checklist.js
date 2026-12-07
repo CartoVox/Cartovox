@@ -531,10 +531,11 @@
           control = `<input type="checkbox" id="${id}"
                     data-setting="${escapeHtml(field.name)}"
                     data-type="bool" ${value ? 'checked' : ''}>`;
-        } else if (field.type === 'int') {
+        } else if (field.type === 'int' || field.type === 'float') {
           control = `<input type="number" id="${id}"
-                    data-setting="${escapeHtml(field.name)}" data-type="int"
-                    value="${escapeHtml(value)}" step="1"
+                    data-setting="${escapeHtml(field.name)}" data-type="${field.type}"
+                    value="${escapeHtml(value)}" step="${field.type === 'int' ? '1'
+                      : globalThis.AtlasFormatting?.decimalStep(value, field.min) ?? 'any'}"
                     ${field.min !== null
                       ? `min="${field.min}" max="${field.max}"` : ''}>`;
         } else if (field.type === 'str' && field.choices?.length) {

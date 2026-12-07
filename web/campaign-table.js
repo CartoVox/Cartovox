@@ -230,7 +230,7 @@
           <div class="campaign-table-line">
             <select id="campaign-fog-token" aria-label="Token to reveal around" data-i18n-attrs="aria-label"></select>
             <label class="campaign-clock-days"><span>km</span>
-              <input id="campaign-fog-radius" type="number" min="1" max="5000" step="10" value="200"></label>
+              <input id="campaign-fog-radius" type="number" min="1" max="5000" step="0.001" value="200"></label>
             <button type="button" id="campaign-fog-around" class="btn btn-ghost btn-sm"
                     data-tip="A token that sees clears the fog as it moves" data-i18n="Reveal around it">Reveal around it</button>
           </div>
@@ -727,7 +727,7 @@
           <div class="campaign-table-line">
             <select data-token-field="kind" aria-label="Kind of token" data-i18n-attrs="aria-label">${options(TOKEN_KINDS, token.kind)}</select>
             <input type="color" value="${escapeHtml(token.colour)}" data-token-field="colour" aria-label="Token colour" data-i18n-attrs="aria-label">
-            <label class="campaign-clock-days"><span data-i18n="Sees">Sees</span><input type="number" min="0" max="2000" step="10" value="${Number(token.reveal_km || 0)}" data-token-field="reveal_km" aria-label="${escapeHtml(t('How far {name} sees, in km', {name: shownName(token.name)}))}"><span>km</span></label>
+            <label class="campaign-clock-days"><span data-i18n="Sees">Sees</span><input type="number" min="0" max="2000" step="0.001" value="${Number(token.reveal_km || 0)}" data-token-field="reveal_km" aria-label="${escapeHtml(t('How far {name} sees, in km', {name: shownName(token.name)}))}"><span>km</span></label>
             <label class="campaign-clock-days${supplyClass(token.supplies_days)}"><span>${escapeHtml(t('Rations'))}</span><input type="number" min="0" max="10000" step="1" value="${token.supplies_days ?? ''}" placeholder="–" data-token-field="supplies_days" aria-label="${escapeHtml(t('Days of rations {name} carries; the clock uses one a day', {name: shownName(token.name)}))}"><span>${escapeHtml(t('days'))}</span></label>
             <label class="campaign-clock-days${supplyClass(token.water_days)}"><span>${escapeHtml(t('Water'))}</span><input type="number" min="0" max="10000" step="1" value="${token.water_days ?? ''}" placeholder="–" data-token-field="water_days" aria-label="${escapeHtml(t('Days of water {name} carries; the clock uses one a day', {name: shownName(token.name)}))}"><span>${escapeHtml(t('days'))}</span></label>
             <label data-i18n="Players see it"><input type="checkbox" data-token-field="player_visible"${token.player_visible ? ' checked' : ''}> Players see it</label>

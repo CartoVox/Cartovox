@@ -220,7 +220,7 @@
 
     function stopRows(stops, group, unit) {
       return stops.map(([value, colour], index) => `<div class="colour-ramp-row">
-          <input type="number" step="any" value="${escape(value)}" data-ramp-value="${group}:${index}" aria-label="${escape(t('Stop {number} value ({unit})', { number: index + 1, unit }))}">
+          <input type="number" step="0.001" value="${escape(value)}" data-ramp-value="${group}:${index}" aria-label="${escape(t('Stop {number} value ({unit})', { number: index + 1, unit }))}">
           <span>${escape(unit)}</span>
           <input type="color" value="${escape(colour)}" data-ramp-colour="${group}:${index}" aria-label="${escape(t('Stop {number} colour', { number: index + 1 }))}">
           <button type="button" class="text-btn" data-ramp-remove="${group}:${index}" ${stops.length <= 2 ? 'disabled' : ''}

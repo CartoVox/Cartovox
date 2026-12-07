@@ -418,7 +418,7 @@
       if (days === null || days === undefined) return;
       const field = orbit.settingsSchema.flatMap(group => group.fields || [])
         .find(row => row.name === 'year_length_days') || {};
-      let next = Math.round(days * 10) / 10;
+      let next = days;
       if (Number.isFinite(field.min)) next = Math.max(field.min, next);
       if (Number.isFinite(field.max)) next = Math.min(field.max, next);
       orbit.settingsValues.year_length_days = next;

@@ -180,7 +180,7 @@
                    data-measure-value="${escapeHtml(row.id)}"
                    value="${escapeHtml(value)}"
                    min="${escapeHtml(row.min)}" max="${escapeHtml(row.max)}"
-                   step="${escapeHtml(row.step)}" placeholder="—"
+                   step="${globalThis.AtlasFormatting?.decimalStep(value, row.min) ?? row.step}" placeholder="—"
                    inputmode="decimal">
             ${units}
           </div>

@@ -528,7 +528,7 @@
     n.axis = make('select', 'map-grid-pick', { 'aria-label': t('Line of') });
     n.axis.append(make('option', null, { value: 'lat', text: t('Latitude') }),
       make('option', null, { value: 'lon', text: t('Longitude') }));
-    n.value = make('input', 'map-grid-field map-grid-degrees', { type: 'number', step: 'any', min: '-90', max: '90',
+    n.value = make('input', 'map-grid-field map-grid-degrees', { type: 'number', step: '0.001', min: '-90', max: '90',
       required: '', inputmode: 'decimal', placeholder: '66.5', 'aria-label': t('Degrees') });
     n.name = make('input', 'map-grid-field map-grid-name', { type: 'text', maxlength: '60',
       placeholder: t('Name (optional)'), 'aria-label': t('Line name') });

@@ -487,7 +487,7 @@
       const own = Boolean(star.colour);
       holder.innerHTML = `<strong>${escape(starName(star.id))}</strong>
         <div class="sky-fields">
-          <label><span>${escape(t('Brightness (magnitude)'))}</span><input id="sky-cons-magnitude" type="number" step="0.1" min="${loaded.limits.magnitude[0]}" max="${loaded.limits.magnitude[1]}" value="${escape(star.magnitude)}"></label>
+          <label><span>${escape(t('Brightness (magnitude)'))}</span><input id="sky-cons-magnitude" type="number" step="0.001" min="${loaded.limits.magnitude[0]}" max="${loaded.limits.magnitude[1]}" value="${escape(star.magnitude)}"></label>
           <label class="sky-cons-check"><input id="sky-cons-star-own-colour" type="checkbox" ${own ? 'checked' : ''}><span>${escape(t('Own colour'))}</span></label>
           <label><span>${escape(t('Star colour'))}</span><input id="sky-cons-star-colour" type="color" value="${escape(star.colour || '#e3eafa')}" ${own ? '' : 'disabled'}></label>
         </div>
@@ -953,7 +953,7 @@
           <div class="sky-cons-side">
             <div id="sky-cons-first" hidden></div>
             <section id="sky-cons-star" class="sky-cons-section" aria-label="${escape(t('Chosen star'))}"></section>
-            <label class="sky-field"><span>${escape(t('Brightness of new stars (magnitude)'))}</span><input id="sky-cons-new-magnitude" type="number" step="0.1" value="${escape(newMagnitude)}"></label>
+            <label class="sky-field"><span>${escape(t('Brightness of new stars (magnitude)'))}</span><input id="sky-cons-new-magnitude" type="number" step="0.001" value="${escape(newMagnitude)}"></label>
             <section id="sky-cons-figure-panel" class="sky-cons-section" aria-label="${escape(t('Constellations'))}"></section>
             <p id="sky-cons-kept" class="side-note" hidden></p>
             <button type="button" class="btn btn-ghost btn-sm" id="sky-cons-reset-all">${escape(t('Reset all to generated'))}</button>

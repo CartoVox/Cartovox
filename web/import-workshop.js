@@ -355,7 +355,7 @@
         return `<label class="composer-field import-share-field">
           <span data-i18n="Your land on the planet">Your land on the planet</span>
           <span class="import-share-target">
-            <input type="number" min="0.001" max="100" step="0.01"
+            <input type="number" min="0.001" max="100" step="0.001"
                    data-import-land-target value="${formatShare(share)}"
                    aria-label="Share of the planet your imported land covers" data-i18n-attrs="aria-label">
             <span class="import-share-unit" data-i18n="% of the planet">% of the planet</span>
@@ -414,9 +414,9 @@
           </fieldset>
           <div class="import-region-custom ${custom ? '' : 'hidden'}" data-import-region-custom>
             <label class="composer-field"><span data-i18n="Width">Width</span>
-              <input type="number" min="1" step="1" value="${Number(region?.width) || 50}" data-import-region="width"></label>
+              <input type="number" min="1" step="0.001" value="${Number(region?.width) || 50}" data-import-region="width"></label>
             <label class="composer-field"><span data-i18n="Height">Height</span>
-              <input type="number" min="1" step="1" value="${Number(region?.height) || 50}" data-import-region="height"></label>
+              <input type="number" min="1" step="0.001" value="${Number(region?.height) || 50}" data-import-region="height"></label>
             <label class="composer-field"><span data-i18n="Unit|measure">Unit</span>
               <select data-import-region="unit">
                 <option value="mi" ${region?.unit === 'km' ? '' : 'selected'} data-i18n="miles">miles</option>
@@ -1625,7 +1625,7 @@
         const strokes = candidates.filter(row => Number(row.line_like) >= 0.6);
         const samples = (strokes.length ? strokes : candidates).slice(0, 4).map(row => `<button type="button" class="import-painted-sample" data-import-painted-sample="${escapeHtml(row.hex)}" aria-pressed="${row.hex === colour}" title="${escapeHtml(t('{percent}% of it lies in narrow strokes', { percent: Math.round((row.line_like || 0) * 100) }))}">${swatch(row.hex)}<span>${escapeHtml(row.hex)}</span></button>`).join('');
         const edge = (key, label, value, low) => `<label class="import-painted-field"><span>${escapeHtml(t(label))}</span>
-            <input type="number" data-import-painted-place="${key}" value="${value}" min="${low}" max="100" step="0.1"></label>`;
+            <input type="number" data-import-painted-place="${key}" value="${value}" min="${low}" max="100" step="0.001"></label>`;
         const pictures = read?.lines_preview_data_url ? `<div class="import-painted-pictures">
             <figure class="import-guide-picture"><img src="${escapeHtml(read.lines_preview_data_url)}" alt="${escapeHtml(t('The lines read from {name}', { name: chosen.name }))}" data-import-painted-picture="lines"><figcaption data-i18n="White is your paint, amber a bridged gap; a red ring marks a loose end, which divides nothing.">White is your paint, amber a bridged gap; a red ring marks a loose end, which divides nothing.</figcaption></figure>
             <figure class="import-guide-picture"><img src="${escapeHtml(read.align_preview_data_url)}" alt="${escapeHtml(t('{name} placed over your land', { name: chosen.name }))}" data-import-painted-picture="align"><figcaption data-i18n="Your coastline in blue under the picture. Move and size the picture until the two agree.">Your coastline in blue under the picture. Move and size the picture until the two agree.</figcaption></figure>

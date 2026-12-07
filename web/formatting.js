@@ -204,7 +204,14 @@
     return `${localDecimal(groupDecimal(unsignedZero(Number(value).toFixed(digits))))}${suffix}`;
   }
 
+  function decimalStep(value, min) {
+    return [value, min].some(n => (Number(n) && Math.abs(n) < .001)
+      || Math.abs(n * 1000 - Math.round(n * 1000)) > 1e-6)
+      ? 'any' : '0.001';
+  }
+
   return {
+    decimalStep,
     escapeHtml,
     value,
     number,

@@ -382,7 +382,7 @@
         centre: edit.centre.map(value => Number(Number(value).toFixed(4))),
         extent: edit.extent.map(value => Number(Math.max(0.2, Number(value)).toFixed(4))),
       };
-      if (Number(edit.rotation)) clean.rotation = Number(Number(edit.rotation).toFixed(2));
+      if (Number(edit.rotation)) clean.rotation = Number(edit.rotation);
       return save({ plate: view.plate.stem, frame: clean });
     }
 
@@ -598,7 +598,7 @@
       const input = el('input');
       input.dataset.focus = focus;
       input.type = 'number';
-      Object.assign(input, { min: String(min), max: String(max), step: String(step), value: String(value) });
+      Object.assign(input, { min: String(min), max: String(max), step: globalThis.AtlasFormatting?.decimalStep(value, min) ?? String(step), value: String(value) });
       input.addEventListener('change', () => {
         const number = Number(input.value);
         if (Number.isFinite(number)) onChange(Math.min(max, Math.max(min, number)));
@@ -853,7 +853,7 @@
         const [sheetW, sheetH] = sheet.map(Number);
         const across = sheetW / 360;
         const down = sheetH / 180;
-        const km = (value, per) => Math.round(value * per);
+        const km = (value, per) => Number((value * per).toFixed(3));
         const updateKm = (index, part, per) => value => update(index, part)(value / per);
         grid.append(
           field(t('Middle, km east of the sheet’s middle'), numberInput('frame-east-km', km(edit.centre[1], across),

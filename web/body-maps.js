@@ -206,10 +206,10 @@
             <summary>${escape(t('Adjust this body'))}</summary>
             <div class="sky-fields">
               <label><span>${escape(t('Body type'))}</span><select data-bm-choice="type"></select></label>
-              <label><span>${escape(t('Surface age (billion years)'))}</span><input data-bm-choice="crater_age_gyr" type="number" min="0" max="4.5" step="0.1"></label>
-              <label><span>${escape(t('Crater density (× the age’s)'))}</span><input data-bm-choice="crater_density" type="number" min="0" max="3" step="0.1"></label>
-              <label><span>${escape(t('Mare share (%)'))}</span><input data-bm-choice="mare_share" type="number" min="0" max="60" step="1"></label>
-              <label><span>${escape(t('Ice share (%)'))}</span><input data-bm-choice="ice_share" type="number" min="0" max="100" step="1"></label>
+              <label><span>${escape(t('Surface age (billion years)'))}</span><input data-bm-choice="crater_age_gyr" type="number" min="0" max="4.5" step="0.001"></label>
+              <label><span>${escape(t('Crater density (× the age’s)'))}</span><input data-bm-choice="crater_density" type="number" min="0" max="3" step="0.001"></label>
+              <label><span>${escape(t('Mare share (%)'))}</span><input data-bm-choice="mare_share" type="number" min="0" max="60" step="0.001"></label>
+              <label><span>${escape(t('Ice share (%)'))}</span><input data-bm-choice="ice_share" type="number" min="0" max="100" step="0.001"></label>
             </div>
             <label class="sky-bm-check"><input type="checkbox" data-bm-choice="near_side"> <span>${escape(t('Maria gather on the near side'))}</span></label>
             <p class="side-note">${escape(t('Leave a box empty for what the body’s physics gives. The near side is the face a locked moon turns to what it orbits.'))}</p>

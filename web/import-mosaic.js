@@ -945,28 +945,32 @@
         if (!section) { box.innerHTML = ''; return; }
         const t = normaliseTransform(section.transform);
         const bounds = section.bounds || {};
+        const step = (value, min) => globalThis.AtlasFormatting?.decimalStep(value, min) ?? 'any';
         const value = v => (Number.isFinite(Number(v)) ? String(v) : '');
         // Rebuilt only when the section changes; during a drag the values
         // are written into the existing fields so focus is never lost.
         if (box.dataset.section === String(section.id) && box.querySelector?.('[data-mosaic-field="x"]')) {
           const write = (field, v) => {
             const input = box.querySelector(`[data-mosaic-field="${field}"]`);
-            if (input && doc.activeElement !== input) input.value = v;
+            if (input && doc.activeElement !== input) {
+              input.value = v;
+              input.step = globalThis.AtlasFormatting?.decimalStep(v, input.min) ?? 'any';
+            }
           };
-          write('x', unsignedZero(t.x.toFixed(1)));
-          write('y', unsignedZero(t.y.toFixed(1)));
-          write('scale', (t.scale * 100).toFixed(2));
-          write('rotation', unsignedZero(t.rotation.toFixed(2)));
+          write('x', t.x);
+          write('y', t.y);
+          write('scale', t.scale * 100);
+          write('rotation', t.rotation);
           return;
         }
         box.dataset.section = String(section.id);
         box.innerHTML = `
           <h4>${escapeHtml(section.name)} <small>${section.width} × ${section.height} px</small></h4>
           <div class="import-mosaic-fields">
-            <label data-i18n="Across">Across <input type="number" step="1" value="${unsignedZero(t.x.toFixed(1))}" data-mosaic-field="x"></label>
-            <label data-i18n="Down">Down <input type="number" step="1" value="${unsignedZero(t.y.toFixed(1))}" data-mosaic-field="y"></label>
-            <label data-i18n="Size %">Size % <input type="number" step="0.1" min="0.1" value="${(t.scale * 100).toFixed(2)}" data-mosaic-field="scale"></label>
-            <label data-i18n="Turn °">Turn ° <input type="number" step="0.1" value="${unsignedZero(t.rotation.toFixed(2))}" data-mosaic-field="rotation"></label>
+            <label data-i18n="Across">Across <input type="number" step="${step(t.x)}" value="${t.x}" data-mosaic-field="x"></label>
+            <label data-i18n="Down">Down <input type="number" step="${step(t.y)}" value="${t.y}" data-mosaic-field="y"></label>
+            <label data-i18n="Size %">Size % <input type="number" step="${step(t.scale * 100, 0.1)}" min="0.1" value="${t.scale * 100}" data-mosaic-field="scale"></label>
+            <label data-i18n="Turn °">Turn ° <input type="number" step="${step(t.rotation)}" value="${t.rotation}" data-mosaic-field="rotation"></label>
           </div>
           <div class="import-mosaic-nudges" role="group" aria-label="${escapeHtml(uiText('Nudge {name}', { name: section.name }))}">
             <button type="button" class="btn btn-ghost btn-sm" data-mosaic-nudge="left" title="Left 1 px (Shift: 10)" data-i18n-attrs="title">←</button>
@@ -982,10 +986,10 @@
             <summary data-i18n="Where this file lies (optional)">Where this file lies (optional)</summary>
             <p class="side-note" data-i18n="Its edges in degrees, if the map says them. Files with edges can be placed by latitude and longitude.">Its edges in degrees, if the map says them. Files with edges can be placed by latitude and longitude.</p>
             <div class="import-mosaic-fields">
-              <label data-i18n="West">West <input type="number" step="0.1" min="-180" max="360" value="${value(bounds.west)}" data-mosaic-bound="west"></label>
-              <label data-i18n="East">East <input type="number" step="0.1" min="-180" max="360" value="${value(bounds.east)}" data-mosaic-bound="east"></label>
-              <label data-i18n="South">South <input type="number" step="0.1" min="-90" max="90" value="${value(bounds.south)}" data-mosaic-bound="south"></label>
-              <label data-i18n="North">North <input type="number" step="0.1" min="-90" max="90" value="${value(bounds.north)}" data-mosaic-bound="north"></label>
+              <label data-i18n="West">West <input type="number" step="0.001" min="-180" max="360" value="${value(bounds.west)}" data-mosaic-bound="west"></label>
+              <label data-i18n="East">East <input type="number" step="0.001" min="-180" max="360" value="${value(bounds.east)}" data-mosaic-bound="east"></label>
+              <label data-i18n="South">South <input type="number" step="0.001" min="-90" max="90" value="${value(bounds.south)}" data-mosaic-bound="south"></label>
+              <label data-i18n="North">North <input type="number" step="0.001" min="-90" max="90" value="${value(bounds.north)}" data-mosaic-bound="north"></label>
             </div>
           </details>
           <button type="button" class="text-btn" data-mosaic-remove data-i18n="Remove this file">Remove this file</button>`;

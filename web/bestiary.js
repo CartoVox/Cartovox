@@ -86,8 +86,8 @@
       }
       const value = row || {name: '', description: '', danger: 2, lair: '', biomes: [], near_volcanoes: false, near_power: false};
       const limits = LIMITS.map(([key, label, low, high, step]) => `<div class="btn-row"><span>${escape(t(label, {unit: Units.unit('temperature-c', 'metric')}))}</span>
-        <input id="bestiary-${key}_min" type="number" min="${low}" max="${high}" step="${step}" value="${value[key + '_min'] ?? ''}" placeholder="${escape(t('lowest'))}" aria-label="${escape(t('{limit}: lowest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}">
-        <input id="bestiary-${key}_max" type="number" min="${low}" max="${high}" step="${step}" value="${value[key + '_max'] ?? ''}" placeholder="${escape(t('highest'))}" aria-label="${escape(t('{limit}: highest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}"></div>`).join('');
+        <input id="bestiary-${key}_min" type="number" min="${low}" max="${high}" step="${globalThis.AtlasFormatting?.decimalStep(value[key + '_min'], low) ?? step}" value="${value[key + '_min'] ?? ''}" placeholder="${escape(t('lowest'))}" aria-label="${escape(t('{limit}: lowest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}">
+        <input id="bestiary-${key}_max" type="number" min="${low}" max="${high}" step="${globalThis.AtlasFormatting?.decimalStep(value[key + '_max'], low) ?? step}" value="${value[key + '_max'] ?? ''}" placeholder="${escape(t('highest'))}" aria-label="${escape(t('{limit}: highest', {limit: t(label, {unit: Units.unit('temperature-c', 'metric')})}))}"></div>`).join('');
       const biomes = (data?.biomes || []).map(item => `<option value="${escape(item.id)}"${value.biomes.includes(item.id) ? ' selected' : ''}>${escape(t(item.name))}</option>`).join('');
       const page = row ? `<figure class="bestiary-range"><img src="${escape(url('/range?id=' + encodeURIComponent(row.id) + '&r=' + data.revision))}" alt="${escape(t('Where {name} lives', {name: row.name}))}" width="360" height="180">
           <figcaption>${escape(t('{share}% of the land', {share: decimalText((row.range_share * 100).toFixed(1))}))}${row.realms?.length ? ' · ' + escape(t('Met in {realms}', {realms: row.realms.join(', ')})) : ''}${row.lairs?.length ? ' · ' + escape(t('Lairs: {lairs}', {lairs: row.lairs.join(', ')})) : ''}</figcaption></figure>` : '';
@@ -99,7 +99,7 @@
           <label>${escape(t('Lair'))} <select id="bestiary-lair">${Object.entries(LAIRS).map(([key, label]) => `<option value="${key}"${value.lair === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label></div>
         <label>${escape(t('Printed silhouette'))} <select id="bestiary-profile">${Object.entries(PROFILES).map(([key, label]) => `<option value="${key}"${(value.profile || '') === key ? ' selected' : ''}>${escape(t(label))}</option>`).join('')}</select></label>
         ${limits}
-        ${field('sea_km_max', 'Strays at most this far from the sea, km', value.sea_km_max, 'type="number" min="0" max="5000" step="10"')}
+        ${field('sea_km_max', 'Strays at most this far from the sea, km', value.sea_km_max, 'type="number" min="0" max="5000" step="0.001"')}
         <label>${escape(t('Biomes it keeps to (none: any)'))} <select id="bestiary-biomes" multiple size="5">${biomes}</select></label>
         <label><input id="bestiary-near_volcanoes" type="checkbox"${value.near_volcanoes ? ' checked' : ''}> ${escape(t('Keeps near volcanoes'))}</label>
         <label><input id="bestiary-near_power" type="checkbox"${value.near_power ? ' checked' : ''}> ${escape(t('Keeps near places of power'))}</label>

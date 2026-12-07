@@ -203,9 +203,9 @@
           const bound = biome.envelope[key] || {};
           return `<div class="custom-biome-bound">
               <span>${escapeHtml(t(label, { unit: Units.unit('temperature-c', 'metric') }))}</span>
-              <input type="number" step="${step}" data-env="${key}" data-bound="min" value="${bound.min ?? ''}"
+              <input type="number" step="${globalThis.AtlasFormatting?.decimalStep(bound.min) ?? step}" data-env="${key}" data-bound="min" value="${bound.min ?? ''}"
                      placeholder="${escapeHtml(t('any'))}" aria-label="${escapeHtml(t('{label}, at least', { label: t(label, { unit: Units.unit('temperature-c', 'metric') }) }))}">
-              <input type="number" step="${step}" data-env="${key}" data-bound="max" value="${bound.max ?? ''}"
+              <input type="number" step="${globalThis.AtlasFormatting?.decimalStep(bound.max) ?? step}" data-env="${key}" data-bound="max" value="${bound.max ?? ''}"
                      placeholder="${escapeHtml(t('any'))}" aria-label="${escapeHtml(t('{label}, at most', { label: t(label, { unit: Units.unit('temperature-c', 'metric') }) }))}">
             </div>`;
         }).join('');
@@ -413,7 +413,7 @@
         host.innerHTML = Object.entries(saved.rules).map(([name, value]) => {
           const [lo, hi] = saved.limits?.[name] || ['', ''];
           return `<label class="world-rule-field"><span>${escapeHtml(t(label(name)))}</span>
-            <input type="number" step="any" data-world-rule="${escapeHtml(name)}" value="${escapeHtml(String(value))}"
+            <input type="number" step="0.001" data-world-rule="${escapeHtml(name)}" value="${escapeHtml(String(value))}"
                    min="${lo}" max="${hi}">
             <span class="side-note">${escapeHtml(t('Earth {value}', { value: String(saved.earth?.[name] ?? '') }))}</span></label>`;
         }).join('');

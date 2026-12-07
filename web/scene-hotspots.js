@@ -33,8 +33,8 @@ window.AtlasSceneHotspots = {create({json, sceneId, openScene, preview, openView
       </div>
       <button type="button" id="hotspot-place" class="btn btn-ghost" data-i18n="Place on preview">Place on preview</button>
       <details><summary data-i18n="Exact position (optional)">Exact position (optional)</summary><div class="scene-create">
-        <label data-i18n="From left (%)">From left (%)<input id="hotspot-x" type="number" min="0" max="100" step="any" value="50" required></label>
-        <label data-i18n="From top (%)">From top (%)<input id="hotspot-y" type="number" min="0" max="100" step="any" value="50" required></label>
+        <label data-i18n="From left (%)">From left (%)<input id="hotspot-x" type="number" min="0" max="100" step="0.001" value="50" required></label>
+        <label data-i18n="From top (%)">From top (%)<input id="hotspot-y" type="number" min="0" max="100" step="0.001" value="50" required></label>
       </div></details>
       <div class="btn-row">
         <button type="submit" id="hotspot-save" class="btn btn-secondary" data-i18n="Save hotspot">Save hotspot</button>

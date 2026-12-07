@@ -207,7 +207,7 @@
         <label class="deposit-edit-field"><span>${escapeHtml(t('Sold by the'))}</span>
           <input name="good_unit" maxlength="30" value="${escapeHtml(good?.unit || '')}" placeholder="${escapeHtml(t('flask, bolt, head… (blank: the cartload)'))}"></label>
         <label class="deposit-edit-field"><span>${escapeHtml(t('Price where it is made (grain = 1)'))}</span>
-          <input name="good_price" type="number" min="0.1" max="100" step="0.1" required value="${escapeHtml(String(good?.price ?? 5))}"></label>
+          <input name="good_price" type="number" min="0.1" max="100" step="0.001" required value="${escapeHtml(String(good?.price ?? 5))}"></label>
         <label class="deposit-edit-field"><span>${escapeHtml(t('Worked deposits of these kinds yield it'))}</span>
           <select name="good_deposits" multiple size="5">${chosen(kinds, good?.deposits)}</select></label>
         <label class="deposit-edit-field"><span>${escapeHtml(t('Towns near these species yield it'))}</span>

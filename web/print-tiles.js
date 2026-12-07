@@ -76,7 +76,7 @@
   }
 
   function numberInput(id, min, max, step, value, extra = '') {
-    return `<input id="print-tiles-${id}" type="number" min="${min}" max="${max}" step="${step}"`
+    return `<input id="print-tiles-${id}" type="number" min="${min}" max="${max}" step="${globalThis.AtlasFormatting?.decimalStep(value, min) ?? step}"`
       + ` value="${value}" inputmode="decimal" aria-describedby="print-tiles-plan"${extra}>`;
   }
 

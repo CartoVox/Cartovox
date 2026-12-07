@@ -37,7 +37,9 @@ def test_search_and_build_flat_world(atlas_page, atlas_server, tmp_path):
     candidate.get_by_role('button', name='Select', exact=True).click()
     dialog.get_by_label('Preview', exact=True).select_option('outline')
     page.wait_for_function("() => document.querySelector('#flat-world-dialog .ringworld-inspect img')?.naturalWidth > 0")
-    dialog.locator('[name=atmospheric_greenhouse_c]').fill('12')
+    greenhouse = dialog.locator('[name=atmospheric_greenhouse_c]')
+    greenhouse.fill('12.123')
+    assert greenhouse.evaluate('field => field.validity.valid')
     assert '4451' in dialog.locator('.ringworld-footer output').inner_text()
     dialog.screenshot(path=tmp_path / 'flat-workshop.png')
     with page.expect_response(lambda r: '/api/flat-world/build' in r.url) as started:
@@ -48,7 +50,7 @@ def test_search_and_build_flat_world(atlas_page, atlas_server, tmp_path):
         page.locator('#generation-modal.is-revealed #btn-view-generated-world').wait_for(timeout=300000)
         cfg = json.loads((world_dir / 'world_config.json').read_text())
         assert (cfg['seed'], cfg['flat_outline'], cfg['flat_sun']) == (4451, 'ellipse', 'twin')
-        assert cfg['atmospheric_greenhouse_c'] == 12 and cfg['generated_languages'] is False
+        assert cfg['atmospheric_greenhouse_c'] == 12.123 and cfg['generated_languages'] is False
         assert cfg['civilisation'] == 'none'
         with np.load(world_dir / 'flat_world.npz') as data:
             land, inside = data['land'], data['inside']
@@ -63,7 +65,7 @@ def test_search_and_build_flat_world(atlas_page, atlas_server, tmp_path):
         page.get_by_role('button', name='New flat world from these settings').click()
         variant = page.locator('#flat-world-variant-dialog')
         assert variant.locator('[name=seed]').input_value() == '4451'
-        assert variant.locator('[name=atmospheric_greenhouse_c]').input_value() == '12'
+        assert variant.locator('[name=atmospheric_greenhouse_c]').input_value() == '12.123'
         assert variant.locator('[name=generated_languages]').input_value() == 'no'
         assert variant.locator('[name=name]').input_value() == ''
         variant.get_by_role('button', name='Close Flat world').click()

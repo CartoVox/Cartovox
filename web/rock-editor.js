@@ -82,7 +82,7 @@
           <div class="rock-editor-field"><label for="rock-region-type" data-i18n="Rock type">Rock type</label><select id="rock-region-type" name="rock" required>${families.map(family => `<optgroup label="${escape(family)}">${catalogue.rocks.filter(row => row.family === family).map(row =>
             `<option value="${escape(row.key)}" ${row.key === reading?.rock_key ? 'selected' : ''}>${escape(row.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
           <div class="rock-editor-field"><label for="rock-region-name" data-i18n="Region name">Region name</label><input id="rock-region-name" name="name" aria-label="Region name" maxlength="100" placeholder="Optional name" data-i18n-attrs="aria-label placeholder"></div>
-          <div class="rock-editor-field"><label for="rock-region-radius" data-i18n="Radius (km)">Radius (km)</label><input id="rock-region-radius" name="radius_km" aria-label="Radius (km)" type="number" min="1" max="2500" step="1" value="${catalogue.suggested_radius_km}" required data-i18n-attrs="aria-label"></div>
+          <div class="rock-editor-field"><label for="rock-region-radius" data-i18n="Radius (km)">Radius (km)</label><input id="rock-region-radius" name="radius_km" aria-label="Radius (km)" type="number" min="1" max="2500" step="0.001" value="${catalogue.suggested_radius_km}" required data-i18n-attrs="aria-label"></div>
           <div class="rock-editor-actions"><button class="btn btn-ghost btn-sm" type="submit" data-i18n="Preview region">Preview region</button>
           <button class="btn btn-primary btn-sm" type="button" data-rock-save disabled data-i18n="Save region">Save region</button></div>
         </form>`;

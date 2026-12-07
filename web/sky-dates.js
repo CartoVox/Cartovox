@@ -55,7 +55,7 @@
         <label><span data-i18n="Year">${escape(t('Year'))}</span><input id="sky-dates-year" type="number" step="1" required></label>
         <label><span data-i18n="Month">${escape(t('Month'))}</span><select id="sky-dates-month"></select></label>
         <label><span data-i18n="Day">${escape(t('Day'))}</span><input id="sky-dates-day" type="number" min="1" step="1" required></label>
-        <label class="sky-dates-natal-only"><span data-i18n="Hour">${escape(t('Hour'))}</span><input id="sky-dates-hour" type="number" min="0" step="0.5" placeholder="${escape(t('from the page'))}"></label>
+        <label class="sky-dates-natal-only"><span data-i18n="Hour">${escape(t('Hour'))}</span><input id="sky-dates-hour" type="number" min="0" step="0.001" placeholder="${escape(t('from the page'))}"></label>
         <label class="sky-dates-natal-only"><span data-i18n="Birthplace">${escape(t('Birthplace'))}</span><input id="sky-dates-place" type="text" maxlength="160" placeholder="${escape(t('from the page'))}"></label>
         <button type="submit" class="btn btn-primary btn-sm" id="sky-dates-go"></button>
         <button type="button" class="btn btn-ghost btn-sm sky-dates-natal-only" id="sky-dates-page" data-i18n="Use the page">${escape(t('Use the page'))}</button>

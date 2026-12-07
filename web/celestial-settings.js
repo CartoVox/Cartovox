@@ -301,21 +301,18 @@
         return fields;
       }
 
-      /* A number as a control holds it: no grouping, so the field reads it
-         back as it was typed. */
-      function plainNumber(value) {
-        const number = Number(value);
-        if (!Number.isFinite(number)) return '';
-        if (Math.abs(number) >= 10000) return number.toFixed(0);
-        if (Math.abs(number) >= 100) return number.toFixed(1).replace(/\.0$/, '');
-        return unsignedZero(number.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''));
+      function numericValue(value) {
+        return value === '' || value == null || !Number.isFinite(Number(value)) ? '' : String(Number(value));
       }
 
       /* A number as the panel says it: a wobble of "170 000 years" was
          "170000 years" beside a preset note's "25,772-year" (fresh-eyes
          walk, Delta V16). Grouped the way the rest of the app groups. */
       function numberText(value) {
-        return decimalText(plainNumber(value).replace(/^([+-]?)(\d+)(\.\d+)?$/, (_match, sign, integer, fraction) =>
+        const number = Number(value);
+        const digits = Math.abs(number) > 0 && Math.abs(number) < .001 ? 6 : 3;
+        const text = unsignedZero(number.toFixed(digits).replace(/\.?0+$/, ''));
+        return decimalText(text.replace(/^([+-]?)(\d+)(\.\d+)?$/, (_match, sign, integer, fraction) =>
           `${sign}${integer.replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0')}${fraction || ''}`));
       }
 
@@ -359,13 +356,14 @@
           ? '' : ` min="${schema.min}"`;
         const max = schema?.max === null || schema?.max === undefined
           ? '' : ` max="${schema.max}"`;
-        const step = type === 'int' ? '1' : 'any';
+        const step = type === 'int' ? '1'
+          : globalThis.AtlasFormatting?.decimalStep(value, schema?.min) ?? 'any';
         const depth = spec.depth ? ` data-depth="${spec.depth}"` : '';
         return `<label class="celestial-field"${depth}>
           <span data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</span>
           <span class="celestial-input-wrap">
             <input type="number" data-celestial-setting="${spec.name}"
-                   data-type="${type}" value="${escapeHtml(plainNumber(value))}"
+                   data-type="${type}" value="${escapeHtml(numericValue(value))}"
                    step="${step}"${min}${max}>
             ${spec.unit ? `<em>${escapeHtml(spec.unit)}</em>` : ''}
           </span>
@@ -377,7 +375,7 @@
         const field = (name, label) => `
           <label class="celestial-field">
             <span>${escapeHtml(label)}</span>
-            <input type="number" data-perihelion-angle="${name}" step="any" required>
+            <input type="number" data-perihelion-angle="${name}" step="0.001" required>
           </label>`;
         return `<details class="celestial-orbital-elements" data-depth="advanced">
           <summary>${escapeHtml(t('Enter orbital elements'))}</summary>
@@ -526,7 +524,12 @@
           if (value === undefined) return;
           if (control.dataset.type === 'bool') control.checked = !!value;
           else if (control.dataset.type === 'str' || control.dataset.type === 'colour') control.value = String(value);
-          else if (doc.activeElement !== control) control.value = plainNumber(value);
+          else if (doc.activeElement !== control) {
+            control.value = numericValue(value);
+            if (control.dataset.type !== 'int') {
+              control.step = globalThis.AtlasFormatting?.decimalStep(value, control.min) ?? 'any';
+            }
+          }
         });
         const note = host.querySelector?.('[data-celestial-host-note]');
         if (note) note.hidden = !moon;
@@ -548,7 +551,7 @@
         const longitude = Number(values.substellar_lon_deg) || 0;
         [['lat', latitude], ['lon', longitude]].forEach(([key, value]) => {
           const control = doc.getElementById(`permanent-light-${key}`);
-          if (doc.activeElement !== control) control.value = plainNumber(value);
+          if (doc.activeElement !== control) control.value = numericValue(value);
         });
         const status = doc.getElementById('permanent-light-status');
         status.textContent = t('Star-facing point: {latitude}° latitude, {longitude}° longitude. Opposite hemisphere stays dark.', {
@@ -1137,14 +1140,11 @@
           value = String(control.value);
         } else {
           value = Number(control.value);
-          if (!Number.isFinite(value)) {
-            syncControls();
-            return false;
-          }
+          if (!control.value || !Number.isFinite(value)) return false;
           if (control.min !== '') value = Math.max(value, Number(control.min));
           if (control.max !== '') value = Math.min(value, Number(control.max));
           if (control.dataset.type === 'int') value = Math.round(value);
-          control.value = plainNumber(value);
+          control.value = numericValue(value);
         }
         state.settingsValues[name] = value;
         context.noteSettingChange?.(name);

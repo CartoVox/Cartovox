@@ -95,9 +95,9 @@
         <label class="continent-export-field" id="closer-sheet-art-field" hidden><span>${escapeHtml(t('Artwork'))}</span>
           <select id="closer-sheet-art"></select></label>
         <label class="continent-export-field"><span>${escapeHtml(t('Size (% of sheet width)'))}</span>
-          <input type="number" id="closer-sheet-size" min="0.05" max="25" step="0.05" value="1.2"></label>
+          <input type="number" id="closer-sheet-size" min="0.05" max="25" step="0.001" value="1.2"></label>
         <label class="continent-export-field"><span>${escapeHtml(t('Opacity (%)'))}</span>
-          <input type="number" id="closer-sheet-opacity" min="5" max="100" step="5" value="85"></label>
+          <input type="number" id="closer-sheet-opacity" min="5" max="100" step="0.001" value="85"></label>
         <div class="closer-sheet-actions">
           <button type="button" class="btn btn-ghost btn-sm" id="closer-sheet-undo" disabled>${escapeHtml(t('Undo'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="closer-sheet-clear" disabled>${escapeHtml(t('Clear painting'))}</button>

@@ -316,8 +316,13 @@
         fieldsKey=key;
         try{
           const where=link?pose(link,objects(),canvasHeight()):null;
-          node('structure-link-x').value=where?+where.x.toFixed(2):'';node('structure-link-y').value=where?+where.y.toFixed(2):'';
-          node('structure-link-scale').value=where?+(where.scale*100).toFixed(1):'';node('structure-link-rotation').value=where?+where.rotation.toFixed(1):'';
+          for (const [key, value] of Object.entries({
+            x: where?.x, y: where?.y, scale: where ? where.scale * 100 : '', rotation: where?.rotation,
+          })) {
+            const input = node(`structure-link-${key}`);
+            input.value = value ?? '';
+            input.step = globalThis.AtlasFormatting?.decimalStep(value, input.min) ?? 'any';
+          }
           node('structure-link-tint').value=link?.tint||'#b04a2f';node('structure-link-tint-strength').value=link?Math.round(link.tint_strength*100):0;
         }catch(_){fieldsKey='';}
       }

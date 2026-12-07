@@ -131,7 +131,7 @@
       return `<details class="brief-limit-editor" data-limit-editor><summary data-i18n="Edit check">Edit check</summary>
         <label class="brief-field"><span data-i18n="Check wording">Check wording</span><input type="text" data-limit-edit-field="label" value="${escape(words(rule))}" maxlength="2000"></label>
         ${metric?`<p class="side-note">${escape(t(metric.label))}${metric.unit?' ('+escape(metric.unit)+')':''} · ${escape(said(metric.note))}</p><div class="brief-limit-bounds">
-          ${[['min','Minimum'],['max','Maximum']].map(([key,label])=>`<label class="brief-field"><span data-i18n="${label}">${label}</span><input type="number" data-limit-edit-field="${key}" value="${bound(key)}" min="${metric.min}" max="${metric.max}" step="${metric.integer?1:'any'}"></label>`).join('')}</div>`:''}
+          ${[['min','Minimum'],['max','Maximum']].map(([key,label])=>`<label class="brief-field"><span data-i18n="${label}">${label}</span><input type="number" data-limit-edit-field="${key}" value="${bound(key)}" min="${metric.min}" max="${metric.max}" step="${metric.integer ? 1 : '0.001'}"></label>`).join('')}</div>`:''}
         <p class="brief-message error" data-limit-edit-error role="alert" hidden></p>
         <div class="brief-limit-edit-actions"><button type="button" class="btn btn-ghost btn-sm" data-limit-save="${mode}" data-limit-index="${index}" data-i18n="Save check">Save check</button>
         <button type="button" class="text-btn" data-limit-cancel data-i18n="Cancel">Cancel</button></div></details>`;

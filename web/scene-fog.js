@@ -22,8 +22,8 @@ window.AtlasSceneFog = {create({json, sceneId, changed = () => {}}) {
       <button type="button" id="fog-cover" class="btn btn-ghost" aria-pressed="false" data-i18n="Cover an area">Cover an area</button>
     </div>
     <details><summary data-i18n="Exact point (optional)">Exact point (optional)</summary><div class="scene-create">
-      <label data-i18n="From left (%)">From left (%)<input id="fog-x" type="number" min="0" max="100" step="any" value="50"></label>
-      <label data-i18n="From top (%)">From top (%)<input id="fog-y" type="number" min="0" max="100" step="any" value="50"></label>
+      <label data-i18n="From left (%)">From left (%)<input id="fog-x" type="number" min="0" max="100" step="0.001" value="50"></label>
+      <label data-i18n="From top (%)">From top (%)<input id="fog-y" type="number" min="0" max="100" step="0.001" value="50"></label>
     </div><button type="button" id="fog-sight-exact" class="btn btn-ghost" data-i18n="Reveal what this point sees">Reveal what this point sees</button></details>
     <div class="btn-row">
       <button type="button" id="fog-undo" class="btn btn-ghost" disabled data-i18n="Undo fog change">Undo fog change</button>

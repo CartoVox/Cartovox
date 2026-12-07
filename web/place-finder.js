@@ -283,7 +283,7 @@
     function init() {
       if (initialized) return; initialized = true;
       node('ranges').innerHTML = model.METRICS.map(([key, label, unit, min, max]) => `<fieldset><legend>${esc(label)} <span>${esc(unit)}</span></legend>
-        <div class="finder-range">${['min', 'max'].map(bound => `<label><span>${esc(bound === 'min' ? t('Min') : t('Max'))}</span><input type="number" step="any" min="${min}" max="${max}" data-criterion="${key}_${bound}" aria-label="${esc(bound === 'min' ? t('{label} minimum', { label }) : t('{label} maximum', { label }))}"/></label>`).join('')}</div>
+        <div class="finder-range">${['min', 'max'].map(bound => `<label><span>${esc(bound === 'min' ? t('Min') : t('Max'))}</span><input type="number" step="0.001" min="${min}" max="${max}" data-criterion="${key}_${bound}" aria-label="${esc(bound === 'min' ? t('{label} minimum', { label }) : t('{label} maximum', { label }))}"/></label>`).join('')}</div>
         <small id="finder-${key}-coverage"></small></fieldset>`).join('');
       listen(doc.getElementById('btn-place-finder'), 'click', open);
       listen(node('close'), 'click', close);

@@ -657,7 +657,7 @@
           : t('{height}° by {width}°', { height: region.lat_span_deg, width: region.lon_span_deg });
         const number = (field, label, min, max, step) => `<label><span data-i18n="${label}">${
           escapeHtml(t(label))}</span><input type="number" data-place-field="${field}" value="${
-          escapeHtml(String(region[field]))}" min="${min}" max="${max}" step="${step}"></label>`;
+          escapeHtml(String(region[field]))}" min="${min}" max="${max}" step="${globalThis.AtlasFormatting?.decimalStep(region[field], min) ?? step}"></label>`;
         return `<div class="thesis-place-locate">
           <button type="button" class="btn btn-ghost btn-sm" data-place-pick="${id}"
             aria-pressed="${placePicking === region.id}" data-i18n="Pick on map">Pick on map</button>
@@ -684,11 +684,11 @@
         <details class="thesis-place-tuning" data-depth="advanced" ${open.tuning?'open':''}><summary data-i18n="Shape the ground">Shape the ground</summary>
           <p class="side-note" data-i18n="Leave a field empty to follow the description. These controls change the ground; climate, vegetation and landmarks keep their own requests.">Leave a field empty to follow the description. These controls change the ground; climate, vegetation and landmarks keep their own requests.</p>
           <div class="thesis-place-fields">
-            <label><span data-i18n="Terrain effect (%)">Terrain effect (%)</span><input type="number" data-place-field="terrain_strength" value="${escapeHtml(setting('terrain_strength',100))}" min="0" max="100" step="1" placeholder="100"></label>
-            <label><span data-i18n="Relief / basin cut (m)">Relief / basin cut (m)</span><input type="number" data-place-field="terrain_amount_m" value="${escapeHtml(setting('terrain_amount_m'))}" min="1" max="5000" step="10"></label>
-            <label><span data-i18n="Brush edge hardness (%)">Brush edge hardness (%)</span><input type="number" data-place-field="terrain_hardness" value="${escapeHtml(setting('terrain_hardness',100))}" min="0" max="100" step="1"></label>
-            <label><span data-i18n="Channel bearing (°)">Channel bearing (°)</span><input type="number" data-place-field="terrain_bearing_deg" value="${escapeHtml(setting('terrain_bearing_deg'))}" min="0" max="360" step="1" ${circle?'':'disabled'}></label>
-            <label><span data-i18n="Kept ground soft edge (km)">Kept ground soft edge (km)</span><input type="number" data-place-field="protection_blend_km" value="${escapeHtml(setting('protection_blend_km'))}" min="0" max="500" step="1"></label>
+            <label><span data-i18n="Terrain effect (%)">Terrain effect (%)</span><input type="number" data-place-field="terrain_strength" value="${escapeHtml(setting('terrain_strength',100))}" min="0" max="100" step="0.001" placeholder="100"></label>
+            <label><span data-i18n="Relief / basin cut (m)">Relief / basin cut (m)</span><input type="number" data-place-field="terrain_amount_m" value="${escapeHtml(setting('terrain_amount_m'))}" min="1" max="5000" step="0.001"></label>
+            <label><span data-i18n="Brush edge hardness (%)">Brush edge hardness (%)</span><input type="number" data-place-field="terrain_hardness" value="${escapeHtml(setting('terrain_hardness',100))}" min="0" max="100" step="0.001"></label>
+            <label><span data-i18n="Channel bearing (°)">Channel bearing (°)</span><input type="number" data-place-field="terrain_bearing_deg" value="${escapeHtml(setting('terrain_bearing_deg'))}" min="0" max="360" step="0.001" ${circle?'':'disabled'}></label>
+            <label><span data-i18n="Kept ground soft edge (km)">Kept ground soft edge (km)</span><input type="number" data-place-field="protection_blend_km" value="${escapeHtml(setting('protection_blend_km'))}" min="0" max="500" step="0.001"></label>
           </div>
           <p class="side-note" data-i18n="Relief applies to mountains, hills, caves and lake basins. Edge hardness shapes hills, lakes, channels and lowlands: 0 is soft, 100 is firm. Bearing directs circular channels clockwise from north; rectangles follow their long side. A soft edge applies only to kept ground; 0 keeps a hard edge.">Relief applies to mountains, hills, caves and lake basins. Edge hardness shapes hills, lakes, channels and lowlands: 0 is soft, 100 is firm. Bearing directs circular channels clockwise from north; rectangles follow their long side. A soft edge applies only to kept ground; 0 keeps a hard edge.</p>
           <button type="button" class="btn btn-ghost btn-sm" data-place-reset="${escapeHtml(region.id)}" data-i18n="Follow description again">Follow description again</button>
@@ -842,7 +842,7 @@
           region[field] = Math.max(bounds[0], Math.min(bounds[1],value)) / (['terrain_strength','terrain_hardness'].includes(field)?100:1);
         }
         storePlace(region, row.applied);
-        if (!['text','name','enabled'].includes(field)) event.target.value = String(Math.round(region[field] * (['terrain_strength','terrain_hardness'].includes(field)?100:1) * 1e6) / 1e6);
+        if (!['text','name','enabled'].includes(field)) event.target.value = String(region[field] * (['terrain_strength','terrain_hardness'].includes(field) ? 100 : 1));
         scheduleReading();
       }
 

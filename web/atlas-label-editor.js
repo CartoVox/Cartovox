@@ -481,7 +481,7 @@
       const input = el('input');
       input.dataset.focus = focus;
       input.type = 'number';
-      Object.assign(input, { min: String(min), max: String(max), step: String(step), value: String(value) });
+      Object.assign(input, { min: String(min), max: String(max), step: globalThis.AtlasFormatting?.decimalStep(value, min) ?? String(step), value: String(value) });
       input.addEventListener('change', () => {
         const number = Number(input.value);
         if (Number.isFinite(number)) onChange(Math.min(max, Math.max(min, number)));

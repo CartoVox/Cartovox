@@ -392,11 +392,11 @@
               </label>
               <small data-i18n="CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.">CartoVox looks here for a suitable starting place. This does not set the realm’s final borders.</small>
               <details class="nation-coordinates"><summary data-i18n="Exact coordinates (optional)">Exact coordinates (optional)</summary>
-                <label data-i18n="Latitude — north or south">Latitude — north or south <input data-realm-field="lat" type="number" step="0.1" min="-90" max="90" aria-label="Homeland latitude" value="${realm.lat ?? ''}" data-i18n-attrs="aria-label"></label>
+                <label data-i18n="Latitude — north or south">Latitude — north or south <input data-realm-field="lat" type="number" step="0.001" min="-90" max="90" aria-label="Homeland latitude" value="${realm.lat ?? ''}" data-i18n-attrs="aria-label"></label>
                 <small data-i18n="0 is the equator; positive numbers go north, negative numbers go south.">0 is the equator; positive numbers go north, negative numbers go south.</small>
-                <label data-i18n="Longitude — east or west">Longitude — east or west <input data-realm-field="lon" type="number" step="0.1" min="-180" max="180" aria-label="Homeland longitude" value="${realm.lon ?? ''}" data-i18n-attrs="aria-label"></label>
+                <label data-i18n="Longitude — east or west">Longitude — east or west <input data-realm-field="lon" type="number" step="0.001" min="-180" max="180" aria-label="Homeland longitude" value="${realm.lon ?? ''}" data-i18n-attrs="aria-label"></label>
                 <small data-i18n="0 is the map’s centre; positive numbers go east, negative numbers go west.">0 is the map’s centre; positive numbers go east, negative numbers go west.</small>
-                <label data-i18n="Distance from pin (kilometres)">Distance from pin (kilometres) <input data-realm-field="radius_km" type="number" step="10" min="120" max="3000" aria-label="Homeland radius in kilometres" value="${realm.radius_km ?? 600}" data-i18n-attrs="aria-label"></label>
+                <label data-i18n="Distance from pin (kilometres)">Distance from pin (kilometres) <input data-realm-field="radius_km" type="number" step="0.001" min="120" max="3000" aria-label="Homeland radius in kilometres" value="${realm.radius_km ?? 600}" data-i18n-attrs="aria-label"></label>
               </details>
             </div>
             <div class="nation-realm-row">

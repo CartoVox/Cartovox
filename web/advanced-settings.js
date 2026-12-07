@@ -1139,7 +1139,8 @@
         } else if (field.type === 'int' || field.type === 'float') {
           const range = hasRange
             ? ` min="${field.min}" max="${field.max}"` : '';
-          const step = help?.step ?? (field.type === 'int' ? '1' : 'any');
+          const step = field.type === 'int' ? '1'
+            : globalThis.AtlasFormatting?.decimalStep(value, field.min) ?? 'any';
           control = `<input type="number" id="${id}" data-setting="${
             field.name}" data-type="${field.type}" value="${value}" step="${
             escapeHtml(step)}"${range}>`;
@@ -1506,7 +1507,7 @@
         const control = doc.querySelector?.('[data-setting="year_length_days"]');
         const min = Number(control?.min);
         const max = Number(control?.max);
-        let next = Math.round(days * 10) / 10;
+        let next = days;
         if (Number.isFinite(min) && control?.min !== '') next = Math.max(min, next);
         if (Number.isFinite(max) && control?.max !== '') next = Math.min(max, next);
         if (String(next) === String(state.settingsValues.year_length_days)) return;
@@ -1514,12 +1515,13 @@
         state.settingsValues.year_length_days = next;
         if (control) {
           control.value = String(next);
+          control.step = globalThis.AtlasFormatting?.decimalStep(next, control.min) ?? 'any';
           control.closest('.setting-row')?.classList.toggle('dirty',
             String(next) !== String(state.settingsBaseline.year_length_days));
         }
         context.onSettingChange?.('year_length_days', next);
-        announceLink(t('Year length set to {days} local days to match the orbit.', { days: next })
-          + (next !== Math.round(days * 10) / 10 ? ` ${t('(clamped to its range)')}` : ''));
+        announceLink(t('Year length set to {days} local days to match the orbit.', { days: Number(next.toFixed(3)) })
+          + (next !== days ? ` ${t('(clamped to its range)')}` : ''));
       }
 
       function announceLink(message) {

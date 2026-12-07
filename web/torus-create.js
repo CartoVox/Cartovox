@@ -130,7 +130,8 @@
     }
     function number(name, title, value, min, max, step) {
       const input = element('input');
-      Object.assign(input, {type: 'number', value, min, max, step, required: value !== ''});
+      const precision = step === 'any' ? globalThis.AtlasFormatting?.decimalStep(value, min) ?? step : step;
+      Object.assign(input, {type: 'number', value, min, max, step: precision, required: value !== ''});
       return field(name, title, input);
     }
     function choice(name, title, rows) {
@@ -207,7 +208,10 @@
       strength.parentElement.hidden = strength.disabled;
       const facts = shape({major_km: major.valueAsNumber, aspect: aspect.valueAsNumber,
         density_gcc: density.valueAsNumber, tube_scale: tubeOverridden ? tubeScale.valueAsNumber : 1});
-      if (!overridden) hours.value = Number.isFinite(facts.spin_hours) ? String(Number(facts.spin_hours.toPrecision(4))) : '';
+      if (!overridden) {
+        hours.value = Number.isFinite(facts.spin_hours) ? String(facts.spin_hours) : '';
+        hours.step = globalThis.AtlasFormatting?.decimalStep(hours.value, hours.min) ?? 'any';
+      }
       reading.textContent = Number.isFinite(facts.minor_km) ? t('Tube radius {minor} km · outer equator {outer} km · inner equator {inner} km · round the tube {tube} km · {area}× Earth’s area · {mass} Earth masses · day {hours} h', {
         minor: format(facts.minor_km), outer: format(facts.outer_km), inner: format(facts.inner_km),
         tube: format(facts.tube_km), area: format(facts.area_km2 / EARTH_AREA_KM2), mass: format(facts.mass_earths),
@@ -275,7 +279,12 @@
       close, submit, batch, status, payload});
     function apply(values) {
       for (const [key, value] of Object.entries(values)) {
-        if (control(key) && value != null) control(key).value = value;
+        const field = control(key);
+        if (!field || value == null) continue;
+        field.value = value;
+        if (field.type === 'number' && field.step !== '1') {
+          field.step = globalThis.AtlasFormatting?.decimalStep(value, field.min) ?? 'any';
+        }
       }
     }
     brief.addEventListener('input', event => {
@@ -290,9 +299,9 @@
       dialog.addEventListener('close', () => dialog.remove(), {once: true});
       const saved = source.settings || {};
       const values = {...saved, seed: source.seed, detail: source.detail, torus_preset: 'custom', controls: 'advanced'};
-      if (saved.torus_major_km && saved.torus_minor_km) values.torus_aspect = Number((saved.torus_major_km / saved.torus_minor_km).toPrecision(6));
+      if (saved.torus_major_km && saved.torus_minor_km) values.torus_aspect = saved.torus_major_km / saved.torus_minor_km;
       if (saved.year_length_days && saved.day_length_hours) {
-        values.torus_year_earth_days = Number((saved.year_length_days * saved.day_length_hours / 24).toPrecision(6));
+        values.torus_year_earth_days = saved.year_length_days * saved.day_length_hours / 24;
       }
       values.torus_spin = saved.torus_spin_hours ? 'override' : 'linked';
       values.torus_tube = saved.torus_tube_scale != null && Number(saved.torus_tube_scale) !== 1 ? 'override' : 'physical';

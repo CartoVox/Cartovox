@@ -40,7 +40,7 @@
         if (!['circle', 'rect'].includes(region.shape)) return '';
         const row = draft(region.id);
         const circle = region.shape === 'circle';
-        const input = (field, label, value) => `<label><span data-i18n="${esc(label)}">${esc(label)}</span><input type="number" data-sizing-field="${field}" value="${esc(value)}" step="any"></label>`;
+        const input = (field, label, value) => `<label><span data-i18n="${esc(label)}">${esc(label)}</span><input type="number" data-sizing-field="${field}" value="${esc(value)}" step="0.001"></label>`;
         const option = (field, value, label, i18n = true) => `<option value="${value}" ${row[field] === value ? 'selected' : ''}${
           i18n ? ` data-i18n="${esc(label)}"` : ''}>${esc(label)}</option>`;
         return `<details class="thesis-place-sizing" data-depth="advanced" ${open ? 'open' : ''}><summary data-i18n="Size in distance units">Size in distance units</summary>

@@ -233,7 +233,7 @@
         <details class="le-market"><summary data-i18n="World currency for suggested prices">World currency for suggested prices</summary>
           <p class="side-note" data-i18n="Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.">Author calibration of relative route estimates, not a monetary economy. Your currency lore stays separate. Define a lot for each good before its suggested amount is available.</p>
           <label data-i18n="Currency unit name">Currency unit name<input id="le-currency-name" maxlength="60" placeholder="e.g. silver crowns" data-i18n-attrs="placeholder"></label>
-          <label data-i18n="Currency units per relative index">Currency units per relative index<input id="le-currency-scale" type="number" min="0.0001" max="1000000" step="any" value="1"></label>
+          <label data-i18n="Currency units per relative index">Currency units per relative index<input id="le-currency-scale" type="number" min="0.0001" max="1000000" step="0.001" value="1"></label>
           <p class="side-note" data-i18n="Leave the currency name blank to return to relative indices. Changing a lot label does not model quantity conversion.">Leave the currency name blank to return to relative indices. Changing a lot label does not model quantity conversion.</p>
           <details><summary data-i18n="Per-good price lots">Per-good price lots</summary><div id="le-currency-bases"></div></details>
         </details>
