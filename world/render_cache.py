@@ -132,9 +132,31 @@ def renderer_source_hash() -> str:
                    for path in sorted(folder.rglob("*.py"))])
 
 
+#: The app revision a helper process draws under, handed over by the server
+#: that started it (:func:`adopt_app_revision`); None in the server itself.
+_ADOPTED_APP_REVISION: str | None = None
+
+
+def adopt_app_revision(value: str) -> None:
+    """Draw under the server's :func:`app_revision` in this process.
+
+    The World map's tile workers (world/map_tile_pool.py) are spawned after
+    the server, and each worked out its own revision. Run from source, that
+    hashes the renderer code as it is on disk then: code saved in between
+    (another session editing world/, a pull) gave the workers a revision the
+    server's tiles were never asked at, and every tile they drew came back
+    "The world changed while the tile was drawing." (409) until a restart.
+    The server's revision still changes with the code at its next start."""
+    global _ADOPTED_APP_REVISION
+    _ADOPTED_APP_REVISION = str(value) or None
+    app_revision.cache_clear()
+
+
 @lru_cache(maxsize=1)
 def app_revision() -> str:
     """What the running app draws with: a new build is a new picture."""
+    if _ADOPTED_APP_REVISION:
+        return _ADOPTED_APP_REVISION
     import world
     from .map_appearance import APPEARANCE_VERSION
     from .presentation import PRESENTATION_CACHE_VERSION

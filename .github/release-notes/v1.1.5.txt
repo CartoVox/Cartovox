@@ -19,6 +19,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - On a continent or region, choose a hex width in miles or kilometres, or type your own. Hex map exports use that width and the area on screen.
 - Open Sea chart poster from Make, Export or search for a butterfly chart with depth bands, soundings, harbours and sea lanes, ready for print.
 - Map readings and Weather Year use your choice of Metric or Imperial on world, continent and region maps.
+- Updating an open continent map after its world changed no longer leaves blank tiles where the old ones were just cleared.
 
 ## Map tools
 

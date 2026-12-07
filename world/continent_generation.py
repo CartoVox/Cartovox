@@ -1421,23 +1421,34 @@ def generated_fields(world_dir: str, number: int, names: Iterable[str]) -> Dict[
         for path in (tile_path(world_dir, number, tile["id"]),
                      water_path(world_dir, number, tile["id"]),
                      surface_path(world_dir, number, tile["id"])):
-            if not os.path.isfile(path):
+            try:
+                _lay_tile(path, names, out, frame)
+            except FileNotFoundError:
+                # Not built yet, or gone since: a build that framed the land
+                # afresh clears the old tiles while the open map still reads
+                # them (continents.map_frame). The world stands in, as for a
+                # tile never built; continents.missing_files says a
+                # generated map lost tiles (status partial).
                 continue
-            with np.load(path, allow_pickle=False) as data:
-                wanted = [name for name in names if name in data.files]
-                if not wanted:
-                    continue
-                r0, r1, c0, c1, _factor = (int(v) for v in data["window"])
-                owned = np.asarray(data["owned"])
-                # The window may reach past the frame's edge; only cells on it count.
-                rr0, cc0 = max(r0, 0), max(c0, 0)
-                rr1, cc1 = min(r1, frame.h), min(c1, frame.w)
-                part = owned[rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
-                for name in wanted:
-                    target = out[name][rr0:rr1, cc0:cc1]
-                    target[part] = np.asarray(data[name])[rr0 - r0:rr1 - r0,
-                                                          cc0 - c0:cc1 - c0][part]
     return out
+
+
+def _lay_tile(path: str, names: Sequence[str], out: Dict[str, np.ndarray], frame) -> None:
+    """Lay one tile archive's cells of ``names`` into ``out`` (frame-sized)."""
+    with np.load(path, allow_pickle=False) as data:
+        wanted = [name for name in names if name in data.files]
+        if not wanted:
+            return
+        r0, r1, c0, c1, _factor = (int(v) for v in data["window"])
+        owned = np.asarray(data["owned"])
+        # The window may reach past the frame's edge; only cells on it count.
+        rr0, cc0 = max(r0, 0), max(c0, 0)
+        rr1, cc1 = min(r1, frame.h), min(c1, frame.w)
+        part = owned[rr0 - r0:rr1 - r0, cc0 - c0:cc1 - c0]
+        for name in wanted:
+            target = out[name][rr0:rr1, cc0:cc1]
+            target[part] = np.asarray(data[name])[rr0 - r0:rr1 - r0,
+                                                  cc0 - c0:cc1 - c0][part]
 
 
 def tile_owner(world_dir: str, number: int) -> np.ndarray:

@@ -331,6 +331,31 @@ def test_tiles_are_the_same_bytes_in_any_order_and_on_any_workers(tmp_path, smal
     assert pools == [2]
 
 
+def test_a_tile_cleared_while_the_open_map_reads_it_is_not_a_conflict(tmp_path, small_tiles,
+                                                                       monkeypatch):
+    """A build that frames the land afresh clears the old tiles while the
+    open map still reads them: one gone between the read's look and its
+    load answered 409 (FileNotFoundError) and the browser logged it. The
+    world stands in for it, as for a tile never built; a continent not
+    generated still answers 409."""
+    from studio_routes.continent_reads import get_continent_map, get_continent_tile
+    world = _saved_world(tmp_path)
+    query = {"number": ["1"]}
+    assert get_continent_map("w", str(world), query, {}).status == 409
+    gen.generate(str(world), 1, workers=1)
+    names = ["elevation", "land"]
+    first = cn.map_frame(str(world), 1).tiles[0]["id"]
+    os.remove(gen.tile_path(str(world), 1, first))
+    expected = gen.generated_fields(str(world), 1, names)
+    # Every archive was there when looked for; the first is gone at its load.
+    monkeypatch.setattr(gen.os.path, "isfile", lambda _path: True)
+    raced = gen.generated_fields(str(world), 1, names)
+    assert all(np.array_equal(raced[name], expected[name]) for name in names)
+    tile = get_continent_tile("w", str(world), {**query, "view": ["relief"], "level": ["0"],
+                                                "x": ["0"], "y": ["0"]}, {})
+    assert getattr(tile, "status", 200) == 200 and tile.body[:4] == b"\x89PNG"
+
+
 def test_a_stopped_generation_keeps_its_tiles_and_carries_on(tmp_path, small_tiles):
     world = _saved_world(tmp_path)
     built = []

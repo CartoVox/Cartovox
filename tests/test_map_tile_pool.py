@@ -128,6 +128,32 @@ def test_workers_draw_the_same_bytes_as_the_server(world, installed):
     assert pool.stats["drawn"] == len(tiles) and pool.stats["here"] == 0
 
 
+def test_workers_draw_at_the_servers_revision_after_its_code_changed(world, installed,
+                                                                     monkeypatch):
+    """Run from source, a tile's revision names the renderer code
+    (render_cache.renderer_source_hash), worked out once a process. Workers
+    are spawned after the server: renderer code saved between the two (a
+    second session editing world/, a pull) gave them another revision, and
+    every World map tile they drew came back "The world changed while the
+    tile was drawing." (409) until the app restarted. They draw at the
+    server's revision, handed over as they start."""
+    from world import render_cache
+    monkeypatch.setattr(render_cache, "renderer_source_hash",
+                        lambda: "the renderer code the server started with")
+    render_cache.app_revision.cache_clear()
+    try:
+        server_revision = map_tiles.revision(str(world), "relief")
+        pool = installed(map_tile_pool.TilePool(size_for=lambda _world, _held: 1))
+        pool.warm_ahead = False
+        assert pool.target(str(world)) and pool.wait_ready(120)
+        png = map_tiles.render_tile(str(world), "relief", 1, 1, 0,
+                                    expected_revision=server_revision)
+        assert png.is_file() and png.name.startswith(server_revision)
+        assert pool.stats["drawn"] == 1 and pool.stats["here"] == 0
+    finally:
+        render_cache.app_revision.cache_clear()
+
+
 class Broken(Manual):
     """Workers that load the world, then die drawing a tile."""
 

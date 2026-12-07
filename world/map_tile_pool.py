@@ -94,9 +94,16 @@ TAKE_OVER_AFTER_S = 10.0
 _GATHERED = None
 
 
-def _worker_start(gathered) -> None:
+def _worker_start(gathered, app_revision: Optional[str] = None) -> None:
     global _GATHERED
     _GATHERED = gathered
+    if app_revision:
+        # Tiles are checked against the server's revision; drawn here under
+        # one of this process's own, they never matched it once the
+        # renderer code changed after the server started
+        # (render_cache.adopt_app_revision).
+        from .render_cache import adopt_app_revision
+        adopt_app_revision(app_revision)
     from .power_throttling import keep_full_speed
     keep_full_speed()
     _leave_with_the_server()
@@ -303,9 +310,11 @@ class TilePool:
     def _spawn_executor(size: int, gathered):
         import multiprocessing
         from concurrent.futures import ProcessPoolExecutor
+        from .render_cache import app_revision
         context = multiprocessing.get_context("spawn")
         return ProcessPoolExecutor(max_workers=size, mp_context=context,
-                                   initializer=_worker_start, initargs=(gathered,))
+                                   initializer=_worker_start,
+                                   initargs=(gathered, app_revision()))
 
     def _counter(self):
         try:
