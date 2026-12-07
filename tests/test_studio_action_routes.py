@@ -95,7 +95,12 @@ def test_registries_are_unique_governed_and_match_examples():
     # A terminal checkpoint can now continue without restarting its solver.
     # Deep Time reading its eras back (an era, and an era's view) makes 12.
     # The printed history booklet (eb5c52500) makes 13.
-    assert len(history) == len(set(history)) == 13
+    # Following a continent across eras (era lineage, 6803119f8) makes 14;
+    # Age my world's sources and its run from a world (bc70c269e) make 16.
+    assert len(history) == len(set(history)) == 16
+    assert ("GET", "/api/geologic-history/{history_id}/era/{index}/lineage") in history
+    assert ("GET", "/api/geologic-history/world-sources") in history
+    assert ("POST", "/api/geologic-history/from-world") in history
     assert ("GET", "/api/geologic-history/{history_id}/booklet") in history
     assert ("GET", "/api/geologic-history/{history_id}/era/{index}") in history
     assert ("POST", "/api/geologic-history/{history_id}/continue") in history
