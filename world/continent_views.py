@@ -698,13 +698,60 @@ def refined_relief(signed: np.ndarray, rows: np.ndarray, cols: np.ndarray, scale
             (pr[1:-1, 1:-1], pc[1:-1, 1:-1]))
 
 
+#: Close-up relief worked out once for a tile's picture and its coast
+#: (GPU1, 6 Dec 2026: the coast request repeated the picture's
+#: refined_relief, 73% of a tile). Kept on the coast's wider grid; the
+#: picture reads the middle of it. A pixel's value does not depend on the
+#: grid it is read in (_cubic_read, gradient_noise, shore_wander), so the
+#: picture is the same to the bit (tests/test_continent_views.py).
+_REFINED: "OrderedDict[tuple, tuple]" = OrderedDict()
+_REFINED_KEEP = 12
+_REFINING: Dict[tuple, threading.Lock] = {}
+
+
+def _shared_relief(shared, relief, scale, cell_km):
+    key, rows, cols, crop = shared
+    with _LOCK:
+        if key in _REFINED:
+            _REFINED.move_to_end(key)
+            fine = _REFINED[key]
+            working = None
+        else:
+            working = _REFINING.setdefault(key, threading.Lock())
+    if working is not None:
+        try:
+            with working:
+                with _LOCK:
+                    fine = _REFINED.get(key)
+                if fine is None:
+                    fine = refined_relief(relief, rows, cols, scale, cell_km)
+                    with _LOCK:
+                        _REFINED[key] = fine
+                        while len(_REFINED) > _REFINED_KEEP:
+                            _REFINED.popitem(last=False)
+        finally:
+            with _LOCK:
+                if _REFINING.get(key) is working and not working.locked():
+                    del _REFINING[key]
+    if fine is None or not crop:
+        return fine
+    inner = (slice(crop, -crop), slice(crop, -crop))
+    shade, carried, coast, (pr, pc) = fine
+    return shade[inner], carried[inner], coast[inner], (pr[inner], pc[inner])
+
+
 def refine_ground(sampled: Dict[str, np.ndarray], fields: Mapping[str, np.ndarray],
                   rows: np.ndarray, cols: np.ndarray, scale: float, cell_km: float,
-                  *, at=None) -> None:
-    """Read shade, height and both shores at the same close-up positions."""
+                  *, at=None, shared=None) -> None:
+    """Read shade, height and both shores at the same close-up positions.
+    ``shared`` is ``(key, rows, cols, crop)``: the relief worked out on that
+    wider grid (once for every caller of ``key``), less ``crop`` pixels a side."""
     if "_signed" not in sampled and "_shade" not in sampled:
         return
-    fine = refined_relief(fields["_relief_height"], rows, cols, scale, cell_km, at=at)
+    if shared is not None and at is None:
+        fine = _shared_relief(shared, fields["_relief_height"], scale, cell_km)
+    else:
+        fine = refined_relief(fields["_relief_height"], rows, cols, scale, cell_km, at=at)
     if fine is None:
         return
     shade, carried, _, positions = fine
@@ -1289,6 +1336,16 @@ def _png(rgb: np.ndarray, outside: np.ndarray) -> bytes:
     return buffer.getvalue()
 
 
+#: Off only to prove the shared relief draws the same picture.
+SHARE_RELIEF = True
+
+
+def _refined_key(world_dir, number, rev, detail, level, x, y, halo):
+    # Finer detail adds levels, so it moves which cells a level's tile shows.
+    return (os.path.realpath(world_dir), int(number), rev, detail and detail["revision"],
+            level, x, y, halo)
+
+
 def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: int, *,
                 season: Optional[str] = None, rev: Optional[str] = None,
                 variant: Optional[str] = None, choices=None) -> bytes:
@@ -1341,7 +1398,11 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
             return sample(value, rows, cols)
 
         sampled = {name: sampled_field(name) for name in names if name in fields}
-        refine_ground(sampled, fields, rows, cols, window["scale"], frame.cell_km)
+        halo = shore_halo(shallows, style)
+        wide_rows, wide_cols = _pixel_cells(window, halo)
+        refine_ground(sampled, fields, rows, cols, window["scale"], frame.cell_km,
+                      shared=(_refined_key(world_dir, number, rev, detail, level, x, y, halo),
+                              wide_rows, wide_cols, halo) if SHARE_RELIEF else None)
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]
@@ -1469,7 +1530,9 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
         # by (refined_relief); nearer out, the cells' own.
         fields = arrays(world_dir, number, ("_signed", "_relief_height"), rev)
         sampled = {"_signed": sample(whole, rows, cols)}
-        refine_ground(sampled, fields, rows, cols, window["scale"], frame.cell_km)
+        refine_ground(sampled, fields, rows, cols, window["scale"], frame.cell_km,
+                      shared=(_refined_key(world_dir, number, rev, detail, level, x, y, halo),
+                              rows, cols, 0) if SHARE_RELIEF else None)
         signed = sampled["_signed"]
     # A crisp island's edge exact at every pixel (world/crisp_coasts.py).
     from .crisp_coasts import drawn_coast, world_edges

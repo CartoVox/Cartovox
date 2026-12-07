@@ -1315,9 +1315,11 @@ def generate(world_dir: str, rid: str, level: str, *,
     from . import live_preview as lp
     finished = False
     try:
-        record = _generate(world_dir, rid, level, progress=progress, stop=stop, log=log,
-                           workers=workers, room=room, window=window,
-                           budget_bytes=budget_bytes, preview=preview)
+        from . import continent_generation as cg
+        with cg.shared_tile_workers():
+            record = _generate(world_dir, rid, level, progress=progress, stop=stop, log=log,
+                               workers=workers, room=room, window=window,
+                               budget_bytes=budget_bytes, preview=preview)
         finished = True
         return record
     finally:

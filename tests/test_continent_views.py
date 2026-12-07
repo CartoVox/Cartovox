@@ -376,3 +376,39 @@ def test_the_relief_key_paints_its_sea_as_the_shallows_choice_does():
     assert len(set(flat)) == 1
     assert glow == sea("glow") and relief_scale_for(elevation, land, "natural")["gradient"] \
         == relief_scale_for(elevation, land, "natural", "glow")["gradient"]
+
+
+def test_a_close_tile_and_its_coast_share_one_relief_and_draw_the_same(generated, monkeypatch):
+    """GPU1 (6 Dec 2026): the coast request worked the picture's close-up
+    relief out again. Shared on the coast's wider grid, the picture must be
+    the same to the bit, at the frame's edges as in its middle."""
+    world = str(generated)
+    info = cv.describe(world, 1)
+    frame = info["frame"]
+    calls = []
+    real = cv.refined_relief
+    monkeypatch.setattr(cv, "refined_relief",
+                        lambda *a, **k: calls.append(1) or real(*a, **k))
+    checked = 0
+    for level in range(info["max_level"] + info["screen_levels"] + 1):
+        window = cv.tile_window(frame["width"], frame["height"], level, 0, 0)
+        if window["scale"] < cv.REFINE_FROM:
+            continue
+        cols, rows = window["columns"], window["rows"]
+        for x, y in {(0, 0), (cols - 1, rows - 1), (cols // 2, rows // 2)}:
+            for view in ("relief", "temperature"):
+                monkeypatch.setattr(cv, "SHARE_RELIEF", False)
+                cv._TILES.clear()
+                cv._REFINED.clear()
+                alone = cv.render_tile(world, 1, view, level, x, y)
+                coast_alone = cv.render_geography(world, 1, level, x, y)
+                monkeypatch.setattr(cv, "SHARE_RELIEF", True)
+                cv._TILES.clear()
+                cv._REFINED.clear()
+                calls.clear()
+                assert cv.render_tile(world, 1, view, level, x, y) == alone
+                assert cv.render_geography(world, 1, level, x, y) == coast_alone
+                assert len(calls) == 1
+                checked += 1
+    assert checked >= 6
+    cv._REFINED.clear()

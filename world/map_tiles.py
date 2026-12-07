@@ -1930,6 +1930,33 @@ def _trim(cache_dir: Path):
             path.unlink(missing_ok=True)
 
 
+#: When each cache folder was last trimmed, and the one trim allowed at a time.
+_TRIMMED: dict = {}
+_TRIMMING = threading.Lock()
+TRIM_EVERY_S = 5.0
+
+
+def _trim_now_and_then(cache_dir: Path):
+    """Trim a world's tile cache at most every few seconds, outside ``_LOCK``.
+
+    Listing the folder after every tile, under the lock every request takes,
+    made a zoom's twenty tiles queue behind twenty listings (and, on Windows,
+    behind the virus scanner's look at each file). The cache may overrun its
+    budget by a few seconds' tiles; ``_trim`` already tolerates files that
+    vanish or appear while it reads."""
+    key = str(cache_dir)
+    now = time.monotonic()
+    if now - _TRIMMED.get(key, -TRIM_EVERY_S) < TRIM_EVERY_S:
+        return
+    if not _TRIMMING.acquire(blocking=False):
+        return
+    try:
+        _TRIMMED[key] = now
+        _trim(cache_dir)
+    finally:
+        _TRIMMING.release()
+
+
 def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
                 *, expected_revision: str | None = None, geography=False,
                 include=None, rivers=None, lakes=None, graticule=None,
@@ -2055,10 +2082,17 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
                 # source they are kept on.
                 _tile_views.native(source, view, options["variant"], stamp=stamp,
                                    season=options.get("season", ""))
-        if view == "relief":
-            png, vectors = _draw(source, view, bounds, options, reuse_raster=reuse_raster)
-        else:
-            png, vectors = _draw(source, view, bounds, options)
+        # A tile makes over a thousand planes of half a megabyte or more.
+        # Windows hands each one back to the system when it is freed, so
+        # without the buffer cache every one is faulted in afresh: a
+        # third of a tile's time there (GPU1 measurement, 6 Dec 2026).
+        # Elsewhere the scope installs nothing.
+        from .allocator import allocation_scope
+        with allocation_scope():
+            if view == "relief":
+                png, vectors = _draw(source, view, bounds, options, reuse_raster=reuse_raster)
+            else:
+                png, vectors = _draw(source, view, bounds, options)
     if revision(world_dir, view) != stamp:
         # A same-revision retry must re-read a source assembled during the
         # change. Leave a newer cached source alone if another draw made it.
@@ -2075,5 +2109,4 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
             _publish_tile_file(cache_dir, receipt, json.dumps(row).encode())
         except OSError:
             pass
-    with _LOCK:
-        _trim(cache_dir)
+    _trim_now_and_then(cache_dir)

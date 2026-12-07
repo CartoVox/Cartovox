@@ -444,9 +444,11 @@ def generate(world_dir: str, number: int, level: Optional[str] = "fine",
         # The level asked for shows the new tile nearest the middle of the
         # view first (``_build_level`` ``first``).
         first = asked["new"][name][0] if name == level and asked["new"][name] else None
-        counts[name] = _build_level(world_dir, number, steps, k, tiles, record, inputs, edits,
-                                    seed, layout, room, workers, step_progress, stop, log,
-                                    rg, rm, rs, rsf, WATER_ALGORITHM, first=first)
+        with cg.shared_tile_workers():
+            counts[name] = _build_level(world_dir, number, steps, k, tiles, record, inputs,
+                                        edits, seed, layout, room, workers, step_progress,
+                                        stop, log, rg, rm, rs, rsf, WATER_ALGORITHM,
+                                        first=first)
         done_before += sizes[name]
     _save(world_dir, number, record)
     out = summary(world_dir, number, standard)

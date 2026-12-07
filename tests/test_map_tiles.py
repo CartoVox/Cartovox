@@ -1177,3 +1177,25 @@ def test_render_workers_use_installed_ram_without_sysconf(monkeypatch):
     for gib, expected in ((4, 1), (16, 4), (0, 2)):
         monkeypatch.setattr(plate_memory, "machine_memory", lambda: (0, gib * 2**30))
         assert map_tiles._render_workers() == expected
+
+
+def test_the_tile_cache_is_trimmed_now_and_then_not_after_every_tile(monkeypatch, tmp_path):
+    """A zoom draws twenty tiles; listing the cache after each, under the lock
+    every request takes, queued them behind each other (GPU1, 6 Dec 2026)."""
+    calls = []
+    monkeypatch.setattr(map_tiles, "_trim", lambda cache_dir: calls.append(cache_dir))
+    monkeypatch.setattr(map_tiles, "_TRIMMED", {})
+    clock = [100.0]
+    monkeypatch.setattr(map_tiles.time, "monotonic", lambda: clock[0])
+    for _ in range(20):
+        map_tiles._trim_now_and_then(tmp_path)
+    assert calls == [tmp_path]
+    clock[0] += map_tiles.TRIM_EVERY_S
+    map_tiles._trim_now_and_then(tmp_path)
+    map_tiles._trim_now_and_then(tmp_path / "other")
+    assert calls == [tmp_path, tmp_path, tmp_path / "other"]
+    # Never while another trim runs; and never under the lock requests take.
+    with map_tiles._TRIMMING:
+        clock[0] += map_tiles.TRIM_EVERY_S
+        map_tiles._trim_now_and_then(tmp_path)
+    assert len(calls) == 3

@@ -49,6 +49,9 @@ import os
 import shutil
 import time
 import zipfile
+from concurrent.futures import FIRST_COMPLETED, wait
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
 
 import numpy as np
@@ -710,6 +713,54 @@ def worker_count(tiles: int, *, limit: Optional[int] = None,
     return tile_workers(tiles, worker_bytes, available, total)
 
 
+#: The tile workers one build shares across its phases (shared_tile_workers).
+_SHARED_POOL: ContextVar = ContextVar("continent_shared_pool", default=None)
+
+
+@contextmanager
+def shared_tile_workers():
+    """One set of tile worker processes for every phase of a build.
+
+    Each phase (survey, build, water, surface) started its own pool and
+    waited for it to wind down: 4.9 of a continent's 11 s on an M5 Pro
+    (GPU1, 6 Dec 2026), and starting processes costs Windows far more.
+    Inside this scope :func:`_run_all` keeps the first pool it starts and
+    hands it the later phases whose worker cap it fits; a phase capped
+    lower (for memory) still gets its own. The pool winds down when the
+    scope ends, however it ends. Results are the same: each task is built
+    by the same function from the same inputs, in whichever worker."""
+    holder = {"pool": None, "size": 0}
+    token = _SHARED_POOL.set(holder)
+    try:
+        yield holder
+    finally:
+        _SHARED_POOL.reset(token)
+        if holder["pool"] is not None:
+            holder["pool"].shutdown(wait=True, cancel_futures=True)
+
+
+def _drain(pool, tasks, runner, deliver, stop):
+    pending = {pool.submit(runner, task) for task in tasks}
+    try:
+        while pending:
+            finished, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
+            for future in finished:
+                deliver(future.result())
+            if stop():
+                for future in pending:
+                    future.cancel()
+                for future in pending:
+                    if not future.cancelled():
+                        try:
+                            deliver(future.result())
+                        except Exception:  # a tile cut short is built again next time
+                            pass
+                raise GenerationStopped("Stopped by the author")
+    finally:
+        for future in pending:
+            future.cancel()
+
+
 def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
              done: Callable[[Dict[str, Any]], None], stop: Callable[[], bool],
              log: Callable[[str], None] = lambda _line: None,
@@ -746,32 +797,28 @@ def _run_all(tasks: Sequence[Mapping[str, Any]], workers: int,
         serially(tasks)
         return
     import multiprocessing
-    from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
+    from concurrent.futures import ProcessPoolExecutor
     from concurrent.futures.process import BrokenProcessPool
+    from .power_throttling import keep_full_speed
     context = multiprocessing.get_context("spawn")
+    holder = _SHARED_POOL.get()
     try:
-        from .power_throttling import keep_full_speed
-        with ProcessPoolExecutor(max_workers=workers, mp_context=context,
-                                 initializer=keep_full_speed) as pool:
-            pending = {pool.submit(runner, task) for task in tasks}
+        if holder is not None and (holder["pool"] is None
+                                   or min(len(tasks), holder["size"]) <= workers):
+            if holder["pool"] is None:
+                holder["pool"] = ProcessPoolExecutor(max_workers=workers, mp_context=context,
+                                                     initializer=keep_full_speed)
+                holder["size"] = workers
             try:
-                while pending:
-                    finished, pending = wait(pending, timeout=0.5, return_when=FIRST_COMPLETED)
-                    for future in finished:
-                        deliver(future.result())
-                    if stop():
-                        for future in pending:
-                            future.cancel()
-                        for future in pending:
-                            if not future.cancelled():
-                                try:
-                                    deliver(future.result())
-                                except Exception:  # a tile cut short is built again next time
-                                    pass
-                        raise GenerationStopped("Stopped by the author")
-            finally:
-                for future in pending:
-                    future.cancel()
+                _drain(holder["pool"], tasks, runner, deliver, stop)
+            except BrokenProcessPool:
+                broken, holder["pool"], holder["size"] = holder["pool"], None, 0
+                broken.shutdown(wait=False, cancel_futures=True)
+                raise
+        else:
+            with ProcessPoolExecutor(max_workers=workers, mp_context=context,
+                                     initializer=keep_full_speed) as pool:
+                _drain(pool, tasks, runner, deliver, stop)
     except BrokenProcessPool as exc:
         log(f"[continent] the tile workers stopped ({exc}); building the rest here")
         serially([task for task in tasks if task["tile"]["id"] not in finished_ids])
@@ -893,6 +940,12 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
     (finished tiles are kept). ``workers`` caps the tile workers (default:
     :func:`worker_count`). Returns the record.
     """
+    with shared_tile_workers():
+        return _generate(world_dir, number, progress=progress, stop=stop, log=log,
+                         workers=workers)
+
+
+def _generate(world_dir: str, number: int, *, progress, stop, log, workers) -> Dict[str, Any]:
     from .continent_hydrology import WATER_ALGORITHM
     from .continent_sculpt import digest as edits_digest
     from .continent_peoples import build as lay_places

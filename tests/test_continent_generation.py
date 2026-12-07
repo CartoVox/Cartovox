@@ -295,7 +295,8 @@ def test_a_continent_is_generated_faithful_to_its_world_and_leaves_the_world_alo
     assert later["cleared"] and not os.listdir(world / cn.CACHE_DIR / gen.TRASH_DIR)
 
 
-def test_tiles_are_the_same_bytes_in_any_order_and_on_any_workers(tmp_path, small_tiles):
+def test_tiles_are_the_same_bytes_in_any_order_and_on_any_workers(tmp_path, small_tiles,
+                                                                   monkeypatch):
     world = _saved_world(tmp_path)
     record = gen.generate(str(world), 1, workers=1)
     digests = [t["digest"] for t in record["levels"]["standard"]["tiles"]]
@@ -314,8 +315,20 @@ def test_tiles_are_the_same_bytes_in_any_order_and_on_any_workers(tmp_path, smal
     # Two worker processes build the same bytes.
     import shutil
     shutil.rmtree(gen.continent_dir(str(world), 1))
+    # One set of worker processes for every phase (GPU1, 6 Dec 2026): a
+    # pool a phase spent 4.9 of 11 s starting and winding down.
+    import concurrent.futures
+    pools = []
+
+    class Counted(concurrent.futures.ProcessPoolExecutor):
+        def __init__(self, *args, **kwargs):
+            pools.append(kwargs.get("max_workers"))
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(concurrent.futures, "ProcessPoolExecutor", Counted)
     pooled = gen.generate(str(world), 1, workers=2)
     assert [t["digest"] for t in pooled["levels"]["standard"]["tiles"]] == digests
+    assert pools == [2]
 
 
 def test_a_stopped_generation_keeps_its_tiles_and_carries_on(tmp_path, small_tiles):
