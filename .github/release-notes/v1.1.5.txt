@@ -55,6 +55,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Deep Time spells out million years, explains the grid’s level of detail and labels volcanic hotspots on the map. Simulating ahead opens the newest era. Keep this era sits beside the timeline, and playback stops at the end unless you choose Loop.
 - Follow a named continent as it drifts, splits and joins other land. Filter timeline markers for rifts, collisions, mountain building, supercontinents and ice ages, then jump to an event or read its caption during playback.
 - Save the whole timeline as a video or GIF, with optional event captions. Find the export beside Play history or in search.
+- Clicking the sea while choosing a continent to follow asks you to choose a continent, without recording an error.
 - Starting a new world clears the previous continent’s Open the map notice, so an old result can no longer lead you away from Deep Time.
 
 ## Ringworlds

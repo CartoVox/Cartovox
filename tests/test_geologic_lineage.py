@@ -56,13 +56,15 @@ def test_follow_highlights_both_split_parts_and_the_joined_land(tmp_path):
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == before
 
 
-def test_follow_route_rejects_ocean_and_out_of_range_coordinates(tmp_path):
+def test_follow_route_answers_ocean_empty_and_rejects_out_of_range_coordinates(tmp_path):
     save_lineage_fixture(tmp_path / ".geologic-history" / "history_lineage")
     path = "/api/geologic-history/history_lineage/era/0/lineage"
-    for point, label in (
-        ("x=0&y=0", "Choose a continent on the map to follow."),
-        ("x=1.1&y=.5", "Choose a point inside the Deep Time map."),
-    ):
-        response = dispatch_history_route("GET", path, query=parse_qs(point), worlds_root=str(tmp_path))
-        assert response.status == 400
-        assert response.body["i18n"]["error"]["key"] == label
+    # Sea is a fair click with nothing to follow: no 400 in the console.
+    sea = dispatch_history_route("GET", path, query=parse_qs("x=0&y=0"), worlds_root=str(tmp_path))
+    assert sea.status == 200
+    assert sea.body["eras"] == [None, None, None, None]
+    assert sea.body["note"] == "Choose a continent on the map to follow."
+    assert sea.body["i18n"]["note"]["key"] == "Choose a continent on the map to follow."
+    response = dispatch_history_route("GET", path, query=parse_qs("x=1.1&y=.5"), worlds_root=str(tmp_path))
+    assert response.status == 400
+    assert response.body["i18n"]["error"]["key"] == "Choose a point inside the Deep Time map."

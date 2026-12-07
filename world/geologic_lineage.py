@@ -39,7 +39,9 @@ def _runs(mask):
 
 
 def continent_lineage(directory: str, index: int, x: float, y: float) -> dict:
-    """Read one lineage from an author's click. This never updates a history."""
+    """Read one lineage from an author's click. This never updates a history.
+
+    A click on sea answers every era empty, with ``note`` saying why."""
     manifest = _manifest(directory)
     _era_row(manifest, index)
     rows = manifest["snapshots"]
@@ -77,7 +79,11 @@ def continent_lineage(directory: str, index: int, x: float, y: float) -> dict:
         row, col = min(int(y * height), height - 1), min(int(x * width), width - 1)
         chosen = int(initial[row, col])
         if chosen not in names:
-            raise ValueError(Text("Choose a continent on the map to follow."))
+            # Sea, or land too small to name: a fair click with nothing to
+            # follow, so an empty lineage and why, not an error.
+            note = Text("Choose a continent on the map to follow.")
+            return {"width": width, "height": height, "eras": result,
+                    "note": str(note), "i18n": {"note": note.message()}}
         mark(index, initial, names, {chosen})
 
         for direction in (-1, 1):

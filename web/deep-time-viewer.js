@@ -682,6 +682,12 @@
             const detail = globalThis.AtlasInterfaceLanguage?.say(body.i18n?.error, body.error) ?? body.error;
             throw new Error(detail || say('The land could not be followed.'));
           }
+          // Sea: nothing to follow, and the reader still chooses.
+          if (body.note && !body.eras?.some(Boolean)) {
+            followNotice = globalThis.AtlasInterfaceLanguage?.say(body.i18n?.note, body.note) ?? body.note;
+            drawFollowCaption();
+            return;
+          }
           followData = body;
           followChoice = false;
           followNotice = '';

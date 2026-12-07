@@ -123,6 +123,13 @@ def test_author_follows_named_land_through_a_split_and_merge(atlas_page):
     scale = min(box['width'] / 240, box['height'] / 184)
     x = box['x'] + (box['width'] - 240 * scale) / 2 + 60 * scale
     y = box['y'] + (box['height'] - 184 * scale) / 2 + 124 * scale
+    # Sea has nothing to follow: the route says so without an error, and the
+    # choice stays open for land.
+    with page.expect_response('**/lineage?*') as sea:
+        page.mouse.click(box['x'] + (box['width'] - 240 * scale) / 2 + 4 * scale,
+                         box['y'] + (box['height'] - 184 * scale) / 2 + 180 * scale)
+    assert sea.value.ok, sea.value.text()
+    expect(label).to_have_text('Choose a continent on the map to follow.')
     with page.expect_response('**/lineage?*') as pending:
         page.mouse.click(x, y)
     assert pending.value.ok, pending.value.text()
