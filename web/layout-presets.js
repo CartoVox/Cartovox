@@ -96,6 +96,7 @@
     // World: the map, its toolbar and its workbenches.
     'region:map-tools-menu': 'Map toolbar: Tools menu',
     'region:map-view-menu': 'Map toolbar: Map appearance menu',
+    'region:map-name-style': 'Map appearance: map names',
     'region:keyboard-map-control': 'Keyboard map',
     'region:export-all-formats': 'Export menu: every format',
     'region:active-map-evidence': 'How this map was made',
@@ -169,6 +170,8 @@
     'region:history-heading': 'Deep Time heading',
     'region:history-plate-settings': 'Deep Time: plates and crust',
     'region:history-climate-settings': 'Deep Time: climate and orbit',
+    'region:history-age-world': 'Deep Time: age my world',
+    'region:history-event-details': 'Deep Time: timeline events',
     'region:compare-heading': 'Comparison heading',
     // Write: the manuscript's menus, the Compendium and the Chronicle.
     'region:write-book-menu': 'Manuscript: Book menu',
