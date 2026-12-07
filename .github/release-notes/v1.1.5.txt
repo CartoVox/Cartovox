@@ -19,6 +19,10 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Continent, region and finer-detail builds keep one set of worker processes for all their stages instead of starting a new set for each.
 - The title screen follows the pointer without restyling the menu on every move, and its planet skips lighting work that added nothing, so the picture is the same with less drawing. On a computer drawing without its graphics card, the planet turns at 30 frames a second.
 
+## Privacy
+
+- Anonymous usage reports, off unless you turn them on. After your first finished build CartoVox asks once (Not now, Send usage reports, or Show me what's sent); Settings › Data & privacy has the switch, the exact next report, Reset id and Delete what was sent. Reports say which tools you use, how long builds take and what goes wrong, never your worlds, names, writing, file paths or anything you type, and are never sold. The licence (version 3.2, section 6.4) says the same.
+
 ## Maps and exports
 
 - Open Sea chart poster from Make, Export or search to start a print-ready butterfly chart with depth bands, soundings, harbours and sea lanes.

@@ -25,6 +25,14 @@ PROVENANCE_BUILD_DIR = BUILD_ROOT / "provenance"
 STAGE_DIR = BUILD_ROOT / "stage"
 WEB_PACK_BUILD_DIR = BUILD_ROOT / "web-pack"
 FACTS_BUILD_DIR = BUILD_ROOT / "source-facts"
+USAGE_SERVICE_ENV = "CARTOVOX_USAGE_SERVICE_URL"
+#: Where an author who opts in to anonymous usage reports sends them: the
+#: cartovox.org Worker (services/delta-service). Nothing is sent until they
+#: do (world/usage_report.py).
+DEFAULT_USAGE_SERVICE_URL = "https://cartovox.org"
+#: A local test build may leave the service out (it then offers no usage
+#: reports); a release may not.
+ALLOW_NO_SERVICE_ENV = "CARTOVOX_BUILD_WITHOUT_USAGE_SERVICE"
 APP_DIST = DESKTOP / "dist" / "app"
 INSTALLER_DIST = DESKTOP / "dist" / "installers"
 SPEC = Path(__file__).with_name("cartovox.spec")
@@ -824,6 +832,22 @@ def prepare_windows_build_output() -> None:
         ) from error
 
 
+def usage_service_url(environ=None) -> str:
+    """Where this build's opt-in usage reports go, if the author opts in.
+
+    cartovox.org unless ``CARTOVOX_USAGE_SERVICE_URL`` names another; a local
+    test build that must never touch the network sets
+    ``CARTOVOX_BUILD_WITHOUT_USAGE_SERVICE=1``.
+    """
+    environment = os.environ if environ is None else environ
+    if str(environment.get(ALLOW_NO_SERVICE_ENV, "")).strip() == "1":
+        return ""
+    url = str(environment.get(USAGE_SERVICE_ENV, "") or DEFAULT_USAGE_SERVICE_URL).strip().rstrip("/")
+    if not url.startswith("https://"):
+        raise RuntimeError(f"{USAGE_SERVICE_ENV} must be an https:// address")
+    return url
+
+
 def prepare_protected_inputs() -> dict:
     """Stage docstring-free sources, seal the interface, measure the source."""
     from desktop.build.stage_sources import stage
@@ -831,13 +855,17 @@ def prepare_protected_inputs() -> dict:
     from world.source_facts import write_facts
     from world.web_assets import PACK_NAME
 
+    url = usage_service_url()
     staged = stage(ROOT, STAGE_DIR)
+    service = STAGE_DIR / "desktop" / "usage_service.json"
+    service.write_text(json.dumps({"url": url}) + "\n", encoding="utf-8")
     pack = build_pack(ROOT / "web", WEB_PACK_BUILD_DIR / PACK_NAME)
     facts = write_facts(FACTS_BUILD_DIR)
     print(f"Staged {staged['python_files']} modules without "
           f"{staged['docstrings_removed']} docstrings; sealed {pack['files']} "
           f"interface files ({pack['pack_bytes']:,} bytes); wrote {facts.name}.")
-    return {"staged": staged, "pack": {k: v for k, v in pack.items() if k != "digests"}}
+    return {"staged": staged, "pack": {k: v for k, v in pack.items() if k != "digests"},
+            "service_url": url}
 
 
 def freeze() -> Path:

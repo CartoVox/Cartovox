@@ -558,6 +558,11 @@ def _side_effect(method: str, pattern: str) -> str:
         return "read-only-computation"
     if pattern == "/api/storage/policy":
         return "local-preference-write"
+    if pattern in ("/api/usage-report", "/api/usage-report/events"):
+        # The author's opt-in choice and the page's counts; the only routes
+        # that can lead to a request leaving the computer, and only after
+        # the author turned usage reports on (world/usage_report.py).
+        return "opt-in-usage-report"
     if pattern == "/api/generate" or pattern.endswith(JOB_CONTROL_SUFFIXES):
         return "background-job-and-world-write"
     if pattern.endswith(("/tabletop/render", "/large-map/preview")):

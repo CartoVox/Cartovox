@@ -674,6 +674,13 @@ class JobLaunch:
     world_name: str | None = None
 
 
+def _report_finished(job: Mapping[str, Any], world_dir: Any) -> None:
+    """The opt-in usage report's line for a finished job: its kind, how long
+    it took by stage, and how it ended. Nothing while reports are off."""
+    from . import usage_report
+    usage_report.job_finished(job, world_dir)
+
+
 class JobHandle:
     """What a runner may do to its own job record, under the registry lock."""
 
@@ -798,6 +805,8 @@ class JobHandle:
         if cp_snapshot is not None:
             self.checkpoint.write(cp_snapshot, force=True)
         self.registry.release(self.world_id)
+        if cp_snapshot is not None:
+            _report_finished(cp_snapshot, self.checkpoint.world_dir)
 
     def cancelled(self, error: BaseException, current_step: str,
                   log_line: str, *, eta: int | None = None) -> None:
@@ -821,6 +830,8 @@ class JobHandle:
         if cp_snapshot is not None:
             self.checkpoint.write(cp_snapshot, force=True)
         self.registry.release(self.world_id)
+        if cp_snapshot is not None:
+            _report_finished(cp_snapshot, self.checkpoint.world_dir)
 
     def fail(self, error: BaseException, current_step: str | None = None, *,
              log_traceback: bool = True, eta: int | None = None,
@@ -852,6 +863,8 @@ class JobHandle:
         if cp_snapshot is not None:
             self.checkpoint.write(cp_snapshot, force=True)
         self.registry.release(self.world_id)
+        if cp_snapshot is not None:
+            _report_finished(cp_snapshot, self.checkpoint.world_dir)
 
 
 # ---------------------------------------------------------------------------

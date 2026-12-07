@@ -718,8 +718,53 @@
                    data-settings-panel="data"
                    aria-labelledby="settings-heading-data" hidden>
             <h3 id="settings-heading-data" data-i18n="Data &amp; privacy">Data &amp; privacy</h3>
-            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="CartoVox never sends anything about you. It only checks for new versions, and you can turn that off.">
-              CartoVox never sends anything about you. It only checks for new versions, and you can turn that off.
+            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="CartoVox sends nothing about you unless you turn on anonymous usage reports. It also checks for new versions, and you can turn that off.">
+              CartoVox sends nothing about you unless you turn on anonymous usage reports. It also checks for new versions, and you can turn that off.
+            </p>
+
+            <!-- Opt-in anonymous usage reports (usage.js, world/usage_report.py):
+                 off until the author turns them on; shown once the local
+                 server says this build has somewhere to send them. -->
+            <fieldset class="settings-field" id="settings-usage-report" hidden>
+              <legend data-i18n="Usage reports">Usage reports</legend>
+              <label class="settings-option">
+                <input type="checkbox" id="settings-usage-report-on"
+                       aria-describedby="settings-usage-report-what">
+                <span data-i18n="Send anonymous usage reports">Send anonymous usage reports</span>
+              </label>
+              <p class="settings-hint" id="settings-usage-report-what" data-keep-note data-i18n="Off unless you turn it on. When on, CartoVox sends cartovox.org its version; your operating system and its major version; your processor's core count, installed memory (rounded) and graphics vendor; which workspaces and tools you use and for how many minutes; how long builds and their stages take and why one failed; the types of page errors; and how long CartoVox took to start.">
+                Off unless you turn it on. When on, CartoVox sends cartovox.org its version;
+                your operating system and its major version; your processor's core count,
+                installed memory (rounded) and graphics vendor; which workspaces and tools you
+                use and for how many minutes; how long builds and their stages take and why one
+                failed; the types of page errors; and how long CartoVox took to start.
+              </p>
+              <p class="settings-hint" data-keep-note data-i18n="Never your worlds, maps, names, writing, file paths, seeds or anything you type. Reports carry a random id made when you turn them on, not your name, account or IP address. They are used only to improve CartoVox and are never sold.">
+                Never your worlds, maps, names, writing, file paths, seeds or anything you
+                type. Reports carry a random id made when you turn them on, not your name,
+                account or IP address. They are used only to improve CartoVox and are never sold.
+              </p>
+              <div class="settings-paths" id="settings-usage-report-id-row" hidden>
+                <div class="settings-path-row">
+                  <span data-i18n="Report id">Report id</span>
+                  <code id="settings-usage-report-id"></code>
+                </div>
+              </div>
+              <details class="usage-report-next">
+                <summary data-i18n="The next report, exactly as it will be sent">The next report, exactly as it will be sent</summary>
+                <pre id="settings-usage-report-preview" class="usage-preview" tabindex="0"></pre>
+              </details>
+              <div class="settings-options">
+                <button type="button" class="btn btn-ghost btn-sm"
+                        id="btn-settings-usage-report-reset" data-i18n="Reset id">Reset id</button>
+                <button type="button" class="btn btn-ghost btn-sm" hidden
+                        id="btn-settings-usage-report-delete" data-i18n="Delete what was sent">Delete what was sent</button>
+              </div>
+              <p class="settings-hint" id="settings-usage-report-status"
+                 role="status" aria-live="polite"></p>
+            </fieldset>
+            <p class="settings-hint" id="settings-usage-report-unavailable" hidden data-i18n="This copy of CartoVox has nowhere to send usage reports, so it sends none.">
+              This copy of CartoVox has nowhere to send usage reports, so it sends none.
             </p>
             <div id="settings-data-paths" class="settings-paths"></div>
             <div id="settings-data-location-actions" class="settings-options hidden">

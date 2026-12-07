@@ -126,8 +126,8 @@ so macOS Gatekeeper and Windows SmartScreen will warn you. Each release
 publishes checksums so you can verify the file you downloaded, and you should
 never install CartoVox from a mirror or a third-party link.
 
-**CartoVox never sends anything about you. It only checks for new versions,
-and you can turn that off.** Your worlds stay on this computer. Use **Help →
+**CartoVox sends nothing about you unless you turn on anonymous usage
+reports. It also checks for new versions, and you can turn that off.** Your worlds stay on this computer. Use **Help →
 Check for updates** or change automatic checks in **App settings → Updates &
 support**. You can inspect local diagnostics before including them in a bug report.
 

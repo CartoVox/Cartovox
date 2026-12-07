@@ -810,8 +810,6 @@ RETIRED: dict[str, str] = {
     'id:discover-shelf': "1.0.2 Discover polish: the Browse menu became a row of shelf tabs (data-discover-shelf), all in sight.",
     'set_window_title': "1.0.1: the window title bar always reads 'CartoVox' with no world name, section, build progress or version appended; build progress stays inside the app.",
     'POST /api/usage': "1.0 keeps work and diagnostics on the computer. The anonymous reporting route was removed.",
-    'id:settings-usage-report-on': "1.0 removed the anonymous reporting preference.",
-    'id:btn-settings-usage-report-reset': "1.0 removed the anonymous reporting identifier and its reset control.",
     'reset_usage_report_id': "1.0 removed the anonymous reporting identifier.",
     'set_usage_report': "1.0 removed the anonymous reporting preference.",
     'usage_report_settings': "1.0 removed the anonymous reporting settings.",

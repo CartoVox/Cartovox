@@ -279,6 +279,7 @@
   <link rel="stylesheet" href="title-screen.css">
   <!-- What's new and the empty states of the 1.0 panels. -->
   <link rel="stylesheet" href="whats-new.css">
+  <link rel="stylesheet" href="usage.css">
   <!-- No remote stylesheet or webfont request. Archivo, DM Mono, Newsreader
        and Cinzel are bundled under web/vendor/fonts with their SIL OFL license texts, so
        the intended hierarchy is identical online, offline and in every
@@ -11826,6 +11827,28 @@
 
     <!-- ===================================================== Manual ==== -->
     <!-- ============================================== What's new ==== -->
+    <!-- Opt-in anonymous usage reports (usage.js): asked once, after a
+         finished world build, beside the work rather than over it. Its
+         close, Escape and Not now all leave reports off. -->
+    <section id="usage-consent" class="usage-consent" role="dialog" aria-modal="false"
+             aria-labelledby="usage-consent-title" aria-describedby="usage-consent-what" hidden>
+      <button type="button" class="close-modal usage-consent-close" data-usage-consent="not_now"
+              aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
+      <h2 id="usage-consent-title" class="usage-consent-title" data-i18n="Help improve CartoVox?">Help improve CartoVox?</h2>
+      <p id="usage-consent-what" class="usage-consent-text" data-i18n="Send anonymous usage reports: which tools you use, how long builds take and what goes wrong. Never your worlds, names, writing, file paths or anything you type. Reports are off unless you say yes, and you can turn them off at any time in Settings › Data &amp; privacy.">Send anonymous usage reports: which tools you use, how long builds
+        take and what goes wrong. Never your worlds, names, writing, file paths or anything you
+        type. Reports are off unless you say yes, and you can turn them off at any time in
+        Settings › Data &amp; privacy.</p>
+      <pre id="usage-consent-preview" class="usage-preview" tabindex="0" hidden
+           aria-label="The next report, exactly as it would be sent" data-i18n-attrs="aria-label"></pre>
+      <div class="usage-consent-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-usage-consent="show"
+                aria-controls="usage-consent-preview" aria-expanded="false" data-i18n="Show me what's sent">Show me what's sent</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-usage-consent="not_now" data-i18n="Not now">Not now</button>
+        <button type="button" class="btn btn-primary btn-sm" data-usage-consent="yes" data-i18n="Send usage reports">Send usage reports</button>
+      </div>
+    </section>
+
     <!-- What this version brought (whats-new.js, loaded on demand): offered
          on the update card, and from Help at any time. A card
          like the welcome: the list at left, one picture and a few sentences
@@ -13616,6 +13639,10 @@
 
 
   <script src="app.js" defer></script>
+  <!-- Opt-in anonymous usage reports: the card that asks after a finished
+       build, the Settings switch, and -- only while on -- what is used.
+       After app.js, whose fetch carries the session token. -->
+  <script src="usage.js" defer></script>
 
   <!-- The command surface: palette, world switcher, map keys, ambient desk.
        Loads after the controllers because it only dispatches to them. -->

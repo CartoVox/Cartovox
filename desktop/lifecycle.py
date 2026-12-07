@@ -218,6 +218,10 @@ def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
     start_idle_release()
     start_map_tile_pool()
     apply_build_priority()
+    # Opt-in usage reports carry on if the author left them on (off by
+    # default; world/usage_report.py). A thread: never on the start path.
+    from world import usage_report
+    usage_report.resume()
     return server, actual_port
 
 
