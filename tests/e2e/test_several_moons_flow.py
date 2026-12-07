@@ -48,8 +48,11 @@ def test_create_points_to_the_sky_setup_moons_and_says_whether_they_hold(atlas_p
     page.locator('[data-sky-fieldset="moons"]').screenshot(path=tmp_path / "sky-moons-stable.png")
 
     # A lunar-mass twin close beside the dominant moon: the run throws one out.
-    page.locator('[data-sky-add="moons"]').click()
+    # Add from the keyboard, where the link left it: the setup redraws its
+    # fields and the keyboard goes on in the new moon's name, not the page.
+    page.keyboard.press("Enter")
     twin = page.locator('[data-sky-kind="moons"]').first
+    expect(twin.locator('[data-sky-body="name"]')).to_be_focused()
     twin.locator('[data-sky-body="name"]').fill("Twin")
     twin.locator('[data-sky-body="mass_lunar"]').fill("1")
     twin.locator('[data-sky-body="radius_km"]').fill("1737")
@@ -61,5 +64,10 @@ def test_create_points_to_the_sky_setup_moons_and_says_whether_they_hold(atlas_p
     expect(readout).to_contain_text("Together the moons raise")
     expect(readout.locator('[data-tone="warn"]')).to_be_visible()
     readout.screenshot(path=tmp_path / "sky-moons-unstable.png")
+    # Removing a moon leaves the keyboard on Add, not the page.
+    page.locator('[data-sky-add="moons"]').click()
+    page.locator('[data-sky-kind="moons"]').nth(1).locator('[data-sky-remove="moons"]').click()
+    expect(page.locator('[data-sky-kind="moons"]')).to_have_count(1)
+    expect(page.locator('[data-sky-fieldset="moons"] [data-sky-add="moons"]')).to_be_focused()
     # Reading and saving the sky never rewrites the built world.
     assert archive.read_bytes() == before

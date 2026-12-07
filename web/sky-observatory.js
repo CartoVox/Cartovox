@@ -780,8 +780,11 @@
     if(add){draftEpoch++;const k=add.dataset.skyAdd;draft[k]??=[];if(draft[k].length>=bodyLimits[k])return;
      // A second moon or planet is numbered, so the body maps' list can tell them apart.
      const taken=new Set(draft[k].map(row=>row.name));let name=defaults[k].name;for(let n=2;taken.has(name);n++)name=`${defaults[k].name} ${n}`;
-     draft[k].push({...defaults[k],name,...(k==='impacts'?{lat:Number(node('sky-lat').value),lon:Number(node('sky-lon').value)}:{})});form();}
-    if(remove){draftEpoch++;draft[remove.dataset.skyRemove].splice(Number(remove.dataset.index),1);form();}
+     draft[k].push({...defaults[k],name,...(k==='impacts'?{lat:Number(node('sky-lat').value),lon:Number(node('sky-lon').value)}:{})});form();
+     // form() redraws the fields: the keyboard goes on in the new body's first field, not the page.
+     node('sky-setup').querySelector(`[data-sky-kind="${k}"][data-sky-index="${draft[k].length-1}"] input`)?.focus();}
+    if(remove){draftEpoch++;const k=remove.dataset.skyRemove;draft[k].splice(Number(remove.dataset.index),1);form();
+     node('sky-setup').querySelector(`[data-sky-add="${k}"]`)?.focus();}
    });
    listen(node('sky-export'),'click',()=>{const what=node('sky-export-what')?.value||'catalogue';
     if(what!=='catalogue'){exportChart(what);return;}
