@@ -250,6 +250,9 @@ LAYOUT = frozenset({
     "test_world_tool_readings.py",
     "test_workspace_focus_flow.py",
     "test_write_flow.py",
+    "test_create_brief_entry_flow.py",
+    "test_ringworld_steps_flow.py",
+    "test_map_tile_progress_flow.py",
 })
 
 LOGIC = frozenset({
@@ -612,6 +615,13 @@ LOGIC = frozenset({
     "test_world_opens_fresh_flow.py",
     "test_world_scene_import_flow.py",
     "test_writers_tongues_flow.py",
+    "test_continent_framing_flow.py",
+    "test_deep_time_age_world_flow.py",
+    "test_display_units_flow.py",
+    "test_parchment_look_flow.py",
+    "test_several_moons_flow.py",
+    "test_shape_import_flow.py",
+    "test_usage_report_flow.py",
 })
 
 
