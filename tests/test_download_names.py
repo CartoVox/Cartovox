@@ -193,7 +193,8 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_heightmap"): [
         "f'{_stem(world_dir)}_rebuild-map.npz'",
         "f'{_stem(world_dir)}_heightmap_{bits}bit{suffix}.png'"],
-    ("world_exports.py", "get_svg"): ["f'{_stem(world_dir)}_world_map.svg'"],
+    # Shared by the saved SVG and the styled SVG returned in memory.
+    ("world_exports.py", "get_svg"): ["download_name"],
     ("world_exports.py", "get_vector_map"): [
         "f'{_stem(world_dir)}_vector_map{suffix}.{fmt}'"],
     # The night-sky wall poster (B8/DM3), always a PDF; suffix marks CMYK.

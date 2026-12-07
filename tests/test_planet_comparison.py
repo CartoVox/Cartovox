@@ -63,10 +63,13 @@ def test_a_world_without_fields_is_not_found(tmp_path):
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")
-def test_the_change_column_reads_plainly():
+@pytest.mark.parametrize(("system", "cooler"), [("metric", "-2.5 °C"), ("imperial", "-4.5 °F")])
+def test_the_change_column_reads_plainly(system, cooler):
     module = (ROOT / "web" / "sky-observatory.js").as_posix()
     script = textwrap.dedent(f"""
         const sky = require({json.dumps(module)});
+        globalThis.document = {{documentElement: {{getAttribute: name =>
+          name === "data-unit-system" ? {json.dumps(system)} : null}}}};
         process.stdout.write(JSON.stringify([
           sky.earthChange({{id: 'radius_km', world: 6371, ratio: 1.001, difference: 0}}),
           sky.earthChange({{id: 'day_hours', world: 48, ratio: 2, difference: 24}}),
@@ -76,7 +79,7 @@ def test_the_change_column_reads_plainly():
     """)
     result = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == ["As Earth", "×2.00", "−2.5", "No moon"]
+    assert json.loads(result.stdout) == ["As Earth", "×2.00", cooler, "No moon"]
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not installed")

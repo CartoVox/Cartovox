@@ -199,6 +199,22 @@ def test_svg_export_can_refresh_legacy_vectors(tmp_path):
     assert response.content_type == "image/svg+xml"
 
 
+def test_svg_export_keeps_its_filename_with_custom_map_names(tmp_path):
+    from studio_routes.parsers import BinaryResponse
+    from world.presentation import save_presentation
+
+    world = _world(tmp_path)
+    drawing = world / "vectors" / "world_map.svg"
+    drawing.parent.mkdir()
+    drawing.write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>', encoding="utf-8")
+    save_presentation(str(world), {"map_names": {"scale": 150}})
+    with patch("world.upsample.svg_needs_rebuild", return_value=False):
+        response = _dispatch(tmp_path, "export/svg")
+    assert isinstance(response, BinaryResponse)
+    assert response.download_name == f"{WORLD_ID}_world_map.svg"
+    assert response.content_type == "image/svg+xml"
+
+
 def test_svg_export_says_why_a_missing_map_could_not_be_redrawn(tmp_path):
     _world(tmp_path)
     with patch("world.upsample.render_saved_svg",
