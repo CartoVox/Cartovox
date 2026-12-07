@@ -250,7 +250,8 @@ def test_settings_ui_uses_contract_labels_units_and_steps():
     styles = (ROOT / "web" / "styles.css").read_text(encoding="utf-8")
     assert "help?.label || fallbackSettingLabel(field.name)" in source
     assert "help?.unit?.label" in source
-    assert "help?.step ??" in source
+    # Continuous fields step by thousandths (RD3), whole-number ones by one.
+    assert "AtlasFormatting?.decimalStep(value, field.min)" in source
     assert "escapeHtml(field.name)" in source
     assert "Setting ID:" in source
     assert ".setting-unit" in styles
