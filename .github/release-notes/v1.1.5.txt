@@ -52,6 +52,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 
 ## Ringworlds
 
+- Ringworld settings and candidate filters show their explanations beside the controls, including on touchscreens and when navigating by keyboard.
 - The five workshop steps cover Size & air, Light, Terrain, Candidates and Build. Turn the 3D ring beside each step, inspect its cross-section to scale, and see a candidate’s terrain on the band.
 - Wrap a whole saved globe around a ring with its poles at the rims, or take a strip along a great circle. Click the globe to choose the circle or seam. The workshop shows how much the map stretches and lets you adjust sea level to fit your chosen land share.
 - The Doughnut planet and Flat world workshops now follow the same five steps as the Ringworld workshop. Build shows a summary with a Change link to each step, and every setting has a short explanation underneath instead of a hover tip. Worlds built without new choices come out exactly as before.

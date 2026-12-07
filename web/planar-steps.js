@@ -289,11 +289,9 @@
       advance();
     });
 
-    /* After the workshop is attached: what is chosen and the search's
-       progress show between Back and the way on, on every step, and (unless
-       `hints` is false) each control's explanation is a line under it
-       rather than a hover tip. */
-    function adopt(status, {hints = true} = {}) {
+    /* After the workshop is attached, show its selection and search progress
+       between Back and Next on every step. */
+    function adopt(status) {
       const says = element('div');
       says.className = 'ring-steps-says';
       status.classList.add('ring-steps-status');
@@ -301,15 +299,6 @@
       if (chosen) says.append(chosen);
       says.append(status);
       footer.insertBefore(says, forward);
-      for (const control of hints ? brief.querySelectorAll('label > [name][aria-description]:not([name=controls])') : []) {
-        const holder = control.closest('label');
-        if (holder.querySelector('.planar-hint')) continue;
-        const hint = element('span');
-        hint.className = 'planar-hint';
-        hint.textContent = control.getAttribute('aria-description');
-        holder.append(hint);
-        holder.removeAttribute('data-tip');
-      }
       goTo(step, {focus: false});
     }
 

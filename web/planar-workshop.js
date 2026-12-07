@@ -96,11 +96,23 @@
     torus_physics_note: "Describe what keeps an author’s spin from tearing the doughnut apart, or leave this blank.",
   };
 
-  function explain(control, key) {
+  function explain(control, key, inline) {
     const message = fieldHelp[key];
+    if (!message) return;
     const owner = control.closest('label') || control;
-    owner.dataset.tip = message;
-    control.setAttribute('aria-description', t(message));
+    const description = t(message);
+    control.setAttribute('aria-description', description);
+    if (inline) {
+      const hint = element('span');
+      hint.className = 'planar-hint';
+      hint.textContent = description;
+      // The control already exposes this text as its accessible description.
+      hint.setAttribute('aria-hidden', 'true');
+      owner.removeAttribute('data-tip');
+      owner.append(hint);
+    } else {
+      owner.dataset.tip = message;
+    }
   }
 
   /* What each kind of workshop calls its views, its search route and its
@@ -127,7 +139,7 @@
       let key = control.name;
       if (ring && key === 'flat_width_km') key = 'circumference';
       if (ring && key === 'flat_height_km') key = 'beltWidth';
-      explain(control, key);
+      explain(control, key, ring || key !== 'controls');
     }
     const views = kind.views;
     const buildError = kind.buildError;
@@ -157,6 +169,8 @@
     for (const [value, label] of views) {
       view.add(new Option(t(label), value));
     }
+    const viewHolder = ring ? element('label', 'Preview') : view;
+    if (ring) viewHolder.append(view);
     view.setAttribute('aria-label', t('Preview'));
     view.addEventListener('change', render);
     const filters = element('details');
@@ -174,7 +188,7 @@
     const coast = minimum('Minimum coastline (km)');
     const peak = minimum('Minimum peak elevation (m)');
     for (const [control, key] of [[sort, 'sort'], [view, 'view'], [coast, 'coast'], [peak, 'peak']]) {
-      explain(control, key);
+      explain(control, key, ring);
     }
     const matches = element('output');
     filters.append(matches);
@@ -189,7 +203,7 @@
     const chosen = element('output');
     const tools = element('div');
     tools.className = 'ringworld-toolbar';
-    tools.append(search, stop, sortLabel, view, shortlist);
+    tools.append(search, stop, sortLabel, viewHolder, shortlist);
     results.append(element('h3', 'Search results'), tools, filters, status, inspect, cards);
     footer.prepend(chosen);
     const headers = {'Content-Type': 'application/json'};

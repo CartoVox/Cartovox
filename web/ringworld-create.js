@@ -588,10 +588,7 @@
         stage?.setPicture((selected || candidates[0])?.image || null);
         steps.summarise();
       }});
-    // What is chosen, search progress and build errors show on every step,
-    // between Back and the way on. Ring Create's explanations stay its hover
-    // tips.
-    steps.adopt(status, {hints: false});
+    steps.adopt(status);
     brief.addEventListener('input', event => {
       if (event.target === recipe && recipes[recipe.value]) {
         for (const [key, value] of Object.entries(recipes[recipe.value])) form.elements[key].value = value;

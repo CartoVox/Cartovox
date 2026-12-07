@@ -6952,6 +6952,16 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-steps .ring-source:has(> .ring-picker:not([hidden])) > :not(.ring-picker) { grid-column: 1; }
   .ring-steps .ring-source > .ring-picker { grid-column: 2; grid-row: 1 / span 8; }
   .ring-depth { display: flex; justify-content: flex-end; }
+  .ring-steps .ring-depth label:has(.planar-hint),
+  .ringworld-toolbar label:has(.planar-hint),
+  .ringworld-filters label:has(.planar-hint) {
+    display: grid; grid-template-columns: auto minmax(0, auto); align-items: center;
+    max-width: 100%; min-width: 0;
+  }
+  .ringworld-toolbar label:has(.planar-hint) { flex: 1 1 12em; }
+  .ring-depth .planar-hint, .ringworld-toolbar .planar-hint, .ringworld-filters .planar-hint {
+    grid-column: 1 / -1; overflow-wrap: anywhere;
+  }
   .ring-steps .ring-depth label { display: flex; align-items: center; gap: var(--space-2); }
   .ring-steps .ring-depth select { width: auto; }
   .ring-summary h4 { margin: 0 0 var(--space-2); font: 600 var(--text-md)/1.3 var(--sans); }

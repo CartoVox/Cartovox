@@ -59,6 +59,29 @@ def _draws(page):
     return int(page.locator('#ringworld-dialog .ring-stage-canvas').get_attribute('data-draws'))
 
 
+@pytest.mark.viewports('desktop', 'laptop', 'compact')
+def test_every_ring_step_explains_controls_without_hover(atlas_page):
+    page = atlas_page.page
+    open_library_shape(page, 'ringworld')
+    dialog = page.locator('#ringworld-dialog')
+    dialog.locator('[name=controls]').select_option('advanced')
+    for step in ('size', 'light', 'terrain', 'candidates', 'build'):
+        ring_step(dialog, step)
+        if step == 'candidates':
+            dialog.locator('.ringworld-filters summary').click()
+        controls = dialog.locator('label > [aria-description]:visible')
+        assert controls.count(), step
+        for control in controls.all():
+            hint = control.locator('..').locator('.planar-hint')
+            expect(hint).to_be_visible()
+            description = control.get_attribute('aria-description')
+            assert description and description != 'undefined'
+            expect(hint).to_have_text(description)
+        assert dialog.evaluate('node => node.scrollWidth <= node.clientWidth + 1'), step
+        rows = scan(page, '.planar-hint')
+        assert not rows, format_rows(rows)
+
+
 @pytest.mark.viewports('desktop', reason='one ring build; the compact layout is checked by the ring journey')
 def test_a_ring_is_built_through_the_steps(atlas_page, atlas_server):
     page = atlas_page.page
