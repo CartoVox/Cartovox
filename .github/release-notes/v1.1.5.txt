@@ -56,6 +56,7 @@ CartoVox 1.1.5 follows CartoVox 1.1.4, released on 6 December 2026.
 - Flat worlds, ringworlds and doughnut planets keep the name you enter at Build.
 - Ringworld, Doughnut planet and Flat world show their own CartoVox renders on Create’s start cards.
 - Set up a world directly in Create or write a story that fills settings locally. New worlds start on Planet. Story cues and candidate explanations link back to the controls they use.
+- Words the brief understands explains supported phrases in Story and Limits. Click an example to add it to the story, Must have, Prefer or Avoid.
 - Ringworlds add an Engineered sectors terrain pattern: one broad land plate per sector, parted by straight sea lanes across the belt.
 - A ringworld drawn from a saved globe can take the whole globe instead of one great circle. The globe is stretched to fit, with its poles along the rims, and the workshop says how much it is squeezed. You can also slide the globe along the belt to choose what sits at the map's seam, and raise or lower its sea to the land share you set.
 - A ringworld's central lamp can sit toward one rim and bob along the spin axis once a year, which moves the brightest strip and gives the belt seasons. Existing rings build exactly as before.

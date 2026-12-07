@@ -1437,7 +1437,7 @@
                 <div class="brief-thesis-tools">
                   <button type="button" id="btn-brief-example" class="text-btn" data-i18n="Use an example">Use an example</button>
                   <button type="button" id="btn-brief-vocabulary" class="text-btn"
-                          aria-expanded="false" aria-controls="brief-vocabulary" data-i18n="Which words does it know?">Which words does it know?</button>
+                          aria-expanded="false" aria-controls="brief-vocabulary" data-i18n="Words the brief understands">Words the brief understands</button>
                 </div>
               </header>
               <label class="brief-field brief-thesis-field">
@@ -1904,9 +1904,14 @@
                 <ul id="brief-limit-conflicts" class="brief-messages error" role="alert" hidden></ul>
                 <button type="button" id="brief-limit-refresh" class="text-btn" hidden data-i18n="Retry checks">Retry checks</button>
               </section>
-              <h3 data-i18n="Write your own requests">Write your own requests</h3>
+              <div class="brief-section-head">
+                <h3 data-i18n="Write your own requests">Write your own requests</h3>
+                <button type="button" id="btn-brief-limit-vocabulary" class="text-btn"
+                        aria-expanded="false" aria-controls="brief-limit-vocabulary"
+                        data-i18n="Words the brief understands">Words the brief understands</button>
+              </div>
               <p class="side-note brief-language-note" data-i18n="Like the description, these requests are read in English.">Like the description, these requests are read in English.</p>
-              <p class="side-note" data-keep-note data-i18n="Exact requests also work here: “20 to 40 islands”, “land coverage 25–40%”, “highest peak 6 ± 1 km”, or “polar land at most 10%”. Importance changes preference ranking; required checks always remain required.">Exact requests also work here: “20 to 40 islands”, “land coverage 25–40%”, “highest peak 6 ± 1 km”, or “polar land at most 10%”. Importance changes preference ranking; required checks always remain required.</p>
+              <div id="brief-limit-vocabulary" class="thesis-vocabulary hidden" aria-live="polite"></div>
               <div class="brief-columns">
                 <label class="brief-field"><span data-i18n="Must have">Must have</span>
                   <input id="brief-must-have" type="text" placeholder="critical land bridge, northern frontier" data-i18n-attrs="placeholder">

@@ -75,6 +75,7 @@
       "btn-brief-go-land": "MODE:brief",
       "btn-brief-go-planet": "MODE:brief",
       "btn-brief-land-auto": "NESTED:brief-group-land",
+      "btn-brief-limit-vocabulary": "NESTED:brief-tab-limits",
       "btn-brief-set": "MODE:brief",
       "btn-brief-vocabulary": "NESTED:brief-tab-story",
       "btn-brief-write": "MODE:brief",

@@ -55,3 +55,35 @@ def test_two_ways_into_create_share_the_same_controls(atlas_page):
     expect(page.locator("#preset-pills[data-brief-target-active], [data-brief-target-active] #preset-pills")).to_be_visible()
     expect(wetness).to_have_value("arid")
     page.unroute_all(behavior="wait")
+
+
+@pytest.mark.viewports("desktop", "compact")
+def test_brief_reference_inserts_examples_into_story_and_limits(atlas_page):
+    page = _describe(atlas_page)
+    page.locator("#btn-brief-write").click()
+    story = page.locator("#brief-thesis")
+    story.fill("A sea of liquid methane.")
+    page.locator("#btn-brief-vocabulary").click()
+    reference = page.locator("#brief-vocabulary")
+    expect(reference).to_contain_text("Offers a 30° axial tilt for review.")
+    reference.get_by_role("button", name="Insert Tilt 30°.", exact=True).click()
+    expect(story).to_have_value("A sea of liquid methane. Tilt 30°.")
+    expect(story).to_be_focused()
+    page.wait_for_function("state.briefReading?.cues.some(cue => cue.field === 'settings.axial_tilt_deg')")
+    expect(page.locator("#brief-thesis-reading")).to_contain_text("Methane or acid seas")
+
+    page.locator("#brief-tab-limits").click()
+    prefer = page.locator("#brief-prefer")
+    prefer.fill("many islands")
+    page.locator("#btn-brief-limit-vocabulary").click()
+    reference = page.locator("#brief-limit-vocabulary")
+    for field, phrase, value in (
+        ("must-have", "20 to 40 islands", "20 to 40 islands"),
+        ("prefer", "highest peak 6 ± 1 km", "many islands, highest peak 6 ± 1 km"),
+        ("avoid", "polar land at least 10%", "polar land at least 10%"),
+    ):
+        reference.get_by_role("button", name=f"Insert {phrase}", exact=True).click()
+        expect(page.locator(f"#brief-{field}")).to_have_value(value)
+    page.wait_for_function("""state.briefReading?.search_contract?.checks?.some(
+      check => check.metric === 'polar_land_share' && check.mode === 'avoid' && check.outside)""")
+    expect(story).to_have_value("A sea of liquid methane. Tilt 30°.")

@@ -3852,6 +3852,24 @@ def vocabulary() -> Dict[str, Any]:
         "unsupported": unsupported_rows,
         "rules": rule_rows,
         "limits": limits_catalog(),
+        "examples": {
+            "story": [
+                ("Tilt 30°.", "Offers a 30° axial tilt for review."),
+                ("Planet radius 7000 km.", "Offers a planet radius of 7,000 km for review."),
+                ("Exactly three continents.", "Makes three major continents a required candidate check."),
+                ("A desert in the south.", "Suggests a desert in the south of the largest continent."),
+            ],
+            "must_have": [
+                ("20 to 40 islands", "Requires between 20 and 40 mapped islands."),
+                ("land coverage 25–40%", "Requires land to cover 25–40% of the world."),
+            ],
+            "prefer": [
+                ("highest peak 6 ± 1 km", "Ranks candidates with a highest peak between 5 and 7 km higher."),
+            ],
+            "avoid": [
+                ("polar land at least 10%", "Rules out candidates with 10% or more polar land."),
+            ],
+        },
         "counts": {
             "brief": len(brief_rows), "planet": len(planet_rows),
             "settings": len(setting_rows), "unsupported": len(unsupported_rows),
@@ -3868,8 +3886,8 @@ def vocabulary() -> Dict[str, Any]:
             "exists, so “few deserts” asks for the opposite of “deserts”.",
             "Hyphens are optional wherever one is shown, and a trailing … "
             "means the family accepts any ending of that word.",
-            "Your description only ever proposes. Nothing here changes a control "
-            "until you apply it.",
+            "Clear phrases can fill controls as you write. The reading shows which "
+            "requests need review and which stay in your story.",
             "Numbers are read after their full name — “planet radius 7000 km”, "
             "not “radius 7000 km” — so the numbers in a story stay the story's. "
             "Write 1,000 or 1 000 for a thousand. A number the description cannot "

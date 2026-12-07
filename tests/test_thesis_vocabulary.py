@@ -463,6 +463,31 @@ def test_vocabulary_covers_every_table_entry():
     assert published["counts"]["unsupported"] == len(B.THESIS_UNSUPPORTED)
 
 
+def test_insertable_examples_reach_the_advertised_fields():
+    from world.metrics import describe_brief_contract
+
+    examples = B.vocabulary()["examples"]
+    story_fields = (
+        "settings.axial_tilt_deg", "settings.radius_km",
+        "must_have.continent_count", "climate_zones.desert.south",
+    )
+    for (phrase, _), field in zip(examples["story"], story_fields, strict=True):
+        assert any(cue["field"] == field for cue in B.read_thesis(phrase)["cues"]), phrase
+
+    limit_fields = {
+        "must_have": ("island_count", "land_fraction"),
+        "prefer": ("highest_peak_m",),
+        "avoid": ("polar_land_share",),
+    }
+    for field, metrics in limit_fields.items():
+        for (phrase, _), metric in zip(examples[field], metrics, strict=True):
+            checks = describe_brief_contract(B.normalize_brief({field: [phrase]}))["checks"]
+            check = next(row for row in checks if row.get("metric") == metric)
+            assert check["kind"] == "range"
+            assert check["hard"] is (field != "prefer")
+            assert bool(check.get("outside")) is (field == "avoid")
+
+
 def test_every_published_phrase_is_actually_recognised():
     """The list must be true: a phrase it advertises has to fire the reading.
 

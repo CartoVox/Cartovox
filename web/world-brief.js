@@ -1897,6 +1897,30 @@
         ['unsupported', 'Understood, but not something CartoVox can make'],
       ];
 
+      const EXAMPLE_FIELDS = {
+        story: ['brief-thesis', 'Story'],
+        must_have: ['brief-must-have', 'Must have'],
+        prefer: ['brief-prefer', 'Prefer'],
+        avoid: ['brief-avoid', 'Avoid'],
+      };
+
+      function vocabularyExamples(data, kind) {
+        const examples = data.examples?.[kind] || [];
+        if (!examples.length) return '';
+        const [control, label] = EXAMPLE_FIELDS[kind];
+        return `<section class="thesis-vocabulary-group">
+          <h4 data-i18n="${escapeHtml(label)}">${escapeHtml(t(label))}</h4>
+          <ul>${examples.map(([phrase, effect]) => `<li>
+            <button type="button" class="btn btn-ghost btn-sm"
+                    data-brief-example-field="${control}" data-brief-example-phrase="${escapeHtml(phrase)}"
+                    aria-label="${escapeHtml(t('Insert {phrase}', { phrase }))}">
+              <code lang="en" translate="no">${escapeHtml(phrase)}</code>
+            </button>
+            <small data-i18n="${escapeHtml(effect)}">${escapeHtml(t(effect))}</small>
+          </li>`).join('')}</ul>
+        </section>`;
+      }
+
       function renderVocabulary(host, data) {
         const counts = data.counts || {};
         const total = VOCABULARY_SECTIONS
@@ -1920,7 +1944,13 @@
             </li>`).join('')}</ul>
           </details>`;
         };
+        if (host.id === 'brief-limit-vocabulary') {
+          host.innerHTML = ['must_have', 'prefer', 'avoid'].map(kind => vocabularyExamples(data, kind)).join('')
+            + section(VOCABULARY_SECTIONS.find(([key]) => key === 'rules'));
+          return;
+        }
         host.innerHTML = `
+          ${vocabularyExamples(data, 'story')}
           <div class="thesis-vocabulary-filter">
             <label class="brief-field"><span data-i18n="Search vocabulary">Search vocabulary</span><input id="brief-vocabulary-search" type="search" maxlength="200" autocomplete="off"></label>
             <label class="brief-field"><span data-i18n="Vocabulary category">Vocabulary category</span><select id="brief-vocabulary-kind"><option value="all" data-i18n="All">All</option>${VOCABULARY_SECTIONS.map(([key,title])=>`<option value="${key}" data-i18n="${escapeHtml(title)}">${escapeHtml(title)}</option>`).join('')}</select></label>
@@ -2044,8 +2074,26 @@
         }
       }
 
+      function insertVocabularyExample(button) {
+        const input = doc.getElementById?.(button.dataset.briefExampleField);
+        if (!input || input.disabled || input.readOnly) return;
+        const phrase = button.dataset.briefExamplePhrase;
+        const text = input.value.trimEnd();
+        const divider = input.id === 'brief-thesis'
+          ? (/[.!?]$/.test(text) ? ' ' : '. ')
+          : (text.endsWith(',') ? ' ' : ', ');
+        input.setRangeText(text ? divider + phrase : phrase, text.length, input.value.length, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+      }
+
       function onKeywordClick(event) {
         const target = event.target;
+        const example = target?.closest?.('[data-brief-example-phrase]');
+        if (example) {
+          insertVocabularyExample(example);
+          return true;
+        }
         if (target?.closest?.('[data-keyword-close]')) {
           target.closest('.thesis-keyword-card')?.remove();
           keywordVersion += 1;
@@ -2072,9 +2120,9 @@
         }
       }
 
-      async function toggleVocabulary() {
-        const host = doc.getElementById?.('brief-vocabulary');
-        const button = doc.getElementById?.('btn-brief-vocabulary');
+      async function toggleVocabulary(event) {
+        const button = event.currentTarget;
+        const host = doc.getElementById?.(button.getAttribute('aria-controls'));
         if (!host || !request) return;
         const showing = !host.classList.contains('hidden');
         if (showing) {
@@ -2774,6 +2822,8 @@
         listen(doc.getElementById?.('btn-brief-example'), 'click', useExample);
         listen(doc.getElementById?.('btn-brief-vocabulary'), 'click', toggleVocabulary);
         listen(doc.getElementById?.('brief-vocabulary'), 'click', onKeywordClick);
+        listen(doc.getElementById?.('btn-brief-limit-vocabulary'), 'click', toggleVocabulary);
+        listen(doc.getElementById?.('brief-limit-vocabulary'), 'click', onKeywordClick);
         listen(doc.getElementById?.('brief-domestication-hearths'), 'change',
           onDomesticationChange);
         listen(doc.getElementById?.('btn-generation-adjust'), 'click',
