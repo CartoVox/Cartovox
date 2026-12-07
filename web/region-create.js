@@ -110,6 +110,16 @@
      says why: this machine's memory runs fewer tiles at once. */
   const SLOW_SHARE = 1.25;
 
+  /* The longest fact a level's card keeps on one line. A longer one, German's
+     "298 MB auf dem Datenträger", breaks between its words: held whole it was
+     wider than the card's column and broke inside "Datenträ / ger". */
+  const WHOLE_FACT = 16;
+
+  function factText(fact) {
+    return fact.length <= WHOLE_FACT ? fact.replace(/ /g, ' ')
+      : fact.replace(/(\d) (?=\S)/g, '$1 ');
+  }
+
   /* What a level's card says, from the plan: its memory is the whole build
      with as many tiles at once as this machine's memory allows. */
   function levelModel(level) {
@@ -121,7 +131,7 @@
       : t('{time} · {disk} on disk · {memory} memory', {
         time: timeText(level?.total_seconds), disk: bytesText(estimate.disk_bytes),
         memory: bytesText(estimate.peak_bytes) })
-        .split(' · ').map(fact => fact.replace(/ /g, '\u00a0')).join(' · ');
+        .split(' · ').map(factText).join(' · ');
     const seconds = Number(estimate.seconds) || 0;
     const fast = Number(estimate.seconds_unlimited) || seconds;
     if (!refused && estimate.memory_limited && seconds >= SLOW_SHARE * fast) {

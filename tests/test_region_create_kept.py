@@ -77,3 +77,32 @@ def test_the_sheet_searches_a_kept_planet_again_and_forgets_it_once_built():
     assert "rolled, sheets: keepShown()" in source
     built = source[source.index("// A finished region world starts this sheet afresh"):]
     assert built.index("remember();") < built.index("reloadWorld")
+
+
+GERMAN = {
+    "{time} · {disk} on disk · {memory} memory": "{time} · {disk} auf dem Datenträger · {memory} Arbeitsspeicher",
+    "about {count} min": "etwa {count} min",
+}
+
+
+def _level_estimate(table):
+    script = f"""
+      const table = {json.dumps(table)};
+      globalThis.AtlasInterfaceLanguage = {{ t: (key, values = {{}}) =>
+        (table[key] || key).replace(/{{(\\w+)}}/g, (_, name) => String(values[name] ?? '')) }};
+      const api = require({json.dumps(str(ROOT / 'web' / 'region-create.js'))});
+      const level = {{ total_seconds: 120, estimate: {{ disk_bytes: 298 * 1024 ** 2, peak_bytes: 10.4 * 1024 ** 3 }} }};
+      process.stdout.write(JSON.stringify(api.levelModel(level).estimate));
+    """
+    out = subprocess.run([NODE, "-e", script], capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required")
+def test_a_level_cards_long_fact_breaks_between_words_not_inside_one():
+    assert "298 MB on disk" in _level_estimate({})
+    german = _level_estimate(GERMAN)
+    # Held whole, the German fact was wider than the card and broke inside
+    # "Datenträ / ger"; now only the number keeps to its unit.
+    assert "298 MB auf dem Datenträger" in german
+    assert "GB Arbeitsspeicher" in german
