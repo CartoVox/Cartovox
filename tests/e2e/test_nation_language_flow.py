@@ -131,3 +131,40 @@ def test_a_nation_is_given_its_languages_and_renamed_in_them(atlas_page):
     page.locator(".nations-language .side-note").first.filter(
         has_text=f"Speaks {next(row['label'] for row in listing['tongues'] if row['id'] == family)}").wait_for(
         timeout=60_000)
+
+    # Re-seat the same nation through the ordinary staged edit and review.
+    current = json.loads(urlopen(f"{base}/api/worlds/{WORLD_ID}/nations").read())
+    nation = next(row for row in current["nations"] if row["key"] == key)
+    capital_ids = {row["capital"]["id"] for row in current["nations"]}
+    destination = next(place for place in nation["settlements"] if place["id"] not in capital_ids)
+    page.locator('[data-nations-field="capital-destination"]').select_option(destination["id"])
+    with page.expect_response(lambda r: r.url.endswith("/nation-operation") and r.request.method == "POST") as staged:
+        page.get_by_role("button", name="Make capital", exact=True).click()
+    assert staged.value.ok, staged.value.text()
+    page.locator(".nations-staged li").filter(has_text=f"Make {destination['name']} the capital").wait_for()
+    page.locator('.nations-staged [data-nations-action="undo"]').click()
+    page.locator(".nations-staged li").filter(has_text=f"Make {destination['name']} the capital").wait_for(state="detached")
+
+    page.evaluate("id => openGazetteerEntry(id)", destination["id"])
+    dossier = page.locator(".gazetteer-article")
+    dossier.get_by_role("button", name="Make capital", exact=True).click()
+    dossier.locator("[data-gazetteer-capital-status]").filter(has_text="Capital change staged.").wait_for()
+    # The dossier stages into the same world-scoped draft. Reopen it
+    # before applying, so an in-memory-only seat change cannot pass.
+    atlas_page.reload()
+    page.get_by_role("button", name="Open Nation Language Journey", exact=True).click()
+    page.locator("#tab-studio.active").wait_for(state="visible")
+    atlas_page.open_world_tool("#btn-nations")
+    page.locator(".nations-staged li").filter(has_text=f"Make {destination['name']} the capital").wait_for()
+    apply.click()
+    page.locator("#text-input-modal:not(.hidden)").wait_for(state="visible", timeout=120_000)
+    page.locator("#text-input-submit").click(timeout=120_000)
+    page.wait_for_function("() => state.isGenerating", timeout=60_000)
+    page.wait_for_function("() => !state.isGenerating", timeout=600_000)
+    saved = json.loads(urlopen(f"{base}/api/worlds/{WORLD_ID}/nations").read())
+    reseated = next(row for row in saved["nations"] if row["key"] == key)
+    assert reseated["capital"]["id"] == destination["id"]
+    assert (reseated["value"], reseated["name"], reseated["colour"]) == (
+        nation["value"], nation["name"], nation["colour"])
+    lore = json.loads((world_dir / "world_lore.json").read_text())
+    assert next(row["capital"] for row in lore["realms"] if row["id"] == reseated["lore_id"]) == destination["name"]

@@ -885,3 +885,30 @@ def test_late_checkpoint_miss_reuses_the_active_publication(library, monkeypatch
     assert journal['phase'] == 'complete'
     with np.load(output / 'world_data.npz') as fields:
         assert int(fields['lake_routing_schema']) == 2
+
+
+def test_moved_capital_follows_its_settlement_on_consecutive_rebuilds(library):
+    from world.nations import nation_rows, stage_operation
+    from world.travel_inputs import travel_places
+
+    first = str(library.first)
+    nation = next(row for row in nation_rows(first)["nations"]
+                  if row["founding"] and len(row["settlements"]) > 1)
+    dest = next(place for place in nation["settlements"] if place["id"] != nation["capital"]["id"])
+    edit = stage_operation(first, {"action": "make_capital", "nation": nation["value"],
+                                  "settlement": dest["id"]})["operations"][0]
+    moved = _pair(library, "moved-capital", edits={"feature_removals": [edit]})
+    # Reopen its saved configuration and edits, with the moved world as the
+    # input to continuity. An empty batch replays the world's saved author edits.
+    again, _log = library.rebuild(moved, "moved-again")
+    for folder in (moved, again):
+        row = next(r for r in nation_rows(str(folder))["nations"] if r["key"] == nation["key"])
+        assert (row["name"], row["value"], row["colour"]) == (nation["name"], nation["value"], nation["colour"])
+        assert (row["capital"]["id"], row["capital"]["name"]) == (dest["id"], dest["name"])
+        places = {place["id"]: place["tier"] for place in travel_places(str(folder))["places"]}
+        assert places[dest["id"].split(":")[1]] == "Capital"
+        assert places[nation["capital"]["id"].split(":")[1]] == "City"
+        geo = json.loads((folder / "world_features.geojson").read_text())
+        by_id = {item["properties"].get("id"): item["properties"] for item in geo["features"]}
+        assert by_id[dest["id"].split(":")[1]]["type"] == "Capital City"
+        assert by_id[nation["capital"]["id"].split(":")[1]]["type"] == "City"

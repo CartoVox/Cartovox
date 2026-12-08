@@ -414,3 +414,183 @@ def test_a_merge_seats_no_town_on_the_ground_it_gives_away():
     assert civ.secondary[0]["no_seat"] and civ.secondary[0]["realm_removed"]
     assert [bool(town.get("no_seat")) for town in civ.towns] == [True, True, False]
     assert not civ.secondary[1].get("no_seat")
+
+
+def _capital_world(tmp_path):
+    world = _world(tmp_path)
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text())
+    summary["secondary_centres"] = [{"row": 10, "col": 12, "lat": _lat(10), "lon": _lon(12)}]
+    summary["names"]["cities"]["s1"] = "Westbank"
+    path.write_text(json.dumps(summary))
+    return world, summary
+
+
+def _capital_simulation(world, summary):
+    with np.load(world / "world_data.npz") as saved:
+        realm, land = saved["realm"], saved["land"]
+    civ = SimpleNamespace(cradles=summary["cradles"], secondary=summary["secondary_centres"],
+                          towns=summary["towns"])
+    settle = SimpleNamespace(realm=realm, realm_seats=civ.cradles + civ.towns,
+                             civ=civ, find_passes=lambda: None)
+    return settle, land
+
+
+def test_make_capital_replays_and_can_be_undone_without_reseeding_the_nation(tmp_path):
+    from world.edit_schema import normalise_overrides
+    from world.travel_inputs import _place_rows
+
+    world, summary = _capital_world(tmp_path)
+    folder = str(world)
+    before = nations.nation_rows(folder)["nations"][0]
+    request = {"action": "make_capital", "nation": 0, "settlement": "cities:s1",
+               "active_revision": "r0003"}
+    with pytest.raises(ValueError, match="Choose a settlement in this nation"):
+        nations.stage_operation(folder, {**request, "settlement": "cities:t1"})
+    with pytest.raises(ValueError, match="already the capital"):
+        nations.stage_operation(folder, {**request, "settlement": "cities:C1"})
+    [edit] = nations.stage_operation(folder, request)["operations"]
+    overrides = world / "overrides.json"
+    overrides.write_text(json.dumps(normalise_overrides({"feature_removals": [edit]})))
+    saved = json.loads(overrides.read_text())["feature_removals"]
+    for operations in (saved, [{**saved[0], "enabled": False}], []):
+        settle, land = _capital_simulation(world, summary)
+        realm_before = settle.realm.copy()
+        seats_before = settle.realm_seats.copy()
+        reports = apply_realm_feature_changes(_grid(), land, settle, operations)
+        np.testing.assert_array_equal(realm_before, settle.realm)
+        assert settle.realm_seats == seats_before
+        registry = {**summary["names"]}
+        if operations and operations[0]["enabled"]:
+            assert reports[0]["status"] == "applied"
+            registry["capital_moves"] = settle.capital_moves
+        else:
+            assert reports == [] and not hasattr(settle, "capital_moves")
+        output = {**summary, "names": registry}
+        (world / "world_summary.json").write_text(json.dumps(output))
+        after = nations.nation_rows(folder)["nations"][0]
+        for key in ("key", "value", "entity_id", "name", "colour", "cells", "share"):
+            assert after[key] == before[key]
+        tiers = {key: tier for key, tier, _ in _place_rows(output)}
+        if "capital_moves" in registry:
+            assert after["capital"]["id"] == "cities:s1"
+            assert tiers["s1"] == "Capital" and tiers["C1"] == "City"
+            [paint] = nations.stage_operation(folder, {
+                "action": "assign", "target": 0, "radius_km": 100,
+                "path": [{"lat": _lat(8), "lon": _lon(14)}]})["operations"]
+            assert (paint["target_seat_lat"], paint["target_seat_lon"]) == (_lat(8), _lon(8))
+            # The seat and earlier territory edits survive replay in the same batch.
+            reports = apply_realm_feature_changes(_grid(), land, settle, [paint, *saved])
+            assert [row["status"] for row in reports] == ["applied", "applied"]
+            assert settle.realm[8, 14] == 0
+            assert settle.capital_moves == {"C1": {"former": ["C1"], "seat": "s1"}}
+        else:
+            assert after["capital"] == before["capital"]
+            assert tiers["C1"] == "Capital"
+
+
+def test_consecutive_moves_keep_former_seats_as_cities_even_when_returning_home(tmp_path):
+    world, summary = _capital_world(tmp_path)
+    summary["secondary_centres"].append(
+        {"row": 10, "col": 11, "lat": _lat(10), "lon": _lon(11)})
+    summary["names"]["cities"]["s2"] = "Eastbank"
+    path = world / "world_summary.json"
+    edits = []
+    for destination, former in (("s1", ["C1"]), ("s2", ["C1", "s1"]), ("C1", ["s1", "s2"])):
+        path.write_text(json.dumps(summary))
+        [edit] = nations.stage_operation(str(world), {
+            "action": "make_capital", "nation": 0, "settlement": f"cities:{destination}",
+        })["operations"]
+        edits.append(edit)
+        settle, land = _capital_simulation(world, summary)
+        reports = apply_realm_feature_changes(_grid(), land, settle, edits)
+        assert all(report["status"] == "applied" for report in reports)
+        summary["names"]["capital_moves"] = settle.capital_moves
+        roles = nations.settlement_roles(summary["names"])
+        assert roles == {**dict.fromkeys(former, "City"), destination: "Capital"}
+
+
+def _unchanged_nation_outputs(world, summary):
+    """Byte digests of the unedited fixture's territory and vector exports."""
+    import hashlib
+    from world.export import export_geojson
+
+    settle, land = _capital_simulation(world, summary)
+    assert apply_realm_feature_changes(_grid(), land, settle, []) == []
+    vector = export_geojson(str(world), _grid(), land, SimpleNamespace(),
+                            settle.civ, None, settle, summary["names"])
+    return tuple(hashlib.sha256(data).hexdigest()
+                 for data in (settle.realm.tobytes(), Path(vector).read_bytes()))
+
+
+def test_no_capital_edit_keeps_the_saved_nation_outputs_byte_identical(tmp_path):
+    world, summary = _capital_world(tmp_path)
+    # Captured with the same fixture on origin/main before applying K4.
+    assert _unchanged_nation_outputs(world, summary) == (
+        "c891dd28f730f540b1672d21e7857242ae2d27c02e296641bfda75645df68309",
+        "b40ed5ec0afa39987c928c7a52c1f26e8d5d0fffefaf2dccad50631272dc4984",
+    )
+
+
+def test_minor_realm_moves_by_site_when_settlement_numbers_change(tmp_path):
+    from world.render import _sheet_places
+
+    world, summary = _capital_world(tmp_path)
+    # The original minor seat is t1. Reversing the simulator's town
+    # order gives that number to its successor before replay.
+    town = {"row": 11, "col": 26, "lat": _lat(11), "lon": _lon(26)}
+    summary["towns"].append(town)
+    summary["names"]["cities"]["t2"] = "Newford"
+    (world / "world_summary.json").write_text(json.dumps(summary))
+    [move] = nations.stage_operation(str(world), {
+        "action": "make_capital", "nation": 2, "settlement": "cities:t2"})["operations"]
+    settle, land = _capital_simulation(world, summary)
+    settle.realm_seats = summary["cradles"] + [summary["towns"][0]]
+    settle.civ.towns = list(reversed(summary["towns"]))
+    [report] = apply_realm_feature_changes(_grid(), land, settle, [move])
+    assert report["realm_id"] == 2 and report["status"] == "applied"
+    names = {"cities": {"t1": "Newford", "t2": "Duskford"}, "capital_moves": settle.capital_moves}
+    assert nations.settlement_roles(names) == {"t1": "Capital", "t2": "City"}
+
+    marks = []
+    ink = SimpleNamespace(mark=lambda lon, lat, kind, *_args, **_kwargs: marks.append((lon, lat, kind)))
+    fonts = {key: key for key in ("capital", "centre", "town")}
+    labels = _sheet_places(ink, settle.civ, names, fonts, towns=False)
+    assert (_lon(26), _lat(11), "capital") in marks
+    assert (_lon(25), _lat(9), "o") in marks
+    assert [(name, font) for _site, name, font, _colour, _size in labels if name.endswith("ford")] == [
+        ("Newford", "capital"), ("Duskford", "centre")]
+
+    # Paint after the move: the former seat is ordinary ground, and the
+    # subsequent assignment still finds its target by the original anchor.
+    from world.terrain_footprint import encode_mask
+    mask = np.zeros_like(land)
+    mask[9, 25] = mask[11, 26] = True
+    paint = {"action": "assign", "domain": "settlement", "feature_type": "realm", "target": "C1",
+             "target_seat_lat": _lat(8), "target_seat_lon": _lon(8),
+             "fill": "footprint", "footprint": encode_mask(mask)}
+    reports = apply_realm_feature_changes(_grid(), land, settle, [move, paint])
+    assert [row["status"] for row in reports] == ["applied", "applied"]
+    assert settle.realm[9, 25] == 0 and settle.realm[11, 26] == 2
+
+
+def test_renaming_either_city_after_a_move_preserves_the_other_city(tmp_path):
+    from world.lore_override import apply_lore_overrides
+    from world.city_plans import city_sites
+
+    world, summary = _capital_world(tmp_path)
+    names = summary["names"]
+    names["capital_moves"] = {"C1": {"former": ["C1"], "seat": "s1"}}
+    lore = json.loads((world / "world_lore.json").read_text())
+    lore["realms"][0]["capital"] = "Westbank"
+    edits = {"realms": {"realm_1": {"capital": "Former seat", "motto": "Still here"}},
+             "renames": {"cities": {"C1": "Oldhaven", "s1": "Newhaven"}}}
+    after = apply_lore_overrides(lore, edits, names=names)
+    assert after["realms"][0]["capital"] == names["cities"]["s1"] == "Newhaven"
+    assert names["cities"]["C1"] == "Oldhaven"
+    assert after["realms"][0]["motto"] == "Still here"
+    with np.load(world / "world_data.npz") as data:
+        sites = city_sites(names, summary["cradles"], summary["secondary_centres"],
+                           after["realms"], data["realm"], towns=summary["towns"])
+    roles = {site["key"]: site["role"] for site in sites}
+    assert roles["s1"] == "capital" and roles["C1"] == "seat"
