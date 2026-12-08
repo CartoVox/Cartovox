@@ -430,6 +430,7 @@
         node('map-name-style')?.addEventListener?.('input', previewNameStyle);
         node('map-name-style')?.addEventListener?.('change', saveNameStyle);
         node('map-shallows-select')?.addEventListener?.('change', handleShallowsChange);
+        node('map-planet-palette-select')?.addEventListener?.('change', handlePlanetPaletteChange);
         node('map-realm-palette-select')?.addEventListener?.('change', handleRealmPaletteChange);
         node('btn-map-look-defaults')?.addEventListener?.('click', saveLookDefaults);
         doc.addEventListener?.('cartovox:own-map', refreshFocusOrder);
@@ -481,6 +482,7 @@
         node('map-name-style')?.removeEventListener?.('input', previewNameStyle);
         node('map-name-style')?.removeEventListener?.('change', saveNameStyle);
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
+        node('map-planet-palette-select')?.removeEventListener?.('change', handlePlanetPaletteChange);
         node('map-realm-palette-select')?.removeEventListener?.('change', handleRealmPaletteChange);
         node('btn-map-look-defaults')?.removeEventListener?.('click', saveLookDefaults);
         doc.removeEventListener?.('cartovox:own-map', refreshFocusOrder);
@@ -1567,6 +1569,7 @@
 
       function sayActiveMapNames() {
         if (!state.activeWorldId) return;
+        syncPlanetPaletteOptions();
         const view = state.mapCatalog?.find?.(item => item.id === state.activeLayer);
         if (view) {
           const displayed = KeyView.display(state, view.source_view || view);
@@ -1891,6 +1894,15 @@
       let presentationSaving = false;
       let namesSaving = false;
 
+      function syncPlanetPaletteOptions() {
+        const select = node('map-planet-palette-select');
+        if (!select) return;
+        const presentation = state.mapPresentation;
+        select.innerHTML = (presentation?.planet_palette_options || []).map(option =>
+          `<option value="${escapeHtml(option.id)}">${escapeHtml(t(option.label))}</option>`).join('');
+        select.value = presentation?.planet_palette || 'earth';
+      }
+
       function syncProjectionControl() {
         const presentation = state.mapPresentation;
         const current = state.mapCatalog?.find(view => view.id === state.activeLayer);
@@ -1913,6 +1925,11 @@
           styleSelect.value = presentation?.map_style || 'natural';
         }
         const active = options.find(option => option.id === presentation?.map_style);
+        const planetPaletteSelect = node('map-planet-palette-select');
+        if (planetPaletteSelect) {
+          syncPlanetPaletteOptions();
+          planetPaletteSelect.disabled = disabled || !presentation?.planet_palette_options?.length;
+        }
         const shallowsSelect = node('map-shallows-select');
         if (shallowsSelect) {
           // Layer tints are flat bands: there is no shelf glow to choose. The
@@ -1973,7 +1990,8 @@
         }
         node('map-viewport')?.setAttribute?.('aria-busy', String(Boolean(busy)));
         for (const id of ['map-projection-select', 'map-polyhedral-turn-select', 'map-meridian-range', 'map-meridian-ocean',
-          'map-style-select', 'map-shallows-select', 'map-realm-palette-select', 'btn-map-rivers']) {
+          'map-style-select', 'map-shallows-select', 'map-planet-palette-select',
+          'map-realm-palette-select', 'btn-map-rivers']) {
           node(id)?.setAttribute?.('aria-busy', String(Boolean(busy)));
         }
       }
@@ -2058,6 +2076,10 @@
           syncMeridianControl(!state.mapPresentation || !state.activeWorldId);
           const styleSelect = node('map-style-select');
           if (styleSelect) styleSelect.disabled = !state.mapPresentation?.style_options?.length || !state.activeWorldId;
+          const planetPaletteSelect = node('map-planet-palette-select');
+          if (planetPaletteSelect) {
+            planetPaletteSelect.disabled = !state.mapPresentation?.planet_palette_options?.length || !state.activeWorldId;
+          }
           const shallowsSelect = node('map-shallows-select');
           const look = state.mapPresentation?.style_options?.find(
             option => option.id === state.mapPresentation?.map_style);
@@ -2214,6 +2236,10 @@
 
       function handleShallowsChange(event) {
         changeShallows(event.target?.value);
+      }
+
+      function handlePlanetPaletteChange(event) {
+        changePresentation({ planet_palette: event.target.value });
       }
 
       function changeRealmPalette(paletteId) {

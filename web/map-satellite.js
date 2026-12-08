@@ -416,7 +416,8 @@
       const st = appState();
       const image = node('active-map-img');
       const sheet = Boolean(satelliteLook() && onRelief() && st.activeWorldId && image?.getAttribute('src'));
-      if (!sheet) return { realistic: false, printed: printedMap() };
+      const atmosphere = st.mapPresentation?.planet_sky || null;
+      if (!sheet) return { realistic: false, printed: printedMap(), atmosphere };
       // The planet wears the plain (equirectangular) pictures: it is its
       // own projection. The night needs the day's length, so it waits for
       // the season's description, as the map's does.
@@ -424,6 +425,7 @@
       const subsolar = described ? info.night?.subsolar?.[settings.hourStep] : null;
       return {
         realistic: true,
+        atmosphere,
         snow: settings.snow ? snowUrl(st.activeWorldId, settings.season, '') : null,
         clouds: settings.clouds ? cloudUrl(st.activeWorldId, settings.season, drift ? frame : 0, '') : null,
         night: settings.night && described && info.night?.available

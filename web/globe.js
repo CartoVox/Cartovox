@@ -264,6 +264,7 @@ const ATMOSPHERE_FRAGMENT = `
   uniform float realism;
   uniform float strength;
   uniform float limb;
+  uniform vec3 dayColour;
   varying vec3 vNormal;
   varying vec3 vWorld;
   void main() {
@@ -273,7 +274,7 @@ const ATMOSPHERE_FRAGMENT = `
     float glow = pow(depth, 2.2);
     float sun = dot(n, normalize(sunDirection));
     float day = mix(1.0, smoothstep(-0.3, 0.3, sun), realism);
-    vec3 colour = mix(vec3(0.42, 0.66, 1.0), vec3(1.0, 0.56, 0.3),
+    vec3 colour = mix(dayColour, vec3(1.0, 0.56, 0.3),
                       realism * exp(-pow((sun + 0.05) / 0.14, 2.0)));
     gl_FragColor = vec4(colour, glow * day * strength);
     #include <colorspace_fragment>
@@ -500,6 +501,7 @@ class PlanetGlobe {
         sunDirection: this.material.uniforms.sunDirection,
         realism: this.material.uniforms.realism,
         strength: { value: 0.75 },
+        dayColour: { value: new THREE.Color(0.42, 0.66, 1.0) },
         // How far the eye looks into the shell at the planet's limb:
         // sqrt(1 - (ground / shell)^2).
         limb: { value: Math.sqrt(1 - 1 / (ATMOSPHERE_SCALE * ATMOSPHERE_SCALE)) },
@@ -522,6 +524,7 @@ class PlanetGlobe {
     this.sky = {
       realistic,
       printed: !realistic && Boolean(sky.printed),
+      atmosphere: /^#[a-f\d]{6}$/i.test(sky.atmosphere || '') ? sky.atmosphere : null,
       clouds: realistic && sky.clouds ? String(sky.clouds) : null,
       snow: realistic && sky.snow ? String(sky.snow) : null,
       night: realistic && sky.night?.url ? String(sky.night.url) : null,
@@ -530,7 +533,12 @@ class PlanetGlobe {
     if (!this.material?.uniforms) return;
     this.material.uniforms.realism.value = realistic ? 1 : 0;
     this.material.uniforms.printed.value = this.sky.printed ? 1 : 0;
-    if (this.atmosphere) this.atmosphere.visible = !this.sky.printed;
+    if (this.atmosphere) {
+      this.atmosphere.visible = !this.sky.printed;
+      const colour = this.atmosphere.material.uniforms.dayColour.value;
+      if (this.sky.atmosphere) colour.set(this.sky.atmosphere);
+      else colour.setRGB(0.42, 0.66, 1.0);
+    }
     /* With the night side shown, the sun stands where it does at the
        author's hour, over the planet's own ground, and turns with it;
        otherwise it stands with the viewer. */
@@ -1653,6 +1661,7 @@ class PlanetGlobe {
       u?.map?.value?.uuid, u?.night?.value?.uuid, u?.snow?.value?.uuid, clouds?.uuid,
       u?.hasNight?.value, u?.hasSnow?.value, u?.realism?.value, u?.printed?.value,
       disk?.map?.value?.uuid, disk?.aspect?.value, disk?.pixel?.value, this.atmosphere?.visible,
+      this.sky?.atmosphere,
       this.atmosphere?.material?.uniforms?.strength?.value, this.cloudShell?.visible,
       this.placeLine?.visible, this.placeLine?.geometry?.uuid, this.ringMesh?.uuid,
     ].join('|');
