@@ -25,7 +25,7 @@ import {WorkerPool,poolRunner,defaultPoolSize} from './cartovox-city-pool.js';
 import {generateCity,DEADLINE_MS} from './cartovox-city.js';
 import {fieldToDocument,fieldFromSite,fieldFromDocument,SALT_REGIME} from './cartovox-city-terrain.js';
 import {listCities,loadCity,createCity,saveCity,citySite} from './cartovox-city-store.js';
-import {namedFeatures,toName,mergeNames,requestNames} from './city-names.js';
+import {namedFeatures,toName,mergeNames,requestNames,rosterNames} from './city-names.js';
 import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
@@ -799,6 +799,9 @@ async function generate(recipe,{site=null,terrain=null,from=null,notice=null}={}
    engine.trim();
    if(sketch?.header.author)doc.header.author=structuredClone(sketch.header.author);
    if(sketch)doc.names=sketch.names;
+   if(recipe.worldContext?.town_roster){
+    doc.names=mergeNames(doc.names,rosterNames(namedFeatures(doc),recipe.worldContext.town_roster));
+   }
    state.timings=doc.report.timings_ms;state.storedBytes=null;
    status(t('Drawing the city…'));
    await show(doc);

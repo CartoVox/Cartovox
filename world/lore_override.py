@@ -165,6 +165,9 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     settlements = data.get("settlements")
     for place_id in list(settlements) if isinstance(settlements, dict) else ():
         fields = settlements[place_id]
+        if isinstance(fields, dict) and "town_roster" in fields:
+            from .town_services import clean_roster
+            fields["town_roster"] = clean_roster(fields["town_roster"])
         if not isinstance(fields, dict) or "target_area_km2" not in fields:
             continue
         value = fields["target_area_km2"]
@@ -441,6 +444,8 @@ def _authored_settlements(bucket: Any,
             feature_id = by_name.get(feature_id.casefold(), feature_id)
         written = {field: str(value) for field, value in fields.items()
                    if field in SETTLEMENT_FIELDS and str(value or "").strip()}
+        if isinstance(fields.get("town_roster"), dict):
+            written["town_roster"] = copy.deepcopy(fields["town_roster"])
         if not written:
             continue
         entry: Dict[str, Any] = {"id": feature_id,

@@ -85,6 +85,46 @@ export function namedFeatures(doc,{districts=null}={}){
  return out;
 }
 
+/** Place saved signs and residents on the finished plan, before its unnamed
+ * features go to the name forge. Each premises and keeper is assigned once. */
+export function rosterNames(features,roster){
+ const shops=features.filter(row=>row.kind==='keeper').map(row=>({
+  id:row.id.slice(0,-':keeper'.length),trade:row.type,
+ }));
+ const names={};
+ const signed=new Set();
+ const businesses=[
+  ...(roster.inns||[]).map(row=>({name:row.name,trades:['inn']})),
+  ...(roster.smithies||[]).map(name=>({name,trades:['smith','farrier','cutler']})),
+  ...(roster.guilds||[]).map(row=>({name:row.name,trades:['guild']})),
+ ];
+ // Match trades first, then use a free shopfront for any remaining sign.
+ const pending=[];
+ const sign=(shop,name)=>{
+  names[shop.trade==='inn'?`${shop.id}:sign`:shop.id]=name;
+  signed.add(shop.id);
+ };
+ for(const business of businesses){
+  if(!business.name)continue;
+  const shop=shops.find(row=>!signed.has(row.id)&&business.trades.includes(row.trade));
+  if(shop)sign(shop,business.name);else pending.push(business.name);
+ }
+ const free=shops.filter(row=>!signed.has(row.id));
+ pending.slice(0,free.length).forEach((name,index)=>sign(free[index],name));
+ const unplaced=[];
+ const occupied=new Set();
+ for(const person of [...roster.notables||[],...roster.townsfolk||[]]){
+  if(!person.name)continue;
+  const trade=person.trade==='innkeeper'?'inn':person.trade;
+  const shop=shops.find(row=>!occupied.has(row.id)&&row.trade===trade);
+  if(shop){names[`${shop.id}:keeper`]=person.name;occupied.add(shop.id);}
+  else unplaced.push(person.name);
+ }
+ const vacant=shops.filter(row=>!occupied.has(row.id));
+ unplaced.slice(0,vacant.length).forEach((name,index)=>{names[`${vacant[index].id}:keeper`]=name;});
+ return names;
+}
+
 /** The features `names` gives no name yet (all of them with `everything`, but the locked). */
 export function toName(features,names,{everything=false}={}){
  const table=namesTable(names),locked=new Set(table.locked);

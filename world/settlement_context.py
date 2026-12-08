@@ -1078,8 +1078,12 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     # What the town's market credits it with making (the lore's Markets, world/markets.py,
     # as its Services and townsfolk sheet reads them): the plan gives those trades their
     # quarters, tanyards where hides come to market, smithies where metal is worked.
-    from .town_services import market_of
-    _market, goods = market_of(_json(folder, 'world_lore.json', {}) or {}, settlement_id)
+    from .town_services import market_of, saved_roster
+    town_lore = _json(folder, 'world_lore.json', {}) or {}
+    _market, goods = market_of(town_lore, settlement_id)
+    roster = saved_roster(town_lore, settlement_id) if not region else None
+    if roster:
+        context['town_roster'] = roster
     if goods:
         recipe['settlement']['goods'] = [str(good) for good in goods][:64]
     # A seaport's harbour: a larger one for a capital or a regional centre.

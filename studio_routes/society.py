@@ -91,7 +91,7 @@ def get_town_services(_world_id: str, world_dir: str, query: Query,
     try:
         from world.ui_text import sidecars
         # Each line carries its message, so the sheet is said in the reader's language.
-        return JsonResponse(sidecars(sheet(world_dir, _place(query), roll=_int(query, "roll", 0))))
+        return JsonResponse(sidecars(sheet(world_dir, _place(query), roll=_int(query, "roll") if query_value(query, "roll", "") else None)))
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
 
@@ -101,7 +101,7 @@ def get_town_services_file(_world_id: str, world_dir: str, query: Query,
     """The same sheet as Markdown, for notes and session plans."""
     from world.town_services import sheet, sheet_markdown
     try:
-        body = sheet_markdown(sheet(world_dir, _place(query), roll=_int(query, "roll", 0)))
+        body = sheet_markdown(sheet(world_dir, _place(query), roll=_int(query, "roll") if query_value(query, "roll", "") else None))
         return BinaryResponse(body.encode("utf-8"), "text/markdown; charset=utf-8", cache_control="no-store")
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)

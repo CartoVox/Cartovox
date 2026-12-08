@@ -14,7 +14,7 @@ The inns and smithies are named in the town's own tongue by the name forge
 the priest, a guildmaster, the watch captain, a merchant -- are each given a
 name, a family, a trade, the realm's faith and one trait. ``roll`` draws a
 further six ordinary townsfolk; every roll is the same for the same world.
-Nothing is saved until an author makes one a character page.
+An author can keep the sheet on the settlement or make a person a character page.
 """
 from __future__ import annotations
 
@@ -287,11 +287,67 @@ def _tongue(world_dir: str, summary: Mapping[str, Any], lore: Mapping[str, Any],
     return next(iter(names.get("tongues") or {}), "") or next(iter((names.get("languages") or {}).values()), "")
 
 
-def sheet(world_dir: str, place_id: str, roll: int = 0) -> Dict[str, Any]:
+def saved_roster(lore: Mapping[str, Any], place_id: str) -> Optional[dict]:
+    """The roster kept on this settlement, including a deliberately empty list."""
+    return next((row["town_roster"] for row in lore.get("settlements") or []
+                 if row.get("id") == place_id and isinstance(row.get("town_roster"), dict)), None)
+
+
+def clean_roster(raw: Any) -> dict:
+    """Accept only the named records read by the sheet, inn cards and city builder."""
+    if not isinstance(raw, dict):
+        raise ValueError(Text("Invalid town roster"))
+    result = {}
+    schemas = {
+        "inns": ("name", "native", "meaning"), "guilds": ("name", "trade", "good", "good_label"),
+        "notables": ("name", "given", "house", "say", "meaning", "role", "trade", "faith", "trait", "form"),
+        "townsfolk": ("name", "given", "house", "say", "meaning", "role", "trade", "faith", "trait", "form"),
+    }
+    def string(value):
+        if not isinstance(value, str) or len(value) > 4000:
+            raise ValueError(Text("Invalid town roster"))
+        return value.strip()
+
+    for group in (*schemas, "smithies", "services"):
+        rows = raw.get(group)
+        if not isinstance(rows, list) or len(rows) > 256:
+            raise ValueError(Text("Invalid town roster"))
+        result[group] = []
+        for row in rows:
+            if group == "smithies":
+                result[group].append(string(row))
+            elif not isinstance(row, dict):
+                raise ValueError(Text("Invalid town roster"))
+            elif group == "services":
+                count = row.get("count")
+                if type(count) is not int or not 0 <= count <= 10**7:
+                    raise ValueError(Text("Invalid town roster"))
+                item = {key: string(row.get(key, "")) for key in ("kind", "what", "why")}
+                item["count"] = count
+                if isinstance(row.get("names"), list):
+                    item["names"] = [string(name) for name in row["names"]]
+                # Generated rules carry their translation with them. Edited prose
+                # has no sidecar for that field and stays in the author's words.
+                if isinstance(row.get("i18n"), dict):
+                    item["i18n"] = {k: v for k, v in row["i18n"].items() if k in ("what", "why")}
+                result[group].append(item)
+            else:
+                result[group].append({key: string(row.get(key, "")) for key in schemas[group]})
+    roll = raw.get("roll", 0)
+    if type(roll) is not int or not 0 <= roll <= 2**31 - 1:
+        raise ValueError(Text("Invalid town roster"))
+    result["roll"] = roll
+    return result
+
+
+def sheet(world_dir: str, place_id: str, roll: Optional[int] = None) -> Dict[str, Any]:
     """The services sheet with its inns and smithies named and its notable
     people, plus a roll of ordinary townsfolk (``roll`` 0 is the first)."""
     from .name_forge import taken_names
     out, summary, lore, realm = _services(world_dir, place_id)
+    roster = saved_roster(lore, place_id)
+    saved_roll = (roster or {}).get("roll", 0)
+    roll = saved_roll if roll is None else roll
     tongue = _tongue(world_dir, summary, lore, realm)
     taken = taken_names(world_dir, summary)
     salt = f"town:{place_id}"
@@ -312,6 +368,10 @@ def sheet(world_dir: str, place_id: str, roll: int = 0) -> Dict[str, Any]:
     smiths += [row["name"] for row in _forge_batch(world_dir, summary, lore, taken, tongue, "person",
                                                    more, f"{salt}:smithy", 0)]
     out["smithies"] = [f"{name}'s Forge" for name in smiths]
+    if roster:
+        out.update({key: value for key, value in roster.items()
+                    if key not in ("roll", "townsfolk") or roll == saved_roll})
+        out["saved"] = roll == saved_roll
     return out
 
 
