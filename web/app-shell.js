@@ -580,7 +580,9 @@
               services.codexContentDomain.dateName(control.dataset.entityId);
               break;
             case 'name-by-meaning':
-              services.nameByMeaningDomain.show(control.dataset.entityId);
+              services.nameByMeaningDomain.show(control.dataset.entityId, {
+                preview: (id, name, meaning) => services.codexContentDomain.previewName(id, name, {meaning}),
+              });
               break;
             case 'apply-name-batch':
               actions.applySuggestedNameBatch();

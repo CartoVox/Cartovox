@@ -92,7 +92,8 @@
       if (open) close();
       session += 1;
       open = {...found, kind: found.kind || {realms: 'realm', continents: 'continent', oceans: 'sea', waters: 'sea',
-        rivers: 'river', lakes: 'lake', ranges: 'range', deserts: 'desert'}[found.type] || 'city', draft: Boolean(options.draft || (options.onSelect && !found.language))};
+        rivers: 'river', lakes: 'lake', ranges: 'range', deserts: 'desert'}[found.type] || 'city',
+        draft: Boolean(options.draft || (options.onSelect && !found.language)), preview: options.preview};
       doc.getElementById('name-meaning-style').value = 'balanced';
       doc.getElementById('name-meaning-starts').value = '';
       doc.getElementById('name-meaning-language').innerHTML = '<option value="" data-i18n="World language">World language</option>';
@@ -217,14 +218,28 @@
       status = `Naming it ${candidate.name}…`;
       render();
       const version = session;
+      const {id, preview} = open;
+      const panel = modal();
+      if (preview) {
+        // Yield the app modal before entering the browser's top layer. The
+        // modal observer releases its inert siblings at the microtask boundary.
+        panel.classList.add('hidden');
+        panel.setAttribute('aria-hidden', 'true');
+        await Promise.resolve();
+      }
       let chosen = false;
-      try { chosen = await choose(open.id, candidate.name, candidate.meaning); }
+      try { chosen = await (preview || choose)(id, candidate.name, candidate.meaning); }
       catch (_error) { chosen = false; }
       if (session !== version) return;
       busy = false;
       if (chosen) { close(); return; }
-      status = 'The name was not kept; the old one stands.';
+      status = preview ? '' : 'The name was not kept; the old one stands.';
       render();
+      if (preview) {
+        panel.classList.remove('hidden');
+        panel.setAttribute('aria-hidden', 'false');
+        panel.querySelector(`[data-name-meaning-use="${index}"]`)?.focus();
+      }
     }
 
     function render() {
@@ -260,7 +275,7 @@
           <p>${escapeHtml(rootsLine(candidate, open.draft))}</p>
           ${candidate.taken ? `<p class="name-meaning-warn">${escapeHtml(t('Already the name of another place in this world.'))}</p>` : ''}
           ${!candidate.taken && candidate.like ? `<p class="name-meaning-warn">${escapeHtml(t('Sounds like {name}, already in this world.', { name: candidate.like }))}</p>` : ''}
-          <button type="button" class="btn btn-ghost btn-sm" data-name-meaning-use="${index}"${busy || candidate.taken ? ' disabled' : ''}>${escapeHtml(selection ? t('Put in name field') : t('Use this name'))}<span class="sr-only"> ${escapeHtml(candidate.name)}</span></button>
+          <button type="button" class="btn btn-ghost btn-sm" data-name-meaning-use="${index}"${busy || candidate.taken ? ' disabled' : ''}>${escapeHtml(selection ? t('Put in name field') : open.preview ? t('Preview') : t('Use this name'))}<span class="sr-only"> ${escapeHtml(candidate.name)}</span></button>
         </article>`).join('');
       panel.querySelector('#name-meaning-results').innerHTML = `
         ${notes(result).map(line => `<p class="side-note">${escapeHtml(line)}</p>`).join('')}

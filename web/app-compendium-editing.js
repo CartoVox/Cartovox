@@ -130,10 +130,7 @@
           state,
           escapeHtml: actions.escapeHtml,
           fetch: (...args) => window.fetch(...args),
-          choose: (entityId, name, meaning) => state.activeCodexView === 'names'
-            && document.getElementById('tab-dossier')?.classList.contains('active')
-            ? services.codexContentDomain.previewName(entityId, name, {meaning})
-            : services.codexContentDomain.lockName(entityId, name, {meaning}),
+          choose: (entityId, name, meaning) => services.codexContentDomain.lockName(entityId, name, {meaning}),
         });
       }
 
