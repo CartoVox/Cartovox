@@ -298,6 +298,7 @@
             && new URLSearchParams(address.split('?')[1] || '').get('format') === 'rebuild') {
           filename = 'rebuild map';
         }
+        if (filename === 'layers' && address.includes('/export/layers?')) filename = t('Layer ZIP');
         // Held until the file is saved: the shared notice would leave after 7 s,
         // long before a large export is ready.
         const working = InteractionState?.notify?.(document, {
@@ -308,7 +309,10 @@
           const response = await fetch(address, { credentials: 'same-origin' });
           if (!response.ok) {
             let reason = '';
-            try { reason = (await response.json())?.error || ''; } catch (_error) { reason = ''; }
+            try {
+              const body = await response.json();
+              reason = globalThis.AtlasInterfaceLanguage?.say(body?.i18n?.error, body?.error) || body?.error || '';
+            } catch (_error) { reason = ''; }
             throw new Error(reason || t('The server answered {status}.', { status: response.status }));
           }
           if (/\/export\/project_backup(?:\?|$)/.test(address)

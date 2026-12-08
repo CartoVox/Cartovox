@@ -16,6 +16,12 @@
     const Helpers = typeof module !== 'undefined' && module.exports
       ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+    const LAYER_PRESETS = Object.freeze({
+      blender: ['heightmap', 'land', 'sea', 'water', 'biome', 'night-lights', 'hillshade'],
+      unreal: ['heightmap', 'land', 'sea', 'water', 'biome', 'rainfall', 'temperature'],
+      tabletop: ['land', 'water', 'biome', 'rivers', 'contours', 'hillshade'],
+    });
+
     /* The printable solid, mirrored from world/terrain_interchange.py so the
        setup can say what a download will be before it is made. */
     const PRINT_LIMITS = Object.freeze({
@@ -451,6 +457,15 @@
         listen(node('btn-dl-heightmap-16'), 'click', event => exportHeightmap(event, 16));
         listen(node('btn-dl-heightmap-8'), 'click', event => exportHeightmap(event, 8));
         listen(node('btn-dl-heightmap-bed'), 'click', event => exportHeightmap(event, 16, 'bed'));
+        listen(node('btn-dl-layer-zip'), 'click', showLayerExport);
+        const layerDialog = node('export-layers-dialog');
+        listen(layerDialog, 'close', () => node('btn-export-dropdown')?.focus());
+        listen(node('export-layers-close'), 'click', () => layerDialog.close());
+        for (const preset of layerDialog?.querySelectorAll('[data-layer-preset]') || []) {
+          listen(preset, 'click', () => applyLayerPreset(preset.dataset.layerPreset));
+        }
+        listen(node('export-layers-form'), 'change', syncLayerExport);
+        listen(node('export-layers-form'), 'submit', downloadLayers);
         listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
         listen(node('btn-dl-orbit'), 'click', downloadOrbit);
         listen(node('btn-dl-health'), 'click', downloadHealth);
@@ -938,6 +953,48 @@
         const under = ground === 'bed' ? '&ground=bed' : '';
         exportWork('the heightmap', () => openExternal(
           `/api/worlds/${worldId}/export/heightmap?bits=${bits === 8 ? 8 : 16}${under}`, '_blank'));
+      }
+
+      function layerChoices() {
+        return [...node('export-layers-form').querySelectorAll('input[name="layer"]')];
+      }
+
+      function applyLayerPreset(preset) {
+        const layers = LAYER_PRESETS[preset];
+        for (const input of layerChoices()) input.checked = preset === 'files' || layers.includes(input.value);
+        syncLayerExport();
+      }
+
+      function syncLayerExport() {
+        const choices = layerChoices();
+        for (const button of node('export-layers-dialog').querySelectorAll('[data-layer-preset]')) {
+          const preset = button.dataset.layerPreset;
+          const layers = LAYER_PRESETS[preset];
+          const matches = choices.every(input => input.checked === (preset === 'files' || layers.includes(input.value)));
+          button.setAttribute('aria-pressed', String(matches));
+        }
+        node('export-layers-download').disabled = !choices.some(input => input.checked);
+      }
+
+      function showLayerExport(event) {
+        event.preventDefault();
+        if (!requireWorld(t('This world has no saved terrain to export'),
+          t('Open or generate a saved world before exporting its terrain.'))) return;
+        const dialog = node('export-layers-dialog');
+        if (dialog.open) return;
+        closeMenu();
+        applyLayerPreset('files');
+        dialog.showModal();
+      }
+
+      function downloadLayers(event) {
+        event.preventDefault();
+        const worldId = state.activeWorldId;
+        const query = new URLSearchParams(new FormData(event.currentTarget));
+        if (!worldId || !query.has('layer')) return;
+        node('export-layers-dialog').close();
+        return exportWork('the layer ZIP', () => openExternal(
+          `/api/worlds/${encodeURIComponent(worldId)}/export/layers?${query}`, '_blank'));
       }
 
       /* What a file exported from the open world is called: its name made

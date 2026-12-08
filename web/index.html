@@ -6683,6 +6683,7 @@
                           <details class="export-intent" data-preview-view="relief" name="export-intent">
                             <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-engine" aria-describedby="export-intent-engine-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-engine"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-engine" data-i18n="Game engines and GIS">Game engines and GIS</span><span class="export-intent-note" id="export-intent-engine-note" data-i18n="Heights and map layers for game engines and GIS tools.">Heights and map layers for game engines and GIS tools.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-layer-zip"><span class="export-item-title" data-i18n="Layer ZIP">Layer ZIP</span><span class="export-badge">ZIP</span></button>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-engine-pack"><span class="export-item-title" data-i18n="Game engine pack">Game engine pack</span><span class="export-badge">ZIP</span></button>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-gpkg"><span class="export-item-title" data-i18n="Map features in layers">Map features in layers</span><span class="export-badge">GPKG</span></button>
                           </details>
@@ -6924,6 +6925,10 @@
                           <div class="export-menu-column">
                             <section class="export-group" role="group" aria-labelledby="export-group-3d">
                               <h3 class="export-group-title" id="export-group-3d" role="presentation" data-i18n="3D and terrain">3D and terrain</h3>
+                              <button type="button" id="btn-dl-layer-zip" class="export-item" role="menuitem">
+                                <span class="export-item-text"><span class="export-item-title" data-i18n="Layer ZIP">Layer ZIP</span></span>
+                                <span class="export-badge">ZIP</span>
+                              </button>
                               <a href="#" id="btn-dl-terrain-kit" class="export-item" role="menuitem"
                                  data-tip="Native heights, coastline, water masks and available climate and natural-colour pictures, with scale information" data-i18n-attrs="data-tip">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Terrain kit">Terrain kit</span></span>
@@ -12679,6 +12684,44 @@
       <div class="flat-world-actions">
         <p class="side-note" data-keep-note data-i18n="The player edition uses the active campaign’s public maps, revealed places and published news.">The player edition uses the active campaign’s public maps, revealed places and published news.</p>
         <button type="submit" class="btn btn-primary" id="world-bible-download" data-i18n="Download World Bible">Download World Bible</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="export-layers-dialog" class="terrain-foundation-dialog" aria-labelledby="export-layers-title">
+    <header class="panel-title-row">
+      <h3 id="export-layers-title" data-i18n="Layer ZIP">Layer ZIP</h3>
+      <button type="button" id="export-layers-close" class="icon-btn" data-panel-close
+              aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <form id="export-layers-form">
+      <fieldset>
+        <legend data-i18n="Destination">Destination</legend>
+        <div class="export-layer-presets">
+          <button type="button" class="btn btn-secondary" data-layer-preset="blender" aria-pressed="false" data-i18n="Blender">Blender</button>
+          <button type="button" class="btn btn-secondary" data-layer-preset="unreal" aria-pressed="false" data-i18n="Unreal">Unreal</button>
+          <button type="button" class="btn btn-secondary" data-layer-preset="tabletop" aria-pressed="false" data-i18n="Tabletop|export">Tabletop</button>
+          <button type="button" class="btn btn-secondary" data-layer-preset="files" aria-pressed="false" data-i18n="Files">Files</button>
+        </div>
+      </fieldset>
+      <fieldset aria-describedby="export-layers-grid-note">
+        <legend data-i18n="Map layers">Map layers</legend>
+        <p id="export-layers-grid-note" class="side-note" data-i18n="Layers match the saved world grid. The ZIP lists any layers that are unavailable.">Layers match the saved world grid. The ZIP lists any layers that are unavailable.</p>
+        <div class="export-layer-options">
+          <label><input type="checkbox" name="layer" value="heightmap"><span data-i18n="16-bit heightmap with scale">16-bit heightmap with scale</span></label>
+          <label><input type="checkbox" name="layer" value="land"><span data-i18n="Land mask">Land mask</span></label>
+          <label><input type="checkbox" name="layer" value="sea"><span data-i18n="Sea mask">Sea mask</span></label>
+          <label><input type="checkbox" name="layer" value="water"><span data-i18n="Water mask">Water mask</span></label>
+          <label><input type="checkbox" name="layer" value="biome"><span data-i18n="Biome mask">Biome mask</span></label>
+          <label><input type="checkbox" name="layer" value="rainfall"><span data-i18n="Rainfall">Rainfall</span></label>
+          <label><input type="checkbox" name="layer" value="temperature"><span data-i18n="Temperature">Temperature</span></label>
+          <label><input type="checkbox" name="layer" value="night-lights"><span data-i18n="Night lights">Night lights</span></label>
+          <label><input type="checkbox" name="layer" value="rivers"><span data-i18n="River overlay">River overlay</span></label>
+          <label><input type="checkbox" name="layer" value="contours"><span data-i18n="Contour overlay">Contour overlay</span></label>
+          <label><input type="checkbox" name="layer" value="hillshade"><span data-i18n="Hillshade overlay">Hillshade overlay</span></label>
+        </div>
+      </fieldset>
+      <div class="modal-actions">
+        <button type="submit" id="export-layers-download" class="btn btn-primary" data-i18n="Download ZIP" disabled>Download ZIP</button>
       </div>
     </form>
   </dialog>

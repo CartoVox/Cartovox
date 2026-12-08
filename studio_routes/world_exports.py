@@ -1524,6 +1524,24 @@ def get_terrain_kit(world_id: str, world_dir: str, _query: Query,
                         content_type='application/zip', remove_after=True)
 
 
+def get_export_layers(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    from world.export_layers import WorldChanged, export
+    try:
+        path = export(world_dir, query.get("layer", ()))
+    except WorldChanged as exc:
+        return JsonResponse(error_body(exc), 409)
+    except FileNotFoundError:
+        return JsonResponse(error_body(Text("This world has no saved terrain to export")), 404)
+    except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as exc:
+        body = error_body(exc)
+        if "i18n" not in body:
+            body = error_body(Text("Could not prepare the layer ZIP."))
+        return JsonResponse(body, 400)
+    return FileResponse(path, download_name=f"{_stem(world_dir)}_layers.zip",
+                        content_type="application/zip", remove_after=True)
+
+
 def get_handbooks_zip(world_id: str, world_dir: str, _query: Query,
                       _params: Mapping[str, str]) -> RouteResponse:
     """The saved realm handbooks, with the distance chart between the
@@ -1726,6 +1744,7 @@ def get_composed_token_sheet(_world_id: str, world_dir: str, query: Query,
 
 
 WORLD_EXPORT_ROUTES = (
+    _world_route("/api/worlds/{world_id}/export/layers", "export/layers", get_export_layers),
     _world_route('/api/worlds/{world_id}/export/terrain-kit', 'export/terrain-kit', get_terrain_kit),
     _world_route('/api/worlds/{world_id}/export/vtt-map', 'export/vtt-map', get_vtt_map),
     _world_route('/api/worlds/{world_id}/export/roll-table', 'export/roll-table', get_roll_table),

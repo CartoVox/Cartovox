@@ -30,7 +30,8 @@ DEFAULT_GROUND = "surface"
 #: The projections a heightmap may be drawn in, as its PNG text names them:
 #: a world's sheet, or a region map's own plane (world/region_views.py).
 PROJECTION_NAMES = {"equirectangular": "Equirectangular", "laea": "Lambert azimuthal equal-area",
-                    "flat_sheet": "A window of a flat world's sheet, no projection"}
+                    "flat_sheet": "A window of a flat world's sheet, no projection",
+                    "ring_sheet": "Unrolled ring floor", "torus_sheet": "Unrolled torus surface"}
 
 
 def heightmap_levels(elevation: np.ndarray, bits: int = DEFAULT_BITS):

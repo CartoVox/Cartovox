@@ -380,29 +380,37 @@ def _roads(world_dir):
     return out
 
 
-def light_field(lights, roads, width, height):
-    """Where the lights are, 0-1 on the equirectangular sheet (H, W)."""
+def light_field(lights, roads, width, height, *, sheet=None, minimum_radius=0.0):
+    """Where the lights are, 0-1 on the native sheet (H, W).
+
+    On a globe, a light widens toward the poles. Planar worlds use frame
+    degrees for placement and follow their own edge rules.
+    """
     scale = width / SHEET_WIDTH
+    wrap_x = sheet is None or sheet.wraps
+    wrap_y = sheet is not None and sheet.wraps_y
     field = np.zeros((height, width), dtype=np.float32)
     for light in lights:
         radius, brightness = light_size(light["residents"])
-        radius *= scale
+        radius = max(radius * scale, minimum_radius)
         x = (light["lon"] + 180.0) / 360.0 * width
         y = (90.0 - light["lat"]) / 180.0 * height
         # Round on the ground: wider in pixels toward the poles.
-        stretch = 1.0 / max(math.cos(math.radians(light["lat"])), 0.125)
+        stretch = 1.0 / max(math.cos(math.radians(light["lat"])), 0.125) if sheet is None else 1.0
         reach_y = int(math.ceil(radius * 2.5))
         reach_x = int(math.ceil(radius * 2.5 * stretch))
         rows = np.arange(int(y) - reach_y, int(y) + reach_y + 1)
-        rows = rows[(rows >= 0) & (rows < height)]
         cols = np.arange(int(x) - reach_x, int(x) + reach_x + 1)
-        if not rows.size:
+        if not wrap_y:
+            rows = rows[(rows >= 0) & (rows < height)]
+        if not wrap_x:
+            cols = cols[(cols >= 0) & (cols < width)]
+        if not rows.size or not cols.size:
             continue
         dy = (rows + 0.5 - y)[:, None] / radius
         dx = (cols + 0.5 - x)[None, :] / (radius * stretch)
         glow = brightness * (np.exp(-(dx * dx + dy * dy)) + 0.6 * np.exp(-4.0 * (dx * dx + dy * dy)))
-        wrapped = cols % width
-        np.add.at(field, (rows[:, None], wrapped[None, :]), glow.astype(np.float32))
+        np.add.at(field, (rows[:, None] % height, cols[None, :] % width), glow.astype(np.float32))
     if roads:
         threads = Image.new("L", (width, height), 0)
         pen = ImageDraw.Draw(threads)
@@ -411,13 +419,20 @@ def light_field(lights, roads, width, height):
             for (x0, y0), (x1, y1) in zip(pixels, pixels[1:]):
                 # A step across the date line is the road going round, not
                 # a line across the whole sheet.
-                if abs(x1 - x0) > width / 2:
+                if (wrap_x and abs(x1 - x0) > width / 2
+                        or wrap_y and abs(y1 - y0) > height / 2):
                     continue
                 pen.line([(x0, y0), (x1, y1)], fill=255, width=1)
         threads = threads.filter(ImageFilter.GaussianBlur(0.6 * max(scale, 0.5)))
         field += np.asarray(threads, dtype=np.float32) * (ROAD_BRIGHTNESS / 255.0)
     # Overlapping glows saturate rather than clip.
     return 1.0 - np.exp(-1.6 * field)
+
+
+def saved_light_field(world_dir, width, height, *, sheet=None, minimum_radius=0.0):
+    """Saved town and road lights before any day/night shading is applied."""
+    return light_field(town_lights(world_dir), _roads(world_dir), width, height,
+                       sheet=sheet, minimum_radius=minimum_radius)
 
 
 def night_sheet(world_dir, season, hour, width=SHEET_WIDTH):
@@ -436,7 +451,7 @@ def night_sheet(world_dir, season, hour, width=SHEET_WIDTH):
     sun = sun_direction(cfg, setup, season_day(world_dir, season) or 0.0, hour)
     moon = is_exomoon(cfg)
     height = width // 2
-    lit_all = light_field(town_lights(world_dir), _roads(world_dir), width, height)
+    lit_all = saved_light_field(world_dir, width, height)
     lat_all = 90.0 - (np.arange(height) + 0.5) * 180.0 / height
     lon = -180.0 + (np.arange(width) + 0.5) * 360.0 / width
     # A disc's sun rides over its climate's latitudes (world/disc_shape.py

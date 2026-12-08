@@ -141,6 +141,7 @@
     "btn-dl-interactive": "MODE:export",
     "btn-dl-kml": "MODE:export",
     "btn-dl-large-map": "MODE:export",
+    "btn-dl-layer-zip": "MODE:export",
     "btn-dl-map-pack": "MODE:export",
     "btn-dl-mbtiles": "MODE:export",
     "btn-dl-mercator": "MODE:export",
