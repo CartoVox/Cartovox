@@ -184,7 +184,14 @@ def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
     places = []
     ordered = fixed + towns
     if names.get("capital_moves"):
-        ordered.sort(key=lambda item: item[1] != "Capital")
+        # Retain realm order for the world's first suggested journey.
+        owners = {move["seat"]: int(key[1:]) for key, move in names["capital_moves"].items()}
+        def capital_order(item):
+            key, tier, _ = item
+            if tier != "Capital":
+                return (1, 0)
+            return (0, owners[key] if key in owners else int(key[1:]))
+        ordered.sort(key=capital_order)
     for place_id, tier, row in ordered:
         coast_value = row.get("coast_distance_km")
         coast = float(coast_value) if coast_value is not None else 1.0e9

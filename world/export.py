@@ -98,23 +98,23 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                       if (row.get("row"), row.get("col")) == (seat.get("row"), seat.get("col"))), None)
         if found is not None:
             capitals.append((found[0], found[1], f"C{owner}", found[0]))
-    from .nations import capital_moves, civilisation_places
+    from .nations import capital_moves, civilisation_places, settlement_roles
     moves = capital_moves(named)
+    roles = settlement_roles(named)
     if moves:
         places_by_id = dict(civilisation_places(civ))
-        former = [(cid, site, fallback) for cid, site, key, fallback in capitals
-                  if key in moves and moves[key] != cid]
         capitals = [(moves[key], places_by_id[moves[key]], key, moves[key])
                     if key in moves else (cid, site, key, fallback)
                     for cid, site, key, fallback in capitals]
-        for cid, site, fallback in former:
-            if cid in moves.values():
+        for cid, role in roles.items():
+            if role != "City":
                 continue
+            site = places_by_id[cid]
             lon, lat = site_lonlat(*site_cell(site), grid.w, grid.h)
             features.append({
                 "type": "Feature",
                 "geometry": {"type": "Point", "coordinates": [round(lon, 4), round(lat, 4)]},
-                "properties": {"id": cid, "name": named_cities.get(cid, fallback), "type": "City",
+                "properties": {"id": cid, "name": named_cities.get(cid, cid), "type": "City",
                                "character": site.get("kind", "Agrarian Hearth"),
                                "elevation_m": _place_elevation(site)},
             })
@@ -145,7 +145,7 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     # towns: its regional centres are then the top of the settlement
     # hierarchy, and without them the export would hold no place at all.
     for i, c in enumerate(_uncapitalled_centres(civ), 1):
-        if moves and f"s{i}" in {feature["properties"].get("id") for feature in features}:
+        if f"s{i}" in roles:
             continue
         features.append({
             "type": "Feature",
@@ -812,7 +812,7 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     # No capitals (realms left to the author): draw the regional centres, as
     # the GeoJSON lists them, so the sheet is not a map without a town.
     for i, c in enumerate(_uncapitalled_centres(civ), 1):
-        if any(cid == f"s{i}" for cid, _site, _radius in drawn):
+        if f"s{i}" in roles:
             continue
         cy, cx = (value * scale for value, scale in zip(site_cell(c), (sy, sx)))
         city_name = _centre_name(named_cities, i)

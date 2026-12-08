@@ -236,7 +236,7 @@ def measure_realm_geography(grid, land, elev, hydro, civ, settle, fant,
 
 def measure_natural_region_links(
         physiographic_region, regions, realm_geography,
-        cradles, secondary_centres) -> Dict[str, Any]:
+        cradles, secondary_centres, *, names=None, towns=()) -> Dict[str, Any]:
     """Invert measured overlap and locate generated settlement pages.
 
     The result is deliberately compact and identifier-based. Compendium rendering
@@ -266,11 +266,16 @@ def measure_natural_region_links(
 
     region_map = np.asarray(physiographic_region)
     if region_map.ndim == 2:
-        for kind, prefix, rows in (
+        from .nations import settlement_roles
+        roles = settlement_roles(names or {})
+        for default, prefix, rows in (
                 ("capital", "C", cradles or []),
-                ("secondary_centre", "s", secondary_centres or [])):
+                ("secondary_centre", "s", secondary_centres or []),
+                (None, "t", towns if roles else ())):
             for index, settlement in enumerate(rows, 1):
-                if not isinstance(settlement, dict):
+                key = f"{prefix}{index}"
+                kind = roles.get(key, default)
+                if not kind or not isinstance(settlement, dict):
                     continue
                 try:
                     row = int(settlement["row"])
@@ -286,7 +291,7 @@ def measure_natural_region_links(
                 region_id = str(region_rows[region_index].get("id") or "")
                 if region_id in links:
                     links[region_id]["settlements"].append({
-                        "id": f"{prefix}{index}", "kind": kind})
+                        "id": key, "kind": kind.lower()})
 
     return links
 

@@ -1997,6 +1997,8 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
                     provinces.setdefault(member, row)
     media = media or {}
     written = set()
+    from .nations import settlement_roles
+    roles = settlement_roles(names)
 
     def _path(city_name, i):
         base = page_stem(city_name, "cities") or f"City_{i}"
@@ -2022,11 +2024,11 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         lines = _page_properties(
             "settlement", ident=cid, realm=f"[[{realm}]]" if realm else None,
             culture=_culture_link(culture, culture_target) if culture else None,
-            role="capital", location=(c.get("lat"), c.get("lon")))
+            role=roles.get(cid, "capital").lower(), location=(c.get("lat"), c.get("lon")))
         lines += [
             f"# {name}",
             "",
-            role,
+            "**Role**: City" if roles.get(cid) == "City" else role,
             f"**Coordinates**: `{_fmt_coord(c.get('lat', 0), c.get('lon', 0))}`",
             f"**Character**: {c.get('kind', 'settlement')}",
             f"**Biome**: {c.get('biome', '—')}",
@@ -2078,13 +2080,13 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
         name = city_names.get(sid) or f"Settlement {i + 1}"
         realm = capital_of.get(sid)
         lines = _page_properties("settlement", ident=sid, realm=realm,
-                                 role="capital" if realm else "secondary centre",
+                                 role=roles.get(sid, "capital" if realm else "secondary centre").lower(),
                                  location=(c.get("lat"), c.get("lon")))
         lines += [
             f"# {name}",
             "",
             f"**Role**: Capital of {realm} · secondary centre" if realm else
-            "**Role**: Secondary centre / trade-founded town",
+            "**Role**: City" if roles.get(sid) == "City" else "**Role**: Secondary centre / trade-founded town",
             f"**Coordinates**: `{_fmt_coord(c.get('lat', 0), c.get('lon', 0))}`",
             f"**Character**: {c.get('kind', 'settlement')}",
             f"**Biome**: {c.get('biome', '—')}",
@@ -2118,16 +2120,17 @@ def _write_city_files(cities_dir: str, lore: dict, stats: dict,
     for i, c in enumerate(stats.get("towns", [])):
         tid = f"t{i + 1}"
         realm = capital_of.get(tid)
-        if tid not in described and not realm:
+        if tid not in described and not realm and tid not in roles:
             continue
         name = city_names.get(tid) or f"Town {i + 1}"
         lines = _page_properties("settlement", ident=tid, realm=realm,
-                                 role="capital" if realm else "town",
+                                 role=roles.get(tid, "capital" if realm else "town").lower(),
                                  location=(c.get("lat"), c.get("lon")))
         lines += [
             f"# {name}",
             "",
-            f"**Role**: Capital of {realm} · town" if realm else "**Role**: Town",
+            f"**Role**: Capital of {realm} · town" if realm else
+            "**Role**: City" if roles.get(tid) == "City" else "**Role**: Town",
             f"**Coordinates**: `{_fmt_coord(c.get('lat', 0), c.get('lon', 0))}`",
             f"**Character**: {c.get('kind', 'settlement')}",
             f"**Biome**: {c.get('biome', '—')}",
@@ -2338,8 +2341,7 @@ def _land_page_body(identity, landform, centroid, detail, title, links, realm_li
                     if settlement_id.startswith("C") else
                     "Settlement " + settlement_id[1:])
         name = str(city_names.get(settlement_id) or fallback)
-        role = ("capital" if settlement.get("kind") == "capital"
-                else "secondary centre")
+        role = {"capital": "capital", "city": "city"}.get(settlement.get("kind"), "secondary centre")
         settlement_lines.append(f"- [[{name}]] — {role}")
     lines.extend(settlement_lines or ["- *No generated settlement lies inside this region.*"])
 

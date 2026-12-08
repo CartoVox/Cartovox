@@ -422,6 +422,12 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells, *, projection) -
     from .route_kinds import (ROAD_KIND_LABELS, kinds_of, rail_kind, RAIL_KIND_LABELS,
                               WALL_KIND_LABELS, wall_kind)
     kinds = kinds_of(classes, getattr(settle, "road_kind", None))
+    from .nations import civilisation_places, settlement_roles
+    roles = settlement_roles(inputs.get("names") or {})
+    settlements = {"Capital": [], "City": [], "Town": []}
+    for key, site in civilisation_places(civ):
+        default = {"C": "Capital", "s": "City", "t": "Town"}[key[0]]
+        settlements[roles.get(key, default)].append(site)
     land_total = 0
 
     for plate in plates:
@@ -437,10 +443,10 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells, *, projection) -
         FID = crop(np.asarray(fantasy.id_map))
 
         # -- settlements and works
-        tiers = [("capital", "Seat of a realm", 3, getattr(civ, "cradles", []) or []),
-                 ("city", "City", 2, getattr(civ, "secondary", []) or [])]
+        tiers = [("capital", "Seat of a realm", 3, settlements["Capital"]),
+                 ("city", "City", 2, settlements["City"])]
         if stamped:
-            tiers.append(("town", "Town", 1, getattr(civ, "towns", []) or []))
+            tiers.append(("town", "Town", 1, settlements["Town"]))
         for key, label, tier, records in tiers:
             inside = [rec for rec in records if _in(rec, window)]
             if not inside:

@@ -439,7 +439,7 @@ def capital_moves(names: Mapping[str, Any]) -> Mapping[str, str]:
 def settlement_roles(names: Mapping[str, Any]) -> Dict[str, str]:
     """Only the city roles changed by moving a seat, keyed by settlement id."""
     moves = (names.get("capital_moves") or {}).values()
-    roles = {move["origin"]: "City" for move in moves if move["origin"]}
+    roles = {city: "City" for move in moves for city in move["former"]}
     roles.update((move["seat"], "Capital") for move in moves)
     return roles
 
@@ -486,13 +486,18 @@ def apply_capital_move(grid, land, realm, settlement, operation, moves, politica
         return {"status": "unmatched"}
 
     realm_key = f"C{owner + 1}"
-    if cell == origin_cell:
-        moves.pop(realm_key, None)
-        political_seats.pop(owner, None)
+    previous = moves.get(realm_key)
+    if previous:
+        old = previous["seat"]
+        former = list(previous["former"])
     else:
-        origin = next((key for key, row in places.items()
-                       if (row["row"], row["col"]) == origin_cell), None)
-        moves[realm_key] = {"origin": origin, "seat": place_id}
+        old = next((key for key, row in places.items()
+                    if (row["row"], row["col"]) == origin_cell), None)
+        former = []
+    if old != place_id:
+        if old and old not in former:
+            former.append(old)
+        moves[realm_key] = {"seat": place_id, "former": [city for city in former if city != place_id]}
         political_seats[owner] = cell
     return {"status": "applied", "realm_id": owner}
 
@@ -1020,12 +1025,14 @@ def stage_operation(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
 
     ``assign`` gives painted ground (``path``/``radius_km``/``fill``) to
     ``target`` (a realm value, or ``"wilderness"``); ``remove`` takes a
-    nation away (its capital steps down to a town); ``merge`` is both:
-    ``nation`` is removed and ``into`` is given the ground it held. The
+    nation away (its capital steps down to a town); ``merge`` removes
+    ``nation`` and gives its ground to ``into``. ``make_capital`` moves
+    the political seat to another settlement on the nation's ground. The
     records go to the Sculptor's pending list and are applied by one
     rebuild of the peoples; nothing is written here.
     """
     from .feature_realm import build_realm_feature_operation
+    from .ui_text import Text
     manifest = load_manifest(world_dir) or {}
     revision = str(manifest.get("active_revision") or "legacy")
     expected = body.get("active_revision")
@@ -1044,7 +1051,6 @@ def stage_operation(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         return staged["operation"]
 
     if action == "make_capital":
-        from .ui_text import Text
         from .settlement_site import site_lonlat
         nation = _nation(listing, body.get("nation"))
         destination = body.get("settlement")
@@ -1101,7 +1107,7 @@ def stage_operation(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                                 f"{nation['name']} is no longer founded and {into['name']} "
                                 "takes the ground it held. Its capital and towns stay as places.")}}
     if action != "assign":
-        raise ValueError("A nation edit is assign, remove or merge")
+        raise ValueError(Text("Unknown edit."))
     target_value = body.get("target")
     target = None if target_value in (WILDERNESS, None, "", -1) else _nation(listing, target_value)
     fill = str(body.get("fill") or "line")

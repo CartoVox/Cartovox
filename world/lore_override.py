@@ -530,7 +530,10 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
             if names is not None:
                 names["world"] = new
 
-    # --- cities: C<index> is a capital; s<index> is a local settlement ---
+    # A city's rename reaches the realm lore only while it holds that seat.
+    from .nations import capital_moves
+    moves = capital_moves(names or {})
+    capital_realms = {city: realm for realm, city in moves.items()}
     for key, new in (renames.get("cities") or {}).items():
         target = str(key)
         new_name = str(new)
@@ -549,9 +552,7 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
         # Capital names are duplicated in generated realm lore. Include that
         # canonical value in the same substitution map; local settlements do
         # not have a realm object and are still valid stable-name targets.
-        from .nations import capital_moves
-        moves = capital_moves(names or {})
-        realm_key = next((realm for realm, city in moves.items() if city == target), None)
+        realm_key = capital_realms.get(target)
         if realm_key is None and target not in moves and str(key) not in moves:
             realm_key = target
         idx = _index_of_realm(realms, realm_key) if realm_key else None
@@ -1034,6 +1035,8 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             locked_culture_ids.add(str(culture["id"]))
             locked_culture_targets[str(key)] = str(culture["id"])
 
+    from .nations import capital_moves
+    moves = capital_moves(names or {})
     # --- field merges FIRST, matched against the generated names -------
     for key, fields in (ov.get("realms") or {}).items():
         r = _find(out.get("realms", []), key)
@@ -1048,9 +1051,10 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             for field, value in fields.items():
                 if field in (FIELD_STATUS_KEY, "government", "government_design"):
                     continue
-                if field == "capital" and r.get("provenance", {}).get("realm_owner_id") is not None:
-                    from .nations import capital_moves
-                    if f"C{r['provenance']['realm_owner_id'] + 1}" in capital_moves(names or {}):
+                if field == "capital" and moves:
+                    from .nations import realm_value_of
+                    owner = realm_value_of(r.get("id"), out)
+                    if owner is not None and f"C{owner + 1}" in moves:
                         continue
                 if field == "name":
                     continue  # a realm is renamed under renames, so its prose and map follow
@@ -1137,8 +1141,6 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
         index = _index_of_realm(out.get("realms", []), str(key))
         if index is not None:
             mark_author_fields(out["realms"][index], ["name"])
-    from .nations import capital_moves
-    moves = capital_moves(names or {})
     capital_realms = {city: realm for realm, city in moves.items()}
     for key in (renames.get("cities") or {}):
         realm_key = capital_realms.get(str(key), str(key) if str(key) not in moves else None)
@@ -1381,11 +1383,13 @@ def _plan_ink(names: Dict[str, Any], lore: Dict[str, Any], hearths: int) -> Tupl
     seats the plans are drawn for and of their realms and peoples, given
     how many ``hearths`` (cradles) the summary holds. A town without a plan,
     a river or a sea renamed leaves every sheet as it was."""
+    from .nations import settlement_roles
+    moved = settlement_roles(names or {})
     def planned(bucket: str) -> Dict[str, Any]:
         return {key: value for key, value in ((names or {}).get(bucket) or {}).items()
-                if str(key)[:1] in ("C", "s")}
+                if str(key)[:1] in ("C", "s") or (bucket == "cities" and key in moved)}
     cities = planned("cities")
-    seats = {str(value) for key, value in cities.items() if str(key).startswith("s")}
+    seats = {str(value) for key, value in cities.items() if str(key).startswith("s") or key in moved}
     realms = []
     for index, realm in enumerate(lore.get("realms") or [], 1):
         if not isinstance(realm, dict):

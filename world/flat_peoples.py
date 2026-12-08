@@ -533,8 +533,9 @@ def summary(grid, result) -> Dict[str, Any]:
         "world_name": names.get("world"),
         "places": places,
         "counts": {
-            "capitals": len(civ.cradles), "regional_centres": len(civ.secondary),
-            "towns": len(getattr(civ, "towns", []) or []),
+            "capitals": sum(p["tier"] == "capital" for p in places),
+            "regional_centres": sum(p["tier"] == "regional centre" for p in places),
+            "towns": sum(p["tier"] == "town" for p in places),
             "roads": len(getattr(settle, "roads", []) or []),
             "sea_lanes": len(getattr(settle, "sea_lanes", []) or []),
             "realms": len(realms),

@@ -190,8 +190,10 @@ def _population(town: Mapping[str, Any]) -> int:
 def people(world, realm: _Realm) -> Dict[str, Any]:
     residents = _residents(world, realm)
     tiers = []
-    for tier, label in (("Capital", Text("Capital")), ("Regional centre", Text("Regional centres")),
-                        ("Town", Text("Towns"))):
+    labels = [("Capital", Text("Capital")), ("Regional centre", Text("Regional centres")), ("Town", Text("Towns"))]
+    if any(town["tier"] == "City" for town in realm.towns):
+        labels.insert(1, ("City", Text("Cities")))
+    for tier, label in labels:
         rows = [town for town in realm.towns if town["tier"] == tier]
         tiers.append({"tier": tier, "label": label, "count": len(rows),
                       "people": sum(_population(town) for town in rows)})

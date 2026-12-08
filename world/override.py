@@ -3429,7 +3429,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     stats["natural_region_links"] = measure_natural_region_links(
         physiography["region_map"], physiography["regions"],
         stats["realm_geography"], stats.get("cradles") or [],
-        stats.get("secondary_centres") or [])
+        stats.get("secondary_centres") or [], names=named, towns=stats.get("towns") or [])
 
     step("forging world lore, geopolitics, history, and Obsidian vault",
          phase="lore")

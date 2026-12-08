@@ -220,7 +220,7 @@ def write_lore(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any],
         physiographic_region=region_map, physiographic_regions=regions if regions else None)
     world_summary["natural_region_links"] = measure_natural_region_links(
         region_map, regions, world_summary["realm_geography"], world_summary["cradles"],
-        world_summary["secondary_centres"])
+        world_summary["secondary_centres"], names=named, towns=world_summary.get("towns") or [])
     if physiography:
         world_summary["physiography"] = {key: value for key, value in physiography.items()
                                          if key not in ("region_map", "regions")}
