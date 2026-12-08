@@ -44,6 +44,7 @@ import numpy as np
 
 from . import continent_sculpt as cs
 from . import region_maps as rm
+from . import sculpt_terrace
 
 
 def paint_step(steps: Sequence[rm.StepFrame], requested: Optional[int] = None) -> int:
@@ -162,6 +163,14 @@ def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
     steps = plan["steps"]
     grid = plan["grid"]
     k = paint_step(steps, step)
+    if raw.get("fill") == "whole":
+        raw = {**raw, "terrace_area": sculpt_terrace.region_area(plan["shape"])}
+        # Use a stored step that fits the measurement budget for the entire
+        # extent, even when zoomed in to a finer procedural step.
+        fitting = [sf.step for sf in steps[:k + 1]
+                   if sf.frame.h * sf.frame.w <= cs.MAX_BOX_CELLS]
+        if fitting:
+            k = fitting[-1]
     sf = steps[k]
     frame = sf.frame
     where = {"map": "region", "region": rid, "level": level, "step": int(k),

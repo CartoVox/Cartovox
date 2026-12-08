@@ -66,6 +66,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from . import sculpt_terrace
 from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, MIN_RADIUS_KM,
                             SMOOTH_LENGTH_SHARE,
                             STROKE_TOOLS, WOODLAND_TOOLS, CLIFF_FACE_SHARE, PortableNoise,
@@ -171,6 +172,8 @@ def validate_fold(operation: Mapping[str, Any]) -> Dict[str, Any]:
         params = validate_stroke(operation, min_radius_km=_min_radius(operation))
         if params["tool"] not in TOOLS:
             raise ValueError("A continent edit moves the ground: forests are painted on the world")
+        if params["fill"] == "whole" and params.get("area") is None:
+            raise ValueError("A whole-region pass needs its region outline")
     _made_on(operation.get("made_on"))
     fold = operation.get("fold")
     if not isinstance(fold, Mapping):
@@ -271,6 +274,23 @@ def box_on(frame, params: Mapping[str, Any], row0: int, row1: int, col0: int, co
     its radius (an equal-area plane stretches distance up to about that) and
     ``pad_cells``; None when it reaches none of them. Slices are relative to
     ``row0`` and ``col0``."""
+    if params["tool"] == "deterrace":
+        pad_cells = max(pad_cells, sculpt_terrace.TREAD_CELLS + 1)
+    if params.get("fill") == "whole":
+        area = params["area"]
+        if (area.lat0, area.lon0) != (frame.lat0, frame.lon0):
+            # A plane rectangle on one map is curved on another. The
+            # weights check the stored extent in its own projection.
+            return slice(0, row1 - row0), slice(0, col1 - col0)
+        x0, x1, y0, y1 = area.bounds_km
+        cell = frame.cell_km
+        top = max(row0, math.floor((frame.y_max_km - y1) / cell) - pad_cells)
+        bottom = min(row1, math.ceil((frame.y_max_km - y0) / cell) + pad_cells)
+        left = max(col0, math.floor((x0 - frame.x_min_km) / cell) - pad_cells)
+        right = min(col1, math.ceil((x1 - frame.x_min_km) / cell) + pad_cells)
+        if top >= bottom or left >= right:
+            return None
+        return slice(top - row0, bottom - row0), slice(left - col0, right - col0)
     points = _points(params)
     lat = np.array([p[0] for p in points])
     lon = np.array([p[1] for p in points])
@@ -338,6 +358,8 @@ def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
     shape): the capsule its path sweeps on the sphere through the brush's
     falloff, combined by maximum along the stroke, with its pressure and a
     cliff's face, as ``sculpt_stroke.stroke_weights`` weighs a world's cells."""
+    if params.get("fill") == "whole":
+        return sculpt_terrace.area_mask(params["area"], lat, lon, params["planet_radius_km"])
     if params.get("polygon"):
         return _polygon_weights(params, lat, lon)
     if params["tool"] == "stamp":
@@ -454,6 +476,12 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
         new = np.where(h > target, h + (target - h) * w * strength, h)
     elif tool == "terrace":
         new = h + (terrace(h, params["step_m"]) - h) * w * strength
+    elif tool == "reterrace":
+        target = sculpt_terrace.quantise(h, params["step_m"], params["softness"])
+        new = h + (target - h) * w * strength
+    elif tool == "deterrace":
+        ramps = sculpt_terrace.deterraced_ground(z if reached is None else np.where(reached, z, 0.0))
+        new = h + (ramps[selected] - h) * w * strength
     elif tool in ("canyon", "mesa"):
         face = w ** 4
         target = h - abs(delta) if tool == "canyon" else params["target_m"]
@@ -555,6 +583,8 @@ def stroke_params(operation: Mapping[str, Any], planet_radius_km: float,
     params = validate_stroke(operation, min_radius_km=_min_radius(operation))
     if params["tool"] not in TOOLS:
         raise ValueError("A continent edit moves the ground: forests are painted on the world")
+    if params["fill"] == "whole" and params.get("area") is None:
+        raise ValueError("A whole-region pass needs its region outline")
     params["planet_radius_km"] = float(planet_radius_km)
     params["gravity_ms2"] = gravity_ms2
     return params

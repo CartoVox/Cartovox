@@ -36,12 +36,13 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
+from . import sculpt_terrace
 
 #: Every painted tool. Their meanings are spelled out in :func:`apply_stroke`.
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
     "land", "sea", "terrace", "cliff", "forest", "clearing", "canyon", "mesa",
-    "crater", "weather", "erode", "shore", "stamp",
+    "crater", "weather", "erode", "shore", "stamp", *sculpt_terrace.TOOLS,
 )
 #: Weather wears crests down to the smoothed ground at full strength and
 #: fills hollows toward it at this share: material comes off the heights
@@ -78,7 +79,7 @@ PRESSURE = ("none", "strength", "size", "both")
 CLIFF_SIDES = ("left", "right")
 #: How a stroke's points are read: a line swept by the brush, or the corners
 #: of a shape it fills.
-FILLS = ("line", "polygon")
+FILLS = ("line", "polygon", "whole")
 POLYGON_FALLOFFS = ("hard", "inward-v1")
 #: A cliff's face is one grid cell wide, or this share of the brush when
 #: that is wider, so a big brush still reads as a scarp and not a slope.
@@ -254,8 +255,12 @@ def validate_stroke(operation: Mapping[str, Any], *,
     if tool not in STROKE_TOOLS:
         raise ValueError(
             f"A painted stroke needs a tool ({', '.join(STROKE_TOOLS)})")
-    raw = operation.get("path")
-    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)) or not raw:
+    fill = str(operation.get("fill") or "line")
+    if fill not in FILLS or (fill == "whole" and tool not in sculpt_terrace.TOOLS):
+        raise ValueError("A painted stroke is a line or a filled polygon")
+    raw = operation.get("path", [])
+    if (not isinstance(raw, Sequence) or isinstance(raw, (str, bytes))
+            or (not raw and fill != "whole")):
         raise ValueError("A painted stroke needs at least one point")
     if len(raw) > MAX_STROKE_NODES:
         raise ValueError(
@@ -291,9 +296,6 @@ def validate_stroke(operation: Mapping[str, Any], *,
     side = str(operation.get("side") or "left")
     if side not in CLIFF_SIDES:
         raise ValueError("A cliff rises on the left or the right of its line")
-    fill = str(operation.get("fill") or "line")
-    if fill not in FILLS:
-        raise ValueError("A painted stroke is a line or a filled polygon")
     polygon_falloff = str(operation.get("polygon_falloff") or "hard")
     if polygon_falloff not in POLYGON_FALLOFFS:
         raise ValueError("Polygon falloff must be hard or inward-v1")
@@ -345,6 +347,15 @@ def validate_stroke(operation: Mapping[str, Any], *,
         from .sculpt_stamp import validate as validate_stamp
         params.update(validate_stamp(operation))
         params["pressure"] = "none"
+    if tool == "reterrace":
+        params["softness"] = _number(operation, "softness", 0.2, 0.0, 1.0,
+                                     "terrace softness")
+    if tool == "deterrace":
+        # Its reconstruction anchors the coast and only reads land treads.
+        params["affect"] = "land"
+        params["keep_coast"] = False
+    if fill == "whole" and "terrace_area" in operation:
+        params["area"] = sculpt_terrace.validate_area(operation["terrace_area"])
     return params
 
 
@@ -464,6 +475,11 @@ def stroke_weights(grid, params: Mapping[str, Any]
         return polygon_weights(grid, params["polygon"],
             radius_km=params["radius_km"], hardness=params["hardness"],
             feather=params.get("polygon_falloff") == "inward-v1")
+    if params["fill"] == "whole":
+        area = params.get("area")
+        weights = (sculpt_terrace.area_mask(area, grid.lat2d_deg, grid.lon2d_deg, grid.radius_km)
+                   if area is not None else np.broadcast_to(1.0, (grid.h, grid.w)))
+        return weights, 0, grid.h - 1
     if params["tool"] == "stamp":
         return stamp_weights(grid, params)
     nodes = params["nodes"]
@@ -743,6 +759,14 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
         new = np.where(h > target, h + (target - h) * w * strength, h)
     elif tool == "terrace":
         new = h + (terrace(h, params["step_m"]) - h) * w * strength
+    elif tool == "reterrace":
+        target = sculpt_terrace.quantise(h, params["step_m"], params["softness"])
+        new = h + (target - h) * w * strength
+    elif tool == "deterrace":
+        ramps = sculpt_terrace.deterraced_ground(out, wrap_x=getattr(grid, "wraps", True),
+                                                 wrap_y=getattr(grid, "wraps_y", False),
+                                                 limit=max(out.shape))
+        new = h + (ramps[first:last + 1][selected] - h) * w * strength
     elif tool == "cliff":
         # The weights already hold the face and the tableland behind it
         # (stroke_weights); the height is the cliff's, the low side has w 0.
@@ -838,6 +862,8 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
     if params["tool"] == "stamp":
         from .sculpt_stamp import describe
         return describe(params)
+    if params["fill"] == "whole":
+        return f"{params['tool']} · whole {'region' if params.get('area') else 'map'}"
     if params["fill"] == "polygon":
         line = (f"{params['tool']} · polygon, {len(nodes)} corners"
                 f" · {round(params['radius_km']):,} km brush")
