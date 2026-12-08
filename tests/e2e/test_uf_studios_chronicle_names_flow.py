@@ -23,6 +23,7 @@ def test_studios_opens_trees_and_creates_a_faith_and_cult(atlas_page):
         page.locator('#le-tree-new').click()
         page.locator('#le-tree-name').fill(name)
         page.locator('#le-tree-type').select_option(kind)
+        expect(page.locator('#le-tree-current-type')).to_have_text(kind)
         if kind == 'Cult':
             page.locator(f'[data-tree-parent="{faith["id"]}"]').check()
         page.locator('#le-tree-save').click()
@@ -142,6 +143,13 @@ def test_naming_suggestion_wraps_and_previews_before_saving(atlas_page):
     label = dialog.locator('#name-preview-map-label')
     expect(label).to_be_visible()
     expect(label).to_have_text(name)
+    pin = dialog.locator('.name-preview-pin').bounding_box()
+    plate = dialog.locator('#name-preview-map-image').bounding_box()
+    place = summary['cradles'][0]
+    assert pin['x'] + pin['width'] / 2 == pytest.approx(
+        plate['x'] + plate['width'] * (place['lon'] + 180) / 360, abs=.15)
+    assert pin['y'] + pin['height'] / 2 == pytest.approx(
+        plate['y'] + plate['height'] * (90 - place['lat']) / 180, abs=.15)
     assert not changes
     expect(canonical.first).to_contain_text('Westhaven')
     dialog.get_by_role('button', name='Cancel', exact=True).click()

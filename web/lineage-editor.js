@@ -104,7 +104,12 @@
             </label>
             <div class="lore-form-grid">
               <label data-i18n="Name">Name <input id="le-tree-name" maxlength="120"></label>
-              <label data-i18n="Type">Type <select id="le-tree-type"></select></label>
+              <label><span data-i18n="Type">Type</span>
+                <span class="lineage-branch-choice">
+                  <span id="le-tree-current-type" aria-hidden="true"></span>
+                  <select id="le-tree-type" data-picker-threshold="0"></select>
+                </span>
+              </label>
             </div>
             <fieldset class="lineage-parents"><legend data-i18n="Parent branches">Parent branches <span id="le-tree-parent-count"></span></legend>
               <p class="side-note" data-i18n="Choose up to four origins. Leave all unchecked for a root.">Choose up to four origins. Leave all unchecked for a root.</p>
@@ -129,6 +134,7 @@
       group.addEventListener('toggle', ()=>{ if (group.open) load(); });
       node('le-tree-kind').addEventListener('change', ()=>{kind=node('le-tree-kind').value; selected=null; zoom=null; render();});
       node('le-tree-node').addEventListener('change', ()=>{ selected=node('le-tree-node').value; fill(); draw(); });
+      node('le-tree-type').addEventListener('change', sayChoices);
       node('le-tree-new').addEventListener('click', ()=>{selected=null;fill();status('New branch: save to add it to this world.');node('le-tree-name').focus();});
       node('le-tree-save').addEventListener('click', keep);
       node('le-tree-remove').addEventListener('click', remove);
@@ -177,7 +183,7 @@
       }
       doc.defaultView.addEventListener('atlas:interface-language-changed', () => {
         if (group.open) {
-          saySelected();
+          sayChoices();
           draw();
         }
       });
@@ -266,17 +272,18 @@
       const current=rows().find(r=>r.id===selected);
       node('le-tree-heading').textContent=current?t('Edit branch'):t('New branch');
       node('le-tree-node').value=current?.id||'';
-      saySelected();
       node('le-tree-name').value=current?.name||'';node('le-tree-description').value=current?.description||'';
       const type=current?.kind||(kind==='languages'?'Language':'Faith');
       node('le-tree-type').innerHTML=(data?.kinds?.[kind]||[]).map(k=>`<option value="${esc(k)}" data-i18n="${esc(k)}" ${k===type?'selected':''}>${esc(t(k))}</option>`).join('');
+      sayChoices();
       node('le-tree-parents').innerHTML=options(rows().filter(r=>r.id!==selected));
       for(const option of node('le-tree-parents').options)option.selected=(current?.parent_ids||[]).includes(option.value);
       node('le-tree-parent-options').innerHTML=rows().filter(r=>r.id!==selected).map(r=>`<label class="lineage-parent"><input type="checkbox" data-tree-parent="${esc(r.id)}"><span>${esc(r.name)}<small data-i18n="${esc(r.kind)}">${esc(t(r.kind))}</small></span></label>`).join('')||'<p class="side-note" data-i18n="No other branches yet. This branch starts a tree.">No other branches yet. This branch starts a tree.</p>';
       syncBranchControls();
     }
-    function saySelected() {
+    function sayChoices() {
       node('le-tree-current').textContent = rows().find(row => row.id === selected)?.name || t('New branch');
+      node('le-tree-current-type').textContent = t(node('le-tree-type').value);
     }
     function render() {
       node('le-tree-node').innerHTML='<option value="" data-i18n="New branch">New branch</option>'+options(rows(),selected);
