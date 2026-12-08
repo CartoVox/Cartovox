@@ -1800,8 +1800,7 @@ class MapEditor {
 
   async loadLakeSuggestions() {
     const world = this.currentWorldId;
-    const revision = this.currentRevision();
-    const survey = { world, revision, status: editorText('Looking for lake basins…') };
+    const survey = { world, status: editorText('Looking for lake basins…') };
     this.lakeSurvey = survey;
     if (!world) {
       survey.status = editorText('Lake suggestions need saved terrain and water.');
@@ -1810,8 +1809,9 @@ class MapEditor {
     }
     this.renderLakeSuggestions();
     try {
-      const data = await this.requestLakeSuggestions(survey, { active_revision: revision });
+      const data = await this.requestLakeSuggestions(survey, {});
       if (this.lakeSurvey !== survey) return;
+      survey.revision = data.active_revision;
       survey.basins = data.basins;
       survey.selected = data.basins[0];
       survey.level = survey.selected?.max_m;
@@ -7805,7 +7805,7 @@ class MapEditor {
     this.updateEditsBadge();
     this.loadRiverLineOutcomes();
     this.loadWaterworks();
-    if (this.activeTool === 'lake-suggestions' && this.lakeSurvey?.revision !== this.currentRevision()) {
+    if (this.activeTool === 'lake-suggestions' && this.lakeSurvey?.revision !== this.appliedRevision) {
       this.loadLakeSuggestions();
     }
   }

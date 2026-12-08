@@ -232,6 +232,7 @@ def test_suggested_basin_fills_at_the_staged_level_and_edit_can_be_removed(atlas
     assert not read_json(str(path), {}).get("feature_removals")
     assert all(not row["routing"].get("authored_level")
                for row in read_json(str(graph_path), {})["lakes"])
+    atlas_page.wait_for_map_ready()
     shutil.rmtree(world_dir, ignore_errors=True)
 
 
