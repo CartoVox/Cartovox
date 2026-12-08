@@ -2166,6 +2166,7 @@
     "id:map-names-heights": "input",
     "id:map-names-regions": "input",
     "id:map-names-toggle": "input",
+    "id:map-planet-palette-select": "select",
     "id:map-polyhedral-turn-select": "select",
     "id:map-projection-select": "select",
     "id:map-realm-palette-select": "select",

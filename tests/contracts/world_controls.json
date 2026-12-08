@@ -592,6 +592,7 @@
     "map-names-heights": "NESTED:btn-map-lettering",
     "map-names-regions": "NESTED:btn-map-lettering",
     "map-names-toggle": "NESTED:btn-map-lettering",
+    "map-planet-palette-select": "MODE:view",
     "map-polyhedral-turn-select": "MODE:view",
     "map-projection-select": "MODE:view",
     "map-realm-palette-select": "MODE:view",
