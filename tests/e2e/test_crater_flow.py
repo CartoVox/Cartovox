@@ -210,6 +210,9 @@ def test_suggested_basin_fills_at_the_staged_level_and_edit_can_be_removed(atlas
         submit.click()
         page.wait_for_function("state.isGenerating", timeout=60_000)
         page.wait_for_function("!state.isGenerating", timeout=600_000)
+        completed = page.locator('#generation-modal[data-interaction-state="completed"]')
+        completed.locator("#btn-close-modal").click()
+        page.locator("#generation-modal").wait_for(state="hidden")
 
     rebuild()
     graph_path = world_dir / "hydrology_graph.json"
@@ -221,6 +224,7 @@ def test_suggested_basin_fills_at_the_staged_level_and_edit_can_be_removed(atlas
     path = world_dir / "overrides.json"
     (applied,) = read_json(str(path), {})["feature_removals"]
     assert applied["id"] == operation["id"]
+    raise_sculptor(page)
     page.locator("#sculpt-open-edits").click()
     page.locator(f'[data-applied-action="remove"][data-applied-id="{operation["id"]}"]').click()
     rebuild()
