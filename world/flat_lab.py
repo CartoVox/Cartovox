@@ -112,10 +112,14 @@ def compare(world_dir: str, changes: Mapping[str, Any]) -> Dict[str, Any]:
                                              "global_rainfall_change_pct", *SHARED_SETTINGS,
                                              *FLAT_SETTINGS])))
     after_cfg = dataclasses.replace(base_cfg, **fields)
+    globe_biomes = None
+    if grid.edge == "ring" and base_cfg.ring_globe_land_mode.endswith("_biomes"):
+        from .ringworld import globe_floor
+        _, globe_biomes = globe_floor(grid, base_cfg, world_dir)
     solved = []
     for cfg in (base_cfg, after_cfg):
         sun = flat_sun.sunlight(grid, cfg)
-        clim = flat_climate.simulate(grid, cfg, sun, elevation, land)
+        clim = flat_climate.simulate(grid, cfg, sun, elevation, land, globe_biomes=globe_biomes)
         solved.append({"temp_annual": clim.temperature_c, "precip_annual": clim.precipitation_mm,
                        "ice_fraction": _ice(grid, clim, land)})
     inside = grid.inside

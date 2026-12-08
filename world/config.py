@@ -1007,7 +1007,9 @@ SETTING_CHOICES = {
     "ring_globe_mode": (("great_circle", "One great circle of the globe"),
                         ("full_wrap", "The whole globe, stretched onto the belt")),
     "ring_globe_land_mode": (("exact", "The globe's own coasts"),
-                             ("adjusted", "Sea re-levelled to the land share")),
+                             ("adjusted", "Sea re-levelled to the land share"),
+                             ("exact_biomes", "Globe coasts and land biomes"),
+                             ("adjusted_biomes", "Re-levelled sea and globe land biomes")),
     "illumination_mode": (("rotating", "Rotating day and night"),
                           ("fixed", "Permanent day and night (approximate climate)")),
     "world_shape": (

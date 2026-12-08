@@ -1082,7 +1082,7 @@ def _belt_air(grid, air):
     return np.asarray(air).reshape(MONTHS, -1)[:, grid.inside.reshape(-1)].mean(axis=1)
 
 
-def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
+def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None) -> FlatClimate:
     """The flat world's climate, water and biomes."""
     import time
     from . import flat_currents, flat_hydrology
@@ -1178,6 +1178,15 @@ def simulate(grid, cfg, sun, elevation, land, timings=None) -> FlatClimate:
     flow.measures["hollows"] = hollows.measures
     lake = flow.lake
     biome = classify(cfg, annual, monthly, rain, koppen_class, elevation, land, lake, inside)
+    if globe_biomes is not None:
+        from .biomes import BIOME_INDEX
+        from .ringworld import rim_height, wall_profile
+        floor = inside & land & ~lake
+        if rim_height(cfg) > 0:
+            floor &= wall_profile(grid) == 0
+        # A snapshot may predate the current class table or contain a bad id.
+        take = floor & (globe_biomes >= BIOME_INDEX["salt_pan"]) & (globe_biomes < BIOME_INDEX["custom_1"])
+        biome[take] = globe_biomes[take]
     lap("water_biomes")
     clim = FlatClimate(
         temperature_c=annual, monthly_c=monthly, wind_e=u.mean(axis=0), wind_n=v.mean(axis=0),

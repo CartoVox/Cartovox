@@ -143,6 +143,13 @@ def settings(raw):
         if choice not in allowed:
             raise ValueError(Text("A ringworld setting is outside its allowed range."))
         out[key] = choice
+    inherit = raw.get("ring_globe_biomes", False)
+    if not isinstance(inherit, bool):
+        raise ValueError(Text("A ringworld setting is outside its allowed range."))
+    if inherit and not out["ring_globe_land_mode"].endswith("_biomes"):
+        out["ring_globe_land_mode"] += "_biomes"
+    if out["ring_globe_land_mode"].endswith("_biomes") and not out["ring_globe"]:
+        raise ValueError(Text("Choose a saved globe with terrain."))
     languages = raw.get("generated_languages", True)
     if not isinstance(languages, bool):
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
@@ -231,6 +238,11 @@ def finish_rims(grid, cfg, elevation, coast_noise):
 def globe_belt(grid, cfg, destination=None):
     """Sample the band around an oriented great circle. A built ring keeps
     its own elevation source so renaming or removing the globe cannot change a rebuild."""
+    return globe_floor(grid, cfg, destination)[0]
+
+
+def globe_floor(grid, cfg, destination=None):
+    """Read one source for both fields and sample them on the same pixel centres."""
     from pathlib import Path
     from zipfile import BadZipFile
     from .manifest import read_json
@@ -242,18 +254,26 @@ def globe_belt(grid, cfg, destination=None):
     if not source_id or source_id in (".", "..") or any(c in source_id for c in "/\\:") or Path(source_id).name != source_id:
         raise ValueError(Text("Choose a saved globe with terrain."))
     snapshot = Path(destination) / "ring-globe-source.npz" if destination else None
-    elevation = None
+    inherit = cfg.ring_globe_land_mode.endswith("_biomes")
+    elevation = biomes = None
     if snapshot is not None and snapshot.is_file():
         with np.load(snapshot, allow_pickle=False) as kept:
             if str(kept["source_id"]) == source_id:
                 elevation = kept["elevation"]
+                if inherit:
+                    if "biome_id" not in kept:
+                        raise ValueError(Text("This ring’s saved globe snapshot contains only heights. Choose ring climate for its land biomes."))
+                    biomes = kept["biome_id"]
     if elevation is None:
         root = worlds_root().resolve()
         folder = (root / source_id).resolve()
         data = (folder / "world_data.npz").resolve()
         config = (folder / "world_config.json").resolve()
         if (folder.parent != root or data.parent != folder or config.parent != folder
-                or not data.is_file() or (read_json(str(config), {}) or {}).get("world_shape", "globe") != "globe"):
+                or not data.is_file()):
+            raise ValueError(Text("Choose a saved globe with terrain."))
+        source_config = read_json(str(config), {}) or {}
+        if source_config.get("world_shape", "globe") != "globe":
             raise ValueError(Text("Choose a saved globe with terrain."))
         try:
             with open_shared(data, "rb") as handle, np.load(handle, allow_pickle=False) as archive:
@@ -265,24 +285,52 @@ def globe_belt(grid, cfg, destination=None):
                     if land.shape != elevation.shape:
                         raise ValueError
                     elevation = np.where(land, np.maximum(elevation, 0.5), np.minimum(elevation, -0.5))
+                if inherit and "biome_id" in archive:
+                    biomes = source_land_biomes(archive["biome_id"], elevation, source_config)
         except (OSError, KeyError, BadZipFile, ValueError) as error:
             raise ValueError(Text("Choose a saved globe with terrain.")) from error
+        if inherit and biomes is None:
+            raise ValueError(Text("This globe has no usable biome map. Choose ring climate for its land biomes."))
         if snapshot is not None:
             with replacing(snapshot, suffix=".npz") as temporary:
-                np.savez_compressed(temporary, source_id=source_id, elevation=elevation)
+                np.savez_compressed(temporary, source_id=source_id, elevation=elevation,
+                                    **({"biome_id": biomes} if inherit else {}))
 
     lon, lat = globe_coordinates(grid, cfg)
     rows, columns = elevation.shape
-    sampled = _sample_points(elevation, (lon / math.tau + 0.5) * columns - 0.5,
-                             (0.5 - lat / math.pi) * rows - 0.5)
-    if cfg.ring_globe_land_mode == "adjusted":
+    sx = (lon / math.tau + 0.5) * columns - 0.5
+    sy = (0.5 - lat / math.pi) * rows - 0.5
+    sampled = _sample_points(elevation, sx, sy)
+    if cfg.ring_globe_land_mode in ("adjusted", "adjusted_biomes"):
         # Re-level the copied sea (as a globe with more or less water would
         # stand) so the open floor, the rim walls left out, holds the land
         # share asked for; the rim seas then take their own small share.
         floor = grid.inside & (wall_profile(grid) == 0) if rim_height(cfg) > 0 else grid.inside
         share = float(np.clip(cfg.target_land_fraction, 0.05, 0.9))
         sampled = sampled - float(np.quantile(sampled[floor], 1.0 - share))
-    return sampled
+    if inherit:
+        if biomes.shape != elevation.shape or biomes.dtype.kind not in "iu":
+            raise ValueError(Text("This globe has no usable biome map. Choose ring climate for its land biomes."))
+        biomes = _sample_points(biomes, sx, sy, nearest=True)
+    return sampled, biomes
+
+
+def source_land_biomes(ids, elevation, source_config):
+    """Translate world-local custom slots to their ground type before snapshotting.
+    Water and unknown ids leave the ring's climate classification in place."""
+    from .biomes import BIOME_INDEX
+    from .custom_biomes import SLOT_KEYS, table_for
+    if ids.shape != elevation.shape or ids.dtype.kind not in "iu":
+        return None
+    first_slot = BIOME_INDEX[SLOT_KEYS[0]]
+    result = np.full(ids.shape, -1, dtype=np.int16)
+    valid = (elevation > 0) & (ids >= BIOME_INDEX["salt_pan"]) & (ids < first_slot)
+    result[valid] = ids[valid]
+    table = table_for(source_config.get("custom_biomes", ()))
+    for row in table.specs:
+        slot = BIOME_INDEX[row["id"]]
+        result[(ids == slot) & (elevation > 0)] = table.hosts[slot]
+    return result
 
 
 def globe_coordinates(grid, cfg):

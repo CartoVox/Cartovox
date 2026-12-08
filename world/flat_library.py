@@ -149,6 +149,10 @@ def record(world_dir: str) -> Dict[str, Any]:
                       "generated_languages")
         card["workshop"] = {"seed": flat.get("seed"), "detail": tier_for_grid(config.get("width")),
                             "settings": {key: config[key] for key in fields if key in config}}
+        settings = card["workshop"]["settings"]
+        if settings.get("ring_globe_land_mode", "").endswith("_biomes"):
+            settings["ring_globe_land_mode"] = settings["ring_globe_land_mode"].removesuffix("_biomes")
+            settings["ring_globe_biomes"] = True
     card["sun_height_km"] = flat.get("ringworld", {}).get("radius_km", config.get("flat_sun_height_km"))
     card["wind_turn_deg"] = config.get("flat_wind_turn_deg")
     card["season_swing"] = config.get("flat_season_swing")

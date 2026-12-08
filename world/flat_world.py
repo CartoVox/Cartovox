@@ -205,7 +205,7 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
     progress(0.45, "climate")
     climate_timings: Dict[str, float] = {}
     clim = flat_climate.simulate(grid, cfg, sun, tec.elevation, tec.land,
-                                 timings=climate_timings)
+                                 timings=climate_timings, globe_biomes=tec.globe_biomes)
     # The hollows the rivers fill are plains in the saved ground too.
     tec.elevation = clim.ground_m.astype(tec.elevation.dtype)
     t = lap("climate", t)
