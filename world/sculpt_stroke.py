@@ -78,7 +78,7 @@ PRESSURE = ("none", "strength", "size", "both")
 #: Which side of a cliff's line rises, relative to the drawing direction.
 CLIFF_SIDES = ("left", "right")
 #: How a stroke's points are read: a line swept by the brush, or the corners
-#: of a shape it fills.
+#: of a shape it fills. A whole-area pass has no stroke points.
 FILLS = ("line", "polygon", "whole")
 POLYGON_FALLOFFS = ("hard", "inward-v1")
 #: A cliff's face is one grid cell wide, or this share of the brush when
@@ -763,9 +763,9 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
         target = sculpt_terrace.quantise(h, params["step_m"], params["softness"])
         new = h + (target - h) * w * strength
     elif tool == "deterrace":
-        ramps = sculpt_terrace.deterraced_ground(out, wrap_x=getattr(grid, "wraps", True),
-                                                 wrap_y=getattr(grid, "wraps_y", False),
-                                                 limit=max(out.shape))
+        ramps = sculpt_terrace.deterraced_ground(
+            out, wrap_x=getattr(grid, "wraps", True), wrap_y=getattr(grid, "wraps_y", False),
+            limit=max(out.shape))
         new = h + (ramps[first:last + 1][selected] - h) * w * strength
     elif tool == "cliff":
         # The weights already hold the face and the tableland behind it

@@ -105,6 +105,7 @@ OPERATIONS = [
     {"tool": "land", "path": STROKE, "radius_km": 50, "target_m": 120, "strength": 0.8},
     {"tool": "sea", "path": STROKE, "radius_km": 50, "target_m": -80, "strength": 0.8},
     {"tool": "terrace", "path": STROKE, "radius_km": 60, "step_m": 150, "strength": 1.0},
+    {"tool": "reterrace", "path": STROKE, "radius_km": 60, "step_m": 150, "softness": 0.4},
     {"tool": "cliff", "path": STROKE, "radius_km": 40, "delta_m": 500, "side": "right"},
     {"tool": "canyon", "path": STROKE, "radius_km": 35, "delta_m": 300, "strength": 0.9},
     {"tool": "mesa", "path": STROKE, "radius_km": 35, "target_m": 900, "strength": 0.9},
@@ -146,7 +147,8 @@ def test_tools_measured_on_the_server_are_left_to_it():
     z, lat, lon, reached = _ground()
     crater = {"tool": "crater", "path": STROKE[:1], "radius_km": 40}
     polygon = {"tool": "raise", "path": STROKE, "fill": "polygon", "radius_km": 40}
-    assert _browser(z, lat, lon, reached, [crater, polygon], 5.0) == [None, None]
+    deterrace = {"tool": "deterrace", "path": STROKE, "radius_km": 40}
+    assert _browser(z, lat, lon, reached, [crater, polygon, deterrace], 5.0) == [None, None, None]
 
 
 def _painted_live(z, lat, lon, reached, operation, points):

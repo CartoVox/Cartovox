@@ -238,3 +238,63 @@ def test_quick_look_runs_and_comparison_switches_keep_the_pending_edit(atlas_pag
     assert page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length') == 1
     assert (atlas_page.server.world_dir / 'world_data.npz').read_bytes() == before
     controls_in_view(page)
+
+
+@pytest.mark.viewports('desktop', reason='terrace settings, brush gestures and draft history')
+def test_terrace_tools_stage_brushes_and_whole_map_passes(atlas_page):
+    import numpy as np
+
+    page = atlas_page.page
+    world_data = atlas_page.server.world_dir / 'world_data.npz'
+    # Give the fixture a wide inland slope that will produce several treads
+    # when quantised. Keep its land mask and offshore heights.
+    with np.load(world_data) as data:
+        fields = {name: data[name] for name in data.files}
+    columns = np.arange(fields['elevation'].shape[1])
+    slope = 220 + 130 * np.minimum(columns, columns[-1] - columns)
+    fields['elevation'] = np.where(fields['land'], slope, fields['elevation']).astype(np.float32)
+    np.savez_compressed(world_data, **fields)
+    saved = world_data.read_bytes()
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    tools = page.get_by_label('Sculpt tool', exact=True)
+    tools.select_option('reterrace')
+    page.wait_for_function('window.mapEditor.live?.ready')
+    step = page.get_by_label('Step height (m)', exact=True)
+    step.fill('300')
+    step.press('Tab')
+
+    page.evaluate("() => atlasAppSettings.set({appearance: {units: 'imperial'}})")
+    step = page.get_by_label('Step height (ft)', exact=True)
+    step.fill('1200')
+    step.press('Tab')
+    page.locator('#editor-terrace-softness').fill('0')
+    place(page)
+    assert page.evaluate('mapEditor.pendingEdits.elevation_nudges[0].step_m') == pytest.approx(365.76)
+
+    page.get_by_role('button', name='Stage whole-map pass').click()
+    page.wait_for_function("mapEditor.pendingEdits.elevation_nudges[1]?.fill === 'whole'")
+    page.evaluate('window.terracedGround = Float64Array.from(mapEditor.live.current())')
+    tools.select_option('deterrace')
+    place(page)
+    page.wait_for_function("mapEditor.pendingEdits.elevation_nudges[2]?.tool === 'deterrace'")
+    page.locator('#btn-undo-edit').click()
+    page.wait_for_function('mapEditor.pendingEdits.elevation_nudges.length === 2')
+
+    page.get_by_role('button', name='Stage whole-map pass').click()
+    page.wait_for_function("mapEditor.pendingEdits.elevation_nudges[2]?.fill === 'whole'")
+    assert page.evaluate('mapEditor.live.current().some((z, i) => z !== terracedGround[i])')
+    page.locator('#btn-undo-edit').click()
+    assert page.evaluate('mapEditor.live.current().every((z, i) => z === terracedGround[i])')
+    page.locator('#btn-redo-edit').click()
+    page.locator('#sculpt-open-edits').click()
+    assert 'Deterrace · Whole map' in page.locator('#sculpt-pending-list').inner_text()
+    assert world_data.read_bytes() == saved
+
+    atlas_page.reload()
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    page.wait_for_function("mapEditor.pendingEdits.elevation_nudges.length === 3")
+    assert page.evaluate("""mapEditor.pendingEdits.elevation_nudges.map(op =>
+      [op.tool, op.fill || 'line', op.softness ?? null])""") == [
+        ['reterrace', 'line', 0], ['reterrace', 'whole', 0], ['deterrace', 'whole', None]]

@@ -1508,6 +1508,7 @@
     "A whole rebuild keeps each saved settlement unless its ground changed: a site 5% better is needed to move it.": "Una reconstrucción completa conserva cada asentamiento guardado salvo que cambie su terreno: hace falta un lugar un 5 % mejor para moverlo.",
     "A whole rebuild takes about as long at this size ({time}).": "Una reconstrucción completa tarda más o menos lo mismo a este tamaño ({time}).",
     "A whole world on a flat sheet": "Un mundo entero en una hoja plana",
+    "A whole-region pass needs its region outline": "Una pasada por toda la región requiere el contorno de la región",
     "A wide ocean crossed by long chains of volcanic islands.": "Un ancho océano cruzado por largas cadenas de islas volcánicas.",
     "A wide span of climates": "Un amplio abanico de climas",
     "A width": "Un ancho",

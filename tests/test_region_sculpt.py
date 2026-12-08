@@ -586,3 +586,52 @@ def test_a_window_takes_every_cell_whose_cell_above_moved_however_little(tmp_pat
         means[name] = float(cg.read_tile(path)["elevation"][far].mean())
     assert means["alone"] < 1.0
     assert means["followed"] == pytest.approx(3.0, abs=1e-4)
+
+
+def test_whole_region_terrace_passes_stage_save_rebuild_and_undo(tmp_path, small_levels):
+    from world.override import get_world_overrides, save_world_overrides
+
+    world, rid = _built(tmp_path)
+    steps = _steps(world, rid)
+    ground_before, _ = _ground(world, rid, steps[-1])
+    with np.load(world / "world_data.npz") as saved:
+        world_before = saved["elevation"].copy()
+    pass_settings = {"fill": "whole", "tool": "reterrace", "step_m": 53, "softness": 0}
+    steps_edit = rsc.fold(str(world), rid, "standard", pass_settings)
+    stepped = steps_edit["record"]
+    assert steps_edit["summary"]["fine_cells"] > 0
+    assert stepped["terrace_area"]["outline_km"]
+    assert cs.validate_fold(stepped)["tool"] == "reterrace"
+    preview = steps_edit["preview"]
+    sf = steps[stepped["made_on"]["step"]]
+    r0, c0, span = rsc.finest_offset(steps, sf)
+    row, col = (preview["row0"] - r0) // span, (preview["col0"] - c0) // span
+    lat, lon = rsc._cell_centres(sf.frame, slice(row, row + preview["rows"]),
+                                slice(col, col + preview["cols"]))
+    plan = rm.plan_level(str(world), rm.read_spec(str(world), rid), "standard")
+    inside = plan["shape"].contains(*sf.frame.forward_km(lat, lon))
+    delta = np.frombuffer(base64.b64decode(preview["delta_f32"]), "<f4").reshape(inside.shape)
+    assert not delta[~inside].any()
+
+    ramps_edit = rsc.fold(str(world), rid, "standard", {"fill": "whole", "tool": "deterrace"},
+                          [stepped])
+    ramps = ramps_edit["record"]
+    assert cs.validate_fold(ramps)["tool"] == "deterrace"
+    assert ramps_edit["summary"]["fine_cells"] > 0
+    np.testing.assert_array_equal(np.load(world / "world_data.npz")["elevation"], world_before)
+
+    _apply_to_world(world, [stepped, ramps])
+    rows = get_world_overrides(str(world))["elevation_nudges"]
+    assert [row["tool"] for row in rows] == ["reterrace", "deterrace"]
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    ground_after, _ = _ground(world, rid, steps[-1])
+    assert np.any(ground_after != ground_before)
+
+    with np.load(world / "world_data.npz") as saved:
+        arrays = {name: saved[name] for name in saved.files}
+    arrays["elevation"] = world_before
+    np.savez_compressed(world / "world_data.npz", **arrays)
+    save_world_overrides(str(world), {"elevation_nudges": []})
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    undone, _ = _ground(world, rid, steps[-1])
+    assert undone.tobytes() == ground_before.tobytes()

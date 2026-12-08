@@ -67,6 +67,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import sculpt_terrace
+from .ui_text import Text
 from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, MIN_RADIUS_KM,
                             SMOOTH_LENGTH_SHARE,
                             STROKE_TOOLS, WOODLAND_TOOLS, CLIFF_FACE_SHARE, PortableNoise,
@@ -173,7 +174,7 @@ def validate_fold(operation: Mapping[str, Any]) -> Dict[str, Any]:
         if params["tool"] not in TOOLS:
             raise ValueError("A continent edit moves the ground: forests are painted on the world")
         if params["fill"] == "whole" and params.get("area") is None:
-            raise ValueError("A whole-region pass needs its region outline")
+            raise ValueError(Text("A whole-region pass needs its region outline"))
     _made_on(operation.get("made_on"))
     fold = operation.get("fold")
     if not isinstance(fold, Mapping):
@@ -584,7 +585,7 @@ def stroke_params(operation: Mapping[str, Any], planet_radius_km: float,
     if params["tool"] not in TOOLS:
         raise ValueError("A continent edit moves the ground: forests are painted on the world")
     if params["fill"] == "whole" and params.get("area") is None:
-        raise ValueError("A whole-region pass needs its region outline")
+        raise ValueError(Text("A whole-region pass needs its region outline"))
     params["planet_radius_km"] = float(planet_radius_km)
     params["gravity_ms2"] = gravity_ms2
     return params

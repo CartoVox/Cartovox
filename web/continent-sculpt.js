@@ -964,8 +964,10 @@
       }
       if (record.mode === 'fold') {
         const summary = row.summary || {};
+        const label = t(toolSpec(record.tool)?.label || record.tool);
         const values = {
-          tool: row.words ? `“${row.words}”` : t(toolSpec(record.tool)?.label || record.tool),
+          tool: row.words ? `“${row.words}”`
+            : record.fill === 'whole' ? `${label} · ${t('Whole region')}` : label,
           fine: grouped(Math.max(summary.fine_raised_m || 0, summary.fine_lowered_m || 0)),
           world: grouped(Math.max(summary.world_raised_m || 0, summary.world_lowered_m || 0), 1),
           cells: grouped(summary.world_cells || 0) };
@@ -1135,7 +1137,7 @@
       else if (action === 'stamp-image') el('continent-sculpt-stamp-file')?.click();
       else if (action === 'terrace-pass' && !busy && current()?.region && toolSpec()?.terracePass) {
         gesture = null;
-        measure({ ...strokeEdit(tool, []), fill: 'whole' }, { label: t('Whole region') });
+        measure({ ...strokeEdit(tool, []), fill: 'whole' });
       }
     }
 
@@ -1419,7 +1421,11 @@
           say(t('The mirror image falls off this map; only the stroke you painted is kept.'));
           return;
         }
-        if (!ok) { say(body.error || t('The stroke could not be measured.')); return; }
+        if (!ok) {
+          say(win.AtlasInterfaceLanguage?.say?.(body.i18n?.error, body.error)
+            || body.error || t('The stroke could not be measured.'));
+          return;
+        }
         /* Each stroke its own edit: the server names a stroke by what it
            does, so the same dab made again (after an Apply, or twice in one
            batch) came back with the saved one's id and Apply refused with

@@ -6,6 +6,8 @@ from collections.abc import Mapping
 
 import numpy as np
 
+from .ui_text import Text
+
 TOOLS = ("deterrace", "reterrace")
 LEVEL_EPSILON_M = 0.05
 # Bounded by the fine-map tile halo, so tiles can reconstruct the same tread.
@@ -102,7 +104,7 @@ def validate_area(raw):
     from .region_maps import RegionShape
 
     if not isinstance(raw, Mapping):
-        raise ValueError("A whole-region pass needs its region outline")
+        raise ValueError(Text("A whole-region pass needs its region outline"))
     try:
         lat, lon = float(raw["lat"]), float(raw["lon"])
         boxes = np.asarray(raw["boxes"], dtype=float) if "boxes" in raw else None
@@ -133,7 +135,7 @@ def validate_area(raw):
             wraps = bool(sheet.get("wraps"))
             sheet = Sheet(w, h, wraps, bool(sheet.get("wraps_y", wraps)))
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
-        raise ValueError("A whole-region pass needs its region outline") from exc
+        raise ValueError(Text("A whole-region pass needs its region outline")) from exc
     area = RegionShape(lat, lon, 1.0, outline, boxes=boxes, reach_km=reach)
     area.sheet = sheet
     return area

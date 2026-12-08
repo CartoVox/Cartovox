@@ -1250,8 +1250,9 @@ class MapEditor {
   }
 
   stageTerracePass() {
-    if (!['deterrace', 'reterrace'].includes(this.activeTool) || !this.liveReadyForBrush()) return;
+    if (!['deterrace', 'reterrace'].includes(this.activeTool)) return;
     if (this.gesture) this.endGesture();
+    this.ensureLive();
     const record = this.brushStrokeTemplate(this.activeTool);
     delete record.pressure;
     this.recordOperation('elevation_nudges', { ...record, fill: 'whole' });
