@@ -882,6 +882,11 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
                              "options": projection_options()}, 400)
     if "projection" in body:
         updates["projection"] = requested
+    if "dymaxion_net" in body:
+        from world.dymaxion import valid
+        if not valid(body["dymaxion_net"]):
+            return JsonResponse(error_body(Text("Invalid Dymaxion net")), 400)
+        updates["dymaxion_net"] = body["dymaxion_net"]
     if "polyhedral_turn" in body:
         # How the polyhedral map is turned: a corner on each pole, or the
         # turn whose cuts cross the least of this world's land.

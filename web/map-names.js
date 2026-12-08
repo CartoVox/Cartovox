@@ -222,7 +222,7 @@
   function partedOn(lens, ground) {
     const faceted = Boolean(lens?.activeTears && lens.isActive?.())
       && (lens.isAtlasProjection?.(lens.activeId?.())
-        || ['cahill', 'waterman', 'icosahedron'].includes(lens.base?.(lens.activeId?.())));
+        || ['cahill', 'waterman', 'icosahedron', 'dymaxion'].includes(lens.base?.(lens.activeId?.())));
     if (!faceted) return null;
     return (a, b) => {
       const from = ground(a.x, a.y);

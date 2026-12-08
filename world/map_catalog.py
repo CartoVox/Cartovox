@@ -2225,6 +2225,11 @@ PROJECTION_PRESENTATIONS = {
         "coverage": "whole world on a truncated octahedron, unfolded round the North Pole",
         "distortion": "Scale varies less than on Cahill's octahedron; cuts fall mostly at sea.",
     },
+    "dymaxion": {
+        "id": "dymaxion", "label": "Dymaxion (Fuller)", "property": "polyhedral equal-area (Snyder)",
+        "coverage": "Twenty equal-area faces with editable seams.",
+        "distortion": "Areas are true on every face.",
+    },
     "icosahedron": {
         "id": "icosahedron", "label": "Polyhedral (icosahedron)",
         "property": "polyhedral equal-area (Snyder)",
@@ -2267,6 +2272,8 @@ def _projection_contract(view: dict) -> dict:
     if sheet == "orthographic" and str(view.get("id")) != "globes":
         name, coverage, kind, distortion = ATLAS_PROJECTIONS[sheet]
         row.update(label=name, coverage=coverage, property=kind, distortion=distortion)
+    if projection_id.startswith("dymaxion-"):
+        row = {**PROJECTION_PRESENTATIONS["dymaxion"], "id": projection_id}
     if is_turn_id(projection_id):
         # The icosahedron turned to keep this world's land whole: the id
         # carries the turn, so the viewer draws every overlay through it.

@@ -1847,7 +1847,7 @@
           size: value(format === 'png' ? 'polyhedral-map-pixels' : 'polyhedral-map-paper') || (format === 'png' ? '4k' : 'a3'),
           land: value('polyhedral-map-land') || 'picture',
           hexes: value('polyhedral-map-hexes') || '10',
-          orientation: value('polyhedral-map-orientation') === 'fewest-cuts' ? 'fewest-cuts' : 'pole',
+          orientation: value('polyhedral-map-orientation') || 'pole',
           hexNumbers: ticked('polyhedral-map-hex-numbers'),
           bands: ticked('polyhedral-map-bands'),
           names: ticked('polyhedral-map-names'),
@@ -1983,6 +1983,7 @@
         if (!modal) return null;
         modal.dataset.worldId = worldId;
         restorePolyhedralChoices();
+        if (state.mapPresentation?.projection === 'dymaxion') node('polyhedral-map-orientation').value = 'dymaxion';
         modal.classList.remove('hidden');
         closeMenu();
         const choices = renderPolyhedralSetup();

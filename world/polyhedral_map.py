@@ -74,7 +74,7 @@ def clean_options(*, fmt: Any = "png", size: Any = None, land: Any = None, hexes
     if count and count not in ico.HEX_COUNTS:
         raise ValueError("Hexes per face edge are " + ", ".join(str(n) for n in ico.HEX_COUNTS) + ".")
     orientation = str(orientation or "pole").strip().lower()
-    if orientation not in ico.ORIENTATIONS:
+    if orientation not in (*ico.ORIENTATIONS, "dymaxion"):
         raise ValueError("The icosahedron is turned with a corner on each pole or "
                          "so that the fewest cuts cross land.")
     return {"format": fmt, "size": size, "land": land, "hexes": count,
@@ -106,7 +106,7 @@ def warp_picture(source_path: str, solid: ico.Icosahedron, width: int) -> bytes:
     with Image.open(source_path) as image:
         source = np.asarray(image.convert("RGBA"), dtype=np.float32)
     width = max(16, int(width))
-    height = max(2, int(round(width / ico.ASPECT)))
+    height = max(2, int(round(width / solid.aspect)))
     out = np.zeros((height, width, 4), dtype=np.uint8)
     fx = (np.arange(width, dtype=np.float64) + 0.5) / width
     for row in range(height):
@@ -144,6 +144,11 @@ class _Builder(vm._Builder):
             else:
                 from .sea_basins import land_heights
                 self.solid = ico.Icosahedron(ico.fewest_cuts_rotation(land_heights(self.source) > 0.0))
+        elif options["orientation"] == "dymaxion":
+            from .dymaxion import solid
+            from .presentation import load_presentation
+            self.projection = load_presentation(world_dir).get("dymaxion_net", "dymaxion")
+            self.solid = solid(self.projection)
         else:
             self.solid = ico.Icosahedron()
         # The sheet: a title band on top, the band names down the left, the
@@ -154,9 +159,9 @@ class _Builder(vm._Builder):
         left = width * (0.10 if self.band_names else 0.03)
         right = width * (0.075 if self.band_names else 0.03)
         title = width * 0.075
-        map_width = (width - left - right) / (1.0 + 2.0 * pad / (ico.NET_RIGHT - ico.NET_LEFT))
-        unit = map_width / (ico.NET_RIGHT - ico.NET_LEFT)
-        map_height = map_width / ico.ASPECT
+        map_width = (width - left - right) / (1.0 + 2.0 * pad / (self.solid.right - self.solid.left))
+        unit = map_width / (self.solid.right - self.solid.left)
+        map_height = map_width / self.solid.aspect
         self.box = (left + pad * unit, title + pad * unit, map_width, map_height)
         self.height = round(title + map_height + 2.0 * pad * unit + width * 0.03, 2)
         self.width_mm = vm.PAPER_MM[paper]
@@ -168,7 +173,7 @@ class _Builder(vm._Builder):
         self.class_min_area = max(self.min_area, 3.0 * cell ** 2)
         self.cell = cell
         self.unit = unit
-        self.lens = vm.Lens("icosahedron", 0.0, self.box, self.tolerance, solid=self.solid)
+        self.lens = vm.Lens(self.projection, 0.0, self.box, self.tolerance, solid=self.solid)
 
     @property
     def band_names(self) -> bool:
@@ -303,7 +308,7 @@ class _Builder(vm._Builder):
         size = self.size(20.0)
         layer.items.append(vm.Label(self.ids("title"), world, middle, self.width * 0.042, size,
                                     vm.INK, anchor="middle", bold=True, italic=True))
-        layer.items.append(vm.Label(self.ids("subtitle"), "Polyhedral world map", middle,
+        layer.items.append(vm.Label(self.ids("subtitle"), self.t("Dymaxion (Fuller)") if self.poly["orientation"] == "dymaxion" else "Polyhedral world map", middle,
                                     self.width * 0.042 + size * 0.95, self.size(8.0), vm.INK,
                                     anchor="middle", italic=True, spacing=round(self.size(8.0) * 0.1, 2)))
         return layer
@@ -331,6 +336,7 @@ class _Builder(vm._Builder):
         document.height_mm = round(self.height_mm, 2)
         world = str(self.names.get("world") or "").strip() or "Untitled world"
         turn = ("with a corner on each pole" if self.poly["orientation"] == "pole"
+                else "in its authored net" if self.poly["orientation"] == "dymaxion"
                 else "turned so its cut edges cross as little land as possible")
         hexes = (f", {self.poly['hexes']} hexes to a face edge" if self.poly["hexes"] else "")
         document.title = f"{world} — polyhedral world map"

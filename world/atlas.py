@@ -2553,7 +2553,7 @@ def projected_sheet(projection, W, H, lat_south, lat_north):
     projected_h = max(1, int(round(W / sheet_aspect(projection))))
     from .atlas_projections import EXTENTS
     base = projection_base(projection)
-    if base in EXTENTS or base in ("gott", "icosahedron"):
+    if base in EXTENTS or base in ("gott", "icosahedron", "dymaxion"):
         # The whole sheet fitted into the plate, as project_band draws it.
         aspect = W / projected_h
         fw = min(W, int(round(aspect * H)))

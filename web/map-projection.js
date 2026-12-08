@@ -188,6 +188,7 @@
     waterman: { label: 'Waterman butterfly (cut corners, for sea charts)', short: 'Waterman butterfly', aspect: 1.61642 },
     /* The role-playing games' hex-map icosahedron (world/icosahedral.py):
        twenty triangles, five, ten and five, each Snyder's equal-area face. */
+    dymaxion: { label: 'Dymaxion (Fuller)', short: 'Dymaxion (Fuller)', aspect: 2.11695 },
     icosahedron: { label: 'Polyhedral (icosahedron, for hex maps)', short: 'Polyhedral', aspect: 2.11695 },
   });
   /* The projections a person can choose; the Web Mercator square is only
@@ -199,6 +200,13 @@
      turn_id). The World map's "Fewest cuts" is this world's own turn. */
   const TURN_ID = /^icosahedron-turn-([pm]\d{7})-([pm]\d{7})-([pm]\d{7})-([pm]\d{7})$/;
   const isTurned = id => TURN_ID.test(String(id || ''));
+
+  const FULLER = 'dymaxion-145ffd47-p0356694-p0568248-m0396259-p0626772';
+  const DYMAXION_ID = /^dymaxion-([0-3][0-9a-f]{7})-((?:[pm]\d{7}-){3}[pm]\d{7})$/;
+  const dymaxionKey = id => id === 'dymaxion' ? FULLER : id;
+  const isDymaxion = id => id === 'dymaxion' || DYMAXION_ID.test(id);
+  const layoutKey = id => dymaxionKey(id).split('-').slice(0, 2).join('-') + FULLER.slice(17);
+  const isIco = id => id === 'icosahedron' || isDymaxion(id);
 
   /* Flat sheets an author can open about another meridian; the id carries
      it in hundredths, signed p or m (world/presentation.py meridian_id). */
@@ -230,7 +238,7 @@
 
   function normalise(value) {
     const key = String(value || 'equirectangular').trim().toLowerCase().replace(/_/g, '-');
-    if (isTurned(key)) return key;
+    if (isDymaxion(key) || isTurned(key)) return key;
     const shifted = MERIDIAN_ID.exec(key);
     if (shifted) return meridianId(shifted[1], meridianOf(key));
     const aliases = { 'plate-carree': 'equirectangular', stretched: 'equirectangular', grid: 'equirectangular', equalearth: 'equal-earth' };
@@ -241,6 +249,7 @@
   /* The projection a (possibly turned) id is drawn with. */
   function base(id) {
     const projection = normalise(id);
+    if (isDymaxion(projection)) return 'dymaxion';
     if (isTurned(projection)) return 'icosahedron';
     const shifted = MERIDIAN_ID.exec(projection);
     return shifted ? shifted[1] : projection;
@@ -250,6 +259,8 @@
      builds it: the same digits made unit again, the same matrix. */
   const ROTATIONS = {};
   function rotationOf(id) {
+    const net = DYMAXION_ID.exec(dymaxionKey(id));
+    if (net) id = 'icosahedron-turn-' + net[2];
     if (ROTATIONS[id]) return ROTATIONS[id];
     const match = TURN_ID.exec(String(id || ''));
     if (!match) return null;
@@ -466,7 +477,8 @@
   const ICO_RIGHT = 5;
   const ICO_TOP = 3 * ICO_ROW;
   let ICOSAHEDRON = null;
-  function icosahedron() {
+  function icosahedron(id) {
+    if (isDymaxion(id)) return unfolded(parseInt(dymaxionKey(id).split('-')[1], 16));
     if (ICOSAHEDRON) return ICOSAHEDRON;
     const ringLat = Math.atan(0.5) * 180 / Math.PI;
     const corner = { N: [0, 0, 1], S: [0, 0, -1] };
@@ -499,6 +511,7 @@
       if (dot(turn, centre) < 0) {
         corners = [corners[0], corners[2], corners[1]];
         places = [places[0], places[2], places[1]];
+        names = [names[0], names[2], names[1]];
       }
       const middle = unit(add(corners[0], corners[1]));
       const e1 = unit(add(middle, scaled(centre, -dot(middle, centre))));
@@ -506,10 +519,52 @@
       const local = [-Math.PI / 3, Math.PI / 3].map(t => [2 * r * Math.cos(t), 2 * r * Math.sin(t)]);
       const scale = cdiv(csub(places[1], places[0]), csub(local[1], local[0]));
       const shift = csub(places[0], cmul(scale, local[0]));
-      return { centre, e1, e2, net: places, scale, shift, corners };
+      return { centre, e1, e2, net: places, scale, shift, corners, names };
     });
-    ICOSAHEDRON = { faces, h, r, subArea };
+    const edges = [];
+    faces.forEach((face, a) => faces.slice(a + 1).forEach((other, j) => {
+      const shared = face.names.filter(n => other.names.includes(n));
+      if (shared.length === 2) edges.push({a, b: a + j + 1, shared, arc: shared.map(n => corner[n])});
+    }));
+    ICOSAHEDRON = { faces, h, r, subArea, edges, left: ICO_LEFT, top: ICO_TOP,
+      width: ICO_RIGHT - ICO_LEFT, height: ICO_TOP };
     return ICOSAHEDRON;
+  }
+
+  // The queue follows the 19 hinges. Reflect the parent's opposite corner
+  // across the shared edge to place the child on the triangular lattice.
+  const nets = new Map();
+  function unfolded(mask) {
+    if (nets.has(mask)) return nets.get(mask);
+    const template = icosahedron();
+    const faces = [];
+    faces[0] = template.faces[0];
+    const queue = [0];
+    for (const parent of queue) {
+      const old = faces[parent];
+      template.edges.forEach(({a, b, shared}, bit) => {
+        if (!(mask & (1 << bit)) || (parent !== a && parent !== b)) return;
+        const child = parent === a ? b : a;
+        if (faces[child]) return;
+        const face = template.faces[child];
+        const [p, q] = shared.map(n => old.net[old.names.indexOf(n)]);
+        const tip = old.net[old.names.findIndex(n => !shared.includes(n))];
+        const net = face.names.map(n => shared.includes(n) ? old.net[old.names.indexOf(n)] : csub(cadd(p, q), tip));
+        const ratio = cdiv(csub(net[1], net[0]), csub(face.net[1], face.net[0]));
+        faces[child] = {...face, net, scale: cmul(ratio, face.scale),
+          shift: cadd(net[0], cmul(ratio, csub(face.shift, face.net[0])))};
+        queue.push(child);
+      });
+    }
+    if (queue.length !== 20) throw new Error('Invalid Dymaxion net');
+    const xy = faces.flatMap(f => f.net);
+    const left = Math.min(...xy.map(p => p[0]));
+    const top = Math.max(...xy.map(p => p[1]));
+    const shape = {...template, faces, left, top, width: Math.max(...xy.map(p => p[0])) - left,
+      height: top - Math.min(...xy.map(p => p[1]))};
+    if (nets.size >= 32) nets.delete(nets.keys().next().value);
+    nets.set(mask, shape);
+    return shape;
   }
 
   function icoFlat(face, p) {
@@ -561,18 +616,18 @@
     return closeness.findIndex(d => d >= best - FACE_TIE);
   }
 
-  function icoForward(lonDeg, latDeg, rotation = null) {
-    const { faces } = icosahedron();
+  function icoForward(lonDeg, latDeg, rotation = null, id) {
+    const { faces, left, top, width, height } = icosahedron(id);
     const p = rotation ? turnPoint(rotation, cartesianOf(lonDeg, latDeg)) : cartesianOf(lonDeg, latDeg);
     const face = faces[icoFace(p)];
     const [x, y] = cadd(cmul(face.scale, icoFlat(face, p)), face.shift);
-    return { x: (x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), y: (ICO_TOP - y) / ICO_TOP };
+    return { x: (x - left) / width, y: (top - y) / height };
   }
 
-  function icoInverse(fx, fy, rotation = null) {
-    const { faces } = icosahedron();
-    const x = ICO_LEFT + fx * (ICO_RIGHT - ICO_LEFT);
-    const y = ICO_TOP - fy * ICO_TOP;
+  function icoInverse(fx, fy, rotation = null, id) {
+    const { faces, left, top, width, height } = icosahedron(id);
+    const x = left + fx * width;
+    const y = top - fy * height;
     const face = faces.find(f => inConvex(x, y, f.net));
     if (!face) return null;
     const flat = icoUnflat(face, cdiv(csub([x, y], face.shift), face.scale));
@@ -589,8 +644,8 @@
     const lon = ((Number(lonDeg) + 180) % 360 + 360) % 360 - 180;
     const p = cartesianOf(lon, Math.max(-90, Math.min(90, Number(latDeg))));
     if (projection === 'cahill' || projection === 'waterman') return butterflyFace(butterfly(projection), p);
-    if (projection !== 'icosahedron') return -1;
-    const rotation = isTurned(id) ? rotationOf(id) : null;
+    if (!isIco(projection)) return -1;
+    const rotation = rotationOf(id);
     return icoFace(rotation ? turnPoint(rotation, p) : p);
   }
 
@@ -599,8 +654,8 @@
   const JOINED = {};
   function joinedFaces(projection) {
     if (JOINED[projection]) return JOINED[projection];
-    const shapes = projection === 'icosahedron'
-      ? icosahedron().faces.map(face => face.net)
+    const shapes = isIco(projection)
+      ? icosahedron(projection).faces.map(face => face.net)
       : butterfly(projection).faces.map(face => face.outline);
     const joined = shapes.map((_a, i) => shapes.map((_b, j) => i === j));
     for (let i = 0; i < shapes.length; i += 1) {
@@ -619,7 +674,7 @@
      meet there, however narrow the gap (world/presentation.py
      crosses_cut). Other sheets report none; their callers cut the date
      line and the double disk's rim themselves. */
-  const POLYHEDRAL = new Set(['cahill', 'waterman', 'icosahedron']);
+  const POLYHEDRAL = new Set(['cahill', 'waterman', 'icosahedron', 'dymaxion']);
   /* A flat sheet's seam is the meridian opposite its middle: a step across
      it the short way round, and the step parted there, each end on its own
      edge (world/presentation.py crosses_cut). */
@@ -813,7 +868,7 @@
     const a = faceOf(id, lonA, latA);
     const b = faceOf(id, lonB, latB);
     if (a === b) return false;
-    return a < 0 || b < 0 || !joinedFaces(projection)[a][b];
+    return a < 0 || b < 0 || !joinedFaces(isDymaxion(id) ? layoutKey(id) : projection)[a][b];
   }
 
   /* Where a step parts at the sheet's cuts: for each cut it crosses, the
@@ -946,8 +1001,9 @@
   function solidFaces(projection) {
     if (SOLID_FACES[projection]) return SOLID_FACES[projection];
     let faces = null;
-    if (projection === 'icosahedron') {
-      faces = icosahedron().faces.map(face => {
+    if (isIco(projection)) {
+      const {left, top, width, height} = icosahedron(projection);
+      faces = icosahedron(projection).faces.map(face => {
         const normals = face.corners.map((a, i) => {
           let n = cross(a, face.corners[(i + 1) % face.corners.length]);
           if (dot(n, face.centre) < 0) n = scaled(n, -1);
@@ -955,7 +1011,7 @@
         });
         const draw = p => {
           const [x, y] = cadd(cmul(face.scale, icoFlat(face, p)), face.shift);
-          return [(x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), (ICO_TOP - y) / ICO_TOP];
+          return [(x - left) / width, (top - y) / height];
         };
         return { planes: [face.centre, ...normals], draw };
       });
@@ -983,9 +1039,9 @@
   function ringPieces(id, ring, step = 1) {
     const projection = base(normalise(id));
     if (ATLAS_EXTENTS[projection]) return atlasRing(projection, ring, step, meridianOf(id));
-    const faces = solidFaces(projection);
+    const faces = solidFaces(isDymaxion(id) ? layoutKey(id) : projection);
     if (!faces) return null;
-    const rotation = isTurned(id) ? rotationOf(id) : null;
+    const rotation = rotationOf(id);
     const points = [];
     const corners = (ring || []).map(point => [Number(point?.[0]), Number(point?.[1])])
       .filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
@@ -1038,9 +1094,10 @@
         return atlasRingPoints(projection, [[west, south], [west, north], [east, north], [east, south]], 1, box);
       });
     }
-    if (projection === 'icosahedron') {
-      return icosahedron().faces.map(face => face.net.map(([x, y]) => [
-        (x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), (ICO_TOP - y) / ICO_TOP]));
+    if (isIco(projection)) {
+      const {left, top, width, height} = icosahedron(id);
+      return icosahedron(id).faces.map(face => face.net.map(([x, y]) => [
+        (x - left) / width, (top - y) / height]));
     }
     if (projection !== 'cahill' && projection !== 'waterman') return null;
     const shape = butterfly(projection);
@@ -1062,10 +1119,10 @@
   function toFraction(id, lonDeg, latDeg) {
     const meridian = meridianOf(id);
     if (meridian) return toFraction(base(id), Number(lonDeg) - meridian, latDeg);
-    if (isTurned(id)) {
+    if (isTurned(id) || isDymaxion(id)) {
       let turnedLon = Number(lonDeg);
       turnedLon = ((turnedLon + 180) % 360 + 360) % 360 - 180;
-      return icoForward(turnedLon, Math.max(-90, Math.min(90, Number(latDeg))), rotationOf(id));
+      return icoForward(turnedLon, Math.max(-90, Math.min(90, Number(latDeg))), rotationOf(id), id);
     }
     const projection = normalise(id);
     let lon = Number(lonDeg);
@@ -1133,7 +1190,7 @@
     const px = Number(fx);
     const py = Number(fy);
     if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
-    if (isTurned(projection)) return icoInverse(px, py, rotationOf(projection));
+    if (isTurned(projection) || isDymaxion(projection)) return icoInverse(px, py, rotationOf(projection), projection);
     if (projection === 'equirectangular') {
       if (px < 0 || px > 1 || py < 0 || py > 1) return null;
       return { lon: px * 360 - 180, lat: 90 - py * 180 };
@@ -1365,11 +1422,13 @@
   function describe(id) {
     const projection = normalise(id);
     const meridian = meridianOf(projection);
-    return { id: projection, ...PROJECTIONS[base(projection)], ...(isTurned(projection) ? { turn: 'fewest-cuts' } : {}),
+    const shape = isDymaxion(id) ? icosahedron(id) : null;
+    return { id: projection, ...PROJECTIONS[base(projection)], ...(shape ? {aspect: shape.width / shape.height} : {}), ...(isTurned(projection) ? { turn: 'fewest-cuts' } : {}),
       ...(meridian ? { central_meridian: meridian } : {}) };
   }
 
   return {
+    fullerNet: FULLER, unfolded,
     PROJECTIONS, IDS, MERIDIAN_BASES, normalise, base, isTurned, toFraction, fromFraction, describe,
     normaliseMeridian, meridianId, meridianOf, activeMeridian,
     setActive, activeId, isActive, activeToFraction, activeFromFraction,

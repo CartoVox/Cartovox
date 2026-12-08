@@ -714,8 +714,7 @@ class Lens:
         return np.column_stack([left + fx * width, top + fy * height])
 
     def _net_to_sheet(self, xy: np.ndarray) -> np.ndarray:
-        from .icosahedral import to_fraction
-        normalise = self.solid.to_fraction if self.butterfly else to_fraction
+        normalise = self.solid.to_fraction
         return self._fraction_to_sheet(*normalise(xy[:, 0], xy[:, 1]))
 
     def _face_to_sheet(self, index: int, piece: np.ndarray) -> np.ndarray:
@@ -849,6 +848,17 @@ class Lens:
                                                            (x1 - left) / width, (y1 - top) / height))
         if projection_base(self.projection) not in POLYHEDRAL_IDS:
             return True
+        if projection_base(self.projection) == "dymaxion":
+            # A triangle is convex: all four corners inside it are sufficient
+            # to keep the entire name on the same printed panel.
+            corners = np.array([[(x-left)/width, (y-top)/height]
+                                for x in (x0, x1) for y in (y0, y1)])
+            for tri in self.solid.outlines():
+                sides = np.roll(tri, -1, axis=0) - tri
+                offsets = corners[:, None, :] - tri
+                if np.all(sides[:, 0]*offsets[:, :, 1] - sides[:, 1]*offsets[:, :, 0] <= 1e-10):
+                    return True
+            return False
         xs = np.linspace(x0, x1, max(3, int(math.ceil((x1 - x0) / width * 600.0)) + 1))
         for y in (y0, (y0 + y1) / 2.0, y1):
             fx = (xs - left) / width
@@ -3209,7 +3219,7 @@ class _Builder:
         size = min(self.size(28), width * 0.9 / max(1.0, self._text_width(title, 1.0, bold=True)))
         layer.items.append(Label(self.ids("title"), title, x, top * 0.49, size, CHART_INK,
                                  anchor="middle", bold=True))
-        projection = self.t(PROJECTIONS[self.projection]["short"])
+        projection = self.t(PROJECTIONS[projection_base(self.projection)]["short"])
         layer.items.append(Label(self.ids("chart projection"), projection, x, top * 0.74,
                                  self.size(11.5), CHART_INK, anchor="middle"))
         self._water_labels(layer, ("ocean_sites", "water_sites"))

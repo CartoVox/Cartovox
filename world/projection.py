@@ -117,6 +117,12 @@ PROJECTION_SPECS = {
     # (world/icosahedral.py): twenty triangles, five on top, ten in the
     # middle band and five below, each flattened with Snyder's equal-area
     # polyhedral projection.
+    "dymaxion": {
+        "name": "Dymaxion (Fuller)", "suffix": "dymaxion", "aspect": 2.11695,
+        "coverage": "Twenty equal-area faces with editable seams.",
+        "property": "polyhedral equal-area (Snyder)",
+        "distortion": "Areas are true on every face.",
+    },
     "icosahedron": {
         "name": "Polyhedral (icosahedron)",
         "suffix": "icosahedron",
@@ -145,6 +151,10 @@ _ROBINSON_Y = np.asarray([
 def projection_spec(projection: str) -> dict:
     key = str(projection or "").strip().lower().replace("_", "-")
     key = {"stretched": "equirectangular", "plate-carree": "equirectangular"}.get(key, key)
+    if key.startswith("dymaxion-"):
+        from .dymaxion import solid, valid
+        if valid(key):
+            return {**PROJECTION_SPECS["dymaxion"], "id": key, "aspect": solid(key).aspect}
     if key not in PROJECTION_SPECS:
         raise ValueError(
             "Projection must be Stretched (equirectangular), Mercator, Equal Earth, "
@@ -551,7 +561,7 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
     output_height = max(2, int(round(output_width / float(spec["aspect"]))))
     source = np.asarray(image.convert("RGBA"), dtype=np.float32)
     output = np.zeros((output_height, output_width, 4), dtype=np.uint8)
-    if spec["id"] in ("cahill", "waterman", "icosahedron"):
+    if projection.startswith("dymaxion") or spec["id"] in ("cahill", "waterman", "icosahedron"):
         from .presentation import polyhedral_shape
         shape = polyhedral_shape(turned or spec["id"])
         output_height = max(2, int(round(output_width / shape.aspect)))
@@ -641,7 +651,7 @@ def export_projection_image(source_path: str, output_path: str, *,
         return export_mercator_image(source_path, output_path, width=width, meridian=meridian)
     with Image.open(source_path) as source:
         projected = reproject_compromise_image(
-            source, meridian_id(spec["id"], meridian), width=width)
+            source, meridian_id(spec["id"], meridian) if meridian else spec["id"], width=width)
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     png_info = PngImagePlugin.PngInfo()
     png_info.add_text("Projection", spec["name"])

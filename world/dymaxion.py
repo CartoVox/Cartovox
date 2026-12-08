@@ -98,7 +98,7 @@ def valid(value):
 
 @functools.lru_cache(16)
 def solid(value):
-    mask, rotation = decode(value) if value != "dymaxion" else (FULLER, fuller_rotation())
+    mask, rotation = decode(value) if value != "dymaxion" else decode(token(FULLER, fuller_rotation()))
     return ico.Icosahedron(rotation, layout=unfold(mask))
 
 

@@ -92,6 +92,8 @@ PROJECTIONS: Dict[str, Dict[str, str]] = {
         "note": "Cahill's octahedron with its corners cut, so the cuts fall at sea "
                 "and the continents and oceans keep their shapes better still.",
     },
+    "dymaxion": {"label": "Dymaxion (Fuller)", "short": "Dymaxion (Fuller)",
+                 "note": "Twenty equal-area faces with editable seams."},
     "icosahedron": {
         "label": "Polyhedral (icosahedron, for hex maps)",
         "short": "Polyhedral",
@@ -102,7 +104,7 @@ PROJECTIONS: Dict[str, Dict[str, str]] = {
 }
 BUTTERFLY_IDS = ("cahill", "waterman")
 #: Projections cut into flat faces: the butterflies and the icosahedron.
-POLYHEDRAL_IDS = BUTTERFLY_IDS + ("icosahedron",)
+POLYHEDRAL_IDS = BUTTERFLY_IDS + ("icosahedron", "dymaxion")
 PROJECTION_IDS = tuple(PROJECTIONS)
 
 _EQUAL_EARTH = (1.340264, -0.081106, 0.000893, 0.003796)
@@ -167,6 +169,10 @@ def split_meridian(projection: Any) -> Tuple[str, float]:
 def normalise_projection(value: Any) -> str:
     key = str(value or DEFAULT_PROJECTION).strip().lower().replace("_", "-")
     from .icosahedral import is_turn_id
+    if key.startswith("dymaxion-"):
+        from .dymaxion import valid
+        if valid(key):
+            return key
     if is_turn_id(key):
         # A turned icosahedron: the id carries its turn (world/icosahedral.py).
         return key
@@ -184,6 +190,8 @@ def projection_base(value: Any) -> str:
     """The projection a (possibly turned) projection id is: a turned
     icosahedron is the icosahedron."""
     projection = normalise_projection(value)
+    if projection.startswith("dymaxion-"):
+        return "dymaxion"
     if projection.startswith("icosahedron-turn-"):
         return "icosahedron"
     match = _MERIDIAN_ID.match(projection)
@@ -197,6 +205,9 @@ def projection_options() -> list:
 def polyhedral_shape(projection: str):
     """The butterfly or the icosahedron, pole up or turned: forward,
     inverse and aspect."""
+    if projection == "dymaxion" or projection.startswith("dymaxion-"):
+        from .dymaxion import solid
+        return solid(projection)
     if projection == "icosahedron":
         from .icosahedral import pole_up
         return pole_up()
@@ -255,6 +266,10 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
     # file it always wrote.
     if data.get("home_view") in HOME_VIEWS:
         out["home_view"] = data["home_view"]
+    if "dymaxion_net" in data:
+        from .dymaxion import valid
+        if valid(data["dymaxion_net"]):
+            out["dymaxion_net"] = data["dymaxion_net"]
     if data.get("polyhedral_turn") in POLYHEDRAL_TURNS[1:]:
         out["polyhedral_turn"] = data["polyhedral_turn"]
     meridian = normalise_meridian(data.get("central_meridian"))
@@ -510,6 +525,11 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
         current["shallows"] = normalise_shallows(updates["shallows"])
     if "rivers" in updates:
         current["rivers"] = normalise_rivers(updates["rivers"])
+    if "dymaxion_net" in updates:
+        from .dymaxion import valid
+        if not valid(updates["dymaxion_net"]):
+            raise ValueError("Invalid Dymaxion net")
+        current["dymaxion_net"] = updates["dymaxion_net"]
     if "polyhedral_turn" in updates:
         current.pop("polyhedral_turn", None)
         if updates["polyhedral_turn"] in POLYHEDRAL_TURNS[1:]:
@@ -722,6 +742,8 @@ def viewing_projection(world_dir: str, presentation: Optional[Mapping[str, Any]]
     to keep its land whole."""
     presentation = presentation if presentation is not None else load_presentation(world_dir)
     projection = presentation["projection"]
+    if projection == "dymaxion":
+        return presentation.get("dymaxion_net", projection)
     if projection == "icosahedron" and presentation.get("polyhedral_turn") == "fewest-cuts":
         record = fewest_cuts_turn(world_dir)
         if record:
@@ -744,6 +766,8 @@ def _globe_meridian(world_dir: str, presentation: Mapping[str, Any]) -> float:
 def with_world_meridian(world_dir: str, projection: Any) -> str:
     """A plain flat projection asked for by name (an export's choice), drawn
     about the world's own central meridian; any other id as it is."""
+    if projection == "dymaxion" and world_dir:
+        return load_presentation(world_dir).get("dymaxion_net", projection)
     base, degrees = split_meridian(projection)
     if degrees or base not in MERIDIAN_PROJECTIONS or not world_dir:
         return normalise_projection(projection)
@@ -1234,7 +1258,7 @@ def project_band(image: Image.Image, projection: str, lat_south: float,
     canvas.paste(image.convert("RGB"), (0, top))
     projected = project_image(canvas, projection, background=background)
     base = projection_base(projection)
-    if base in atlas_projections.EXTENTS or base in ("gott", "icosahedron"):
+    if base in atlas_projections.EXTENTS or base in ("gott", "icosahedron", "dymaxion"):
         # A latitude band is a ring on each disk (or a zigzag across the
         # icosahedron's triangles), not a run of rows, so the whole sheet
         # is fitted into the plate instead of cropped.
