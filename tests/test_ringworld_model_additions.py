@@ -273,3 +273,87 @@ def test_create_presets_and_its_orbit_match_the_model():
     for name, daylight, flux in presets:
         cfg = _ring(ring_daylight=float(daylight), stellar_irradiance_wm2=float(flux))
         assert ringworld.floor_sunlight_wm2(cfg) >= (1 + ringworld.NEAR_SNOWBALL_SHARE) * line, name
+
+
+@pytest.mark.parametrize('edge', ['shelves', 'spillways'])
+def test_rim_shores_shape_and_drain_into_open_water(edge):
+    from world.flat_hydrology import flood
+
+    grid = PlanarGrid(400, 100, 20, edge='ring')
+    ground = np.full((grid.h, grid.w), 1000.0)
+    cfg = _ring(ring_edge_treatment=edge, ring_rim_sea_percent=0)
+    z = ringworld.finish_rims(grid, cfg, ground, np.zeros_like(ground))
+    land = z > 0
+    assert np.all(z[[0, -1]] == cfg.ring_rim_height_m)
+    assert np.array_equal(z[12:-12], ground[12:-12])
+    if edge == 'shelves':
+        assert np.all(z[4] == -60) and np.all(np.diff(z[4:13], axis=0) > 0)
+        assert np.array_equal(z, z[::-1])
+    else:
+        assert np.sum(land[4] != np.roll(land[4], 1)) == 2 * cfg.ring_sectors
+        assert np.allclose(z, np.roll(z, grid.w // cfg.ring_sectors, axis=1), rtol=0, atol=1e-9)
+        assert not np.array_equal(land[4], land[-5])
+
+    # Follow an inland cell down the centre of a chute (or down the shelf).
+    # Its outlet touches rim water without crossing or cutting the wall.
+    col = z[4].argmin()
+    down, _filled = flood(grid, z, land)
+    cell = 11 * grid.w + col
+    while down.flat[cell] >= 0:
+        other = down.flat[cell]
+        assert z.flat[other] < z.flat[cell]
+        cell = other
+    row, col = divmod(cell, grid.w)
+    assert 4 < row <= 11 and not land[row - 1, col]
+
+    cfg.ring_rim_sea_percent = 3
+    water = ringworld.finish_rims(grid, cfg, ground, np.zeros_like(ground))
+    assert np.all(water[4:8] < 0)
+    cfg.ring_spill_mountains = True
+    fans = ringworld.finish_rims(grid, cfg, ground, np.zeros_like(ground))
+    assert np.any(fans[4:8] > 0) and np.any(fans[4:8] < 0)
+
+
+@pytest.mark.parametrize(('age', 'factor'), [('none', 1), ('weathered', .9), ('ancient', .7)])
+def test_terraces_transit_drainage_winds_and_air_use_the_built_wall(age, factor):
+    from world.flat_climate import rim_winds, rim_wind_speed
+
+    grid = PlanarGrid(400, 100, 20, edge='ring')
+    params = dict(ring_air_holder='terraces', ring_rim_height_m=8000, ring_wall_wear=age,
+                  flat_height_km=grid.height_km, flat_width_km=grid.width_km)
+    cfg = _ring(**params)
+    base = np.full((grid.h, grid.w), -200.0)
+    z = ringworld.finish_rims(grid, cfg, base, np.zeros_like(base))
+    crest = 8000 * factor
+    assert z[:8, 0].tolist() == [crest * step / 4 for step in (4, 4, 3, 3, 2, 2, 1, 1)]
+    assert np.array_equal(z, z[::-1])
+    line, ferry, _pace = ringworld.rim_transit_zones(ringworld.settings(params), base.shape)
+    assert np.array_equal(line[:, 1], z[:, 1] > 0)
+    assert ferry[8, 1] and not line[8, 1]
+    winds = rim_winds(grid, cfg, np.full(12, 15.))
+    assert np.allclose(winds[0, :8], -rim_wind_speed(crest, cfg.gravity, 15.))
+    assert np.allclose(winds[:, :8], -winds[:, -8:])
+    spec = ringworld.properties(cfg)
+    assert spec['rim_height_m'] == crest
+    assert ringworld.engineering(spec, crest)['air_retained'] == pytest.approx(
+        ringworld.air_retained(crest, cfg.gravity, spec['radius_km'], ringworld.NOMINAL_SURFACE_K))
+
+
+def test_roof_seals_low_walls_and_optional_choices_stay_sparse(tmp_path):
+    from world.config import write_world_config, load_saved_config
+
+    plain = write_world_config(tmp_path, _ring())
+    assert 'ring_wall_wear' not in plain and 'ring_edge_treatment' not in plain
+    cfg, report = load_saved_config(plain)
+    assert report['is_current'] and cfg.ring_wall_wear == 'none'
+    params = dict(ring_air_holder='dome', ring_rim_height_m=800,
+                  ring_edge_treatment='spillways', ring_wall_wear='ancient', ring_spill_mountains=True)
+    restored, report = load_saved_config(write_world_config(tmp_path, _ring(**params)))
+    assert report['is_current'] and all(getattr(restored, k) == v for k, v in params.items())
+    spec = ringworld.properties(restored)
+    facts = ringworld.engineering(spec, spec['rim_height_m'])
+    assert spec['rim_height_m'] == 560
+    assert facts['closed_ends'] and facts['air_retained'] == 1 and not facts['air_warning']
+    for key in ('ring_air_holder', 'ring_edge_treatment', 'ring_wall_wear'):
+        with pytest.raises(ValueError):
+            ringworld.settings({key: 'unrecognised'})

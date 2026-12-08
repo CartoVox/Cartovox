@@ -382,3 +382,26 @@ def test_the_field_cliff_has_no_cap_or_height_above_the_saved_rim(tmp_path):
     assert result["open"] and result["top"] == 80 and result["depth"] == 0
     assert result["indices"] == 24
     assert result["heightsAtLip"] == pytest.approx([0, 50, 80, 0, 0], abs=1e-4)
+
+
+def test_flythrough_terrace_treads_match_the_saved_profile(tmp_path):
+    world = _ring_world(tmp_path / 'terraces', ring_air_holder='terraces', ring_wall_wear='ancient',
+                        ring_rim_height_m=10000)
+    header, _offset = _header(flythrough.flat_payload(str(world)))
+    assert header['ring']['rim_height_m'] == 7000
+    result = run_commonjs(RING, f'const header = {json.dumps(header)};' + r'''
+      const ring = api.ringOf(header);
+      const ground = {header, heights: new Float32Array(header.width * header.height)};
+      const wall = api.wallStrip(ring, ground, 1, {step:1});
+      const rows = [];
+      for (let j = 0; j < 8; j++) {
+        const k = 3 * header.width * j;
+        rows.push(api.unbend(ring, ...wall.positions.slice(k, k + 3)));
+      }
+      return {heights: rows.map(p => p.y), inset: rows.map(p => ring.width / 2 - p.z)};
+    ''')
+    assert result['heights'] == pytest.approx([0, 1750, 1750, 3500, 3500, 5250, 5250, 7000], abs=.25)
+    width = header['extent_m'][1]
+    half_cell = width / (2 * header['cells'][1])
+    assert result['inset'] == pytest.approx(
+        [half_cell + step * .02 * width for step in (4, 4, 3, 3, 2, 2, 1, 1)], abs=.25)

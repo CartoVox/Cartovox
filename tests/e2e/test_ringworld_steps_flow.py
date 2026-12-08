@@ -139,8 +139,13 @@ def test_ring_au_and_advanced_inputs_reach_candidates_and_build(atlas_page, atla
 
 
 @pytest.mark.viewports('desktop')
-@pytest.mark.parametrize('from_globe', [False, True])
-def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, atlas_server, tmp_path, from_globe):
+@pytest.mark.parametrize(('from_globe', 'holder', 'edge', 'wear'), [
+    (False, 'terraces', 'shelves', 'weathered'),
+    (True, 'dome', 'spillways', 'ancient'),
+    (True, 'field', 'natural', 'none'),
+])
+def test_every_saved_ring_setting_round_trips_through_the_variant(
+        atlas_page, atlas_server, tmp_path, from_globe, holder, edge, wear):
     from studio_routes.flat_worlds import generate_body
     from world import ringworld
     from world.composition import compose
@@ -161,7 +166,8 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, at
         trench_depth_m=-12500.5, river_threshold_km2=10001.2345678912,
         atmospheric_greenhouse_c=-13.123456, global_mean_precip_mm=777.7, year_length_days=263.24,
         dry_line_scale=1.24, coastal_erosion=1.23, ring_landform='engineered',
-        ring_light_source='orbital' if from_globe else 'central', ring_air_holder='field' if from_globe else 'walls',
+        ring_light_source='orbital' if from_globe else 'central', ring_air_holder=holder,
+        ring_edge_treatment=edge, ring_wall_wear=wear,
         ring_globe_mode='full_wrap', ring_globe_land_mode='adjusted', ring_globe_biomes=from_globe,
         rotation_direction='retrograde',
         generated_lore='none', civilisation='authored', realm_source='authored', ring_sectors=7,
@@ -181,7 +187,10 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, at
         assert card['ringworld']['physical_circumference_km'] == pytest.approx(939951143.167)
         assert library_card(str(tmp_path))['mapped_stretch'] is True
     recipe = card['workshop']
-    expected = {key: saved[key] for key in ringworld.WORKSHOP_FIELDS}
+    # Neutral choices are deliberately absent from a saved config and payload.
+    omitted = {'ring_edge_treatment', 'ring_wall_wear'} if holder == 'field' else set()
+    assert omitted.isdisjoint(saved)
+    expected = {key: saved[key] for key in set(ringworld.WORKSHOP_FIELDS) - omitted}
     if from_globe:
         assert saved['ring_globe_land_mode'] == 'adjusted_biomes'
         expected.update(ring_globe_land_mode='adjusted', ring_globe_biomes=True)
@@ -216,7 +225,7 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, at
     assert request['seed'] == 17491 and request['tier'] == 'quick'
     assert request['overrides'] == ringworld.settings(authored)
     built = compose(None, None, request['overrides'], preset=request['preset'])['config']
-    assert all(getattr(built, key) == saved[key] for key in ringworld.WORKSHOP_FIELDS)
+    assert all(getattr(built, key) == getattr(cfg, key) for key in ringworld.WORKSHOP_FIELDS)
 
     if from_globe:
         # Editing an inherited variant must clear the saved opt-in in the merged payload.
@@ -232,6 +241,18 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, at
         procedural = build_payload()
         assert 'ring_globe_biomes' not in procedural['settings']
         assert generate_body(procedural)['overrides']['ring_globe'] == ''
+
+    if holder != 'field':
+        ring_step(dialog, 'terrain')
+        dialog.locator('[name=ring_edge_treatment]').select_option('natural')
+        ring_step(dialog, 'size')
+        if holder == 'terraces':
+            dialog.locator('[name=ring_wall_wear]').select_option('none')
+        else:
+            dialog.locator('[name=ring_air_holder]').select_option('field')
+        reset = build_payload()
+        assert {'ring_edge_treatment', 'ring_wall_wear'}.isdisjoint(reset['settings'])
+        assert {'ring_edge_treatment', 'ring_wall_wear'}.isdisjoint(generate_body(reset)['overrides'])
 
 
 @pytest.mark.viewports('desktop', 'laptop', 'compact')
@@ -522,3 +543,57 @@ def test_globe_strip_follows_the_picker_and_matches_the_candidate(atlas_page, at
     source.select_option('')
     expect(strip).to_be_hidden()
     expect(dialog.locator('[name=ring_globe_biomes]')).to_be_hidden()
+
+
+@pytest.mark.viewports('desktop', reason='real builds and their saved variants')
+@pytest.mark.parametrize(('holder', 'edge', 'age', 'crest'), [
+    ('terraces', 'shelves', 'weathered', 9000), ('dome', 'spillways', 'ancient', 7000),
+])
+def test_authored_rims_build_and_reopen(atlas_page, holder, edge, age, crest):
+    from browser_helpers import show_flat_world_card
+    from conftest import _remove_fixture_tree
+
+    page = atlas_page.page
+    open_library_shape(page, 'ringworld')
+    form = page.locator('#ringworld-dialog')
+    form.locator('[name=ring_air_holder]').select_option(holder)
+    form.locator('[name=ring_wall_wear]').select_option(age)
+    form.locator('[name=ring_rim_height_m]').fill('10000')
+    section = form.locator('svg.ring-section-svg')
+    assert f'rim walls {crest // 1000} km' in section.get_attribute('aria-label')
+    if holder == 'terraces':
+        expect(section.locator('path.ring-section-wall')).to_have_count(2)
+    else:
+        expect(form.locator('.ringworld-engineering')).to_contain_text('holds all the air')
+        expect(section.locator('path.ring-section-field')).to_have_count(1)
+    ring_step(form, 'terrain')
+    shoreline = form.locator('[name=ring_edge_treatment]')
+    shoreline.select_option(edge)
+    expect(form.locator('.ring-section figcaption')).to_contain_text(shoreline.locator('option:checked').inner_text())
+    ring_step(form, 'candidates')
+    form.locator('[name=seed]').fill('761')
+    ring_step(form, 'build')
+    form.locator('[name=name]').fill(f'Rim test {holder}')
+    with page.expect_response(lambda r: r.url.endswith('/api/flat-world/build')) as started:
+        form.get_by_role('button', name='Build ringworld', exact=True).click()
+    assert started.value.ok, started.value.text()
+    world_dir = atlas_page.server.world_dir.parent / started.value.json()['world_id']
+    try:
+        open_world = page.locator('#generation-modal.is-revealed #btn-view-generated-world')
+        open_world.wait_for(timeout=300_000)
+        open_world.click()
+        show_flat_world_card(page)
+        saved = json.loads((world_dir / 'world_config.json').read_text())
+        expected = {'ring_edge_treatment': edge, 'ring_air_holder': holder, 'ring_wall_wear': age}
+        assert {key: saved[key] for key in expected} == expected
+        assert json.loads((world_dir / 'flat_world.json').read_text())['ringworld']['rim_height_m'] == crest
+        page.locator('#ringworld-new-from-settings').click()
+        variant = page.locator('#ringworld-variant-dialog')
+        for key, value in expected.items():
+            expect(variant.locator(f'[name={key}]')).to_have_value(value)
+        expect(variant.locator('[name=ring_rim_height_m]')).to_have_value('10000')
+        variant.get_by_role('button', name='Close Ringworld workshop').click()
+    finally:
+        atlas_page.leave()
+        if (world_dir / 'world_config.json').is_file():
+            _remove_fixture_tree(world_dir)

@@ -3,7 +3,8 @@
 Run with PYTHONHASHSEED=0 and pass a source tree and a fresh output directory.
 Compare the four resulting SHA-256 manifests between runs. Each includes the
 unmodified JSON bytes, every NumPy archive member (including dtype and shape),
-the archives themselves and the rendered PNGs. Only the wall clock is frozen.
+the archives themselves and the rendered PNGs. The clock is fixed in each run.
+Pass --planet to generate the source globe and audit its published files too.
 """
 import argparse
 import hashlib
@@ -15,9 +16,12 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 
-def manifest(directory):
+def manifest(directory, *, published_only=False):
     hashes = {}
     for path in sorted(directory.rglob("*")):
+        # Globe renderer caches include source-code fingerprints by design.
+        if published_only and any(part.startswith(".") for part in path.relative_to(directory).parts):
+            continue
         if path.suffix == ".npz":
             with ZipFile(path) as archive:
                 for member in archive.namelist():
@@ -29,10 +33,30 @@ def manifest(directory):
     return json.dumps(hashes, indent=2, sort_keys=True) + "\n"
 
 
+def save_manifest(directory, name, *, published_only=False):
+    result = manifest(directory, published_only=published_only)
+    Path(f"{name}.hashes").write_text(result)
+    print(name, len(json.loads(result)), hashlib.sha256(result.encode()).hexdigest(), flush=True)
+
+
+def build_planet(source):
+    from types import SimpleNamespace
+    from generate import build_world
+    from world import progress
+    from world.config import PlanetConfig
+
+    clock = SimpleNamespace(time=lambda: 1796702400.0, monotonic=lambda: 100.0)
+    with (patch("time.time", clock.time), patch("time.perf_counter", clock.monotonic),
+          patch.object(progress, "time", clock)):
+        build_world(PlanetConfig(seed=761, width=180, height=90, out_dir=str(source)))
+    save_manifest(source, "planet", published_only=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tree", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--planet", action="store_true", help="build and hash a real source globe")
     args = parser.parse_args()
     sys.path.insert(0, str(args.tree.resolve(strict=True)))
     args.output.mkdir(parents=True, exist_ok=False)
@@ -49,11 +73,14 @@ def main():
 
     source = Path("data/worlds/Source")
     source.mkdir(parents=True)
-    rows, cols = np.indices((90, 180))
-    elevation = 450 * np.sin(rows / 20 + cols / 12) + 80 * np.cos(cols / 8)
-    np.savez_compressed(source / "world_data.npz", elevation=elevation, land=elevation > 0,
-                        biome_id=np.where(elevation > 0, 12, 0))
-    (source / "world_config.json").write_text('{"world_shape":"globe"}')
+    if args.planet:
+        build_planet(source)
+    else:
+        rows, cols = np.indices((90, 180))
+        elevation = 450 * np.sin(rows / 20 + cols / 12) + 80 * np.cos(cols / 8)
+        np.savez_compressed(source / "world_data.npz", elevation=elevation, land=elevation > 0,
+                            biome_id=np.where(elevation > 0, 12, 0))
+        (source / "world_config.json").write_text('{"world_shape":"globe"}')
     for name, settings in (
             ("default", {}),
             ("derived", {"ring_globe": "Source", "ring_inclination_deg": 48, "ring_globe_phase_deg": 37})):
@@ -67,9 +94,7 @@ def main():
                     (source / "world_data.npz").unlink()
             with patch("time.time", return_value=1796702400.0):
                 flat_world.build(cfg)
-            result = manifest(Path(name))
-            Path(f"{name}-{stage}.hashes").write_text(result)
-            print(name, stage, len(json.loads(result)), hashlib.sha256(result.encode()).hexdigest(), flush=True)
+            save_manifest(Path(name), f"{name}-{stage}")
 
 
 if __name__ == "__main__":

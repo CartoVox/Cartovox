@@ -90,11 +90,11 @@ def test_missing_or_malformed_source_ids_only_affect_opt_in(source, biomes):
         ringworld.globe_floor(grid, config())
 
 
-@pytest.mark.parametrize("holder", ["walls", "field"])
-def test_finished_ring_masks_take_priority(holder):
-    grid = PlanarGrid(32, 8, 500, edge="ring")
+@pytest.mark.parametrize("holder,wall_rows", [("walls", 2), ("field", 0), ("dome", 2), ("terraces", 4)])
+def test_finished_ring_masks_take_priority(holder, wall_rows):
+    grid = PlanarGrid(160, 50, 40, edge="ring")
     cfg = config(ring_air_holder=holder)
-    ids = np.full((8, 32), B["taiga"])
+    ids = np.full((grid.h, grid.w), B["taiga"])
     biome = np.full_like(ids, B["tundra"])
     land = np.ones_like(ids, bool)
     lake = np.zeros_like(land)
@@ -106,8 +106,8 @@ def test_finished_ring_masks_take_priority(holder):
     before = biome.copy()
     flat_climate.inherit_land_biomes(grid, cfg, biome, ids, land, lake)
     take = land & ~lake & (ids == B["taiga"])
-    if holder == "walls":
-        take[[0, -1]] = False
+    if wall_rows:
+        take[:wall_rows] = take[-wall_rows:] = False
     np.testing.assert_array_equal(biome, np.where(take, ids, before))
 
 
