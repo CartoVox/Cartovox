@@ -183,7 +183,7 @@ def test_naming_page_escapes_choices_and_builds_only_unlocked_high_batch():
     assert "data-name-suggestion" not in markdown
     assert "\n    <details" not in markdown
     assert {
-        "uiAction": "lock-name", "entityId": "realm_1",
+        "uiAction": "preview-name", "entityId": "realm_1",
         "nameSuggestion": "Safe <choice>",
     } in actions
     assert {"uiAction": "apply-name-batch"} in actions

@@ -37440,3 +37440,9 @@ Heresy	Häresie	Hérésie	Herejía	Heresia	Herezja
 Cult	Kult	Culte	Culto	Culto	Kult
 Proto-language	Protosprache	Proto-langue	Protolengua	Protolíngua	Prajęzyk
 Dialect	Dialekt	Dialecte	Dialecto	Dialeto	Dialekt
+Preview name	Namensvorschau	Aperçu du nom	Vista previa del nombre	Pré-visualizar nome	Podgląd nazwy
+Current name: {name}	Aktueller Name: {name}	Nom actuel : {name}	Nombre actual: {name}	Nome atual: {name}	Obecna nazwa: {name}
+Meaning: {meaning}	Bedeutung: {meaning}	Signification : {meaning}	Significado: {meaning}	Significado: {meaning}	Znaczenie: {meaning}
+Loading map preview…	Kartenvorschau wird geladen…	Chargement de l’aperçu de la carte…	Cargando la vista previa del mapa…	A carregar a pré-visualização do mapa…	Wczytywanie podglądu mapy…
+This name has no location on the map.	Diesem Namen ist kein Ort auf der Karte zugeordnet.	Ce nom n’a pas d’emplacement sur la carte.	Este nombre no tiene ubicación en el mapa.	Este nome não tem localização no mapa.	Ta nazwa nie ma położenia na mapie.
+Map preview unavailable.	Kartenvorschau nicht verfügbar.	Aperçu de la carte indisponible.	Vista previa del mapa no disponible.	Pré-visualização do mapa indisponível.	Podgląd mapy jest niedostępny.

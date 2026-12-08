@@ -1117,7 +1117,7 @@
     async function renderSavedAtlasVariants({
       labelOutput = 'both', missingOnly = false, refreshLabels = false,
       quality = '', background = false, atlasOptions = null, plates = null,
-      ownedWorldId,
+      ownedWorldId, reloadMapCatalog = true,
     } = {}) {
       if (!state.activeWorldId || state.isGenerating) return;
       const worldId = state.activeWorldId;
@@ -1134,8 +1134,8 @@
         // redraw asked for before then is refused. Ask once it has let go,
         // or the names saved during this redraw stay stale on the sheets.
         await new Promise(resolve => setTimeout(resolve, 0));
-        if (pending === state.activeWorldId) {
-          await refreshAtlasLabels({ background: true });
+        if (pending.worldId === state.activeWorldId) {
+          await refreshAtlasLabels({background: true, reloadMapCatalog: pending.reloadMapCatalog});
         }
       }
       state.isGenerating = true;
@@ -1182,8 +1182,8 @@
           onComplete: async () => {
             await finishLabelRefresh();
             if (state.activeWorldId !== worldId) return;
-            await refreshWorldData({ redrawLabels: false });
-            await loadMapCatalog();
+            await refreshWorldData({redrawLabels: false, reloadMapCatalog});
+            if (reloadMapCatalog) await loadMapCatalog();
             await loadAtlasPlates();
             if (atlasOptions?.include_world && atlasOptions.world_format !== 'projected') {
               showSheet('00-world-rectangular');
@@ -1224,17 +1224,17 @@
       return renderSavedAtlasVariants({ labelOutput: 'both', plates });
     }
 
-    function refreshAtlasLabels({ background = false, ownedWorldId } = {}) {
+    function refreshAtlasLabels({ background = false, ownedWorldId, reloadMapCatalog = true } = {}) {
       if (ownedWorldId && (ownedWorldId !== state.activeWorldId
           || labelRefreshWorld === ownedWorldId)) return;
       // Coalesce further saves while a redraw is running. Its source guard
       // keeps old ink safe; the next job picks up the latest saved names.
       if (background && state.isGenerating && labelRefreshWorld === state.activeWorldId) {
-        pendingLabelRefresh = state.activeWorldId;
+        pendingLabelRefresh = {worldId: state.activeWorldId, reloadMapCatalog};
         return;
       }
       return renderSavedAtlasVariants({
-        labelOutput: 'named', refreshLabels: true, background, ownedWorldId,
+        labelOutput: 'named', refreshLabels: true, background, ownedWorldId, reloadMapCatalog,
       });
     }
 

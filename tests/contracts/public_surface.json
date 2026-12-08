@@ -2194,6 +2194,8 @@
     "id:name-meaning-starts": "input",
     "id:name-meaning-style": "select",
     "id:name-meaning-words": "input",
+    "id:name-preview-apply": "button",
+    "id:name-preview-cancel": "button",
     "id:nation-pin-apply": "button",
     "id:nation-pin-area": "select",
     "id:nation-pin-cancel": "button",

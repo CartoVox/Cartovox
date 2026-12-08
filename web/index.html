@@ -11863,6 +11863,27 @@
       </div>
     </div>
 
+    <dialog id="name-preview-dialog" aria-labelledby="name-preview-title">
+      <div class="name-preview-body">
+        <h2 id="name-preview-title" data-i18n="Preview name">Preview name</h2>
+        <p id="name-preview-current"></p>
+        <section id="name-preview-dossier" aria-label="Dossier" data-i18n-attrs="aria-label">
+          <div id="name-preview-heading"></div>
+        </section>
+        <figure id="name-preview-map" hidden>
+          <img id="name-preview-map-image" alt="" />
+          <span class="name-preview-pin" aria-hidden="true"></span>
+          <figcaption id="name-preview-map-label"></figcaption>
+        </figure>
+        <p id="name-preview-map-status" class="side-note" role="status"></p>
+        <p id="name-preview-status" class="side-note" role="status"></p>
+      </div>
+      <div class="name-preview-actions">
+        <button id="name-preview-apply" type="button" class="btn btn-primary" data-i18n="Apply">Apply</button>
+        <button id="name-preview-cancel" type="button" class="btn btn-ghost" data-i18n="Cancel" autofocus>Cancel</button>
+      </div>
+    </dialog>
+
     <!-- ============================================= Problem report ==== -->
     <!-- Feedback in minutes: the tester points at the place, says what they
          expected, and everything reproducible is collected for them. Nothing

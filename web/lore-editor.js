@@ -697,7 +697,7 @@ async function pullLore(worldId) {
 /* `redrawLabels: false` reads the world without starting a redraw: a save
    another window made (seen through a refused save) or a redraw's own
    completion. The window that saved the names draws them. */
-async function refreshWorldData({ redrawLabels = true, labelJob, viewReady } = {}) {
+async function refreshWorldData({ redrawLabels = true, reloadMapCatalog = true, labelJob, viewReady } = {}) {
   const worldId = state.activeWorldId;
   const saveAtStart = saveCount;
   const previousNames = state.activeWorldData?.summary?.names;
@@ -718,6 +718,7 @@ async function refreshWorldData({ redrawLabels = true, labelJob, viewReady } = {
   state.activeWorldData = world;
   if (world.names_revision !== previousNamesRevision) {
     document.dispatchEvent?.(new Event('cartovox:map-names-changed'));
+    document.dispatchEvent?.(new Event('cartovox:lore-overlay-stale'));
   }
   elements.activeWorldTitle.textContent = world.name;
   updateActiveWorldBadge(world);
@@ -733,7 +734,7 @@ async function refreshWorldData({ redrawLabels = true, labelJob, viewReady } = {
     populateLoreEditor();
   });
   viewReady?.();
-  await context.loadMapCatalog?.();
+  if (reloadMapCatalog) await context.loadMapCatalog?.();
   if (state.activeWorldId !== worldId || saveAtStart !== saveCount) return;
   if (labelJob === worldId) {
     await context.refreshAtlasLabels?.({ ownedWorldId: labelJob });
@@ -752,7 +753,7 @@ async function refreshWorldData({ redrawLabels = true, labelJob, viewReady } = {
       && (world.summary?.atlas_plates || []).some(plate =>
         String(plate.variant || 'named') !== 'unlabelled'
           && String(plate.label_mode || 'full') !== 'none')) {
-    await context.refreshAtlasLabels?.();
+    await context.refreshAtlasLabels?.({reloadMapCatalog});
   }
 }
 

@@ -570,6 +570,9 @@
                 control.hasAttribute('data-name-suggestion')
                   ? control.dataset.nameSuggestion : undefined);
               break;
+            case 'preview-name':
+              services.codexContentDomain.previewName(control.dataset.entityId, control.dataset.nameSuggestion);
+              break;
             case 'name-meaning':
               services.codexContentDomain.editNameMeaning(control.dataset.entityId);
               break;

@@ -789,7 +789,7 @@ def extract_frontend_actions(web_dir: Path | None = None) -> list[dict[str, Any]
         # its literal suffix callers, while it retains the owned PATCH
         # transport; an arbitrary helper is not a declared API call.
         naming = re.search(
-            r'async function saveNames\(worldId, revision, suffix, change\)\s*\{'
+            r'async function saveNames\(worldId, revision, suffix, change(?:, options)?\)\s*\{'
             r'(?P<body>.*?)(?=\nasync function|\Z)', source, re.DOTALL)
         if (path.name == 'codex-content.js' and 'request' in fetch_aliases and naming
                 and re.search(r"\bmethod:\s*['\"]PATCH['\"]", naming['body'])

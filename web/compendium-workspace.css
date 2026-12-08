@@ -155,7 +155,13 @@
   padding: var(--space-2) var(--space-6) var(--space-2) var(--space-3);
   font-size: var(--text-base); color: var(--ink); overflow-wrap: anywhere;
 }
-.lore-desk .lineage-branch-choice > select { color: transparent; }
+.lore-desk .lineage-branch-choice > select { appearance: none; color: transparent; }
+.lineage-branch-choice::after {
+  content: ""; grid-area: 1 / 1; align-self: center; justify-self: end;
+  width: 6px; height: 6px; margin-inline-end: var(--space-3);
+  border: solid var(--ink-2); border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg); pointer-events: none; z-index: 1;
+}
 .lore-desk .lineage-branch-choice:focus-within { outline: 2px solid var(--accent); border-radius: var(--r-sm); }
 .lineage-parents { min-width: 0; margin: 0; padding: 0; border: 0; }
 .lineage-parents legend { display: flex; justify-content: space-between; gap: var(--space-2); width: 100%; padding: 0; color: var(--ink-2); font-size: var(--text-sm); }

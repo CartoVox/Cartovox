@@ -62,6 +62,9 @@ def test_a_name_is_found_by_what_it_means_and_kept_with_that_meaning(atlas_page,
     dialog.locator(".modal-content").screenshot(path=str(tmp_path / "name-by-meaning.png"))
 
     first.get_by_role("button", name="Use this name").click()
+    preview = page.locator("#name-preview-dialog")
+    expect(preview.locator("#name-preview-map-label")).to_have_text(chosen)
+    preview.get_by_role("button", name="Apply", exact=True).click()
     expect(dialog).to_be_hidden()
     renamed = page.locator("article.name-record:visible").filter(
         has=page.locator("h3", has_text=chosen)).first

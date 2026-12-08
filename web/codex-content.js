@@ -1148,7 +1148,7 @@ ${record.conflicts?.length ? `<div class="name-warning">${record.conflicts.map(c
 ${record.review_warnings?.length ? `<div class="name-warning">${record.review_warnings.map(w => `<span class="severity-medium">${escapeHtml(uiText('review · {message}', {message: w.message || uiText('Famous-name match requires author review.')}))}</span>`).join('')}</div>` : ''}
 <div class="name-alternatives">${(record.alternatives || []).slice(0, 4).map(a =>
     trustedActionLink(actionTargets, {
-      uiAction: 'lock-name', entityId: record.id, nameSuggestion: a.name,
+      uiAction: 'preview-name', entityId: record.id, nameSuggestion: a.name,
     }, `<strong>${escapeHtml(a.name)}</strong><span>${escapeHtml(a.gloss || '')}${a.source === 'deep_time' ? ` · ${escapeHtml(uiText('from Deep Time'))}` : ''}</span>`)
   ).join('')}</div>
 ${record.review_warnings?.length ? trustedActionLink(actionTargets, {
@@ -1534,7 +1534,7 @@ async function applySuggestedNameBatch() {
   }
 };
 
-async function saveNames(worldId, revision, suffix, change) {
+async function saveNames(worldId, revision, suffix, change, options) {
   if (state.activeWorldId !== worldId) throw new Error(uiText('The active world changed. Your draft is kept.'));
   const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/${suffix}`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -1543,18 +1543,127 @@ async function saveNames(worldId, revision, suffix, change) {
   const result = await response.json();
   if (!response.ok) {
     if (response.status === 409 && state.activeWorldId === worldId) {
-      await refreshWorldData({ redrawLabels: false });
+      await refreshWorldData({ redrawLabels: false, reloadMapCatalog: options?.reloadMapCatalog });
     }
     throw new Error(result.error || uiText('Names were not saved'));
   }
   return result;
 }
 
+function previewName(entityId, name, options = {}) {
+  const world = state.activeWorldData;
+  const worldId = state.activeWorldId;
+  const registry = world?.summary?.name_registry || world?.name_registry;
+  const record = registry?.records?.find(row => row.id === entityId);
+  const dialog = doc.getElementById('name-preview-dialog');
+  if (!worldId || !record || !name || dialog.open) return null;
+  const revision = world.names_revision;
+  const proposal = record.alternatives?.find(row => row.name === name);
+  const meaning = options.meaning ?? proposal?.gloss ?? '';
+  const get = part => dialog.querySelector(`#name-preview-${part}`);
+  const apply = get('apply'), cancel = get('cancel'), status = get('status');
+  const map = get('map'), image = get('map-image'), mapStatus = get('map-status');
+  const dossierHeading = get('heading');
+  const gazetteer = globalThis.AtlasGazetteer;
+  const noMap = () => uiText('This name has no location on the map.');
+  get('current').textContent = uiText('Current name: {name}', {name: record.canonical});
+  get('map-label').textContent = name;
+  map.hidden = true;
+  status.textContent = '';
+  mapStatus.textContent = uiText('Loading map preview…');
+  apply.disabled = false;
+  cancel.disabled = false;
+  const showHeading = (dossier = {}) => {
+    const candidate = {...dossier, name, pronunciation: {
+      say: options.pronunciation || proposal?.say || proposal?.pronunciation || '', gloss: meaning,
+    }};
+    dossierHeading.innerHTML = gazetteer.renderers({escapeHtml}).headerHtml(candidate, {arms: false, voice: false});
+    if (meaning && !candidate.pronunciation.say) {
+      const gloss = doc.createElement('p');
+      gloss.textContent = uiText('Meaning: {meaning}', {meaning});
+      dossierHeading.append(gloss);
+    }
+  };
+  showHeading();
+  dialog.showModal();
+  const isCurrent = () => dialog.open && state.activeWorldId === worldId && dialog.onclose === close;
+  let close;
+  const decision = new Promise(resolve => {
+    let saved = null;
+    close = () => {
+      dialog.onclose = null;
+      apply.onclick = cancel.onclick = dialog.oncancel = image.onload = image.onerror = null;
+      if (dialog.open) dialog.close();
+      if (saved) doc.querySelector?.('[data-ui-action="lock-name"][data-entity-id="'
+        + globalThis.CSS.escape(entityId) + '"]:not([data-name-suggestion])')?.focus();
+      resolve(saved);
+    };
+    dialog.onclose = close;
+    dialog.oncancel = event => {
+      event.preventDefault();
+      if (!cancel.disabled) close();
+    };
+    cancel.onclick = close;
+    apply.onclick = async () => {
+      if (!isCurrent()) { close(); return; }
+      apply.disabled = cancel.disabled = true;
+      status.textContent = uiText('Saving…');
+      saved = await lockName(entityId, name, {meaning: options.meaning, revision, reloadMapCatalog: false});
+      if (saved) { close(); return; }
+      cancel.disabled = false;
+      apply.disabled = state.activeWorldData?.names_revision !== revision;
+      status.textContent = uiText('The name could not be saved. The world is unchanged.');
+    };
+  });
+  const showLocation = location => {
+    if (!isCurrent()) return;
+    if (!Number.isFinite(location?.lon) || !Number.isFinite(location?.lat)) {
+      mapStatus.textContent = noMap();
+      return;
+    }
+    const point = globalThis.AtlasMapProjection.toFraction('equirectangular', location.lon, location.lat);
+    map.style.setProperty('--x', `${point.x * 100}%`);
+    map.style.setProperty('--y', `${point.y * 100}%`);
+    map.classList.toggle('is-south', point.y > .5);
+    image.onload = () => {
+      if (!isCurrent()) return;
+      map.hidden = false;
+      mapStatus.textContent = '';
+    };
+    image.onerror = () => { if (isCurrent()) mapStatus.textContent = uiText('Map preview unavailable.'); };
+    const src = gazetteer.worldMapUrl(worldId);
+    if (image.getAttribute('src') !== src) image.src = src;
+    else if (image.complete) {
+      if (image.naturalWidth) image.onload();
+      else image.onerror();
+    }
+  };
+  if (record.type === 'peaks') {
+    const site = world.summary?.names?.peak_sites?.find(row => row.id === record.feature_id);
+    const grid = state.mapCatalog?.find(view => view.id === 'relief')?.resolution?.simulation_dimensions;
+    showLocation(site && grid ? {
+      lat: 90 - (site.row + .5) * 180 / grid.height,
+      lon: (site.col + .5) * 360 / grid.width - 180,
+    } : null);
+  } else {
+    const dossierId = entityId.replace(/^regions:/, 'lands:');
+    request(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(dossierId)}`)
+      .then(response => response.ok ? response.json() : null)
+      .then(dossier => {
+        if (!isCurrent()) return;
+        if (dossier) showHeading(dossier);
+        showLocation(dossier?.location);
+      })
+      .catch(() => { if (isCurrent()) mapStatus.textContent = uiText('Map preview unavailable.'); });
+  }
+  return decision;
+}
+
 async function lockName(entityId, suggested, options = {}) {
   if (!state.activeWorldId) return;
   // Its Suggest names reads the registry, which the record leaves out.
   if (!suggested) await Helpers.nameRegistry(state, { fetch: request }).catch(() => null);
-  const worldId = state.activeWorldId, revision = state.activeWorldData?.names_revision;
+  const worldId = state.activeWorldId, revision = options.revision ?? state.activeWorldData?.names_revision;
   const drafts = state.nameEditDrafts ||= {};
   const draftKey = JSON.stringify([worldId, entityId]);
   const draft = drafts[draftKey];
@@ -1579,10 +1688,11 @@ async function lockName(entityId, suggested, options = {}) {
   try {
     await trackWork(async () => {
       await saveNames(worldId, revision, 'names', { entity_id: entityId, selected, locked: true,
-                               ...(meaning ? { meaning } : {}) });
+                               ...(meaning ? { meaning } : {}) }, options);
       delete drafts[draftKey];
       if (state.activeWorldId !== worldId) return;
-      await refreshWorldData();
+      await refreshWorldData(options.reloadMapCatalog === false
+        ? {reloadMapCatalog: false} : undefined);
     }, { region: namingRegion(),
          notice: { title: uiText('Still locking {name}', {name: selected}),
                    detail: uiText('The name is recorded against its feature and the Compendium is redrawn.') } });
@@ -1736,6 +1846,7 @@ async function dateName(entityId) {
       syncAnswerActions,
       applySuggestedNameBatch,
       lockName,
+      previewName,
       editNameMeaning,
       dateName,
       restoreReleasedName,

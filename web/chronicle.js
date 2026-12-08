@@ -881,7 +881,9 @@ function chronicleDraftMarkup() {
     const { x, y } = plate.project(point[0], point[1]);
     return `<circle class="chronicle-draft-point" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4"></circle>`;
   }).join('');
-  return chronicleEventGeometry(event) + handles;
+  // The draft can sit directly over its saved event while it is selected.
+  // Only the saved mark owns the hit target; the drawing surface gets input.
+  return `<g class="chronicle-draft">${chronicleEventGeometry(event)}${handles}</g>`;
 }
 
 
