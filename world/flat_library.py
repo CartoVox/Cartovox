@@ -121,7 +121,12 @@ def record(world_dir: str) -> Dict[str, Any]:
     card = {key: flat.get(key) for key in keys if key in flat}
     config = _config(world_dir)
     if "ringworld" in flat:
-        card["ringworld"] = dict(flat["ringworld"], **_ring_engineering(world_dir, flat["ringworld"], config))
+        spec = flat["ringworld"]
+        card["ringworld"] = dict(spec, **_ring_engineering(world_dir, spec, config))
+        # Existing summaries use circumference_km for the length of the sheet.
+        # The Library exposes both distances for an independent physical radius.
+        card["ringworld"]["mapped_length_km"] = spec["circumference_km"]
+        card["ringworld"]["physical_circumference_km"] = math.tau * spec["radius_km"]
     if "torus" in flat:
         card["torus"] = flat["torus"]
     if "ringworld" not in flat and "torus" not in flat:
@@ -134,14 +139,8 @@ def record(world_dir: str) -> Dict[str, Any]:
         from .generation_quality import tier_for_grid
         fields = SHEET_FIELDS
         if flat.get("edge") == "ring":
-            from .ringworld import DEFAULTS
-            fields = (*DEFAULTS, "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
-                      "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_globe_mode", "ring_globe_phase_deg",
-                      "ring_globe_land_mode", "ring_lamp_offset_deg", "ring_lamp_swing_deg",
-                      "ring_landform", "ring_sectors", "ring_pattern_strength",
-                      "rotation_direction", "ring_screens", "craton_warp", "max_orogeny_m",
-                      "ring_spill_mountains", "ring_transit_kmh", "ring_air_holder",
-                      "flat_wind_turn_deg", "civilisation", "realm_source", "generated_lore", "generated_languages")
+            from .ringworld import WORKSHOP_FIELDS
+            fields = WORKSHOP_FIELDS
         elif flat.get("edge") == "torus":
             fields = ("torus_major_km", "torus_minor_km", "torus_density_gcc", "torus_spin_hours",
                       "torus_tube_scale", "torus_landform", "torus_pattern_strength", "torus_physics_note", "axial_tilt_deg",

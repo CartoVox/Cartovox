@@ -10,6 +10,7 @@ import math
 
 import numpy as np
 
+from .config import LIMITS
 from .ui_text import Text
 
 #: The rim walls a new ring gets: tall enough to hold 99 % of an Earth-like
@@ -55,9 +56,41 @@ def _choices(name):
 
 LANDFORMS = _choices("ring_landform")
 
+_SPIN_AND_ANGLES = ("ring_spin_hours", "ring_radius_km", "ring_inclination_deg", "ring_node_deg",
+                    "ring_globe_phase_deg", "ring_lamp_offset_deg", "ring_lamp_swing_deg")
+_TEXT_LENGTHS = {"ring_physics_note": 500, "ring_globe": 180}
+_OPTIONAL_NUMBERS = {
+    "ring_pattern_strength": LIMITS["ring_pattern_strength"],
+    "craton_warp": (0, 0.5),
+    "max_orogeny_m": (500, 12000),
+    "flat_wind_turn_deg": (-85, 85),
+    # The flat tectonics solver adds this datum to its signed trench level.
+    # At -4200 m there is no extra trench relief.
+    "trench_depth_m": (-30000, -4200),
+    "river_threshold_km2": LIMITS["river_threshold_km2"],
+    "atmospheric_greenhouse_c": LIMITS["atmospheric_greenhouse_c"],
+    "global_mean_precip_mm": (0, math.inf),
+    "year_length_days": LIMITS["year_length_days"],
+    "dry_line_scale": LIMITS["dry_line_scale"],
+    "coastal_erosion": LIMITS["coastal_erosion"],
+}
+_CHOICES = {
+    "ring_landform": LANDFORMS,
+    "ring_light_source": ("central", "orbital", "distributed"),
+    "ring_air_holder": _choices("ring_air_holder"),
+    "ring_globe_mode": _choices("ring_globe_mode"),
+    "ring_globe_land_mode": _choices("ring_globe_land_mode"),
+    "rotation_direction": ("prograde", "retrograde"),
+    "generated_lore": ("suggestions", "none"),
+    "civilisation": ("full", "authored", "none"),
+    "realm_source": ("generated", "authored"),
+}
+WORKSHOP_FIELDS = (*DEFAULTS, *_SPIN_AND_ANGLES, *_TEXT_LENGTHS, *_OPTIONAL_NUMBERS, *_CHOICES,
+                   "ring_sectors", "ring_screens", "generated_languages", "ring_spill_mountains",
+                   "ring_transit_kmh", "fantasy_enabled")
+
 
 def settings(raw):
-    from .config import LIMITS
     out = {"world_shape": "flat", "flat_edge": "ring", "flat_outline": "rectangle",
            "flat_season_swing": 0.0, "flat_wind_turn_deg": 0.0}
     for key, default in DEFAULTS.items():
@@ -70,8 +103,7 @@ def settings(raw):
         out[key] = float(value)
     if out["flat_height_km"] > out["flat_width_km"] / 2:
         raise ValueError(Text("The belt width must be at most half its circumference."))
-    for key in ("ring_spin_hours", "ring_radius_km", "ring_inclination_deg", "ring_node_deg",
-                "ring_globe_phase_deg", "ring_lamp_offset_deg", "ring_lamp_swing_deg"):
+    for key in _SPIN_AND_ANGLES:
         value = raw.get(key, 0.0)
         low, high = LIMITS[key]
         if type(value) not in (float, int) or not math.isfinite(value) or not low <= value <= high:
@@ -82,17 +114,15 @@ def settings(raw):
         # recipe sent, so their rings save the same config as before.
         out[key] = float(value) if key in ("ring_globe_phase_deg", "ring_lamp_offset_deg",
                                            "ring_lamp_swing_deg") else value
-    for key, size in (("ring_physics_note", 500), ("ring_globe", 180)):
+    for key, size in _TEXT_LENGTHS.items():
         value = raw.get(key, "")
         if not isinstance(value, str) or len(value) > size:
             raise ValueError(Text("A ringworld setting is outside its allowed range."))
         out[key] = value.strip()
-    for key, low, high in (
-            ("ring_pattern_strength", 0, 1), ("craton_warp", 0, 0.5),
-            ("max_orogeny_m", 500, 12000), ("flat_wind_turn_deg", -85, 85)):
+    for key, (low, high) in _OPTIONAL_NUMBERS.items():
         if key in raw:
             value = raw[key]
-            if type(value) not in (int, float) or not low <= value <= high:
+            if type(value) not in (int, float) or not low <= value <= high or value == math.inf:
                 raise ValueError(Text("A ringworld setting is outside its allowed range."))
             out[key] = float(value)
     sectors = raw.get("ring_sectors", 4)
@@ -103,15 +133,7 @@ def settings(raw):
     if type(screens) is not int or not 1 <= screens <= 32:
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
     out["ring_screens"] = screens
-    for key, allowed in (("ring_landform", LANDFORMS),
-                         ("ring_light_source", ("central", "orbital", "distributed")),
-                         ("ring_air_holder", _choices("ring_air_holder")),
-                         ("ring_globe_mode", _choices("ring_globe_mode")),
-                         ("ring_globe_land_mode", _choices("ring_globe_land_mode")),
-                         ("rotation_direction", ("prograde", "retrograde")),
-                         ("generated_lore", ("suggestions", "none")),
-                         ("civilisation", ("full", "authored", "none")),
-                         ("realm_source", ("generated", "authored"))):
+    for key, allowed in _CHOICES.items():
         choice = raw.get(key, allowed[0])
         if choice not in allowed:
             raise ValueError(Text("A ringworld setting is outside its allowed range."))
@@ -120,6 +142,10 @@ def settings(raw):
     if not isinstance(languages, bool):
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
     out["generated_languages"] = languages
+    if "fantasy_enabled" in raw:
+        if type(raw["fantasy_enabled"]) is not bool:
+            raise ValueError(Text("A ringworld setting is outside its allowed range."))
+        out["fantasy_enabled"] = raw["fantasy_enabled"]
     spill = raw.get("ring_spill_mountains", False)
     if not isinstance(spill, bool):
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
