@@ -9,10 +9,7 @@
    So each heading that names one of those entries gets an Edit button beside
    its Rename chip, opening that entry alone in the describe sheet with a way
    straight back, and a marker saying whose words the section holds: Written
-   by you, Partly yours, or Generated. An author prompt under the heading
-   ("What demeanor and private aim should this ruler carry?") gets a Write it
-   button that goes to the same place, so a question the page asks is never
-   a dead end. Each page also gets the actions that belong to it as a whole:
+   by you, Partly yours, or Generated. Each page also gets its own actions:
    add an event to History, a story hook, lore for the whole world. */
 (function attachAtlasCodexEdit(root, factory) {
   'use strict';
@@ -50,7 +47,6 @@
   /* A quote that asks the author something opens with one of these
      (web/codex-content.js authorPrompt), in the reader's language or, on a
      page drawn before the catalogue loaded, in English. */
-  const ASKS = Object.freeze(['Author prompt:']);
   const DECIDES = Object.freeze(['Author prompt:', 'Author decision', 'Author decision · awaiting acceptance:']);
   function asks(node, openings) {
     const text = normalise(node?.textContent);
@@ -124,11 +120,11 @@
       ['open-nations', 'Add or remove nations',
         'Opens Nations on the World map. Add a nation or remove one, then apply the rebuild it waits for.']],
     cultures: [['describe-all', 'Describe every culture']],
-    religions: [['describe-all', 'Answer every faith question']],
+    religions: [['describe-all', 'Describe every faith']],
     places_of_power: [['describe-all', 'Describe every place of power']],
     timeline: [['add-event', 'Add an event'], ['describe-all', 'Rewrite the eras']],
     story_hooks: [['add-hook', 'Add a story hook']],
-    trade: [['edit-trade', 'Edit the currency']],
+    trade: [['edit-trade', 'Edit currency lore']],
   });
 
   function create(context = {}) {
@@ -167,7 +163,10 @@
     function decorate(host, view = state.activeCodexView) {
       if (!host || !state.activeWorldId) return 0;
       const lore = state.activeWorldData?.lore || null;
-      const actions = PAGE_ACTIONS[view];
+      const entries = entriesFor(view, lore, describe.rowsFor);
+      const actions = view === 'religions'
+        ? (entries.size ? (entries.size > 1 ? PAGE_ACTIONS.religions : null) : [['add-faith', 'Add a faith']])
+        : PAGE_ACTIONS[view];
       if (actions && !state.codexSearchQuery && !host.querySelector?.('[data-codex-page-actions]')) {
         const bar = doc.createElement('div');
         bar.className = 'codex-page-actions';
@@ -181,17 +180,6 @@
         const title = host.querySelector?.('h1');
         if (title) title.after(bar); else host.prepend?.(bar);
       }
-      // Trade heads no entries, but asks one question of its own: what money is.
-      if (view === 'trade') {
-        host.querySelectorAll('blockquote').forEach(node => {
-          if (node.querySelector?.('[data-codex-edit]') || !asks(node, ASKS)) return;
-          (node.lastElementChild || node).append(doc.createTextNode(' '), button(t('Write it'), {
-            class: 'btn btn-ghost btn-sm codex-answer-button', 'data-codex-edit': 'trade',
-            'data-codex-edit-id': 'trade', 'aria-label': t('Write the currency'),
-          }));
-        });
-      }
-      const entries = entriesFor(view, lore, describe.rowsFor);
       if (!entries.size) return 0;
       const fields = describe.FIELDS?.[VIEW_BUCKETS[view]] || [];
       let count = 0;
@@ -204,24 +192,29 @@
         badge.className = 'codex-provenance';
         badge.setAttribute('data-provenance', mark);
         badge.textContent = t(PROVENANCE[mark]);
-        const edit = button(t('Edit'), {
+        const faithQuestion = view === 'religions' && found.entry.author_question
+          && mark !== 'author' && mark !== 'mixed';
+        const edit = button(faithQuestion ? t('Answer faith question') : t('Edit'), {
           class: 'land-rename-button codex-edit-button',
           'data-codex-edit': found.bucket, 'data-codex-edit-id': found.id,
-          'aria-label': t('Edit {name}', { name: found.name }),
+          'aria-label': faithQuestion ? t('Answer the question for {name}', { name: found.name })
+            : t('Edit {name}', { name: found.name }),
           'data-tip': t('Your words survive regeneration'),
         });
         const rename = heading.querySelector?.('[data-codex-rename]');
         if (rename) heading.insertBefore(edit, rename); else heading.append(edit);
         heading.append(badge);
-        // A question the section asks is answered in the same place.
-        for (let node = heading.nextElementSibling; node && node.tagName !== 'H2'; node = node.nextElementSibling) {
-          if (node.tagName !== 'BLOCKQUOTE' || node.querySelector?.('[data-codex-edit]')) continue;
-          if (!asks(node, DECIDES)) continue;
-          const answer = button(t('Write it'), {
-            class: 'btn btn-ghost btn-sm codex-answer-button', 'data-codex-edit': found.bucket,
-            'data-codex-edit-id': found.id, 'aria-label': t('Write the answer for {name}', { name: found.name }),
-          });
-          (node.lastElementChild || node).append(doc.createTextNode(' '), answer);
+        // Realms and faiths have one editor per entry.
+        if (view !== 'realms' && view !== 'religions') {
+          for (let node = heading.nextElementSibling; node && node.tagName !== 'H2'; node = node.nextElementSibling) {
+            if (node.tagName !== 'BLOCKQUOTE' || node.querySelector?.('[data-codex-edit]')) continue;
+            if (!asks(node, DECIDES)) continue;
+            const answer = button(t('Write it'), {
+              class: 'btn btn-ghost btn-sm codex-answer-button', 'data-codex-edit': found.bucket,
+              'data-codex-edit-id': found.id, 'aria-label': t('Write the answer for {name}', { name: found.name }),
+            });
+            (node.lastElementChild || node).append(doc.createTextNode(' '), answer);
+          }
         }
         count += 1;
       });
@@ -252,7 +245,12 @@
       else if (action === 'describe-all') context.openDescribe?.({ bucket: VIEW_BUCKETS[view], from: from(view) });
       else if (action === 'edit-trade') context.openDescribe?.({ bucket: 'trade', id: 'trade', from: from(view) });
       else if (action === 'add-event') context.openLoreEditor?.('le-era-select');
-      else if (action === 'add-hook') context.openLoreEditor?.('le-hook-title');
+      else if (action === 'add-hook' || action === 'add-faith') {
+        // This click opens the Lore editor. Its outside click handler would close it.
+        event.stopPropagation();
+        if (action === 'add-hook') context.openLoreEditor?.('le-hook-title', page);
+        else context.addFaith?.(page);
+      }
       else if (action === 'open-nations') context.openNations?.();
     }
 

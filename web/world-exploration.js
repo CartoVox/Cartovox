@@ -1675,8 +1675,11 @@
       }, true);
       listen(doc.getElementById('btn-climate-explain'), 'click', () =>
         setClimateExplainArmed(!state.climateExplainArmed));
-      listen(doc.getElementById('btn-close-region'), 'click', () =>
-        elements.regionExplorer?.classList.add('hidden'));
+      listen(doc.getElementById('btn-close-region'), 'click', () => {
+        regionRequest += 1;
+        state.pendingRegion = null;
+        elements.regionExplorer?.classList.add('hidden');
+      });
       listen(doc.getElementById('btn-close-lore-feature'),
         'click', closeLoreFeature);
       // A click armed for one map must be made on that map.

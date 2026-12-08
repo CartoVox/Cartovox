@@ -624,7 +624,7 @@ ${kv([
   [viewLink('religions', uiText('Faith questions')), uiText('{count} questions', {count: (lore.religions || []).length})],
   [viewLink('trade', uiText('Trade')), uiText('Resources, roads and sea lanes')],
   [viewLink('places_of_power', uiText('Places of power')), uiText('{count} places', {count: lore.places_of_power ? lore.places_of_power.length : 0})],
-  [viewLink('story_hooks', uiText('Story hooks')), uiText('{count} hooks', {count: lore.story_hooks.length})],
+  [viewLink('story_hooks', uiText('Story hooks')), uiText('{count} hooks', {count: (lore.story_hooks || []).length})],
   [viewLink('lore', uiText('Your lore')), uiText('Everything you imported or wrote')],
 ])}
   `;
@@ -882,6 +882,8 @@ function generateReligionsMarkdown(lore) {
   return `
 # ${uiText('Faith questions and constrained suggestions')}
 
+${(lore.religions || []).length ? '' : uiText('This world has no recorded faiths. Add a faith to begin.')}
+
 ${(lore.religions || []).map(r => {
     const commandment = loreFieldValue(r, 'commandment');
     const symbol = loreFieldValue(r, 'holy_symbol');
@@ -1032,6 +1034,8 @@ ${authoredLoreMarkdown(['phenomenon', 'magic'], 'Your phenomena, magic and laws'
 function generateHooksMarkdown(lore) {
   return `
 # ${uiText('Story hooks')}
+
+${(lore.story_hooks || []).length ? '' : uiText('No story hooks recorded yet.')}
 
 ${(lore.story_hooks || []).map((h, i) => `
 ## ${i + 1}. ${h.title}

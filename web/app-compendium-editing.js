@@ -236,7 +236,15 @@
           describe: window.AtlasCodexBulkDescribe,
           openDescribe: target => openDescribeSheet(target),
           openLore: options => services.loreCatalogDomain.show(options),
-          openLoreEditor: fieldId => openLoreEditorAt(fieldId),
+          openLoreEditor: openLoreEditorAt,
+          addFaith: opener => {
+            services.lineageEditorDomain.mount();
+            const kind = document.getElementById('le-tree-kind');
+            if (!kind) return;
+            kind.value = 'religions';
+            kind.dispatchEvent(new Event('change', {bubbles: true}));
+            openLoreEditorAt('le-tree-name', opener);
+          },
           openNations: () => actions.openNationsPanel(),
         });
       }
@@ -247,13 +255,22 @@
         services.codexBulkDescribeDomain.focus({ bucket, id, from });
       }
 
-      function openLoreEditorAt(fieldId) {
-        const editor = document.getElementById('lore-editor');
-        if (!editor) return;
-        editor.open = true;
+      function openLoreEditorAt(fieldId, opener = null) {
         const field = document.getElementById(fieldId);
-        field?.scrollIntoView({ block: 'center' });
-        field?.focus();
+        openLoreEditorField(field, opener);
+      }
+
+      function openLoreEditorField(field, opener) {
+        const editor = document.getElementById('lore-editor');
+        const section = field?.closest('.le-group');
+        if (!editor || !section) return;
+        section.dispatchEvent(new CustomEvent('atlas:lore-section-request', {bubbles: true, detail: {opener}}));
+        editor.open = true;
+        for (let parent = field.parentElement; parent && parent !== editor; parent = parent.parentElement) {
+          if (parent.tagName === 'DETAILS') parent.open = true;
+        }
+        field.scrollIntoView({ block: 'center' });
+        field.focus({ preventScroll: true });
       }
 
       async function openPoliticalDivisions() {

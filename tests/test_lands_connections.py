@@ -45,15 +45,18 @@ def test_region_page_links_to_map_and_regional_lens_as_distinct_actions():
     calls = run_app_section('shell', """
       let click;const calls=[];document.addEventListener=(name,handler)=>{if(name==='click')click=handler;};
       actions.focusWorldMapCoordinate=(...args)=>calls.push(['map',...args]);
+      actions.switchTab=tab=>calls.push(['tab',tab]);
+      document.getElementById=id=>id==='tab-studio'?{classList:{contains:()=>true}}:null;
       actions.loadRegionAt=(...args)=>calls.push(['lens',...args]);section.setupDelegatedActions();
       for(const uiAction of ['land-show-map','land-open-lens'])for(const latitude of ['-12.5','bad']){
-        const control={tagName:'BUTTON',dataset:{uiAction,latitude,longitude:'179'},hasAttribute:()=>false};
-        click({target:{closest:()=>control},preventDefault(){}});
+        const control={tagName:'BUTTON',dataset:{uiAction,latitude,longitude:'179',regionName:'Copper Hills'},hasAttribute:()=>false};
+        await click({target:{closest:()=>control},preventDefault(){}});
       }
       return calls;
     """)
-    assert calls == [['map', -12.5, 179, 'natural_regions', False],
-                      ['map', -12.5, 179, 'natural_regions', False], ['lens', -12.5, 179]]
+    assert calls == [['map', -12.5, 179, 'natural_regions', False,
+                      {'label': 'Copper Hills', 'glyph': '◆'}],
+                     ['tab', 'studio'], ['lens', -12.5, 179]]
 
 
 def test_search_reference_identifies_the_exact_region_page():

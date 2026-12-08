@@ -312,19 +312,20 @@
       if (renameRegion) header.append(createRenameButton(detail, t('Rename this region')));
       root.append(header);
 
-      const regionLatitude = Number(detail.centroid?.latitude_deg);
-      const regionLongitude = Number(detail.centroid?.longitude_deg);
+      const regionLatitude = Number(detail.centroid?.latitude_deg ?? NaN);
+      const regionLongitude = Number(detail.centroid?.longitude_deg ?? NaN);
       if (Number.isFinite(regionLatitude) && Number.isFinite(regionLongitude)) {
         const actions = createLandElement('div', 'land-detail-actions');
         [
           ['land-show-map', t('Show on natural-regions map')],
-          ['land-open-lens', t('Open a close-up here')],
+          ['land-open-lens', t('Open area preview')],
         ].forEach(([action, label]) => {
           const button = createLandElement('button', 'land-detail-action', label);
           button.type = 'button';
           button.setAttribute('data-ui-action', action);
           button.setAttribute('data-latitude', String(regionLatitude));
           button.setAttribute('data-longitude', String(regionLongitude));
+          button.setAttribute('data-region-name', landRegionName(detail));
           actions.append(button);
         });
         root.append(actions);

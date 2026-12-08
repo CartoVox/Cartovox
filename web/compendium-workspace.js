@@ -209,6 +209,7 @@
     for (const menu of [editor, transfers]) menu.addEventListener('toggle', () => {
       if (menu.open) for (const other of [editor, transfers]) if (other !== menu) other.open = false;
     });
+    let opener = null;
     // A jump menu adopts the original sections without replacing their
     // forms. Drafts, lazy tool mounting and direct authoring links keep the
     // same DOM nodes and the same save/undo owners.
@@ -345,7 +346,10 @@
       body.addEventListener('atlas:lore-section-request', event => {
         const section = event.target;
         if (!targets.has(section.id)) syncSections();
-        if (targets.get(section.id) === section) showSection(section);
+        if (targets.get(section.id) === section) {
+          if (event.detail?.opener) opener = event.detail.opener;
+          showSection(section);
+        }
       });
       jump.addEventListener('change', () => {
         const section = targets.get(jump.value);
@@ -389,7 +393,6 @@
     /* A Studios link (Arms, Flag maker, the trees, Magic system...) opens
        the Lore editor from the reference list. Focus goes into the desk, so
        Escape closes it, and comes back to that link afterwards. */
-    let opener = null;
     editor.addEventListener('toggle', () => {
       if (!editor.open) return;
       const from = doc.activeElement?.closest?.('.codex-authoring-link');

@@ -403,7 +403,7 @@
       }
 
       function setupDelegatedActions() {
-        const activate = (event) => {
+        const activate = async (event) => {
           const control = event.target?.closest?.('[data-ui-action]');
           if (!control || control.disabled) return;
           const action = control.dataset.uiAction;
@@ -542,8 +542,10 @@
               const latitude = Number(control.dataset.latitude);
               const longitude = Number(control.dataset.longitude);
               if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
+                document.getElementById?.('btn-close-region')?.click();
                 actions.focusWorldMapCoordinate(
-                  latitude, longitude, 'natural_regions', false);
+                  latitude, longitude, 'natural_regions', false,
+                  { label: control.dataset.regionName, glyph: '◆' });
               }
               break;
             }
@@ -551,8 +553,10 @@
               const latitude = Number(control.dataset.latitude);
               const longitude = Number(control.dataset.longitude);
               if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-                actions.focusWorldMapCoordinate(
-                  latitude, longitude, 'natural_regions', false);
+                const worldId = state.activeWorldId;
+                await actions.switchTab('studio');
+                if (state.activeWorldId !== worldId || !document.getElementById?.('tab-studio')?.classList.contains('active')) break;
+                window.AtlasContinentMaps?.instance?.close?.();
                 actions.loadRegionAt(latitude, longitude);
               }
               break;
