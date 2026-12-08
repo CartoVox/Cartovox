@@ -16,6 +16,8 @@ from typing import Dict, Iterable, Optional
 import numpy as np
 from PIL import Image, PngImagePlugin
 
+from . import atlas_projections
+
 
 WEB_MERCATOR_MAX_LAT = math.degrees(math.atan(math.sinh(math.pi)))
 #: Where a world sheet shown in Mercator stops. Web Mercator's 85° cap makes a
@@ -70,6 +72,12 @@ PROJECTION_SPECS = {
         "coverage": "whole world in a rounded frame",
         "property": "compromise",
         "distortion": "Area, distance, direction, and shape are balanced rather than strictly preserved.",
+    },
+    **{
+        key: {"name": name, "suffix": key.replace("-", "_"),
+              "aspect": atlas_projections.EXTENTS[key][0] / atlas_projections.EXTENTS[key][1],
+              "coverage": coverage, "property": kind, "distortion": distortion}
+        for key, (name, coverage, kind, distortion) in atlas_projections.ATLAS_PROJECTIONS.items()
     },
     # Gott, Goldberg and Vanderbei (2021): the two faces of one flat disk.
     # Each hemisphere is drawn azimuthal-equidistant from its pole, the
@@ -140,7 +148,8 @@ def projection_spec(projection: str) -> dict:
     if key not in PROJECTION_SPECS:
         raise ValueError(
             "Projection must be Stretched (equirectangular), Mercator, Equal Earth, "
-            "Mollweide, Robinson, the Gott double-sided disk, the Cahill or "
+            "Mollweide, Robinson, Orthographic, Winkel tripel, Sinusoidal, Interrupted Goode "
+            "homolosine, the Gott double-sided disk, the Cahill or "
             "Waterman butterfly, or the polyhedral icosahedron")
     return {"id": key, **PROJECTION_SPECS[key]}
 
@@ -461,7 +470,7 @@ def _gott_inverse(x: np.ndarray, y: float) -> tuple[np.ndarray, np.ndarray, np.n
     return longitude, latitude, valid
 
 
-CURVED_MERIDIANS = frozenset(("equal-earth", "mollweide", "robinson"))
+CURVED_MERIDIANS = frozenset(("equal-earth", "mollweide", "robinson", "sinusoidal"))
 
 
 def left_meridian(projection, y_fraction):
@@ -554,7 +563,12 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
                 source, np.radians(longitude), np.radians(latitude), valid)
         return Image.fromarray(output, mode="RGBA")
 
-    if spec["id"] == "mollweide":
+    if spec["id"] in atlas_projections.EXTENTS:
+        x_max, y_max = atlas_projections.EXTENTS[spec["id"]]
+
+        def inverse(x, y):
+            return atlas_projections.inverse(spec["id"], x, y)
+    elif spec["id"] == "mollweide":
         x_max, y_max, inverse = 2.0 * math.sqrt(2.0), math.sqrt(2.0), _mollweide_inverse
     elif spec["id"] == "equal-earth":
         a1, a2, a3, a4 = 1.340264, -0.081106, 0.000893, 0.003796

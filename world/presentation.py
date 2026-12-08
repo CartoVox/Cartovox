@@ -22,6 +22,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import numpy as np
 from PIL import Image
 
+from . import atlas_projections
 from .manifest import atomic_write_json, read_json
 from .projection import (PROJECTION_SPECS, SHEET_MERCATOR_MAX_LAT, SHEET_MERCATOR_Y,
                          inverse_mercator_latitude,
@@ -58,6 +59,10 @@ PROJECTIONS: Dict[str, Dict[str, str]] = {
         "label": "Mollweide (ellipse, areas true)",
         "short": "Mollweide",
         "note": "A full ellipse with true areas; shapes stretch toward the rim.",
+    },
+    **{
+        key: {"label": name, "short": name, "note": distortion}
+        for key, (name, _, _, distortion) in atlas_projections.ATLAS_PROJECTIONS.items()
     },
     "mercator": {
         "label": "Mercator (bearings true, poles cut at 76°)",
@@ -108,7 +113,8 @@ _ROBINSON_LATITUDES = np.arange(0.0, 95.0, 5.0)
 #: a pseudo-cylinder cut open at the meridian opposite its middle. The double
 #: disk and the polyhedral sheets are cut elsewhere (the icosahedron has its
 #: own turn), so they keep the prime meridian.
-MERIDIAN_PROJECTIONS = ("equirectangular", "equal-earth", "robinson", "mollweide", "mercator")
+MERIDIAN_PROJECTIONS = ("equirectangular", "equal-earth", "robinson", "mollweide", "mercator",
+                        *atlas_projections.ATLAS_PROJECTIONS)
 #: A sheet drawn about another meridian carries it in its id, in hundredths
 #: of a degree, as a turned icosahedron carries its turn: every address,
 #: kept picture and overlay that names the projection names the meridian too.
@@ -857,10 +863,14 @@ def forward_fraction(projection: str, lon_deg: Any, lat_deg: Any) -> Tuple[np.nd
         shape = np.broadcast(lon, lat).shape
         fx, fy = polyhedral_shape(projection).forward(np.degrees(lon), np.degrees(lat))
         return fx.reshape(shape), fy.reshape(shape)
-    x, y = {"equal-earth": _equal_earth_forward, "mollweide": _mollweide_forward,
-            "robinson": _robinson_forward, "gott": _gott_forward,
-            "mercator": _mercator_forward}[projection](lon, lat)
-    x_max, y_max = _extent(projection)
+    if projection in atlas_projections.EXTENTS:
+        x, y = atlas_projections.forward(projection, lon, lat)
+        x_max, y_max = atlas_projections.EXTENTS[projection]
+    else:
+        x, y = {"equal-earth": _equal_earth_forward, "mollweide": _mollweide_forward,
+                "robinson": _robinson_forward, "gott": _gott_forward,
+                "mercator": _mercator_forward}[projection](lon, lat)
+        x_max, y_max = _extent(projection)
     return (x / x_max + 1.0) / 2.0, (1.0 - y / y_max) / 2.0
 
 
@@ -879,6 +889,27 @@ def crosses_cut(projection: str, lon_a: Any, lat_a: Any, lon_b: Any, lat_b: Any)
     projection, meridian = split_meridian(projection)
     shape = np.broadcast(np.asarray(lon_a), np.asarray(lat_a),
                          np.asarray(lon_b), np.asarray(lat_b)).shape
+    if projection in atlas_projections.EXTENTS:
+        start = wrap_longitude(np.asarray(lon_a) - meridian)
+        end = wrap_longitude(np.asarray(lon_b) - meridian)
+        if projection == "orthographic":
+            return (np.abs(start) > 90) | (np.abs(end) > 90)
+        seam = np.abs(end - start) > 180
+        if projection == "goode-homolosine":
+            lat_a, lat_b = np.asarray(lat_a), np.asarray(lat_b)
+            # North and south meet along the equator. A crossing can still
+            # hit a cut before reaching the equator or after leaving it.
+            same_side = (lat_a >= 0) == (lat_b >= 0)
+            equator = start + wrap_longitude(end - start) * np.divide(
+                lat_a, lat_a - lat_b, out=np.zeros(shape, dtype=float), where=~same_side)
+            cross_a = atlas_projections.lobe_index(start, lat_a) != atlas_projections.lobe_index(
+                equator, np.where(lat_a >= 0, 1, -1))
+            cross_b = atlas_projections.lobe_index(end, lat_b) != atlas_projections.lobe_index(
+                equator, np.where(lat_b >= 0, 1, -1))
+            return seam | np.where(same_side,
+                                   atlas_projections.lobe_index(start, lat_a) != atlas_projections.lobe_index(end, lat_b),
+                                   cross_a | cross_b)
+        return np.broadcast_to(seam, shape)
     if meridian:
         # A sheet opened about another meridian is cut at the one opposite
         # it: a step that crosses it, the short way round, is parted.
@@ -926,6 +957,10 @@ def inverse_fraction(projection: str, fx: Any, fy: Any
     if projection_base(projection) in POLYHEDRAL_IDS:
         fx, fy = np.broadcast_arrays(fx, fy)
         return polyhedral_shape(projection).inverse(fx, fy)
+    if projection in atlas_projections.EXTENTS:
+        xmax, ymax = atlas_projections.EXTENTS[projection]
+        lon, lat, valid = atlas_projections.inverse(projection, (fx * 2 - 1) * xmax, (1 - fy * 2) * ymax)
+        return np.degrees(lon), np.degrees(lat), valid
     x_max, y_max = _extent(projection)
     x = (fx * 2.0 - 1.0) * x_max
     y = (1.0 - fy * 2.0) * y_max
