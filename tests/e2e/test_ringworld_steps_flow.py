@@ -19,7 +19,7 @@ import shutil
 import pytest
 from playwright.sync_api import expect
 
-from browser_helpers import open_library_shape, ring_step
+from browser_helpers import open_library_shape, ring_step, show_flat_world_card
 from clipped_text import format_rows, scan
 
 pytestmark = pytest.mark.e2e
@@ -73,9 +73,10 @@ def test_ring_au_and_advanced_inputs_reach_candidates_and_build(atlas_page, atla
 
     ring_step(dialog, 'light')
     expect(dialog.locator('[name=atmospheric_greenhouse_c]')).to_have_value('0')
-    expect(dialog.locator('[data-step=light] .field-note')).to_contain_text('Greenhouse offset 0 °C')
+    light_readout = dialog.locator('fieldset[data-step=light] .field-note[data-warning]')
+    expect(light_readout).to_contain_text('Greenhouse offset 0 °C')
     dialog.locator('[name=atmospheric_greenhouse_c]').fill('12.5')
-    expect(dialog.locator('[data-step=light] .field-note')).to_contain_text('Greenhouse offset +12.5 °C')
+    expect(light_readout).to_contain_text('Greenhouse offset +12.5 °C')
 
     ring_step(dialog, 'terrain')
     trench = dialog.get_by_label('Ocean trench relief (m)')
@@ -110,10 +111,31 @@ def test_ring_au_and_advanced_inputs_reach_candidates_and_build(atlas_page, atla
     expect(trench).to_have_value('14000')
     ring_step(dialog, 'build')
     expect(dialog.locator('.ring-summary')).to_contain_text('physical circumference')
-    page.route('**/api/flat-world/build', lambda route: route.fulfill(status=400, json={'error': 'Test'}))
-    with page.expect_request(lambda r: r.url.endswith('/api/flat-world/build')) as build:
+    dialog.locator('[name=name]').fill('One AU Test Ring')
+    dialog.locator('[name=civilisation]').select_option('none')
+    with page.expect_response(lambda r: r.url.endswith('/api/flat-world/build')) as built:
         dialog.get_by_role('button', name='Build ringworld').click()
-    assert build.value.post_data_json['settings'] == preview_settings
+    assert built.value.ok, built.value.text()
+    assert built.value.request.post_data_json['settings'] == {**preview_settings, 'civilisation': 'none'}
+    world_dir = atlas_server.world_dir.parent / built.value.json()['world_id']
+    try:
+        open_world = page.locator('#generation-modal.is-revealed #btn-view-generated-world')
+        open_world.wait_for(timeout=180_000)
+        config = json.loads((world_dir / 'world_config.json').read_text())
+        for key, value in preview_settings.items():
+            if key != 'civilisation':
+                assert config[key] == value, key
+        open_world.click()
+        show_flat_world_card(page)
+        facts = page.locator('#flat-world-card-facts')
+        for label in ('Mapped stretch', 'Physical circumference', 'Ocean trench relief',
+                      'River catchment size', 'Greenhouse temperature offset'):
+            expect(facts.get_by_text(label, exact=True)).to_be_visible()
+        expect(facts).to_contain_text('Across the mapped stretch in')
+    finally:
+        atlas_page.leave()
+        if (world_dir / 'flat_world.json').exists():
+            shutil.rmtree(world_dir)
 
 
 @pytest.mark.viewports('desktop')
@@ -121,8 +143,9 @@ def test_ring_au_and_advanced_inputs_reach_candidates_and_build(atlas_page, atla
 def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, atlas_server, tmp_path, from_globe):
     from studio_routes.flat_worlds import generate_body
     from world import ringworld
+    from world.composition import compose
     from world.config import PlanetConfig, write_world_config
-    from world.flat_library import record
+    from world.flat_library import library_card, record
 
     authored = dict(
         flat_width_km=40000, flat_height_km=7000, gravity=8.8, ring_rim_height_m=12003.41,
@@ -133,7 +156,8 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, at
         ring_inclination_deg=37, ring_node_deg=-61, ring_globe_phase_deg=17,
         ring_lamp_offset_deg=-13, ring_lamp_swing_deg=27, ring_physics_note='Gravity from the floor',
         ring_globe=atlas_server.world_dir.name if from_globe else '',
-        ring_pattern_strength=.66, craton_warp=.27, max_orogeny_m=7200.5, flat_wind_turn_deg=-43,
+        ring_pattern_strength=.66, craton_warp=.27, max_orogeny_m=7200.5, flat_wind_turn_deg=-89,
+        flat_spin_gradient=.72, flat_sun_height_km=3320, flat_sun_reach=1.4, flat_season_swing=.39,
         trench_depth_m=-12500.5, river_threshold_km2=10001.2345678912,
         atmospheric_greenhouse_c=-13.123456, global_mean_precip_mm=777.7, year_length_days=263.24,
         dry_line_scale=1.24, coastal_erosion=1.23, ring_landform='engineered',
@@ -153,6 +177,7 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, at
     assert card['ringworld']['mapped_length_km'] == 40000
     if not from_globe:
         assert card['ringworld']['physical_circumference_km'] == pytest.approx(939951143.167)
+        assert library_card(str(tmp_path))['mapped_stretch'] is True
     recipe = card['workshop']
     page = atlas_page.page
     page.locator('html').evaluate("(node) => node.setAttribute('data-unit-system', 'imperial')")
@@ -160,14 +185,24 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, at
     dialog = page.locator('#ringworld-variant-dialog')
     expect(dialog.locator('[name=physics]')).to_have_value('override')
     ring_step(dialog, 'build')
-    page.route('**/api/flat-world/build', lambda route: route.fulfill(status=400, json={'error': 'Test'}))
-    with page.expect_request(lambda r: r.url.endswith('/api/flat-world/build')) as built:
-        dialog.get_by_role('button', name='Build ringworld').click()
-    body = built.value.post_data_json
+    page.evaluate('''() => {
+      const real = window.fetch;
+      window.fetch = async (url, init) => {
+        if (!String(url).endsWith('/api/flat-world/build')) return real(url, init);
+        window.fetch = real;
+        window.__variantBuild = JSON.parse(init.body);
+        return Response.json({error: 'Checked, not built.'}, {status: 400});
+      };
+    }''')
+    dialog.get_by_role('button', name='Build ringworld').click()
+    page.wait_for_function('window.__variantBuild')
+    body = page.evaluate('window.__variantBuild')
     assert body['settings'] == {key: saved[key] for key in ringworld.WORKSHOP_FIELDS}
     request = generate_body(body)
     assert request['seed'] == 17491 and request['tier'] == 'quick'
     assert request['overrides'] == ringworld.settings(authored)
+    built = compose(None, None, request['overrides'], preset=request['preset'])['config']
+    assert all(getattr(built, key) == saved[key] for key in ringworld.WORKSHOP_FIELDS)
 
 
 @pytest.mark.viewports('desktop', 'laptop', 'compact')

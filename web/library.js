@@ -639,8 +639,7 @@
        World map's globe asks for the same, frame removed and seams
        closed); a disc, a region or a flat world is its own sheet, never
        wrapped round a ball. */
-    /* A ring's belt width over its circumference (flat_world sheet_km is
-       [circumference, width]), or 0 when it is not a ring or not known. */
+    /* Aspect of the ring's mapped floor: belt width over sheet length. */
     function ringAspect(flat) {
       const [around, across] = Array.isArray(flat?.sheet_km) ? flat.sheet_km.map(Number) : [];
       return flat?.edge === 'ring' && around > 0 && across > 0 ? across / around : 0;
@@ -857,7 +856,9 @@
             ? t('Disc world · {size} km across', { size: localeNumber(Number(w.region_world.disc.diameter_km || 0)) })
             : t('Region · {size}', { size: w.region_world.size }))}</span>` : '',
           // A flat world (experimental) says it is a sheet (world/flat_library.py).
-          w.flat_world?.sheet_km ? `<span class="card-region">${escapeHtml(t(w.flat_world.edge === 'ring' ? 'Ringworld · {width} × {height} km' : 'Flat world · {width} × {height} km', {
+          w.flat_world?.sheet_km ? `<span class="card-region">${escapeHtml(t(w.flat_world.mapped_stretch
+            ? 'Ringworld · mapped stretch {width} × {height} km'
+            : w.flat_world.edge === 'ring' ? 'Ringworld · {width} × {height} km' : 'Flat world · {width} × {height} km', {
             width: localeNumber(Number(w.flat_world.sheet_km[0] || 0)),
             height: localeNumber(Number(w.flat_world.sheet_km[1] || 0)) }))}</span>` : '',
           // Its region is built again as it opens (continent-maps.js openHome).

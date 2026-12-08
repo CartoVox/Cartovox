@@ -63,7 +63,12 @@ _OPTIONAL_NUMBERS = {
     "ring_pattern_strength": LIMITS["ring_pattern_strength"],
     "craton_warp": (0, 0.5),
     "max_orogeny_m": (500, 12000),
-    "flat_wind_turn_deg": (-85, 85),
+    "flat_wind_turn_deg": LIMITS["flat_wind_turn_deg"],
+    # Climate Lab can author these on a saved sheet, including a ring.
+    "flat_spin_gradient": LIMITS["flat_spin_gradient"],
+    "flat_sun_height_km": LIMITS["flat_sun_height_km"],
+    "flat_sun_reach": LIMITS["flat_sun_reach"],
+    "flat_season_swing": LIMITS["flat_season_swing"],
     # The flat tectonics solver adds this datum to its signed trench level.
     # At -4200 m there is no extra trench relief.
     "trench_depth_m": (-30000, -4200),
@@ -102,7 +107,7 @@ def settings(raw):
             raise ValueError(Text("A ringworld setting is outside its allowed range."))
         out[key] = float(value)
     if out["flat_height_km"] > out["flat_width_km"] / 2:
-        raise ValueError(Text("The belt width must be at most half its circumference."))
+        raise ValueError(Text("The belt width must be at most half the mapped length."))
     for key in _SPIN_AND_ANGLES:
         value = raw.get(key, 0.0)
         low, high = LIMITS[key]

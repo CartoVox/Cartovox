@@ -191,8 +191,12 @@ def library_card(world_dir: str) -> Optional[Dict[str, Any]]:
     if not is_flat_world(world_dir):
         return None
     flat = summary(world_dir)
-    return {"sheet_km": flat.get("sheet_km"), "edge": flat.get("edge"),
+    card = {"sheet_km": flat.get("sheet_km"), "edge": flat.get("edge"),
             "outline": flat.get("outline"), "experimental": True}
+    ring = flat.get("ringworld")
+    if ring and not math.isclose(math.tau * ring["radius_km"], ring["circumference_km"]):
+        card["mapped_stretch"] = True
+    return card
 
 
 # ---------------------------------------------------------------------------

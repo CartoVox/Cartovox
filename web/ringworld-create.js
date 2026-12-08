@@ -72,16 +72,17 @@
   const AU_KM = 149597870.7;
   const DEFAULT_TRENCH_M = -8900;
   const DEFAULT_CATCHMENT_KM2 = 9000;
+  const largestSheet = {flat_width_km: 40000, flat_height_km: 8000, gravity: 9.80665, ring_rim_height_m: 50000,
+    ring_light_source: 'central', max_orogeny_m: 9000, ring_transit_kmh: 3000, ring_rim_sea_percent: 2};
   /* The 1 AU example uses the largest mapped stretch and its own radius. */
   const SCALES = {
     habitat: {flat_width_km: 25.1327412, flat_height_km: 12, gravity: 9.80665, ring_rim_height_m: 4000,
       ring_light_source: 'distributed', max_orogeny_m: 500, ring_transit_kmh: 120, ring_rim_sea_percent: 2},
     ring: {flat_width_km: 12000, flat_height_km: 2000, gravity: 9.80665, ring_rim_height_m: 50000,
       ring_light_source: 'central', max_orogeny_m: 6100, ring_transit_kmh: 600, ring_rim_sea_percent: 2},
-    huge: {flat_width_km: 40000, flat_height_km: 8000, gravity: 9.80665, ring_rim_height_m: 50000,
-      ring_light_source: 'central', max_orogeny_m: 9000, ring_transit_kmh: 3000, ring_rim_sea_percent: 2},
+    huge: largestSheet,
+    au: largestSheet,
   };
-  SCALES.au = {...SCALES.huge};
   const DETAIL_CELLS = {sketch: 360 * 180, quick: 720 * 360, full: 1440 * 720};
 
   /* The workshop's steps, in order, each with its lead. Every control lives
@@ -335,7 +336,7 @@
     });
     dialog.addEventListener('close', () => unitObserver.disconnect());
 
-    number('flat_wind_turn_deg', 'Wind deflection (°)', 0, -85, 85, 'any');
+    number('flat_wind_turn_deg', 'Wind deflection (°)', 0, -90, 90, 'any');
 
     /* 4 · Candidates: what the search draws, and the search itself. */
     section('Search', 'candidates');
@@ -407,7 +408,7 @@
         if (changed === radiusInput) spin.radius = radiusInput.valueAsNumber;
         if (spin.radius !== 0) radius = spin.radius;
       }
-      if (scale.value === 'au' && (radius !== AU_KM || circumference.valueAsNumber !== 40000)) {
+      if (scale.value === 'au' && (radius !== AU_KM || circumference.valueAsNumber !== SCALES.au.flat_width_km)) {
         scale.value = 'custom';
       }
       currentScale = scale.value;
@@ -510,8 +511,8 @@
         radius: format(radius), hours: format(hours),
       }) : '';
       if (overridden && Number.isFinite(radius)) summary += ' · ' + mappedDimensions(radius);
+      const acceleration = radius * 1000 * (tau / (hours * 3600)) ** 2;
       if (overridden && hours > 0 && radius > 0) {
-        const acceleration = radius * 1000 * (tau / (hours * 3600)) ** 2;
         summary += ' · ' + t('Gravity from spin: {spin} m/s² · effective gravity: {gravity} m/s²', {
           spin: format(acceleration), gravity: format(gravity.valueAsNumber),
         });
@@ -523,7 +524,7 @@
         : t('Each map cell spans about {cell} km at this detail.', {cell: format(cell)});
       if (scale.value === 'habitat' && !field) {
         scaleNote.textContent += ' ' + t('The map is the whole inner floor of a cylinder lit through its sky windows. Its mountains are landscaped hills and its weather one air mass; end walls as tall as the radius close it and hold all its air.');
-      } else if (scale.value === 'huge' || scale.value === 'au') {
+      } else if (scale.value === 'huge') {
         scaleNote.textContent += ' ' + t('This is the most floor the map holds. Coasts, valleys and towns finer than a cell are averaged, the weather is solved on a coarser grid and one lighting cycle serves the whole belt. A ring round a star is far larger: treat this map as one stretch of it and set its radius under Author override.');
       }
       const habitat = habitatPhysics({radius_km: radius, gravity: gravity.valueAsNumber, rim_m: field ? 0 : rim.valueAsNumber,
@@ -541,7 +542,9 @@
         strength: format(habitat.hoop_specific_strength_jkg / 1e6), material: t(MATERIAL_WORDS[habitat.material]),
       }));
       if (light.value === 'central') lines.push(t('A ring round its own sun drifts off-centre without station-keeping thrusters.'));
-      if (overridden) lines.push(t('Gravity is the author’s, not the spin’s alone; these readings use it.'));
+      if (overridden && (lore.value.trim() || Math.abs(acceleration - gravity.valueAsNumber) > 1e-6 * gravity.valueAsNumber)) {
+        lines.push(t('Gravity is the author’s, not the spin’s alone; these readings use it.'));
+      }
       engineering.textContent = Number.isFinite(habitat.hoop_specific_strength_jkg) ? lines.join(' · ') : '';
       engineering.dataset.warning = !field && habitat.air_warning ? 'air' : '';
       // The band and the section show what these numbers say, to scale.
@@ -693,7 +696,7 @@
       values.generated_languages = values.generated_languages === false ? 'no' : 'yes';
       values.ring_spill_mountains = values.ring_spill_mountains ? 'yes' : 'no';
       const floor = Number(values.flat_width_km) || 12000;
-      values.scale = spin.radius === AU_KM && floor === 40000 ? 'au'
+      values.scale = spin.radius === AU_KM && floor === SCALES.au.flat_width_km ? 'au'
         : floor < 500 ? 'habitat' : floor >= 30000 ? 'huge' : 'ring';
       if (values.trench_depth_m != null) values.trench_depth_m = -values.trench_depth_m;
       if (values.ring_daylight != null && ![0.25, 0.5, 0.75, 1].includes(values.ring_daylight)) {
