@@ -789,7 +789,7 @@ def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
     not ask again; anything else is revalidated.
     """
     from world import render_cache
-    from world.presentation import look, parse_look_token
+    from world.presentation import picture_look, parse_look_token
     from world.upsample import SCALED_VIEW_REGISTRY
 
     if view not in SCALED_VIEW_REGISTRY:
@@ -802,11 +802,11 @@ def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
     globe = query_flag(query, "globe", False)
     transformed = (projection != "equirectangular" or not keep_caption
                    or bool(centre_lon) or keyed or globe)
-    saved = look(world_dir)
+    saved = picture_look(world_dir)
     named = parse_look_token(query_value(query, "appearance_revision"))
     records = render_cache.view_records(world_dir, view)
 
-    def key_for(chosen: tuple[str, str]) -> str:
+    def key_for(chosen: tuple) -> str:
         return render_cache.picture_key(view, parts, chosen, records, projection,
                                         keep_caption, centre_lon, keyed, globe)
 
@@ -835,7 +835,7 @@ def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
     response = draw()
     if not isinstance(response, (BinaryResponse, FileResponse)) or response.status != 200:
         return response
-    if look(world_dir) != saved or render_cache.view_records(world_dir, view) != records:
+    if picture_look(world_dir) != saved or render_cache.view_records(world_dir, view) != records:
         # The world or its look changed while this was drawn.
         return replace(response, cache_control=render_cache.REVALIDATE, etag=None)
     if not transformed:
@@ -1392,11 +1392,13 @@ def get_presentation(_world_id: str, world_dir: str, _query: Query,
     from world.presentation import (describe, load_presentation, projection_options,
                                     viewing_projection)
     from world.map_appearance import shallows_options, style_options
+    from world.planet_palette import options as planet_palette_options
     current = load_presentation(world_dir)
     return JsonResponse({**current,
                          "projection_detail": describe(viewing_projection(world_dir, current)),
                          "options": projection_options(), "style_options": style_options(),
                          "shallows_options": shallows_options(),
+                         "planet_palette_options": planet_palette_options(),
                          "realm_palette_options": realm_palettes(world_dir)})
 
 

@@ -264,6 +264,10 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
         realm_palette = ""
     if realm_palette and realm_palette != "default":
         out["realm_palette"] = realm_palette
+    from .planet_palette import EARTH, normalise as normalise_planet_palette
+    palette = normalise_planet_palette(data.get("planet_palette"))
+    if palette != EARTH:
+        out["planet_palette"] = palette
     return out
 
 
@@ -437,10 +441,19 @@ def look(world_dir: str) -> Tuple[str, str, bool]:
 NO_RIVERS = "norivers"
 
 
-def look_token(map_style: str, shallows: str, rivers: bool = True) -> str:
+def picture_look(world_dir: str) -> tuple:
+    current = load_presentation(world_dir)
+    base = (current["map_style"], current["shallows"], current["rivers"])
+    return (*base, current["planet_palette"]) if "planet_palette" in current else base
+
+
+def look_token(map_style: str, shallows: str, rivers: bool = True,
+               planet_palette: str | None = None) -> str:
     from .map_appearance import APPEARANCE_VERSION
     token = f"{APPEARANCE_VERSION}-{map_style}-{shallows}"
-    return token if rivers else f"{token}-{NO_RIVERS}"
+    if not rivers:
+        token = f"{token}-{NO_RIVERS}"
+    return f"{token}-{planet_palette}" if planet_palette else token
 
 
 def appearance_revision(world_dir: str) -> str:
@@ -452,13 +465,15 @@ def appearance_revision(world_dir: str) -> str:
     ``presentation.json``, so even a change of projection made every map new
     to the browser and to the server's cache.)
     """
-    return look_token(*look(world_dir))
+    return look_token(*picture_look(world_dir))
 
 
-def parse_look_token(token: Optional[str]) -> Optional[Tuple[str, str, bool]]:
+def parse_look_token(token: Optional[str]) -> tuple | None:
     """The look an address names, or None when it names none this build knows."""
     from .map_appearance import APPEARANCE_VERSION, MAP_STYLES, SHALLOWS
+    from .planet_palette import COLOURS
     parts = str(token or "").split("-")
+    palette = parts.pop() if len(parts) > 3 and parts[-1] in COLOURS else None
     rivers = True
     if len(parts) == 4 and parts[3] == NO_RIVERS:
         parts, rivers = parts[:3], False
@@ -467,7 +482,8 @@ def parse_look_token(token: Optional[str]) -> Optional[Tuple[str, str, bool]]:
     style, shallows = parts[1], parts[2]
     if style not in MAP_STYLES or shallows not in SHALLOWS:
         return None
-    return style, shallows, rivers
+    base = (style, shallows, rivers)
+    return (*base, palette) if palette else base
 
 
 def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, Any]:
@@ -512,6 +528,12 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
         palette = clean_realm_palette_id(updates["realm_palette"])
         if palette and palette != "default":
             current["realm_palette"] = palette
+    if "planet_palette" in updates:
+        from .planet_palette import EARTH, normalise as normalise_planet_palette
+        current.pop("planet_palette", None)
+        palette = normalise_planet_palette(updates["planet_palette"])
+        if palette != EARTH:
+            current["planet_palette"] = palette
     os.makedirs(world_dir, exist_ok=True)
     atomic_write_json(os.path.join(world_dir, PRESENTATION_FILE),
                       {"schema_version": 2, **current})

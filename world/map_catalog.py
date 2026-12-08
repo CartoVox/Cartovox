@@ -3095,7 +3095,11 @@ def _catalogue_record(world_id: str, world_dir: str, views: list[dict], presenta
     from .presentation import (describe as describe_projection, appearance_revision,
                                viewing_projection, world_parallels)
     from .map_name_style import revision as name_revision
+    from .planet_palette import EARTH, options as planet_palette_options, sky_colour
     presentation["appearance_revision"] = appearance_revision(world_dir)
+    sky = sky_colour(presentation.get("planet_palette", EARTH))
+    if sky:
+        presentation["planet_sky"] = sky
     names_revision = name_revision(presentation)
     # The parallels the grid can mark: this world's equator, tropics and
     # polar circles, from the tilt its seasons see.
@@ -3126,6 +3130,8 @@ def _catalogue_record(world_id: str, world_dir: str, views: list[dict], presenta
             view["dynamic"]["endpoint"] = _with_query(view["dynamic"]["endpoint"], "projection", projection_id)
         if view.get("url") and (view.get("id") in {"relief", "biomes"} or view.get("dynamic")):
             view["url"] = _with_query(view["url"], "appearance", presentation["map_style"])
+            view["url"] = _with_query(view["url"], "appearance_revision", presentation["appearance_revision"])
+        elif view.get("url") and view["id"].startswith("style_") and sky:
             view["url"] = _with_query(view["url"], "appearance_revision", presentation["appearance_revision"])
         view["_projection_id"] = projection_id
 
@@ -3204,6 +3210,7 @@ def _catalogue_record(world_id: str, world_dir: str, views: list[dict], presenta
         "schema_version": MAP_CATALOG_SCHEMA_VERSION,
         "presentation": {**presentation,
                          "projection_detail": describe_projection(projection_id),
+                         "planet_palette_options": planet_palette_options() if can_style else [],
                          "style_options": style_options() if can_style else []},
         "contract_schema_version": MAP_CONTRACT_SCHEMA_VERSION,
         "resolution_contract": dashboard_resolution_contract(),

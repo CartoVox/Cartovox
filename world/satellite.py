@@ -29,6 +29,7 @@ import os
 from functools import lru_cache
 
 import numpy as np
+from . import planet_palette
 from PIL import Image
 
 #: Bump when the native inputs below are derived differently.
@@ -444,7 +445,7 @@ def sea_colour(elevation, warmth):
 
 
 def _satellite_image(grid, cfg, elev, bed, land, hydro, names, inputs, *,
-                     biome_id, ground_surface):
+                     biome_id, ground_surface, palette=planet_palette.EARTH):
     """The Satellite sheet's pixels, before rivers and caption.
 
     Worked in place, the same sums in the same order as whole-sheet
@@ -529,15 +530,16 @@ def _satellite_image(grid, cfg, elev, bed, land, hydro, names, inputs, *,
     if wet is not None:
         rgb[wet] = rgb[wet] * (1.0 - share) + WETLAND * share
 
+    planet_palette.paint_ground(rgb, palette, bed, land, biome_id=biome_id, water=lake)
     rgb *= 1.0 - HAZE
-    rgb += HAZE_COLOUR * HAZE
+    rgb += planet_palette.tint(HAZE_COLOUR, palette, "sky") * HAZE
     return Image.fromarray(np.clip(rgb, 0, 255, out=rgb).astype(np.uint8))
 
 
 def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, names, *,
                             pnginfo=None, inputs=None, biome_id=None, canopy=None,
                             ground_surface=None, ice_thickness=None,
-                            draw_geography=True, draw_rivers=True):
+                            draw_geography=True, draw_rivers=True, palette=planet_palette.EARTH):
     """The relief sheet in the Satellite look (world/render.py render_relief).
 
     ``elev`` is the drawn surface (ice sheets on top), ``bed`` the ground
@@ -557,9 +559,10 @@ def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, 
                   "sea_ice": np.zeros(land.shape, np.float32),
                   "warmth": np.full(land.shape, 0.5, np.float32)}
     img = _satellite_image(grid, cfg, elev, bed, land, hydro, names, inputs,
-                           biome_id=biome_id, ground_surface=ground_surface)
+                           biome_id=biome_id, ground_surface=ground_surface, palette=palette)
     if draw_geography and draw_rivers:
-        img = _composite_rivers(img, grid, hydro, cfg, color=RIVER, land=land, casing=False)
+        ink = planet_palette.water_ink(RIVER[:3], palette) + (RIVER[3],)
+        img = _composite_rivers(img, grid, hydro, cfg, color=ink, land=land, casing=False)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()

@@ -1628,10 +1628,11 @@ def _scaled_dependency_records(world_dir: str,
             # The drawing depends on the look, not on when the file was
             # saved: a change of projection saves this file too, and a
             # return to a look must find the drawing already made in it.
-            from .presentation import look
-            map_style, shallows, rivers = look(world_dir)
-            records.append({"file": filename, "map_style": map_style,
-                            "shallows": shallows, "rivers": rivers})
+            from .presentation import load_presentation
+            appearance = load_presentation(world_dir)
+            records.append({"file": filename, **{key: appearance[key]
+                            for key in ("map_style", "shallows", "rivers", "planet_palette")
+                            if key in appearance}})
             continue
         records.append(source_record(world_dir, filename))
     return records
@@ -2549,10 +2550,12 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
 
             renderer = str(view_spec["renderer"])
             from .presentation import load_presentation
+            from .planet_palette import EARTH
             presentation = load_presentation(world_dir)
             map_style = presentation["map_style"]
             shallows = presentation["shallows"]
             rivers = presentation["rivers"]
+            palette = presentation.get("planet_palette", EARTH)
             if renderer == "dynamic":
                 cfg, saved = load_saved_config(world_dir)
                 with np.load(os.path.join(world_dir, "world_data.npz"),
@@ -2576,7 +2579,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                     with np.load(os.path.join(world_dir, "world_data.npz"),
                                  allow_pickle=False) as data:
                         if "biome_id" in data.files:
-                            has_landcover = (map_style == "graphical" or bool(np.any(
+                            has_landcover = (map_style == "graphical"
+                                             or (map_style == "satellite" and palette != EARTH) or bool(np.any(
                                 data["biome_id"] == BIOME_INDEX["built_ground"])))
                 grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
                     world_dir, scale,
@@ -2635,14 +2639,14 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                         ground_surface=scaled_ground_surface(world_dir, scale),
                         draw_rivers=rivers,
                         ice_thickness=scaled_ice_thickness(world_dir, scale),
-                        satellite=satellite)
+                        satellite=satellite, palette=palette)
                 elif renderer == "biomes":
                     render_biomes(
                         grid, cfg, elevation, land, hydro, biome_id, canopy,
                         temporary_path, pnginfo=png_metadata, map_style=map_style,
                         ground_surface=scaled_ground_surface(world_dir, scale),
                         draw_rivers=rivers,
-                        ice_thickness=scaled_ice_thickness(world_dir, scale))
+                        ice_thickness=scaled_ice_thickness(world_dir, scale), palette=palette)
                 else:
                     from world.dynamic_maps import render_dynamic_map
                     body = render_dynamic_map(

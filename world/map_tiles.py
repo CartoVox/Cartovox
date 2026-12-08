@@ -25,6 +25,7 @@ from PIL import Image, __version__ as PIL_VERSION
 
 from . import coastline as _coastline
 from . import map_tile_views as _tile_views
+from . import planet_palette
 from .map_appearance import SHELF_BREAK_M
 from .windows_safe import replace_file
 
@@ -180,10 +181,11 @@ def revision(world_dir: str, view: str | None = None) -> str:
     from .render_cache import app_revision
     records = input_stamp(world_dir, DEPENDENCIES)
     look = load_presentation(world_dir)
-    base = hashlib.sha256(json.dumps((VERSION, app_revision(), records,
-                                      _drawn_edits_stamp(world_dir),
-                                      look["map_style"], look["shallows"],
-                                      look["rivers"])).encode()).hexdigest()[:24]
+    inputs = (VERSION, app_revision(), records, _drawn_edits_stamp(world_dir),
+              look["map_style"], look["shallows"], look["rivers"])
+    if "planet_palette" in look:
+        inputs += (look["planet_palette"],)
+    base = hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]
     if view == "civilization":
         from .sheet_style import SUITABILITY_STOPS
         from .transport_facts import FEATURE_INPUTS
@@ -1656,6 +1658,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     lake = saved_lakes > 0
     look = load_presentation(source.world_dir)
     style, shallows = look["map_style"], look["shallows"]
+    palette = look.get("planet_palette", planet_palette.EARTH)
     # Only Shelf glow draws a coastal shelf. Natural colour and the flow
     # views use their own water.
     sea_tone = None
@@ -1724,7 +1727,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
             light = (continuous(source.light["ambient"]), continuous(source.light["valley"]))
             footprint = fingerprint((VERSION, app_revision(), PIL_VERSION, np.__version__, bounds,
                                      options, source.columns, source.rows,
-                                     source.radius_km, replace(cfg, out_dir=''), style, shallows,
+                                     source.radius_km, replace(cfg, out_dir=''), style, shallows, palette,
                                      colour_terrain, hollow, land, lake, hydro.salt_pan, hydro.displayed_delta_fan,
                                      vars(displayed), classes, canopy,
                                      ground, ice, grid.terrain_slopes, light))
@@ -1734,7 +1737,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                                   map_style=style, shallows=shallows,
                                   biome_id=classes, canopy=canopy, ground_surface=ground,
                                   draw_geography=False, ice_thickness=ice,
-                                  satellite=satellite)
+                                  satellite=satellite, palette=palette)
             if hollow is not None:
                 image = _tint_hollow_coverage(image, hollow, style)
             # The Satellite look keeps its own sun and takes the shared light's
@@ -1792,9 +1795,15 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                           for vote in votes) / len(votes)
         rgb = _paint_lakes(rgb, _FieldBundle({"lake": lake,
                            "salt_pan": mask(source.salt_pan)}), options["lakes"])
+        planet_palette.paint_ground(rgb, palette, z, land, biome_id=classes,
+                                    water=lake if options["lakes"] else None)
         image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),
                      source, grid, continuous, land, lake, shallows)
         river_colour = "#468fcc"
+    if palette != planet_palette.EARTH and view in {"relief", "biomes", "natural_colour"}:
+        from PIL import ImageColor
+        river_colour = "#{:02x}{:02x}{:02x}".format(
+            *planet_palette.water_ink(ImageColor.getrgb(river_colour), palette))
     paths = []
     # Trace from these same interpolated samples so the ink matches the fill.
     lakes = (shown_lakes if view == "relief" else

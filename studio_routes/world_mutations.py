@@ -846,12 +846,18 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
                                     projection_options, save_presentation,
                                     viewing_projection)
     from world.map_appearance import MAP_STYLES, style_options
+    from world.planet_palette import LABELS as PLANET_PALETTES, options as planet_palette_options
     updates = {}
     if "map_style" in body:
         style = str(body["map_style"]).strip().lower()
         if style not in MAP_STYLES:
             return JsonResponse(error_body(Text("Unknown map style")), 400)
         updates["map_style"] = style
+    if "planet_palette" in body:
+        palette = body["planet_palette"]
+        if not isinstance(palette, str) or palette not in PLANET_PALETTES:
+            return JsonResponse(error_body(Text("Unknown planet palette")), 400)
+        updates["planet_palette"] = palette
     if "map_names" in body:
         from world.map_name_style import clean as clean_names
         try:
@@ -928,6 +934,7 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
                          "projection_detail": describe(viewing_projection(world_dir, current)),
                          "options": projection_options(), "style_options": style_options(),
                          "shallows_options": shallows_options(),
+                         "planet_palette_options": planet_palette_options(),
                          "realm_palette_options": realm_palettes(world_dir)})
 
 

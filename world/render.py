@@ -16,6 +16,7 @@ import os
 import shutil
 
 import numpy as np
+from . import planet_palette
 from PIL import Image, ImageDraw, ImageFilter
 
 # Keep the headless backend without loading pyplot and its font cache here.
@@ -685,7 +686,7 @@ def _built_ground_tint(rgb, land, biome_id, map_style):
 
 def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
                         pnginfo, map_style, draw_geography=True, draw_rivers=True,
-                        biome_id=None):
+                        biome_id=None, palette=planet_palette.EARTH):
     """A classic atlas sheet: stepped height and depth bands, flat.
 
     No hillshade, no shelf glow and no ground texture; the bands are the
@@ -704,6 +705,7 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     lake = band_fill(np.array([-100.0]), sea_stops)[0]
     rgb = np.where(displayed.lake[..., None], lake, rgb)
     rgb = np.where(displayed.salt_pan[..., None], np.array([226.0, 222.0, 208.0]), rgb)
+    planet_palette.paint_ground(rgb, palette, elev, land, water=displayed.lake)
     nb = grid.neighbors8(land.astype(np.int8))
     coast = land & (nb.min(axis=0) == 0)
     coast_ink = .6
@@ -712,6 +714,8 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     river = tuple(int(v) for v in band_fill(np.array([-1500.0]), sea_stops)[0]) + (255,)
+    if palette != planet_palette.EARTH:
+        river = planet_palette.water_ink(river[:3], palette) + (255,)
     if draw_geography and draw_rivers:
         img = _composite_rivers(img, grid, hydro, cfg, color=river, land=land)
     if cfg.draw_graticule:
@@ -739,7 +743,8 @@ class _ReliefBlockGrid:
 
 def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallows,
                   biome_id, canopy, ground_surface, ice_thickness, draw_geography,
-                  land_stops, sea_stops, water_level, tile_cache=None):
+                  land_stops, sea_stops, water_level, tile_cache=None,
+                  palette=planet_palette.EARTH):
     """The relief sheet's pixels, before rivers, grid and caption.
 
     The colour planes are worked in place, the same sums in the same order
@@ -781,7 +786,8 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
         del coverage
     del fan, displayed, ground
     options = dict(map_style=map_style, shallows=shallows, draw_geography=draw_geography,
-                   land_stops=land_stops, sea_stops=sea_stops, water_level=water_level)
+                   land_stops=land_stops, sea_stops=sea_stops, water_level=water_level,
+                   palette=palette)
     inputs = dict(elev=elev, land=land, lake=lake, salt_pan=salt_pan)
     for name, field in (("blurred", blurred), ("biome_id", biome_id), ("canopy", canopy),
                         ("ground_surface", ground_surface), ("ice_thickness", ice_thickness)):
@@ -807,13 +813,15 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
 
     key = ("fitted-relief", map_style, shallows, draw_geography, grid.dlat_km,
            cfg.hillshade_azimuth_deg, cfg.hillshade_exaggeration, np.asarray(BIOME_COLORS))
+    if palette != planet_palette.EARTH:
+        key += (palette,)
     return Image.fromarray(raster_tiles.pixels(tile_cache, inputs, paint, identity=key, sphere_halo=3))
 
 
 def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows,
                    draw_geography, land_stops, sea_stops, water_level, detail,
                    blurred=None, biome_id=None, canopy=None, ground_surface=None,
-                   ice_thickness=None):
+                   ice_thickness=None, palette=planet_palette.EARTH):
     ground = land & ~lake & ~salt_pan
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
@@ -945,6 +953,10 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
         coast = land & (nb.min(axis=0) == 0)
         del nb
 
+    planet_palette.paint_ground(rgb, palette, elev, land,
+                                biome_id=biome_id if map_style == "graphical" else None,
+                                water=lake)
+
     # Coastline
     coast_ink = (.42 if map_style == "classic"
                  else .58 if map_style == "graphical" else .76)
@@ -970,7 +982,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                   *, pnginfo=None, map_style="natural", biome_id=None,
                   canopy=None, shallows="glow", ground_surface=None,
                   draw_geography=True, draw_rivers=True, ice_thickness=None,
-                  satellite=None, reuse_blocks=False):
+                  satellite=None, reuse_blocks=False, palette=planet_palette.EARTH):
     """The physical relief sheet.
 
     ``draw_rivers`` is the author's switch for the river ink (the
@@ -993,13 +1005,13 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
             grid, cfg, elev, bed, land, hydro, out_path, title, names,
             pnginfo=pnginfo, inputs=satellite, biome_id=biome_id, canopy=canopy,
             ground_surface=ground_surface, ice_thickness=ice_thickness,
-            draw_geography=draw_geography, draw_rivers=draw_rivers)
+            draw_geography=draw_geography, draw_rivers=draw_rivers, palette=palette)
     from .map_appearance import tint_steps
     if tint_steps(map_style):
         return _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names,
                                    pnginfo=pnginfo, map_style=map_style,
                                    draw_geography=draw_geography,
-                                   draw_rivers=draw_rivers, biome_id=biome_id)
+                                   draw_rivers=draw_rivers, biome_id=biome_id, palette=palette)
     shallows = normalise_shallows(shallows)
     land_stops, sea_stops = ramp_stops(map_style)
     water_level = -600.0 if map_style == "graphical" else -200.0
@@ -1008,13 +1020,15 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                         canopy=canopy, ground_surface=ground_surface,
                         ice_thickness=ice_thickness, draw_geography=draw_geography,
                         land_stops=land_stops, sea_stops=sea_stops,
-                        water_level=water_level, tile_cache=out_path if reuse_blocks else None)
+                        water_level=water_level, tile_cache=out_path if reuse_blocks else None,
+                        palette=palette)
     del elev
     water = tuple(int(v) for v in ramp(np.array(water_level), sea_stops)) + (255,)
     if draw_geography and draw_rivers:
-        img = _composite_rivers(img, grid, hydro, cfg,
-                                color=(70, 143, 204, 255) if map_style == "classic" else water,
-                                land=land)
+        ink = (70, 143, 204, 255) if map_style == "classic" else water
+        if palette != planet_palette.EARTH:
+            ink = planet_palette.water_ink(ink[:3], palette) + (ink[3],)
+        img = _composite_rivers(img, grid, hydro, cfg, color=ink, land=land)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     # Caption a copy, and hand back the clean sheet. The globe renderer
@@ -1043,12 +1057,15 @@ def _biome_colours(rgb, land, canopy, sh, coast):
 
 def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                   title=None, *, pnginfo=None, map_style="natural",
-                  ground_surface=None, draw_rivers=True, ice_thickness=None):
+                  ground_surface=None, draw_rivers=True, ice_thickness=None,
+                  palette=planet_palette.EARTH):
     from .ice_sheets import ice_surface
     sh = hillshade(grid, ice_surface(elev, land, ice_thickness),
                    cfg.hillshade_exaggeration * 0.8, cfg.hillshade_azimuth_deg)
     rgb = grade_colors(BIOME_COLORS, map_style)[biome_id]
     rgb = _sand_tint(rgb, grid, land, ground_surface, 0.85)
+    planet_palette.paint_ground(rgb, palette, elev, land, biome_id=biome_id,
+                                water=np.asarray(hydro.lake, dtype=bool) if palette != planet_palette.EARTH else None)
 
     from .raster_tiles import pixels
     fields = dict(rgb=rgb, land=land, canopy=canopy, sh=sh,
@@ -1063,8 +1080,8 @@ def render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=0.45)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     if draw_rivers:
-        img = _composite_rivers(
-            img, grid, hydro, cfg, land=land)
+        ink = planet_palette.water_ink((70, 143, 204), palette) + (255,)
+        img = _composite_rivers(img, grid, hydro, cfg, land=land, color=ink)
     if cfg.draw_graticule:
         _graticule(img, grid, cfg.graticule_step_deg)
     captioned = img.copy()
