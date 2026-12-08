@@ -226,6 +226,7 @@ def test_suggested_basin_fills_at_the_staged_level_and_edit_can_be_removed(atlas
     assert applied["id"] == operation["id"]
     raise_sculptor(page)
     page.locator("#sculpt-open-edits").click()
+    page.locator("#applied-edits-panel > summary").click()
     page.locator(f'[data-applied-action="remove"][data-applied-id="{operation["id"]}"]').click()
     rebuild()
     assert not read_json(str(path), {}).get("feature_removals")
