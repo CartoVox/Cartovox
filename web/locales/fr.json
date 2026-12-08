@@ -10806,7 +10806,7 @@
     "Greenhouse ocean": "Océan de serre",
     "Greenhouse offset {offset}": "Effet de serre {offset}",
     "Greenhouse temperature offset": "Écart de température dû à l’effet de serre",
-    "Greenhouse temperature offset (°C)": "Écart de température dû à l’effet de serre (°C)",
+    "Greenhouse temperature offset ({unit})": "Écart de température dû à l’effet de serre ({unit})",
     "Greenhouse terrestrial": "Tellurique à effet de serre",
     "Greenhouse warming (°C)": "Réchauffement par effet de serre (°C)",
     "Greens": "Pelouses communales",

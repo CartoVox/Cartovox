@@ -263,8 +263,8 @@ def test_create_presets_and_its_orbit_match_the_model():
     source = (Path(__file__).resolve().parents[1] / "web" / "ringworld-create.js").read_text(encoding="utf-8")
     assert f"const DEFAULT_ORBIT_WM2 = {ringworld.DEFAULT_ORBIT_WM2};" in source
     assert f"const NEAR_SNOWBALL_SHARE = {ringworld.NEAR_SNOWBALL_SHARE:g};" in source
-    from world.flat_climate import ALBEDO, OLR_A
-    assert f"const SNOWBALL_FLOOR_WM2 = {OLR_A:g} / (1 - {ALBEDO:g});" in source
+    from world.flat_climate import ALBEDO, OLR_A, OLR_B
+    assert f"const snowballFloor = greenhouse => ({OLR_A:g} - {OLR_B:g} * greenhouse) / (1 - {ALBEDO:g});" in source
     assert ringworld.snowball_floor_wm2(_ring()) == pytest.approx(OLR_A / (1 - ALBEDO))
     block = source[source.index("const recipes = {"):source.index("};", source.index("const recipes = {"))]
     presets = re.findall(r"(\w+): \{[^}]*ring_daylight: '([\d.]+)',\s*ring_screens: \d+, stellar_irradiance_wm2: (\d+)\}", block)

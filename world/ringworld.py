@@ -69,7 +69,7 @@ _OPTIONAL_NUMBERS = {
     "trench_depth_m": (-30000, -4200),
     "river_threshold_km2": LIMITS["river_threshold_km2"],
     "atmospheric_greenhouse_c": LIMITS["atmospheric_greenhouse_c"],
-    "global_mean_precip_mm": (0, math.inf),
+    "global_mean_precip_mm": (0, math.nextafter(math.inf, 0)),
     "year_length_days": LIMITS["year_length_days"],
     "dry_line_scale": LIMITS["dry_line_scale"],
     "coastal_erosion": LIMITS["coastal_erosion"],
@@ -122,7 +122,7 @@ def settings(raw):
     for key, (low, high) in _OPTIONAL_NUMBERS.items():
         if key in raw:
             value = raw[key]
-            if type(value) not in (int, float) or not low <= value <= high or value == math.inf:
+            if type(value) not in (int, float) or not low <= value <= high:
                 raise ValueError(Text("A ringworld setting is outside its allowed range."))
             out[key] = float(value)
     sectors = raw.get("ring_sectors", 4)

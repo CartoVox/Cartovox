@@ -10806,7 +10806,7 @@
     "Greenhouse ocean": "Oceano de estufa",
     "Greenhouse offset {offset}": "Efeito de estufa {offset}",
     "Greenhouse temperature offset": "Ajuste de temperatura por efeito de estufa",
-    "Greenhouse temperature offset (°C)": "Ajuste de temperatura por efeito de estufa (°C)",
+    "Greenhouse temperature offset ({unit})": "Ajuste de temperatura por efeito de estufa ({unit})",
     "Greenhouse terrestrial": "Terrestre de efeito de estufa",
     "Greenhouse warming (°C)": "Aquecimento por efeito de estufa (°C)",
     "Greens": "Relvados comunais",

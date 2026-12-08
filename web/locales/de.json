@@ -10806,7 +10806,7 @@
     "Greenhouse ocean": "Treibhausozean",
     "Greenhouse offset {offset}": "Treibhauseffekt {offset}",
     "Greenhouse temperature offset": "Treibhausbedingte Temperaturänderung",
-    "Greenhouse temperature offset (°C)": "Treibhausbedingte Temperaturänderung (°C)",
+    "Greenhouse temperature offset ({unit})": "Treibhausbedingte Temperaturänderung ({unit})",
     "Greenhouse terrestrial": "Treibhaus-Gesteinsplanet",
     "Greenhouse warming (°C)": "Treibhauseffekt (°C)",
     "Greens": "Angerflächen",

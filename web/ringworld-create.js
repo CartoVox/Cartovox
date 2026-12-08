@@ -237,7 +237,10 @@
       [String(DEFAULT_ORBIT_WM2), 'Orbit at 0.95 AU · 1,512 W/m²']]);
     const flux = number('stellar_irradiance_wm2', 'Incident light (W/m²)', 825, 50, 6000, 'any');
     const lightNote = note();
-    const greenhouse = number('atmospheric_greenhouse_c', 'Greenhouse temperature offset (°C)', 0, -80, 120, 'any');
+    const greenhouse = number('atmospheric_greenhouse_c', '', 0, -80, 120, 'any');
+    greenhouse.parentElement.firstElementChild.textContent = t('Greenhouse temperature offset ({unit})', {
+      unit: units.unit('temperature-delta-c', 'metric'),
+    });
     greenhouse.step = 'any';
     section('Day and night', 'light');
     choice('ring_daylight', 'Lighting', [
@@ -326,7 +329,10 @@
         unit: t(units.areaSymbol(catchmentSystem)),
       });
     }
-    const unitObserver = new MutationObserver(showCatchmentUnits);
+    const unitObserver = new MutationObserver(() => {
+      showCatchmentUnits();
+      refresh();
+    });
     dialog.addEventListener('close', () => unitObserver.disconnect());
 
     number('flat_wind_turn_deg', 'Wind deflection (°)', 0, -85, 85, 'any');
@@ -705,7 +711,6 @@
     }
     steps.goTo('size', {focus: false});
     refresh();
-    showCatchmentUnits();
     dialog.showModal();
     function refreshSources() {
       showCatchmentUnits();

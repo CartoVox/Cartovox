@@ -104,6 +104,43 @@ def test_candidate_validation_and_build_tiers():
     assert generate_body({"detail": "full"})["tier"] == "full"
 
 
+@pytest.mark.parametrize(("field", "bad_value"), [
+    ("trench_depth_m", -4199), ("trench_depth_m", True),
+    ("river_threshold_km2", 0), ("river_threshold_km2", "9000"),
+    ("atmospheric_greenhouse_c", 121), ("atmospheric_greenhouse_c", float("nan")),
+    ("fantasy_enabled", "false"), ("global_mean_precip_mm", float("inf")),
+])
+def test_ring_author_controls_are_validated_for_search_and_build(field, bad_value):
+    from studio_routes.flat_worlds import post_ringworld_candidate
+
+    body = {"kind": "ringworld", "settings": {field: bad_value}}
+    assert post_ringworld_candidate(body).status == 400
+    assert post_flat_world_build(body, {}).status == 400
+
+
+def test_ring_author_controls_reach_terrain_climate_and_water():
+    from dataclasses import replace
+
+    from world.flat_climate import simulate
+    from world.flat_hydrology import CHANNEL_MIN_CELLS
+    from world.flat_tectonics import build
+
+    grid = PlanarGrid(120, 20, 100, edge="ring")
+    cfg = PlanetConfig(seed=761, **ringworld.settings({}))
+    trench = PlanetConfig(seed=cfg.seed, **ringworld.settings({"trench_depth_m": -14000}))
+    normal = build(grid, cfg, np.random.default_rng(cfg.seed))
+    deep = build(grid, trench, np.random.default_rng(cfg.seed))
+    assert deep.elevation.min() < normal.elevation.min()
+    sun = flat_sun.sunlight(grid, cfg)
+    base = simulate(grid, cfg, sun, normal.elevation, normal.land)
+    warm = replace(cfg, atmospheric_greenhouse_c=12, river_threshold_km2=1_000_000)
+    changed = simulate(grid, warm, sun, normal.elevation, normal.land)
+    assert changed.temperature_c.mean() > base.temperature_c.mean()
+    assert base.water.measures["river_threshold_km2"] == CHANNEL_MIN_CELLS * grid.cell_km ** 2
+    assert changed.water.measures["river_threshold_km2"] == 1_000_000
+    assert changed.river.sum() < base.river.sum()
+
+
 def test_rim_seas_bound_continents_and_leave_the_walls_above_water():
     from world.flat_tectonics import build, edge_distance_km
     grid = PlanarGrid(240, 40, 50, edge='ring')

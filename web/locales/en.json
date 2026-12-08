@@ -10806,7 +10806,7 @@
     "Greenhouse ocean": "Greenhouse ocean",
     "Greenhouse offset {offset}": "Greenhouse offset {offset}",
     "Greenhouse temperature offset": "Greenhouse temperature offset",
-    "Greenhouse temperature offset (°C)": "Greenhouse temperature offset (°C)",
+    "Greenhouse temperature offset ({unit})": "Greenhouse temperature offset ({unit})",
     "Greenhouse terrestrial": "Greenhouse terrestrial",
     "Greenhouse warming (°C)": "Greenhouse warming (°C)",
     "Greens": "Greens",

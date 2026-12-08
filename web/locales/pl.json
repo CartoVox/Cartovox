@@ -10806,7 +10806,7 @@
     "Greenhouse ocean": "Cieplarniany ocean",
     "Greenhouse offset {offset}": "Efekt cieplarniany {offset}",
     "Greenhouse temperature offset": "Korekta temperatury od efektu cieplarnianego",
-    "Greenhouse temperature offset (°C)": "Korekta temperatury od efektu cieplarnianego (°C)",
+    "Greenhouse temperature offset ({unit})": "Korekta temperatury od efektu cieplarnianego ({unit})",
     "Greenhouse terrestrial": "Skalista cieplarniana",
     "Greenhouse warming (°C)": "Ocieplenie cieplarniane (°C)",
     "Greens": "Błonia",

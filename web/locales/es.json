@@ -10806,7 +10806,7 @@
     "Greenhouse ocean": "Océano invernadero",
     "Greenhouse offset {offset}": "Efecto invernadero {offset}",
     "Greenhouse temperature offset": "Ajuste de temperatura por efecto invernadero",
-    "Greenhouse temperature offset (°C)": "Ajuste de temperatura por efecto invernadero (°C)",
+    "Greenhouse temperature offset ({unit})": "Ajuste de temperatura por efecto invernadero ({unit})",
     "Greenhouse terrestrial": "Terrestre de invernadero",
     "Greenhouse warming (°C)": "Calentamiento por efecto invernadero (°C)",
     "Greens": "Ejidos",
