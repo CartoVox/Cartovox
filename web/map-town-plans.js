@@ -543,10 +543,10 @@
     function sketchRows(sketches, unplanned) {
       if (!sketches?.prefix) return [];
       const reach = sketches.radius_m || {};
-      return unplanned.map(([id, name, lat, lon, tier]) => ({
+      return unplanned.map(([id, name, lat, lon, tier, area]) => ({
         id, name, lat, lon, source: sketches.source || 'town_sketch',
-        plan: `${sketches.prefix}${id}`, radius_m: Number(reach[tier]) || Number(reach.Town) || 150,
-        revision: sketches.revision || '',
+        plan: `${sketches.prefix}${id}`, radius_m: area ? Math.min(20000, Math.max(5, 1000 * Math.sqrt(area / Math.PI))) : Number(reach[tier]) || Number(reach.Town) || 150,
+        revision: (sketches.revision || '') + (area ? `:area=${area}` : ''),
       }));
     }
 

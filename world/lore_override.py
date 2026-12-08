@@ -18,10 +18,10 @@ follow a rename automatically.
 import copy
 import html
 import json
-import math
 import os
 import re
 import stat
+import sys
 import tempfile
 import zipfile
 from functools import lru_cache
@@ -162,8 +162,9 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     data = copy.deepcopy(data or {})
     path = os.path.join(world_dir, "lore_overrides.json")
     preserve_unreadable_json(path)
-    settlements = data.get("settlements") or {}
-    for place_id, fields in list(settlements.items()):
+    settlements = data.get("settlements")
+    for place_id in list(settlements) if isinstance(settlements, dict) else ():
+        fields = settlements[place_id]
         if not isinstance(fields, dict) or "target_area_km2" not in fields:
             continue
         value = fields["target_area_km2"]
@@ -171,7 +172,7 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
             del fields["target_area_km2"]
             if not fields:
                 del settlements[place_id]
-        elif type(value) not in (int, float) or not 0 < value < math.inf:
+        elif type(value) not in (int, float) or not 0 < value <= sys.float_info.max:
             raise ValueError(Text("Enter an area greater than zero."))
     from .markets import clean_currency, clean_town_specialties
     market_edits = data.get("markets")

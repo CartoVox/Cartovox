@@ -206,7 +206,11 @@ def city_plan(world_dir: str, key: str) -> dict:
         world_dir, fields, near=[(site["row"], site["col"])])
     # The same rounding build_city_plans plans from, so the drawing is the
     # sheet's town and not a near neighbour of it.
+    from .city_world import settlement_area_targets
     site = city_plans._settled(site)
+    target = settlement_area_targets(world_dir).get(site["key"])
+    if target:
+        site["target_area_km2"] = target
     context = city_plans._settled(city_plans.terrain_context(site, fields))
     plan = city_plans.plan_city(site, context, seed)
     return city_plan_drawing(plan, record)
@@ -495,7 +499,11 @@ def town_sketch(world_dir: str, place_id: str) -> dict:
     # The river the map draws through the town, as a city plan's.
     fields["river_reaches"] = city_plans.saved_drawn_rivers(
         world_dir, fields, near=[(site["row"], site["col"])])
+    from .city_world import settlement_area_targets
     site = city_plans._settled(site)
+    target = settlement_area_targets(world_dir).get(site["key"])
+    if target:
+        site["target_area_km2"] = target
     context = city_plans._settled(city_plans.terrain_context(site, fields))
     plan = city_plans.plan_city(site, context, seed)
     record = {"key": place_id, "name": site["name"], "lat": float(row["lat"]), "lon": float(row["lon"])}
@@ -508,10 +516,15 @@ def town_sketch(world_dir: str, place_id: str) -> dict:
 def plans_index(world_dir: str) -> dict:
     """Every plan this world has, and every settlement still without one."""
     from .settlement_context import settlement_records
+    from .city_world import settlement_area_targets
+    targets = settlement_area_targets(world_dir)
     manifest = load_manifest(world_dir) or {}
     plans: Dict[str, dict] = {}
     for record in _city_plan_records(world_dir):
         radius = float(record.get("radius_km") or 0.0) * 1000.0
+        target = targets.get(str(record["key"]))
+        if target:
+            radius = min(20000, max(5, 1000 * math.sqrt(target / math.pi)))
         plans[str(record["key"])] = {
             "id": str(record["key"]), "name": str(record.get("name") or record["key"]),
             "lat": float(record["lat"]), "lon": float(record["lon"]),
@@ -519,7 +532,8 @@ def plans_index(world_dir: str) -> dict:
             "radius_m": round(radius, 1),
             # A plan is redrawn when its sheet is, and the sheet's name and
             # schema say when that was.
-            "revision": f"{record.get('file')}:{record.get('schema_version')}:{record.get('buildings')}",
+            "revision": f"{record.get('file')}:{record.get('schema_version')}:{record.get('buildings')}"
+                        + (f":area={target}" if target else ""),
         }
     # An author's own Settlement Studio plan of a place stands in for the
     # world's sheet of it; the newest of several is the one drawn.
@@ -565,10 +579,12 @@ def plans_index(world_dir: str) -> dict:
         without.append([identifier, str(row.get("name") or identifier),
                         round(float(row["lat"]), 4), round(float(row["lon"]), 4),
                         str(row.get("tier") or "")])
+        if identifier in targets:
+            without[-1].append(targets[identifier])
     return {
         "format": "cartovox-town-plans", "version": DRAWING_VERSION,
         "plans": sorted(plans.values(), key=lambda row: row["id"]),
-        # [id, name, lat, lon, tier]: places the author can plan in
+        # [id, name, lat, lon, tier, optional target area in km²]: places the author can plan in
         # Settlement Studio, where the map offers to.
         "unplanned": without,
         # Every unplanned place is sketched on its site when the map zooms

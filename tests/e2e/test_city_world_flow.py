@@ -75,3 +75,21 @@ def test_a_saved_city_is_drawn_on_the_world_map_and_shown_in_its_dossier(atlas_p
     assert 'data-place-action="city"' in row_html and 'href="/city-builder.html?' in row_html
     clipped = [r for r in scan(page) if 'map-town' in r['selector']]
     assert not clipped, format_rows(clipped)
+
+
+def test_area_set_in_the_dossier_is_used_when_planning_the_place(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("openGazetteerEntry('cities:C1')")
+    article = page.locator('.gazetteer-article')
+    area = article.get_by_label('Area (km²)', exact=True)
+    area.fill('0.75')
+    with page.expect_response(lambda response: '/lore_overrides' in response.url
+                              and response.request.method == 'PATCH') as saved:
+        article.get_by_role('button', name='Save area').click()
+    assert saved.value.ok
+    expect(article.get_by_label('Area (km²)', exact=True)).to_have_value('0.75')
+    article.locator('[data-place-action="city"]').click()
+    frame = page.frame_locator('iframe[src*="city-builder.html"]')
+    expect(frame.locator('#city-stats')).to_contain_text('Aimed 0.75 km², built ', timeout=120000)
+    expect(frame.locator('#city-area')).to_have_value('0.75')

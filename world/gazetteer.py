@@ -3706,7 +3706,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
                next((section["facts"] for section in dossier["sections"]
                      if isinstance(section, dict) and section.get("id") != "written"
                      and isinstance(section.get("facts"), list)), None))
-    _city_part(world, dossier, fid)
+    _city_part(world, dossier, fid, data.get("population"))
     return _finish(world, dossier)
 
 
@@ -6653,7 +6653,7 @@ def _region_place_dossier(world: _World, fid: str) -> Dict[str, Any]:
             "tier": _said(REGION_CLASS_LABELS.get(row.get("class"), "")),
             "distance_km": row.get("distance_km"), "bearing": row.get("direction") or ""})
     dossier["caveats"].append(_region_caveat(record))
-    _city_part(world, dossier, fid)
+    _city_part(world, dossier, fid, card.get("population"))
     return _finish(world, dossier)
 
 
@@ -6776,12 +6776,14 @@ def _built_people_fact(people: int, reckoned: Any) -> Dict[str, Any]:
     return _fact(Text("People"), _fmt(people), AUTHORED, note)
 
 
-def _city_part(world: _World, dossier: Dict[str, Any], place_id: str) -> None:
+def _city_part(world: _World, dossier: Dict[str, Any], place_id: str, population: Any) -> None:
     """A settlement's city, when the author has one: its figures, quarters and named places."""
-    from .city_world import place_city, settlement_area_target
-    area = settlement_area_target(world.dir, place_id)
+    from .city_world import place_city, settlement_area_targets
+    area = settlement_area_targets(world.dir).get(place_id)
     if area is not None:
         dossier["target_area_km2"] = area
+        if _num(population):
+            dossier["area_population"] = population
     try:
         city = place_city(world.dir, place_id)
     except (OSError, ValueError):

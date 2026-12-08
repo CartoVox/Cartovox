@@ -22,6 +22,7 @@ from __future__ import annotations
 import math
 import os
 import re
+import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional
@@ -34,12 +35,18 @@ from .manifest import load_manifest, read_json
 MOVED_M = 25.0
 
 
-def settlement_area_target(world_dir: str, place_id: str) -> float | None:
-    """The optional city footprint kept with the author's edits to this settlement."""
+def settlement_area_targets(world_dir: str) -> dict[str, float]:
+    """Optional city footprints kept with the author's settlement edits."""
     edits = read_json(os.path.join(world_dir, 'lore_overrides.json'), {}) or {}
-    row = (edits.get('settlements') or {}).get(place_id)
-    value = row.get('target_area_km2') if isinstance(row, dict) else None
-    return value if type(value) in (int, float) and value > 0 and math.isfinite(value) else None
+    settlements = edits.get('settlements') if isinstance(edits, dict) else None
+    if not isinstance(settlements, dict):
+        return {}
+    targets = {}
+    for key, row in settlements.items():
+        value = row.get('target_area_km2') if isinstance(row, dict) else None
+        if type(value) in (int, float) and 0 < value <= sys.float_info.max:
+            targets[key] = value
+    return targets
 
 
 def _area_m2(ring: Any) -> float:
@@ -148,7 +155,7 @@ def stats(header: Mapping[str, Any], names: Mapping[str, str]) -> Dict[str, Any]
     target = ((header.get('recipe') or {}).get('settlement') or {}).get('targetAreaKm2')
     area_facts = {}
     if isinstance(target, (int, float)) and target > 0:
-        area_km2 = sum(_area_m2(ring) for ring in footprint) / 1e6
+        area_km2 = plan.get('area_km2', area_km2)
         area_facts = {'target_area_km2': target,
                       'density_per_km2': placed / area_km2 if area_km2 else None}
     # A citadel's curtain (web/cartovox-city-citadel.js) is its castle's, not a circuit.

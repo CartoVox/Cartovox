@@ -49,7 +49,7 @@ export function castleRecipe(recipe,{style='auto',moat='auto',people=null}={}){
  const relief=Number(recipe?.worldContext?.evidence?.regional_relief_m);
  const population=Math.max(1,Math.min(CASTLE_MAX_PEOPLE,Math.round(Number(people??recipe?.settlement?.population)||CASTLE_PEOPLE)));
  const settlement={...recipe.settlement,population,walls:false,temple:false,plaza:false,trade:false,capital:false,citadel:false,port:false};
- delete settlement.harbourSize;delete settlement.castle;
+ delete settlement.harbourSize;delete settlement.castle;delete settlement.targetAreaKm2;
  const out={version:1,engine:'castle',seed:recipe.seed>>>0,settlement,
   castle:{style:style==='auto'&&Number.isFinite(relief)&&relief>300?'spur':style,moat,town:false}};
  for(const key of ['worldContext','waterSystem'])if(recipe[key])out[key]=recipe[key];

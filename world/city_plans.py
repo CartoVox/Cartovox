@@ -738,6 +738,14 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         stretch = 1.4
     radius_km = KM_PER_PLAN_UNIT * radius
     km_per_unit = KM_PER_PLAN_UNIT
+    target_area = site.get("target_area_km2")
+    if target_area:
+        # Set the ground scale before tracing shores, streets and lots. A very
+        # small or sprawling town still fits its printed sheet, with the river
+        # and coast at their measured distances in the new frame.
+        radius_km = min(20.0, max(0.005, math.sqrt(target_area / math.pi)))
+        radius = min(0.28, max(0.10, radius_km / KM_PER_PLAN_UNIT))
+        km_per_unit = radius_km / radius
     coast = context.get("coast")
     lakeside = context.get("lakeside")
     coast_distance = context.get("coast_distance_km")
@@ -823,7 +831,18 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         orient += float(rng.normal(0.0, 0.18))
 
     walls = _town_outline(archetype, rng, cx, cy, radius, orient=orient,
-                          stretch=stretch, limit=shore_limit)
+                          stretch=stretch, limit=None if target_area else shore_limit)
+    if target_area:
+        # Survey the chosen outline to the target, then stop it at the real
+        # shore. The fabric planner subdivides this ground into blocks below.
+        factor = radius * math.sqrt(math.pi / city_fabric.polygon_area(walls))
+        outline = []
+        for x, y in walls:
+            dx, dy = x - cx, y - cy
+            reach = math.hypot(dx, dy)
+            scale = min(factor, shore_limit(math.atan2(dy, dx)) / reach)
+            outline.append((cx + dx * scale, cy + dy * scale))
+        walls = outline
     # A capital keeps a circuit. A seat has one only where there is something
     # to defend or the money to pay for it -- a harbour, a height, or a lord
     # who chose to. The rest are open towns, and an open town on the sheet
@@ -1557,6 +1576,8 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
     os.makedirs(out_dir, exist_ok=True)
     from .publication_reuse import PublicationReuse
     reuse = PublicationReuse(world_dir, name='city-products', log=log)
+    from .city_world import settlement_area_targets
+    area_targets = settlement_area_targets(world_dir)
     wanted_files = set()
     stopped = False
     if sites is None:
@@ -1596,6 +1617,8 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
             # Planned from its figures as a reader would quote them, so a rebuild
             # that moves a town's rain or rivers in the last digits keeps its plan.
             site = _settled(site)
+            if site["key"] in area_targets:
+                site["target_area_km2"] = area_targets[site["key"]]
             context = _settled(terrain_context(site, fields))
             filename = sheet_name(f"{site['key']}-{_slug(site['name'], site['key'].lower())}")
             path = os.path.join(out_dir, filename)

@@ -35,6 +35,7 @@ def test_area_drives_growth_before_streets_and_quarters_are_filled():
           const q=r[(i+1)%r.length];return a+p[0]*q[1]-p[1]*q[0];
         },0))/2e6,0);
         assert.ok(Math.abs(built/target-1)<0.08,JSON.stringify({people,target,built}));
+        assert.ok(Math.abs(made.header.plan.area_km2/target-1)<0.08);
         assert.ok(made.header.population.placed>=people*.90,JSON.stringify(made.header.population));
         assert.ok(made.header.stats.blocks>0 && made.header.stats.buildings>0);
       }
@@ -119,3 +120,46 @@ def test_settlement_dossier_target_reaches_city_site_plan_and_saved_record(tmp_p
     edits['settlements']['C1']['target_area_km2'] = None
     save_lore_overrides(str(folder), edits)
     assert fingerprint(site()) == plain
+
+
+def test_world_map_sketch_and_generated_sheet_plan_on_the_target(tmp_path, monkeypatch):
+    from settlement_world_fixtures import inland_site
+    from tests.professionalization_world import build_professionalization_world
+    from world import city_fabric, city_plans, town_plans
+    from world.lore_override import save_lore_overrides
+
+    monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path / 'data'))
+    folder = build_professionalization_world(tmp_path)
+    inland_site(folder)
+    def outline_area(drawing):
+        flat = drawing['layers']['outline'][0]
+        return city_fabric.polygon_area(list(zip(flat[::2], flat[1::2]))) / 1e6
+
+    plain = town_plans.town_sketch(str(folder), 'C1')
+    save_lore_overrides(str(folder), {'settlements': {'C1': {'target_area_km2': 3}}})
+    sketch = town_plans.town_sketch(str(folder), 'C1')
+    assert outline_area(sketch) == pytest.approx(3, rel=.03)
+    assert sketch['layers']['ground'] != plain['layers']['ground']
+    index = town_plans.plans_index(str(folder))
+    assert next(row for row in index['unplanned'] if row[0] == 'C1')[-1] == 3
+    city_plans.render_saved_city_plans(str(folder), width_px=360)
+    assert outline_area(town_plans.plan_drawing(str(folder), 'C1')) == pytest.approx(3, rel=.03)
+    save_lore_overrides(str(folder), {})
+    assert town_plans.town_sketch(str(folder), 'C1') == plain
+
+
+def test_a_confined_site_reports_the_ground_it_could_build():
+    run("""
+    const input=inputFor(1000);
+    input.recipe.settlement.targetAreaKm2=2;
+    input.terrain=terrain.fieldToDocument(terrain.flatField({
+      extent:[-250,-250,500,500],heightM:10,cellM:5,
+      water:[{kind:'lake',id:'lake-1',polygon:[[50,50],[150,50],[150,150],[50,150]]}],
+    }));
+    const {header}=await city.generateCity(input);
+    assert.equal(header.recipe.settlement.targetAreaKm2,2);
+    // The half-kilometre square is all the site offers. The interior lake
+    // is excluded even though the city's outer outline surrounds it.
+    assert.ok(Math.abs(header.plan.area_km2-.24)<.002);
+    assert.ok(header.population.placed>0);
+    """)

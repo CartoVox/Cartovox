@@ -611,7 +611,7 @@ function showStats(){
  ];
  const targetArea=header.recipe.settlement.targetAreaKm2;
  if(targetArea&&!isSketch(doc)&&!isCastleDoc(doc)){
-  const built=header.plan.footprint.reduce((total,ring)=>total+ringArea(ring)/1e6,0);
+  const built=header.plan.area_km2??header.plan.footprint.reduce((sum,ring)=>sum+ringArea(ring)/1e6,0);
   rows.splice(1,0,[t('Area'),t('Aimed {target}, built {built}',{target:areaText(targetArea),built:areaText(built)})]);
   if(built)rows.splice(2,0,[t('Density'),densityText(header.population.placed,built)]);
  }
@@ -1030,7 +1030,19 @@ async function save(){
 async function openFromWorld(){
  // The document header is the authoritative existence check. A missing
  // save opens the world's site, while a damaged save reports its error.
- if(!await open(state.placeId,{missingOk:true}))await planFromWorld();
+ if(!await open(state.placeId,{missingOk:true})){await planFromWorld();return;}
+ // A saved plan opens intact. Its next Generate uses the current dossier target,
+ // including a target cleared since the city was saved.
+ const header=state.doc?.header;
+ if(!header)return;
+ const query=new URLSearchParams({settlement:state.placeId});
+ if(state.region)query.set('region',state.region);
+ try{
+  const response=await fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/settlement-context?${query}`);
+  if(!response.ok)return;
+  const latest=(await response.json()).recipe?.settlement?.targetAreaKm2;
+  if(state.doc?.header===header&&!areaEdited&&latest!==header.recipe.worldContext?.design?.target_area_km2)setArea(latest);
+ }catch{/* The saved plan and its recorded target are still available. */}
 }
 /* `keepForm`: Generate city was pressed, so the name, people and seed the author set
    in the form are planned with, not the place's own (they used to be reset silently),
@@ -1038,9 +1050,11 @@ async function openFromWorld(){
 async function planFromWorld({keepForm=false}={}){
  const asked={name:node('city-name').value.trim(),population:Math.round(Number(node('city-population').value)),
   seed:Math.round(Number(node('city-seed').value))};
- const from=keepForm&&editor.doc?.header.frame.site?editor.doc:null;
+ const from=keepForm&&editor.doc?.header.frame.site?.place_id===state.placeId?editor.doc:null;
+ const area=formArea;
  const overrideArea=keepForm&&areaEdited;
- const extentM=overrideArea&&formArea>0?siteExtentFor(asked.population,null,formArea):null;
+ const customArea=from&&from.header.recipe.settlement.targetAreaKm2!==from.header.recipe.worldContext?.design?.target_area_km2;
+ const extentM=(overrideArea||customArea)&&area>0?siteExtentFor(asked.population,null,area):null;
  await work(async()=>{
   status(t('Reading the ground at this place…'));
   state.site=null;
@@ -1049,11 +1063,9 @@ async function planFromWorld({keepForm=false}={}){
  });
  if(!state.site)return;
  const recipe=structuredClone(state.site.recipe);
- if(overrideArea){
-  if(formArea===null)delete recipe.settlement.targetAreaKm2;
-  else recipe.settlement.targetAreaKm2=formArea;
- }else if(keepForm&&!recipe.settlement.targetAreaKm2&&!from?.header.recipe.worldContext?.design?.target_area_km2&&formArea>0){
-  recipe.settlement.targetAreaKm2=formArea;
+ if(overrideArea||(customArea&&recipe.settlement.targetAreaKm2===from.header.recipe.worldContext?.design?.target_area_km2)){
+  if(area===null)delete recipe.settlement.targetAreaKm2;
+  else recipe.settlement.targetAreaKm2=area;
  }
  if(keepForm){
   if(asked.name)recipe.settlement.name=asked.name;
@@ -1325,7 +1337,8 @@ node('city-new').addEventListener('submit',async event=>{
   // The place chosen from the world's list: its saved city, or a plan at its site.
   state.placeId=node('city-place').value;
   offerWorld();
-  openFromWorld();
+  if(areaEdited)planFromWorld({keepForm:true});
+  else openFromWorld();
   return;
  }
  planFromWorld({keepForm:true});
@@ -1502,7 +1515,7 @@ else if(state.worldId&&state.placeId)await openFromWorld();
 // The command palette's world search opens a city at one of its streets, inns or shops.
 if(params.get('find')&&state.doc)await gazetteer.show(params.get('find'),params.get('near')||'');
 else if(params.get('scene'))await planOldScene(params.get('scene'));
-else if(state.worldId){
+else if(choosingPlaces){
  await listPlaces();
  // Scene Studio's "New settlement from <world>" asks for the world's own
  // settlement (start=world). Left on Blank ground, Generate planned a
@@ -1512,6 +1525,6 @@ else if(state.worldId){
   followPlace();
  }
 }
-else await listWorlds();
+else if(!state.worldId)await listWorlds();
 
 await savedList;

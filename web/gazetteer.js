@@ -1591,17 +1591,22 @@
       }
     }
 
-    /* A settlement whose city read its ground before the map was rebuilt, or
-       before the town moved, offers to read it again; never done on its own
-       (world/city_world.py refresh_ground). */
     function cityAreaHtml(dossier) {
       const system = Units.current();
       const value = Units.convert('area-km2', dossier.target_area_km2, system);
+      const people = dossier.area_population;
+      let hint = '';
+      if (people && value > 0) {
+        const density = people / dossier.target_area_km2;
+        hint = t('{count} people/{unit}', {count: (people / value).toLocaleString(doc.documentElement?.lang || 'en',
+          {maximumSignificantDigits: 4}), unit: t(Units.areaSymbol(system))});
+        if (density < 50 || density > 60000) hint += ' · ' + t('Unusual population density.');
+      }
       return `<div class="place-actions">
         <label>${escapeHtml(t('Area ({unit})', {unit: t(Units.areaSymbol(system))}))}
           <input data-city-area data-system="${system}" type="number" step="any" min="0" placeholder="${escapeHtml(t('Optional'))}" value="${value == null ? '' : Number(value.toPrecision(12))}"></label>
         <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="city-area">${escapeHtml(t('Save area'))}</button>
-        <span class="ms-note" role="status"></span></div>`;
+        <span class="ms-note" role="status">${escapeHtml(hint)}</span></div>`;
     }
 
     async function saveCityArea(button) {
@@ -1624,6 +1629,7 @@
           if (!Object.keys(fields).length) delete edits.settlements[place];
         });
         Helpers.adoptLoreOverrides(state, worldId, result);
+        globalThis.AtlasTownPlans?.instance?.refresh();
         if (view.dossier === dossier) await open(dossier.id);
       } catch (error) {
         status.textContent = error.message;
@@ -1631,6 +1637,9 @@
       }
     }
 
+    /* A settlement whose city read its ground before the map was rebuilt, or
+       before the town moved, offers to read it again; never done on its own
+       (world/city_world.py refresh_ground). */
     function cityGroundHtml(dossier) {
       const ground = dossier.city?.ground;
       if (!ground?.stale) return '';
