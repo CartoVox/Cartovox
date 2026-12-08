@@ -69,3 +69,12 @@ def test_build_has_a_noun_key_apart_from_the_verb():
     messages = german()
     assert messages["Build"] == "Aufbauen"
     assert messages["Build|app"] not in ("", messages["Build"])
+
+
+@pytest.mark.parametrize(("locale", "word"), [
+    ("en", "unknown"), ("de", "unbekannt"), ("es", "desconocida"),
+    ("fr", "inconnue"), ("pl", "nieznana"), ("pt", "desconhecida"),
+])
+def test_unknown_version_matches_the_version_label(locale, word):
+    messages = json.loads((WEB / "locales" / f"{locale}.json").read_text(encoding="utf-8"))["messages"]
+    assert messages["unknown|version"] == word

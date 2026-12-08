@@ -181,3 +181,17 @@ def test_layout_zones_are_named_by_purpose_not_by_what_they_say(atlas_page):
                        row.querySelector('strong').textContent])""")
     assert ["region:chronicle-heading", "Chronicle heading"] in rows
     assert not [row for row in rows if "yet" in row[1] or "selected" in row[1]]
+
+
+def test_layout_zone_names_and_search_follow_the_interface_language(atlas_page):
+    page = atlas_page.page
+    drawer = _open_layout(atlas_page)
+    rail = drawer.locator('[data-layout-row-key="chrome:topbar"]')
+    expect(rail).to_have_text("Workspace rail")
+
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    expect(rail).to_have_text("Arbeitsbereichsleiste")
+    expect(rail).to_have_attribute("data-tip", "Erstellen, Welt, Schreiben und Bibliothek")
+    drawer.locator("#layout-search").fill("Arbeitsbereichsleiste")
+    expect(rail).to_have_count(1)
+    expect(drawer.locator('[data-layout-row-key="chrome:submenu"]')).to_have_count(0)

@@ -436,3 +436,19 @@ def test_realms_at_fit_keeps_the_larger_neighbour_and_reveals_both_on_zoom():
     """)
     assert selection['fit'] == [False, True, True, False, True]
     assert selection['closer'] == selection['states'] == [True] * 5
+
+
+def test_lens_summary_supplies_messages_for_its_fallback_title_and_notes(tmp_path):
+    import numpy as np
+    from world.regions import lens_summary
+    from world.ui_text import english
+
+    np.savez(tmp_path / "world_data.npz", elevation=np.zeros((9, 9)),
+             land=np.zeros((9, 9), dtype=bool))
+    (tmp_path / "world_summary.json").write_text('{"name": "Open water"}', encoding="utf-8")
+    region = lens_summary(str(tmp_path), 0, 0)
+    messages = region["i18n"]
+    assert english(messages["title"]) == region["title"] == "Close-up"
+    assert english(messages["model_note"]) == region["model_note"]
+    assert english(messages["resolution_note"]) == region["resolution"]["note"]
+    assert messages["resolution_note"]["values"]["count"] == region["resolution"]["cells_across_lens"]

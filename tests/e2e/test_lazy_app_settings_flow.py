@@ -162,3 +162,13 @@ def test_eager_settings_reference_measurement(atlas_page):
     print('SETTINGS_EAGER_LAZY_COMPARISON '+json.dumps({'viewport':atlas_page.viewport,
         'eager_reference':reference,'lazy':{'initial_nodes':lazy_nodes,
           'first_open_ms':lazy_first,'second_open_ms':lazy_second}}))
+
+
+def test_about_fallback_version_follows_the_interface_language(atlas_page):
+    page = atlas_page.page
+    page.route("**/api/app-info", lambda route: route.fulfill(body="invalid JSON"))
+    page.evaluate("window.atlasAppSettingsSurface.open('updates')")
+    version = page.locator("#settings-about dd").first
+    expect(version).to_have_text("unknown")
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'es'}})")
+    expect(version).to_have_text("desconocida")

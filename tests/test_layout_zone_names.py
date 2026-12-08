@@ -145,3 +145,14 @@ def test_the_fixed_names_are_unique_and_never_collide_with_the_catalogue():
             f"{name!r} reads like a state, not a purpose")
 
 
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_fixed_layout_names_and_tips_have_catalog_entries():
+    region_catalog = SHELL.split("const LAYOUT_REGION_CATALOG", 1)[1].split("]);", 1)[0]
+    names = set(_node("return Object.values(presets.ZONE_LABELS);"))
+    names.update(re.findall(r"(?:label|note): '([^']+)'", region_catalog))
+    names.update(("Workspace rail", "Section bar", "Map surface", "Workspace area"))
+    for path in sorted((WEB / "locales").glob("*.json")):
+        messages = json.loads(path.read_text(encoding="utf-8"))["messages"]
+        assert not names - messages.keys(), (path.name, sorted(names - messages.keys()))
