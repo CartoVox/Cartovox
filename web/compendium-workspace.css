@@ -148,6 +148,15 @@
 .lineage-inspector-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
 .lineage-inspector-head h4, .lore-record-card h4 { margin: 0; font: 500 var(--text-lg)/1.35 var(--serif); color: var(--ink); }
 .lineage-inspector > #le-tree-suggest { justify-self: start; }
+.lineage-branch-choice { display: grid; min-width: 0; }
+.lineage-branch-choice > * { grid-area: 1 / 1; }
+.lineage-branch-choice > span {
+  z-index: 1; align-self: center; pointer-events: none;
+  padding: var(--space-2) var(--space-6) var(--space-2) var(--space-3);
+  font-size: var(--text-base); color: var(--ink); overflow-wrap: anywhere;
+}
+.lore-desk .lineage-branch-choice > select { color: transparent; }
+.lore-desk .lineage-branch-choice:focus-within { outline: 2px solid var(--accent); border-radius: var(--r-sm); }
 .lineage-parents { min-width: 0; margin: 0; padding: 0; border: 0; }
 .lineage-parents legend { display: flex; justify-content: space-between; gap: var(--space-2); width: 100%; padding: 0; color: var(--ink-2); font-size: var(--text-sm); }
 .lineage-parents legend span { font-family: var(--mono); color: var(--ink-3); }
@@ -156,6 +165,7 @@
 .lore-desk .lineage-inspector .lineage-parent { display: flex; align-items: start; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--rule); border-radius: var(--r-sm); background: var(--sheet); overflow-wrap: anywhere; cursor: pointer; }
 .lore-desk .lineage-parent input[type="checkbox"] { flex: none; width: 16px; min-height: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .lineage-parent small { display: block; margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-xs); }
+.lineage-parent > span, #le-tree-status { min-width: 0; overflow-wrap: anywhere; }
 .lore-record-form .side-note { margin: 0; }
 .lore-record-form .btn-row { justify-content: flex-end; margin: 0; }
 .lore-record-form .btn { width: auto; min-height: var(--control-h); }

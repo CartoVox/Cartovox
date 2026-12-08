@@ -8,7 +8,7 @@
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
-  function layout(rows, {vertical = false, columns = 2} = {}) {
+  function layout(rows, {vertical = false, columns = 2, heights = new Map()} = {}) {
     const positions = new Map(), levels = new Map(), pending = new Set(rows.map(r=>r.id));
     while (pending.size) {
       let progress = false;
@@ -19,19 +19,52 @@
       }
       if (!progress) break;
     }
-    const counts = new Map(), totals = new Map(), depthY = new Map();
-    if(vertical){
-      for(const row of rows){const depth=levels.get(row.id)||0;totals.set(depth,(totals.get(depth)||0)+1);}
-      let y=20;
-      for(const depth of [...totals.keys()].sort((a,b)=>a-b)){depthY.set(depth,y);y+=Math.ceil(totals.get(depth)/columns)*76+28;}
-    }
+    const byDepth = new Map();
     for (const row of rows) {
-      const depth = levels.get(row.id) || 0, order = counts.get(depth) || 0;
-      positions.set(row.id, vertical ? {x: 20 + (order%columns)*230, y: depthY.get(depth) + Math.floor(order/columns)*76}
-        : {x: 20 + depth*230, y: 20 + order*76}); counts.set(depth, order+1);
+      const depth = levels.get(row.id) || 0;
+      if (!byDepth.has(depth)) byDepth.set(depth, []);
+      byDepth.get(depth).push(row);
+    }
+    let nextY = 20;
+    for (const depth of [...byDepth.keys()].sort((a, b) => a - b)) {
+      const branches = byDepth.get(depth);
+      if (vertical) {
+        for (let start = 0; start < branches.length; start += columns) {
+          const band = branches.slice(start, start + columns);
+          band.forEach((row, column) => positions.set(row.id, {x: 20 + column * 230, y: nextY}));
+          nextY += Math.max(...band.map(row => heights.get(row.id) || 54)) + 22;
+        }
+        nextY += 28;
+      } else {
+        branches.forEach((row, index) => positions.set(row.id, {x: 20 + depth * 230, y: 20 + index * 76}));
+      }
     }
     return {positions, width: Math.max(vertical?240:300, ...[...positions.values()].map(p=>p.x+(vertical?220:210))),
-      height: Math.max(100, ...[...positions.values()].map(p=>p.y+66))};
+      height: Math.max(100, ...rows.map(row => positions.get(row.id).y + (heights.get(row.id) || 54) + 12))};
+  }
+
+  function wrapLabel(label, measure) {
+    const lines = [];
+    let line = '';
+    for (const word of label.match(/\S+\s*|\s+/gu) || []) {
+      if (line && measure(line + word) > 180) {
+        lines.push(line);
+        line = '';
+      }
+      if (measure(word) <= 180) {
+        line += word;
+        continue;
+      }
+      for (const glyph of word) {
+        if (line && measure(line + glyph) > 180) {
+          lines.push(line);
+          line = '';
+        }
+        line += glyph;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
   }
   function create({document: doc, state, fetch: request, escapeHtml: esc, save, suggestName}) {
     const node = id=>doc.getElementById(id);
@@ -63,7 +96,12 @@
           </figure>
           <section class="lineage-inspector" aria-labelledby="le-tree-heading">
             <header class="lineage-inspector-head"><h4 id="le-tree-heading" data-i18n="Edit branch">Edit branch</h4><button type="button" id="le-tree-new" class="btn btn-ghost btn-sm" data-i18n="Add branch">Add branch</button></header>
-            <label data-i18n="Branch">Branch <select id="le-tree-node"></select></label>
+            <label><span data-i18n="Branch">Branch</span>
+              <span class="lineage-branch-choice">
+                <span id="le-tree-current" aria-hidden="true"></span>
+                <select id="le-tree-node" data-picker-threshold="0"></select>
+              </span>
+            </label>
             <div class="lore-form-grid">
               <label data-i18n="Name">Name <input id="le-tree-name" maxlength="120"></label>
               <label data-i18n="Type">Type <select id="le-tree-type"></select></label>
@@ -77,12 +115,17 @@
             <button type="button" id="le-tree-suggest" class="btn btn-ghost btn-sm" data-i18n="Suggest names">Suggest names</button>
           </section>
           <div class="lore-section-footer">
-            <div class="btn-row"><button type="button" id="le-tree-save" class="btn btn-primary btn-sm" data-i18n="Save branch">Save branch</button><button type="button" id="le-tree-remove" class="btn btn-ghost btn-sm" data-i18n="Remove added branch">Remove added branch</button></div>
+            <div class="btn-row"><button type="button" id="le-tree-save" class="btn btn-primary btn-sm" disabled data-i18n="Save branch">Save branch</button><button type="button" id="le-tree-remove" class="btn btn-ghost btn-sm" data-i18n="Remove added branch">Remove added branch</button></div>
             <p id="le-tree-status" class="side-note" role="status"></p>
           </div>
         </div>`;
       host.insertBefore(group, host.querySelector('.le-group'));
-      node('btn-open-lineages')?.addEventListener('click',()=>{node('lore-editor').open=true;group.open=true;group.scrollIntoView({block:'start'});load();});
+      node('btn-open-lineages')?.addEventListener('click', () => {
+        group.dispatchEvent(new Event('atlas:lore-section-request', {bubbles: true}));
+        node('lore-editor').open = true;
+        group.scrollIntoView({block: 'start'});
+        load();
+      });
       group.addEventListener('toggle', ()=>{ if (group.open) load(); });
       node('le-tree-kind').addEventListener('change', ()=>{kind=node('le-tree-kind').value; selected=null; zoom=null; render();});
       node('le-tree-node').addEventListener('change', ()=>{ selected=node('le-tree-node').value; fill(); draw(); });
@@ -132,6 +175,12 @@
         const resize=new doc.defaultView.ResizeObserver(sizeDiagram);
         resize.observe(node('le-tree-diagram'));resize.observe(node('le-tree-heading'));
       }
+      doc.defaultView.addEventListener('atlas:interface-language-changed', () => {
+        if (group.open) {
+          saySelected();
+          draw();
+        }
+      });
       new MutationObserver(()=>{if(group.open)load();}).observe(node('le-realm-select'),{childList:true});
       return true;
     }
@@ -147,16 +196,7 @@
       const scale=zoom??fitScale(svg);
       svg.setAttribute('width',Math.round(Number(svg.dataset.width)*scale));
       svg.setAttribute('height',Math.round(Number(svg.dataset.height)*scale));
-      svg.querySelectorAll('[data-tree-label]').forEach(text=>{
-        const label=text.dataset.treeLabel;text.textContent=label;
-        if(text.getComputedTextLength()<=180)return;
-        let low=0,high=label.length;
-        while(low+1<high){
-          const mid=Math.floor((low+high)/2);text.textContent=label.slice(0,mid)+'…';
-          if(text.getComputedTextLength()>180)high=mid;else low=mid;
-        }
-        text.textContent=label.slice(0,low)+'…';
-      });
+
     }
     function syncParents() {
       const parents=new Set([...node('le-tree-parents').selectedOptions].map(o=>o.value));
@@ -167,40 +207,76 @@
     }
     function syncBranchControls() {
       const current=rows().find(r=>r.id===selected);
-      node('le-tree-save').disabled=!state.activeWorldId;
+      node('le-tree-save').disabled=loadedWorld!==state.activeWorldId;
       node('le-tree-remove').disabled=!current?.authored || !(state.loreOverrides?.lineages?.[kind]?.added||[]).some(r=>r.id===selected);
       syncParents();
     }
     function draw() {
-      diagramColumns=node('le-tree-diagram').clientWidth>=470?2:1;
-      const list=rows(), {positions,width,height}=layout(list,{vertical:true,columns:diagramColumns});
-      node('le-tree-count').textContent=list.length===1?t('1 branch'):t('{count} branches',{count:list.length});
-      if(!list.length){node('le-tree-diagram').innerHTML='<p class="side-note" data-i18n="No branches recorded. Add a branch to start this tree.">No branches recorded. Add a branch to start this tree.</p>';return;}
-      const links=list.flatMap(row=>(row.parent_ids||[]).map(parent=>{
-        const a=positions.get(parent), b=positions.get(row.id);if(!a||!b)return '';
-        return `<path class="lineage-link" d="M${a.x+100},${a.y+54} C${a.x+100},${a.y+79} ${b.x+100},${b.y-25} ${b.x+100},${b.y}"/>`;
+      const diagram = node('le-tree-diagram');
+      diagramColumns = diagram.clientWidth >= 470 ? 2 : 1;
+      const list = rows();
+      node('le-tree-count').textContent = list.length === 1 ? t('1 branch') : t('{count} branches', {count: list.length});
+      if (!list.length) {
+        diagram.innerHTML = `<p class="side-note">${esc(t('No branches recorded. Add a branch to start this tree.'))}</p>`;
+        return;
+      }
+      // Measure the same fonts the exported SVG uses, and grow each card and
+      // its row to fit all the lines.
+      diagram.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" role="group"><g class="lineage-node" aria-hidden="true"><text class="lineage-node-name"></text><text class="lineage-node-type"></text></g></svg>';
+      const svg = diagram.firstElementChild;
+      const canvas = doc.createElement('canvas').getContext('2d');
+      const [nameStyle, typeStyle] = [...svg.querySelectorAll('text')].map(text => doc.defaultView.getComputedStyle(text));
+      const nameStep = Math.ceil(parseFloat(nameStyle.fontSize) * 1.3);
+      const typeStep = Math.ceil(parseFloat(typeStyle.fontSize) * 1.3);
+      const labels = new Map(), heights = new Map();
+      for (const row of list) {
+        const type = row.question ? t('Faith question · unwritten')
+          : t(row.kind) + (row.suggested ? ` · ${t('suggestion')}` : '');
+        canvas.font = `${nameStyle.fontSize} ${nameStyle.fontFamily}`;
+        const names = wrapLabel(row.name, label => canvas.measureText(label).width);
+        canvas.font = `${typeStyle.fontSize} ${typeStyle.fontFamily}`;
+        const types = wrapLabel(type, label => canvas.measureText(label).width);
+        labels.set(row.id, {names, types, type});
+        heights.set(row.id, Math.max(54, 20 + names.length * nameStep + types.length * typeStep));
+      }
+      const {positions, width, height} = layout(list, {vertical: true, columns: diagramColumns, heights});
+      const links = list.flatMap(row => (row.parent_ids || []).map(parent => {
+        const a = positions.get(parent), b = positions.get(row.id);
+        if (!a || !b) return '';
+        const bottom = a.y + heights.get(parent);
+        return `<path class="lineage-link" d="M${a.x+100},${bottom} C${a.x+100},${bottom+25} ${b.x+100},${b.y-25} ${b.x+100},${b.y}"/>`;
       })).join('');
-      const branches=list.map(row=>{
-        /* An unanswered faith question says so, as its Compendium page does. */
-        const {x,y}=positions.get(row.id), type=row.question?t('Faith question · unwritten'):row.kind+(row.suggested?` · ${t('suggestion')}`:'');
+      const lines = (values, start, step) => values.map((line, i) =>
+        `<tspan x="10" y="${start + i * step}">${esc(line)}</tspan>`).join('');
+      const branches = list.map(row => {
+        const {x, y} = positions.get(row.id), {names, types, type} = labels.get(row.id);
         return `<g class="lineage-node${row.id===selected?' is-selected':''}" transform="translate(${x} ${y})" data-tree-node="${esc(row.id)}" role="button" tabindex="0" aria-label="${esc(t('Edit {name}',{name:row.name}))}" aria-pressed="${row.id===selected}">
-          <title>${esc(row.name)} · ${esc(type)}</title><rect width="200" height="54" rx="7"/>
-          <text class="lineage-node-name" data-tree-label="${esc(row.name)}" x="10" y="22">${esc(row.name)}</text><text class="lineage-node-type" data-tree-label="${esc(type)}" x="10" y="41">${esc(type)}</text></g>`;
+          <title>${esc(row.name)} · ${esc(type)}</title><rect width="200" height="${heights.get(row.id)}" rx="7"/>
+          <text class="lineage-node-name">${lines(names, 10 + nameStep, nameStep)}</text>
+          <text class="lineage-node-type">${lines(types, 14 + names.length * nameStep + typeStep, typeStep)}</text></g>`;
       }).join('');
-      node('le-tree-diagram').innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" data-width="${width}" data-height="${height}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="group" aria-label="${esc(kind==='religions'?t('Religion hierarchy'):t('Language hierarchy'))}">${links}${branches}</svg>`;
+      svg.dataset.width = width;
+      svg.dataset.height = height;
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      svg.setAttribute('aria-label', kind === 'religions' ? t('Religion hierarchy') : t('Language hierarchy'));
+      svg.innerHTML = links + branches;
       sizeDiagram();
     }
     function fill() {
       const current=rows().find(r=>r.id===selected);
       node('le-tree-heading').textContent=current?t('Edit branch'):t('New branch');
       node('le-tree-node').value=current?.id||'';
+      saySelected();
       node('le-tree-name').value=current?.name||'';node('le-tree-description').value=current?.description||'';
       const type=current?.kind||(kind==='languages'?'Language':'Faith');
-      node('le-tree-type').innerHTML=(data?.kinds?.[kind]||[]).map(k=>`<option ${k===type?'selected':''}>${esc(k)}</option>`).join('');
+      node('le-tree-type').innerHTML=(data?.kinds?.[kind]||[]).map(k=>`<option value="${esc(k)}" data-i18n="${esc(k)}" ${k===type?'selected':''}>${esc(t(k))}</option>`).join('');
       node('le-tree-parents').innerHTML=options(rows().filter(r=>r.id!==selected));
       for(const option of node('le-tree-parents').options)option.selected=(current?.parent_ids||[]).includes(option.value);
-      node('le-tree-parent-options').innerHTML=rows().filter(r=>r.id!==selected).map(r=>`<label class="lineage-parent"><input type="checkbox" data-tree-parent="${esc(r.id)}"><span>${esc(r.name)}<small>${esc(r.kind)}</small></span></label>`).join('')||'<p class="side-note" data-i18n="No other branches yet. This branch starts a tree.">No other branches yet. This branch starts a tree.</p>';
+      node('le-tree-parent-options').innerHTML=rows().filter(r=>r.id!==selected).map(r=>`<label class="lineage-parent"><input type="checkbox" data-tree-parent="${esc(r.id)}"><span>${esc(r.name)}<small data-i18n="${esc(r.kind)}">${esc(t(r.kind))}</small></span></label>`).join('')||'<p class="side-note" data-i18n="No other branches yet. This branch starts a tree.">No other branches yet. This branch starts a tree.</p>';
       syncBranchControls();
+    }
+    function saySelected() {
+      node('le-tree-current').textContent = rows().find(row => row.id === selected)?.name || t('New branch');
     }
     function render() {
       node('le-tree-node').innerHTML='<option value="" data-i18n="New branch">New branch</option>'+options(rows(),selected);
@@ -220,7 +296,7 @@
       }catch(error){if(version===epoch)status(error.message);}
     }
     async function keep() {
-      if(!state.activeWorldId)return;
+      if (!state.activeWorldId || loadedWorld !== state.activeWorldId) return;
       const name=node('le-tree-name').value.trim();if(!name){status('Give this branch a name.');return;}
       const world=state.activeWorldId, treeKind=kind, previousSelection=selected;
       const fields={name,kind:node('le-tree-type').value,parent_ids:[...node('le-tree-parents').selectedOptions].map(o=>o.value),description:node('le-tree-description').value.trim()};
