@@ -286,7 +286,10 @@
         const detail = doc.createElement('dd');
         // Text nodes, never innerHTML: this renders values that came from the
         // native bridge.
-        detail.textContent = label === 'Build' ? t(String(value)) : String(value);
+        if (label === 'Build') detail.textContent = t(String(value));
+        else if (label === 'Version' && (!value || value === 'unknown')) {
+          detail.textContent = t('unknown|version');
+        } else detail.textContent = String(value);
         host.append(term, detail);
       });
       // Native-only actions explain themselves rather than sitting disabled.

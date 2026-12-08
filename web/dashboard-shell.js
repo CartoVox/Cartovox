@@ -631,7 +631,7 @@
     return control.closest(LAYOUT_FIELD_GROUPS) || control;
   }
 
-  function registerLayoutZone({ key, label, group, kind = 'region', note = '',
+  function registerLayoutZone({ key, label, readLabel, group, kind = 'region', note = '',
     element = null, bodyClass = '' }) {
     if (!key) return;
     let actualKey = key;
@@ -641,7 +641,7 @@
     if (!zone) {
       zone = {
         key: actualKey,
-        label: cleanLayoutLabel(label),
+        label: readLabel || (() => t(cleanLayoutLabel(label))),
         group: group || (element ? layoutGroupForElement(element) : 'app'),
         kind,
         note,
@@ -650,6 +650,7 @@
       };
       layoutZones.set(actualKey, zone);
     }
+    if (readLabel) zone.label = readLabel;
     if (element) {
       Array.from(zone.elements).forEach(saved => {
         if (!saved.isConnected) zone.elements.delete(saved);
@@ -781,7 +782,7 @@
     document.querySelectorAll('.workspace-btn[data-workspace]').forEach(button => {
       registerLayoutZone({
         key: `navigation:workspace:${button.dataset.workspace}`,
-        label: t('{name} workspace shortcut', { name: cleanLayoutLabel(button.textContent) }),
+        readLabel: () => t('{name} workspace shortcut', { name: cleanLayoutLabel(button.textContent) }),
         group: 'app',
         kind: 'control',
         note: 'Individual navigation item',
@@ -791,7 +792,7 @@
     document.querySelectorAll('.tab-btn[data-tab]').forEach(button => {
       registerLayoutZone({
         key: `navigation:submenu:${button.dataset.tab}`,
-        label: t('{name} submenu item', { name: cleanLayoutLabel(button.textContent) }),
+        readLabel: () => t('{name} submenu item', { name: cleanLayoutLabel(button.textContent) }),
         group: button.dataset.workspace || workspaceForTab(button.dataset.tab) || 'app',
         kind: 'control',
         note: 'Individual navigation item',
@@ -831,7 +832,7 @@
       const own = labels.get(control);
       const definition = {
         key: `control:${control.id}`,
-        label: controlLabel(control, own || null),
+        readLabel: () => t(controlLabel(control, own || null)),
         group: layoutGroupForElement(control),
         kind: 'control',
         note: 'Individual control',
@@ -888,7 +889,7 @@
   function layoutZoneSnapshot() {
     return visibleLayoutZones().map(zone => ({
       key: zone.key,
-      label: zone.label,
+      label: zone.label(),
       group: zone.group,
       kind: zone.kind,
     }));
@@ -1011,19 +1012,23 @@
     const detailed = document.getElementById('layout-show-controls')?.checked || !!query;
     const active = document.body.dataset.activeWorkspace || 'home';
     const order = ['app', active, ...Object.keys(WORKSPACES).filter(key => key !== active)];
-    const available = visibleLayoutZones();
+    const available = visibleLayoutZones().map(zone => ({
+      ...zone, label: zone.label(), note: zone.note && t(zone.note),
+    }));
+    const groupLabels = Object.fromEntries(order.map(group => [group,
+      t(LAYOUT_GROUP_LABELS[group] || group)]));
     const zonesByGroup = new Map(order.map(group => [group,
       available.filter(zone => {
         if (zone.group !== group) return false;
         if (['control', 'expert'].includes(zone.kind) && !detailed) return false;
         if (!query) return true;
-        return `${zone.label} ${zone.note} ${LAYOUT_GROUP_LABELS[group] || group}`
+        return `${zone.label} ${zone.note} ${groupLabels[group]}`
           .toLowerCase().includes(query);
       }).sort((a, b) => {
         const kindOrder = { chrome: 0, region: 1, expert: 2, control: 3 };
         return (kindOrder[a.kind] - kindOrder[b.kind]) || a.label.localeCompare(b.label);
       })]));
-    const signature = JSON.stringify({ query, detailed, active,
+    const signature = JSON.stringify({ query, detailed, active, groupLabels,
       groups: order.map(group => [group, ...(zonesByGroup.get(group) || []).map(
         zone => [zone.key, zone.label, zone.note, zone.kind])]) });
 
@@ -1057,7 +1062,7 @@
         || group === 'app' || group === active;
       const summary = document.createElement('summary');
       const title = document.createElement('strong');
-      title.textContent = t(LAYOUT_GROUP_LABELS[group] || group);
+      title.textContent = groupLabels[group];
       const count = document.createElement('span');
       count.dataset.layoutGroupCount = group;
       summary.append(title, count);
@@ -1147,7 +1152,7 @@
       result.changes.slice(0, 5).forEach(change => {
         const item = document.createElement('li');
         item.textContent = change.action === 'hide'
-          ? t('Hide {panel}', { panel: t(change.label) }) : t('Show {panel}', { panel: t(change.label) });
+          ? t('Hide {panel}', { panel: change.label }) : t('Show {panel}', { panel: change.label });
         list.appendChild(item);
       });
       if (result.changes.length > 5) {
@@ -1307,7 +1312,7 @@
         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
         <input id="layout-search" type="search" placeholder="Find a panel or control" autocomplete="off" data-i18n-attrs="placeholder">
       </label>
-      <label class="layout-detail-toggle" data-tip="Include individual buttons, fields, and Advanced Settings groups.">
+      <label class="layout-detail-toggle" data-tip="Include individual buttons, fields, and Advanced Settings groups." data-i18n-attrs="data-tip">
         <input id="layout-show-controls" type="checkbox">
         <span><strong data-i18n="Expert customisation">Expert customisation</strong></span>
       </label>
@@ -1333,7 +1338,10 @@
     }
     applyLayoutState();
     // Its name and count were written before the reader's language loaded.
-    window.addEventListener('atlas:interface-language-changed', updateLayoutLauncher);
+    window.addEventListener('atlas:interface-language-changed', () => {
+      if (document.body.classList.contains('layout-drawer-open')) renderLayoutGroups();
+      else updateLayoutLauncher();
+    });
 
     document.querySelectorAll('[data-layout-launcher]').forEach(launcher => {
       launcher.addEventListener('click', () => { openLayoutDrawer(); });

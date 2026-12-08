@@ -1423,14 +1423,17 @@
       return `<p class="region-narrative region-scale-note">${escapeHtml(t('Only {count} world cells across; a working map refines them.', { count: cells }))}</p>`;
     }
 
-    function renderLensSummary(region) {
-      if (!region) return;
-      state.activeRegion = region;
-      regionActions(true);
-      doc.getElementById('region-title').textContent =
-        region.title || t('Area preview');
-      const image = doc.getElementById('region-map-image');
-      if (image) { image.hidden = false; image.src = regionImageUrl(region); }
+    const sayRegionText = (message, fallback) =>
+      globalThis.AtlasInterfaceLanguage?.say?.(message, fallback) ?? fallback;
+
+    function renderRegionTitle(title) {
+      const heading = doc.getElementById('region-title');
+      heading.removeAttribute?.('data-i18n');
+      heading.textContent = title;
+    }
+
+    function renderLensText(region) {
+      renderRegionTitle(sayRegionText(region.i18n?.title, region.title) || t('Area preview'));
       const stats = region.stats || {};
       const percent = value => value == null
         ? '—' : `${Math.round(Number(value) * 100)}%`;
@@ -1452,25 +1455,37 @@
         // Each sentence in the reader's language, from the message the
         // server sent beside its English (world/regions.py).
         (region.narrative || []).map((line, index) => escapeHtml(
-          globalThis.AtlasInterfaceLanguage?.say(region.i18n?.narrative?.[index], line) ?? line)).join('. ')}${
-        region.narrative?.length ? '.' : ''}</p>${smallLensNote(region)}`;
+          sayRegionText(region.i18n?.narrative?.[index], line))).join('. ')}${
+        region.narrative?.length ? '.' : ''}</p>${smallLensNote(region)}${[
+        sayRegionText(region.i18n?.model_note, region.model_note),
+        sayRegionText(region.i18n?.resolution_note, region.resolution?.note),
+      ].filter(Boolean).map(note => `<p class="region-narrative">${escapeHtml(note)}</p>`).join('')}`;
       const nearby = region.nearby_features || [];
       doc.getElementById('region-nearby').innerHTML = nearby.length
-        ? `<strong data-i18n="Nearby named features">Nearby named features</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
+        ? `<strong>${escapeHtml(t('Nearby named features'))}</strong><div class="region-nearby-list">${nearby.slice(0, 18).map(feature =>
           `<button type="button" data-region-feature="${escapeHtml(feature.id)}">${escapeHtml(feature.name)} · ${escapeHtml(displayUnit('distance-km', feature.distance_km, 0))}</button>`
         ).join('')}</div>`
-        : '<strong data-i18n="No named feature lies inside this lens yet">No named feature lies inside this lens yet</strong>';
+        : `<strong>${escapeHtml(t('No named feature lies inside this lens yet'))}</strong>`;
+    }
+
+    function renderLensSummary(region) {
+      if (!region) return;
+      state.activeRegion = region;
+      regionActions(true);
+      renderLensText(region);
+      const image = doc.getElementById('region-map-image');
+      if (image) { image.hidden = false; image.src = regionImageUrl(region); }
       claimWorldPanel('region-explorer');
       elements.regionExplorer?.classList.remove('hidden');
       elements.cellInspector?.classList.add('hidden');
       closeLoreFeature();
     }
 
-    async function loadRegionAt(lat, lon, radius = null, title = null) {
+    async function loadRegionAt(lat, lon, radius = null, title = null, titleMessage = null) {
       if (!state.activeWorldId) return;
       const ticket = ++regionRequest, worldId = state.activeWorldId;
       const owns = () => ticket === regionRequest && state.activeWorldId === worldId;
-      state.activeRegion = null; state.pendingRegion = {center: {lat, lon}, title};
+      state.activeRegion = null; state.pendingRegion = {center: {lat, lon}, title, i18n: {title: titleMessage}};
       regionActions(false);
       const image = doc.getElementById('region-map-image'); if (image) image.hidden = true;
       const nearby = doc.getElementById('region-nearby'); if (nearby) nearby.innerHTML = '';
@@ -1478,8 +1493,7 @@
       const radiusKm = Number(radius || radiusControl?.value || 1400);
       claimWorldPanel('region-explorer');
       elements.regionExplorer?.classList.remove('hidden');
-      doc.getElementById('region-title').textContent =
-        title || t('Reading saved region…');
+      renderRegionTitle(sayRegionText(titleMessage, title) || t('Reading saved region…'));
       doc.getElementById('region-summary').innerHTML =
         '<p class="region-narrative" data-i18n="Summarising terrain, climate, water, society, and nearby lore…">Summarising terrain, climate, water, society, and nearby lore…</p>';
       try {
@@ -1493,7 +1507,10 @@
           throw new Error(region.error || t('Could not read this region'));
         }
         if (!owns()) return;
-        if (title) region.title = title;
+        if (title) {
+          region.title = title;
+          region.i18n = { ...region.i18n, title: titleMessage };
+        }
         if (radiusControl) {
           const exact = String(region.radius_km);
           if (![...radiusControl.options].some(
@@ -1518,18 +1535,23 @@
       const radius = doc.getElementById('region-radius');
       const view = doc.getElementById('region-view');
       if (!preset || !radius || !view) return;
-      preset.innerHTML = '<option value="" data-i18n="Choose on map">Choose on map</option>'
+      const selectedPreset = preset.value;
+      const selectedView = view.value;
+      preset.innerHTML = `<option value="">${escapeHtml(t('Choose on map'))}</option>`
         + (data.regions || []).map((row, index) =>
-          `<option value="${index}">${escapeHtml(row.title)}</option>`).join('');
+          `<option value="${index}">${escapeHtml(sayRegionText(row.i18n?.title, row.title))}</option>`).join('');
+      preset.value = selectedPreset;
       const selectedRadius = Number(radius.value || 1400);
       radius.innerHTML = (
-        data.radius_options_km || [500, 900, 1400, 2200, 3500]
+        Array.from(new Set([...(data.radius_options_km || [500, 900, 1400, 2200, 3500]),
+          selectedRadius])).sort((a, b) => a - b)
       ).map(value =>
         `<option value="${value}" ${value === selectedRadius ? 'selected' : ''}>${escapeHtml(displayUnit('distance-km', value, 0))}</option>`
       ).join('');
       view.innerHTML = (data.views || []).map(row =>
         `<option value="${escapeHtml(row.id)}" data-i18n="${escapeHtml(row.label)}">${escapeHtml(t(row.label))}</option>`
       ).join('');
+      if (selectedView) view.value = selectedView;
     }
 
     async function loadWorldExploration(options = {}) {
@@ -1663,7 +1685,16 @@
         else syncRegionTool();
         if (state.loreMapData) renderLoreOverlay();
       });
-      listen(win, 'atlas:interface-language-changed', syncRegionTool);
+      listen(win, 'atlas:interface-language-changed', () => {
+        syncRegionTool();
+        renderRegionCatalog();
+        if (state.activeRegion) renderLensText(state.activeRegion);
+        else if (state.pendingRegion) {
+          renderRegionTitle(
+            sayRegionText(state.pendingRegion.i18n?.title, state.pendingRegion.title)
+            || t('Reading saved region…'));
+        }
+      });
       syncRegionTool();
       listen(doc.getElementById('lore-overlay-relations'), 'change', event => {
         state.relationsRealm = event.target.value || '';
@@ -1881,15 +1912,15 @@
         }
       });
       listen(doc.getElementById('region-preset'), 'change', event => {
-        const row = state.regionCatalog?.regions?.[Number(event.target.value)];
-        if (row) loadRegionAt(row.lat, row.lon, row.radius_km, row.title);
+        const row = state.regionCatalog?.regions?.[event.target.value];
+        if (row) loadRegionAt(row.lat, row.lon, row.radius_km, row.title, row.i18n?.title);
       });
       listen(doc.getElementById('region-radius'), 'change', event => {
         const region = state.activeRegion || state.pendingRegion;
         if (region) {
           loadRegionAt(
             region.center.lat, region.center.lon,
-            Number(event.target.value), region.title);
+            Number(event.target.value), region.title, region.i18n?.title);
         }
       });
       listen(doc.getElementById('region-view'), 'change', () => {

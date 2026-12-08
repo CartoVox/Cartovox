@@ -215,9 +215,11 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
         east_km = (sheet.width_km / 360 if sheet is not None
                    else 111.2 * max(.15, math.cos(math.radians(lat))))
         radius = max(350.0, min(4200.0, max(abs(north - south) * north_km, span * east_km) / 2))
+        title = plate.get("title") or Text("Region {number}", number=index + 1)
         rows.append({
             "id": str(plate.get("file") or f"atlas_region_{index + 1}"),
-            "title": str(plate.get("title") or f"Region {index + 1}"),
+            "title": str(title),
+            "i18n": {"title": title.message()} if isinstance(title, Text) else {},
             "kind": "atlas_region", "lat": round(lat, 5), "lon": round(lon, 5),
             "radius_km": round(radius), "why": plate.get("why"),
             "plate_path": plate.get("path"),
@@ -232,8 +234,10 @@ def region_catalog(world_dir: str) -> Dict[str, Any]:
                 lat, lon = float(place["lat"]), float(place["lon"])
             except (KeyError, TypeError, ValueError):
                 continue
+            title = names.get(f"C{index}") or Text("Hearth {number}", number=index)
             rows.append({
-                "id": f"hearth_{index}", "title": str(names.get(f"C{index}") or f"Hearth {index}"),
+                "id": f"hearth_{index}", "title": str(title),
+                "i18n": {"title": title.message()} if isinstance(title, Text) else {},
                 "kind": "hearth", "lat": round(lat, 5), "lon": round(lon, 5),
                 "radius_km": 900, "why": "the major hearth and its physical hinterland",
             })
@@ -338,7 +342,11 @@ def lens_summary(world_dir: str, lat: float, lon: float,
         if distance <= radius_km * 1.08:
             nearby.append({**feature, "distance_km": round(distance)})
     nearby.sort(key=lambda row: (row["distance_km"], row["name"]))
-    title = realm_name or biome_name or "Close-up"
+    title = realm_name or (Text(biome_name) if biome_name else Text("Close-up"))
+    model_note = (Text("Regional values summarize saved grid cells within the chosen distance on the sheet.")
+                  if sheet else Text("Regional values summarize saved grid cells inside a great-circle lens. "
+                                     "No second simulation is run."))
+    resolution = _lens_resolution(world_dir, sheet.radius_km if sheet else planet_radius, radius_km)
     narrative = _regional_narrative(stats, nearby)
     return {
         "schema_version": REGION_SCHEMA_VERSION,
@@ -349,13 +357,14 @@ def lens_summary(world_dir: str, lat: float, lon: float,
         "stats": stats,
         "nearby_features": nearby[:40],
         "narrative": narrative,
-        "resolution": _lens_resolution(world_dir, sheet.radius_km if sheet else planet_radius, radius_km),
-        "model_note": ("Regional values summarize saved grid cells within the chosen distance on the sheet."
-                       if sheet else "Regional values summarize saved grid cells inside a great-circle lens; "
-                       "they do not run a second simulation."),
-        # The narrative's messages, so the client says it in the reader's
-        # language (world/ui_text.py); the English above is unchanged.
-        "i18n": {"narrative": [line.message() for line in narrative]},
+        "resolution": resolution,
+        "model_note": model_note,
+        "i18n": {
+            "title": title.message() if isinstance(title, Text) else None,
+            "narrative": [line.message() for line in narrative],
+            "model_note": model_note.message(),
+            "resolution_note": resolution["note"].message() if resolution["available"] else None,
+        },
     }
 
 
@@ -382,10 +391,10 @@ def _lens_resolution(world_dir: str, planet_radius_km: float,
         "grid": [int(width), int(height)],
         "km_per_cell": round(km_per_cell, 1),
         "cells_across_lens": int(cells_across),
-        "note": (
-            f"About {cells_across} simulated cells span this lens, each roughly "
-            f"{km_per_cell:.0f} km across. The image is enlarged for display; "
-            "no detail below that size is simulated."
+        "note": Text(
+            "About {count} simulated cells span this lens, each roughly {size} km across. "
+            "The image is enlarged for display. No detail below that size is simulated.",
+            count=cells_across, size=Figure(km_per_cell, ".0f"),
         ),
     }
 
