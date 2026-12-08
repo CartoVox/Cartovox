@@ -79,6 +79,8 @@ class Pool:
     # level that touch through ground at that level are one surface
     # (``solve_equilibrium``). Empty: ``node`` alone.
     members: tuple[int, ...] = ()
+    authored_level: bool = False
+    author_exchange_m3: float = 0.
 
     @property
     def nodes(self) -> tuple[int, ...]:
@@ -344,7 +346,7 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
                       pass_through=(), receiver=None, spill_targets=None,
                       memo=None, prefer=(), level_targets=False, exits=None,
                       fills=(), fill_beside=False, group_readings=None,
-                      routing_readings=None) -> LakeEquilibrium:
+                      routing_readings=None, held_levels=None) -> LakeEquilibrium:
     """Steady annual pools reached from dry on a prepared StorageGeometry.
 
     Demand of a wet cell is (evaporation + seepage - liquid) x area, plus the
@@ -412,6 +414,19 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         if not 1 <= node_id <= count:
             raise ValueError('Pass-through hollows must be hierarchy nodes')
         dry[hierarchy.cells(node_id)] = True
+    # A held pool starts with its lower bowls connected. Their demand is
+    # accounted for together when the held pool's annual budget is closed.
+    held = {}
+    submerged = []
+    for node_id, setting in (held_levels or {}).items():
+        if dry[hierarchy.cells(node_id)].any():
+            continue
+        held[node_id] = setting
+        pending = list(nodes[node_id - 1].children)
+        while pending:
+            child = pending.pop()
+            submerged.append(child)
+            pending.extend(nodes[child - 1].children)
 
     # Every drop's terminal: both split branches, as the finite model routes
     # dry runoff, or the one receiver given. Water draining straight to the
@@ -526,6 +541,7 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         level body to (the lake it leaves from, that lake's way out)."""
         received = np.zeros(count + 1)
         full = np.zeros(count + 1, dtype=bool)
+        full[submerged] = True
         events = []
         ocean_spill = 0.
         designate = {} if designate is None else designate
@@ -604,7 +620,12 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
             while volume > 0:
                 current = active_pool(current)
                 if not full[current]:
-                    room = need[current] - received[current]
+                    setting = held.get(current)
+                    if setting is not None and not setting[1]:
+                        accept(current, volume)
+                        break
+                    room = ((need[current] if setting is None else max(capacity[current], 0.))
+                            - received[current])
                     if volume <= room:
                         accept(current, volume)
                         volume = 0.
@@ -882,6 +903,7 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     pools = []
     consumed = []
     unresolved_total = []
+    author_exchange = []
     for node_id in sorted(active):
         node = nodes[node_id - 1]
         group = members[node_id]
@@ -891,9 +913,12 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         shoreline = np.empty(0, dtype=np.int64)
         fraction = 0.
         unresolved = 0.
+        held_level = next((held[member][0] for member in group if member in held), None)
         if full[node_id]:
             level = float(node.spill_m)
             used = math.fsum(float(capacity[member]) for member in group)
+        elif held_level is not None:
+            level = held_level
         else:
             base = math.fsum(capacity[child] for child in node.children)
             own = groups.get(node_id, [])
@@ -933,6 +958,10 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         evap = math.fsum((evaporation[effective] * area[effective] * weights).tolist())
         seep = math.fsum((seepage[effective] * area[effective] * weights).tolist())
         covered = math.fsum((runoff[effective] * weights).tolist())
+        exchange = 0.
+        if held_level is not None and not full[node_id]:
+            used = evap + seep - rain + covered
+            exchange = used - delivered
         inflow_total = delivered + transfer_out.get(node_id, 0.) if full[node_id] else delivered
         # Water entering the subtree from its own terminals versus other pools.
         incoming = transfer_in.get(node_id, 0.)
@@ -946,8 +975,9 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
             runoff_in_m3=runoff_in, transfer_in_m3=incoming, liquid_m3=rain,
             evaporation_m3=evap, seepage_m3=seep, outflow_m3=outflow,
             unresolved_m3=unresolved, pass_through=bool(dry[subtree].all()),
-            members=group if len(group) > 1 else ())
-        residual = (pool.inflow_m3 + pool.liquid_m3 - pool.evaporation_m3
+            members=group if len(group) > 1 else (), authored_level=held_level is not None,
+            author_exchange_m3=exchange)
+        residual = (pool.inflow_m3 + pool.liquid_m3 + exchange - pool.evaporation_m3
                     - pool.seepage_m3 - pool.outflow_m3 - pool.unresolved_m3)
         scale = max(pool.inflow_m3 + pool.liquid_m3, pool.evaporation_m3 + pool.seepage_m3, 1.)
         if abs(residual) > CLOSURE_TOLERANCE * scale:
@@ -957,10 +987,14 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
         pools.append(pool)
         consumed.append(used)
         unresolved_total.append(unresolved)
+        if held_level is not None:
+            author_exchange.append(exchange)
     consumed_total = math.fsum(consumed)
     unresolved_sum = math.fsum(unresolved_total)
-    closure = total - ocean_runoff - ocean_spill - consumed_total - unresolved_sum
-    if abs(closure) > CLOSURE_TOLERANCE * max(total, 1.):
+    exchange_total = math.fsum(author_exchange)
+    closure = (total + exchange_total - ocean_runoff - ocean_spill
+               - consumed_total - unresolved_sum)
+    if abs(closure) > CLOSURE_TOLERANCE * max(total, abs(exchange_total), 1.):
         raise ValueError('Equilibrium does not conserve the delivered annual runoff')
     shape = geometry.elevation.shape
     for array in (depth, pool_node, wet_fraction, pool_of):

@@ -93,6 +93,8 @@ def build_hydrology_graph(hydrology: Any) -> dict:
                 "seepage": round(float(lake.seepage_m3yr), 3),
                 "outflow": round(float(lake.outflow_m3yr), 3),
                 "storage_change": round(float(lake.storage_change_m3yr), 3),
+                **({"author_exchange": round(float(lake.routing["author_exchange_m3yr"]), 3)}
+                   if "author_exchange_m3yr" in (getattr(lake, "routing", None) or {}) else {}),
             },
             "seasonal_outflow_m3": [round(float(value), 3)
                                       for value in lake.seasonal_outflow_m3yr],

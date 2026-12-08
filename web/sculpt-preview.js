@@ -455,6 +455,11 @@
       instruction: 'Click each point or drag to sketch · drag a point to move it · '
         + 'Enter finishes · Backspace takes one back',
     },
+    'lake-suggestions': {
+      name: 'Lake suggestions', kind: 'view', controls: ['lake-suggestions'],
+      description: 'Find natural basins on the saved ground and set the level of a lake.',
+      instruction: '',
+    },
     settlement: {
       name: 'Place settlement', kind: 'place', controls: ['settlement'],
       description: 'Adds a deliberate settlement before roads, realms, names, lore and maps are rebuilt.',

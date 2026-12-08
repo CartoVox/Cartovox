@@ -164,6 +164,66 @@ def test_a_caldera_on_a_wet_summit_fills_with_a_crater_lake(atlas_page):
     shutil.rmtree(world_dir, ignore_errors=True)
 
 
+@pytest.mark.viewports("desktop", reason="the basin survey and rebuild do not depend on the layout")
+def test_suggested_basin_fills_at_the_staged_level_and_edit_can_be_removed(atlas_page):
+    from world.manifest import read_json
+
+    page = atlas_page.page
+    world_dir = _fresh_world()
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    atlas_page.wait_for_map_ready()
+    raise_sculptor(page)
+    page.get_by_label("Sculpt tool", exact=True).select_option("lake-suggestions")
+    fill = page.get_by_role("button", name="Fill lake", exact=True)
+    page.wait_for_function("!document.getElementById('editor-lake-fill').disabled", timeout=90_000)
+    page.locator("#feature-selection-overlay").wait_for()
+
+    basin = page.evaluate("window.mapEditor.lakeSurvey.selected")
+    assert basin["max_m"] > basin["floor_m"]
+    page.evaluate("() => atlasAppSettings.set({appearance: {units: 'imperial'}})")
+    level = page.get_by_label("Lake level (ft)", exact=True)
+    level.wait_for()
+    wanted_m = (basin["max_m"] + basin["floor_m"]) / 2
+    level.fill(str(wanted_m / 0.3048))
+    fill.click()
+    page.wait_for_function("window.mapEditor.pendingEdits.feature_removals.length === 1")
+    operation = page.evaluate("window.mapEditor.pendingEdits.feature_removals[0]")
+    assert operation["action"] == "fill" and operation["feature_type"] == "lake"
+    assert operation["level_m"] == pytest.approx(wanted_m)
+    page.locator("#btn-undo-edit").click()
+    assert page.evaluate("window.mapEditor.pendingEdits.feature_removals.length") == 0
+    page.locator("#btn-redo-edit").click()
+    assert page.evaluate("window.mapEditor.pendingEdits.feature_removals[0]") == operation
+    page.locator("#sculpt-open-edits").click()
+    assert "Fill lake to" in page.locator("#sculpt-pending-list").inner_text()
+
+    def rebuild():
+        page.locator("#btn-apply-resimulate").click()
+        page.locator("#text-input-modal:not(.hidden)").wait_for(state="visible", timeout=180_000)
+        submit = page.locator("#text-input-submit")
+        page.wait_for_function("!document.getElementById('text-input-submit').disabled", timeout=180_000)
+        submit.click()
+        page.wait_for_function("state.isGenerating", timeout=60_000)
+        page.wait_for_function("!state.isGenerating", timeout=600_000)
+
+    rebuild()
+    graph_path = world_dir / "hydrology_graph.json"
+    graph = read_json(str(graph_path), {})
+    (lake,) = [row for row in graph["lakes"] if row["routing"].get("authored_level")]
+    assert lake["level_m"] == pytest.approx(wanted_m, abs=1e-4)
+    path = world_dir / "overrides.json"
+    (applied,) = read_json(str(path), {})["feature_removals"]
+    assert applied["id"] == operation["id"]
+    page.locator("#sculpt-open-edits").click()
+    page.locator(f'[data-applied-action="remove"][data-applied-id="{operation["id"]}"]').click()
+    rebuild()
+    assert not read_json(str(path), {}).get("feature_removals")
+    assert all(not row["routing"].get("authored_level")
+               for row in read_json(str(graph_path), {})["lakes"])
+    shutil.rmtree(world_dir, ignore_errors=True)
+
+
 @pytest.mark.viewports("desktop", reason="the stamped record does not depend on the layout")
 def test_a_crater_of_the_impact_history_is_stamped_where_it_struck(atlas_page):
     """The Crater tool lists the world's impact history (world/impact_history.py);

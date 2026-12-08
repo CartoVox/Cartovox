@@ -1508,6 +1508,7 @@ def _hydrology_checks(report: _Report, grid: Grid,
         for node in lake_nodes:
             residual = (
                 float(node.inflow_m3yr) + float(node.precipitation_m3yr)
+                + float((getattr(node, "routing", None) or {}).get("author_exchange_m3yr", 0.))
                 - float(node.evaporation_m3yr) - float(node.seepage_m3yr)
                 - float(node.outflow_m3yr) - float(node.storage_change_m3yr))
             scale = max(

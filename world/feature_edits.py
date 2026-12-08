@@ -27,6 +27,7 @@ from typing import Any, Iterable, Mapping
 import numpy as np
 
 from .edit_schema import enabled_operations
+from .lake_suggestions import is_fill
 
 
 MIN_AUTHOR_SUITABILITY = 0.20
@@ -131,7 +132,7 @@ def hydrology_feature_masks(grid, operations: Iterable[Mapping[str, Any]]):
             lines.append(operation)
             continue
         if (operation.get("domain") != "hydrology"
-                or operation.get("feature_type") != "lake"):
+                or operation.get("feature_type") != "lake" or is_fill(operation)):
             continue
         try:
             row, col = anchor_cell(grid, operation)
@@ -159,6 +160,9 @@ def configure_hydrology_feature_removals(
         lines = None if lines is None else lines.copy()
     hydrology.lake_exclusion_mask = lake_anchors
     hydrology.lake_exclusion_counts = {}
+    fills = [operation for operation in enabled_operations(operations) if is_fill(operation)]
+    if fills:
+        hydrology.authored_lake_fills = fills
     # A river the author laid along a line routes its water in the same solve
     # (world/river_inclusion.py), so the lakes it feeds and the discharge it
     # carries agree with it.
@@ -222,6 +226,13 @@ def apply_hydrology_feature_removals(
             continue
 
         if kind == "lake":
+            if is_fill(operation):
+                lake_id = int(hydrology.lake_id[row, col])
+                node = next((node for node in hydrology.lake_nodes
+                             if node.id == lake_id and node.routing.get("authored_level")), None)
+                reports.append(_result(operation, "unmatched") if node is None else
+                               _result(operation, "applied", len(node.cells), level_m=node.level_m))
+                continue
             solved_count = int(getattr(
                 hydrology, "lake_exclusion_counts", {}).get((row, col), 0))
             if solved_count:

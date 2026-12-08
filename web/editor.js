@@ -19,6 +19,13 @@ function keepButtonText(feature) {
     : feature?.type === 'lake' ? editorText('Keep its basin') : editorText('Keep in place');
 }
 
+function lakeFillLabel(operation) {
+  if (operation?.domain === 'hydrology' && operation.feature_type === 'lake' && operation.action === 'fill') {
+    return editorText('Fill lake to {level}', { level: editorDisplayUnit('length-m', operation.level_m, 2) });
+  }
+  return '';
+}
+
 /* The stamp's blends in the Edits list (world/sculpt_stamp.py); its shapes'
    names are web/sculpt-preview.js STAMP_SHAPE_INFO's. */
 const STAMP_BLEND_NAMES = Object.freeze({
@@ -648,6 +655,29 @@ class MapEditor {
       () => this.updateCraterHistorySelection());
     this.listen(document.getElementById('editor-crater-history-stamp'), 'click',
       () => this.stampHistoryCrater());
+    this.listen(document.getElementById('editor-lake-basin'), 'change', event => {
+      const survey = this.lakeSurvey;
+      if (!survey) return;
+      survey.selected = survey.basins.find(row => String(row.id) === event.target.value);
+      survey.level = survey.selected?.max_m;
+      this.renderLakeSuggestions();
+      this.refreshImmediatePreview();
+    });
+    this.listen(document.getElementById('editor-lake-level'), 'input', event => {
+      const survey = this.lakeSurvey;
+      if (!survey?.selected) return;
+      const factor = window.AtlasUnits.convert('length-m', 1);
+      const level = event.target.valueAsNumber;
+      survey.level = level >= survey.selected.max_m * factor ? survey.selected.max_m : level / factor;
+      document.getElementById('editor-lake-fill').disabled =
+        !(survey.level > survey.selected.floor_m);
+    });
+    this.listen(document.getElementById('editor-lake-fill'), 'click', () => this.stageLakeFill());
+    for (const event of ['atlas:preferences-changed', 'atlas:interface-language-changed']) {
+      this.listen(window, event, () => {
+        if (this.activeTool === 'lake-suggestions') this.renderLakeSuggestions();
+      });
+    }
     // A heightmap stamp's shape, blend, turn and image (world/sculpt_stamp.py).
     this.renderStampShapes();
     this.listen(window, 'atlas:interface-language-changed', () => this.renderStampShapes());
@@ -1317,6 +1347,7 @@ class MapEditor {
       this.renderRiverLineHint();
       this.loadRiverLineOutcomes();
     }
+    if (tool === 'lake-suggestions') this.loadLakeSuggestions();
     if (tool === 'plate-motion') this.loadPlateMotions();
     if (tool === 'mountain-guide') this.loadMountainGuide();
     else if (this.plateMotion) this.plateMotion.draft = null;
@@ -1737,6 +1768,103 @@ class MapEditor {
       depthShare: Number.isFinite(share) ? share / 100 : 0.3,
       keepLake: document.getElementById('editor-crater-keep-lake')?.checked !== false,
     };
+  }
+
+  renderLakeSuggestions() {
+    const survey = this.lakeSurvey;
+    const picker = document.getElementById('editor-lake-basin');
+    const input = document.getElementById('editor-lake-level');
+    const fill = document.getElementById('editor-lake-fill');
+    const selected = survey?.selected;
+    const units = window.AtlasUnits;
+    picker.replaceChildren(...(survey?.basins || []).map(basin => {
+      const kind = basin.closed ? editorText('Closed basin') : editorText('Basin with a spillway');
+      const area = editorDisplayUnit('area-km2', basin.area_km2, 1);
+      return new Option(`${kind} · ${area}`, String(basin.id));
+    }));
+    if (selected) picker.value = selected.id;
+    picker.disabled = !selected || survey.busy;
+    document.getElementById('editor-lake-level-label').textContent =
+      `${editorText('Lake level')} (${units.shownUnit('length-m')})`;
+    input.disabled = !selected || survey.busy;
+    fill.disabled = input.disabled || !(survey.level > selected.floor_m);
+    const amount = units.convert('length-m', survey?.level);
+    input.value = Number.isFinite(amount) ? String(amount) : '';
+    const limit = document.getElementById('editor-lake-limit');
+    limit.textContent = selected
+      ? editorText('Maximum lake level: {level}', { level: editorDisplayUnit('length-m', selected.max_m, 2) })
+      : '';
+    document.getElementById('editor-lake-status').textContent = survey?.status || '';
+  }
+
+  async loadLakeSuggestions() {
+    const world = this.currentWorldId;
+    const revision = this.currentRevision();
+    const survey = { world, revision, status: editorText('Looking for lake basins…') };
+    this.lakeSurvey = survey;
+    this.renderLakeSuggestions();
+    try {
+      const data = await this.requestLakeSuggestions(survey, { active_revision: revision });
+      if (this.lakeSurvey !== survey) return;
+      survey.basins = data.basins;
+      survey.selected = data.basins[0];
+      survey.level = survey.selected?.max_m;
+      survey.status = survey.selected ? '' : editorText('No basins available to fill.');
+    } catch (error) {
+      survey.status = error.message;
+    }
+    if (this.lakeSurvey !== survey) return;
+    this.renderLakeSuggestions();
+    this.refreshImmediatePreview();
+  }
+
+  async requestLakeSuggestions(survey, body) {
+    const response = await this.request(`/api/worlds/${encodeURIComponent(survey.world)}/lake-suggestions`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const answer = await response.json();
+    if (!response.ok) throw new Error(editorSaid(answer, 'error') || editorText('Lake suggestions are unavailable.'));
+    return answer;
+  }
+
+  async stageLakeFill() {
+    const survey = this.lakeSurvey;
+    if (!survey?.selected || survey.busy || !(survey.level > survey.selected.floor_m)) return;
+    survey.busy = true;
+    this.renderLakeSuggestions();
+    try {
+      const { operation } = await this.requestLakeSuggestions(survey, {
+        active_revision: survey.revision, basin: survey.selected.id, level_m: survey.level,
+      });
+      if (this.lakeSurvey !== survey || this.currentRevision() !== survey.revision) return;
+      const bucket = 'feature_removals';
+      const sameBasin = row => row.domain === 'hydrology' && row.feature_type === 'lake'
+        && row.action === 'fill' && row.lat === operation.lat && row.lon === operation.lon;
+      const pending = this.pendingEdits[bucket];
+      const index = pending.findIndex(sameBasin);
+      const applied = this.appliedEdits.find(sameBasin);
+      if (index >= 0) {
+        const before = pending[index];
+        const after = { ...operation, id: before.id };
+        if (after.level_m !== before.level_m || before.enabled === false) {
+          pending[index] = after;
+          this.history.push({ type: 'pending-replace', bucket, id: before.id, before, after });
+          this.redoStack = [];
+          this.updateEditsBadge();
+        }
+      } else if (applied) {
+        this.updateAppliedDraft(this.appliedEdits.map(row => row === applied
+          ? { ...operation, bucket, id: applied.id } : row), editorText('Lake fill staged.'));
+      } else {
+        this.recordOperation(bucket, operation);
+      }
+      survey.status = editorText('Lake fill staged.');
+    } catch (error) {
+      survey.status = error.message;
+    } finally {
+      survey.busy = false;
+      if (this.lakeSurvey === survey) this.renderLakeSuggestions();
+    }
   }
 
   /** The stamp's landforms, grouped, written into its list in the reader's
@@ -5915,6 +6043,7 @@ class MapEditor {
     this.regionTerrain.clear();
     this.strokeMeasures.clear();
     this.currentWorldId = worldId || null;
+    this.lakeSurvey = null;
     this.drawnRealms = [];
     this.realmAwaitingCapital = null;
     this.loadDrawnRealms();
@@ -7665,6 +7794,9 @@ class MapEditor {
     this.updateEditsBadge();
     this.loadRiverLineOutcomes();
     this.loadWaterworks();
+    if (this.activeTool === 'lake-suggestions' && this.lakeSurvey?.revision !== this.currentRevision()) {
+      this.loadLakeSuggestions();
+    }
   }
 
   appliedEditsChanged() {
@@ -7738,7 +7870,7 @@ class MapEditor {
     const operation = this.appliedEdits.find(row => String(row.id) === id);
     if (!operation) return;
     const name = operation.bucket === 'custom_pois' ? operation.name
-      : operation.bucket === 'feature_removals' ? operation.feature_name
+      : operation.bucket === 'feature_removals' ? lakeFillLabel(operation) || operation.feature_name
         : operation.feature_action_label;
     const message = name ? editorText('Marked {name} for removal', { name })
       : operation.bucket === 'custom_pois' ? editorText('Marked story pin for removal')
@@ -7778,7 +7910,7 @@ class MapEditor {
         ? [operation.name || editorText('Story pin'), operation.magical ? editorText('Place of magic') : '']
           .filter(Boolean).join(' · ')
         : operation.bucket === 'feature_removals'
-          ? (capitalEditLabel(operation) || operation.feature_action_label || (operation.action === 'replace'
+          ? (capitalEditLabel(operation) || lakeFillLabel(operation) || operation.feature_action_label || (operation.action === 'replace'
             ? editorText('Replace {name}', { name: operation.feature_name || editorText('biome patch') })
             : editorText('Remove {name}', { name: operation.feature_name || editorText('generated feature') })))
         : (operation.feature_action_label
@@ -8491,7 +8623,7 @@ class MapEditor {
     (this.pendingEdits.feature_removals || []).forEach((operation, index) => {
       const item = document.createElement('li');
       item.className = 'feature-removal-pending';
-      const label = capitalEditLabel(operation) || this.riverLineActionLabel(operation) || (
+      const label = capitalEditLabel(operation) || lakeFillLabel(operation) || this.riverLineActionLabel(operation) || (
         operation.action === 'replace'
           ? editorText('Replace {name}', { name: operation.feature_name || editorText('biome patch') })
           : editorText('Remove {name}', { name: operation.feature_name || editorText('generated feature') }));
@@ -9019,7 +9151,9 @@ class MapEditor {
     }
     const staged = window.AtlasSculptLandmarks?.stagedPreview?.(
       this.pendingEdits, this.featurePreviewOverlays, this.featureActionId, { open });
-    const featureRaster = staged || (open ? this.selectedFeatureOverlay : null);
+    const suggestedLake = open && this.activeTool === 'lake-suggestions'
+      && this.lakeSurvey?.revision === this.currentRevision() ? this.lakeSurvey.selected : null;
+    const featureRaster = suggestedLake?.overlay || staged || (open ? this.selectedFeatureOverlay : null);
     if (featureRaster) {
       showRaster(featureOverlay, featureRaster);
     } else if (overlays) {

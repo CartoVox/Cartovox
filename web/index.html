@@ -3936,6 +3936,7 @@
                         <button class="editor-tool-btn" data-tool="road" title="Road, railway or sea lane (W): ends beside a town join it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-road"/></svg><span data-i18n="Road">Road</span></button>
                         <button class="editor-tool-btn" data-tool="wall" title="A built wall drawn as a line, over land or sea" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-wall"/></svg><span data-i18n="Wall">Wall</span></button>
                         <button class="editor-tool-btn" data-tool="river-line" title="Lay a river along a line you draw: every rebuild keeps it a river wherever the water can follow it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-river-line"/></svg><span data-i18n="River line">River line</span></button>
+                        <button class="editor-tool-btn" data-tool="lake-suggestions"><svg class="icon"><use href="#i-sc-basin"/></svg><span data-i18n="Lake suggestions">Lake suggestions</span></button>
                       </div>
                     </div>
                   </section>
@@ -4342,6 +4343,15 @@
                         <ul class="river-line-list" id="editor-river-line-list"
                             aria-labelledby="editor-river-line-list-title"></ul>
                         <small class="river-line-empty" id="editor-river-line-empty" data-i18n="None drawn yet. Click or drag on the map to draw one.">None drawn yet. Click or drag on the map to draw one.</small>
+                      </div>
+                      <div class="river-line-control" data-sculpt-control="lake-suggestions" hidden>
+                        <label for="editor-lake-basin" data-i18n="Suggested basin">Suggested basin</label>
+                        <select id="editor-lake-basin" disabled></select>
+                        <label for="editor-lake-level" id="editor-lake-level-label" data-i18n="Lake level">Lake level</label>
+                        <input type="number" id="editor-lake-level" step="any" aria-describedby="editor-lake-limit" disabled>
+                        <small id="editor-lake-limit"></small>
+                        <button type="button" class="btn btn-secondary btn-sm" id="editor-lake-fill" data-i18n="Fill lake" disabled>Fill lake</button>
+                        <small id="editor-lake-status" role="status" aria-live="polite"></small>
                       </div>
                       <!-- Laid out as the Road and Wall tools are: its name
                            first, then its one measure with the unit Target

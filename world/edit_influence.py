@@ -413,8 +413,14 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
                 reasons["water"].append(
                     f"the coast moves on {int(gained.sum() + lost.sum())} cells")
     removals = changes["feature_removals"]
+    from .lake_suggestions import is_fill
+    if any(is_fill(op) for source in (stored, effective)
+           for op in enabled_operations(source["feature_removals"])):
+        block("lake_fill", Text("an authored lake level is settled by a whole rebuild"))
     for op in removals["added"] + removals["changed"] + removals["removed"]:
         if str(op.get("domain") or "") not in ("hydrology", "ecology"):
+            continue
+        if is_fill(op):
             continue
         if is_line(op):
             cells = np.zeros(shape, dtype=bool)

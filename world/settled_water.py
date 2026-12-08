@@ -96,7 +96,7 @@ def _members_holding(hierarchy, members, cells):
 
 def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, spill_targets=None,
                                   memo=None, prefer=(), level_targets=False, exits=None,
-                                  fills=(), fill_beside=False):
+                                  fills=(), fill_beside=False, held_levels=None):
     """Equilibrium where authored dry ground or removed lakes hold no water.
 
     Like the model 1 veto replay, a hollow whose standing water would cover a
@@ -119,20 +119,22 @@ def solve_with_author_constraints(hydrology, geometry, forcing, receiver=None, s
         result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
                                    spill_targets=spill_targets, memo=memo, prefer=prefer,
                                    level_targets=level_targets, exits=exits, fills=fills,
-                                   fill_beside=fill_beside,
+                                   fill_beside=fill_beside, held_levels=held_levels,
                                    group_readings=getattr(hydrology, "local_lake_readings", None),
                                    routing_readings=getattr(hydrology, "local_annual_routing", None))
         if level_targets and _spills_round(result):
             result = solve_equilibrium(geometry, forcing, pass_through=pass_through, receiver=receiver,
                                        spill_targets=spill_targets, memo=memo, prefer=prefer,
                                        exits=exits, fills=fills, fill_beside=fill_beside,
+                                       held_levels=held_levels,
                                        group_readings=getattr(hydrology, "local_lake_readings", None),
                                        routing_readings=getattr(hydrology, "local_annual_routing", None))
         hits = set()
         for pool in result.pools:
             if pool.pass_through:
                 continue
-            covered = pool.cells[constrained[pool.cells]]
+            boundary = anchors if pool.authored_level else constrained
+            covered = pool.cells[boundary[pool.cells]]
             if not covered.size and not (sealed.any() and _built_hollow(pool, sealed, geometry.areas)):
                 continue
             removed = pool.cells[anchors[pool.cells]]
@@ -918,6 +920,7 @@ def _settle(hydrology, paved, *, footprint=None):
     from .depression_storage import StorageGeometry
     from .lake_equilibrium import annual_forcing, seasonal_forcing
     from .lake_forcing import prepare_hydrology_storage_cycle
+    from .lake_suggestions import levels_for_ground
     from .surface_flow import forest_accumulate, forest_layers
     from .surface_topology import step_lengths_m
 
@@ -938,6 +941,9 @@ def _settle(hydrology, paved, *, footprint=None):
     sources = (hydrology if not (flooded.any() or raised.any())
                else _RoutingSources(hydrology, water_land, ground))
     cycle = prepare_hydrology_storage_cycle(geometry, sources, steps_per_season=1)
+    authored_fills = getattr(hydrology, "authored_lake_fills", None)
+    held_levels = (levels_for_ground(g, geometry.hierarchy, ground, authored_fills)
+                   if authored_fills else None)
     forcing = annual_forcing(cycle)
     flow = geometry.split_flow
     receiver_a = flow.receiver_a.ravel()
@@ -1023,7 +1029,8 @@ def _settle(hydrology, paved, *, footprint=None):
             solves += 1
             result, authored = solve_with_author_constraints(
                 hydrology, geometry, forcing, receiver=routing, spill_targets=targets, memo=memo,
-                prefer=prefer, level_targets=hold, exits=exits, fills=fills, fill_beside=filling)
+                prefer=prefer, level_targets=hold, exits=exits, fills=fills, fill_beside=filling,
+                held_levels=held_levels)
             exits, fills = result.exits, result.fills
             try:
                 drawn = _channel_forest(result, ground, land, z, adjacent, entries, owner, kept)
@@ -1300,7 +1307,9 @@ def _settle(hydrology, paved, *, footprint=None):
         # lakes keep it even when other pools appear, disappear or reorder.
         # Hierarchy node numbers remain private compact solver indices.
         node_id = int(node.pit)
-        if permanent or not saline:
+        if permanent or not saline or pool.authored_level:
+            if pool.authored_level and regime == "seasonal_salt_pan":
+                regime = "closed_saline"
             lake[pool.cells] = True
             regime_id[pool.cells] = REGIME_IDS[regime]
         else:
@@ -1314,6 +1323,8 @@ def _settle(hydrology, paved, *, footprint=None):
         inflow = pool.inflow_m3 if agreed else float(incoming.sum())
         storage = (inflow + pool.liquid_m3 - pool.evaporation_m3
                    - pool.seepage_m3 - pool.outflow_m3 - pool.unresolved_m3)
+        if pool.authored_level:
+            storage += pool.author_exchange_m3
         nodes.append(LakeNode(
             id=node_id,
             basin_id=int(depression[node.pit]),
@@ -1343,7 +1354,9 @@ def _settle(hydrology, paved, *, footprint=None):
                 "intercepted_seasonal_m3": incoming.tolist(),
                 "displaced_runoff_seasonal_m3": budget["covered"].tolist(),
                 "transfer_in_m3yr": pool.transfer_in_m3,
-                "level_basis": ("saddle" if pool.full else
+                **({"authored_level": True, "author_exchange_m3yr": pool.author_exchange_m3}
+                   if pool.authored_level else {}),
+                "level_basis": ("authored" if pool.authored_level else "saddle" if pool.full else
                                 "pinned shoreline" if pool.shoreline_cells.size else "floor"),
                 "shoreline_fraction": float(pool.shoreline_fraction),
                 "shoreline_cells": [int(cell) for cell in pool.shoreline_cells],
@@ -1449,7 +1462,9 @@ def _settle(hydrology, paved, *, footprint=None):
                                  for node, reason in authored.items()],
         "budget_m3yr": {"runoff": result.runoff_m3, "ocean_runoff": result.ocean_runoff_m3,
                         "ocean_spill": result.ocean_spill_m3, "consumed": result.consumed_m3,
-                        "unresolved": result.unresolved_m3},
+                        "unresolved": result.unresolved_m3,
+                        **({"author_exchange": math.fsum(pool.author_exchange_m3 for pool in result.pools)}
+                           if any(pool.authored_level for pool in result.pools) else {})},
         "sea_boundary": {
             "flooded_coastal_land_cells": int(flooded.sum()),
             "seabed_above_sea_cells": int(raised.sum()),

@@ -1251,6 +1251,14 @@ def post_river_branch_check(_world_id: str, world_dir: str, body: Body,
         world_dir, body.get("lon"), body.get("lat")))
 
 
+def post_lake_suggestions(_world_id: str, world_dir: str, body: Body,
+                          _context: Context) -> JsonResponse:
+    from world.lake_suggestions import survey
+
+    return _feature_operation(lambda: survey(
+        world_dir, body.get("active_revision"), body.get("basin"), body.get("level_m")))
+
+
 def post_feature_terrain_operation(_world_id: str, world_dir: str,
                                    body: Body,
                                    _context: Context) -> JsonResponse:
@@ -1799,6 +1807,8 @@ WORLD_ACTION_ROUTES = (
                  "river-suggestions", post_river_suggestions),
     _world_route("/api/worlds/{world_id}/river-branch-check",
                  "river-branch-check", post_river_branch_check),
+    _world_route("/api/worlds/{world_id}/lake-suggestions",
+                 "lake-suggestions", post_lake_suggestions),
     _world_route("/api/worlds/{world_id}/sculpt-review", "sculpt-review",
                  post_sculpt_review),
     _world_route("/api/worlds/{world_id}/sculpt-preview", "sculpt-preview",
