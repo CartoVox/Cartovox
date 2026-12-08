@@ -37,6 +37,7 @@
     ring_globe_mode: "Copy one great circle at the globe’s own scale, or stretch the whole globe onto the belt with its poles along the rims.",
     ring_globe_phase_deg: "Slide the globe along the belt to choose which part of it sits at the map’s east–west seam.",
     ring_globe_land_mode: "Keep the globe’s coasts, or raise or lower its sea until the belt holds the land share you set.",
+    ring_globe_biomes: "Copy land biomes onto dry ground. Custom globe biomes use their underlying ground type.",
     ring_lamp_offset_deg: "Move the central lamp along the spin axis toward one rim. The brightest, warmest strip moves with it.",
     ring_lamp_swing_deg: "The lamp bobs along the axis once a year by this much either side, bringing seasons to the belt.",
     recipe: "Apply a starting set of settings, then adjust individual values.",

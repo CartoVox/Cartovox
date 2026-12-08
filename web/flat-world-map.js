@@ -204,6 +204,7 @@
             ? [[t('Globe placement'), t('The whole globe, stretched onto the belt')]]
             : [[t('Great-circle inclination (°)'), grouped(settings.ring_inclination_deg, 2)],
               [t('Ascending node longitude (°)'), grouped(settings.ring_node_deg, 2)]]),
+          ...(settings.ring_globe_biomes ? [[t('Land biomes'), t('From the source globe')]] : []),
           ...(settings.ring_globe_phase_deg ? [[t('Seam position along the globe (°)'), grouped(settings.ring_globe_phase_deg, 2)]] : []),
           ...(settings.ring_globe_land_mode === 'adjusted' ? [[t('Coasts'), t('Sea re-levelled to the land share')]] : []),
         ] : [[t('Terrain pattern'), t(({continental: 'Continental belt', archipelago: 'Island chains',

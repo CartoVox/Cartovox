@@ -49,7 +49,7 @@ def candidate(request):
     import numpy as np
     from PIL import Image
     from .composition import compose
-    from .flat_tectonics import build
+    from .flat_tectonics import build, globe_terrain
     from .flat_world import live_picture
     from .generation_quality import enforce_studio_quality
     from .planar_grid import planar_grid_for
@@ -57,16 +57,20 @@ def candidate(request):
     cfg = compose(None, None, request["overrides"], preset=request["preset"])["config"]
     cfg, _ = enforce_studio_quality(dataclasses.replace(cfg, seed=request["seed"]), tier=request["tier"])
     grid = planar_grid_for(cfg)
-    terrain = build(grid, cfg, np.random.default_rng(cfg.seed))
-    land = terrain.land
-    relief = live_picture(grid, "relief", {"land": land, "elevation": terrain.elevation})
+    if grid.edge == "ring" and cfg.ring_globe:
+        elevation, _, _ = globe_terrain(grid, cfg)
+        land = (elevation > 0) & grid.inside
+    else:
+        terrain = build(grid, cfg, np.random.default_rng(cfg.seed))
+        elevation, land = terrain.elevation, terrain.land
+    relief = live_picture(grid, "relief", {"land": land, "elevation": elevation})
     # The workshop reuses this image in its zoomable candidate viewer.
     relief.thumbnail((2048, 2048))
     share = (float((land * grid.cell_area_km2).sum() / grid.total_area_km2) if grid.torus is not None
              else float(land[grid.inside].mean()))
     row = {"seed": cfg.seed, "land_fraction": share,
            "coast_km": round(_coast_km(grid, land)),
-           "peak_m": round(float(terrain.elevation[grid.inside].max())), "image": _png(relief)}
+           "peak_m": round(float(elevation[grid.inside].max())), "image": _png(relief)}
     if grid.edge == "ring":
         from .ringworld import portrait
         row["portrait"] = _png(portrait(relief, cfg))

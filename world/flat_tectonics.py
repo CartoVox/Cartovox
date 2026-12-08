@@ -197,6 +197,15 @@ def _bump(d, width):
     return np.exp(-(d / width) ** 2)
 
 
+def globe_terrain(grid, cfg, destination=None):
+    """The globe floor and its finished rims, also used for the picker's relief.
+    Its heights depend on the source and rim noise, independently of the plates."""
+    from .ringworld import finish_rims, globe_floor
+    floor, biomes = globe_floor(grid, cfg, destination)
+    rim_noise = grid.fbm(Noise3D(int(cfg.seed) + 101), 5, 3.0, 2.05, 0.55, offset=351.0)
+    return finish_rims(grid, cfg, floor, rim_noise), floor > 0, biomes
+
+
 def build(grid, cfg, rng: np.random.Generator, *, destination=None) -> FlatTectonics:
     """The flat world's plates, crust and relief, re-datumed to its sea."""
     noise = Noise3D(int(cfg.seed) + 101)
@@ -233,12 +242,8 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None) -> FlatTecto
         vel_n[mine] = (speed * math.sin(heading) + spin * east)[mine]
 
     if grid.edge == "ring" and cfg.ring_globe:
-        from .ringworld import finish_rims, globe_floor
-        elevation, globe_biomes = globe_floor(grid, cfg, destination)
-        crust = elevation > 0
+        elevation, crust, globe_biomes = globe_terrain(grid, cfg, destination)
         btype, _, _ = _boundaries(grid, plate_id, vel_e, vel_n, crust)
-        rim_noise = grid.fbm(noise, 5, 3.0, 2.05, 0.55, offset=351.0)
-        elevation = finish_rims(grid, cfg, elevation, rim_noise)
         return FlatTectonics(elevation=elevation, land=(elevation > 0) & inside,
                              plate_id=plate_id, btype=btype, continental=crust,
                              vel_e=vel_e, vel_n=vel_n, sea_level_m=0.0, plates=plates, globe_biomes=globe_biomes)

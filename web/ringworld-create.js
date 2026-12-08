@@ -102,6 +102,59 @@
     return km < 1 ? t('{m} m', {m: format(km * 1000)}) : t('{km} km', {km: format(km)});
   };
 
+  // One still relief image in every graphics mode. Coalesce picker edits while
+  // the server is drawing and publish only the most recent placement.
+  function globeStrip(host) {
+    const figure = element('figure');
+    figure.className = 'ring-globe-strip';
+    const image = element('img');
+    image.alt = t('Relief of the selected globe belt');
+    image.hidden = true;
+    const caption = element('figcaption', 'Selected globe belt');
+    figure.append(caption, image);
+    host.append(figure);
+    let wanted = '', timer, busy = false;
+    async function draw() {
+      if (busy || !wanted) return;
+      const body = wanted;
+      busy = true;
+      try {
+        const response = await fetch('/api/ringworld/candidate', {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+        });
+        const result = await response.json();
+        if (body !== wanted) return;
+        if (!response.ok) {
+          caption.textContent = window.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error)
+            || result.error || t('The candidates could not be drawn.');
+        } else {
+          image.src = result.image;
+          image.hidden = false;
+          caption.textContent = t('Selected globe belt');
+        }
+      } catch {
+        if (body === wanted) caption.textContent = t('The candidates could not be drawn.');
+      } finally {
+        busy = false;
+        if (wanted && body !== wanted) {
+          clearTimeout(timer);
+          timer = setTimeout(draw, 150);
+        }
+      }
+    }
+    return body => {
+      const next = body ? JSON.stringify(body) : '';
+      if (wanted === next) return;
+      wanted = next;
+      clearTimeout(timer);
+      image.hidden = true;
+      if (wanted) {
+        caption.textContent = t('Drawing the selected belt…');
+        timer = setTimeout(draw, 150);
+      }
+    };
+  }
+
   function open(source = null) {
     const dialogId = source ? 'ringworld-variant-dialog' : 'ringworld-dialog';
     const existing = document.getElementById(dialogId);
@@ -269,6 +322,7 @@
     const phase = number('ring_globe_phase_deg', 'Seam position along the globe (°)', 0, -180, 180, 'any');
     const landMode = choice('ring_globe_land_mode', 'Coasts', [['exact', "The globe's own coasts"],
       ['adjusted', 'Sea re-levelled to the land share']]);
+    const biomeSource = choice('ring_globe_biomes', 'Land biomes', [['no', 'Ring climate'], ['yes', 'From the source globe']]);
     const stretchNote = note();
     // A picked line is typed into the same fields, as if the author had.
     const typed = (input, value) => {
@@ -282,6 +336,7 @@
       },
       onSeam: lon => typed(phase, stages.seamPhase(lon - (saved.ring_node_deg || 0))),
     });
+    const setStrip = globeStrip(pickerHost);
     async function listGlobes() {
       try {
         const response = await fetch('/api/worlds?terrain_globes=1');
@@ -474,7 +529,7 @@
         input.parentElement.hidden = input.disabled || !advanced;
       }
       const wrapped = globeMode.value === 'full_wrap';
-      for (const input of [globeMode, phase, landMode]) {
+      for (const input of [globeMode, phase, landMode, biomeSource]) {
         input.disabled = !globe.value;
         input.parentElement.hidden = input.disabled;
       }
@@ -579,6 +634,7 @@
         set.toggleAttribute('data-empty', ![...set.children].some(child => child.tagName !== 'LEGEND' && !child.hidden));
       }
       steps.summarise();
+      updateStrip();
     }
 
     /* Build's summary: each earlier step in a line, with the way back to it. */
@@ -601,7 +657,7 @@
         said(air)],
         light: [said(light), t('{flux} W/m²', {flux: figure(flux.value)}),
           ...(light.value === 'orbital' ? [] : [said(form.elements.ring_daylight)])],
-        terrain: globe.value ? [said(globe), said(globeMode), said(landMode)]
+        terrain: globe.value ? [said(globe), said(globeMode), said(landMode), said(biomeSource)]
           : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})],
         candidates: [chosenSeed()],
       };
@@ -628,7 +684,7 @@
     // Simple put away is brought back by Advanced so its problem shows.
     const steps = window.AtlasPlanarSteps.attach({dialog, form, header, close, main, brief, footer, submit,
       story: {shape: 'ringworld', saved: source?.settings, presets: {recipe: recipes, scale: SCALES}},
-      steps: STEPS, label: 'Ringworld steps', summaryTitle: 'Your ring', rows,
+      steps: STEPS, label: 'Ringworld steps', summaryTitle: 'Your ring', rows, onStep: updateStrip,
       onReveal: control => {
         if (control.closest('label')?.hidden && depth.value !== 'advanced') {
           depth.value = 'advanced';
@@ -639,9 +695,21 @@
     dialog.append(header, form);
     document.body.append(dialog);
 
+    let globeSeed;
+    function updateStrip() {
+      if (!dialog.open || form.dataset.step !== 'terrain' || !globe.value || !globe.validity.valid) {
+        setStrip(null);
+        return;
+      }
+      const body = payload();
+      if (chosen) body.seed = chosen.seed;
+      setStrip(body);
+    }
+    dialog.addEventListener('close', () => setStrip(null));
+
     function payload() {
       const {name, seed, detail, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics,
-        radius, period, rpm, speed, trench_depth_m, river_threshold_km2, atmospheric_greenhouse_c, ...settings}
+        radius, period, rpm, speed, ring_globe_biomes, trench_depth_m, river_threshold_km2, atmospheric_greenhouse_c, ...settings}
         = Object.fromEntries(new FormData(form));
       if (source || physics === 'override') {
         settings.ring_spin_hours = spin.period;
@@ -660,9 +728,19 @@
       if (trench_depth_m !== undefined && (source || trenchDepth !== DEFAULT_TRENCH_M)) settings.trench_depth_m = trenchDepth;
       if (source || catchmentKm2 !== DEFAULT_CATCHMENT_KM2) settings.river_threshold_km2 = catchmentKm2;
       if (source || Number(atmospheric_greenhouse_c)) settings.atmospheric_greenhouse_c = Number(atmospheric_greenhouse_c);
-      // A disabled control can still contain a setting from the saved ring.
-      return {kind: 'ringworld', name, detail, settings: {...saved, ...settings},
-        ...(seed === '' ? {} : {seed: Number(seed)})};
+      // A blank seed still chooses random terrain. Hold it for this globe so
+      // the strip, first candidate and direct build use the very same rim noise.
+      let resolvedSeed = seed === '' ? undefined : Number(seed);
+      if (globe.value && resolvedSeed === undefined) {
+        globeSeed ??= crypto.getRandomValues(new Uint32Array(1))[0] % 2147483648;
+        resolvedSeed = globeSeed;
+      }
+      // Keep the saved values of disabled advanced controls. Inheritance only
+      // applies while a globe is selected and its land biomes are requested.
+      const variantSettings = {...saved, ...settings};
+      if (ring_globe_biomes === 'yes') variantSettings.ring_globe_biomes = true;
+      else delete variantSettings.ring_globe_biomes;
+      return {kind: 'ringworld', name, detail, settings: variantSettings, seed: resolvedSeed};
     }
 
     const status = element('p');
@@ -671,6 +749,7 @@
       close, submit, batch, status, payload, onRender: ({selected, candidates}) => {
         // The band wears the chosen candidate, or the first one found.
         chosen = selected;
+        updateStrip();
         stage?.setPicture((selected || candidates[0])?.image || null);
         steps.summarise();
       }});
@@ -693,6 +772,7 @@
       values.controls = 'advanced';
       values.physics = values.ring_spin_hours || values.ring_radius_km ? 'override' : 'linked';
       if (values.ring_globe) globe.add(new Option(values.ring_globe, values.ring_globe));
+      values.ring_globe_biomes = values.ring_globe_biomes ? 'yes' : 'no';
       values.generated_languages = values.generated_languages === false ? 'no' : 'yes';
       values.ring_spill_mountains = values.ring_spill_mountains ? 'yes' : 'no';
       const floor = Number(values.flat_width_km) || 12000;

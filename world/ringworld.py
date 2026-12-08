@@ -255,15 +255,19 @@ def globe_floor(grid, cfg, destination=None):
         raise ValueError(Text("Choose a saved globe with terrain."))
     snapshot = Path(destination) / "ring-globe-source.npz" if destination else None
     inherit = cfg.ring_globe_land_mode.endswith("_biomes")
-    elevation = biomes = None
+    elevation = biomes = hosts = None
+    reused = False
     if snapshot is not None and snapshot.is_file():
         with np.load(snapshot, allow_pickle=False) as kept:
             if str(kept["source_id"]) == source_id:
+                reused = True
                 elevation = kept["elevation"]
                 if inherit:
                     if "biome_id" not in kept:
                         raise ValueError(Text("This ring’s saved globe snapshot contains only heights. Choose ring climate for its land biomes."))
                     biomes = kept["biome_id"]
+                    if "biome_hosts" in kept:
+                        hosts = kept["biome_hosts"]
     if elevation is None:
         root = worlds_root().resolve()
         folder = (root / source_id).resolve()
@@ -286,15 +290,20 @@ def globe_floor(grid, cfg, destination=None):
                         raise ValueError
                     elevation = np.where(land, np.maximum(elevation, 0.5), np.minimum(elevation, -0.5))
                 if inherit and "biome_id" in archive:
-                    biomes = source_land_biomes(archive["biome_id"], elevation, source_config)
+                    biomes = archive["biome_id"]
+                    if source_config.get("custom_biomes"):
+                        from .custom_biomes import table_for
+                        hosts = table_for(source_config["custom_biomes"]).hosts
         except (OSError, KeyError, BadZipFile, ValueError) as error:
             raise ValueError(Text("Choose a saved globe with terrain.")) from error
-        if inherit and biomes is None:
-            raise ValueError(Text("This globe has no usable biome map. Choose ring climate for its land biomes."))
-        if snapshot is not None:
-            with replacing(snapshot, suffix=".npz") as temporary:
-                np.savez_compressed(temporary, source_id=source_id, elevation=elevation,
-                                    **({"biome_id": biomes} if inherit else {}))
+    if inherit and (biomes is None or biomes.shape != elevation.shape or biomes.dtype.kind not in "iu"):
+        raise ValueError(Text("This globe has no usable biome map. Choose ring climate for its land biomes."))
+    if snapshot is not None and not reused:
+        extra = {"biome_id": biomes} if inherit else {}
+        if hosts is not None:
+            extra["biome_hosts"] = hosts
+        with replacing(snapshot, suffix=".npz") as temporary:
+            np.savez_compressed(temporary, source_id=source_id, elevation=elevation, **extra)
 
     lon, lat = globe_coordinates(grid, cfg)
     rows, columns = elevation.shape
@@ -309,27 +318,25 @@ def globe_floor(grid, cfg, destination=None):
         share = float(np.clip(cfg.target_land_fraction, 0.05, 0.9))
         sampled = sampled - float(np.quantile(sampled[floor], 1.0 - share))
     if inherit:
-        if biomes.shape != elevation.shape or biomes.dtype.kind not in "iu":
-            raise ValueError(Text("This globe has no usable biome map. Choose ring climate for its land biomes."))
         biomes = _sample_points(biomes, sx, sy, nearest=True)
+        dry = _sample_points(elevation, sx, sy, nearest=True) > 0
+        biomes = source_land_biomes(biomes, dry, hosts)
     return sampled, biomes
 
 
-def source_land_biomes(ids, elevation, source_config):
-    """Translate world-local custom slots to their ground type before snapshotting.
-    Water and unknown ids leave the ring's climate classification in place."""
+def source_land_biomes(ids, dry, hosts):
+    """Keep source land classes; a world-local custom slot travels as its host."""
     from .biomes import BIOME_INDEX
-    from .custom_biomes import SLOT_KEYS, table_for
-    if ids.shape != elevation.shape or ids.dtype.kind not in "iu":
-        return None
-    first_slot = BIOME_INDEX[SLOT_KEYS[0]]
+    first_land, first_slot = BIOME_INDEX["salt_pan"], BIOME_INDEX["custom_1"]
+    classes = np.arange(len(BIOME_INDEX), dtype=np.int16)
+    classes[:first_land] = -1
+    classes[first_slot:] = -1
+    if hosts is not None and hosts.shape == classes.shape and hosts.dtype.kind in "iu":
+        custom = hosts[first_slot:]
+        classes[first_slot:] = np.where((custom >= first_land) & (custom < first_slot), custom, -1)
+    valid = dry & (ids >= 0) & (ids < len(classes))
     result = np.full(ids.shape, -1, dtype=np.int16)
-    valid = (elevation > 0) & (ids >= BIOME_INDEX["salt_pan"]) & (ids < first_slot)
-    result[valid] = ids[valid]
-    table = table_for(source_config.get("custom_biomes", ()))
-    for row in table.specs:
-        slot = BIOME_INDEX[row["id"]]
-        result[(ids == slot) & (elevation > 0)] = table.hosts[slot]
+    result[valid] = classes[ids[valid]]
     return result
 
 
