@@ -439,7 +439,7 @@
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
     'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa', 'weather',
-    'crater', 'erode', 'shore', 'stamp', 'deterrace', 'reterrace',
+    'crater', 'erode', 'shore', 'stamp', 'coast_lasso', 'deterrace', 'reterrace',
   ]);
   /* Erode routes the whole planet's water (world/sculpt_stroke.eroded_ground),
      which the browser does not run under the pointer: the server measures
@@ -471,7 +471,8 @@
   }
 
   function strokeParams(op) {
-    const polygonFalloff = op.polygon_falloff || 'hard';
+    const lasso = op.tool === 'coast_lasso';
+    const polygonFalloff = lasso ? 'inward-v1' : op.polygon_falloff || 'hard';
     if (!['hard', 'inward-v1'].includes(polygonFalloff)) {
       throw new Error('Polygon falloff must be hard or inward-v1');
     }
@@ -480,7 +481,7 @@
       return [Number(node.lat), Number(node.lon),
         clip(Number.isFinite(raw) ? raw : 1, MIN_PRESSURE, 1)];
     }).filter(node => Number.isFinite(node[0]) && Number.isFinite(node[1]));
-    return {
+    const params = {
       tool: STROKE_TOOLS.includes(op.tool) ? op.tool : 'raise',
       nodes,
       radiusKm: numberIn(op.radius_km, 100, 5, 1500),
@@ -515,6 +516,18 @@
       // A stamp's shape, blend, turn and level (world/sculpt_stamp.py).
       ...(op.tool === 'stamp' ? stampSettings(op) : {}),
     };
+    if (lasso) {
+      Object.assign(params, {
+        roughnessKm: numberIn(op.roughness_km, 250, 0, 1500),
+        baysKm: numberIn(op.bays_km, 500, 0, 1500),
+        islandsKm: numberIn(op.islands_km, 250, 0, 1500),
+        shelfDepthM: numberIn(op.shelf_depth_m, 120, 0, 1000),
+        affect: 'all', keepCoast: false, hardness: 0.35,
+      });
+      params.radiusKm = Math.max(0.01,
+        Math.max(params.roughnessKm, params.baysKm, params.islandsKm) / 4);
+    }
+    return params;
   }
 
   function cliffFaceKm(grid, radiusKm) {
@@ -1417,13 +1430,58 @@
     return Number.isFinite(r0) ? [r0, r1] : null;
   }
 
+  /* The World preview uses the same relief and inward falloff as
+     world/coast_lasso.py. Finer maps preview their server-measured fold. */
+  function applyCoastLasso(grid, out, params, weights, span) {
+    const { roughnessKm, baysKm, islandsKm, shelfDepthM, seed } = params;
+    const noise = makeNoise(seed);
+    const offset = (seed % 997) * 0.013;
+    const share = value => {
+      const t = clip(value, 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+    for (let i = span[0] * grid.w; i < (span[1] + 1) * grid.w; i += 1) {
+      const weight = weights[i], base = out[i];
+      if (!(weight > 0) || base >= 650 || base <= -1000) continue;
+      const row = Math.floor(i / grid.w), col = i % grid.w;
+      const x = grid.cosLat[row] * grid.cosLon[col];
+      const y = grid.cosLat[row] * grid.sinLon[col];
+      const z = grid.sinLat[row];
+      const texture = (km, phase) => noise.fbm(x, y, z, 2, grid.radiusKm / km, 2, 0.5, offset + phase);
+      const coast = share(1 - Math.abs(base) / 650);
+      let height = base;
+      if (roughnessKm > 0 && coast > 0) {
+        height += weight * coast * Math.min(420, roughnessKm * 18) * texture(roughnessKm, 0);
+      }
+      if (baysKm > 0 && coast > 0) {
+        const inlets = share((texture(baysKm, 37) + 0.15) / 0.55);
+        height -= weight * coast * Math.min(950, baysKm * 50) * inlets;
+      }
+      if (islandsKm > 0 && base < -25 && base > -700) {
+        const offshore = share((-base - 25) / 95) * share((base + 700) / 480);
+        const banks = share((texture(islandsKm, 79) - 0.06) / 0.36);
+        height += weight * offshore * Math.min(1050, islandsKm * 100) * banks;
+      }
+      if (shelfDepthM > 0) {
+        const depth = -height;
+        height += weight * share(depth / 60) * share((1000 - depth) / 580) * (-shelfDepthM - height);
+      }
+      out[i] = height;
+    }
+  }
+
   function applyStroke(grid, out, op) {
     if (MEASURED_TOOLS.includes(op?.tool)) return applyMeasured(grid, out, op);
     const params = strokeParams(op);
     if (!params.nodes.length && !params.whole) return null;
+    if (params.tool === 'coast_lasso' && !params.polygon) return null;
     const weights = new Float64Array(grid.size);
     const span = strokeWeights(grid, params, weights, 0, strokeSide(grid, params));
     if (!span) return null;
+    if (params.tool === 'coast_lasso') {
+      applyCoastLasso(grid, out, params, weights, span);
+      return span;
+    }
     if (params.tool === 'crater') {
       const { cells, next } = craterChange(grid, params, out, weights, span);
       cells.forEach((i, k) => { out[i] = next[k]; });

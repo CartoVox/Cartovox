@@ -6147,7 +6147,11 @@
           }
         }
       });
-      canvas.addEventListener('pointercancel', () => { drag = null; toolPress = null; });
+      canvas.addEventListener('pointercancel', event => {
+        sculptor?.cancelLasso(event);
+        drag = null;
+        toolPress = null;
+      });
       canvas.addEventListener('pointerleave', () => {
         const readout = el('map-mouse-coords');
         if (readout && open && !appState().regionLensArmed) readout.textContent = t('Hover for coordinates');

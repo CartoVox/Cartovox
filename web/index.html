@@ -3888,6 +3888,7 @@
                         <button class="editor-tool-btn" data-tool="paint-land" title="Paint new land up to a height (1). Hold Alt to paint sea." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-land"/></svg><span data-i18n="Land">Land</span></button>
                         <button class="editor-tool-btn" data-tool="paint-sea" title="Paint sea down to a depth: straits, bays, lakes-to-be (2). Hold Alt to paint land." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-sea"/></svg><span data-i18n="Sea">Sea</span></button>
                         <button class="editor-tool-btn" data-tool="coast" title="Pull ground toward sea level to reshape a shore (C)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-coast"/></svg><span data-i18n="Coast">Coast</span></button>
+                        <button class="editor-tool-btn" data-tool="coast-lasso" title="Redraws the shore and seabed inside the loop." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-coast"/></svg><span data-i18n="Coast lasso">Coast lasso</span></button>
                         <button class="editor-tool-btn" data-tool="forest" title="Plant forest where the climate allows it (F). The ground does not move; the map hatches what you paint in green and Quick look shows the trees. Hold Alt to clear." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-forest"/></svg><span data-i18n="Forest">Forest</span></button>
                         <button class="editor-tool-btn" data-tool="clearing" title="Clear forest to open country (X). The ground does not move; the map hatches what you clear in brown and Quick look shows the open country. Hold Alt to plant." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-clearing"/></svg><span data-i18n="Clearing">Clearing</span></button>
                         <button class="editor-tool-btn" data-tool="canyon" title="Cut a canyon with a narrow floor and steep walls; preserve the coast" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-canyon"/></svg><span data-i18n="Canyon">Canyon</span></button>
@@ -4021,6 +4022,26 @@
                         <span title="Brush radius on the ground. [ and ] resize; Shift-drag on the map resizes too." data-i18n="Size" data-i18n-attrs="title">Size</span>
                         <input type="range" id="editor-radius-slider" min="0" max="1000" step="1" value="560" data-scale="log" data-min="10" data-max="1500">
                         <output id="editor-radius-val">250 km</output>
+                      </label>
+                      <label class="slider" data-sculpt-control="coast-lasso" hidden>
+                        <span id="editor-coast-roughness-label" data-i18n="Roughness">Roughness</span>
+                        <input type="range" id="editor-coast-roughness" aria-labelledby="editor-coast-roughness-label" data-coast-lasso="roughness_km" min="0" max="1500" step="5" value="250">
+                        <output for="editor-coast-roughness"></output>
+                      </label>
+                      <label class="slider" data-sculpt-control="coast-lasso" hidden>
+                        <span id="editor-coast-bays-label" data-i18n="Bay width">Bay width</span>
+                        <input type="range" id="editor-coast-bays" aria-labelledby="editor-coast-bays-label" data-coast-lasso="bays_km" min="0" max="1500" step="5" value="500">
+                        <output for="editor-coast-bays"></output>
+                      </label>
+                      <label class="slider" data-sculpt-control="coast-lasso" hidden>
+                        <span id="editor-coast-islands-label" data-i18n="Island size">Island size</span>
+                        <input type="range" id="editor-coast-islands" aria-labelledby="editor-coast-islands-label" data-coast-lasso="islands_km" min="0" max="1500" step="5" value="250">
+                        <output for="editor-coast-islands"></output>
+                      </label>
+                      <label class="slider" data-sculpt-control="coast-lasso" hidden>
+                        <span id="editor-coast-shelf-label" data-i18n="Shelf depth">Shelf depth</span>
+                        <input type="range" id="editor-coast-shelf" aria-labelledby="editor-coast-shelf-label" data-coast-lasso="shelf_depth_m" min="0" max="1000" step="5" value="120">
+                        <output for="editor-coast-shelf"></output>
                       </label>
                       <label class="slider" data-sculpt-control="crater" hidden>
                         <span title="A caldera collapses the summit under it; an impact crater has a rim and, when large, a central peak; a maar is small and shallow" data-i18n="Kind" data-i18n-attrs="title">Kind</span>

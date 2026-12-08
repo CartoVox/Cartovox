@@ -389,6 +389,26 @@ def test_a_stroke_repaints_the_continent_under_the_brush_and_undo_takes_it_back(
     chip.wait_for(state="hidden")
     assert (world_dir / "world_data.npz").read_bytes() == saved
 
+    # The same lasso gesture is measured on the continent rather than
+    # turning into a stroke at the much coarser world's resolution.
+    from test_sculpt_straight_polygon_flow import _draw_loop
+
+    page.locator('[data-sculpt-tool="coast_lasso"]').click()
+    shelf = page.get_by_role("slider", name="Shelf depth", exact=True)
+    shelf.fill("200")
+    assert "200 m" in page.locator('output[for=continent-sculpt-shelf_depth_m]').inner_text()
+    x, y = screen(row, col)
+    _draw_loop(page, [(x - 22, y - 22), (x + 22, y - 22),
+                      (x + 22, y + 22), (x - 22, y + 22)])
+    page.wait_for_function(
+        "() => AtlasContinentMaps.instance.sculpt().pending().length === 1", timeout=60_000)
+    record = page.evaluate("() => AtlasContinentMaps.instance.sculpt().pending()[0]")
+    assert record["tool"] == "coast_lasso" and record["mode"] == "fold"
+    assert record["made_on"]["number"] == number and record["shelf_depth_m"] == 200
+    page.locator("#continent-sculpt-undo").click()
+    assert page.evaluate("() => AtlasContinentMaps.instance.sculpt().pending().length") == 0
+    assert (world_dir / "world_data.npz").read_bytes() == saved
+
 
 #: Pixels changed in a strip of the stage's canvas between two snapshots
 #: (device pixels; the strip in CSS pixels from the canvas's corner).

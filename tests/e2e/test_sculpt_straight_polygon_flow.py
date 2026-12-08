@@ -50,6 +50,14 @@ def _last(page):
     return page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.at(-1)')
 
 
+def _draw_loop(page, corners):
+    page.mouse.move(*corners[0])
+    page.mouse.down()
+    for corner in [*corners[1:], corners[0]]:
+        page.mouse.move(*corner, steps=5)
+    page.mouse.up()
+
+
 def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -58,6 +66,7 @@ def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
     control = page.locator('[data-sculpt-control="stroke-shape"]')
     assert control.is_visible()
     assert page.locator('#editor-stroke-shape').input_value() == 'freehand'
+
     page.wait_for_function('window.mapEditor.live?.ready === true')
     frame = _frame(page)
 
@@ -149,6 +158,35 @@ def test_straight_lines_and_filled_polygons(atlas_page, tmp_path):
     assert page.evaluate(
         "document.querySelector('#editor-stroke-shape option[value=polygon]').disabled")
     assert page.locator('#editor-stroke-shape').input_value() == 'freehand'
+
+    # Coast lasso stages the freehand loop as one terrain edit. Its physical
+    # lengths follow the preference, while the record stays in km and metres.
+    page.get_by_label('Sculpt tool', exact=True).select_option('coast-lasso')
+    shelf = page.get_by_label('Shelf depth', exact=True)
+    shelf.fill('245')
+    assert '245 m' in page.locator('output[for=editor-coast-shelf]').inner_text()
+    page.evaluate("""() => {
+      document.documentElement.setAttribute('data-unit-system', 'imperial');
+      dispatchEvent(new CustomEvent('atlas:preferences-changed',
+        { detail: { preferences: { appearance: { units: 'imperial' } } } }));
+    }""")
+    assert '804 ft' in page.locator('output[for=editor-coast-shelf]').inner_text()
+    assert 'mi' in page.locator('output[for=editor-coast-bays]').inner_text()
+    page.locator('#btn-minimize-sculptor').click()
+    frame = _frame(page)
+    corners = [_at(frame, x, y) for x, y in ((.36, .36), (.57, .36), (.57, .65), (.36, .65))]
+    before = page.evaluate('window.mapEditor.pendingEdits.elevation_nudges.length')
+    _draw_loop(page, corners)
+    page.wait_for_function(f'window.mapEditor.pendingEdits.elevation_nudges.length === {before + 1}')
+    lasso = _last(page)
+    assert lasso['mode'] == 'stroke' and lasso['tool'] == 'coast_lasso'
+    assert lasso['fill'] == 'polygon' and len(lasso['path']) >= 4
+    assert lasso['shelf_depth_m'] == 245
+    assert 'Coast lasso' in page.locator(f'#sculpt-pending-list [data-sculpt-operation="{before}"]').inner_text()
+    page.keyboard.press('ControlOrMeta+z')
+    page.wait_for_function(f'window.mapEditor.pendingEdits.elevation_nudges.length === {before}')
+    page.keyboard.press('ControlOrMeta+Shift+z')
+    assert _last(page) == lasso
 
 
 def _set_polygon(page, sides, equilateral):

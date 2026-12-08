@@ -196,6 +196,11 @@
       instruction: 'Drag along the coast you want smoother; a low strength tidies it, a high one rounds it off.',
       defaults: { strength: 0.8 },
     },
+    'coast-lasso': {
+      name: 'Coast lasso', kind: 'lasso', controls: ['coast-lasso'],
+      description: 'Redraws the shore and seabed inside the loop.',
+      instruction: 'Drag around the coast to draw a loop. Release to stage it.',
+    },
     weather: {
       name: 'Wear', kind: 'paint', stroke: 'weather',
       controls: ['radius', 'strength', ...PAINT_CONTROLS.slice(1)],
@@ -463,6 +468,43 @@
 
   function toolKind(tool) {
     return toolProfile(tool).kind || 'view';
+  }
+
+  const COAST_LASSO_CONTROLS = Object.freeze([
+    ['roughness_km', 'Roughness', 'distance-km'],
+    ['bays_km', 'Bay width', 'distance-km'],
+    ['islands_km', 'Island size', 'distance-km'],
+    ['shelf_depth_m', 'Shelf depth', 'length-m'],
+  ]);
+
+  function coastLassoSettings(container) {
+    const settings = {};
+    if (!container) return settings;
+    for (const [key, , unit] of COAST_LASSO_CONTROLS) {
+      const input = container.querySelector(`[data-coast-lasso="${key}"]`);
+      const output = container.querySelector(`output[for="${input.id}"]`);
+      const value = Number(input.value);
+      settings[key] = value;
+      const digits = unit === 'distance-km' && value < 10 ? 2 : 0;
+      output.textContent = value === 0 ? t('Off')
+        : globalThis.AtlasUnits?.format(unit, value, { digits }) || '—';
+      input.setAttribute('aria-valuetext', output.textContent);
+    }
+    return settings;
+  }
+
+  function coastLassoRecord(points, settings) {
+    const stride = Math.max(1, points.length / 200);
+    const path = Array.from({ length: Math.min(200, points.length) }, (_, index) => {
+      const { lat, lon } = points[Math.floor(index * stride)];
+      return { lat, lon };
+    });
+    const scales = COAST_LASSO_CONTROLS.slice(0, 3)
+      .map(([key]) => settings[key]).filter(value => value > 0);
+    return {
+      mode: 'stroke', tool: 'coast_lasso', fill: 'polygon', polygon_falloff: 'inward-v1',
+      path, ...settings, radius_km: scales.length ? Math.min(...scales) : 0.1,
+    };
   }
 
   function isPaintTool(tool) {
@@ -1384,6 +1426,9 @@
     appliedEditsChanged,
     replacementOverrides,
     toolProfile,
+    COAST_LASSO_CONTROLS,
+    coastLassoSettings,
+    coastLassoRecord,
     toolKind,
     isPaintTool,
     strokeTemplate,

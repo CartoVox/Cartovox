@@ -595,6 +595,9 @@ class MapEditor {
         ? event.target.value : 'freehand';
       this.updateToolControls();
     });
+    for (const input of document.querySelectorAll('#sculpt-control-grid [data-coast-lasso]')) {
+      this.listen(input, 'input', () => this.coastLassoSettings());
+    }
 
     // An island's shape and whether its coast is the shape exactly
     // (world/crisp_coasts.py).
@@ -1234,6 +1237,7 @@ class MapEditor {
     if (intensity) intensity.textContent = editorDisplayUnit(
       'length-m', this.brushIntensityM, 0);
     this.renderTerraceSettings();
+    if (this.activeTool === 'coast-lasso') this.coastLassoSettings();
     this.renderPendingList();
     this.renderPreviewSummary();
   }
@@ -1247,7 +1251,12 @@ class MapEditor {
   isTerrainTool(tool = this.activeTool) {
     const kind = window.AtlasSculptPreview?.toolKind?.(tool);
     return kind === 'paint' || kind === 'shape' || kind === 'path'
-      || kind === 'region' || kind === 'world' || kind === 'move';
+      || kind === 'region' || kind === 'world' || kind === 'move' || kind === 'lasso';
+  }
+
+  coastLassoSettings() {
+    return window.AtlasSculptPreview?.coastLassoSettings(
+      document.getElementById('sculpt-control-grid'));
   }
 
   /** One record that levels every piece of land to a plain
@@ -1526,6 +1535,7 @@ class MapEditor {
       .forEach(control => {
         control.hidden = !controls.has(control.dataset.sculptControl);
       });
+    if (controls.has('coast-lasso')) this.coastLassoSettings();
     // A caldera's depth is a share of its summit; the other craters' depths
     // follow their size.
     const craterDepth = document.getElementById('editor-crater-depth-row');
@@ -2767,6 +2777,13 @@ class MapEditor {
       this.addBuiltIsland(corners);
       return;
     }
+    if (gesture.tool === 'coast-lasso') {
+      const record = window.AtlasSculptPreview.coastLassoRecord(corners, this.coastLassoSettings());
+      this.recordOperation('elevation_nudges', record);
+      this.flashFeedback(editorText('Coast lasso'));
+      this.updateToolControls();
+      return;
+    }
     const template = this.brushStrokeTemplate(gesture.tool, corners[0]);
     if (!template) return;
     delete template.pressure;
@@ -2964,12 +2981,13 @@ class MapEditor {
     return prepared;
   }
 
-  /** Draw round an island's outline: corners follow the pointer, a few
+  /** Draw round an outline: corners follow the pointer, a few
       pixels apart, and releasing closes the shape. */
   beginOutline(event, point) {
     if (!this.liveReadyForBrush()) return;
-    const corner = { lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) };
-    this.gesture = { tool: 'built-island', phase: 'outline', points: [corner],
+    const digits = this.activeTool === 'coast-lasso' ? 6 : 4;
+    const corner = { lat: Number(point.lat.toFixed(digits)), lon: Number(point.lon.toFixed(digits)) };
+    this.gesture = { tool: this.activeTool, phase: 'outline', points: [corner], digits,
       current: corner, lastClient: { x: event.clientX, y: event.clientY } };
     this.updateToolControls();
     this.refreshImmediatePreview();
@@ -2981,7 +2999,8 @@ class MapEditor {
     if (Math.hypot(event.clientX - gesture.lastClient.x,
       event.clientY - gesture.lastClient.y) < OUTLINE_STEP_PX) return;
     gesture.lastClient = { x: event.clientX, y: event.clientY };
-    gesture.points.push({ lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) });
+    gesture.points.push({ lat: Number(point.lat.toFixed(gesture.digits)),
+      lon: Number(point.lon.toFixed(gesture.digits)) });
     this.updateToolControls();
   }
 
@@ -2992,7 +3011,9 @@ class MapEditor {
     this.refreshImmediatePreview();
     let points = gesture?.points || [];
     if (points.length < 3) {
-      this.flashFeedback(editorText('Drag round the outline of the island to draw it'));
+      this.flashFeedback(gesture?.tool === 'coast-lasso'
+        ? editorText('Drag around the coast to draw a loop. Release to stage it.')
+        : editorText('Drag round the outline of the island to draw it'));
       this.updateToolControls();
       return;
     }
@@ -3003,7 +3024,7 @@ class MapEditor {
       points = Array.from({ length: OUTLINE_MAX_CORNERS },
         (_, k) => points[Math.floor(k * step)]);
     }
-    this.fillPolygon({ tool: 'built-island', points });
+    this.fillPolygon({ tool: gesture.tool, points });
   }
 
   /** Where the record lives: a pending edit, or an applied one. */
@@ -4214,6 +4235,15 @@ class MapEditor {
       this.beginMountainGuideStroke(event, point);
       return;
     }
+    if (this.activeTool === 'coast-lasso') {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.capturePointer(event);
+      this.beginOutline(event, point);
+      return;
+    }
     if (this.isBrushTool()) {
       const point = this.mapCoordinate(event, true);
       if (!point) return;
@@ -5156,7 +5186,7 @@ class MapEditor {
     if (gesture.phase === 'outline') {
       const count = gesture.points.length;
       return said([
-        editorText('Built island outline'),
+        editorText(gesture.tool === 'coast-lasso' ? 'Coast lasso' : 'Built island outline'),
         count === 1 ? editorText('{count} corner', { count }) : editorText('{count} corners', { count }),
       ], editorText('release to close it, Esc cancels'));
     }
@@ -8506,7 +8536,7 @@ class MapEditor {
       deterrace: 'Deterrace', reterrace: 'Re-terrace',
       cliff: 'Cliff', canyon: 'Canyon', mesa: 'Mesa',
       forest: 'Forest', clearing: 'Clearing', move_island: 'Move island',
-      crater: 'Crater', stamp: 'Stamp',
+      crater: 'Crater', stamp: 'Stamp', coast_lasso: 'Coast lasso',
     })[stroke] || 'Stroke';
   }
 

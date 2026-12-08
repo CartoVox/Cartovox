@@ -57,6 +57,7 @@
     { id: 'reterrace', label: 'Re-terrace', terracePass: true },
     { id: 'weather', label: 'Wear' },
     { id: 'shore', label: 'Smooth coast' },
+    { id: 'coast_lasso', label: 'Coast lasso', lasso: true },
     { id: 'flatten', label: 'Flatten', target: true },
     { id: 'mountains', label: 'Mountains', height: true },
     // One centre, measured on the map's own cells like a stroke
@@ -615,6 +616,13 @@
           <p class="continent-sculpt-hint" id="continent-sculpt-reading" aria-live="polite"></p>
         </div>
         <div class="continent-sculpt-settings">
+          ${(win.AtlasSculptPreview?.COAST_LASSO_CONTROLS || []).map(([key, label, unit]) => `
+            <label class="continent-field" data-lasso-field hidden>
+              <span id="continent-sculpt-${key}-label">${escapeHtml(t(label))}</span>
+              <input type="range" id="continent-sculpt-${key}" data-coast-lasso="${key}"
+                     aria-labelledby="continent-sculpt-${key}-label"
+                     min="0" max="${unit === 'length-m' ? 1000 : 1500}" step="5" value="120">
+              <output for="continent-sculpt-${key}"></output></label>`).join('')}
           <label class="continent-field" id="continent-sculpt-size-field"><span>${escapeHtml(t('Size (km)'))}</span>
             <input type="number" id="continent-sculpt-size" min="${MIN_RADIUS_KM}" max="${MAX_RADIUS_KM}" step="0.001"></label>
           <label class="continent-field" id="continent-sculpt-height-field"><span>${escapeHtml(t('Height (m)'))}</span>
@@ -704,6 +712,9 @@
       stage.appendChild(panel);
       panel.addEventListener('click', onClick);
       panel.addEventListener('input', onInput);
+      win.addEventListener('atlas:preferences-changed', () => {
+        if (active() && toolSpec()?.lasso) win.AtlasSculptPreview?.coastLassoSettings(panel);
+      });
       panel.addEventListener('keydown', event => {
         if (event.key === 'Enter' && gesture?.draw) { event.preventDefault(); finishDrawing(); }
       });
@@ -842,7 +853,7 @@
       el('continent-sculpt-height-field').hidden = !spec?.height;
       el('continent-sculpt-target-field').hidden = !spec?.target;
       el('continent-sculpt-strength-field').hidden = isDraw() || isMove() || Boolean(spec?.crater)
-        || Boolean(spec?.describe) || Boolean(spec?.terracePass);
+        || Boolean(spec?.describe) || Boolean(spec?.terracePass) || Boolean(spec?.lasso);
       el('continent-sculpt-step-field').hidden = tool !== 'reterrace';
       el('continent-sculpt-softness-field').hidden = tool !== 'reterrace';
       const pass = el('continent-sculpt-terrace-pass');
@@ -853,6 +864,8 @@
         el('continent-sculpt-softness').value = String(Math.round(settings.softness * 100));
         el('continent-sculpt-softness-value').textContent = `${Math.round(settings.softness * 100)}%`;
       }
+      panel.querySelectorAll('[data-lasso-field]').forEach(field => { field.hidden = !spec?.lasso; });
+      if (spec?.lasso) win.AtlasSculptPreview?.coastLassoSettings(panel);
       el('continent-sculpt-crater-field').hidden = !spec?.crater;
       el('continent-sculpt-lake-field').hidden = !spec?.crater;
       el('continent-sculpt-crater-kind').value = settings.craterKind;
@@ -889,6 +902,7 @@
       el('continent-sculpt-built-shape').value = settings.builtShape;
       el('continent-sculpt-straight').checked = settings.builtStraight;
       el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool)
+        || Boolean(spec?.lasso)
         || (tool === 'island' && ['rectangle', 'polygon'].includes(settings.islandShape));
       el('continent-sculpt-size').min = String(minRadius(open));
       el('continent-sculpt-size').step = open?.region ? '0.1' : '1';
@@ -932,6 +946,8 @@
         ? t('Click the centre; Size is the rim’s radius. A caldera moves onto the highest ground within its rim.')
         : spec?.stamp
         ? t('Click where it goes; Size is from its middle to each side. It shows on the map at once.')
+        : spec?.lasso
+        ? t('Drag around the coast to draw a loop. Release to stage it.')
         : spec?.describe
         ? ''
 
@@ -987,6 +1003,10 @@
 
     function onInput(event) {
       const id = event.target?.id;
+      if (event.target?.dataset?.coastLasso) {
+        win.AtlasSculptPreview?.coastLassoSettings(panel);
+        return;
+      }
       if (id === 'continent-sculpt-words') {
         scheduleReading();
         return;
@@ -1169,6 +1189,13 @@
         settings.size = open.region
           ? clamp(Math.ceil(simulatedCellKm(open.info) * 40) / 10, MIN_REGION_RADIUS_KM, MAX_RADIUS_KM)
           : clamp(Math.round(open.info.frame.cell_km * 4), MIN_RADIUS_KM, MAX_RADIUS_KM);
+        const cellKm = open.region ? simulatedCellKm(open.info) : open.info.frame.cell_km;
+        const kilometreInputs = [...panel.querySelectorAll('[data-coast-lasso$="_km"]')];
+        kilometreInputs.forEach((input, index) => {
+          input.max = String(Math.min(1500, Math.max(1, 32 * cellKm)));
+          input.step = String(Math.max(0.01, Math.round(5 * cellKm) / 100));
+          input.value = String(Math.min(Number(input.max), cellKm * [4, 8, 4][index]));
+        });
       }
       // A drawn island's reach is measured on this planet.
       settings.planetRadiusKm = Number(open.info?.frame?.radius_km) || 6371;
@@ -1225,6 +1252,11 @@
         beginMove(at);
         return true;
       }
+      if (toolSpec()?.lasso) {
+        gesture = { lasso: true, points: [at] };
+        viewer.draw();
+        return true;
+      }
       if (isDraw()) {
         if (!gesture?.draw) gesture = { draw: true, tool, points: [] };
         gesture.points.push(at);
@@ -1265,6 +1297,14 @@
         viewer.draw();
         return true;
       }
+      if (gesture?.lasso) {
+        const at = point(event), last = gesture.points.at(-1);
+        if (at && Math.hypot(at.px - last.px, at.py - last.py) >= 5) {
+          gesture.points.push(at);
+          viewer.draw();
+        }
+        return true;
+      }
       if (!gesture?.paint) return false;
       // A crater, a stamp or a described area is placed at the one point pressed.
       const placed = toolSpec(gesture.tool);
@@ -1282,13 +1322,29 @@
       return true;
     }
 
-    function pointerUp() {
+    function pointerUp(event) {
       if (gesture?.move) {
         const done = gesture;
         gesture = null;
         // Still being picked up: the answer holds it, without a move.
         if (done.phase !== 'pick' && done.moved && held) commitMove(held);
         viewer.draw();
+        return true;
+      }
+      if (gesture?.lasso) {
+        const { points } = gesture;
+        gesture = null;
+        viewer.draw();
+        if (event?.type === 'pointercancel') return true;
+        const preview = win.AtlasSculptPreview;
+        const edit = preview.coastLassoRecord(points, preview.coastLassoSettings(panel));
+        if (points.length < 3) {
+          say(t('Drag around the coast to draw a loop. Release to stage it.'));
+        } else if (!win.AtlasSculptEngine?.polygonCorners(edit.path)) {
+          say(t('A filled polygon cannot go all the way round a pole'));
+        } else {
+          measure(edit, { outline: points });
+        }
         return true;
       }
       if (!gesture?.paint) return Boolean(gesture?.draw && active());
@@ -1402,7 +1458,7 @@
 
     /* A stroke measured on the map's own ground and staged, labelled with
        the words it was described by, if any; whether it was. */
-    async function measure(edit, { label = '', twin = false } = {}) {
+    async function measure(edit, { label = '', twin = false, outline = null } = {}) {
       const open = current();
       if (!open) return false;
       busy = true;
@@ -1439,7 +1495,7 @@
             new Float32Array(preview.delta.length), preview.delta)
           : [];
         pending.push({ bucket: 'elevation_nudges', record, preview, contours, summary: body.summary,
-          picture: changePicture(doc, preview, inks), words: label, ...(twin ? { twin: true } : {}) });
+          picture: changePicture(doc, preview, inks), words: label, outline, ...(twin ? { twin: true } : {}) });
         measured = true;
         // The stroke's metres are its row in the pending list; said here
         // too, the panel read the same line twice.
@@ -2146,9 +2202,11 @@
           if (outline) line(ctx, outline.points, toScreen, inks.path, true, outline.corners);
           else line(ctx, row.points, toScreen, inks.path, row.record.mode === 'built_island');
         }
+        if (row.outline) line(ctx, row.outline, toScreen, inks.path, true, []);
       }
       if (gesture?.points?.length) {
-        line(ctx, gesture.points, toScreen, inks.path, false);
+        line(ctx, gesture.points, toScreen, inks.path, Boolean(gesture.lasso),
+          gesture.lasso ? [] : gesture.points);
         if (gesture.paint) {
           const last = gesture.points[gesture.points.length - 1];
           const [x, y] = toScreen(last.x, last.y);
@@ -2262,6 +2320,7 @@
     return Object.freeze({
       show, hide, toggle, active, reset, sync, paint, key, bringUpToDate,
       pointerDown, pointerMove, pointerUp,
+      cancelLasso: event => { if (gesture?.lasso) pointerUp(event); },
       pending: () => pending.map(row => row.record),
       held: () => (held ? { kind: held.kind, target: { ...held.target }, turn: held.turn, row: held.row,
         area_km2: held.pick.area_km2 } : null),
