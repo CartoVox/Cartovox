@@ -16,6 +16,7 @@ import zipfile
 
 import numpy as np
 
+from .config import omit_unused_ring_choices
 from .manifest import AUTHORITATIVE_FILES, atomic_write_json, read_json
 from .publication import RECORD_FILES
 from .windows_safe import atomic_write_bytes
@@ -155,7 +156,7 @@ def unpack(payload, *, elevation=None, land=None):
 
 
 def config_values(cfg):
-    return json.loads(json.dumps({key: value for key, value in dataclasses.asdict(cfg).items()
+    return json.loads(json.dumps({key: value for key, value in omit_unused_ring_choices(dataclasses.asdict(cfg)).items()
                                   if key != 'out_dir'}))
 
 
@@ -207,7 +208,7 @@ def restore(world_dir, payload, *, terrain_filename):
             raise ValueError('Cannot restore saved-world records through a linked directory')
         target.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_bytes(str(target), data)
-    saved_config = dataclasses.asdict(cfg)
+    saved_config = omit_unused_ring_choices(dataclasses.asdict(cfg))
     saved_config[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
     if read_stamp(config) is not None:
         saved_config[STAMP_FIELD] = read_stamp(config)

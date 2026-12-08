@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .config import LIMITS
+from .config import LIMITS, omit_unused_ring_choices
 from .ui_text import Text
 
 #: The rim walls a new ring gets: tall enough to hold 99 % of an Earth-like
@@ -85,6 +85,8 @@ _CHOICES = {
     "ring_landform": LANDFORMS,
     "ring_light_source": ("central", "orbital", "distributed"),
     "ring_air_holder": _choices("ring_air_holder"),
+    "ring_edge_treatment": _choices("ring_edge_treatment"),
+    "ring_wall_wear": _choices("ring_wall_wear"),
     "ring_globe_mode": _choices("ring_globe_mode"),
     "ring_globe_land_mode": _choices("ring_globe_land_mode"),
     "rotation_direction": ("prograde", "retrograde"),
@@ -163,13 +165,15 @@ def settings(raw):
     spill = raw.get("ring_spill_mountains", False)
     if not isinstance(spill, bool):
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
-    out["ring_spill_mountains"] = spill and out["ring_air_holder"] == "walls"
+    out["ring_spill_mountains"] = spill and out["ring_air_holder"] != "field"
+    if out["ring_air_holder"] == "field":
+        out["ring_wall_wear"] = "none"
     transit = raw.get("ring_transit_kmh", DEFAULT_TRANSIT_KMH)
     low, high = LIMITS["ring_transit_kmh"]
     if isinstance(transit, bool) or not isinstance(transit, (int, float)) or not low <= transit <= high:
         raise ValueError(Text("A ringworld setting is outside its allowed range."))
     out["ring_transit_kmh"] = float(transit)
-    return out
+    return omit_unused_ring_choices(out)
 
 
 def shape_continents(score, grid, cfg, coast_noise):
@@ -202,27 +206,55 @@ def shape_continents(score, grid, cfg, coast_noise):
     return (1 - 0.8 * cfg.ring_pattern_strength) * score + cfg.ring_pattern_strength * pattern
 
 
-def wall_profile(grid):
+def wall_width_share(holder):
+    return 0.08 if holder == "terraces" else 0.04
+
+
+def wall_profile(grid, holder="walls"):
     """Fraction of full wall height across a rim, highest at the last cell."""
     inset = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km)
-    return np.clip(1 - inset / (0.04 * grid.height_km), 0, 1)
+    slope = np.clip(1 - inset / (wall_width_share(holder) * grid.height_km), 0, 1)
+    return np.ceil(4 * slope) / 4 if holder == "terraces" else slope
 
 
 def rim_height(cfg):
     """The built wall height. A transparent field leaves the floor edge open."""
-    return 0.0 if cfg.ring_air_holder == "field" else cfg.ring_rim_height_m
+    if cfg.ring_air_holder == "field":
+        return 0.0
+    if cfg.ring_wall_wear == "weathered":
+        return 0.90 * cfg.ring_rim_height_m
+    if cfg.ring_wall_wear == "ancient":
+        return 0.70 * cfg.ring_rim_height_m
+    return cfg.ring_rim_height_m
 
 
 def finish_rims(grid, cfg, elevation, coast_noise):
     """Shape the two physical ends while keeping the longitudinal seam open."""
-    wall = wall_profile(grid)
+    wall = wall_profile(grid, cfg.ring_air_holder)
     height = rim_height(cfg)
     spill = (spill_mountains(grid, cfg, coast_noise, elevation)
              if getattr(cfg, "ring_spill_mountains", False) and height > 0 else None)
-    if cfg.ring_rim_sea_percent > 0:
-        wall_width = .04 * grid.height_km if height > 0 else 0
+    wall_width = wall_width_share(cfg.ring_air_holder) * grid.height_km if height > 0 else 0
+    inset = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - wall_width
+    if cfg.ring_edge_treatment != "natural":
+        # Start the shore at the inland edge of the reserved sea. Keep at
+        # least one open row there even on a coarse candidate grid.
+        sea = max(grid.cell_km, grid.height_km * cfg.ring_rim_sea_percent / 100) if cfg.ring_rim_sea_percent else 0
+        reach = max(3 * grid.cell_km, 0.08 * grid.height_km)
+        inland = np.clip((inset - sea) / reach, 0, 1)
+        if cfg.ring_edge_treatment == "shelves":
+            shore = -60.0
+        else:
+            # Whole repeats round the belt keep the chutes open at the seam.
+            # Opposite shores have their own headlands.
+            phase = math.tau * ((cfg.seed % 997) / 997 + cfg.ring_sectors * grid.x2d_km / grid.width_km)
+            wave = np.cos(phase + np.where(grid.y2d_km < 0, math.pi / 2, 0))
+            shore = 400 * wave
+        elevation = np.where(inland < 1, shore * (1 - inland) + elevation * inland, elevation)
+        if sea:
+            elevation = np.where(inset <= sea, np.minimum(elevation, -60), elevation)
+    elif cfg.ring_rim_sea_percent > 0:
         sea = max(grid.cell_km, grid.height_km * cfg.ring_rim_sea_percent / 100)
-        inset = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - wall_width
         # Keep the requested minimum channel, then taper the coast at a
         # varying distance from the wall using the belt's own periodic noise.
         shore = sea * (1 + np.clip(0.5 + 2 * coast_noise, 0, 1))
@@ -231,7 +263,9 @@ def finish_rims(grid, cfg, elevation, coast_noise):
         elevation = np.minimum(elevation, -450) * (1 - blend) + elevation * blend
     if spill is not None:
         elevation = np.where(spill > 0, np.maximum(elevation, spill), elevation)
-    if height > 0:
+    if height > 0 and cfg.ring_air_holder == "terraces":
+        elevation = np.where(wall > 0, height * wall, elevation)
+    elif height > 0:
         elevation = np.where(wall > 0, (1 - wall) * np.maximum(elevation, 0)
                              + height * wall, elevation)
     return elevation
@@ -338,7 +372,7 @@ def globe_floor(grid, cfg, destination=None, *, source=None):
         # Re-level the copied sea (as a globe with more or less water would
         # stand) so the open floor, the rim walls left out, holds the land
         # share asked for; the rim seas then take their own small share.
-        floor = grid.inside & (wall_profile(grid) == 0) if rim_height(cfg) > 0 else grid.inside
+        floor = grid.inside & (wall_profile(grid, cfg.ring_air_holder) == 0) if rim_height(cfg) > 0 else grid.inside
         share = float(np.clip(cfg.target_land_fraction, 0.05, 0.9))
         sampled = sampled - float(np.quantile(sampled[floor], 1.0 - share))
     biomes = None
@@ -496,13 +530,13 @@ def engineering(spec, rim_m, temperature_k=NOMINAL_SURFACE_K, peak_m=None, trans
     source of gravity) is reported, never refused."""
     radius = spec["radius_km"]
     gravity = spec["gravity_ms2"]
-    held = 1.0 if spec.get("air_holder") == "field" else air_retained(rim_m, gravity, radius, temperature_k)
+    held = 1.0 if spec.get("air_holder") in ("field", "dome") else air_retained(rim_m, gravity, radius, temperature_k)
     need = (spec["speed_kms"] * 1000) ** 2
     material = next((name for name, strength in MATERIALS if strength >= need), "beyond")
     belt = spec["width_km"]
     out = {
         "air_retained": held, "air_warning": held < AIR_HELD_WARNING,
-        "closed_ends": rim_m >= radius * 1000,
+        "closed_ends": spec.get("air_holder") == "dome" or rim_m >= radius * 1000,
         "scale_height_km": scale_height_km(gravity, temperature_k),
         "air_temperature_c": temperature_k - 273.15, "rim_height_m": rim_m,
         "hoop_specific_strength_jkg": need, "material": material,
@@ -547,7 +581,9 @@ def rim_transit_zones(config, shape):
     cell_km = height_km / rows
     y_km = height_km / 2 - (np.arange(rows) + 0.5) * cell_km
     inset = (height_km - cell_km) / 2 - np.abs(y_km)
-    wall = 0.0 if config.get("ring_air_holder") == "field" else 0.04 * height_km
+    wall = 0.0 if config.get("ring_air_holder") == "field" else wall_width_share(config.get("ring_air_holder")) * height_km
+    if config.get("ring_air_holder") == "terraces" and config.get("ring_rim_height_m") == 0:
+        wall = 0.0
     sea = height_km * float(config.get("ring_rim_sea_percent") or 0.0) / 100
     width_km = float(config.get("flat_width_km") or DEFAULTS["flat_width_km"])
     spacing = max(1, round(min(TRANSIT_SPOKE_KM, width_km / 8) / (width_km / columns)))
@@ -559,13 +595,13 @@ def rim_transit_zones(config, shape):
 
 def spill_mountains(grid, cfg, coast_noise, elevation):
     """Seeded sediment fans against the rims, with open sea between ranges."""
-    wall_width = 0.04 * grid.height_km
+    wall_width = wall_width_share(cfg.ring_air_holder) * grid.height_km
     y = grid.y2d_km[:, 0]
     inset = (grid.height_km - grid.cell_km) / 2 - np.abs(y) - wall_width
     reach = max(2 * grid.cell_km, 0.05 * grid.height_km)
     count = max(3, round(grid.width_km / (4 * reach)))
     spacing = grid.width_km / count
-    cap = min(cfg.ring_rim_height_m / 3, cfg.max_orogeny_m)
+    cap = min(rim_height(cfg) / 3, cfg.max_orogeny_m)
     rng = np.random.default_rng(cfg.seed)
     field = np.zeros_like(elevation, dtype=np.float64)
     for sign in (-1, 1):

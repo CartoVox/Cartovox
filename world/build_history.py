@@ -32,6 +32,7 @@ import math
 import os
 import platform
 from typing import Any, Dict, List, Mapping, Optional
+from .config import omit_unused_ring_choices
 
 #: 2  adds the atlas finish, supersampling, sheet selection and plate counts
 #:    that tell a real publication batch from a tiny test plate
@@ -74,7 +75,7 @@ def workload(cfg: Any, *, memory_profile: str = 'standard',
     """
     from .build_stamp import current_stamp
     from .low_memory import saved
-    values = dataclasses.asdict(cfg) if dataclasses.is_dataclass(cfg) else dict(vars(cfg))
+    values = omit_unused_ring_choices(dataclasses.asdict(cfg)) if dataclasses.is_dataclass(cfg) else dict(vars(cfg))
     external = any(values.get(name) for name in (
         'terrain_heightmap_path', 'geologic_foundation_path', 'tectonic_intent_path'))
     eligible = build_kind == 'generation' and source_kind == 'procedural' and not external

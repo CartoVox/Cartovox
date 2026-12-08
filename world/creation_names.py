@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from .config import OPTIONAL_RING_DEFAULTS
 from .manifest import load_manifest, update_manifest
 
 
@@ -15,7 +16,7 @@ from .manifest import load_manifest, update_manifest
 #: (world/disc_shape.py climate_lat_deg), and rings and a second star
 #: (world/planetary_system.py). A new PlanetConfig field belongs here too, or
 #: every world is renamed (tests/test_creation_names.py pins the key).
-LATER_DEFAULTS = {"disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0,
+LATER_DEFAULTS = {**OPTIONAL_RING_DEFAULTS, "disc_warm_ring_deg": 90.0, "disc_climate_scale": 1.0,
                   "disc_cold_ring_deg": 0.0,
                   "disc_faces": 1, "disc_face_light": "flip", "disc_flip_lean_deg": 40.0,
                   "rings_enabled": False, "ring_inner_radii": 1.5,

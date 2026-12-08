@@ -102,6 +102,7 @@ from types import SimpleNamespace
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 import numpy as np
+from .config import omit_unused_ring_choices
 from .windows_safe import atomic_write_bytes, replacing
 
 SCHEMA_VERSION = 1
@@ -795,7 +796,7 @@ WILDLIFE_FIELDS = frozenset({"custom_species", "ecosystem_mode"})
 def _simulated_config(cfg: Any) -> Dict[str, Any]:
     from .custom_biomes import signature_envelopes
 
-    result = {key: value for key, value in dataclasses.asdict(cfg).items()
+    result = {key: value for key, value in omit_unused_ring_choices(dataclasses.asdict(cfg)).items()
               if key not in PUBLISH_ONLY_FIELDS and key not in LOCATION_FIELDS and key not in WILDLIFE_FIELDS}
     signatures = signature_envelopes(cfg)
     if signatures:
@@ -1969,7 +1970,7 @@ DISC_RING_UNKEYED = frozenset({"disc_cold_ring_deg"})
 
 
 def _terrain_config(cfg: Any) -> Dict[str, Any]:
-    out = {key: value for key, value in dataclasses.asdict(cfg).items()
+    out = {key: value for key, value in omit_unused_ring_choices(dataclasses.asdict(cfg)).items()
            if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS
            and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS and key not in WILDLIFE_FIELDS
            and key not in DISC_RING_UNKEYED}
@@ -2841,7 +2842,7 @@ def plate_reach_record(plate: Mapping[str, Any], grid: Any, cfg: Any, sim: Any,
         "code": _grid_code_fingerprint(grid),
         # The title is a name, read with the others (plate_story_digest).
         "plate": {key: value for key, value in plate.items() if key != "title"},
-        "config": {key: value for key, value in dataclasses.asdict(cfg).items()
+        "config": {key: value for key, value in omit_unused_ring_choices(dataclasses.asdict(cfg)).items()
                    if key != "out_dir"} if dataclasses.is_dataclass(cfg) else repr(cfg),
         "fields": [crop(field) for field in fields],
         "towns": towns,

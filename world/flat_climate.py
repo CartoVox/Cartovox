@@ -726,15 +726,15 @@ def rim_winds(grid, cfg, belt_c):
     :data:`KATABATIC_REACH_KM` beyond its foot. It runs across the belt,
     parallel to the spin axis, where the spin's Coriolis force is nil. Zero
     off a ring or without walls."""
-    from .ringworld import rim_height, wall_profile
+    from .ringworld import rim_height, wall_profile, wall_width_share
     out = np.zeros((MONTHS, grid.h, grid.w))
     rim = rim_height(cfg) if grid.edge == "ring" else 0.0
     if rim <= 0:
         return out
     speed = rim_wind_speed(rim, float(cfg.gravity), np.asarray(belt_c, dtype=float))
-    foot = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - 0.04 * grid.height_km
+    foot = (grid.height_km - grid.cell_km) / 2 - np.abs(grid.y2d_km) - wall_width_share(cfg.ring_air_holder) * grid.height_km
     reach = min(KATABATIC_REACH_KM, grid.height_km / 4)
-    fade = np.where(wall_profile(grid) > 0, 1.0, np.exp(-np.maximum(foot, 0.0) / reach))
+    fade = np.where(wall_profile(grid, cfg.ring_air_holder) > 0, 1.0, np.exp(-np.maximum(foot, 0.0) / reach))
     toward_middle = -np.sign(grid.y2d_km) * fade
     return speed[:, None, None] * toward_middle[None]
 
@@ -1062,7 +1062,7 @@ def inherit_land_biomes(grid, cfg, biome, source, land, lake):
     from .ringworld import rim_height, wall_profile
     floor = grid.inside & land & ~lake
     if rim_height(cfg) > 0:
-        floor &= wall_profile(grid) == 0
+        floor &= wall_profile(grid, cfg.ring_air_holder) == 0
     take = floor & (source >= BIOME_INDEX["salt_pan"]) & (source < len(BIOME_INDEX))
     biome[take] = source[take]
 

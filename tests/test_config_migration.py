@@ -15,7 +15,7 @@ import os
 import tempfile
 import unittest
 
-from world.config import (CONFIG, CONFIG_SCHEMA_VERSION, SCHEMA_VERSION_FIELD,
+from world.config import (CONFIG, CONFIG_SCHEMA_VERSION, OPTIONAL_RING_DEFAULTS, SCHEMA_VERSION_FIELD,
                           describe_config_migration, load_saved_config)
 
 
@@ -160,7 +160,7 @@ class LoadSavedConfigTests(unittest.TestCase):
             cfg, report = load_saved_config(bad)
             self.assertEqual(cfg.seed, CONFIG.seed)
             self.assertEqual(len(report["filled_defaults"]),
-                             len(dataclasses.fields(CONFIG)))
+                             len(dataclasses.fields(CONFIG)) - len(OPTIONAL_RING_DEFAULTS))
 
     def test_saved_values_still_win_over_current_defaults(self):
         # The whole point of a saved config is that it rebuilds *that* planet.

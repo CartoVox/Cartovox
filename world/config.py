@@ -180,6 +180,8 @@ class PlanetConfig:
     ring_rim_sea_percent: float = 0.0  # older saved rings keep their original shoreline
     ring_rim_height_m: float = 1500.0
     ring_air_holder: str = "walls"
+    ring_edge_treatment: str = "natural"
+    ring_wall_wear: str = "none"
     ring_landform: str = "continental"  # the land's layout round a generated belt; "engineered" is built sector plates
     ring_sectors: int = 4               # repeats around a patterned belt
     ring_pattern_strength: float = 0.75
@@ -1000,7 +1002,10 @@ CONFIG = PlanetConfig()
 # the same control and prevents a spelling mistake from silently becoming a
 # different simulation mode.
 SETTING_CHOICES = {
-    "ring_air_holder": (("walls", "Rim walls"), ("field", "A transparent field")),
+    "ring_air_holder": (("walls", "Rim walls"), ("field", "A transparent field"),
+                        ("terraces", "Terraced walls"), ("dome", "Roofed dome")),
+    "ring_edge_treatment": (("natural", "Natural coast"), ("shelves", "Shallow shelves"), ("spillways", "Spillways")),
+    "ring_wall_wear": (("none", "None"), ("weathered", "Weathered (10% lower)"), ("ancient", "Ancient (30% lower)")),
     "ring_landform": (("continental", "Continental belt"), ("archipelago", "Island chains"),
                       ("spine", "Continental spine"), ("strait", "Central strait"),
                       ("braided", "Braided ridges"), ("engineered", "Engineered sectors")),
@@ -1553,7 +1558,7 @@ _HIDDEN_IN_STUDIO = {
     "disc_cold_ring_deg", "disc_faces", "disc_face_light", "disc_flip_lean_deg",
     # A flat world's sheet sets these (docs/design/flat-worlds.md).
     "flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_mask_path",
-    "ring_rim_sea_percent", "ring_rim_height_m", "ring_air_holder", "ring_daylight", "ring_screens",
+    "ring_rim_sea_percent", "ring_rim_height_m", "ring_air_holder", "ring_edge_treatment", "ring_wall_wear", "ring_daylight", "ring_screens",
     "ring_landform", "ring_sectors", "ring_pattern_strength",
     "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
     "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_spill_mountains", "ring_transit_kmh",
@@ -1946,6 +1951,18 @@ _NON_FIELD_KEYS = {SCHEMA_VERSION_FIELD, BUILD_STAMP_FIELD}
 _SAVED_WORLD_FILLS = {"terrain_sea_level_auto": False}
 
 
+# These choices are saved only when selected. Their absence is the original
+# ring recipe, including in older configs and checkpoint identities.
+OPTIONAL_RING_DEFAULTS = {"ring_edge_treatment": "natural", "ring_wall_wear": "none"}
+
+
+def omit_unused_ring_choices(record):
+    for key, default in OPTIONAL_RING_DEFAULTS.items():
+        if record.get(key) == default:
+            del record[key]
+    return record
+
+
 def write_world_config(world_dir: str, cfg: "PlanetConfig", *, stamp: "dict | None" = None,
                        **replacements) -> dict:
     """Write `world_config.json`: every field, stamped with this schema.
@@ -1968,6 +1985,7 @@ def write_world_config(world_dir: str, cfg: "PlanetConfig", *, stamp: "dict | No
 
     record = {item.name: getattr(cfg, item.name) for item in fields(cfg)}
     record.update(replacements)
+    omit_unused_ring_choices(record)
     record[SCHEMA_VERSION_FIELD] = CONFIG_SCHEMA_VERSION
     record[BUILD_STAMP_FIELD] = current_stamp() if stamp is None else dict(stamp)
     atomic_write_json(os.path.join(world_dir, "world_config.json"), record)
@@ -2011,6 +2029,9 @@ def load_saved_config(saved: dict, *, base: "PlanetConfig" = None):
     overrides = {}
     for name in sorted(known):
         if name not in saved:
+            if name in OPTIONAL_RING_DEFAULTS:
+                overrides[name] = OPTIONAL_RING_DEFAULTS[name]
+                continue
             if name in _SAVED_WORLD_FILLS:
                 overrides[name] = _SAVED_WORLD_FILLS[name]
             report["filled_defaults"][name] = overrides.get(name, getattr(base, name))

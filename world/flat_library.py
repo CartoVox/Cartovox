@@ -178,7 +178,7 @@ def _ring_engineering(world_dir: str, spec: Dict[str, Any], config: Dict[str, An
         grid = saved_grid(world_dir, fields)
         floor = grid.inside
         if spec.get("rim_height_m", 0) > 0:
-            floor = floor & (wall_profile(grid) == 0)
+            floor = floor & (wall_profile(grid, spec.get("air_holder")) == 0)
         if "elevation" in fields and floor.any():
             peak_m = float(fields["elevation"][floor].max())
         if "temp_annual" in fields and floor.any():
