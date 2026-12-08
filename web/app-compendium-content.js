@@ -198,6 +198,11 @@
             await actions.switchTab('studio');
             return services.mapCatalogDomain.showSpecies(id);
           },
+          makeCapital: async (worldId, nation, settlement) => {
+            await services.nationsPanel.ensure?.();
+            if (state.activeWorldId !== worldId) return null;
+            return services.nationsPanel.makeCapital(nation, settlement);
+          },
           copyText: text => navigator.clipboard.writeText(text),
           announce: actions.announceInteraction,
           renderMarkdown: (target, markdown) => services.codexBrowserDomain.renderMarkdown(target, markdown),

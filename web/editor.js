@@ -7674,7 +7674,9 @@ class MapEditor {
         : operation.bucket === 'feature_removals'
           ? (operation.feature_action_label || (operation.action === 'replace'
             ? editorText('Replace {name}', { name: operation.feature_name || editorText('biome patch') })
-            : editorText('Remove {name}', { name: operation.feature_name || editorText('generated feature') })))
+            : operation.action === 'make_capital'
+              ? editorText('Make {name} the capital', { name: operation.feature_name })
+              : editorText('Remove {name}', { name: operation.feature_name || editorText('generated feature') })))
         : (operation.feature_action_label
           || (operation.mode === 'protect' ? (operation.protection_scope === 'terrain'
             ? editorText('Preserved terrain') : editorText('Protected sculpt area'))

@@ -509,13 +509,17 @@
           body: JSON.stringify({ ...body, active_revision: revision() }),
         });
         const data = await response.json();
-        if (!response.ok) throw new Error(data.error || t('That edit could not be prepared.'));
+        if (!response.ok) {
+          const message = data.i18n?.error;
+          throw new Error(message ? t(message.key, message.values) : data.error || t('That edit could not be prepared.'));
+        }
         if (worldId() !== id) return null;
         const group = `nations_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
         for (const operation of data.operations || []) {
           ed.recordOperation('feature_removals', { ...operation, nation_edit: group });
         }
-        setStatus(data.summary?.statement || t('Staged.'));
+        setStatus(body.action === 'make_capital' ? t('Capital change staged.')
+          : data.summary?.statement || t('Staged.'));
         done?.(data);
         return data;
       } catch (error) {
@@ -526,6 +530,11 @@
         ui.busy = false;
         render();
       }
+    }
+
+    function makeCapital(value, settlement) {
+      if (ui.busy || !settlement) return null;
+      return stage({ action: 'make_capital', nation: value, settlement });
     }
 
     function undoStaged(group) {
@@ -1607,6 +1616,7 @@
 
     function rowMarkup(row) {
       const selected = row.value === ui.selected;
+      const settlements = selected ? (row.settlements || []).filter(place => place.id !== row.capital?.id) : [];
       const capital = row.capital?.name ? t('Capital {name}', { name: row.capital.name }) : t('No capital named');
       const merges = nations().filter(other => other.value !== row.value)
         .map(other => `<option value="${other.value}">${escape(other.name)}</option>`).join('');
@@ -1633,6 +1643,14 @@
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="merge" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Merge">Merge</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Remove">Remove</button>
           </div>
+          ${settlements.length ? `<div class="nations-row-buttons">
+            <label data-i18n="Settlement">Settlement
+              <select data-nations-field="capital-destination" data-nation="${row.value}">
+                ${settlements.map(place => `<option value="${escape(place.id)}">${escape(place.name)}</option>`).join('')}
+              </select>
+            </label>
+            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="make-capital" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Make capital">Make capital</button>
+          </div>` : ''}
           ${tongueMarkup(row)}
           ${row.powers && ui.powers?.value === row.value
             ? powersMarkup(ui.powers.values, 'row', { saved: row.powers }) : ''}
@@ -1641,6 +1659,9 @@
     }
 
     function stagedLabel(operation) {
+      if (operation.action === 'make_capital') {
+        return t('Make {name} the capital', { name: operation.feature_name });
+      }
       return operation.feature_action_label || (operation.action === 'remove'
         ? t('Remove {name}', { name: operation.feature_name || t('a nation') }) : t('Nation edit'));
     }
@@ -1769,6 +1790,10 @@
         render();
       } else if (action === 'rename') rename(value, 'nation');
       else if (action === 'rename-capital') rename(value, 'capital');
+      else if (action === 'make-capital') {
+        const destination = body()?.querySelector('[data-nations-field="capital-destination"]');
+        makeCapital(value, destination?.value);
+      }
       else if (action === 'reset-colour') recolour(value, null);
       else if (action === 'undo-colour') undoInstant();
       else if (action === 'describe') {
@@ -1952,7 +1977,7 @@
 
     const controller = {
       init, dispose, open, close, toggle, render, load, sync: scheduleOverlay,
-      startAdd, startPaint, apply, isOpen,
+      startAdd, startPaint, makeCapital, apply, isOpen,
       // A new nation with its capital at a place: the map click, without the map.
       addAt: (lat, lon) => { startAdd(); placeCapital({ lat: Number(lat), lon: Number(lon) }); },
       select: value => {

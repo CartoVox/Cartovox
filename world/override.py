@@ -3126,6 +3126,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     feature_order = (_continuity.keep_features(names_before, _pre, grid, float(cfg.radius_km))
                      if continuing else None)
     named = forge.name_world(_pre, hyd, fantasy=fant, settle=settle)
+    if getattr(settle, "capital_moves", None):
+        named["capital_moves"] = dict(settle.capital_moves)
     # An imported map that was saved with a name names its world; the
     # author's own rename, a lore override, still comes after it.
     from .imported_structure import world_name as _imported_world_name

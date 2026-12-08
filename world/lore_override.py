@@ -549,8 +549,13 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
         # Capital names are duplicated in generated realm lore. Include that
         # canonical value in the same substitution map; local settlements do
         # not have a realm object and are still valid stable-name targets.
-        idx = _index_of_realm(realms, target)
-        if idx is None:
+        from .nations import capital_moves
+        moves = capital_moves(names or {})
+        realm_key = next((realm for realm, city in moves.items() if city == target), None)
+        if realm_key is None and target not in moves and str(key) not in moves:
+            realm_key = target
+        idx = _index_of_realm(realms, realm_key) if realm_key else None
+        if idx is None and realm_key == target:
             idx = _index_of_realm(realms, str(key))
         if idx is not None:
             old = str(realms[idx].get("capital", ""))
@@ -1043,6 +1048,10 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
             for field, value in fields.items():
                 if field in (FIELD_STATUS_KEY, "government", "government_design"):
                     continue
+                if field == "capital" and r.get("provenance", {}).get("realm_owner_id") is not None:
+                    from .nations import capital_moves
+                    if f"C{r['provenance']['realm_owner_id'] + 1}" in capital_moves(names or {}):
+                        continue
                 if field == "name":
                     continue  # a realm is renamed under renames, so its prose and map follow
                 if field == "ruler" and isinstance(value, dict) \
@@ -1128,8 +1137,12 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
         index = _index_of_realm(out.get("realms", []), str(key))
         if index is not None:
             mark_author_fields(out["realms"][index], ["name"])
+    from .nations import capital_moves
+    moves = capital_moves(names or {})
+    capital_realms = {city: realm for realm, city in moves.items()}
     for key in (renames.get("cities") or {}):
-        index = _index_of_realm(out.get("realms", []), str(key))
+        realm_key = capital_realms.get(str(key), str(key) if str(key) not in moves else None)
+        index = _index_of_realm(out.get("realms", []), realm_key) if realm_key else None
         if index is not None:
             mark_author_fields(out["realms"][index], ["capital"])
     for key in (renames.get("cultures") or {}):

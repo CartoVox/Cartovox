@@ -727,6 +727,10 @@ class LoreForge:
         # look there too rather than calling a named town a Frontier Seat.
         towns = getattr(self.civ, "towns", []) or []
 
+        from .nations import capital_moves, civilisation_places
+        moves = capital_moves(self.names)
+        places = dict(civilisation_places(self.civ)) if moves else {}
+
         def capital_for(index, seat):
             if index < len(cradles):
                 return named_cities.get(f"C{index + 1}", f"City {index + 1}")
@@ -757,12 +761,14 @@ class LoreForge:
         for i, cradle in enumerate(seats):
             cid = f"C{i + 1}"
             r_name = named_realms.get(cid, f"Realm of {cid}")
-            cap = capital_for(i, cradle)
+            moved_id = moves.get(cid)
+            cap = named_cities.get(moved_id) or capital_for(i, cradle)
             kind = cradle.get("kind", "rain-fed agrarian heartland")
             gov_options = GOVERNMENT_ALTERNATIVES.get(
                 kind, GOVERNMENT_ALTERNATIVES["rain-fed agrarian heartland"])
             gov_index = int((self.seed + i * 17) % len(gov_options))
             gov_type, gov_desc, title = gov_options[gov_index]
+            cradle = places.get(moved_id, cradle)
             named_government = government_implied_by_name(r_name)
             if named_government is not None:
                 gov_type, gov_desc, title = named_government

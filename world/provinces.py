@@ -219,13 +219,22 @@ def capitals(lore: Mapping[str, Any], summary: Mapping[str, Any],
     seated in a regional centre or a town, so a reader that takes the C tier
     for "capital" called most capitals ordinary towns.
     """
+    from .nations import capital_moves
+    moves = capital_moves(names if names is not None else (summary.get("names") or {}))
     places = {row["id"]: row for row in settlements(summary, names)}
     members = lore.get("realm_settlements") or {}
     out: Dict[str, str] = {}
+    moved = _realm_rows(lore) if moves else {}
+    for key, place in moves.items():
+        row = moved.get(int(key[1:]) - 1) or {}
+        out[place] = str(row.get("id") or f"realm_{key[1:]}")
+    moved_realms = set(out.values())
     for realm in lore.get("realms") or []:
         if not isinstance(realm, Mapping) or not realm.get("id"):
             continue
         realm_id = str(realm["id"])
+        if realm_id in moved_realms:
+            continue
         held = [str(item.get("id") if isinstance(item, Mapping) else item)
                 for item in members.get(realm_id) or []]
         # A world that never listed its realms' towns (an import) is read by

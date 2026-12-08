@@ -98,6 +98,24 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                       if (row.get("row"), row.get("col")) == (seat.get("row"), seat.get("col"))), None)
         if found is not None:
             capitals.append((found[0], found[1], f"C{owner}", found[0]))
+    from .nations import capital_moves, civilisation_places
+    moves = capital_moves(named)
+    if moves:
+        places_by_id = dict(civilisation_places(civ))
+        former = [(cid, site, fallback) for cid, site, key, fallback in capitals
+                  if key in moves and moves[key] != cid]
+        capitals = [(moves[key], places_by_id[moves[key]], key, moves[key])
+                    if key in moves else (cid, site, key, fallback)
+                    for cid, site, key, fallback in capitals]
+        for cid, site, fallback in former:
+            lon, lat = site_lonlat(*site_cell(site), grid.w, grid.h)
+            features.append({
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [round(lon, 4), round(lat, 4)]},
+                "properties": {"id": cid, "name": named_cities.get(cid, fallback), "type": "City",
+                               "character": site.get("kind", "Agrarian Hearth"),
+                               "elevation_m": _place_elevation(site)},
+            })
     for cid, c, realm_key, fallback in capitals:
         # Where it stands in its cell: on its river's bank or its shore.
         lon, lat = site_lonlat(*site_cell(c), grid.w, grid.h)
@@ -774,11 +792,18 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     cradles = getattr(civ, "cradles", [])
     named_cities = named.get("cities", {})
 
-    for i, c in enumerate(cradles, 1):
-        cid = f"C{i}"
+    from .nations import capital_moves, civilisation_places
+    moves = capital_moves(named)
+    drawn = [(f"C{i}", city) for i, city in enumerate(cradles, 1)]
+    if moves:
+        drawn.extend((key, place) for key, place in civilisation_places(civ)
+                     if not key.startswith("C") and key in moves.values())
+    for cid, c in drawn:
+        i = cid[1:]
+        radius = 4 if cid in moves and cid not in moves.values() else 6
         cy, cx = (value * scale for value, scale in zip(site_cell(c), (sy, sx)))
         city_name = named_cities.get(cid, f"City {i}") if isinstance(named_cities, dict) else f"City {i}"
-        svg.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="6" class="city-dot"/>')
+        svg.append(f'    <circle cx="{cx:.1f}" cy="{cy:.1f}" r="{radius}" class="city-dot"/>')
         svg.append(f'    <text x="{cx + 10:.1f}" y="{cy + 4:.1f}" class="city-label">{_svg_escape(city_name)}</text>')
     # No capitals (realms left to the author): draw the regional centres, as
     # the GeoJSON lists them, so the sheet is not a map without a town.

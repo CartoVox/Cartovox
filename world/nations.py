@@ -431,6 +431,65 @@ def _capital_ids(summary: Mapping[str, Any], seats: Mapping[str, Any],
     return out
 
 
+def capital_moves(names: Mapping[str, Any]) -> Mapping[str, str]:
+    """Realm registry id → political capital settlement id for authored moves."""
+    return names.get("capital_moves") or {}
+
+
+def settlement_tier(names: Mapping[str, Any], place_id: str, tier: str) -> str:
+    moves = capital_moves(names)
+    if place_id in moves.values():
+        return "Capital"
+    if place_id in moves and tier == "Capital":
+        return "City"
+    return tier
+
+
+def civilisation_places(civilisation):
+    """Named settlement groups in their registry order."""
+    for prefix, group in (("C", "cradles"), ("s", "secondary"), ("t", "towns")):
+        for index, place in enumerate(getattr(civilisation, group, None) or [], 1):
+            yield f"{prefix}{index}", place
+
+
+def apply_capital_move(grid, land, realm, settlement, operation, moves):
+    """Resolve the nation by its founding seat and the destination by its site."""
+    from .feature_edits import anchor_cell
+    seats = getattr(settlement, "realm_seats", None) or []
+    try:
+        owner = _nearest_seat(grid, seats, operation["target_seat_lat"], operation["target_seat_lon"])
+        cell = anchor_cell(grid, operation)
+    except (KeyError, ValueError):
+        return {"status": "invalid_anchor"}
+    if owner is None:
+        return {"status": "unmatched"}
+    # Settlement continuity gives an exact site precedence over a nearby
+    # place. Registry numbers can be reassigned after a terrain rebuild.
+    from .name_continuity import pair_settlements, settlement_reach_km
+    from .settlement_site import site_lonlat
+    places = dict(civilisation_places(settlement.civ))
+    def point(row, col):
+        lon, lat = site_lonlat(row, col, grid.w, grid.h)
+        return [round(lat, 6), round(lon, 6)]
+    points = {key: point(place["row"], place["col"]) for key, place in places.items()}
+    radius = float(grid.radius_km)
+    matches = pair_settlements({"destination": point(*cell)}, points,
+                               settlement_reach_km(grid, radius), radius)
+    place_id = next(iter(matches), None)
+    if place_id is None:
+        return {"status": "unmatched"}
+    place = places[place_id]
+    cell = int(place["row"]), int(place["col"])
+    if not land[cell] or realm[cell] != owner:
+        return {"status": "unmatched"}
+    if any(index != owner and seat_cell == cell
+           for index, seat_cell in _seat_cells(seats, realm.shape).items()):
+        return {"status": "unmatched"}
+    key = f"C{owner + 1}"
+    moves[key] = place_id
+    return {"status": "applied", "realm_id": owner}
+
+
 def _roster(world_dir: str) -> List[Mapping[str, Any]]:
     roster = read_json(os.path.join(world_dir, "nation_brief.json"), {}) or {}
     rows = roster.get("realms") if isinstance(roster, Mapping) else None
@@ -510,6 +569,15 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
             if value is not None:
                 own_colours[value] = str(fields["colour"]).lower()
     capitals = _capital_ids(summary, seats, height, width)
+    moves = capital_moves(names)
+    from .provinces import settlements
+    places = {place["id"]: place for place in settlements(summary, names)}
+    by_owner: Dict[int, list] = {}
+    for place in places.values():
+        r, c = place["row"], place["col"]
+        if 0 <= r < height and 0 <= c < width and land[r, c] and realm[r, c] >= 0:
+            by_owner.setdefault(int(realm[r, c]), []).append(
+                {"id": f"cities:{place['id']}", "name": place["name"]})
     # The language each nation speaks: as its names were drawn, and as the
     # author has chosen it since (world/realm_tongues.py).
     from .names import family_catalog, family_label, installed_tongues
@@ -567,7 +635,8 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
         seat = realm_seat(world_dir, summary, value)
         cradle = cradles[value] if value < len(cradles) else None
         origin = _origin(cradle, roster, canvas)
-        capital_id = capitals.get(value)
+        moved = places.get(moves.get(key))
+        capital_id = moved["id"] if moved else capitals.get(value)
         cells = int(counts[value]) if value < len(counts) else 0
         area = float(area_by[value]) if value < len(area_by) else 0.0
         anchor = None
@@ -608,9 +677,12 @@ def nation_rows(world_dir: str) -> Dict[str, Any]:
                 "id": f"cities:{capital_id}" if capital_id else None,
                 "name": (str(city_names.get(capital_id) or "") if capital_id
                          else lore_capitals.get(value, "")),
-                "lat": round(seat[0], 4) if seat else None,
-                "lon": round(seat[1], 4) if seat else None,
+                "lat": moved["lat"] if moved else round(seat[0], 4) if seat else None,
+                "lon": moved["lon"] if moved else round(seat[1], 4) if seat else None,
             },
+            **({"founding_seat": {"lat": round(seat[0], 4), "lon": round(seat[1], 4)}}
+               if moved and seat else {}),
+            "settlements": sorted(by_owner.get(value, []), key=lambda place: place["name"].casefold()),
             "colour": realm_colour_hex(value, authored),
             "author_colour": own_colours.get(value),
             "colour_source": colour_source,
@@ -809,7 +881,8 @@ def is_assignment(operation: Mapping[str, Any]) -> bool:
 def apply_assignment(grid, land: np.ndarray, realm: np.ndarray,
                      seats: Sequence[Mapping[str, Any]],
                      operation: Mapping[str, Any],
-                     back: Optional[np.ndarray] = None) -> Dict[str, Any]:
+                     back: Optional[np.ndarray] = None, *,
+                     political_seats: Optional[Mapping[int, tuple]] = None) -> Dict[str, Any]:
     """Give painted ground to a nation, or to the wilderness, in place.
 
     The nation is found again by where its capital stands
@@ -840,6 +913,9 @@ def apply_assignment(grid, land: np.ndarray, realm: np.ndarray,
         return {"status": "invalid", "cells": 0, "reason": str(exc)}
     protected = np.zeros(realm.shape, dtype=bool)
     for index, (row, col) in _seat_cells(seats, realm.shape).items():
+        if index != target:
+            protected[row, col] = True
+    for index, (row, col) in (political_seats or {}).items():
         if index != target:
             protected[row, col] = True
     changed = mask & np.asarray(land, dtype=bool) & ~protected & (realm != target)
@@ -883,7 +959,8 @@ def _saved_seats(rows: Iterable[Mapping[str, Any]], height: int, width: int) -> 
     """The saved seats as rows and columns, indexed by realm value."""
     seats: List[Dict[str, int]] = []
     for row in rows:
-        lat, lon = row["capital"]["lat"], row["capital"]["lon"]
+        seat = row.get("founding_seat") or row["capital"]
+        lat, lon = seat["lat"], seat["lon"]
         while len(seats) < row["value"]:
             seats.append({})
         if lat is None or lon is None:
@@ -922,8 +999,9 @@ def _assign_record(listing, target, geometry: Mapping[str, Any], *, label: str,
     }
     if target:
         record["target_realm_id"] = target["value"]
-        record["target_seat_lat"] = target["capital"]["lat"]
-        record["target_seat_lon"] = target["capital"]["lon"]
+        seat = target.get("founding_seat") or target["capital"]
+        record["target_seat_lat"] = seat["lat"]
+        record["target_seat_lon"] = seat["lon"]
     if first.get("lat") is not None:
         record["lat"], record["lon"] = first["lat"], first["lon"]
     elif target and target["capital"]["lat"] is not None:
@@ -958,6 +1036,34 @@ def stage_operation(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         staged = build_realm_feature_operation(
             world_dir, nation["feature_id"], "remove", expected_revision=revision)
         return staged["operation"]
+
+    if action == "make_capital":
+        from .ui_text import Text
+        from .provinces import settlements
+        nation = _nation(listing, body.get("nation"))
+        destination = body.get("settlement")
+        if not any(place["id"] == destination for place in nation["settlements"]):
+            raise ValueError(Text("Choose a settlement in this nation."))
+        if destination == nation["capital"]["id"]:
+            raise ValueError(Text("This settlement is already the capital."))
+        if any(row["capital"]["id"] == destination for row in listing["nations"]):
+            raise ValueError(Text("This settlement is already a capital."))
+        seat = nation.get("founding_seat") or nation["capital"]
+        if seat["lat"] is None or seat["lon"] is None:
+            raise ValueError(Text("This nation has no seat on the map."))
+        summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        place = next(place for place in settlements(summary) if f"cities:{place['id']}" == destination)
+        if any(index != nation["value"] and cell == (place["row"], place["col"])
+               for index, cell in _seat_cells(seats, realm.shape).items()):
+            raise ValueError(Text("This settlement is another nation’s founding seat."))
+        return {"active_revision": revision, "operations": [{
+            "domain": "settlement", "action": action, "feature_type": "realm",
+            "feature_id": f"settlement:realm-capital:{nation['value']}",
+            "feature_name": place["name"], "realm_id": nation["value"],
+            "target_seat_lat": seat["lat"], "target_seat_lon": seat["lon"],
+            "lat": 90.0 - (place["row"] + 0.5) * 180.0 / grid.h,
+            "lon": (place["col"] + 0.5) * 360.0 / grid.w - 180.0,
+        }], "summary": {"action": action, "changed_cells": 0}}
 
     if action == "remove":
         nation = _nation(listing, body.get("nation"))
@@ -1012,12 +1118,17 @@ def stage_operation(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError("A lasso needs at least three corners")
     probe = dict(geometry)
     if target:
-        probe.update(target="", target_seat_lat=target["capital"]["lat"],
-                     target_seat_lon=target["capital"]["lon"])
+        seat = target.get("founding_seat") or target["capital"]
+        probe.update(target="", target_seat_lat=seat["lat"], target_seat_lon=seat["lon"])
     else:
         probe["target"] = WILDERNESS
+    political_seats = {
+        row["value"]: _cell_of(row["capital"]["lat"], row["capital"]["lon"], grid.h, grid.w)
+        for row in listing["nations"] if row.get("founding_seat")
+    }
     working = realm.copy()
-    result = apply_assignment(grid, land, working, seats, probe, back=_saved_back(world_dir, grid))
+    result = apply_assignment(grid, land, working, seats, probe, back=_saved_back(world_dir, grid),
+                              political_seats=political_seats)
     if result["status"] == "unmatched":
         raise ValueError("That nation's capital could not be found on the saved map")
     if result["status"] not in ("applied", "no_change"):

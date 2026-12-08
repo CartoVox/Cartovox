@@ -20,6 +20,8 @@ def _load_json(path: str, default):
 
 
 def _place_rows(summary: Mapping[str, Any]) -> Iterable[Tuple[str, str, dict]]:
+    from .nations import settlement_tier
+    names = summary.get("names") or {}
     groups = (
         ("C", "Capital", summary.get("cradles") or []),
         ("s", "Regional centre", summary.get("secondary_centres") or []),
@@ -28,7 +30,8 @@ def _place_rows(summary: Mapping[str, Any]) -> Iterable[Tuple[str, str, dict]]:
     for prefix, tier, rows in groups:
         for index, row in enumerate(rows, 1):
             if isinstance(row, Mapping):
-                yield f"{prefix}{index}", tier, dict(row)
+                key = f"{prefix}{index}"
+                yield key, settlement_tier(names, key, tier), dict(row)
 
 
 def travel_places(world_dir: str, town_limit: Optional[int] = None,

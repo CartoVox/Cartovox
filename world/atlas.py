@@ -3207,14 +3207,27 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                       at=(sx + radius, sy - 0.35 * radius), spec=spec,
                       colours=(fill, LETTERING["town_halo"], 2), anchor="left")
 
+    from .nations import capital_moves
+    moves = capital_moves(names)
+    promoted = set(moves.values())
+    demoted = set(moves) - promoted
+
     def letter_capitals():
         if civ is not None:
-            letter_settlements(enumerate(civ.cradles, 1), "C", "capital", "capital",
-                               S_CITY, LETTERING["capital"], rad, LETTERING["capital_leader"])
+            for prefix, places in (("C", civ.cradles), ("s", civ.secondary),
+                                   ("t", getattr(civ, "towns", []))):
+                rows = [(i, place) for i, place in enumerate(places, 1)
+                        if f"{prefix}{i}" in promoted or (prefix == "C" and f"C{i}" not in demoted)]
+                letter_settlements(rows, prefix, "capital", "capital",
+                                   S_CITY, LETTERING["capital"], rad, LETTERING["capital_leader"])
 
     def letter_cities():
         if civ is not None:
-            letter_settlements(enumerate(civ.secondary, 1), "s", "city", "city",
+            rows = [(i, place) for i, place in enumerate(civ.cradles, 1) if f"C{i}" in demoted]
+            letter_settlements(rows, "C", "city", "city",
+                               S_TOWN, INK_LAND, rad * 0.75, LETTERING["city_leader"])
+            rows = [(i, place) for i, place in enumerate(civ.secondary, 1) if f"s{i}" not in promoted]
+            letter_settlements(rows, "s", "city", "city",
                                S_TOWN, INK_LAND, rad * 0.75, LETTERING["city_leader"])
 
     def letter_towns():
@@ -3228,7 +3241,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         # is legibility, not a rule.
         if civ is None:
             return
-        towns = list(enumerate(getattr(civ, "towns", []), 1))
+        towns = [(i, town) for i, town in enumerate(getattr(civ, "towns", []), 1)
+                 if f"t{i}" not in promoted]
         towns.sort(key=lambda it: -float(it[1].get("suitability", 0.0)))
         letter_settlements(towns, "t", "village", "town", S_VILLAGE, LETTERING["village"],
                            rad * 0.6, LETTERING["village_leader"])

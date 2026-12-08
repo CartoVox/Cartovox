@@ -1569,6 +1569,28 @@
       return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/city-builder.html?${escapeHtml(new URLSearchParams({ world_id: worldId, place: String(dossier.id).replace(/^cities:/, '') }).toString())}" title="Open this place as a city at its true site, with its ground, rivers, roads, people and tongue; kept with the world" data-i18n="Open city" data-i18n-attrs="title">Open city</a></div>`;
     }
 
+    function capitalActionHtml(dossier) {
+      if (!context.makeCapital || !state.activeWorldId
+          || !Number.isInteger(dossier.capital_candidate)) return '';
+      return `<div class="place-actions">
+        <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="make-capital">${escapeHtml(t('Make capital'))}</button>
+        <span class="ms-note" role="status" data-gazetteer-capital-status></span>
+      </div>`;
+    }
+
+    async function makeCapital(button) {
+      const dossier = view.dossier;
+      const status = host()?.querySelector('[data-gazetteer-capital-status]');
+      button.disabled = true;
+      try {
+        const staged = await context.makeCapital(forWorld(), dossier.capital_candidate, dossier.id);
+        if (status) status.textContent = staged ? t('Capital change staged. Apply it in Nations or Sculpt.')
+          : t('That edit could not be prepared.');
+      } finally {
+        button.disabled = false;
+      }
+    }
+
     /* A settlement whose city read its ground before the map was rebuilt, or
        before the town moved, offers to read it again; never done on its own
        (world/city_world.py refresh_ground). */
@@ -1748,6 +1770,7 @@
             ${draw.headerHtml(dossier, { arms: !body.armsInInfobox })}
             ${pageActionsHtml(dossier)}
             ${view.worldId && ['cities', 'regionplaces'].includes(dossier.kind) ? placeRowHtml(dossier, view.worldId) : ''}
+            ${capitalActionHtml(dossier)}
             ${view.worldId ? cityGroundHtml(dossier) : ''}
           </header>
           ${body.html}
@@ -1936,6 +1959,8 @@
             subjectName: view.dossier.name || '',
             contentKind: isRealm ? 'realm_arms' : 'monogram',
           });
+        } else if (kind === 'make-capital') {
+          makeCapital(action);
         } else if (kind === 'city-ground') {
           refreshCityGround(action);
         } else if (kind === 'back') back();

@@ -915,7 +915,7 @@ def apply_realm_feature_changes(
     ground to a nation or to the wilderness (world/nations.py). A removed
     realm was never founded (:func:`apply_realm_removals`).
     """
-    from .nations import apply_assignment, is_assignment
+    from .nations import apply_assignment, apply_capital_move, civilisation_places, is_assignment
     from .disc_shape import back_cells
     back = back_cells(grid, getattr(settlement, "cfg", None))
     result = np.asarray(settlement.realm).copy()
@@ -929,16 +929,26 @@ def apply_realm_feature_changes(
             continue
     reports = []
     changed_any = False
+    capital_moves = {}
+    political_seats = {}
     for operation in enabled_operations(operations):
         if (operation.get("domain") != "settlement"
                 or operation.get("feature_type") != "realm"
                 or str(operation.get("action") or "") == "remove"):
             # A removed realm is never founded (apply_realm_removals).
             continue
+        if operation.get("action") == "make_capital":
+            moved = apply_capital_move(grid, land, result, settlement, operation, capital_moves)
+            if moved["status"] == "applied":
+                owner = moved["realm_id"]
+                place = dict(civilisation_places(settlement.civ))[capital_moves[f"C{owner + 1}"]]
+                political_seats[owner] = (int(place["row"]), int(place["col"]))
+            reports.append(_result(operation, **moved, action="make_capital"))
+            continue
         if is_assignment(operation):
             painted = apply_assignment(
                 grid, land, result, getattr(settlement, "realm_seats", None) or [],
-                operation, back=back)
+                operation, back=back, political_seats=political_seats)
             if painted["status"] == "applied":
                 changed_any = True
             reports.append(_result(
@@ -959,8 +969,13 @@ def apply_realm_feature_changes(
         except (TypeError, ValueError):
             expected_id = None
         action = str(operation.get("action") or "")
+        protected_cells = protected
+        if political_seats:
+            protected_cells = protected.copy()
+            for cell in political_seats.values():
+                protected_cells[cell] = True
         planned = plan_realm_feature_change(
-            land, result, row, col, action, expected_id, protected)
+            land, result, row, col, action, expected_id, protected_cells)
         if planned["status"] != "applied":
             reports.append(_result(operation, planned["status"]))
             continue
@@ -970,6 +985,10 @@ def apply_realm_feature_changes(
         reports.append(_result(
             operation, "applied", int(changed.sum()), action=action,
             realm_id=int(planned["old_id"])))
+    if capital_moves:
+        settlement.capital_moves = capital_moves
+    elif "capital_moves" in vars(settlement):
+        del settlement.capital_moves
     if changed_any:
         settlement.realm = result.astype(np.int16)
         if getattr(settlement, "realm_growth_km", None) is not None:

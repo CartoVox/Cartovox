@@ -456,6 +456,8 @@ def name_peoples(grid, story_cfg, civ, settle, view, fields, *, fantasy=None, be
                       realm_tongues=tongues)
     features = continuity.keep_features(before, stats, grid, radius) if before else None
     named = forge.name_world(stats, view.hyd, fantasy=fantasy, settle=settle)
+    if getattr(settle, "capital_moves", None):
+        named["capital_moves"] = dict(settle.capital_moves)
     if features and features["order"]:
         named["feature_order"] = features["order"]
     sites = continuity.current_sites(grid, stats, civ, named, fantasy, settle)
