@@ -64,6 +64,21 @@
     };
   }
 
+  /* A stationary plate shares the map's projection maths without inheriting
+     the World camera's current lens or turn. */
+  function plateProjector(id, lens = globalThis.AtlasMapProjection) {
+    if (!lens || id === 'equirectangular') {
+      return (lon, lat) => ({x: (lon + 180) / 360 * PLATE_WIDTH, y: (90 - lat) / 180 * PLATE_HEIGHT});
+    }
+    const project = (lon, lat) => {
+      const {x, y} = lens.toFraction(id, lon, lat);
+      return {x: x * PLATE_WIDTH, y: y * PLATE_HEIGHT};
+    };
+    project.splitStep = (...points) => lens.splitStep(id, ...points);
+    project.ringPieces = points => lens.ringPieces(id, points);
+    return project;
+  }
+
   /* A projector for a regional window [south, north, west, east]; a point
      outside the window projects to null, as the regional surfaces expect. */
   function windowProjector(bounds) {
@@ -94,14 +109,15 @@
     // the jump looks: the run is drawn up to the lobe's edge and on from
     // the next one's, never across the sky between them.
     const lens = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
-    const faceted = project === projectWorld && Boolean(lens?.isActive?.() && lens.activeSplitStep);
+    const splitStep = project.splitStep
+      || (project === projectWorld && lens?.isActive?.() ? lens.activeSplitStep : null);
     (coordinates || []).forEach((point, index) => {
       const lon = Number(point?.[0]);
       const lat = Number(point?.[1]);
       const projected = Number.isFinite(lon) && Number.isFinite(lat) ? project(lon, lat) : null;
       const last = current[current.length - 1];
-      if (faceted && last && projected) {
-        for (const [before, after] of lens.activeSplitStep(last.lon, last.lat, lon, lat)) {
+      if (splitStep && last && projected) {
+        for (const [before, after] of splitStep(last.lon, last.lat, lon, lat)) {
           current.push({ ...project(before.lon, before.lat), lon: before.lon, lat: before.lat, index });
           if (current.length > 1) out.push(current);
           current = [{ ...project(after.lon, after.lat), lon: after.lon, lat: after.lat, index }];
@@ -130,7 +146,9 @@
      gap; elsewhere the points as they are, split at the seam as a line is. */
   function ringRuns(coordinates, project = projectWorld) {
     const lens = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
-    const pieces = project === projectWorld && lens?.isActive?.() ? lens.activeRingPieces?.(coordinates || []) : null;
+    const ringPieces = project.ringPieces
+      || (project === projectWorld && lens?.isActive?.() ? lens.activeRingPieces : null);
+    const pieces = ringPieces?.(coordinates || []);
     if (pieces) {
       return pieces.filter(piece => piece.length >= 3)
         .map(piece => piece.map(([x, y]) => ({ x: x * PLATE_WIDTH, y: y * PLATE_HEIGHT })));
@@ -308,7 +326,7 @@
 
   return {
     PLATE_WIDTH, PLATE_HEIGHT, DEFAULT_COLOUR, COLOUR_VARIABLES,
-    projectWorld, windowProjector, segments, ringRuns, pointsAttribute, handleIndexes,
+    projectWorld, plateProjector, windowProjector, segments, ringRuns, pointsAttribute, handleIndexes,
     pathMarkup, handleMarkup, pointMarkup, shapeMarkup,
     lengthKm, areaKm2, measure,
   };

@@ -171,6 +171,9 @@
     const annotations = context.annotations
       || (typeof globalThis !== 'undefined' ? globalThis.AtlasMapAnnotations : null)
       || (typeof require === 'function' ? require('./map-annotations.js') : null);
+    const projection = globalThis.AtlasMapProjection
+      || (typeof require === 'function' ? require('./map-projection.js') : null);
+    let plate = {id: 'equirectangular', project: annotations.projectWorld};
     const planetRadiusKm = () => Number(state.activeWorldData?.summary?.planet?.radius_km) || 6371;
     const formatKm = km => (typeof context.displayUnit === 'function'
       ? context.displayUnit('distance-km', km, 0) : `${deviceNumber(Math.round(km))} km`);
@@ -748,14 +751,16 @@ function chronicleEventGeometry(event, historical = false, change = '', labelled
       // A shared spot's "1·2" needs a wider dot than one number does.
       radius: 7 + Math.max(0, String(number ?? '').length - 2) * 2.5,
       labelOffset: 11, label: labelled ? shownTitle(event) : '', badge: number ?? '',
-      title: said, attributes: event.id ? {'data-chronicle-marker': event.id} : {},
-    });
+      title: said, attributes: event.id ? {
+        'data-chronicle-marker': event.id, role: 'button', tabindex: '0', 'aria-label': said,
+      } : {},
+    }, plate.project);
   }
   if ((geometry.type === 'line' || geometry.type === 'area') && geometry.coordinates?.length >= 2) {
     return annotations.pathMarkup(geometry.coordinates, {
       line: classes, colourVar: annotations.COLOUR_VARIABLES.event, colour: event.colour,
       title: event.title, closed: geometry.type === 'area',
-    });
+    }, plate.project);
   }
   return '';
 }
@@ -811,7 +816,7 @@ function chronicleLabels(rows, overlay, numbers = chronicleMarkerNumbers(rows)) 
   for (const row of [...rows].sort(order)) {
     const geometry = row.event.geometry || {};
     if (geometry.type !== 'point' || !(geometry.coordinates?.length >= 2)) continue;
-    const projected = annotations.projectWorld(Number(geometry.coordinates[0]), Number(geometry.coordinates[1]));
+    const projected = plate.project(Number(geometry.coordinates[0]), Number(geometry.coordinates[1]));
     if (!projected) continue;
     const title = shownTitle(row.event);
     const point = {x: projected.x, y: projected.y, radius: 7, historical: row.historical};
@@ -873,21 +878,35 @@ function chronicleDraftMarkup() {
     colour: '#ffffff', geometry: { type: geometry,
       coordinates: geometry === 'point' ? points[0] : points } };
   const handles = points.map(point => {
-    const { x, y } = annotations.projectWorld(point[0], point[1]);
+    const { x, y } = plate.project(point[0], point[1]);
     return `<circle class="chronicle-draft-point" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4"></circle>`;
   }).join('');
   return chronicleEventGeometry(event) + handles;
 }
 
 
-/* A whole-world base sheet in the projection its catalogue view declares,
-   without the data sheet's title band. The lens is set to match so tracks,
-   events and pins land on the ground they name. */
-function presentedSheet(url, view) {
-  if (!url) return url;
-  const projection = String(view?.projection?.id || 'equirectangular');
-  (typeof window !== 'undefined' ? window : globalThis).AtlasMapProjection?.setActive?.(projection);
-  return `${url}${url.includes('?') ? '&' : '?'}caption=0`;
+/* The base sheet and the marks above it use the same stationary lens. */
+function presentedSheet(view) {
+  const id = view?.projection?.id || 'equirectangular';
+  plate = {id, project: annotations.plateProjector?.(id, projection) || annotations.projectWorld};
+  const url = view ? mapViewUrl(view) : '';
+  return url ? `${url}${url.includes('?') ? '&' : '?'}caption=0` : '';
+}
+
+/* clientX/Y and the SVG screen matrix both use CSS pixels. Inverting that
+   matrix takes the browser's current layout and transforms back to plate
+   units, before undoing the sheet's geographic projection. */
+function chroniclePointer(overlay, event) {
+  const matrix = overlay.getScreenCTM();
+  if (!matrix) return null;
+  const client = overlay.createSVGPoint();
+  client.x = event.clientX;
+  client.y = event.clientY;
+  const point = client.matrixTransform(matrix.inverse());
+  const {x, y, width, height} = overlay.viewBox.baseVal;
+  const fx = (point.x - x) / width, fy = (point.y - y) / height;
+  if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return null;
+  return projection?.fromFraction(plate.id, fx, fy);
 }
 
 function renderChronicleMap() {
@@ -905,7 +924,7 @@ function renderChronicleMap() {
     const views = data ? chronicleMapViews() : [];
     const relief = views.find(row => row.id === 'relief');
     const ground = (running && relief) || views.find(row => row.id === 'style_realms') || relief;
-    const groundUrl = ground ? presentedSheet(mapViewUrl(ground), ground) : '';
+    const groundUrl = presentedSheet(ground);
     if (groundUrl) {
       if (el.image?.getAttribute('src') !== groundUrl) el.image.src = groundUrl;
     } else el.image?.removeAttribute('src');
@@ -937,8 +956,8 @@ function renderChronicleMap() {
   const view = views.find(row => row.id === wanted)
     || views.find(row => row.id === 'style_realms')
     || views.find(row => row.id === 'relief') || views[0];
-  if (view) {
-    const url = presentedSheet(mapViewUrl(view), view);
+  const url = presentedSheet(view);
+  if (url) {
     if (el.image?.getAttribute('src') !== url) el.image.src = url;
     el.empty?.classList.add('hidden');
   } else {
@@ -949,7 +968,7 @@ function renderChronicleMap() {
   }
   const events = visibleChronicleEvents();
   const year = byYear() ? chronicleYearNow() : null;
-  const political = historyShown(year) ? history.markup(year) : '';
+  const political = historyShown(year) ? history.markup(year, plate) : '';
   // The run's political map replaces the realms-growing shading: both are
   // the realms in a year, and the run's is what happened.
   const numbers = chronicleMarkerNumbers(events);
@@ -1032,7 +1051,7 @@ function currentGrowth() {
 }
 
 function ringsPath(rings) {
-  return (rings || []).map(ring => (annotations.ringRuns || annotations.segments)(densify(ring), annotations.projectWorld)
+  return (rings || []).map(ring => (annotations.ringRuns || annotations.segments)(densify(ring), plate.project)
     .map(points => `M${annotations.pointsAttribute(points).split(' ').join(' L')}Z`).join('')).join('');
 }
 
@@ -1683,6 +1702,14 @@ function editChronicleEvent(event, era = null) {
   renderChronicleMap();
 }
 
+async function editEventById(id, opener) {
+  const era = state.historicalMapData?.eras.find(row => row.events.some(event => event.id === id));
+  const event = era?.events.find(row => row.id === id);
+  if (!event || !await mayDiscardEvent(id)) return;
+  if (id !== state.historicalEditingEventId || !state.chronicleEventDirty) editChronicleEvent(event, era);
+  openEditor('event', {opener});
+}
+
 /* Keep the drafted history, or begin again from the lore's history after
    setting it aside: either way the eras become the author's to edit. */
 async function initializeChronicle() {
@@ -1935,14 +1962,9 @@ function setupChronicle() {
   listen(el.overlay, 'pointerdown', event => {
     if (!state.historicalDrawing) {
       const year = byYear() ? chronicleYearNow() : null;
-      if (!historyShown(year)) return;
-      const rect = el.overlay.getBoundingClientRect();
-      const fx = (event.clientX - rect.left) / rect.width;
-      const fy = (event.clientY - rect.top) / rect.height;
-      const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
-      const point = projection?.isActive?.() ? projection.activeFromFraction(fx, fy)
-        : {lon: fx * 360 - 180, lat: 90 - fy * 180};
-      if (point && Number.isFinite(point.lon) && Number.isFinite(point.lat)) {
+      if (!historyShown(year) || event.target?.closest?.('[data-chronicle-marker]')) return;
+      const point = chroniclePointer(el.overlay, event);
+      if (point) {
         // A border's story is read, so it is told in Read.
         if (chronicleContext() !== 'read') setChronicleContext('read');
         history.trace(point.lon, point.lat, year);
@@ -1950,10 +1972,9 @@ function setupChronicle() {
       return;
     }
     if (!activeHistoricalEra()) return;
-    const rect = el.overlay.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-    state.historicalDrawPoints.push([x * 360 - 180, 90 - y * 180]);
+    const point = chroniclePointer(el.overlay, event);
+    if (!point) return;
+    state.historicalDrawPoints.push([point.lon, point.lat]);
     if (el.eventGeometry.value === 'point') state.historicalDrawing = false;
     const required = el.eventGeometry.value === 'point' ? 1 : el.eventGeometry.value === 'line' ? 2 : 3;
     syncSaveEvent();
@@ -1963,6 +1984,17 @@ function setupChronicle() {
     markEventDraft();
     renderChronicleMap();
   });
+  function openMarker(event) {
+    const marker = event.target?.closest?.('[data-chronicle-marker]');
+    if (!marker || state.historicalDrawing) return;
+    if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    const id = marker.dataset.chronicleMarker;
+    editEventById(id, () => el.overlay.querySelector(
+      `[data-chronicle-marker="${globalThis.CSS.escape(id)}"]`));
+  }
+  listen(el.overlay, 'click', openMarker);
+  listen(el.overlay, 'keydown', openMarker);
   document.querySelectorAll?.('[data-chronicle-step]').forEach(button => listen(button, 'click', () => {
     if (!el.timeline || el.timeline.disabled) return;
     const current = Number(el.timeline.value);
@@ -2063,13 +2095,7 @@ function setupChronicle() {
     const edit = event.target?.closest?.('[data-chronicle-edit-event]');
     if (!edit) return;
     const id = edit.dataset.chronicleEditEvent;
-    const era = (state.historicalMapData?.eras || []).find(row => (row.events || []).some(item => item.id === id));
-    const row = era?.events.find(item => item.id === id);
-    if (!row) return;
-    if (await mayDiscardEvent(id)) {
-      if (id !== state.historicalEditingEventId || !state.chronicleEventDirty) editChronicleEvent(row, era);
-    }
-    openEditor('event', {opener: eventRow(state.historicalEditingEventId || id)});
+    await editEventById(id, eventRow(id));
   });
   // Dragging an event row into its place in the era, and the keyboard's
   // way to do the same.

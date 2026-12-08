@@ -252,17 +252,16 @@
     }
 
     /* The political overlay for a year, or '' when the run does not reach it. */
-    function markup(year) {
+    function markup(year, plate) {
       if (!covers(data.eras, year) || !annotations) return '';
-      const projection = (typeof globalThis !== 'undefined' && globalThis.AtlasMapProjection?.isActive?.())
-        ? `${globalThis.AtlasMapProjection.activeId?.()}:${globalThis.AtlasMapProjection.centreLongitude?.()}` : 'plain';
-      const key = `${data.eras.key}|${projection}`;
+      const mapAnnotations = plate ? {...annotations, projectWorld: plate.project} : annotations;
+      const key = `${data.eras.key}|${plate?.id || 'equirectangular'}`;
       if (data.pathsKey !== key) {
-        data.paths = geometryPaths(data.eras, annotations);
+        data.paths = geometryPaths(data.eras, mapAnnotations);
         data.pathsKey = key;
       }
       const highlight = data.why?.found && data.why.year === year ? data.why.edge : null;
-      return politicalMarkup(data.eras, year, {annotations, paths: data.paths, highlight});
+      return politicalMarkup(data.eras, year, {annotations: mapAnnotations, paths: data.paths, highlight});
     }
 
     const active = year => covers(data.eras, year);

@@ -86,8 +86,8 @@ def test_chronicle_lifecycle_registers_once_disposes_and_stops_playback():
     # Undo and Redo add one click listener each; the participant picker one.
     # Ordering the era's events by drag (start, over, drop, end) and by the
     # keyboard adds five. The drafted history's Keep and Start from a blank
-    # page add one each.
-    assert len(result["added"]) == 69
+    # page add one each. Map markers own a click and a keyboard listener.
+    assert len(result["added"]) == 71
     assert result["removed"].count(["clear", 47]) == 1
     assert sorted(row[1:] for row in result["removed"] if row[0] == "remove") == sorted(
         row[1:] for row in result["added"]

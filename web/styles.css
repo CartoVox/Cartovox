@@ -7272,6 +7272,8 @@ circle.regional-sculpt-stroke.is-lower { fill: #7fb2e0; }
 .chronicle-map > img:not([src]) { display: none; }
 .chronicle-map > svg { touch-action: none; }
 .chronicle-event circle { fill: var(--event-colour); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
+[data-chronicle-marker] { cursor: pointer; }
+[data-chronicle-marker]:focus-visible circle { stroke: var(--accent); stroke-width: 3; }
 /* An event's title on the Chronicle map: on its mark (a draft) or placed
    clear of the others in their own layer (chronicle-views.js placeLabels). */
 .chronicle-event text,
@@ -7455,7 +7457,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .chronicle-event-list i { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--event-colour); }
 .chronicle-event-list span { min-width: 0; }
 .chronicle-event-list strong,
-.chronicle-event-list small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chronicle-event-list small { display: block; white-space: normal; overflow-wrap: anywhere; }
 .chronicle-event-list strong { font-size: var(--text-sm); font-weight: 600; }
 .chronicle-event-list small { margin-top: 2px; color: var(--ink-3); font-size: var(--text-2xs); }
 /* Where an event came from reads the same in the list and the editor. */
@@ -7868,13 +7870,16 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 
 /* ========================================================== naming studio == */
 
-.name-studio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 22px; }
+.name-studio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; margin-top: 22px; }
 .name-record {
+  min-width: 0;
   padding: var(--space-4);
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--bg-raised);
+  overflow-wrap: anywhere;
 }
+.name-record .btn, .name-review-heading .btn { max-width: 100%; height: auto; white-space: normal; }
 .name-record.has-conflict { border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 .dossier-content .name-record h3 { margin: var(--space-1) 0 2px; color: var(--ink); font-size: var(--text-xl); }
 .dossier-content .name-record p { margin: 0 0 10px; font-family: var(--sans); font-size: var(--text-sm); line-height: 1.45; }
@@ -7883,7 +7888,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .name-warning .severity-high { border-color: color-mix(in srgb, var(--danger) 38%, transparent); color: var(--danger); }
 .name-review-dashboard { margin: 22px 0 28px; padding: var(--space-4); border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-raised); }
 .name-review-dashboard > p { color: var(--ink-3); font-size: var(--text-sm); }
-.name-review-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.name-review-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
 .name-review-heading h2 { margin-top: var(--space-1); font-size: var(--text-xl); }
 .name-review-group { margin-top: 10px; border-top: 1px solid var(--line); }
 .name-review-group > summary { display: flex; justify-content: space-between; gap: var(--space-3); padding: 10px 2px; cursor: pointer; color: var(--ink-2); }
