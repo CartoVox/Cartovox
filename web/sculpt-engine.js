@@ -439,7 +439,7 @@
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
     'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa', 'weather',
-    'crater', 'erode', 'shore', 'stamp',
+    'crater', 'erode', 'shore', 'stamp', 'deterrace', 'reterrace',
   ]);
   /* Erode routes the whole planet's water (world/sculpt_stroke.eroded_ground),
      which the browser does not run under the pointer: the server measures
@@ -489,9 +489,11 @@
       deltaM: numberIn(op.delta_m, 400, -12000, 12000),
       targetM: numberIn(op.target_m, 0, -12000, 12000),
       stepM: numberIn(op.step_m, 250, 10, 5000),
+      softness: numberIn(op.softness, 0.2, 0, 1),
       scaleKm: numberIn(op.scale_km, 0, 0, 5000),
-      affect: ['all', 'land', 'sea'].includes(op.affect) ? op.affect : 'all',
-      keepCoast: Boolean(op.keep_coast),
+      affect: op.tool === 'deterrace' ? 'land'
+        : ['all', 'land', 'sea'].includes(op.affect) ? op.affect : 'all',
+      keepCoast: op.tool !== 'deterrace' && Boolean(op.keep_coast),
       // Overwrite: Paint land and Paint sea set the ground to their target
       // both ways (world/sculpt_stroke.OVERWRITE_TOOLS).
       overwrite: op.overwrite === true && OVERWRITE_TOOLS.includes(op.tool),
@@ -502,6 +504,8 @@
       // A filled polygon's corners (world/sculpt_stroke.py: fill "polygon").
       polygon: op.fill === 'polygon' && op.tool !== 'cliff'
         ? nodes.map(node => ({ lat: node[0], lon: node[1] })) : null,
+      whole: op.fill === 'whole' && ['deterrace', 'reterrace'].includes(op.tool),
+      area: op.terrace_area,
       seed: pathSeed((op.path || []).map(node => ({ lat: node.lat, lon: node.lon })),
         op.detail_seed),
       // A crater's own settings (world/craters.py).
@@ -556,6 +560,36 @@
       touch. `segmentRange` limits evaluation to segments [from, to) so a
       live stroke can add one segment at a time. */
   function strokeWeights(grid, params, weights, segmentFrom = 0, side = null) {
+    if (params.whole) {
+      if (!params.area) weights.fill(1);
+      else {
+        const { lat, lon, boxes, outline_km: outline, reach_km: reach, sheet } = params.area;
+        const laea = globalThis.AtlasLaea || (typeof module !== 'undefined'
+          ? require('./map-projection-laea.js') : null);
+        if (!laea) return null;
+        for (let row = 0; row < grid.h; row += 1) {
+          for (let col = 0; col < grid.w; col += 1) {
+            const a = grid.latDeg[row], b = grid.lonDeg[col];
+            const point = sheet ? laea.sheetForward(a, b, lat, lon, sheet)
+              : laea.forward(a, b, lat, lon, grid.radiusKm);
+            if (!point) continue;
+            const { x, y } = point;
+            let inside = false;
+            if (boxes) {
+              inside = (reach == null || Math.hypot(x, y) <= reach)
+                && boxes.some(([x0, x1, y0, y1]) => x >= x0 && x < x1 && y > y0 && y <= y1);
+            } else {
+              for (let i = 0, j = outline.length - 1; i < outline.length; j = i, i += 1) {
+                const [ax, ay] = outline[i], [bx, by] = outline[j];
+                if ((ay > y) !== (by > y) && x < ax + (y - ay) * (bx - ax) / (by - ay)) inside = !inside;
+              }
+            }
+            if (inside) weights[row * grid.w + col] = 1;
+          }
+        }
+      }
+      return [0, grid.h - 1];
+    }
     if (params.polygon) return polygonWeights(grid, params.polygon, weights, params);
     if (params.tool === 'stamp') return stampWeights(grid, params, weights);
     const { nodes, radiusKm, hardness, pressure } = params;
@@ -685,6 +719,75 @@
     return (floor + riser) * stepM;
   }
 
+  // world/sculpt_terrace.py. A soft riser widens from a sharp jump to
+  // the original slope; the centre always sits at the half-step.
+  function reterraceHeight(height, stepM, softness) {
+    if (softness === 1) return height;
+    const level = height / stepM;
+    if (softness === 0) return Math.floor(level + 0.5) * stepM;
+    const lower = Math.floor(level);
+    const riser = clip((level - lower - (1 - softness) / 2) / softness, 0, 1);
+    const eased = riser * riser * (3 - 2 * riser);
+    return (lower + riser * softness + eased * (1 - softness)) * stepM;
+  }
+
+  /** Reconstruct flat treads from their two flanks, as sculpt_terrace.py
+      does. Scan rows from a break so a tread joining across the seam is
+      one run. Keep a one-cell ring at the shoreline at its original height. */
+  function deterracedGround(grid, field) {
+    const { w, h } = grid;
+    const epsilon = 0.05;
+    const change = new Float64Array(field.length);
+    const votes = new Uint8Array(field.length);
+    function scan(origin, length, stride, wrap) {
+      const value = i => field[origin + (i % length) * stride];
+      let start = 0;
+      if (wrap) {
+        while (start < length && Math.abs(value(start + length - 1) - value(start)) <= epsilon) {
+          start += 1;
+        }
+        if (start === length) return;
+      }
+      const stop = start + length;
+      for (let from = start; from < stop;) {
+        let end = from + 1;
+        while (end < stop && Math.abs(value(end) - value(end - 1)) <= epsilon) end += 1;
+        if (end - from >= 2 && (wrap || (from > 0 && end < stop))) {
+          const a = value(from + length - 1), b = value(end);
+          if (a > 0 && b > 0) {
+            for (let i = from; i < end; i += 1) {
+              const first = a - value(i), last = b - value(i);
+              if ((first < -epsilon && last > epsilon) || (last < -epsilon && first > epsilon)) {
+                const at = origin + (i % length) * stride;
+                const along = (i - from + 0.5) / (end - from);
+                change[at] += 0.5 * (first + (last - first) * along);
+                votes[at] += 1;
+              }
+            }
+          }
+        }
+        from = end;
+      }
+    }
+    const wrapX = grid.wraps !== false, wrapY = grid.wrapsY === true;
+    for (let row = 0; row < h; row += 1) scan(row * w, w, 1, wrapX);
+    for (let col = 0; col < w; col += 1) scan(col, h, w, wrapY);
+    for (let row = 0; row < h; row += 1) {
+      for (let col = 0; col < w; col += 1) {
+        const i = row * w + col;
+        let inland = votes[i] > 0 && field[i] > 0
+          && (wrapY || (row > 0 && row < h - 1)) && (wrapX || (col > 0 && col < w - 1));
+        for (let dy = -1; dy <= 1 && inland; dy += 1) {
+          for (let dx = -1; dx <= 1; dx += 1) {
+            inland = inland && field[((row + dy + h) % h) * w + (col + dx + w) % w] > 0;
+          }
+        }
+        change[i] = inland ? field[i] + change[i] / votes[i] : field[i];
+      }
+    }
+    return change;
+  }
+
   function noiseFrequency(radiusKm, scaleKm, planetRadiusKm) {
     const wavelength = scaleKm ? scaleKm : Math.max(10, radiusKm * 0.45);
     return clip(planetRadiusKm / Math.max(1, wavelength), 2, 400);
@@ -726,6 +829,10 @@
         ? base + (params.targetM - base) * weight * strength : base;
     } else if (tool === 'terrace') {
       next = base + (terraceHeight(base, params.stepM) - base) * weight * strength;
+    } else if (tool === 'reterrace') {
+      next = base + (reterraceHeight(base, params.stepM, params.softness) - base) * weight * strength;
+    } else if (tool === 'deterrace') {
+      next = base + (soft[index] - base) * weight * strength;
     } else if (tool === 'cliff') {
       // The weight already carries the face and the tableland (strokeWeights).
       next = base + weight * amount;
@@ -762,6 +869,7 @@
     if (params.tool === 'smooth' || params.tool === 'weather' || params.tool === 'shore') {
       extras.soft = smoothKm(grid, field, smoothLengthKm(grid, params.radiusKm));
     }
+    if (params.tool === 'deterrace') extras.soft = deterracedGround(grid, field);
     if (params.tool === 'noise' || params.tool === 'mountains') {
       extras.noise = makeNoise(params.seed);
       extras.freq = noiseFrequency(params.radiusKm, params.scaleKm || 0, grid.radiusKm);
@@ -1312,7 +1420,7 @@
   function applyStroke(grid, out, op) {
     if (MEASURED_TOOLS.includes(op?.tool)) return applyMeasured(grid, out, op);
     const params = strokeParams(op);
-    if (!params.nodes.length) return null;
+    if (!params.nodes.length && !params.whole) return null;
     const weights = new Float64Array(grid.size);
     const span = strokeWeights(grid, params, weights, 0, strokeSide(grid, params));
     if (!span) return null;
@@ -3300,6 +3408,7 @@
     // (sculpt-ground-live.js, world/continent_sculpt.stroke_ground).
     shoreShare,
     terraceHeight,
+    reterraceHeight,
     noiseFrequency,
     cliffFace,
     KEEP_COAST_MARGIN_M,

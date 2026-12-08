@@ -53,6 +53,8 @@
     { id: 'raise', label: 'Raise', height: true },
     { id: 'lower', label: 'Lower', height: true },
     { id: 'smooth', label: 'Smooth' },
+    { id: 'deterrace', label: 'Deterrace', terracePass: true },
+    { id: 'reterrace', label: 'Re-terrace', terracePass: true },
     { id: 'weather', label: 'Wear' },
     { id: 'shore', label: 'Smooth coast' },
     { id: 'flatten', label: 'Flatten', target: true },
@@ -388,6 +390,7 @@
     let panel = null;
     let tool = 'raise';
     const settings = { size: 50, height: 300, target: 200, strength: 0.8,
+      stepM: 300, softness: 0.2,
       craterKind: 'caldera', depthShare: 0.3, keepLake: true,
       stampShape: 'volcano', stampBlend: 'add', stampTurn: 0, stampDig: false, stampImage: null,
       stampHardness: STAMP_HARDNESS,
@@ -620,6 +623,13 @@
             <input type="number" id="continent-sculpt-target" min="-6000" max="6000" step="0.001"></label>
           <label class="continent-field" id="continent-sculpt-strength-field"><span>${escapeHtml(t('Strength'))}</span>
             <input type="range" id="continent-sculpt-strength" min="0.05" max="1" step="0.05"></label>
+          <label class="continent-field" id="continent-sculpt-step-field" hidden><span></span>
+            <input type="number" id="continent-sculpt-step" step="any"></label>
+          <label class="continent-field" id="continent-sculpt-softness-field" hidden><span>${escapeHtml(t('Softness'))}</span>
+            <input type="range" id="continent-sculpt-softness" min="0" max="100" step="1">
+            <output id="continent-sculpt-softness-value"></output></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="continent-sculpt-terrace-pass"
+                  data-sculpt-action="terrace-pass" hidden>${escapeHtml(t('Stage whole-region pass'))}</button>
           <label class="continent-field" id="continent-sculpt-crater-field" hidden><span>${escapeHtml(t('Kind'))}</span>
             <select id="continent-sculpt-crater-kind">
               <option value="caldera">${escapeHtml(t('Caldera'))}</option>
@@ -832,7 +842,17 @@
       el('continent-sculpt-height-field').hidden = !spec?.height;
       el('continent-sculpt-target-field').hidden = !spec?.target;
       el('continent-sculpt-strength-field').hidden = isDraw() || isMove() || Boolean(spec?.crater)
-        || Boolean(spec?.describe);
+        || Boolean(spec?.describe) || Boolean(spec?.terracePass);
+      el('continent-sculpt-step-field').hidden = tool !== 'reterrace';
+      el('continent-sculpt-softness-field').hidden = tool !== 'reterrace';
+      const pass = el('continent-sculpt-terrace-pass');
+      pass.hidden = !spec?.terracePass || !open?.region;
+      pass.disabled = busy;
+      if (tool === 'reterrace') {
+        win.AtlasSculptPreview?.terraceStepInput(el('continent-sculpt-step'), settings.stepM, t);
+        el('continent-sculpt-softness').value = String(Math.round(settings.softness * 100));
+        el('continent-sculpt-softness-value').textContent = `${Math.round(settings.softness * 100)}%`;
+      }
       el('continent-sculpt-crater-field').hidden = !spec?.crater;
       el('continent-sculpt-lake-field').hidden = !spec?.crater;
       el('continent-sculpt-crater-kind').value = settings.craterKind;
@@ -1019,8 +1039,17 @@
       }
       if (id === 'continent-sculpt-straight') { settings.builtStraight = event.target.checked; return; }
       if (id === 'continent-sculpt-mirror') { setMirror(event.target.value); return; }
+      if (id === 'continent-sculpt-step') {
+        if (event.target.value) settings.stepM = win.AtlasSculptPreview.terraceStepMetres(event.target.value);
+        return;
+      }
       const value = Number(event.target?.value);
       if (!Number.isFinite(value)) return;
+      if (id === 'continent-sculpt-softness') {
+        settings.softness = clamp(value / 100, 0, 1);
+        el('continent-sculpt-softness-value').textContent = `${Math.round(value)}%`;
+        return;
+      }
       if (id === 'continent-sculpt-depth') {
         settings.depthShare = clamp(value, 5, 90) / 100;
         el('continent-sculpt-depth-value').textContent = `${Math.round(value)}%`;
@@ -1104,6 +1133,10 @@
       else if (action === 'finish') finishDrawing();
       else if (action === 'cancel') { gesture = null; sync(); viewer.draw(); }
       else if (action === 'stamp-image') el('continent-sculpt-stamp-file')?.click();
+      else if (action === 'terrace-pass' && !busy && current()?.region && toolSpec()?.terracePass) {
+        gesture = null;
+        measure({ ...strokeEdit(tool, []), fill: 'whole' }, { label: t('Whole region') });
+      }
     }
 
     /* The author's own image for a stamp, read as the World map's Sculptor
@@ -1312,8 +1345,10 @@
       if (toolSpec(strokeTool)?.stamp) return stampEdit(points[0], twin);
       return {
         tool: strokeTool, path: points.map(p => ({ lat: p.lat, lon: p.lon })),
-        radius_km: settings.size, hardness: 0.35, strength: settings.strength,
+        radius_km: settings.size, hardness: 0.35,
+        strength: toolSpec(strokeTool)?.terracePass ? 1 : settings.strength,
         delta_m: settings.height, target_m: settings.target,
+        ...(strokeTool === 'reterrace' ? { step_m: settings.stepM, softness: settings.softness } : {}),
         ...(seed !== undefined ? { detail_seed: seed } : {}),
       };
     }
@@ -1377,7 +1412,7 @@
         const { ok, body } = await (open.region
           ? post(route(open, 'region-sculpt'), {
             region: open.region, level: open.level, edit, pending: folds,
-            step: regionStep(open.info, open.camera.scale, edit.radius_km) })
+            step: edit.fill === 'whole' ? undefined : regionStep(open.info, open.camera.scale, edit.radius_km) })
           : post(route(open, 'continent-sculpt'), { number: open.number, edit, pending: folds }));
         if (current() !== open) return;
         if (!ok && twin) {

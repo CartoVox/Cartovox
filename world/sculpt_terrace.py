@@ -86,15 +86,19 @@ def deterraced_ground(height: np.ndarray, *, wrap_x=False, wrap_y=False,
     return np.where(inland, z + change, z)
 
 
-def region_area(shape):
+def region_area(shape, sheet=None):
     """Keep the extent in its own plane, where polar and seam-crossing
     regions have ordinary outlines. The frame's padding is outside it."""
+    from .flat_closer import sheet_record
+
     return {"lat": shape.lat0, "lon": (shape.lon0 + 180.0) % 360.0 - 180.0,
             **({"boxes": shape.boxes.tolist(), "reach_km": shape.reach_km}
-               if shape.boxes is not None else {"outline_km": shape.outline_km.tolist()})}
+               if shape.boxes is not None else {"outline_km": shape.outline_km.tolist()}),
+            **({"sheet": sheet_record(sheet)} if sheet is not None else {})}
 
 
 def validate_area(raw):
+    from .planar_grid import Sheet
     from .region_maps import RegionShape
 
     if not isinstance(raw, Mapping):
@@ -121,13 +125,22 @@ def validate_area(raw):
         if (outline.ndim != 2 or outline.shape[1] != 2 or not 3 <= len(outline) <= 1500
                 or not np.isfinite(outline).all()):
             raise ValueError
+        sheet = raw.get("sheet")
+        if sheet is not None:
+            w, h = float(sheet["width_km"]), float(sheet["height_km"])
+            if not (0 < w < math.inf and 0 < h < math.inf):
+                raise ValueError
+            wraps = bool(sheet.get("wraps"))
+            sheet = Sheet(w, h, wraps, bool(sheet.get("wraps_y", wraps)))
     except (KeyError, TypeError, ValueError, OverflowError) as exc:
         raise ValueError("A whole-region pass needs its region outline") from exc
-    return RegionShape(lat, lon, 1.0, outline, boxes=boxes, reach_km=reach)
+    area = RegionShape(lat, lon, 1.0, outline, boxes=boxes, reach_km=reach)
+    area.sheet = sheet
+    return area
 
 
 def area_mask(area, lat, lon, radius_km):
     from .frames import LAEAFrame
 
-    frame = LAEAFrame(area.lat0, area.lon0, 1.0, 1, 1, radius_km)
+    frame = LAEAFrame(area.lat0, area.lon0, 1.0, 1, 1, radius_km, sheet=area.sheet)
     return area.contains(*frame.forward_km(lat, lon))

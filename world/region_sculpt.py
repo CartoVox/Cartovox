@@ -164,7 +164,7 @@ def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
     grid = plan["grid"]
     k = paint_step(steps, step)
     if raw.get("fill") == "whole":
-        raw = {**raw, "terrace_area": sculpt_terrace.region_area(plan["shape"])}
+        raw = {**raw, "terrace_area": sculpt_terrace.region_area(plan["shape"], steps[k].frame.sheet)}
         # Use a stored step that fits the measurement budget for the entire
         # extent, even when zoomed in to a finer procedural step.
         fitting = [sf.step for sf in steps[:k + 1]

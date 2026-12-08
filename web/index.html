@@ -3876,6 +3876,8 @@
                         <button class="editor-tool-btn" data-tool="mountains" title="Paint rugged mountains and hills (H)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-mountains"/></svg><span data-i18n="Mountains">Mountains</span></button>
                         <button class="editor-tool-btn" data-tool="roughen" title="Add small-scale relief (R)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-roughen"/></svg><span data-i18n="Roughen">Roughen</span></button>
                         <button class="editor-tool-btn" data-tool="terrace" title="Step slopes into terraces (T)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-terrace"/></svg><span data-i18n="Terrace">Terrace</span></button>
+                        <button class="editor-tool-btn" data-tool="deterrace" title="Turn stepped plateaus into ramps while keeping peaks and coastlines in place." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-smooth"/></svg><span data-i18n="Deterrace">Deterrace</span></button>
+                        <button class="editor-tool-btn" data-tool="reterrace" title="Turn slopes into steps. Softness widens the ramps between steps." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-terrace"/></svg><span data-i18n="Re-terrace">Re-terrace</span></button>
                         <button class="editor-tool-btn" data-tool="cliff" title="Raise one side of a drawn line into a tableland with a sharp scarp (K). Hold Alt to raise the other side." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-cliff"/></svg><span data-i18n="Cliff">Cliff</span></button>
                         <button class="editor-tool-btn" data-tool="paint-land" title="Paint new land up to a height (1). Hold Alt to paint sea." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-land"/></svg><span data-i18n="Land">Land</span></button>
                         <button class="editor-tool-btn" data-tool="paint-sea" title="Paint sea down to a depth: straits, bays, lakes-to-be (2). Hold Alt to paint land." data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-sea"/></svg><span data-i18n="Sea">Sea</span></button>
@@ -4117,6 +4119,19 @@
                         <input type="range" id="editor-step-slider" min="50" max="2000" step="50" value="300">
                         <output id="editor-step-val">300 m</output>
                       </label>
+                      <label class="slider" data-sculpt-control="terrace-step" hidden>
+                        <span></span>
+                        <input type="number" id="editor-terrace-step" step="any">
+                      </label>
+                      <label class="slider" data-sculpt-control="terrace-softness" hidden>
+                        <span data-i18n="Softness">Softness</span>
+                        <input type="range" id="editor-terrace-softness" min="0" max="100" step="1" value="20">
+                        <output id="editor-terrace-softness-val">20%</output>
+                      </label>
+                      <div class="slider sculpt-level-control" data-sculpt-control="terrace-pass" hidden>
+                        <button type="button" id="btn-sculpt-terrace-pass" class="btn btn-secondary btn-sm"
+                                data-i18n="Stage whole-map pass">Stage whole-map pass</button>
+                      </div>
                       <div class="slider" data-sculpt-control="side" hidden>
                         <label class="sculpt-inline-check" title="The left-hand side of the line rises as you draw it. Tick to raise the right-hand side; Alt while painting flips it for one stroke." data-i18n-attrs="title">
                           <input type="checkbox" id="editor-cliff-flip"> <span data-i18n="Raise the right-hand side">Raise the right-hand side</span>

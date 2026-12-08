@@ -54,7 +54,7 @@
      is shown at once too, until the server's measurement replaces it
      (craterGround, the layer's `place`). */
   const LIVE_TOOLS = Object.freeze(['raise', 'lower', 'smooth', 'weather', 'shore', 'flatten',
-    'noise', 'mountains', 'coast', 'land', 'sea', 'terrace', 'cliff', 'canyon', 'mesa', 'stamp']);
+    'noise', 'mountains', 'coast', 'land', 'sea', 'terrace', 'reterrace', 'cliff', 'canyon', 'mesa', 'stamp']);
   /* world/continent_sculpt.REGION_MIN_RADIUS_KM and the World map's own. */
   const REGION_MIN_RADIUS_KM = 0.1;
   const MIN_RADIUS_KM = 5.0;
@@ -265,6 +265,8 @@
       next = h > params.targetM ? h + (params.targetM - h) * w * strength : h;
     } else if (tool === 'terrace') {
       next = h + (engine.terraceHeight(h, params.stepM) - h) * w * strength;
+    } else if (tool === 'reterrace') {
+      next = h + (engine.reterraceHeight(h, params.stepM, params.softness) - h) * w * strength;
     } else if (tool === 'canyon' || tool === 'mesa') {
       const face = w ** 4;
       const target = tool === 'canyon' ? h - amount : params.targetM;

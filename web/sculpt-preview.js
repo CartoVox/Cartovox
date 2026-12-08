@@ -210,6 +210,20 @@
       instruction: 'Drag over a slope; Step sets the height of each tread.',
       defaults: { strength: 0.85 },
     },
+    deterrace: {
+      name: 'Deterrace', kind: 'paint', stroke: 'deterrace',
+      controls: ['radius', 'strength', 'hardness', 'pressure', 'terrace-pass'],
+      description: 'Turn stepped plateaus into ramps while keeping peaks and coastlines in place.',
+      instruction: 'Paint a stroke or stage a pass for the whole map.',
+      defaults: { strength: 1 },
+    },
+    reterrace: {
+      name: 'Re-terrace', kind: 'paint', stroke: 'reterrace',
+      controls: ['radius', 'terrace-step', 'terrace-softness', ...PAINT_CONTROLS.slice(1), 'terrace-pass'],
+      description: 'Turn slopes into steps. Softness widens the ramps between steps.',
+      instruction: 'Paint a stroke or stage a pass for the whole map.',
+      defaults: { strength: 1 },
+    },
     cliff: {
       name: 'Cliff', kind: 'paint', stroke: 'cliff',
       controls: ['radius', 'intensity', 'side', ...PAINT_CONTROLS.slice(1)],
@@ -481,6 +495,10 @@
     if (profile.controls.includes('step')) {
       template.step_m = clamp(number(brush.stepM, 300), 10, 5000);
     }
+    if (tool === 'reterrace') {
+      template.step_m = clamp(number(brush.terraceStepM, 300), 10, 5000);
+      template.softness = clamp(number(brush.terraceSoftness, 0.2), 0, 1);
+    }
     if (profile.controls.includes('side')) {
       template.side = brush.cliffFlip ? 'right' : 'left';
     }
@@ -499,6 +517,23 @@
       template.pressure = brush.pressure;
     }
     return template;
+  }
+
+  // Keep metre values in the edit. Authors can enter round feet exactly
+  // when their interface uses imperial units.
+  function terraceStepInput(input, metres, say) {
+    const units = globalThis.AtlasUnits;
+    const scale = units?.convert('length-m', 1) || 1;
+    input.min = String(Number((10 * scale).toFixed(3)));
+    input.max = String(Number((5000 * scale).toFixed(3)));
+    input.value = String(Number((metres * scale).toFixed(3)));
+    input.labels[0].querySelector('span').textContent = say('Step height ({unit})',
+      { unit: units?.unit('length-m') || 'm' });
+  }
+
+  function terraceStepMetres(value) {
+    return Math.max(10, Math.min(5000, Number(value)
+      / (globalThis.AtlasUnits?.convert('length-m', 1) || 1)));
   }
 
   /* What the pointer does for this tool, in the order it does it. A brush is
@@ -1352,6 +1387,8 @@
     toolKind,
     isPaintTool,
     strokeTemplate,
+    terraceStepInput,
+    terraceStepMetres,
     toolGesture,
     gestureHint,
     brushRadiusForFootprint,

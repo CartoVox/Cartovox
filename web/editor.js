@@ -199,6 +199,8 @@ class MapEditor {
     this.brushTargetM = 0;
     this.brushTargetAuto = true;
     this.brushStepM = 300;
+    this.terraceStepM = 300;
+    this.terraceSoftness = 0.2;
     this.brushScaleKm = 0;
     // Preserve's soft edge: 0 keeps a hard edge.
     this.brushBlendKm = 0;
@@ -687,6 +689,18 @@ class MapEditor {
       'input', event => this.setBrushHardness(event.target.value));
     this.listen(document.getElementById('editor-step-slider'),
       'input', event => this.setBrushStepM(event.target.value));
+    this.listen(document.getElementById('editor-terrace-step'), 'change', event => {
+      if (event.target.value) {
+        this.terraceStepM = window.AtlasSculptPreview.terraceStepMetres(event.target.value);
+      }
+      this.renderTerraceSettings();
+    });
+    this.listen(document.getElementById('editor-terrace-softness'), 'input', event => {
+      this.terraceSoftness = Number(event.target.value) / 100;
+      this.renderTerraceSettings();
+    });
+    this.listen(document.getElementById('btn-sculpt-terrace-pass'), 'click',
+      () => this.stageTerracePass());
     this.listen(document.getElementById('editor-blend-slider'),
       'input', event => this.setBrushBlendKm(this.sliderValue(event.target), { fromSlider: true }));
     this.listen(document.getElementById('editor-scale-slider'),
@@ -1198,6 +1212,7 @@ class MapEditor {
       'distance-km', this.brushRadiusKm, 0);
     if (intensity) intensity.textContent = editorDisplayUnit(
       'length-m', this.brushIntensityM, 0);
+    this.renderTerraceSettings();
     this.renderPendingList();
     this.renderPreviewSummary();
   }
@@ -1223,6 +1238,23 @@ class MapEditor {
     this.recordOperation('elevation_nudges', { mode: 'level', target_m: height });
     this.flashFeedback(editorText('Levelled all land to a plain rising to {height} inland — raise your own ranges on it, or Undo',
       { height: editorDisplayUnit('length-m', height, 0) }));
+  }
+
+  renderTerraceSettings() {
+    const step = document.getElementById('editor-terrace-step');
+    if (step) window.AtlasSculptPreview?.terraceStepInput(step, this.terraceStepM, editorText);
+    const softness = document.getElementById('editor-terrace-softness');
+    if (softness) softness.value = String(Math.round(this.terraceSoftness * 100));
+    const value = document.getElementById('editor-terrace-softness-val');
+    if (value) value.textContent = `${Math.round(this.terraceSoftness * 100)}%`;
+  }
+
+  stageTerracePass() {
+    if (!['deterrace', 'reterrace'].includes(this.activeTool) || !this.liveReadyForBrush()) return;
+    if (this.gesture) this.endGesture();
+    const record = this.brushStrokeTemplate(this.activeTool);
+    delete record.pressure;
+    this.recordOperation('elevation_nudges', { ...record, fill: 'whole' });
   }
 
   /** Choose a tool: the one place the toolbar, the keys and guided repairs
@@ -1354,6 +1386,8 @@ class MapEditor {
       hardness: this.brushHardness,
       targetM: target,
       stepM: this.brushStepM,
+      terraceStepM: this.terraceStepM,
+      terraceSoftness: this.terraceSoftness,
       scaleKm: this.brushScaleKm,
       affect: this.brushAffect,
       keepCoast: this.brushKeepCoast,
@@ -1442,6 +1476,7 @@ class MapEditor {
       controls.add('polygon-sides');
     }
     const strokeShape = document.getElementById('editor-stroke-shape');
+    if (controls.has('terrace-step')) this.renderTerraceSettings();
     if (strokeShape) {
       strokeShape.querySelectorAll('option[value="polygon"], option[value="sided"]')
         .forEach(option => { option.disabled = this.activeTool === 'cliff'; });
@@ -2268,6 +2303,10 @@ class MapEditor {
     if (state.overwrite && window.AtlasSculptPreview.toolProfile(tool)?.controls?.includes('overwrite')) {
       preset.overwrite = true;
     }
+    if (tool === 'reterrace') {
+      preset.terraceStepM = state.terraceStepM;
+      preset.terraceSoftness = state.terraceSoftness;
+    }
     // A meridian mirror keeps its own line: the brush paints back across
     // the meridian it was saved with, wherever the map is framed then.
     if (this.brushMirror === 'meridian') preset.mirrorLon = this.mirrorMeridian;
@@ -2296,6 +2335,9 @@ class MapEditor {
     number(preset.hardness, value => this.setBrushHardness(value));
     number(preset.targetM, value => this.setBrushTargetM(value, { quiet: true }));
     number(preset.stepM, value => this.setBrushStepM(value));
+    number(preset.terraceStepM, value => { this.terraceStepM = Math.max(10, Math.min(5000, value)); });
+    number(preset.terraceSoftness, value => { this.terraceSoftness = Math.max(0, Math.min(1, value)); });
+    if (preset.tool === 'reterrace') this.renderTerraceSettings();
     number(preset.scaleKm, value => this.setBrushScaleKm(value));
     if (preset.affect) this.setBrushAffect(preset.affect);
     this.brushKeepCoast = Boolean(preset.keepCoast);
@@ -8287,7 +8329,8 @@ class MapEditor {
             { sign: operation.tool !== 'noise' })}`
           : ['flatten', 'land', 'sea'].includes(operation.tool)
             ? ` · ${editorText('to {height}', { height: editorDisplayUnit('length-m', Number(operation.target_m || 0), 0) })}`
-            : '';
+            : operation.tool === 'reterrace'
+              ? ` · ${editorDisplayUnit('length-m', operation.step_m, 1)}` : '';
         const filter = !operation.affect || operation.affect === 'all' ? ''
           : ` · ${operation.affect === 'land' ? editorText('land only')
             : operation.affect === 'sea' ? editorText('sea only') : `${operation.affect} only`}`;
@@ -8298,13 +8341,15 @@ class MapEditor {
           : woodland > 0 ? ` · ${editorText('{area} of land', { area: editorDisplayUnit('area-km2', woodland, 0) })}`
             : ` · ${editorText('over the sea, changes nothing')}`;
         button.textContent = `${index + 1} · ${toolName} · `
-          + (filled ? editorText('filled polygon, {count} corners', { count: operation.path?.length || 0 })
+          + (operation.fill === 'whole' ? editorText('Whole map')
+            : filled ? editorText('filled polygon, {count} corners', { count: operation.path?.length || 0 })
             + ` · ${operation.polygon_falloff === 'inward-v1' ? editorText('inward feather') : editorText('hard edge')}`
             : (length >= 1 ? editorText('{length} stroke', { length: editorDisplayUnit('distance-km', length, 0) })
               : editorText('one dab'))
               + ` · ${editorText('{size} brush', { size: editorDisplayUnit('distance-km', operation.radius_km || 0, 0) })}`)
           + change + painted + filter + (operation.keep_coast ? ` · ${editorText('coast kept')}` : '');
-        button.title = filled ? editorText('Show the polygon it fills') : editorText('Show where this stroke ran');
+        button.title = operation.fill === 'whole' ? editorText('Whole map')
+          : filled ? editorText('Show the polygon it fills') : editorText('Show where this stroke ran');
         if (woodland !== null && woodland !== undefined) {
           item.classList.add('is-woodland', `is-${operation.tool}`);
           item.dataset.woodlandKm2 = String(Math.round(woodland));
@@ -8424,6 +8469,7 @@ class MapEditor {
       raise: 'Raise', lower: 'Lower', smooth: 'Smooth', weather: 'Wear', erode: 'Erode', shore: 'Smooth coast', flatten: 'Flatten',
       noise: 'Roughen', mountains: 'Mountains', coast: 'Coast',
       land: 'Paint land', sea: 'Paint sea', terrace: 'Terrace',
+      deterrace: 'Deterrace', reterrace: 'Re-terrace',
       cliff: 'Cliff', canyon: 'Canyon', mesa: 'Mesa',
       forest: 'Forest', clearing: 'Clearing', move_island: 'Move island',
       crater: 'Crater', stamp: 'Stamp',
