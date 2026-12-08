@@ -17,3 +17,23 @@ def test_ordinary_plans_and_encoded_districts_keep_their_pre_area_fingerprints()
                             cwd=ROOT, check=True, capture_output=True, text=True)
     for name, output in json.loads(result.stdout).items():
         assert hashlib.sha256(json.dumps(output, sort_keys=True).encode()).hexdigest() == old[name]
+
+
+def test_area_drives_growth_before_streets_and_quarters_are_filled():
+    from city_node import run
+    run("""
+    for(const [people,areas] of [[3000,[0.18,1.2]], [90000,[3,12]]]){
+      for(const target of areas){
+        const input=inputFor(people);
+        input.recipe.settlement.targetAreaKm2=target;
+        const made=await city.generateCity(input);
+        const rings=made.header.plan.footprint;
+        const built=rings.reduce((sum,r)=>sum+Math.abs(r.reduce((a,p,i)=>{
+          const q=r[(i+1)%r.length];return a+p[0]*q[1]-p[1]*q[0];
+        },0))/2e6,0);
+        assert.ok(Math.abs(built/target-1)<0.08,JSON.stringify({people,target,built}));
+        assert.ok(made.header.population.placed>=people*.90,JSON.stringify(made.header.population));
+        assert.ok(made.header.stats.blocks>0 && made.header.stats.buildings>0);
+      }
+    }
+    """)

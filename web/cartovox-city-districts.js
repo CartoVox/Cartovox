@@ -298,7 +298,7 @@ export function autoPattern(type,d,eras,recipe){
  * {id, cells, boundary, edges, centroid, area_m2, era, type, pattern, density, raw,
  *  ports: [{id, point, dir}], plazas, landmarks, locked, seed?}.
  */
-export function planDistricts(grid,foot,net,{eras,population,intent,centre,satellites=[],field,recipe,quay=null,relief=null}){
+export function planDistricts(grid,foot,net,{eras,population,intent,centre,satellites=[],field,recipe,quay=null,relief=null,groundPerLot=1}){
  const {cols}=grid,cellM2=grid.cell*grid.cell;
  const crossroads=Math.max(0,Math.min(.3,Number(recipe?.worldContext?.crossroads?.growth)||0));
  const landings=crossroads?(net.bridges||[]).flatMap(b=>[b.a,b.b]):[];
@@ -330,7 +330,7 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   const member=i=>label[i]===r.id;
   const loops=traceLoops(grid,member,r.cells);
   const holes=loops.filter(l=>loopArea(l)<0);
-  const big=r.cells.length*cellM2>MAX_DISTRICT_M2||capacity(r)>MAX_DISTRICT_PEOPLE;
+  const big=r.cells.length*cellM2>MAX_DISTRICT_M2*Math.max(1,groundPerLot)||capacity(r)>MAX_DISTRICT_PEOPLE;
   if((!big&&!holes.length)||r.cells.length<minCells*4||r.splits>=8){r.loops=loops;regions.push(r);continue;}
   const m=moments(grid,r.cells);
   // Across the long axis through the middle; through a hole, to open the ring.

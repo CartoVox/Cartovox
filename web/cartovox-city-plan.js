@@ -255,7 +255,7 @@ export const WHOLE_TOWN_MAX=30000;
 const structured=intent=>['eras','arterials','walls','plazas','landmarks'].some(key=>intent[key]?.length)||(intent.districts||[]).some(d=>Array.isArray(d.polygon));
 
 /** Whether a city is planned by districts (the metropolis engine) or as one town. */
-export function usesDistricts(input,intent){return input.recipe.settlement.population>WHOLE_TOWN_MAX||structured(intent);}
+export function usesDistricts(input,intent){return input.recipe.settlement.population>WHOLE_TOWN_MAX||input.recipe.settlement.targetAreaKm2>0||structured(intent);}
 
 /* ---- the ground a city is planned on ---------------------------------------- */
 
@@ -807,7 +807,11 @@ function keptCells(state,grid,eras){
  * built ground would have on open land, and half the side of the sheet it first grows
  * on. A world city asked to grow has its site read at least this wide (city-builder.js).
  */
-export function cityReach(population,intent=null){
+export function cityReach(population,intent=null,targetAreaKm2=null){
+ if(targetAreaKm2>0){
+  const radius=Math.min(20000,1000*Math.sqrt(targetAreaKm2/Math.PI));
+  return {radius,half:Math.min(20000,Math.max(1500,radius*1.9))};
+ }
  const eras=resolveEras(intent?.eras,population);
  const builtHa=eras.reduce((sum,era)=>sum+era.share*population/era.density,0)/MEAN_TYPE_PEOPLE;
  const radius=Math.sqrt(builtHa*10000/Math.PI);
@@ -872,13 +876,24 @@ export function planCity(raw){
  const started=Date.now();
  const recipe=input.recipe,citySeed=recipe.seed>>>0;
  const eras=resolveEras(intent.eras,population);
- const radius=cityReach(population,intent).radius;
+ const targetArea=recipe.settlement.targetAreaKm2;
+ const reach=cityReach(population,intent,targetArea);
+ const {radius}=reach;
+ // Preserve the difference between each era's core and outskirts. Scaling all
+ // capacities together makes growth spend the requested ground across them.
+ let groundPerLot=1;
+ if(targetArea){
+  const usualHa=eras.reduce((sum,era)=>sum+era.share*population/era.density,0)/MEAN_TYPE_PEOPLE;
+  // The site itself is at most 40 km across. A sub-cell target can take one cell.
+  groundPerLot=Math.max(.0001,Math.min(1600,targetArea))*100/usualHa;
+  for(const era of eras)era.density/=groundPerLot;
+ }
  const given=input.terrain?cityGround(input,edits,null):null;
  const authored=(recipe.settlement.coastlineGeometry||[]).map((polygon,i)=>({id:`authored-${i+1}`,kind:'lake',source:'authored',
   polygon:polygon.map(p=>Array.isArray(p)?[p[0],p[1]]:[p.x,p.y])}));
  let ground=given;
  const fieldFor=half=>{
-  if(!given)ground=cityGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:blankCell,heightM:blankHeight});
+  if(!given)ground=cityGround(input,edits,{extent:[-half,-half,2*half,2*half],cellM:targetArea?Math.max(blankCell,Math.ceil(2*half/2048)):blankCell,heightM:blankHeight});
   const known=new Set(ground.field.water.map(w=>w.id));
   // The recipe lays its own river, lake or shore only on ground that has no water: on a
   // world's site or drawn ground the water is the field's (B's siteRecipe rule).
@@ -888,7 +903,7 @@ export function planCity(raw){
  const satellites=satellitesFor(population,citySeed,radius);
  const baseCentres=[{point:[0,0],start:0},...satellites.map(p=>({point:p,start:Det.hypot(p[0],p[1])*.55}))];
  let centres=baseCentres;
- let half=cityReach(population,intent).half,field,grid,foot,links=[];
+ let half=reach.half,field,grid,foot,links=[];
  // A city the ground hems in (a spit, a delta) grows further than a round one; a
  // blank city's sheet widens until the footprint fits.
  for(let attempt=0;attempt<4;attempt++){
@@ -924,7 +939,7 @@ export function planCity(raw){
  const crossings=mainRiver?bridgeSites(field,{maxSpan:bridgeSpan(population),kinds:['river','canal'],bodies:[mainRiver.id],spacing:60}):[];
  const net=planArterials(grid,foot,{centre:[0,0],satellites,population,eras,recipe,intent,harbour:harbours[0]?.shore??null,links,keep:roads,crossings});
  const quayable=quayCells(field,grid);
- const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayable,relief:kept?.relief});
+ const parts=planDistricts(grid,foot,net,{eras,population,intent,centre:[0,0],satellites,field,recipe,quay:quayable,relief:kept?.relief,groundPerLot});
  const rawPeople=parts.districts.reduce((sum,d)=>sum+d.raw,0)||1;
  // People per unit of capacity: set when the city is first planned, then kept, so a
  // district redrawn later neither takes people from the others nor gives them any.
@@ -972,7 +987,7 @@ export function planCity(raw){
   // The harbour whose quays the district reaches: its blocks behind them are warehouses.
   const harbour=harbours.find(h=>h.shore[0]>=x0-h.span-WAREHOUSE_ROW_M&&h.shore[0]<=x1+h.span+WAREHOUSE_ROW_M&&h.shore[1]>=y0-h.span-WAREHOUSE_ROW_M&&h.shore[1]<=y1+h.span+WAREHOUSE_ROW_M);
   const g=[field.heightAt([d.centroid[0]+20,d.centroid[1]])-field.heightAt([d.centroid[0]-20,d.centroid[1]]),field.heightAt([d.centroid[0],d.centroid[1]+20])-field.heightAt([d.centroid[0],d.centroid[1]-20])];
-  return {district:d.id,type:d.type,seed:d.seed??districtSeed(citySeed,d.id),recipe,boundary,edges:d.edges,
+  return {district:d.id,type:d.type,seed:d.seed??districtSeed(citySeed,d.id),recipe,boundary,edges:d.edges,...(targetArea?{groundPerLot}:{}),
    pattern:d.pattern,density:d.density,ports:d.ports.map(p=>({id:p.id,point:[round2(p.point[0]),round2(p.point[1])],dir:[round2(p.dir[0]*1000)/1000,round2(p.dir[1]*1000)/1000]})),
    people:Math.round(d.raw*scale)+extraOf(d.id),...(extraOf(d.id)?{people_extra:extraOf(d.id)}:{}),era:d.era,centre:[round2(d.centroid[0]),round2(d.centroid[1])],
    uphill:Det.hypot(g[0],g[1])>.4?round2(Det.atan2(g[1],g[0])):null,water,...(streams.length?{streams}:{}),...(quays.length?{quays}:{}),
@@ -1003,7 +1018,7 @@ export function planCity(raw){
  // The footprint's outline and the sheet round it, from the plan alone, so a district
  // redrawn later never moves the sheet.
  const cells=[];for(let i=0;i<grid.n;i++)if(foot.inside[i])cells.push(i);
- const footprint=traceLoops(grid,i=>foot.inside[i]===1,cells).filter(loop=>loopArea(loop)>=10000).map(loop=>roundPoints(simplifyRing(loop,grid.cell*.5)));
+ const footprint=traceLoops(grid,i=>foot.inside[i]===1,cells).filter(loop=>loopArea(loop)>=(targetArea?1:10000)).map(loop=>roundPoints(simplifyRing(loop,grid.cell*.5)));
  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
  for(const ring of [...footprint,...network.map(l=>l.points)])for(const p of ring){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
  const pad=Math.max(300,.08*Math.max(x1-x0,y1-y0)),[fx,fy,fw,fh]=field.extent;

@@ -1680,7 +1680,7 @@ function fillBounded(spec){
  const boundary=spec.boundary.map(p=>[p[0],p[1]]),edges=spec.edges||boundary.map(()=>0);
  const density=Math.max(.2,Math.min(3,spec.density||1));
  // A small district has small blocks: at least eight to its ground, as a village has.
- const blockM2=Math.max(500,Math.min((BLOCK_M2[spec.type]||2600)/Math.sqrt(density),area(boundary)/8));
+ const blockM2=Math.max(500,Math.min((BLOCK_M2[spec.type]||2600)*(spec.groundPerLot??1)/Math.sqrt(density),area(boundary)/8));
  const box=ringBox(boundary);
  const plaza=(spec.plazas||[])[0];
  const centre=plaza?plaza.point:spec.centre||centroid(boundary);
@@ -1768,6 +1768,13 @@ function fillBounded(spec){
  if(place)placeWards(blocks,place);
  if(!open)fringeGardens(blocks,boundary,edges,wet,spec);
  const wards=tunedWards(spec.recipe?.townPlan||{});
+ if(spec.groundPerLot){
+  // A sprawling quarter has wider plots with more open ground around each home.
+  for(const ward of Object.values(wards)){
+   ward.lot*=Math.max(.3,spec.groundPerLot);
+   ward.coverage=Math.min(.9,ward.coverage/Math.max(1,spec.groundPerLot));
+  }
+ }
  const dense=open?0:spec.type==='suburb'||spec.type==='farm'?.2:DENSE_BY_ERA[Math.min(DENSE_BY_ERA.length-1,spec.era??0)];
  const lots=blocks.flatMap(b=>b.fringe?[]:subdivideBlock(b,s,{wards,dense}));
  const population=spec.recipe?.settlement?.population||spec.people||1000;
