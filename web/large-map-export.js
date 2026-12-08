@@ -469,7 +469,7 @@
       if (asked !== planRequest || !current) return;
       const estimate = el('#large-map-estimate');
       const start = el('#large-map-start');
-      panel.dataset.plan = ok ? (body.estimate?.fits ? 'fits' : 'refused') : 'error';
+      panel.dataset.plan = ok ? (body.estimate?.fits && body.cost?.fits !== false ? 'fits' : 'refused') : 'error';
       // Strokes are measured on the frame's own proportions.
       if (ok) sheetEditor?.setFrame(body.subject);
       if (!ok) {
@@ -477,17 +477,20 @@
         return;
       }
       const sum = body.estimate || {};
-      estimate.textContent = sum.fits
-        ? t('{width} × {height} px · about {time} · {size} on disk', {
+      const forecast = body.cost;
+      const costText = win.AtlasJobCosts?.text(forecast, forecast?.fits === false ? 'error' : 'text');
+      estimate.textContent = sum.refusal?.reason === 'disk' ? sum.refusal.message
+        : forecast?.fits === false ? costText
+        : t('{width} × {height} px · {size} on disk. {cost}', {
           width: deviceNumber(Number(body.width)), height: deviceNumber(Number(body.height)),
-          time: timeText(sum.seconds), size: bytesText(sum.disk_bytes) })
-        : (sum.refusal?.message || t('This map will not fit on this machine.'));
+          size: bytesText(sum.disk_bytes),
+          cost: costText || t('about {time}', { time: timeText(sum.seconds) }) });
       const detail = el('#large-map-detail');
       if (detail) {
         detail.textContent = detailText(body.detail, body.km_per_px);
         detail.hidden = !detail.textContent;
       }
-      start.disabled = !sum.fits;
+      start.disabled = !sum.fits || forecast?.fits === false;
     }
 
     /* The finished file in the panel: its download and, for a PNG, the
@@ -554,7 +557,8 @@
       });
       if (!ok) {
         if (showing(key)) {
-          el('#large-map-result').textContent = answer.error || t('The large map could not start.');
+          if (answer.cost?.fits === false) panel.dataset.plan = 'refused';
+          el('#large-map-result').textContent = win.AtlasJobCosts?.text(answer.cost, 'error') || answer.error || t('The large map could not start.');
           el('#large-map-start').disabled = panel.dataset.plan !== 'fits';
         }
         return;

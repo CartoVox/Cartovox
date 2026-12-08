@@ -104,12 +104,15 @@
         starting = true;
         setNote(t('Starting to age {world}…', { world: row.name }));
         try {
-          const response = await request('/api/geologic-history/from-world', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ world_id: row.id, extra_myr: years }),
+          const payload = { world_id: row.id, extra_myr: years };
+          const send = (asked, fetch = request) => fetch('/api/geologic-history/from-world', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked),
           });
+          const costs = win.AtlasJobCosts;
+          const response = await (costs ? costs.send(request, send, payload,
+            said => costs.display(node('history-age-world-cost'), said)) : send(payload));
           const job = await response.json();
-          if (!response.ok) throw new Error(job.error || t('Could not age this world'));
+          if (!response.ok) throw new Error(costs?.text(job.cost, 'error') || job.error || t('Could not age this world'));
           if (!job.history_id || !job.job_url) throw new Error(t('The server did not return a geological job'));
           follow(job.history_id);
           setNote(t('Aging {world} by {years} million years. The timeline opens when the eras are saved.', {

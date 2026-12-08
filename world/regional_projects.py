@@ -412,6 +412,49 @@ def _update(world_dir: str, command: Mapping[str, Any], action: str) -> tuple[Di
     return _write_projects(world_dir, data)
 
 
+def _refinement_cost(world_dir, project, projects, factor):
+    from .job_costs import cost, machine_room, refinement_cost
+    from .regional_inheritance import factor_options, parent_for
+    from .regional_refinement_geometry import _extent, fit_factor
+    from .regional_refinement_settings import FACTORS
+    from .regions import world_grid
+    from .ui_text import Text
+
+    grid = world_grid(world_dir)
+    if grid is None:
+        raise ValueError("This world has no saved grid to refine")
+    height, width, _ = grid
+    bounds = project["bounds"]
+    parent = parent_for(project, projects) if project.get("parent_project_id") else None
+    if parent:
+        options = factor_options(world_dir, project, grid, projects)
+        eligible = [row["factor"] for row in options if row["factor"] <= factor]
+        if factor not in FACTORS or not eligible:
+            from .regional_inheritance import status
+            inheritance = status(world_dir, project, projects)
+            raise ValueError(inheritance["message"] if not inheritance["ready"] else
+                             "The child must retain at least its parent's resolution, within the world's 16x limit.")
+        source = parent["refinement"]
+        source_factor = int(source["factor"])
+        parent_cells = math.prod(source["shape"])
+    else:
+        chosen = fit_factor(bounds, factor, height, width)
+        eligible = [candidate for candidate in FACTORS if candidate <= chosen]
+        source_factor = 1
+        parent_cells = height * width
+    rows, cols = _extent(bounds, height * source_factor, width * source_factor)
+
+    def at(target):
+        relative = target // source_factor
+        return refinement_cost(math.ceil(rows) * math.ceil(cols) * relative ** 2, parent_cells)
+
+    peak, seconds = at(eligible[-1])
+    smaller = ((Text("Choose {factor}× refinement.", factor=level), at(level)[0])
+               for level in reversed(eligible[:-1]))
+    return cost(peak, seconds, room=machine_room(reclaim=False), smaller=smaller,
+                fallback=Text("Choose a smaller region or free some memory."))
+
+
 def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str, Any]:
     """Refine or sculpt a child map without holding the projects file.
 
@@ -476,6 +519,11 @@ def _refine(world_dir: str, command: Mapping[str, Any], action: str) -> Dict[str
                 edits = []
             project["refined_edits"] = edits
             factor = int(record.get("requested_factor") or record.get("factor"))
+        if action == "refine":
+            forecast = _refinement_cost(world_dir, project,
+                                        {row["id"]: row for row in data["projects"]}, factor)
+            if forecast["fits"] is False or command.get("estimate_only") is True:
+                return {"cost": forecast}
         refinement = refine_project(world_dir, project, factor)
         with _file_lock(world_dir):
             data = load_regional_projects(world_dir, decorate=False)

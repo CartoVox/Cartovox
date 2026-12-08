@@ -2141,6 +2141,12 @@
           if (doc.hidden) stopHistoryPlayback();
         });
         listen(elements.btnEditHistoryFoundation, 'click', openHistoryEditor);
+        function startCostedHistory(send, payload, costId) {
+          const costs = win.AtlasJobCosts;
+          return costs ? costs.send(request, send, payload,
+            said => costs.display(doc.getElementById(costId), said)) : send(payload);
+        }
+
         async function continueHistory(extra) {
           const history = state.activeGeologicHistory;
           if (historyRunning || continuationBlockedReason(history, extra)) return;
@@ -2148,11 +2154,16 @@
           setRunBusy(true);
           updateRunAvailability();
           try {
-            const response = await request(`/api/geologic-history/${encodeURIComponent(history.id)}/continue`, {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ extra_myr: extra }),
+            const send = (asked, fetch = request) => fetch(`/api/geologic-history/${encodeURIComponent(history.id)}/continue`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked),
             });
+            const response = await startCostedHistory(send, { extra_myr: extra }, 'history-continuation-cost');
             const job = await response.json();
+            if (job.cost?.fits === false) {
+              win.AtlasJobCosts?.display(doc.getElementById('history-continuation-cost'),
+                win.AtlasJobCosts?.text(job.cost, 'error') || job.error);
+              return;
+            }
             if (!response.ok) throw new Error(job.error || t('Could not continue this history'));
             if (!job.history_id || !job.job_url) throw new Error(t('The server did not return a continuation job'));
             followJob(job.history_id);
@@ -2220,14 +2231,14 @@
             if (plateSpeedPayload().length) payload.plate_initial_speeds = plateSpeedPayload();
           }
           try {
-            const response = await request('/api/geologic-history/run', {
-              method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(payload),
+            const send = (asked, fetch = request) => fetch('/api/geologic-history/run', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked),
             });
+            const response = await startCostedHistory(send, payload, 'history-run-cost');
             const job = await response.json();
             if (!response.ok) {
               throw new Error(
-                job.error || t('deep-time simulation failed'));
+                win.AtlasJobCosts?.text(job.cost, 'error') || job.error || t('deep-time simulation failed'));
             }
             if (!job.history_id || !job.job_url) throw new Error(t('The server did not return a geological job'));
             followJob(job.history_id);

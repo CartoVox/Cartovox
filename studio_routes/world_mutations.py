@@ -77,8 +77,12 @@ def patch_historical_map(_world_id: str, world_dir: str, body: Body,
 def patch_regional_projects(_world_id: str, world_dir: str, body: Body,
                             _params: Mapping[str, str]) -> JsonResponse:
     try:
+        from studio_routes.job_costs import precheck
         from world.regional_projects import update_regional_projects
-        return JsonResponse(update_regional_projects(world_dir, body))
+        result = update_regional_projects(world_dir, body)
+        if "cost" in result:
+            return precheck(body, result["cost"])
+        return JsonResponse(result)
     except KeyError as exc:
         return JsonResponse({"error": error_text(exc)}, 404)
     except (OSError, TypeError, ValueError) as exc:

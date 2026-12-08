@@ -428,6 +428,25 @@ def _planet_orbit(raw: Mapping[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _history_cost(body, cfg, *, previous=0, shorter=(), heights=(), source_cells=0):
+    from studio_routes.job_costs import precheck
+    from world.job_costs import cost, history_work, machine_room
+
+    def at(width, height, duration):
+        return history_work(width, height, duration, cfg.step_myr, cfg.snapshot_interval_myr,
+                            previous=previous, source_cells=source_cells)
+
+    peak, seconds = at(cfg.width, cfg.height, cfg.duration_myr)
+    smaller = [(Text("Choose {years} million years.", years=int(years)),
+                at(cfg.width, cfg.height, previous + years)[0])
+               for years in shorter if years < cfg.duration_myr - previous]
+    smaller.extend((Text("Choose Standard resolution."), at(2 * height, height, cfg.duration_myr)[0])
+                   for height in heights if height < cfg.height)
+    forecast = cost(peak, seconds, room=machine_room(reclaim=False), smaller=smaller,
+                    fallback=Text("Choose a shorter cycle or free some memory."))
+    return precheck(body, forecast)
+
+
 def post_history_run(worlds_root: str, _query: Query,
                      _params: Mapping[str, str],
                      body: Mapping[str, Any]) -> JsonResponse:
@@ -508,6 +527,10 @@ def post_history_run(worlds_root: str, _query: Query,
             cfg, feedback_model=feedback_model,
             plate_hints=tuple(hints)).validate()
 
+        checked = _history_cost(body, cfg, heights=(120,),
+                                shorter=(800, 600, 420, 300) if not lookahead else ())
+        if checked is not None:
+            return checked
         history_id = f"history_{uuid.uuid4().hex[:12]}"
         initial_mask = None
         initial_raw = _drawing_bytes(body.get("initial_mask"), "initial continent drawing")
@@ -538,25 +561,42 @@ def post_history_continue(worlds_root: str, _query: Query,
     try:
         source_id = params["history_id"]
         directory = history_dir(worlds_root, source_id)
+        # Read the small manifest before opening the checkpoint's arrays.
+        from types import SimpleNamespace
+        from world.geologic_checkpoint import JSON_FILE
+        manifest = read_json(os.path.join(directory, "history.json"), {})
+        if not valid_history_manifest(manifest) or not manifest.get("snapshots"):
+            raise ValueError("The checkpoint does not match this history's terminal era and configuration")
+        if not os.path.isfile(os.path.join(directory, JSON_FILE)):
+            raise ValueError("This history has no continuation checkpoint. Start a new cycle to enable continuation.")
+        cfg = SimpleNamespace(**manifest["config"])
+        previous = float(manifest["snapshots"][-1]["age_myr"])
+        extra = float(body.get("extra_myr", 100))
+        target = previous + extra
+
+        def valid_extension(years):
+            return (math.isfinite(years) and 0 < years <= 400
+                    and (previous + years) / cfg.step_myr <= 400
+                    and (previous + years) / cfg.snapshot_interval_myr <= 80
+                    and all(abs(years / d - round(years / d)) <= 1e-7 for d in
+                            (cfg.step_myr, cfg.snapshot_interval_myr)))
+
+        if not valid_extension(extra):
+            raise ValueError(Text("Continue in whole snapshot and step intervals up to 400 million years, within 400 steps and 80 eras."))
+        cfg.duration_myr = target
+        checked = _history_cost(body, cfg, previous=previous,
+                                shorter=tuple(y for y in (200, 100) if valid_extension(y)))
+        if checked is not None:
+            return checked
+
         # Validate compatibility before starting a worker; no request values can
         # replace the saved seed, forcing, geometry or plate state.
         cycle, history = load_checkpoint(directory)
-        manifest = read_json(os.path.join(directory, "history.json"), {})
         from world.geologic_history import _config_dict
         import json
         expected_config = json.loads(json.dumps(_config_dict(history.config)))
-        if (not valid_history_manifest(manifest) or not manifest.get("snapshots")
-                or float(manifest["snapshots"][-1]["age_myr"]) != cycle.state.time_myr
-                or manifest.get("config") != expected_config):
+        if previous != cycle.state.time_myr or manifest["config"] != expected_config:
             raise ValueError("The checkpoint does not match this history's terminal era and configuration")
-        extra = float(body.get("extra_myr", 100))
-        target = cycle.state.time_myr + extra
-        if (not math.isfinite(extra) or extra <= 0 or extra > 400
-                or target / cycle.cfg.step_myr > 400
-                or target / cycle.cfg.snapshot_interval_myr > 80
-                or any(abs(extra / d - round(extra / d)) > 1e-7 for d in
-                       (cycle.cfg.step_myr, cycle.cfg.snapshot_interval_myr))):
-            raise ValueError(Text("Continue in whole snapshot and step intervals up to 400 million years, within 400 steps and 80 eras."))
         selected = manifest.get("selected_foundation") or {}
         result, status = launch_history(HistorySpec(
             f"history_{uuid.uuid4().hex[:12]}", worlds_root, history.config,
@@ -605,6 +645,13 @@ def post_history_from_world(worlds_root: str, _query: Query,
         cfg = history_config(world_dir, extra_myr=extra,
                              height=int(body.get("height", DEFAULT_HEIGHT)),
                              tempo=str(body.get("tectonic_tempo") or "measured"))
+        from world.regions import world_grid
+
+        grid = world_grid(world_dir)
+        checked = _history_cost(body, cfg, shorter=(300, 200, 100),
+                                source_cells=grid[0] * grid[1] if grid else 0)
+        if checked is not None:
+            return checked
         result, status = launch_history(HistorySpec(
             f"history_{uuid.uuid4().hex[:12]}", worlds_root, cfg,
             # The future the author asked for is the era kept to begin with.

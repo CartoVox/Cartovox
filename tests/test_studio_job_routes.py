@@ -490,9 +490,10 @@ def test_render_studio_launch_goes_through_the_render_registry(tmp_path):
         calls.append((world_id, name, statement, memory_estimate_bytes))
         return {"status": "started", "name": name}, 200
 
-    plan = {"base": "full", "resolution": {"width": 4096},
-            "honesty": {"statement": "honest"}, "tiles": [[0, 0]],
-            "empty_layers": [], "uncompressed_bytes": 12345}
+    plan = {"base": "full", "resolution": {"width": 4096, "height": 2048},
+            "honesty": {"statement": "honest", "simulation": None}, "tiles": [[0, 0]],
+            "empty_layers": [], "uncompressed_bytes": 12345,
+            "tile_size": 2048, "layer_ids": ["land"], "detail": 0}
     with patch("world.render_studio.plan", return_value=plan), \
             patch("world.render_studio.render_dirname",
                   return_value="full-4096"), \
@@ -504,8 +505,18 @@ def test_render_studio_launch_goes_through_the_render_registry(tmp_path):
     assert response.status == 200
     assert response.body["status"] == "started"
     assert response.body["tiles"] == [[0, 0]]
-    assert response.body["honesty"] == {"statement": "honest"}
-    assert calls == [(WORLD_ID, "full-4096", "honest", 12345)]
+    assert response.body["honesty"]["statement"] == "honest"
+    from world.job_costs import render_cost
+    assert calls == [(WORLD_ID, "full-4096", "honest", render_cost(plan)["peak_bytes"])]
+
+    with patch("world.render_studio.plan", return_value=plan), \
+            patch("world.job_costs.machine_room", return_value=(380 * 1024 ** 2, 8 * 1024 ** 3)):
+        refused, _ = _dispatch(
+            tmp_path, f"/api/worlds/{WORLD_ID}/render-studio/render",
+            {"resolution": "4k"}, launch_render=launch_render)
+    assert refused.status == 409 and refused.body["refused"]
+    assert "2048 × 1024" in refused.body["error"]
+    assert len(calls) == 1
 
 
 def test_launch_conflicts_are_passed_through_verbatim(tmp_path):
@@ -554,8 +565,9 @@ def test_repeated_render_launches_get_distinct_outputs_before_queueing(tmp_path)
         launches.append(name)
         return {'status': 'queued', 'name': name}, 200
 
-    plan = {'base': 'full', 'resolution': {'width': 4096},
-            'honesty': {'statement': 'honest'}, 'tiles': 1, 'empty_layers': []}
+    plan = {'base': 'full', 'resolution': {'width': 4096, 'height': 2048},
+            'honesty': {'statement': 'honest', 'simulation': None}, 'tiles': 1, 'empty_layers': [],
+            'tile_size': 2048, 'layer_ids': ['land'], 'detail': 0}
     old = tmp_path / WORLD_ID / 'renders' / 'full-4096px'
     old.mkdir(parents=True)
     old.joinpath('sentinel').write_text('existing render')

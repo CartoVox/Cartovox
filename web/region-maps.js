@@ -95,11 +95,13 @@
       const steps = entry.steps || [];
       const finest = steps[steps.length - 1] || {};
       const estimate = entry.estimate || {};
+      const forecast = estimate.cost;
+      const costText = globalThis.AtlasJobCosts?.text(forecast, forecast?.fits === false ? 'error' : 'text');
       const detail = status === 'building' ? t('follow it in the build dock')
-        : status === 'generated' || status === 'partial'
-        ? t('{size} on disk', { size: bytesText(entry.disk_bytes) })
-        : estimate.fits === false ? (estimate.refusal?.message || t('Too large for this machine'))
-          : t('{time} · {disk}', { time: timeText(estimate.seconds), disk: bytesText(estimate.disk_bytes) });
+        : status === 'generated' ? t('{size} on disk', { size: bytesText(entry.disk_bytes) })
+        : estimate.refusal?.reason === 'disk' ? estimate.refusal.message
+        : t('{size} on disk. {cost}', {
+          size: bytesText(estimate.disk_bytes), cost: costText || timeText(estimate.seconds) });
       return {
         level, name: t(LEVEL_NAMES[level]), status, statusLabel: t(STATUS_LABELS[status] || STATUS_LABELS.not_generated),
         cell: cellText(finest.cell_km), detail, refused: estimate.fits === false,
@@ -225,7 +227,7 @@
       const { ok, body: data } = await request(worldUrl(`region-maps/${encodeURIComponent(region)}/generate`), {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
       });
-      if (!ok) { say(data.error || t('The region map could not start.')); return; }
+      if (!ok) { say(win.AtlasJobCosts?.text(data.cost, 'error') || data.error || t('The region map could not start.')); return; }
       if (data.status === 'ready') { say(t('The region map is ready')); load(); return; }
       say(t('Building the region map; follow it in the build dock.'));
       const key = `${worldId}|${region}|${level}`;

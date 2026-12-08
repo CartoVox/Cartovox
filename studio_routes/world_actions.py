@@ -736,8 +736,11 @@ def post_render_studio_plan(_world_id: str, world_dir: str, body: Body,
         render_plan, error = render_studio_plan(world_dir, body)
     if error is not None:
         return error
-    return JsonResponse({key: value for key, value in render_plan.items()
-                         if not key.startswith("_")})
+    from world.job_costs import render_cost
+
+    return JsonResponse({**{key: value for key, value in render_plan.items()
+                            if not key.startswith("_")},
+                         "cost": render_cost(render_plan)})
 
 
 def _preview_width(body: Body, plan: Mapping[str, Any]) -> int:

@@ -3,11 +3,15 @@
 from collections.abc import Iterable, Mapping
 import math
 
-from .generation_preflight import MIB, _duration, _format_bytes, _measured_peak
-from .ui_text import Text
+from .generation_preflight import MIB, PEAK_MEMORY_MARGIN, _duration, _format_bytes, _measured_peak
+from .ui_text import Text, sidecars
 
 
-def machine_room() -> tuple[int, int]:
+def machine_room(*, reclaim: bool = True) -> tuple[int, int]:
+    if not reclaim:
+        from .plate_memory import machine_memory
+
+        return machine_memory()
     from .read_caches import room_for_work
 
     return room_for_work()
@@ -26,14 +30,19 @@ def cost(peak: int, seconds: float, *, room: tuple[int, int],
                     time=time, memory=memory, free=free) if fits is not None else
                Text("About {time} and {memory} of memory. Available memory could not be read.",
                     time=time, memory=memory))
-    option = None
+    option = error = None
     if fits is False:
         option = next((label for label, size in smaller if size + reserve <= available), fallback)
-    return {"peak_bytes": peak, "seconds": round(seconds, 1), "available_bytes": available,
-            "total_bytes": total, "fits": fits, "text": summary, "smaller": option,
-            "error": (Text("This job needs about {memory} of memory and {free} is free now. {option}",
-                           memory=_format_bytes(peak + reserve), free=free, option=option)
-                      if option is not None else None)}
+        if reserve:
+            error = Text("This job needs about {memory} of memory and keeps {reserve} spare. "
+                         "{free} is free now. {option}", memory=memory,
+                         reserve=_format_bytes(reserve), free=free, option=option)
+        else:
+            error = Text("This job needs about {memory} of memory and {free} is free now. {option}",
+                         memory=memory, free=free, option=option)
+    return sidecars({"peak_bytes": peak, "seconds": round(seconds, 1), "available_bytes": available,
+                     "total_bytes": total, "fits": fits, "text": summary, "smaller": option,
+                     "error": error})
 
 
 def refinement_cost(cells: int, parent_cells: int) -> tuple[int, float]:
@@ -48,7 +57,7 @@ def refinement_cost(cells: int, parent_cells: int) -> tuple[int, float]:
     shares = PHASE_SHARES["local_rebuild"]["quick"]
     ground = sum(shares[phase] for phase in ("sculpt", "climate", "hydrology"))
     seconds = 2 + REFERENCE_SECONDS["local_rebuild"]["quick"] * ground * cells / quick_cells
-    return int(_measured_peak(cells, 1) * 1.15 + parent_cells * 240), seconds
+    return int(_measured_peak(cells, 1) * PEAK_MEMORY_MARGIN + parent_cells * 240), seconds
 
 
 def render_cost(plan: Mapping, *, room: tuple[int, int] | None = None) -> dict:
@@ -95,3 +104,14 @@ def history_work(width: int, height: int, duration: float, step: float, interval
     peak = 128 * MIB + cells * (512 + 240 * snapshots) + source_cells * 160
     seconds = 2 + cells / (240 * 120) * (steps * 0.11 + snapshots * 0.22)
     return peak, seconds
+
+
+def continent_cost(solved_cells: int, tiles: int, *, room: tuple[int, int]) -> dict:
+    from .continent_generation import WORKER_BYTES, tile_workers
+    from .continents import SECONDS_PER_CELL, SECONDS_TO_READ_WORLD
+
+    tiles = max(1, tiles)
+    workers = tile_workers(tiles, WORKER_BYTES, *room)
+    seconds = SECONDS_TO_READ_WORLD + solved_cells * SECONDS_PER_CELL * math.ceil(tiles / workers) / tiles
+    return cost(WORKER_BYTES * workers, seconds, room=room,
+                fallback=Text("Choose a smaller map area or free some memory."))

@@ -620,8 +620,11 @@
             const count = plan.layers.length;
             const layers = count === 1 ? t('1 layer') : t('{count} layers', { count });
             const tiles = plan.tiles === 1 ? t('1 tile') : t('{count} tiles', { count: plan.tiles });
-            estimate.textContent = t('{layers}, {tiles}, up to {size} MB before compression',
+            const output = t('{layers}, {tiles}, up to {size} MB before compression',
               { layers, tiles, size: megabytes.toFixed(0) });
+            const forecast = plan.cost;
+            const costText = globalThis.AtlasJobCosts?.text(forecast, forecast?.fits === false ? 'error' : 'text');
+            estimate.textContent = [output, costText].filter(Boolean).join(' · ');
           }
           if (outputSummary) {
             const width = plan.resolution.width;
@@ -915,14 +918,18 @@
           // The button shows the start of the job; the progress line carries
           // the rest, and bundleBusy keeps the button held until it ends.
           const { response, data } = await trackWork(async () => {
-            const answer = await request(
-              `/api/worlds/${encodeURIComponent(worldId)}/render-studio/render`,
-              { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(lettered(settingsOverride || payload())) });
+            const settings = lettered(settingsOverride || payload());
+            const send = (asked, fetch = request) => fetch(`/api/worlds/${encodeURIComponent(worldId)}/render-studio/render`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked),
+            });
+            const costs = globalThis.AtlasJobCosts;
+            const answer = await (settingsOverride && costs
+              ? costs.send(request, send, settings, said => { progress.textContent = said; })
+              : send(settings));
             return { response: answer, data: await answer.json() };
           }, { control: doc.getElementById?.('btn-render-bundle'), working: t('Starting…'), notice: false });
           if (!response.ok) {
-            throw new Error(data.error || t('the render could not start'));
+            throw new Error(globalThis.AtlasJobCosts?.text(data.cost, 'error') || data.error || t('the render could not start'));
           }
           if (!currentWorld(version, renderVersion, worldId)) return;
           pollJob(worldId);

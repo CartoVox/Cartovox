@@ -294,8 +294,7 @@
     if (measured && status !== 'not_generated' && status !== 'building') {
       facts.push({ label: t('On disk'), value: bytesText(measured.disk_bytes) });
     } else {
-      facts.push({ label: t('Estimate'), value: t('{time} · {size} on disk', {
-        time: secondsText(estimate.seconds), size: bytesText(estimate.disk_bytes) }) });
+      facts.push({ label: t('On disk'), value: bytesText(estimate.disk_bytes) });
     }
     const actions = [];
     if (status === 'generated' || status === 'out_of_date' || status === 'partial') {
@@ -908,6 +907,7 @@
       finished = { worldId, kind, open: opener };
     }
     let detailTimer = 0;
+    let detailPending = false;
 
     function announce(text) {
       const status = el('continents-status');
@@ -1018,7 +1018,7 @@
         `/api/worlds/${encodeURIComponent(worldId)}/continents/${number}/generate`,
         { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       if (!ok) {
-        announce(body.error || t('The continent map could not start.'));
+        announce(win.AtlasJobCosts?.text(body.cost, 'error') || body.error || t('The continent map could not start.'));
         return;
       }
       if (body.status === 'ready') {
@@ -4723,7 +4723,7 @@
     /* Build `level` (fine or finest; the next one the view asks for when
        none) under the view's Standard cells `box` (the screen's when none). */
     async function addDetail(level = null, box = null, auto = false) {
-      if (!open || detailJob || !open.info.detail) return;
+      if (!open || detailJob || detailPending || !open.info.detail) return;
       const current = open;
       const levels = detailLevels(current);
       box = box || viewBox();
@@ -4732,18 +4732,24 @@
       // A region's finer level is built through its own job, under the
       // view of the level open (world/region_generation.py plan_window).
       const world = `/api/worlds/${encodeURIComponent(current.worldId)}`;
-      const { ok, body } = await getJson(current.region
+      const url = current.region
         ? `${world}/region-maps/${encodeURIComponent(current.region)}/generate`
-        : `${world}/continents/${current.number}/detail`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(current.region ? { level, window, from: current.level } : { level, window }) });
+        : `${world}/continents/${current.number}/detail`;
+      const payload = current.region ? { level, window, from: current.level } : { level, window };
+      const send = asked => getJson(asked.estimate_only ? `${url}?estimate=1` : url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked) });
+      const costs = win.AtlasJobCosts;
+      detailPending = true;
+      const { ok, body } = await (costs ? costs.start(send, payload, said => {
+        if (open === current && said) note(said);
+      }) : send(payload)).finally(() => { detailPending = false; });
       if (open !== current) return;
       if (!ok) {
-        // Asked for by a zoom, only the budget is worth a word.
-        if (!auto || body.status === 'over_budget') {
+        // A zoom reports limits that the author can act on.
+        if (!auto || body.status === 'over_budget' || body.cost?.fits === false) {
           note(body.status === 'over_budget'
             ? t('The finer detail has reached its disk budget; free some or raise it in the Continents panel')
-            : (body.error || t('The finer detail could not start.')));
+            : (win.AtlasJobCosts?.text(body.cost, 'error') || body.error || t('The finer detail could not start.')));
         }
         return;
       }
@@ -6437,10 +6443,14 @@
       homeRegion = null;
       if (homeChip) homeChip.hidden = true;
       const title = t('Rebuilding the region map of {name}', { name: world.name || t('this world') });
-      const { ok, body } = await getJson(
-        `/api/worlds/${encodeURIComponent(world.id)}/region-maps/${encodeURIComponent(record.region)}/generate`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ level: record.level }) }).catch(() => ({ ok: false, body: {} }));
+      const url = `/api/worlds/${encodeURIComponent(world.id)}/region-maps/${encodeURIComponent(record.region)}/generate`;
+      const send = asked => getJson(asked.estimate_only ? `${url}?estimate=1` : url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(asked) });
+      const payload = { level: record.level };
+      const costs = win.AtlasJobCosts;
+      const { ok, body } = await (costs ? costs.start(send, payload, said => {
+        if (stillHere() && said) bridge().notify?.('loading', title, said);
+      }) : send(payload)).catch(() => ({ ok: false, body: {} }));
       const reopen = async () => {
         if (!stillHere()) return false;
         await bridge().reloadWorld?.(world.id);
@@ -6449,7 +6459,7 @@
       };
       if (!ok) {
         bridge().notify?.('failed', t('The region map could not be rebuilt'),
-          body.error || t('The region map could not start.'), t('Open the world again to try once more.'));
+          costs?.text(body.cost, 'error') || body.error || t('The region map could not start.'), t('Open the world again to try once more.'));
         return false;
       }
       if (body.status === 'ready') return reopen();

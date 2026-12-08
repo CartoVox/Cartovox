@@ -843,6 +843,16 @@ def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, A
     seconds += finish
     unlimited += finish
     one_worker += finish
+    from .job_costs import cost
+    from .ui_text import Text
+
+    forecast = cost(busiest, seconds,
+                    room=(available, int(room.get("memory_total_bytes") or 0)),
+                    reserve=max(0, peak + RESERVE_BYTES - busiest),
+                    fallback=Text("Choose a lower detail level or a smaller region, or free some memory."))
+    if refusal is None and forecast["fits"] is False:
+        refusal = {"reason": "memory", "needed_bytes": max(busiest, peak + RESERVE_BYTES),
+                   "free_bytes": available, "message": forecast["error"]}
     return {"cells": finest.cells, "width": finest.frame.w, "height": finest.frame.h,
             "cell_km": round(finest.frame.cell_km, 6), "steps": rows,
             "workers": workers_used, "seconds": round(seconds, 1),
@@ -851,7 +861,8 @@ def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, A
             "limited_workers": limited,
             "seconds_one_worker": round(one_worker, 1), "disk_bytes": int(disk),
             "peak_bytes_per_worker": int(peak), "peak_bytes": int(busiest),
-            "fits": refusal is None, "refusal": refusal, "estimated": True}
+            "fits": refusal is None and forecast["fits"] is not False,
+            "refusal": refusal, "estimated": True, "cost": forecast}
 
 
 #: The build's memory, measured again on 2026-11-25 against these figures:

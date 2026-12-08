@@ -74,3 +74,23 @@ def test_move_the_middle_of_the_map_then_export_the_whole_world(atlas_page):
         assert image.width == 1024 and abs(image.width / image.height - 1.972) < 0.01
     page.locator("[data-large-map-close]").click()
     panel.wait_for(state="hidden")
+
+
+def test_16k_export_shows_its_machine_cost_before_starting(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    open_world_export_formats(page)
+    page.locator("#btn-dl-large-map").click()
+    page.locator("#world-large-map").wait_for(state="visible")
+
+    launches = []
+    page.on("request", lambda request: launches.append(request.url)
+            if request.method == "POST" and "/large-map/export" in request.url else None)
+    page.locator("#large-map-size").select_option("16k")
+    page.wait_for_function("""() => {
+        const estimate = document.querySelector('#large-map-estimate')?.textContent || '';
+        return estimate.includes('16,384') && /about .* (sec|min).* of memory/.test(estimate)
+            && estimate.includes('On this machine') && estimate.includes('free now');
+    }""", timeout=60_000)
+    assert page.locator("#large-map-start").is_enabled()
+    assert launches == []

@@ -1093,10 +1093,12 @@ def list_continents(world_dir: str) -> Dict[str, Any]:
     """Every continent: number, name, area, bounds, frame size per level
     with its estimate, status and island-view candidates."""
     from .continent_detail import summary as detail_summary
-    from .continent_generation import worker_count
+    from .continent_generation import WORKER_BYTES, tile_workers
+    from .job_costs import continent_cost, machine_room
     analysis = analyse(world_dir)
     # The machine's spare room is read once for the whole list.
-    machine = worker_count(1 << 20)
+    room = machine_room()
+    machine = tile_workers(1 << 20, WORKER_BYTES, *room)
     out = []
     for continent in analysis["continents"]:
         record = continent_record(world_dir, continent["number"])
@@ -1106,6 +1108,8 @@ def list_continents(world_dir: str) -> Dict[str, Any]:
             cf = continent["frames"][level]
             levels[level] = {**cf.describe(),
                              "estimate": estimate(cf, min(machine, max(1, len(cf.tiles))))}
+            if level == "standard":
+                levels[level]["cost"] = continent_cost(solved_cells(cf), len(cf.tiles), room=room)
             if level in (record.get("generated_levels") or ()) and generation.get("measured"):
                 # Built: what it took, in place of the estimate.
                 levels[level]["measured"] = {**generation["measured"],

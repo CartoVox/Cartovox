@@ -2208,6 +2208,27 @@ def plan(world_dir: str, body: Mapping[str, Any], room: Optional[Mapping[str, in
         raise LargeMapError("This view has no seasons")
     layout = Layout(subject.frame, request["long_px"], request["text_scale"])
     room = room if room is not None else machine_room(_export_root(world_dir))
+    from .generation_performance import RESERVE_BYTES
+    from .job_costs import cost
+    from .ui_text import Text
+
+    fields_bytes = _fields_bytes(subject, names)
+
+    def estimate_at(size):
+        return estimate(Layout(subject.frame, size, request["text_scale"]), request["format"],
+                        room, fields_bytes=fields_bytes, kind=subject.kind)
+
+    estimated = estimate_at(request["long_px"])
+    smaller = ((Text("Choose a long edge of {size} px.", size=size), estimate_at(size)["peak_bytes"])
+               for size in (8192, 4096, 2048, MIN_LONG_PX) if size < request["long_px"])
+    forecast = cost(estimated["peak_bytes"], estimated["seconds"],
+                    room=(room.get("memory_available_bytes", 0), room.get("memory_total_bytes", 0)),
+                    reserve=RESERVE_BYTES, smaller=smaller,
+                    fallback=Text("Choose a smaller size or free some memory."))
+    if forecast["fits"] is False and (estimated["refusal"] or {}).get("reason") != "disk":
+        estimated.update(fits=False, refusal={"reason": "memory",
+                         "needed_bytes": estimated["peak_bytes"] + RESERVE_BYTES,
+                         "free_bytes": forecast["available_bytes"], "message": forecast["error"]})
     out = {"request": request, "subject": subject.describe(), "views": subject.views(),
             "detail": detail(world_dir, subject, request["long_px"]),
             "seasons": list(cv.SEASONS), "sizes": SIZES,
@@ -2216,8 +2237,7 @@ def plan(world_dir: str, body: Mapping[str, Any], room: Optional[Mapping[str, in
             "width": layout.width, "height": layout.height,
             "km_per_px": round(layout.km_per_px(), 6), "tiles": layout.tiles(),
             "bands": len(layout.bands()),
-            "estimate": estimate(layout, request["format"], room,
-                                 fields_bytes=_fields_bytes(subject, names), kind=subject.kind)}
+            "estimate": estimated, "cost": forecast}
     if subject.kind == "world":
         from .relief_detail import shows
         from .world_large_map import projections

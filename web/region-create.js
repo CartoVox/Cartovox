@@ -608,6 +608,12 @@
       if (box) box.hidden = section()?.querySelector('input[name="region-size"]:checked')?.value !== 'custom';
     }
 
+    function postCosted(url, body, costId) {
+      const costs = win.AtlasJobCosts;
+      return costs ? costs.start(asked => postJson(asked.estimate_only ? `${url}?estimate=1` : url, asked), body,
+        said => costs.display(el(costId), said)) : postJson(url, body);
+    }
+
     async function postJson(url, body) {
       const response = await win.fetch(url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
@@ -957,10 +963,10 @@
           const name = String(el('region-name')?.value || '').trim();
           const seed = values.shape === 'disc' ? discSeed() : null;
           status('region-describe-status', t('Building its planet…'));
-          const { ok, body } = await postJson('/api/region-world/host', {
-            ...values, ...(seed === null ? {} : { seed }), ...(name ? { name } : {}), ...(replaces ? { replaces } : {}) });
+          const { ok, body } = await postCosted('/api/region-world/host', {
+            ...values, ...(seed === null ? {} : { seed }), ...(name ? { name } : {}), ...(replaces ? { replaces } : {}) }, 'region-host-cost');
           if (!ok) {
-            status('region-describe-status', body.error || t('The planet could not be started.'), 'error');
+            status('region-describe-status', win.AtlasJobCosts?.text(body.cost, 'error') || body.error || t('The planet could not be started.'), 'error');
             return;
           }
           show('candidates');
@@ -1140,11 +1146,11 @@
       try {
         const values = inputs();
         const name = String(el('region-name')?.value || '').trim();
-        const { ok, body } = await postJson(`/api/worlds/${encodeURIComponent(host.worldId)}/region-world`, {
+        const { ok, body } = await postCosted(`/api/worlds/${encodeURIComponent(host.worldId)}/region-world`, {
           ...values, lat: chosen.lat, lon: chosen.lon, ...(name ? { name } : {}),
-        });
+        }, 'region-build-cost');
         if (!ok) {
-          status('region-build-step', body.error || t('The region could not be started.'), 'error');
+          status('region-build-step', win.AtlasJobCosts?.text(body.cost, 'error') || body.error || t('The region could not be started.'), 'error');
           return;
         }
         el('region-build-progress').hidden = false;

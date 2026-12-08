@@ -1306,6 +1306,7 @@
                 <p class="region-host-note" id="region-host-note"></p>
                 <button type="button" class="btn btn-primary" id="btn-region-find"><span class="region-only" data-i18n="Find places for it">Find places for it</span><span class="disc-only" data-i18n="Make the disc">Make the disc</span></button>
                 <button type="button" class="btn btn-primary" id="btn-region-draw" data-i18n="Open the blank canvas">Open the blank canvas</button>
+                <p id="region-host-cost" class="side-note" role="status" hidden></p>
                 <p class="region-status" id="region-describe-status" role="status" aria-live="polite"></p>
               </div>
             </div>
@@ -1337,6 +1338,7 @@
                 <h2><span class="region-only" data-i18n="Build this region">Build this region</span><span class="disc-only" data-i18n="Build this disc">Build this disc</span></h2>
                 <dl class="region-build-facts" id="region-build-facts"></dl>
                 <button type="button" class="btn btn-primary" id="btn-region-build"><span class="region-only" data-i18n="Build the region">Build the region</span><span class="disc-only" data-i18n="Build the disc">Build the disc</span></button>
+                <p id="region-build-cost" class="side-note" role="status" hidden></p>
                 <div class="region-progress" id="region-build-progress" hidden>
                   <div class="region-progress-bar"><span id="region-build-bar"></span></div>
                   <p id="region-build-step" role="status" aria-live="polite"></p>
@@ -3008,6 +3010,7 @@
                     <select id="import-region-count"><option value="6">6</option><option value="9" selected>9</option></select></label>
                   <button type="button" class="btn btn-primary" id="btn-import-region-find" data-i18n="Find versions">Find versions</button>
                 </div>
+                <p id="import-region-cost" class="side-note" role="status" hidden></p>
                 <p class="region-status" id="import-region-status" role="status" aria-live="polite"></p>
               </div>
               <div class="region-progress" id="import-region-progress" hidden>
@@ -3088,6 +3091,7 @@
                   <button type="button" id="history-age-400" class="pill-btn" role="radio" data-age-myr="400" aria-checked="false" data-i18n="+400 million years">+400 million years</button>
                 </div>
               </div>
+              <p id="history-age-world-cost" class="side-note" role="status" hidden></p>
               <p id="history-age-world-note" class="side-note" role="status" aria-live="polite"></p>
               <button id="btn-age-world" class="btn btn-primary history-run" type="button" disabled data-i18n="Age this world">Age this world</button>
             </details>
@@ -3196,6 +3200,7 @@
               <span class="history-run-identity-label" data-i18n="The run you’re configuring">The run you’re configuring</span>
               <strong id="history-run-summary"></strong>
               <small id="history-run-estimate"></small>
+              <small id="history-run-cost" role="status" hidden></small>
               <small id="history-run-versus" hidden></small>
             </div>
             <button id="btn-run-history" class="btn btn-primary history-run" type="button" data-i18n="Simulate the cycle">
@@ -3358,6 +3363,7 @@
                   <button type="button" id="btn-continue-history-200" class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+200 million years">+200 million years</button>
                   <button type="button" id="btn-continue-history-400" class="btn btn-ghost btn-sm" disabled aria-describedby="history-continuation-note" data-i18n="+400 million years">+400 million years</button>
                 </div>
+                <p id="history-continuation-cost" class="side-note" role="status" hidden></p>
                 <p id="history-continuation-note" class="side-note" role="status" aria-live="polite" data-keep-note></p>
               </div>
               <div class="history-playback" role="group" aria-label="Deep Time playback controls" data-i18n-attrs="aria-label">
@@ -7419,6 +7425,7 @@
                 <p id="region-sculpt-note" class="side-note"></p>
               </div>
             </div>
+            <p id="region-project-cost" class="side-note" role="status" hidden></p>
             <p id="region-project-status" class="side-note" role="status"></p>
           </aside>
 
@@ -13242,6 +13249,7 @@
   <script src="workspace-profiles.js" defer></script>
   <script src="system-profile.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>
   <script src="interface-language.js" defer></script>
+  <script src="job-costs.js" defer></script>
   <script src="memory-allowance.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>
   <script src="build-resources.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>
   <script src="desktop-integration.js" defer></script>

@@ -148,9 +148,14 @@ def post_large_map_export(world_id: str, world_dir: str, body: Mapping[str, Any]
     if failed.status != 200:
         return failed
     estimate = answer["estimate"]
-    if not estimate["fits"]:
+    from studio_routes.job_costs import precheck
+
+    if not estimate["fits"] and estimate["refusal"]["reason"] == "disk":
         return JsonResponse({"error": estimate["refusal"]["message"], "refused": True,
                              "estimate": estimate}, 409)
+    checked = precheck(body, answer["cost"])
+    if checked is not None:
+        return JsonResponse({**checked.body, "estimate": estimate}, checked.status)
     request = answer["request"]
     export_id = new_export_id()
     manifest = load_manifest(world_dir) or {}

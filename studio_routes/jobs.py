@@ -28,6 +28,7 @@ from PIL import Image
 
 from studio_routes.actions import number_field, referenced_world_source
 from studio_routes.animation_exports import post_animation
+from studio_routes.job_costs import precheck
 from studio_routes.large_maps import post_large_map_export
 from studio_routes.parsers import JsonResponse
 from studio_routes.request import resolve_world_directory
@@ -409,8 +410,9 @@ def post_continent_generate(world_id: str, world_dir: str, body: Body,
     """Build a continent's map at the Standard level in the background
     (world/continent_generation.py). Finished tiles are kept, so a stopped
     or interrupted build carries on where it was."""
-    from world.continent_generation import LEVEL, WORKER_BYTES, worker_count
-    from world.continents import ContinentsUnavailable, continent_record
+    from world.continent_generation import LEVEL
+    from world.continents import ContinentsUnavailable, analyse, continent_record, solved_cells
+    from world.job_costs import continent_cost, machine_room
     number = str(_context(context, "_path")())
     if not (number.isdigit() and len(number) <= 6):
         return JsonResponse(error_body(Text("A continent is named by its number")), 404)
@@ -427,7 +429,12 @@ def post_continent_generate(world_id: str, world_dir: str, body: Body,
         return JsonResponse({"status": "ready", "world_id": world_id,
                              "continent": int(number)})
     manifest = load_manifest(world_dir) or {}
-    tiles = len(record["levels"][LEVEL]["tiles"])
+    frame = next(row["frames"][LEVEL] for row in analyse(world_dir)["continents"]
+                 if row["number"] == int(number))
+    forecast = continent_cost(solved_cells(frame), len(frame.tiles), room=machine_room())
+    checked = precheck(body, forecast)
+    if checked is not None:
+        return checked
     from world.continent_generation import run_job
     return _launch(context, JobLaunch(
         world_id=world_id, seed=manifest.get("seed"),
@@ -439,7 +446,7 @@ def post_continent_generate(world_id: str, world_dir: str, body: Body,
         # No checkpoint in the world's folder: a continent map writes only
         # under continents/, and its record says how far it got.
         world_dir=None,
-        memory_estimate_bytes=worker_count(tiles) * WORKER_BYTES,
+        memory_estimate_bytes=forecast["peak_bytes"],
         started_response={"continent": int(number)}))
 
 
@@ -469,15 +476,17 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
                                 400)
         window = [float(v) for v in window]
     try:
-        if body.get("budget_mb") is not None:
-            cd.set_budget(world_dir, int(number), body.get("budget_mb"))
+        budget = body.get("budget_mb")
+        if budget is not None and body.get("estimate_only") is not True:
+            cd.set_budget(world_dir, int(number), budget)
         if body.get("build") is False:
             return JsonResponse({"status": "saved", "continent": int(number),
                                  "detail": cd.summary(world_dir, int(number))})
         if cd.standard_stamp(world_dir, int(number)) is None:
             return JsonResponse(error_body(Text("Generate the continent map, or update it, before adding "
                                                 "finer detail")), 409)
-        planned = cd.plan(world_dir, int(number), level, window)
+        planned = cd.plan(world_dir, int(number), level, window,
+                          budget_bytes=cd.clean_budget(budget) if budget is not None else None)
     except ContinentsUnavailable as exc:
         return JsonResponse({**error_body(exc), "needs_update": True}, 409)
     except KeyError as exc:
@@ -494,9 +503,15 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
             return JsonResponse({**out, "status": "over_budget",
                                  **error_body(Text("The finer detail has reached its disk budget"))}, 409)
         return JsonResponse({**out, "status": "ready"})
-    from world.continent_generation import WORKER_BYTES, worker_count
-    manifest = load_manifest(world_dir) or {}
+    from world.job_costs import continent_cost, machine_room
+
     tiles = len(planned["new"]["fine"]) + len(planned["new"]["finest"])
+    # The finer detail plan counts the core cells. Allow for its tile margins.
+    forecast = continent_cost(int(sum(planned["cells"].values()) * 1.4), tiles, room=machine_room())
+    checked = precheck(body, forecast)
+    if checked is not None:
+        return checked
+    manifest = load_manifest(world_dir) or {}
     return _launch(context, JobLaunch(
         world_id=world_id, seed=manifest.get("seed"),
         preset=str(manifest.get("preset") or "balanced"),
@@ -506,7 +521,7 @@ def post_continent_detail(world_id: str, world_dir: str, body: Body,
         kind="continent_detail", cancellable=True,
         # Writes only under continents/<n>/, and its record says how far it got.
         world_dir=None,
-        memory_estimate_bytes=worker_count(tiles) * WORKER_BYTES,
+        memory_estimate_bytes=forecast["peak_bytes"],
         started_response={"continent": int(number), "level": level, "plan": planned}))
 
 
@@ -540,7 +555,7 @@ def post_region_generate(world_id: str, world_dir: str, body: Body,
     # water (a region world's own region always is).
     peoples = (body or {}).get("peoples")
     return _launch_region_level(world_id, world_dir, rid, level, record, context,
-                                peoples=None if peoples is None else bool(peoples))
+                                peoples=None if peoples is None else bool(peoples), body=body)
 
 
 def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, body: Body,
@@ -594,9 +609,9 @@ def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, b
     if not asked["new"]:
         return JsonResponse({**out, "status": "ready"})
     estimate = rm.estimate(asked["steps"], rm.machine_room(world_dir))
-    if not estimate["fits"]:
-        return JsonResponse({**out, "error": estimate["refusal"]["message"], "refused": True,
-                             "estimate": estimate}, 409)
+    checked = _region_check(body, estimate, out)
+    if checked is not None:
+        return checked
     manifest = load_manifest(world_dir) or {}
     return _launch(context, JobLaunch(
         world_id=world_id, seed=manifest.get("seed"),
@@ -612,9 +627,20 @@ def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, b
         started_response={**out, "estimate": estimate}))
 
 
+def _region_check(body, estimate, fields):
+    refusal = estimate.get("refusal")
+    if refusal and refusal["reason"] == "disk":
+        return JsonResponse({**fields, "error": refusal["message"], "refused": True,
+                             "estimate": estimate}, 409)
+    checked = precheck(body, estimate["cost"])
+    if checked is not None:
+        return JsonResponse({**fields, **checked.body, "estimate": estimate}, checked.status)
+    return None
+
+
 def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
                          record: Mapping[str, Any], context: Context,
-                         peoples: Optional[bool] = None) -> JsonResponse:
+                         peoples: Optional[bool] = None, body: Body = None) -> JsonResponse:
     """Start building a region map's level, refuse it with its estimate, or
     say it is ready."""
     from world import region_peoples as rp
@@ -625,9 +651,9 @@ def _launch_region_level(world_id: str, world_dir: str, rid: str, level: str,
         return JsonResponse({"status": "ready", "world_id": world_id, "region": rid,
                              "level": level})
     estimate = chosen["estimate"]
-    if not estimate["fits"]:
-        return JsonResponse({"error": estimate["refusal"]["message"], "refused": True,
-                             "region": rid, "level": level, "estimate": estimate}, 409)
+    checked = _region_check(body, estimate, {"region": rid, "level": level})
+    if checked is not None:
+        return checked
     manifest = load_manifest(world_dir) or {}
     from world.disc_worlds import disc_of
     from world.region_generation import run_job
@@ -678,6 +704,15 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
         orbit = rw.clean_orbit(body.get("orbit"))
     except (rw.RegionWorldError, dw.DiscWorldError) as exc:
         return JsonResponse(error_body(exc), 400)
+    from world.job_costs import cost, machine_room
+
+    tier = dw.host_tier(disc) if disc else rw.host_tier(size)
+    peak = tier_estimate_bytes(tier)
+    forecast = cost(peak, rw.host_seconds(tier), room=machine_room(),
+                    fallback=Text("Choose a smaller region or free some memory."))
+    checked = precheck(body, forecast)
+    if checked is not None:
+        return checked
     # The planet searched before the brief changed, and any the author left,
     # go: a host planet is never a world of its own.
     from world.manager import rebuild_index
@@ -690,7 +725,7 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
         import secrets
         seed = secrets.randbelow(2 ** 31)
     request = {"seed": seed, "preset": "balanced", "atlas": False,
-               "tier": dw.host_tier(disc) if disc else rw.host_tier(size),
+               "tier": tier,
                "brief": rw.host_brief(body.get("brief"), body.get("choices")),
                "planet_profile": planet}
     # The author's own star and orbit win last, as Create's Advanced
@@ -739,7 +774,8 @@ def post_region_world_build(world_id: str, world_dir: str, body: Body,
         extent = disc_extent(record["disc"])
         lat, lon = 90.0, 0.0
         asked = body.get("disc") if isinstance(body.get("disc"), Mapping) else {}
-        if asked.get("edge") in EDGES and asked["edge"] != record["disc"].get("edge"):
+        if (body.get("estimate_only") is not True and asked.get("edge") in EDGES
+                and asked["edge"] != record["disc"].get("edge")):
             from world.manifest import update_manifest
             update_manifest(world_dir, {rw.MANIFEST_KEY: {
                 **record, "disc": {**record["disc"], "edge": asked["edge"]}}})
@@ -766,7 +802,10 @@ def post_region_world_build(world_id: str, world_dir: str, body: Body,
                  "character": drawing["character"], "towns": len(drawing.get("cities") or [])}
     back = None
     try:
-        made = create_region(world_dir, extent, name, drawing=drawing)
+        made = create_region(world_dir, extent, name, drawing=drawing,
+                             dry_run=body.get("estimate_only") is True)
+        if body.get("estimate_only") is True:
+            return _region_check(body, made["levels"][level]["estimate"], {"level": level})
         if isinstance(record.get("disc"), Mapping) and record["disc"].get("faces") == "two":
             # A two-sided disc's back (world/disc_faces.py): its globe's south
             # cap, a second region built with the front.
@@ -828,6 +867,12 @@ def post_render_studio_render(world_id: str, world_dir: str, body: Body,
     render_plan, error = render_studio_plan(world_dir, body)
     if error is not None:
         return error
+    from world.job_costs import render_cost
+
+    forecast = render_cost(render_plan)
+    checked = precheck(body, forecast)
+    if checked is not None:
+        return checked
     # Each launch is a new composition, even with identical style/resolution.
     # Allocate the identity before queueing so queued jobs cannot share outputs.
     name = render_studio_mod.render_dirname(
@@ -840,7 +885,7 @@ def post_render_studio_render(world_id: str, world_dir: str, body: Body,
     payload, status = _context(context, "launch_render")(
         world_id, name, render_plan["honesty"]["statement"],
         render_job_runner.render_studio_runner(spec),
-        memory_estimate_bytes=int(render_plan.get("uncompressed_bytes") or 0))
+        memory_estimate_bytes=forecast["peak_bytes"])
     if status >= 400:
         return JsonResponse(payload, status)
     payload = dict(payload)

@@ -128,6 +128,12 @@
         latitude_band: asked?.latitude_band || 'auto' };
     }
 
+    function postCosted(url, body, costId) {
+      const costs = win.AtlasJobCosts;
+      return costs ? costs.start(asked => postJson(asked.estimate_only ? `${url}?estimate=1` : url, asked), body,
+        said => costs.display(el(costId), said)) : postJson(url, body);
+    }
+
     async function postJson(url, body) {
       const response = await win.fetch(url, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
@@ -275,10 +281,10 @@
           const replaces = host?.worldId;
           host = null;
           status(t('Building its planet…'));
-          const { ok, body } = await postJson('/api/region-world/host',
-            { ...values, ...(replaces ? { replaces } : {}) });
+          const { ok, body } = await postCosted('/api/region-world/host',
+            { ...values, ...(replaces ? { replaces } : {}) }, 'import-region-cost');
           if (!ok) {
-            status(body.error || t('The planet could not be started.'), 'error');
+            status(win.AtlasJobCosts?.text(body.cost, 'error') || body.error || t('The planet could not be started.'), 'error');
             return;
           }
           el('import-region-progress').hidden = false;
@@ -368,11 +374,11 @@
       button?.setAttribute('aria-busy', 'true');
       try {
         const values = inputs();
-        const { ok, body } = await postJson(`/api/worlds/${encodeURIComponent(host.worldId)}/region-world`, {
+        const { ok, body } = await postCosted(`/api/worlds/${encodeURIComponent(host.worldId)}/region-world`, {
           ...values, lat: chosen.lat, lon: chosen.lon, variant: chosen.variant, drawing: found.drawing,
-        });
+        }, 'import-region-cost');
         if (!ok) {
-          status(body.error || t('The region could not be started.'), 'error');
+          status(win.AtlasJobCosts?.text(body.cost, 'error') || body.error || t('The region could not be started.'), 'error');
           return;
         }
         if (body.status !== 'ready') {

@@ -449,16 +449,19 @@ function setRegionalProjectStatus(message, isError = false) {
 async function regionalProjectCommand(command, options = {}) {
   if (!state.activeWorldId) throw new Error(t('Open a generated world first'));
   const worldId = state.activeWorldId, epoch = ++dataEpoch;
+  const costs = globalThis.AtlasJobCosts;
   const send = async () => {
-    const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/regional-projects`, {
+    const patch = (asked, fetch = request) => fetch(`/api/worlds/${encodeURIComponent(worldId)}/regional-projects`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(command),
+      body: JSON.stringify(asked),
     });
+    const answer = await (command.action === 'refine' && costs ? costs.send(request, patch, command,
+      said => costs.display(document.getElementById('region-project-cost'), said)) : patch(command));
     return { response: answer, result: await answer.json() };
   };
   const { response, result } = options.busy ? await trackWork(send, options.busy) : await send();
-  if (!response.ok) throw new Error(result.error || t('Could not update the regional project'));
+  if (!response.ok) throw new Error(costs?.text(result.cost, 'error') || result.error || t('Could not update the regional project'));
   result.worldId = worldId;
   if (worldId !== state.activeWorldId || epoch !== dataEpoch) return result;
   state.regionalProjectData = result;
