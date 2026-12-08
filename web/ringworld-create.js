@@ -29,18 +29,19 @@
     steel: 'High-strength steel', kevlar: 'Aramid fibre', carbon_fibre: 'Carbon fibre',
     nanotubes: 'Carbon nanotubes', beyond: 'Beyond known materials',
   };
-  function habitatPhysics({radius_km, gravity, rim_m, speed_kms, temperature_k = NOMINAL_SURFACE_K}) {
+  function habitatPhysics({radius_km, gravity, rim_m, speed_kms, air_holder, temperature_k = NOMINAL_SURFACE_K}) {
     const radius = radius_km * 1000;
     const rst = GAS_CONSTANT * temperature_k / AIR_MOLAR_KG;
     let held = 0;
-    if (rim_m >= radius) held = 1;
+    const closed = air_holder === 'dome' || rim_m >= radius;
+    if (closed || air_holder === 'field') held = 1;
     else if (rim_m > 0) {
       const potential = gravity * (rim_m - rim_m * rim_m / (2 * radius));
       held = -Math.expm1(-potential / rst) / -Math.expm1(-gravity * radius / (2 * rst));
     }
     const need = (speed_kms * 1000) ** 2;
     return {
-      air_retained: held, air_warning: held < AIR_HELD_WARNING, closed_ends: rim_m >= radius,
+      air_retained: held, air_warning: held < AIR_HELD_WARNING, closed_ends: closed,
       scale_height_km: rst / gravity / 1000, hoop_specific_strength_jkg: need,
       material: (MATERIALS.find(([, strength]) => strength >= need) || ['beyond'])[0],
     };
@@ -277,7 +278,10 @@
     lore.maxLength = 500;
     choice('rotation_direction', 'Spin direction', [['prograde', 'Prograde'], ['retrograde', 'Retrograde']]);
     section('Air and rims', 'size');
-    const air = choice('ring_air_holder', 'Air held by', [['walls', 'Rim walls'], ['field', 'A transparent field']]);
+    const air = choice('ring_air_holder', 'Air held by', [['walls', 'Rim walls'], ['field', 'A transparent field'],
+      ['terraces', 'Terraced walls'], ['dome', 'Roofed dome']]);
+    const wear = choice('ring_wall_wear', 'Wall wear by age', [['none', 'None'],
+      ['weathered', 'Weathered (10% lower)'], ['ancient', 'Ancient (30% lower)']]);
     const rim = number('ring_rim_height_m', 'Rim height (m)', 50000, 0, 2000000, 'any');
     number('ring_rim_sea_percent', 'Sea inside each rim (% of belt width)', 2, 0, 8, 'any');
     const transit = number('ring_transit_kmh', 'Rim transit speed (km/h)', 600, 0, 20000, 'any');
@@ -366,6 +370,8 @@
     const strength = number('ring_pattern_strength', 'Pattern strength (0–1)', .75, 0, 1, 'any');
     const spill = choice('ring_spill_mountains', 'Spill mountains', [['no', 'None'], ['yes', 'Sediment piled against the rim walls']]);
     section('Land and sea', 'terrain');
+    const edge = choice('ring_edge_treatment', 'Rim shoreline', [['natural', 'Natural coast'],
+      ['shelves', 'Shallow shelves'], ['spillways', 'Spillways']]);
     number('target_land_fraction', 'Land share', 0.35, 0.05, 0.9, 'any');
     number('craton_warp', 'Coastline distortion (0–0.5)', .115, 0, .5, 'any');
     number('max_orogeny_m', 'Mountain uplift (m)', 6100, 500, 12000, 'any');
@@ -514,7 +520,7 @@
         return;
       }
       const field = air.value === 'field';
-      for (const control of [rim, spill]) {
+      for (const control of [rim, spill, wear]) {
         control.disabled = field;
         control.parentElement.hidden = field;
       }
@@ -582,10 +588,14 @@
       } else if (scale.value === 'huge') {
         scaleNote.textContent += ' ' + t('This is the most floor the map holds. Coasts, valleys and towns finer than a cell are averaged, the weather is solved on a coarser grid and one lighting cycle serves the whole belt. A ring round a star is far larger: treat this map as one stretch of it and set its radius under Author override.');
       }
-      const habitat = habitatPhysics({radius_km: radius, gravity: gravity.valueAsNumber, rim_m: field ? 0 : rim.valueAsNumber,
+      const wearFactor = {none: 1, weathered: .90, ancient: .70}[wear.value];
+      const crest = field ? 0 : rim.valueAsNumber * wearFactor;
+      const dome = air.value === 'dome';
+      const habitat = habitatPhysics({radius_km: radius, gravity: gravity.valueAsNumber, rim_m: crest, air_holder: air.value,
         speed_kms: tau * radius / (3600 * hours)});
       const percent = value => figure(value * 100, {maximumFractionDigits: 2});
       const lines = [field ? t('A transparent field holds the air at both edges: walk to the rim and look out into space.')
+        : dome ? t('The roof seals both ends and holds all the air.')
         : t('Air held by the rim walls: {share}% at {temperature}', {share: percent(habitat.air_retained), temperature: window.AtlasUnits.format('temperature-c', 15)})];
       if (!field && habitat.air_warning) {
         lines.push(t('The rim walls are too low to hold the air: {lost}% spills over the rims. Raise them to about {needed} m.', {
@@ -624,7 +634,11 @@
       lightNote.dataset.warning = frozen ? 'frozen' : near ? 'near' : '';
       const shown = [width.valueAsNumber, radius, rim.valueAsNumber, habitat.scale_height_km];
       if (stage && shown.every(value => Number.isFinite(value) && value >= 0) && radius > 0 && width.valueAsNumber > 0) {
-        stage.update({width_km: width.valueAsNumber, radius_km: radius, rim_km: rim.valueAsNumber / 1000, field,
+        stage.update({width_km: width.valueAsNumber, radius_km: radius, rim_km: crest / 1000, field,
+          holder: air.value, edge: edge.value, wear: field ? 'none' : wear.value,
+          sectionChoices: [air.value === 'terraces' || dome ? air.selectedOptions[0].text : '',
+            edge.value === 'natural' ? '' : edge.selectedOptions[0].text,
+            field || wear.value === 'none' ? '' : wear.selectedOptions[0].text].filter(Boolean).join(' · '),
           air_km: habitat.scale_height_km, sea_share: (Number(form.elements.ring_rim_sea_percent.value) || 0) / 100,
           light: light.value, screens: screens.valueAsNumber || 1, daylight: Number.isFinite(daylight) ? daylight : 0.5,
           lamp});
@@ -648,17 +662,19 @@
     }
     function rows() {
       const said = control => control.selectedOptions?.[0]?.textContent || control.value;
+      const terrain = globe.value ? [said(globe), said(globeMode), said(landMode), said(biomeSource)]
+        : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})];
+      if (edge.value !== 'natural') terrain.push(said(edge));
       return {
         size: [said(scale), physics.value === 'override'
           ? mappedDimensions(radiusInput.valueAsNumber || 0)
           : t('{length} round, {width} across', {length: distance(circumference.valueAsNumber || 0),
             width: distance(width.valueAsNumber || 0)}),
         ...(physics.value === 'override' ? [t('Belt width {width}', {width: distance(width.valueAsNumber || 0)})] : []),
-        said(air)],
+        said(air), ...(!wear.disabled && wear.value !== 'none' ? [said(wear)] : [])],
         light: [said(light), t('{flux} W/m²', {flux: figure(flux.value)}),
           ...(light.value === 'orbital' ? [] : [said(form.elements.ring_daylight)])],
-        terrain: globe.value ? [said(globe), said(globeMode), said(landMode), said(biomeSource)]
-          : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})],
+        terrain,
         candidates: [chosenSeed()],
       };
     }
@@ -720,7 +736,7 @@
       for (const key of Object.keys(settings)) {
         if (key === 'generated_languages' || key === 'ring_spill_mountains') settings[key] = settings[key] === 'yes';
         else if (!['generated_lore', 'civilisation', 'realm_source', 'rotation_direction', 'ring_landform', 'ring_globe', 'ring_light_source', 'ring_physics_note', 'ring_air_holder',
-          'ring_globe_mode', 'ring_globe_land_mode'].includes(key)) {
+          'ring_globe_mode', 'ring_globe_land_mode', 'ring_edge_treatment', 'ring_wall_wear'].includes(key)) {
           settings[key] = Number(settings[key]);
         }
       }
@@ -738,6 +754,8 @@
       // Keep the saved values of disabled advanced controls. Inheritance only
       // applies while a globe is selected and its land biomes are requested.
       const variantSettings = {...saved, ...settings};
+      if (edge.value === 'natural') delete variantSettings.ring_edge_treatment;
+      if (wear.disabled || wear.value === 'none') delete variantSettings.ring_wall_wear;
       if (ring_globe_biomes === 'yes') variantSettings.ring_globe_biomes = true;
       else delete variantSettings.ring_globe_biomes;
       return {kind: 'ringworld', name, detail, settings: variantSettings, seed: resolvedSeed};

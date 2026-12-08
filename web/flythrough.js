@@ -1155,8 +1155,7 @@
         bottom = Math.min(bottom, wall.bottom);
         thick = Math.abs(wall.zOut - wall.z);
         if (wall.open) continue;
-        const count = wall.positions.length / 12;
-        const band = rings.ribbon(wall.positions.slice(3 * count, 6 * count));
+        const band = rings.ribbon(wall.positions.slice(wall.crestStart, wall.crestStart + wall.crestLength));
         const line = new T.BufferGeometry();
         line.setAttribute('position', new T.BufferAttribute(band.positions, 3));
         line.setAttribute('aNext', new T.BufferAttribute(band.next, 3));
@@ -1169,6 +1168,21 @@
       }
       const hull = new T.Mesh(cylinderGeometry(rings.cylinder(ring, R - bottom, -W / 2 - thick, W / 2 + thick, 512)),
         new T.MeshStandardMaterial({ color: 0x40454c, roughness: 0.6, metalness: 0.4, side: T.DoubleSide }));
+      if (ring.airHolder === 'dome') {
+        const roof = new T.Group();
+        roof.name = 'flythrough-dome';
+        const glass = new T.MeshBasicMaterial({color: 0xb7e6ef, transparent: true, opacity: 0.14,
+          side: T.DoubleSide, depthWrite: false});
+        const crest = ring.rimHeight * exaggeration();
+        const rise = Math.min(W * .05, Math.max(0, rings.limits(ring).ceiling - crest));
+        const reach = u => R - crest - rise * (1 - u * u);
+        for (let i = 0; i < 16; i++) {
+          const u = i / 8 - 1, next = (i + 1) / 8 - 1;
+          const panel = rings.cylinder(ring, reach(u), u * W / 2, next * W / 2, 256, {endReach: reach(next)});
+          roof.add(new T.Mesh(cylinderGeometry(panel), glass));
+        }
+        group.add(roof);
+      }
       hull.name = 'flythrough-hull';
       group.add(hull);
       screens = [];

@@ -90,7 +90,7 @@
      across the width, the spin axis above it (broken off when it is too far
      to draw), the rim walls, one scale height of air, the rim seas and the
      lamp on the axis. One scale for both directions. */
-  function sectionGeometry({width_km, radius_km, rim_km, field, air_km, sea_share = 0,
+  function sectionGeometry({width_km, radius_km, rim_km, field, holder, air_km, sea_share = 0,
     lamp = null}) {
     const {width, side, top, rise, foot} = SECTION;
     const floor = width - 2 * side;
@@ -108,7 +108,7 @@
     const tilt = deg => Math.tan(Math.max(-89, Math.min(89, deg)) * RAD) * radius_km;
     return {
       viewBox: [0, 0, width, floorY + foot], scale, broken, left: side, right: side + floor, centre,
-      floorY, axisY, wall, wallThin: !field && rim_km * scale < 1, closed: !field && rim_km >= radius_km,
+      floorY, axisY, wall, wallThin: !field && rim_km * scale < 1, closed: holder === 'dome' || (!field && rim_km >= radius_km),
       air, airThin: air_km * scale < 1, sea: floor * Math.max(0, sea_share),
       lamp: lamp ? {x: lampX(tilt(lamp.offset_deg)),
         from: lampX(tilt(lamp.offset_deg - lamp.swing_deg)), to: lampX(tilt(lamp.offset_deg + lamp.swing_deg))} : null,
@@ -140,8 +140,9 @@
       width: distance(dims.width_km), walls: dims.field ? t('none') : distance(dims.rim_km),
       radius: distance(dims.radius_km),
     });
-    svg.setAttribute('aria-label', label);
-    svg.append(svgNode('title', {}, label));
+    const description = [label, dims.sectionChoices].filter(Boolean).join(' · ');
+    svg.setAttribute('aria-label', description);
+    svg.append(svgNode('title', {}, description));
     const fade = svgNode('linearGradient', {id, x1: 0, y1: 1, x2: 0, y2: 0});
     fade.append(svgNode('stop', {offset: 0, class: 'ring-section-air-stop'}),
       svgNode('stop', {offset: 1, class: 'ring-section-air-stop', 'stop-opacity': 0}));
@@ -174,25 +175,50 @@
     }
     // The floor, its seas inside each rim, and the walls.
     svg.append(svgNode('line', {x1: g.left, y1: g.floorY, x2: g.right, y2: g.floorY, class: 'ring-section-floor'}));
-    if (g.sea > 0) {
-      for (const x of [g.left, g.right - g.sea]) {
-        svg.append(svgNode('line', {x1: x, y1: g.floorY, x2: x + g.sea, y2: g.floorY, class: 'ring-section-sea'}));
+    const span = g.right - g.left;
+    const hasTreatment = dims.edge === 'shelves' || dims.edge === 'spillways';
+    const toe = dims.field || !dims.rim_km ? 0 : span * (dims.holder === 'terraces' ? .08 : .04);
+    for (const [x, sign] of [[g.left, 1], [g.right, -1]]) {
+      const shore = x + sign * (hasTreatment || dims.holder === 'terraces' ? toe : 0);
+      if (g.sea > 0) {
+        svg.append(svgNode('line', {x1: shore, y1: g.floorY, x2: shore + sign * g.sea,
+          y2: g.floorY, class: 'ring-section-sea'}));
+      }
+      if (hasTreatment) {
+        // Show the shallow shelf or a section through a chute; the
+        // candidate map supplies the actual inland heights and headlands.
+        const start = shore + sign * g.sea, end = start + sign * span * .08;
+        const depth = (dims.edge === 'shelves' ? .06 : .4) * g.scale;
+        svg.append(svgNode('path', {d: `M ${shore} ${g.floorY + depth} H ${start} L ${end} ${g.floorY}`,
+          fill: 'none', class: 'ring-section-sea'}));
       }
     }
     for (const x of [g.left, g.right]) {
       if (dims.field) {
         svg.append(svgNode('line', {x1: x, y1: g.floorY, x2: x, y2: airTop, class: 'ring-section-field'}));
+      } else if (dims.holder === 'terraces' && g.wall > 0) {
+        const tread = (g.right - g.left) * .02 * (x === g.left ? 1 : -1);
+        let d = `M ${x} ${g.floorY} v ${-g.wall}`;
+        for (let i = 0; i < 4; i++) d += ` h ${tread} v ${g.wall / 4}`;
+        svg.append(svgNode('path', {d, fill: 'none', class: 'ring-section-wall'}));
       } else {
         svg.append(svgNode('line', {x1: x, y1: g.floorY, x2: x, y2: g.floorY - Math.max(1, g.wall),
           class: 'ring-section-wall'}));
       }
+    }
+    if (dims.holder === 'dome') {
+      const y = g.floorY - g.wall;
+      const rise = Math.min((g.right - g.left) * .05, y - g.axisY);
+      svg.append(svgNode('path', {d: `M ${g.left} ${y} Q ${g.centre} ${y - 2 * rise} ${g.right} ${y}`,
+        fill: 'none', class: 'ring-section-field'}));
     }
     const under = g.floorY + 16;
     text(g.left, under, t('South rim'), 'start', 'ring-section-quiet');
     text(g.right, under, t('North rim'), 'end', 'ring-section-quiet');
     text(g.centre, under, t('Floor {width}', {width: distance(dims.width_km)}));
     const notes = [dims.field ? t('Transparent field at both rims')
-      : g.closed ? t('End walls {height}, closing the cylinder', {height: distance(dims.rim_km)})
+      : dims.holder === 'dome' ? t('Roofed dome')
+        : g.closed ? t('End walls {height}, closing the cylinder', {height: distance(dims.rim_km)})
         : t('Rim walls {height}', {height: distance(dims.rim_km)}),
     t('Air thins by half every {height}', {height: distance(dims.air_km * Math.LN2)})];
     text(g.centre, under + 18, notes.join(' · '), 'middle', 'ring-section-quiet');
@@ -565,6 +591,7 @@ void main() {
       if (svg.dataset.key !== sectionKey) {
         svg.dataset.key = sectionKey;
         drawSection(svg, next);
+        sectionCaption.textContent = [t('Across the belt, drawn to scale'), next.sectionChoices].filter(Boolean).join(' · ');
       }
       if (JSON.stringify(ring) === JSON.stringify(state)) return;
       state = ring;

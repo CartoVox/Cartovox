@@ -86,6 +86,7 @@
     const signed = value => (value >= 0 ? '+' : '−') + grouped(Math.abs(value) * 100, 2);
     const rows = ring.air_holder === 'field'
       ? [[t('Air held by'), t('A transparent field holds the air at both edges: walk to the rim and look out into space.')]]
+      : ring.air_holder === 'dome' ? [[t('Air held by'), t('The roof seals both ends and holds all the air.')]]
       : [[t('Air held by the rim walls'), t('{share}% (scale height {height} at {temperature})', {
         share: percent(ring.air_retained), height: Units.format('distance-km', ring.scale_height_km, { digits: 1 }),
         temperature: Units.format('temperature-c', ring.air_temperature_c) })]];

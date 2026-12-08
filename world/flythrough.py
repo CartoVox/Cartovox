@@ -524,4 +524,6 @@ def flat_payload(world_dir: str, nodes: Any = None) -> bytes:
             "direction": -1 if cfg.rotation_direction == "retrograde" else 1,
             "cycle_hours": float(habitat["cycle_hours"]),
         }
+        if cfg.ring_wall_wear != "none":
+            header["ring"]["wall_wear"] = cfg.ring_wall_wear
     return _pack(header, heights, classes, lines, river, lake, ~land)

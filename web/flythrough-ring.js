@@ -53,6 +53,7 @@
       width: header.extent_m[1],
       rimHeight: Math.max(0, Number(ring.rim_height_m) || 0),
       airHolder: ring.air_holder || 'walls',
+      worn: Boolean(ring.wall_wear && ring.wall_wear !== 'none'),
       light: ring.light || 'central',
       daylight: Math.max(0, Math.min(1, Number(ring.daylight) || 0.5)),
       screens: Math.max(1, Math.round(Number(ring.screens) || 1)),
@@ -313,7 +314,9 @@
     const zOut = open ? z : z + side * thick;
     let edgeTop = 0;
     for (let i = 0; i < h.width; i++) edgeTop = Math.max(edgeTop, ground.heights[edge * h.width + i]);
+    const terraces = ring.airHolder === 'terraces' && !open;
     const top = open ? edgeTop * exaggeration
+      : terraces || ring.worn || ring.airHolder === 'dome' ? ring.rimHeight * exaggeration
       : Math.max(ring.rimHeight, edgeTop) * exaggeration + Math.max(200, thick * 0.25);
     const bottom = Math.min(0, h.min_m) * exaggeration - thick;
     const columns = [];
@@ -323,6 +326,20 @@
     // an inner face, a cap and an outer face above the floor.
     const lines = open ? [[bottom, z], [top, z]]
       : [[bottom, z], [top, z], [top, zOut], [bottom, zOut]];
+    let crestRow = 1;
+    if (terraces) {
+      // The four equal treads occupy the outer 8% of the belt. Terrain
+      // measures that distance from the centre of its outermost cell.
+      const halfCell = ring.width / (2 * h.cells[1]);
+      const tread = .02 * ring.width;
+      lines.length = 0;
+      for (let level = 1; level <= 4; level++) {
+        const inner = z - side * (halfCell + (5 - level) * tread);
+        lines.push([top * (level - 1) / 4, inner], [top * level / 4, inner]);
+      }
+      crestRow = lines.length;
+      lines.push([top, z], [top, zOut], [bottom, zOut]);
+    }
     const count = columns.length;
     const positions = new Float32Array(count * lines.length * 3);
     let v = 0;
@@ -341,7 +358,7 @@
         index.push(a, c, b, b, c, d);
       }
     }
-    return { positions, index: Uint32Array.from(index), top, bottom, z, zOut, open };
+    return { positions, index: Uint32Array.from(index), top, bottom, z, zOut, open, crestStart: 3 * count * crestRow, crestLength: 3 * count };
   }
 
   /* A band of a cylinder round the ring's axis, `reach` metres from it,
@@ -351,14 +368,14 @@
      rotation, or `onAxis` false for scene positions), normals toward the
      axis, picture coordinates and triangles. The ring's sea is one at the
      radius; a shadow screen is a short one nearer the axis. */
-  function cylinder(ring, reach, z0, z1, segments, { from = -Math.PI, to = Math.PI, onAxis = false } = {}) {
+  function cylinder(ring, reach, z0, z1, segments, { from = -Math.PI, to = Math.PI, onAxis = false, endReach = reach } = {}) {
     const count = (segments + 1) * 2;
     const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3), uvs = new Float32Array(count * 2);
     const lift = onAxis ? ring.radius : 0;
     for (let k = 0, v = 0; k <= segments; k++) {
       const angle = from + (to - from) * k / segments;
       for (const [z, side] of [[z0, 0], [z1, 1]]) {
-        bend(ring, angle * ring.radius, ring.radius - reach, z, positions, 3 * v);
+        bend(ring, angle * ring.radius, ring.radius - (side ? endReach : reach), z, positions, 3 * v);
         positions[3 * v + 1] -= lift;
         normals[3 * v] = -Math.sin(angle); normals[3 * v + 1] = Math.cos(angle); normals[3 * v + 2] = 0;
         uvs[2 * v] = k / segments; uvs[2 * v + 1] = side;

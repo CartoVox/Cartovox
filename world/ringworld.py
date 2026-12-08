@@ -241,7 +241,10 @@ def finish_rims(grid, cfg, elevation, coast_noise):
         # least one open row there even on a coarse candidate grid.
         sea = max(grid.cell_km, grid.height_km * cfg.ring_rim_sea_percent / 100) if cfg.ring_rim_sea_percent else 0
         reach = max(3 * grid.cell_km, 0.08 * grid.height_km)
-        inland = np.clip((inset - sea) / reach, 0, 1)
+        # Put the start on an actual floor row, including when the wall
+        # occupies a fraction of the last cell before the shoreline.
+        first_floor = math.ceil(wall_width / grid.cell_km) * grid.cell_km - wall_width
+        inland = np.clip((inset - first_floor - sea) / reach, 0, 1)
         if cfg.ring_edge_treatment == "shelves":
             shore = -60.0
         else:
