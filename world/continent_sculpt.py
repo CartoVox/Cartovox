@@ -717,6 +717,7 @@ def fold(world_dir: str, number: int, raw: Mapping[str, Any],
                          np.bincount(every[reached_all], minlength=world_grid.w * world_grid.h))
     cells, means = fold_change(np.where(reached, change, 0.0),
                                np.where(reached, every[box], 0), counts)
+    cells, means = coast_lasso.clip_fold(world_grid, raw, cells, means)
     if cells.size > MAX_FOLD_CELLS:
         raise ValueError("The stroke changes too much of the world: paint it in parts")
     edit = {key: value for key, value in dict(raw).items()
@@ -957,7 +958,8 @@ def held_world_stamps(records: Sequence[Mapping[str, Any]], grid, elevation: np.
 
 
 def held_folds(records: Sequence[Mapping[str, Any]], grid, elevation: np.ndarray,
-               sea_level: float = 0.0) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
+               sea_level: float = 0.0, *, for_fine_ground: bool = False
+               ) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
     """What the strokes' folds changed the world's cells by, and the records
     with those strokes marked to be laid where they were painted
     (``lay: "footprint"``, :func:`lay_on`).
@@ -973,6 +975,7 @@ def held_folds(records: Sequence[Mapping[str, Any]], grid, elevation: np.ndarray
     out = []
     for op in records:
         record = dict(op)
+        lasso = coast_lasso.is_lasso(op)
         if not _moves_island(op):
             if _fold_shape(op) == world.shape:
                 change = np.zeros(world.shape, dtype=np.float64)
@@ -982,8 +985,9 @@ def held_folds(records: Sequence[Mapping[str, Any]], grid, elevation: np.ndarray
                 apply_fold(grid, painted, op)
                 change = painted - world
             moved = change != 0.0
-            if moved.any() and not np.any((world[moved] > sea_level)
-                                          != (world[moved] - change[moved] > sea_level)):
+            crosses = np.any((world[moved] > sea_level)
+                             != (world[moved] - change[moved] > sea_level))
+            if (lasso and for_fine_ground) or (moved.any() and not crosses):
                 held += change
                 record["lay"] = FOOTPRINT
         out.append(record)
@@ -1222,7 +1226,9 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
         if box is None:
             continue
         cells = (box[0].stop - box[0].start) * (box[1].stop - box[1].start)
-        sub = _subsamples(op, window.cell_km, cells)
+        # A coarse cell spaced across the loop still uses its centre to
+        # decide if the lasso reaches it, exactly as the World map does.
+        sub = 1 if coast_lasso.is_lasso(op) else _subsamples(op, window.cell_km, cells)
         if sub > 1:
             laid_z, land = _measured_finer(params, current[box], window, box, reached[box],
                                            sub), None
@@ -1254,7 +1260,11 @@ def lay_on(z: np.ndarray, window, crop, edits: Sequence[Mapping[str, Any]],
     if not shared:
         if whole is None or not np.any(whole):
             return z
-        out = base + whole
+        if any(coast_lasso.is_lasso(op) for op in edits):
+            out = base.copy()
+            np.add(base, whole, out=out, where=whole != 0.0)
+        else:
+            out = base + whole
         if raised is not None:
             _set_down_raised(set_down, raised, out, crop, window, sea_level)
         return out

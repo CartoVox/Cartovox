@@ -480,6 +480,10 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
             ground_cover |= mask
     if any(op.get("action") == "sea_level_rise" for op in pending_nudges):
         block("sea_level_rise", Text("a permanent sea-level rise changes the whole world's coasts"))
+    from .coast_lasso import is_lasso
+    if any(is_lasso(op) for op in pending_nudges):
+        block("coast_lasso", Text("a coast lasso can change sea routes, so water is routed "
+                                 "again around the reshaped shore"))
     if any(str(op.get("mode") or "") == "island_move" for op in pending_nudges):
         block("island_move", Text("a moved island takes its coast, its rain and its rivers to "
                                   "another part of the world, which the whole planet's air and "

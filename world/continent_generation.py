@@ -375,17 +375,27 @@ def hold_folds(inputs: Dict[str, Any], edits: Sequence[Mapping[str, Any]]
     its heights, in place, and the edits marked to be laid where they were
     painted (world/continent_sculpt.py ``held_folds``)."""
     from .config import load_saved_config
+    from .coast_lasso import is_lasso
     from .continent_sculpt import held_folds
     if not edits:
         return list(edits)
     fields = inputs["fields"]
     sea_level = float(getattr(load_saved_config(inputs["config"])[0], "sea_level_m", 0.0))
-    held, marked = held_folds(edits, inputs["grid"], fields["elevation"], sea_level)
+    world = fields["elevation"]
+    held, marked = held_folds(edits, inputs["grid"], world, sea_level, for_fine_ground=True)
     if np.any(held):
         for name in ("elevation", "hydrology_routing_elevation_m"):
             if name in fields:
                 value = np.asarray(fields[name])
                 fields[name] = (value.astype(np.float64) - held).astype(value.dtype)
+        # A lasso is applied again on the finished fine surface. Its parent
+        # footprint starts from the shore before the fold, even when the
+        # world grid was coarse enough for the edit to move a cell across it.
+        if any(is_lasso(op) for op in marked):
+            before = fields["elevation"] > sea_level
+            moved_shore = before != (world > sea_level)
+            if moved_shore.any():
+                fields["land"] = np.where(moved_shore, before, fields["land"])
     return marked
 
 
@@ -645,6 +655,19 @@ def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, An
                         order_fit=water["order_fit"], deltas=water["deltas"],
                         weights=task["season_weights"], samples=task["season_samples"],
                         timings=timings, kept=kept)
+    if task.get("lasso_scope") and os.path.isfile(task["path"]):
+        from .coast_lasso import mask_on
+        # Water still reroutes on the edited coast. Channel incision outside
+        # the lasso must leave the height the map had before the edit.
+        try:
+            previous = read_tile(task["path"], ("elevation", "owned"))
+        except (OSError, ValueError, KeyError):
+            previous = {}
+        if np.shape(previous.get("elevation")) == np.shape(previous.get("owned")) == owned.shape:
+            editable = mask_on(task["lasso_scope"], window.lat, window.lon,
+                               window.cell_km, crop.radius_km)
+            keep = ~editable & owned & previous["owned"]
+            result["elevation"][keep] = previous["elevation"][keep]
     if task.get("drawing"):
         # A region's drawn rivers run where the author drew them.
         from .region_drawing import tile_rivers
@@ -946,6 +969,7 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
 
 
 def _generate(world_dir: str, number: int, *, progress, stop, log, workers) -> Dict[str, Any]:
+    from .coast_lasso import edited_loops, is_lasso
     from .continent_hydrology import WATER_ALGORITHM
     from .continent_sculpt import digest as edits_digest
     from .continent_peoples import build as lay_places
@@ -1024,6 +1048,19 @@ def _generate(world_dir: str, number: int, *, progress, stop, log, workers) -> D
     generation = {"algorithm": TERRAIN_ALGORITHM, "level": LEVEL, "inputs": key,
                   "frame_key": frame_key, "seed": seed, "scales": None,
                   "edits": len(edits), "timings": {"read_seconds": read_seconds}}
+    lasso_scope = []
+    lassos = [op for op in edits if is_lasso(op)]
+    if lassos:
+        generation["coast_lassos"] = lassos
+        if same_frame and len(lassos) == len(edits):
+            old = stored["generation"].get("coast_lassos") or []
+            if len(old) == stored["generation"].get("edits", 0):
+                # Preserve the unfinished scope if the previous run stopped
+                # between writing a new terrain tile and routing its water.
+                lasso_scope = ((stored["generation"].get("coast_lasso_scope") or [])
+                               + edited_loops(old, lassos))
+                if lasso_scope:
+                    generation["coast_lasso_scope"] = lasso_scope
     record["generation"] = generation
     tiles_by_id = {tile["id"]: dict(tile) for tile in record["levels"][LEVEL]["tiles"]}
 
@@ -1132,6 +1169,9 @@ def _generate(world_dir: str, number: int, *, progress, stop, log, workers) -> D
     water_keys = {tile_id: task_key(task, {other: tiles_by_id[other].get("digest")
                                            for other in reads[tile_id]})
                   for tile_id, task in water_tasks.items()}
+    if lasso_scope:
+        for task in water_tasks.values():
+            task["lasso_scope"] = lasso_scope
     thirsty = {tile["id"] for tile in cf.tiles
                if not (water_held(tiles_by_id[tile["id"]])
                        and tiles_by_id[tile["id"]].get("water_key") == water_keys[tile["id"]])}
@@ -1257,6 +1297,7 @@ def _generate(world_dir: str, number: int, *, progress, stop, log, workers) -> D
     generation["timings"]["validation_seconds"] = round(time.perf_counter() - clock, 3)
     for line in generation["validation"]["warnings"]:
         log(f"[continent] warning: {line}")
+    generation.pop("coast_lasso_scope", None)
     record["status"] = "generated"
     record["generated_levels"] = [LEVEL]
     publish()

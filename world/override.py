@@ -1131,9 +1131,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     # before the worker starts and opts into replacement explicitly.
     # What the saved world was built with: a local rebuild reads its ground
     # back for these and solves again only what the new edits reach.
-    stored_overrides = get_world_overrides(out_dir) if local else None
-    overrides_data = _resolve_override_submission(
-        out_dir, overrides_data, merge_existing=merge_existing)
+    stored_overrides = get_world_overrides(out_dir)
+    overrides_data = (_merge_overrides(stored_overrides, overrides_data) if merge_existing
+                      else normalise_overrides(overrides_data))
     if datum_migration is not None:
         overrides_data = datum_migration.overrides
         reuse_checkpoint = False
@@ -1212,6 +1212,9 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         cancel_callback=cancel_callback, commit_callback=commit_callback,
         precommit_hold=precommit_hold, write_author_edits=_write_author_edits,
         build_kind=build_kind, world_build_kind=build_kind, basin_repair=basin_repair)
+    from .coast_lasso import changed_loops
+    ctx.coast_lasso_scope = (None if datum_migration is not None else
+                            changed_loops(grid, stored_overrides, overrides_data))
     from .generation_policy import story_config
     ctx.story_cfg = story_config(cfg)
     ctx.story_seed = int(ctx.story_cfg.seed)
@@ -1824,6 +1827,21 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # its coast a cell (world/crisp_coasts.py).
     from .crisp_coasts import hold as hold_crisp_edges
     wear_protection = hold_crisp_edges(grid, nudges, elev, wear_protection)
+    from . import coast_lasso
+    wear_protection = coast_lasso.hold(grid, nudges, elev, wear_protection)
+    lasso_scope = getattr(ctx, "coast_lasso_scope", None)
+    if lasso_scope is not None and os.path.isfile(os.path.join(out_dir, "world_data.npz")):
+        # The lasso can change the first climate and the rivers and waves
+        # it drives. Start those passes from the saved ground outside the
+        # loop and hold it, so even a changed delta stops at the loop.
+        with np.load(os.path.join(out_dir, "world_data.npz"), allow_pickle=False) as saved:
+            previous = saved["elevation"]
+            if previous.shape == elev.shape:
+                elev = np.where(lasso_scope, elev, previous)
+                land = np.where(lasso_scope, land, saved["land"])
+                wear_protection = coast_lasso.hold_mask(~lasso_scope, elev, wear_protection)
+                if sculpt_layer is not None:
+                    sculpt_layer = np.where(lasso_scope, sculpt_layer, 0.0)
 
     # 3. Climate Cascade
     step("climate: insolation, pressure, winds, currents, moisture transport",

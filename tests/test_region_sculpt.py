@@ -87,6 +87,35 @@ def _digests(world, rid):
              for t in s["tiles"]] for s in record["steps"]]
 
 
+def test_a_region_coast_lasso_keeps_the_ground_outside_its_loop(tmp_path, small_levels):
+    world = _world(tmp_path)
+    shore = {**EXTENT, "lat": 29.95}
+    rid = rm.create_region(str(world), shore, "Kerrow Coast", room=_room())["id"]
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    steps = _steps(world, rid)
+    sf = steps[rsc.paint_step(steps)]
+    before, known = _ground(world, rid, sf)
+    lat, lon = sf.frame.lat_deg, sf.frame.lon_deg
+    path = [{"lat": y, "lon": x} for y, x in [(30.2, 178.7), (30.2, 179.3),
+                                               (29.7, 179.3), (29.7, 178.7)]]
+    edit = {"tool": "coast_lasso", "fill": "polygon", "path": path, "roughness_km": 12,
+            "bays_km": 20, "islands_km": 10, "shelf_depth_m": 240}
+    payload = rsc.fold(str(world), rid, "standard", edit)
+    record = payload["record"]
+    assert cs.validate_fold(record)["tool"] == "coast_lasso"
+    assert payload["summary"]["fine_cells"] > 0
+    inside = ((lat < 30.2) & (lat > 29.7) & (lon > 178.7) & (lon < 179.3)) & known
+    _apply_to_world(world, [record])
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    after, _known = _ground(world, rid, sf)
+    assert np.any(after[inside] != before[inside])
+    assert after[known & ~inside].tobytes() == before[known & ~inside].tobytes()
+    _apply_to_world(world, [])
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    undone, _known = _ground(world, rid, sf)
+    assert undone[known].tobytes() == before[known].tobytes()
+
+
 def test_a_region_stroke_folds_back_as_its_mean_and_every_step_keeps_its_shape(
         tmp_path, small_levels):  # noqa: F811
     world, rid = _built(tmp_path)

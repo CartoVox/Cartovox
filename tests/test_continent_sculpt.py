@@ -624,3 +624,26 @@ def test_a_continent_stamp_folds_back_and_its_tiles_match_a_fresh_build(tmp_path
         "elevation": world_before.astype(np.float32)})
     cn._ANALYSES.clear()
     assert _digests(gen.generate(str(world), 1, workers=1)) == _digests(first)
+
+
+def test_a_continent_coast_lasso_reaches_only_its_loop_after_rebuild(tmp_path, small_tiles):
+    world = _saved_world(tmp_path, "world_coast")
+    gen.generate(str(world), 1, workers=1)
+    frame = cn.frame_continent(str(world), 1).frame
+    before = gen.generated_fields(str(world), 1, ["elevation", "land"])
+    path = [{"lat": lat, "lon": lon} for lat, lon in [(31, 167), (31, 173), (29, 173), (29, 167)]]
+    edit = {"tool": "coast_lasso", "fill": "polygon", "path": path, "roughness_km": 90,
+            "bays_km": 150, "islands_km": 80, "shelf_depth_m": 210}
+    payload = cs.fold(str(world), 1, edit)
+    assert payload["summary"]["fine_cells"] > 0
+    record = payload["record"]
+    assert not record["fold"]["cells"]
+    lat, lon = frame.lat_deg, frame.lon_deg
+    inside = (lat < 31) & (lat > 29) & (lon > 167) & (lon < 173)
+    _apply_to_world(world, [record])
+    cn._ANALYSES.clear()
+    gen.generate(str(world), 1, workers=1)
+    after = gen.generated_fields(str(world), 1, ["elevation", "land"])
+    assert np.any(after["elevation"][inside] != before["elevation"][inside])
+    for field in after:
+        assert after[field][~inside].tobytes() == before[field][~inside].tobytes(), field

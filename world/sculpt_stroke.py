@@ -37,6 +37,8 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 import numpy as np
 
 from . import coast_lasso, sculpt_terrace
+from .ui_text import Text
+
 
 #: Every painted tool. Their meanings are spelled out in :func:`apply_stroke`.
 STROKE_TOOLS = (
@@ -358,7 +360,7 @@ def validate_stroke(operation: Mapping[str, Any], *,
         params["area"] = sculpt_terrace.validate_area(operation["terrace_area"])
     if tool == coast_lasso.TOOL:
         if polygon is None:
-            raise ValueError("Coast lasso needs a closed loop")
+            raise ValueError(Text("Coast lasso needs a closed loop"))
         params.update({key: _number(operation, key, default, 0.0, limit, name)
                        for key, (default, limit, name) in coast_lasso.CONTROLS.items()})
         params.update(affect="all", keep_coast=False, polygon_falloff="inward-v1",
@@ -877,7 +879,6 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
     if params["fill"] == "whole":
         return f"{params['tool']} · whole {'region' if params.get('area') else 'map'}"
     if params["tool"] == coast_lasso.TOOL:
-        from .ui_text import Text
         return Text("Coast lasso")
     if params["fill"] == "polygon":
         line = (f"{params['tool']} · polygon, {len(nodes)} corners"

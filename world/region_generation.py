@@ -1783,10 +1783,10 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
                 path = tile_path(world_dir, rid, level, sf.step, tile_id)
                 kept_to = None
                 if tile_id in confine_seeds:
-                    look, follow = confine_seeds[tile_id]
+                    look, follow, exact = confine_seeds[tile_id]
                     kept_to = rcf.confine(here, tile_id, "ground", path, look,
                                           sf.frame.cell_km, _blocks_of(sf, path, plan["grid"]),
-                                          follow=follow)
+                                          follow=follow, exact=exact)
                 if kept_to is not None:
                     windows["kept"] = True
                     tiles_by_id[tile_id].update(digest=kept_to["digest"],

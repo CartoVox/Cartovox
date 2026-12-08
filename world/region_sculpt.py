@@ -209,6 +209,8 @@ def fold(world_dir: str, rid: str, level: str, raw: Mapping[str, Any],
     counts = world_counts(world_dir, rid, level, sf, grid)
     every = cs.world_cells(grid, lat, lon)
     cells, means = cs.fold_change(change, np.where(reached, every, 0), counts)
+    from .coast_lasso import clip_fold
+    cells, means = clip_fold(grid, raw, cells, means)
     if cells.size > cs.MAX_FOLD_CELLS:
         raise ValueError("The stroke changes too much of the world: paint it in parts")
     edit = {key: value for key, value in dict(raw).items()

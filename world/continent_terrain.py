@@ -1556,8 +1556,12 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     # rest of it differently.
     # A World map stamp laid at the tile's detail (world_stamps) is left out
     # of the survey too, so the tiles it does not reach keep their bytes.
-    from .continent_sculpt import keeps_footprint, laid_late, lay_on, world_detail
+    from .coast_lasso import is_lasso
+    from .continent_sculpt import FOOTPRINT, keeps_footprint, laid_late, lay_on, world_detail
     edits = list(edits or ())
+    coast_lassos = edits if all(is_lasso(op) for op in edits) else []
+    if coast_lassos:
+        edits = []
     late = [op for op in edits if laid_late(op, cell_km)]
     edits = [op for op in edits if not laid_late(op, cell_km)
              and not (survey is not None and (keeps_footprint(op) or world_detail(op)))]
@@ -1887,6 +1891,16 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
             held = held & land
             coast_kind = np.where(crisp_use, 0, coast_kind).astype(np.int8)
         lap("crisp_edges")
+    if coast_lassos:
+        # The local shore was already routed and drawn from its parent.
+        # Reshape it here so the fine erosion and mean correction cannot
+        # propagate a lasso's changes past its edge.
+        before = z
+        z = lay_on(z, window, crop, [{**op, "lay": FOOTPRINT} for op in coast_lassos],
+                   crop.radius_km, sea_level=sea_level, gravity_ms2=cfg.gravity)
+        moved = ((z > sea_level) != (before > sea_level)) & ~held
+        land = np.where(moved, z > sea_level, land)
+        coast_kind = np.where(moved, 0, coast_kind).astype(np.int8)
     if drawing is not None:
         # The author's map is the region's own: its coast and heights win
         # over the world's cells, and a coast form left inland goes.

@@ -185,17 +185,19 @@ def _cells(km: float, cell_km: float) -> int:
 
 def seeds(step_dir: str, sf, task: Mapping[str, Any], reads: Mapping[str, Any],
           base_key: str, planet_radius_km: float
-          ) -> Optional[Tuple[np.ndarray, np.ndarray]]:
-    """Where a tile built again for strokes may change, and where it must
-    (two masks of its window's cells), or None when it is taken whole. It
+          ) -> Optional[Tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]]:
+    """Where a tile built again for strokes may change and where it must,
+    plus an exact boundary mask for a coast lasso. None means taken whole. It
     may change in the boxes of the strokes it is built with now, or was
     anchored with, that the other is not, and the cells whose reads of the
     step above moved past their tolerance; it must under those cells above
     (the second mask), whose means its cells keep. None without an anchor,
     or when anything else it reads moved: its world, its statistics, its
     yardsticks or rules (``base_key``, its key less the strokes)."""
+    from .coast_lasso import is_lasso, mask_on
     from .continent_sculpt import box_on, edit_params
     from .region_generation import CLASS_SHARE, reads_moved
+    from .region_sculpt import _cell_centres
     from .region_steps import WATER_MARGIN_BLOCKS, window_bounds
     tile_id = task["tile"]["id"]
     meta = read_meta(step_dir, tile_id)
@@ -225,13 +227,18 @@ def seeds(step_dir: str, sf, task: Mapping[str, Any], reads: Mapping[str, Any],
     out |= follow
     now = edit_marks(task.get("edits") or [])
     then = set(meta.get("edits") or [])
+    changed_edits = [json.loads(mark) for mark in sorted(set(now) ^ then)]
+    if changed_edits and all(is_lasso(op) for op in changed_edits):
+        lat, lon = _cell_centres(sf.frame, slice(b[0], b[1]), slice(b[2], b[3]))
+        exact = mask_on(changed_edits, lat, lon, sf.frame.cell_km, planet_radius_km)
+        return exact, follow, exact
     margin = _cells(MARGIN_KM, sf.frame.cell_km)
-    for mark in sorted(set(now) ^ then):
-        box = box_on(sf.frame, edit_params(json.loads(mark), planet_radius_km),
+    for op in changed_edits:
+        box = box_on(sf.frame, edit_params(op, planet_radius_km),
                      b[0], b[1], b[2], b[3], pad_cells=margin)
         if box is not None:
             out[box] = True
-    return (out, follow) if out.any() else None
+    return (out, follow, None) if out.any() else None
 
 
 def _grow(seed: np.ndarray, changed: np.ndarray) -> np.ndarray:
@@ -301,7 +308,8 @@ def mean_blocks(sf, window: Sequence[int], grid) -> np.ndarray:
 
 def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np.ndarray],
             cell_km: float, blocks: Optional[np.ndarray] = None,
-            follow: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
+            follow: Optional[np.ndarray] = None,
+            exact: Optional[np.ndarray] = None) -> Optional[Dict[str, Any]]:
     """A tile's ``kind`` archive at ``path`` (a whole solve) kept to its
     window and blended into its anchor past it, written in place; its
     weights are kept for the passes after it.
@@ -325,7 +333,7 @@ def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np
     written) when the solve moved nothing there and no earlier window
     stands, the window and its border cover more than :data:`MAX_SHARE` of
     the tile, or the two archives do not lie on the same cells."""
-    from .continent_generation import read_tile, write_archive
+    from .continent_generation import read_tile
     from .region_generation import HEIGHT_TOLERANCE_M
     new, old = read_tile(path), read_tile(anchor_path(step_dir, kind, tile_id))
     owned = np.asarray(new.get("owned"), dtype=bool)
@@ -340,6 +348,13 @@ def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np
     if look is None or look.shape != owned.shape:
         return None
     look = look & owned
+    if exact is not None:
+        # The lasso has already feathered inside its loop. Keep the anchor
+        # outside that footprint before the water and surface solve.
+        w = (exact & owned).astype(np.float32)
+        out = {name: value if name in _PLACING else np.where(w != 0, value, old[name])
+               for name, value in new.items()}
+        return _write_window(step_dir, tile_id, kind, path, w, out)
     changed = np.zeros(owned.shape, dtype=bool)
     for name in GROW_FIELDS[kind]:
         if name in new:
@@ -405,12 +420,18 @@ def confine(step_dir: str, tile_id: str, kind: str, path: str, look: Optional[np
             out[name] = np.where(owned, blended, 0.0).astype(value.dtype)
         else:
             out[name] = np.where(taken, value, before).astype(value.dtype)
+    return _write_window(step_dir, tile_id, kind, path, w, out)
+
+
+def _write_window(step_dir, tile_id, kind, path, w, out):
+    from .continent_generation import write_archive
+
     digest = write_archive(path, out)
     target = _weights_path(step_dir, kind, tile_id)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     np.savez_compressed(target, w=w.astype(np.float32))
     return {"digest": digest, "bytes": os.path.getsize(path),
-            "window_cells": int(np.count_nonzero(w > 0.0)), "cells": int(owned.sum())}
+            "window_cells": int(np.count_nonzero(w > 0.0)), "cells": int(out["owned"].sum())}
 
 
 def _held_means(w: np.ndarray, step: np.ndarray, blocks: np.ndarray,

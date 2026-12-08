@@ -1219,6 +1219,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # and on the saved ground for the saved one, whose craters were held so.
     from .craters import hold_kept
     from .crisp_coasts import hold as hold_crisp_edges
+    from .coast_lasso import hold as hold_coast_lassos
     from .edit_influence import coast_moved
     wear_protection = hold_crisp_edges(
         grid, nudges, unworn + worn_delta,
@@ -1228,6 +1229,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     saved_protection = hold_crisp_edges(
         grid, stored_nudges, unworn,
         hold_kept(grid, stored_nudges, unworn, ctx.terrain_protection))
+    wear_protection = hold_coast_lassos(grid, nudges, unworn + worn_delta, wear_protection)
+    saved_protection = hold_coast_lassos(grid, stored_nudges, unworn, saved_protection)
     # The land the full rebuild's erosion and repair read: before the fans
     # were built and before the sea drowned its valleys.
     read_land = (land & ~fan & ~built_up) | formed
