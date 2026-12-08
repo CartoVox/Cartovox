@@ -252,12 +252,15 @@ class Icosahedron:
     own frame; the identity puts a corner on each pole (the Traveller sheet).
     """
 
-    def __init__(self, rotation: Optional[np.ndarray] = None):
+    def __init__(self, rotation: Optional[np.ndarray] = None, *, layout=None):
         self.rotation = np.eye(3) if rotation is None else np.asarray(rotation, dtype=np.float64)
-        self.aspect = ASPECT
         corners = _vertices()
         self.faces = [Face(i, names, [corners[n] for n in names], net)
-                      for i, (names, net) in enumerate(_net_faces())]
+                      for i, (names, net) in enumerate(_net_faces() if layout is None else layout)]
+        xy = np.concatenate([face.net for face in self.faces])
+        self.left, self.bottom = xy.min(axis=0)
+        self.right, self.top = xy.max(axis=0)
+        self.aspect = (self.right - self.left) / (self.top - self.bottom)
         self.centres = np.asarray([face.centre for face in self.faces])
         # Which net triangle of the regular triangular lattice holds each face:
         # lattice (i, j) with x = i + j/2, y = j * ROW; "up" triangles have a
@@ -362,14 +365,15 @@ class Icosahedron:
     def forward(self, lon_deg, lat_deg) -> Tuple[np.ndarray, np.ndarray]:
         """Sheet fractions of longitudes and latitudes in degrees."""
         x, y, _faces = self.forward_net(lon_deg, lat_deg)
-        return to_fraction(x, y)
+        return self.to_fraction(x, y)
 
     def inverse(self, fx, fy) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Degrees at sheet fractions, and whether each point is on the world."""
         fx = np.asarray(fx, dtype=np.float64)
         shape = fx.shape
         fy = np.broadcast_to(np.asarray(fy, dtype=np.float64), shape)
-        x, y = from_fraction(fx.ravel(), fy.ravel())
+        x = self.left + fx.ravel() * (self.right - self.left)
+        y = self.top - fy.ravel() * (self.top - self.bottom)
         lon, lat, valid = self.inverse_net(x, y)
         return lon.reshape(shape), lat.reshape(shape), valid.reshape(shape)
 
@@ -404,11 +408,14 @@ class Icosahedron:
                 out.append((self.unturn(corners[a][None, :])[0], self.unturn(corners[b][None, :])[0]))
         return out
 
+    def to_fraction(self, x, y):
+        return (x - self.left) / (self.right - self.left), (self.top - y) / (self.top - self.bottom)
+
     def outlines(self) -> List[np.ndarray]:
         """The twenty triangles on the sheet, in sheet fractions."""
         out = []
         for face in self.faces:
-            fx, fy = to_fraction(face.net[:, 0], face.net[:, 1])
+            fx, fy = self.to_fraction(face.net[:, 0], face.net[:, 1])
             out.append(np.stack([fx, fy], axis=1))
         return out
 
@@ -466,41 +473,42 @@ def _land_lookup(land: np.ndarray):
     return lookup
 
 
+def arc_samples(a, b, samples):
+    """Equally spaced midpoints along a great-circle edge."""
+    t = (np.arange(samples) + 0.5) / samples
+    angle = math.acos(float(np.clip(a @ b, -1.0, 1.0)))
+    return (np.sin((1.0 - t) * angle)[:, None] * a
+            + np.sin(t * angle)[:, None] * b) / math.sin(angle)
+
+
 def land_on_cuts(ico: Icosahedron, land: np.ndarray, samples: int = 48) -> float:
     """The share of the cut edges' length that runs over land."""
     lookup = _land_lookup(land)
-    t = (np.arange(samples) + 0.5) / samples
     hits = []
     for a, b in ico.cut_edges_on_globe():
-        angle = math.acos(float(np.clip(a @ b, -1.0, 1.0)))
-        weights_a = np.sin((1.0 - t) * angle) / math.sin(angle)
-        weights_b = np.sin(t * angle) / math.sin(angle)
-        hits.append(lookup(weights_a[:, None] * a[None, :] + weights_b[:, None] * b[None, :]))
+        hits.append(lookup(arc_samples(a, b, samples)))
     return float(np.mean(np.concatenate(hits)))
 
 
 def fewest_cuts_rotation(land: np.ndarray, *, poles: int = 400, spins: int = 12,
-                         samples: int = 32) -> np.ndarray:
+                         samples: int = 32, solid=None) -> np.ndarray:
     """Fuller's choice: the turn of the icosahedron whose cut edges cross the
     least land. Searched over evenly spread directions for the top corner and
     a twelfth of a fifth of a turn round it (the solid repeats every 72°),
     then refined round the best; deterministic for a given land mask."""
     land = np.asarray(land, dtype=bool)
     if land.ndim != 2 or not land.any() or land.all():
-        return np.eye(3)
+        return np.eye(3) if solid is None else solid.rotation
     # Score every candidate at once: corners of every cut edge under every
     # rotation, sampled along the arcs.
     lookup = _land_lookup(land)
-    base = Icosahedron()
+    base = Icosahedron() if solid is None else solid
     corners = _vertices()
     cut = [(corners[a], corners[b]) for a, b in
            (row["corners"] for row in base.edges() if not row["joined"])]
-    t = (np.arange(samples) + 0.5) / samples
     arcs = []
     for a, b in cut:
-        angle = math.acos(float(np.clip(a @ b, -1.0, 1.0)))
-        arcs.append((np.sin((1.0 - t) * angle)[:, None] * a[None, :]
-                     + np.sin(t * angle)[:, None] * b[None, :]) / math.sin(angle))
+        arcs.append(arc_samples(a, b, samples))
     arcs = np.concatenate(arcs)            # points in the icosahedron's frame
 
     def score(rotation: np.ndarray) -> float:
@@ -513,11 +521,13 @@ def fewest_cuts_rotation(land: np.ndarray, *, poles: int = 400, spins: int = 12,
     radius = np.sqrt(np.maximum(0.0, 1.0 - z * z))
     lon = golden * np.arange(len(z))
     directions = np.stack([radius * np.cos(lon), radius * np.sin(lon), z], axis=1)
-    best = (score(np.eye(3)), np.eye(3))
+    best = (score(base.rotation), base.rotation)
     step = (2.0 * math.pi / 5.0) / spins
     for pole in directions:
         for s in range(spins):
             rotation = _rotation(pole, s * step)
+            if solid is not None:
+                rotation = rotation @ base.rotation
             value = score(rotation)
             if value < best[0] - 1e-12:
                 best = (value, rotation)
