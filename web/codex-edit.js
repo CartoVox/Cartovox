@@ -9,11 +9,9 @@
    So each heading that names one of those entries gets an Edit button beside
    its Rename chip, opening that entry alone in the describe sheet with a way
    straight back, and a marker saying whose words the section holds: Written
-   by you, Partly yours, or Generated. An author prompt under the heading
-   ("What demeanor and private aim should this ruler carry?") gets a Write it
-   button that goes to the same place, so a question the page asks is never
-   a dead end. Each page also gets the actions that belong to it as a whole:
-   add a story hook, or lore for the whole world. History has its own editor. */
+   by you, Partly yours, or Generated. Each page also gets its own actions:
+   a story hook, lore for the whole world. History has its own editor
+   (web/compendium-history.js). */
 (function attachAtlasCodexEdit(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
