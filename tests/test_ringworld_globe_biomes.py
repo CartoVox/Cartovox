@@ -157,3 +157,32 @@ def test_built_ring_keeps_custom_biome_ids_names_and_colours_without_source(sour
     with np.load(directory / "world_data.npz") as data:
         np.testing.assert_array_equal(data["biome_id"], first)
     np.testing.assert_array_equal(np.array(Image.open(directory / "02_biomes.png")), first_image)
+
+
+@pytest.mark.parametrize("mode", ["great_circle", "full_wrap"])
+def test_candidate_image_matches_the_build_terrain_at_authored_dimensions(source, mode):
+    import base64
+    import io
+    from PIL import Image
+    from studio_routes.flat_worlds import generate_body
+    from world import flat_tectonics, flat_world
+    from world.composition import compose
+    from world.generation_quality import enforce_studio_quality
+    from world.planar_grid import planar_grid_for
+    rows, cols = np.indices((36, 72))
+    elevation = 600 * np.sin(cols / 7.0 + rows / 10.0)
+    np.savez_compressed(source, elevation=elevation, land=elevation > 0,
+                        biome_id=np.where(elevation > 0, B["taiga"], B["ocean"]))
+    request = generate_body({"kind": "ringworld", "detail": "sketch", "seed": 761, "settings": {
+        "flat_width_km": 7200, "flat_height_km": 900, "ring_globe": "source", "ring_globe_biomes": True,
+        "ring_globe_mode": mode, "ring_globe_land_mode": "adjusted", "ring_node_deg": 155,
+        "ring_inclination_deg": 60, "ring_globe_phase_deg": -95, "ring_spill_mountains": True}})
+    candidate = ringworld.candidate(request)
+    cfg = compose(None, None, request["overrides"], preset=request["preset"])["config"]
+    cfg, _ = enforce_studio_quality(dataclasses.replace(cfg, seed=request["seed"]), tier=request["tier"])
+    grid = planar_grid_for(cfg)
+    terrain = flat_tectonics.build(grid, cfg, np.random.default_rng(cfg.seed))
+    expected = flat_world.live_picture(grid, "relief", {"land": terrain.land, "elevation": terrain.elevation})
+    expected.thumbnail((2048, 2048))
+    actual = Image.open(io.BytesIO(base64.b64decode(candidate["image"].split(",", 1)[1])))
+    np.testing.assert_array_equal(np.asarray(actual), np.asarray(expected))

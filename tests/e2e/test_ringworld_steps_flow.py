@@ -449,6 +449,8 @@ def test_the_ring_turns_in_3d_draws_only_on_change_and_steps_aside(atlas_page):
 def test_globe_strip_follows_the_picker_and_matches_the_candidate(atlas_page, atlas_server, graphics):
     page = atlas_page.page
     if graphics == 'safe':
+        page.add_init_script(HARDWARE)
+        atlas_page.reload()
         page.evaluate("window.pywebview = {api: {graphics_settings: async () => ({ok: true, supported: true, safe: true})}}")
     else:
         page.emulate_media(reduced_motion='reduce')
