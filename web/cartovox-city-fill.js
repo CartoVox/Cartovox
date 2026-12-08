@@ -1567,7 +1567,10 @@ function housePeople(buildings,spec){
  let total=floor.reduce((s,f)=>s+f,0);
  // Too little floor for the district's people: its houses are built higher, up to the
  // most its kind of district ever stands (a suburb stays low).
- const want=(spec.people||0)*COMFORT_FLOOR_M2,cap=Math.min(top,Math.max(hi,LOW_RISE.has(spec.type)?3:6));
+ const want=(spec.people||0)*COMFORT_FLOOR_M2;
+ // On deliberately compact ground build up to house the quarter's share.
+ // Storeys are encoded as u8. Ordinary cities keep their historic height bands.
+ const cap=spec.groundPerLot<1?255:Math.min(top,Math.max(hi,LOW_RISE.has(spec.type)?3:6));
  if(total>0&&total<want){
   const k=want/total;
   for(let i=0;i<storeys.length;i++)if(!buildings[i].church&&!buildings[i].locked)storeys[i]=Math.min(cap,Math.max(storeys[i],Math.ceil(storeys[i]*k)));

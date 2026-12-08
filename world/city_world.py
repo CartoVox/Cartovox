@@ -34,6 +34,14 @@ from .manifest import load_manifest, read_json
 MOVED_M = 25.0
 
 
+def settlement_area_target(world_dir: str, place_id: str) -> float | None:
+    """The optional city footprint kept with the author's edits to this settlement."""
+    edits = read_json(os.path.join(world_dir, 'lore_overrides.json'), {}) or {}
+    row = (edits.get('settlements') or {}).get(place_id)
+    value = row.get('target_area_km2') if isinstance(row, dict) else None
+    return value if type(value) in (int, float) and value > 0 and math.isfinite(value) else None
+
+
 def _area_m2(ring: Any) -> float:
     if not isinstance(ring, list) or len(ring) < 3:
         return 0.0
@@ -137,6 +145,12 @@ def stats(header: Mapping[str, Any], names: Mapping[str, str]) -> Dict[str, Any]
                      'area_km2': None if area is None else round(area / 1e6, 3)})
     footprint = plan.get('footprint') or []
     area_km2 = round(sum(_area_m2(ring) for ring in footprint) / 1e6, 3) if footprint else None
+    target = ((header.get('recipe') or {}).get('settlement') or {}).get('targetAreaKm2')
+    area_facts = {}
+    if isinstance(target, (int, float)) and target > 0:
+        area_km2 = sum(_area_m2(ring) for ring in footprint) / 1e6
+        area_facts = {'target_area_km2': target,
+                      'density_per_km2': placed / area_km2 if area_km2 else None}
     # A citadel's curtain (web/cartovox-city-citadel.js) is its castle's, not a circuit.
     walls = [w for w in plan.get('walls') or [] if isinstance(w, Mapping) and not w.get('citadel')]
     gates = 0
@@ -152,7 +166,7 @@ def stats(header: Mapping[str, Any], names: Mapping[str, str]) -> Dict[str, Any]
     totals = header.get('stats') or {}
     return {
         'population': {'target': int((header.get('population') or {}).get('target') or 0), 'placed': placed},
-        'districts': rows, 'area_km2': area_km2,
+        'districts': rows, 'area_km2': area_km2, **area_facts,
         'walls': {'circuits': len(walls), 'length_km': round(wall_m / 1000, 2) if walls else 0.0},
         'gates': gates, 'bridges': len(bridges), 'harbours': len(plan.get('harbours') or []),
         'buildings': int(totals.get('buildings') or buildings), 'streets': int(totals.get('streets') or 0),

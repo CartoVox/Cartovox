@@ -3,7 +3,9 @@ import hashlib
 import json
 import subprocess
 
-from city_node import NODE, ROOT
+import pytest
+
+from city_node import NODE, ROOT, run
 
 
 def test_ordinary_plans_and_encoded_districts_keep_their_pre_area_fingerprints():
@@ -13,6 +15,8 @@ def test_ordinary_plans_and_encoded_districts_keep_their_pre_area_fingerprints()
         'village-150': '163c388a184c8709cfc8af42ae7858537b605afe8bae5fc49a76f13d64f8e8af',
         'city-60000-river': '8f24cf2e60b5b262d7afdf60cb7c62aefbcf9ff3eacec30ff048ef9d5f9dbc0a',
     }
+    if not NODE:
+        pytest.skip('Node is required for the city engine tests')
     result = subprocess.run([NODE, 'tests/fixtures/city-engines/parity.mjs', *old],
                             cwd=ROOT, check=True, capture_output=True, text=True)
     for name, output in json.loads(result.stdout).items():
@@ -20,9 +24,8 @@ def test_ordinary_plans_and_encoded_districts_keep_their_pre_area_fingerprints()
 
 
 def test_area_drives_growth_before_streets_and_quarters_are_filled():
-    from city_node import run
     run("""
-    for(const [people,areas] of [[3000,[0.18,1.2]], [90000,[3,12]]]){
+    for(const [people,areas] of [[3000,[0.05,0.18,1.2]], [90000,[3,12]]]){
       for(const target of areas){
         const input=inputFor(people);
         input.recipe.settlement.targetAreaKm2=target;
@@ -37,3 +40,82 @@ def test_area_drives_growth_before_streets_and_quarters_are_filled():
       }
     }
     """)
+
+
+def test_warning_thresholds_and_units():
+    run("""
+    const {unusualDensity}=await import('./web/city-editor.js');
+    await import('./web/units.js');
+    const u=globalThis.AtlasUnits;
+    assert.equal(u.areaKm2('', 'metric'),null);
+    assert.equal(u.areaKm2('3.5','metric'),3.5);
+    assert.ok(Math.abs(u.areaKm2(1,'imperial')-2.589988110336)<1e-12);
+    for(const population of [49,50,60000,60001]){
+      const km2=u.areaKm2(u.convert('area-km2',1,'imperial'),'imperial');
+      assert.equal(unusualDensity(population,km2),population===49||population===60001);
+    }
+    """)
+
+
+def test_explicit_blank_and_absent_area_have_identical_saved_output():
+    run("""
+    const {createHash}=await import('node:crypto');
+    async function fingerprint(input){
+      const packed=await doc.packForSave(await city.generateCity(input));
+      return createHash('sha256').update(doc.canonicalJSON(packed)).digest('hex');
+    }
+    for(const n of [800,60000]){
+      const input=inputFor(n);
+      const before=await fingerprint(input);
+      input.recipe.settlement.targetAreaKm2='';
+      assert.equal(await fingerprint(input),before);
+      input.recipe.settlement.targetAreaKm2=null;
+      assert.equal(await fingerprint(input),before);
+    }
+    """)
+
+
+def test_settlement_dossier_target_reaches_city_site_plan_and_saved_record(tmp_path, monkeypatch):
+    from settlement_world_fixtures import inland_site
+    from tests.professionalization_world import build_professionalization_world
+    from world import city_document, city_world, gazetteer
+    from world.city_site import city_site
+    from world.lore_override import save_lore_overrides
+
+    monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path / 'data'))
+    folder = build_professionalization_world(tmp_path)
+    inland_site(folder)
+    def site():
+        return city_site(str(folder), folder.name, 'C1', cell_m=25)
+
+    def fingerprint(reading):
+        reading['recipe']['worldContext']['source'].pop('captured_at')
+        return hashlib.sha256(json.dumps(reading, sort_keys=True).encode()).hexdigest()
+
+    plain = fingerprint(site())
+    edits = {'settlements': {'C1': {'summary': 'Market town', 'target_area_km2': 1.7}}}
+    save_lore_overrides(str(folder), edits)
+    dossier = gazetteer.build_gazetteer_entry(str(folder), 'cities:C1')
+    assert dossier['target_area_km2'] == 1.7
+    reading = site()
+    assert reading['recipe']['settlement']['targetAreaKm2'] == 1.7
+    # Use the same ground and recipe the browser decodes from city-site.
+    packed = run("const site=" + json.dumps(reading) + """;
+    const field=terrain.fieldToDocument(await terrain.fieldFromSite(site));
+    const made=await city.generateCity({version:1,site:site.site,id:'C1',recipe:site.recipe,terrain:field});
+    out(await doc.packForSave(made));
+    """)
+    from studio_routes.cities import dispatch_city_route
+    saved = dispatch_city_route('POST', '/api/cities', worlds_root=str(folder.parent),
+                                body={**packed, 'world_id': folder.name, 'place_id': 'C1'})
+    assert saved.status == 201, saved.body
+    stats = city_world.stats(city_document.read_header(folder / 'cities' / 'C1'), {})
+    assert stats['target_area_km2'] == 1.7
+    assert stats['area_km2'] == pytest.approx(1.7, rel=.08)
+    assert stats['density_per_km2'] == pytest.approx(stats['population']['placed'] / stats['area_km2'])
+    section = next(s for s in gazetteer.build_gazetteer_entry(str(folder), 'cities:C1')['sections'] if s['id'] == 'city')
+    assert any('Aimed 1.7 km², built' in str(f['value']) for f in section['facts'])
+    assert any(f['label'] == 'Density' for f in section['facts'])
+    edits['settlements']['C1']['target_area_km2'] = None
+    save_lore_overrides(str(folder), edits)
+    assert fingerprint(site()) == plain

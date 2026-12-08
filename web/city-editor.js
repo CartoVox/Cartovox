@@ -192,6 +192,10 @@ export function ringArea(ring){
  for(let i=0,j=ring.length-1;i<ring.length;j=i++)sum+=(ring[j][0]+ring[i][0])*(ring[j][1]-ring[i][1]);
  return Math.abs(sum)/2;
 }
+export function unusualDensity(people,areaKm2){
+ return areaKm2>0&&(people/areaKm2<50||people/areaKm2>60000);
+}
+
 export function lineLength(points,closed=false){
  let sum=0;
  for(let i=1;i<points.length;i++)sum+=Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1]);
@@ -584,8 +588,8 @@ async function restoreVia(doc,command,{runner}){
 export const SITE_MAX_M=40000;
 /** The site extent a world city of `people` is first read at: as wide as the sheet the
     engine would first grow it on, in whole hundreds of metres. */
-export function siteExtentFor(people,intent=null){
- return Math.min(SITE_MAX_M,Math.ceil(2*cityReach(people,intent).half/100)*100);
+export function siteExtentFor(people,intent=null,targetAreaKm2=null){
+ return Math.min(SITE_MAX_M,Math.ceil(2*cityReach(people,intent,targetAreaKm2).half/100)*100);
 }
 
 /**
@@ -599,7 +603,7 @@ export function siteExtentFor(people,intent=null){
 export async function widerGround(doc,people,{readSite,runner}){
  const h=doc.header,meta=h.terrain,have=Math.min(meta.cols,meta.rows)*meta.cell_m;
  const intent=engineIntent(h.intent),cell=people<50000?5:10;
- let extent=siteExtentFor(people,intent),ground=null;
+ let extent=siteExtentFor(people,intent,h.recipe.settlement.targetAreaKm2),ground=null;
  if(extent<=have)return null;
  for(let attempt=0;attempt<3;attempt++){
   const files=fieldToDocument(await fieldFromSite(await readSite(extent,cell)));
@@ -645,15 +649,16 @@ export function askBeforePlanning(people,{availableGB,deviceGB}={}){
  * not widen its sheet, so this is the room the engine's own blank sheet grows to, with
  * headroom for a shore or a spit that hems the city in.
  */
-export function sketchHalf(population){
+export function sketchHalf(population,targetAreaKm2=null){
+ if(targetAreaKm2)return siteExtentFor(population,null,targetAreaKm2)/2;
  const people=Math.max(1,Math.min(POPULATION_MAX,Math.round(Number(population)||1)));
  const extent=Math.max(2000,Math.min(40000,4.5*9*Math.sqrt(people/8)));
  return Math.ceil(extent*.75/100)*100;
 }
 /** The flat ground of a blank sheet, in document form (cartovox-city-terrain.js). */
-export function blankGround(population,elevation=0){
- const half=sketchHalf(population);
- return fieldToDocument(flatField({extent:[-half,-half,2*half,2*half],cellM:population<50000?5:10,heightM:elevation,water:[]}));
+export function blankGround(population,elevation=0,targetAreaKm2=null){
+ const half=sketchHalf(population,targetAreaKm2);
+ return fieldToDocument(flatField({extent:[-half,-half,2*half,2*half],cellM:Math.max(population<50000?5:10,targetAreaKm2?Math.ceil(2*half/2048):0),heightM:elevation,water:[]}));
 }
 /* The sketch's ground: its flat sheet with the author's terrain edits on it. */
 function sketchGround(doc){
@@ -674,7 +679,7 @@ function sketchGround(doc){
  */
 export function sketchCity(recipe){
  const population=recipe.settlement.population;
- const base=blankGround(population,recipe.settlement.elevation??0);
+ const base=blankGround(population,recipe.settlement.elevation??0,recipe.settlement.targetAreaKm2);
  const [ox,oy]=base.meta.origin,w=base.meta.cols*base.meta.cell_m,h=base.meta.rows*base.meta.cell_m;
  const header={format:'cartovox-city',version:1,id:'unsaved',name:recipe.settlement.name,seed:recipe.seed>>>0,
   engine:{id:'cartovox-city',version:'sketch'},population:{target:population,placed:0},
@@ -691,7 +696,7 @@ export function sketchCity(recipe){
  */
 export function sketchInput(doc,recipe){
  let base=doc.sketch.base;
- if(sketchHalf(recipe.settlement.population)>-base.meta.origin[0])base=blankGround(recipe.settlement.population,recipe.settlement.elevation??0);
+ if(sketchHalf(recipe.settlement.population,recipe.settlement.targetAreaKm2)>-base.meta.origin[0])base=blankGround(recipe.settlement.population,recipe.settlement.elevation??0,recipe.settlement.targetAreaKm2);
  return {version:1,recipe,name:recipe.settlement.name,site:null,terrain:{meta:base.meta,height:base.height,water:base.water},
   intent:engineIntent(doc.header.intent),style:doc.header.style||{palette:'plan'}};
 }
@@ -708,7 +713,7 @@ export function drawnEdits(doc){
 
 /* A blank sheet for `recipe`'s city, in the input's ground form. */
 function blankSheet(recipe){
- const sheet=blankGround(recipe.settlement.population,recipe.settlement.elevation??0);
+ const sheet=blankGround(recipe.settlement.population,recipe.settlement.elevation??0,recipe.settlement.targetAreaKm2);
  return {meta:sheet.meta,height:sheet.height,water:sheet.water};
 }
 

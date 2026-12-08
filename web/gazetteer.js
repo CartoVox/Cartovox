@@ -1594,6 +1594,43 @@
     /* A settlement whose city read its ground before the map was rebuilt, or
        before the town moved, offers to read it again; never done on its own
        (world/city_world.py refresh_ground). */
+    function cityAreaHtml(dossier) {
+      const system = Units.current();
+      const value = Units.convert('area-km2', dossier.target_area_km2, system);
+      return `<div class="place-actions">
+        <label>${escapeHtml(t('Area ({unit})', {unit: t(Units.areaSymbol(system))}))}
+          <input data-city-area data-system="${system}" type="number" step="any" min="0" placeholder="${escapeHtml(t('Optional'))}" value="${value == null ? '' : Number(value.toPrecision(12))}"></label>
+        <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="city-area">${escapeHtml(t('Save area'))}</button>
+        <span class="ms-note" role="status"></span></div>`;
+    }
+
+    async function saveCityArea(button) {
+      const {worldId, dossier} = view;
+      const input = button.parentElement.querySelector('[data-city-area]');
+      const status = button.parentElement.querySelector('[role="status"]');
+      const area = Units.areaKm2(input.value, input.dataset.system);
+      if (!input.reportValidity() || (area !== null && !(Number.isFinite(area) && area > 0))) {
+        status.textContent = t('Enter an area greater than zero.');
+        return;
+      }
+      button.disabled = true;
+      try {
+        const place = dossier.id.replace(/^(cities|regionplaces):/, '');
+        const result = await Helpers.updateLoreOverrides({fetch: request, label: t('Area')}, worldId, edits => {
+          edits.settlements ??= {};
+          const fields = edits.settlements[place] ??= {};
+          if (area === null) delete fields.target_area_km2;
+          else fields.target_area_km2 = area;
+          if (!Object.keys(fields).length) delete edits.settlements[place];
+        });
+        Helpers.adoptLoreOverrides(state, worldId, result);
+        if (view.dossier === dossier) await open(dossier.id);
+      } catch (error) {
+        status.textContent = error.message;
+        button.disabled = false;
+      }
+    }
+
     function cityGroundHtml(dossier) {
       const ground = dossier.city?.ground;
       if (!ground?.stale) return '';
@@ -1771,6 +1808,7 @@
             ${pageActionsHtml(dossier)}
             ${view.worldId && ['cities', 'regionplaces'].includes(dossier.kind) ? placeRowHtml(dossier, view.worldId) : ''}
             ${capitalActionHtml(dossier)}
+            ${view.worldId && ['cities', 'regionplaces'].includes(dossier.kind) ? cityAreaHtml(dossier) : ''}
             ${view.worldId ? cityGroundHtml(dossier) : ''}
           </header>
           ${body.html}
@@ -1961,6 +1999,8 @@
           });
         } else if (kind === 'make-capital') {
           makeCapital(action);
+        } else if (kind === 'city-area') {
+          saveCityArea(action);
         } else if (kind === 'city-ground') {
           refreshCityGround(action);
         } else if (kind === 'back') back();

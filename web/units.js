@@ -89,6 +89,15 @@
       ? converted + item.offset : converted;
   }
 
+  function areaKm2(value, system = current()) {
+    if (value === '' || value == null) return null;
+    return Number(value) / convert('area-km2', 1, system);
+  }
+
+  function areaSymbol(system = current()) {
+    return system === IMPERIAL ? 'mi²' : 'km²';
+  }
+
   function unit(kind, system = current()) {
     const item = definition(kind);
     return item ? item[normalizeSystem(system)][1] : '';
@@ -147,6 +156,8 @@
     normalizeSystem,
     current,
     convert,
+    areaKm2,
+    areaSymbol,
     unit,
     number,
     format,

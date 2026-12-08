@@ -6778,7 +6778,10 @@ def _built_people_fact(people: int, reckoned: Any) -> Dict[str, Any]:
 
 def _city_part(world: _World, dossier: Dict[str, Any], place_id: str) -> None:
     """A settlement's city, when the author has one: its figures, quarters and named places."""
-    from .city_world import place_city
+    from .city_world import place_city, settlement_area_target
+    area = settlement_area_target(world.dir, place_id)
+    if area is not None:
+        dossier["target_area_km2"] = area
     try:
         city = place_city(world.dir, place_id)
     except (OSError, ValueError):
@@ -6800,6 +6803,15 @@ def _city_part(world: _World, dossier: Dict[str, Any], place_id: str) -> None:
         _fact(Text("Bridges"), _fmt(figures["bridges"]), AUTHORED),
         _fact(Text("Buildings"), _fmt(figures["buildings"]), AUTHORED),
     ]
+    if "target_area_km2" in figures:
+        facts[2] = _fact(Text("Area"), Text("Aimed {target}, built {built}",
+            target=Joined([Figure(figures["target_area_km2"], ",.3g"), "km²"]),
+            built=Joined([Figure(figures["area_km2"], ",.3g"), "km²"])), AUTHORED)
+        density = figures["density_per_km2"]
+        if density is not None:
+            facts.append(_fact(Text("Density"), Text("{count} people/{unit}",
+                               count=Figure(density, ",.0f"), unit="km²"), DERIVED,
+                               Text("Unusual population density.") if density < 50 or density > 60000 else None))
     if figures["harbours"]:
         facts.insert(-1, _fact(Text("Harbours"), _fmt(figures["harbours"]), AUTHORED))
     items = []

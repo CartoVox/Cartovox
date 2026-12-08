@@ -272,3 +272,38 @@ def test_city_builder_inspector_panel_hides_reopens_and_persists(atlas_page):
     else:
         assert clearance['rightClearance'] >= overlap, clearance
     assert scan(page) == [], format_rows(scan(page))
+
+
+def test_area_drives_the_saved_plan_in_the_selected_units(atlas_page):
+    page = atlas_page.page
+    base = atlas_page.server.url.rstrip('/')
+    with navigating(atlas_page):
+        page.goto(base + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+    area = page.locator('#city-area')
+    assert area.input_value() == ''
+    page.locator('#city-population').fill('3000')
+    area.fill('0.04')
+    assert 'Unusual population density.' in page.locator('#city-area-density').inner_text()
+    area.fill('1.2')
+    assert page.locator('#city-area-density').inner_text() == '2,500 people/km²'
+    # The embedded builder receives the host's unit preference on its root.
+    page.evaluate("document.documentElement.setAttribute('data-unit-system', 'imperial')")
+    assert page.get_by_label('Area (mi²)', exact=True).is_visible()
+    assert float(area.input_value()) == pytest.approx(1.2 / 2.589988110336)
+    area.fill('0.5')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    stats = page.locator('#city-stats').inner_text()
+    assert 'Aimed 0.5 mi², built ' in stats and 'people/mi²' in stats
+    assert page.evaluate(f'{BUILDER}.state.doc.header.recipe.settlement.targetAreaKm2') == pytest.approx(1.294994055168)
+    if page.locator('#city-settings-panel').is_hidden():
+        page.locator('#city-settings-toggle').click()
+    page.locator('#city-save').click()
+    status(page, 'Saved ')
+    city_id = page.evaluate(f'{BUILDER}.state.doc.header.id')
+    with navigating(atlas_page):
+        page.goto(base + '/city-builder.html?city=' + city_id)
+    status(page, 'Opened ')
+    assert float(area.input_value()) == pytest.approx(1.294994055168)
+    assert 'people/km²' in page.locator('#city-stats').inner_text()

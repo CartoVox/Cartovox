@@ -30,7 +30,7 @@ import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
- fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
+ fullIntent,cityStats,unusualDensity,siteExtentFor,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,planInput,castleGround,drawnOnBlank,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CityOverlay} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
@@ -548,6 +548,9 @@ function controls(){
  const active=document.activeElement;
  if(busy&&!busyFocus&&active&&active!==document.body&&active!==node('city-cancel'))busyFocus=active;
  for(const id of ['city-generate','city-name','city-population','city-population-scale','city-seed','city-water','city-farming'])node(id).disabled=busy;
+ node('city-area-row').hidden=node('city-kind').value==='castle';
+ node('city-area').disabled=busy||node('city-area-row').hidden;
+ showAreaHint();
  node('city-cancel').disabled=!busy;
  node('city-save').disabled=busy||!planned;
  node('city-sketch').disabled=busy;
@@ -606,6 +609,12 @@ function showStats(){
   [t('Map size'),t('{width} × {height} km',{width:decimalText((w/1000).toFixed(1)),height:decimalText((h/1000).toFixed(1))})],
   [t('Bridges'),number(more.bridges)],
  ];
+ const targetArea=header.recipe.settlement.targetAreaKm2;
+ if(targetArea&&!isSketch(doc)&&!isCastleDoc(doc)){
+  const built=header.plan.footprint.reduce((total,ring)=>total+ringArea(ring)/1e6,0);
+  rows.splice(1,0,[t('Area'),t('Aimed {target}, built {built}',{target:areaText(targetArea),built:areaText(built)})]);
+  if(built)rows.splice(2,0,[t('Density'),densityText(header.population.placed,built)]);
+ }
  if(more.arterials)rows.push([t('Arterial roads'),t('{count} · {km} km',{count:more.arterials,km:decimalText((more.arterialLength/1000).toFixed(1))})]);
  if(more.walls)rows.push([t('Wall circuits'),t('{count} · {km} km',{count:more.walls,km:decimalText((more.wallLength/1000).toFixed(1))})],[t('Gates'),number(more.gates)]);
  rows.push([t('Water needed'),t('{m3} m³ a day',{m3:number(Math.round(more.waterM3))})]);
@@ -680,6 +689,7 @@ async function show(doc){
  doc={...doc,names:namesTable(doc.names)};
  if(compactPanels.matches&&!state.doc)showPanel(panelToggles[0],false);
  state.doc=doc;
+ setArea(doc.header.recipe.settlement.targetAreaKm2);
  state.dirty.clear();state.wholeDirty=false;state.shownTarget=null;
  decoded.clear();groundCache=null;
  await view.loadTiles(doc);
@@ -726,6 +736,7 @@ function recipeFromForm(){
  const seed=Math.round(Number(node('city-seed').value));
  const name=node('city-name').value.trim()||'City';
  const recipe={version:1,engine:'auto',seed,settlement:{name,population,temple:true,plaza:true,...FARMING_CLIMATE[node('city-farming').value]}};
+ if(formArea!==null&&node('city-kind').value!=='castle')recipe.settlement.targetAreaKm2=formArea;
  if(water==='island'){
   // The sea all round, but for the causeway its one road comes in over, from the
   // mainland on the far side from the open sea.
@@ -1028,12 +1039,22 @@ async function planFromWorld({keepForm=false}={}){
  const asked={name:node('city-name').value.trim(),population:Math.round(Number(node('city-population').value)),
   seed:Math.round(Number(node('city-seed').value))};
  const from=keepForm&&editor.doc?.header.frame.site?editor.doc:null;
+ const overrideArea=keepForm&&areaEdited;
+ const extentM=overrideArea&&formArea>0?siteExtentFor(asked.population,null,formArea):null;
  await work(async()=>{
   status(t('Reading the ground at this place…'));
-  state.site=await citySite(state.worldId,state.placeId,{region:state.region});
+  state.site=null;
+  state.site=await citySite(state.worldId,state.placeId,{region:state.region,extentM,
+   cellM:extentM?Math.max(asked.population<50000?5:10,Math.ceil(extentM/2048)):null});
  });
  if(!state.site)return;
  const recipe=structuredClone(state.site.recipe);
+ if(overrideArea){
+  if(formArea===null)delete recipe.settlement.targetAreaKm2;
+  else recipe.settlement.targetAreaKm2=formArea;
+ }else if(keepForm&&!recipe.settlement.targetAreaKm2&&!from?.header.recipe.worldContext?.design?.target_area_km2&&formArea>0){
+  recipe.settlement.targetAreaKm2=formArea;
+ }
  if(keepForm){
   if(asked.name)recipe.settlement.name=asked.name;
   if(Number.isInteger(asked.population)&&asked.population>=1&&asked.population<=POPULATION_MAX)recipe.settlement.population=asked.population;
@@ -1112,7 +1133,7 @@ async function describePlace(){
    people:number(world||people),biome:t(String(evidence.biome||'')),height:number(Math.round(Number(evidence.elevation)||0))});
   // A town where the world's highways meet is planned larger than the World map's figure.
   if(world&&people>world)about.textContent+=' '+t('Planned for {people} people: the world’s roads meet there.',{people:number(people)});
-  placeForm={name:place.name||'',people};
+  placeForm={name:place.name||'',people,area:answer.recipe?.settlement?.targetAreaKm2};
   followPlace();
  }catch(error){about.textContent=t('This place could not be read: {error}',{error:error.message||String(error)});}
 }
@@ -1124,6 +1145,7 @@ function followPlace(){
  if(!placeForm||!node('city-start-world').checked||node('city-start-world').disabled)return;
  if(placeForm.name)node('city-name').value=placeForm.name;
  if(placeForm.people>0)setPopulation(placeForm.people);
+ setArea(placeForm.area);
 }
 /* Opened on a world without a place, the page keeps its settlement list
    once a town is planned, so another can be chosen: it used to read the
@@ -1141,6 +1163,42 @@ function offerWorld(){
 
 /* ---- population --------------------------------------------------------- */
 
+const units=globalThis.AtlasUnits;
+let formArea=null,areaEdited=false;
+const areaNumber=value=>value.toLocaleString(document.documentElement.lang||'en',{maximumSignificantDigits:4});
+const areaText=km2=>areaNumber(units.convert('area-km2',km2))+' '+t(units.areaSymbol());
+function densityText(people,km2){
+ const count=areaNumber(people/units.convert('area-km2',km2));
+ const density=t('{count} people/{unit}',{count,unit:t(units.areaSymbol())});
+ return unusualDensity(people,km2)?density+' · '+t('Unusual population density.'):density;
+}
+function showAreaHint(){
+ const hint=node('city-area-density');
+ hint.hidden=!(formArea>0)||node('city-kind').value==='castle';
+ hint.textContent=hint.hidden?'':densityText(Number(node('city-population').value),formArea);
+}
+function showAreaField(){
+ node('city-area-label').textContent=t('Area ({unit})',{unit:t(units.areaSymbol())});
+ node('city-area').value=formArea==null?'':Number(units.convert('area-km2',formArea).toPrecision(12));
+ node('city-area').setCustomValidity(formArea===null||formArea>0?'':t('Enter an area greater than zero.'));
+ showAreaHint();
+}
+function setArea(area){
+ formArea=area??null;
+ areaEdited=false;
+ showAreaField();
+}
+node('city-area').addEventListener('input',()=>{
+ formArea=units.areaKm2(node('city-area').value);
+ areaEdited=true;
+ node('city-area').setCustomValidity(formArea===null||formArea>0?'':t('Enter an area greater than zero.'));
+ showAreaHint();
+});
+new MutationObserver(()=>{showAreaField();showStats();}).observe(document.documentElement,{
+ attributes:true,attributeFilter:['data-unit-system'],
+});
+setArea(null);
+
 function setPopulation(people){
  node('city-population').value=String(people);
  node('city-population-scale').value=String(sliderFromPopulation(people));
@@ -1151,6 +1209,7 @@ function setPopulation(people){
    (fresh-eyes walk, Delta V16). */
 function markPreset(){
  const people=Number(node('city-population').value);
+ showAreaHint();
  const buttons=node('city-population-presets').children;
  POPULATION_PRESETS.forEach((preset,index)=>buttons[index]?.setAttribute('aria-pressed',String(preset.people===people)));
 }
@@ -1201,6 +1260,7 @@ document.addEventListener('DOMContentLoaded',depthCount);
 addEventListener('storage',depthCount);
 addEventListener('atlas:preferences-changed',depthCount);
 addEventListener('atlas:interface-language-changed',()=>{
+ showAreaField();showStats();
  depthCount();
  showScale();
  for(const id of ['city-population-presets','city-welcome-sizes']){

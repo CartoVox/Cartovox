@@ -1519,6 +1519,11 @@ def city_site(folder: str, world_id: str, place_id: str, *, extent_m: float | No
     population = int(recipe['settlement']['population'])
     cell = default_cell_m(population) if cell_m is None else float(cell_m)
     extent = default_extent_m(population) if extent_m is None else float(extent_m)
+    area = recipe['settlement'].get('targetAreaKm2')
+    if area and extent_m is None:
+        extent = min(MAX_EXTENT_M, max(3000, math.ceil(38 * math.sqrt(area / math.pi)) * 100))
+    if area and cell_m is None:
+        cell = max(cell, math.ceil(extent / 2048))
     if not MIN_EXTENT_M <= extent <= MAX_EXTENT_M:
         raise ValueError(f'Choose a site from {MIN_EXTENT_M:,} to {MAX_EXTENT_M:,} metres across')
     if not 1 <= cell <= 100:

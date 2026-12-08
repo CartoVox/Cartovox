@@ -106,7 +106,11 @@
 <small id="city-place-about" class="city-note" aria-live="polite"></small>
 </div>
 <label data-i18n="Name">Name<input id="city-name" value="Westmarch" maxlength="80" required></label>
+<div class="city-size-fields">
 <label data-i18n="Population">Population<input id="city-population" type="number" min="1" max="2000000" step="1" value="3000" required></label>
+<label id="city-area-row"><span id="city-area-label">Area</span><input id="city-area" type="number" step="any" min="0" placeholder="Optional" data-i18n-attrs="placeholder" aria-describedby="city-area-density"></label>
+</div>
+<small id="city-area-density" class="city-note" aria-live="polite" hidden></small>
 <input id="city-population-scale" class="city-population-scale" type="range" min="0" max="1000" step="1" value="0" aria-label="Population, on a sliding scale" data-i18n-attrs="aria-label">
 <div id="city-population-presets" class="city-choices" role="group" aria-label="Population presets" data-i18n-attrs="aria-label"></div>
 <label data-i18n="Seed">Seed<input id="city-seed" type="number" min="0" max="2147483647" step="1" value="42" required></label>
@@ -243,4 +247,4 @@
 <dt><kbd>?</kbd></dt><dd data-i18n="Show these shortcuts">Show these shortcuts</dd>
 </dl>
 </dialog>
-</main><script src="embedded-page.js"></script><script src="modal-focus.js"></script><script src="app-settings.js"></script><script src="interface-language.js"></script><script type="module" src="city-builder.js"></script></body></html>
+</main><script src="embedded-page.js"></script><script src="modal-focus.js"></script><script src="units.js"></script><script src="app-settings.js"></script><script src="interface-language.js"></script><script type="module" src="city-builder.js"></script></body></html>
