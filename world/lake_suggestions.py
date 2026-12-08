@@ -60,10 +60,9 @@ def levels_for_ground(grid, hierarchy, elevation, operations):
     return levels
 
 
-def candidates(hierarchy, elevation, lake, precip):
+def candidates(hierarchy, elevation, precip):
     """Rank distinct basins by floodable area, depth and saved precipitation."""
     z = elevation.ravel()
-    lake = lake.ravel()
     precip = precip.ravel()
     ranked = []
     for node in hierarchy.nodes:
@@ -84,7 +83,7 @@ def candidates(hierarchy, elevation, lake, precip):
         if occupied[cells].any():
             continue
         wet = cells[z[cells] < level]
-        if not wet.size or lake[wet].all():
+        if not wet.size:
             continue
         occupied[cells] = True
         result.append((node, level, score, wet))
@@ -125,16 +124,19 @@ def survey(world_dir, expected_revision=None, basin=None, level=None):
         if expected_revision is not None and expected_revision != revision:
             raise RuntimeError(Text("The saved world changed. Open Lake suggestions again."))
         config = read_json(str(root / "world_config.json"), {}) or {}
+        graph = {}
+        if basin is None:
+            graph = read_json(str(root / "hydrology_graph.json"), {}) or {}
         with np.load(root / "world_data.npz", allow_pickle=False) as fields:
-            if not {"elevation", "land", "lake", "precip_annual"} <= set(fields.files):
+            if not {"elevation", "land", "precip_annual"} <= set(fields.files):
                 raise ValueError(Text("Lake suggestions need saved terrain and water."))
-            elevation, land, lake, precip = (fields[name] for name in
-                                            ("elevation", "land", "lake", "precip_annual"))
+            elevation, land, precip = (fields[name] for name in
+                                       ("elevation", "land", "precip_annual"))
     grid = Grid(elevation.shape[1], elevation.shape[0], float(config.get("radius_km", 6371.)),
                 drawing=True)
     water_land, ground, _, _ = _sea_boundary(grid, elevation, land)
     hierarchy = build_hierarchy(grid, ground, water_land)
-    ranked = candidates(hierarchy, ground, lake, precip)
+    ranked = candidates(hierarchy, ground, precip)
     if basin is not None:
         for node, ceiling, _score, _cells in ranked:
             if basin == node.id:
@@ -142,6 +144,10 @@ def survey(world_dir, expected_revision=None, basin=None, level=None):
                         "active_revision": revision}
         raise ValueError(Text("This basin is no longer in the suggestions."))
 
+    # A full lake is also a candidate: its present outlet tells the author
+    # where water already spills, and the level can be set below that sill.
+    open_levels = {lake["pit"]["cell"]: lake["level_m"] for lake in graph.get("lakes") or []
+                   if lake.get("hydrologically_open") and lake.get("pit") and "level_m" in lake}
     suggestions = []
     for node, ceiling, score, cells in ranked:
         row, col = divmod(node.pit, grid.w)
@@ -151,6 +157,8 @@ def survey(world_dir, expected_revision=None, basin=None, level=None):
             "id": node.id, "lat": float(grid.lat_deg[row]), "lon": float(grid.lon_deg[col]),
             "area_km2": float(grid.cell_area_km2[mask].sum()), "score": score,
             "floor_m": float(ground.flat[node.pit]), "max_m": ceiling,
-            "closed": node.spill_m is None, "overlay": _overlay_data_url(mask),
+            "overflowing": (node.spill_m is not None and node.pit in open_levels
+                            and abs(open_levels[node.pit] - ceiling) <= .00005),
+            "overlay": _overlay_data_url(mask),
         })
     return {"active_revision": revision, "basins": suggestions}

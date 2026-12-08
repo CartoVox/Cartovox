@@ -71,6 +71,30 @@ def test_saved_audit_rejects_discharge_corruption_and_needs_its_marker():
         check_lake_routing(fields, graph, radius_km=cfg.radius_km)
 
 
+@pytest.mark.parametrize("precipitation, sign", [(0., 1), (1000., -1)])
+def test_saved_audit_counts_the_water_used_to_hold_a_lake_level(precipitation, sign):
+    from world.feature_edits import configure_hydrology_feature_removals
+
+    cfg, grid, elevation, land = one_cell_hollow(lake_seepage_mm_yr=20.)
+    model = Hydrology(grid, cfg, elevation, land, np.full(land.shape, precipitation),
+                      np.full(land.shape, 20.))
+    configure_hydrology_feature_removals(grid, model, [{
+        "domain": "hydrology", "feature_type": "lake", "action": "fill",
+        "lat": grid.lat_deg[3], "lon": grid.lon_deg[5], "level_m": 200.,
+    }])
+    model.run()
+    graph = build_hydrology_graph(model)
+    (lake,) = [row for row in graph["lakes"] if row["routing"].get("authored_level")]
+    assert lake["level_m"] == 200.
+    budget = lake["annual_water_balance_m3"]
+    assert budget["author_exchange"] * sign > 0.
+    fields = saved(model, land)
+    report = check_lake_routing(fields, graph, radius_km=cfg.radius_km)
+    assert report.status == "pass", report
+    del budget["author_exchange"]
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "error"
+
+
 def test_a_forged_spill_path_that_climbs_is_rejected():
     cfg, grid, elevation, land = one_cell_hollow()
     model = Hydrology(grid, cfg, elevation, land, np.full(land.shape, 1000.),

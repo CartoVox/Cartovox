@@ -31,7 +31,7 @@ def test_suggestions_rank_real_non_overlapping_basins():
     hierarchy = build_hierarchy(grid, z, land)
     rain = np.zeros_like(z)
     rain[7:9, 13:15] = 1500.
-    ranked = candidates(hierarchy, z, np.zeros_like(land), rain)
+    ranked = candidates(hierarchy, z, rain)
     assert [(node.pit, level, len(cells)) for node, level, _, cells in ranked] == [
         (84, 130., 9), (153, 130., 4), (91, 130., 4)]
     assert [score for _, _, score, _ in ranked] == sorted(
@@ -46,7 +46,13 @@ def test_fill_record_clamps_round_trips_and_replays(tmp_path):
     survey_result = survey(tmp_path)
     (basin,) = survey_result["basins"]
     assert basin["floor_m"] == 1. and basin["max_m"] == 9.
+    assert not basin["overflowing"]
     assert basin["overlay"].startswith("data:image/png;base64,")
+    (tmp_path / "hydrology_graph.json").write_text(json.dumps({"lakes": [{
+        "pit": {"cell": 3 * 16 + 5}, "level_m": 9., "hydrologically_open": True,
+    }]}))
+    (overflowing,) = survey(tmp_path)["basins"]
+    assert overflowing["id"] == basin["id"] and overflowing["overflowing"]
     with pytest.raises(RuntimeError, match="saved world changed"):
         survey(tmp_path, "old", basin["id"], 100.)
     with pytest.raises(ValueError, match="above the basin floor"):

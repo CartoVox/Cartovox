@@ -16,7 +16,7 @@ SEASONS=('midwinter','spring','midsummer','autumn')
 BUDGET_TERMS=('inflow','direct_precipitation','evaporation','seepage','outflow','storage_change')
 
 
-def _budget_closes(budget):
+def _budget_closes(budget, author_exchange=0.):
     """A lake's year closes: what reaches it leaves, is lost or is stored.
 
     Each term is saved to 1e-3 m3, so the tolerance follows the largest term,
@@ -25,8 +25,8 @@ def _budget_closes(budget):
     zero against terms of billions of cubic metres.
     """
     terms=[float(budget[key]) for key in BUDGET_TERMS]
-    gap=terms[0]+terms[1]-sum(terms[2:])
-    return abs(gap)<=1e-3*len(terms)+1e-5*max(abs(term) for term in terms)
+    gap=terms[0]+terms[1]+author_exchange-sum(terms[2:])
+    return abs(gap)<=1e-3*len(terms)+1e-5*max(abs(term) for term in (*terms, author_exchange))
 
 
 def check_lake_routing(fields, graph, *, radius_km):
@@ -398,11 +398,12 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
     invalid=(np.abs(saved-replay)>tolerance)&dry[None,:]
     max_relative=float(np.max((np.abs(saved-replay)/np.maximum(np.abs(replay),1.))[:,dry])) if dry.any() else 0.
     def agrees(a,b):return bool(np.all(np.abs(np.asarray(a,float)-np.asarray(b,float))<=1e-3+1e-5*np.abs(np.asarray(b,float))))
-    budget_failures=[];precip_total=0.;loss_total=0.
+    budget_failures=[];precip_total=0.;loss_total=0.;author_total=0.
     for lid,node in by_id.items():
         proof=node.get('routing') or {};budget=node['annual_water_balance_m3']
         values=[budget[key] for key in ('inflow','direct_precipitation','evaporation','seepage','outflow','storage_change')]
-        if not np.isfinite(values).all():raise ValueError('Lake budget contains non-finite values')
+        author_exchange = float(budget.get('author_exchange', 0.))
+        if not np.isfinite([*values, author_exchange]).all():raise ValueError('Lake budget contains non-finite values')
         incoming=arrival[lid]
         lake_discharge=saved[:,footprint[lid]]
         valid=(agrees(proof.get('intercepted_seasonal_m3',[-1]*k),incoming)
@@ -411,12 +412,16 @@ def check_settled_lakes(fields, graph, model, *, radius_km, liquid_source=None):
                and agrees(node.get('seasonal_outflow_m3',[-1]*k),transfer_out[lid])
                and agrees(lake_discharge,np.repeat(incoming[:,None],lake_discharge.shape[1],axis=1))
                and bool(node['hydrologically_open'])==bool(transfer_out[lid].sum()>0)
-               and _budget_closes(budget))
+               and (author_exchange == 0. or proof.get('authored_level'))
+               and agrees(author_exchange, proof.get('author_exchange_m3yr', 0.))
+               and _budget_closes(budget, author_exchange))
         if not valid:budget_failures.append(lid)
         precip_total+=float(budget['direct_precipitation'])
         loss_total+=float(budget['evaporation']+budget['seepage']+budget['storage_change'])
-    sources=float(local.sum())+precip_total
+        author_total+=author_exchange
+    sources=float(local.sum())+precip_total+max(author_total, 0.)
     sinks=float(ocean_arrival.sum())+loss_total+float(sink_arrival.sum()-hollow_out.sum())
+    sinks+=max(-author_total, 0.)
     closure=abs(sources-sinks)/max(abs(sources),abs(sinks),1.)
     failed=bool(invalid.any() or budget_failures or path_failures or closure>1e-5)
     return InvariantResult('hydrology.lake_flux','error' if failed else 'pass',

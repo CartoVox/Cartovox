@@ -1779,7 +1779,7 @@ class MapEditor {
     const selected = survey?.selected;
     const units = window.AtlasUnits;
     picker.replaceChildren(...(survey?.basins || []).map(basin => {
-      const kind = basin.closed ? editorText('Closed basin') : editorText('Basin with a spillway');
+      const kind = basin.overflowing ? editorText('Overflowing basin') : editorText('Closed basin');
       const area = editorDisplayUnit('area-km2', basin.area_km2, 1);
       return new Option(`${kind} · ${area}`, String(basin.id));
     }));
