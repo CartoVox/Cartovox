@@ -431,12 +431,15 @@ def settlements(world_dir: str) -> List[Dict[str, Any]]:
     world_summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     names = (world_summary.get("names") or {}).get("cities") or {}
     out = []
+    from .nations import settlement_roles
+    roles = settlement_roles(world_summary.get("names") or {})
     for prefix, key, tier in PLACE_TIERS:
         for index, rec in enumerate(world_summary.get(key) or [], 1):
             if not isinstance(rec, dict) or "row" not in rec or "col" not in rec:
                 continue
             place_id = f"{prefix}{index}"
-            out.append({"id": place_id, "name": str(names.get(place_id) or place_id), "tier": tier,
+            out.append({"id": place_id, "name": str(names.get(place_id) or place_id),
+                        "tier": roles.get(place_id, tier),
                         "row": int(rec["row"]), "col": int(rec["col"]), "record": rec})
     return out
 

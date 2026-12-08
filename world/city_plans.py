@@ -171,7 +171,7 @@ def _too_dry_to_farm(site: dict) -> bool:
 
 def city_sites(names: Dict[str, Any], cradles: List[dict], secondary: List[dict],
                realms: List[dict], realm_grid: Optional[np.ndarray] = None,
-               max_plans: int = MAX_PLANS) -> List[dict]:
+               max_plans: int = MAX_PLANS, *, towns=()) -> List[dict]:
     """The settlements worth a plan: every capital first, then the seats."""
     city_names = (names or {}).get("cities") or {}
     realm_names = (names or {}).get("realms") or {}
@@ -179,6 +179,8 @@ def city_sites(names: Dict[str, Any], cradles: List[dict], secondary: List[dict]
     realm_by_index = {}
     for index, realm in enumerate(realms or [], 1):
         realm_by_index[index] = realm if isinstance(realm, dict) else {}
+    from .nations import settlement_roles
+    roles = settlement_roles(names or {})
     sites: List[dict] = []
     for index, site in enumerate(cradles or [], 1):
         if not isinstance(site, dict):
@@ -186,16 +188,18 @@ def city_sites(names: Dict[str, Any], cradles: List[dict], secondary: List[dict]
         key = f"C{index}"
         realm = realm_by_index.get(index, {})
         sites.append(_site_record(
-            key, "capital", site,
+            key, "seat" if roles.get(key) == "City" else "capital", site,
             name=city_names.get(key) or realm.get("capital") or f"City {index}",
             realm=realm.get("name") or realm_names.get(key),
             government=realm.get("government_type"),
             culture=realm.get("culture_name") or culture_names.get(key)))
     seats = []
-    for index, site in enumerate(secondary or [], 1):
+    other_sites = [(f"s{index}", site) for index, site in enumerate(secondary or [], 1)]
+    other_sites.extend((f"t{index}", site) for index, site in enumerate(towns, 1)
+                       if f"t{index}" in roles)
+    for key, site in other_sites:
         if not isinstance(site, dict):
             continue
-        key = f"s{index}"
         owner = None
         if realm_grid is not None:
             try:
@@ -204,10 +208,11 @@ def city_sites(names: Dict[str, Any], cradles: List[dict], secondary: List[dict]
                 owner = None
         realm = realm_by_index.get(owner + 1, {}) if owner is not None and owner >= 0 else {}
         realm_key = f"C{owner + 1}" if owner is not None and owner >= 0 else None
-        name = city_names.get(key) or f"Seat {index}"
+        name = city_names.get(key) or f"Seat {key[1:]}"
         # Most realms are seated in a regional centre, not a founding hearth:
         # the one its realm names as capital is planned and titled as one.
-        capital = bool(realm.get("capital")) and str(realm.get("capital")) == name
+        capital = (roles[key] == "Capital" if key in roles else
+                   bool(realm.get("capital")) and str(realm.get("capital")) == name)
         seats.append(_site_record(
             key, "capital" if capital else "seat", site,
             name=name,
@@ -216,6 +221,8 @@ def city_sites(names: Dict[str, Any], cradles: List[dict], secondary: List[dict]
             culture=realm.get("culture_name") or (culture_names.get(realm_key) if realm_key else None)))
     seats.sort(key=lambda row: (row["role"] != "capital", -float(row.get("suitability") or 0.0), row["key"]))
     sites.extend(seats)
+    if roles:
+        sites.sort(key=lambda site: site["role"] != "capital")
     return sites[:max(0, int(max_plans))]
 
 
@@ -1541,7 +1548,7 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
                      progress: Optional[Callable[[float, str], None]] = None,
                      stop: Optional[Callable[[], bool]] = None,
                      log: Optional[Callable[[str], None]] = None,
-                     sites: Optional[List[dict]] = None) -> List[dict]:
+                     sites: Optional[List[dict]] = None, towns=()) -> List[dict]:
     """Draw a plan for every capital and seat; return the records saved.
 
     ``sites`` are :func:`city_sites` read already, by a caller that draws
@@ -1553,7 +1560,7 @@ def build_city_plans(world_dir: str, *, names: Dict[str, Any], cradles: List[dic
     wanted_files = set()
     stopped = False
     if sites is None:
-        sites = city_sites(names, cradles, secondary, realms, fields.get("realm"), max_plans)
+        sites = city_sites(names, cradles, secondary, realms, fields.get("realm"), max_plans, towns=towns)
     records: List[dict] = []
     # A kept sheet keeps the record it was drawn with, so its plan is not
     # worked out again either.
@@ -1822,7 +1829,7 @@ def render_saved_city_plans(world_dir: str, *,
     records = build_city_plans(
         world_dir, names=summary.get("names") or {},
         cradles=list(summary.get("cradles") or []),
-        secondary=list(summary.get("secondary_centres") or []),
+        secondary=list(summary.get("secondary_centres") or []), towns=summary.get("towns") or [],
         realms=list(lore.get("realms") or []),
         fields=fields, seed=seed, width_px=width_px,
         progress=progress_callback, stop=stop_callback)

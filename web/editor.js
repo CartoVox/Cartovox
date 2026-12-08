@@ -7672,11 +7672,9 @@ class MapEditor {
         ? [operation.name || editorText('Story pin'), operation.magical ? editorText('Place of magic') : '']
           .filter(Boolean).join(' · ')
         : operation.bucket === 'feature_removals'
-          ? (operation.feature_action_label || (operation.action === 'replace'
+          ? (capitalEditLabel(operation) || operation.feature_action_label || (operation.action === 'replace'
             ? editorText('Replace {name}', { name: operation.feature_name || editorText('biome patch') })
-            : operation.action === 'make_capital'
-              ? editorText('Make {name} the capital', { name: operation.feature_name })
-              : editorText('Remove {name}', { name: operation.feature_name || editorText('generated feature') })))
+            : editorText('Remove {name}', { name: operation.feature_name || editorText('generated feature') })))
         : (operation.feature_action_label
           || (operation.mode === 'protect' ? (operation.protection_scope === 'terrain'
             ? editorText('Preserved terrain') : editorText('Protected sculpt area'))
@@ -8023,6 +8021,7 @@ class MapEditor {
     if (kind === 'applied-change') name = editorText('applied edits');
     else if (operation?.also?.bucket === 'feature_removals') name = editorText('River carve');
     else if (value?.mode === 'stroke') name = editorText(this.strokeToolName(value.tool));
+    else if (value?.action === 'make_capital') name = capitalEditLabel(value);
     else if (value?.feature_action_label) name = value.feature_action_label;
     else if (value?.mode === 'island_move') name = editorText('Moved island');
     else if (value?.mode === 'protect') name = editorText(value.protection_scope === 'terrain' ? 'Preserve' : 'Protect');
@@ -8383,7 +8382,7 @@ class MapEditor {
     (this.pendingEdits.feature_removals || []).forEach((operation, index) => {
       const item = document.createElement('li');
       item.className = 'feature-removal-pending';
-      const label = this.riverLineActionLabel(operation) || (
+      const label = capitalEditLabel(operation) || this.riverLineActionLabel(operation) || (
         operation.action === 'replace'
           ? editorText('Replace {name}', { name: operation.feature_name || editorText('biome patch') })
           : editorText('Remove {name}', { name: operation.feature_name || editorText('generated feature') }));
@@ -11939,6 +11938,11 @@ function storyPinForm() {
 // The editor's own words -- its flashes and notes -- in the reader's
 // language (web/interface-language.js). Its keys are literal strings, which
 // tools/update_interface_languages.py checks as it checks t()'s.
+function capitalEditLabel(operation) {
+  return operation?.action === 'make_capital'
+    ? editorText('Make {name} the capital', { name: operation.feature_name }) : '';
+}
+
 function editorText(key, values = {}) {
   return globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));

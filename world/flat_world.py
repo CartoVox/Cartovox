@@ -912,10 +912,13 @@ def _draw_transport(grid, image, settle, civ):
         width = {"trunk": 0.5, "spur": 0.35}.get(rank, 0.25)
         for run in lines(path):
             draw.line(run, fill=ROAD_RGB.get(rank, ROAD_RGB["spur"]), width=max(1, int(scale * width)))
-    for tier, rows in (("town", getattr(civ, "towns", []) or []), ("centre", civ.secondary),
-                       ("capital", civ.cradles)):
-        size = {"town": 0.35, "centre": 0.6, "capital": 0.8}[tier] * scale
-        for rec in rows:
+    from .nations import settlement_roles
+    roles = settlement_roles(getattr(peoples, "names", None) or {})
+    for default, prefix, rows in (("town", "t", getattr(civ, "towns", []) or []),
+                                  ("centre", "s", civ.secondary), ("capital", "C", civ.cradles)):
+        for index, rec in enumerate(rows, 1):
+            tier = {"Capital": "capital", "City": "centre"}.get(roles.get(f"{prefix}{index}"), default)
+            size = {"town": 0.35, "centre": 0.6, "capital": 0.8}[tier] * scale
             x, y = (int(rec["col"]) + 0.5) * scale, (int(rec["row"]) + 0.5) * scale
             box = [x - size, y - size, x + size, y + size]
             if tier == "capital":

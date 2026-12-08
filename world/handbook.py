@@ -388,6 +388,11 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         cid = f"C{realm_index + 1}"
         g = geo.get(cid, {})
         cradle = cradles[realm_index] if realm_index < len(cradles) else {}
+        move = ((stats.get("names") or {}).get("capital_moves") or {}).get(cid)
+        if move:
+            seat = move["seat"]
+            group = {"C": "cradles", "s": "secondary_centres", "t": "towns"}[seat[0]]
+            cradle = stats[group][int(seat[1:]) - 1]
         culture = cultures.get(r.get("culture_id"), {})
 
         lines = [

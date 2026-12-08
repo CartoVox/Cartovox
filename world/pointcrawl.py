@@ -196,11 +196,11 @@ def pointcrawl(world_dir: str, *, realm: str = "", mode: str = "foot", season: s
 
 
 def _kind(place) -> str:
-    return {"Capital": "capital", "Regional centre": "city"}.get(place.get("tier"), "town")
+    return {"Capital": "capital", "Regional centre": "city", "City": "city"}.get(place.get("tier"), "town")
 
 
 def _order(place) -> Tuple[int, str]:
-    return ({"Capital": 0, "Regional centre": 1}.get(place.get("tier"), 2), place["name"])
+    return ({"Capital": 0, "Regional centre": 1, "City": 1}.get(place.get("tier"), 2), place["name"])
 
 
 def _cell(ground, lat, lon):

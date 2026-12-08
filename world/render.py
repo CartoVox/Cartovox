@@ -2009,25 +2009,31 @@ def _sheet_places(ink, civ, names, fonts, *, towns=True):
     marks first, then their names in rank order, so a capital's name is
     never the one that gives way."""
     city_names = (names or {}).get("cities") or {}
-    cradles = list(getattr(civ, "cradles", []) or [])
-    secondary = list(getattr(civ, "secondary", []) or [])
-    minor = _civilization_town_labels(civ) if towns else []
-    for _number, town in minor:
+    from .nations import civilisation_places, settlement_roles
+    roles = settlement_roles(names or {})
+    minor = {f"t{index}" for index, _ in _civilization_town_labels(civ)} if towns else set()
+    groups = {"Capital": [], "City": [], "Town": []}
+    for key, site in civilisation_places(civ):
+        tier = roles.get(key, {"C": "Capital", "s": "City", "t": "Town"}[key[0]])
+        if tier != "Town" or key in minor:
+            groups[tier].append((key, site))
+    # The selected towns formerly came in suitability order, the tie-break
+    # used when two labels compete for the same patch of ground.
+    groups["Town"].sort(key=lambda pair: -float(pair[1].get("suitability", 0.0)))
+    for _key, town in groups["Town"]:
         ink.mark(town["lon"], town["lat"], "o", 1.5, *TOWN_MARK, ring_pt=0.55)
-    for city in secondary:
+    for _key, city in groups["City"]:
         ink.mark(city["lon"], city["lat"], "o", 2.6, *CENTRE_MARK, ring_pt=0.8)
-    for city in cradles:
+    for _key, city in groups["Capital"]:
         ink.mark(city["lon"], city["lat"], "capital", 4.2, *CAPITAL_MARK, ring_pt=0.9)
     labels = []
-    for index, city in enumerate(cradles, 1):
-        labels.append((city, str(city_names.get(f"C{index}") or f"Capital {index}"),
-                       fonts["capital"], (30, 24, 18, 255), 4.6))
-    for index, city in enumerate(secondary, 1):
-        labels.append((city, str(city_names.get(f"s{index}") or f"Regional centre {index}"),
-                       fonts["centre"], (36, 30, 24, 255), 3.0))
-    for number, town in minor:
-        labels.append((town, str(city_names.get(f"t{number}") or f"Town {number}"),
-                       fonts["town"], (52, 44, 36, 255), 2.0))
+    for tier, fallback, font, fill, radius in (
+            ("Capital", "Capital", "capital", (30, 24, 18, 255), 4.6),
+            ("City", "Regional centre", "centre", (36, 30, 24, 255), 3.0),
+            ("Town", "Town", "town", (52, 44, 36, 255), 2.0)):
+        for key, place in groups[tier]:
+            labels.append((place, str(city_names.get(key) or f"{fallback} {key[1:]}"),
+                           fonts[font], fill, radius))
     return labels
 
 

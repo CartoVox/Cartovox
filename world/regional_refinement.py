@@ -347,7 +347,7 @@ def _plan_sites(world_dir: str) -> Dict[str, Dict[str, Any]]:
     sites = city_sites(summary.get("names") or {}, list(summary.get("cradles") or []),
                        list(summary.get("secondary_centres") or []),
                        list((summary.get("lore") or {}).get("realms") or []), realm_grid,
-                       max_plans=10_000)
+                       max_plans=10_000, towns=summary.get("towns") or [])
     return {site["key"]: site for site in sites}
 
 

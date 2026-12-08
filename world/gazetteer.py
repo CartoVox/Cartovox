@@ -810,8 +810,9 @@ class _World:
     @cached_property
     def settlements(self) -> List[dict]:
         """Every settlement with its id, tier and the fields the summary saved."""
-        from .nations import settlement_tier
+        from .nations import settlement_roles
         city_names = self.names.get("cities") or {}
+        roles = settlement_roles(self.names)
         groups = (
             ("C", "Capital", self.summary.get("cradles") or []),
             ("s", "Regional centre", self.summary.get("secondary_centres") or []),
@@ -824,7 +825,7 @@ class _World:
                     continue
                 fid = f"{prefix}{index}"
                 rows.append({
-                    "id": fid, "tier": settlement_tier(self.names, fid, tier),
+                    "id": fid, "tier": roles.get(fid, tier),
                     "name": str(city_names.get(fid) or row.get("name") or fid),
                     "lat": _num(row.get("lat")), "lon": _num(row.get("lon")),
                     "row": row.get("row"), "col": row.get("col"),
@@ -3462,7 +3463,9 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if settlement["tier"] != "Capital":
         owner = ((cell or {}).get("civilization") or {}).get("realm_id")
         if isinstance(owner, int) and owner >= 0:
-            dossier["capital_candidate"] = owner
+            from .provinces import capitals
+            if fid not in capitals(world.lore, world.summary, world.names):
+                dossier["capital_candidate"] = owner
 
     facts = [_fact(Text("Where"), world.where(settlement["lat"], settlement["lon"]))]
     authored_faith = any(str(row.get("id")) == fid and row.get("faith")

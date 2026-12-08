@@ -1238,7 +1238,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
         # and whether it is near enough to farm here decides how the water
         # reading is worded (``_farmed``).
         nearest_settlement: Optional[dict[str, Any]] = None
-        for prefix, group, tier in (
+        from .nations import settlement_roles
+        roles = settlement_roles(summary.get("names") or {})
+        for prefix, group, default_tier in (
                 ("C", "cradles", "Capital"),
                 ("s", "secondary_centres", "Regional centre"),
                 ("t", "towns", "Town")):
@@ -1251,6 +1253,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                         int(settlement.get("col", -1)))
                 except (TypeError, ValueError):
                     continue
+                tier = roles.get(f"{prefix}{index}", default_tier)
                 exact = settlement_cell == (row, col)
                 # A settlement's marker covers several cells on screen, and a
                 # click on it lands in a neighbour as often as not: the

@@ -20,8 +20,9 @@ def _load_json(path: str, default):
 
 
 def _place_rows(summary: Mapping[str, Any]) -> Iterable[Tuple[str, str, dict]]:
-    from .nations import settlement_tier
+    from .nations import settlement_roles
     names = summary.get("names") or {}
+    roles = settlement_roles(names)
     groups = (
         ("C", "Capital", summary.get("cradles") or []),
         ("s", "Regional centre", summary.get("secondary_centres") or []),
@@ -31,7 +32,7 @@ def _place_rows(summary: Mapping[str, Any]) -> Iterable[Tuple[str, str, dict]]:
         for index, row in enumerate(rows, 1):
             if isinstance(row, Mapping):
                 key = f"{prefix}{index}"
-                yield key, settlement_tier(names, key, tier), dict(row)
+                yield key, roles.get(key, tier), dict(row)
 
 
 def travel_places(world_dir: str, town_limit: Optional[int] = None,
@@ -178,10 +179,13 @@ def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
         reverse=True)
     if town_limit is not None:
         towns = towns[:max(0, int(town_limit))] + [
-            item for item in towns[max(0, int(town_limit)):] if item[0] in wanted]
+            item for item in towns[max(0, int(town_limit)):] if item[0] in wanted or item[1] == "Capital"]
 
     places = []
-    for place_id, tier, row in fixed + towns:
+    ordered = fixed + towns
+    if names.get("capital_moves"):
+        ordered.sort(key=lambda item: item[1] != "Capital")
+    for place_id, tier, row in ordered:
         coast_value = row.get("coast_distance_km")
         coast = float(coast_value) if coast_value is not None else 1.0e9
         port = bool(row.get("port"))

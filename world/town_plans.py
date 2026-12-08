@@ -196,7 +196,7 @@ def city_plan(world_dir: str, key: str) -> dict:
     sites = city_plans.city_sites(
         summary.get("names") or {}, list(summary.get("cradles") or []),
         list(summary.get("secondary_centres") or []), list(lore.get("realms") or []),
-        fields.get("realm"))
+        fields.get("realm"), towns=summary.get("towns") or [])
     site = next((row for row in sites if row["key"] == key), None)
     if site is None:
         raise FileNotFoundError("The saved world no longer has the site this plan was drawn for")
@@ -412,7 +412,7 @@ SKETCH_SOURCE = "town_sketch"
 #: Bumped when a sketch's planning changes, so the map asks for it again.
 SKETCH_VERSION = 1
 #: Each settlement tier's kind of place, as world/city_plans.py plans it.
-SKETCH_ROLES = {"Capital": "capital", "Regional centre": "seat", "Town": "town",
+SKETCH_ROLES = {"Capital": "capital", "City": "seat", "Regional centre": "seat", "Town": "town",
                 "Village": "village", "Settlement": "town"}
 #: A sketch's plan id is this and the settlement's id.
 SKETCH_PREFIX = "town:"

@@ -49,16 +49,17 @@ def _number(value):
 def _records(folder, features=None):
     # The shared, frozen parse (read_shared_json): every row below is a copy.
     summary = read_shared_json(os.path.join(folder, 'world_summary.json'), {})
-    from .nations import settlement_tier
+    from .nations import settlement_roles
     registry = summary.get('names') or {}
     names = registry.get('cities') or {}
+    roles = settlement_roles(registry)
     rows = []
     for group, prefix, tier in [('cradles', 'C', 'Capital'), ('secondary_centres', 's', 'Regional centre'), ('towns', 't', 'Town'), ('villages', 'v', 'Village'), ('settlements', 'u', 'Settlement')]:
         for index, site in enumerate(summary.get(group) or [], 1):
             if not isinstance(site, dict):
                 continue
             key = f'{prefix}{index}'
-            rows.append({**site, 'id': key, 'name': str(names.get(key) or site.get('name') or key), 'tier': settlement_tier(registry, key, tier), 'source_group': group})
+            rows.append({**site, 'id': key, 'name': str(names.get(key) or site.get('name') or key), 'tier': roles.get(key, tier), 'source_group': group})
     # Imported/generated point settlements not represented in summary groups.
     # The export writes the same places at its own coordinate precision, so
     # a place is known by its id, or by its name within a hundredth of a

@@ -904,7 +904,7 @@ class LoreForge:
                 "rivals": [],
                 "disputes": [],
             })
-            requested = self.government_requests.get(str(cradle.get("nation_realm_id") or ""))
+            requested = self.government_requests.get(str(seats[i].get("nation_realm_id") or ""))
             if requested is not None:
                 from .government import apply_design
                 apply_design(realms[-1], requested["government"],
@@ -1164,8 +1164,11 @@ class LoreForge:
         }
         seats = list(getattr(self.settle, "realm_seats", []) or
                      (getattr(self.civ, "cradles", []) or []))
+        from .nations import capital_moves, civilisation_places
+        moves = capital_moves(self.names)
+        places = dict(civilisation_places(self.civ)) if moves else {}
         for i, realm in enumerate(realms):
-            seat = seats[i] if i < len(seats) else {}
+            seat = places.get(moves.get(f"C{i + 1}")) or (seats[i] if i < len(seats) else {})
             goods, category = goods_by_kind.get(
                 seat.get("kind"), ("local food and worked materials", "Mixed"))
             resources.append({

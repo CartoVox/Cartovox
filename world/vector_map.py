@@ -2315,7 +2315,9 @@ class _Builder:
         summary = self.source.summary
         cities = self.names.get("cities") if isinstance(self.names.get("cities"), dict) else {}
         rows: List[Dict[str, Any]] = []
-        for group, prefix, tier in (("cradles", "C", "capital"),
+        from .nations import settlement_roles
+        roles = settlement_roles(summary.get("names") or {})
+        for group, prefix, base_tier in (("cradles", "C", "capital"),
                                     ("secondary_centres", "s", "city"),
                                     ("towns", "t", "town")):
             for index, entry in enumerate(summary.get(group) or [], start=1):
@@ -2327,12 +2329,13 @@ class _Builder:
                 identifier = f"{prefix}{index}"
                 name = cities.get(identifier) or entry.get("name") or ""
                 x, y = self.lens.point(*where)
+                tier = roles.get(identifier, base_tier).lower()
                 if self.wall:
                     # A wall map ranks by what a place is now: the seat of
                     # a realm, a city (a regional centre or a founding
                     # hearth that holds no realm), or a town.
                     tier = ("capital" if identifier in self.capital_ids()
-                            else "town" if prefix == "t" else "city")
+                            else "town" if tier == "town" else "city")
                 rows.append({"id": identifier, "name": str(name), "tier": tier, "x": x, "y": y,
                              "suitability": float(entry.get("suitability") or 0.0)})
         # Towns are thinned so symbols do not touch: the most suitable first.

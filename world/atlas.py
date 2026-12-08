@@ -1898,7 +1898,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     with timer.stage("symbols"):
         img, town_marks, drawn_stamps = stage_symbols(
             img, fields, geometry, resampler, cfg, seed, rng, tec, civ,
-            settle, fantasy, look=look, grid=grid if furniture else None)
+            settle, fantasy, look=look, grid=grid if furniture else None, names=names)
         # The author's walls stand over the forests and hills the symbols
         # stamped, over sea and land alike; a plate without one is unchanged.
         stage_walls(img, geometry, resampler, settle, grid)
@@ -3207,45 +3207,30 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                       at=(sx + radius, sy - 0.35 * radius), spec=spec,
                       colours=(fill, LETTERING["town_halo"], 2), anchor="left")
 
-    from .nations import capital_moves
-    moves = capital_moves(names)
-    promoted = set(moves.values())
-    demoted = set(moves) - promoted
+    from .nations import settlement_roles
+    roles = settlement_roles(names)
+    city_groups = (("C", "Capital", getattr(civ, "cradles", []) or []),
+                   ("s", "City", getattr(civ, "secondary", []) or []),
+                   ("t", "Town", getattr(civ, "towns", []) or []))
+
+    def letter_tier(tier, *style):
+        for prefix, default_tier, places in city_groups:
+            rows = [(i, place) for i, place in enumerate(places, 1)
+                    if roles.get(f"{prefix}{i}", default_tier) == tier]
+            if tier == "Town":
+                rows.sort(key=lambda item: -float(item[1].get("suitability", 0.0)))
+            letter_settlements(rows, prefix, *style)
 
     def letter_capitals():
-        if civ is not None:
-            for prefix, places in (("C", civ.cradles), ("s", civ.secondary),
-                                   ("t", getattr(civ, "towns", []))):
-                rows = [(i, place) for i, place in enumerate(places, 1)
-                        if f"{prefix}{i}" in promoted or (prefix == "C" and f"C{i}" not in demoted)]
-                letter_settlements(rows, prefix, "capital", "capital",
-                                   S_CITY, LETTERING["capital"], rad, LETTERING["capital_leader"])
+        letter_tier("Capital", "capital", "capital", S_CITY, LETTERING["capital"],
+                    rad, LETTERING["capital_leader"])
 
     def letter_cities():
-        if civ is not None:
-            rows = [(i, place) for i, place in enumerate(civ.cradles, 1) if f"C{i}" in demoted]
-            letter_settlements(rows, "C", "city", "city",
-                               S_TOWN, INK_LAND, rad * 0.75, LETTERING["city_leader"])
-            rows = [(i, place) for i, place in enumerate(civ.secondary, 1) if f"s{i}" not in promoted]
-            letter_settlements(rows, "s", "city", "city",
-                               S_TOWN, INK_LAND, rad * 0.75, LETTERING["city_leader"])
+        letter_tier("City", "city", "city", S_TOWN, INK_LAND, rad * 0.75, LETTERING["city_leader"])
 
     def letter_towns():
-        # The third tier is named wherever there is room to read it.
-        #
-        # It used to be region-only, and the cost of that was severe: a
-        # continent whose cities all lost the global top-N draw came out with
-        # forty settlement icons and not one name on it. On every sheet they
-        # are offered in descending suitability and the placer takes what
-        # fits -- it already drops a label rather than crowd one, so the cap
-        # is legibility, not a rule.
-        if civ is None:
-            return
-        towns = [(i, town) for i, town in enumerate(getattr(civ, "towns", []), 1)
-                 if f"t{i}" not in promoted]
-        towns.sort(key=lambda it: -float(it[1].get("suitability", 0.0)))
-        letter_settlements(towns, "t", "village", "town", S_VILLAGE, LETTERING["village"],
-                           rad * 0.6, LETTERING["village_leader"])
+        letter_tier("Town", "village", "town", S_VILLAGE, LETTERING["village"],
+                    rad * 0.6, LETTERING["village_leader"])
 
     # --- lakes and rivers ----------------------------------------------
     riv_names = names.get("rivers", {})

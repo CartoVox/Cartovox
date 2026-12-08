@@ -2900,7 +2900,9 @@ def _label_records(source: Source, town_limit: Optional[int] = None,
     cities = names.get("cities") if isinstance(names.get("cities"), dict) else {}
     dropped = 0
 
-    for group, prefix, rank in SETTLEMENT_GROUPS:
+    from .nations import settlement_roles
+    roles = settlement_roles(names)
+    for group, prefix, default_rank in SETTLEMENT_GROUPS:
         rows = list(summary.get(group) or [])
         # Number first, then trim: a town's identity is its position in the
         # full list, so ranking before numbering would rename every town.
@@ -2915,8 +2917,10 @@ def _label_records(source: Source, town_limit: Optional[int] = None,
             # sized them (world/settlement_population.py).
             numbered.sort(key=lambda item: (float(item[1].get("population") or 0.0), float(
                 item[1].get("suitability") or 0.0)), reverse=True)
-            dropped = len(numbered) - town_limit
-            numbered = numbered[:town_limit]
+            keep = numbered[:town_limit] + [item for item in numbered[town_limit:]
+                                             if roles.get(item[0], "Town") != "Town"]
+            dropped = len(numbered) - len(keep)
+            numbered = keep
         for feature_id, entry in numbered:
             if "row" not in entry or "col" not in entry:
                 continue
@@ -2925,6 +2929,8 @@ def _label_records(source: Source, town_limit: Optional[int] = None,
                 continue
             # Where the place stands in its cell: on its river's bank or its shore.
             row, column = site_cell(entry)
+            tier = roles.get(feature_id, ("Capital", "City", "Town")[default_rank])
+            rank = {"Capital": 0, "City": 1, "Town": 2}[tier]
             records.append({
                 "id": feature_id, "name": str(name), "row": row,
                 "column": column, "rank": rank,

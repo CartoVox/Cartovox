@@ -27470,7 +27470,6 @@
     "This settlement is absent in the event’s year. Choose another place, or edit the event’s date.": "Cette localité est absente l’année de l’événement. Choisissez un autre lieu, ou modifiez la date de l’événement.",
     "This settlement is already a capital.": "Cette localité est déjà une capitale.",
     "This settlement is already the capital.": "Cette localité est déjà la capitale.",
-    "This settlement is another nation’s founding seat.": "Cette localité est le siège fondateur d’une autre nation.",
     "This shape has no outline to cut with. Choose a polygon, rectangle, ellipse or symbol.": "Cette forme n’a pas de contour pour découper. Choisissez un polygone, un rectangle, une ellipse ou un symbole.",
     "This shape is about {cells} map cells across, too few for its {corners} corners; this world’s cells are about {size}, so its sides will round off.": "Cette forme fait environ {cells} cellules de carte de large, trop peu pour ses {corners} sommets ; les cellules de ce monde mesurent environ {size}, ses côtés seront donc arrondis.",
     "This shape is about {cells} map cells across; this world’s cells are about {size}, so it will come out as a rounded blob.": "Cette forme fait environ {cells} cellules de carte de large ; les cellules de ce monde mesurent environ {size}, elle deviendra donc une tache arrondie.",

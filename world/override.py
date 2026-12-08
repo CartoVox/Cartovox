@@ -3570,7 +3570,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         sites = copy.deepcopy(city_sites(
             named, list(stats.get("cradles") or civ.cradles),
             list(stats.get("secondary_centres") or civ.secondary),
-            list(lore_data.get("realms") or []), plan_fields.get("realm")))
+            list(lore_data.get("realms") or []), plan_fields.get("realm"), towns=stats.get("towns") or []))
         city_plans = maps.cities(
             out_dir, names={}, cradles=[], secondary=[], realms=[],
             fields=plan_fields, seed=story_seed, sites=sites)

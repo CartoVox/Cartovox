@@ -915,7 +915,7 @@ def apply_realm_feature_changes(
     ground to a nation or to the wilderness (world/nations.py). A removed
     realm was never founded (:func:`apply_realm_removals`).
     """
-    from .nations import apply_assignment, apply_capital_move, civilisation_places, is_assignment
+    from .nations import apply_assignment, apply_capital_move, is_assignment
     from .disc_shape import back_cells
     back = back_cells(grid, getattr(settlement, "cfg", None))
     result = np.asarray(settlement.realm).copy()
@@ -938,11 +938,8 @@ def apply_realm_feature_changes(
             # A removed realm is never founded (apply_realm_removals).
             continue
         if operation.get("action") == "make_capital":
-            moved = apply_capital_move(grid, land, result, settlement, operation, capital_moves)
-            if moved["status"] == "applied":
-                owner = moved["realm_id"]
-                place = dict(civilisation_places(settlement.civ))[capital_moves[f"C{owner + 1}"]]
-                political_seats[owner] = (int(place["row"]), int(place["col"]))
+            moved = apply_capital_move(grid, land, result, settlement, operation, capital_moves,
+                                       political_seats)
             reports.append(_result(operation, **moved, action="make_capital"))
             continue
         if is_assignment(operation):

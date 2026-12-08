@@ -200,8 +200,9 @@
     if (!(spacingKm > 0)) return null;
     let nearest = null;
     for (const nation of nations || []) {
-      if (!nation.founding || !Number.isFinite(nation.capital?.lat)) continue;
-      const km = distanceKm(point, nation.capital, radiusKm);
+      const seat = nation.founding_seat || nation.capital;
+      if (!nation.founding || !Number.isFinite(seat?.lat)) continue;
+      const km = distanceKm(point, seat, radiusKm);
       if (km < spacingKm && (!nearest || km < nearest.km)) nearest = { nation, km };
     }
     return nearest;
@@ -270,6 +271,10 @@
         }
         continue;
       }
+      if (operation.action === 'make_capital') {
+        seats.set(operation.realm_id, cellOf(operation.lat, operation.lon, field.width, field.height));
+        continue;
+      }
       if (operation.action !== 'assign') continue;
       const target = operation.target === WILDERNESS ? -1 : Number(operation.target_realm_id);
       if (!Number.isFinite(target)) continue;
@@ -281,7 +286,7 @@
         changed[index] = 1;
       }
     }
-    return { preview, changed };
+    return { preview, changed, seats };
   }
 
   /** RGBA pixels for the map tint: the chosen nation, and every cell a
@@ -1167,7 +1172,7 @@
       // A claim preview replaces the saved grid underneath, and every cell
       // it gives to another owner is drawn as changed.
       const grown = ui.preview?.realm?.length === field.realm.length ? ui.preview : null;
-      const { preview, changed } = previewField(grown ? { ...field, realm: grown.realm } : field,
+      const { preview, changed, seats } = previewField(grown ? { ...field, realm: grown.realm } : field,
         nations(), nationPending().map(row => row.operation), cellsFor);
       if (grown) {
         for (let index = 0; index < changed.length; index += 1) {
@@ -1177,9 +1182,7 @@
       const stroke = ui.stroke;
       if (stroke?.weights && stroke.target !== 'border') {
         const target = stroke.target === WILDERNESS ? -1 : Number(stroke.target);
-        const protectedCells = new Set(nations().filter(row => row.value !== target
-          && Number.isFinite(row.capital?.lat))
-          .map(row => cellOf(row.capital.lat, row.capital.lon, field.width, field.height)));
+        const protectedCells = new Set([...seats].filter(([value]) => value !== target).map(([, cell]) => cell));
         for (let index = 0; index < stroke.weights.length; index += 1) {
           if (stroke.weights[index] > 0 && field.land[index] && !protectedCells.has(index)
               && preview[index] !== target) {
@@ -1793,8 +1796,7 @@
       else if (action === 'make-capital') {
         const destination = body()?.querySelector('[data-nations-field="capital-destination"]');
         makeCapital(value, destination?.value);
-      }
-      else if (action === 'reset-colour') recolour(value, null);
+      } else if (action === 'reset-colour') recolour(value, null);
       else if (action === 'undo-colour') undoInstant();
       else if (action === 'describe') {
         const row = nation(value);

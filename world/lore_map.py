@@ -526,6 +526,8 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         # most viable ones so the optional overlay remains legible and fast.
         ("towns", "t", "Town", 120),
     )
+    from .nations import settlement_roles
+    roles = settlement_roles(summary.get("names") or {})
     for group, prefix, tier, limit in settlement_groups:
         # Numbered by their place in the summary, as the names, the cell
         # inspector and the Sculptor number them: t7 is the seventh town
@@ -546,9 +548,8 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             feature_id = f"{prefix}{index}"
             name = str((city_marks.get(feature_id) or {}).get("name") or city_names.get(feature_id)
                        or item.get("name") or feature_id)
-            from .nations import settlement_tier
             properties = {**item, "id": feature_id,
-                          "type": settlement_tier(summary.get("names") or {}, feature_id, tier)}
+                          "type": roles.get(feature_id, tier)}
             category = ("capitals" if feature_id in capital_ids or (not capital_ids and prefix == "C")
                         else "ports" if item.get("port") else "settlements")
             add(_feature(feature_id, name, category, *point,

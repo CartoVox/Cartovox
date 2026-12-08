@@ -1682,7 +1682,7 @@ def stage_walls(img: Image.Image, geometry: PlateGeometry, resampler: Resampler,
 def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry,
                   resampler: Resampler, cfg: Any, seed: int,
                   rng: np.random.Generator, tec: Any, civ: Any, settle: Any,
-                  fantasy: Any, look: Any = None, grid: Any = None) -> tuple:
+                  fantasy: Any, look: Any = None, grid: Any = None, names=None) -> tuple:
     """Stamp every symbol; return the image, a world sheet's town marks and
     the stamps drawn.
 
@@ -1991,11 +1991,15 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
     if civ is not None:
         # Each with its id (``cities:C1``), which an author's stamp edit is
         # keyed by and follows through a rebuild.
-        rows = ([(c, 3, f"cities:C{i}") for i, c in enumerate(civ.cradles, 1)]
-                + [(c, 2, f"cities:s{i}") for i, c in enumerate(civ.secondary, 1)])
-        if stamped:
-            rows += [(c, 1, f"cities:t{i}") for i, c in enumerate(getattr(civ, "towns", []), 1)]
-        for rec, tier, ref in rows:
+        from .nations import civilisation_places, settlement_roles
+        roles = settlement_roles(names or {})
+        tiers = {"Capital": 3, "City": 2, "Town": 1}
+        for key, rec in civilisation_places(civ):
+            default = {"C": "Capital", "s": "City", "t": "Town"}[key[0]]
+            tier = tiers[roles.get(key, default)]
+            if tier == 1 and not stamped:
+                continue
+            ref = f"cities:{key}"
             if not window.contains(rec["row"], rec["col"]):
                 continue
             # On its river's bank or its shore inside the cell (world/settlement_site.py).

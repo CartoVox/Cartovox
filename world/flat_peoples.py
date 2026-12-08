@@ -510,12 +510,20 @@ def summary(grid, result) -> Dict[str, Any]:
     km), and how many roads, sea lanes, realms and named features there are."""
     civ, settle, names = result.civ, result.settle, result.names or {}
     cities = names.get("cities") or {}
+    from .nations import settlement_roles
+    roles = settlement_roles(names)
     places = []
     for prefix, tier, rows in (("C", "capital", civ.cradles),
                                ("S", "regional centre", civ.secondary),
                                ("T", "town", getattr(civ, "towns", []) or [])):
         for index, rec in enumerate(rows, 1):
-            places.append(_place(grid, rec, tier, cities.get(f"{prefix}{index}")))
+            name = cities.get(f"{prefix}{index}")
+            role = tier
+            key = f"{prefix if prefix == 'C' else prefix.lower()}{index}"
+            if key in roles:
+                role = roles[key].lower()
+                name = cities.get(key) or name
+            places.append(_place(grid, rec, role, name))
     realm = np.asarray(getattr(settle, "realm", np.full(grid.inside.shape, -1)))
     realms = [int(value) for value in np.unique(realm) if value >= 0]
     named = {bucket: len(names.get(bucket) or {})
