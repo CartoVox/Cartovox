@@ -1,0 +1,97 @@
+"""Machine-local quotes for heavy Studio actions, without starting the work."""
+
+from collections.abc import Iterable, Mapping
+import math
+
+from .generation_preflight import MIB, _duration, _format_bytes, _measured_peak
+from .ui_text import Text
+
+
+def machine_room() -> tuple[int, int]:
+    from .read_caches import room_for_work
+
+    return room_for_work()
+
+
+def cost(peak: int, seconds: float, *, room: tuple[int, int],
+         smaller: Iterable[tuple[Text, int]] = (), fallback: Text,
+         reserve: int = 0) -> dict:
+    """Quote peak RAM and elapsed time. Candidates are largest first."""
+    available, total = room
+    fits = peak + reserve <= available if total or available else None
+    time = _duration(max(1, seconds))
+    memory = _format_bytes(peak)
+    free = _format_bytes(available)
+    summary = (Text("On this machine, about {time} and {memory} of memory. {free} free now.",
+                    time=time, memory=memory, free=free) if fits is not None else
+               Text("About {time} and {memory} of memory. Available memory could not be read.",
+                    time=time, memory=memory))
+    option = None
+    if fits is False:
+        option = next((label for label, size in smaller if size + reserve <= available), fallback)
+    return {"peak_bytes": peak, "seconds": round(seconds, 1), "available_bytes": available,
+            "total_bytes": total, "fits": fits, "text": summary, "smaller": option,
+            "error": (Text("This job needs about {memory} of memory and {free} is free now. {option}",
+                           memory=_format_bytes(peak + reserve), free=free, option=option)
+                      if option is not None else None)}
+
+
+def refinement_cost(cells: int, parent_cells: int) -> tuple[int, float]:
+    """A local solve prices its fine cells and the saved fields it reads.
+
+    Use Create's serial peak curve as the ceiling for the fine grid, and
+    use the local rebuild phase table for the ground and water work.
+    """
+    from .build_estimate import PHASE_SHARES, REFERENCE_SECONDS
+
+    quick_cells = 720 * 360
+    shares = PHASE_SHARES["local_rebuild"]["quick"]
+    ground = sum(shares[phase] for phase in ("sculpt", "climate", "hydrology"))
+    seconds = 2 + REFERENCE_SECONDS["local_rebuild"]["quick"] * ground * cells / quick_cells
+    return int(_measured_peak(cells, 1) * 1.15 + parent_cells * 240), seconds
+
+
+def render_cost(plan: Mapping, *, room: tuple[int, int] | None = None) -> dict:
+    from .large_maps import SECONDS_FIXED, SECONDS_PER_MEGAPIXEL
+    from .render_studio import RESOLUTIONS, SINGLE_IMAGE_MAX_WIDTH
+
+    width, height = (plan["resolution"][key] for key in ("width", "height"))
+    tile = plan["tile_size"]
+    layer_count = len(plan["layer_ids"])
+    simulation = plan["honesty"]["simulation"] or {}
+    cells = simulation.get("columns", 0) * simulation.get("rows", 0)
+    # The renderer walks one tile and one layer at a time. A whole RGBA
+    # sheet only exists on the single-image path. Source fields and optional
+    # detail noise are retained across the tiles.
+    source_bytes = cells * (256 if plan["detail"] else 160)
+
+    def peak(w, h):
+        sheet = 4 * w * h if max(w, h) <= SINGLE_IMAGE_MAX_WIDTH else 0
+        return 192 * MIB + source_bytes + 64 * min(w, tile) * min(h, tile) + sheet
+
+    # Compare each rendered layer's pixels to the timed large-map raster
+    # pass. The layers write in series, so extra cores cannot divide this.
+    seconds = SECONDS_FIXED + width * height / 1e6 * layer_count * SECONDS_PER_MEGAPIXEL["png"]
+    candidates = ((Text("Choose a render around {width} × {height} px.", width=w, height=h),
+                   peak(w, h))
+                  for w, h in ((row["width"], max(1, round(height * row["width"] / width)))
+                               for row in reversed(RESOLUTIONS) if not row.get("print"))
+                  if max(w, h) < max(width, height))
+    return cost(peak(width, height), seconds, room=room if room is not None else machine_room(),
+                smaller=candidates, fallback=Text("Choose a smaller canvas or free some memory."))
+
+
+def history_work(width: int, height: int, duration: float, step: float, interval: float,
+                 *, previous: float = 0, source_cells: int = 0) -> tuple[int, float]:
+    """Price the time steps and the snapshots that stay live until saving.
+
+    The default 240 × 120, 420 Myr cycle with 22 eras took 16.1 s and
+    175 MiB RSS on the Linux reference laptop, including frame PNGs and its checkpoint.
+    Memory includes headroom for the saved arrays and their packing.
+    """
+    cells = width * height
+    snapshots = 1 + math.ceil(duration / interval)
+    steps = math.ceil((duration - previous) / step)
+    peak = 128 * MIB + cells * (512 + 240 * snapshots) + source_cells * 160
+    seconds = 2 + cells / (240 * 120) * (steps * 0.11 + snapshots * 0.22)
+    return peak, seconds
