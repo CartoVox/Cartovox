@@ -170,8 +170,12 @@ def test_suggested_basin_fills_at_the_staged_level_and_edit_can_be_removed(atlas
 
     page = atlas_page.page
     world_dir = _fresh_world()
+    with np.load(world_dir / "world_data.npz") as saved:
+        original_ground = saved["elevation"]
     atlas_page.reload()
     page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.wait_for_function(
+        f"document.getElementById('active-world-title')?.textContent?.includes('{WORLD_NAME}')")
     atlas_page.wait_for_map_ready()
     raise_sculptor(page)
     page.get_by_label("Sculpt tool", exact=True).select_option("lake-suggestions")
@@ -212,6 +216,8 @@ def test_suggested_basin_fills_at_the_staged_level_and_edit_can_be_removed(atlas
     graph = read_json(str(graph_path), {})
     (lake,) = [row for row in graph["lakes"] if row["routing"].get("authored_level")]
     assert lake["level_m"] == pytest.approx(wanted_m, abs=1e-4)
+    with np.load(world_dir / "world_data.npz") as saved:
+        np.testing.assert_array_equal(saved["elevation"], original_ground)
     path = world_dir / "overrides.json"
     (applied,) = read_json(str(path), {})["feature_removals"]
     assert applied["id"] == operation["id"]

@@ -660,6 +660,7 @@ class MapEditor {
       if (!survey) return;
       survey.selected = survey.basins.find(row => String(row.id) === event.target.value);
       survey.level = survey.selected?.max_m;
+      survey.status = '';
       this.renderLakeSuggestions();
       this.refreshImmediatePreview();
     });
@@ -1785,7 +1786,7 @@ class MapEditor {
     if (selected) picker.value = selected.id;
     picker.disabled = !selected || survey.busy;
     document.getElementById('editor-lake-level-label').textContent =
-      `${editorText('Lake level')} (${units.shownUnit('length-m')})`;
+      `${editorText('Lake level')} (${editorText(units.unit('length-m'))})`;
     input.disabled = !selected || survey.busy;
     fill.disabled = input.disabled || !(survey.level > selected.floor_m);
     const amount = units.convert('length-m', survey?.level);
@@ -1802,6 +1803,11 @@ class MapEditor {
     const revision = this.currentRevision();
     const survey = { world, revision, status: editorText('Looking for lake basins…') };
     this.lakeSurvey = survey;
+    if (!world) {
+      survey.status = editorText('Lake suggestions need saved terrain and water.');
+      this.renderLakeSuggestions();
+      return;
+    }
     this.renderLakeSuggestions();
     try {
       const data = await this.requestLakeSuggestions(survey, { active_revision: revision });
@@ -1819,10 +1825,15 @@ class MapEditor {
   }
 
   async requestLakeSuggestions(survey, body) {
-    const response = await this.request(`/api/worlds/${encodeURIComponent(survey.world)}/lake-suggestions`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    });
-    const answer = await response.json();
+    let response, answer;
+    try {
+      response = await this.request(`/api/worlds/${encodeURIComponent(survey.world)}/lake-suggestions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      answer = await response.json();
+    } catch (_) {
+      throw new Error(editorText('Lake suggestions are unavailable.'));
+    }
     if (!response.ok) throw new Error(editorSaid(answer, 'error') || editorText('Lake suggestions are unavailable.'));
     return answer;
   }

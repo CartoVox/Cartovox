@@ -398,6 +398,10 @@ def solve_equilibrium(geometry, forcing: AnnualForcing, *,
     is an earlier solve's ``LakeEquilibrium.fills``: the hollows found so,
     which are filled first again. ``settle`` asks for it only where lakes and
     channels have not agreed without it.
+
+    ``held_levels`` maps a basin to its authored head and whether surplus can
+    leave over its outer sill. Signed water exchange accounts for makeup or
+    withdrawal needed to hold a lake at that elevation.
     """
     runoff, liquid, evaporation, seepage = _check_forcing(geometry, forcing)
     hierarchy = geometry.hierarchy

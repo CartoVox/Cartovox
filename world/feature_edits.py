@@ -143,7 +143,8 @@ def hydrology_feature_masks(grid, operations: Iterable[Mapping[str, Any]]):
 
 
 def configure_hydrology_feature_removals(
-        grid, hydrology, operations: Iterable[Mapping[str, Any]], *, prepared=None) -> None:
+        grid, hydrology, operations: Iterable[Mapping[str, Any]], *, prepared=None,
+        include_lake_fills=True) -> None:
     """Install constraints that must participate in the hydrology solve.
 
     Lakes affect routed discharge, so suppressing them after ``run()`` would
@@ -160,9 +161,10 @@ def configure_hydrology_feature_removals(
         lines = None if lines is None else lines.copy()
     hydrology.lake_exclusion_mask = lake_anchors
     hydrology.lake_exclusion_counts = {}
-    fills = [operation for operation in enabled_operations(operations) if is_fill(operation)]
-    if fills:
-        hydrology.authored_lake_fills = fills
+    if include_lake_fills:
+        fills = [operation for operation in enabled_operations(operations) if is_fill(operation)]
+        if fills:
+            hydrology.authored_lake_fills = fills
     # A river the author laid along a line routes its water in the same solve
     # (world/river_inclusion.py), so the lakes it feeds and the discharge it
     # carries agree with it.

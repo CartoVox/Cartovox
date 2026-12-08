@@ -12277,6 +12277,7 @@
     "Inferred from older saved fields": "Déduit d’anciens champs enregistrés",
     "Inflow": "Apport",
     "Inflow plus direct precipitation equals evaporation, seepage, outflow, and storage change.": "L’apport plus les précipitations directes égalent l’évaporation, l’infiltration, l’écoulement sortant et la variation de stock.",
+    "Inflow, direct precipitation and authored water exchange balance evaporation, seepage, outflow and storage change.": "Les apports, les précipitations directes et les échanges d’eau définis équilibrent l’évaporation, l’infiltration, l’écoulement et la variation du volume stocké.",
     "Infobox": "Encadré",
     "Informal region": "Région informelle",
     "IngramSpark": "IngramSpark",

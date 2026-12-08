@@ -1505,15 +1505,19 @@ def _hydrology_checks(report: _Report, grid: Grid,
         )
 
         residuals = []
+        authored_levels = False
         for node in lake_nodes:
+            routing = getattr(node, "routing", None) or {}
+            authored_levels |= bool(routing.get("authored_level"))
+            exchange = float(routing.get("author_exchange_m3yr", 0.))
             residual = (
                 float(node.inflow_m3yr) + float(node.precipitation_m3yr)
-                + float((getattr(node, "routing", None) or {}).get("author_exchange_m3yr", 0.))
+                + exchange
                 - float(node.evaporation_m3yr) - float(node.seepage_m3yr)
                 - float(node.outflow_m3yr) - float(node.storage_change_m3yr))
             scale = max(
                 abs(float(node.inflow_m3yr)) + abs(float(node.precipitation_m3yr)),
-                1.0)
+                abs(exchange), 1.0)
             residuals.append(abs(residual) / scale)
         worst = max(residuals, default=0.0)
         worst_lake = lake_nodes[int(np.argmax(residuals))] if residuals else None
@@ -1526,6 +1530,8 @@ def _hydrology_checks(report: _Report, grid: Grid,
             evidence={"maximum_normalized_residual": worst},
             place=lambda: lake_place([worst_lake]) if worst_lake is not None else None,
             expectation=Text(
+                "Inflow, direct precipitation and authored water exchange balance evaporation, "
+                "seepage, outflow and storage change.") if authored_levels else Text(
                 "Inflow plus direct precipitation equals evaporation, seepage, "
                 "outflow, and storage change."),
             suggested_action=Text("Inspect the lake-node routing ledger."),

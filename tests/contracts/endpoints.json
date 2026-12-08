@@ -1050,7 +1050,7 @@
     "POST /api/worlds/{world_id}/geology": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/health-repair": {"service": "world.health", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/history/run": {"service": "world.living_history", "side_effect": "background-job-and-world-write"},
-    "POST /api/worlds/{world_id}/lake-suggestions": {"service": "world.manager", "side_effect": "local-project-mutation"},
+    "POST /api/worlds/{world_id}/lake-suggestions": {"service": "world.manager", "side_effect": "read-only-computation"},
     "POST /api/worlds/{world_id}/large-map/export": {"service": "world.large_maps", "side_effect": "derived-artifact-write"},
     "POST /api/worlds/{world_id}/large-map/oblique": {"service": "world.large_maps", "side_effect": "derived-artifact-write"},
     "POST /api/worlds/{world_id}/large-map/preview": {"service": "world.large_maps", "side_effect": "read-only-computation"},

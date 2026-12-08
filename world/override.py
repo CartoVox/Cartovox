@@ -1916,12 +1916,14 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     step("hydrology: depression filling, flow routing, rivers, erosion",
          phase="hydrology")
     feature_removals = overrides_data.get("feature_removals", [])
+    from .lake_suggestions import is_fill
+    has_authored_lakes = any(is_fill(op) for op in enabled_operations(feature_removals))
     from .region_briefs import delta_requests as _region_deltas
     delta_requests = _region_deltas(grid, region_briefs)
     built_deltas = []
     estuary_mouths = []
 
-    def make_hydrology(height, climate):
+    def make_hydrology(height, climate, *, final=False):
         water = Hydrology(
             grid, cfg, height, land, climate.precip_annual, climate.temp_annual,
             climate=climate, glaciation=glacial, tectonics=tec, sealed=sealed_ground,
@@ -1932,7 +1934,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         water.built_deltas = built_deltas
         water.estuary_mouths = estuary_mouths
         water.course_memo = course_memo(ctx)
-        configure_hydrology_feature_removals(grid, water, feature_removals)
+        configure_hydrology_feature_removals(grid, water, feature_removals, include_lake_fills=final)
         if author_ground is not None and author_ground.lakes.any():
             # A drawn lake is the author's water: it may stand on confirmed
             # land, and a river line crossing it ends at its shore and starts
@@ -2184,9 +2186,14 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
             outlet_change = outlet_change + late.change_m
         late = None
         step("hydrology: routing final rainfall without further terrain erosion")
-        hyd = make_hydrology(elev, clim).run(erosion_passes=0)
+        hyd = make_hydrology(elev, clim, final=True).run(erosion_passes=0)
         if not np.array_equal(elev, hyd.elev):
             raise ValueError("Final hydrology changed the terrain used by climate")
+    elif has_authored_lakes:
+        # The terrain passes use natural drainage. The author fills the
+        # resulting basin on the same finished ground the survey reads.
+        round_ground(grid, clim)
+        hyd = make_hydrology(elev, clim, final=True).run(erosion_passes=0)
     elif np.any(repair_delta):
         # The repair changed the ground but the climate stands: the eroded
         # terrain's water is the world's, as it always was.
