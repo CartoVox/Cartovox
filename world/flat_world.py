@@ -862,7 +862,8 @@ def _draw_realms(grid, land, shade, clim, peoples):
     border = held & ((realm != grid.roll_x(realm, 1)) | (realm != grid.roll_y(realm, 1))
                      | (realm != grid.roll_x(realm, -1)) | (realm != grid.roll_y(realm, -1)))
     rgb[border] = 0.45 * rgb[border] + 0.55 * np.asarray(BORDER_RGB, dtype=float)
-    return _draw_transport(grid, _finish(grid, rgb, smooth=False), peoples.settle, peoples.civ)
+    return _draw_transport(grid, _finish(grid, rgb, smooth=False), peoples.settle, peoples.civ,
+                           getattr(peoples, "names", None))
 
 
 def saved_settlement_map(world_dir):
@@ -885,11 +886,13 @@ def saved_settlement_map(world_dir):
             rgb[reservoir] = OPEN_LAKE_RGB
         image = _finish(grid, rgb, smooth=False)
     source = load_json(os.path.join(world_dir, "atlas_source.json"))
+    summary_path = os.path.join(world_dir, "world_summary.json")
+    names = (load_json(summary_path) or {}).get("names") if os.path.exists(summary_path) else None
     return _draw_transport(grid, image, SimpleNamespace(**source["settlement"]),
-                           SimpleNamespace(**source["civilization"]))
+                           SimpleNamespace(**source["civilization"]), names)
 
 
-def _draw_transport(grid, image, settle, civ):
+def _draw_transport(grid, image, settle, civ, names=None):
     from PIL import ImageDraw
     from .planar_grid import sheet_line_runs
     draw = ImageDraw.Draw(image)
@@ -913,7 +916,7 @@ def _draw_transport(grid, image, settle, civ):
         for run in lines(path):
             draw.line(run, fill=ROAD_RGB.get(rank, ROAD_RGB["spur"]), width=max(1, int(scale * width)))
     from .nations import settlement_roles
-    roles = settlement_roles(getattr(peoples, "names", None) or {})
+    roles = settlement_roles(names or {})
     for default, prefix, rows in (("town", "t", getattr(civ, "towns", []) or []),
                                   ("centre", "s", civ.secondary), ("capital", "C", civ.cradles)):
         for index, rec in enumerate(rows, 1):
