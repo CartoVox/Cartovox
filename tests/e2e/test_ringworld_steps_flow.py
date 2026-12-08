@@ -442,3 +442,52 @@ def test_the_ring_turns_in_3d_draws_only_on_change_and_steps_aside(atlas_page):
         expect(stage.locator('.ring-stage-reason')).to_be_visible()
         dialog.locator('[data-panel-close]').click()
         page.evaluate("() => { delete window.pywebview; }")
+
+
+@pytest.mark.parametrize('graphics', ['safe', 'motion'])
+@pytest.mark.viewports('desktop', reason='compare the picker strip and the server candidate under each static graphics setting')
+def test_globe_strip_follows_the_picker_and_matches_the_candidate(atlas_page, atlas_server, graphics):
+    page = atlas_page.page
+    if graphics == 'safe':
+        page.evaluate("window.pywebview = {api: {graphics_settings: async () => ({ok: true, supported: true, safe: true})}}")
+    else:
+        page.emulate_media(reduced_motion='reduce')
+    open_library_shape(page, 'ringworld')
+    dialog = page.locator('#ringworld-dialog')
+    expect(dialog.locator('.ring-stage')).to_have_attribute('data-reason', graphics)
+    ring_step(dialog, 'terrain')
+    source = dialog.locator('[name=ring_globe]')
+    strip = dialog.locator('.ring-globe-strip img')
+    expect(strip).to_be_hidden()
+    source.select_option(atlas_server.world_dir.name)
+    expect(strip).to_be_visible(timeout=60_000)
+    assert strip.evaluate('image => image.complete && image.naturalWidth > 0')
+    first = strip.get_attribute('src')
+    picker = dialog.locator('.ring-picker-canvas')
+    box = picker.bounding_box()
+    picker.click(position={'x': box['width'] * .35, 'y': box['height'] * .3})
+    expect(strip).not_to_have_attribute('src', first, timeout=60_000)
+    great_circle = strip.get_attribute('src')
+    dialog.locator('[name=ring_globe_mode]').select_option('full_wrap')
+    expect(strip).not_to_have_attribute('src', great_circle, timeout=60_000)
+    wrapped = strip.get_attribute('src')
+    picker.click(position={'x': box['width'] * .5, 'y': box['height'] * .5})
+    expect(strip).not_to_have_attribute('src', wrapped, timeout=60_000)
+    with page.expect_response(lambda response: '/api/ringworld/candidate' in response.url
+                              and json.loads(response.request.post_data)['settings'].get('ring_globe_biomes') is True) as preview:
+        dialog.locator('[name=ring_globe_biomes]').select_option('yes')
+    assert preview.value.ok, preview.value.text()
+    expected = preview.value.json()['image']
+    expect(strip).to_have_attribute('src', expected)
+    # With a blank seed, the first random candidate also uses the preview's rim noise.
+    ring_step(dialog, 'candidates')
+    with page.expect_response(lambda response: '/api/ringworld/candidate' in response.url) as candidate:
+        dialog.get_by_role('button', name='Find candidates', exact=True).click()
+    assert candidate.value.ok, candidate.value.text()
+    assert candidate.value.json()['seed'] == preview.value.json()['seed']
+    assert candidate.value.json()['image'] == expected
+    expect(dialog.locator('.ringworld-cards article')).to_have_count(3, timeout=120_000)
+    ring_step(dialog, 'terrain')
+    source.select_option('')
+    expect(strip).to_be_hidden()
+    expect(dialog.locator('[name=ring_globe_biomes]')).to_be_hidden()

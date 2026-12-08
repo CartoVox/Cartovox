@@ -6,7 +6,9 @@ Shadow screens set the illuminated fraction independently of mechanical spin.
 """
 from __future__ import annotations
 
+import json
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -241,12 +243,20 @@ def globe_belt(grid, cfg, destination=None):
     return globe_floor(grid, cfg, destination)[0]
 
 
-def globe_floor(grid, cfg, destination=None):
-    """Read one source for both fields and sample them on the same pixel centres."""
+@dataclass
+class GlobeSource:
+    elevation: np.ndarray
+    biomes: np.ndarray | None
+    lakes: np.ndarray | None
+    custom_biomes: tuple
+
+
+def read_globe_source(cfg, destination=None):
+    """Keep the opt-in biome ids and their vocabulary beside the exact height source."""
     from pathlib import Path
     from zipfile import BadZipFile
     from .manifest import read_json
-    from .map_tiles import _sample_points
+    from .custom_biomes import normalise
     from .paths import worlds_root
     from .windows_safe import open_shared, replacing
 
@@ -255,7 +265,8 @@ def globe_floor(grid, cfg, destination=None):
         raise ValueError(Text("Choose a saved globe with terrain."))
     snapshot = Path(destination) / "ring-globe-source.npz" if destination else None
     inherit = cfg.ring_globe_land_mode.endswith("_biomes")
-    elevation = biomes = hosts = None
+    elevation = biomes = lakes = None
+    custom = ()
     reused = False
     if snapshot is not None and snapshot.is_file():
         with np.load(snapshot, allow_pickle=False) as kept:
@@ -266,8 +277,10 @@ def globe_floor(grid, cfg, destination=None):
                     if "biome_id" not in kept:
                         raise ValueError(Text("This ring’s saved globe snapshot contains only heights. Choose ring climate for its land biomes."))
                     biomes = kept["biome_id"]
-                    if "biome_hosts" in kept:
-                        hosts = kept["biome_hosts"]
+                    if "lake" in kept:
+                        lakes = kept["lake"]
+                    if "custom_biomes" in kept:
+                        custom = tuple(normalise(str(kept["custom_biomes"])))
     if elevation is None:
         root = worlds_root().resolve()
         folder = (root / source_id).resolve()
@@ -291,25 +304,36 @@ def globe_floor(grid, cfg, destination=None):
                     elevation = np.where(land, np.maximum(elevation, 0.5), np.minimum(elevation, -0.5))
                 if inherit and "biome_id" in archive:
                     biomes = archive["biome_id"]
-                    if source_config.get("custom_biomes"):
-                        from .custom_biomes import table_for
-                        hosts = table_for(source_config["custom_biomes"]).hosts
+                    if "lake" in archive:
+                        lakes = np.asarray(archive["lake"], dtype=bool)
+                    custom = tuple(normalise(source_config.get("custom_biomes")))
         except (OSError, KeyError, BadZipFile, ValueError) as error:
             raise ValueError(Text("Choose a saved globe with terrain.")) from error
-    if inherit and (biomes is None or biomes.shape != elevation.shape or biomes.dtype.kind not in "iu"):
+    if inherit and (biomes is None or biomes.shape != elevation.shape or biomes.dtype.kind not in "iu"
+                    or (lakes is not None and lakes.shape != elevation.shape)):
         raise ValueError(Text("This globe has no usable biome map. Choose ring climate for its land biomes."))
     if snapshot is not None and not reused:
         extra = {"biome_id": biomes} if inherit else {}
-        if hosts is not None:
-            extra["biome_hosts"] = hosts
+        if lakes is not None:
+            extra["lake"] = lakes
+        if custom:
+            extra["custom_biomes"] = json.dumps(custom, ensure_ascii=False)
         with replacing(snapshot, suffix=".npz") as temporary:
             np.savez_compressed(temporary, source_id=source_id, elevation=elevation, **extra)
 
+    return GlobeSource(elevation, biomes, lakes, custom)
+
+
+def globe_floor(grid, cfg, destination=None, *, source=None):
+    """Sample heights and discrete land classes on the same globe pixel centres."""
+    from .map_tiles import _sample_points
+    if source is None:
+        source = read_globe_source(cfg, destination)
     lon, lat = globe_coordinates(grid, cfg)
-    rows, columns = elevation.shape
+    rows, columns = source.elevation.shape
     sx = (lon / math.tau + 0.5) * columns - 0.5
     sy = (0.5 - lat / math.pi) * rows - 0.5
-    sampled = _sample_points(elevation, sx, sy)
+    sampled = _sample_points(source.elevation, sx, sy)
     if cfg.ring_globe_land_mode in ("adjusted", "adjusted_biomes"):
         # Re-level the copied sea (as a globe with more or less water would
         # stand) so the open floor, the rim walls left out, holds the land
@@ -317,27 +341,20 @@ def globe_floor(grid, cfg, destination=None):
         floor = grid.inside & (wall_profile(grid) == 0) if rim_height(cfg) > 0 else grid.inside
         share = float(np.clip(cfg.target_land_fraction, 0.05, 0.9))
         sampled = sampled - float(np.quantile(sampled[floor], 1.0 - share))
-    if inherit:
-        biomes = _sample_points(biomes, sx, sy, nearest=True)
-        dry = _sample_points(elevation, sx, sy, nearest=True) > 0
-        biomes = source_land_biomes(biomes, dry, hosts)
+    biomes = None
+    if source.biomes is not None:
+        ids = _sample_points(source.biomes, sx, sy, nearest=True)
+        dry = _sample_points(source.elevation, sx, sy, nearest=True) > 0
+        if source.lakes is not None:
+            dry &= ~_sample_points(source.lakes, sx, sy, nearest=True).astype(bool)
+        from .biomes import BIOME_INDEX
+        known = (ids >= BIOME_INDEX["salt_pan"]) & (ids < BIOME_INDEX["custom_1"])
+        for row in source.custom_biomes:
+            known |= ids == BIOME_INDEX[row["id"]]
+        valid = dry & known
+        biomes = np.full(ids.shape, -1, dtype=np.int16)
+        biomes[valid] = ids[valid]
     return sampled, biomes
-
-
-def source_land_biomes(ids, dry, hosts):
-    """Keep source land classes; a world-local custom slot travels as its host."""
-    from .biomes import BIOME_INDEX
-    first_land, first_slot = BIOME_INDEX["salt_pan"], BIOME_INDEX["custom_1"]
-    classes = np.arange(len(BIOME_INDEX), dtype=np.int16)
-    classes[:first_land] = -1
-    classes[first_slot:] = -1
-    if hosts is not None and hosts.shape == classes.shape and hosts.dtype.kind in "iu":
-        custom = hosts[first_slot:]
-        classes[first_slot:] = np.where((custom >= first_land) & (custom < first_slot), custom, -1)
-    valid = dry & (ids >= 0) & (ids < len(classes))
-    result = np.full(ids.shape, -1, dtype=np.int16)
-    result[valid] = classes[ids[valid]]
-    return result
 
 
 def globe_coordinates(grid, cfg):

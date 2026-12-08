@@ -6396,7 +6396,7 @@
     "Copy app info": "Copier les informations de l’application",
     "Copy artwork style": "Copier le style d’illustration",
     "Copy kept in this tab only; keep it open.": "Copie conservée dans cet onglet seulement ; gardez-le ouvert.",
-    "Copy land biomes onto dry ground. Custom globe biomes use their underlying ground type.": "Copiez les biomes terrestres sur la terre ferme. Les biomes personnalisés du globe reprennent leur type de terrain de base.",
+    "Copy land biomes onto dry ground, including custom biomes from the globe.": "Copiez les biomes terrestres sur la terre ferme, y compris les biomes personnalisés du globe.",
     "Copy link": "Copier le lien",
     "Copy not saved in the app: {message}. Download a draft backup to keep your edits.": "Copie non enregistrée dans l’application : {message}. Téléchargez une sauvegarde du brouillon pour garder vos modifications.",
     "Copy one great circle at the globe’s own scale, or stretch the whole globe onto the belt with its poles along the rims.": "Copiez un grand cercle à l’échelle du globe, ou étirez le globe entier sur la bande, ses pôles le long des bords.",

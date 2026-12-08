@@ -6396,7 +6396,7 @@
     "Copy app info": "Copy app info",
     "Copy artwork style": "Copy artwork style",
     "Copy kept in this tab only; keep it open.": "Copy kept in this tab only; keep it open.",
-    "Copy land biomes onto dry ground. Custom globe biomes use their underlying ground type.": "Copy land biomes onto dry ground. Custom globe biomes use their underlying ground type.",
+    "Copy land biomes onto dry ground, including custom biomes from the globe.": "Copy land biomes onto dry ground, including custom biomes from the globe.",
     "Copy link": "Copy link",
     "Copy not saved in the app: {message}. Download a draft backup to keep your edits.": "Copy not saved in the app: {message}. Download a draft backup to keep your edits.",
     "Copy one great circle at the globe’s own scale, or stretch the whole globe onto the belt with its poles along the rims.": "Copy one great circle at the globe’s own scale, or stretch the whole globe onto the belt with its poles along the rims.",

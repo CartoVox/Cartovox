@@ -96,10 +96,26 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     ``preview_callback`` receives the pictures of the plane as it is built
     (:func:`live_picture`), as a globe's build hands on its stages
     (world/live_preview.py); they are settled before this returns."""
+    from contextlib import nullcontext
+    from dataclasses import replace
     from . import live_preview as lp
+    scope = nullcontext()
+    globe_source = None
+    if cfg.flat_edge == "ring" and cfg.ring_globe and cfg.ring_globe_land_mode.endswith("_biomes"):
+        from .custom_biomes import installed
+        from .ringworld import read_globe_source
+        os.makedirs(cfg.out_dir, exist_ok=True)
+        globe_source = read_globe_source(cfg, cfg.out_dir)
+        # Each id is meaningful in its world's table. Carry the source rows
+        # with the pixels, retaining any other slots already authored on the ring.
+        rows = {row["id"]: row for row in cfg.custom_biomes}
+        rows.update((row["id"], row) for row in globe_source.custom_biomes)
+        cfg = replace(cfg, custom_biomes=tuple(rows.values()))
+        scope = installed(cfg.custom_biomes)
     finished = False
     try:
-        summary = _build(cfg, log_callback, progress_callback, preview_callback)
+        with scope:
+            summary = _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
         finished = True
         return summary
     finally:
@@ -114,7 +130,7 @@ def live_picture(grid, stage: str, values: Dict[str, Any]):
     after. RGBA, clear past the sheet's outline, so the plane's shape shows
     on the build window's dark stage."""
     from PIL import Image
-    from .biomes import BIOME_INDEX, GENERATED_BIOMES
+    from .biomes import BIOME_COLORS, BIOME_INDEX
     elev = np.asarray(values["elevation"], dtype=float)
     land = np.asarray(values["land"], dtype=bool)
     shade = np.where(land, hillshade(grid, elev), 0.36)
@@ -126,7 +142,7 @@ def live_picture(grid, stage: str, values: Dict[str, Any]):
                        _ramp(elev, SEA_RAMP))
         image = _finish(grid, rgb, shade=shade)
     else:
-        colours = np.array([row[2] for row in GENERATED_BIOMES], dtype=float)
+        colours = np.asarray(BIOME_COLORS, dtype=float)
         biome = np.asarray(values["biome"])
         rgb = colours[np.where(biome >= 0, biome, BIOME_INDEX["ocean"])]
         image = _finish(grid, rgb, shade=shade, rivers=np.asarray(values["rivers"], dtype=bool),
@@ -139,7 +155,7 @@ def live_picture(grid, stage: str, values: Dict[str, Any]):
     return image
 
 
-def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, Any]:
+def _build(cfg, log_callback, progress_callback, preview_callback, globe_source) -> Dict[str, Any]:
     from . import flat_climate, flat_sun, flat_tectonics
     from . import live_preview as lp
     from .config import write_world_config
@@ -184,7 +200,7 @@ def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, 
     progress(0.05, "plates")
     rng = np.random.default_rng(int(cfg.seed))
     t = time.time()
-    tec = flat_tectonics.build(grid, cfg, rng, destination=out_dir)
+    tec = flat_tectonics.build(grid, cfg, rng, destination=out_dir, globe_source=globe_source)
     if cfg.terrain_heightmap_path:
         from .terrain_import import import_heightfield
         terrain = import_heightfield(cfg, grid, reference_elevation=tec.elevation)
@@ -770,7 +786,7 @@ def _finish(grid, rgb, *, shade=None, rivers=None, smooth=True):
 def draw_maps(grid, tec, sun, clim, peoples=None) -> Dict[str, Any]:
     """The flat world's maps, as PIL images by name (:data:`MAPS`); the
     realms and roads only with ``peoples`` (world/flat_peoples.py)."""
-    from .biomes import BIOME_INDEX, GENERATED_BIOMES
+    from .biomes import BIOME_COLORS, BIOME_INDEX
     elev = tec.elevation
     land = tec.land
     shade = hillshade(grid, elev)
@@ -780,7 +796,7 @@ def draw_maps(grid, tec, sun, clim, peoples=None) -> Dict[str, Any]:
     relief = np.where(land[..., None], _ramp(elev, LAND_RAMP), _ramp(elev, SEA_RAMP))
     relief[lakes] = RIVER_RGB
     maps = {"relief": _finish(grid, relief, shade=np.where(land, shade, 0.36), rivers=water)}
-    colours = np.array([row[2] for row in GENERATED_BIOMES], dtype=float)
+    colours = np.asarray(BIOME_COLORS, dtype=float)
     biome = np.where(clim.biome >= 0, clim.biome, BIOME_INDEX["ocean"])
     maps["biomes"] = _finish(grid, colours[biome], shade=np.where(land, shade, 0.36),
                              rivers=clim.river, smooth=False)

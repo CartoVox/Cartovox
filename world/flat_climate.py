@@ -1056,6 +1056,17 @@ def classify(cfg, temp_c, monthly_c, rain_mm, koppen_class, elevation, land, lak
     return out
 
 
+def inherit_land_biomes(grid, cfg, biome, source, land, lake):
+    """Apply the globe's valid land classes after the ring has found its lakes."""
+    from .biomes import BIOME_INDEX
+    from .ringworld import rim_height, wall_profile
+    floor = grid.inside & land & ~lake
+    if rim_height(cfg) > 0:
+        floor &= wall_profile(grid) == 0
+    take = floor & (source >= BIOME_INDEX["salt_pan"]) & (source < len(BIOME_INDEX))
+    biome[take] = source[take]
+
+
 def snow_share(monthly_c, monthly_mm):
     """The share of the year's precipitation that falls as snow."""
     cold, warm = SNOW_C
@@ -1179,14 +1190,7 @@ def simulate(grid, cfg, sun, elevation, land, timings=None, *, globe_biomes=None
     lake = flow.lake
     biome = classify(cfg, annual, monthly, rain, koppen_class, elevation, land, lake, inside)
     if globe_biomes is not None:
-        from .biomes import BIOME_INDEX
-        from .ringworld import rim_height, wall_profile
-        floor = inside & land & ~lake
-        if rim_height(cfg) > 0:
-            floor &= wall_profile(grid) == 0
-        # A snapshot may predate the current class table or contain a bad id.
-        take = floor & (globe_biomes >= BIOME_INDEX["salt_pan"]) & (globe_biomes < BIOME_INDEX["custom_1"])
-        biome[take] = globe_biomes[take]
+        inherit_land_biomes(grid, cfg, biome, globe_biomes, land, lake)
     lap("water_biomes")
     clim = FlatClimate(
         temperature_c=annual, monthly_c=monthly, wind_e=u.mean(axis=0), wind_n=v.mean(axis=0),
