@@ -75,7 +75,7 @@
         const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/deposits`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...body, revision: edits().revision }),
+          body: JSON.stringify({ revision: edits().revision, ...body }),
         });
         const answer = await response.json();
         if (state.activeWorldId !== worldId) return null;
@@ -109,20 +109,95 @@
       return row.edit_id ? { id: row.edit_id } : { target: target(row) };
     }
 
-    function kindOptions(selected) {
+    function kindOptions(selected, allowNew = true) {
       const minerals = data()?.minerals || [];
       const groups = data()?.groups || [];
       return groups.map(group => {
         const rows = minerals.filter(row => row.group === group.id);
         return rows.length ? `<optgroup label="${escapeHtml(t(group.label))}">${rows.map(row =>
-          `<option value="${escapeHtml(row.id)}"${row.id === selected ? ' selected' : ''}>${escapeHtml(row.custom ? row.name : t(row.name))}</option>`).join('')}</optgroup>` : '';
-      }).join('') + `<option value="${NEW_KIND}">${escapeHtml(t('A kind of my own…'))}</option>`;
+          `<option value="${escapeHtml(row.id)}"${row.id === selected ? ' selected' : ''}>${escapeHtml(kindName(row))}</option>`).join('')}</optgroup>` : '';
+      }).join('') + (allowNew ? `<option value="${NEW_KIND}">${escapeHtml(t('A kind of my own'))}</option>` : '');
     }
+
+    const kindName = row => row.custom || row.authored_name ? row.name : t(row.name);
 
     function choice(name, label, values, selected, blank) {
       return `<label class="deposit-edit-field"><span>${escapeHtml(t(label))}</span>
         <select name="${name}">${blank ? `<option value="">${escapeHtml(t(blank))}</option>` : ''}${values.map(([value, text]) =>
           `<option value="${escapeHtml(value)}"${value === selected ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('')}</select></label>`;
+    }
+
+    function showBatchForm(card, title, fields, submitBatch) {
+      card.innerHTML = `<form class="deposit-edit-form" data-deposit-batch-form>
+        <strong>${escapeHtml(title)}</strong>${fields}
+        <p class="side-note" data-deposit-form-status role="status" aria-live="polite"></p>
+        <div class="deposit-card-actions">
+          <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(t('Save'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="cancel">${escapeHtml(t('Cancel'))}</button>
+        </div></form>`;
+      card.classList.remove('hidden');
+      const formNode = card.querySelector('[data-deposit-batch-form]');
+      formNode.addEventListener('submit', async event => {
+        event.preventDefault();
+        const save = formNode.querySelector('[type="submit"]');
+        save.disabled = true;
+        if (await submitBatch(new FormData(formNode))) context.closeCard?.();
+        save.disabled = false;
+      });
+      formNode.querySelector('select')?.focus();
+      return formNode;
+    }
+
+    function renameKindForm() {
+      const card = node('deposit-card');
+      const minerals = data()?.minerals || [];
+      if (!card || !minerals.length) return;
+      const revision = edits().revision;
+      const kind = `<label class="deposit-edit-field"><span>${escapeHtml(t('Kind'))}</span>
+        <select name="mineral">${kindOptions('', false)}</select></label>`;
+      const formNode = showBatchForm(card, t('Rename deposit kind'), `${kind}
+        <label class="deposit-edit-field"><span>${escapeHtml(t('New name'))}</span>
+          <input name="name" maxlength="40" aria-describedby="deposit-rename-help"></label>
+        <p class="side-note" id="deposit-rename-help">${escapeHtml(t('Applies across this world. Clear the name to restore the original.'))}</p>`,
+      values => send({ action: 'rename_kind', id: values.get('mineral'), name: values.get('name'), revision },
+        t('Deposit kind name saved.')));
+      const select = formNode.elements.mineral;
+      const update = () => {
+        const row = minerals.find(item => item.id === select.value);
+        formNode.elements.name.value = row?.authored_name ? row.name : '';
+        formNode.elements.name.placeholder = row ? kindName(row) : '';
+      };
+      select.addEventListener('change', update);
+      update();
+    }
+
+    function bulkForm() {
+      const card = node('deposit-card');
+      const ids = (context.shown?.() || []).map(row => row.id);
+      if (!card || !ids.length) return;
+      const revision = edits().revision;
+      const keep = t('Keep current');
+      const reset = ['__default', t('As placed')];
+      const grades = Object.entries(GRADE_LABELS).map(([value, label]) => [value, t(label)]);
+      const sizes = Object.entries(SIZE_LABELS).map(([value, label]) => [value, t(label)]);
+      showBatchForm(card, t('Bulk edit deposits'), `
+        <p class="side-note">${escapeHtml(t('Changes apply to the {count} deposits currently shown.', { count: ids.length }))}</p>
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Kind'))}</span><select name="mineral">
+          <option value="">${escapeHtml(keep)}</option>${kindOptions('', false)}</select></label>
+        ${choice('grade', 'Grade', [...grades, reset], '', 'Keep current')}
+        ${choice('size', 'Size', [...sizes, reset], '', 'Keep current')}
+        ${choice('status', 'Status', [['worked', t('Worked')], ['known', t('Known, not worked')],
+          ['__default', t('As the world decides')]], '', 'Keep current')}
+        ${choice('secret', 'Visibility', [['hide', t('Hidden from players')], ['show', t('Visible to players')]], '', 'Keep current')}
+        <label class="deposit-edit-field"><span>${escapeHtml(t('Notes'))}</span>
+          <textarea name="notes" rows="3" maxlength="2000" placeholder="${escapeHtml(keep)}"></textarea></label>`,
+      values => {
+        const changes = Object.fromEntries([...values].filter(([, value]) => value.trim()).map(([key, value]) =>
+          [key, key === 'secret' ? value === 'hide' : value === '__default' && key !== 'notes' ? null : value]));
+        if (Object.keys(changes).length) return send({ action: 'bulk_edit', ids, changes, revision }, t('Deposits updated.'));
+        say(t('Say what to change'));
+        return null;
+      });
     }
 
     /* The form, in the deposit's card: ``row`` to change, or a new deposit at ``point``. */
@@ -374,6 +449,8 @@
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="add"${busy ? ' disabled' : ''}
             aria-pressed="${placing && !placing.row ? 'true' : 'false'}">${escapeHtml(t('Add a deposit'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="undo"${busy || !undo.length ? ' disabled' : ''}>${escapeHtml(t('Undo'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="rename-kind"${busy || !data() ? ' disabled' : ''}>${escapeHtml(t('Rename deposit kind'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="bulk"${busy || !context.shown?.().length ? ' disabled' : ''}>${escapeHtml(t('Bulk edit deposits'))}</button>
         </div>
         <p id="deposits-edit-status" class="side-note" role="status" aria-live="polite">${escapeHtml(message)}</p>
         ${lists.unreadable ? `<p class="side-note deposit-edit-unreadable" data-deposits-unreadable>${escapeHtml(t('Your deposit edits could not be read, so the deposits stand as the rock placed them. Mend deposit_edits.json or restore it from a revision; until then no deposit edit is saved.'))}</p>` : ''}
@@ -408,6 +485,8 @@
       if (!button) return;
       if (button.dataset.depositEdit === 'add') act(placing && !placing.row ? 'cancel' : 'add');
       else if (button.dataset.depositEdit === 'undo') void undoLast();
+      else if (button.dataset.depositEdit === 'rename-kind') renameKindForm();
+      else if (button.dataset.depositEdit === 'bulk') bulkForm();
       else if (button.dataset.depositEdit === 'good') goodForm(null);
       else if (button.dataset.depositGoodEdit) {
         goodForm((edits().goods || []).find(row => row.id === button.dataset.depositGoodEdit) || null);

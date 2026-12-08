@@ -285,3 +285,39 @@ def test_add_and_move_on_a_continent_its_sheet_and_a_region(atlas_page):
         edits.unlink(missing_ok=True)
         import shutil
         shutil.rmtree(world_dir / "regions" / rid, ignore_errors=True)
+
+
+@pytest.mark.viewports("desktop")
+def test_rename_kind_and_bulk_edit_filtered_deposits(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool("#btn-deposits")
+    expect(page.locator("#deposits-summary")).to_contain_text("Showing", timeout=20_000)
+    panel = page.locator("#deposits-editing")
+    panel.get_by_role("button", name="Rename deposit kind").click()
+    form = page.locator("[data-deposit-batch-form]")
+    # Use a kind present in this fixture, with at least two sites.
+    kind = page.locator("#deposit-map-overlay [data-mineral]").evaluate_all("""pins => {
+      const counts = {};
+      for (const pin of pins) counts[pin.dataset.mineral] = (counts[pin.dataset.mineral] || 0) + 1;
+      return Object.keys(counts).find(key => counts[key] > 1);
+    }""")
+    form.locator('select[name="mineral"]').select_option(kind)
+    form.locator('input[name="name"]').fill("Jsask")
+    form.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator("#deposits-edit-status")).to_have_text("Deposit kind name saved.", timeout=45_000)
+    expect(page.locator("#deposits-minerals")).to_contain_text("Jsask")
+    page.locator("#deposits-search").fill("Jsask")
+    panel.get_by_role("button", name="Bulk edit deposits").click()
+    form.locator('select[name="grade"]').select_option("legendary")
+    form.locator('select[name="secret"]').select_option("hide")
+    form.get_by_role("button", name="Save", exact=True).click()
+    expect(page.locator("#deposits-edit-status")).to_have_text("Deposits updated.", timeout=45_000)
+    world = atlas_page.server.data_root / "worlds/world_professionalization"
+    saved = json.loads((world / "deposit_edits.json").read_text())
+    assert len(saved["edits"]) > 1
+    assert all(row["target"]["mineral"] == kind and row["secret"] and row["grade"] == "legendary"
+               for row in saved["edits"])
+    panel.get_by_role("button", name="Undo", exact=True).click()
+    expect(page.locator("#deposits-edit-status")).to_have_text("Undone.", timeout=45_000)
+    assert json.loads((world / "deposit_edits.json").read_text())["edits"] == []

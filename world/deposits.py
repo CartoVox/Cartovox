@@ -155,6 +155,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import re
 import threading
 import zlib
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
@@ -1759,6 +1760,8 @@ class _Namer:
         generics = (spec.get("offshore_generics") or spec["generics"]) if record.get("offshore") \
             else spec["generics"]
         generic = generics[int(rng.integers(len(generics)))]
+        if spec.get("authored_name"):
+            generic = re.sub(re.escape(spec["original_name"]), lambda _: spec["name"], generic, flags=re.I)
         town = (record.get("nearest_settlement") or {}).get("name")
         family = self.realm_families.get(f"C{int(realm) + 1}") if realm >= 0 else None
         use_tongue = family is not None and (not town or rng.random() < 0.6)
@@ -1956,6 +1959,7 @@ def build(world_dir: str) -> Dict[str, Any]:
         import logging
         logging.getLogger(__name__).warning("%s: %s (%s)", world_dir, deposit_edits.UNREADABLE_NOTE, unreadable)
     kinds = {row["id"]: row for row in (edits or {}).get("kinds") or []}
+    kind_names = (edits or {}).get("kind_names") or {}
     unmatched: List[Dict[str, Any]] = []
     changed: List[Dict[str, Any]] = []
     if edits:
@@ -2010,13 +2014,13 @@ def build(world_dir: str) -> Dict[str, Any]:
             edited = {key: record.get(key) for key in original}
             record.update(original)
         reach(record)
-        spec = spec_of(record["mineral"], kinds)
+        spec = spec_of(record["mineral"], kinds, kind_names)
         record["mineral_name"] = spec["name"]
         record["group"] = spec["group"]
         if record.get('origin') == 'authored':
             pass  # The author's name survives reach/status changes and rebuilds.
         elif record["worked"] and record.get("origin") != "author":
-            record.update(namer.name(record, -1 if record["realm"] is None else record["realm"]))
+            record.update(namer.name(record, -1 if record["realm"] is None else record["realm"], spec))
         else:
             record["name"] = None
         if original:
@@ -2027,15 +2031,15 @@ def build(world_dir: str) -> Dict[str, Any]:
                     record[key] = value
             if any(record.get(key) != original.get(key) for key in ("row", "col")):
                 reach(record)
-            spec = spec_of(record["mineral"], kinds)
+            spec = spec_of(record["mineral"], kinds, kind_names)
             record["mineral_name"] = spec["name"]
             record["group"] = spec["group"]
         if author is not None:
             deposit_edits.choose(record, author, spec, lambda row: namer.name(
                 row, -1 if row["realm"] is None else row["realm"], spec))
-        record["label"] = record["name"] or (
-            f"Unworked {spec['name'].lower()}" if record["status"] == "known"
-            else f"Undiscovered {spec['name'].lower()}")
+        kind_name = spec["name"] if spec.get("authored_name") else spec["name"].lower()
+        record["label"] = record["name"] or (f"Unworked {kind_name}" if record["status"] == "known"
+                                             else f"Undiscovered {kind_name}")
     order = {mineral: index for index, mineral in enumerate(MINERAL_IDS + tuple(kinds))}
     records.sort(key=lambda row: (order.get(row["mineral"], len(order)), row["id"]))
     removed = [row for row in records if row.get("removed")]
@@ -2050,7 +2054,7 @@ def build(world_dir: str) -> Dict[str, Any]:
         "rules_version": RULES_VERSION,
         "seed": seed,
         "shape": [rows, cols],
-        "minerals": catalogue(counts, kinds),
+        "minerals": catalogue(counts, kinds, kind_names),
         "groups": [{"id": key, "label": label} for key, label in GROUPS],
         "deposits": records,
         "authored_requests": requests,
@@ -2070,22 +2074,24 @@ SHAPE_COLOURS = {"round": "#a0745a", "cut": "#8e5fb5", "triangle": "#7a8f5c", "d
                  "square": "#b0873c", "star": "#c0566f"}
 
 
-def spec_of(mineral: str, kinds: Optional[Mapping[str, Mapping[str, Any]]] = None) -> Dict[str, Any]:
+def spec_of(mineral: str, kinds: Optional[Mapping[str, Mapping[str, Any]]] = None,
+            kind_names: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
     """A mineral's row of :data:`MINERALS`, or the row an author's own kind
     (world/deposit_edits.py) reads as."""
-    if mineral in MINERALS_BY_ID:
-        return MINERALS_BY_ID[mineral]
-    kind = (kinds or {}).get(mineral)
-    if kind is None:
-        raise KeyError(mineral)
-    return {"id": kind["id"], "name": kind["name"], "group": kind["group"], "rarity": "author",
-            "colour": SHAPE_COLOURS.get(kind["shape"], "#999999"), "shape": kind["shape"],
-            "note": "A kind of the author's own.", "custom": True,
-            "generics": ("Workings", "Diggings", "Mines"), **({"good": kind["good"]} if kind.get("good") else {})}
+    spec = MINERALS_BY_ID.get(mineral)
+    if spec is None:
+        kind = (kinds or {})[mineral]
+        spec = {"id": kind["id"], "name": kind["name"], "group": kind["group"], "rarity": "author",
+                "colour": SHAPE_COLOURS.get(kind["shape"], "#999999"), "shape": kind["shape"],
+                "note": "A kind of the author's own.", "custom": True,
+                "generics": ("Workings", "Diggings", "Mines"), **({"good": kind["good"]} if kind.get("good") else {})}
+    name = (kind_names or {}).get(mineral)
+    return {**spec, "original_name": spec["name"], "name": name, "authored_name": True} if name else spec
 
 
 def catalogue(counts: Optional[Mapping[str, Mapping[str, int]]] = None,
-              kinds: Optional[Mapping[str, Mapping[str, Any]]] = None) -> List[Dict[str, Any]]:
+              kinds: Optional[Mapping[str, Mapping[str, Any]]] = None,
+              kind_names: Optional[Mapping[str, str]] = None) -> List[Dict[str, Any]]:
     """The mineral key: id, name, group, colour, note and, given counts, how
     many sites the world has and how many are worked; the author's own kinds
     (with their ``shape``) after the rest."""
@@ -2111,6 +2117,10 @@ def catalogue(counts: Optional[Mapping[str, Mapping[str, int]]] = None,
             row["total"] = int(entry.get("total", 0))
             row["worked"] = int(entry.get("worked", 0))
         rows.append(row)
+    for row in rows + custom:
+        name = (kind_names or {}).get(row["id"])
+        if name:
+            row.update(name=name, authored_name=True)
     return rows + custom
 
 

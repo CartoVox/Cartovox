@@ -358,3 +358,37 @@ def test_the_route_saves_answers_409_and_reads_the_deposits_again(tmp_path):
     assert post_deposits("synthetic", str(world), {**body, "revision": 1, "changes": {"grade": "mythic"}},
                          {}).status == 400
     assert os.path.isfile(world / deposit_edits.FILE)
+
+
+def test_kind_rename_keeps_ids_and_preserves_authored_site_names(tmp_path):
+    world = _world(tmp_path)
+    records = _fresh(world)["deposits"]
+    kind = next(key for key in deposits.MINERAL_IDS if sum(row["mineral"] == key for row in records) > 1)
+    tin = [row for row in records if row["mineral"] == kind]
+    _change(world, action="edit", target=_target(tin[0]), changes={"name": "Old Diggings"})
+    undo = _change(world, action="rename_kind", id=kind, name="Jsask")["undo"]
+    result = _fresh(world)
+    renamed = [row for row in result["deposits"] if row["mineral"] == kind]
+    assert [row["id"] for row in renamed] == [row["id"] for row in tin]
+    assert {row["mineral_name"] for row in renamed} == {"Jsask"}
+    assert renamed[0]["name"] == "Old Diggings"
+    assert next(row for row in result["minerals"] if row["id"] == kind)["name"] == "Jsask"
+    _change(world, **undo)
+    assert "kind_names" not in deposit_edits.read(str(world))
+
+
+def test_bulk_edit_is_atomic_and_undo_restores_each_record(tmp_path):
+    world = _world(tmp_path)
+    first, second, *_ = _fresh(world)["deposits"]
+    _change(world, action="edit", target=_target(first), changes={"name": "Already named", "grade": "rich"})
+    before = deposit_edits.read(str(world))
+    with pytest.raises(ValueError, match="Choose the deposits"):
+        _change(world, action="bulk_edit", ids=[first["id"], "absent"], changes={"grade": "legendary"})
+    assert deposit_edits.read(str(world)) == before
+    result = _change(world, action="bulk_edit", ids=[first["id"], second["id"]],
+                     changes={"grade": "legendary", "secret": True})
+    assert result["document"]["revision"] == before["revision"] + 1
+    assert all(row["grade"] == "legendary" and row["secret"] for row in result["document"]["edits"])
+    assert result["document"]["edits"][0]["name"] == "Already named"
+    _change(world, **result["undo"])
+    assert deposit_edits.read(str(world))["edits"] == before["edits"]

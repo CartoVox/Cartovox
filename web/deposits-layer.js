@@ -63,6 +63,7 @@
     const editor = globalThis.AtlasDepositEditor?.create({
       document: doc, state, fetch: request, escapeHtml,
       data: () => data,
+      shown,
       reload: () => load({ force: true }),
       saved: answer => {
         data = { ...answer.deposits, worldId: state.activeWorldId };
@@ -159,7 +160,7 @@
     function kindName(id, fallback = '') {
       const row = mineral(id);
       if (!row) return fallback || id;
-      return row.custom ? row.name : t(row.name);
+      return row.custom || row.authored_name ? row.name : t(row.name);
     }
 
     function matches(row) {
@@ -224,7 +225,7 @@
             <input type="checkbox" data-deposit-mineral="${escapeHtml(row.id)}"
               ${hidden.has(row.id) ? '' : 'checked'}>
             <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(row.colour)}"></span>
-            <span>${escapeHtml(row.custom ? row.name : t(row.name))}</span>
+            <span>${escapeHtml(kindName(row.id))}</span>
             <small title="${escapeHtml(row.custom ? row.note : t(row.note))}">${row.total ? `${row.worked}/${row.total}` : escapeHtml(t('none'))}</small>
           </label>`).join('')}
         </fieldset>`;
@@ -309,7 +310,7 @@
         authoring.classList.toggle('hidden', !failed.length);
         authoring.textContent = failed.length
           ? t('{count} requested deposits could not be placed on land: {minerals}. Move the described region or raise its ground, then rebuild.', {
-            count: failed.length, minerals: [...new Set(failed.map(row => row.mineral))].join(', ') }) : '';
+            count: failed.length, minerals: [...new Set(failed.map(row => kindName(row.mineral)))].join(', ') }) : '';
       }
       renderList(rows);
       renderPins(enabled ? rows : []);

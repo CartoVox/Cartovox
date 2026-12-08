@@ -241,7 +241,7 @@ def _deposit_folders(result: Dict[str, Any] | None) -> tuple[List[str], Dict[str
             raise ValueError(f"Deposit {identity} has invalid geographic coordinates")
         spec = deposits.spec_of(mineral, kinds)
         label = record.get("label") or record.get("name") or f"Undiscovered {spec['name'].lower()}"
-        words = [spec["name"], "Worked site" + ("" if record.get("author_status") else " (modelled reach)")
+        words = [record.get("mineral_name") or spec["name"], "Worked site" + ("" if record.get("author_status") else " (modelled reach)")
                  if status == "worked" else "Known, not worked" if status == "known"
                  else "Undiscovered prospect", record.get("reason")]
         if record.get("secret"):

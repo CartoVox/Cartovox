@@ -264,6 +264,13 @@ def read(world_dir: str) -> Dict[str, Any]:
         known = _kinds(doc)
         doc["goods"] = [clean_good(row, known) for row in raw_goods]
         doc["edits"] = [clean_edit(row, known) for row in value.get("edits") or []][:MAX_EDITS]
+        if value.get("kind_names"):
+            from .deposits import MINERALS_BY_ID
+            if not isinstance(value["kind_names"], dict):
+                raise ValueError("invalid kind names")
+            doc["kind_names"] = {key: _text(name, 40, "A kind's name")
+                                 for key, name in value["kind_names"].items()
+                                 if key in MINERALS_BY_ID or key in known}
     except (OSError, ValueError, TypeError, KeyError) as exc:
         raise UnreadableProjectFile(where, str(exc)) from exc
     return doc
@@ -310,6 +317,7 @@ def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping
     elevation = np.asarray(fields["elevation"], dtype=float)
     crust = np.asarray(fields.get("continental_crust", np.ones(shape)), dtype=bool)
     kinds = _kinds(doc)
+    kind_names = doc.get("kind_names") or {}
     reach_km = match_radius_km(radius_km, shape[0])
     targeted = [row for row in doc.get("edits") or [] if not row.get("added")]
     pairs = []
@@ -357,7 +365,8 @@ def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping
 
     def report(edit, reason, mineral, lat, lon):
         unmatched.append({"edit_id": edit["id"], "reason": reason, "mineral": mineral,
-                          "mineral_name": spec_of(mineral, kinds)["name"], "lat": lat, "lon": lon,
+                          "mineral_name": kind_names.get(mineral) or spec_of(mineral, kinds)["name"],
+                          "lat": lat, "lon": lon,
                           **({"name": edit["name"]} if edit.get("name") else {})})
 
     for k, edit in enumerate(targeted):
@@ -371,8 +380,10 @@ def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping
             # The rebuilt rock holds another mineral where the edit's deposit
             # lay: the edit keeps to the place, and says so.
             changed.append({"edit_id": edit["id"], "deposit_id": record["id"],
-                            "from": target["mineral"], "from_name": spec_of(target["mineral"], kinds)["name"],
-                            "to": record["mineral"], "to_name": spec_of(record["mineral"], kinds)["name"],
+                            "from": target["mineral"],
+                            "from_name": kind_names.get(target["mineral"]) or spec_of(target["mineral"], kinds)["name"],
+                            "to": record["mineral"],
+                            "to_name": kind_names.get(record["mineral"]) or spec_of(record["mineral"], kinds)["name"],
                             "lat": record["lat"], "lon": record["lon"],
                             **({"name": edit["name"]} if edit.get("name") else {})})
             record["mineral_changed"] = {"from": target["mineral"], "to": record["mineral"]}
@@ -391,8 +402,9 @@ def merge(records: List[Dict[str, Any]], doc: Mapping[str, Any], fields: Mapping
             _place(record, lat, lon, land, elevation)
         record["mineral"] = mineral
         if mineral != record["_original"]["mineral"]:
+            name = kind_names.get(mineral) or spec_of(mineral, kinds)['name'].lower()
             record["reason"] = (f"{record['reason']}; the author made it "
-                                f"{spec_of(mineral, kinds)['name'].lower()}")
+                                f"{name}")
         record["_author"] = edit
     added = []
     for edit in doc.get("edits") or []:
@@ -536,6 +548,82 @@ def _effective(record: Mapping[str, Any]) -> bool:
                 or any(field in record for field in FIELDS))
 
 
+def _edit_record(doc, before, target, changes, fields, kinds):
+    if before is None and len(doc["edits"]) >= MAX_EDITS:
+        raise ValueError(Text("This world holds as many deposit edits as it can"))
+    record = dict(before) if before else {"id": _new_id(doc), "target": _clean_target(target)}
+    for field in fields:
+        if field in changes:
+            record.pop(field, None)
+            value = changes[field]
+            if value is not None and value is not False and value != "":
+                record[field] = value
+    return clean_edit(record, kinds)
+
+
+def _rename_kind(doc, body, kinds):
+    from .deposits import MINERALS_BY_ID
+    kind_id = str(body.get("id") or "")
+    if kind_id not in MINERALS_BY_ID and kind_id not in kinds:
+        raise KeyError(Text("That kind is no longer saved"))
+    name = _text(body.get("name"), 40, "A kind's name")
+    names = doc.setdefault("kind_names", {})
+    previous = names.get(kind_id)
+    if name:
+        names[kind_id] = name
+    else:
+        names.pop(kind_id, None)
+    if not names:
+        doc.pop("kind_names")
+    return {"action": "rename_kind", "id": kind_id, "name": previous}
+
+
+def _bulk_edit(world_dir, doc, body, kinds):
+    from .deposits import world_deposits
+    ids = body.get("ids")
+    changes = body.get("changes")
+    fields = ("mineral", "grade", "size", "status", "secret", "notes")
+    if not isinstance(changes, Mapping) or not changes or not set(changes) <= set(fields):
+        raise ValueError(Text("Say what to change"))
+    if (not isinstance(ids, list) or not 0 < len(ids) <= MAX_EDITS
+            or any(not isinstance(key, str) for key in ids) or len(set(ids)) != len(ids)):
+        raise ValueError(Text("Choose the deposits to change"))
+    rows = {row["id"]: row for row in world_deposits(world_dir, write_cache=False)["deposits"]}
+    undo = []
+    for key in ids:
+        row = rows.get(key)
+        if row is None:
+            raise ValueError(Text("Choose the deposits to change"))
+        before = _find(doc, {"id": row.get("edit_id")}) if row.get("edit_id") else None
+        record = _edit_record(doc, before, row, changes, fields, kinds)
+        if "mineral" in changes and row.get("offshore"):
+            mineral = record.get("mineral") or (row.get("mineral_changed") or {}).get("to") or record["target"]["mineral"]
+            if not may_lie_offshore(mineral, kinds):
+                raise ValueError(Text("This kind of deposit lies on land. Choose a spot on land."))
+        _replace(doc, before, record if _effective(record) else None)
+        undo.append({"id": record["id"], "record": before})
+    return {"action": "put_many", "records": undo}
+
+
+def _put_many(doc, body, kinds):
+    entries = body.get("records")
+    if not isinstance(entries, list) or not 0 < len(entries) <= MAX_EDITS:
+        raise ValueError(Text("Choose the deposits to change"))
+    undo = []
+    for entry in entries:
+        if not isinstance(entry, Mapping) or not _ID.fullmatch(str(entry.get("id") or "")):
+            raise ValueError(Text("A deposit edit needs its id"))
+        before = _find(doc, entry)
+        record = clean_edit(entry["record"], kinds) if entry.get("record") is not None else None
+        if record is not None and record["id"] != entry["id"]:
+            raise ValueError(Text("A deposit edit needs its id"))
+        _replace(doc, before, record)
+        undo.append({"id": entry["id"], "record": before})
+    if len(doc["edits"]) > MAX_EDITS:
+        raise ValueError(Text("This world holds as many deposit edits as it can"))
+    return {"action": "put_many", "records": list(reversed(undo))}
+
+
 def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     """Apply one action and save. ``body`` names the ``revision`` it read;
     an older one raises :class:`DepositEditConflict` and nothing is written.
@@ -560,6 +648,16 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
             return _change_kind(world_dir, doc, body)
         if action == "good":
             return _change_good(world_dir, doc, body)
+        if action in ("rename_kind", "bulk_edit", "put_many"):
+            if action == "rename_kind":
+                undo = _rename_kind(doc, body, kinds)
+            elif action == "bulk_edit":
+                undo = _bulk_edit(world_dir, doc, body, kinds)
+            else:
+                undo = _put_many(doc, body, kinds)
+            doc["revision"] += 1
+            atomic_write_json(path(world_dir), doc)
+            return {"document": doc, "id": body.get("id"), "undo": undo}
         before = _find(doc, body)
         previous = json.loads(json.dumps(before)) if before else None
         if action == "add":
@@ -574,20 +672,8 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
             changes = body.get("changes")
             if not isinstance(changes, Mapping):
                 raise ValueError(Text("Say what to change"))
-            record = dict(before) if before else None
-            if record is None:
-                if len(doc["edits"]) >= MAX_EDITS:
-                    raise ValueError(Text("This world holds as many deposit edits as it can"))
-                record = {"id": _new_id(doc), "target": _clean_target(body.get("target"))}
             names = ("lat", "lon") if action == "move" else [f for f in FIELDS if f not in ("lat", "lon")]
-            for field in names:
-                if field in changes:
-                    record.pop(field, None)
-                    value = changes[field]
-                    # 0 is a longitude, not "clear it".
-                    if value is not None and value is not False and value != "":
-                        record[field] = value
-            record = clean_edit(record, kinds)
+            record = _edit_record(doc, before, body.get("target"), changes, names, kinds)
             mineral = record.get("mineral") or record["target"]["mineral"]
             _check_ground(world_dir, record, kinds, mineral)
             _replace(doc, before, record if _effective(record) else None)
