@@ -1196,6 +1196,26 @@ class MapEditor {
     });
     // Draw a river line, add a branch, or take one away: a line being drawn
     // is dropped when the action changes.
+    for (const id of ['river-meander', 'river-valley-width', 'river-cut-depth']) {
+      this.listen(document.getElementById(id), 'input', () => this.renderRiverDimensions());
+    }
+    this.listen(document.getElementById('river-meander'), 'change', () => {
+      if (this.gesture?.source) this.suggestRiverAt(this.gesture.source);
+    });
+    this.listen(document.getElementById('river-route-parent'), 'change', () => {
+      if (this.gesture?.source) this.suggestRiverAt(this.gesture.source);
+    });
+    this.listen(document.getElementById('river-route-options'), 'change', event => {
+      this.previewRiverRoute(Number(event.target.value));
+    });
+    this.listen(document.getElementById('river-route-stage'), 'click', () => this.finishRiverLine());
+    this.listen(window, 'atlas:interface-language-changed', () => {
+      if (this.activeTool === 'river-line') {
+        this.renderRiverDimensions();
+        this.renderRiverChoices();
+        this.renderRiverLineHint();
+      }
+    });
     this.listen(document.getElementById('editor-river-line-mode'), 'change', () => {
       if (this.gesture?.tool === 'river-line') this.endGesture();
       this.riverBranchCheck = null;
@@ -1206,6 +1226,7 @@ class MapEditor {
   }
 
   refreshUnitLabels() {
+    this.renderRiverDimensions();
     const radius = document.getElementById('editor-radius-val');
     const intensity = document.getElementById('editor-intensity-val');
     if (radius) radius.textContent = editorDisplayUnit(
@@ -4235,6 +4256,10 @@ class MapEditor {
       if (!point) return;
       event.preventDefault();
       event.stopPropagation();
+      if (this.suggestingRiver()) {
+        this.suggestRiverAt(point);
+        return;
+      }
       if (this.riverLineMode() === 'remove-branch') {
         this.removeRiverBranchAt(point);
         return;
@@ -4472,6 +4497,7 @@ class MapEditor {
       return;
     }
     if (gesture.phase === 'road') {
+      if (gesture.source) return;
       const point = this.mapCoordinate(event, true);
       // A river line and a wall take a held press: a point dragged, or a
       // course sketched.
@@ -4814,6 +4840,7 @@ class MapEditor {
       else { this.flashFeedback(this.gestureNarration()); this.refreshImmediatePreview(); }
     } else if (event.key === 'Backspace' && this.gesture.phase === 'road') {
       event.preventDefault();
+      if (this.gesture.source) return;
       const river = this.gesture.tool === 'river-line';
       const wall = this.gesture.tool === 'wall';
       this.gesture.points.pop();
@@ -4955,7 +4982,12 @@ class MapEditor {
       this._gestureHoldTimer = null;
     }
     if (this.gesture?.phase === 'paint') this.live?.cancelStroke();
+    const river = this.gesture?.tool === 'river-line';
     this.gesture = null;
+    if (river) {
+      this.renderRiverLineMode();
+      this.renderRiverLineHint();
+    }
     this.updateCursor();
     this.updateToolControls();
     this.refreshImmediatePreview();
@@ -5066,6 +5098,7 @@ class MapEditor {
     }
     const pointCount = count => (count === 1
       ? editorText('{count} point', { count }) : editorText('{count} points', { count }));
+    if (gesture.source && gesture.tool === 'river-line') return this.riverRouteHint();
     if (gesture.phase === 'road' && gesture.tool === 'river-line') {
       const count = gesture.points.length;
       const planet = this.currentPlanetRadiusKm() || 6371;
@@ -10211,9 +10244,107 @@ class MapEditor {
     return this.riverLineApi()?.MODES.includes(value) ? value : 'line';
   }
 
+  suggestingRiver() {
+    return ['suggest', 'suggest-branch'].includes(this.riverLineMode());
+  }
+
+  renderRiverDimensions() {
+    for (const [id, kind] of [['river-valley-width', 'distance-km'], ['river-cut-depth', 'length-m'],
+      ['river-meander', null]]) {
+      const input = document.getElementById(id);
+      const output = document.getElementById(id + '-value');
+      if (!input || !output) continue;
+      output.textContent = kind ? editorDisplayUnit(kind, Number(input.value))
+        : editorDeviceNumber(input.value / 100, { style: 'percent' });
+      input.setAttribute('aria-valuetext', output.textContent);
+    }
+  }
+
+  riverParent(id) {
+    if (!id) return null;
+    return this.riverLines().find(({ operation }) => operation.id === id
+      && operation.enabled !== false && this.riverLineApi().isLine(operation))?.operation;
+  }
+
+  riverRouteHint() {
+    if (!this.gesture?.source) return '';
+    if (!this.gesture.routes) return editorText('Finding downhill routes…');
+    if (this.gesture.routes.length) return editorText('Choose a route in the Sculptor to preview and stage it.');
+    return this.gesture.parentId ? editorText('No downhill route reaches that river from here.')
+      : editorText('No downhill route reaches the sea or a lake from here.');
+  }
+
+  renderRiverChoices() {
+    const select = document.getElementById('river-route-options');
+    const group = document.getElementById('river-route-choice');
+    if (!select || !group) return;
+    const gesture = this.gesture;
+    const routes = gesture?.routes || [];
+    group.hidden = !routes.length;
+    select.replaceChildren(...routes.map((route, index) => {
+      const end = route.end === 'join' ? this.riverParent(gesture.parentId)?.feature_name
+        : route.end === 'lake' ? editorText('Lake') : editorText('Sea');
+      return new Option(editorText('Route {number} · {end}', { number: index + 1, end }), String(index));
+    }));
+    if (routes.length) select.value = String(gesture.routeIndex);
+  }
+
+  previewRiverRoute(index) {
+    const route = this.gesture?.routes?.[index];
+    if (!route) return;
+    // A new selection also invalidates a final check still in flight.
+    this.gesture = { ...this.gesture, routeIndex: index, check: null, saving: false,
+      points: route.points.map(([lon, lat]) => ({ lon, lat })) };
+    this.renderRiverChoices();
+    this.renderRiverLineHint();
+    this.refreshImmediatePreview();
+  }
+
+  async suggestRiverAt(source) {
+    const world = this.currentWorldId;
+    if (!world) return this.flashFeedback(editorText('Open a saved world to draw its rivers.'));
+    const parentId = this.riverLineMode() === 'suggest-branch'
+      ? document.getElementById('river-route-parent').value : null;
+    const parent = this.riverParent(parentId);
+    if (this.riverLineMode() === 'suggest-branch' && !parent) {
+      return this.flashFeedback(editorText('Stage a river line first, then choose it here.'));
+    }
+    const lifecycle = this._lifecycleEpoch;
+    const gesture = { tool: 'river-line', phase: 'road', points: [], source, parentId,
+      revision: this.currentRevision() };
+    this.gesture = gesture;
+    this.renderRiverChoices();
+    this.renderRiverLineHint();
+    this.refreshImmediatePreview();
+    try {
+      const response = await this.request(`/api/worlds/${encodeURIComponent(world)}/river-suggestions`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source: [source.lon, source.lat], parent: parent?.points,
+          meander: Number(document.getElementById('river-meander').value), active_revision: gesture.revision }),
+      });
+      const data = await response.json();
+      if (this.gesture !== gesture || !this.isCurrent(lifecycle)) return;
+      if (!response.ok) throw new Error(editorText(data.error || 'The line could not be checked'));
+      gesture.routes = data.routes;
+      this.previewRiverRoute(0);
+      this.renderRiverLineHint();
+      this.flashFeedback(this.riverRouteHint());
+    } catch (error) {
+      if (this.gesture !== gesture || !this.isCurrent(lifecycle) || error?.name === 'AbortError') return;
+      this.endGesture();
+      this.flashProblem(error.message);
+    }
+  }
+
   /** Taking a branch away needs no name, valley or old course. */
   renderRiverLineMode() {
     const removing = this.riverLineMode() === 'remove-branch';
+    const suggest = this.suggestingRiver();
+    document.getElementById('river-route-source').hidden = !suggest;
+    document.getElementById('river-route-parent-label').hidden = this.riverLineMode() !== 'suggest-branch';
+    document.getElementById('river-valley-controls').hidden = !suggest && !this.gesture?.shaped;
+    this.renderRiverChoices();
+    this.renderRiverDimensions();
     for (const id of ['editor-river-line-name']) {
       const input = document.getElementById(id);
       if (input) input.hidden = removing;
@@ -10221,7 +10352,7 @@ class MapEditor {
       if (label) label.hidden = removing;
     }
     const keep = document.querySelector('label[for="editor-river-line-keep"]');
-    if (keep) keep.hidden = removing;
+    if (keep) keep.hidden = removing || suggest || Boolean(this.gesture?.shaped);
   }
 
   /** Take one branch of a river away (world/river_branches.py): the saved
@@ -10430,6 +10561,7 @@ class MapEditor {
     const worldId = this.currentWorldId;
     if (!worldId) return null;
     const sequence = ++this._riverLineCheckSequence;
+    const parent = this.riverParent(this.gesture?.parentId);
     try {
       const response = await this.request(
         `/api/worlds/${encodeURIComponent(worldId)}/river-line-check`, {
@@ -10438,9 +10570,9 @@ class MapEditor {
           body: JSON.stringify({
             points: points.map(point => [point.lon, point.lat]),
             keep_valley: keepValley,
-            branch: this.riverLineMode() === 'add-branch',
-            active_revision: String(
-              editorAppBridge().state?.activeWorldData?.active_revision || 'legacy'),
+            branch: this.riverLineMode() === 'add-branch' || Boolean(this.gesture?.parentId),
+            parent: parent && { points: parent.points, feature_name: parent.feature_name },
+            active_revision: this.gesture?.revision || this.currentRevision(),
           }),
         });
       const data = await response.json();
@@ -10460,13 +10592,20 @@ class MapEditor {
   async finishRiverLine() {
     const gesture = this.gesture;
     if (gesture?.phase !== 'road' || gesture.tool !== 'river-line') return;
+    if (gesture.source && !gesture.routes?.length) return;
+    if (gesture.parentId && !this.riverParent(gesture.parentId)) {
+      this.endGesture();
+      this.flashFeedback(editorText('Stage a river line first, then choose it here.'));
+      return;
+    }
     if (gesture.points.length < 2) {
       this.flashFeedback(editorText('A river line needs at least two points'));
       return;
     }
     if (gesture.saving) return;
     const lifecycle = this._lifecycleEpoch;
-    const keep = Boolean(document.getElementById('editor-river-line-keep')?.checked);
+    const shaped = gesture.source || gesture.shaped;
+    const keep = !shaped && Boolean(document.getElementById('editor-river-line-keep')?.checked);
     gesture.saving = true;
     this.flashFeedback(editorText('Checking the line against the river systems…'));
     // The check a pause would have asked for is this one; a pause timer
@@ -10486,7 +10625,7 @@ class MapEditor {
     gesture.check = check;
     this.renderRiverLineHint();
     this.refreshImmediatePreview();
-    if (this.riverLineMode() === 'add-branch') {
+    if (this.riverLineMode() === 'add-branch' || gesture.parentId) {
       const join = check.join?.joins;
       if (!join) {
         this.flashFeedback(editorSaid(check.join, 'message') || editorText('A branch has to end on a river'));
@@ -10495,8 +10634,9 @@ class MapEditor {
       gesture.points[check.join.end === 'first' ? 0 : gesture.points.length - 1] = {
         lat: Number(join.lat), lon: Number(join.lon) };
       gesture.branch = { joins: join, river: check.join.river };
+      if (gesture.parentId) gesture.branch.parent_id = gesture.parentId;
     }
-    if (check.crosses_divide) {
+    if (check.crosses_divide && !gesture.source) {
       const replacing = this.riverLineReplacement(check)
         ? ` ${editorText("Replacing the old course hands {river}'s water to the other side.",
           { river: editorSaid(check.course, 'label') || editorText('the river') })}` : '';
@@ -10535,6 +10675,10 @@ class MapEditor {
       points, lat: middle.lat, lon: middle.lon,
       geometry: { type: 'Point', coordinates: [middle.lon, middle.lat] },
     };
+    if (gesture.source || gesture.shaped) {
+      record.valley_width_km = Number(document.getElementById('river-valley-width').value);
+      record.cut_depth_m = Number(document.getElementById('river-cut-depth').value);
+    }
     if (name) record.name = name;
     if (gesture.branch) record.branch = gesture.branch;
     // The old course it replaces, as the check read it for these points.
@@ -10553,7 +10697,10 @@ class MapEditor {
           ? { ...kept, ...record } : operation)), editorText('Changed {label}', { label }));
       this.removeRiverLineKeep(id);
     } else {
-      if (replaced) this.removePendingOperation('feature_removals', replaced.index);
+      if (replaced) {
+        record.id = replaced.operation.id;
+        this.removePendingOperation('feature_removals', replaced.index);
+      }
       id = String(this.recordOperation('feature_removals', record).id);
     }
     if (keep && check?.keep_operation) {
@@ -10572,7 +10719,10 @@ class MapEditor {
     this.renderPendingList?.();
     this.updateEditsBadge();
     this.renderRiverLineHint();
-    this.flashFeedback(keep
+    this.renderRiverLineMode();
+    this.flashFeedback(record.cut_depth_m !== undefined
+      ? editorText('Staged {label}. Apply carves its valley and re-runs the water.', { label })
+      : keep
       ? (course
         ? editorText('Staged {label}. Apply re-runs the water and everything after it; its valley keeps its saved heights, and its old course goes dry.', { label })
         : editorText('Staged {label}. Apply re-runs the water and everything after it; its valley keeps its saved heights.', { label }))
@@ -10598,12 +10748,17 @@ class MapEditor {
     const operation = row.operation;
     const mode = document.getElementById('editor-river-line-mode');
     if (mode) mode.value = operation.branch ? 'add-branch' : 'line';
-    this.renderRiverLineMode();
     this.gesture = {
+      shaped: operation.valley_width_km !== undefined, parentId: this.riverParent(operation.branch?.parent_id)?.id,
       tool: 'river-line', phase: 'road', replaces: String(operation.id), current: null,
       points: this.routePath(operation.points).map(point => ({
         lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) })),
     };
+    if (this.gesture.shaped) {
+      document.getElementById('river-valley-width').value = operation.valley_width_km;
+      document.getElementById('river-cut-depth').value = operation.cut_depth_m;
+    }
+    this.renderRiverLineMode();
     const nameInput = document.getElementById('editor-river-line-name');
     if (nameInput) nameInput.value = operation.name || '';
     const keep = document.getElementById('editor-river-line-keep');
@@ -10766,6 +10921,7 @@ class MapEditor {
     const stable = window.AtlasSculptPreview?.stableStringify || JSON.stringify;
     const saved = this.appliedBaseline.find(item => String(item.id) === String(operation.id));
     return saved && stable(saved.points) === stable(operation.points)
+      && saved.valley_width_km === operation.valley_width_km && saved.cut_depth_m === operation.cut_depth_m
       && stable(saved.replaces || null) === stable(operation.replaces || null)
       && saved.enabled !== false ? row : null;
   }
@@ -10795,7 +10951,7 @@ class MapEditor {
     if (mode === 'add-branch' && check) parts.unshift(api.joinText(check));
     if (offer && mode !== 'line') offer.hidden = true;
     const removal = mode === 'remove-branch' && this.riverBranchCheck ? editorSaid(this.riverBranchCheck, 'message') : '';
-    hint.textContent = removal || parts.filter(Boolean).join(' ') || api?.basinText(check)
+    hint.textContent = this.riverRouteHint() || removal || parts.filter(Boolean).join(' ') || api?.basinText(check)
       || (check && !check.land_cells ? editorSaid(check, 'message') : '') || api?.modeText(mode) || '';
     hint.classList.toggle('is-warning', Boolean(warning));
   }
@@ -10824,6 +10980,14 @@ class MapEditor {
     if (!list || !api) return;
     const discharge = value => editorDisplayUnit('flow-m3s', value, 0);
     const rows = this.riverLines();
+    const parents = document.getElementById('river-route-parent');
+    if (parents) {
+      const previous = parents.value;
+      const choices = rows.filter(({ operation }) => api.isLine(operation) && operation.enabled !== false);
+      parents.replaceChildren(...choices.map(({ operation }) => new Option(this.riverLineName(operation), operation.id)));
+      if (choices.some(({ operation }) => operation.id === previous)) parents.value = previous;
+      else if (choices.some(({ operation }) => operation.id === this.selectedRiverLineId)) parents.value = this.selectedRiverLineId;
+    }
     if (empty) empty.hidden = rows.length > 0;
     list.replaceChildren(...rows.map((row, position) => {
       const operation = row.operation;

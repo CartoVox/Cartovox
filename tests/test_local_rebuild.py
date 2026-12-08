@@ -304,13 +304,17 @@ def _line_points(world: Path, cells: int = 7):
     raise AssertionError("no straight run of inland land")
 
 
-def test_a_new_river_line_rebuilds_locally_and_cuts_its_valley(worlds):
+@pytest.mark.parametrize("profile", [{}, {"valley_width_km": 250, "cut_depth_m": 80}],
+                         ids=["drawn", "measured"])
+def test_a_new_river_line_rebuilds_locally_and_cuts_its_valley(worlds, profile):
     """A river line on an eroding world used to need a full rebuild, because
     only a full rebuild ran the erosion passes that cut its valley."""
     line = {"id": "edit_line_local", "domain": "hydrology", "action": "draw",
             "feature_type": "river", "points": _line_points(worlds.built)}
+    line.update(profile)
     edits = {"feature_removals": [line]}
-    world, log, _captured = _rebuild(worlds.built, worlds.root / "line", edits, True)
+    destination = "line-measured" if profile else "line"
+    world, log, _captured = _rebuild(worlds.built, worlds.root / destination, edits, True)
     assert "solves that area again" in log and "not possible" not in log
     summary = json.loads((world / "world_summary.json").read_text())
     solve = summary["local_rebuild"]["solves"][-1]

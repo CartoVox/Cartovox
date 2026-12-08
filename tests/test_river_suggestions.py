@@ -69,3 +69,15 @@ def test_route_inputs_and_revision(routes):
     assert request(1, 2, active_revision="old").status == 409
     assert request(1, 2, meander=101).status == 400
     assert request(1, 2, parent=[[0, 0]]).status == 400
+
+
+def test_long_straight_downhill_run_fits_an_ordinary_line():
+    from world.river_suggestions import _routes
+    width = 2200
+    head = np.arange(width, 0, -1, dtype=float)
+    water = np.zeros(width, dtype=int)
+    water[1700] = 1
+    down = np.arange(1, width + 1)
+    offers = _routes(0, width, head, water, [down], None, 100)
+    assert len(offers) == 1 and len(offers[0]["points"]) <= 500
+    np.testing.assert_array_equal(line_cells(offers[0], width, 1), np.arange(1701))

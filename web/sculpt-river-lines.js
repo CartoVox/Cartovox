@@ -80,10 +80,12 @@
 
   /** What the tool's Action menu does: draw a line, add a branch (a line that
       ends on a river) or take a branch away. */
-  const MODES = Object.freeze(['line', 'add-branch', 'remove-branch']);
+  const MODES = Object.freeze(['line', 'add-branch', 'remove-branch', 'suggest', 'suggest-branch']);
 
   /** The hint for an action before anything is drawn. */
   function modeText(mode) {
+    if (mode === 'suggest') return t('Click the river source on the map.');
+    if (mode === 'suggest-branch') return t('Choose the river to join, then click the tributary source.');
     if (mode === 'add-branch') {
       return t('Draw the branch from where it rises to the river it joins; its end joins that river.');
     }

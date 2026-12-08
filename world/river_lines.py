@@ -268,7 +268,7 @@ def old_course(world_dir: str, graph: Mapping[str, Any], cells: np.ndarray,
 
 
 def check_line(world_dir: str, points: Any, *, keep_valley: bool = False,
-               branch: bool = False,
+               branch: bool = False, parent: Mapping[str, Any] | None = None,
                expected_revision: str | None = None) -> Dict[str, Any]:
     """The basins a line passes through on the saved world, and the divide
     warning when it crosses one; with ``keep_valley``, the valley keep; with
@@ -339,7 +339,7 @@ def check_line(world_dir: str, points: Any, *, keep_valley: bool = False,
         result["keep_operation"] = _valley_keep(world_dir, manifest, land, on_land, revision)
     if branch:
         from .river_branches import check_join
-        result["join"] = check_join(world_dir, points)
+        result["join"] = check_join(world_dir, points, parent=parent, shape=land.shape)
     return result
 
 

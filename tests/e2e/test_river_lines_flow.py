@@ -81,20 +81,8 @@ def _screen(page, lat, lon):
     return point["x"], point["y"]
 
 
-def _lines(world_dir, page):
-    """A line across a divide, and a tributary inside one basin that ends on
-    a river, both on the open sheet; the route's own check confirms both."""
-    from world.catchments import path_basins
-    from world.river_inclusion import line_cells
-    from world.river_lines import check_line
-    with np.load(world_dir / "world_data.npz") as saved:
-        basin = np.asarray(saved["drainage_basin_id"], dtype=np.int64)
-        land = np.asarray(saved["land"], dtype=bool)
-        river = np.asarray(saved["is_river"], dtype=bool)
-        elevation = np.asarray(saved["elevation"], dtype=float)
+def _visible_land(page, land):
     height, width = land.shape
-    graph = json.loads((world_dir / "hydrology_graph.json").read_text())
-    large = {row["id"] for row in graph["drainage_basins"][:16]}
     # Every land cell's centre on screen, where the sheet is there to click
     # (not a panel), in one reading of the page.
     cells = np.flatnonzero(land.ravel())
@@ -111,7 +99,24 @@ def _lines(world_dir, page):
       });
     }""", [[place["lat"], place["lon"]]
            for place in (_centre(cell, width, height) for cell in cells)])
-    screen = {int(cell): at for cell, at in zip(cells, shown) if at}
+    return {int(cell): at for cell, at in zip(cells, shown) if at}
+
+
+def _lines(world_dir, page):
+    """A line across a divide, and a tributary inside one basin that ends on
+    a river, both on the open sheet; the route's own check confirms both."""
+    from world.catchments import path_basins
+    from world.river_inclusion import line_cells
+    from world.river_lines import check_line
+    with np.load(world_dir / "world_data.npz") as saved:
+        basin = np.asarray(saved["drainage_basin_id"], dtype=np.int64)
+        land = np.asarray(saved["land"], dtype=bool)
+        river = np.asarray(saved["is_river"], dtype=bool)
+        elevation = np.asarray(saved["elevation"], dtype=float)
+    height, width = land.shape
+    graph = json.loads((world_dir / "hydrology_graph.json").read_text())
+    large = {row["id"] for row in graph["drainage_basins"][:16]}
+    screen = _visible_land(page, land)
 
     def visible(*line):
         # On the open sheet, and far enough apart on screen that a click is
@@ -614,3 +619,96 @@ def test_a_branch_is_added_and_another_taken_away(atlas_page):
       window.mapEditor.appliedOverrideTemplate, window.mapEditor.appliedEdits,
       window.mapEditor.pendingEdits)""")
     assert not [row for row in sent["feature_removals"] if row.get("id") == removal["id"]]
+
+
+def _click_sources(folder, page):
+    """Two visible sources: a choice of mouths, and an inflow to the second course."""
+    from world.river_inclusion import line_cells
+    from world.river_suggestions import suggest
+    with np.load(folder / "world_data.npz") as saved:
+        land = saved["land"].astype(bool)
+        a, b, down = (saved[key].ravel() for key in ("flow_receiver_a", "flow_receiver_b", "channel_receiver"))
+        head = saved["hydrology_routing_elevation_m"].ravel()
+    h, w = land.shape
+    visible = _visible_land(page, land)
+    for cell in np.flatnonzero((a >= 0) & (b >= 0) & (a != b)):
+        if cell not in visible:
+            continue
+        source = _centre(cell, w, h)
+        options = suggest(folder, [source["lon"], source["lat"]], 75)["routes"]
+        if len(options) < 2 or len(options[1]["points"]) < 4:
+            continue
+        parent = line_cells(options[1], w, h)
+        into = np.isin(down, parent[:-1]) & ~np.isin(np.arange(head.size), parent)
+        for side in np.flatnonzero(into & (head > head[down])):
+            if side in visible:
+                branch = _centre(side, w, h)
+                if suggest(folder, [branch["lon"], branch["lat"]], 75, options[1]["points"])["routes"]:
+                    return source, options[1]["points"], branch
+    raise AssertionError("no visible downhill fork and tributary")
+
+
+@pytest.mark.viewports('desktop', reason='click routes are checked against a real saved water solve')
+def test_click_routes_join_before_apply_and_survive_a_rebuild(atlas_page):
+    page = atlas_page.page
+    folder = _build_world()
+    atlas_page.reload()
+    page.get_by_role("button", name="Open River Lines Journey", exact=True).click()
+    page.wait_for_function("document.getElementById('active-world-title')?.textContent?.includes('River Lines Journey')")
+    atlas_page.wait_for_map_ready()
+    raise_sculptor(page)
+    page.get_by_label("Sculpt tool", exact=True).select_option("river-line")
+    action = page.get_by_label("Action", exact=True)
+    action.select_option("suggest")
+    page.locator("#editor-river-line-name").fill("Alder")
+    page.locator("#river-meander").fill("75")
+    page.locator("#river-valley-width").fill("180")
+    page.locator("#river-cut-depth").fill("35")
+    page.evaluate("() => atlasAppSettings.set({appearance: {units: 'imperial'}})")
+    assert "mi" in page.locator("#river-valley-width-value").inner_text()
+    assert "ft" in page.locator("#river-cut-depth-value").inner_text()
+    page.locator("#btn-minimize-sculptor").click()
+    source, expected, side = _click_sources(folder, page)
+    _click(page, [source])
+    page.wait_for_function("window.mapEditor.gesture?.routes?.length >= 2")
+    page.locator("#btn-minimize-sculptor").click()
+    page.locator("#river-route-options").select_option("1")
+    page.locator("#sculpt-map-overlay .sculpt-river-line.is-prospective").first.wait_for(state="attached")
+    page.locator("#river-route-stage").click()
+    rows = "window.mapEditor.pendingEdits.feature_removals"
+    page.wait_for_function(f"{rows}.length === 1")
+    parent = page.evaluate(rows)[0]
+    assert parent["points"] == expected
+    assert (parent["action"], parent["feature_type"], parent["domain"]) == ("draw", "river", "hydrology")
+    assert (parent["valley_width_km"], parent["cut_depth_m"]) == (180, 35)
+
+    action.select_option("suggest-branch")
+    page.locator("#river-route-parent").select_option(parent["id"])
+    page.locator("#btn-minimize-sculptor").click()
+    _click(page, [side])
+    page.wait_for_function("window.mapEditor.gesture?.routes?.length > 0")
+    page.keyboard.press("Enter")
+    page.wait_for_function(f"{rows}.length === 2")
+    branch = page.evaluate(rows)[1]
+    assert branch["branch"]["river"] == "Alder" and branch["branch"]["parent_id"] == parent["id"]
+    assert branch["points"][-1] == [branch["branch"]["joins"][k] for k in ("lon", "lat")]
+    page.keyboard.press("Control+z")
+    page.wait_for_function(f"{rows}.length === 1")
+    page.keyboard.press("Control+Shift+z")
+    page.wait_for_function(f"{rows}.length === 2")
+
+    page.locator("#btn-minimize-sculptor").click()
+    page.locator("#btn-apply-resimulate").click()
+    page.locator("#text-input-modal:not(.hidden)").wait_for(state="visible", timeout=180_000)
+    page.locator("#text-input-submit").click()
+
+    def results():
+        summary = json.loads((folder / "world_summary.json").read_text())
+        return {r["id"]: r for r in summary.get("feature_edits", {}).get("hydrology", [])}
+    _wait_for(lambda: {parent["id"], branch["id"]} <= results().keys(), "both clicked river lines")
+    page.wait_for_function("!state.isGenerating", timeout=600_000)
+    assert all(results()[r["id"]]["affected_cells"] > 0 for r in (parent, branch))
+    stored = json.loads((folder / "overrides.json").read_text())["feature_removals"]
+    for row in (parent, branch):
+        saved = next(r for r in stored if r["id"] == row["id"])
+        assert saved["points"] == row["points"] and saved["cut_depth_m"] == 35

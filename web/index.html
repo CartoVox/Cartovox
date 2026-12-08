@@ -4276,9 +4276,29 @@
                         <label for="editor-river-line-mode" data-i18n="Action">Action</label>
                         <select id="editor-river-line-mode">
                           <option value="line" data-i18n="Draw a river line">Draw a river line</option>
+                          <option value="suggest" data-i18n="River from a click">River from a click</option>
+                          <option value="suggest-branch" data-i18n="Tributary from a click">Tributary from a click</option>
                           <option value="add-branch" data-i18n="Add a branch">Add a branch</option>
                           <option value="remove-branch" data-i18n="Remove a branch">Remove a branch</option>
                         </select>
+                        <div class="river-route-fields" id="river-route-source" hidden>
+                          <label id="river-route-parent-label" hidden><span data-i18n="Join river">Join river</span>
+                            <select id="river-route-parent"></select>
+                          </label>
+                          <label for="river-meander"><span data-i18n="Meander">Meander</span> <output id="river-meander-value" for="river-meander"></output></label>
+                          <input id="river-meander" type="range" min="0" max="100" step="5" value="25">
+                        </div>
+                        <div class="river-route-fields" id="river-valley-controls" hidden>
+                          <label for="river-valley-width"><span data-i18n="Valley width">Valley width</span> <output id="river-valley-width-value" for="river-valley-width"></output></label>
+                          <input id="river-valley-width" type="range" min="0" max="1000" step="5" value="100">
+                          <label for="river-cut-depth"><span data-i18n="Cut depth">Cut depth</span> <output id="river-cut-depth-value" for="river-cut-depth"></output></label>
+                          <input id="river-cut-depth" type="range" min="0" max="500" step="5" value="50">
+                        </div>
+                        <div class="river-route-fields" id="river-route-choice" hidden>
+                          <label for="river-route-options" data-i18n="Downhill routes">Downhill routes</label>
+                          <select id="river-route-options"></select>
+                          <button type="button" class="btn btn-secondary btn-sm" id="river-route-stage" data-i18n="Stage this river">Stage this river</button>
+                        </div>
                         <label for="editor-river-line-name" data-i18n="Name">Name</label>
                         <input id="editor-river-line-name" type="text" maxlength="120"
                                placeholder="How your list calls it" data-i18n-attrs="placeholder">

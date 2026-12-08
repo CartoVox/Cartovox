@@ -364,6 +364,8 @@
    last build's water could not follow a line is marked in the danger ink; a
    divide the line being drawn crosses, in the warning ink. */
 #editor-toolbar .river-line-control { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-1); min-width: 0; }
+#editor-toolbar .river-route-fields:not([hidden]) { display: grid; gap: var(--space-1); min-width: 0; }
+#editor-toolbar .river-route-fields output { float: right; }
 #editor-toolbar .river-line-control small { font-size: var(--text-xs); line-height: 1.45; overflow-wrap: anywhere; }
 #editor-toolbar #editor-river-line-hint.is-warning { color: var(--dock-warning); }
 #editor-toolbar .river-line-list-title { font-size: var(--text-sm); margin-top: var(--space-1); }

@@ -1227,7 +1227,7 @@ def post_river_line_check(_world_id: str, world_dir: str, body: Body,
         world_dir,
         body.get("points"),
         keep_valley=body.get("keep_valley") is True,
-        branch=body.get("branch") is True,
+        branch=body.get("branch") is True, parent=body.get("parent"),
         expected_revision=body.get("active_revision"),
     ))
 

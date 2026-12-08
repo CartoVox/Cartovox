@@ -43,63 +43,90 @@ def _routes(source, width, head, water, receivers, target, meander):
                 options.append((other, (dy, dx)))
         return options
 
+    def next_path(paths, use):
+        """Depth-first over saved receivers, backtracking from dry hollows.
+
+        The same tail can be reached via many forks. Once a prefix differs
+        from the previously offered paths, explore its tail only once.
+        Keeping the stack explicitly also handles rivers thousands of cells long.
+        """
+        def choices(cell, heading):
+            # A stable threshold per fork lets progressively more bends win
+            # as the slider rises, without inventing a step across a divide.
+            threshold = 1 + ((cell * 2654435761) & 0xffffffff) % 99
+
+            def preference(step):
+                other, turn = step
+                bend = heading is not None and turn != heading
+                away = other != receivers[0][cell]
+                return use[cell, other], away * threshold - meander * bend, head[other], other
+
+            return iter(sorted(steps(cell), key=preference))
+
+        stack = [(source, tuple(range(len(paths))), choices(source, None))]
+        visited = set()
+        while stack:
+            cell, matching, options = stack[-1]
+            step = next(options, None)
+            if step is None:
+                stack.pop()
+                continue
+            other, turn = step
+            index = len(stack)
+            same = tuple(i for i in matching if index < len(paths[i]) and paths[i][index] == other)
+            if (water[other] if target is None else other in target):
+                if not same:
+                    return [item[0] for item in stack] + [other]
+                continue
+            if water[other] or (other, same) in visited:
+                continue
+            visited.add((other, same))
+            stack.append((other, same, choices(other, turn)))
+        return None
+
     if water[source] or (target is not None and source in target):
         return []
     use = Counter()
     paths = []
     offers = []
     shown = set()
-    while len(offers) < MAX_ROUTES:
-        # Once a walk diverges from all previously returned paths, a shared
-        # dead tail only needs exploring once at a given remaining budget.
-        failed = {}
-        path = [source]
-        visiting = {source}
-
-        def walk(cell, heading, matching):
-            if (water[cell] if target is None else cell in target):
-                return len(path) > 1 and not matching
-            key = cell, matching
-            if water[cell] or len(path) >= MAX_POINTS or len(path) >= failed.get(key, MAX_POINTS + 1):
-                return False
-
-            def preference(step):
-                other, turn = step
-                bends = heading is not None and turn != heading
-                # At zero prefer the saved channel. At full meander prefer
-                # a bend, where a second downhill receiver permits one.
-                return (use[cell, other], (other != receivers[0][cell]) * (101 - meander)
-                        - meander * bends, head[other], other)
-
-            index = len(path)
-            for other, turn in sorted(steps(cell), key=preference):
-                if other in visiting:
-                    continue
-                same = tuple(i for i in matching if index < len(paths[i]) and paths[i][index] == other)
-                path.append(other)
-                visiting.add(other)
-                if walk(other, turn, same):
-                    return True
-                path.pop()
-                visiting.remove(other)
-            failed[key] = len(path)
-            return False
-
-        if not walk(source, None, tuple(range(len(paths)))):
+    # Many different walks can reduce to the same line around grid corners.
+    for _ in range(MAX_ROUTES * 4):
+        path = next_path(paths, use)
+        if path is None:
             break
         paths.append(path)
         use.update(zip(path, path[1:]))
-        points = [list(_place(cell, width, height).values()) for cell in path]
+        vertices = path
+        if len(path) > MAX_POINTS:
+            # Keep every turn. Split a long east-west run before the line
+            # rasteriser would wrap it the shorter way around the planet.
+            vertices = [path[0]]
+            previous = None
+            span = 0
+            for a, b in zip(path, path[1:]):
+                turn = direction(a, b)
+                if previous is not None and (turn != previous or span >= width // 2 - 1):
+                    vertices.append(a)
+                    span = 0
+                span += abs(turn[1])
+                previous = turn
+            vertices.append(path[-1])
+            if len(vertices) > MAX_POINTS:
+                continue
+        points = [[place["lon"], place["lat"]] for place in
+                  (_place(cell, width, height) for cell in vertices)]
         # The ordinary line rasteriser trims redundant corners. Compare the
         # actual staged footprints, and verify their descent too.
         cells = tuple(line_cells({"points": points}, width, height))
-        if cells not in shown and len(cells) >= 2 and np.all(np.diff(head[list(cells)]) <= 0):
+        if (cells not in shown and len(cells) >= 2 and cells[0] == source and cells[-1] == path[-1]
+                and not water[list(cells[:-1])].any()
+                and (target is None or target.isdisjoint(cells[:-1]))
+                and np.all(np.diff(head[list(cells)]) <= 0)):
             offers.append({"points": points, "end": "join" if target is not None
                            else "lake" if water[path[-1]] == 2 else "sea"})
             shown.add(cells)
-        # Deep braids can yield many different walks around the very same
-        # raster corners. Keep preview work bounded on such a world.
-        if len(paths) >= MAX_ROUTES * 4:
+        if len(offers) == MAX_ROUTES:
             break
     return offers
 
@@ -113,7 +140,10 @@ def suggest(world_dir, source, meander=0, parent=None, expected_revision=None):
     if not 0 <= meander <= 100:
         raise ValueError("Meander must be between 0 and 100")
     fields = ("channel_receiver", "flow_receiver_a", "flow_receiver_b")
-    with np.load(Path(world_dir) / "world_data.npz", allow_pickle=False) as saved:
+    archive = Path(world_dir) / "world_data.npz"
+    if not archive.is_file():
+        raise FileNotFoundError("This world has no saved cell data")
+    with np.load(archive, allow_pickle=False) as saved:
         if not {"land", "lake_id", "hydrology_routing_elevation_m", *fields} <= set(saved.files):
             raise FileNotFoundError("This world has no saved river routing; rebuild it first")
         land = saved["land"].astype(bool)
@@ -126,9 +156,11 @@ def suggest(world_dir, source, meander=0, parent=None, expected_revision=None):
                 if basin.get("terminal_kind") == "ocean":
                     land.flat[basin["terminal_cell"]] = False
         water = np.where(saved["lake_id"] >= 0, 2, ~land).ravel()
+        head[water == 1] = 0.  # The sea surface, regardless of the seabed.
         receivers = [saved[key].ravel() for key in fields]
     height, width = land.shape
-    cell = min(height - 1, int((90 - lat) * height / 180)) * width + int((lon + 180) * width / 360) % width
+    row = min(height - 1, int((90 - lat) * height / 180))
+    cell = row * width + int((lon + 180) * width / 360) % width
     target = None
     if parent is not None:
         target = set(line_cells({"points": clean_points(parent)}, width, height))

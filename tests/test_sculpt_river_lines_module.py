@@ -63,6 +63,43 @@ def test_a_branch_removal_is_its_own_record_and_says_what_it_took():
       api.MODES, api.modeText('line')];""") == [
         True, False, "removed", "unmatched",
         "Taken away: 4 cells of channel. Its water still runs into the Ash down the same valley.",
-        ["line", "add-branch", "remove-branch"], ""]
+        ["line", "add-branch", "remove-branch", "suggest", "suggest-branch"], ""]
 
 
+
+
+def test_accepting_a_suggestion_stages_the_drawn_record_with_its_valley_dimensions():
+    editor = json.dumps(str(ROOT / "web" / "editor.js"))
+    result = run("""
+      const vm = require('vm'), fs = require('fs');
+      const inputs = {
+        'editor-river-line-name': {value: 'Alder'},
+        'river-valley-width': {value: '85'}, 'river-cut-depth': {value: '30'}
+      };
+      const sandbox = {window: {}, document: {getElementById: id => inputs[id]}};
+      const Editor = vm.runInNewContext(fs.readFileSync(EDITOR, 'utf8') + ';MapEditor', sandbox);
+      const model = Object.create(Editor.prototype);
+      model.riverLineApi = () => api;
+      model.riverLines = () => [];
+      model.riverLineReplacement = () => null;
+      for (const name of ['renderRiverLineMode', 'renderRiverLineHint', 'flashFeedback',
+        'updateCursor', 'updateEditsBadge', 'updateToolControls']) model[name] = () => {};
+      let records = [];
+      model.recordOperation = (bucket, operation) => {
+        records.push({bucket, operation});
+        return {id: 'edit_example'};
+      };
+      const points = [{lon: 4, lat: 3}, {lon: 5, lat: 2}, {lon: 5, lat: 1}];
+      const routes = [{points: [[0,0],[1,1]]}, {points: points.map(p => [p.lon, p.lat])}];
+      model.gesture = {source: points[0], routes};
+      model.renderRiverChoices = model.refreshImmediatePreview = () => {};
+      model.previewRiverRoute(1);
+      model.saveRiverLine(model.gesture, {}, false);
+      inputs['editor-river-line-name'].value = 'Alder';
+      model.saveRiverLine({points}, {}, false);
+      return records;
+    """.replace("EDITOR", editor))
+    clicked, drawn = result
+    assert clicked["bucket"] == drawn["bucket"] == "feature_removals"
+    assert clicked["operation"] == {**drawn["operation"], "valley_width_km": 85, "cut_depth_m": 30}
+    assert clicked["operation"]["points"] == [[4, 3], [5, 2], [5, 1]]

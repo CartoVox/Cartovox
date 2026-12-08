@@ -222,7 +222,7 @@ def check_removal(world_dir: str, lon: Any, lat: Any) -> Dict[str, Any]:
     })
 
 
-def check_join(world_dir: str, points: Any) -> Dict[str, Any]:
+def check_join(world_dir: str, points: Any, *, parent=None, shape=None) -> Dict[str, Any]:
     """Where a branch being drawn meets a river on the saved world.
 
     The branch's end is the end of the line nearer a river: the river cell
@@ -234,10 +234,17 @@ def check_join(world_dir: str, points: Any) -> Dict[str, Any]:
     from .manifest import read_json
     from .river_lines import clean_points
     points = clean_points(points)
-    fields = _saved(world_dir)
-    height, width = fields["land"].shape
-    river = fields["is_river"].astype(bool).reshape(-1)
-    flow = fields["discharge_mean_m3s"].reshape(-1)
+    if parent is not None:
+        from .river_inclusion import line_cells
+        if not isinstance(parent, Mapping):
+            raise ValueError("A river line needs its points as [[longitude, latitude], ...]")
+        height, width = shape
+        river = np.zeros(height * width, dtype=bool)
+        river[line_cells({"points": clean_points(parent.get("points"))}, width, height)] = True
+    else:
+        fields = _saved(world_dir)
+        height, width = fields["land"].shape
+        river = fields["is_river"].astype(bool).reshape(-1)
     found = []
     for end, point in (("last", points[-1]), ("first", points[0])):
         cell = river_cell(river, width, height, point[0], point[1])
@@ -247,6 +254,11 @@ def check_join(world_dir: str, points: Any) -> Dict[str, Any]:
         return _said({"joins": None,
                       "message": Text("A branch has to end on a river: finish it on the river it joins.")})
     end, cell = found[0]
+    if parent is not None:
+        label = str(parent.get("feature_name") or "") or Text("the river")
+        return _said({"joins": _place(cell, width, height), "end": end, "river": label,
+                      "message": Text("Joins {river} here.", river=label)})
+    flow = fields["discharge_mean_m3s"].reshape(-1)
     graph = read_json(os.path.join(world_dir, "hydrology_graph.json"), {}) or {}
     label = _river_label(world_dir, graph, fields["drainage_basin_id"], cell) or Text("the river")
     return _said({"joins": _place(cell, width, height), "end": end, "river": label,
