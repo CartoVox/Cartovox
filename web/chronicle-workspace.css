@@ -204,3 +204,13 @@
   #app .chronicle-stage > .chronicle-lower { grid-area: lower; align-self: start; grid-template-columns: minmax(0, 1fr); }
 }
 }
+
+/* Authored era and branch names can be longer than the Chronicle panel. */
+#app .chronicle-edit-block :is(h3, label, button, select, option) {
+  white-space: normal; overflow-wrap: anywhere;
+}
+@supports (appearance: base-select) {
+  #app .chronicle-edit-block select,
+  #app .chronicle-edit-block select::picker(select) { appearance: base-select; }
+  #app .chronicle-edit-block select::picker(select) { max-width: min(32rem, 94vw); }
+}

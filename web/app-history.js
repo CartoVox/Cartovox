@@ -15,6 +15,11 @@
         return services.workspaceAssets.defer('chronicle', () => window.AtlasChronicle.create({
           document,
           annotations: window.AtlasMapAnnotations,
+          historyChanged: () => {
+            if (state.activeCodexView === 'timeline' && document.getElementById('tab-dossier')?.classList.contains('active')) {
+              actions.renderActiveCodexView();
+            }
+          },
           state,
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,

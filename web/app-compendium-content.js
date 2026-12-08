@@ -108,6 +108,13 @@
         // The charts page loads with the World workspace, so it is made on
         // its first drawing rather than with the Library.
         let charts = null;
+        let history;
+        const renderHistory = () => {
+          history ||= window.AtlasCompendiumHistory.create({document, state, chronicle: services.chronicleDomain,
+            host: elements.dossierContent, confirm: actions.requestConfirmation,
+            related: target => services.codexBrowserDomain.renderMarkdown(target, services.codexContentDomain.relatedHistory())});
+          history.render();
+        };
         const worldCharts = () => (charts ||= window.AtlasWorldCharts.create({document, state,
           fetch: (...args) => window.fetch(...args), host: () => elements.dossierContent}));
         return window.AtlasCodexBrowser.create({
@@ -143,13 +150,13 @@
             notes: (...args) => services.codexContentDomain.notes(...args),
             realms: (...args) => services.codexContentDomain.realms(...args),
             cultures: (...args) => services.codexContentDomain.cultures(...args),
-            timeline: (...args) => services.codexContentDomain.timeline(...args),
             religions: (...args) => services.codexContentDomain.religions(...args),
             trade: lore => services.codexContentDomain.tradeDocument(lore),
             places_of_power: (...args) => services.codexContentDomain.places(...args),
             story_hooks: (...args) => services.codexContentDomain.hooks(...args),
             names: (_lore, world) => services.codexContentDomain.namesDocument(world),
           },
+          renderHistory,
           renderCharts: () => worldCharts().render(),
           renderWorldFacts: () => window.AtlasWorldFacts.instance.renderCompendium(elements.dossierContent),
           renderLoreImport: () => services.loreImportDomain.render(),

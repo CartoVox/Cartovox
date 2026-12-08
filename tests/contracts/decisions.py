@@ -1446,9 +1446,9 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "1.0 polish 5A (19 November 2026): the Chronicle's first page offers its "
         "three beginnings in plain words."),
     "chronicle-sync": (
-        "Refresh Lore events", "Bring in new Compendium events",
-        "1.0 polish 5A (19 November 2026): the lore is the Compendium on screen; "
-        "the button names where the events come from and what it does."),
+        "Refresh Lore events", "Bring in lore events",
+        "UF4 (8 December 2026): History and Chronicle share edits immediately. "
+        "This action imports additional events from the world’s lore."),
     "collection-discover": (
         "Discover a world: use a fresh random seed and receive one collectible edition draw.",
         "Surprise me: build from a new random seed instead, and add its card to your collection.",

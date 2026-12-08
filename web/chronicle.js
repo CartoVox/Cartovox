@@ -124,6 +124,11 @@
     lore: 'From the lore',
   });
 
+  function editedStatus(event) {
+    return ['generated_proposal', 'generated_suggestion'].includes(event?.canon_status)
+      ? event.canon_status : 'author_canon';
+  }
+
   function provenance(event) {
     const status = event?.canon_status;
     if (status === 'living_history') return {kind: 'run', label: t(PROVENANCE.run)};
@@ -569,14 +574,61 @@ async function historicalMapCommand(command, options = {}) {
     notice: { title: t('Still updating the chronicle'),
               detail: t('The historical map is being redrawn; it comes back when it finishes.') },
   });
-  if (!response.ok) throw new Error(result.error || t('Could not update the historical map'));
+  if (!response.ok) throw new Error(globalThis.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error)
+    || result.error || t('Could not update the historical map'));
   result.worldId = worldId;
   if (state.activeWorldId !== worldId) return result;
   chronicleTurn += 1;
+  const reading = activeHistoricalEra()?.id;
+  const keepEra = ['save_event', 'delete_event', 'accept_proposal', 'update_era', 'order_events'].includes(command.action);
   state.historicalMapData = result;
-  const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
+  const activeIndex = result.eras.findIndex(row => row.id === (keepEra ? reading : result.active_era_id));
   if (activeIndex >= 0) state.historicalEraIndex = activeIndex;
   if (options.render !== false) renderChronicle();
+  context.historyChanged?.();
+  return result;
+}
+
+/* Both reading surfaces keep their place in this same list. */
+async function selectEra(id, {readByEra = false} = {}) {
+  const data = state.historicalMapData;
+  const index = data?.eras.findIndex(row => row.id === id) ?? -1;
+  if (index < 0) return;
+  if (!await mayDiscardEra(id) || data !== state.historicalMapData) {
+    renderChronicle();
+    return;
+  }
+  stopChroniclePlayback();
+  if (readByEra) state.chronicleScale = 'era';
+  state.historicalEraIndex = index;
+  state.chronicleEraEditId = id;
+  const start = eraStarts([data.eras[index]])[0];
+  if (byYear() && Number.isFinite(start)) state.chronicleYear = start;
+  if (!state.chronicleEventDirty) clearChronicleEventForm();
+  renderChronicle();
+  context.historyChanged?.();
+}
+
+/* An edit from the History page may affect a form left open on the map. */
+async function editFromHistory(command, data) {
+  const step = command.action === 'undo' || command.action === 'redo';
+  const eraDeleted = command.action === 'delete_era';
+  const eventId = command.event_id || command.event?.id;
+  const replacesEvent = step || (eraDeleted && state.historicalEditingEraId === command.era_id)
+    || Boolean(eventId && state.historicalEditingEventId === eventId);
+  if (replacesEvent && !await mayDiscardEvent()) return;
+  if ((step || (command.era_id && state.chronicleEraDraftId === command.era_id
+    && (eraDeleted || command.action === 'update_era'))) && !await mayDiscardEra()) return;
+  if (state.activeWorldId !== data.worldId || state.historicalMapData !== data) {
+    throw new Error(t('History changed. Reopen the entry to edit its current version.'));
+  }
+  const result = await historicalMapCommand(command);
+  if (state.activeWorldId !== data.worldId) return;
+  if (replacesEvent) {
+    const found = editingEvent();
+    if (found) editChronicleEvent(found.event, found.era);
+    else clearChronicleEventForm();
+  }
   return result;
 }
 
@@ -621,6 +673,7 @@ async function loadHistoricalMap(options = {}) {
       const activeIndex = result.eras.findIndex(row => row.id === result.active_era_id);
       state.historicalEraIndex = activeIndex >= 0 ? activeIndex : Math.max(0, result.eras.length - 1);
       renderChronicle();
+      context.historyChanged?.();
     }
     connections?.refresh();
     history?.load({force: Boolean(options.force)});
@@ -1681,19 +1734,7 @@ function setupChronicle() {
       setChronicleStatus(t('Lore timeline events synchronised without replacing authored geometry.'));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
-  listen(el.eraSelect, 'change', async () => {
-    const eras = state.historicalMapData?.eras || [];
-    const index = eras.findIndex(row => row.id === el.eraSelect.value);
-    if (index < 0) return;
-    if (!await mayDiscardEra(eras[index].id)) { el.eraSelect.value = state.chronicleEraDraftId; return; }
-    state.historicalEraIndex = index;
-    state.chronicleEraEditId = eras[index].id;
-    // Read by year, choosing an era reads the year it begins.
-    const start = eraStarts([eras[index]])[0];
-    if (byYear() && Number.isFinite(start)) state.chronicleYear = start;
-    if (!state.chronicleEventDirty) clearChronicleEventForm();
-    renderChronicle();
-  });
+  listen(el.eraSelect, 'change', () => selectEra(el.eraSelect.value));
   listen(el.addEra, 'click', addChronicleEra);
   listen(document.getElementById('chronicle-undo'), 'click', () => stepChronicle('undo'));
   listen(document.getElementById('chronicle-redo'), 'click', () => stepChronicle('redo'));
@@ -1880,8 +1921,7 @@ function setupChronicle() {
         ends: String(el.eventEnds?.value || '').split(',').map(value => value.trim()).filter(Boolean),
         renames: String(el.eventRenames?.value || '').split(',').map(value => value.trim()).filter(Boolean),
         state_changes: readStateChanges(),
-        canon_status: original?.canon_status === 'generated_proposal' || original?.canon_status === 'generated_suggestion'
-          ? original.canon_status : 'author_canon',
+        canon_status: editedStatus(original),
         source_event_id: original?.source_event_id, author_question:original?.author_question,
         measured_evidence:original?.measured_evidence || [],
       }}, { control: el.saveEvent, working: 'Saving…' });
@@ -2118,6 +2158,8 @@ function setupChronicle() {
       dispose,
       elements: chronicleElements,
       load: loadHistoricalMap,
+      editFromHistory,
+      selectEra,
       openYear,
       openEvent,
       stopPlayback: stopChroniclePlayback,
@@ -2134,5 +2176,5 @@ function setupChronicle() {
   }
 
   return { create, spans, yearRange, atYear, compareYears, compareLines, eraAt, growthReach,
-           provenance, provenanceNote, PROVENANCE, CONTEXTS };
+           provenance, provenanceNote, editedStatus, PROVENANCE, CONTEXTS };
 }));

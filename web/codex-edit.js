@@ -9,8 +9,11 @@
    So each heading that names one of those entries gets an Edit button beside
    its Rename chip, opening that entry alone in the describe sheet with a way
    straight back, and a marker saying whose words the section holds: Written
-   by you, Partly yours, or Generated. Each page also gets its own actions:
-   add an event to History, a story hook, lore for the whole world. */
+   by you, Partly yours, or Generated. An author prompt under the heading
+   ("What demeanor and private aim should this ruler carry?") gets a Write it
+   button that goes to the same place, so a question the page asks is never
+   a dead end. Each page also gets the actions that belong to it as a whole:
+   add a story hook, or lore for the whole world. History has its own editor. */
 (function attachAtlasCodexEdit(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -122,7 +125,6 @@
     cultures: [['describe-all', 'Describe every culture']],
     religions: [['describe-all', 'Describe every faith']],
     places_of_power: [['describe-all', 'Describe every place of power']],
-    timeline: [['add-event', 'Add an event'], ['describe-all', 'Rewrite the eras']],
     story_hooks: [['add-hook', 'Add a story hook']],
     trade: [['edit-trade', 'Edit currency lore']],
   });
@@ -250,7 +252,6 @@
       else if (action === 'open-lore') context.openLore?.({});
       else if (action === 'describe-all') context.openDescribe?.({ bucket: VIEW_BUCKETS[view], from: from(view) });
       else if (action === 'edit-trade') context.openDescribe?.({ bucket: 'trade', id: 'trade', from: from(view) });
-      else if (action === 'add-event') context.openLoreEditor?.('le-era-select');
       else if (action === 'add-hook' || action === 'add-faith') {
         // This click opens the Lore editor. Its outside click handler would close it.
         event.stopPropagation();

@@ -134,3 +134,15 @@ h2 .codex-edit-button { margin-left: 10px; vertical-align: middle; font-style: n
 /* Preview the pages is a button, not a full-width bar across the form. */
 .lore-starters > .btn { justify-self: start; }
 }
+
+/* History titles, action rows and edit fields reflow in the narrow Compendium. */
+.compendium-history, .compendium-history-fields { min-width: 0; overflow-wrap: anywhere; }
+.compendium-history article { border-top: 1px solid var(--rule); padding-block: var(--space-2); }
+.compendium-history [role="status"]:empty { display: none; }
+.compendium-history .codex-page-actions { flex-wrap: wrap; }
+.compendium-history .btn { white-space: normal; height: auto; max-width: 100%; }
+.compendium-history-fields { display: grid; gap: var(--space-2); }
+.compendium-history-fields label { display: grid; gap: var(--space-1); min-width: 0; }
+.compendium-history-fields :is(input, textarea) { width: 100%; min-width: 0; }
+.text-input-body .compendium-history-fields textarea { min-height: 2.6em; field-sizing: content; }
+.compendium-history button[aria-pressed="true"] { background: var(--bg-active); border-color: var(--accent); }

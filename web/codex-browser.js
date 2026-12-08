@@ -438,6 +438,7 @@
         }
       }
       if (world) context.primeGazetteer?.();
+      if (view === 'timeline') { context.renderHistory(); return; }
       if (view === 'charts') { context.renderCharts?.(); return; }
       if (view === 'world_facts') { context.renderWorldFacts?.(); return; }
       if (view === 'lore_import') { context.renderLoreImport?.(); return; }

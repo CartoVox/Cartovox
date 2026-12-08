@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Mapping, Optional
 from . import annotations as anno
 from .lore_map import build_lore_overlay
 from .manifest import atomic_write_json, read_json
+from .ui_text import Text
 
 
 HISTORY_FILE = "historical_map.json"
@@ -204,8 +205,10 @@ def _normalise_event(value: Mapping[str, Any]) -> Dict[str, Any]:
 
 
 def _normalise_era(value: Mapping[str, Any], order: int) -> Dict[str, Any]:
-    events = anno.normalise_children(value.get("events"), _normalise_event,
-                                     MAX_EVENTS)
+    # A joined legacy era can already contain more than the limit for new
+    # events. Saving an edit must keep every existing event in that era.
+    rows = value.get("events") or []
+    events = anno.normalise_children(rows, _normalise_event, len(rows))
     return {
         "id": _text(value.get("id"), 100) or _id("era"),
         "title": _presentation_text(value.get("title") or value.get("era"), 160) or f"Era {order + 1}",
@@ -436,8 +439,8 @@ def _seed_eras(world_dir: str) -> list[dict]:
     early = [*_founding_events(leading, told, features, lore), *_place_events(lore, spoken, features)]
     present = [*_border_events(leading[:SEED_REALMS]), *_faith_events(lore, told, features)]
     hearths = eras[1] if len(eras) > 1 else eras[0]
-    hearths["events"] = (hearths["events"] + early)[:MAX_EVENTS]
-    eras[-1]["events"] = (eras[-1]["events"] + present)[:MAX_EVENTS]
+    hearths["events"].extend(early[:max(0, MAX_EVENTS - len(hearths["events"]))])
+    eras[-1]["events"].extend(present[:max(0, MAX_EVENTS - len(eras[-1]["events"]))])
     return eras
 
 
@@ -579,7 +582,7 @@ def _normalise_branch(value: Mapping[str, Any], order: int) -> tuple[Dict[str, A
         "created_at": anno.timestamp(value.get("created_at")),
         "active_era_id": _text(value.get("active_era_id"), 100),
         "state_key": _text(value.get("state_key"), 64) or None,
-        "eras": _ordered(eras[:MAX_ERAS]),
+        "eras": _ordered(eras),
     }, skipped
 
 
@@ -588,7 +591,7 @@ def _lines(raw: Mapping[str, Any]) -> tuple[list[Dict[str, Any]], int]:
     canon, skipped = _normalise_all(raw.get("eras"))
     lines = [{"id": CANON, "title": "Canon", "note": "", "forked_from": None, "fork_year": None,
               "created_at": 0, "active_era_id": _text(raw.get("active_era_id"), 100),
-              "eras": _ordered(canon[:MAX_ERAS]), "state_key": _text(raw.get("state_key"), 64) or None}]
+              "eras": _ordered(canon), "state_key": _text(raw.get("state_key"), 64) or None}]
     for order, value in enumerate(list(raw.get("branches") or [])[:MAX_BRANCHES]):
         if not isinstance(value, Mapping):
             skipped += 1
@@ -627,29 +630,49 @@ def _join_legacy_timeline(world_dir: str, raw: Mapping[str, Any], canon: dict) -
     if raw.get("lore_timeline_joined") or _never_started(raw):
         return
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
-    if not lore.get("timeline"):
+    if not isinstance(lore, Mapping):
         return
-    # Lore-only entries carried a place name, never a drawn geometry.
-    # Reading them must not build maps (calendar and vault export read eras).
-    eras = canon["eras"]
-    for source, incoming in zip(lore["timeline"], _lore_eras(lore, [])):
-        if raw.get("lore_draft") in LORE_DRAFT_STATES:
-            # The author already chose what to keep of the generated draft.
-            incoming["events"] = [e for e in incoming["events"] if e["canon_status"] == "author_canon"]
-            if not incoming["events"] and not source.get("field_status"):
-                continue
-        target = next((era for era in eras if era["id"] == incoming["id"]), None)
-        if target is None:
-            target = next((era for era in eras if era["title"] == incoming["title"]), None)
-        if target is None:
-            incoming["order"] = len(eras)
-            eras.append(incoming)
+    timeline = []
+    for era in lore.get("timeline") or []:
+        if not isinstance(era, Mapping):
             continue
+        events = [e for e in era.get("events") or [] if isinstance(e, Mapping)]
+        if raw.get("lore_draft") in LORE_DRAFT_STATES:
+            # Keep the author's earlier choice about the generated draft.
+            # Overrides can also replace an era's entire list of events.
+            fields = era.get("field_status") or {}
+            if fields.get("events") != "author":
+                events = [e for e in events if e.get("canon_status") == "author_canon"]
+        timeline.append({**era, "events": events})
+    # Legacy text entries had a place name, never drawn geometry. This read
+    # also serves calendar and vault export, so it must not build maps.
+    incoming = _lore_eras({**lore, "timeline": timeline}, [])
+    if raw.get("lore_draft") in LORE_DRAFT_STATES:
+        incoming = [row for row, era in zip(incoming, timeline)
+                    if row["events"] or "author" in (era.get("field_status") or {}).values()]
+    _merge_lore_eras(canon["eras"], incoming)
+
+
+def _merge_lore_eras(eras: list[dict], incoming: list[dict]) -> None:
+    # Ids survive a Chronicle rename. Before eras had shared ids, the saved
+    # title was the common key. Match each era only once (titles can repeat).
+    unmatched = list(eras)
+    source_ids = {source["id"] for source in incoming}
+    for source in incoming:
+        target = next((era for era in unmatched if era["id"] == source["id"]), None)
+        if target is None:
+            target = next((era for era in unmatched if era["id"] not in source_ids
+                           and era["title"].casefold() == source["title"].casefold()), None)
+        if target is None:
+            source["order"] = len(eras)
+            eras.append(source)
+            continue
+        unmatched.remove(target)
         if not target["summary"]:
-            target["summary"] = incoming["summary"]
-        existing = {key for e in target["events"] for key in (e["id"], e["source_event_id"]) if key}
-        target["events"].extend(e for e in incoming["events"]
-                                if e["id"] not in existing and e["source_event_id"] not in existing)
+            target["summary"] = source["summary"]
+        existing = {key for event in target["events"] for key in (event["id"], event["source_event_id"]) if key}
+        target["events"].extend(event for event in source["events"]
+                                if event["id"] not in existing and event["source_event_id"] not in existing)
 
 
 def _chosen_line(world_dir: str, branch: str | None):
@@ -746,20 +769,16 @@ def save_historical_map(world_dir: str, data: Mapping[str, Any]) -> Dict[str, An
                                                       if isinstance(row, Mapping) and row.get("id") != CANON]})
     canon_row = next((row for row in data.get("branches") or []
                       if isinstance(row, Mapping) and row.get("id") == CANON), None)
-    for line in [data, *(data.get("branches") or [])]:
-        eras = line.get("eras") or []
-        if len(eras) > MAX_ERAS or any(len(era.get("events") or []) > MAX_EVENTS for era in eras):
-            raise ValueError("The Chronicle is full. Remove an event or era before adding another.")
     active_eras, dropped = _normalise_all(data.get("eras"))
     skipped += dropped
-    active_eras = _ordered(active_eras[:MAX_ERAS])
+    active_eras = _ordered(active_eras)
     if branch_id == CANON or not any(row["id"] == branch_id for row in lines):
         branch_id = CANON
         canon_eras, canon_active = active_eras, _text(data.get("active_era_id"), 100)
     else:
         canon_eras, dropped = _normalise_all((canon_row or {}).get("eras"))
         skipped += dropped
-        canon_eras = _ordered(canon_eras[:MAX_ERAS])
+        canon_eras = _ordered(canon_eras)
         canon_active = _text((canon_row or {}).get("active_era_id"), 100)
         for row in lines:
             if row["id"] == branch_id:
@@ -960,10 +979,9 @@ def _step(world_dir: str, action: str) -> Dict[str, Any]:
     if not source:
         raise ValueError("Nothing to undo" if action == "undo" else "Nothing to redo")
     entry = source.pop()
-    document = entry.get("doc")
+    document = entry.get("doc") or {}
     target.append({"label": entry.get("label"), "doc": stored, "after": _fingerprint(document)})
-    atomic_write_json(os.path.join(world_dir, HISTORY_FILE),
-                      document if isinstance(document, Mapping) else {})
+    atomic_write_json(os.path.join(world_dir, HISTORY_FILE), document)
     _write_undo(world_dir, stacks)
     result = load_historical_map(world_dir, draft=True)   # undone to a draft, it reads as one
     result["stepped"] = {"action": action, "label": entry.get("label")}
@@ -1020,19 +1038,11 @@ def _apply_command(world_dir: str, data: Dict[str, Any], action: str,
         if action == "initialize" and not data["eras"]:
             data["eras"] = incoming
         else:
-            by_title = {row["title"].lower(): row for row in data["eras"]}
-            for source_era in incoming:
-                target = by_title.get(source_era["title"].lower())
-                if target is None:
-                    source_era["order"] = len(data["eras"])
-                    data["eras"].append(source_era)
-                    continue
-                source_ids = {row.get("source_event_id") for row in target["events"]}
-                target["events"].extend(
-                    row for row in source_era["events"]
-                    if row.get("source_event_id") not in source_ids)
+            _merge_lore_eras(data["eras"], incoming)
         data["active_era_id"] = data["eras"][-1]["id"] if data["eras"] else None
     elif action == "add_era":
+        if len(data["eras"]) >= MAX_ERAS:
+            raise ValueError(Text("This history is full. Remove an era before adding another."))
         era = _normalise_era(command.get("era") or {}, len(data["eras"]))
         data["eras"].append(era)
         data["active_era_id"] = era["id"]
@@ -1097,6 +1107,8 @@ def _apply_command(world_dir: str, data: Dict[str, Any], action: str,
             # put it there); a new one joins the end.
             at = next((index for index, row in enumerate(era["events"]) if row["id"] == event["id"]), None)
             if at is None:
+                if len(era["events"]) >= MAX_EVENTS:
+                    raise ValueError(Text("This era is full. Add the event to another era."))
                 era["events"].append(event)
             else:
                 era["events"][at] = event

@@ -620,7 +620,8 @@ ${interpretations.map(item => `- **${item.subject}:** ${uiText('suggested {sugge
 
 ## ${uiText('Elsewhere in the Compendium')}
 ${kv([
-  [viewLink('timeline', uiText('History')), uiText('{count} eras', {count: (lore.timeline || []).length})],
+  [viewLink('timeline', uiText('History')), state.historicalMapData && state.historicalMapData.worldId === state.activeWorldId
+    ? uiText('{count} eras', {count: state.historicalMapData.eras.length}) : uiText('Eras and events')],
   [viewLink('religions', uiText('Faith questions')), uiText('{count} questions', {count: (lore.religions || []).length})],
   [viewLink('trade', uiText('Trade')), uiText('Resources, roads and sea lanes')],
   [viewLink('places_of_power', uiText('Places of power')), uiText('{count} places', {count: lore.places_of_power ? lore.places_of_power.length : 0})],
@@ -833,49 +834,22 @@ ${authoredLoreMarkdown(['creature'], 'Your creatures and species')}
   `;
 }
 
-function generateTimelineMarkdown(lore) {
-  // The shared provenance words (shared-helpers.js): a proposal and a
-  // suggestion are both suggested; they differ in what is asked of you.
-  const words = Helpers.PROVENANCE;
-  const statusLabel = status => ({
-    generated_proposal: uiText('{suggested} · awaiting your acceptance', {suggested: uiText(words.suggested)}),
-    generated_suggestion: uiText('{suggested} · not canon', {suggested: uiText(words.suggested)}),
-    measured_foundation: uiText(words.measured),
-    author_canon: uiText(words.canon),
-  }[status] || (status ? status.replaceAll('_', ' ') : uiText('Legacy entry')));
-  return `
-# ${uiText('History')}
-
-> ${uiText('Suggested entries stay out of your canon until you accept them.')}
-
-${(lore.timeline || []).map(era => `
-## ${era.era || uiText('Untitled era')}
-${loreFieldValue(era, 'summary') ? `\n*${era.summary}*\n` : ''}
-${(era.events || []).map(ev => {
-    const year = loreFieldValue(ev, 'year');
-    const details = [
-      [uiText('Status'), statusLabel(ev.canon_status)],
-      [uiText('Participants'), (ev.participants || []).join(', ') || null],
-      [uiText('Location'), loreFieldValue(ev, 'location')],
-      [uiText('Cause'), loreFieldValue(ev, 'cause')],
-      [uiText('Result'), loreFieldValue(ev, 'result')],
-      [uiText('Persistent consequence'), loreFieldValue(ev, 'persistent_consequence')],
-    ].filter(([, value]) => value !== null && value !== '');
-    const evidence = (ev.measured_evidence || [])
-      .filter(row => row && typeof row === 'object' && row.value)
-      .map(row => `  - ${row.label || uiText('Evidence')}: ${row.value}`);
-    const decision = ev.author_question
-      ? [`  - ${uiText('Author decision: {question}', {question: ev.author_question})}`] : [];
-    const detailLines = [
-      ...details.map(([label, value]) => `  - ${label}: ${value}`),
-      ...evidence,
-      ...decision,
-    ].join('\n');
-    return `- ${year ? `**${year}** — ` : ''}${ev.event}${detailLines ? `\n${detailLines}` : ''}`;
-  }).join('\n')}
-`).join('\n')}
-${authoredLoreMarkdown(['era', 'event'], 'Your eras and events')}
-  `;
+function generateTimelineMarkdown() {
+  // The text export reads the same active line as the interactive History page.
+  const history = state.historicalMapData;
+  const eras = history?.worldId === state.activeWorldId ? history?.eras || [] : [];
+  return [
+    `# ${uiText('History')}`,
+    ...eras.map(era => [
+      `## ${escapeHtml(era.title || uiText('Untitled era'))}`,
+      era.summary ? `*${escapeHtml(era.summary)}*` : '',
+      ...(era.events || []).map(event => {
+        const year = event.year == null ? '' : `**${event.year}** — `;
+        return `- ${year}${escapeHtml(event.title)}${event.description ? ' — ' + escapeHtml(event.description) : ''}`;
+      }),
+    ].filter(Boolean).join('\n\n')),
+    authoredLoreMarkdown(['era', 'event'], 'Your eras and events'),
+  ].filter(Boolean).join('\n\n');
 }
 
 function generateReligionsMarkdown(lore) {
@@ -1744,6 +1718,7 @@ async function dateName(entityId) {
       realms: generateRealmsMarkdown,
       cultures: generateCulturesMarkdown,
       timeline: generateTimelineMarkdown,
+      relatedHistory: () => authoredLoreMarkdown(['era', 'event'], 'Your eras and events'),
       religions: generateReligionsMarkdown,
       trade: generateTradeMarkdown,
       tradeDocument: lore => {

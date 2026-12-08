@@ -95,8 +95,9 @@ def test_a_codex_page_heads_the_entries_the_describe_sheet_can_open():
     assert result["none"] == 0
     # Every page built from generated lore has a way to change it.
     for view in ("overview", "notes", "realms", "cultures", "religions", "places_of_power",
-                 "timeline", "story_hooks", "trade"):
+                 "story_hooks", "trade"):
         assert view in result["actions"]
+    assert "timeline" not in result["actions"]  # History uses the Chronicle editor commands.
 
 
 def test_one_entry_and_the_eras_and_trade_are_offered_and_planned_as_the_engine_reads_them():

@@ -552,11 +552,12 @@ def test_trade_distinguishes_mapped_connections_suggested_goods_and_authored_cho
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_era_without_a_summary_shows_no_undefined_line():
     page = _run("""
-      const controller = content.create({document:{}});
-      return controller.timeline({timeline:[
-        {era:'I. Before the hearths', summary:'The plates, the rain.', events:[]},
-        {era:'II. Unwritten', events:[{year:'12', event:'A ford is found.'}]},
-        {events:[]}]});
+      const state = {activeWorldId:'w', historicalMapData:{worldId:'w', eras:[
+        {title:'I. Before the hearths', summary:'The plates, the rain.', events:[]},
+        {title:'II. Unwritten', events:[{year:12, title:'A ford is found.'}]},
+        {events:[]}]}};
+      const controller = content.create({document:{}, state});
+      return controller.timeline();
     """)
     assert "undefined" not in page
     assert "*The plates, the rain.*" in page
