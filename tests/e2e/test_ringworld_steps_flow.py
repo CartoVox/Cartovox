@@ -162,12 +162,14 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, at
         atmospheric_greenhouse_c=-13.123456, global_mean_precip_mm=777.7, year_length_days=263.24,
         dry_line_scale=1.24, coastal_erosion=1.23, ring_landform='engineered',
         ring_light_source='orbital' if from_globe else 'central', ring_air_holder='field' if from_globe else 'walls',
-        ring_globe_mode='full_wrap', ring_globe_land_mode='exact', rotation_direction='retrograde',
+        ring_globe_mode='full_wrap', ring_globe_land_mode='adjusted', ring_globe_biomes=from_globe,
+        rotation_direction='retrograde',
         generated_lore='none', civilisation='authored', realm_source='authored', ring_sectors=7,
         ring_screens=8, generated_languages=False, ring_spill_mountains=not from_globe,
         ring_transit_kmh=3600.5, fantasy_enabled=False,
     )
-    assert authored.keys() == set(ringworld.WORKSHOP_FIELDS)
+    # The compact config stores the biome choice together with the coast mode.
+    assert authored.keys() == set(ringworld.WORKSHOP_FIELDS) | {'ring_globe_biomes'}
     cfg = PlanetConfig(seed=17491, width=720, **ringworld.settings(authored))
     saved = write_world_config(tmp_path, cfg)
     (tmp_path / 'flat_world.json').write_text(json.dumps({
@@ -179,30 +181,57 @@ def test_every_saved_ring_setting_round_trips_through_the_variant(atlas_page, at
         assert card['ringworld']['physical_circumference_km'] == pytest.approx(939951143.167)
         assert library_card(str(tmp_path))['mapped_stretch'] is True
     recipe = card['workshop']
+    expected = {key: saved[key] for key in ringworld.WORKSHOP_FIELDS}
+    if from_globe:
+        assert saved['ring_globe_land_mode'] == 'adjusted_biomes'
+        expected.update(ring_globe_land_mode='adjusted', ring_globe_biomes=True)
+    assert recipe['settings'] == expected
     page = atlas_page.page
     page.locator('html').evaluate("(node) => node.setAttribute('data-unit-system', 'imperial')")
     page.evaluate('(recipe) => window.AtlasRingworldCreate.open(recipe)', recipe)
     dialog = page.locator('#ringworld-variant-dialog')
     expect(dialog.locator('[name=physics]')).to_have_value('override')
-    ring_step(dialog, 'build')
     page.evaluate('''() => {
       const real = window.fetch;
       window.fetch = async (url, init) => {
         if (!String(url).endsWith('/api/flat-world/build')) return real(url, init);
-        window.fetch = real;
         window.__variantBuild = JSON.parse(init.body);
         return Response.json({error: 'Checked, not built.'}, {status: 400});
       };
     }''')
-    dialog.get_by_role('button', name='Build ringworld').click()
-    page.wait_for_function('window.__variantBuild')
-    body = page.evaluate('window.__variantBuild')
-    assert body['settings'] == {key: saved[key] for key in ringworld.WORKSHOP_FIELDS}
+
+    def build_payload():
+        ring_step(dialog, 'build')
+        page.evaluate('window.__variantBuild = null')
+        dialog.get_by_role('button', name='Build ringworld').click()
+        page.wait_for_function('window.__variantBuild')
+        return page.evaluate('window.__variantBuild')
+
+    ring_step(dialog, 'terrain')
+    biome_source = dialog.locator('[name=ring_globe_biomes]')
+    expect(biome_source).to_have_value('yes' if from_globe else 'no')
+    body = build_payload()
+    assert body['settings'] == expected
     request = generate_body(body)
     assert request['seed'] == 17491 and request['tier'] == 'quick'
     assert request['overrides'] == ringworld.settings(authored)
     built = compose(None, None, request['overrides'], preset=request['preset'])['config']
     assert all(getattr(built, key) == saved[key] for key in ringworld.WORKSHOP_FIELDS)
+
+    if from_globe:
+        # Editing an inherited variant must clear the saved opt-in in the merged payload.
+        ring_step(dialog, 'terrain')
+        biome_source.select_option('no')
+        expected.pop('ring_globe_biomes')
+        climate_body = build_payload()
+        assert climate_body['settings'] == expected
+        assert generate_body(climate_body)['overrides']['ring_globe_land_mode'] == 'adjusted'
+        ring_step(dialog, 'terrain')
+        biome_source.select_option('yes')
+        dialog.locator('[name=ring_globe]').select_option('')
+        procedural = build_payload()
+        assert 'ring_globe_biomes' not in procedural['settings']
+        assert generate_body(procedural)['overrides']['ring_globe'] == ''
 
 
 @pytest.mark.viewports('desktop', 'laptop', 'compact')
