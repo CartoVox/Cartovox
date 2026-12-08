@@ -370,7 +370,7 @@ class PlanetGlobe {
       this._atmosphereMaterial());
     this.scene.add(this.atmosphere);
 
-    this._initDisks();
+    if (this.options.disks !== false) this._initDisks();
     this.textureLoader = new THREE.TextureLoader();
     // The World map's planet wears the map's look, which may have been
     // chosen before the planet was made; a small globe elsewhere is lit
@@ -1229,6 +1229,7 @@ class PlanetGlobe {
   /* Sphere or two disks. The stage is square for the sphere and 2:1 for
      the disks, so switching changes the viewport's own shape. */
   setMode(mode) {
+    if (mode === 'disks' && this.options.disks === false) return;
     this.mode = mode === 'disks' ? 'disks' : 'sphere';
     this.container?.classList.toggle('two-disks', this.mode === 'disks');
     this._syncModeButton();

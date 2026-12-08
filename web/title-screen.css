@@ -199,6 +199,7 @@
 }
 #title-screen.has-globe #title-globe-canvas { opacity: 1; }
 #title-screen.has-globe .title-planet-still { opacity: 0; }
+#title-screen.is-globe-still-covered .title-planet-still::before { animation-play-state: paused; }
 /* The halo is the still planet's: the turning globe draws its own air at
    its own limb, and is drawn smaller than the still disc in the same box
    (its camera stands back), so the halo floated off it as a ghost ring. */

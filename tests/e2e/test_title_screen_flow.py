@@ -107,6 +107,43 @@ def test_continue_opens_the_last_world(atlas_page):
     atlas_page.wait_for_map_ready()
 
 
+@pytest.mark.viewports('desktop', reason='the globe fade and context loss are independent of the layout')
+def test_the_globe_still_pauses_after_the_fade_and_returns_on_context_loss(atlas_page):
+    page = atlas_page.page
+    page.add_init_script("""
+      document.addEventListener('transitionstart', event => {
+        if (event.propertyName === 'opacity' && event.target.matches('.title-planet-still')) {
+          window.titleStillDuringFade = getComputedStyle(event.target, '::before').animationPlayState;
+        }
+      });
+    """)
+    launch(atlas_page)
+    page.wait_for_function("""() => {
+      const still = document.querySelector('.title-planet-still');
+      return getComputedStyle(still).opacity === '0'
+        && getComputedStyle(still, '::before').animationPlayState === 'paused';
+    }""")
+    assert page.evaluate('window.titleStillDuringFade') == 'running'
+
+    canvas = page.locator('#title-globe-canvas')
+    canvas.evaluate("""canvas => {
+      window.titleContext = canvas.getContext('webgl2');
+      window.titleContextLoss = window.titleContext.getExtension('WEBGL_lose_context');
+      window.titleContextLoss.loseContext();
+    }""")
+    page.wait_for_function("""() => {
+      const still = document.querySelector('.title-planet-still');
+      return window.titleContext.isContextLost() && getComputedStyle(still).opacity === '1'
+        && getComputedStyle(still, '::before').animationPlayState === 'running';
+    }""")
+    assert page.locator('#title-postcard').is_hidden()
+
+    page.evaluate('window.titleContextLoss.restoreContext()')
+    page.wait_for_function("""() => !window.titleContext.isContextLost()
+      && document.getElementById('title-screen').classList.contains('is-globe-still-covered')""")
+    assert page.locator('#title-postcard').is_visible()
+
+
 @pytest.mark.parametrize("path", ["generate", "region", "draw"])
 @pytest.mark.parametrize("entry", ["title", "library"])
 def test_new_world_opens_the_first_step_of_its_path(atlas_page, path, entry):

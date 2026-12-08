@@ -159,12 +159,32 @@
       return world && world.shape === 'globe' ? [world.map, world.fallback] : [];
     }
 
+    function showLiveGlobe(visible) {
+      screen.classList.toggle('has-globe', visible);
+      if (!visible) screen.classList.remove('is-globe-still-covered');
+      const postcard = doc.getElementById?.('title-postcard');
+      if (postcard) postcard.hidden = !visible;
+    }
+
+    screen.querySelector?.('.title-planet-still')?.addEventListener('transitionend', event => {
+      if (event.propertyName === 'opacity' && screen.classList.contains('has-globe')) {
+        screen.classList.add('is-globe-still-covered');
+      }
+    });
+    // Three.js restores its own context. Keep the still turning while it is needed.
+    screen.addEventListener('webglcontextlost', event => {
+      if (event.target === globe?.canvas) showLiveGlobe(false);
+    }, true);
+    screen.addEventListener('webglcontextrestored', event => {
+      if (event.target === globe?.canvas && title.isShown() && globeShown() && globe.material.map) {
+        showLiveGlobe(true);
+      }
+    }, true);
+
     function dispose() {
       globe?.dispose();
       globe = null;
-      screen.classList.remove('has-globe');
-      const postcard = doc.getElementById?.('title-postcard');
-      if (postcard) postcard.hidden = true;
+      showLiveGlobe(false);
     }
 
     function showWorld(world) {
@@ -200,9 +220,7 @@
       firstImage(urls).then(image => {
         if (!globe || !title.isShown() || !globeShown()) return;
         globe.updateTexture(image.getAttribute('src'), image);
-        screen.classList.add('has-globe');
-        const postcard = doc.getElementById?.('title-postcard');
-        if (postcard) postcard.hidden = false;
+        if (!globe.renderer.getContext().isContextLost()) showLiveGlobe(true);
         // The relief sheet is up; the sharper texture replaces it once it
         // is here, after the first paint and never in its way.
         const sharp = sharpTexture(world, image.naturalWidth);
@@ -227,6 +245,7 @@
         globe = new Globe('title-globe-canvas', 'title-planet', {
           ids: { status: null, hud: null, spin: null, background: null, mode: null, reset: null,
             postcard: 'title-postcard' },
+          disks: false,
           wheel: false,
           postcardName: () => title.world()?.name || '',
           // Lit as a photograph from orbit: one sun from the upper left, a

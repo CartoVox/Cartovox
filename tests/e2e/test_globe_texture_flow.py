@@ -46,7 +46,14 @@ def test_globe_texture_closes_seam_and_poles_and_refreshes_filters(atlas_page, t
         && planetGlobe.material.map.image.src.includes('rivers=0')
         && planetGlobe.material.map.image.src.includes('globe=1')""", arg=before, timeout=60000)
     # The double-disk mode shares this same texture preparation.
-    page.locator('#btn-globe-mode').click()
+    mode = page.locator('#btn-globe-mode')
+    mode.click()
     assert page.evaluate('planetGlobe.mode') == 'disks'
+    assert mode.get_attribute('aria-pressed') == 'true'
     assert page.evaluate('planetGlobe.diskMaterial.uniforms.map.value.image === planetGlobe.material.map.image')
+    page.wait_for_function('planetGlobe.renderer.info.render.triangles === 2')
     page.locator('#globe-canvas').screenshot(path=str(tmp_path / 'globe-disks.png'))
+    mode.click()
+    assert page.evaluate('planetGlobe.mode') == 'sphere'
+    assert mode.get_attribute('aria-pressed') == 'false'
+    page.wait_for_function('planetGlobe.renderer.info.render.triangles > 2')
