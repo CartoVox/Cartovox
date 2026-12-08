@@ -891,8 +891,9 @@ ${(lore.religions || []).map(r => {
       .filter(row => row && typeof row === 'object' && row.suggestion);
     const evidence = (r.measured_basis || [])
       .filter(row => row && typeof row === 'object' && row.value);
+    const hasDoctrine = Boolean(loreFieldValue(r, 'primary_doctrine'));
     const faithPrompt = r.author_question
-      ? `> **${uiText('Author decision · awaiting acceptance:')}** ${r.author_question}`
+      ? `> **${hasDoctrine ? uiText('Author question:') : uiText('Author decision · awaiting acceptance:')}** ${r.author_question}`
       : commandment === null && symbol === null
       ? authorPrompt('What symbol and binding practice make this faith recognisable?') : '';
     return `
@@ -966,7 +967,61 @@ function coinsHtml(rows) {
   return items.length ? `<p><strong>${escapeHtml(uiText('Coins'))}</strong></p><ul class="codex-coins">${items.join('')}</ul>` : '';
 }
 
-function generateTradeMarkdown(lore) {
+function marketPricesMarkdown(lore, actionTargets) {
+  const markets = lore.markets || [];
+  if (!markets.length) return '';
+
+  const lotGaps = new Set();
+  let missingRoute = false;
+  const currency = markets.find(market => market.currency?.name)?.currency;
+  const rows = markets.map(market => {
+    const prices = Object.entries(market.prices || {}).map(([good, price]) => {
+      const quote = price.suggested_currency;
+      const label = goodWord(good, lore);
+      if (!currency?.bases?.[good] && !lore.own_goods?.some(row => row.id === good && row.unit)
+          && quote?.amount == null) lotGaps.add(good);
+
+      let text;
+      if (quote?.amount != null) {
+        text = uiText('{amount} per {basis}', {amount: `${quote.amount} ${quote.name}`, basis: quote.basis});
+      } else if (price.price != null) {
+        text = uiText('{price} relative index ({word})', {price: price.price, word: uiText(`${price.word}|price`)});
+      } else {
+        missingRoute = true;
+        text = price.method === 'beyond_reach'
+          ? uiText('Unpriced because the producer is beyond market reach.')
+          : uiText('unpriced (no recorded route)');
+      }
+      return `<li>${escapeHtml(uiText('{good}: {price}', {good: label, price: text}))}</li>`;
+    }).join('');
+    return prices ? `<h3>${escapeHtml(market.name)}</h3><ul>${prices}</ul>` : '';
+  }).join('');
+  if (!rows) return '';
+
+  const priceInput = (entityId, label) => trustedActionLink(actionTargets,
+    {uiAction: 'open-market-price-input', entityId}, escapeHtml(label), 'btn btn-ghost btn-sm');
+  const missing = [];
+  if (!currency?.name) missing.push(priceInput('name', uiText('Currency unit name')));
+  if (!(Number(currency?.per_index) > 0)) {
+    missing.push(priceInput('scale', uiText('Currency units per relative index (defaults to 1)')));
+  }
+  for (const good of lotGaps) {
+    missing.push(priceInput(`lot:${good}`, uiText('Price basis for {good}', {good: goodWord(good, lore)})));
+  }
+  if (missingRoute) {
+    missing.push(`${escapeHtml(uiText('A recorded route from the market to a producer within reach.'))} ${trustedActionLink(actionTargets,
+      {uiAction: 'open-market-route-editor'}, escapeHtml(uiText('Draw a road')), 'btn btn-ghost btn-sm')}`);
+  }
+  return `## ${uiText('Suggested market prices')}
+
+${uiText('Currency amounts are estimates based on routes and your price settings.')}
+
+${missing.length ? `<h3>${escapeHtml(uiText('Missing inputs for currency amounts'))}</h3><ul class="codex-price-inputs">${missing.map(item => `<li>${item}</li>`).join('')}</ul>` : ''}
+
+${rows}`;
+}
+
+function generateTradeMarkdown(lore, actionTargets = []) {
   const t = lore.trade || {};
   const currency = loreFieldValue(t, 'currency_system');
   const resources = t.resources || [];
@@ -980,11 +1035,7 @@ ${currency
 
 ${coinsHtml(realmCoins())}
 
-${(lore.markets || []).length ? `## ${uiText('Suggested market prices')}
-
-${uiText('Author calibration of relative route estimates; monetary prices, output and demand are not measured. A lot must be authored before a currency amount is available.')}
-
-${(lore.markets || []).map(market => `<h3>${escapeHtml(market.name)}</h3>${Object.entries(market.prices || {}).map(([good, price]) => { const quote = price.suggested_currency; const text = quote ? uiText('{amount} per {basis}', {amount: quote.amount == null ? (price.price == null ? uiText('unpriced (no recorded route)') : uiText('unpriced (author must define a lot)')) : `${quote.amount} ${quote.name}`, basis: quote.basis}) : `${price.price == null ? uiText('unpriced (no recorded route)') : uiText('{price} relative index ({word})', {price: price.price, word: uiText(`${price.word}|price`)})}`; return `<p>${escapeHtml(goodWord(good, lore))}: ${escapeHtml(text)}</p>`; }).join('')}`).join('')}` : ''}
+${marketPricesMarkdown(lore, actionTargets)}
 
 ${resources.length ? `## ${tradeSection(t, 'resources')[0]}
 
@@ -1695,6 +1746,10 @@ async function dateName(entityId) {
       timeline: generateTimelineMarkdown,
       religions: generateReligionsMarkdown,
       trade: generateTradeMarkdown,
+      tradeDocument: lore => {
+        const actions = [];
+        return {markdown: generateTradeMarkdown(lore, actions), actions};
+      },
       places: generatePlacesMarkdown,
       hooks: generateHooksMarkdown,
       names: generateNamingStudio,

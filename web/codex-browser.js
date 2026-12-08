@@ -43,7 +43,8 @@
   const SAFE_URL_SCHEME = /^(https?:|mailto:|#)/i;
   const MARKDOWN_WIKI_LINK_PREFIX = '#atlas-wikilink-';
   const MARKDOWN_ACTION_LINK_PREFIX = '#atlas-action-';
-  const TRUSTED_CODEX_ACTIONS = new Set(['apply-name-batch', 'lock-name', 'restore-name', 'restore-entry', 'open-book-chapter', 'name-meaning', 'name-since', 'name-by-meaning']);
+  const TRUSTED_CODEX_ACTIONS = new Set(['apply-name-batch', 'lock-name', 'restore-name', 'restore-entry', 'open-book-chapter', 'name-meaning', 'name-since', 'name-by-meaning',
+    'open-market-price-input', 'open-market-route-editor']);
 
   function isSafeMarkdownHref(value) {
     const href = String(value || '').trim();
@@ -438,6 +439,7 @@
       }
       if (world) context.primeGazetteer?.();
       if (view === 'charts') { context.renderCharts?.(); return; }
+      if (view === 'world_facts') { context.renderWorldFacts?.(); return; }
       if (view === 'lore_import') { context.renderLoreImport?.(); return; }
       // The author's lore by category and scope renders itself: it is a set
       // of forms as much as a page (web/lore-catalog.js).

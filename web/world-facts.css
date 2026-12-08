@@ -179,4 +179,53 @@
 #app .world-facts-table.is-stacked td.world-facts-place::before { content: none; }
 #app .world-facts-table.is-stacked td.world-facts-place { grid-column: 1 / -1; width: auto; }
 
+#app #compendium-world-facts {
+  width: 100%;
+  max-width: 92ch;
+  overflow-wrap: anywhere;
+}
+#app #compendium-world-facts .world-facts-body {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 0;
+}
+#app #compendium-world-facts .world-facts-bar { background: none; }
+#app #compendium-world-facts :is(.world-facts-section, .world-facts-table) {
+  grid-template-columns: minmax(0, 1fr);
+}
+#app #compendium-world-facts .world-facts-highlights {
+  grid-template-columns: repeat(auto-fill, minmax(min(10rem, 100%), 1fr));
+}
+#app #compendium-world-facts .world-facts-table.is-stacked tbody tr {
+  grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr));
+}
+#app #compendium-world-facts :is(button, summary) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#app #compendium-world-facts .world-facts-table.is-stacked details {
+  display: block;
+  width: 100%;
+  order: 1;
+}
+#app #compendium-world-facts .world-facts-sort-picker > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+}
+#app #compendium-world-facts .world-facts-sort-picker button {
+  border: 1px solid var(--dock-line);
+  background: none;
+  color: var(--dock-ink);
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#app #compendium-world-facts .world-facts-sort-picker button[aria-pressed="true"] {
+  border-color: var(--dock-accent-line);
+  background: var(--dock-bg-hover);
+}
+
 }

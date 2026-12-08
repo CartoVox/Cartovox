@@ -365,17 +365,21 @@
       const Helpers = globalThis.AtlasHelpers;
       if (!detailRead && request && Helpers && state.activeWorldData?.lore_deferred?.includes('markets')) {
         const world = state.activeWorldData;
-        Helpers.loreDetail(state, {fetch: request})
+        return Helpers.loreDetail(state, {fetch: request})
           .catch(error => console.warn('The world’s markets could not be read:', error))
           .finally(() => { if (state.activeWorldData === world) render({keepWorldDrafts, detailRead: true}); });
-        return;
       }
       const drafts = keepWorldDrafts ? worldDrafts() : null;
       const realm = chosen(), rows = node('le-markets-rows');
       const currency = drafts?.currency || state.loreOverrides?.markets?.currency || {};
       node('le-currency-name').value = currency.name || '';
       node('le-currency-scale').value = currency.per_index || 1;
-      node('le-currency-bases').innerHTML = allGoods().map(([good, label]) => `<label>${escapeHtml(t('{good} · price per', {good: label}))}<input data-currency-basis="${good}" maxlength="100" aria-label="${escapeHtml(t('Price basis for {good}', {good: label}))}" value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m" data-i18n-attrs="placeholder"></label>`).join('');
+      node('le-currency-bases').innerHTML = allGoods().map(([good]) => {
+        const label = labelOf(good);
+        return `<label>${escapeHtml(t('{good} · price per', {good: label}))}<input data-currency-basis="${escapeHtml(good)}"
+          maxlength="100" aria-label="${escapeHtml(t('Price basis for {good}', {good: label}))}"
+          value="${escapeHtml(currency.bases?.[good] || '')}" placeholder="e.g. 1 kg, 1 animal, 1 roll of 10 m" data-i18n-attrs="placeholder"></label>`;
+      }).join('');
       townDrafts = drafts ? drafts.towns : JSON.parse(JSON.stringify(state.loreOverrides?.markets?.town_specialties || {}));
       const names = state.activeWorldData?.summary?.names?.cities || {};
       const ids = [...new Set([...Object.keys(names), ...(lore()?.markets || []).flatMap(row => [row.settlement, ...(row.towns || [])]), ...Object.keys(townDrafts)])].filter(Boolean);

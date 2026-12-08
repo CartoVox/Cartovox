@@ -135,6 +135,7 @@ Object.defineProperties(appServices, {
   regionalProjectsDomain: { get: () => regionalProjectsDomain },
   loreEditorDomain: { get: () => loreEditorDomain },
   armsEditorDomain: { get: () => armsEditorDomain },
+  lineageEditorDomain: { get: () => lineageEditorDomain },
   diplomacyEditorDomain: { get: () => diplomacyEditorDomain },
   provinceEditorDomain: { get: () => provinceEditorDomain },
   regimentEditorDomain: { get: () => regimentEditorDomain },

@@ -237,10 +237,11 @@
           openDescribe: target => openDescribeSheet(target),
           openLore: options => services.loreCatalogDomain.show(options),
           openLoreEditor: openLoreEditorAt,
-          addFaith: opener => {
-            services.lineageEditorDomain.mount();
+          openMarketPriceInput,
+          addFaith: async opener => {
+            await services.lineageEditorDomain.load();
             const kind = document.getElementById('le-tree-kind');
-            if (!kind) return;
+            if (!kind || !opener.isConnected) return;
             kind.value = 'religions';
             kind.dispatchEvent(new Event('change', {bubbles: true}));
             openLoreEditorAt('le-tree-name', opener);
@@ -271,6 +272,17 @@
         }
         field.scrollIntoView({ block: 'center' });
         field.focus({ preventScroll: true });
+      }
+
+      async function openMarketPriceInput(input, opener) {
+        const field = () => {
+          if (input === 'name') return document.getElementById('le-currency-name');
+          if (input === 'scale') return document.getElementById('le-currency-scale');
+          return [...document.querySelectorAll('#le-currency-bases [data-currency-basis]')]
+            .find(box => `lot:${box.dataset.currencyBasis}` === input);
+        };
+        if (!field()) await services.marketEditorDomain.render();
+        if (opener.isConnected) openLoreEditorField(field(), opener);
       }
 
       async function openPoliticalDivisions() {

@@ -195,7 +195,10 @@ def test_the_pages_are_wired_where_the_codex_renders_them():
     assert markup.index('lore-catalog.js') < markup.index('lore-import.js') < markup.index('src="app.js"')
     result = run_app_sections({'editing': 'compendium-editing', 'content': 'compendium-content'}, """
       window.AtlasWorldCharts=webModule('world-charts.js');
-      const calls=[];let edit,browser;const editor={open:false},field={
+      const calls=[];let edit,browser;const editor={open:false};
+      global.CustomEvent=class { constructor(type) { this.type=type; } };
+      const section={dispatchEvent:event=>calls.push(['section',event.type])};
+      const field={closest:()=>section,
         scrollIntoView:options=>calls.push(['scroll',options]),focus:()=>calls.push(['focus'])};
       document.getElementById=id=>id==='lore-editor'?editor:id==='realm-name'?field:null;
       window.AtlasCodexEdit={create:options=>{edit=options;return {decorate:(host,view)=>calls.push(['decorate',host.id,view])};}};
@@ -212,7 +215,8 @@ def test_the_pages_are_wired_where_the_codex_renders_them():
     assert result == {'calls': [['decorate', 'dossier', 'realms'], ['lore-init'], ['lore-render'],
                               ['view', 'descriptions'], ['describe-init'],
                               ['describe', {'bucket': 'realms', 'id': 'r1', 'from': None}],
-                              ['lore', {'scope': 'realm'}], ['scroll', {'block': 'center'}], ['focus']],
+                              ['lore', {'scope': 'realm'}], ['section', 'atlas:lore-section-request'],
+                              ['scroll', {'block': 'center'}], ['focus']],
                       'editorOpen': True, 'shared': True}
 
 

@@ -184,7 +184,7 @@
     return `${lines.join('\r\n')}\r\n`;
   }
 
-  function createApi(doc, win) {
+  function createApi(doc, win, inline = null) {
     let initialized = false;
     let version = 0;
     let facts = null;
@@ -198,15 +198,19 @@
     const appState = () => Helpers.appState();
     const g = name => (typeof win[name] === 'function' ? win[name] : null);
     const el = id => doc.getElementById(id);
-    const panel = () => el('world-facts-panel');
+    const panel = () => inline || el('world-facts-panel');
     const button = () => el('btn-world-facts');
+    const prefix = inline ? 'compendium-world-facts' : 'world-facts';
+    const part = name => inline ? inline.querySelector(`#${prefix}-${name}`) : el(`${prefix}-${name}`);
+    const factsBody = () => part('body');
+    let compendium = null;
 
     function unitSystem() {
       return system || units()?.current?.() || 'metric';
     }
 
     function setStatus(text) {
-      const status = el('world-facts-status');
+      const status = part('status');
       if (status) status.textContent = text || '';
     }
 
@@ -294,14 +298,23 @@
           .map(([descending, words]) => {
             const value = `${column.key}:${descending ? 'down' : 'up'}`;
             const chosen = sortColumn?.key === column.key && Boolean(sort.descending) === descending;
-            return `<option value="${escapeHtml(value)}"${chosen ? ' selected' : ''}>${escapeHtml(`${labels[columns.indexOf(column)]}, ${words}`)}</option>`;
+            const label = `${labels[columns.indexOf(column)]}, ${words}`;
+            if (inline) {
+              return `<button type="button" data-facts="sort" data-table="${escapeHtml(table.key)}"
+                data-key="${escapeHtml(column.key)}" data-way="${descending ? 'down' : 'up'}"
+                aria-pressed="${chosen}">${escapeHtml(label)}</button>`;
+            }
+            return `<option value="${escapeHtml(value)}"${chosen ? ' selected' : ''}>${escapeHtml(label)}</option>`;
           });
       }).join('');
+      const sortLabel = escapeHtml(t('Sort {title}', {title: table.title}));
       return `<section class="world-facts-table" data-facts-table="${escapeHtml(table.key)}">
         <header>
           <h4>${escapeHtml(table.title)}<span class="world-facts-count">${total ? grouped(total) : ''}</span></h4>
-          ${total ? `<select class="world-facts-sort-picker" data-facts-sort-picker data-table="${escapeHtml(table.key)}"
-            aria-label="${escapeHtml(t('Sort {title}', { title: table.title }))}">${sortColumn ? '' : '<option value="" selected data-i18n="As listed">As listed</option>'}${choices}</select>` : ''}
+          ${total ? (inline
+            ? `<details class="world-facts-sort-picker"><summary>${sortLabel}</summary><div>${choices}</div></details>`
+            : `<select class="world-facts-sort-picker" data-facts-sort-picker data-table="${escapeHtml(table.key)}"
+              aria-label="${sortLabel}">${sortColumn ? '' : '<option value="" selected data-i18n="As listed">As listed</option>'}${choices}</select>`) : ''}
           ${total ? `<button type="button" class="world-facts-download" data-facts="csv" data-table="${escapeHtml(table.key)}"
             aria-label="${escapeHtml(t('Download {title} as CSV', { title: table.title }))}">CSV</button>` : ''}
         </header>
@@ -313,13 +326,13 @@
     }
 
     function render() {
-      const host = el('world-facts-body');
+      const host = factsBody();
       if (!host) return;
       if (!facts) { host.innerHTML = ''; return; }
       const current = sectionData();
       if (current && current.key !== section) section = current.key;
       const tabs = (view().sections || []).map(item => `<button type="button" role="tab"
-          id="world-facts-tab-${escapeHtml(item.key)}" aria-controls="world-facts-section"
+          id="${prefix}-tab-${escapeHtml(item.key)}" aria-controls="${prefix}-section"
           aria-selected="${item.key === section ? 'true' : 'false'}" tabindex="${item.key === section ? '0' : '-1'}"
           data-facts="section" data-section="${escapeHtml(item.key)}">${escapeHtml(item.label)}</button>`).join('');
       const highlights = (current?.highlights || []).map(highlightHtml).join('');
@@ -330,8 +343,8 @@
           <button type="button" class="world-facts-download" data-facts="json"
             aria-label="Download every World facts table as JSON" data-i18n-attrs="aria-label" data-i18n="All as JSON">All as JSON</button>
         </div>
-        <div id="world-facts-section" class="world-facts-section" role="tabpanel"
-             aria-labelledby="world-facts-tab-${escapeHtml(section)}">
+        <div id="${prefix}-section" class="world-facts-section" role="tabpanel"
+             aria-labelledby="${prefix}-tab-${escapeHtml(section)}">
           ${highlights ? `<ul class="world-facts-highlights">${highlights}</ul>` : ''}
           ${notes ? `<div class="world-facts-notes">${notes}</div>` : ''}
           ${(current?.tables || []).map(tableHtml).join('')}
@@ -344,7 +357,7 @@
        does, and its headings read as cut off. Measured as tables first, all
        at once, then the ones that do not fit change. */
     function fitTables() {
-      const sections = [...(el('world-facts-body')?.querySelectorAll('.world-facts-table') || [])];
+      const sections = [...(factsBody()?.querySelectorAll('.world-facts-table') || [])];
       sections.forEach(item => item.classList.remove('is-stacked'));
       const wide = sections.filter(item => {
         const scroll = item.querySelector('.world-facts-scroll');
@@ -409,7 +422,7 @@
       if (host.classList.contains('hidden')) open(); else close();
     }
 
-    /* From the Planet card, the Compendium or the command palette: the
+    /* From the Planet card or the command palette: the
        World map first, out of Fullscreen, then the panel. */
     async function openOnMap() {
       if (!appState().activeWorldId) return;
@@ -418,6 +431,26 @@
       if (focus?.getAttribute('aria-pressed') === 'true') focus.click();
       if (panel()?.classList.contains('hidden')) button()?.click();
       else load();
+    }
+
+    function renderCompendium(host) {
+      if (!compendium) {
+        const article = doc.createElement('article');
+        article.id = 'compendium-world-facts';
+        article.innerHTML = `
+          <h1 data-i18n="World facts">World facts</h1>
+          <p id="compendium-world-facts-status" class="side-note" role="status"></p>
+          <div id="compendium-world-facts-body" class="world-facts-body"></div>`;
+        compendium = {article, view: createApi(doc, win, article), world: null};
+        compendium.view.init();
+      }
+      const world = appState().activeWorldData;
+      const {article, view} = compendium;
+      if (article.parentElement !== host || compendium.world !== world) {
+        host.replaceChildren(article);
+        compendium.world = world;
+        view.load();
+      }
     }
 
     function tableByKey(key) {
@@ -453,16 +486,20 @@
       if (kind === 'section') {
         section = control.dataset.section || section;
         render();
-        el(`world-facts-tab-${section}`)?.focus();
+        el(`${prefix}-tab-${section}`)?.focus();
       } else if (kind === 'sort') {
         const table = tableByKey(control.dataset.table);
         const column = table?.columns?.find(item => item.key === control.dataset.key);
         if (!table || !column) return;
         const current = sortFor(table);
-        const descending = current?.key === column.key ? !current.descending : column.kind !== 'text';
+        const way = control.dataset.way;
+        const descending = way ? way === 'down'
+          : current?.key === column.key ? !current.descending : column.kind !== 'text';
         sorts.set(table.key, { key: column.key, descending });
         render();
-        panel()?.querySelector(`[data-facts="sort"][data-table="${table.key}"][data-key="${column.key}"]`)?.focus();
+        const refreshed = panel()?.querySelector(`[data-facts-table="${table.key}"]`);
+        if (way) refreshed?.querySelector('.world-facts-sort-picker > summary')?.focus();
+        else refreshed?.querySelector(`[data-facts="sort"][data-key="${column.key}"]`)?.focus();
       } else if (kind === 'more') {
         const key = control.dataset.table;
         if (expanded.has(key)) expanded.delete(key); else expanded.add(key);
@@ -488,17 +525,26 @@
       event.preventDefault();
       section = keys[next];
       render();
-      el(`world-facts-tab-${section}`)?.focus();
+      el(`${prefix}-tab-${section}`)?.focus();
     }
 
     function init() {
       if (initialized) return;
       const host = panel();
       const toggleButton = button();
-      if (!host || !toggleButton) return;
+      if (!host || (!inline && !toggleButton)) return;
       initialized = true;
-      toggleButton.addEventListener('click', toggle);
-      el('btn-close-world-facts')?.addEventListener('click', close);
+      if (!inline) {
+        toggleButton.addEventListener('click', toggle);
+        el('btn-close-world-facts')?.addEventListener('click', close);
+        doc.addEventListener('click', event => {
+          if (event.target.closest?.('[data-open-world-facts]')) openOnMap();
+        });
+        // The map swallows pointer events for panning. Keep the panel's own.
+        ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
+          host.addEventListener(type, event => event.stopPropagation());
+        });
+      }
       host.addEventListener('click', onAction);
       host.addEventListener('keydown', onKey);
       host.addEventListener('change', event => {
@@ -517,9 +563,6 @@
           frame = win.requestAnimationFrame(() => { frame = 0; if (!host.classList.contains('hidden')) fitTables(); });
         }).observe(host);
       }
-      doc.addEventListener('click', event => {
-        if (event.target.closest?.('[data-open-world-facts]')) openOnMap();
-      });
       win.addEventListener?.('atlas:preferences-changed', event => {
         const next = event.detail?.preferences?.appearance?.units;
         system = units()?.normalizeSystem?.(next) || null;
@@ -528,13 +571,9 @@
       win.addEventListener?.('atlas:interface-language-changed', () => {
         if (!host.classList.contains('hidden')) render();
       });
-      /* The map swallows pointer events for panning; keep the panel's own. */
-      ['pointerdown', 'mousedown', 'wheel', 'dblclick'].forEach(type => {
-        host.addEventListener(type, event => event.stopPropagation());
-      });
     }
 
-    return Object.freeze({ init, open, close, toggle, load, render, openOnMap });
+    return Object.freeze({ init, open, close, toggle, load, render, openOnMap, renderCompendium });
   }
 
   const api = { create: createApi, formatValue, prose, sortRows, tableCsv, threeFigures, PAGE_ROWS, PLAIN_KINDS };

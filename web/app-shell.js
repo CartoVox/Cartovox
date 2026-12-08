@@ -538,6 +538,9 @@
             case 'open-land-region':
               actions.showLandRegionPage(control.dataset.landRegion);
               break;
+            case 'open-market-route-editor':
+              await window.AtlasCommand?.instance?.run('act:draw-road');
+              break;
             case 'land-show-map': {
               const latitude = Number(control.dataset.latitude);
               const longitude = Number(control.dataset.longitude);

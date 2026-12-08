@@ -974,7 +974,7 @@
     "id:btn-open-token-composer": "button",
     "id:btn-open-tongue-studio": "button",
     "id:btn-open-voxels": "button",
-    "id:btn-open-world-facts": "button",
+    "id:btn-open-world-facts": "a",
     "id:btn-paint-clear": "button",
     "id:btn-paint-decorate-seas": "button",
     "id:btn-paint-keep-seas": "button",

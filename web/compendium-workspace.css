@@ -25,6 +25,18 @@
 }
 .compendium-section .codex-authoring-link:hover { background: var(--sheet-3); color: var(--ink); }
 .compendium-section .codex-authoring-link > span { min-width: 0; overflow-wrap: anywhere; }
+
+#app #tab-dossier :is(.codex-price-inputs, .codex-page-actions, .land-detail-actions, .le-markets, .bulk-describe) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#app #tab-dossier :is(.codex-price-inputs, .codex-page-actions, .land-detail-actions, .le-markets, .bulk-describe)
+  :is(button, summary), #app #tab-dossier .codex-edit-button {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .compendium-section .codex-nav-link.active > .icon { color: var(--accent); }
 /* The workspace focus's pinned sections (compendium-workspace.js): a short
    list above the groups, each opening its own section. */

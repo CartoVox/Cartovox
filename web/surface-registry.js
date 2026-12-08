@@ -197,6 +197,7 @@
       ['overview', 'Overview'], ['questions', 'Questions this world raises', false],
       ['story_hooks', 'Story hooks'], ['lands', 'Lands'], ['gazetteer', 'Gazetteer'],
       ['realms', 'Realms & geopolitics'], ['cultures', 'Cultures'], ['charts', 'World charts'],
+      ['world_facts', 'World facts', false],
       ['timeline', 'History'], ['religions', 'Faith questions'],
       ['trade', 'Trade & economy', false], ['places_of_power', 'Places of power'],
       ['relations', 'Web of relations'], ['raw_dossier', 'Physical dossier', false],

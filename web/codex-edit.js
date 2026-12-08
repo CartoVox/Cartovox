@@ -226,6 +226,12 @@
     }
 
     function onClick(event) {
+      const priceInput = event.target?.closest?.('[data-ui-action="open-market-price-input"]');
+      if (priceInput) {
+        event.stopPropagation();
+        context.openMarketPriceInput?.(priceInput.dataset.entityId, priceInput);
+        return;
+      }
       const edit = event.target?.closest?.('[data-codex-edit]');
       if (edit) {
         event.preventDefault();

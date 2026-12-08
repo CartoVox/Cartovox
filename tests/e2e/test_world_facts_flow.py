@@ -1,7 +1,7 @@
 """World facts: a world's records and statistics, read on its map.
 
-An author opens the panel from the dock's Tools, the Planet card and the
-Compendium; reads a section at a time; sorts a table by any column; sends a
+An author opens the panel from the dock's Tools or reads facts in the
+Compendium. They read a section at a time, sort a table by any column, send a
 row to the map; takes a table away as CSV in their own units and the whole
 read as JSON. Nothing the panel does writes to the world.
 """
@@ -10,6 +10,9 @@ import json
 
 import pytest
 from playwright.sync_api import expect
+
+from clipped_text import CANDIDATES, SCAN, format_rows
+from compendium_helpers import open_compendium_section
 
 pytestmark = pytest.mark.e2e
 
@@ -131,11 +134,27 @@ def test_world_facts_open_from_the_compendium(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace('write', 'dossier')
-    door = page.locator('#btn-open-world-facts')
-    group = door.locator('xpath=ancestor::details[1]')
-    if group.count() and group.get_attribute('open') is None:
-        group.locator(':scope > summary').click()
-    door.click()
-    expect(page.locator('#world-facts-panel')).to_be_visible(timeout=30000)
-    expect(page.locator('#world-facts-body [role="tab"]')).to_have_count(5, timeout=30000)
-    expect(page.locator('#tab-studio')).to_be_visible()
+    open_compendium_section(page, 'world_facts')
+    facts = page.locator('#compendium-world-facts')
+    expect(facts.get_by_role('heading', name='World facts')).to_be_visible()
+    expect(facts.get_by_role('tab')).to_have_count(5, timeout=30000)
+    expect(page.locator('#tab-dossier.active')).to_be_visible()
+    expect(page.locator('#world-facts-panel')).to_be_hidden()
+    facts.get_by_role('tab', name='Peoples').click()
+    realms = facts.locator('[data-facts-table="realms"]')
+    expect(realms.locator('tbody tr').first.locator('td').first).to_have_text('Westreach')
+    if 'is-stacked' in (realms.get_attribute('class') or ''):
+        realms.get_by_text('Sort Realms', exact=True).click()
+        clipped = page.evaluate(SCAN, {'candidates': f'#compendium-world-facts :is({CANDIDATES})', 'userText': []})
+        assert not clipped, format_rows(clipped)
+        realms.get_by_role('button', name='Realm, A to Z').click()
+    else:
+        realms.get_by_role('button', name='Sort by Realm').click()
+    expect(realms.locator('tbody tr').first.locator('td').first).to_have_text('Eastmark')
+    with page.expect_download() as pending:
+        realms.get_by_role('button', name='Download Realms as CSV').click()
+    assert pending.value.suggested_filename.endswith('Realms.csv')
+    expect(page.locator('#tab-dossier.active')).to_be_visible()
+    realms.get_by_role('button', name='Show Westreach on the map').click()
+    expect(page.locator('#tab-studio.active')).to_be_visible()
+    expect(page.locator('.map-focus-marker')).to_have_count(1)
