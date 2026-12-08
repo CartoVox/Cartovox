@@ -47,12 +47,12 @@
   }
   /* The floor's light averaged over day, night, the year and rim to rim,
      and the line under which the belt has no warm state: world/ringworld.py
-     floor_sunlight_wm2 and snowball_floor_wm2 (OLR_A / (1 - ALBEDO) with no
-     greenhouse), DEFAULT_ORBIT_WM2 and NEAR_SNOWBALL_SHARE. A belt is one
+     floor_sunlight_wm2 and snowball_floor_wm2, DEFAULT_ORBIT_WM2 and
+     NEAR_SNOWBALL_SHARE. A belt is one
      temperature rim to rim, so it freezes all at once below that line. */
   const ORBITAL_GAIN = Math.cos(Math.PI / 4) / Math.PI;
   const DEFAULT_ORBIT_WM2 = 1512;
-  const SNOWBALL_FLOOR_WM2 = 203.3 / (1 - 0.3);
+  const snowballFloor = greenhouse => (203.3 - 2.09 * greenhouse) / (1 - 0.3);
   const NEAR_SNOWBALL_SHARE = 0.1;
   function floorSunlight({light, flux, daylight, radius_km, width_km, lamp}) {
     if (light === 'orbital') return flux * ORBITAL_GAIN;
@@ -69,9 +69,10 @@
       : [0];
     return flux * daylight * norths.reduce((sum, north) => sum + across(north), 0) / norths.length;
   }
-  /* Rings by size. A habitat cylinder a few km across, lit through its sky
-     windows; a ring a few thousand km round; and the largest ring the map
-     holds, with what the simulation can and cannot show at that size. */
+  const AU_KM = 149597870.7;
+  const DEFAULT_TRENCH_M = -8900;
+  const DEFAULT_CATCHMENT_KM2 = 9000;
+  /* The 1 AU example uses the largest mapped stretch and its own radius. */
   const SCALES = {
     habitat: {flat_width_km: 25.1327412, flat_height_km: 12, gravity: 9.80665, ring_rim_height_m: 4000,
       ring_light_source: 'distributed', max_orogeny_m: 500, ring_transit_kmh: 120, ring_rim_sea_percent: 2},
@@ -80,6 +81,7 @@
     huge: {flat_width_km: 40000, flat_height_km: 8000, gravity: 9.80665, ring_rim_height_m: 50000,
       ring_light_source: 'central', max_orogeny_m: 9000, ring_transit_kmh: 3000, ring_rim_sea_percent: 2},
   };
+  SCALES.au = {...SCALES.huge};
   const DETAIL_CELLS = {sketch: 360 * 180, quick: 720 * 360, full: 1440 * 720};
 
   /* The workshop's steps, in order, each with its lead. Every control lives
@@ -110,6 +112,9 @@
       return;
     }
     const stages = window.AtlasRingworldStage;
+    const units = window.AtlasUnits;
+    const saved = source?.settings || {};
+    const spin = {radius: saved.ring_radius_km || 0, period: saved.ring_spin_hours || 0};
     const dialog = element('dialog');
     dialog.id = dialogId;
     dialog.className = 'flat-world-dialog ringworld-workshop ring-steps';
@@ -185,7 +190,8 @@
     /* 1 · Size & air */
     section('Habitat', 'size');
     const scale = choice('scale', 'Habitat scale', [['ring', 'Mid-sized ring'], ['habitat', 'Small habitat cylinder'],
-      ['huge', 'Huge ring']]);
+      ['huge', 'Huge ring'], ['au', '1 AU ring'], ['custom', 'Custom']]);
+    let currentScale = scale.value;
     const recipes = {
       garden: {ring_landform: 'continental', target_land_fraction: .35, ring_daylight: '0.5',
         ring_screens: 1, stellar_irradiance_wm2: 825},
@@ -231,6 +237,8 @@
       [String(DEFAULT_ORBIT_WM2), 'Orbit at 0.95 AU · 1,512 W/m²']]);
     const flux = number('stellar_irradiance_wm2', 'Incident light (W/m²)', 825, 50, 6000, 'any');
     const lightNote = note();
+    const greenhouse = number('atmospheric_greenhouse_c', 'Greenhouse temperature offset (°C)', 0, -80, 120, 'any');
+    greenhouse.step = 'any';
     section('Day and night', 'light');
     choice('ring_daylight', 'Lighting', [
       ['0.5', 'Equal day and night'], ['0.25', 'Long nights'], ['0.75', 'Long days'],
@@ -268,7 +276,7 @@
         inclination.value = String(circle.inclination_deg);
         typed(node, circle.node_deg);
       },
-      onSeam: lon => typed(phase, stages.seamPhase(lon)),
+      onSeam: lon => typed(phase, stages.seamPhase(lon - (saved.ring_node_deg || 0))),
     });
     async function listGlobes() {
       try {
@@ -302,6 +310,25 @@
     number('target_land_fraction', 'Land share', 0.35, 0.05, 0.9, 'any');
     number('craton_warp', 'Coastline distortion (0–0.5)', .115, 0, .5, 'any');
     number('max_orogeny_m', 'Mountain uplift (m)', 6100, 500, 12000, 'any');
+    const trench = number('trench_depth_m', 'Ocean trench relief (m)', -DEFAULT_TRENCH_M, 4200, 30000, 'any');
+    trench.step = 'any';
+    let catchmentKm2 = saved.river_threshold_km2 ?? DEFAULT_CATCHMENT_KM2;
+    let catchmentSystem;
+    const catchment = number('river_threshold_km2', 'River catchment size ({unit})',
+      DEFAULT_CATCHMENT_KM2, 1, 1e7, 'any');
+    catchment.step = 'any';
+
+    function showCatchmentUnits() {
+      catchmentSystem = units.current();
+      const area = km2 => units.convert('area-km2', km2, catchmentSystem);
+      Object.assign(catchment, {min: area(1), max: area(1e7), value: area(catchmentKm2) ?? ''});
+      catchment.parentElement.firstElementChild.textContent = t('River catchment size ({unit})', {
+        unit: t(units.areaSymbol(catchmentSystem)),
+      });
+    }
+    const unitObserver = new MutationObserver(showCatchmentUnits);
+    dialog.addEventListener('close', () => unitObserver.disconnect());
+
     number('flat_wind_turn_deg', 'Wind deflection (°)', 0, -85, 85, 'any');
 
     /* 4 · Candidates: what the search draws, and the search itself. */
@@ -331,22 +358,34 @@
     stageHost.append(reading, engineering);
     const advancedFields = [physics, radiusInput, periodInput, rpm, speed, gravity,
       brief.querySelector('[name=rotation_direction]'), flux, brief.querySelector('[name=ring_rim_sea_percent]'), transit,
-      lampOffset, lampSwing,
+      lampOffset, lampSwing, greenhouse, trench, catchment,
       ...['craton_warp', 'max_orogeny_m', 'flat_wind_turn_deg'].map(key => brief.querySelector('[name=' + key + ']'))];
     function refresh(changed) {
-      if (changed === scale) {
+      if (changed === scale && SCALES[scale.value]) {
         for (const [key, value] of Object.entries(SCALES[scale.value])) {
           const field = form.elements[key];
           field.value = value;
           if (field.type === 'number') field.step = globalThis.AtlasFormatting?.decimalStep(value, field.min) ?? 'any';
+        }
+        if (scale.value === 'au') {
+          physics.value = 'override';
+          Object.assign(spin, {radius: AU_KM, period: 0});
+        } else if (currentScale === 'au') {
+          physics.value = 'linked';
+          Object.assign(spin, {radius: 0, period: 0});
         }
       }
       const advanced = depth.value === 'advanced';
       for (const input of advancedFields) input.parentElement.hidden = !advanced;
       const overridden = physics.value === 'override';
       const tau = 2 * Math.PI;
+      if (changed === physics) {
+        spin.radius = overridden ? radiusInput.valueAsNumber : 0;
+        spin.period = overridden ? periodInput.valueAsNumber : 0;
+      }
       radiusInput.min = overridden ? '0.000001' : String(Number(circumference.min) / tau);
       radiusInput.max = overridden ? '1000000000' : String(Number(circumference.max) / tau);
+      radiusInput.step = 'any';
       circumference.parentElement.firstElementChild.textContent = overridden
         ? t('Mapped belt length (km)') : t('Circumference (km)');
       radiusInput.parentElement.firstElementChild.textContent = overridden
@@ -358,7 +397,14 @@
           circumference.value = String(radius * tau);
           circumference.step = globalThis.AtlasFormatting?.decimalStep(circumference.value, circumference.min) ?? 'any';
         }
-      } else if (overridden && radiusInput.value) radius = radiusInput.valueAsNumber;
+      } else if (overridden) {
+        if (changed === radiusInput) spin.radius = radiusInput.valueAsNumber;
+        if (spin.radius !== 0) radius = spin.radius;
+      }
+      if (scale.value === 'au' && (radius !== AU_KM || circumference.valueAsNumber !== 40000)) {
+        scale.value = 'custom';
+      }
+      currentScale = scale.value;
       const dimensionHelp = overridden
         ? t('The mapped length and physical radius are independent in Author override. The map can show just one stretch of a larger ring.')
         : circumference.validity.rangeOverflow
@@ -370,14 +416,17 @@
       let hours = tau * Math.sqrt(radius * 1000 / gravity.valueAsNumber) / 3600;
       if (changed === rpm) hours = 1 / (rpm.valueAsNumber * 60);
       else if (changed === speed) hours = tau * radius / (3600 * speed.valueAsNumber);
-      else if (changed === periodInput || (overridden && periodInput.value)) hours = periodInput.valueAsNumber;
+      else if (changed === periodInput) hours = periodInput.valueAsNumber;
+      else if (overridden && spin.period !== 0) hours = spin.period;
+      if (overridden && [periodInput, rpm, speed].includes(changed)) spin.period = hours;
       if (!overridden && [periodInput, rpm, speed].includes(changed) && hours > 0) {
         gravity.value = String(radius * 1000 * (tau / (hours * 3600)) ** 2);
       }
       for (const [input, value] of [[radiusInput, radius], [periodInput, hours],
         [rpm, 1 / (60 * hours)], [speed, tau * radius / (3600 * hours)]]) {
         if (input !== changed) input.value = !Number.isFinite(value) ? ''
-          : input === radiusInput ? String(value) : String(Number(value.toPrecision(12)));
+          : input === radiusInput || (input === periodInput && overridden && spin.period !== 0)
+            ? String(value) : String(Number(value.toPrecision(12)));
       }
       lore.parentElement.hidden = !advanced || !overridden;
       // A ring round a star sits where its floor gets Earth's light
@@ -391,7 +440,7 @@
       if (changed === brightness && brightness.value !== 'custom') flux.value = brightness.value;
       if (changed !== brightness) brightness.value = ['400', '825', '1000', '1361', orbit].includes(flux.value) ? flux.value : 'custom';
       flux.parentElement.hidden = !advanced && brightness.value !== 'custom';
-      for (const key of ['target_land_fraction', 'max_orogeny_m', 'craton_warp']) {
+      for (const key of ['target_land_fraction', 'max_orogeny_m', 'craton_warp', 'trench_depth_m']) {
         const field = form.elements[key];
         // A globe's sea re-levelled to the land share still reads the share.
         field.disabled = Boolean(globe.value) && !(key === 'target_land_fraction' && landMode.value === 'adjusted');
@@ -436,9 +485,9 @@
         }) : t('Stretched to fit: the globe’s poles run along the rims.');
       globe.setCustomValidity(globe.selectedOptions[0]?.disabled ? t('Choose a saved globe with terrain.') : '');
       pickerHost.hidden = !globe.value || !picker;
-      // Disabled fields are not sent, so the wrapped globe's node is nought.
+      // A wrapped globe's saved node also shifts its seam.
       picker?.update({globe: globe.value, mode: globeMode.value, inclination: inclination.valueAsNumber,
-        node: wrapped ? 0 : node.valueAsNumber, phase: phase.valueAsNumber});
+        node: node.valueAsNumber, phase: phase.valueAsNumber + (wrapped ? saved.ring_node_deg || 0 : 0)});
       landform.disabled = Boolean(globe.value);
       landform.parentElement.hidden = Boolean(globe.value);
       for (const input of [sectors, strength]) {
@@ -454,6 +503,7 @@
       let summary = Number.isFinite(hours) ? t('Radius {radius} km · spin period {hours} h', {
         radius: format(radius), hours: format(hours),
       }) : '';
+      if (overridden && Number.isFinite(radius)) summary += ' · ' + mappedDimensions(radius);
       if (overridden && hours > 0 && radius > 0) {
         const acceleration = radius * 1000 * (tau / (hours * 3600)) ** 2;
         summary += ' · ' + t('Gravity from spin: {spin} m/s² · effective gravity: {gravity} m/s²', {
@@ -467,7 +517,7 @@
         : t('Each map cell spans about {cell} km at this detail.', {cell: format(cell)});
       if (scale.value === 'habitat' && !field) {
         scaleNote.textContent += ' ' + t('The map is the whole inner floor of a cylinder lit through its sky windows. Its mountains are landscaped hills and its weather one air mass; end walls as tall as the radius close it and hold all its air.');
-      } else if (scale.value === 'huge') {
+      } else if (scale.value === 'huge' || scale.value === 'au') {
         scaleNote.textContent += ' ' + t('This is the most floor the map holds. Coasts, valleys and towns finer than a cell are averaged, the weather is solved on a coarser grid and one lighting cycle serves the whole belt. A ring round a star is far larger: treat this map as one stretch of it and set its radius under Author override.');
       }
       const habitat = habitatPhysics({radius_km: radius, gravity: gravity.valueAsNumber, rim_m: field ? 0 : rim.valueAsNumber,
@@ -494,14 +544,19 @@
       const lamp = light.value === 'central' ? {offset_deg: lampOffset.valueAsNumber || 0, swing_deg: lampSwing.valueAsNumber || 0} : null;
       const floorLight = floorSunlight({light: light.value, flux: flux.valueAsNumber, daylight, radius_km: radius,
         width_km: width.valueAsNumber, lamp});
-      const lightWords = {floor: figure(Math.round(floorLight)), line: figure(Math.round(SNOWBALL_FLOOR_WM2)),
-        percent: figure(Math.max(1, Math.round((floorLight / SNOWBALL_FLOOR_WM2 - 1) * 100)))};
-      const frozen = floorLight < SNOWBALL_FLOOR_WM2;
-      const near = !frozen && floorLight < SNOWBALL_FLOOR_WM2 * (1 + NEAR_SNOWBALL_SHARE);
+      const offset = greenhouse.valueAsNumber || 0;
+      const freezing = snowballFloor(offset);
+      const lightWords = {floor: figure(Math.round(floorLight)), line: figure(Math.round(freezing)),
+        percent: figure(Math.max(1, Math.round((floorLight / freezing - 1) * 100)))};
+      const frozen = floorLight < freezing;
+      const near = !frozen && floorLight < freezing * (1 + NEAR_SNOWBALL_SHARE);
       lightNote.textContent = !Number.isFinite(floorLight) || floorLight <= 0 ? ''
         : frozen ? t('The floor gets {floor} W/m² of light, averaged over day and night: under the {line} W/m² a belt needs to stay above freezing, so this ring freezes over.', lightWords)
           : near ? t('The floor gets {floor} W/m² of light, averaged over day and night: only {percent}% above the {line} W/m² under which the whole belt freezes over at once.', lightWords)
             : t('The floor gets {floor} W/m² of light, averaged over day and night; Earth averages 340.', lightWords);
+      if (advanced || offset) lightNote.textContent += ' ' + t('Greenhouse offset {offset}', {
+        offset: units.format('temperature-delta-c', offset, {sign: true}),
+      });
       lightNote.dataset.warning = frozen ? 'frozen' : near ? 'near' : '';
       const shown = [width.valueAsNumber, radius, rim.valueAsNumber, habitat.scale_height_km];
       if (stage && shown.every(value => Number.isFinite(value) && value >= 0) && radius > 0 && width.valueAsNumber > 0) {
@@ -521,11 +576,20 @@
     let chosen = null;
     const chosenSeed = () => chosen ? t('Selected seed {seed}', {seed: chosen.seed})
       : form.elements.seed.value ? t('Seed {seed}', {seed: form.elements.seed.value}) : t('A new random seed');
+    function mappedDimensions(radius) {
+      return t('Mapped stretch {length} · physical circumference {around}', {
+        length: distance(circumference.valueAsNumber || 0), around: distance(2 * Math.PI * radius),
+      });
+    }
     function rows() {
       const said = control => control.selectedOptions?.[0]?.textContent || control.value;
       return {
-        size: [said(scale), t('{length} round, {width} across', {length: distance(circumference.valueAsNumber || 0),
-          width: distance(width.valueAsNumber || 0)}), said(air)],
+        size: [said(scale), physics.value === 'override'
+          ? mappedDimensions(radiusInput.valueAsNumber || 0)
+          : t('{length} round, {width} across', {length: distance(circumference.valueAsNumber || 0),
+            width: distance(width.valueAsNumber || 0)}),
+        ...(physics.value === 'override' ? [t('Belt width {width}', {width: distance(width.valueAsNumber || 0)})] : []),
+        said(air)],
         light: [said(light), t('{flux} W/m²', {flux: figure(flux.value)}),
           ...(light.value === 'orbital' ? [] : [said(form.elements.ring_daylight)])],
         terrain: globe.value ? [said(globe), said(globeMode), said(landMode)]
@@ -567,11 +631,14 @@
     document.body.append(dialog);
 
     function payload() {
-      const {name, seed, detail, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics, radius, period, rpm, speed, ...settings} = Object.fromEntries(new FormData(form));
-      if (physics === 'override') {
-        settings.ring_spin_hours = Number(period);
-        settings.ring_radius_km = Number(radius);
-      } else settings.ring_physics_note = '';
+      const {name, seed, detail, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics,
+        radius, period, rpm, speed, trench_depth_m, river_threshold_km2, atmospheric_greenhouse_c, ...settings}
+        = Object.fromEntries(new FormData(form));
+      if (source || physics === 'override') {
+        settings.ring_spin_hours = spin.period;
+        settings.ring_radius_km = spin.radius;
+      }
+      if (physics === 'linked' && !source) settings.ring_physics_note = '';
       if (settings.ring_daylight === 'custom') settings.ring_daylight = custom_daylight;
       for (const key of Object.keys(settings)) {
         if (key === 'generated_languages' || key === 'ring_spill_mountains') settings[key] = settings[key] === 'yes';
@@ -580,7 +647,13 @@
           settings[key] = Number(settings[key]);
         }
       }
-      return {kind: 'ringworld', name, detail, settings, ...(seed === '' ? {} : {seed: Number(seed)})};
+      const trenchDepth = -Number(trench_depth_m);
+      if (trench_depth_m !== undefined && (source || trenchDepth !== DEFAULT_TRENCH_M)) settings.trench_depth_m = trenchDepth;
+      if (source || catchmentKm2 !== DEFAULT_CATCHMENT_KM2) settings.river_threshold_km2 = catchmentKm2;
+      if (source || Number(atmospheric_greenhouse_c)) settings.atmospheric_greenhouse_c = Number(atmospheric_greenhouse_c);
+      // A disabled control can still contain a setting from the saved ring.
+      return {kind: 'ringworld', name, detail, settings: {...saved, ...settings},
+        ...(seed === '' ? {} : {seed: Number(seed)})};
     }
 
     const status = element('p');
@@ -594,6 +667,7 @@
       }});
     steps.adopt(status);
     brief.addEventListener('input', event => {
+      if (event.target === catchment) catchmentKm2 = units.areaKm2(catchment.value, catchmentSystem);
       if (event.target === recipe && recipes[recipe.value]) {
         for (const [key, value] of Object.entries(recipes[recipe.value])) form.elements[key].value = value;
       } else if (event.target.name in recipes.garden) recipe.value = 'custom';
@@ -606,17 +680,17 @@
     });
     if (source) dialog.addEventListener('close', () => dialog.remove(), {once: true});
     if (source) {
-      const values = {...source.settings, seed: source.seed, detail: source.detail, recipe: 'custom'};
+      const values = {...saved, seed: source.seed, detail: source.detail, recipe: 'custom'};
       values.controls = 'advanced';
       values.physics = values.ring_spin_hours || values.ring_radius_km ? 'override' : 'linked';
-      if (values.ring_spin_hours) values.period = values.ring_spin_hours;
-      if (values.ring_radius_km) values.radius = values.ring_radius_km;
       if (values.ring_globe) globe.add(new Option(values.ring_globe, values.ring_globe));
       values.generated_languages = values.generated_languages === false ? 'no' : 'yes';
       values.ring_spill_mountains = values.ring_spill_mountains ? 'yes' : 'no';
       const floor = Number(values.flat_width_km) || 12000;
-      values.scale = floor < 500 ? 'habitat' : floor >= 30000 ? 'huge' : 'ring';
-      if (![0.25, 0.5, 0.75, 1].includes(values.ring_daylight)) {
+      values.scale = spin.radius === AU_KM && floor === 40000 ? 'au'
+        : floor < 500 ? 'habitat' : floor >= 30000 ? 'huge' : 'ring';
+      if (values.trench_depth_m != null) values.trench_depth_m = -values.trench_depth_m;
+      if (values.ring_daylight != null && ![0.25, 0.5, 0.75, 1].includes(values.ring_daylight)) {
         values.custom_daylight = values.ring_daylight;
         values.ring_daylight = 'custom';
       }
@@ -624,16 +698,22 @@
         const field = form.elements[key];
         if (!field || value == null) continue;
         field.value = value;
-        if (field.type === 'number' && field.step !== '1') {
+        if (field.type === 'number' && field.step !== '1' && ![trench, catchment, greenhouse].includes(field)) {
           field.step = globalThis.AtlasFormatting?.decimalStep(value, field.min) ?? 'any';
         }
       }
     }
     steps.goTo('size', {focus: false});
     refresh();
+    showCatchmentUnits();
     dialog.showModal();
-    dialog.addEventListener('refresh-globes', listGlobes);
-    listGlobes();
+    function refreshSources() {
+      showCatchmentUnits();
+      unitObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-unit-system']});
+      listGlobes();
+    }
+    dialog.addEventListener('refresh-globes', refreshSources);
+    refreshSources();
   }
   window.AtlasRingworldCreate = Object.freeze({open, physics: habitatPhysics});
 })();

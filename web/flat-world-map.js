@@ -114,7 +114,8 @@
     }
     if (ring.transit_kmh > 0) {
       rows.push(
-        [t('Rim transit'), t('Round the ring in {hours} h at {speed}', {
+        [t('Rim transit'), t(isMappedStretch(ring) ? 'Across the mapped stretch in {hours} h at {speed}'
+          : 'Round the ring in {hours} h at {speed}', {
           hours: grouped(ring.transit_hours_round, 1), speed: Units.format('speed-kmh', ring.transit_kmh) })],
         [t('Weight on the rim transit'), t('{spinward}% spinward, {antispinward}% antispinward', {
           spinward: signed(ring.transit_weight_change.spinward),
@@ -123,6 +124,10 @@
     }
     rows.push([t('Sediment'), t('Nothing eroded can drain off the floor: it settles in the seas unless it is pumped up into spill mountains at the rims.')]);
     return rows;
+  }
+
+  function isMappedStretch(ring) {
+    return Math.abs(ring.physical_circumference_km / ring.mapped_length_km - 1) > 1e-9;
   }
 
   /* A doughnut planet's own facts (world/torus_world.py properties). */
@@ -206,7 +211,10 @@
           engineered: 'Engineered sectors'})[card.ringworld.landform] || 'Continental belt')]]),
         ...(card.sun === 'central' && settings.ring_lamp_offset_deg ? [[t('Lamp offset toward the north rim (°)'), grouped(settings.ring_lamp_offset_deg, 2)]] : []),
         ...(card.sun === 'central' && settings.ring_lamp_swing_deg ? [[t('Yearly lamp swing (°)'), grouped(settings.ring_lamp_swing_deg, 2)]] : []),
-        [t('Circumference'), Units.format('distance-km', card.ringworld.circumference_km)],
+        ...(isMappedStretch(card.ringworld) ? [
+          [t('Mapped stretch'), Units.format('distance-km', card.ringworld.mapped_length_km)],
+          [t('Physical circumference'), Units.format('distance-km', card.ringworld.physical_circumference_km)],
+        ] : [[t('Circumference'), Units.format('distance-km', card.ringworld.circumference_km)]]),
         [t('Belt width'), Units.format('distance-km', card.ringworld.width_km)],
         [t('Surface gravity (m/s²)'), grouped(card.ringworld.gravity_ms2, 2)],
         [t('Spin period (hours)'), grouped(card.ringworld.rotation_hours, 2)],
@@ -222,8 +230,14 @@
         [t('Shadow screens'), grouped(card.sun === 'orbital' || card.ringworld.daylight_fraction === 1 ? 0 : card.ringworld.screens)],
         ...(card.ringworld.air_holder === 'field' ? [] : [[t('Rim height'), Units.format('length-m', card.ringworld.rim_height_m)]]),
         [t('Incident light (W/m²)'), grouped(card.ringworld.lamp_wm2)],
+        ...(settings.atmospheric_greenhouse_c == null ? [] : [[t('Greenhouse temperature offset'),
+          Units.format('temperature-delta-c', settings.atmospheric_greenhouse_c, {sign: true})]]),
         [t('Lighting cycle (hours)'), grouped(card.ringworld.cycle_hours)],
         [t('Daylight fraction'), grouped(card.ringworld.daylight_fraction, 2)],
+        ...(settings.ring_globe || settings.trench_depth_m == null ? [] : [[t('Ocean trench relief'),
+          Units.format('length-m', -settings.trench_depth_m)]]),
+        ...(settings.river_threshold_km2 == null ? [] : [[t('River catchment size'),
+          Units.format('area-km2', settings.river_threshold_km2)]]),
       ] : []),
       ...torusFacts(card.torus),
       [t('The edge'), t(EDGE_WORDS[card.edge] || EDGE_WORDS.sea)],
