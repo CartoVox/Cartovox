@@ -1934,9 +1934,13 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
     # on the repaired terrain instead, so it is not settled here first.
     # The ground the passes wear, kept so a local rebuild can wear an edit
     # from it as this rebuild does (world/local_rebuild.wear).
+    from .river_inclusion import valley_profiles
+    hyd = make_hydrology(elev, clim)
+    profiles = valley_profiles(grid, feature_removals, getattr(hyd, "channel_inclusion_mask", None), land)
     erosion_before = (np.asarray(elev, dtype=np.float32).copy()
-                      if int(cfg.erosion_passes or 0) > 0 else None)
-    hyd = make_hydrology(elev, clim).run(water=False)
+                      if int(cfg.erosion_passes or 0) > 0 or profiles else None)
+    hyd.run(water=False, valley_profiles=profiles)
+    del profiles
     if author_ground is not None:
         # The erosion passes wear a drawn lake's rim and cut its outlet's
         # valley deeper: the author's lakes are held at their drawn extent

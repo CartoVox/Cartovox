@@ -2087,7 +2087,7 @@ class Hydrology:
 
     # ------------------------------------------------------------------
 
-    def erode(self, strength=1.0):
+    def erode(self, strength=1.0, *, valley_mask=None):
         """One round of stream-power incision plus hillslope diffusion.
 
         The arithmetic lives in `erosion_increment` so the Erosion Lab can
@@ -2102,7 +2102,7 @@ class Hydrology:
         self.elev = erosion_increment(
             self.g, self.elev, self.land, drainage, self.max_slope,
             self.cfg, strength=strength, receiver=receiver)["elevation"]
-        lines = getattr(self, "channel_inclusion_mask", None)
+        lines = getattr(self, "channel_inclusion_mask", None) if valley_mask is None else valley_mask
         if lines is not None and np.any(lines):
             # A river the author holds to a line cuts its valley along it
             # (world/river_inclusion.carve_valleys).
@@ -2275,7 +2275,7 @@ class Hydrology:
 
     # ------------------------------------------------------------------
 
-    def run(self, erosion_passes=None, *, water=True):
+    def run(self, erosion_passes=None, *, water=True, valley_profiles=()):
         """Erode, then settle water and trace rivers on the final terrain.
 
         ``water=False`` stops after the erosion passes; ``settle_water``
@@ -2285,9 +2285,27 @@ class Hydrology:
             erosion_passes = self.cfg.erosion_passes
         # Erosion reads only actual-ground slope and catchment area; water is
         # settled once, on the final terrain.
+        ordinary = None
+        if valley_profiles:
+            ordinary = self.channel_inclusion_mask.copy()
+            for channel, _, _ in valley_profiles:
+                ordinary &= ~channel
         for _ in range(erosion_passes):
             self.flow_directions()
-            self.erode()
+            self.erode(valley_mask=ordinary)
+        if valley_profiles:
+            # A specified cut is the total depth irrespective of the number
+            # of erosion passes. Overlapping valleys take the deeper cut.
+            from .river_inclusion import carve_valleys
+            before = self.elev
+            for channel, taper, depth in valley_profiles:
+                carved = carve_valleys(self.g, before, self.land, channel,
+                                       depth=depth, bank_taper=taper)
+                self.elev = np.minimum(self.elev, carved)
+            if self.terrain_protection is not None:
+                self.terrain_protection.restore(self.elev)
+            self.line_valley_cut_m = (np.maximum(before - self.elev, 0.)
+                                      + getattr(self, "line_valley_cut_m", 0.))
         if water:
             self.settle_water()
         return self

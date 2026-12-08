@@ -354,7 +354,7 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
     from .sea_basins import land_mask
     from .local_regeneration import _mask_for_operation
     from .region_briefs import terrain_operations, region_mask
-    from .river_inclusion import VALLEY_CELLS, course_cells, is_line, replaces_course
+    from .river_inclusion import VALLEY_CELLS, course_cells, is_line, replaces_course, shaped_lines
     from .drawn_rivers import river_cells
     from .manifest import read_json
 
@@ -432,13 +432,20 @@ def analyse(world_dir: str, stored: Mapping[str, Any], effective: Mapping[str, A
             # takes it out. A renamed line cuts the same valley.
             earlier = next((row for row in stored.get("feature_removals") or []
                             if isinstance(row, Mapping) and row.get("id") == op.get("id")), None)
-            if (erosion_passes and earlier is not None
+            shaped = shaped_lines([op])
+            if ((erosion_passes or shaped or shaped_lines([earlier])) and earlier is not None
                     and (op in removals["removed"]
                          or earlier.get("points") != op.get("points")
+                         or earlier.get("valley_width_km") != op.get("valley_width_km")
+                         or earlier.get("cut_depth_m") != op.get("cut_depth_m")
                          or earlier.get("enabled", True) != op.get("enabled", True))):
                 block("valley", Text("a river line that was moved, switched off or taken away "
                                      "leaves a valley in the saved ground, which only a full "
                                      "rebuild takes out"))
+            elif shaped and earlier is None:
+                from .sphere import jump_flood_distance
+                distance, _ = jump_flood_distance(grid, cells)
+                valleys |= (cells | (distance < float(op["valley_width_km"]) / 2)) & land
             elif erosion_passes and earlier is None and op.get("enabled", True) is not False:
                 # The valley's banks come down beside it: ground that changes
                 # height, for the water and the air alike.

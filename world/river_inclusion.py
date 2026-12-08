@@ -265,7 +265,38 @@ VALLEY_STEP_M = 0.4
 VALLEY_MAX_PROFILE_M = 450.0
 
 
-def carve_valleys(grid, elevation, land, mask):
+def shaped_lines(operations):
+    """Enabled ordinary lines with an author-specified valley cross section."""
+    return [op for op in operations if is_line(op) and op.get("enabled", True)
+            and "valley_width_km" in op and "cut_depth_m" in op]
+
+
+def valley_profiles(grid, operations, active, land):
+    """Channel masks and linear bank tapers measured on the world's own grid."""
+    from .sphere import jump_flood_distance
+    profiles = []
+    for op in shaped_lines(operations):
+        if active is None:
+            continue
+        width = float(op["valley_width_km"])
+        depth = float(op["cut_depth_m"])
+        if not (0 <= width <= 1000 and 0 <= depth <= 500):
+            raise ValueError("River valley dimensions are outside the slider range")
+        channel = np.zeros((grid.h, grid.w), dtype=bool)
+        channel.flat[line_cells(op, grid.w, grid.h)] = True
+        channel &= active & land
+        if not channel.any():
+            continue
+        taper = np.zeros(channel.shape)
+        if width > 0 and depth > 0:
+            distance, _ = jump_flood_distance(grid, channel)
+            taper = np.maximum(0., 1. - distance / (width / 2))
+            taper[channel | ~land] = 0.
+        profiles.append((channel, taper, depth))
+    return profiles
+
+
+def carve_valleys(grid, elevation, land, mask, *, depth=VALLEY_DEPTH_M, bank_taper=None):
     """One erosion pass of the author's held rivers cutting their valleys.
 
     A river the author holds to a line has run there while the ground
@@ -292,7 +323,8 @@ def carve_valleys(grid, elevation, land, mask):
     original = z.ravel()
     # Land above the datum stays at least a metre above it, as the erosion
     # kernel keeps it (world/hydrology.erosion_increment).
-    floor = np.maximum(original - VALLEY_MAX_CUT_M,
+    max_cut = VALLEY_MAX_CUT_M if bank_taper is None else depth
+    floor = np.maximum(original - max_cut,
                        np.where(land.ravel() & (original > 0.), 1., -np.inf))
     floor = np.minimum(floor, original)
     adjacent = neighbours(grid)
@@ -308,7 +340,7 @@ def carve_valleys(grid, elevation, land, mask):
         # channel above it.
         above = {}
         for cell in reversed(queue[1:]):
-            want = original[cell] - VALLEY_DEPTH_M
+            want = original[cell] - depth
             if cell in above:
                 want = min(want, above[cell] - step)
             out[cell] = max(want, floor[cell])
@@ -318,6 +350,9 @@ def carve_valleys(grid, elevation, land, mask):
         # downstream, never above the ground.
         for cell in queue[1:]:
             out[cell] = min(original[cell], max(out[cell], out[toward[cell]] + step))
+    if bank_taper is not None:
+        # Explicit width is bank to bank. At the edge the cut fades to zero.
+        return np.maximum(floor.reshape(z.shape), out.reshape(z.shape) - depth * bank_taper)
     # The banks, toward the channel level, a ring at a time.
     channel = line.reshape(z.shape)
     level = np.where(channel, out.reshape(z.shape), np.inf)

@@ -311,3 +311,30 @@ def test_kept_ground_on_a_line_is_not_cut():
     hyd.run()
     assert hyd.elev[8, 11] == z[8, 11]
     assert hyd.line_valley_cut_m[8, 11] == 0.
+
+
+@pytest.mark.parametrize("passes", [0, 2])
+def test_explicit_valley_dimensions_replay_on_the_ordinary_line(passes):
+    from world.river_inclusion import valley_profiles
+    z = _terrain()
+    land = z > 0
+
+    def build(ops):
+        water = Hydrology(GRID, CFG, z.copy(), land, None, None)
+        configure_hydrology_feature_removals(GRID, water, ops)
+        profiles = valley_profiles(GRID, ops, getattr(water, "channel_inclusion_mask", None), land)
+        return water.run(erosion_passes=passes, water=False, valley_profiles=profiles).elev
+
+    baseline = build([])
+    zero = build([{**LINE, "cut_depth_m": 0, "valley_width_km": 300}])
+    np.testing.assert_array_equal(baseline, zero)
+    narrow = build([{**LINE, "cut_depth_m": 10, "valley_width_km": 0}])
+    wide = build([{**LINE, "cut_depth_m": 20, "valley_width_km": 300}])
+    centre = _line_mask()
+    assert (baseline - narrow).max() == pytest.approx(10)
+    assert (baseline - wide).max() == pytest.approx(20)
+    np.testing.assert_array_equal(narrow[~centre], baseline[~centre])
+    assert (wide[~centre] < narrow[~centre]).any()
+    np.testing.assert_array_equal(wide[~land], baseline[~land])
+    np.testing.assert_array_equal(build([{**LINE, "enabled": False, "cut_depth_m": 20,
+                                          "valley_width_km": 300}]), baseline)

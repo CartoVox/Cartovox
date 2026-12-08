@@ -290,7 +290,8 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
     from .hydrology import Hydrology
     from .surface_water_boundary import OceanBoundaryError
     passes = int(getattr(cfg, "erosion_passes", 0) or 0)
-    if passes <= 0:
+    from .river_inclusion import shaped_lines, valley_profiles
+    if passes <= 0 and not any(shaped_lines(ops) for ops in removals):
         return worn + delta, None, saved_cut
 
     # One protection for both runs, or the saved world's and the edited
@@ -304,17 +305,21 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
             water = Hydrology(grid, cfg, height, land, None, None, sealed=sealed,
                               terrain_protection=held)
             configure_hydrology_feature_removals(grid, water, operations)
-            water.run(erosion_passes=passes, water=False)
+            profiles = valley_profiles(grid, operations, getattr(water, "channel_inclusion_mask", None), land)
+            water.run(erosion_passes=passes, water=False, valley_profiles=profiles)
             return water.elev, getattr(water, "line_valley_cut_m", None)
         water = Hydrology(crop.grid, cfg, crop.cut(height), crop.cut(land), None, None,
                           sealed=None if sealed is None else crop.cut(sealed),
                           terrain_protection=crop.protection(held))
         # The author's lines and lakes are laid on the world's cells.
+        masks = hydrology_feature_masks(grid, operations)
+        profiles = valley_profiles(grid, operations, masks[1], land)
         configure_hydrology_feature_removals(
             crop.grid, water, operations,
             prepared=tuple(None if mask is None else crop.cut(mask)
-                           for mask in hydrology_feature_masks(grid, operations)))
-        water.run(erosion_passes=passes, water=False)
+                           for mask in masks))
+        water.run(erosion_passes=passes, water=False, valley_profiles=[
+            (crop.cut(channel), crop.cut(taper), depth) for channel, taper, depth in profiles])
         cut = getattr(water, "line_valley_cut_m", None)
         return (crop.paste(np.asarray(height, dtype=np.float64), water.elev),
                 None if cut is None else crop.paste(np.zeros(np.shape(height)), cut))
