@@ -164,7 +164,10 @@ def test_an_authors_chronicle_is_never_drafted_over(tmp_path):
         assert not data.get("draft")
     # A history file from before the marker, with eras, is the author's too.
     (tmp_path / HISTORY_FILE).write_text(json.dumps({"eras": [{"id": "era_a", "title": "Old age"}]}))
-    assert [era["title"] for era in load_historical_map(world, draft=True)["eras"]] == ["Old age"]
+    joined = load_historical_map(world, draft=True)
+    assert joined["eras"][0]["title"] == "Old age"
+    assert joined["eras"][1]["title"] == "I. Before the hearths"
+    assert not joined.get("draft")
 
 
 def test_a_campaign_writing_play_does_not_take_up_the_draft(tmp_path):

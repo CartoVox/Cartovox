@@ -445,9 +445,10 @@ def _lore_eras(lore: Mapping[str, Any], features: list[dict]) -> list[dict]:
     """The lore's timeline as Chronicle eras, its events placed where the
     lore names them."""
     eras = []
+    seen_ids = set()
     for order, source_era in enumerate(lore.get("timeline") or []):
         events = []
-        for source in source_era.get("events") or []:
+        for index, source in enumerate(source_era.get("events") or []):
             text = str(source.get("event") or "Untitled event")
             event_type = _event_type(" ".join((text, str(source.get("result") or ""))))
             coordinates = _find_location(source, features, lore)
@@ -462,8 +463,23 @@ def _lore_eras(lore: Mapping[str, Any], features: list[dict]) -> list[dict]:
             if source.get("author_question"):
                 description_parts.append(
                     f"Author decision: {source['author_question']}")
+            # Some old overrides gave each era its own "author_event_1", or
+            # supplied no id. Draft reads and the first edit must agree on ids.
+            source_id = str(source.get("id") or f"legacy_{order}_{index}")
+            event_id = f"history_{source_id}"
+            if event_id in seen_ids:
+                event_id = f"history_legacy_{order}_{index}_{_fingerprint(source_id)}"
+            seen_ids.add(event_id)
+            label = source.get("year")
+            if label is not None and str(label) != str(_year(label)):
+                description_parts.append(str(label))
+            if source.get("location"):
+                description_parts.append(str(source["location"]))
+            if len(text) > 180:
+                description_parts.insert(0, text)
             events.append(_normalise_event({
-                "id": f"history_{source.get('id') or _id('source')}",
+                "id": event_id,
+                "year": _year(label),
                 "title": text,
                 "description": " ".join(description_parts),
                 "participants": source.get("participants") or [],
@@ -473,12 +489,13 @@ def _lore_eras(lore: Mapping[str, Any], features: list[dict]) -> list[dict]:
                 # as a point and let the author expand the geometry later.
                 "geometry": {"type": "point", "coordinates": coordinates},
                 "persistent": bool(source.get("persistent_consequence")),
-                "source_event_id": source.get("id"),
+                "source_event_id": source_id,
                 "canon_status": canon_status,
                 "author_question": source.get("author_question"),
                 "measured_evidence": source.get("measured_evidence") or [],
             }))
-        label = str((source_era.get("events") or [{}])[0].get("year") or "Undated")
+        first_year = (source_era.get("events") or [{}])[0].get("year")
+        label = str(first_year) if first_year is not None else "Undated"
         # "Proposal · early settlement" dates the era as "Early settlement":
         # the events say they are proposals; the era's age need not.
         if label.lower().startswith("proposal ·"):
@@ -596,18 +613,49 @@ def chronicle_eras(world_dir: str, branch: str | None = None) -> tuple[str, list
     reads them, without the map targets, undo and other furniture the
     Chronicle panel needs: what the manuscript's Checks read, three times a
     report, where the targets alone cost a third of a second on a Quick world."""
-    raw = read_json(os.path.join(world_dir, HISTORY_FILE), {}) or {}
-    lines, _skipped = _lines(raw)
-    wanted = branch or _text(raw.get("active_branch_id"), 100) or CANON
-    line = next((row for row in lines if row["id"] == wanted), lines[0])
-    eras = _payload(world_dir, copy.deepcopy(line["eras"]), line["active_era_id"],
-                    raw.get("base_map_view") or "style_realms")["eras"]
-    return line["id"], eras
+    _, _, _, line, result = _chosen_line(world_dir, branch)
+    return line["id"], result["eras"]
+
+
+def _join_legacy_timeline(world_dir: str, raw: Mapping[str, Any], canon: dict) -> None:
+    """Read both halves of a pre-shared History. Persist only on a normal edit.
+
+    The canon line owns existing ids, including renamed eras and mapped events.
+    Branches remain the snapshots their author forked. The marker saved with
+    the first edit prevents deleted lore records from returning on the next read.
+    """
+    if raw.get("lore_timeline_joined") or _never_started(raw):
+        return
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    if not lore.get("timeline"):
+        return
+    # Lore-only entries carried a place name, never a drawn geometry.
+    # Reading them must not build maps (calendar and vault export read eras).
+    eras = canon["eras"]
+    for source, incoming in zip(lore["timeline"], _lore_eras(lore, [])):
+        if raw.get("lore_draft") in LORE_DRAFT_STATES:
+            # The author already chose what to keep of the generated draft.
+            incoming["events"] = [e for e in incoming["events"] if e["canon_status"] == "author_canon"]
+            if not incoming["events"] and not source.get("field_status"):
+                continue
+        target = next((era for era in eras if era["id"] == incoming["id"]), None)
+        if target is None:
+            target = next((era for era in eras if era["title"] == incoming["title"]), None)
+        if target is None:
+            incoming["order"] = len(eras)
+            eras.append(incoming)
+            continue
+        if not target["summary"]:
+            target["summary"] = incoming["summary"]
+        existing = {key for e in target["events"] for key in (e["id"], e["source_event_id"]) if key}
+        target["events"].extend(e for e in incoming["events"]
+                                if e["id"] not in existing and e["source_event_id"] not in existing)
 
 
 def _chosen_line(world_dir: str, branch: str | None):
     raw = read_json(os.path.join(world_dir, HISTORY_FILE), {}) or {}
     lines, skipped = _lines(raw)
+    _join_legacy_timeline(world_dir, raw, lines[0])
     wanted = branch or _text(raw.get("active_branch_id"), 100) or CANON
     line = next((row for row in lines if row["id"] == wanted), lines[0])
     result = _payload(world_dir, copy.deepcopy(line["eras"]), line["active_era_id"],
@@ -698,6 +746,10 @@ def save_historical_map(world_dir: str, data: Mapping[str, Any]) -> Dict[str, An
                                                       if isinstance(row, Mapping) and row.get("id") != CANON]})
     canon_row = next((row for row in data.get("branches") or []
                       if isinstance(row, Mapping) and row.get("id") == CANON), None)
+    for line in [data, *(data.get("branches") or [])]:
+        eras = line.get("eras") or []
+        if len(eras) > MAX_ERAS or any(len(era.get("events") or []) > MAX_EVENTS for era in eras):
+            raise ValueError("The Chronicle is full. Remove an event or era before adding another.")
     active_eras, dropped = _normalise_all(data.get("eras"))
     skipped += dropped
     active_eras = _ordered(active_eras[:MAX_ERAS])
@@ -723,6 +775,8 @@ def save_historical_map(world_dir: str, data: Mapping[str, Any]) -> Dict[str, An
         stored["realm_growth"] = canon["realm_growth"]
     # Whether the author kept the drafted history or set it aside: once
     # either, the draft is not offered again unasked.
+    if os.path.isfile(os.path.join(world_dir, "world_lore.json")):
+        stored["lore_timeline_joined"] = True
     if data.get("lore_draft") in LORE_DRAFT_STATES:
         stored["lore_draft"] = data["lore_draft"]
     branches = [{key: row[key] for key in ("id", "title", "note", "forked_from", "fork_year", "created_at",
