@@ -66,7 +66,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from . import sculpt_terrace
+from . import coast_lasso, sculpt_terrace
 from .ui_text import Text
 from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, MIN_RADIUS_KM,
                             SMOOTH_LENGTH_SHARE,
@@ -83,7 +83,7 @@ FOLD_MODE = "fold"
 TOOLS = tuple(tool for tool in STROKE_TOOLS
               if tool not in WOODLAND_TOOLS and tool != "erode")
 #: The strokes whose new land out at sea stands, as a moved island does.
-LAND_MAKING_TOOLS = ("raise", "mountains", "land", "cliff")
+LAND_MAKING_TOOLS = ("raise", "mountains", "land", "cliff", coast_lasso.TOOL)
 #: The maps an edit can be made on besides the world: a continent's, and a
 #: region's (world/region_sculpt.py), at one of its nested steps.
 MAPS = ("continent", "region")
@@ -451,6 +451,9 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
         u, v = sculpt_stamp.frame(params, _unit(lat[selected], lon[selected]),
                                   params["planet_radius_km"])
         new = sculpt_stamp.heights(params, h, w, sculpt_stamp.value(params, u, v))
+    elif tool == coast_lasso.TOOL:
+        new = coast_lasso.heights(params, h, w, _unit(lat[selected], lon[selected]),
+                                  params["planet_radius_km"])
     elif tool in ("raise", "cliff"):
         new = h + w * abs(delta)
     elif tool == "lower":

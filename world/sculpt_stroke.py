@@ -36,13 +36,13 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from . import sculpt_terrace
+from . import coast_lasso, sculpt_terrace
 
 #: Every painted tool. Their meanings are spelled out in :func:`apply_stroke`.
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
     "land", "sea", "terrace", "cliff", "forest", "clearing", "canyon", "mesa",
-    "crater", "weather", "erode", "shore", "stamp", *sculpt_terrace.TOOLS,
+    "crater", "weather", "erode", "shore", "stamp", coast_lasso.TOOL, *sculpt_terrace.TOOLS,
 )
 #: Weather wears crests down to the smoothed ground at full strength and
 #: fills hollows toward it at this share: material comes off the heights
@@ -356,6 +356,15 @@ def validate_stroke(operation: Mapping[str, Any], *,
         params["keep_coast"] = False
     if fill == "whole" and "terrace_area" in operation:
         params["area"] = sculpt_terrace.validate_area(operation["terrace_area"])
+    if tool == coast_lasso.TOOL:
+        if polygon is None:
+            raise ValueError("Coast lasso needs a closed loop")
+        params.update({key: _number(operation, key, default, 0.0, limit, name)
+                       for key, (default, limit, name) in coast_lasso.CONTROLS.items()})
+        params.update(affect="all", keep_coast=False, polygon_falloff="inward-v1",
+                      radius_km=max(0.01, max(params["roughness_km"], params["bays_km"],
+                                              params["islands_km"]) / 4.0),
+                      hardness=0.35)
     return params
 
 
@@ -725,6 +734,9 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
         xyz = grid.xyz[first:last + 1][selected]
         u, v = sculpt_stamp.frame(params, xyz, grid.radius_km)
         new = sculpt_stamp.heights(params, h, w, sculpt_stamp.value(params, u, v))
+    elif tool == coast_lasso.TOOL:
+        new = coast_lasso.heights(params, h, w, grid.xyz[first:last + 1][selected],
+                                  grid.radius_km)
     elif tool == "raise":
         new = h + w * abs(delta)
     elif tool == "lower":
@@ -864,6 +876,9 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
         return describe(params)
     if params["fill"] == "whole":
         return f"{params['tool']} · whole {'region' if params.get('area') else 'map'}"
+    if params["tool"] == coast_lasso.TOOL:
+        from .ui_text import Text
+        return Text("Coast lasso")
     if params["fill"] == "polygon":
         line = (f"{params['tool']} · polygon, {len(nodes)} corners"
                 f" · {round(params['radius_km']):,} km brush")
