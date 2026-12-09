@@ -129,7 +129,7 @@ SCAN = r"""
     'dialog[open]:modal, [role="dialog"][aria-modal="true"]')].filter(visible);
   const root = dialogs.length ? dialogs[dialogs.length - 1] : document.body;
   const selector = [
-    'button', 'a[href]', '.btn', 'details > summary', 'select', 'textarea',
+    'button', 'a[href]', '.btn', 'details > summary', 'select', 'select option', 'textarea',
     'input:not([type=hidden])', '[contenteditable=true]', '[aria-pressed]',
     ...['button', 'checkbox', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option',
       'radio', 'slider', 'switch', 'tab', 'treeitem'].map(role => `[role="${role}"]`),
@@ -158,7 +158,9 @@ SCAN = r"""
     text: (el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 120),
     label: (el.labels && el.labels[0]
       ? el.labels[0].innerText : '').replace(/\s+/g, ' ').trim().slice(0, 120),
-    section: el.closest('[id]') ? el.closest('[id]').id : '',
+    section: el.parentElement?.closest('[id]')?.id || '',
+    action: Object.fromEntries(Object.entries(el.dataset || {}).filter(([key]) =>
+      key !== 'i18n' && key !== 'i18nAttrs' && key !== 'tip' && key !== 'tipName')),
   }));
   return {root: root === document.body ? 'body' : (root.id || root.tagName.toLowerCase()),
           checked: controls.length, missing};

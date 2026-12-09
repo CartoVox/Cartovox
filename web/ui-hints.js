@@ -270,7 +270,30 @@
       return scope && field ? t(scope.dataset.fieldTip, {field}) : '';
     }
 
+    // A native picker is outside the document. Give its options native
+    // titles before it opens, retaining any explanation of the actual value.
+    function optionText(option, help) {
+      const own = option.title;
+      if (own && own !== option.hintPickerTitle && own !== option.label) return said(option, own);
+      return help ? t('Choose {choice}. {help}', {choice: option.label, help}) : '';
+    }
+
+    function preparePicker(select) {
+      if (!select?.matches?.('select')) return;
+      const help = tipTextFor(select);
+      for (const option of select.options) {
+        if (option.title && option.title !== option.hintPickerTitle && option.title !== option.label) continue;
+        const text = optionText(option, help);
+        if (option.title !== text) option.title = text;
+        option.hintPickerTitle = text;
+      }
+    }
+
     function tipTextFor(element) {
+      if (element.matches('option')) {
+        const select = element.closest('select');
+        return optionText(element, select ? tipTextFor(select) : '');
+      }
       if (element.classList.contains('hint-mark')) {
         return (element.hintSources || []).map(noteText).filter(Boolean).join('\n\n');
       }
@@ -453,7 +476,7 @@
     function tipTarget(node) {
       if (!node || node.nodeType !== 1) return null;
       const target = node.closest('[data-tip], [data-tip-name], .hint-mark, [data-panel-close], '
-        + '[aria-description], [aria-describedby], button, a, summary, [role=tab], [role=button], input, select, textarea, label');
+        + '[aria-description], [aria-describedby], button, a, summary, [role=tab], [role=button], input, select, option, textarea, label');
       if (target?.matches('label') && !target.hasAttribute('data-tip')) {
         return target.control || target;
       }
@@ -478,7 +501,10 @@
       /* Keyboard focus earns a tip; focus handed back after a dialog closes
          does not, or the launcher would explain itself every time. */
       const keyboard = (Date.now() - lastNavKeyAt) < 600;
-      if (keyboard) showTip(target, true);
+      if (keyboard) {
+        preparePicker(target);
+        showTip(target, true);
+      }
     }
     function onFocusOut(event) {
       const target = tipTarget(event.target);
@@ -509,6 +535,7 @@
       });
     }
     function onPointerDown(event) {
+      preparePicker(event.target?.closest?.('select'));
       pressedAt = Number.isFinite(event?.clientX) ? { x: event.clientX, y: event.clientY } : null;
       hideTip();
     }
@@ -563,7 +590,7 @@
 
     function convertTitle(node) {
       if (node.namespaceURI && node.namespaceURI !== 'http://www.w3.org/1999/xhtml') return;
-      if (node.matches('iframe, img, abbr, [data-keep-title]')) return;
+      if (node.matches('option, iframe, img, abbr, [data-keep-title]')) return;
       const title = node.getAttribute('title');
       const tipNow = node.getAttribute('data-tip');
       const ours = tipNow === null || tipNow === node.hintTipFromTitle;

@@ -263,3 +263,23 @@ def test_pointer_reflow_cannot_cancel_the_next_controls_pending_tip(page):
       const tip=document.getElementById('ui-tip');
       return tip?.classList.contains('is-visible') && tip.textContent==='Authored tip';
     }""")
+
+
+def test_native_picker_keeps_value_specific_help_and_explains_its_other_options(page):
+    page.eval_on_selector("#look", """select => {
+        select.dataset.tip = 'Choose the colours used to draw the map.';
+        select.add(new Option('Natural'));
+        select.add(new Option('Relief'));
+        select.options[1].title = 'Shade hills according to their elevation.';
+        window.AtlasUiHints.instance.refresh();
+        select.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+    }""")
+    options = page.locator("#look option")
+    assert options.nth(0).get_attribute("title") == "Choose Natural. Choose the colours used to draw the map."
+    assert options.nth(1).get_attribute("title") == "Shade hills according to their elevation."
+    page.eval_on_selector("#look", """select => {
+        select.dataset.tip = 'Choose the printed map colours.';
+        select.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+    }""")
+    assert options.nth(0).get_attribute("title") == "Choose Natural. Choose the printed map colours."
+    assert options.nth(1).get_attribute("title") == "Shade hills according to their elevation."
