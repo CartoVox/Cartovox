@@ -73,6 +73,38 @@ def _wait_for(predicate, page, timeout=30_000):
     return predicate()
 
 
+@pytest.mark.viewports('desktop', 'compact')
+def test_region_feedback_follows_the_current_box_and_language(atlas_page):
+    page = atlas_page.page
+    card = _open_create(page, atlas_page)
+    region = card.locator('[data-earth-region]')
+    status = card.locator('[data-earth-status]')
+    region.select_option('europe')
+    card.locator('[data-earth-tier=quick]').focus()
+    expect(status).to_contain_text('memory')
+    region.select_option('africa')
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    expect(page.locator('html')).to_have_attribute('lang', 'de')
+    expect(status).to_be_hidden()
+
+    region.select_option('box')
+    for key, value in dict(west='0', east='1', south='40', north='40.001').items():
+        card.locator(f'[data-earth-edge={key}]').fill(value)
+    reading = card.locator('[data-earth-box-reading]')
+    limits = 'Each side of an Earth region must be between 10 and 8,000 km.'
+    expect(reading).to_have_text(page.evaluate('key => AtlasInterfaceLanguage.t(key)', limits))
+    requests = []
+    page.on('request', lambda request: requests.append(request.url)
+            if '/real-earth/build' in request.url else None)
+    card.locator('[data-earth-tier=quick]').click()
+    expect(status).to_have_text(reading.inner_text())
+    assert not requests
+    page.evaluate("atlasAppSettings.set({appearance:{language:'en'}})")
+    expect(reading).to_have_text(limits)
+    card.locator('[data-earth-edge=north]').fill('41')
+    expect(reading).to_contain_text('41°N')
+
+
 @pytest.mark.viewports('desktop', 'laptop', 'compact', 'wide')
 def test_real_earth_europe_from_create(atlas_page, monkeypatch):
     page = atlas_page.page

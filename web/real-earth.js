@@ -76,6 +76,7 @@ export async function preview(card, button) {
 }
 
 export function resay(card) {
+  if (selectedRegion(card) === 'box') updateBoxReading(card);
   if (selectedRegion(card) === 'box' && !boxOf(card)) {
     show(card, boxHint(card));
     return true;
@@ -166,7 +167,7 @@ function degree(value, positive, negative) {
 }
 
 function boxHint(card) {
-  return card._earthBoxError || t('Drag between opposite corners or enter the four edges below.');
+  return card._earthBoxError ? t(card._earthBoxError) : t('Drag between opposite corners or enter the four edges below.');
 }
 
 function updateBoxReading(card) {
@@ -177,7 +178,7 @@ function updateBoxReading(card) {
     ? t('Box: {west} to {east}, {south} to {north}', {
       west: degree(box.west, 'E', 'W'), east: degree(box.east, 'E', 'W'),
       south: degree(box.south, 'N', 'S'), north: degree(box.north, 'N', 'S')})
-    : (card._earthBoxError || t('Drag a box on Earth’s map.'));
+    : (card._earthBoxError ? t(card._earthBoxError) : t('Drag a box on Earth’s map.'));
 }
 
 function setupBox(card) {
@@ -210,8 +211,19 @@ function setupBox(card) {
     south: Math.min(a.lat, b.lat), north: Math.max(a.lat, b.lat),
   });
   const change = (box, error = null) => {
+    if (box) {
+      // Use the same centre-latitude measurement as earth_regions.drawn_box.
+      const kmPerDegree = Math.PI * 6371 / 180;
+      const width = (box.east - box.west) * kmPerDegree * Math.cos((box.north + box.south) * Math.PI / 360);
+      const height = (box.north - box.south) * kmPerDegree;
+      if (Math.min(width, height) < 10 || Math.max(width, height) > 8000) {
+        box = null;
+        error = 'Each side of an Earth region must be between 10 and 8,000 km.';
+      }
+    }
     card._earthBoxError = error;
     card._earthPreview = null;
+    delete card.earthPreview;
     card._earthBox = box;
     draw(box);
     updateBoxReading(card);
@@ -221,10 +233,10 @@ function setupBox(card) {
     const box = Object.fromEntries(edges.map(input => [input.dataset.earthEdge, input.valueAsNumber]));
     if (edges.some(input => !input.value)) return change(null);
     if (box.west < -180 || box.east > 180 || box.west >= box.east) {
-      return change(null, t('Choose west and east between −180° and 180°, without crossing the date line.'));
+      return change(null, 'Choose west and east between −180° and 180°, without crossing the date line.');
     }
     if (box.south < -90 || box.north > 90 || box.south >= box.north) {
-      return change(null, t('Enter a southern edge below the northern edge, both between −90° and 90°.'));
+      return change(null, 'Enter a southern edge below the northern edge, both between −90° and 90°.');
     }
     change(box);
   });
@@ -263,6 +275,7 @@ export function wire(card) {
   select.dataset.wired = '1';
   const sync = () => {
     card._earthPreview = null;
+    delete card.earthPreview;
     const box = card.querySelector('[data-earth-box]');
     if (box) box.hidden = selectedRegion(card) !== 'box';
     if (selectedRegion(card) === 'box') setupBox(card);
