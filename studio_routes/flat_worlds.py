@@ -881,7 +881,12 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
         from world.flat_closer import sheet_for
         target_dir = sheet_dir or world_dir
         return Measured(sheet_for(target_dir), world_id=world_id if sheet_dir else None, sheet_dir=sheet_dir)
-    if tail in PASS_THROUGH.get(family, frozenset()):
+    # Opening a ring's World and Write workspaces reads its saved section
+    # notices and lore catalogue. Each shares an endpoint with editing tools.
+    workspace_read = family == "world_actions" and isinstance(body, Mapping) and (
+        (tail == "detail-sections" and body.get("action") in ("note", "list"))
+        or (tail == "lore-import" and body.get("action") == "catalog"))
+    if workspace_read or tail in PASS_THROUGH.get(family, frozenset()):
         if sheet_dir is not None:
             return ScopedSheet(world_id, sheet_dir)
         return None
