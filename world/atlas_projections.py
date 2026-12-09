@@ -125,7 +125,11 @@ def inverse(projection, x, y):
     """Projection units to longitude, latitude and a valid-ground mask."""
     x, y = np.broadcast_arrays(x, y)
     if projection == "orthographic":
-        visible = x*x + y*y <= 1 + 1e-12
+        visible = np.hypot(x, y) <= math.sqrt(1 + 1e-12)
+        # Give vectorized raster readers finite placeholders at masked
+        # pixels, including rejected points from the forward projection.
+        x = np.where(visible, x, 0.0)
+        y = np.where(visible, y, 0.0)
         z = np.sqrt(np.maximum(0, 1 - x*x - y*y))
         return np.arctan2(x, z), np.arcsin(np.clip(y, -1, 1)), visible
     if projection == "winkel-tripel":

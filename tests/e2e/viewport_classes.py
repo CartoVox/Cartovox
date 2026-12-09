@@ -107,6 +107,7 @@ LAYOUT = frozenset({
     "test_city_parity_flow.py",
     "test_city_underground_flow.py",
     "test_city_world_flow.py",
+    "test_classic_atlas_projections_flow.py",
     "test_climate_adjust_flow.py",
     "test_coast_reading_flow.py",
     "test_coastline_detection_flow.py",

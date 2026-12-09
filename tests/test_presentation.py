@@ -117,16 +117,24 @@ class MathsTests(unittest.TestCase):
     def _points(self, projection):
         return self.MERCATOR_POINTS if projection == "mercator" else self.POINTS
 
+    def _visible(self, projection, lon):
+        # The orthographic disc is the hemisphere around the prime meridian.
+        return np.abs(lon) <= 90 if projection == "orthographic" else np.ones(lon.shape, dtype=bool)
+
     def test_forward_and_inverse_are_one_another_in_every_projection(self):
         for projection in pr.PROJECTION_IDS:
             lon, lat = (np.asarray(v, dtype=float) for v in self._points(projection))
+            visible = self._visible(projection, lon)
             fx, fy = pr.forward_fraction(projection, lon, lat)
-            self.assertTrue(np.all((fx >= 0) & (fx <= 1) & (fy >= 0) & (fy <= 1)), projection)
+            for axis in (fx, fy):
+                self.assertTrue(np.all((axis[visible] >= 0) & (axis[visible] <= 1)), projection)
+                self.assertTrue(np.isnan(axis[~visible]).all(), projection)
             back_lon, back_lat, valid = pr.inverse_fraction(projection, fx, fy)
-            self.assertTrue(valid.all(), projection)
-            wrapped = ((back_lon - lon + 180.0) % 360.0) - 180.0
+            np.testing.assert_array_equal(valid, visible, err_msg=projection)
+            self.assertTrue(np.isfinite([back_lon, back_lat]).all(), projection)
+            wrapped = ((back_lon[visible] - lon[visible] + 180.0) % 360.0) - 180.0
             self.assertLess(float(np.abs(wrapped).max()), 1e-6, projection)
-            self.assertLess(float(np.abs(back_lat - lat).max()), 1e-6, projection)
+            self.assertLess(float(np.abs(back_lat[visible] - lat[visible]).max()), 1e-6, projection)
             if projection in pr.POLYHEDRAL_IDS:
                 continue  # unfolded faces, not centred on (0, 0)
             centre = pr.forward_fraction(projection, 0.0, 0.0)
@@ -157,7 +165,7 @@ class MathsTests(unittest.TestCase):
         self.assertTrue(corners.all())
 
     def test_the_sky_outside_the_world_is_known(self):
-        for projection in ("equal-earth", "robinson", "mollweide", "gott"):
+        for projection in ("equal-earth", "robinson", "mollweide", "gott", "orthographic"):
             _lon, _lat, valid = pr.inverse_fraction(projection, [0.0, 0.5], [0.0, 0.5])
             self.assertFalse(valid[0], projection)
             self.assertTrue(valid[1], projection)
@@ -200,13 +208,17 @@ class MathsTests(unittest.TestCase):
                          "the browser offers exactly the studio's projections")
         for projection in pr.PROJECTION_IDS:
             lon, lat = (np.asarray(v, dtype=float) for v in self._points(projection))
+            visible = self._visible(projection, lon)
             fx, fy = pr.forward_fraction(projection, lon, lat)
-            rows = np.asarray(browser[projection], dtype=float)
-            self.assertLess(float(np.abs(rows[:, 0] - fx).max()), 1e-9, projection)
-            self.assertLess(float(np.abs(rows[:, 1] - fy).max()), 1e-9, projection)
-            wrapped = ((rows[:, 2] - lon + 180.0) % 360.0) - 180.0
+            for row, on_sheet in zip(browser[projection], visible, strict=True):
+                if not on_sheet:
+                    self.assertEqual(row, [None, None, None, None], projection)
+            rows = np.asarray(browser[projection], dtype=float)[visible]
+            self.assertLess(float(np.abs(rows[:, 0] - fx[visible]).max()), 1e-9, projection)
+            self.assertLess(float(np.abs(rows[:, 1] - fy[visible]).max()), 1e-9, projection)
+            wrapped = ((rows[:, 2] - lon[visible] + 180.0) % 360.0) - 180.0
             self.assertLess(float(np.abs(wrapped).max()), 1e-6, projection)
-            self.assertLess(float(np.abs(rows[:, 3] - lat).max()), 1e-6, projection)
+            self.assertLess(float(np.abs(rows[:, 3] - lat[visible]).max()), 1e-6, projection)
 
 
 class WarpTests(unittest.TestCase):
@@ -374,7 +386,10 @@ class CatalogueAndRouteTests(unittest.TestCase):
             shown_in_mercator = patch_presentation("w", world, {"projection": "mercator"}, {})
             self.assertEqual(shown_in_mercator.body["projection"], "mercator")
             self.assertEqual(get_presentation("w", world, {}, {}).body["projection"], "mercator")
-            refused = patch_presentation("w", world, {"projection": "orthographic"}, {})
+            saved = patch_presentation("w", world, {"projection": "orthographic"}, {})
+            self.assertEqual(saved.status, 200)
+            self.assertEqual(get_presentation("w", world, {}, {}).body["projection"], "orthographic")
+            refused = patch_presentation("w", world, {"projection": "invented-projection"}, {})
             self.assertEqual(refused.status, 400)
 
     def test_the_creation_option_reaches_the_world_and_the_recipe(self):
@@ -388,7 +403,11 @@ class CatalogueAndRouteTests(unittest.TestCase):
         mercator, error = _atlas_options({"atlas_options": {"projection": "mercator"}})
         self.assertIsNone(error)
         self.assertEqual(mercator["projection"], "mercator")
-        _options, error = _atlas_options({"atlas_options": {"projection": "orthographic"}})
+        options, error = _atlas_options({"atlas_options": {"projection": "orthographic"}})
+        self.assertIsNone(error)
+        self.assertEqual(options["projection"], "orthographic")
+        self.assertEqual(_normalise_atlas_options(options)["projection"], "orthographic")
+        _options, error = _atlas_options({"atlas_options": {"projection": "invented-projection"}})
         self.assertEqual(error.status, 400)
         self.assertEqual(_normalise_atlas_options({"projection": "equal-earth"})["projection"], "equal-earth")
         self.assertEqual(_normalise_atlas_options({})["projection"], "equal-earth")
@@ -524,6 +543,47 @@ class WorldsOwnProjectionTests(unittest.TestCase):
 
 
 class PixelRegistrationTests(unittest.TestCase):
+    def test_orthographic_file_and_in_memory_routes_draw_only_the_visible_disc(self):
+        from studio_routes.parsers import BinaryResponse, FileResponse
+        from studio_routes.world_map_reads import _projected, get_world_file
+
+        # Turn across the date line. A wide band safely on the far side
+        # would reach the middle of the disc if back longitudes were folded
+        # onto the front. Leave room on either side of the actual limb for
+        # the bilinear sampling footprint.
+        centre, width = 150, 240
+        lon = (np.arange(width) + 0.5) * 360 / width - 180
+        source = np.empty((width // 2, width, 3), dtype=np.uint8)
+        near_colour, far_colour = (20, 50, 100), (240, 0, 220)
+        source[:] = near_colour
+        source[:, np.abs(pr.wrap_longitude(lon - centre)) > 100] = far_colour
+        png = io.BytesIO()
+        Image.fromarray(source).save(png, format="PNG")
+        data = png.getvalue()
+
+        with tempfile.TemporaryDirectory() as world:
+            world = os.path.realpath(world)
+            with open(os.path.join(world, "02_biomes.png"), "wb") as handle:
+                handle.write(data)
+            pr.save_presentation(world, {"projection": "orthographic", "central_meridian": centre})
+            query = {"projection": ["world"], "caption": ["0"]}
+            file_response = get_world_file("fixture", world, query, {"path": "02_biomes.png"})
+            self.assertIsInstance(file_response, FileResponse)
+            memory_response = _projected(BinaryResponse(data, "image/png"), world, query)
+            self.assertIsInstance(memory_response, BinaryResponse)
+            with Image.open(file_response.path) as image:
+                self.assertEqual(image.mode, "RGBA")
+                self.assertEqual(image.size, (width, width))
+                pixels = np.asarray(image)
+            with Image.open(io.BytesIO(memory_response.body)) as image:
+                np.testing.assert_array_equal(np.asarray(image), pixels)
+
+        axis = (np.arange(width) + 0.5) * 2 / width - 1
+        disc = (axis[:, None] ** 2 + axis ** 2) <= 1
+        np.testing.assert_array_equal(pixels[..., 3], np.where(disc, 255, 0))
+        self.assertTrue(np.all(pixels[disc, :3] == near_colour))
+        self.assertTrue(np.all(pixels[~disc] == 0))
+
     def test_a_polar_colour_edge_is_geography_and_is_never_trimmed(self):
         from PIL import ImageDraw
         sheet = Image.new("RGB", (720, 360), (90, 140, 200))
@@ -549,7 +609,10 @@ class PixelRegistrationTests(unittest.TestCase):
             for lat in (-60, 0, 60):
                 y = int((90 - lat) * 2)
                 draw.line([(0, y), (719, y)], fill=(255, 0, 0), width=3)
-            draw.line([(540, 0), (540, 359)], fill=(0, 255, 0), width=3)
+            # At 90° the orthographic meridian is the limb, where a thin
+            # line can be smaller than a pixel. Use a visible interior
+            # meridian to test spatial registration in every projection.
+            draw.line([(480, 0), (480, 359)], fill=(0, 255, 0), width=3)
             captioned = clean.copy()
             _caption(captioned, "Northern pixels still exist")
             source = os.path.join(world, "01_relief.png")
@@ -566,7 +629,7 @@ class PixelRegistrationTests(unittest.TestCase):
                         y, x = round(float(fy) * h), round(float(fx) * w)
                         patch = pixels[max(0,y-2):y+3, x-2:x+3]
                         self.assertTrue(((patch[...,0] > 200) & (patch[...,1] < 60)).any(), (projection,lat))
-                    fx, fy = pr.forward_fraction(projection, 90, -30)
+                    fx, fy = pr.forward_fraction(projection, 60, -30)
                     y, x = round(float(fy) * h), round(float(fx) * w)
                     patch = pixels[y-2:y+3, x-2:x+3]
                     self.assertTrue(((patch[...,1] > 200) & (patch[...,0] < 60)).any(), projection)
