@@ -14315,6 +14315,7 @@
   <template id="real-earth-choices">
     <h3 data-i18n="Real Earth">Real Earth</h3>
     <p data-i18n="Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.">Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.</p>
+    <label><input type="checkbox" data-earth-names checked title="Keep real terrain names. Rivers, lakes and deserts keep theirs where they coincide." data-i18n-attrs="title"> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
     <!-- K5c places its Earth mode choice above this location control. Both share the tiers below. -->
     <label class="real-earth-region"><span data-i18n="Where">Where</span>
       <select data-earth-region title="Choose the whole globe, a named region, or your own bounds." data-i18n-attrs="title">
@@ -14345,7 +14346,6 @@
         <label><span data-i18n="North">North</span><input type="number" step="any" min="-90" max="90" data-earth-edge="north" title="Latitude in degrees, from −90 to 90." data-i18n-attrs="title"></label>
       </div>
     </figure>
-    <label><input type="checkbox" data-earth-names checked title="Keep real terrain names. Rivers, lakes and deserts keep theirs where they coincide." data-i18n-attrs="title"> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
     <div class="real-earth-tiers">
       <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build on a 720 × 360 globe." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
       <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build on a 1440 × 720 globe for finer ground." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>

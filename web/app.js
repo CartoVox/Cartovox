@@ -842,7 +842,8 @@ for (const card of document.querySelectorAll('[data-earth-card]')) {
     earthButton.setAttribute('aria-expanded', String(open));
     if (open) {
       import('./real-earth.js').then(module => module.wire(earthCard));
-      earthCard.querySelector('select, input, button')?.focus();
+      const firstChoice = earthCard.querySelector('[data-earth-mode]:checked') || earthCard.querySelector('[data-earth-region]');
+      firstChoice?.focus();
     }
   };
   earthButton?.addEventListener('click', () => showEarth(earthCard.hidden));
