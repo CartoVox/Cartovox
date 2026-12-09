@@ -157,6 +157,12 @@ def test_docked_planet_tiles_and_simulation_help_fit(atlas_page):
         page.locator(selector).first.wait_for(state='attached')
         rows = [row for row in scan(page) if selector in row['selector']]
         assert not rows, format_rows(rows)
+    page.set_viewport_size({'width': 1440, 'height': 900})
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    page.locator('#brief-tab-planet').click()
+    expect(page.locator('#planet-pills')).to_contain_text('Treibhausozean')
+    rows = [row for row in scan(page) if '#planet-pills' in row['selector']]
+    assert not rows, format_rows(rows)
 
 
 @pytest.mark.viewports("desktop", reason="hover help follows the active candidate and brush controls")
