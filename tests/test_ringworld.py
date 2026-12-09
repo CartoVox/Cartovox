@@ -274,6 +274,30 @@ def test_engineering_readout_materials_stability_and_gravity_with_height():
     assert ringworld.gravity_at(1000, 9.8, 1) == 0 and ringworld.gravity_at(0, 9.8, 1) == 9.8
 
 
+def test_the_keel_is_carried_by_the_floors_hoop_tension():
+    """v**2 for a bare floor; a keel adds its share of a 1 km structural floor."""
+    speed = 4.37
+    bare = (speed * 1000) ** 2
+    assert ringworld.FLOOR_STRUCTURE_KM == 1.0
+    assert ringworld.hoop_specific_strength(speed) == pytest.approx(bare)
+    assert ringworld.hoop_specific_strength(speed, 0) == pytest.approx(bare)
+    for keel in (0.5, 1.25, 8.0):
+        assert ringworld.hoop_specific_strength(speed, keel) == pytest.approx(bare * (1 + keel))
+    # A negative keel cannot add load.
+    assert ringworld.hoop_specific_strength(speed, -3) == pytest.approx(bare)
+    # The reading follows properties(): sparse without a keel, heavier with one.
+    plain = ringworld.properties(PlanetConfig(**ringworld.settings({})))
+    assert "keel_thickness_km" not in plain
+    assert ringworld.engineering(plain, 1500)["hoop_specific_strength_jkg"] == pytest.approx(
+        (plain["speed_kms"] * 1000) ** 2)
+    keeled = ringworld.properties(PlanetConfig(**ringworld.settings({"ring_keel_thickness_km": 1.25})))
+    out = ringworld.engineering(keeled, 1500)
+    assert out["hoop_specific_strength_jkg"] == pytest.approx((keeled["speed_kms"] * 1000) ** 2 * 2.25)
+    assert out["material"] == "nanotubes"
+    heavier = ringworld.properties(PlanetConfig(**ringworld.settings({"ring_keel_thickness_km": 2.0})))
+    assert ringworld.engineering(heavier, 1500)["material"] == "beyond"
+
+
 def test_spill_mountains_are_optional_periodic_and_leave_default_rims_alone():
     from world.flat_tectonics import build
     grid = PlanarGrid(240, 40, 50, edge="ring")
@@ -378,22 +402,25 @@ def test_create_panel_physics_matches_the_server(tmp_path):
     from pathlib import Path
     from tests.node_helpers import run_node
     module = Path(__file__).resolve().parents[1] / "web" / "ringworld-create.js"
-    cases = [(1909.86, 9.80665, 1500, 4.37), (1909.86, 9.80665, 50000, 4.37), (4.0, 9.8, 4000, .2),
-             (6366.2, 3.0, 20000, 4.3)]
+    cases = [(1909.86, 9.80665, 1500, 4.37, 0), (1909.86, 9.80665, 50000, 4.37, 1.25),
+             (4.0, 9.8, 4000, .2, 0.4), (6366.2, 3.0, 20000, 4.3, 8.0)]
     script = f"""
       global.window = {{}};
       require({json.dumps(str(module))});
-      const rows = {json.dumps(cases)}.map(([r, g, h, v]) => window.AtlasRingworldCreate.physics(
-        {{radius_km: r, gravity: g, rim_m: h, speed_kms: v}}));
+      const rows = {json.dumps(cases)}.map(([r, g, h, v, k]) => window.AtlasRingworldCreate.physics(
+        {{radius_km: r, gravity: g, rim_m: h, speed_kms: v, keel_km: k}}));
       process.stdout.write(JSON.stringify(rows));
     """
     rows = run_node(script)
-    for (radius, gravity, rim, speed), row in zip(cases, rows):
+    for (radius, gravity, rim, speed, keel), row in zip(cases, rows):
         assert row["air_retained"] == pytest.approx(ringworld.air_retained(rim, gravity, radius, 288.15), rel=1e-9)
         assert row["scale_height_km"] == pytest.approx(ringworld.scale_height_km(gravity, 288.15))
         spec = {"radius_km": radius, "gravity_ms2": gravity, "speed_kms": speed, "width_km": 1,
-                "light_source": "central", "spin_gravity_ms2": gravity, "circumference_km": 1}
-        assert row["material"] == ringworld.engineering(spec, rim)["material"]
+                "light_source": "central", "spin_gravity_ms2": gravity, "circumference_km": 1,
+                **({"keel_thickness_km": keel} if keel else {})}
+        expected = ringworld.engineering(spec, rim)
+        assert row["material"] == expected["material"]
+        assert row["hoop_specific_strength_jkg"] == pytest.approx(expected["hoop_specific_strength_jkg"])
 
 
 def test_rim_transit_going_is_the_authors_pace_on_the_line_and_a_walk_off_it():

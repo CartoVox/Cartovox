@@ -16,20 +16,25 @@
     return node;
   };
   /* The habitat's engineering, as world/ringworld.py reckons it for a built
-     ring (air_retained, engineering): the share of an isothermal
-     atmosphere below the rim walls' tops in the spin's falling gravity, and
-     the specific strength the spinning floor's hoop tension asks (rim speed
-     squared). Create assumes a 15 Celsius belt before the ring is built. */
+     ring (air_retained, engineering, hoop_specific_strength): the share of
+     an isothermal atmosphere below the rim walls' tops in the spin's falling
+     gravity, and the specific strength the spinning floor's hoop tension
+     asks. A thin ring carrying only itself needs rim speed squared; a keel
+     beneath the floor is dead mass the floor also carries, so it adds its
+     share of the floor's 1 km structural slab. Create assumes a 15 Celsius
+     belt before the ring is built. */
   const AIR_MOLAR_KG = 0.0289644;
   const GAS_CONSTANT = 8.314462618;
   const AIR_HELD_WARNING = 0.99;
   const NOMINAL_SURFACE_K = 288.15;
+  const FLOOR_STRUCTURE_KM = 1;
   const MATERIALS = [['steel', 2.5e5], ['kevlar', 2.5e6], ['carbon_fibre', 3.5e6], ['nanotubes', 4.7e7]];
   const MATERIAL_WORDS = {
     steel: 'High-strength steel', kevlar: 'Aramid fibre', carbon_fibre: 'Carbon fibre',
     nanotubes: 'Carbon nanotubes', beyond: 'Beyond known materials',
   };
-  function habitatPhysics({radius_km, gravity, rim_m, speed_kms, air_holder, temperature_k = NOMINAL_SURFACE_K}) {
+  function habitatPhysics({radius_km, gravity, rim_m, speed_kms, air_holder, keel_km = 0,
+    temperature_k = NOMINAL_SURFACE_K}) {
     const radius = radius_km * 1000;
     const rst = GAS_CONSTANT * temperature_k / AIR_MOLAR_KG;
     let held = 0;
@@ -39,7 +44,7 @@
       const potential = gravity * (rim_m - rim_m * rim_m / (2 * radius));
       held = -Math.expm1(-potential / rst) / -Math.expm1(-gravity * radius / (2 * rst));
     }
-    const need = (speed_kms * 1000) ** 2;
+    const need = (speed_kms * 1000) ** 2 * (1 + Math.max(0, keel_km) / FLOOR_STRUCTURE_KM);
     return {
       air_retained: held, air_warning: held < AIR_HELD_WARNING, closed_ends: closed,
       scale_height_km: rst / gravity / 1000, hoop_specific_strength_jkg: need,
@@ -960,8 +965,9 @@
       const wearFactor = {none: 1, weathered: .90, ancient: .70}[wear.value];
       const crest = field ? 0 : rim.valueAsNumber * wearFactor;
       const dome = air.value === 'dome';
+      const keelKm = keel.validity.valid ? keel.valueAsNumber : 0;
       const habitat = habitatPhysics({radius_km: radius, gravity: gravity.valueAsNumber, rim_m: crest, air_holder: air.value,
-        speed_kms: tau * radius / (3600 * hours)});
+        speed_kms: tau * radius / (3600 * hours), keel_km: keelKm});
       const percent = value => figure(value * 100, {maximumFractionDigits: 2});
       const lines = [field ? t('A transparent field holds the air at both edges: walk to the rim and look out into space.')
         : dome ? t('The roof seals both ends and holds all the air.')
@@ -975,8 +981,10 @@
       lines.push(t('Floor material needed: {strength} MJ/kg ({material})', {
         strength: format(habitat.hoop_specific_strength_jkg / 1e6), material: t(MATERIAL_WORDS[habitat.material]),
       }));
-      if (keel.valueAsNumber > 0) {
-        lines.push(t('Keel thickness describes the foundation below the floor. The hoop estimate uses rim speed alone.'));
+      if (keelKm > 0) {
+        lines.push(t('The {thickness} keel adds {share}% to the hoop load the floor carries.', {
+          thickness: distance(keelKm), share: format(keelKm / FLOOR_STRUCTURE_KM * 100),
+        }));
       }
       if (light.value === 'central') lines.push(t('A ring round its own sun drifts off-centre without station-keeping thrusters.'));
       if (overridden && (lore.value.trim() || Math.abs(acceleration - gravity.valueAsNumber) > 1e-6 * gravity.valueAsNumber)) {
@@ -1013,7 +1021,7 @@
         ? {activeIndex: activeRingIndex, rings: systemRings.map(ringStageSummary)} : null;
       if (stage && shown.every(value => Number.isFinite(value) && value >= 0) && radius > 0 && width.valueAsNumber > 0) {
         stage.update({width_km: width.valueAsNumber, radius_km: radius, rim_km: crest / 1000, field,
-          keel_km: keel.validity.valid ? keel.valueAsNumber : 0,
+          keel_km: keelKm,
           holder: air.value, edge: edge.value, wear: field ? 'none' : wear.value,
           sectionChoices: [air.value === 'terraces' || dome ? air.selectedOptions[0].text : '',
             edge.value === 'natural' ? '' : edge.selectedOptions[0].text,

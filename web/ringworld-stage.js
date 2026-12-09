@@ -113,8 +113,12 @@
   // One nominal rim profile in kilometres. The shore widths and design depths
   // follow finish_rims in world/ringworld.py, before it resolves the terrain
   // and rounds to grid cells. A spillway profile passes through a chute.
-  // Heights are measured inward from the floor datum.
-  function rimProfile({width_km: width, radius_km: radius, rim_km, field, holder, edge, sea_share = 0, keel_km = 0}) {
+  // Heights are measured inward from the floor datum. ``air`` is the scale
+  // height the section draws above the floor; ``depth`` is the designed
+  // terrain between the floor and the keel, which the sea replaces where it
+  // lies.
+  function rimProfile({width_km: width, radius_km: radius, rim_km, field, holder, edge, sea_share = 0,
+    keel_km = 0, air_km = 0}) {
     const crest = field ? 0 : Math.min(rim_km, radius);
     const terraces = crest > 0 && holder === 'terraces';
     const toe = crest > 0 ? width * (terraces ? .08 : .04) : 0;
@@ -136,7 +140,8 @@
     if (reach > 0) strips.push({kind: 'shore', x0: toe + sea, x1: toe + sea + reach,
       top: [0, 0], bottom: [-depth, 0]});
     // The foundation begins below the illustrated channel and shoreline.
-    return {width, crest, terraces, sea, reach, edge, depth, keel: keel_km, edgeEnd: toe + sea + reach, strips};
+    return {width, crest, terraces, sea, reach, edge, depth, keel: keel_km, air: Math.max(0, air_km),
+      edgeEnd: toe + sea + reach, strips};
   }
 
   /* The overview fits the rim and keel at one scale. Break the span to
@@ -166,11 +171,14 @@
 
   function rimInset(profile, overviewScale) {
     const span = profile.edgeEnd + profile.width * .06;
-    const height = profile.crest + profile.depth + profile.keel;
+    // The magnified panel fits the air the section draws as well as the wall,
+    // terrain and keel, all at the one scale.
+    const above = Math.max(profile.crest, profile.air * 3);
+    const height = above + profile.depth + profile.keel;
     const scale = Math.min(328 / span, 126 / height);
     // A round physical length that occupies between 12 and 120 SVG units.
     const bar = 10 ** Math.floor(Math.log10(120 / scale));
-    return {span, scale, magnification: scale / overviewScale, bar};
+    return {span, above, scale, magnification: scale / overviewScale, bar};
   }
 
   function layerLabels(profile) {
@@ -178,6 +186,8 @@
     if (profile.crest > 0) labels.push(['wall', profile.terraces
       ? t('Terraced wall {height}, four steps of {step}', {height: distance(profile.crest), step: distance(profile.crest / 4)})
       : t('Rim walls {height}', {height: distance(profile.crest)})]);
+    if (profile.air > 0) labels.push(['air', t('Air thins by half every {height}', {height: distance(profile.air * Math.LN2)})]);
+    if (profile.depth > 0) labels.push(['terrain', t('Terrain {depth} deep below the floor', {depth: distance(profile.depth)})]);
     if (profile.sea > 0) labels.push(['sea', t('Rim sea at least {width} wide', {width: distance(profile.sea)})]);
     if (profile.reach > 0) labels.push(['shore', profile.edge === 'shelves'
       ? t('Shelf {width} wide, {depth} deep at its outer edge', {width: distance(profile.reach), depth: distance(profile.depth)})
@@ -206,6 +216,11 @@
       const d = points.map(([x, y]) => project(x, y).join(' ')).join(' L ');
       parent.append(svgNode('path', {d: `M ${d} Z`, class: `ring-layer ring-layer-${kind}`}));
     };
+    if (profile.depth > 0) {
+      // The designed terrain between the floor datum and the keel; the sea
+      // and shore strips drawn later replace it where they lie.
+      region([[0, 0], [span, 0], [span, -profile.depth], [0, -profile.depth]], 'terrain');
+    }
     if (profile.keel > 0) {
       region([[0, -profile.depth], [span, -profile.depth], [span, -profile.depth - profile.keel],
         [0, -profile.depth - profile.keel]], 'keel');
@@ -230,13 +245,18 @@
     const inset = rimInset(profile, g.scale);
     const {side, width} = SECTION;
     const y = g.viewBox[3] + 6;
-    const floorY = y + 33 + profile.crest * inset.scale;
+    const floorY = y + 33 + inset.above * inset.scale;
     const barY = floorY + (profile.depth + profile.keel) * inset.scale + 14;
     const detail = svgNode('g', {class: 'ring-section-inset'});
     detail.append(svgNode('rect', {x: side, y, width: width - 2 * side, height: barY + 19 - y,
       rx: 4, class: 'ring-section-inset-frame'}));
     detail.append(svgNode('text', {x: side + 12, y: y + 19, class: 'ring-section-label'},
       t('Magnified rim detail · {factor}×', {factor: figure(inset.magnification, {maximumFractionDigits: 1})})));
+    if (profile.air > 0) {
+      const airTop = floorY - profile.air * 3 * inset.scale;
+      detail.append(svgNode('rect', {x: side + 12, y: airTop, width: inset.span * inset.scale,
+        height: floorY - airTop, fill: `url(#${svg.dataset.gradient})`, class: 'ring-section-air'}));
+    }
     drawRim(detail, profile, side + 12, null, floorY, inset.scale, inset.span);
     const barStart = side + 12;
     const barEnd = barStart + inset.bar * inset.scale;
@@ -1308,8 +1328,8 @@ void main() {
   }
 
   root.AtlasRingworldStage = Object.freeze({
-    greatCircle, circlePoint, seamPhase, beltFootprint, rimProfile, rimInset, sectionGeometry, cutawayMesh,
-    drawSection, drawSystem, systemBandsMesh, createStage, createPicker,
+    greatCircle, circlePoint, seamPhase, beltFootprint, rimProfile, rimInset, layerLabels, sectionGeometry,
+    cutawayMesh, drawSection, drawSystem, systemBandsMesh, createStage, createPicker,
     reducedMotion, REASONS,
   });
 })();

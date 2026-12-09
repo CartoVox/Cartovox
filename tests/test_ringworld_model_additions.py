@@ -359,7 +359,7 @@ def test_roof_seals_low_walls_and_optional_choices_stay_sparse(tmp_path):
             ringworld.settings({key: 'unrecognised'})
 
 
-def test_keel_is_a_sparse_section_dimension_with_no_structural_load_model(tmp_path):
+def test_keel_is_a_sparse_section_dimension_carried_in_the_hoop_reading(tmp_path):
     from studio_routes.flat_worlds import generate_body
     from world.config import LIMITS, load_saved_config, write_world_config
 
@@ -381,5 +381,7 @@ def test_keel_is_a_sparse_section_dimension_with_no_structural_load_model(tmp_pa
     assert report['is_current'] and restored.ring_keel_thickness_km == 1.25
     keel_spec = ringworld.properties(restored)
     assert keel_spec == dict(bare_spec, keel_thickness_km=1.25)
-    assert ringworld.engineering(keel_spec, keel_spec['rim_height_m']) == ringworld.engineering(
-        bare_spec, bare_spec['rim_height_m'])
+    bare = ringworld.engineering(bare_spec, bare_spec['rim_height_m'])
+    keeled = ringworld.engineering(keel_spec, keel_spec['rim_height_m'])
+    assert keeled['hoop_specific_strength_jkg'] == pytest.approx(bare['hoop_specific_strength_jkg'] * 2.25)
+    assert keeled['air_retained'] == bare['air_retained']

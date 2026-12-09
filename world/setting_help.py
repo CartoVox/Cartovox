@@ -1258,7 +1258,7 @@ DEFINITIONS: Dict[str, str] = {
     "ring_air_holder": "Terraced walls rise in four steps. A roof seals the belt. A field leaves the edges open.",
     "ring_edge_treatment": "Shelves slope into shallow water. Spillways alternate channels with raised headlands.",
     "ring_wall_wear": "Lower the original wall height to show wear, or keep the walls at their built height.",
-    "ring_keel_thickness_km": "Foundation thickness below the floor for the section and cutaway. Zero omits it.",
+    "ring_keel_thickness_km": "Foundation thickness below the floor, drawn in the section and cutaway and counted in the floor's hoop load. Zero omits it.",
     "ring_globe_mode": "Copy one great circle of a saved globe at its own scale, or "
                        "stretch the whole globe onto the belt: its poles run along "
                        "the rims and its north-south is squeezed against its east-west.",

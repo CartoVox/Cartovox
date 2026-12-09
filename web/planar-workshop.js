@@ -56,7 +56,7 @@
     ring_edge_treatment: "Shelves slope into shallow water. Spillways alternate channels with raised headlands.",
     ring_wall_wear: "Lower the original wall height to show wear, or keep the walls at their built height.",
     ring_rim_height_m: "Height of the walls along both rims. Walls lower than about 40 km cannot hold 99% of an Earth-like atmosphere.",
-    ring_keel_thickness_km: "Foundation thickness below the floor for the section and cutaway. Zero omits it.",
+    ring_keel_thickness_km: "Foundation thickness below the floor, drawn in the section and cutaway and counted in the floor's hoop load. Zero omits it.",
     ring_transit_kmh: "Speed of the maglev along both rims in the Journey Lab. Zero leaves the ring without one.",
     ring_spill_mountains: "Spill mountains: sediment pumped from the seas and piled against the walls.",
     scale: "Choose a habitat size. The 1 AU example maps a 40,000 km stretch of a ring with a radius of one astronomical unit.",

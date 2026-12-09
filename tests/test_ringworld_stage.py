@@ -184,6 +184,12 @@ def test_the_loupe_and_cutaway_share_the_rim_dimensions_at_one_au():
     assert inset["scale"] > section["scale"]
     assert 12 <= inset["bar"] * inset["scale"] <= 120
     assert inset["scale"] / section["scale"] == pytest.approx(inset["magnification"])
+    # The panel fits three scale heights of air over the 9 km wall, and every
+    # layer is drawn at the one inset scale: nothing is clamped on its own.
+    assert profile["air"] == 8.4 and profile["depth"] == .06
+    assert inset["above"] == pytest.approx(8.4 * 3)
+    assert inset["scale"] == pytest.approx(min(328 / inset["span"],
+      126 / (inset["above"] + profile["depth"] + profile["keel"])))
     assert profile["strips"][:4] == [
         {"kind": "wall", "x0": i * 160, "x1": (i + 1) * 160,
          "top": [9 - i * 2.25] * 2, "bottom": [0, 0]} for i in range(4)]
@@ -196,6 +202,26 @@ def test_the_loupe_and_cutaway_share_the_rim_dimensions_at_one_au():
     keel = cap[cap[:, 0] == 5, 2]
     assert keel.max() == pytest.approx(-.06, abs=1e-6)
     assert np.ptp(keel) == pytest.approx(.125, abs=1e-6)
+
+
+def test_the_inset_names_walls_air_terrain_seas_and_the_keel_with_model_dimensions():
+    labels = run_node(f"""
+      globalThis.AtlasFormatting = {{localeString: (value, options) => Number(value).toLocaleString('en-US', options)}};
+      globalThis.AtlasInterfaceLanguage = {{t: (key, values) => key.replace(
+        /\\{{(\\w+)\\}}/g, (_, name) => values[name] ?? '')}};
+      require({json.dumps(str(STAGE))});
+      process.stdout.write(JSON.stringify(globalThis.AtlasRingworldStage.layerLabels(
+        globalThis.AtlasRingworldStage.rimProfile({{width_km: 12000, radius_km: 1909.86, rim_km: 50,
+          holder: 'walls', edge: 'shelves', sea_share: .02, air_km: 8.4, keel_km: 1.25}}))));
+    """)
+    assert labels == [
+        ['wall', 'Rim walls 50 km'],
+        ['air', 'Air thins by half every 5.822 km'],
+        ['terrain', 'Terrain 60 m deep below the floor'],
+        ['sea', 'Rim sea at least 240 km wide'],
+        ['shore', 'Shelf 960 km wide, 60 m deep at its outer edge'],
+        ['keel', 'Keel 1.25 km thick'],
+    ]
 
 
 def test_the_section_has_no_keel_or_wall_under_a_field_by_default():

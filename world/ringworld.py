@@ -472,6 +472,24 @@ NOMINAL_SURFACE_K = 288.15
 MATERIALS = (("steel", 2.5e5), ("kevlar", 2.5e6), ("carbon_fibre", 3.5e6),
              ("nanotubes", 4.7e7))
 
+#: The ring's load-bearing floor is taken as this many km of its own material.
+#: A foundation keel beneath the floor is dead mass the floor's hoop tension
+#: also carries, so it raises the specific strength the floor needs.
+FLOOR_STRUCTURE_KM = 1.0
+
+
+def hoop_specific_strength(speed_kms, keel_km=0.0):
+    """The specific strength a ring's floor needs, J/kg.
+
+    A thin ring carrying only itself needs ``v**2`` (the classic hoop
+    tension of a rotating ring). A keel beneath the floor adds mass to every
+    metre of the floor's hoop tension without adding tensile area: with the
+    floor a :data:`FLOOR_STRUCTURE_KM`-thick slab of the chosen material, a
+    ``keel_km`` foundation raises the need to
+    ``v**2 * (1 + keel_km / FLOOR_STRUCTURE_KM)``.
+    """
+    return (speed_kms * 1000) ** 2 * (1 + max(0.0, float(keel_km)) / FLOOR_STRUCTURE_KM)
+
 
 def scale_height_km(gravity, temperature_k):
     """The isothermal atmosphere's scale height H = R T / (M g), km."""
@@ -531,12 +549,13 @@ def engineering(spec, rim_m, temperature_k=NOMINAL_SURFACE_K, peak_m=None, trans
     ``spec`` is :func:`properties`. The floor's hoop stress: a thin ring
     spinning at rim speed v carries a tension whose specific strength
     (strength over density) must be at least v**2 (J/kg), before the weight
-    of the soil, seas and air it holds up. An author's override (another
-    source of gravity) is reported, never refused."""
+    of the soil, seas and air it holds up. A keel beneath the floor adds its
+    mass to that tension (:func:`hoop_specific_strength`). An author's
+    override (another source of gravity) is reported, never refused."""
     radius = spec["radius_km"]
     gravity = spec["gravity_ms2"]
     held = 1.0 if spec.get("air_holder") in ("field", "dome") else air_retained(rim_m, gravity, radius, temperature_k)
-    need = (spec["speed_kms"] * 1000) ** 2
+    need = hoop_specific_strength(spec["speed_kms"], spec.get("keel_thickness_km", 0.0))
     material = next((name for name, strength in MATERIALS if strength >= need), "beyond")
     belt = spec["width_km"]
     out = {
