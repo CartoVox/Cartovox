@@ -566,7 +566,8 @@
       'sky-observatory', 'sky-dates', 'terrain-foundation-dialog', 'seasonal-plates-dialog',
       'voxel-dialog', 'oblique-dialog', 'mountain-sketch-modal', 'place-finder',
       'world-bible-dialog', 'atlas-pdf-modal', 'vector-map-modal', 'polyhedral-map-modal',
-      'schematic-map-modal', 'treasure-map-dialog'];
+      'schematic-map-modal', 'treasure-map-dialog', 'flat-world-edit-dialog', 'flat-world-variant-dialog',
+      'ringworld-edit-dialog', 'ringworld-variant-dialog', 'folded-belt'];
     const watchedSheets = new WeakSet();
     function wireSheet(host) {
       const modal = editors.includes(host.id);
