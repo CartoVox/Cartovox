@@ -164,7 +164,7 @@
       if (right <= left || bottom <= top) return;
       const groups = {left: [], right: [], bottom: [], floating: []};
       for (const e of panels.values()) {
-        const shown = visible(e.panel) && !e.panel.classList.contains('is-panel-collapsed')
+        const shown = (!e.enabled || e.enabled()) && visible(e.panel) && !e.panel.classList.contains('is-panel-collapsed')
           && (e.panel.tagName !== 'DETAILS' || e.panel.open);
         const side = zone(e);
         if (shown && side !== 'home') {
@@ -383,7 +383,7 @@
       if (before) before.before(grip);
       else head.append(grip);
       head.classList.add('map-panel-handle');
-      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, instrument: options.instrument, sheetOnPhone: options.sheetOnPhone, onChange: options.onChange};
+      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, instrument: options.instrument, sheetOnPhone: options.sheetOnPhone, onChange: options.onChange, enabled: options.enabled};
       if (e.external) panel.classList.add('world-panel-external');
       panels.set(key, e);
       if (!options.nativeFold) {
@@ -396,8 +396,8 @@
         });
         foldState(e);
       }
-      const handle = ev => ev.target.closest('.map-panel-grip') === grip ||
-        !ev.target.closest('button,a,input,select,textarea,label,[contenteditable="true"],[role="tab"]');
+      const handle = ev => (!e.enabled || e.enabled()) && (ev.target.closest('.map-panel-grip') === grip ||
+        !ev.target.closest('button,a,input,select,textarea,label,[contenteditable="true"],[role="tab"]'));
       head.addEventListener('pointerdown', ev => {
         if (ev.button !== 0 || drag || !visible(layout) || !handle(ev)) return;
         sync(); if (!area) return;
@@ -495,10 +495,12 @@
       ['world-context-panel','.world-overview-head','left'], ['generated-map-library','.map-browser-summary','left'],
       ['render-preview-stage','.render-preview-stage-head','right',false,true], ['map-measure-panel','.map-measure-copy','bottom'],
       ['keyboard-map-control','summary','right',true], ['flat-world-card','.panel-head','right'], ['world-planet','.panel-head','right',true,true],
+      ['map-build-preview','figcaption','right',true,true],
     ];
     for (const [id, selector, home, nativeFold, ambient] of extra) {
       const panel = doc.getElementById(id), head = panel?.querySelector(selector);
-      if (head) shared.attach(panel, {head, home, nativeFold, ambient, sheetOnPhone:id === 'render-preview-stage'});
+      if (head) shared.attach(panel, {head, home, nativeFold, ambient,
+        sheetOnPhone:id === 'render-preview-stage' || id === 'map-build-preview'});
     }
     function watchHeading(panel, selector, home) {
       if (!panel) return;
@@ -510,6 +512,20 @@
       new win.MutationObserver(mount).observe(panel, {childList:true});
     }
     watchHeading(doc.getElementById('place-canon-drawer'), '.explorer-panel-head', 'right');
+    // A local Sculpt rebuild shares its progress component with the global
+    // build screen. Only its beside-map presentation is a map panel.
+    const progress = doc.getElementById('generation-modal');
+    if (progress) {
+      const beside = () => progress.classList.contains('is-beside-map');
+      const update = () => {
+        const panel = progress.querySelector('.modal-content'), head = panel?.querySelector('.modal-head');
+        if (head && beside()) shared.attach(panel, {head, key:'map-build-progress', home:'right', nativeFold:true, enabled:beside});
+        if (head) head.classList.toggle('map-panel-handle', beside());
+        shared.sync();
+      };
+      new win.MutationObserver(update).observe(progress, {attributes:true, attributeFilter:['class']});
+      update();
+    }
     // The map controller builds these instruments and the modeless society
     // sheets on first use. Observe their immediate hosts, never the map tiles.
     const instruments = [

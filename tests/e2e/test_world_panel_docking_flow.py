@@ -244,3 +244,31 @@ def test_open_planet_card_uses_a_phone_sheet(atlas_page):
     if planet.evaluate("el => el.classList.contains('is-folded')"):
         planet.locator('#btn-unfold-planet:visible, #btn-fold-planet:visible').first.click()
     check_panel(page, planet, 'bottom')
+
+
+@pytest.mark.viewports('desktop', reason='the two map presentations of a local rebuild')
+def test_a_local_build_picture_and_its_progress_card_can_move(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    # Supply a checkpoint to the same presenter that receives job updates.
+    # Use the saved world's real picture without starting a long rebuild.
+    page.evaluate("""() => generationJobsDomain.render({world_id:state.activeWorldId,
+      kind:'resimulate', status:'running', progress:30, live_preview:{
+        stage:'climate', file:'01_relief.png', label:'Rain and warmth', index:2, count:4}})""")
+    picture = page.locator('#map-build-preview')
+    picture.locator('.map-panel-grip').press('Enter')
+    check_panel(page, picture, 'left')
+    picture.locator('#btn-map-build-preview-close').click()
+    expect(picture).to_be_hidden()
+    page.evaluate("""() => {
+      const modal = document.getElementById('generation-modal');
+      setBesideMap(modal, true);
+      modal.classList.remove('hidden');
+    }""")
+    progress = page.locator('#generation-modal .modal-content')
+    check_panel(page, progress, 'right')
+    progress.locator('.map-panel-grip').press('Enter')
+    check_panel(page, progress, 'bottom')
+    page.evaluate("setBesideMap(document.getElementById('generation-modal'), false)")
+    expect(progress.locator('.map-panel-grip')).to_be_hidden()
+    expect(progress).not_to_have_attribute('data-panel-dock', 'bottom')

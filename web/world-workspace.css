@@ -3039,6 +3039,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #tab-studio .is-panel-dragging { z-index: 20; }
 :is(#app,body) .map-panel-handle { cursor: grab; touch-action: none; pointer-events: auto; }
 :is(#app,body) .map-panel-grip { display: inline-grid; place-items: center; touch-action: none; }
+#generation-modal:not(.is-beside-map) .map-panel-grip { display: none; }
 #app [data-panel-dock].is-panel-folded { height: auto; max-height: var(--panel-h); }
 #app [data-panel-dock].is-panel-folded > :not(.map-panel-handle) { display: none; }
 #app #tab-studio #editor-toolbar[data-panel-dock]:not(.is-minimized) .sculpt-workarea {

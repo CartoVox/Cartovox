@@ -268,14 +268,18 @@ body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is
   object-fit: contain;
   background: var(--bg-sunken);
 }
-.map-build-preview figcaption { padding: var(--space-2) 10px; }
-.map-build-preview > .icon-btn {
+.map-build-preview figcaption {
+  position: relative;
+  padding: var(--space-2) 80px var(--space-2) var(--space-3);
+}
+.map-build-preview figcaption > .icon-btn {
   position: absolute;
   top: var(--space-1);
   right: var(--space-1);
   background: var(--bg-panel);
   color: var(--ink);
 }
+.map-build-preview figcaption > .map-panel-grip { right: 40px; }
 
 }
 
