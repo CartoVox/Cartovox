@@ -162,6 +162,51 @@ def test_the_lexicon_table_says_how_each_root_is_said_and_its_part_of_speech():
     assert '<span data-i18n="adjective">adjective</span>' in html
 
 
+def test_the_lexicon_import_helpers_and_panel_render_preview_and_notes():
+    out = _node("""
+      const L = require('./web/lexicon.js');
+      const addDetail = L.importRowDetail({ action: 'add', meaning: 'river crossing', part: 'verb', notes: 'coastal' });
+      const updateDetail = L.importRowDetail({
+        action: 'update',
+        changes: {
+          meaning: { from: 'sea', to: 'grey sea' },
+          part: { from: 'noun', to: 'adjective' },
+          notes: { from: '', to: 'poetic' },
+        },
+      });
+      const skipDup = L.importRowDetail({ action: 'skip', reason: 'duplicate_in_file', duplicate_of: 2 });
+      const skipLocked = L.importRowDetail({ action: 'skip', reason: 'locked' });
+      const summary = L.importSummaryLine({ counts: { add: 2, update: 1, skip: 3 } });
+      const byNote = L.filterRoots([
+        { key: 'vara', form: 'vara', meaning: 'crossing', notes: 'ancient ford', uses: [] },
+      ], { query: 'ancient' }).map(r => r.key);
+
+      const host = { innerHTML: '', querySelector: () => null };
+      const state = { activeWorldId: 'w', activeWorldData: {}, activeCodexView: 'lexicon' };
+      const lexicon = L.create({ host: () => host, state, fetch: async () => ({}) });
+      lexicon.adopt({ families: [{ id: 'vahlen', label: 'Vahlen', blurb: '', counts: { used: 1, roots: 1, names: 1 },
+        roots: [{ key: 'vara', form: 'vara', meaning: 'crossing', notes: 'ancient ford', roles: ['stem'],
+                  uses: [{ name: 'Varamir' }], say: 'VAH-rah', ipa: '/ˈva.ra/', part: 'verb' }] }] }, 'w');
+      lexicon.select('vara');
+      console.log(JSON.stringify({
+        addDetail, updateDetail, skipDup, skipLocked, summary, byNote, html: host.innerHTML,
+      }));
+    """)
+    assert out["addDetail"] == "river crossing · verb · coastal"
+    assert "meaning: sea → grey sea" in out["updateDetail"]
+    assert "part: noun → adjective" in out["updateDetail"]
+    assert "notes: poetic" in out["updateDetail"]
+    assert out["skipDup"] == "duplicate headword in this file (row 2)"
+    assert out["skipLocked"] == "locked; unlock it first"
+    assert out["summary"] == "2 to add · 1 to update · 3 skipped"
+    assert out["byNote"] == ["vara"]
+    assert 'data-lexicon-action="import-open"' in out["html"]
+    assert 'data-lexicon-export="tsv"' in out["html"]
+    assert 'data-lexicon-export="json"' in out["html"]
+    assert "ancient ford" in out["html"]
+    assert '<span data-i18n="verb">verb</span>' in out["html"]
+
+
 def test_a_sound_change_side_is_said_piece_by_piece():
     out = _node("""
       const T = require('./web/tongues.js');

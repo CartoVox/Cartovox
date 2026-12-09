@@ -311,3 +311,156 @@ def test_a_roots_part_of_speech_is_read_off_its_gloss_and_place():
     assert lexicon.part_of_speech("water", ["prefix"]) == "noun"
     assert lexicon.part_of_speech("river crossing", ["stem"]) == "noun"
     assert lexicon.part_of_speech("place", ["suffix"]) == "ending"
+
+
+# ---------------------------------------------------------------------------
+# Dictionary import & export round-trip (UF36)
+# ---------------------------------------------------------------------------
+
+def test_parse_word_list_reads_csv_tsv_and_json_shapes():
+    fmt, csv_rows = lexicon.parse_word_list(
+        "\ufeffheadword,meaning,part_of_speech,notes\n"
+        "vara,river crossing,n.,used near fords\n"
+        "kela,to shine,verb,poetic\n",
+        filename="words.csv",
+    )
+    assert fmt == "csv" and len(csv_rows) == 2
+    assert csv_rows[0]["headword"] == "vara" and csv_rows[0]["notes"] == "used near fords"
+
+    fmt_tsv, tsv_rows = lexicon.parse_word_list("vara\triver crossing\tnoun\tcoastal\n")
+    assert fmt_tsv == "tsv" and len(tsv_rows) == 1
+    assert tsv_rows[0]["headword"] == "vara" and tsv_rows[0]["part"] == "noun"
+    assert tsv_rows[0]["notes"] == "coastal"
+
+    fmt_json, json_rows = lexicon.parse_word_list(json.dumps({
+        "vara": {"meaning": "river crossing", "pos": "noun", "note": "ford"},
+        "kela": "silver mist",
+    }))
+    assert fmt_json == "json" and len(json_rows) == 2
+    assert json_rows[0]["notes"] == "ford" and json_rows[1]["meaning"] == "silver mist"
+
+    with pytest.raises(ValueError, match="no entries|Choose a file"):
+        lexicon.parse_word_list("   ")
+    with pytest.raises(ValueError, match="not valid JSON"):
+        lexicon.parse_word_list("{bad json", fmt="json")
+
+
+def test_import_preview_handles_duplicates_locks_and_invalid_rows_without_writing(world):
+    path = str(_copy(world, "import_preview"))
+    view = lexicon.lexicon_view(path)
+    family, root = _busiest(view)
+    other = view["families"][0]["roots"][1]
+    lexicon.edit(path, {"action": "lock", "family": family, "root": other["key"]})
+    before_bytes = (Path(path) / lexicon.LEXICON_FILE).read_bytes()
+
+    sample = (
+        "headword,meaning,part_of_speech,notes\n"
+        f"{root['form']},deep lagoon,noun,coastal usage\n"
+        f"{other['form']},cannot change,noun,locked root\n"
+        "vara,river crossing,noun,first row\n"
+        "vara,broad ford,verb,later row\n"
+        "123,bad headword,noun,\n"
+        "sola,,noun,missing gloss\n"
+    )
+    plan_update = lexicon.import_plan(path, family, sample, on_duplicate="update")
+    assert (Path(path) / lexicon.LEXICON_FILE).read_bytes() == before_bytes
+    by_row = {row["row_number"]: row for row in plan_update["rows"]}
+    assert by_row[2]["action"] == "update"
+    assert by_row[2]["changes"]["meaning"]["to"] == "deep lagoon"
+    assert by_row[2]["changes"]["notes"]["to"] == "coastal usage"
+    assert by_row[3]["action"] == "skip" and by_row[3]["reason"] == "locked"
+    assert by_row[4]["action"] == "skip" and by_row[4]["reason"] == "superseded_in_file"
+    assert by_row[5]["action"] == "add" and by_row[5]["part"] == "verb"
+    assert by_row[6]["action"] == "skip" and by_row[6]["reason"] == "invalid_headword"
+    assert by_row[7]["action"] == "skip" and by_row[7]["reason"] == "missing_meaning"
+    assert plan_update["counts"] == {"total": 6, "add": 1, "update": 1, "skip": 4, "duplicates": 3}
+
+    plan_skip = lexicon.import_plan(path, family, sample, on_duplicate="skip")
+    by_row_skip = {row["row_number"]: row for row in plan_skip["rows"]}
+    assert by_row_skip[2]["action"] == "skip" and by_row_skip[2]["reason"] == "duplicate"
+    assert by_row_skip[4]["action"] == "add" and by_row_skip[4]["meaning"] == "river crossing"
+    assert by_row_skip[5]["action"] == "skip" and by_row_skip[5]["reason"] == "duplicate_in_file"
+    assert plan_skip["counts"] == {"total": 6, "add": 1, "update": 0, "skip": 5, "duplicates": 3}
+
+
+def test_import_applies_and_round_trips_csv_tsv_and_json_exports(world):
+    from studio_routes.world_exports import get_lexicon_export
+    from studio_routes.world_mutations import dispatch_world_mutation_route
+
+    path_a = str(_copy(world, "roundtrip_a"))
+    path_b = str(_copy(world, "roundtrip_b"))
+    family, root = _busiest(lexicon.lexicon_view(path_a))
+
+    # Untouched world has no lexicon.json; importing an identical export writes nothing.
+    fresh_csv, ext = lexicon.export(path_b, "csv")
+    assert ext == "csv"
+    noop = lexicon.apply_import(path_b, family, fresh_csv, fmt="csv", on_duplicate="update")
+    assert noop["applied"]["add"] == 0 and noop["applied"]["update"] == 0
+    assert not (Path(path_b) / lexicon.LEXICON_FILE).exists()
+
+    # Import via the HTTP mutation route (preview then apply).
+    world_id = os.path.basename(path_a)
+    call = lambda body: dispatch_world_mutation_route(  # noqa: E731
+        "PATCH", f"/api/worlds/{world_id}/lexicon", body=body,
+        worlds_root=os.path.dirname(path_a))
+    payload = json.dumps([
+        {"headword": "vara", "meaning": "river crossing", "part_of_speech": "noun", "notes": "old ford"},
+        {"headword": "kelu", "meaning": "to wander", "part_of_speech": "v.", "notes": "nomad root"},
+        {"headword": root["form"], "meaning": "silver shore", "notes": "harbour dialect"},
+    ])
+    preview = call({"action": "import", "preview": True, "family": family, "text": payload, "format": "auto"})
+    assert preview.status == 200 and preview.body["plan"]["counts"]["add"] == 2
+    assert preview.body["plan"]["counts"]["update"] == 1
+    assert not (Path(path_a) / lexicon.LEXICON_FILE).exists()
+
+    applied = call({"action": "import", "family": family, "text": payload, "format": "auto"})
+    assert applied.status == 200 and applied.body["imported"]["applied"]["add"] == 2
+    assert applied.body["imported"]["applied"]["update"] == 1
+
+    view_a = lexicon.lexicon_view(path_a)
+    vara_a = _root(view_a, family, "vara")
+    kelu_a = _root(view_a, family, "kelu")
+    root_a = _root(view_a, family, root["key"])
+    assert vara_a["added"] and vara_a["notes"] == "old ford"
+    assert kelu_a["part"] == "verb" and kelu_a["notes"] == "nomad root"
+    assert root_a["meaning"] == "silver shore" and root_a["notes"] == "harbour dialect"
+
+    # Export in all three dictionary formats and verify exact round-trip both
+    # into the same world (0 changes) and into a fresh world (exact copy).
+    for fmt, expected_ext, expected_ct in (
+        ("csv", "csv", "text/csv"),
+        ("tsv", "tsv", "text/tab-separated-values"),
+        ("json", "json", "application/json"),
+    ):
+        text, extension = lexicon.export(path_a, fmt)
+        assert extension == expected_ext
+        resp = get_lexicon_export(world_id, path_a, {"format": [fmt]}, {})
+        assert getattr(resp, "download_name", "").endswith(f"_lexicon.{expected_ext}")
+        assert getattr(resp, "content_type", "") == expected_ct
+
+        same = lexicon.import_plan(path_a, family, text, filename=f"export.{expected_ext}")
+        assert same["format"] == fmt
+        assert same["counts"]["add"] == 0 and same["counts"]["update"] == 0
+
+        fresh = str(_copy(world, f"roundtrip_{fmt}"))
+        copied = lexicon.apply_import(fresh, family, text, filename=f"export.{expected_ext}")
+        assert copied["applied"]["add"] == 2 and copied["applied"]["update"] == 1
+        view_f = lexicon.lexicon_view(fresh)
+        assert _root(view_f, family, "vara")["notes"] == "old ford"
+        assert _root(view_f, family, "kelu")["part"] == "verb"
+        assert _root(view_f, family, root["key"])["meaning"] == "silver shore"
+        assert _root(view_f, family, root["key"])["notes"] == "harbour dialect"
+
+
+def test_import_filters_other_tongues_from_multi_tongue_export(world):
+    path = str(_copy(world, "multi_tongue"))
+    family, _root = _busiest(lexicon.lexicon_view(path))
+    csv_text = (
+        "tongue,root,meaning,part_of_speech,notes\n"
+        "Motu,vara,river crossing,noun,keep me\n"
+        "Vahlen,skal,cold stone,noun,other tongue\n"
+    )
+    plan = lexicon.import_plan(path, family, csv_text, fmt="csv")
+    assert plan["ignored_other_tongues"] == 1
+    assert plan["counts"]["add"] == 1
+    assert [r["form"] for r in plan["rows"]] == ["vara"]
