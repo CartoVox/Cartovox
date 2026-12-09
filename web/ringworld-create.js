@@ -319,6 +319,7 @@
       ['no', 'Independent per ring'],
       ['yes', 'Shared story across all rings'],
     ]);
+    sharedStory.title = t('One history across the system: peoples can span rings, with inter-ring trade, travel routes, shared lore and Chronicle.');
     const sharedStoryNote = note();
     sharedStoryNote.textContent = t('One history across the system: peoples can span rings, with inter-ring trade, travel routes, shared lore and Chronicle.');
     if (source?.edit || (source && !source.ring_system)) systemSetupGroup.hidden = true;
@@ -342,6 +343,7 @@
         ['no', 'Independent per ring'],
         ['yes', 'Shared story across all rings'],
       ]);
+      editSharedStory.title = t('Toggling Shared story keeps every ring’s terrain and climate and rebuilds the system’s shared peoples, trade routes and Chronicle.');
       editSharedStory.value = sysEdit.shared_story ? 'yes' : 'no';
       editSystemEclipses = choice('edit_system_eclipses', 'Eclipses from inner rings', [
         ['yes', 'On'], ['no', 'Off'],

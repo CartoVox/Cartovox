@@ -5871,7 +5871,8 @@
               <a id="flat-world-download" class="btn btn-ghost btn-sm btn-block" download
                  data-i18n="Download this map (PNG)">Download this map (PNG)</a>
               <a id="ring-system-sheet-download" class="btn btn-ghost btn-sm btn-block" download hidden
-                 data-i18n="Download system sheet (SVG)">Download system sheet (SVG)</a>
+                 title="One page drawing every ring in the system with its name, radius, tilt and the syzygy cycle"
+                 data-i18n="Download system sheet (SVG)" data-i18n-attrs="title">Download system sheet (SVG)</a>
               <details id="flat-world-night" class="flat-world-sculpt">
                 <summary data-i18n="Day &amp; night">Day &amp; night</summary>
                 <p class="side-note" data-i18n="Where it is night on the sheet at a month and hour, as the sun or suns stand.">Where it is night on the sheet at a month and hour, as the sun or suns stand.</p>
@@ -13032,7 +13033,9 @@
     <fieldset id="import-export-ring-row" hidden>
       <legend data-i18n="Ring to export">Ring to export</legend>
       <p class="side-note" data-keep-note data-i18n="Per-ring exports use this ring; the system sheet and project backup cover every ring.">Per-ring exports use this ring; the system sheet and project backup cover every ring.</p>
-      <select id="import-export-ring-select" aria-label="Ring to export" data-i18n-attrs="aria-label"></select>
+      <select id="import-export-ring-select" aria-label="Ring to export"
+              title="Per-ring exports use this ring; the system sheet and project backup cover every ring."
+              data-i18n-attrs="aria-label title"></select>
     </fieldset>
     <form id="export-layers-form">
       <fieldset>
