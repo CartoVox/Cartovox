@@ -849,7 +849,13 @@
       const close = make('button', 'map-minimap-close', { type: 'button', 'aria-label': t('Close minimap'), 'data-tip': 'Close the minimap', 'data-panel-close': '', text: '×' });
       close.addEventListener('pointerdown', event => event.stopPropagation());
       close.addEventListener('click', () => setMinimap(false));
-      mini.card.append(mini.img, mini.frame, hint, close);
+      const heading = make('div', 'map-instrument-heading map-minimap-head');
+      heading.append(make('span', '', {'data-i18n': 'Minimap', text: t('Minimap')}), close);
+      // The viewport frame uses percentages of the image, independently of
+      // its toolbar and the space around it when the instrument is docked.
+      const sheet = make('div', 'map-minimap-sheet');
+      sheet.append(mini.img, mini.frame, hint);
+      mini.card.append(heading, sheet);
       host.appendChild(mini.card);
       const jump = event => {
         const box = mini.img.getBoundingClientRect();
@@ -858,17 +864,17 @@
         const fy = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
         centreOn(fx, fy);
       };
-      mini.card.addEventListener('pointerdown', event => {
+      sheet.addEventListener('pointerdown', event => {
         if (event.button !== 0) return;
         event.preventDefault();
         mini.drag = true;
-        mini.card.setPointerCapture?.(event.pointerId);
+        sheet.setPointerCapture?.(event.pointerId);
         jump(event);
       });
-      mini.card.addEventListener('pointermove', event => { if (mini.drag) jump(event); });
+      sheet.addEventListener('pointermove', event => { if (mini.drag) jump(event); });
       const stop = () => { mini.drag = false; };
-      mini.card.addEventListener('pointerup', stop);
-      mini.card.addEventListener('pointercancel', stop);
+      sheet.addEventListener('pointerup', stop);
+      sheet.addEventListener('pointercancel', stop);
       return mini.card;
     }
 

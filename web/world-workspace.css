@@ -2693,7 +2693,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 }
 #app #tab-studio #map-viewport > .world-tool-drawer.is-panel-folded > :not(.cell-inspector-head, .explorer-panel-head),
 #app #tab-studio .map-hd-card.is-panel-folded :is(.map-hd-caption, .map-hd-note) { display: none; }
-#app #tab-studio .map-panel-control {
+:is(#app,body) .map-panel-control {
   position: relative; flex: none;
   width: var(--space-5); height: var(--control-h-sm); min-height: 0; padding: 0;
   color: var(--dock-ink-3);
@@ -2717,10 +2717,10 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
     overflow-y: auto;
   }
 }
-#app #tab-studio .map-panel-control:is(:hover, :focus-visible) { color: var(--dock-ink); }
+#app .map-panel-control:is(:hover, :focus-visible) { color: var(--dock-ink); }
 /* The toolbar grip's two rules (map-dock.css), a size smaller. */
 #app #tab-studio .map-panel-grip { cursor: grab; touch-action: none; }
-#app #tab-studio .map-panel-grip::before {
+:is(#app,body) .map-panel-grip::before {
   content: ''; position: absolute; left: 25%; right: 25%; top: calc(50% - 3px); height: 6px;
   border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; box-sizing: border-box;
 }
@@ -2993,7 +2993,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 
 @layer overrides {
 .studio-layout {
-  --dock-left: 0px; --dock-right: 0px; --dock-bottom: 0px;
+  --dock-left: 0px; --dock-right: 0px; --dock-top: 0px; --dock-bottom: 0px;
   --dock-desk-left: 0px; --dock-desk-right: 0px; --dock-desk-bottom: 0px;
 }
 [data-panel-dock], .panel-dock-tabs, .panel-dock-guides {
@@ -3003,7 +3003,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
    where it was before a panel opened, so its controls do not get squeezed
    into a narrow strip beside the workbench. */
 #app #tab-studio .has-panel-docks #map-viewport {
-  position: absolute; inset: 0 var(--dock-right, 0px) var(--dock-bottom, 0px) var(--dock-left, 0px);
+  position: absolute; inset: var(--dock-top) var(--dock-right) var(--dock-bottom) var(--dock-left);
   width: auto; height: auto; min-height: 0;
 }
 #app #tab-studio .has-panel-docks #map-container { inset: 0; width: auto; height: auto; min-height: 0; }
@@ -3013,27 +3013,27 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   right: calc(var(--dock-desk-right) + var(--world-workspace-inset));
   bottom: calc(var(--dock-desk-bottom) + var(--world-workspace-inset));
 }
-#app [data-panel-dock], .panel-dock-tabs, .panel-dock-guides {
+:is(#app,body) [data-panel-dock], .panel-dock-tabs, .panel-dock-guides {
   position: fixed; box-sizing: border-box;
   inset: var(--panel-y) auto auto var(--panel-x);
   width: var(--panel-w); height: var(--panel-h);
   min-width: 0; min-height: 0; max-width: none; max-height: none;
   margin: 0; transform: none;
 }
-#app [data-panel-dock] {
+:is(#app,body) [data-panel-dock] {
   z-index: 18; overflow: auto; overscroll-behavior: contain;
 }
-#app [data-panel-dock].panel-dock-inactive { visibility: hidden; pointer-events: none; }
+:is(#app,body) [data-panel-dock].panel-dock-inactive { visibility: hidden; pointer-events: none; }
 #app #tab-studio [data-panel-dock="floating"]:focus-within,
 #app #tab-studio .is-panel-dragging { z-index: 20; }
-#app .map-panel-handle { cursor: grab; touch-action: none; }
-#app .map-panel-grip { display: inline-grid; place-items: center; touch-action: none; }
+:is(#app,body) .map-panel-handle { cursor: grab; touch-action: none; }
+:is(#app,body) .map-panel-grip { display: inline-grid; place-items: center; touch-action: none; }
 #app [data-panel-dock].is-panel-folded { height: auto; max-height: var(--panel-h); }
 #app [data-panel-dock].is-panel-folded > :not(.map-panel-handle) { display: none; }
 #app #tab-studio #editor-toolbar[data-panel-dock]:not(.is-minimized) .sculpt-workarea {
-  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr);
 }
-#app #tab-studio #editor-toolbar[data-panel-dock="bottom"] .sculpt-workarea {
+#app #tab-studio #editor-toolbar[data-panel-dock="bottom"]:not(.is-minimized) .sculpt-workarea {
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
 }
 #app #tab-studio #editor-toolbar[data-panel-dock="bottom"] .sculpt-tool-group .tool-group {
@@ -3081,6 +3081,37 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app .map-minimap .map-instrument-heading {
   position: relative; z-index: 1; padding-inline: var(--space-1); background: var(--dock-bg);
 }
-#app .map-minimap:not([data-panel-dock]) .map-instrument-heading { padding-right: var(--space-5); }
+#app .map-minimap-sheet { position: relative; }
+#app #tab-studio .map-minimap-head .map-minimap-close { position: static; }
+#app .map-minimap-head .map-panel-grip { margin-inline-start: auto; }
 #app [data-panel-dock].is-panel-dragging { transition: none; }
+}
+
+@layer overrides {
+body:not(:has(#tab-studio.active)) .world-panel-external .map-panel-control {
+  display: none;
+}
+@media (max-height: 480px) {
+  /* Keep a scrollable readout, with its key and pointer reading, above the
+     command row. A floating toolbar can otherwise reserve most of the desk. */
+  #app #tab-studio .has-panel-docks #map-dock-readout {
+    max-height: 40px; overflow: auto; margin-bottom: 0;
+  }
+  #app #tab-studio .has-panel-docks #map-viewport > .map-dock-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 32px;
+  }
+}
+}
+
+@layer overrides {
+@media (max-width: 620px) {
+  #app #tab-studio #editor-toolbar[data-panel-dock="bottom"]:not(.is-minimized) .sculpt-workarea {
+    grid-template-columns: min(var(--sculpt-palette-width, 176px), 50%) minmax(0, 1fr);
+  }
+}
+}
+
+@layer overrides {
+#keyboard-map-control:not([open]) .map-panel-control { display: none; }
 }

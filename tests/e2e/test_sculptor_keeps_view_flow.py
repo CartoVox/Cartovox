@@ -1,4 +1,4 @@
-"""Sculpt keeps the full map stage and the same geographic camera."""
+"""Sculpt reflows the stage and keeps the geographic camera on its subject."""
 import pytest
 
 from test_sculpt_protection_flow import raise_sculptor
@@ -43,16 +43,16 @@ AIM = """([lat, lon, zoom]) => {
 
 def assert_view_anchored(now, before):
     assert now['stage'] == pytest.approx(now['viewport'], abs=1), now
-    assert now['stage'] == pytest.approx(before['stage'], abs=1), now
     for field in ('world', 'view', 'projection', 'centre'):
         assert now[field] == before[field], now
     assert now['point'] == pytest.approx(before['point'], abs=0.5), now
-    assert now['sheet'] == pytest.approx(before['sheet'], abs=1), now
-    assert now['zoom'] == pytest.approx(before['zoom']), now
-    assert now['pan'] == pytest.approx(before['pan'], abs=1), now
+    if before['zoom'] > 1:
+        assert now['sheet'] == pytest.approx(before['sheet'], abs=2), now
+    else:
+        assert now['zoom'] == 1 and now['pan'] == {'x': 0, 'y': 0}, now
 
 
-@pytest.mark.viewports('desktop', 'laptop', reason='the wide layout overlays Sculpt on its full map')
+@pytest.mark.viewports('desktop', 'laptop', reason='the wide layout reserves a side dock for Sculpt')
 def test_the_sculptor_docks_without_moving_the_view(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -73,12 +73,16 @@ def test_the_sculptor_docks_without_moving_the_view(atlas_page):
 
     raise_sculptor(page)
     atlas_page.wait_for_map_ready()
-    assert_view_anchored(page.evaluate(MIDDLE), before)
+    docked = page.evaluate(MIDDLE)
+    assert docked['stage'][2] < before['stage'][2]
+    assert_view_anchored(docked, before)
 
     page.locator('#btn-close-sculptor').click()
     page.wait_for_function("() => !document.getElementById('editor-toolbar').open")
     atlas_page.wait_for_map_ready()
-    assert_view_anchored(page.evaluate(MIDDLE), before)
+    restored = page.evaluate(MIDDLE)
+    assert restored['stage'] == pytest.approx(before['stage'], abs=1)
+    assert_view_anchored(restored, before)
 
 
 @pytest.mark.viewports('desktop', reason='one wide window shows the fitted case')

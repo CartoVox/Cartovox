@@ -697,8 +697,16 @@
         const panel = doc.getElementById('render-studio')?.getBoundingClientRect?.();
         const map = doc.getElementById('map-viewport')?.getBoundingClientRect?.();
         if (!win || !map?.width) return null;
-        const left = Math.max(map.left, panel?.right ? panel.right + 8 : map.left);
-        return {win, map, left, beside: map.right - left >= 280};
+        // Docked panels already reflow the map, including right and bottom docks.
+        const dock = doc.getElementById('render-studio')?.dataset?.panelDock;
+        let left = map.left, right = map.right;
+        if (panel && (!dock || dock === 'floating')) {
+          if (panel.left - left > right - panel.right) right = Math.min(right, panel.left - 8);
+          else left = Math.max(left, panel.right + 8);
+        }
+        const hud = doc.querySelector?.('#map-viewport > .map-dock-layout')?.getBoundingClientRect();
+        const bottom = hud?.height ? Math.min(map.bottom, hud.top - 8) : map.bottom;
+        return {win, map, left, right, bottom, beside: win.innerWidth > 620 && right - left >= 280};
       }
 
       /* Keep a wide stage beside the controls. On a compact sheet only an
@@ -706,9 +714,13 @@
       function placePreviewStage() {
         const stage = doc.getElementById?.('render-preview-stage');
         if (!stage || stage.hidden) return;
+        if (stage.dataset?.panelDock) {
+          for (const inset of ['left','top','right','bottom']) stage.style.removeProperty(inset);
+          return;
+        }
         const room = previewStageRoom();
         if (!room) return;
-        const {win, map, left, beside} = room;
+        const {win, map, left, right, bottom, beside} = room;
         if (!beside && stageOpenedAutomatically) {
           closePreviewStage(false);
           return;
@@ -723,8 +735,8 @@
           ? rail.bottom + 8 : map.top;
         Object.assign(stage.style, {
           left: `${Math.round(stageLeft)}px`, top: `${Math.round(top)}px`,
-          right: `${Math.max(0, Math.round(win.innerWidth - map.right))}px`,
-          bottom: `${Math.max(0, Math.round(win.innerHeight - map.bottom))}px`,
+          right: `${Math.max(0, Math.round(win.innerWidth - (beside ? right : map.right)))}px`,
+          bottom: `${Math.max(0, Math.round(win.innerHeight - bottom))}px`,
         });
       }
 
@@ -1487,8 +1499,10 @@
           // Render Studio closing takes its stage with it.
           else { closePreviewStage(false); stageDismissed = false; }
         });
+        const refitStage = () => { placePreviewStage(); fitStageImage(); };
+        listen(doc, 'atlas:map-panels-placed', refitStage);
         listen(doc.defaultView, 'resize', () => {
-          placePreviewStage(); fitStageImage();
+          refitStage();
           if (previewStageOpen() && live?.active()) live.update({sizeOnly: true});
         });
         // A new sheet (another size, a regional window) refits the stage.

@@ -13,7 +13,7 @@
   const HEIGHTS = ['peek', 'half', 'full'];
   const LABEL = {left: 'Left', right: 'Right', bottom: 'Bottom', floating: 'Floating panel',
     peek: 'Peek', half: 'Half height', full: 'Full height'};
-  const HELP = 'Drag to dock or float. Click to cycle positions, use arrows to move, or press Home to reset.';
+  const HELP = 'Drag to dock or float. Click or press Enter to cycle positions, use arrows to move, or press Home to reset.';
   const GAP = 8;
   const t = (key, args) => globalThis.AtlasInterfaceLanguage?.t(key, args) ?? key;
   const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
@@ -30,8 +30,9 @@
   function readPlaces(storage) {
     let saved;
     try { saved = JSON.parse(storage?.getItem(STORE)); } catch (_) { return {}; }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
     const places = {};
-    for (const [key, value] of Object.entries(saved || {})) {
+    for (const [key, value] of Object.entries(saved)) {
       if (!value || typeof value !== 'object' || Array.isArray(value) || key === '__proto__') continue;
       const place = {};
       if (ZONES.includes(value.dock)) place.dock = value.dock;
@@ -76,15 +77,22 @@
     const studio = doc.getElementById('tab-studio');
     const panels = new Map(), tabs = new Map(), selected = new Map();
     let places = readPlaces(win.localStorage), frame = 0, drag = null, guides = null, area = null;
+    const status = doc.createElement('span');
+    status.className = 'sr-only';
+    status.setAttribute('role', 'status');
+    layout.append(status);
+    let lastLayout = '';
     const phone = () => win.matchMedia('(max-width: 620px)').matches;
     const visible = node => node && node.getClientRects().length && !node.hidden;
     const store = () => writePlaces(win.localStorage, places);
     const placeOf = e => places[e.key] || {};
     function zone(e) {
       const p = placeOf(e);
-      if (phone() && (!e.ambient || p.dock || p.sheet)) return 'bottom';
+      if (e.panel.classList.contains('is-enlarged')) return 'bottom';
+      if (phone() && (e.sheetOnPhone || !e.ambient || p.sheet || p.dock)) return 'bottom';
       if (p.dock) return p.dock;
       if (p.x || p.y) return 'floating';
+      if (e.key === 'world-planet' && !e.panel.classList.contains('is-folded')) return 'right';
       if (e.ambient) return 'home';
       return win.innerHeight < 480 && win.innerWidth > win.innerHeight ? 'right' : e.home;
     }
@@ -92,14 +100,16 @@
       if (!frame) frame = win.requestAnimationFrame(() => { frame = 0; sync(); });
     }
     function label(e) {
-      const text = e.head.querySelector('h2,h3,strong,[data-i18n]')?.textContent.trim();
-      return e.panel.getAttribute('aria-label') || text || e.head.getAttribute('aria-label') || t('Move this panel');
+      const title = e.head.querySelector('h2,h3,strong') || e.head.querySelector('[data-i18n]');
+      const named = doc.getElementById(e.panel.getAttribute('aria-labelledby'));
+      return e.panel.getAttribute('aria-label') || named?.textContent.trim() || title?.textContent.trim() || e.head.getAttribute('aria-label') || t('Move this panel');
     }
     function tabRow(side, members, box) {
       let row = tabs.get(side);
       if (!row && members.length < 2) return;
       if (!row) {
         row = doc.createElement('div'); row.className = 'panel-dock-tabs';
+        row.setAttribute('role', 'group'); row.setAttribute('aria-label', t(LABEL[side]));
         tabs.set(side, row); layout.append(row);
       }
       row.hidden = members.length < 2;
@@ -142,13 +152,19 @@
           && (e.panel.tagName !== 'DETAILS' || e.panel.open);
         const side = zone(e);
         if (shown && side !== 'home') {
+          // Old versions stored displacement from the panel's original CSS
+          // position. Capture that origin before applying the new fixed box.
+          const p = placeOf(e);
+          if (side === 'floating' && !p.dock && !e.legacyHome) e.legacyHome = e.panel.getBoundingClientRect();
           groups[side].push(e);
           if (!e.shown || e.side !== side) selected.set(side, e.key);
         } else {
           delete e.panel.dataset.panelDock;
           e.panel.classList.remove('panel-dock-inactive');
         }
-        e.shown = shown; e.side = side;
+        e.panel.classList.toggle('is-panel-moved', shown && Boolean(placeOf(e).dock || placeOf(e).x || placeOf(e).y));
+        e.shown = shown;
+        e.side = side;
       }
       const active = Object.values(groups).some(items => items.length);
       layout.classList.toggle('has-panel-docks', active);
@@ -157,8 +173,18 @@
       pixels(layout, '--dock-desk-bottom', win.innerHeight - desk.bottom);
       const rail = doc.getElementById('world-task-rail');
       const hud = doc.querySelector('#map-viewport > .map-dock-layout');
-      const y = Math.max(top + GAP, visible(rail) ? rail.getBoundingClientRect().bottom + GAP : top);
-      const end = Math.min(bottom - GAP, visible(hud) ? hud.getBoundingClientRect().top - GAP : bottom);
+      let y = Math.max(top + GAP, visible(rail) ? rail.getBoundingClientRect().bottom + GAP : top);
+      let end = Math.min(bottom - GAP, visible(hud) ? hud.getBoundingClientRect().top - GAP : bottom);
+      const bar = doc.getElementById('map-dock');
+      if (active && visible(bar)) {
+        const box = bar.getBoundingClientRect();
+        const grip = bar.querySelector('.map-dock-grip')?.getBoundingClientRect();
+        const barTop = grip?.height ? Math.min(box.top, grip.top) : box.top;
+        if (barTop < end && box.bottom > y) {
+          if (end - box.bottom > barTop - y) y = box.bottom + GAP;
+          else end = barTop - GAP;
+        }
+      }
       area = rect(left + GAP, y, Math.max(1, right - left - 2 * GAP), Math.max(1, end - y));
       const both = groups.left.length && groups.right.length;
       function sideWidth(items) {
@@ -177,8 +203,12 @@
       }
       const sheet = current('bottom');
       const tabHeight = 32;
-      const sizes = sheetHeights(area.height, sheet ? sheet.head.offsetHeight + (bottomItems.length > 1 ? tabHeight : 0) : 0);
-      const bh = !sheet ? 0 : phone() ? sizes[placeOf(sheet).sheet || 'half'] : Math.round(area.height * .55);
+      const sheetRoom = area.height - Math.min(40, Math.round(area.height * .12));
+      const sizes = sheetHeights(sheetRoom, sheet ? sheet.head.offsetHeight + (bottomItems.length > 1 ? tabHeight : 0) : 0);
+      let bh = sheet ? Math.round(area.height * .55) : 0;
+      if (sheet?.panel.classList.contains('is-enlarged')) bh = sizes.full;
+      else if (sheet && (phone() || placeOf(sheet).folded)) bh = sizes[placeOf(sheet).folded ? 'peek' : placeOf(sheet).sheet || 'half'];
+      else if (sheet) bh = Math.min(sheetRoom, Math.max(bh, sizes.peek + 28));
       const sideHeight = Math.max(1, area.height - (bh ? bh + GAP : 0));
       const boxes = {left: rect(area.left, y, lw, sideHeight), right: rect(area.right - rw, y, rw, sideHeight),
         bottom: rect(area.left, area.bottom - bh, area.width, bh)};
@@ -196,20 +226,48 @@
       // the keyboard camera all receive the same dimensions as the author.
       pixels(layout, '--dock-left', lw ? boxes.left.right - desk.left + GAP : 0);
       pixels(layout, '--dock-right', rw ? desk.right - boxes.right.left + GAP : 0);
-      pixels(layout, '--dock-bottom', bh ? desk.bottom - boxes.bottom.top : 0);
-      for (const e of groups.floating) {
+      pixels(layout, '--dock-top', active ? y - desk.top : 0);
+      pixels(layout, '--dock-bottom', active ? desk.bottom - (bh ? boxes.bottom.top : area.bottom) : 0);
+      const freeLeft = lw ? boxes.left.right + GAP : area.left;
+      const freeRight = rw ? boxes.right.left - GAP : area.right;
+      const free = rect(freeLeft, y, Math.max(1, freeRight - freeLeft), sideHeight);
+      const floats = groups.floating;
+      // Multiple floating panels share lanes along the longer axis so each
+      // header and scroll area remains reachable beside the occupied docks.
+      for (const [index, e] of floats.entries()) {
+        const across = free.width >= free.height;
+        const count = floats.length;
+        const width = across ? Math.max(1, (free.width + GAP) / count - GAP) : free.width;
+        const height = across ? free.height : Math.max(1, (free.height + GAP) / count - GAP);
+        const lane = rect(free.left + (across ? index * (width + GAP) : 0),
+          free.top + (across ? 0 : index * (height + GAP)), width, height);
         const p = placeOf(e);
-        let w = Math.min(area.width, e.key === 'editor-toolbar' ? 480 : 380);
-        let h = Math.min(area.height, e.ambient ? 180 : 450);
+        const w = Math.min(lane.width, e.key === 'editor-toolbar' ? 480 : 380);
+        let h = Math.min(lane.height, e.ambient ? 180 : 450);
         if (p.folded) h = Math.min(h, Math.max(44, e.head.offsetHeight));
-        const x = clamp(p.x || 0, 0, area.width - w), dy = clamp(p.y || 0, 0, area.height - h);
+        const legacy = !p.dock && e.legacyHome;
+        const x = clamp((p.x || 0) + (legacy ? legacy.left : area.left), lane.left, lane.right - w);
+        const dy = clamp((p.y || 0) + (legacy ? legacy.top : area.top), lane.top, lane.bottom - h);
         e.panel.dataset.panelDock = 'floating'; e.panel.classList.remove('panel-dock-inactive');
-        position(e.panel, rect(area.left + x, y + dy, w, h));
+        position(e.panel, rect(x, dy, w, h));
+      }
+      // A dock may switch edges without changing either element's width.
+      // Composers positioning a sheet on the real stage also need that move.
+      const signature = [lw, rw, bh, area.top, area.bottom, area.width,
+        ...[...panels.values()].filter(e => e.shown).map(e => e.key + ':' + e.side + ':' + (placeOf(e).x || 0) + ':' + (placeOf(e).y || 0))].join('|');
+      if (signature !== lastLayout) {
+        lastLayout = signature;
+        layout.dispatchEvent(new win.CustomEvent('atlas:map-panels-placed', {bubbles:true}));
       }
     }
 
     function save(e, change) {
-      places[e.key] = {...placeOf(e), ...change}; store(); sync(); e.onChange?.();
+      places[e.key] = {...placeOf(e), ...change};
+      store();
+      sync();
+      e.onChange?.();
+      const position = phone() ? placeOf(e).sheet || 'half' : zone(e);
+      if (LABEL[position]) status.textContent = label(e) + ' · ' + t(LABEL[position]);
     }
     function home(e) {
       if (!e) return;
@@ -229,7 +287,9 @@
       for (const id of phone() ? HEIGHTS : ZONES) {
         const tag = doc.createElement('span'); tag.dataset.zone = id; tag.textContent = t(LABEL[id]); guides.append(tag);
       }
-      layout.append(guides);
+      // Modal editors live in the browser's top layer. Their guides belong
+      // inside the same dialog, while its normal focus trap remains active.
+      (drag.entry.panel.closest('dialog:modal,[aria-modal="true"]') || layout).append(guides);
     }
     function dragTarget(ev) {
       const marked = [...guides.children].find(node => {
@@ -239,7 +299,8 @@
       if (marked) return marked.dataset.zone;
       if (!phone()) return dropZone(ev.clientX, ev.clientY, area);
       const h = area.bottom - (drag.box.top + ev.clientY - drag.y);
-      const sizes = sheetHeights(area.height, drag.entry.head.offsetHeight);
+      const sheetRoom = area.height - Math.min(40, Math.round(area.height * .12));
+      const sizes = sheetHeights(sheetRoom, drag.entry.head.offsetHeight);
       return HEIGHTS.reduce((a,b) => Math.abs(sizes[a]-h) < Math.abs(sizes[b]-h) ? a : b);
     }
     function move(ev) {
@@ -272,7 +333,9 @@
     }
     function button(cls, name, tip) {
       const b = doc.createElement('button'); b.type = 'button'; b.className = 'icon-btn map-panel-control ' + cls;
-      b.setAttribute('aria-label', name); b.dataset.tip = tip; b.dataset.i18nAttrs = 'aria-label data-tip';
+      b.setAttribute('aria-label', name);
+      b.dataset.tip = tip;
+      b.dataset.i18nAttrs = 'aria-label data-tip';
       return b;
     }
     function attach(panel, options = {}) {
@@ -284,9 +347,11 @@
       const grip = button('map-panel-grip', 'Move this panel', HELP);
       grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Home');
       const before = options.before || head.querySelector('[data-panel-close]');
-      if (before) before.before(grip); else head.append(grip);
+      if (before) before.before(grip);
+      else head.append(grip);
       head.classList.add('map-panel-handle');
-      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, onChange: options.onChange};
+      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, sheetOnPhone: options.sheetOnPhone, onChange: options.onChange};
+      if (e.external) panel.classList.add('world-panel-external');
       panels.set(key, e);
       if (!options.nativeFold) {
         e.fold = button('map-panel-fold', 'Fold this panel', 'Switch between the panel heading and the full panel.');
@@ -301,7 +366,7 @@
       const handle = ev => ev.target.closest('.map-panel-grip') === grip ||
         !ev.target.closest('button,a,input,select,textarea,label,[contenteditable="true"],[role="tab"]');
       head.addEventListener('pointerdown', ev => {
-        if (ev.button !== 0 || drag || !handle(ev)) return;
+        if (ev.button !== 0 || drag || !visible(layout) || !handle(ev)) return;
         sync(); if (!area) return;
         const capture = ev.target.closest('.map-panel-grip') || head;
         drag = {entry:e, head, capture, id:ev.pointerId, box:panel.getBoundingClientRect(), x:ev.clientX, y:ev.clientY};
@@ -338,6 +403,7 @@
     if (layout) observer.observe(layout);
     if (studio) watch.observe(studio, {attributes:true, attributeFilter:['class','hidden']});
     win.addEventListener('resize', queue);
+    win.addEventListener('atlas:map-chrome-moved', queue);
     win.visualViewport?.addEventListener('resize', queue);
     win.visualViewport?.addEventListener('scroll', queue);
     win.addEventListener('atlas:preferences-changed', () => {
@@ -346,7 +412,11 @@
       queue();
     });
     function watchChrome() {
-      for (const n of [doc.getElementById('world-task-rail'), doc.querySelector('#map-viewport > .map-dock-layout')]) if (n) observer.observe(n);
+      const bar = doc.getElementById('map-dock');
+      if (bar) watch.observe(bar, {attributes:true, attributeFilter:['style']});
+      for (const n of [bar, doc.getElementById('world-task-rail'), doc.querySelector('#map-viewport > .map-dock-layout')]) {
+        if (n) observer.observe(n);
+      }
     }
     return {attach, sync, panels, watchChrome, goHome: key => home(panels.get(key))};
   }
@@ -363,12 +433,12 @@
     const extra = [
       ['editor-toolbar','summary','left',true], ['render-studio','summary','left'],
       ['world-context-panel','.world-overview-head','left'], ['generated-map-library','.map-browser-summary','left'],
-      ['render-preview-stage','.render-preview-stage-head','right'], ['map-measure-panel','.map-measure-copy','bottom'],
-      ['flat-world-card','.panel-head','right'], ['world-planet','.panel-head','right',true,true],
+      ['render-preview-stage','.render-preview-stage-head','right',false,true], ['map-measure-panel','.map-measure-copy','bottom'],
+      ['keyboard-map-control','summary','right',true], ['flat-world-card','.panel-head','right'], ['world-planet','.panel-head','right',true,true],
     ];
     for (const [id, selector, home, nativeFold, ambient] of extra) {
       const panel = doc.getElementById(id), head = panel?.querySelector(selector);
-      if (head) shared.attach(panel, {head, home, nativeFold, ambient});
+      if (head) shared.attach(panel, {head, home, nativeFold, ambient, sheetOnPhone:id === 'render-preview-stage'});
     }
     const canon = doc.getElementById('place-canon-drawer');
     if (canon) new win.MutationObserver(() => {
@@ -382,13 +452,13 @@
       ['.map-grid-card', ':scope > strong', 'Map grid'],
       ['.map-timeline', '.map-timeline-head', 'Time strip'],
       ['.map-real-detail', '.map-real-detail-text', 'Real detail'],
-      ['.map-minimap', null, 'Minimap'],
+      ['.map-minimap', '.map-minimap-head', 'Minimap'],
     ];
     const wireInstrument = node => {
       for (const [selector, heading, name] of instruments) {
         if (!node.matches?.(selector)) continue;
         let head = heading && node.querySelector(heading);
-        if (!head || !head.classList.contains('map-timeline-head')) {
+        if (!head?.matches('.map-timeline-head,.map-minimap-head')) {
           // Keep mutable captions intact: renderers update their textContent.
           const bar = doc.createElement('div'); bar.className = 'map-instrument-heading';
           if (head) { head.before(bar); bar.append(head); }
@@ -396,7 +466,6 @@
           head = bar;
         }
         shared.attach(node, {head, key:selector.slice(1), nativeFold:true, ambient:true});
-        if (node.matches('.map-minimap')) head.addEventListener('pointerdown', ev => ev.stopPropagation());
       }
     };
     for (const node of host.children) wireInstrument(node);
@@ -405,15 +474,30 @@
       shared.watchChrome();
     }).observe(host,{childList:true});
     const app = doc.getElementById('app');
-    const wireSheet = node => {
-      if (node.matches?.('dialog:is(#trade-flows,#travel-contagion,#travel-sheet)')) {
-        shared.attach(node, {head:node.querySelector('.modal-head'), home:'right'});
-      }
-    };
-    for (const node of app.children) wireSheet(node);
-    new win.MutationObserver(rows => {
-      for (const row of rows) for (const node of row.addedNodes) wireSheet(node);
-    }).observe(app,{childList:true});
+    const modeless = ['trade-flows', 'travel-contagion', 'travel-sheet'];
+    const editors = ['saved-map-views', 'vector-editor-dialog', 'name-forge', 'stamp-sketcher',
+      'sky-observatory', 'sky-dates', 'terrain-foundation-dialog', 'seasonal-plates-dialog',
+      'voxel-dialog', 'mountain-sketch-modal'];
+    function wireSheet(host) {
+      const modal = editors.includes(host.id);
+      if (!modal && !modeless.includes(host.id)) return;
+      const mount = () => {
+        const panel = host.querySelector(':scope > .modal-content') || host;
+        const head = panel.querySelector(':scope > :is(.modal-head,header,.terrain-foundation-head)');
+        if (head) shared.attach(panel, {key:host.id, head, home:'right', ambient:modal, sheetOnPhone:true, nativeFold:modal});
+      };
+      mount();
+      // Some editors build their controls only when opened.
+      new win.MutationObserver(mount).observe(host, {childList:true});
+    }
+    for (const parent of [app, doc.body]) {
+      for (const node of parent.children) wireSheet(node);
+      new win.MutationObserver(rows => {
+        for (const row of rows) for (const node of row.addedNodes) wireSheet(node);
+      }).observe(parent, {childList:true});
+    }
+    const sketch = doc.getElementById('mountain-sketch-modal');
+    if (sketch) new win.MutationObserver(shared.sync).observe(sketch, {attributes:true, attributeFilter:['class','aria-hidden']});
     shared.watchChrome();
     shared.sync(); return shared;
   }

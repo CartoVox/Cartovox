@@ -98,10 +98,10 @@ def controls_in_view(page):
     assert content['height'] >= 60
     assert content['y'] + content['height'] <= actions['y']
     if page.viewport_size['width'] >= 900:
-        # The desktop workbench floats on the map with room for the brush.
+        # The default desktop workbench reserves its own column beside the brush.
         room = sculpt_map_geometry(page)
         assert room['canvasEdges'] == pytest.approx(room['stage'], abs=1), room
-        assert room['panelOverMap'] and room['usableMap'], room
+        assert not room['panelOverMap'] and room['usableMap'], room
     if page.viewport_size['width'] < 900:
         # All latitudes fit the reserved drawing band, including with enlarged
         # text; checking only its centre misses a plate hidden under the desk.

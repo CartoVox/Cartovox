@@ -13,7 +13,7 @@ def overlaps(a, b):
 def check_panel(page, panel, dock):
     expect(panel).to_have_attribute("data-panel-dock", dock)
     grip = panel.locator(".map-panel-grip").first
-    grip.click(trial=True)
+    grip.click(trial=True, timeout=5000)
     box = panel.bounding_box()
     assert box['x'] >= -1 and box['y'] >= -1, box
     assert box['x'] + box['width'] <= page.viewport_size['width'] + 1, box
@@ -34,12 +34,15 @@ def test_dock_world_workbenches(atlas_page, width, height):
     page.set_viewport_size({'width': width, 'height': height})
     atlas_page.open_fixture_world()
     for opener, panel_id in [
-        ('btn-open-sculptor', 'editor-toolbar'), ('btn-open-render', 'render-studio'),
+        ('map', 'cell-inspector'), ('btn-open-sculptor', 'editor-toolbar'), ('btn-open-render', 'render-studio'),
         ('btn-climate-lab', 'climate-lab-panel'), ('btn-coast-lab', 'coast-lab-panel'),
         ('btn-erosion-lab', 'erosion-lab-panel'), ('btn-weather-year', 'weather-year-panel'),
         ('overview', 'world-context-panel'), ('layers', 'generated-map-library'),
     ]:
-        if opener == 'overview':
+        if opener == 'map':
+            atlas_page.wait_for_map_ready()
+            page.locator('#active-map-img').click()
+        elif opener == 'overview':
             atlas_page.open_world_panel()
         elif opener == 'layers':
             atlas_page.open_map_library()
@@ -90,7 +93,8 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page):
     page.mouse.up()
     check_panel(page, panel, 'right')
     atlas_page.reload()
-    atlas_page.open_world_tool('btn-open-sculptor')
+    if not panel.evaluate('el => el.open'):
+        atlas_page.open_world_tool('btn-open-sculptor')
     check_panel(page, panel, 'right')
     grip.press('ArrowLeft')
     check_panel(page, panel, 'floating')
@@ -98,8 +102,7 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page):
     check_panel(page, panel, 'bottom')
     page.set_viewport_size({'width': 1440, 'height': 900})
     check_panel(page, panel, 'floating')
-    page.evaluate("""() => { localStorage.removeItem('cartovox.mapPanels');
-      dispatchEvent(new Event('atlas:preferences-changed')); }""")
+    page.evaluate('atlasAppSettings.resetAll()')
     assert abs(check_panel(page, panel, 'left')['x'] - home['x']) < 8
     pin = panel.locator('[data-pin-panel]')
     pin.click()
@@ -111,3 +114,81 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page):
     tabs.locator('[data-panel=editor-toolbar]').click()
     check_panel(page, panel, 'left')
     expect(coast).to_be_hidden()
+
+
+@pytest.mark.viewports('compact', reason='touch sheet, translated grip and rotation')
+def test_touch_sheet_keeps_the_map_and_its_saved_height(atlas_page):
+    page = atlas_page.page
+    page.set_viewport_size({'width': 390, 'height': 844})
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool('btn-open-sculptor')
+    page.emulate_media(reduced_motion='reduce')
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'},workspace:{surface:'essentials'}})")
+    panel = page.locator('#editor-toolbar')
+    grip = panel.locator('.map-panel-grip')
+    expect(grip).not_to_have_accessible_name('Move this panel')
+    previous = check_panel(page, panel, 'bottom')['height']
+    head = grip.bounding_box()
+    touch = page.context.new_cdp_session(page)
+
+    def finger(event, x, y):
+        touch.send('Input.dispatchTouchEvent', {
+            'type': event, 'touchPoints': [] if event == 'touchEnd' else [{'x': x, 'y': y}]})
+
+    x, y = head['x'] + head['width']/2, head['y'] + head['height']/2
+    finger('touchStart', x, y)
+    finger('touchMove', x, y - 25)
+    full = page.locator('.panel-dock-guides [data-zone=full]')
+    expect(full).to_be_visible()
+    assert full.inner_text() != 'Full height'
+    target = full.bounding_box()
+    finger('touchMove', target['x'] + target['width']/2, target['y'] + target['height']/2)
+    finger('touchEnd', 0, 0)
+    assert check_panel(page, panel, 'bottom')['height'] > previous
+    assert page.locator('#map-viewport').bounding_box()['height'] >= 30
+    page.set_viewport_size({'width': 844, 'height': 390})
+    check_panel(page, panel, 'right')
+    page.set_viewport_size({'width': 390, 'height': 844})
+    assert check_panel(page, panel, 'bottom')['height'] > previous
+
+
+@pytest.mark.viewports('desktop', reason='a native map editor uses the browser top layer')
+def test_saved_views_can_move_without_losing_dialog_focus(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator('#btn-map-views').click()
+    panel = page.locator('#saved-map-views')
+    grip = panel.locator('.map-panel-grip')
+    expect(grip).to_be_visible()
+    grip.press('Enter')
+    check_panel(page, panel, 'left')
+    grip.press('Enter')
+    check_panel(page, panel, 'right')
+    assert panel.evaluate("e => e.matches(':modal') && e.contains(document.activeElement)")
+    page.keyboard.press('Escape')
+    expect(panel).to_be_hidden()
+
+
+@pytest.mark.viewports('desktop', reason='the remaining Tools drawers, including a modeless society dialog')
+def test_tools_share_docks_and_keep_their_close_controls(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    for opener, panel_id in [
+        ('btn-world-facts', 'world-facts-panel'), ('btn-continents', 'continents-panel'),
+        ('btn-regions', 'regions-panel'), ('btn-nations', 'nations-panel'),
+        ('btn-director-audit', 'director-audit-panel'), ('btn-planet-advisor', 'planet-advisor-panel'),
+        ('btn-deposits', 'deposits-panel'), ('btn-lore-overlay', 'lore-overlay-panel'),
+        ('btn-cataclysm-lab', 'cataclysm-lab-panel'), ('btn-ruin-home', 'home-fate-panel'),
+        ('btn-trade-flows', 'trade-flows'),
+    ]:
+        atlas_page.open_world_tool(opener)
+        panel = page.locator('#' + panel_id)
+        close = panel.locator('[data-panel-close]').first
+        grip = panel.locator('.map-panel-grip').first
+        expect(grip).to_be_visible()
+        for _ in range(4):
+            check_panel(page, panel, panel.get_attribute('data-panel-dock'))
+            close.click(trial=True, timeout=5000)
+            grip.press('Space')
+        close.click()
+        expect(panel).to_be_hidden()

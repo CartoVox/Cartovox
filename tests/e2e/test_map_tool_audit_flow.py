@@ -43,7 +43,7 @@ def test_minimap_split_stack_planet_and_grid_controls_change_the_map(atlas_page)
     mini = page.locator('.map-minimap')
     expect(mini).to_be_visible()
     before = page.locator('#map-container').get_attribute('style')
-    mini.click(position={'x': 25, 'y': 25})
+    mini.locator('.map-minimap-sheet').click(position={'x': 25, 'y': 25})
     assert page.locator('#map-container').get_attribute('style') != before
     page.get_by_role('button', name='Close minimap', exact=True).click()
     expect(mini).to_be_hidden()
