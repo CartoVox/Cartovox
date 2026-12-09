@@ -464,10 +464,14 @@
       const picture = el('ringworld-portrait');
       if (picture) {
         const id = encodeURIComponent(world.id);
-        const ringQuery = system?.active_ring_id ? `?ring=${encodeURIComponent(system.active_ring_id)}` : '';
         picture.hidden = !card.ringworld && !card.torus;
-        if (card.ringworld) picture.src = `/api/worlds/${id}/file/maps/ringworld.png${ringQuery}`;
-        else if (card.torus) picture.src = `/api/worlds/${id}/file/maps/torus.png`;
+        if (card.ringworld) {
+          if (system?.active_ring_id) {
+            picture.src = `/api/worlds/${id}/file/maps/ringworld.png?ring=${encodeURIComponent(system.active_ring_id)}`;
+          } else {
+            picture.src = `/api/worlds/${id}/file/maps/ringworld.png`;
+          }
+        } else if (card.torus) picture.src = `/api/worlds/${id}/file/maps/torus.png`;
         else picture.removeAttribute('src');
       }
       const list = el('flat-world-card-facts');

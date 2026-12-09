@@ -30,7 +30,7 @@
     speed: "Speed of the floor around the spin axis in kilometres per second.",
     ring_physics_note: "Describe what supplies the extra gravity, or leave this blank.",
     ring_arrangement: "Build one ringworld or a named system of 2–5 rings orbiting one shared star.",
-    system_preset: "Start with coplanar nested rings, a Helios-like crossed gimbal, or K7 role rings.",
+    system_preset: "Start with coplanar nested rings, a Helios-like crossed gimbal, or role-based rings.",
     system_ring_count: "How many rings belong to this system (2 to 5).",
     ring_member_name: "Name of the ring currently being edited; every ring keeps its own name.",
     ring_member_role: "Role label for this ring in the system (Primary, Inner, Middle or Outer).",
