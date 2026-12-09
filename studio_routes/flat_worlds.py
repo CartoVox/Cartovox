@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from world.flat_workshop import SHEET_FIELDS
 
-from .parsers import JsonResponse
+from .parsers import JsonResponse, query_flag
 
 if TYPE_CHECKING:
     from world.jobs import JobHandle, JobLaunch
@@ -769,6 +769,8 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "calendar", "calendars", "calendars/sheet", "calendars/dates", "calendars/foundry",
         "calendars/calendarium", "sky-dates", "sky-dates/day", "natal-sky",
         "place-shortlists", "map-measurements", "colour-ramps", "furniture-designs", "furniture-designs/preview", "edits", "sync-safety", "names", "lexicon",
+        # The Compendium studios read saved subjects and artwork from the sheet.
+        "tokens", "dynasty", "tongues/studio", "tongues/font", "lineages", "arms/more", "arms/more/file",
         "title-picture", "rebuild-drafts", "story-canvases",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
@@ -778,18 +780,20 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_exports": frozenset({"export/hexcrawl", "export/vtt-map", "export/foundry-module", "export/heightmap", "export/obj", "export/stl", "export/glb",
                                 "export/layers", "export/project_backup", "export/mbtiles",
                                 "export/xyz-tiles", "recipe", "export/ring-system-sheet",
+                                "export/token-png", "export/composed-token-sheet", "export/dynasty-poster",
                                 "codex/zip", "export/story-canvas", "export/star-poster/plan",
                                 "export/star-poster/pdf"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
         "story-pins", "observatory", "observatory/constellations", "observatory/constellations/lore", "body-maps",
         "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "colour-ramps", "furniture-designs", "presentation", "manuscript", "lore_overrides",
-        "lore_overrides/merge", "weather-year/sheet", "ring-system",
+        "lore_overrides/merge", "weather-year/sheet", "ring-system", "tokens", "dynasty", "tongues/studio",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",
     }) | NATION_MUTATIONS | frozenset({"history/pins"}) | ATLAS_MUTATIONS,
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import", "story-canvases",
+                                "arms/preview", "arms/import", "flags/preview", "flags/import",
                                 "home-fate", "climate-compare", "sculpt-levels", "biome-names",
                                 "detail-sections", "lore-import"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
@@ -901,7 +905,9 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
     workspace_read = family == "world_actions" and isinstance(body, Mapping) and (
         (tail == "detail-sections" and body.get("action") in ("note", "list"))
         or (tail == "lore-import" and body.get("action") in ("catalog", "aliases")))
-    if workspace_read or tail in PASS_THROUGH.get(family, frozenset()):
+    # Subject selection reads author files. Producing the printable still uses the prop route's own guard.
+    prop_subjects = family == "world_read" and tail == "props" and query_flag(query or {}, "options")
+    if workspace_read or prop_subjects or tail in PASS_THROUGH.get(family, frozenset()):
         if sheet_dir is not None:
             return ScopedSheet(world_id, sheet_dir)
         return None

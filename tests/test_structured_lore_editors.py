@@ -66,6 +66,39 @@ def _save_structured(world_dir: str, slug: str, title: str, payload: dict, *, sc
     return clean, markdown
 
 
+@pytest.mark.parametrize("shape,extra", [
+    ("globe", {}), ("globe", {"real_earth": "named"}), ("globe", {"home_region": "r1"}),
+    ("disc", {}), ("flat", {"flat_edge": "sea"}), ("flat", {"flat_edge": "torus"}),
+    ("flat", {"flat_edge": "ring"}),
+], ids=["planet", "earth", "region", "disc", "flat", "torus", "single-ring"])
+def test_the_saved_chart_and_token_open_on_each_world_kind(tmp_path, shape, extra):
+    """Exercise the public dispatch with saved records and each project's on-disk markers."""
+    from studio_routes.registry import dispatch_world_action_route, dispatch_world_read_route
+    from world.token_composer import save_token
+
+    world = Path(_make_world(tmp_path))
+    config = {"seed": 42, "world_shape": shape, **extra}
+    manifest = json.loads((world / "world.json").read_text())
+    manifest["world_shape"] = shape
+    region = config.pop("home_region", None)
+    if region:
+        manifest["region_world"] = {"region": region, "level": "standard"}
+    (world / "world.json").write_text(json.dumps(manifest))
+    (world / "world_config.json").write_text(json.dumps(config))
+    if shape == "flat":
+        (world / "flat_world.json").write_text(json.dumps({"edge": config["flat_edge"]}))
+    _save_structured(str(world), "old-court", "Old Court", {"kind": "pantheon", "deities": []})
+    save_token(str(world), {"name": "Seal", "subject_kind": "realm", "subject_key": "C1"})
+    before = {p: p.read_bytes() for p in world.glob("*.json")}
+    root = str(tmp_path)
+    catalog = dispatch_world_action_route("/api/worlds/world/lore-import", body={"action": "catalog"}, worlds_root=root)
+    assert catalog.status == 200
+    assert [(r["slug"], r["structured"]["kind"]) for r in catalog.body["entries"]] == [("old-court", "pantheon")]
+    tokens = dispatch_world_read_route("/api/worlds/world/tokens", query={}, worlds_root=root)
+    assert [(r["name"], r["subject_key"]) for r in tokens.body["tokens"]] == [("Seal", "C1")]
+    assert all(p.read_bytes() == contents for p, contents in before.items())
+
+
 def test_magic_system_roundtrip_search_links_and_world_bible(tmp_path, monkeypatch):
     world_dir = _make_world(tmp_path)
     scope = {"entries": [{"id": "realms:C1", "name": "Valoria"}, {"id": "cultures:C1", "name": "Tideborn"}]}

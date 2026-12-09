@@ -301,13 +301,13 @@
     const request = context.fetch;
     const announce = context.announce || (() => {});
     const element = builder(doc);
-    const cache = { world: null, worldData: null, data: null, pending: null, error: '' };
-    let targetsCache = { world: null, rows: null };
+    const cache = { sheet: null, worldData: null, data: null, pending: null, error: '' };
+    let targetsCache = { sheet: null, rows: null };
     let editing = '';
     let composing = null;
     let structuredDraft = null;
     let editOnLoad = null;
-    let composingWorld = null;
+    let draftSheet = null;
     let highlight = '';
     // The highlighted entry is brought into view once, not on every redraw.
     let reveal = false;
@@ -322,6 +322,11 @@
     const starters = globalThis.AtlasLoreStarters?.create({ document: doc, state, fetch: request,
       render: () => render(), announce,
       made: () => { context.importChanged?.(); invalidate(); } }) || null;
+
+    // Each member of a ring system has its own author files under the same world id.
+    function sheetKey() {
+      return JSON.stringify([state.activeWorldId, state.activeWorldData?.ring_system?.active_ring_id]);
+    }
 
     function host() {
       return context.host?.() || doc.getElementById?.('dossier-content') || null;
@@ -348,7 +353,8 @@
     function load() {
       const world = state.activeWorldId;
       if (!world || typeof request !== 'function') return Promise.resolve(null);
-      cache.world = world;
+      const sheet = sheetKey();
+      cache.sheet = sheet;
       cache.worldData = state.activeWorldData;
       cache.error = '';
       const job = api({ action: 'catalog' }, world).then(data => {
@@ -362,7 +368,7 @@
       }).finally(() => {
         if (cache.pending === job) {
           cache.pending = null;
-          if (state.activeWorldId === world) context.rerender?.();
+          if (sheet === sheetKey()) context.rerender?.();
         }
       });
       cache.pending = job;
@@ -375,7 +381,7 @@
     function current() {
       const world = state.activeWorldId;
       if (!world) return null;
-      if (cache.world !== world) {
+      if (cache.sheet !== sheetKey()) {
         cache.data = null;
         load();
         return null;
@@ -387,16 +393,17 @@
     /** Forget the catalog: an import, a record edit or a merge changed it. */
     function invalidate() {
       cache.worldData = null;
-      if (cache.world === state.activeWorldId && !cache.pending) load();
+      if (cache.sheet === sheetKey() && !cache.pending) load();
     }
 
     async function loadTargets() {
       const world = state.activeWorldId;
-      if (targetsCache.world === world && targetsCache.rows) return targetsCache.rows;
+      const sheet = sheetKey();
+      if (targetsCache.sheet === sheet && targetsCache.rows) return targetsCache.rows;
       const response = await request(`/api/worlds/${encodeURIComponent(world)}/gazetteer`);
       const data = await response.json();
       const rows = (data.entries || []).filter(row => SCOPE_KINDS.has(String(row.kind)));
-      targetsCache = { world, rows };
+      targetsCache = { sheet, rows };
       return rows;
     }
 
@@ -512,7 +519,7 @@
       if (!api_?.KINDS.includes(kind)) return;
       editOnLoad = null;
       composing = null;
-      composingWorld = state.activeWorldId;
+      draftSheet = sheetKey();
       if (row && row.structured) {
         const cloned = JSON.parse(JSON.stringify(row.structured));
         structuredDraft = {
@@ -1118,8 +1125,9 @@
       const target = host();
       if (!target) return;
       const world = state.activeWorldId;
-      if (editOnLoad && editOnLoad.world !== world) editOnLoad = null;
-      if (composingWorld !== world) { composing = null; structuredDraft = null; composingWorld = world; }
+      const sheet = sheetKey();
+      if (editOnLoad && editOnLoad.sheet !== sheet) editOnLoad = null;
+      if (draftSheet !== sheet) { composing = null; structuredDraft = null; draftSheet = sheet; }
       const typesOpen = Boolean(target.querySelector?.('.lore-chart-menu')?.open);
       target.replaceChildren();
       const page = element('div', null, { class: 'lore-catalog' });
@@ -1131,7 +1139,7 @@
       }
       const data = current();
       let openedEntry = false;
-      if (editOnLoad?.world === world && data && !cache.pending && !cache.error) {
+      if (editOnLoad?.sheet === sheet && data && !cache.pending && !cache.error) {
         const row = data.entries.find(item => item.id === editOnLoad.entry);
         editOnLoad = null;
         if (row?.structured) {
@@ -1308,7 +1316,7 @@
       message = '';
       if (structured) {
         // A second door to the open editor must preserve the author’s draft.
-        if (composingWorld !== state.activeWorldId || structuredDraft?.kind !== structured) startStructured(structured);
+        if (draftSheet !== sheetKey() || structuredDraft?.kind !== structured) startStructured(structured);
         context.openView?.('lore');
         render();
         doc.getElementById?.('ls-title')?.focus?.();
@@ -1317,9 +1325,9 @@
       // A dossier or search hit may be the first visit to Your lore.
       // Resolve its stable id when the catalogue arrives, including on reload.
       structuredDraft = null;
-      if (edit && entry) editOnLoad = { world: state.activeWorldId, entry };
+      if (edit && entry) editOnLoad = { sheet: sheetKey(), entry };
       if (compose) {
-        composingWorld = state.activeWorldId;
+        draftSheet = sheetKey();
         // 'world', or the entries a dossier's "Write lore about it" names.
         const entries = scopeValue('entries', compose.scope?.entries);
         composing = { title: '', text: '', category: compose.category || 'note',

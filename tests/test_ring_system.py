@@ -316,12 +316,24 @@ def test_ring_system_build_layout_and_ring_switching_routes(tmp_path, monkeypatc
     relief_r2 = next(v for v in maps_r2.body["views"] if v["id"] == "flat_relief")
     assert "ring=ring-2" in relief_r2["url"]
 
+    token_path = f"/api/worlds/{world_id}/tokens"
+    kept = dispatch_world_mutation_route("PATCH", token_path, worlds_root=str(worlds_root),
+                                         body={"action": "save", "name": "Seal of the Azure Halo"})
+    assert kept.status == 200
+    assert (world_dir / "rings" / "ring-2" / "tokens.json").is_file()
+    assert not (world_dir / "tokens.json").exists()
+
     # Switch active ring to ring-1 via PATCH /api/worlds/<id>/ring-system.
     sw = dispatch_world_mutation_route("PATCH", f"/api/worlds/{world_id}/ring-system",
                                        body={"active_ring_id": "ring-1"}, worlds_root=str(worlds_root))
     assert sw.status == 200
     assert sw.body["ring_system"]["active_ring_id"] == "ring-1"
     assert sw.body["flat_world"]["sheet_km"][0] == 10000.0
+
+    assert dispatch_world_read_route(token_path, query={}, worlds_root=str(worlds_root)).body["tokens"] == []
+    assert not (world_dir / "rings" / "ring-1" / "tokens.json").exists()
+    saved = dispatch_world_read_route(token_path, query={"ring": ["ring-2"]}, worlds_root=str(worlds_root))
+    assert [row["name"] for row in saved.body["tokens"]] == ["Seal of the Azure Halo"]
 
     # Subsequent reads follow active_ring_id = ring-1 (maps, relief file, world detail, names).
     fw_after = dispatch_world_read_route(f"/api/worlds/{world_id}/flat-world",

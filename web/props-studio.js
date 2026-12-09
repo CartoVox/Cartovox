@@ -302,9 +302,12 @@
     control.disabled = true;
     try {
       const response = await state.fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/props?${params}`);
-      if (!response.ok) {
+      if (!response.ok || response.headers?.get?.('content-type')?.includes('application/json')) {
         let message = t('The prop could not be printed.');
-        try { message = (await response.json()).error || message; } catch (_) { /* not JSON */ }
+        try {
+          const body = await response.json();
+          message = globalThis.AtlasHelpers?.notOnFlatWorld(body) || body.error || message;
+        } catch (_) { /* not JSON */ }
         throw new Error(message);
       }
       const blob = await response.blob();

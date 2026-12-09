@@ -182,6 +182,29 @@ def test_the_route_guard_answers_a_flat_world_and_passes_a_globe(flat_world, tmp
                      None, root) is None
 
 
+def test_studios_read_the_saved_records_on_a_sheet(flat_world, tmp_path):
+    import shutil
+    from studio_routes.registry import dispatch_world_action_route, dispatch_world_read_route
+    from tests.test_structured_lore_editors import _save_structured
+    from world.token_composer import save_token
+
+    sheet = tmp_path / "sheet"
+    shutil.copytree(flat_world, sheet)
+    _save_structured(str(sheet), "twelve", "The Twelve", {"kind": "pantheon", "deities": []})
+    save_token(str(sheet), {"name": "Royal seal", "subject_kind": "realm", "subject_key": "realm_0"})
+    held = {f: (sheet / f).read_bytes() for f in ("lore_overrides.json", "tokens.json")}
+    base = "/api/worlds/sheet/"
+    catalogue = dispatch_world_action_route(base + "lore-import", body={"action": "catalog"}, worlds_root=str(tmp_path))
+    assert catalogue.status == 200
+    assert any(row["id"] == "lore:note:twelve" for row in catalogue.body["entries"])
+    tokens = dispatch_world_read_route(base + "tokens", query={}, worlds_root=str(tmp_path))
+    assert tokens.body["tokens"][0]["name"] == "Royal seal"
+    for tail in ("lineages", "dynasty", "arms/more", "props"):
+        reply = dispatch_world_read_route(base + tail, query={"options": ["1"]}, worlds_root=str(tmp_path))
+        assert reply.status == 200 and reply.body.get("available") is not False, tail
+    assert held == {f: (sheet / f).read_bytes() for f in held}
+
+
 def test_a_flat_world_answers_a_read_it_lacks_quietly_and_still_refuses_a_write(flat_world):
     """A read a flat world has no reader for yet is one quiet 200 answer the
     client recognises (web/shared-helpers.js notOnFlatWorld); a write stays a
