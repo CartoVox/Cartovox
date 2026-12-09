@@ -71,8 +71,8 @@ def test_registries_are_unique_governed_and_match_examples():
     # (e775e83d3) 66; measured sculpt sizes and saved height targets
     # (sculpt-levels, refined-sculpt-height, 7d1a38aaa) 68; imported arms and
     # flags pictures (arms/import, flags/import, 3ae201821) 70; painted biome
-    # names (biome-names, ca504a5d8) 71.
-    assert len(world_patterns) == len(set(world_patterns)) == 71
+    # names (biome-names, ca504a5d8) 71. Detail sections (detail-sections) 72.
+    assert len(world_patterns) == len(set(world_patterns)) == 72
     assert "/api/worlds/{world_id}/story-canvases" in world_patterns
     assert "/api/worlds/{world_id}/campaign-war" in world_patterns
     assert "/api/worlds/{world_id}/map-sketches" in world_patterns
@@ -94,6 +94,7 @@ def test_registries_are_unique_governed_and_match_examples():
     assert "/api/worlds/{world_id}/map-views" in world_patterns
     assert "/api/worlds/{world_id}/place-shortlists" in world_patterns
     assert "/api/worlds/{world_id}/flags/preview" in world_patterns
+    assert "/api/worlds/{world_id}/detail-sections" in world_patterns
     assert "/api/worlds/{world_id}/geology" in world_patterns
     history = [(route.method, route.pattern) for route in HISTORY_ROUTES]
     # 6 before the editor could show the plates a run would seed.

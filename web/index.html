@@ -4662,6 +4662,33 @@
                   <div class="btn-row"><button type="button" id="btn-sculpt-quick-look" class="btn btn-secondary btn-sm" data-i18n="Run a quick look">Run a quick look</button></div>
                   <div id="sculpt-quick-look-result" class="sculpt-quick-look-result" aria-live="polite"></div>
                 </details>
+                <details id="detail-sections-panel" class="detail-sections-panel" open>
+                  <summary id="detail-sections-title" data-i18n="Detail sections">Detail sections</summary>
+                  <p id="detail-sections-notice" class="side-note" data-keep-note></p>
+                  <form id="detail-sections-form">
+                    <label for="detail-section-name" data-i18n="Name">Name</label>
+                    <input id="detail-section-name" type="text" maxlength="80" autocomplete="off">
+                    <div class="detail-section-bounds">
+                      <label for="detail-section-south" data-i18n="South">South</label>
+                      <input id="detail-section-south" type="text" inputmode="decimal" autocomplete="off">
+                      <label for="detail-section-north" data-i18n="North">North</label>
+                      <input id="detail-section-north" type="text" inputmode="decimal" autocomplete="off">
+                      <label for="detail-section-west" data-i18n="West">West</label>
+                      <input id="detail-section-west" type="text" inputmode="decimal" autocomplete="off">
+                      <label for="detail-section-east" data-i18n="East">East</label>
+                      <input id="detail-section-east" type="text" inputmode="decimal" autocomplete="off">
+                    </div>
+                    <label for="detail-section-factor" data-i18n="Detail">Detail</label>
+                    <select id="detail-section-factor">
+                      <option value="2" data-i18n="2×">2×</option>
+                      <option value="4" selected data-i18n="4×">4×</option>
+                      <option value="8" data-i18n="8×">8×</option>
+                    </select>
+                    <button type="submit" id="detail-section-add" class="btn btn-secondary btn-sm" data-i18n="Add section">Add section</button>
+                  </form>
+                  <p id="detail-sections-status" aria-live="polite"></p>
+                  <ul id="detail-sections-list"></ul>
+                </details>
                 <div id="editor-impact-preview" class="editor-impact-preview" aria-live="polite" hidden></div>
                 <ol id="sculpt-pending-list" class="sculpt-pending-list"
                     aria-label="Pending author edits" data-i18n-attrs="aria-label"></ol>
@@ -5984,6 +6011,9 @@
                 <svg id="nations-brush-cursor" class="nations-brush-cursor hidden"
                      viewBox="0 0 1000 500" preserveAspectRatio="none"
                      aria-hidden="true"></svg>
+                <svg id="detail-section-overlay" class="detail-section-overlay" hidden
+                     viewBox="0 0 1000 500" preserveAspectRatio="none"
+                     data-stale="0" aria-hidden="true"></svg>
                 <!-- The Regions panel's tint, the shape being drawn and the
                      brush (regions-panel.js). -->
                 <canvas id="regions-map-overlay" class="regions-map-overlay hidden"
@@ -14094,6 +14124,7 @@
   <script src="editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="nations.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="regions-panel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="detail-sections.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rebuild-location-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rebuild-map-browser.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="rebuild-continuity.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

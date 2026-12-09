@@ -1299,6 +1299,32 @@ def post_feature_terrain_operation(_world_id: str, world_dir: str,
     ))
 
 
+def post_detail_sections(_world_id: str, world_dir: str, body: Body,
+                         _context: Context) -> JsonResponse:
+    """List, add, remove, note or bake a detail section.
+
+    ``estimate_only`` quotes a bake through the costed-jobs precheck and
+    writes nothing. A world with no sections is not given a sidecar by a
+    list or a note.
+    """
+    from studio_routes.job_costs import precheck
+    from world import detail_sections
+
+    action = str((body or {}).get("action") or "list")
+    try:
+        if action == "bake":
+            held = precheck(body, detail_sections.forecast(world_dir, body or {}))
+            if held is not None:
+                return held
+        return JsonResponse(detail_sections.handle(world_dir, body or {}))
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except OSError as exc:
+        return JsonResponse(error_body(exc), 503)
+
+
 def post_biome_names(_world_id: str, world_dir: str, body: Body,
                      _context: Context) -> JsonResponse:
     """Read the biomes an author can paint, or give one the world's own name.
@@ -1887,6 +1913,8 @@ WORLD_ACTION_ROUTES = (
                  post_sculpt_levels),
     _world_route("/api/worlds/{world_id}/biome-names", "biome-names",
                  post_biome_names),
+    _world_route("/api/worlds/{world_id}/detail-sections", "detail-sections",
+                 post_detail_sections),
     _world_route("/api/worlds/{world_id}/refined-sculpt-height", "refined-sculpt-height",
                  post_refined_sculpt_height),
     _world_route("/api/worlds/{world_id}/sculpt-review", "sculpt-review",

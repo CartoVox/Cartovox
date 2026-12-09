@@ -90,6 +90,7 @@
     add('panel', 'rebuild-drafts-panel', 'mode:sculpt', 'Rebuild drafts', { element: 'rebuild-drafts-panel' });
     add('panel', 'world-rebuild-settings', 'mode:sculpt', 'Rebuild settings', { element: 'world-rebuild-settings' });
     add('panel', 'sculpt-quick-look', 'mode:sculpt', 'Quick look', { element: 'sculpt-quick-look' });
+    add('panel', 'detail-sections', 'mode:sculpt', 'Detail sections', { element: 'detail-sections-panel' });
     add('panel', 'btn-open-sculptor', 'mode:sculpt', 'Sculptor', { element: 'btn-open-sculptor' });
     add('panel', 'btn-map-lettering', 'mode:view', 'Text and symbols', { element: 'btn-map-lettering' });
     add('panel', 'btn-deposits', 'mode:view', 'Deposits', { element: 'btn-deposits' });

@@ -366,6 +366,7 @@ class PlanetGlobe {
       : 0.21;
     this.sphere.rotation.z = tilt;
     this.scene.add(this.sphere);
+    if (this._detailSections) this.showDetailSections(this._detailSections);
 
     this.atmosphere = new THREE.Mesh(new THREE.SphereGeometry(0.92 * ATMOSPHERE_SCALE, 96, 64),
       this._atmosphereMaterial());
@@ -1613,6 +1614,48 @@ class PlanetGlobe {
 
   /* The open map closed: the outline goes and the planet spins again if it
      did before. */
+  /* Stale detail sections (detail-sections.js): an amber outline on the
+     sphere for each section edited since its last bake. The map draws the
+     same bounds. WebGL may still be starting; the list is kept and drawn
+     once the sphere exists. */
+  showDetailSections(sections) {
+    this._detailSections = Array.isArray(sections) ? sections : [];
+    if (!this.sphere) return;
+    const stale = this._detailSections.filter(row => row && row.stale && Array.isArray(row.bounds));
+    const key = stale.map(row => `${row.id}:${row.bounds.join(',')}`).join('|');
+    if (key === this._detailKey && (key ? this._detailGroup : !this._detailGroup)) return;
+    this._detailKey = key;
+    if (this._detailGroup) {
+      this.sphere.remove(this._detailGroup);
+      this._detailGroup.traverse(node => {
+        node.geometry?.dispose();
+        if (node.material && node.material !== this._detailMaterial) node.material.dispose();
+      });
+      this._detailMaterial?.dispose();
+      this._detailMaterial = null;
+      this._detailGroup = null;
+    }
+    if (!stale.length) return;
+    const group = new THREE.Group();
+    this._detailMaterial = new THREE.MeshBasicMaterial({ color: 0xf0b429, side: THREE.DoubleSide });
+    for (const row of stale) {
+      const [south, north, west, east] = row.bounds.map(Number);
+      if (![south, north, west, east].every(Number.isFinite)) continue;
+      const steps = 8;
+      const points = [];
+      const push = (lat, lon) => points.push(this._surfacePoint(lat, lon, 0.928));
+      for (let i = 0; i <= steps; i += 1) push(south, west + (east - west) * i / steps);
+      for (let i = 1; i <= steps; i += 1) push(south + (north - south) * i / steps, east);
+      for (let i = 1; i <= steps; i += 1) push(north, east - (east - west) * i / steps);
+      for (let i = 1; i < steps; i += 1) push(north - (north - south) * i / steps, west);
+      const mesh = new THREE.Mesh(this._ribbon(points, 0.0035), this._detailMaterial);
+      mesh.renderOrder = 3;
+      group.add(mesh);
+    }
+    this._detailGroup = group;
+    this.sphere.add(group);
+  }
+
   clearPlace() {
     if (this.placeLine) this.placeLine.visible = false;
     this.placeTarget = null;
@@ -1664,6 +1707,7 @@ class PlanetGlobe {
       this.sky?.atmosphere,
       this.atmosphere?.material?.uniforms?.strength?.value, this.cloudShell?.visible,
       this.placeLine?.visible, this.placeLine?.geometry?.uuid, this.ringMesh?.uuid,
+      this._detailKey, this._detailGroup?.uuid,
     ].join('|');
   }
 

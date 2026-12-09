@@ -81,6 +81,9 @@ AUTHORED_FILES = frozenset({
     "lexicon.json", "history_pins.json", "historical_map.json",
     "map_measurements.json", "world_tour.json", "map_sketches.json", "story_canvases.json", "deposit_edits.json",
     "atlas_label_edits.json", "own_regions.json", "atlas_plate_edits.json", "sculpt_levels.json",
+    # Sections edited at the working grid and baked finer (world/detail_sections.py).
+    # Absent unless the author has added a section.
+    "detail_sections.json",
     # The author's choices for the maps of moons and planets (world/body_maps.py).
     "body_maps.json",
 })
@@ -103,6 +106,9 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # ``.regional-refinements`` holds a refined child map's arrays and sheets
 # (world/regional_refinement.py); the child map keeps the seeded record and
 # they are simulated again, identically, when missing.
+# ``.detail-sections`` holds a detail section's baked arrays
+# (world/detail_sections.py); the section record keeps the bounds and the
+# bake is simulated again, from the saved world, when the arrays are missing.
 # ``.deposits-cache`` holds the placed mineral deposits (world/deposits.py),
 # placed again from the saved fields whenever it is missing or stale.
 # ``.geosites-cache`` holds the measured volcanoes, caves, coastal landforms,
@@ -119,9 +125,9 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # its generated tiles (world/continent_generation.py), built again to the same
 # bytes from the saved world.
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
-                        ".regional-refinements", ".deposits-cache", ".geosites-cache",
-                        ".render-cache", ".map-tiles", ".kept-answers", "continents",
-                        ".body-maps-cache"})
+                        ".regional-refinements", ".detail-sections", ".deposits-cache",
+                        ".geosites-cache", ".render-cache", ".map-tiles", ".kept-answers",
+                        "continents", ".body-maps-cache"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Region maps (world/region_maps.py): regions/<id>/region.json is the
 # author's extent, everything else under regions/ is built from it.

@@ -365,6 +365,7 @@ WORLD = {
         "#editor-toolbar > summary": "NESTED:btn-open-sculptor",
         "#rebuild-drafts-panel": "NESTED",
         "#sculpt-quick-look": "NESTED",
+        "#detail-sections-panel": "NESTED",
         "#render-group-controls": "NESTED",
         "#render-group-move-controls": "NESTED",
         "#render-object-style-controls": "NESTED",

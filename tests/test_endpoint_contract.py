@@ -202,6 +202,8 @@ def test_side_effect_classes_distinguish_reads_previews_jobs_and_writes():
         "POST /api/worlds/{world_id}/sculpt-preview"
     ]["side_effect"] == "read-only-computation"
     assert rows["POST /api/worlds/{world_id}/sculpt-review"]["side_effect"] == "read-only-computation"
+    assert rows["POST /api/worlds/{world_id}/detail-sections"]["side_effect"] == "local-project-mutation"
+    assert rows["POST /api/worlds/{world_id}/detail-sections"]["owner"]["service"] == "world.detail_sections"
     assert rows["POST /api/worlds/{world_id}/sculpt-review"]["owner"]["service"] == "world.sculpt_review"
     assert rows["POST /api/worlds/{world_id}/render-studio/preview"]["side_effect"] == "read-only-computation"
     assert rows["POST /api/generate"]["side_effect"] == \

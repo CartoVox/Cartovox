@@ -519,4 +519,38 @@
 }
 #editor-toolbar #btn-sculpt-save-brush { justify-self: start; }
 
+#editor-toolbar .detail-sections-panel {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2);
+  padding: var(--space-3); border-top: 1px solid var(--dock-line);
+  color: var(--dock-ink); min-width: 0;
+}
+#editor-toolbar .detail-sections-panel summary,
+#editor-toolbar .detail-sections-panel p,
+#editor-toolbar .detail-sections-panel li,
+#editor-toolbar .detail-sections-panel label {
+  margin: 0; min-width: 0; overflow: visible; white-space: normal; text-wrap: pretty;
+}
+#editor-toolbar .detail-section-bounds {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-2);
+}
+#editor-toolbar .detail-sections-panel input,
+#editor-toolbar .detail-sections-panel select {
+  min-width: 0; max-width: 100%;
+}
+#editor-toolbar .detail-section-row {
+  display: grid; gap: var(--space-1); min-width: 0;
+}
+#editor-toolbar .detail-section-actions {
+  display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
+}
+#map-container .detail-section-overlay {
+  position: absolute; z-index: 5; overflow: visible; pointer-events: none;
+}
+#map-container .detail-section-overlay path {
+  fill: none; stroke: var(--dock-accent-hi); stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+#detail-sections-form[hidden],
+#detail-section-overlay[hidden] { display: none; }
+
 }
