@@ -174,7 +174,15 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
                 # (web/gazetteer.js). Only here: the bulk builders (print, the
                 # player vault) never pay for the web.
                 from world.relations_graph import neighbourhood
-                dossier["relation_graph"] = neighbourhood(world_dir, entry_id, dossier)
+                rel_dir, rel_id = world_dir, entry_id
+                if dossier.get("ring_id"):
+                    from world.ring_system import is_ring_system, ring_dir as resolve_ring_dir
+                    if is_ring_system(world_dir):
+                        rel_dir = resolve_ring_dir(world_dir, str(dossier["ring_id"]))
+                        prefix = f"ring:{dossier['ring_id']}:"
+                        if str(rel_id).startswith(prefix):
+                            rel_id = str(rel_id)[len(prefix):]
+                dossier["relation_graph"] = neighbourhood(rel_dir, rel_id, dossier)
             return sidecars(dossier)
 
         # Kept by the saved files it is drawn from (world/kept_answers.py).

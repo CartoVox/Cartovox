@@ -203,6 +203,12 @@
     function showDossierOnMap() {
       const location = view.sideDossier?.location;
       if (!location || typeof focusMap !== 'function') return false;
+      const targetRing = view.sideDossier?.ring_id || '';
+      if (targetRing && globalThis.AtlasFlatWorldMap?.instance?.switchRing) {
+        Promise.resolve(globalThis.AtlasFlatWorldMap.instance.switchRing(targetRing))
+          .then(() => focusMap(location.lat, location.lon), () => focusMap(location.lat, location.lon));
+        return true;
+      }
       focusMap(location.lat, location.lon);
       return true;
     }
@@ -308,11 +314,12 @@
       if (title) title.textContent = page.title;
       const kind = el(ids.sideKind);
       if (kind) {
-        kind.textContent = dossier ? (dossier.kind_label || t('Entry'))
+        const baseKind = dossier ? (dossier.kind_label || t('Entry'))
           : page.missing ? t('No page in the vault yet')
             : page.loading ? t('Loading…')
               : page.failed ? t('The page could not be read')
                 : (page.label || t('Page'));
+        kind.textContent = dossier?.ring_name ? `${baseKind} · ${dossier.ring_name}` : baseKind;
       }
       const subtitle = el(ids.sideSubtitle);
       if (subtitle) {

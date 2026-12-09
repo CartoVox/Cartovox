@@ -138,7 +138,7 @@
       const icon = ['cities', 'regionplaces'].includes(found?.kind) ? 'sc-settlement' : ['rivers', 'lakes', 'waters', 'oceans'].includes(found?.kind) ? 'wc-water' : 'sc-mountains';
       const readings = found ? model.evidence(found) : [];
       const setting = found?.facts?.realm?.name || found?.facts?.biome || '';
-      const line = found ? [found.kind_label, setting].filter(Boolean).join(' · ') : t('Missing place');
+      const line = found ? [found.ring_name, found.kind_label, setting].filter(Boolean).join(' · ') : t('Missing place');
       return `<article class="finder-place" data-place-id="${esc(id)}">
         <div class="finder-place-heading">
           ${(found && locatorFor(found)) || `<svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>`}
@@ -350,7 +350,12 @@
         const row = button && entry(button.closest('[data-place-id]').dataset.placeId);
         if (!row || world !== state.activeWorldId) return;
         close();
-        if (button.dataset.placeAction === 'map') await focusMap(row); else await openDossier(row.id);
+        if (button.dataset.placeAction === 'map') {
+          if (row.ring_id && globalThis.AtlasFlatWorldMap?.instance?.switchRing) {
+            try { await globalThis.AtlasFlatWorldMap.instance.switchRing(row.ring_id); } catch (_) { /* keep going */ }
+          }
+          await focusMap(row);
+        } else await openDossier(row.id);
       });
       listen(node('saved'), 'change', () => {
         selectedList = node('saved').value; const savedList = list();

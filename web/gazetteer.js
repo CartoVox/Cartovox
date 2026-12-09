@@ -209,11 +209,13 @@
         const type = entry.feature_kind || KIND_TYPES[entry.kind]
           || (['cities', 'coasts'].includes(entry.kind) ? subtype.replaceAll(' ', '_') : '');
         const featureType = ['barrier_reef', 'fringing_reef'].includes(type) ? 'reef' : type;
-        const score = scoreOf(name, String(entry.search || '').toLowerCase(), featureType,
+        const extraSearch = [entry.search || '', entry.ring_name || ''].filter(Boolean).join(' ').toLowerCase();
+        const score = scoreOf(name, extraSearch, featureType,
           entry.feature_terms || []);
         if (score < 0) continue;
         rows.push({ score, rank: (GAZETTEER_RANK[entry.kind] ?? 5) * 10 + (entry.rank || 0), row: {
           title: entry.name, subtitle: subtitleOf(entry), label: entry.kind_label || '',
+          ringId: entry.ring_id || '', ringName: entry.ring_name || '',
           gazetteerId: entry.id, path: entry.page || '',
         } });
       }
@@ -717,9 +719,9 @@
         return `<li class="manuscript-link-empty">${esc(emptyText || (query ? t('Nothing in the world or the vault answers to “{query}”.', { query }) : t('Nothing to show.')))}</li>`;
       }
       return rows.map(row =>
-        `<li><button type="button" class="manuscript-link-item" data-path="${esc(row.path || '')}" data-title="${esc(row.title)}"${row.gazetteerId ? ` data-gazetteer-id="${esc(row.gazetteerId)}"` : ''}>
+        `<li><button type="button" class="manuscript-link-item" data-path="${esc(row.path || '')}" data-title="${esc(row.title)}"${row.gazetteerId ? ` data-gazetteer-id="${esc(row.gazetteerId)}"` : ''}${row.ringId ? ` data-ring-id="${esc(row.ringId)}"` : ''}>
           <span class="manuscript-link-title">${esc(row.title)}</span>
-          <span class="manuscript-link-kind">${esc(t(row.label || ''))}</span>${row.subtitle ? `<span class="manuscript-link-sub">${esc(row.subtitle)}</span>` : ''}
+          <span class="manuscript-link-kind">${esc(t(row.label || ''))}</span>${row.ringName ? `<span class="gazetteer-ring-tag">${esc(row.ringName)}</span>` : ''}${row.subtitle ? `<span class="manuscript-link-sub">${esc(row.subtitle)}</span>` : ''}
         </button></li>`).join('');
     }
 
@@ -735,7 +737,8 @@
       if (dossier.subtitle) bits.push(dossier.subtitle);
       if (say.say) bits.push(say.gloss ? t('said {say}, “{gloss}”', { say: say.say, gloss: say.gloss }) : t('said {say}', { say: say.say }));
       const speaker = voice ? nameVoiceHtml(dossier) : '';
-      const title = `<span class="manuscript-side-kind">${esc(dossier.kind_label || t('Entry'))}</span><h3>${esc(dossier.name)}${speaker}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
+      const kindHead = [dossier.kind_label || t('Entry'), dossier.ring_name || ''].filter(Boolean).join(' · ');
+      const title = `<span class="manuscript-side-kind">${esc(kindHead)}</span><h3>${esc(dossier.name)}${speaker}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
       /* A realm's arms stand beside its name, as a wiki's infobox shows a
          flag; the Figures section below keeps them to insert. */
       const arms = withArms ? (dossier.figures || []).find(row => row.kind === 'arms') : null;
@@ -833,8 +836,10 @@
       const label = t(kindInfo?.label || '');
       const bar = letters.map(([letter]) =>
         `<button type="button" class="gazetteer-letter" data-gazetteer-letter="${esc(letter)}">${esc(letter)}</button>`).join('');
-      const body = letters.map(([letter, rows]) => `<details class="gazetteer-az-letter" data-letter="${esc(letter)}" open><summary><span>${esc(letter)}</span><small>${esc(String(rows.length))}</small></summary><ul>${rows.map(row =>
-        `<li><button type="button" class="gazetteer-az-entry" data-gazetteer-id="${esc(row.id)}">${esc(row.name)}${row.subtitle ? `<small>${esc(subtitleOf(row))}</small>` : ''}</button></li>`).join('')}</ul></details>`).join('');
+      const body = letters.map(([letter, rows]) => `<details class="gazetteer-az-letter" data-letter="${esc(letter)}" open><summary><span>${esc(letter)}</span><small>${esc(String(rows.length))}</small></summary><ul>${rows.map(row => {
+        const sub = [row.ring_name, row.subtitle ? subtitleOf(row) : ''].filter(Boolean).join(' · ');
+        return `<li><button type="button" class="gazetteer-az-entry" data-gazetteer-id="${esc(row.id)}">${esc(row.name)}${sub ? `<small>${esc(sub)}</small>` : ''}</button></li>`;
+      }).join('')}</ul></details>`).join('');
       return `<section class="gazetteer-az" data-gazetteer-az aria-label="${esc(t('{kind}, A to Z', { kind: label }))}">
         <header class="gazetteer-az-head"><h4>${esc(t('{kind}, A to Z', { kind: label }))} <small>${esc(String(entries.length))}</small></h4>
           <div class="gazetteer-az-actions">
@@ -2116,10 +2121,17 @@
         } else if (kind === 'map' && view.dossier?.location && typeof focusMap === 'function') {
           // A marker on the spot: a writer looking for "the highest peak"
           // should not have to find the middle of the screen.
-          focusMap(view.dossier.location.lat, view.dossier.location.lon, {
+          const targetRing = view.dossier.ring_id || '';
+          const activeRing = state.activeWorldData?.ring_system?.active_ring_id || '';
+          const focusNow = () => focusMap(view.dossier.location.lat, view.dossier.location.lon, {
             label: view.dossier.name || '', detail: view.dossier.subtitle || '',
             glyph: { 'extremes:highest': '▲', 'extremes:deepest': '▼' }[view.dossier.id] || '',
           });
+          if (targetRing && targetRing !== activeRing && globalThis.AtlasFlatWorldMap?.instance?.switchRing) {
+            Promise.resolve(globalThis.AtlasFlatWorldMap.instance.switchRing(targetRing)).then(focusNow, focusNow);
+          } else {
+            focusNow();
+          }
         } else if (kind === 'child-map' && view.dossier?.child_map && typeof openChildMap === 'function') {
           openChildMap(view.dossier.child_map.region_id, view.dossier.child_map.name, action);
         } else if (kind === 'edit' && view.dossier?.edit && typeof editEntry === 'function') {
@@ -2136,7 +2148,8 @@
           globalThis.AtlasPlaceClimate?.open({
             document: doc, fetch: request, worldId: view.worldId,
             lat: view.dossier.location.lat, lon: view.dossier.location.lon,
-            name: view.dossier.name || '', units: globalThis.AtlasUnits?.current?.() || 'metric',
+            name: view.dossier.name || '', ringId: view.dossier.ring_id || '',
+            units: globalThis.AtlasUnits?.current?.() || 'metric',
             view: kind === 'almanac' ? 'almanac' : 'chart',
           });
         } else if (kind === 'food-web' && view.dossier && view.worldId) {

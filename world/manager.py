@@ -802,6 +802,10 @@ def _flat_world_record(world_id: str, world_dir: str,
         if isinstance(sheet_summary, dict):
             world["summary"] = sheet_summary
         world["ring_system"] = ring_sys
+        from .ring_system import system_dossier_markdown
+        md = system_dossier_markdown(world_dir)
+        if md:
+            world["dossier_markdown"] = md
     if isinstance(world.get("summary"), dict):
         _trim_summary(world, world["summary"])
     world["flat_world"] = record(

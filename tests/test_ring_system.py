@@ -686,3 +686,131 @@ def test_shared_story_build_and_edit_world_setup_toggle_with_costed_rebuild(tmp_
     c_all = ring_system_rebuild_cost(validated["rings"], rebuild_ids=["ring-1", "ring-2"], story_pass=True,
                                      room=(4096 * MIB, 8192 * MIB))
     assert c_all["seconds"] > c_story["seconds"] and c_all["ring_count"] == 2
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 Step 4: Cross-ring search, gazetteer, World panel & system dossier
+# ---------------------------------------------------------------------------
+
+def test_cross_ring_search_gazetteer_place_finder_and_system_dossier(tmp_path, monkeypatch):
+    from node_helpers import WEB, run_commonjs
+    from world import omni_search
+
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
+    worlds_root = tmp_path / "worlds"
+    worlds_root.mkdir()
+    world_id = "cross-ring-sys"
+    world_dir = worlds_root / world_id
+    world_dir.mkdir()
+
+    raw = {
+        "name": "Lyra Crown",
+        "seed": 617,
+        "preset": "roles",
+        "shared_story": True,
+        "clock": {"syzygy_days": 360, "precession_enabled": False, "eclipses_enabled": True},
+        "rings": [
+            {
+                "id": "ring-1",
+                "name": "Dawn Band",
+                "role": "inner",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 10.0, "node_deg": 0.0},
+                "settings": {"flat_width_km": 10000, "flat_height_km": 1500, "generated_lore": "suggestions"},
+            },
+            {
+                "id": "ring-2",
+                "name": "Dusk Halo",
+                "role": "primary",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 22.0, "node_deg": 90.0},
+                "settings": {"flat_width_km": 18000, "flat_height_km": 2000, "generated_lore": "suggestions"},
+            },
+        ],
+    }
+    validated = ring_system.validate_system(raw)
+    with patch.object(ring_system, "build_ring_config", side_effect=_small_ring_cfg):
+        _root_sum, primary_cfg, _persisted = ring_system.build_system(validated, str(world_dir))
+    ensure_manifest(str(world_dir), world_id=world_id, seed=617, preset="balanced",
+                    name="Lyra Crown", resolved_config=primary_cfg, project_status="completed")
+    record_revision(str(world_dir), kind="generation", label="Initial generation", resolved_config=primary_cfg)
+    update_manifest(str(world_dir), {"project_status": "completed"})
+
+    # 1. Cross-ring gazetteer index covers every ring with ring_id and ring_name.
+    gaz_resp = dispatch_world_read_route(f"/api/worlds/{world_id}/gazetteer",
+                                         query={}, worlds_root=str(worlds_root))
+    assert gaz_resp.status == 200
+    entries = gaz_resp.body["entries"]
+    assert gaz_resp.body["world"] == "Lyra Crown"
+    assert gaz_resp.body["ring_system"]["ring_count"] == 2
+    ring_ids_seen = {e.get("ring_id") for e in entries if e.get("ring_id")}
+    assert ring_ids_seen == {"ring-1", "ring-2"}
+    r1_city = next(e for e in entries if e.get("ring_id") == "ring-1" and e["kind"] == "cities")
+    r2_city = next(e for e in entries if e.get("ring_id") == "ring-2" and e["kind"] == "cities")
+    assert r1_city["ring_name"] == "Dawn Band"
+    assert r2_city["ring_name"] == "Dusk Halo"
+
+    # Narrowing with ?ring=ring-1 scopes cleanly to Dawn Band alone.
+    gaz_r1 = dispatch_world_read_route(f"/api/worlds/{world_id}/gazetteer",
+                                       query={"ring": ["ring-1"]}, worlds_root=str(worlds_root))
+    assert gaz_r1.status == 200 and gaz_r1.body["world"] == "Dawn Band"
+
+    # 2. Cross-ring omni-search finds cities on BOTH rings and names each ring on the hit.
+    omni_search.forget(str(world_dir))
+    hit_r1 = dispatch_world_read_route(f"/api/worlds/{world_id}/omni-search",
+                                       query={"q": [r1_city["name"]]}, worlds_root=str(worlds_root))
+    assert hit_r1.status == 200
+    assert any(h.get("ring_id") == "ring-1" and h.get("ring_name") == "Dawn Band"
+               for h in hit_r1.body["results"])
+    hit_r2 = dispatch_world_read_route(f"/api/worlds/{world_id}/omni-search",
+                                       query={"q": [r2_city["name"]]}, worlds_root=str(worlds_root))
+    assert hit_r2.status == 200
+    assert any(h.get("ring_id") == "ring-2" and h.get("ring_name") == "Dusk Halo"
+               for h in hit_r2.body["results"])
+
+    # 3. Cross-ring Find places covers every ring.
+    pf_resp = dispatch_world_read_route(f"/api/worlds/{world_id}/place-finder",
+                                        query={}, worlds_root=str(worlds_root))
+    assert pf_resp.status == 200
+    assert {e.get("ring_id") for e in pf_resp.body["entries"]} >= {"ring-1", "ring-2"}
+
+    # 4. World dossier (world:world) has a dedicated Ring system section + Shared story section.
+    world_dossier = dispatch_world_read_route(f"/api/worlds/{world_id}/gazetteer/entry",
+                                              query={"id": ["world:world"]}, worlds_root=str(worlds_root))
+    assert world_dossier.status == 200
+    sec_ids = [s["id"] for s in world_dossier.body["sections"]]
+    assert "ring_system" in sec_ids
+    assert "shared_story" in sec_ids
+    sys_sec = next(s for s in world_dossier.body["sections"] if s["id"] == "ring_system")
+    ring_titles = " ".join(item["title"] for item in sys_sec["items"])
+    assert "Dawn Band" in ring_titles and "Dusk Halo" in ring_titles
+
+    # 5. Non-active ring entry dossier (ring-1 while active is ring-2) opens with ring identity.
+    r1_dossier = dispatch_world_read_route(f"/api/worlds/{world_id}/gazetteer/entry",
+                                           query={"id": [r1_city["id"]]}, worlds_root=str(worlds_root))
+    assert r1_dossier.status == 200
+    assert r1_dossier.body["ring_id"] == "ring-1"
+    assert r1_dossier.body["ring_name"] == "Dawn Band"
+
+    # 6. Physical dossier Markdown in GET /api/worlds/<id> includes the Ring system section.
+    detail = dispatch_library_route("GET", f"/api/worlds/{world_id}",
+                                    query={}, worlds_root=str(worlds_root),
+                                    context={"reconcile": lambda _wid: None})
+    assert detail.status == 200
+    assert "## Ring system" in detail.body.get("dossier_markdown", "")
+    assert "Dawn Band" in detail.body["dossier_markdown"] and "Dusk Halo" in detail.body["dossier_markdown"]
+
+    # 7. JS web/gazetteer.js searchWorld & resultsHtml show the ring name on every hit.
+    gaz_json = tmp_path / "gazetteer.json"
+    gaz_json.write_text(json.dumps(gaz_resp.body), encoding="utf-8")
+    js_out = run_commonjs(WEB / "gazetteer.js", f"""
+      const fs = require('fs');
+      const index = JSON.parse(fs.readFileSync({json.dumps(str(gaz_json))}, 'utf8'));
+      const hits = api.searchWorld(index, [], {json.dumps(r1_city["name"])});
+      const draw = api.renderers({{ escapeHtml: s => String(s ?? '') }});
+      const html = draw.resultsHtml(hits, {{ query: {json.dumps(r1_city["name"])} }});
+      return {{ count: hits.length, ringName: hits[0]?.ringName, html }};
+    """)
+    assert js_out["count"] >= 1
+    assert js_out["ringName"] == "Dawn Band"
+    assert "gazetteer-ring-tag" in js_out["html"] and "Dawn Band" in js_out["html"]

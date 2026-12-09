@@ -441,16 +441,17 @@
       if (places.world !== activeWorld()) return [];
       return places.rows.map(row => {
         const located = row.kind !== 'species' && Number.isFinite(row.lat) && Number.isFinite(row.lon);
+        const purpose = [row.ring_name, row.subtitle].filter(Boolean).join(' · ');
         return {
           id: `place:${row.id}`, group: row.kind === 'species' ? 'Species' : 'Place', label: row.name,
           // A species' name is the catalogue's ("Wolves"), a place's its own.
           ...(row.kind === 'species' ? { said: uiText(row.name) } : {}),
-          purpose: row.subtitle || '',
+          purpose,
           hint: row.kind_label || '',
-          keywords: row.search || '',
+          keywords: [row.search || '', row.ring_name || ''].filter(Boolean).join(' '),
           needsWorld: true,
-          preview: { kind: row.kind_label, title: row.name, subtitle: row.subtitle, lat: row.lat, lon: row.lon },
-          run: () => (located ? showPlace(row.lat, row.lon) : openDossier(row.id)),
+          preview: { kind: row.kind_label, title: row.name, subtitle: purpose, lat: row.lat, lon: row.lon },
+          run: () => (located ? showPlace(row.lat, row.lon, row.ring_id) : openDossier(row.id)),
           runLabel: located ? 'Show on map' : 'Open',
           // ⇧↵ opens its page in the Compendium; ↵ flies the map there.
           alt: located ? () => openDossier(row.id) : null,
@@ -458,7 +459,14 @@
         };
       });
     }
-    function showPlace(lat, lon) { go('studio'); after(() => g('focusCoordinate')?.(lat, lon), 120); }
+    async function showPlace(lat, lon, ringId = '') {
+      go('studio');
+      const activeRing = appState().activeWorldData?.ring_system?.active_ring_id || '';
+      if (ringId && ringId !== activeRing && win.AtlasFlatWorldMap?.instance?.switchRing) {
+        try { await win.AtlasFlatWorldMap.instance.switchRing(ringId); } catch (_) { /* keep going */ }
+      }
+      after(() => g('focusCoordinate')?.(lat, lon), 120);
+    }
     function openDossier(id) {
       if (typeof appActions !== 'undefined') appActions.openGazetteerEntry(id);
     }
@@ -528,7 +536,9 @@
       return found.rows.map(row => {
         const target = row.open || {};
         const located = Number.isFinite(row.lat) && Number.isFinite(row.lon);
-        const purpose = [row.subtitle, ...(row.tags || []).map(name => `#${name}`)].filter(Boolean).join(' · ');
+        const ringId = row.ring_id || target.ring_id || '';
+        const ringName = row.ring_name || target.ring_name || '';
+        const purpose = [ringName, row.subtitle, ...(row.tags || []).map(name => `#${name}`)].filter(Boolean).join(' · ');
         // A place flies the map there, as the gazetteer's rows always have;
         // anything else opens where it is kept.
         const place = target.type === 'gazetteer' && located;
@@ -539,9 +549,9 @@
           gazetteerId: target.type === 'gazetteer' ? target.id : '',
           preview: { kind: row.kind_label, title: row.title, subtitle: purpose, snippet: row.snippet,
             lat: row.lat, lon: row.lon, near: row.near },
-          run: () => (place ? showPlace(row.lat, row.lon) : openFound(target)),
+          run: () => (place ? showPlace(row.lat, row.lon, ringId) : openFound(target)),
           runLabel: place ? 'Show on map' : 'Open',
-          alt: place ? () => openFound(target) : located ? () => showPlace(row.lat, row.lon) : null,
+          alt: place ? () => openFound(target) : located ? () => showPlace(row.lat, row.lon, ringId) : null,
           altLabel: place ? 'Open its page' : 'Show on map',
         };
       });

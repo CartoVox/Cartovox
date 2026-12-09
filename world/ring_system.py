@@ -1127,8 +1127,60 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
         "ring_count": len(rings),
         "preset": str(system.get("preset") or "custom"),
         "primary_ring_id": str(system.get("primary_ring_id") or ""),
+        "shared_story": bool(system.get("shared_story", False)),
         "ring_names": [str(row.get("name") or row.get("id") or "") for row in rings],
     }
+
+
+def system_dossier_markdown(world_dir: str) -> str:
+    """Physical dossier Markdown for a ring system, with a Ring system section."""
+    from .manifest import read_json
+    from .ring_system_story import load_shared_story
+    system = load_system(world_dir)
+    if system is None:
+        return ""
+    star = system.get("star") or {}
+    clock = system.get("clock") or {}
+    rings = system.get("rings") or []
+    syz = float(clock.get("syzygy_days") or DEFAULT_SYZYGY_DAYS)
+    eclipses_on = bool(clock.get("eclipses_enabled", True))
+    prec_on = bool(clock.get("precession_enabled", False))
+    shared = bool(system.get("shared_story", False))
+    lines = [
+        f"# {system.get('name') or 'Ring System'}",
+        "",
+        "## Ring system",
+        "",
+        f"- **Preset:** {system.get('preset') or 'custom'}",
+        f"- **Rings:** {len(rings)}",
+        f"- **Shared star:** {star.get('light_source') or 'central'} · {float(star.get('stellar_irradiance_wm2') or DEFAULT_LAMP_WM2):,.0f} W/m²",
+        f"- **Syzygy cycle:** every {syz:g} days" + (" (gimbal precession active)" if prec_on else ""),
+        f"- **Eclipse bands:** {'Active' if eclipses_on else 'Off'}",
+        f"- **Story:** {'Shared across all rings' if shared else 'Independent per ring'}",
+        "",
+        "| Ring | Role | Radius (km) | Width (km) | Tilt (°) | Precession k | Spin (h) | Land |",
+        "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in rings_by_radius(system):
+        plane = row.get("plane") or {}
+        spin = row.get("spin") or {}
+        folder = ring_dir(world_dir, row["id"])
+        flat = read_json(os.path.join(folder, "flat_world.json"), {}) or {}
+        land_pct = flat.get("land_share")
+        land_str = f"{float(land_pct) * 100:.1f}%" if isinstance(land_pct, (int, float)) else "—"
+        lines.append(
+            f"| {row['name']} | {row.get('role') or '—'} | {float(row.get('radius_km') or 0):,.1f} "
+            f"| {float(row.get('width_km') or 0):,.0f} | {float(plane.get('tilt_deg') or 0):.1f} "
+            f"| {int(plane.get('precession_k') or 0)} | {float(spin.get('hours') or 0):.2f} | {land_str} |"
+        )
+    story = load_shared_story(world_dir) if shared else None
+    if story:
+        lines.extend(["", "## Shared story", ""])
+        for sp in story.get("spanning_peoples") or ():
+            lines.append(f"- **{sp['name']}:** {sp['summary']}")
+        for rt in story.get("inter_ring_routes") or ():
+            lines.append(f"- **{rt['name']}:** {rt['description']}")
+    return "\n".join(lines) + "\n"
 
 
 # ---------------------------------------------------------------------------

@@ -560,6 +560,31 @@ def places(world_dir: str) -> Dict[str, Any]:
     pin (world/place_finder.py ``catalog``, which reads the gazetteer on the
     sheet), and where each stands on the sheet in km."""
     from .place_finder import catalog
+    from .ring_system import cross_ring_records, is_ring_system, load_system
+    if is_ring_system(world_dir):
+        system = load_system(world_dir) or {}
+        merged: List[Dict[str, Any]] = []
+        base_meta: Optional[Dict[str, Any]] = None
+        for entry, sheet_dir in cross_ring_records(world_dir):
+            rid = str(entry["id"])
+            rname = str(entry.get("name") or rid)
+            sub = catalog(sheet_dir)
+            if base_meta is None:
+                base_meta = {k: v for k, v in sub.items() if k != "entries"}
+            grid = saved_grid(sheet_dir)
+            for row in sub.get("entries") or ():
+                item = dict(row)
+                x_km, y_km = grid.frame_point(item["lat"], item["lon"])
+                item["x_km"], item["y_km"] = round(float(x_km), 1), round(float(y_km), 1)
+                item["id"] = f"ring:{rid}:{item['id']}"
+                item["ring_id"] = rid
+                item["ring_name"] = rname
+                merged.append(item)
+        out = dict(base_meta or {})
+        out["entries"] = merged
+        out["flat_world"] = True
+        out["ring_system"] = {"name": str(system.get("name") or ""), "ring_count": len(system.get("rings") or ())}
+        return out
     found = catalog(world_dir)
     grid = saved_grid(world_dir)
     for entry in found["entries"]:

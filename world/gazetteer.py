@@ -1134,9 +1134,66 @@ def _entry(kind: str, fid: str, name: str, subtitle: str = "",
     return row
 
 
+def _ring_system_gazetteer_index(root: str, *, write_cache: bool = True) -> Dict[str, Any]:
+    """Merged gazetteer index spanning every built ring in a ring system."""
+    from .ring_system import cross_ring_records, load_system
+    system = load_system(root) or {}
+    system_name = str(system.get("name") or os.path.basename(root))
+    rings = list(system.get("rings") or ())
+    entries: List[Dict[str, Any]] = [
+        _entry(
+            "world", "world", system_name,
+            Text("ring system · {count} rings", count=len(rings)),
+            aliases=[system.get("preset") or "", "ring system", *[str(r.get("name") or "") for r in rings]],
+        )
+    ]
+    for ring_entry, sheet_dir in cross_ring_records(root):
+        rid = str(ring_entry["id"])
+        rname = str(ring_entry.get("name") or rid)
+        sub = build_gazetteer_index(sheet_dir, write_cache=write_cache)
+        for row in sub.get("entries") or ():
+            item = dict(row)
+            item["id"] = f"ring:{rid}:{item['id']}"
+            item["ring_id"] = rid
+            item["ring_name"] = rname
+            if item["kind"] == "world":
+                item["name"] = rname
+                role = str(ring_entry.get("role") or "")
+                item["subtitle"] = Text("ring · {role}", role=role) if role else Text("ringworld")
+            item["search"] = f"{item.get('search') or ''} {rname}".strip()
+            entries.append(item)
+
+    kinds = []
+    counts: Dict[str, int] = {}
+    for row in entries:
+        counts[row["kind"]] = counts.get(row["kind"], 0) + 1
+    for kind, label, group in KINDS:
+        if counts.get(kind):
+            kinds.append({"id": kind, "label": label, "group": group,
+                          "group_label": GROUP_LABELS[group], "count": counts[kind]})
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "world": system_name,
+        "ring_system": {
+            "name": system_name,
+            "ring_count": len(rings),
+            "shared_story": bool(system.get("shared_story", False)),
+            "rings": [{"id": str(r["id"]), "name": str(r.get("name") or r["id"])} for r in rings],
+        },
+        "entries": entries,
+        "kinds": kinds,
+        "groups": [{"id": key, "label": label} for key, label in GROUP_LABELS.items()
+                   if any(row["group"] == key for row in entries)],
+        "statuses": STATUS_LABELS,
+    }
+
+
 def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[str, Any]:
     """Every named thing a writer can open, with enough to search and sort."""
     root = os.path.realpath(world_dir)
+    from .ring_system import is_ring_system
+    if is_ring_system(root):
+        return _ring_system_gazetteer_index(root, write_cache=write_cache)
     home = _region_home(root)
     stamp = input_stamp(root, ("world_summary.json", "world_lore.json", "physiography.json",
                                "codex/_generated", "city_plans/city_plans.json",
@@ -1502,6 +1559,21 @@ def build_gazetteer_cards(world_dir: str) -> Dict[str, Any]:
     its seat's cell, hazards and storms (about a second the first time).
     These are read once with the index and kept as long as it is."""
     root = os.path.realpath(world_dir)
+    from .ring_system import cross_ring_records, is_ring_system, load_system
+    if is_ring_system(root):
+        system = load_system(root) or {}
+        active_id = str(system.get("active_ring_id") or system.get("primary_ring_id") or "")
+        merged: Dict[str, Any] = {}
+        for ring_entry, sheet_dir in cross_ring_records(root):
+            rid = str(ring_entry["id"])
+            rname = str(ring_entry.get("name") or rid)
+            sub_cards = (build_gazetteer_cards(sheet_dir) or {}).get("cards") or {}
+            for eid, card in sub_cards.items():
+                tagged = dict(card, ring_id=rid, ring_name=rname)
+                merged[f"ring:{rid}:{eid}"] = tagged
+                if rid == active_id:
+                    merged[eid] = tagged
+        return {"schema_version": SCHEMA_VERSION, "cards": merged}
     index = build_gazetteer_index(root)
     cached = _CARDS_CACHE.get(root)
     if cached and cached[0] is index:
@@ -6034,6 +6106,11 @@ def _world_dossier(world: _World) -> Dict[str, Any]:
         _fact(Text("Tilt"), _tilt_words(planet), DERIVED),
     ]
     dossier["sections"].append(_section("planet", Text("The planet"), facts))
+    from .ring_system import system_for_ring_dir
+    ring_parent = system_for_ring_dir(world.dir)
+    if ring_parent is not None:
+        sys_root, sys_doc, _ring_row = ring_parent
+        dossier["sections"].insert(0, _ring_system_dossier_section(sys_root, sys_doc))
     for fid, point in world.extremes.items():
         if point:
             label, subtitle, _aliases = _extreme_words(fid, point)
@@ -7128,6 +7205,108 @@ def _sky_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+def _ring_system_dossier_section(system_root: str, system: Mapping[str, Any]) -> Dict[str, Any]:
+    """Structured Ring system section for the World dossier."""
+    from .ring_system import (
+        DEFAULT_SYZYGY_DAYS, eclipse_context, orbital_season_context,
+        rings_by_radius,
+    )
+    rings = rings_by_radius(system)
+    star = system.get("star") or {}
+    clock = system.get("clock") or {}
+    syz = float(clock.get("syzygy_days") or DEFAULT_SYZYGY_DAYS)
+    prec = bool(clock.get("precession_enabled", False))
+    ecl_on = bool(clock.get("eclipses_enabled", True))
+    shared = bool(system.get("shared_story", False))
+    facts = [
+        _fact(Text("System"), str(system.get("name") or ""), MEASURED),
+        _fact(Text("Rings"), Text("{count} rings ({preset})", count=len(rings), preset=str(system.get("preset") or "custom")), MEASURED),
+        _fact(Text("Shared star"), Text("{source} · {flux} W/m²",
+                                        source=str(star.get("light_source") or "central"),
+                                        flux=f"{float(star.get('stellar_irradiance_wm2') or 825):,.0f}"), MEASURED),
+        _fact(Text("Syzygy cycle"), Text("Every {days} days", days=f"{syz:g}"), MEASURED,
+              Text("Gimbal precession active") if prec else ""),
+        _fact(Text("Eclipse bands"), Text("Active") if ecl_on else Text("Off"), MEASURED),
+        _fact(Text("Story"), Text("Shared across all rings") if shared else Text("Independent per ring"), AUTHORED),
+    ]
+    items = []
+    for row in rings:
+        rid = str(row["id"])
+        plane = row.get("plane") or {}
+        ecl = eclipse_context(system, rid)
+        seas = orbital_season_context(system, rid)
+        bits = [
+            f"R = {float(row.get('radius_km') or 0):,.0f} km",
+            f"width {float(row.get('width_km') or 0):,.0f} km",
+            f"tilt {float(plane.get('tilt_deg') or 0):.1f}°",
+        ]
+        if ecl:
+            bits.append("eclipsed by " + ", ".join(c["name"] for c in ecl["casters"]))
+        if seas:
+            bits.append(f"±{seas['seasonal_swing_deg']:.1f}° seasonal tilt")
+        role = str(row.get("role") or "")
+        title = f"{row['name']} ({role})" if role else str(row["name"])
+        items.append({"kind": "ring", "title": title, "text": " · ".join(bits), "status": MEASURED})
+    return _section("ring_system", Text("Ring system"), facts, items=items, status=MEASURED)
+
+
+def _ring_system_shared_story_section(system_root: str) -> Optional[Dict[str, Any]]:
+    """Shared story section (spanning peoples & inter-ring routes) when enabled."""
+    from .ring_system_story import load_shared_story
+    story = load_shared_story(system_root)
+    if not story:
+        return None
+    items = []
+    for sp in story.get("spanning_peoples") or ():
+        items.append({"kind": "people", "title": str(sp.get("name") or ""),
+                      "text": str(sp.get("summary") or ""), "status": SUGGESTION})
+    for rt in story.get("inter_ring_routes") or ():
+        items.append({"kind": "route", "title": str(rt.get("name") or ""),
+                      "text": str(rt.get("description") or ""), "status": SUGGESTION})
+    if not items:
+        return None
+    return _section("shared_story", Text("Shared story across rings"), items=items, status=SUGGESTION)
+
+
+def _prefix_ring_dossier(dossier: Dict[str, Any], rid: str, rname: str, system: Mapping[str, Any],
+                         system_root: str) -> Dict[str, Any]:
+    prefix = f"ring:{rid}:"
+    if not str(dossier.get("id") or "").startswith("ring:"):
+        dossier["id"] = prefix + str(dossier.get("id") or "")
+    dossier["ring_id"] = rid
+    dossier["ring_name"] = rname
+    dossier["system_name"] = str(system.get("name") or "")
+    for rel in dossier.get("related") or ():
+        if isinstance(rel, dict) and rel.get("id"):
+            rel_id = str(rel["id"])
+            if rel_id != "world:world" and not rel_id.startswith("ring:"):
+                rel["id"] = prefix + rel_id
+    # Add a clear Ring identity fact to the first fact-bearing section.
+    ring_fact = _fact(Text("Ring"), Text("{ring} · {system}", ring=rname, system=dossier["system_name"]), MEASURED)
+    if dossier.get("sections"):
+        first = dossier["sections"][0]
+        if isinstance(first, dict) and isinstance(first.get("facts"), list):
+            first["facts"] = [ring_fact, *first["facts"]]
+        else:
+            dossier["sections"].insert(0, _section("ring_context", Text("Ring"), [ring_fact]))
+    else:
+        dossier["sections"] = [_section("ring_context", Text("Ring"), [ring_fact])]
+    # Surface cross-ring links when Shared story is active.
+    if system.get("shared_story"):
+        from .ring_system_story import load_shared_story
+        story = load_shared_story(system_root)
+        if story:
+            links = []
+            for rt in story.get("inter_ring_routes") or ():
+                if rt.get("origin_ring_id") == rid or rt.get("destination_ring_id") == rid:
+                    links.append({"kind": "route", "title": str(rt.get("name") or ""),
+                                  "text": str(rt.get("description") or ""), "status": SUGGESTION})
+            if links:
+                dossier["sections"].append(_section("ring_system_links", Text("Across the ring system"),
+                                                    items=links, status=SUGGESTION))
+    return dossier
+
+
 def build_gazetteer_entry(world_dir: str, entry_id: str, *,
                           world: Optional["_World"] = None, editing: bool = False) -> Dict[str, Any]:
     """The dossier for one gazetteer id, or KeyError when nothing answers to it.
@@ -7135,6 +7314,67 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
     Pass ``world`` (a ``_World`` for the same folder) to build many dossiers
     from one reading of the saved files instead of one reading each.
     """
+    from .ring_system import (
+        cross_ring_records, is_ring_system, load_system, resolve_ring,
+        ring_dir as resolve_ring_dir,
+    )
+    if world is None and is_ring_system(world_dir):
+        system = load_system(world_dir) or {}
+        raw_id = str(entry_id or "")
+        if raw_id == "world:world":
+            primary = resolve_ring(system, str(system.get("primary_ring_id") or ""))
+            sheet_dir = resolve_ring_dir(world_dir, str(primary["id"]))
+            dossier = _world_dossier(_World(sheet_dir))
+            dossier["name"] = str(system.get("name") or dossier["name"])
+            dossier["subtitle"] = Text("ring system · {count} rings", count=len(system.get("rings") or ()))
+            dossier["ring_system"] = {
+                "name": str(system.get("name") or ""),
+                "ring_count": len(system.get("rings") or ()),
+                "shared_story": bool(system.get("shared_story", False)),
+            }
+            # Replace the single-ring section with the system's complete sections.
+            dossier["sections"] = [s for s in dossier.get("sections") or () if s.get("id") != "ring_system"]
+            dossier["sections"].insert(0, _ring_system_dossier_section(world_dir, system))
+            shared_sec = _ring_system_shared_story_section(world_dir)
+            if shared_sec is not None:
+                dossier["sections"].insert(1, shared_sec)
+            ring_rel = [
+                {"id": f"ring:{r['id']}:world:world", "name": str(r.get("name") or r["id"]),
+                 "kind": "world", "relation": str(r.get("role") or "ring")}
+                for r in system.get("rings") or ()
+            ]
+            dossier["related"] = ring_rel + [
+                dict(rel, id=f"ring:{primary['id']}:{rel['id']}")
+                if not str(rel.get("id") or "").startswith("ring:") and rel.get("id") != "world:world"
+                else rel
+                for rel in dossier.get("related") or ()
+            ]
+            return dossier
+        if raw_id.startswith("ring:"):
+            parts = raw_id.split(":", 2)
+            if len(parts) == 3 and parts[1] and parts[2]:
+                rid, inner_id = parts[1], parts[2]
+                ring_row = resolve_ring(system, rid)
+                sheet_dir = resolve_ring_dir(world_dir, rid)
+                dossier = build_gazetteer_entry(sheet_dir, inner_id, editing=editing)
+                return _prefix_ring_dossier(dossier, rid, str(ring_row.get("name") or rid), system, world_dir)
+        # Bare id on a ring system: check active ring first, then siblings.
+        active = resolve_ring(system)
+        active_id = str(active["id"])
+        ordered = [(active, resolve_ring_dir(world_dir, active_id))] + [
+            (entry, sdir) for entry, sdir in cross_ring_records(world_dir)
+            if str(entry["id"]) != active_id
+        ]
+        last_err: Optional[KeyError] = None
+        for ring_row, sdir in ordered:
+            try:
+                dossier = build_gazetteer_entry(sdir, raw_id, editing=editing)
+                return _prefix_ring_dossier(dossier, str(ring_row["id"]),
+                                            str(ring_row.get("name") or ring_row["id"]), system, world_dir)
+            except KeyError as exc:
+                last_err = exc
+        if last_err is not None:
+            raise last_err
     if str(entry_id or "").startswith("lore:"):
         # The author's own lore (world/lore_scope.py): never part of the
         # shared index, so only asked for by its own id.

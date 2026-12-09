@@ -13348,6 +13348,17 @@ body.flat-world-open .finder-map { display: none; }
   }
 }
 .flat-world-badge { font-size: var(--text-xs); color: var(--ink-3); }
+.gazetteer-ring-tag {
+  display: inline-block;
+  margin-inline-start: var(--space-1);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-raised);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  white-space: normal;
+}
 .flat-world-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

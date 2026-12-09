@@ -604,9 +604,121 @@ _CACHE: Dict[Tuple[str, str], Tuple[Any, Shard]] = {}
 _LOCK = threading.Lock()
 
 
+def _tag_ring_records(records: List[Optional[Dict[str, Any]]],
+                      ring_id: str, ring_name: str) -> List[Optional[Dict[str, Any]]]:
+    tagged: List[Optional[Dict[str, Any]]] = []
+    for item in records:
+        if not item:
+            continue
+        row = dict(item)
+        row["ring_id"] = ring_id
+        row["ring_name"] = ring_name
+        if not str(row["id"]).startswith(f"ring:{ring_id}:"):
+            row["id"] = f"ring:{ring_id}:{row['id']}"
+        row["aliases"] = f"{row.get('aliases') or ''} {ring_name}".strip()[:600]
+        opened = dict(row.get("open") or {})
+        opened["ring_id"] = ring_id
+        opened["ring_name"] = ring_name
+        if opened.get("type") == "gazetteer" and opened.get("id"):
+            gid = str(opened["id"])
+            if not gid.startswith("ring:"):
+                opened["id"] = f"ring:{ring_id}:{gid}"
+        row["open"] = opened
+        tagged.append(row)
+    return tagged
+
+
+def _ring_system_story_stamp(root: str) -> Any:
+    return (_stat(os.path.join(root, "ring_system.json")),
+            _stat(os.path.join(root, "ring_system_story.json")))
+
+
+def _ring_system_story_records(root: str) -> List[Optional[Dict[str, Any]]]:
+    from .ring_system import load_system
+    from .ring_system_story import load_shared_story
+    system = load_system(root)
+    if not system:
+        return []
+    rings = system.get("rings") or []
+    out: List[Optional[Dict[str, Any]]] = [
+        record(
+            "gazetteer", "places", "world:world", system.get("name") or "Ring system",
+            f"ring system · {len(rings)} rings",
+            " ".join(str(r.get("name") or "") for r in rings),
+            kind_label="Ring system",
+            open={"type": "gazetteer", "id": "world:world"},
+            aliases=["ring system", system.get("preset") or "", *[str(r.get("name") or "") for r in rings]],
+        )
+    ]
+    story = load_shared_story(root)
+    if story:
+        for sp in story.get("spanning_peoples") or ():
+            branches = ", ".join(b.get("ring_name") or "" for b in sp.get("branches") or ())
+            out.append(record(
+                "lore", "realms", f"ring-system:people:{sp['id']}", sp.get("name"),
+                f"{sp.get('home_ring_name')} ↔ {branches}".strip(" ↔"),
+                sp.get("summary") or "",
+                kind_label="Spanning people",
+                open={"type": "gazetteer", "id": "world:world"},
+                aliases=[sp.get("home_capital") or "", sp.get("home_realm") or "",
+                         sp.get("home_ring_name") or "", branches],
+            ))
+        for rt in story.get("inter_ring_routes") or ():
+            out.append(record(
+                "lore", "places", f"ring-system:route:{rt['id']}", rt.get("name"),
+                f"{rt.get('origin')} ({rt.get('origin_ring_name')}) ↔ {rt.get('destination')} ({rt.get('destination_ring_name')})",
+                rt.get("description") or "",
+                kind_label="Inter-ring route",
+                open={"type": "gazetteer", "id": "world:world"},
+                aliases=[rt.get("origin") or "", rt.get("destination") or "",
+                         rt.get("origin_ring_name") or "", rt.get("destination_ring_name") or "",
+                         rt.get("goods") or ""],
+            ))
+    return out
+
+
 def shards(world_dir: str) -> List[Tuple[str, Shard]]:
     """Every source's shard as its files stand, rebuilt only where they changed."""
+    from .ring_system import cross_ring_records, is_ring_system
     root = os.path.realpath(world_dir)
+    if is_ring_system(root):
+        out: List[Tuple[str, Shard]] = []
+        # System-level overview + shared story shard.
+        sys_stamp = _ring_system_story_stamp(root)
+        with _LOCK:
+            held_sys = _CACHE.get((root, "ring_system"))
+        if held_sys is None or held_sys[0] != sys_stamp:
+            try:
+                sys_shard = Shard(_ring_system_story_records(root))
+            except Exception:  # noqa: BLE001
+                sys_shard = Shard(())
+            held_sys = (sys_stamp, sys_shard)
+            with _LOCK:
+                _CACHE[(root, "ring_system")] = held_sys
+        out.append(("ring_system", held_sys[1]))
+        # Every built ring's shards, each record tagged with its ring id and name.
+        for entry, sheet_dir in cross_ring_records(root):
+            rid = str(entry["id"])
+            rname = str(entry.get("name") or rid)
+            sheet_root = os.path.realpath(sheet_dir)
+            for name, stamp_of, build in SOURCES:
+                try:
+                    stamp = (rname, stamp_of(sheet_root))
+                except Exception:  # noqa: BLE001
+                    stamp = ("unreadable",)
+                cache_key = (sheet_root, f"ring:{rid}:{name}")
+                with _LOCK:
+                    held = _CACHE.get(cache_key)
+                if held is None or held[0] != stamp:
+                    try:
+                        shard = Shard(_tag_ring_records(build(sheet_root), rid, rname))
+                    except Exception:  # noqa: BLE001
+                        shard = Shard(())
+                    held = (stamp, shard)
+                    with _LOCK:
+                        _CACHE[cache_key] = held
+                out.append((f"{rid}:{name}", held[1]))
+        return out
     out = []
     for name, stamp_of, build in SOURCES:
         try:
@@ -629,8 +741,9 @@ def shards(world_dir: str) -> List[Tuple[str, Shard]]:
 
 def forget(world_dir: str) -> None:
     root = os.path.realpath(world_dir)
+    prefix = root + os.sep
     with _LOCK:
-        for key in [key for key in _CACHE if key[0] == root]:
+        for key in [key for key in _CACHE if key[0] == root or key[0].startswith(prefix)]:
             del _CACHE[key]
 
 
@@ -793,13 +906,17 @@ def search(world_dir: str, query: Any, *, limit: Any = DEFAULT_LIMIT, per_group:
             # chapter's matches it is.
             opened["find"] = snippet["word"]
             opened["occurrence"] = snippet["occurrence"]
-        answer["results"].append({
+        hit_row: Dict[str, Any] = {
             "id": row["id"], "kind": row["kind"], "group": row["group"], "kind_label": row["kind_label"],
             "title": row["title"], "subtitle": row["subtitle"], "tags": row.get("tags") or [],
             "snippet": {"text": snippet["text"], "marks": snippet["marks"]},
             "lat": row["lat"], "lon": row["lon"], "open": opened,
             "quality": round(quality, 2), "near": near,
-        })
+        }
+        if row.get("ring_id"):
+            hit_row["ring_id"] = row["ring_id"]
+            hit_row["ring_name"] = row.get("ring_name") or row["ring_id"]
+        answer["results"].append(hit_row)
     answer["total"] = len(hits)
     answer["groups"] = [{"id": group, "count": counts[group], "shown": shown.get(group, 0)}
                         for group in GROUPS if counts.get(group)]

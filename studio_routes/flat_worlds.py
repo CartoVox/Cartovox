@@ -811,6 +811,12 @@ SYSTEM_LEVEL_ROUTES: dict[str, frozenset[str]] = {
     "jobs": frozenset({"duplicate", "world-setup", "flat-sculpt"}),
 }
 
+#: Read routes that span every ring of a ring system when no explicit ``?ring=``
+#: query parameter narrows them to one ring.
+CROSS_RING_READS: frozenset[str] = frozenset({
+    "gazetteer", "gazetteer/entry", "gazetteer/cards", "omni-search", "place-finder",
+})
+
 
 def intercept(family: str, routes: Iterable[Any], path: str, method: str | None, worlds_root: str | None,
               query: Mapping | None = None, body: Any = None, context: Any = None) -> Any:
@@ -847,16 +853,17 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
     if ring_sys and tail not in SYSTEM_LEVEL_ROUTES.get(family, frozenset()):
         from .parsers import query_value
         requested = query_value(query or {}, "ring", "") or None
-        system = load_system(world_dir)
-        if system is not None:
-            try:
-                chosen = resolve_ring(system, requested)
-                ring_id = str(chosen["id"])
-                sheet_dir = resolve_ring_dir(world_dir, ring_id)
-            except KeyError as exc:
-                return JsonResponse(error_body(exc.args[0] if exc.args else Text("Ring not found in this ring system.")), 404)
-            except ValueError as exc:
-                return JsonResponse(error_body(exc.args[0] if exc.args else exc), 400)
+        if not (family == "world_read" and tail in CROSS_RING_READS and not requested):
+            system = load_system(world_dir)
+            if system is not None:
+                try:
+                    chosen = resolve_ring(system, requested)
+                    ring_id = str(chosen["id"])
+                    sheet_dir = resolve_ring_dir(world_dir, ring_id)
+                except KeyError as exc:
+                    return JsonResponse(error_body(exc.args[0] if exc.args else Text("Ring not found in this ring system.")), 404)
+                except ValueError as exc:
+                    return JsonResponse(error_body(exc.args[0] if exc.args else exc), 400)
 
     job = FLAT_JOBS.get((family, tail))
     if job is not None:
