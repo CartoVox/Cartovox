@@ -213,6 +213,10 @@
         }
         // Ready means the sheet is restored too, as it always did.
         await whenIdleAfterPaint();
+        // The tooltip layer (ui-hints.js, the `hints` group): nobody hovers
+        // before the Library paints, so it is fetched in this same idle
+        // moment, before the focus switch and Create's sheet.
+        await services.workspaceAssets.ensure('hints').then(() => null, () => null);
         // The top bar's workspace focus (focus-switch.js), beside the chip.
         await services.workspaceAssets.ensure('focus-switch')
           .then(() => window.AtlasFocusSwitch?.mount(), () => null);

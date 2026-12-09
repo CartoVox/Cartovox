@@ -14128,8 +14128,10 @@
   <script src="units.js" defer></script>
   <script src="formatting.js" defer></script>
   <!-- Hover hints: the product-wide tooltip and the marks that fold standing
-       explanations away. DOM-only; it never reads a controller. -->
-  <script src="ui-hints.js" defer></script>
+       explanations away. DOM-only; it never reads a controller, and it is
+       read on hover, so it loads in the idle moment after the Library's
+       first paint with the rest of the interaction-only work. -->
+  <script src="ui-hints.js" defer type="application/x-cartovox-workspace" data-workspace-asset="hints"></script>
   <script src="dialogs.js" defer></script>
   <script src="modal-focus.js" defer></script>
   <script src="select-picker.js" defer></script>

@@ -85,10 +85,12 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
     assert page.evaluate('typeof AtlasManuscript') == 'undefined'
     assert page.evaluate('typeof AtlasRenderStudio') == 'undefined'
     page.wait_for_function("performance.getEntriesByName('cartovox.library.paint').length === 1")
-    # The budget is what the Library asked for before it painted. The top
-    # bar's focus switch (the `focus-switch` group, d37498469) and Create's
-    # sheet (the `brief` group) are fetched once it has, while the page is
-    # idle (app-startup.js whenIdleAfterPaint), and nothing else may be.
+    # The budget is what the Library asked for before it painted. The
+    # tooltip layer (the `hints` group, hover-only and grown by the control
+    # explanations), the top bar's focus switch (the `focus-switch` group,
+    # d37498469) and Create's sheet (the `brief` group) are fetched once it
+    # has, while the page is idle (app-startup.js whenIdleAfterPaint), and
+    # nothing else may be.
     report = page.evaluate("""() => {
       const paint = performance.getEntriesByName('cartovox.library.paint')[0].startTime;
       const rows = performance.getEntriesByType('resource')
@@ -97,8 +99,8 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
         after: rows.filter(r=>r.startTime >= paint).map(r=>new URL(r.name).pathname)};
     }""")
     assert_library_budget(report['before'], "runtime decoded")
-    idle = set(re.findall(r'src="/?([^"]+\.js)"[^>]*data-workspace-asset="(?:focus-switch|brief)"', INDEX))
-    assert 'focus-switch.js' in idle and len(idle) > 1
+    idle = set(re.findall(r'src="/?([^"]+\.js)"[^>]*data-workspace-asset="(?:hints|focus-switch|brief)"', INDEX))
+    assert 'ui-hints.js' in idle and 'focus-switch.js' in idle and len(idle) > 1
     assert [path for path in report['after'] if path.lstrip('/') not in idle] == []
 
 

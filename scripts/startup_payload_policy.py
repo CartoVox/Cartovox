@@ -33,6 +33,10 @@ from urllib.parse import unquote, urlsplit
 #: 1.1.6 keeps 2,280,000: the Dymaxion editor, the shared map annotations and
 #: Measure's controller and store load with the World workspace (annotations
 #: also with the Chronicle), none of them read before a map opens.
+#: 9 Dec (RD39): the hover-tip engine (ui-hints.js, grown by the control
+#: explanations) reads the page only when someone hovers or focuses, so it is
+#: now the `hints` group, fetched in the idle moment after first paint with
+#: the focus switch; the budget itself is unchanged.
 LIBRARY_SCRIPT_BUDGET_BYTES = 2_280_000
 WORKSPACE_SCRIPT_TYPE = "application/x-cartovox-workspace"
 EXECUTABLE_SCRIPT_TYPES = frozenset(("", "module", "text/javascript", "application/javascript"))
