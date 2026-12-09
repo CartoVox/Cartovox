@@ -162,6 +162,7 @@ def test_docked_planet_tiles_and_simulation_help_fit(atlas_page):
 @pytest.mark.viewports("desktop", reason="hover help follows the active candidate and brush controls")
 def test_workshop_candidate_and_draw_controls_explain_their_effects(atlas_page):
     from browser_helpers import ring_step
+    from test_author_regions_flow import click_canvas
     page = atlas_page.page
 
     def explains(control):
@@ -183,6 +184,13 @@ def test_workshop_candidate_and_draw_controls_explain_their_effects(atlas_page):
     if purpose.is_visible():
         purpose.click()
     page.locator('#btn-draw-world').click()
+    page.wait_for_function('worldCanvasDomain.state.field')
+    # An empty drawing explains why Apply is disabled. Paint usable land to
+    # exercise the hover explanation for the action the author can take.
+    page.keyboard.press('1')
+    x, y = page.evaluate('() => [worldCanvasDomain.state.width / 2, worldCanvasDomain.state.height / 2]')
+    click_canvas(page, x, y)
+    expect(page.locator('#world-canvas-apply')).to_be_enabled()
     for field in ('radius', 'strength', 'hardness', 'wrap', 'save-format', 'download', 'apply'):
         explains(page.locator('#world-canvas-' + field))
 
