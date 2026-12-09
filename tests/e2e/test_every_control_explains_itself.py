@@ -243,6 +243,15 @@ class TipSweep(Sweep):
                 finally:
                     if not was_open:
                         summary.click()
+        if surface == "ringworld-card-flat-world-sculpt":
+            brush = self.page.locator("#flat-world-sculpt #flat-sculpt-mode")
+            original = brush.input_value()
+            try:
+                for mode in ("landform", "island_outline"):
+                    brush.select_option(mode)
+                    self._record(f"ringworld-sculpt-{mode}")
+            finally:
+                brush.select_option(original)
         if surface == "render-studio":
             panel = self.page.locator("#render-studio")
             tabs = panel.locator("[data-render-task]")
