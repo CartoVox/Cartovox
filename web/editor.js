@@ -6874,12 +6874,18 @@ class MapEditor {
         const words = this.selectedFeature.type === 'wall' ? 'Redraw with the Wall tool'
           : this.selectedFeature.drawn ? 'Redraw with the Road tool' : 'Reroute around here';
         button.dataset.i18n = words;
+        button.dataset.tip = this.selectedFeature.drawn
+          ? 'Draw replacement points on the map and apply the new line when ready.'
+          : 'Preview a new path around the selected part of this generated route.';
         button.textContent = editorText(words);
       }
     });
     civilizationButtons.forEach(button => {
       button.disabled = staged || this.featureCivilizationPending;
       button.dataset.i18n = this.relocatingFeature ? 'Cancel move' : 'Choose new location';
+      button.dataset.tip = this.relocatingFeature
+        ? 'Stop choosing a new site and leave this settlement where it is.'
+        : 'Choose the new settlement location on land';
       button.textContent = this.relocatingFeature
         ? editorText('Cancel move') : editorText('Choose new location');
     });

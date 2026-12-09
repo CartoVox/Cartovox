@@ -4515,7 +4515,7 @@
                         <label class="plate-motion-speed-field" for="editor-plate-motion-speed"><span data-i18n="Speed, cm/yr">Speed, cm/yr</span>
                           <input type="number" id="editor-plate-motion-speed" min="0.5" max="60" step="0.001" disabled>
                         </label>
-                        <button type="button" id="btn-plate-motion-reverse" class="btn btn-secondary btn-sm" disabled data-i18n="Reverse its motion">Reverse its motion</button>
+                        <button type="button" id="btn-plate-motion-reverse" class="btn btn-secondary btn-sm" disabled data-i18n="Reverse its motion" data-i18n-attrs="title" title="Make the selected plate travel in the opposite direction at its current speed.">Reverse its motion</button>
                         <p class="side-note" id="editor-plate-motion-note" data-keep-note data-i18n="A new motion reshapes the land along every boundary of the plate: ranges rise where plates now meet, rifts open where they part, and the old ones wear away. Apply rebuilds the whole world from its plates; your own sculpting, drawn ranges and kept places are laid back on top.">A new motion reshapes the land along every boundary of the plate: ranges rise where plates now meet, rifts open where they part, and the old ones wear away. Apply rebuilds the whole world from its plates; your own sculpting, drawn ranges and kept places are laid back on top.</p>
                       </div>
                       <div class="settlement-authoring-control"
@@ -4571,11 +4571,11 @@
                         <span class="object-panel-group-title" data-i18n="Reshape exact footprint">Reshape exact footprint</span>
                         <div role="group" aria-label="Reshape selected feature" data-i18n-attrs="aria-label">
                           <button type="button" id="feature-selection-raise"
-                                  class="btn btn-secondary btn-sm" data-i18n="Raise">Raise</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Raise" data-i18n-attrs="title" title="Stage an elevation increase inside the selected feature’s footprint.">Raise</button>
                           <button type="button" id="feature-selection-lower"
-                                  class="btn btn-secondary btn-sm" data-i18n="Lower">Lower</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Lower" data-i18n-attrs="title" title="Stage an elevation decrease inside the selected feature’s footprint.">Lower</button>
                           <button type="button" id="feature-selection-smooth"
-                                  class="btn btn-secondary btn-sm" data-i18n="Smooth">Smooth</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Smooth" data-i18n-attrs="title" title="Stage a change that softens differences in elevation inside the selected feature.">Smooth</button>
                         </div>
                       </section>
                       <section id="feature-selection-biome-actions"
@@ -4583,9 +4583,9 @@
                         <span id="feature-selection-boundary-label" class="object-panel-group-title" data-i18n="Reshape classification boundary">Reshape classification boundary</span>
                         <div role="group" aria-label="Reshape selected boundary" data-i18n-attrs="aria-label">
                           <button type="button" id="feature-selection-expand"
-                                  class="btn btn-secondary btn-sm" data-i18n="Expand one band">Expand one band</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Expand one band" data-i18n-attrs="title" title="Preview extending the selected area outwards by one band of map cells.">Expand one band</button>
                           <button type="button" id="feature-selection-shrink"
-                                  class="btn btn-secondary btn-sm" data-i18n="Shrink one band">Shrink one band</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Shrink one band" data-i18n-attrs="title" title="Preview taking one band of map cells off the edge of the selected area.">Shrink one band</button>
                         </div>
                       </section>
                       <section id="feature-selection-route-actions"
@@ -4633,7 +4633,7 @@
                         <span class="object-panel-group-title" data-i18n="Canonical name">Canonical name</span>
                         <div role="group" aria-label="Rename selected feature" data-i18n-attrs="aria-label">
                           <button type="button" id="feature-selection-rename"
-                                  class="btn btn-secondary btn-sm" data-i18n="Rename everywhere">Rename everywhere</button>
+                                  class="btn btn-secondary btn-sm" data-i18n="Rename everywhere" data-i18n-attrs="title" title="Choose a new name wherever this feature is referenced in the world.">Rename everywhere</button>
                         </div>
                       </section>
                       <div class="object-panel-actions" role="group" aria-label="Selected feature actions" data-i18n-attrs="aria-label">
@@ -4641,7 +4641,7 @@
                                 class="btn btn-ghost btn-sm" hidden
                                 title="Every generated realm goes; the towns, roads and ports stay, and only the realms you draw are founded. The terrain stays as it is." data-i18n-attrs="title" data-i18n="Remove all generated realms">Remove all generated realms</button>
                         <button type="button" id="feature-selection-remove" data-object-action="delete"
-                                class="btn btn-danger btn-sm" hidden data-i18n="Remove feature">Remove feature</button>
+                                class="btn btn-danger btn-sm" hidden data-i18n="Remove feature" data-i18n-attrs="title" title="Stage the removal of the selected feature for review before applying your edits.">Remove feature</button>
                       </div>
                       <p id="feature-selection-next" class="object-panel-note"></p>
                     </section>
@@ -4675,7 +4675,7 @@
                 <details id="sculpt-quick-look" class="sculpt-quick-look">
                   <summary data-i18n="Quick look: rain, rivers and biomes">Quick look: rain, rivers and biomes</summary>
                   <p class="side-note" data-keep-note data-i18n="A coarse solve of your pending edits, in seconds.">A coarse solve of your pending edits, in seconds.</p>
-                  <div class="btn-row"><button type="button" id="btn-sculpt-quick-look" class="btn btn-secondary btn-sm" data-i18n="Run a quick look">Run a quick look</button></div>
+                  <div class="btn-row"><button type="button" id="btn-sculpt-quick-look" class="btn btn-secondary btn-sm" data-i18n="Run a quick look" data-i18n-attrs="title" title="Climate, rivers and biomes are solved coarsely twice, with and without your pending edits.">Run a quick look</button></div>
                   <div id="sculpt-quick-look-result" class="sculpt-quick-look-result" aria-live="polite"></div>
                 </details>
                 <details id="detail-sections-panel" class="detail-sections-panel" open>
