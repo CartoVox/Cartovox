@@ -244,6 +244,7 @@ class PlanetConfig:
     # Empty means generate terrain. With a path, this image or .npy elevation
     # grid becomes the terrain foundation; later systems are still simulated.
     terrain_heightmap_path: str = ""
+    real_earth: str = ""  # named or generated physical names on the ETOPO foundation
     terrain_source_sea_level_m: float = 0.0  # numeric source waterline; translated to world sea level 0
     terrain_image_mode: str = "auto"          # image interpretation vocabulary below
     terrain_sea_level_fraction: float = 0.50  # image luminance below this is water
@@ -1541,7 +1542,7 @@ def clamp_field(name, value):
 _HIDDEN_IN_STUDIO = {
     "generated_languages",  # The saved-world authorship choice on the dashboard.
     "seed", "out_dir", "save_npz", "save_json", "geologic_foundation_path",
-    "terrain_heightmap_path", "terrain_complete_world", "terrain_completion_fill", "tectonic_intent_path",
+    "real_earth", "terrain_heightmap_path", "terrain_complete_world", "terrain_completion_fill", "tectonic_intent_path",
     # Studio owns these through its explicit Preview, Quick, and Full quality
     # tiers. Exposing raw grid and solver budgets let an old preview recipe
     # quietly degrade the next finished world's every map and numerical field.

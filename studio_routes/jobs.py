@@ -1453,8 +1453,33 @@ def _run_generation(handle, spec, promise: Mapping[str, Any] | None,
     job_runners.run_generation(handle, spec)
 
 
+def post_real_earth(body: Body, context: Context) -> JsonResponse:
+    """Build the packaged Earth ground with the ordinary saved-world job."""
+    import secrets
+    from world.low_memory import normalize, validate_run
+    from world.real_earth import PLANET, build_cost, foundation
+    tier = body.get("tier")
+    names = body.get("physical_names", True)
+    if tier not in ("quick", "full") or not isinstance(names, bool):
+        return JsonResponse(error_body(Text("Choose Quick Earth or Full Earth.")), 400)
+    try:
+        profile = normalize(body.get("memory_profile"))
+        validate_run(profile, tier=tier, atlas=False)
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+    estimate = build_cost(tier, profile)
+    checked = precheck(body, estimate)
+    if checked is not None:
+        return checked
+    request = {"tier": tier, "atlas": False, "overrides": PLANET, "memory_profile": profile,
+               "seed": body.get("seed", secrets.randbelow(2**31)), "name": body.get("name", "Earth"),
+               "atlas_options": {"projection": "equirectangular"}}
+    return post_generate(request, context, terrain=foundation(names))
+
+
 def post_generate(body: Body, context: Context,
                   manifest_extras: Mapping[str, Any] | None = None,
+                  *, terrain: dict | None = None,
                   ) -> JsonResponse:
     from studio_routes.geologic_history import history_dir
 
@@ -1511,7 +1536,6 @@ def post_generate(body: Body, context: Context,
             return JsonResponse(error_body(exc), 400)
         if discover_setup.get("era_myr") and (foundation_history_id or body.get("terrain_import")):
             return JsonResponse(error_body(Text("Choose one source for the world’s terrain.")), 400)
-    terrain = None
     if body.get("terrain_import"):
         if foundation_history_id:
             return JsonResponse({
@@ -3229,6 +3253,9 @@ GLOBAL_JOB_ROUTES = (
                  body, context), requires_world=False),
     JobRoute("/api/region-world/host", re.compile(r"^/api/region-world/host$"),
              lambda _world_id, _world_dir, body, context: post_region_world_host(
+                 body, context), requires_world=False),
+    JobRoute("/api/real-earth/build", re.compile(r"^/api/real-earth/build$"),
+             lambda _world_id, _world_dir, body, context: post_real_earth(
                  body, context), requires_world=False),
     JobRoute("/api/example-world", re.compile(r"^/api/example-world$"),
              lambda _world_id, _world_dir, body, context: post_example_world(

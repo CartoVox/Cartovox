@@ -217,19 +217,23 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     from world.sphere import jump_flood_distance
     d_shore, _ = jump_flood_distance(grid, land)
     sea = ~land
-    work = np.where(sea, d_shore, -1.0)
-    out["ocean_sites"] = []
-    for _ in range(4):
-        idx = int(np.argmax(work))
-        r, c = divmod(idx, grid.w)
-        if work[r, c] < 900.0:
-            break
-        # How far this open water lies from any shore: the site's measure.
-        out["ocean_sites"].append({"row": r, "col": c,
-                                   "shore_distance_km": float(work[r, c])})
-        p3 = grid.xyz[r, c]
-        far = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, p3), -1, 1)) * grid.radius_km
-        work = np.where(far < 4200.0, -1.0, work)
+    if getattr(cfg, "real_earth", "") == "named":
+        from world.real_earth import ocean_sites
+        out["ocean_sites"] = ocean_sites(d_shore, sea)
+    else:
+        work = np.where(sea, d_shore, -1.0)
+        out["ocean_sites"] = []
+        for _ in range(4):
+            idx = int(np.argmax(work))
+            r, c = divmod(idx, grid.w)
+            if work[r, c] < 900.0:
+                break
+            # How far this open water lies from any shore: the site's measure.
+            out["ocean_sites"].append({"row": r, "col": c,
+                                       "shore_distance_km": float(work[r, c])})
+            p3 = grid.xyz[r, c]
+            far = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, p3), -1, 1)) * grid.radius_km
+            work = np.where(far < 4200.0, -1.0, work)
 
     out["water_bodies"] = measure_water_bodies(grid, land, d_shore)
     return out
@@ -335,10 +339,16 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     # ------------------------------------------------------------------
     world_name = (names or {}).get("world")
     s.append(f"# {world_name}\n" if world_name else "# World Dossier\n")
-    s.append("Every figure below is measured from the simulation, not invented. "
-             "Names come from the language-family forge: deterministic from the "
-             "seed, so map and dossier always agree — rename anything you like, "
-             "the world underneath is yours.\n")
+    if getattr(cfg, "real_earth", ""):
+        from world.real_earth import DOSSIER, NAME_CREDIT
+        s.append(f"> **Real Earth.** {DOSSIER}\n")
+        if cfg.real_earth == "named":
+            s.append(f"> {NAME_CREDIT}\n")
+    else:
+        s.append("Every figure below is measured from the simulation, not invented. "
+                 "Names come from the language-family forge: deterministic from the "
+                 "seed, so map and dossier always agree — rename anything you like, "
+                 "the world underneath is yours.\n")
 
     # ---- planet -------------------------------------------------------
     circ = 2 * np.pi * cfg.radius_km
@@ -494,7 +504,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     # ---- tectonics ----------------------------------------------------
     s.append("\n## 2. Tectonics — the layer everything else obeys\n")
     imported_terrain = getattr(tec, "terrain_import", None)
-    if imported_terrain:
+    if imported_terrain and not getattr(cfg, "real_earth", ""):
         s.append(
             f"> **Terrain foundation.** This world uses an author-supplied "
             f"{(imported_terrain.get('mapping') or {}).get('applied_image_mode', 'heightfield')} "

@@ -3304,6 +3304,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         old_peaks = (names_before.get("names") or {}).get("peaks") or {}
         reserve(old_peaks[old_id] for old_id in _continuity.summit_pairs(range_pairs).values()
                 if isinstance(old_peaks.get(old_id), str))
+    if cfg.real_earth == "named":
+        from .real_earth import name_features
+        name_features(grid, _pre, hyd, named)
     named.update(forge.name_peaks(_pre, named.get("ranges") or {}))
     if continuing and named.get("peaks"):
         summits_kept = _continuity.carry_peaks(

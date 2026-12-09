@@ -433,3 +433,14 @@ Noto Sans Arabic, Devanagari, Hebrew, Thai and Khmer caption fallbacks are
 unmodified SIL OFL fonts. `web/vendor/fonts/contextual-sources.json` records
 the exact upstream files and hashes; family-specific full OFL texts are kept
 beside the fonts. These fonts do not replace the interface's existing faces.
+
+## Real Earth physical names
+
+Natural Earth 1:10m physical labels (land regions v5.0.0 and marine areas
+v5.1.0), lakes v5.0.0 and rivers and lake centerlines v5.0.0 supply the
+names and geometry in `web/assets/reference/earth-physical-names.npz`.
+All are [public domain](https://www.naturalearthdata.com/about/terms-of-use/).
+`tools/build_earth_names.py` rasterizes the major physical features from
+those four local GeoJSON layers. The bundled lookup uses the Natural Earth
+quick-start feature service in WGS84, generalized to 0.035° and rounded to
+three decimals. Only simulated features that match those locations are named.

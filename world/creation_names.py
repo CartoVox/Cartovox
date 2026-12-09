@@ -38,7 +38,7 @@ LATER_DEFAULTS = {**OPTIONAL_RING_DEFAULTS, "disc_warm_ring_deg": 90.0, "disc_cl
                   "torus_density_gcc": 5.5, "torus_spin_hours": 0.0, "torus_landform": "continental",
                   "torus_pattern_strength": 0.75, "torus_physics_note": "", "torus_tube_scale": 1.0,
                   "runaway_greenhouse": False, "runaway_greenhouse_stage": "steam",
-                  "continent_size_grading": 1.0, "island_limit": -1,
+                  "real_earth": "", "continent_size_grading": 1.0, "island_limit": -1,
                   "craton_min_latitude_deg": 0.0}
 
 

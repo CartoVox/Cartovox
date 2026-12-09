@@ -162,6 +162,8 @@ def compose_config(spec: GenerationSpec, out_dir: str,
                 terrain_preparation["report"]["world_completion"]["enabled"]),
             terrain_completion_fill=str(
                 terrain_preparation["report"]["world_completion"].get("fill", "generated")))
+        if terrain_preparation["report"].get("real_earth"):
+            cfg = dataclasses.replace(cfg, real_earth=terrain_preparation["report"]["real_earth"])
         # The outcome the author chose at the import door, as the ordinary
         # settings it stands for; a reconstructed import sets none.
         from .import_outcomes import config_fields as outcome_config, road_fields

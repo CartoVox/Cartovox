@@ -967,6 +967,7 @@
     "POST /api/preview/strait": {"service": "world.candidate_strait", "side_effect": "read-only-computation"},
     "POST /api/project-backup/import": {"service": "world.project_backup", "side_effect": "local-project-mutation"},
     "POST /api/project-backup/import-opened": {"service": "world.project_backup", "side_effect": "local-project-mutation"},
+    "POST /api/real-earth/build": {"service": "studio.application", "side_effect": "local-project-mutation"},
     "POST /api/recipe/code/decode": {"service": "world.world_recipe", "side_effect": "local-project-mutation"},
     "POST /api/recipe/code/encode": {"service": "world.world_recipe", "side_effect": "local-project-mutation"},
     "POST /api/recipe/inspect": {"service": "world.world_recipe", "side_effect": "read-only-computation"},

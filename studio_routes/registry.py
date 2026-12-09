@@ -217,7 +217,7 @@ FAMILIES = {
         "/api/tracing-drafts", "/api/trash/", "/api/variations", "/api/vtt-export",
         "/api/world-canvas/")),
     "jobs": RouteFamily("jobs", "dispatch_job_route", ("GLOBAL_JOB_ROUTES", "WORLD_JOB_ROUTES"), (
-        "/api/animations", "/api/example-world", "/api/flat-world/", "/api/generate",
+        "/api/animations", "/api/example-world", "/api/real-earth/", "/api/flat-world/", "/api/generate",
         "/api/region-world/host", "/api/worlds/",
         "/api/discover/build", "/api/discover/share", "/api/discover/open-share"), flat_family="jobs"),
     "scenes": RouteFamily("scenes", "dispatch_scene_route", ("SCENE_ROUTES",),

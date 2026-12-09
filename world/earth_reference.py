@@ -82,8 +82,12 @@ def is_earthlike(cfg: Any) -> bool:
     from .config import CONFIG
     if cfg is None:
         return False
+    expected = {}
+    if getattr(cfg, "real_earth", ""):
+        from .real_earth import PLANET
+        expected = PLANET
     for field in PLANET_FIELDS:
-        default = float(getattr(CONFIG, field))
+        default = float(expected.get(field, getattr(CONFIG, field)))
         try:
             value = float(getattr(cfg, field, default))
         except (TypeError, ValueError):
@@ -218,6 +222,9 @@ def report_rows(report: Any, grid: Any, arrays: Mapping[str, np.ndarray],
     numbers = compare(grid, arrays)
     caveat = Text("Reference figures are rounded from global datasets; a fantasy "
                   "world is free to differ, so this is never counted against it.")
+    if getattr(cfg, "real_earth", ""):
+        from .real_earth import DOSSIER
+        caveat = Text(DOSSIER)
     world_land = numbers["land_fraction"]
     report.add(
         "earth.land_fraction", SYSTEM, "info", Text("Land share of the surface"),
