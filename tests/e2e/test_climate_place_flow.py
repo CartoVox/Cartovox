@@ -90,6 +90,42 @@ def test_one_climate_place_holds_both_old_surfaces_without_clipping(atlas_page):
     expect(page.locator("#btn-world-rules-use-code")).to_have_attribute(
         "aria-expanded", "true")
 
+    # Rules are the second kind of pending change: the footer counts them,
+    # offers their own rebuild when climate changes wait too, and applies
+    # them from the one primary action when they are alone.
+    page.locator("#btn-world-rules-load").click()
+    rule = page.locator("#world-rules-fields [data-world-rule]").first
+    rule.wait_for(state="visible")
+    bounds = rule.evaluate("el => ({min: el.min, max: el.max, value: el.value})")
+    low, high, value = float(bounds["min"]), float(bounds["max"]), float(bounds["value"])
+    step = (high - low) / 10 if high > low else 1
+    rule.fill(str(value + step if value + step <= high else value - step))
+    expect(pending).to_have_text("1 change pending")
+    expect(panel.locator(".world-tool-state")).to_have_text("1 change pending")
+    page.locator("#climate-adjust-rain").fill("10")
+    expect(pending).to_have_text("2 changes pending")
+    expect(page.locator("#btn-world-rules-apply")).to_be_visible()
+    page.locator("#btn-climate-adjust-reset").click()
+    expect(pending).to_have_text("1 change pending")
+    expect(page.locator("#btn-world-rules-apply")).to_be_hidden()
+    page.locator("#btn-climate-adjust-apply").click()
+    dialog = page.locator("#text-input-modal:not(.hidden)")
+    dialog.wait_for(state="visible", timeout=60_000)
+    assert "rules" in page.locator("#text-input-title").inner_text().lower()
+    dialog.locator("button.btn[data-cancel-text-input]").click()
+    dialog.wait_for(state="hidden")
+
+    # Pinned beside another tool, the same head, scrolling body and footer
+    # hold: the action bar stays visible and nothing scrolls sideways.
+    panel.locator(".world-tool-pin").click()
+    atlas_page.open_world_tool("#btn-weather-year")
+    expect(panel).to_be_visible()
+    expect(page.locator("#climate-pending-count")).to_be_visible()
+    expect(page.locator("#btn-climate-adjust-apply")).to_be_visible()
+    assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    page.locator("#btn-close-weather-year").click()
+    panel.locator(".world-tool-pin").click()
+
     # The merged place edits the world, so its scope line says so.
     expect(panel.locator(".world-tool-scope")).to_have_text("Edits the world")
 

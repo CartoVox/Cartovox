@@ -1269,6 +1269,7 @@
     "id:btn-world-rules-code": "button",
     "id:btn-world-rules-load": "button",
     "id:btn-world-rules-share": "button",
+    "id:btn-world-rules-use-code": "button",
     "id:btn-zoom-in": "button",
     "id:btn-zoom-out": "button",
     "id:btn-zoom-reset": "button",

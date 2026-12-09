@@ -2970,4 +2970,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   #app #climate-lab-panel .climate-setting-line { color: var(--dock-ink-2); }
   #app #climate-lab-panel .climate-reading { margin: 0; }
   #app #climate-lab-panel .hint-mark { margin-left: var(--space-2); }
+  /* An empty note or result is not a section's content, and an action row
+     whose only button is hidden is not a row: neither leaves a gap. */
+  #app #climate-lab-panel .climate-section > :is(
+    .side-note, .climate-adjust-review, .climate-lab-compare,
+    #world-rules-fields, #world-custom-biomes
+  ):empty { display: none; }
+  #app #climate-lab-panel .climate-actions:not(:has(> .btn:not(.hidden):not([hidden]))) {
+    display: none;
+  }
 }

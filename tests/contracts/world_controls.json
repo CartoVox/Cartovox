@@ -420,6 +420,7 @@
     "btn-world-rules-code": "NESTED:btn-climate-lab",
     "btn-world-rules-load": "NESTED:btn-climate-lab",
     "btn-world-rules-share": "NESTED:btn-climate-lab",
+    "btn-world-rules-use-code": "NESTED:btn-climate-lab",
     "btn-zoom-in": "PERSISTENT",
     "btn-zoom-out": "PERSISTENT",
     "btn-zoom-reset": "PERSISTENT",
