@@ -1,0 +1,96 @@
+"""The observed-Earth cutter writes the documented formats and manifest."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location(
+    "observed_earth_data", ROOT / "tools" / "observed_earth_data.py")
+cutter = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(cutter)
+
+
+def _synthetic_assets():
+    shape = (4, 8)
+    return {
+        "temp_min_monthly": np.full((12,) + shape, -5, dtype=np.int16),
+        "temp_max_monthly": np.full((12,) + shape, 15, dtype=np.int16),
+        "precip_monthly": np.full((12,) + shape, 500, dtype=np.uint16),
+        "koppen": np.full(shape, 15, dtype=np.uint8),
+        "land_cover": np.full(shape, 255, dtype=np.uint8),
+        "river_rank": np.zeros(shape, dtype=np.uint8),
+        "river_names": json.dumps(["", "Nile"], ensure_ascii=False),
+        "lake_names": json.dumps(["", "Huron"], ensure_ascii=False),
+        "lake_levels": json.dumps({"1": 176.0}),
+        "feature_names": json.dumps({"oceans": ["", "Pacific Ocean"]}),
+        **{name: np.zeros(shape, dtype=np.uint16) for name in (
+            "rivers", "lakes", "oceans", "waters", "ranges", "deserts",
+            "continents")},
+    }
+
+
+def test_bundle_shapes_dtypes_and_manifest_sha_match(tmp_path):
+    assets = _synthetic_assets()
+    manifest = cutter.write_bundle(tmp_path, assets, [])
+    bundle = tmp_path / cutter.BUNDLE
+    assert bundle.is_file()
+    record = manifest["bundle"]
+    assert record["bytes"] == bundle.stat().st_size
+    assert record["sha256"] == cutter._sha256(bundle)
+    assert manifest["grid"]["width"] == 1440
+    assert manifest["grid"]["height"] == 720
+    with np.load(bundle, allow_pickle=False) as archive:
+        assert archive["temp_min_monthly"].shape == (12, 4, 8)
+        assert archive["temp_min_monthly"].dtype == np.int16
+        assert archive["temp_max_monthly"].dtype == np.int16
+        assert archive["precip_monthly"].dtype == np.uint16
+        assert archive["koppen"].dtype == np.uint8
+        assert archive["land_cover"].dtype == np.uint8
+        assert archive["rivers"].shape == (4, 8)
+        assert json.loads(str(archive["river_names"])) == ["", "Nile"]
+        assert int(archive["schema_version"][0]) == 1
+    for name in ("temp_min_monthly", "temp_max_monthly", "precip_monthly",
+                 "koppen", "land_cover", "river_rank", "rivers", "feature_names"):
+        assert manifest["assets"][name]["compressed_bytes"] > 0
+    assert cutter._check(tmp_path / "observed-earth-025deg.json") == 0
+
+
+def test_a_tampered_bundle_is_refused(tmp_path):
+    cutter.write_bundle(tmp_path, _synthetic_assets(), [])
+    bundle = tmp_path / cutter.BUNDLE
+    body = bytearray(bundle.read_bytes())
+    body[-1] ^= 0xFF
+    bundle.write_bytes(bytes(body))
+    assert cutter._check(tmp_path / "observed-earth-025deg.json") == 1
+
+
+def test_continuous_resample_is_an_area_mean():
+    source = np.array([[0.0, 4.0], [8.0, 12.0]], dtype=np.float32)
+    out = cutter._resample_continuous(source, (2, 2))
+    assert out.shape == (2, 2)
+    assert np.allclose(out, source)
+    # A field with no data stays no data instead of becoming zero.
+    empty = np.full((2, 2), np.nan, dtype=np.float32)
+    assert np.isnan(cutter._resample_continuous(empty, (2, 2))).all()
+
+
+def test_categorical_resample_takes_the_majority():
+    source = np.array([[0, 0, 1, 1],
+                       [0, 0, 1, 1],
+                       [2, 2, 3, 3],
+                       [2, 2, 3, 3]], dtype=np.uint8)
+    out = cutter._resample_categorical(source, 4, (2, 2))
+    assert out.tolist() == [[0, 1], [2, 3]]
+    assert out.dtype == np.uint8
+
+
+def test_a_manifest_without_its_bundle_is_reported(tmp_path, capsys):
+    cutter.write_bundle(tmp_path, _synthetic_assets(), [])
+    (tmp_path / cutter.BUNDLE).unlink()
+    assert cutter._check(tmp_path / "observed-earth-025deg.json") == 1
+    assert "missing" in capsys.readouterr().out

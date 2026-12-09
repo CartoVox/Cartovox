@@ -1,0 +1,721 @@
+#!/usr/bin/env python3
+"""Cut observed-Earth sources into the compact quarter-degree download.
+
+The observed Earth is the real ground with the real observed climate, land
+cover and river network on it. This tool downloads the licence-clean sources
+(on a development machine only, never in the app), cuts them onto the same
+1440x720 quarter-degree grid as the bundled ETOPO foundation, and writes one
+small .npz bundle with a manifest that records every source, its licence,
+version, URL, size and SHA-256.
+
+    python3 tools/observed_earth_data.py              # download and cut
+    python3 tools/observed_earth_data.py --skip-download
+    python3 tools/observed_earth_data.py --check
+
+Each source is streamed one variable and one month (or one tile) at a time,
+reduced to the quarter-degree output as it is read, and let go before the
+next. The tool prints the process's peak resident memory after every step.
+
+Nothing here is imported by the application: the app only reads the bundle
+and its manifest.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import hashlib
+import io
+import json
+import os
+import re
+import sys
+import time
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+RAW_DEFAULT = Path('~/.cache/cartovox/observed-earth/raw').expanduser()
+OUT_DEFAULT = Path('~/.cache/cartovox/observed-earth/build').expanduser()
+BUNDLE = 'observed-earth-025deg.npz'
+WIDTH, HEIGHT = 1440, 720
+CELL_DEG = 360.0 / WIDTH
+
+# TerraClimate's v1.1 1991-2020 climatology covers land between 81.5N and
+# 56.5S; WorldClim's 1970-2000 monthly climatology fills the polar bands and
+# any remaining land cell the newer TerraClimate grid does not reach.
+TERRACLIMATE_BASE = ('http://thredds.northwestknowledge.net:8080/thredds/dodsC/'
+                     'TERRACLIMATE_ALL/climatology/TerraClimate_19912020_%s.nc.ascii'
+                     '?%s%%5B%d:1:%d%%5D%%5B0:6:4142%%5D%%5B0:6:10799%%5D')
+TERRACLIMATE_ROWS, TERRACLIMATE_COLS = 691, 1800
+WORLDCLIM_BASE = 'https://geodata.ucdavis.edu/climate/worldclim/2_1/base/wc2.1_10m_%s.zip'
+KOPPEN_URL = 'https://ndownloader.figshare.com/files/61012822'
+MODIS_TILE = ('https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/'
+              'MODIS_Combined_L3_IGBP_Land_Cover_Type_Annual/default/2020-01-01/'
+              '500m/3/{row}/{col}.png')
+MODIS_ROWS, MODIS_COLS = 5, 10
+NATURAL_EARTH = ('https://services.arcgis.com/0xnwbwUttaTjns4i/ArcGIS/rest/services/'
+                 'Natural_Earth_quick_start/FeatureServer/%d/query?where=1%%3D1'
+                 '&outFields=*&outSR=4326&f=geojson&maxAllowableOffset=0.02'
+                 '&geometryPrecision=3&orderByFields=scalerank+DESC,FID'
+                 '&resultOffset=0&resultRecordCount=4000')
+NE_LAYERS = {
+    11: 'ne_10m_rivers_lake_centerlines',
+    73: 'ne_10m_geography_regions_polys',
+    75: 'ne_10m_geography_marine_polys',
+    85: 'ne_10m_lakes',
+}
+
+# The GIBS colour map for MODIS IGBP land cover, in source-value order.
+MODIS_COLOURS = [
+    (0, (134, 202, 227)), (1, (33, 138, 33)), (2, (49, 204, 49)),
+    (3, (152, 204, 49)), (4, (150, 250, 150)), (5, (141, 186, 141)),
+    (6, (186, 141, 141)), (7, (245, 222, 179)), (8, (218, 235, 157)),
+    (9, (255, 213, 0)), (10, (240, 185, 103)), (11, (71, 131, 181)),
+    (12, (250, 239, 115)), (13, (255, 0, 0)), (14, (153, 147, 86)),
+    (15, (255, 255, 255)), (16, (191, 191, 189)), (17, (134, 202, 227)),
+]
+
+SOURCES = {
+    'terraclimate': {
+        'title': 'TerraClimate monthly climatology 1991-2020',
+        'url': 'https://www.climatologylab.org/terraclimate.html',
+        'version': 'v1.1, 1991-2020 climatology, 1/30 degree, monthly',
+        'license': 'CC-BY-4.0',
+        'license_text': ('Creative Commons Attribution 4.0 International; use, '
+                         'adapt and share with attribution to TerraClimate.'),
+        'credit': ('TerraClimate (Abatzoglou et al. 2018; Northwest Knowledge Network), '
+                   'v1.1 1991-2020 climatology, CC-BY-4.0.'),
+    },
+    'worldclim': {
+        'title': 'WorldClim 2.1 monthly climatology 1970-2000',
+        'url': 'https://www.worldclim.org/data/monthlywth.html',
+        'version': '2.1, 10 arc-minute, monthly',
+        'license': 'CC-BY-4.0',
+        'license_text': ('Creative Commons Attribution 4.0 International; use, '
+                         'adapt and share with attribution to WorldClim.'),
+        'credit': ('WorldClim 2.1 (Fick & Hijmans 2017), 10 arc-minute monthly '
+                   '1970-2000 normals, CC-BY-4.0; fills the polar bands TerraClimate '
+                   'v1.1 does not cover.'),
+    },
+    'koppen': {
+        'title': 'Koppen-Geiger climate classification 1991-2020',
+        'url': 'https://www.gloh2o.org/koppen/',
+        'version': 'Beck et al. 2023, 0.1 degree',
+        'license': 'CC-BY-4.0',
+        'license_text': ('Creative Commons Attribution 4.0 International, with '
+                         'attribution to Beck et al. (2023).'),
+        'credit': ('Koppen-Geiger maps (Beck et al. 2023, Scientific Data), '
+                   '1991-2020, CC-BY-4.0.'),
+    },
+    'modis': {
+        'title': 'MODIS MCD12Q1 IGBP land cover, 2020',
+        'url': 'https://gibs.earthdata.nasa.gov/',
+        'version': 'MCD12Q1 Collection 6.1, 2020, via NASA GIBS',
+        'license': 'Public domain (NASA)',
+        'license_text': ('NASA data are not copyrighted in the United States and '
+                         'may be used, reproduced and distributed without restriction.'),
+        'colour_key': 'https://gibs.earthdata.nasa.gov/colormaps/v1.3/MODIS_IGBP_Land_Cover_Type.xml',
+        'credit': ('MODIS Land Cover Type (MCD12Q1, IGBP, annual, 2020), NASA LP DAAC '
+                   'and GIBS; public domain.'),
+    },
+    'natural_earth': {
+        'title': 'Natural Earth 1:10m physical vectors',
+        'url': 'https://www.naturalearthdata.com/downloads/10m-physical-vectors/',
+        'version': '5.1.2',
+        'license': 'Public domain',
+        'license_text': ('Natural Earth data are in the public domain and may be '
+                         'used for any purpose without permission.'),
+        'credit': ('Natural Earth 1:10m physical vectors (rivers, lakes, seas, '
+                   'ranges and deserts); public domain.'),
+    },
+}
+
+OFFLINE = False
+
+
+# ---------------------------------------------------------------------------
+# Small helpers: download, hashing, memory
+# ---------------------------------------------------------------------------
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda: stream.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _download(url: str, path: Path, *, label: str = '') -> Path:
+    """Download once, atomically, and never keep a half file."""
+    if path.exists() and path.stat().st_size:
+        return path
+    if OFFLINE:
+        raise FileNotFoundError(f'{path} is not cached and --skip-download was given')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(path.suffix + '.part')
+    print(f'downloading {label or path.name}...', flush=True)
+    with urllib.request.urlopen(url, timeout=300) as response, temporary.open('wb') as out:
+        while True:
+            block = response.read(1 << 20)
+            if not block:
+                break
+            out.write(block)
+    temporary.replace(path)
+    return path
+
+
+def _peak_mb() -> float:
+    """This process's peak resident memory, MiB (Linux VmHWM)."""
+    try:
+        with open('/proc/self/status', encoding='ascii') as status:
+            for line in status:
+                if line.startswith('VmHWM:'):
+                    return int(line.split()[1]) / 1024.0
+    except OSError:
+        pass
+    return 0.0
+
+
+def _available_mb() -> int:
+    try:
+        with open('/proc/meminfo', encoding='ascii') as meminfo:
+            for line in meminfo:
+                if line.startswith('MemAvailable:'):
+                    return int(line.split()[1]) // 1024
+    except OSError:
+        pass
+    return 1 << 20
+
+
+def _room(step: str, minimum_mb: int = 4096) -> None:
+    """Wait for the machine to have room before a heavy step."""
+    while _available_mb() < minimum_mb:
+        print(f'waiting for room before {step}: {_available_mb()} MB available',
+              flush=True)
+        time.sleep(30)
+    print(f'{step}: {_available_mb()} MB available; peak so far {_peak_mb():.0f} MB',
+          flush=True)
+
+
+def _step(name: str) -> None:
+    print(f'{name}: peak {_peak_mb():.0f} MB', flush=True)
+
+
+def _load_json(path: Path):
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+# ---------------------------------------------------------------------------
+# Reading the raw sources one window at a time
+# ---------------------------------------------------------------------------
+
+def _natural_earth(raw: Path, layer_id: int, name: str) -> dict:
+    path = raw / f'{name}.geojson'
+    _download(NATURAL_EARTH % layer_id, path, label=name)
+    return _load_json(path)
+
+
+def _parse_opendap(raw: str) -> np.ndarray:
+    """One grid block of an OPeNDAP ASCII response, north to south."""
+    lines = [line for line in raw.splitlines() if re.match(r'^\[\d+\]\[', line)]
+    rows = [np.fromstring(line.split(', ', 1)[1], sep=',', dtype=np.float64)
+            for line in lines]
+    return np.stack(rows)
+
+
+def fetch_terraclimate(raw: Path, variable: str) -> Path:
+    """One variable's twelve monthly source fields as a .npy memmap."""
+    target = raw / f'tc_{variable}_monthly.npy'
+    if target.exists():
+        return target
+    shape = (12, TERRACLIMATE_ROWS, TERRACLIMATE_COLS)
+    source = np.lib.format.open_memmap(target, mode='w+', dtype=np.float32, shape=shape)
+    fill, scale, offset = {
+        'tmin': (-32768.0, 0.1, -73.0),
+        'tmax': (-32768.0, 0.1, -73.0),
+        'ppt': (-2147483648.0, 0.1, 0.0),
+    }[variable]
+    try:
+        for month in range(12):
+            url = TERRACLIMATE_BASE % (variable, variable, month, month)
+            for attempt in range(4):
+                try:
+                    with urllib.request.urlopen(url, timeout=240) as response:
+                        text = response.read().decode('ascii')
+                    break
+                except OSError:
+                    if attempt == 3:
+                        raise
+            values = _parse_opendap(text)
+            if values.shape != (TERRACLIMATE_ROWS, TERRACLIMATE_COLS):
+                raise ValueError(f'TerraClimate {variable} month {month} shape {values.shape}')
+            values = values * scale + offset
+            values[values == fill * scale + offset] = np.nan
+            source[month] = values.astype(np.float32)
+            source.flush()
+            print(f'  terraclimate {variable} {month + 1}/12', flush=True)
+    finally:
+        del source
+    return target
+
+
+def fetch_worldclim(raw: Path, variable: str) -> Path:
+    """One WorldClim variable's twelve monthly GeoTIFFs, unpacked."""
+    folder = raw / f'wc_{variable}'
+    if not folder.is_dir() or len(list(folder.glob('*.tif'))) != 12:
+        archive = raw / f'wc2.1_10m_{variable}.zip'
+        _download(WORLDCLIM_BASE % variable, archive, label=f'WorldClim {variable}')
+        folder.mkdir(exist_ok=True)
+        with zipfile.ZipFile(archive) as zipped:
+            zipped.extractall(folder)
+    return folder
+
+
+def fetch_koppen(raw: Path) -> Path:
+    folder = raw / '1991_2020'
+    path = folder / 'koppen_geiger_0p1.tif'
+    if not path.exists():
+        archive = raw / 'koppen_geiger_tif.zip'
+        _download(KOPPEN_URL, archive, label='Koppen-Geiger maps')
+        with zipfile.ZipFile(archive) as zipped:
+            zipped.extract('1991_2020/koppen_geiger_0p1.tif', raw)
+    return path
+
+
+def _resample_continuous(values: np.ndarray, shape=(HEIGHT, WIDTH)) -> np.ndarray:
+    """Area-weighted resize of one continuous field with NaN over no data."""
+    values = np.asarray(values, dtype=np.float32)
+    valid = np.isfinite(values)
+    filled = np.where(valid, values, 0.0)
+    weight = np.asarray(Image.fromarray(valid.astype(np.float32)).resize(
+        (shape[1], shape[0]), Image.Resampling.BILINEAR), dtype=np.float64)
+    total = np.asarray(Image.fromarray(filled).resize(
+        (shape[1], shape[0]), Image.Resampling.BILINEAR), dtype=np.float64)
+    out = np.divide(total, weight, out=np.full(shape, np.nan, dtype=np.float64),
+                    where=weight > 0.2)
+    return out
+
+
+def _resample_categorical(values: np.ndarray, classes: int,
+                          shape=(HEIGHT, WIDTH)) -> np.ndarray:
+    """Majority class in each target cell (source is a regular lat/lon grid)."""
+    values = np.asarray(values)
+    height, width = values.shape
+    counts = np.zeros((classes, shape[0], shape[1]), dtype=np.int32)
+    flat = values.astype(np.int64)
+    for index in range(classes):
+        small = Image.fromarray((flat == index).astype(np.float32))
+        counts[index] = np.rint(np.asarray(
+            small.resize((shape[1], shape[0]), Image.Resampling.BOX))).astype(np.int32)
+    out = np.argmax(counts, axis=0).astype(np.uint8)
+    out[counts.sum(axis=0) == 0] = 255
+    del counts
+    return out
+
+
+def cut_climate(raw: Path) -> dict:
+    """Monthly tmin, tmax and precipitation, packed, one month at a time."""
+    polar = (90.0 - (np.arange(HEIGHT) + 0.5) * (180.0 / HEIGHT))
+    polar = (polar > 81.5)[:, None] | (polar < -56.5)[:, None]
+    packed = {}
+    for variable in ('tmin', 'tmax', 'ppt'):
+        _room(f'climate {variable}')
+        source = np.load(fetch_terraclimate(raw, variable), mmap_mode='r')
+        world = fetch_worldclim(raw, 'prec' if variable == 'ppt' else variable)
+        dtype = np.int16 if variable != 'ppt' else np.uint16
+        out = np.empty((12, HEIGHT, WIDTH), dtype=dtype)
+        for month in range(12):
+            terra = _resample_continuous(source[month])
+            world_month = next(world.glob(f'*_{month + 1:02d}.tif'))
+            values = np.array(Image.open(world_month), dtype=np.float32, copy=True)
+            values[values < -1e30] = np.nan
+            world_field = _resample_continuous(values)
+            fill = polar | ~np.isfinite(terra)
+            terra = np.where(fill & np.isfinite(world_field), world_field, terra)
+            if variable == 'ppt':
+                raw_values = np.rint(np.maximum(terra, 0.0) / 0.1)
+                out[month] = np.where(np.isfinite(terra),
+                                      np.clip(raw_values, 0, 65534), 65535)
+            else:
+                raw_values = np.rint((terra + 73.0) / 0.1)
+                out[month] = np.where(np.isfinite(terra),
+                                      np.clip(raw_values, 1, 32766), -32768)
+            del terra, values, world_field
+        del source
+        packed[variable] = out
+        _step(f'climate {variable} packed')
+    return {
+        'temp_min_monthly': packed['tmin'],
+        'temp_max_monthly': packed['tmax'],
+        'precip_monthly': packed['ppt'],
+    }
+
+
+def cut_modis(raw: Path) -> np.ndarray:
+    """IGBP majority per quarter-degree cell, tile by tile (no global raster)."""
+    _room('MODIS land cover')
+    folder = raw / 'modis3'
+    folder.mkdir(exist_ok=True)
+    counts = np.zeros((18, HEIGHT, WIDTH), dtype=np.int32)
+    palette = np.asarray([colour for _, colour in MODIS_COLOURS], dtype=np.int32)
+    source_rows = MODIS_ROWS * 512
+    source_cols = MODIS_COLS * 512
+    for row in range(MODIS_ROWS):
+        for col in range(MODIS_COLS):
+            tile = folder / f'{row}_{col}.png'
+            if not tile.exists():
+                _download(MODIS_TILE.format(row=row, col=col), tile,
+                          label=f'MODIS tile {row},{col}')
+            image = np.asarray(Image.open(tile).convert('RGBA'))
+            rgb = image[:, :, :3].astype(np.int32)
+            # The GIBS tiles use a fixed palette; map the few colours present
+            # to the nearest source value instead of scanning 18 full arrays.
+            flat = rgb.reshape(-1, 3)
+            colours, inverse = np.unique(flat, axis=0, return_inverse=True)
+            distance = ((colours[:, None, :] - palette[None, :, :]) ** 2).sum(axis=2)
+            lookup = distance.argmin(axis=1).astype(np.uint8)
+            classes = lookup[inverse].reshape(image.shape[:2])
+            # Transparent pixels are water; class 0 is ordinary water too and
+            # is dropped from the biome override later.
+            classes[image[:, :, 3] == 0] = 0
+            rows = row * 512 + np.arange(512, dtype=np.int64)
+            cols = col * 512 + np.arange(512, dtype=np.int64)
+            target_rows = (rows * HEIGHT) // source_rows
+            target_cols = (cols * WIDTH) // source_cols
+            np.add.at(counts, (classes.astype(np.int16),
+                               target_rows[:, None], target_cols[None, :]), 1)
+            del image, rgb, flat, colours, inverse, distance, lookup, classes
+        _step(f'MODIS tile row {row + 1}/{MODIS_ROWS}')
+    totals = counts.sum(axis=0)
+    cover = np.argmax(counts, axis=0).astype(np.uint8)
+    cover[totals == 0] = 255
+    del counts, totals
+    cover[np.isin(cover, (0, 17))] = 255
+    return cover
+
+
+def cut_koppen(raw: Path) -> np.ndarray:
+    _room('Koppen zones')
+    path = fetch_koppen(raw)
+    koppen = np.asarray(Image.open(path), dtype=np.uint8)
+    small = _resample_categorical(koppen, 31)
+    del koppen
+    small[small == 255] = 0
+    _step('Koppen packed')
+    return small
+
+
+# ---------------------------------------------------------------------------
+# Names, rivers and lakes
+# ---------------------------------------------------------------------------
+
+def _raster_lines(features, width=WIDTH, height=HEIGHT, cell=CELL_DEG):
+    """Rasterise NE lines as one-cell centerlines; return ids and names."""
+    mask = Image.new('I', (width, height), 0)
+    draw = ImageDraw.Draw(mask)
+    names = ['']
+    for feature in features:
+        properties = {key.lower(): value for key, value in feature['properties'].items()}
+        name = (properties.get('name_en') or properties.get('name') or '').strip()
+        if not name:
+            continue
+        if name not in names:
+            names.append(name)
+        index = names.index(name)
+        geometry = feature['geometry']
+        parts = geometry['coordinates'] if geometry['type'].startswith('Multi') else [geometry['coordinates']]
+        for part in parts:
+            points = [((lon + 180.0) / cell, (90.0 - lat) / cell) for lon, lat, *_ in part]
+            if len(points) > 1:
+                draw.line(points, fill=index, width=1)
+    return np.asarray(mask, dtype=np.uint16), names
+
+
+def _raster_polygons(features, width=WIDTH, height=HEIGHT, cell=CELL_DEG):
+    mask = Image.new('I', (width, height), 0)
+    draw = ImageDraw.Draw(mask)
+    names = ['']
+    for feature in features:
+        properties = {key.lower(): value for key, value in feature['properties'].items()}
+        name = (properties.get('name_en') or properties.get('name') or '').strip()
+        if not name:
+            continue
+        if name not in names:
+            names.append(name)
+        index = names.index(name)
+        geometry = feature['geometry']
+        parts = geometry['coordinates'] if geometry['type'].startswith('Multi') else [geometry['coordinates']]
+        for part in parts:
+            if not part:
+                continue
+            ring = [((lon + 180.0) / cell, (90.0 - lat) / cell) for lon, lat, *_ in part[0]]
+            if len(ring) > 2:
+                draw.polygon(ring, fill=index)
+            for hole in part[1:]:
+                ring = [((lon + 180.0) / cell, (90.0 - lat) / cell) for lon, lat, *_ in hole]
+                if len(ring) > 2:
+                    draw.polygon(ring, fill=0)
+    return np.asarray(mask, dtype=np.uint16), names
+
+
+def _polygon_features(features, kinds):
+    chosen = []
+    for feature in features:
+        properties = {key.lower(): value for key, value in feature['properties'].items()}
+        if (properties.get('featurecla') or '').lower() in kinds:
+            chosen.append(feature)
+    return chosen
+
+
+def cut_names(rivers: dict, lakes: dict, regions: dict, marine: dict) -> dict:
+    river_mask, river_names = _raster_lines(rivers['features'])
+    lake_mask, lake_names = _raster_polygons(lakes['features'])
+    ocean_features = _polygon_features(marine['features'], {'ocean'})
+    water_features = _polygon_features(
+        marine['features'],
+        {'sea', 'gulf', 'bay', 'strait', 'sound', 'channel', 'lagoon', 'fjord', 'inlet'})
+    ocean_mask, ocean_names = _raster_polygons(ocean_features)
+    water_mask, water_names = _raster_polygons(water_features)
+    range_mask, range_names = _raster_polygons(
+        _polygon_features(regions['features'], {'range/mtn'}))
+    desert_mask, desert_names = _raster_polygons(
+        _polygon_features(regions['features'], {'desert'}))
+    continent_mask, continent_names = _raster_polygons(
+        _polygon_features(regions['features'], {'continent'}))
+    masks = {
+        'rivers': river_mask, 'lakes': lake_mask, 'oceans': ocean_mask,
+        'waters': water_mask, 'ranges': range_mask, 'deserts': desert_mask,
+        'continents': continent_mask,
+    }
+    labels = {
+        'rivers': river_names, 'lakes': lake_names, 'oceans': ocean_names,
+        'waters': water_names, 'ranges': range_names, 'deserts': desert_names,
+        'continents': continent_names,
+    }
+    return {'masks': masks, 'names': labels}
+
+
+def lake_levels(lake_mask: np.ndarray, elevation: np.ndarray) -> dict:
+    """The observed surface height of every named lake, from ETOPO itself."""
+    levels = {}
+    for index in range(1, int(lake_mask.max()) + 1):
+        inside = lake_mask == index
+        if not inside.any():
+            continue
+        values = np.asarray(elevation, dtype=np.float64)[inside]
+        values = values[np.isfinite(values)]
+        if values.size:
+            levels[int(index)] = float(np.median(values))
+    return levels
+
+
+# ---------------------------------------------------------------------------
+# The bundle and its manifest
+# ---------------------------------------------------------------------------
+
+def _source_records(raw: Path) -> list:
+    raw_files = {
+        'terraclimate': sorted(raw.glob('tc_*_monthly.npy')),
+        'worldclim': sorted(raw.glob('wc2.1_10m_*.zip')),
+        'koppen': [raw / 'koppen_geiger_tif.zip'],
+        'modis': sorted((raw / 'modis3').glob('*.png')),
+        'natural_earth': sorted(raw.glob('ne_10m_*.geojson')),
+    }
+    records = []
+    for key, record in SOURCES.items():
+        files = [item for item in raw_files.get(key, []) if item.exists()]
+        record = dict(record)
+        record['sha256'] = {item.name: _sha256(item) for item in files}
+        record['size_bytes'] = {item.name: item.stat().st_size for item in files}
+        records.append({'id': key, **record})
+    return records
+
+
+def _asset_sizes(arrays: dict) -> dict:
+    """The compressed bytes each array adds when written on its own."""
+    sizes = {}
+    for name, value in arrays.items():
+        buffer = io.BytesIO()
+        np.savez_compressed(buffer, **{name: value})
+        sizes[name] = len(buffer.getvalue())
+    return sizes
+
+
+def write_bundle(out: Path, assets: dict, sources: list) -> dict:
+    """Write the bundle and its manifest; return the manifest.
+
+    Kept separate from :func:`build` so a tiny synthetic set can prove the
+    formats, sizes and SHA-256 in the unit tests without the network.
+    """
+    arrays = {
+        'temp_scale': np.array([0.1], dtype=np.float32),
+        'temp_offset': np.array([-73.0], dtype=np.float32),
+        'precip_scale': np.array([0.1], dtype=np.float32),
+        'nodata_temperature': np.array([-32768], dtype=np.int16),
+        'nodata_precipitation': np.array([65535], dtype=np.uint16),
+        'width': np.array([WIDTH], dtype=np.int16),
+        'height': np.array([HEIGHT], dtype=np.int16),
+        'schema_version': np.array([1], dtype=np.int16),
+        **assets,
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / BUNDLE
+    np.savez_compressed(path, **arrays)
+    bundle_sha = _sha256(path)
+    bundle_bytes = path.stat().st_size
+    sizes = _asset_sizes(assets)
+    manifest = {
+        'schema_version': 1,
+        'built_utc': _dt.datetime.now(_dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'bundle': {'name': BUNDLE, 'bytes': bundle_bytes, 'sha256': bundle_sha},
+        'grid': {'width': WIDTH, 'height': HEIGHT, 'projection': 'equirectangular',
+                 'cell_degrees': CELL_DEG, 'row_order': 'north to south',
+                 'column_order': 'west to east'},
+        'assets': {
+            'temp_min_monthly': {'dtype': 'int16', 'scale': 0.1, 'offset': -73.0,
+                                 'units': 'degC', 'months': 12, 'nodata': -32768,
+                                 'compressed_bytes': sizes['temp_min_monthly']},
+            'temp_max_monthly': {'dtype': 'int16', 'scale': 0.1, 'offset': -73.0,
+                                 'units': 'degC', 'months': 12, 'nodata': -32768,
+                                 'compressed_bytes': sizes['temp_max_monthly']},
+            'precip_monthly': {'dtype': 'uint16', 'scale': 0.1, 'units': 'mm/month',
+                               'months': 12, 'nodata': 65535,
+                               'compressed_bytes': sizes['precip_monthly']},
+            'koppen': {'dtype': 'uint8', 'classes': 30, 'shape': list(assets['koppen'].shape),
+                       'meaning': 'value 1..30 is KOPPEN_CLASSES[value-1]; 0 is sea or no data',
+                       'compressed_bytes': sizes['koppen']},
+            'land_cover': {'dtype': 'uint8', 'shape': list(assets['land_cover'].shape),
+                           'meaning': 'MODIS IGBP source value; 255 is water or no data',
+                           'compressed_bytes': sizes['land_cover']},
+            'river_rank': {'dtype': 'uint8', 'shape': list(assets['river_rank'].shape),
+                           'meaning': 'Natural Earth scalerank of the finest river in the cell; 0 none',
+                           'compressed_bytes': sizes['river_rank']},
+        },
+        'sources': sources,
+        'credit': ' '.join(record['credit'] for record in sources),
+    }
+    for name, value in assets.items():
+        if name in manifest['assets']:
+            continue
+        manifest['assets'][name] = (
+            {'dtype': str(value.dtype), 'shape': list(value.shape),
+             'compressed_bytes': sizes[name]}
+            if hasattr(value, 'dtype') else
+            {'kind': 'json string', 'compressed_bytes': sizes[name]})
+    (out / 'observed-earth-025deg.json').write_text(
+        json.dumps(manifest, indent=2) + '\n', encoding='utf-8')
+    print(f'{path}: {bundle_bytes / 1e6:.2f} MB; sha256 {bundle_sha}', flush=True)
+    return manifest
+
+
+def _check(manifest_path: Path) -> int:
+    manifest = _load_json(manifest_path)
+    bundle = manifest_path.with_name(manifest['bundle']['name'])
+    if not bundle.exists():
+        print(f'missing {bundle}')
+        return 1
+    size = bundle.stat().st_size
+    digest = _sha256(bundle)
+    if size != manifest['bundle']['bytes'] or digest != manifest['bundle']['sha256']:
+        print(f'{bundle.name}: size {size} sha {digest}; expected '
+              f"{manifest['bundle']['bytes']} sha {manifest['bundle']['sha256']}")
+        return 1
+    print(f'{bundle.name}: {size} bytes, sha256 {digest}')
+    return 0
+
+
+def build(raw: Path, out: Path) -> dict:
+    from world.real_earth import BUNDLE as ETOPO_BUNDLE
+    from world.web_assets import WebAssets
+
+    out.mkdir(parents=True, exist_ok=True)
+    _room('reading the bundled ETOPO foundation', minimum_mb=1024)
+    etopo_bytes = WebAssets.default().read('assets/reference/' + ETOPO_BUNDLE)[0]
+    with np.load(io.BytesIO(etopo_bytes), allow_pickle=False) as archive:
+        elevation = np.asarray(archive['elevation'])
+    if elevation.shape != (HEIGHT, WIDTH):
+        raise ValueError(f'ETOPO foundation is {elevation.shape}, not {(HEIGHT, WIDTH)}')
+    del etopo_bytes
+
+    climate = cut_climate(raw)
+    _wait_for_bundle('land cover')
+    land_cover = cut_modis(raw)
+    koppen = cut_koppen(raw)
+    _wait_for_bundle('rivers, lakes and names')
+    rivers = _natural_earth(raw, 11, 'ne_10m_rivers_lake_centerlines')
+    lakes = _natural_earth(raw, 85, 'ne_10m_lakes')
+    regions = _natural_earth(raw, 73, 'ne_10m_geography_regions_polys')
+    marine = _natural_earth(raw, 75, 'ne_10m_geography_marine_polys')
+    names = cut_names(rivers, lakes, regions, marine)
+    levels = lake_levels(names['masks']['lakes'], elevation)
+
+    river_rank = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
+    for feature in rivers['features']:
+        properties = {key.lower(): value for key, value in feature['properties'].items()}
+        rank = properties.get('scalerank')
+        if rank is None or rank > 10:
+            continue
+        geometry = feature['geometry']
+        parts = geometry['coordinates'] if geometry['type'].startswith('Multi') else [geometry['coordinates']]
+        image = Image.new('L', (WIDTH, HEIGHT), 0)
+        draw = ImageDraw.Draw(image)
+        for part in parts:
+            points = [((lon + 180.0) / CELL_DEG, (90.0 - lat) / CELL_DEG)
+                      for lon, lat, *_ in part]
+            if len(points) > 1:
+                draw.line(points, fill=1, width=1)
+        touched = np.asarray(image, dtype=bool)
+        if touched.any():
+            river_rank[touched] = np.minimum(river_rank[touched], np.uint8(rank))
+    river_rank[river_rank == 255] = 0
+    _step('rivers, lakes and names packed')
+
+    assets = {
+        **climate,
+        'koppen': koppen,
+        'land_cover': land_cover,
+        'river_rank': river_rank,
+        'river_names': json.dumps(names['names']['rivers'], ensure_ascii=False),
+        'lake_names': json.dumps(names['names']['lakes'], ensure_ascii=False),
+        'lake_levels': json.dumps(levels, sort_keys=True),
+        'feature_names': json.dumps(names['names'], ensure_ascii=False),
+        **{key: value for key, value in names['masks'].items()},
+    }
+    _wait_for_bundle('writing the bundle')
+    manifest = write_bundle(out, assets, _source_records(raw))
+    _step('bundle written')
+    return manifest
+
+
+def _wait_for_bundle(step: str) -> None:
+    _room(step)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--raw', type=Path, default=RAW_DEFAULT)
+    parser.add_argument('--out', type=Path, default=OUT_DEFAULT)
+    parser.add_argument('--skip-download', action='store_true',
+                        help='use the cached raw files, never the network')
+    parser.add_argument('--check', action='store_true',
+                        help='verify a built bundle against its manifest')
+    parser.add_argument('--manifest', type=Path, default=None)
+    arguments = parser.parse_args()
+    global OFFLINE
+    OFFLINE = bool(arguments.skip_download)
+    if arguments.check:
+        path = arguments.manifest or arguments.out / 'observed-earth-025deg.json'
+        raise SystemExit(_check(path))
+    arguments.out.mkdir(parents=True, exist_ok=True)
+    build(arguments.raw, arguments.out)
+
+
+if __name__ == '__main__':
+    main()
