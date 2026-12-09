@@ -120,7 +120,7 @@ body.disc-world-open #app #btn-map-minimap { display: none; }
   border-left: 1px solid var(--dock-line);
 }
 #app .continent-scope { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-1); }
-#app .continent-scope button {
+#app .continent-scope :is(button, [aria-current="page"]) {
   padding: 2px var(--space-1);
   border: 0; border-bottom: 2px solid transparent;
   background: none; color: var(--dock-ink-2);
@@ -128,7 +128,7 @@ body.disc-world-open #app #btn-map-minimap { display: none; }
   white-space: nowrap; cursor: pointer;
 }
 #app .continent-scope button:hover { color: var(--dock-ink); }
-#app .continent-scope button[aria-current="page"] {
+#app .continent-scope [aria-current="page"] {
   color: var(--dock-ink); border-bottom-color: var(--dock-accent-hi); cursor: default;
 }
 #app .continent-scope-dot { color: var(--dock-ink-3); }

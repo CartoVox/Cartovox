@@ -128,7 +128,9 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     _drawn(page, "relief")
     assert page.locator("#map-loading-state").is_hidden()
     assert page.locator("#continents-panel").is_hidden()
-    assert page.locator("#continent-scope-here").inner_text() == smallest["name"]
+    current = page.locator('#continent-scope [aria-current=page]')
+    assert current.inner_text() == smallest["name"]
+    assert current.evaluate('el => el.tabIndex') == -1
     assert page.locator("#continent-scope-world").is_visible()
     _nothing_clipped(page, "#continent-scope")
 

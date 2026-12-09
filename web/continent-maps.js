@@ -1212,7 +1212,7 @@
           <span class="continent-scope-dot" aria-hidden="true">›</span>
           <button type="button" class="continent-scope-continent" id="continent-scope-continent" hidden></button>
           <span class="continent-scope-dot continent-scope-dot-continent" aria-hidden="true" hidden>›</span>
-          <button type="button" class="continent-scope-here" id="continent-scope-here" aria-current="page"></button>
+          <span class="continent-scope-here" id="continent-scope-here" aria-current="page"></span>
         </nav>`);
       const finder = el('btn-place-finder');
       if (finder) finder.after(scope); else (el('world-task-rail') || stage).appendChild(scope);
