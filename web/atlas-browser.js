@@ -266,7 +266,7 @@
           <strong data-i18n="City plans">City plans</strong>
           <p data-i18n="A plan for every capital and seat; the world is not changed.">A plan for every capital and seat; the world is not changed.</p>
           <div class="atlas-deferred-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="btn-render-city-plans" data-i18n="Draw city plans">Draw city plans</button>
+            <button type="button" class="btn btn-primary btn-sm" data-tip="Draw city plans from the saved settlement data of this world." id="btn-render-city-plans" data-i18n="Draw city plans">Draw city plans</button>
           </div>
         </div>`;
     }

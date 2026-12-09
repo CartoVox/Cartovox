@@ -759,18 +759,18 @@
       <div class="sky-stage" id="sky-stage" aria-busy="false"><img id="sky-map" alt="${escape(t('Planetary sky map'))}"><canvas id="sky-stars" width="720" height="400" hidden aria-label="${escape(t('Local night sky'))}"></canvas><span id="sky-marker" class="sky-marker" aria-hidden="true"></span></div>
       <div id="sky-legend" class="sky-key"></div><p id="sky-disc-note" class="side-note" hidden></p>
       <div class="sky-time">
-       <button id="sky-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">${escape(t('Play'))}</button>
-       <div class="sky-slider"><label for="sky-day"><span id="sky-day-caption">${escape(t('Date'))}</span><output id="sky-day-label" for="sky-day"></output></label><input id="sky-day" type="range" min="0" max="364" step="1" value="0"></div>
-       <div class="sky-slider"><label for="sky-hour"><span id="sky-hour-caption">${escape(t('Local solar time'))}</span><output id="sky-hour-label" for="sky-hour"></output></label><input id="sky-hour" type="range" min="0" max="24" step="0.25" value="0"></div>
+       <button data-tip="Start or pause the passage of time in the sky preview." id="sky-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false">${escape(t('Play'))}</button>
+       <div class="sky-slider"><label for="sky-day"><span id="sky-day-caption">${escape(t('Date'))}</span><output id="sky-day-label" for="sky-day"></output></label><input data-tip="See how the sky and daylight change on another day of the year." id="sky-day" type="range" min="0" max="364" step="1" value="0"></div>
+       <div class="sky-slider"><label for="sky-hour"><span id="sky-hour-caption">${escape(t('Local solar time'))}</span><output id="sky-hour-label" for="sky-hour"></output></label><input data-tip="Set the local solar time for the sky above this place." id="sky-hour" type="range" min="0" max="24" step="0.25" value="0"></div>
       </div>
      </div>
      <div class="sky-side">
-      <label class="sky-field"><span id="sky-layer-caption">${escape(t('Layer'))}</span><select id="sky-layer">${LAYERS.map(([k,l])=>`<option value="${k}">${escape(t(l))}</option>`).join('')}</select></label>
+      <label class="sky-field"><span id="sky-layer-caption">${escape(t('Layer'))}</span><select data-tip="Choose which sky phenomenon to display on the map." id="sky-layer">${LAYERS.map(([k,l])=>`<option value="${k}">${escape(t(l))}</option>`).join('')}</select></label>
       <div class="sky-observer"><span class="sky-caption" id="sky-observer-caption">${escape(t('Observer'))}</span><strong id="sky-observer-readout"></strong><p id="sky-observer-hint" class="sky-hint"></p>
        <details id="sky-position"><summary>${escape(t('Exact position'))}</summary><div class="sky-fields"><label for="sky-lat"><span id="sky-lat-caption">${escape(t('Latitude'))}</span><input id="sky-lat" type="number" step="0.001" min="-90" max="90" value="0"></label><label for="sky-lon"><span id="sky-lon-caption">${escape(t('Longitude'))}</span><input id="sky-lon" type="number" step="0.001" min="-180" max="180" value="0"></label></div></details></div>
-      <button id="sky-edit-constellations" type="button" class="btn btn-secondary btn-sm" hidden>${escape(t('Edit constellations'))}</button>
+      <button data-tip="Draw and name the constellations for this world’s sky." id="sky-edit-constellations" type="button" class="btn btn-secondary btn-sm" hidden>${escape(t('Edit constellations'))}</button>
       <div id="sky-report"></div><p id="sky-warnings" class="side-note"></p>
-      <button id="sky-body-maps" type="button" class="btn btn-secondary btn-sm">${escape(t('Maps of moons and planets'))}</button>
+      <button data-tip="Browse surface maps for the moons and planets in this system." id="sky-body-maps" type="button" class="btn btn-secondary btn-sm">${escape(t('Maps of moons and planets'))}</button>
       <details id="sky-moon-study" hidden>
        <summary data-i18n="Moon orbital study">Moon orbital study</summary>
        <p data-i18n="Run a finite integration of the saved sky. It uses mutual gravity and a simplified stellar tide. The result covers only the reported time.">Run a finite integration of the saved sky. It uses mutual gravity and a simplified stellar tide. The result covers only the reported time.</p>
@@ -787,7 +787,7 @@
      <section id="sky-constellations" class="sky-constellations" aria-labelledby="sky-cons-title" hidden></section>
      <section id="sky-body-map" class="sky-body-map" aria-labelledby="sky-bm-title" hidden></section>
     </div>
-    <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite" data-i18n-live></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><label class="sky-export-what"><span class="sr-only" data-i18n="What to export">${escape(t('What to export'))}</span><select id="sky-export-what">${EXPORTS.map(([value,label])=>`<option value="${value}">${escape(t(label))}</option>`).join('')}</select></label><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
+    <div class="modal-foot sky-foot"><p id="sky-status" role="status" aria-live="polite" data-i18n-live></p><button id="sky-refresh" type="button" class="btn btn-ghost" hidden>${escape(t('Try again'))}</button><label class="sky-export-what"><span class="sr-only" data-i18n="What to export">${escape(t('What to export'))}</span><select data-tip="Choose the sky catalogue, chart or printable sheet to download." id="sky-export-what">${EXPORTS.map(([value,label])=>`<option value="${value}">${escape(t(label))}</option>`).join('')}</select></label><button id="sky-export" type="button" class="btn btn-secondary" title="${escape(t('Export sky catalogue'))}" aria-label="${escape(t('Export sky catalogue'))}">${escape(t('Export'))}</button></div>`;
    listen(host.querySelector('.sky-close'),'click',close);
    listen(node('sky-edit-constellations'),'click',editConstellations);
    listen(node('sky-body-maps'),'click',()=>mapBody(null));

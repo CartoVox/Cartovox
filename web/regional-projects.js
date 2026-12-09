@@ -860,7 +860,7 @@ function composeProjectLibrary() {
   library.id = 'region-project-library';
   library.className = 'regional-project-library';
   library.open = false;
-  library.innerHTML = '<summary data-i18n="Saved working maps">Saved working maps <span id="region-project-library-count"></span></summary><div id="region-project-library-list"></div><button type="button" id="region-project-new" class="btn btn-ghost btn-sm" data-i18n="Create from close-up">Create from close-up</button>';
+  library.innerHTML = '<summary data-i18n="Saved working maps">Saved working maps <span id="region-project-library-count"></span></summary><div id="region-project-library-list"></div><button type="button" data-tip="Choose a close-up of the world to turn into a working map." id="region-project-new" class="btn btn-ghost btn-sm" data-i18n="Create from close-up">Create from close-up</button>';
   controls.querySelector('#region-project-select').closest('label').after(library);
   const trail = document.createElement('nav');
   trail.id = 'region-project-breadcrumbs';

@@ -172,7 +172,7 @@
         <div class="region-maps-actions">
           <button type="button" class="btn btn-primary btn-sm" data-tip="Draw the bounds of a new regional map on the world." data-region-action="draw">${escapeHtml(t('Draw a region'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-tip="Frame a regional map around a place on the world map." data-region-action="here">${escapeHtml(t('Region map here'))}</button>
-          <select id="region-here-size" aria-label="${escapeHtml(t('Size of a region made here'))}">${sizes}</select>
+          <select data-tip="Set the width of the regional map around the chosen place." id="region-here-size" aria-label="${escapeHtml(t('Size of a region made here'))}">${sizes}</select>
         </div>
         ${listing?.error ? `<p class="region-maps-note">${escapeHtml(listing.error)}</p>` : ''}
         ${rows.length ? `<ul class="continent-list">${rows.map((row, index) => {

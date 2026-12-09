@@ -110,10 +110,10 @@
       <button type="button" class="close-modal" data-panel-close aria-label="${escape(t('Close contagion map'))}" data-i18n-attrs="aria-label">&times;</button></div>
       <div class="modal-body society-body">
         <p id="travel-contagion-model" class="side-note" aria-live="polite"></p>
-        <div class="society-controls">
-          <label><span data-i18n="Spreading">${escape(t('Spreading'))}</span><select id="travel-contagion-kind">${Object.keys(KINDS).map(id =>
+        <div class="society-controls" data-field-tip="Set {field} when planning this journey.">
+          <label><span data-i18n="Spreading">${escape(t('Spreading'))}</span><select data-tip="Choose what travels between settlements." id="travel-contagion-kind">${Object.keys(KINDS).map(id =>
             `<option value="${id}">${escape(kindWord(id))}</option>`).join('')}</select></label>
-          <label><span data-i18n="Starts in">${escape(t('Starts in'))}</span><select id="travel-contagion-origin"></select></label>
+          <label><span data-i18n="Starts in">${escape(t('Starts in'))}</span><select data-tip="Choose the settlement where the route simulation begins." id="travel-contagion-origin"></select></label>
           <label><span data-i18n="Chronicle year">${escape(t('Chronicle year'))}</span>
             <input id="travel-contagion-year" type="number" step="1" value="1"></label>
           <label><span data-i18n="Day of the year">${escape(t('Day of the year'))}</span>
@@ -126,7 +126,7 @@
           <summary data-i18n="Closed borders">${escape(t('Closed borders'))}</summary>
           <p class="side-note" data-i18n="A quarantined realm lets only what the strictness allows across its borders, both ways.">${escape(t('A quarantined realm lets only what the strictness allows across its borders, both ways.'))}</p>
           <div id="travel-contagion-realms" class="travel-contagion-realms"></div>
-          <div class="society-controls">
+          <div class="society-controls" data-field-tip="Set {field} when planning this journey.">
             <label><span data-i18n="Strictness (%)">${escape(t('Strictness (%)'))}</span>
               <input id="travel-contagion-strictness" type="number" step="1" min="0" max="100" value="90"></label>
             <label><span data-i18n="Borders close">${escape(t('Borders close'))}</span><select id="travel-contagion-closing">
@@ -135,7 +135,7 @@
           </div>
         </details>
         <div class="travel-contagion-run">
-          <button type="button" id="travel-contagion-start" class="btn btn-primary btn-sm" data-i18n="Let it spread">${escape(t('Let it spread'))}</button>
+          <button type="button" data-tip="Run the map to read arrival dates along the routes." id="travel-contagion-start" class="btn btn-primary btn-sm" data-i18n="Let it spread">${escape(t('Let it spread'))}</button>
         </div>
         <div id="travel-contagion-body"></div>
         <details id="travel-contagion-export" class="animation-export">
