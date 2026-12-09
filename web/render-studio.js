@@ -725,6 +725,11 @@
           closePreviewStage(false);
           return;
         }
+        if (!beside && doc.getElementById('render-studio')?.dataset?.panelDock) {
+          // A requested preview stays open even when a floating editor takes
+          // the middle of the stage. Give the preview an edge of its own.
+          stage.classList.add('preview-needs-dock');
+        }
         stage.classList.toggle('is-overlay-stage', !beside);
         // Beside the panel the sheet starts under the World map's task rail
         // when the rail reaches over it: laid from the map's top it hid the
@@ -787,6 +792,7 @@
         const image = doc.getElementById?.('render-preview-img');
         if (!stage || stage.hidden) return;
         stage.hidden = true;
+        stage.classList.remove('preview-needs-dock');
         if (image?.style) { image.style.width = ''; image.style.height = ''; }
         const home = previewHome?.isConnected ? previewHome
           : doc.getElementById('render-preview-dock') || doc.getElementById('render-task-view-export');

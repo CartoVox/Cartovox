@@ -58,9 +58,12 @@
       [x - box.left, 'left'], [box.right - x, 'right']].sort((a, b) => a[0] - b[0]);
     return distances[0][0] <= edge ? distances[0][1] : 'floating';
   }
-  function sheetHeights(height, header = 60) {
-    const peek = Math.min(height, Math.max(52, header));
-    return {peek, half: Math.max(peek, Math.round(height * .52)), full: height};
+  function sheetHeights(height, header = 60, workspaceHeight = height) {
+    // Even a full sheet leaves a strip of the drawing: a half sheet occupies
+    // half the visible workspace, including its fixed navigation.
+    const full = height - Math.min(40, Math.floor(height * .12), Math.max(0, height - header));
+    const peek = Math.min(full, Math.max(52, header));
+    return {peek, half: clamp(Math.round(workspaceHeight / 2), peek, full), full};
   }
   const rect = (left, top, width, height) => ({left, top, width, height, right: left + width, bottom: top + height});
   function pixels(node, name, value) {
@@ -68,6 +71,7 @@
     if (node.style.getPropertyValue(name) !== css) node.style.setProperty(name, css);
   }
   function position(node, box) {
+    if (node.id === 'editor-toolbar') node.classList.toggle('sculpt-short-sheet', box.height < 160);
     pixels(node, '--panel-x', box.left); pixels(node, '--panel-y', box.top);
     pixels(node, '--panel-w', box.width); pixels(node, '--panel-h', box.height);
   }
@@ -86,12 +90,14 @@
     const visible = node => node && node.getClientRects().length && !node.hidden;
     const store = () => writePlaces(win.localStorage, places);
     const placeOf = e => places[e.key] || {};
+    const floatWidth = e => e.key === 'editor-toolbar' ? 480 : e.instrument ? 320 : 380;
     function zone(e) {
       const p = placeOf(e);
       if (e.panel.classList.contains('is-enlarged')) return 'bottom';
       if (phone() && (e.sheetOnPhone || !e.ambient || p.sheet || p.dock)) return 'bottom';
       if (p.dock) return p.dock;
       if (p.x || p.y) return 'floating';
+      if (e.panel.classList.contains('preview-needs-dock')) return 'right';
       if (e.key === 'world-planet' && !e.panel.classList.contains('is-folded')) return 'right';
       if (e.ambient) return 'home';
       return win.innerHeight < 480 && win.innerWidth > win.innerHeight ? 'right' : e.home;
@@ -120,7 +126,12 @@
         let b = [...row.children].find(el => el.dataset.panel === e.key);
         if (!b) {
           b = doc.createElement('button'); b.type = 'button'; b.dataset.panel = e.key;
-          b.addEventListener('click', () => { selected.set(side, e.key); sync(); });
+          if (e.panel.id) b.setAttribute('aria-controls', e.panel.id);
+          b.addEventListener('click', event => {
+            selected.set(side, e.key);
+            sync();
+            if (!event.detail) e.grip.focus({preventScroll:true});
+          });
           row.append(b);
         }
         const name = label(e);
@@ -186,12 +197,14 @@
         }
       }
       area = rect(left + GAP, y, Math.max(1, right - left - 2 * GAP), Math.max(1, end - y));
+      area.workspaceHeight = bottom - top;
       const both = groups.left.length && groups.right.length;
       function sideWidth(items) {
         if (!items.length) return 0;
         const sculpt = items.some(e => e.key === 'editor-toolbar');
         if (items.length === 1 && sculpt && items[0].panel.classList.contains('is-minimized')) return 64;
-        return Math.round(Math.min(sculpt ? 480 : 400, area.width * (both ? .34 : .49)));
+        const preferred = sculpt ? 480 : items.every(e => e.instrument) ? 300 : 400;
+        return Math.round(Math.min(preferred, area.width * (both ? .34 : .49)));
       }
       const lw = sideWidth(groups.left), rw = sideWidth(groups.right);
       const bottomItems = groups.bottom;
@@ -203,12 +216,14 @@
       }
       const sheet = current('bottom');
       const tabHeight = 32;
-      const sheetRoom = area.height - Math.min(40, Math.round(area.height * .12));
-      const sizes = sheetHeights(sheetRoom, sheet ? sheet.head.offsetHeight + (bottomItems.length > 1 ? tabHeight : 0) : 0);
+      const sizes = sheetHeights(area.height, sheet ? sheet.head.offsetHeight + (bottomItems.length > 1 ? tabHeight : 0) : 0, area.workspaceHeight);
       let bh = sheet ? Math.round(area.height * .55) : 0;
       if (sheet?.panel.classList.contains('is-enlarged')) bh = sizes.full;
       else if (sheet && (phone() || placeOf(sheet).folded)) bh = sizes[placeOf(sheet).folded ? 'peek' : placeOf(sheet).sheet || 'half'];
-      else if (sheet) bh = Math.min(sheetRoom, Math.max(bh, sizes.peek + 28));
+      else if (sheet) {
+        if (sheet.instrument) bh = Math.min(bh, 180);
+        bh = Math.min(sizes.full, Math.max(bh, sizes.peek + 28));
+      }
       const sideHeight = Math.max(1, area.height - (bh ? bh + GAP : 0));
       const boxes = {left: rect(area.left, y, lw, sideHeight), right: rect(area.right - rw, y, rw, sideHeight),
         bottom: rect(area.left, area.bottom - bh, area.width, bh)};
@@ -242,12 +257,14 @@
         const lane = rect(free.left + (across ? index * (width + GAP) : 0),
           free.top + (across ? 0 : index * (height + GAP)), width, height);
         const p = placeOf(e);
-        const w = Math.min(lane.width, e.key === 'editor-toolbar' ? 480 : 380);
-        let h = Math.min(lane.height, e.ambient ? 180 : 450);
+        const w = Math.min(lane.width, floatWidth(e));
+        let h = Math.min(lane.height, e.instrument || e.ambient ? 180 : 450);
         if (p.folded) h = Math.min(h, Math.max(44, e.head.offsetHeight));
         const legacy = !p.dock && e.legacyHome;
-        const x = clamp((p.x || 0) + (legacy ? legacy.left : area.left), lane.left, lane.right - w);
-        const dy = clamp((p.y || 0) + (legacy ? legacy.top : area.top), lane.top, lane.bottom - h);
+        const wantedX = Number.isFinite(p.x) ? p.x + (legacy ? legacy.left : area.left) : lane.left + (lane.width - w) / 2;
+        const wantedY = Number.isFinite(p.y) ? p.y + (legacy ? legacy.top : area.top) : lane.top + (lane.height - h) / 2;
+        const x = clamp(wantedX, lane.left, lane.right - w);
+        const dy = clamp(wantedY, lane.top, lane.bottom - h);
         e.panel.dataset.panelDock = 'floating'; e.panel.classList.remove('panel-dock-inactive');
         position(e.panel, rect(x, dy, w, h));
       }
@@ -266,19 +283,22 @@
       store();
       sync();
       e.onChange?.();
+      announcePosition(e);
+    }
+    function announcePosition(e) {
       const position = phone() ? placeOf(e).sheet || 'half' : zone(e);
-      if (LABEL[position]) status.textContent = label(e) + ' · ' + t(LABEL[position]);
+      status.textContent = label(e) + ' · ' + t(LABEL[position] || 'Default');
     }
     function home(e) {
       if (!e) return;
       const p = placeOf(e);
       places[e.key] = p.folded ? {folded: true} : {};
-      store(); sync(); e.onChange?.();
+      store(); sync(); e.onChange?.(); announcePosition(e);
     }
-    function cycle(e, direction = 1) {
+    function cycle(e) {
       const options = phone() ? HEIGHTS : ZONES;
       const current = phone() ? placeOf(e).sheet || 'half' : zone(e);
-      const next = options[(options.indexOf(current) + direction + options.length) % options.length];
+      const next = options[(options.indexOf(current) + 1) % options.length];
       save(e, phone() ? {sheet: next} : {dock: next});
     }
     function showTargets() {
@@ -299,8 +319,7 @@
       if (marked) return marked.dataset.zone;
       if (!phone()) return dropZone(ev.clientX, ev.clientY, area);
       const h = area.bottom - (drag.box.top + ev.clientY - drag.y);
-      const sheetRoom = area.height - Math.min(40, Math.round(area.height * .12));
-      const sizes = sheetHeights(sheetRoom, drag.entry.head.offsetHeight);
+      const sizes = sheetHeights(area.height, drag.entry.head.offsetHeight, area.workspaceHeight);
       return HEIGHTS.reduce((a,b) => Math.abs(sizes[a]-h) < Math.abs(sizes[b]-h) ? a : b);
     }
     function move(ev) {
@@ -326,8 +345,9 @@
       win.setTimeout(() => d.head.removeEventListener('click', swallow, true), 0);
       const change = phone() ? {sheet: d.target} : {dock: d.target};
       if (d.target === 'floating') {
-        change.x = Math.round(d.box.left - area.left + ev.clientX - d.x);
-        change.y = Math.round(d.box.top - area.top + ev.clientY - d.y);
+        const grab = clamp((d.x - d.box.left) / d.box.width, 0, 1);
+        change.x = Math.round(ev.clientX - area.left - grab * Math.min(area.width, floatWidth(d.entry)));
+        change.y = Math.round(ev.clientY - area.top - (d.y - d.box.top));
       }
       save(d.entry, change);
     }
@@ -350,7 +370,7 @@
       if (before) before.before(grip);
       else head.append(grip);
       head.classList.add('map-panel-handle');
-      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, sheetOnPhone: options.sheetOnPhone, onChange: options.onChange};
+      const e = {key, panel, head, grip, home: options.home || 'left', external: !studio.contains(panel), ambient: options.ambient, instrument: options.instrument, sheetOnPhone: options.sheetOnPhone, onChange: options.onChange};
       if (e.external) panel.classList.add('world-panel-external');
       panels.set(key, e);
       if (!options.nativeFold) {
@@ -376,14 +396,41 @@
       head.addEventListener('pointerup', ev => finish(ev));
       head.addEventListener('pointercancel', ev => finish(ev, true));
       head.addEventListener('lostpointercapture', ev => finish(ev, true));
-      head.addEventListener('dblclick', ev => { if (handle(ev)) {ev.preventDefault(); home(e);} });
-      grip.addEventListener('click', ev => {ev.preventDefault(); ev.stopPropagation(); cycle(e);});
+      // A pointer double-click needs its original heading under both clicks.
+      // Keyboard activation is immediate. Let existing workbench summary
+      // handlers keep their own close/minimise semantics.
+      let clickTimer = 0;
+      function onSingleClick(ev, action) {
+        win.clearTimeout(clickTimer);
+        if (!ev.detail) action();
+        else if (ev.detail === 1) clickTimer = win.setTimeout(action, 320);
+      }
+      head.addEventListener('dblclick', ev => {
+        if (!handle(ev)) return;
+        ev.preventDefault();
+        win.clearTimeout(clickTimer);
+        home(e);
+      });
+      grip.addEventListener('click', ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        onSingleClick(ev, () => cycle(e));
+      });
+      if (head.tagName === 'SUMMARY') head.addEventListener('click', ev => {
+        if (!panel.open || !ev.detail || ev.defaultPrevented || !handle(ev)) return;
+        ev.preventDefault();
+        onSingleClick(ev, () => { panel.open = false; });
+      });
       grip.addEventListener('keydown', ev => {
         if (ev.key === 'Home') {ev.preventDefault(); ev.stopPropagation(); home(e); return;}
         if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(ev.key)) return;
         ev.preventDefault(); ev.stopPropagation();
         const sign = ['ArrowLeft','ArrowUp'].includes(ev.key) ? -1 : 1;
-        if (phone()) { cycle(e, ev.key === 'ArrowUp' ? 1 : ev.key === 'ArrowDown' ? -1 : sign); return; }
+        if (phone()) {
+          const step = ev.key === 'ArrowUp' ? 1 : ev.key === 'ArrowDown' ? -1 : sign;
+          const index = HEIGHTS.indexOf(placeOf(e).sheet || 'half');
+          save(e, {sheet:HEIGHTS[clamp(index + step, 0, HEIGHTS.length - 1)]});
+          return;
+        }
         sync(); const box = panel.getBoundingClientRect(), step = ev.shiftKey ? 64 : 16;
         save(e, {dock:'floating', x: Math.round(box.left - area.left + (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' ? sign * step : 0)),
           y: Math.round(box.top - area.top + (ev.key === 'ArrowUp' || ev.key === 'ArrowDown' ? sign * step : 0))});
@@ -465,7 +512,8 @@
           else { bar.textContent = t(name); node.prepend(bar); }
           head = bar;
         }
-        shared.attach(node, {head, key:selector.slice(1), nativeFold:true, ambient:true});
+        const home = ['.map-timeline', '.map-split-labels'].includes(selector) ? 'bottom' : 'right';
+        shared.attach(node, {head, key:selector.slice(1), nativeFold:true, instrument:true, home});
       }
     };
     for (const node of host.children) wireInstrument(node);
@@ -477,27 +525,42 @@
     const modeless = ['trade-flows', 'travel-contagion', 'travel-sheet'];
     const editors = ['saved-map-views', 'vector-editor-dialog', 'name-forge', 'stamp-sketcher',
       'sky-observatory', 'sky-dates', 'terrain-foundation-dialog', 'seasonal-plates-dialog',
-      'voxel-dialog', 'mountain-sketch-modal'];
+      'voxel-dialog', 'oblique-dialog', 'mountain-sketch-modal', 'place-finder',
+      'world-bible-dialog', 'atlas-pdf-modal', 'vector-map-modal', 'polyhedral-map-modal',
+      'schematic-map-modal', 'treasure-map-dialog'];
+    const watchedSheets = new WeakSet();
     function wireSheet(host) {
       const modal = editors.includes(host.id);
-      if (!modal && !modeless.includes(host.id)) return;
+      if ((!modal && !modeless.includes(host.id)) || watchedSheets.has(host)) return;
+      watchedSheets.add(host);
       const mount = () => {
         const panel = host.querySelector(':scope > .modal-content') || host;
-        const head = panel.querySelector(':scope > :is(.modal-head,header,.terrain-foundation-head)');
+        let head = panel.querySelector(':scope > :is(.modal-head,header,.terrain-foundation-head)');
+        const title = panel.querySelector(':scope > h2');
+        if (!head && title) {
+          head = doc.createElement('header');
+          head.className = 'map-instrument-heading';
+          title.before(head);
+          head.append(title);
+        }
         if (head) shared.attach(panel, {key:host.id, head, home:'right', ambient:modal, sheetOnPhone:true, nativeFold:modal});
       };
       mount();
       // Some editors build their controls only when opened.
       new win.MutationObserver(mount).observe(host, {childList:true});
+      if (host.tagName !== 'DIALOG') {
+        new win.MutationObserver(shared.sync).observe(host, {attributes:true, attributeFilter:['class','hidden','aria-hidden']});
+      }
+    }
+    for (const id of [...modeless, ...editors]) {
+      const host = doc.getElementById(id);
+      if (host) wireSheet(host);
     }
     for (const parent of [app, doc.body]) {
-      for (const node of parent.children) wireSheet(node);
       new win.MutationObserver(rows => {
         for (const row of rows) for (const node of row.addedNodes) wireSheet(node);
       }).observe(parent, {childList:true});
     }
-    const sketch = doc.getElementById('mountain-sketch-modal');
-    if (sketch) new win.MutationObserver(shared.sync).observe(sketch, {attributes:true, attributeFilter:['class','aria-hidden']});
     shared.watchChrome();
     shared.sync(); return shared;
   }

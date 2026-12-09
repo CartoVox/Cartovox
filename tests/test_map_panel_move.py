@@ -102,4 +102,4 @@ def test_phone_height_and_desktop_dock_are_remembered_independently():
     """)
     assert result == [{"sculpt": {"dock": "right", "sheet": "peek", "folded": True},
                        "legacy": {"x": 30, "y": 0}},
-                      {"peek": 64, "half": 208, "full": 400}, {"peek": 40, "half": 40, "full": 40}]
+                      {"peek": 64, "half": 200, "full": 360}, {"peek": 40, "half": 40, "full": 40}]

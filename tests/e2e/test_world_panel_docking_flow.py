@@ -20,10 +20,18 @@ def check_panel(page, panel, dock):
     assert box['y'] + box['height'] <= page.viewport_size['height'] + 1, box
     if dock != 'floating':
         assert not overlaps(box, page.locator('#map-viewport').bounding_box()), box
-    for selector in ('#world-task-rail', '#map-dock', '.map-dock-corner'):
+    for selector in ('#world-task-rail', '#map-dock', '#map-dock-readout', '.map-dock-corner'):
         control = page.locator(selector).first
         if control.is_visible():
             assert not overlaps(box, control.bounding_box()), (selector, box, control.bounding_box())
+    head = panel.locator('.map-panel-handle').first.bounding_box()
+    if head and box['height'] > head['height'] + 28:
+        field = panel.locator(
+            ':is(button,select,input):enabled:visible:not(.map-panel-handle *):not([type=hidden])'
+        ).first
+        if field.count():
+            field.click(trial=True, timeout=5000)
+            grip.scroll_into_view_if_needed()
     return box
 
 
@@ -74,7 +82,7 @@ def test_dock_world_workbenches(atlas_page, width, height):
 
 
 @pytest.mark.viewports('desktop', reason='pointer capture, persistence and orientation in a single session')
-def test_drag_reopen_reset_and_stack_panels(atlas_page):
+def test_drag_reopen_reset_and_stack_panels(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_world_tool('btn-open-sculptor')
@@ -90,9 +98,15 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page):
     target = right.bounding_box()
     page.mouse.move(target['x'] + target['width']/2, target['y'] + target['height']/2, steps=5)
     expect(right).to_have_class('active')
+    page.screenshot(path=str(tmp_path / 'sculpt-snap-right.png'))
     page.mouse.up()
     check_panel(page, panel, 'right')
+    panel.locator(':scope > summary').dblclick(position={'x': 26, 'y': 18})
+    check_panel(page, panel, 'left')
+    grip.press('Enter')
+    check_panel(page, panel, 'right')
     atlas_page.reload()
+    atlas_page.open_fixture_world()
     if not panel.evaluate('el => el.open'):
         atlas_page.open_world_tool('btn-open-sculptor')
     check_panel(page, panel, 'right')
@@ -117,7 +131,7 @@ def test_drag_reopen_reset_and_stack_panels(atlas_page):
 
 
 @pytest.mark.viewports('compact', reason='touch sheet, translated grip and rotation')
-def test_touch_sheet_keeps_the_map_and_its_saved_height(atlas_page):
+def test_touch_sheet_keeps_the_map_and_its_saved_height(atlas_page, tmp_path):
     page = atlas_page.page
     page.set_viewport_size({'width': 390, 'height': 844})
     atlas_page.open_fixture_world()
@@ -141,10 +155,14 @@ def test_touch_sheet_keeps_the_map_and_its_saved_height(atlas_page):
     full = page.locator('.panel-dock-guides [data-zone=full]')
     expect(full).to_be_visible()
     assert full.inner_text() != 'Full height'
+    page.screenshot(path=str(tmp_path / 'sculpt-touch-targets.png'))
     target = full.bounding_box()
     finger('touchMove', target['x'] + target['width']/2, target['y'] + target['height']/2)
     finger('touchEnd', 0, 0)
     assert check_panel(page, panel, 'bottom')['height'] > previous
+    full_height = panel.bounding_box()['height']
+    grip.press('ArrowUp')
+    assert check_panel(page, panel, 'bottom')['height'] == full_height
     assert page.locator('#map-viewport').bounding_box()['height'] >= 30
     page.set_viewport_size({'width': 844, 'height': 390})
     check_panel(page, panel, 'right')
