@@ -143,6 +143,18 @@ def test_painting_a_biome_on_the_draw_canvas_keeps_it(atlas_page):
     assert painted
     result = page.evaluate("() => worldCanvasDomain.drawingResult().biome_paint")
     assert result["data_url"].startswith("data:image/png")
+    assert page.evaluate("worldCanvasDomain.flushDraft()")
+    page.locator('#world-canvas-close-head:visible, #world-canvas-close:visible').first.click()
+    atlas_page.open_workspace('home', 'archive')
+    page.evaluate("""() => {
+      localStorage.removeItem('cartovox.worldCanvasDraft');
+      localStorage.removeItem('cartovox.worldCanvasDraft.identity');
+    }""")
+    atlas_page.reload()
+    page.locator('#library-actions [data-open-drawing-drafts]').click()
+    page.locator('#drawing-drafts-list button').filter(has_text='Draft').first.click()
+    page.wait_for_function("worldCanvasDomain.state.biomes?.some(value => value === 16)")
+
 
 
 def test_renaming_a_biome_says_the_worlds_name(atlas_page):
