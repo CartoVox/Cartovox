@@ -30686,7 +30686,7 @@
     "Use a CartoVox recipe link containing a cartovox fragment.": "Utilisez un lien de recette CartoVox contenant un fragment cartovox.",
     "Use a CartoVox settlement skin v1 file.": "Utilisez un fichier d’habillage de localité CartoVox v1.",
     "Use a city planner above 1,000 people.": "Utilisez un planificateur de ville au-delà de 1 000 habitants.",
-    "Use a code…": "Utiliser un code…",
+    "Use a code": "Utiliser un code",
     "Use a drawing and geometry from the same generation; CartoVox cannot check the pair.": "Utilisez un dessin et une géométrie issus de la même génération ; CartoVox ne peut pas vérifier la paire.",
     "Use a laptop or desktop for authoring. Mobile layouts are for review and light navigation.": "Utilisez un ordinateur portable ou de bureau pour créer. Les mises en page mobiles servent à la relecture et à une navigation légère.",
     "Use a matching settlement SVG and CartoVox native GeoJSON export.": "Utilisez un SVG de localité correspondant et l’export GeoJSON natif de CartoVox.",
