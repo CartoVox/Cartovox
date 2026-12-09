@@ -559,7 +559,10 @@
         const row = el('world-rules-code-row');
         if (row) row.hidden = false;
         el('btn-world-rules-use-code')?.setAttribute('aria-expanded', 'true');
-        if (focus) el('world-rules-code')?.focus?.({ preventScroll: true });
+        if (focus) {
+          el('world-rules-code')?.focus?.({ preventScroll: true });
+          row?.scrollIntoView?.({ block: 'nearest' });
+        }
       }
 
       /* The world's rules and biomes as a code another copy can paste into
