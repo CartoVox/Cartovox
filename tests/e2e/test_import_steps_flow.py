@@ -287,3 +287,21 @@ def test_a_map_in_other_colours_is_refused_by_the_koppen_reader_on_its_card(atla
     assert page.locator("[data-import-reconfirm-note]").is_visible()
     assert page.locator("[data-import-reconfirm]").count() == 0
     assert page.locator("[data-confirm-import]").is_disabled()
+
+
+@pytest.mark.viewports("compact", reason="the localized colour legend fits on a phone")
+def test_colour_legend_and_coastline_corrections_fit_the_phone(atlas_page):
+    from clipped_text import scan
+
+    page = _attach(atlas_page)
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    legend = page.locator('#import-workshop [data-import-legend]')
+    legend.locator('summary').click()
+    assert legend.locator('select:visible').count() > 0
+    assert not [row for row in scan(page) if 'import-legend-row' in row['selector']]
+    assert legend.locator('[data-import-legend-reset]').evaluate(
+        'el => AtlasUiHints.instance.explanationFor(el).trim()')
+    page.locator('#import-workshop .import-corrections > summary').click()
+    for operation in ('invert', 'despeckle'):
+        assert page.locator(f'[data-import-op="{operation}"]').evaluate(
+            'el => AtlasUiHints.instance.explanationFor(el).trim()')

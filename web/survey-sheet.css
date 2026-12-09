@@ -2198,6 +2198,12 @@ body.cmdk-open > .ui-tip { display: none; }
 #app .import-legend-row select { min-height: 26px; height: 26px; padding: 0 22px 0 var(--space-2); font-size: var(--text-sm); }
 #app .import-legend-why { color: var(--ink-3); font-size: var(--text-2xs); text-align: right; cursor: help; }
 #app .import-legend-row.is-set .import-legend-why { color: var(--accent-hi); font-weight: 600; }
+@media (max-width: 420px) {
+  #app .import-legend-row { grid-template-columns: auto 1fr auto; }
+  #app .import-legend-share { text-align: left; }
+  #app .import-legend-why { grid-column: 3; grid-row: 1; }
+  #app .import-legend-row :is(select, .import-legend-fixed) { grid-column: 1 / -1; grid-row: 2; }
+}
 #app .import-legend-row.is-picked { outline: 1px solid var(--accent); outline-offset: -1px; }
 /* Click a colour on the picture to name it: a small menu at the click. */
 #app .import-reading-figure[data-import-pick-figure] { cursor: crosshair; }

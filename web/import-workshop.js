@@ -2338,7 +2338,7 @@
           ${guessedWaterLine ? `<p class="workshop-warn" data-import-water-guess>${escapeHtml(t('Nothing in this heightmap marks its shore, so the water line is a guess. Move Sea level until the coastline is the one you meant.'))}</p>` : ''}
           <details class="import-corrections" ${guessedWaterLine ? 'open' : ''}><summary data-i18n="Adjust coastline detection">Adjust coastline detection</summary>
           <h5 data-i18n="Correct the reading">Correct the reading</h5>
-          <label class="switch"><input type="checkbox" data-import-op="invert"
+          <label class="switch"><input type="checkbox" data-tip="Swap land and sea" data-import-op="invert"
             ${cleanup.invert ? 'checked' : ''}>
             <span class="switch-track"><span class="switch-thumb"></span></span>
             <span class="switch-text"><strong data-i18n="Invert">Invert</strong></span></label>
@@ -2347,7 +2347,7 @@
                thin continent for a pen stroke, so the server never runs it
                on one (world/import_workshop.py VECTOR_OUTLINES_KEPT). */
             ? `<p class="side-note" data-keep-note data-import-vector-kept data-i18n="Every polygon in the file is kept as drawn, however thin or small.">Every polygon in the file is kept as drawn, however thin or small.</p>`
-            : `<label class="switch"><input type="checkbox" data-import-op="despeckle"
+            : `<label class="switch"><input type="checkbox" data-tip="Clear islands and lakes below the selected size." data-import-op="despeckle"
             ${cleanup.despeckle ? 'checked' : ''}>
             <span class="switch-track"><span class="switch-thumb"></span></span>
             <span class="switch-text"><strong data-i18n="Remove small artifacts">Remove small artifacts</strong></span></label>
@@ -2746,7 +2746,7 @@
                 ? t('{count} zones · give any zone another cover', { count: rows.length })
                 : t('{count} colours · correct any guess', { count: rows.length }))}</span></summary>
               <div class="import-legend-rows">${legendRows}</div>
-              <button type="button" class="text-btn" data-import-legend-reset>${escapeHtml(koppen
+              <button type="button" class="text-btn" data-tip="Restore the original land cover for every colour in the legend." data-import-legend-reset>${escapeHtml(koppen
                 ? t('Reset to CartoVox\'s covers') : t('Reset to CartoVox\'s guesses'))}</button>
             </details>
           </div>`;
