@@ -193,7 +193,7 @@
       const announce = context.announce || (() => {});
       const reveal = context.reveal || (() => {});
       const hierarchyButton = () => context.openDivisions
-        ? '<button type="button" class="btn btn-ghost btn-sm" data-realms-action="divisions" data-i18n="Political hierarchy">Political hierarchy</button>' : '';
+        ? '<button type="button" class="btn btn-ghost btn-sm" data-tip="Open the political hierarchy to inspect realms and their subdivisions." data-realms-action="divisions" data-i18n="Political hierarchy">Political hierarchy</button>' : '';
       /* Every nation in one list (nations.js): the first door an author
          who wants to change a nation needs, so it leads each variant. */
       const nationsButton = () => context.openNations
@@ -279,23 +279,23 @@
           </div>
           <div class="realms-actions">
             ${nationsButton()}
-            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="change" aria-expanded="${state.open}" data-i18n="Change">Change</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Show or fold the settings for rebuilding realms, towns and routes." data-realms-action="change" aria-expanded="${state.open}" data-i18n="Change">Change</button>
             ${hierarchyButton()}
-            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="authored-world"${busy ? ' disabled' : ''} data-i18n="Keep terrain and use my own peoples and lore">Keep terrain and use my own peoples and lore</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Remove generated settlements, realms, languages and suggested lore. Keep the terrain and your own creations." data-realms-action="authored-world"${busy ? ' disabled' : ''} data-i18n="Keep terrain and use my own peoples and lore">Keep terrain and use my own peoples and lore</button>
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''}
               title="Towns, roads and ports stay; only your own realms are founded" data-i18n="Clear generated realms" data-i18n-attrs="title">Clear generated realms</button>
           </div>
           <div class="realms-form"${state.open ? '' : ' hidden'}>
             <label>${escape(t('Realms'))}
-              <select data-realms-field="realms"${choice.towns === 'none' ? ' disabled' : ''}>${options(REALMS, choice.realms)}</select></label>
+              <select data-tip="Choose which realms are generated or supplied by you when the peoples are rebuilt." data-realms-field="realms"${choice.towns === 'none' ? ' disabled' : ''}>${options(REALMS, choice.realms)}</select></label>
             <label>${escape(t('Towns and settlements'))}
-              <select data-realms-field="towns">${options(TOWNS, choice.towns)}</select></label>
+              <select data-tip="Choose which settlements are generated or supplied by you when the peoples are rebuilt." data-realms-field="towns">${options(TOWNS, choice.towns)}</select></label>
             <label title="Your own roads are built with either of the first two" data-i18n-attrs="title">${escape(t('Roads'))}
               <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
             <label title="Your own sea lanes are laid with either of the first two" data-i18n-attrs="title">${escape(t('Sea lanes'))}
               <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
             <p class="side-note realms-cost" data-realms-cost data-keep-note>${escape(costText(state.price))}</p>
-            <button type="button" class="btn btn-primary btn-sm" data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'} data-disabled-hint="Change a peoples setting above first." data-i18n="Rebuild the peoples">Rebuild the peoples</button>
+            <button type="button" class="btn btn-primary btn-sm" data-tip="Rebuilds from the peoples onward; terrain, climate and rivers stay identical." data-realms-action="apply"${changed(setting) && !busy ? '' : ' disabled'} data-disabled-hint="Change a peoples setting above first." data-i18n="Rebuild the peoples">Rebuild the peoples</button>
           </div>`;
       }
 
@@ -322,8 +322,8 @@
           <div class="le-row">
             ${nationsButton()}
             ${hierarchyButton()}
-            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="reveal" data-i18n="Change on the world dashboard">Change on the world dashboard</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''} data-i18n="Clear generated realms">Clear generated realms</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Show or fold the settings for rebuilding realms, towns and routes." data-realms-action="reveal" data-i18n="Change on the world dashboard">Change on the world dashboard</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-realms-action="clear"${cleared || busy || setting.civilisation === 'none' ? ' disabled' : ''} data-tip="Towns, roads and ports stay; only your own realms are founded" data-i18n="Clear generated realms">Clear generated realms</button>
           </div>`;
       }
 
@@ -472,7 +472,7 @@
         render();
         if (state.open) {
           refreshPrice();
-          doc.querySelector?.('[data-realms-host="row"] [data-realms-field="realms"]')?.focus?.();
+          doc.querySelector?.('[data-realms-host="row"] [data-tip="Choose which realms are generated or supplied by you when the peoples are rebuilt." data-realms-field="realms"]')?.focus?.();
         }
       }
 

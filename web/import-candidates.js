@@ -398,7 +398,7 @@
           comparing ? ' selected-compare' : ''}" data-seed="${seed}">
           <button type="button" class="candidate-pick" role="radio" aria-checked="${selected}"
                   tabindex="${selected || (current.selected === null && index === 0) ? 0 : -1}"
-                  data-import-choice="${seed}">
+                  data-tip="Choose this version of the imported map for the build." data-import-choice="${seed}">
             <span class="card-media">${card.thumbnail
               ? `<img src="${escapeHtml(card.thumbnail)}" alt="">`
               : `<span class="candidate-image-missing">${escapeHtml(t('Preview image expired'))}</span>`}</span>
@@ -411,7 +411,7 @@
           <div class="candidate-card-tools">
             <button class="compare-choice" type="button" aria-pressed="${comparing}"
                     aria-label="${escapeHtml(t('Compare {name}', { name: cardName(index) }))}"
-                    data-import-compare="${seed}">${escapeHtml(t('Compare'))}</button>
+                    data-tip="Include or remove this version in the side-by-side comparison." data-import-compare="${seed}">${escapeHtml(t('Compare'))}</button>
           </div>
         </article>`;
       }
@@ -445,7 +445,7 @@
           markup = `<div class="empty-state import-choices-fixed-all" data-import-choices="fixed">
             <h3>${escapeHtml(t('Your map already decides this ground'))}</h3>
             <p>${escapeHtml(t('Every seed raises the same relief on your map, so the cards would all show one world. The seed still chooses where peoples settle and what they are called.'))}</p>
-            <button type="button" class="btn btn-primary" data-create-go="build" data-import-choices-skip>${
+            <button type="button" class="btn btn-primary" data-create-go="build" data-tip="Skip candidate comparison and review the build settings for this map." data-import-choices-skip>${
               escapeHtml(t('Continue to Build →'))}</button>
           </div>`;
         } else if (current.results.length) {
@@ -493,7 +493,7 @@
         ];
         const head = cards.map(([index, card]) => `<th scope="col"><button type="button" class="compare-pick${
           Number(card.seed) === Number(current.selected) ? ' is-selected' : ''}" aria-pressed="${
-          Number(card.seed) === Number(current.selected)}" data-import-choice="${escapeHtml(card.seed)}">${card.thumbnail
+          Number(card.seed) === Number(current.selected)}" data-tip="Choose this version of the imported map for the build." data-import-choice="${escapeHtml(card.seed)}">${card.thumbnail
           ? `<img src="${escapeHtml(card.thumbnail)}" alt="">` : ''}<span>${escapeHtml(cardName(index))}</span></button></th>`).join('');
         const body = rows.map(([label, read]) => {
           const values = cards.map(([, card]) => read(card));
@@ -501,7 +501,7 @@
           return `<tr${same ? ' class="is-same"' : ''}><th scope="row">${escapeHtml(label)}</th>${
             values.map(text => `<td>${escapeHtml(text)}</td>`).join('')}</tr>`;
         }).join('') + `<tr class="compare-actions"><th scope="row"></th>${cards.map(([index, card]) =>
-          `<td><button type="button" class="text-btn compare-remove" data-import-compare="${escapeHtml(card.seed)}"
+          `<td><button type="button" class="text-btn compare-remove" data-tip="Include or remove this version in the side-by-side comparison." data-import-compare="${escapeHtml(card.seed)}"
             aria-label="${escapeHtml(t('Remove {name} from the comparison', { name: cardName(index) }))}">${
             escapeHtml(t('Remove'))}</button></td>`).join('')}</tr>`;
         const markup = `<table class="compare-table"><thead><tr><td></td>${head}</tr></thead><tbody>${body}</tbody></table>`;
@@ -650,7 +650,7 @@
         const next = picks[(at + step + picks.length) % picks.length];
         choose(next.dataset.importChoice);
         node('import-choices-grid')?.querySelector?.(
-          `.candidate-pick[data-import-choice="${next.dataset.importChoice}"]`)?.focus?.();
+          `.candidate-pick[data-tip="Choose this version of the imported map for the build." data-import-choice="${next.dataset.importChoice}"]`)?.focus?.();
       }
 
       function init() {
