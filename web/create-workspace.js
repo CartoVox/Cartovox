@@ -52,10 +52,10 @@
        that names each with a line on what it is, so another shape is one
        more row and never a wider header. */
     const START_DOORS = Object.freeze([
-      { id: 'generate', segment: 'generate', label: 'Generate', icon: 'i-generate' },
-      { id: 'import', segment: 'own', label: 'Import/Draw', icon: 'i-open' },
+      { id: 'generate', segment: 'generate', label: 'Generate', tip: 'Describe it, then choose from candidates', icon: 'i-generate' },
+      { id: 'import', segment: 'own', label: 'Import/Draw', tip: 'Start with a map file or draw the coastline yourself.', icon: 'i-open' },
       { id: 'draw', segment: 'own' },
-      { id: 'region', segment: 'region', label: 'Region world', icon: 'i-target' },
+      { id: 'region', segment: 'region', label: 'Region world', tip: 'Build a standalone world at the scale of one region.', icon: 'i-target' },
       { id: 'disc', segment: 'shapes', label: 'Disc world', icon: 'i-disc',
         note: 'One flat, round world with an Edge' },
       { id: 'ringworld', segment: 'shapes', label: 'Ringworld', icon: 'i-disc', door: 'ringworld',
@@ -67,7 +67,7 @@
       { id: 'deep_time' },
     ]);
     // The segment that holds the shapes, named for all of them.
-    const SHAPES_SEGMENT = Object.freeze({ id: 'shapes', label: 'World shapes', icon: 'i-globe' });
+    const SHAPES_SEGMENT = Object.freeze({ id: 'shapes', label: 'World shapes', tip: 'Choose a disc, ring, doughnut or flat sheet as the surface of your world.', icon: 'i-globe' });
     const SEGMENTS = [];
     for (const row of START_DOORS) {
       const known = SEGMENTS.find(segment => segment.id === row.segment);
@@ -358,6 +358,7 @@
         const button = element('button', 'create-route-segment');
         button.type = 'button';
         button.dataset.createSegment = segment.id;
+        button.dataset.tip = segment.tip;
         button.dataset.createPaths = segment.paths.join(' ');
         button.setAttribute('aria-pressed', 'false');
         const label = element('span', 'create-route-segment-label', t(segment.label));
@@ -425,6 +426,7 @@
           item.tabIndex = -1;
           item.setAttribute('role', 'menuitem');
           item.dataset.createShape = row.id;
+          item.dataset.tip = row.note;
           if (row.depth) item.dataset.depth = row.depth;
           const words = element('span', 'create-shape-words');
           const name = element('strong', '', t(row.label));
@@ -685,8 +687,7 @@
           else button.removeAttribute('aria-current');
           button.setAttribute('aria-disabled', String(!open));
           const reason = open ? '' : (NOT_YET[shownFamily][step] || '');
-          if (reason) button.dataset.tip = reason;
-          else delete button.dataset.tip;
+          button.dataset.tip = reason || t('Open the {step} step to review your choices.', {step: t(STEP_NAMES[step])});
         }
         // The other list says nothing: one current step on the sheet.
         for (const item of stepBar.querySelectorAll(

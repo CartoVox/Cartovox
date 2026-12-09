@@ -200,7 +200,7 @@ def test_a_step_ahead_of_the_work_is_inert_and_says_why(page):
         button.click(force=True)
         assert _shown_stage(page) == ["describe"], step
     assert page.locator("#create-step-describe").get_attribute("aria-disabled") == "false"
-    assert page.locator("#create-step-describe").get_attribute("data-tip") is None
+    assert page.locator("#create-step-describe").get_attribute("data-tip") == "Open the Describe step to review your choices."
 
 
 def test_each_step_opens_its_own_stage_and_going_back_keeps_everything(page):

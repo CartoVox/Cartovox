@@ -138,7 +138,7 @@
       const rows = viewsFor(task, state.mapCatalog).map(({view, line}) => {
         const selected = view.id === state.activeLayer;
         return `<li><button type="button" class="map-task-view${selected ? ' active' : ''}"
-                    data-map-task-view="${escapeHtml(view.id)}" data-tip="${escapeHtml(t(line))}" aria-pressed="${selected}">
+                    data-map-task-view="${escapeHtml(view.id)}" aria-pressed="${selected}" data-tip="${escapeHtml(t(line))}">
                   <span class="map-task-view-title">${escapeHtml(t(view.title))}</span>
                   <span class="map-task-view-line" data-i18n="${escapeHtml(line)}">${escapeHtml(line)}</span>
                 </button></li>`;

@@ -128,7 +128,7 @@
       hint.textContent = description;
       // The control already exposes this text as its accessible description.
       hint.setAttribute('aria-hidden', 'true');
-      owner.removeAttribute('data-tip');
+      control.dataset.tip = message;
       owner.append(hint);
     } else {
       owner.dataset.tip = message;
@@ -190,6 +190,9 @@
     let revision = 0;
     let building = false;
     const search = button('Find candidates', runSearch);
+    search.title = t('Compare terrain candidates before building.');
+    submit.title = edit ? t('Review changes to this saved world before applying them.')
+      : t('Build a new world with the settings you chose.');
     const stop = button('Stop search', () => {
       stopped = true;
       stop.disabled = true;
@@ -234,6 +237,7 @@
       shortlist.setAttribute('aria-pressed', String(shortlist.getAttribute('aria-pressed') !== 'true'));
       render();
     });
+    shortlist.title = t('Show only the candidates you marked to keep.');
     shortlist.setAttribute('aria-pressed', 'false');
     sort.addEventListener('change', render);
     const chosen = element('output');

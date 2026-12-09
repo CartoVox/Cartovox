@@ -900,6 +900,9 @@
         row.dataset.cmdIndex = String(index);
         row.dataset.cmdId = cmd.id;
         row.setAttribute('role', 'option');
+        if (cmd.group === 'Open world') row.dataset.tip = uiText('Reopen {name}', {name: cmd.label});
+        else if (cmd.group === 'Go to') row.dataset.tip = uiText('Open {name}', {name: cmd.said || cmd.label});
+        else if (cmd.purpose || cmd.hint) row.dataset.tip = uiText(cmd.purpose || cmd.hint);
         // A map shows itself: this world's own picture of it, or, for a map
         // without one, its key's colours in the same frame. A row with no
         // frame at all started its name a column early and broke the list.
@@ -1152,6 +1155,7 @@
       askBar = doc.createElement('button');
       askBar.type = 'button';
       askBar.id = 'ask-bar';
+      askBar.dataset.tip = 'Search for places, maps and actions, then open a result.';
       askBar.className = 'ask-bar';
       askBar.setAttribute('aria-haspopup', 'dialog');
       const icon = doc.createElement('span');

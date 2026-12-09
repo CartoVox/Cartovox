@@ -1107,15 +1107,16 @@
       const title = doc.createElement('h2');
       title.id = 'folded-belt-title';
       title.textContent = t('Folded belt');
-      function button(label, action) {
+      function button(label, tip, action) {
         const control = doc.createElement('button');
         control.type = 'button';
         control.textContent = t(label);
+        control.title = t(tip);
         control.className = 'btn btn-ghost';
         control.addEventListener('click', action);
         return control;
       }
-      header.append(title, button('Close', () => dialog.close()));
+      header.append(title, button('Close', 'Return to the world map.', () => dialog.close()));
       const note = doc.createElement('p');
       note.textContent = t('Follow the belt from left to right across each line. Select a sector to edit on the map or generate finer detail.');
       const sectors = doc.createElement('div');
@@ -1125,7 +1126,7 @@
       const status = doc.createElement('output');
       let selected;
       let active;
-      const focusMap = button('Open on map', () => {
+      const focusMap = button('Open on map', 'Zoom the world map to the selected sector.', () => {
         const rect = geometry()?.geoRectInLayout(el('active-map-img'), null);
         const stage = el('map-container');
         if (!rect || !stage || !selected) return;
@@ -1137,7 +1138,7 @@
           stage.clientWidth / (rect.width * selected.width / width),
           stage.clientHeight / (rect.height * selected.height / height))));
       });
-      const detail = button('Choose sector detail', async () => {
+      const detail = button('Choose sector detail', 'Create a region map of the selected sector for a closer look.', async () => {
         if (!selected || detail.disabled) return;
         detail.disabled = true;
         const extent = selected;
@@ -1174,7 +1175,7 @@
             lon: -180 + 360 * (col * side + sectorWidth / 2) / width,
             width: sectorWidth, height: side, unit: 'km'};
           const label = t('Sector {column} · {row}', {column: col + 1, row: row + 1});
-          const tile = button('', () => {
+          const tile = button('', 'Select this sector to inspect its size or open it on the map.', () => {
             active?.setAttribute('aria-pressed', 'false');
             tile.setAttribute('aria-pressed', 'true');
             selected = extent;

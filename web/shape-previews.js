@@ -266,6 +266,7 @@
       button.type = 'button';
       button.className = 'shape-preset-picture';
       button.dataset.preset = option.value;
+      button.title = t('Apply a starting set of settings, then adjust individual values.');
       const art = document.createElement('span');
       art.className = 'shape-preset-art';
       // The flat sheet's clip is named after its host.

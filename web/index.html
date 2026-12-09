@@ -514,7 +514,7 @@
       </h1>
       <p class="title-tagline" data-i18n="simulated worlds, drawn by hand">simulated worlds, drawn by hand</p>
       <!-- The close every panel has, in the corner: to the Library, as Esc. -->
-      <button type="button" class="title-close" data-panel-close aria-label="Close title screen" data-i18n-attrs="aria-label">×</button>
+      <button type="button" class="title-close" data-panel-close aria-label="Close title screen" data-i18n-attrs="title aria-label" title="Browse and reopen your saved worlds.">×</button>
     </header>
     <div class="title-stage">
       <div class="title-stars"></div>
@@ -537,50 +537,50 @@
     <p id="title-zoom-status" class="sr-only" role="status"></p>
     <div class="title-column">
       <nav class="title-menu" aria-label="Main menu" data-i18n-attrs="aria-label">
-        <button type="button" class="title-item title-continue" data-title-action="continue" hidden>
+        <button type="button" class="title-item title-continue" data-title-action="continue" hidden data-i18n-attrs="title" title="Reopen your most recent world.">
           <span class="title-item-label" data-i18n="Continue">Continue</span>
           <span class="title-continue-world" id="title-continue-world" data-i18n-ignore></span>
           <span class="title-item-note" id="title-continue-when" role="status" data-i18n="Opening the library…">Opening the library…</span>
         </button>
         <!-- A finished world to look around: a newcomer's first door, and
              there for anyone with no world to continue (title-screen.js). -->
-        <button type="button" class="title-item title-example" data-title-action="example" hidden>
+        <button type="button" class="title-item title-example" data-title-action="example" hidden data-i18n-attrs="title" title="A finished world to look around">
           <span class="title-item-label" data-i18n="Example world">Example world</span>
           <span class="title-item-note" data-i18n="A finished world to look around">A finished world to look around</span>
         </button>
-        <button type="button" class="title-item" data-title-action="new" data-open-workspace="create">
+        <button type="button" class="title-item" data-title-action="new" data-open-workspace="create" data-i18n-attrs="title" title="Describe it, then choose from candidates">
           <span class="title-item-label" data-i18n="New world">New world</span>
           <span class="title-item-note" data-i18n="Describe it, then choose from candidates">Describe it, then choose from candidates</span>
         </button>
-        <button type="button" class="title-item" data-title-action="library">
+        <button type="button" class="title-item" data-title-action="library" data-i18n-attrs="title" title="Every world you have saved">
           <span class="title-item-label" data-i18n="Library">Library</span>
           <span class="title-item-note" data-i18n="Every world you have saved">Every world you have saved</span>
         </button>
-        <button type="button" class="title-item" data-title-action="discover" data-open-workspace="discover">
+        <button type="button" class="title-item" data-title-action="discover" data-open-workspace="discover" data-i18n-attrs="title" title="Curated worlds to build in one click">
           <span class="title-item-label" data-i18n="Discover">Discover</span>
           <span class="title-item-note" data-i18n="Curated worlds to build in one click">Curated worlds to build in one click</span>
         </button>
-        <button type="button" class="title-item" data-title-action="write" data-open-workspace="write">
+        <button type="button" class="title-item" data-title-action="write" data-open-workspace="write" data-i18n-attrs="title" title="Compendium, chronicle and manuscript">
           <span class="title-item-label" data-i18n="Write">Write</span>
           <span class="title-item-note" data-i18n="Compendium, chronicle and manuscript">Compendium, chronicle and manuscript</span>
         </button>
-        <button type="button" class="title-item" data-title-action="make" data-open-workspace="make">
+        <button type="button" class="title-item" data-title-action="make" data-open-workspace="make" data-i18n-attrs="title" title="Guides for the table and finished maps">
           <span class="title-item-label" data-i18n="Make">Make</span>
           <span class="title-item-note" data-i18n="Guides for the table and finished maps">Guides for the table and finished maps</span>
         </button>
-        <button type="button" class="title-item" data-title-action="settings" data-open-app-settings-section="appearance">
+        <button type="button" class="title-item" data-title-action="settings" data-open-app-settings-section="appearance" data-i18n-attrs="title" title="Theme, language, motion and sound">
           <span class="title-item-label" data-i18n="Settings">Settings</span>
           <span class="title-item-note" data-i18n="Theme, language, motion and sound">Theme, language, motion and sound</span>
         </button>
-        <button type="button" class="title-item" data-title-action="help" data-open-manual>
+        <button type="button" class="title-item" data-title-action="help" data-open-manual data-i18n-attrs="title" title="The five-minute manual and the tool tour">
           <span class="title-item-label" data-i18n="Help &amp; guides">Help &amp; guides</span>
           <span class="title-item-note" data-i18n="The five-minute manual and the tool tour">The five-minute manual and the tool tour</span>
         </button>
-        <a class="title-item" data-title-action="discord" href="https://discord.gg/Y5aRPkk8g2" target="_blank" rel="noopener noreferrer">
+        <a class="title-item" data-title-action="discord" href="https://discord.gg/Y5aRPkk8g2" target="_blank" rel="noopener noreferrer" data-i18n-attrs="title" title="Support, requests and new builds">
           <span class="title-item-label" data-i18n="Discord · Report a bug">Discord · Report a bug</span>
           <span class="title-item-note" data-i18n="Support, requests and new builds">Support, requests and new builds</span>
         </a>
-        <button type="button" class="title-item" data-title-action="quit" hidden>
+        <button type="button" class="title-item" data-title-action="quit" hidden data-i18n-attrs="title" title="Close CartoVox">
           <span class="title-item-label" data-i18n="Quit">Quit</span>
           <span class="title-item-note" data-i18n="Close CartoVox">Close CartoVox</span>
         </button>
@@ -614,17 +614,17 @@
         <div class="tour-why title-welcome-why" id="tour-why" data-disabled-hint="Wait for the map to load its reading.">
           <div class="tour-why-reading" id="tour-why-reading" aria-live="polite"></div>
           <p class="tour-why-try" data-i18n-html="Try {c1} or {c2}.">Try
-            <button type="button" class="text-btn" data-tour-why-pick="dry" data-i18n="a dry place">a dry place</button>
-            or <button type="button" class="text-btn" data-tour-why-pick="wet" data-i18n="a wet place">a wet place</button>.</p>
+            <button type="button" class="text-btn" data-tour-why-pick="dry" data-i18n="a dry place" data-i18n-attrs="title" title="Choose a map cell to explain its climate">a dry place</button>
+            or <button type="button" class="text-btn" data-tour-why-pick="wet" data-i18n="a wet place" data-i18n-attrs="title" title="Choose a map cell to explain its climate">a wet place</button>.</p>
           <button type="button" class="text-btn title-welcome-again hidden" id="tour-why-again"
-                  data-i18n="Back to the welcome">Back to the welcome</button>
+                  data-i18n="Back to the welcome" data-i18n-attrs="title" title="Click a place. Ask it why.">Back to the welcome</button>
         </div>
         <div class="title-welcome-actions">
           <button type="button" id="tour-example" class="btn btn-primary btn-sm"
-                  data-example-world-action data-i18n="Build the example world">Build the example world</button>
-          <button type="button" id="tour-own" class="btn btn-secondary btn-sm" data-i18n="Start my own world">Start my own world</button>
+                  data-example-world-action data-i18n="Build the example world" data-i18n-attrs="title" title="A finished world to look around">Build the example world</button>
+          <button type="button" id="tour-own" class="btn btn-secondary btn-sm" data-i18n="Start my own world" data-i18n-attrs="title" title="Describe it, then choose from candidates">Start my own world</button>
           <button type="button" class="text-btn title-welcome-guided" data-start-tutorial="first-world"
-                  data-i18n="New here? Your first world in ten minutes">New here? Your first world in ten minutes</button>
+                  data-i18n="New here? Your first world in ten minutes" data-i18n-attrs="title" title="A guided tutorial on the real controls">New here? Your first world in ten minutes</button>
         </div>
         <p class="title-welcome-note" id="tour-example-note" data-example-world-note aria-live="polite"></p>
         <!-- Offered once (first-run-tour.js): the same Tools shown setting
@@ -676,10 +676,10 @@
            the choice is remembered. -->
       <div class="title-chips">
         <button type="button" class="title-chip title-chip-new" data-open-whats-new
-                data-i18n="What’s new">What’s new</button>
+                data-i18n="What’s new" data-i18n-attrs="title" title="The features this release brings, each with Show me">What’s new</button>
         <div class="title-tip" id="title-tip" hidden>
           <button type="button" class="title-chip title-tip-toggle" id="title-tip-toggle"
-                  aria-expanded="false" aria-controls="title-tip-line" data-i18n="Tips">Tips</button>
+                  aria-expanded="false" aria-controls="title-tip-line" data-i18n="Tips" data-i18n-attrs="title" title="Show or hide tips about using CartoVox.">Tips</button>
           <p class="title-tip-line" id="title-tip-line" hidden>
             <span class="title-tip-kind" id="title-tip-kind"></span>
             <span class="title-tip-text" id="title-tip-text" aria-live="polite"></span>
@@ -706,7 +706,7 @@
           <div></div>
         </details>
         <p id="title-profile-status" class="title-profile-status" aria-live="polite"></p>
-        <label class="title-start-option"><input type="checkbox" id="title-screen-start" checked> <span data-i18n="Start with the title screen">Start with the title screen</span></label>
+        <label class="title-start-option"><input type="checkbox" id="title-screen-start" checked data-i18n-attrs="title" title="Your last world turning behind a short menu, each time CartoVox opens. Off opens on the startup destination."> <span data-i18n="Start with the title screen">Start with the title screen</span></label>
         <span class="title-version" id="title-version" data-i18n-ignore></span>
       </div>
     </footer>
@@ -736,19 +736,19 @@
       </div>
       <nav class="workspace-nav" aria-label="Main workspaces" data-i18n-attrs="aria-label">
         <button class="workspace-btn" type="button" data-workspace="create"
-                data-default-tab="explorer">
+                data-default-tab="explorer" data-i18n-attrs="title" title="Describe it, then choose from candidates">
           <svg class="icon"><use href="#i-generate"/></svg><span data-i18n="Create">Create</span>
         </button>
         <button class="workspace-btn" type="button" data-workspace="world"
-                data-default-tab="studio">
+                data-default-tab="studio" data-i18n-attrs="title" title="Explore the maps and places of the open world.">
           <svg class="icon"><use href="#i-globe"/></svg><span data-i18n="World">World</span>
         </button>
         <button class="workspace-btn" type="button" data-workspace="write"
-                data-default-tab="dossier">
+                data-default-tab="dossier" data-i18n-attrs="title" title="Write about your world in the Compendium, Chronicle or Manuscript.">
           <svg class="icon"><use href="#i-lore"/></svg><span data-i18n="Write">Write</span>
         </button>
         <button class="workspace-btn active" type="button" data-workspace="home"
-                data-default-tab="archive" aria-current="page">
+                data-default-tab="archive" aria-current="page" data-i18n-attrs="title" title="Browse and reopen your saved worlds.">
           <svg class="icon"><use href="#i-library"/></svg><span data-i18n="Library">Library</span>
         </button>
         <button class="workspace-btn" type="button" id="discover-open" data-workspace="discover" data-default-tab="discover" aria-controls="tab-discover" title="Curated worlds to build on this computer" data-i18n-attrs="title">
@@ -5829,7 +5829,7 @@
                     <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
                   </button>
                   <button id="btn-close-planet" class="icon-btn" type="button"
-                          data-panel-close aria-label="Close planet" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                          data-panel-close aria-label="Close planet" data-i18n-attrs="title aria-label" title="Put away the planet card and return to the map."><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
               </div>
               <!-- Folded, the card is this one button on the stage's top
@@ -7470,7 +7470,7 @@
                   <label id="ringworld-loop-control" class="map-detail-control" hidden>
                     <input id="ringworld-loop-toggle" type="checkbox"><span id="ringworld-loop-label" data-i18n="Loop the ringworld map">Loop the ringworld map</span>
                   </label>
-                  <button id="ringworld-folded-view" type="button" class="btn btn-ghost" hidden data-i18n="Folded belt">Folded belt</button>
+                  <button id="ringworld-folded-view" type="button" class="btn btn-ghost" hidden data-i18n="Folded belt" data-i18n-attrs="title" title="Follow the belt from left to right across each line. Select a sector to edit on the map or generate finer detail.">Folded belt</button>
                   <button id="torus-doughnut-view" type="button" class="btn btn-ghost" hidden data-i18n="Doughnut view">Doughnut view</button>
                   <label id="torus-key-control" class="map-detail-control" hidden>
                     <input id="torus-key-toggle" type="checkbox" checked><span data-i18n="Equators and tube poles">Equators and tube poles</span>
@@ -10123,7 +10123,7 @@
             </div>
             <h2 id="home-start-title" class="home-start-title" data-i18n="Start something new">Start something new</h2>
             <div class="home-start-actions" data-extension-slot="home-start-actions">
-              <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="generate">
+              <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="generate" data-i18n-attrs="title" title="Describe it, then choose from candidates">
                 <svg class="icon"><use href="#i-generate"/></svg>
                 <span><strong data-i18n="Generate a world">Generate a world</strong></span>
               </button>
@@ -10137,7 +10137,7 @@
               </button>
               <!-- The Library offers every way in that Create's start offers,
                    so a region or a disc is not a Create-only discovery. -->
-              <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="region">
+              <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="region" data-i18n-attrs="title" title="Build a standalone world at the scale of one region.">
                 <svg class="icon"><use href="#i-target"/></svg>
                 <span><strong data-i18n="A region as its own world">A region as its own world</strong></span>
               </button>
@@ -10150,7 +10150,7 @@
                    library.js opens and closes the menu. -->
               <div class="home-start-shapes">
                 <button type="button" class="home-start-card" id="home-start-shapes" data-home-shapes
-                        aria-haspopup="menu" aria-expanded="false" aria-controls="home-shapes-menu">
+                        aria-haspopup="menu" aria-expanded="false" aria-controls="home-shapes-menu" data-i18n-attrs="title" title="Choose a disc, ring, doughnut or flat sheet as the surface of your world.">
                   <svg class="icon"><use href="#i-globe"/></svg>
                   <span><strong data-i18n="World shapes">World shapes</strong></span>
                 </button>
@@ -10187,7 +10187,7 @@
               <h1 data-i18n="World Library">World Library</h1>
             </div>
             <div class="library-head-actions">
-              <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file">Open a shared file</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file" data-i18n-attrs="title" title="Choose a .cvxshare file">Open a shared file</button>
               <button id="btn-open-series" type="button" class="btn btn-ghost btn-sm" aria-controls="series-hub-dialog"><span data-i18n="Series">Series</span></button>
               <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection"><span data-i18n="World collection">World collection</span><span id="library-collection-count"></span></button>
               <button id="btn-open-project-trash" type="button" class="btn btn-ghost btn-sm" aria-controls="trash-section"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="Trash">Trash<span id="library-trash-count"></span></span></button>
@@ -10399,7 +10399,7 @@
               <div class="discover-head-actions">
                 <label class="discover-search"><span class="sr-only" data-i18n="Search all shelves">Search all shelves</span>
                   <input id="discover-search" type="search" aria-controls="discover-grid" placeholder="Search all shelves" data-i18n-attrs="placeholder"></label>
-                <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file">Open a shared file</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-open-shared data-i18n="Open a shared file" data-i18n-attrs="title" title="Choose a .cvxshare file">Open a shared file</button>
               </div>
             </div>
             <p id="discover-world-intro" data-i18n="Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.">Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.</p>
@@ -12553,7 +12553,7 @@
             <h3 id="manual-tutorials-title" data-i18n="Guided tutorials">Guided tutorials</h3>
             <div class="btn-row">
               <button type="button" class="btn btn-primary btn-sm" data-resume-tutorial data-start-tutorial="resume" hidden data-i18n="Resume the tutorial">Resume the tutorial</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="first-world" data-i18n="Your first world in ten minutes">Your first world in ten minutes</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="first-world" data-i18n="Your first world in ten minutes" data-i18n-attrs="title" title="A guided tutorial on the real controls">Your first world in ten minutes</button>
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="game-master" data-i18n="For game masters">For game masters</button>
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="novelist" data-i18n="For novelists">For novelists</button>
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="map-maker" data-i18n="For map-makers">For map-makers</button>
@@ -14363,7 +14363,7 @@
   <template id="sketch-toolbar">
     <div class="sketch-tools" data-disabled-hint="Loading sketches…" hidden>
       <label><span data-i18n="Sketch tool">Sketch tool</span>
-        <select data-sketch-kind>
+        <select data-sketch-kind data-i18n-attrs="title" title="Choose the mark you will draw on the map.">
           <option value="pen" data-i18n="Freehand pen">Freehand pen</option>
           <option value="arrow" data-i18n="Arrow">Arrow</option>
           <option value="route" data-i18n="Dashed route">Dashed route</option>
@@ -14377,11 +14377,11 @@
       </label>
       <button class="btn btn-ghost btn-sm" type="button" data-sketch-undo data-i18n="Undo">Undo</button>
       <button class="btn btn-ghost btn-sm" type="button" data-sketch-redo data-i18n="Redo">Redo</button>
-      <label><input type="checkbox" data-sketch-show checked> <span data-i18n="Show sketches">Show sketches</span></label>
-      <label><input type="checkbox" data-sketch-export> <span data-i18n="Include sketches in picture exports">Include sketches in picture exports</span></label>
-      <button class="btn btn-ghost btn-sm" type="button" data-sketch-picture data-i18n="Download picture">Download picture</button>
+      <label><input type="checkbox" data-sketch-show checked data-i18n-attrs="title" title="Show or hide the marks you have drawn on this map."> <span data-i18n="Show sketches">Show sketches</span></label>
+      <label><input type="checkbox" data-sketch-export data-i18n-attrs="title" title="Include your drawn marks when saving a map picture."> <span data-i18n="Include sketches in picture exports">Include sketches in picture exports</span></label>
+      <button class="btn btn-ghost btn-sm" type="button" data-sketch-picture data-i18n="Download picture" data-i18n-attrs="title" title="Save a picture of this map with your chosen sketch settings.">Download picture</button>
       <span class="sketch-status" data-sketch-status role="status"></span>
-      <button class="icon-btn" type="button" data-sketch-close data-panel-close aria-label="Close Sketches" data-i18n-attrs="aria-label">&times;</button>
+      <button class="icon-btn" type="button" data-sketch-close data-panel-close aria-label="Close Sketches" data-i18n-attrs="title aria-label" title="Put away the drawing tools and return to the map.">&times;</button>
     </div>
   </template>
   <script src="app-world-maps.js" defer></script>
