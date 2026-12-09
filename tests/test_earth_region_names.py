@@ -109,3 +109,14 @@ def test_observed_survey_supplements_reaches_shores_and_summit_heights(monkeypat
     monkeypatch.setattr(region_gazetteer.rp, "read", lambda *_: {"earth_features": rows})
     card = region_gazetteer.dossier("host", "region", by_name["Summit"]["id"])
     assert card["latlon"] == [45, 0] and card["data"]["height_m"] == 4810
+
+
+def test_releasing_a_region_frees_its_survey_and_preview():
+    from studio_routes.earth import _preview
+    from world import earth_region_names, read_caches
+
+    earth_region_names.reference("named")
+    _preview(180)
+    assert earth_region_names.reference.cache_info().currsize and _preview.cache_info().currsize
+    read_caches.release()
+    assert earth_region_names.reference.cache_info().currsize == _preview.cache_info().currsize == 0

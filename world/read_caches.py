@@ -41,6 +41,8 @@ READ_MODULES = (
     "world.goods", "world.layer_reading", "world.realm_shapes", "world.satellite",
     "world.satellite_clouds", "world.uv_exposure", "world.weather_year",
     "world.impact_history",
+    # The Earth surveys and relief pictures retained while choosing and reading a region.
+    "world.earth_region_names", "studio_routes.earth",
 )
 #: Saved-world read caches kept as dictionaries: (module, cache, the lock the
 #: module takes around it, or None).
