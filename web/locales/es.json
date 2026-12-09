@@ -26258,6 +26258,8 @@
     "Switch between fertility, profile depth, free drainage, rockiness, and organic carbon without replacing the categorical soil map.": "Cambia entre fertilidad, profundidad del perfil, drenaje libre, pedregosidad y carbono orgánico sin sustituir el mapa de clases de suelo.",
     "Switch between sphere and two-disk map": "Cambiar entre esfera y mapa de dos discos",
     "Switch between the panel heading and the full panel.": "Alterna entre el panel completo y su encabezado.",
+    "Switch the map and tools to the central planet {name}.": "Cambia el mapa y las herramientas al planeta central {name}.",
+    "Switch the map and tools to the habitat ring {name}.": "Cambia el mapa y las herramientas al anillo habitado {name}.",
     "Switch the map to {name}.": "Cambia la vista del mapa a «{name}».",
     "Switch the map view": "Cambia la vista del mapa",
     "Switch the planet's background between dark and light": "Cambiar el fondo del planeta entre oscuro y claro",

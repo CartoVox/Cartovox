@@ -485,8 +485,8 @@
         btn.disabled = switchingRing;
         btn.textContent = ring.name || ring.id;
         btn.title = ring.role === 'planet'
-          ? t('Open planet {name}', {name: btn.textContent})
-          : t('Open ring {name}', {name: btn.textContent});
+          ? t('Switch the map and tools to the central planet {name}.', {name: btn.textContent})
+          : t('Switch the map and tools to the habitat ring {name}.', {name: btn.textContent});
         btn.addEventListener('click', () => selectRing(ring.id));
         host.append(btn);
       }
