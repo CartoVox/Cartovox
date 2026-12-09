@@ -107,6 +107,35 @@ def test_continue_opens_the_last_world(atlas_page):
     atlas_page.wait_for_map_ready()
 
 
+@pytest.mark.viewports('desktop', reason='the spherical title hands off from its saved map to WebGL')
+def test_title_keeps_the_still_until_a_textured_frame_is_drawn(atlas_page):
+    page = atlas_page.page
+
+    def delay_textured_draw(route):
+        response = route.fetch()
+        script = response.text() + """
+          const updateTitleTexture = PlanetGlobe.prototype.updateTexture;
+          PlanetGlobe.prototype.updateTexture = function(...args) {
+            if (this.canvas.id === 'title-globe-canvas' && !window.titleDrawHeld) {
+              window.titleDrawHeld = true;
+              const draw = this.renderer.render.bind(this.renderer);
+              this.renderer.render = (...values) => {
+                if (window.releaseTitleDraw || !this.material.map) draw(...values);
+              };
+            }
+            return updateTitleTexture.apply(this, args);
+          };
+        """
+        route.fulfill(response=response, body=script)
+
+    page.route('**/globe.js*', delay_textured_draw)
+    launch(atlas_page)
+    page.wait_for_function('window.titleDrawHeld')
+    assert not page.locator('#title-screen.has-globe').count()
+    page.evaluate('window.releaseTitleDraw = true')
+    page.locator('#title-screen.has-globe').wait_for()
+
+
 @pytest.mark.viewports('desktop', 'compact', reason='globe fade and context restoration on the two title layouts')
 def test_the_globe_still_pauses_after_the_fade_and_returns_on_context_loss(atlas_page):
     page = atlas_page.page

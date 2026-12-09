@@ -154,6 +154,7 @@
       .then(response => (response.ok ? response.json() : null));
     let globe = null;
     let softwareGlobe = false;
+    let liveGlobeVisible = false;
     let disposing = 0;
     let audio = null;
     let zoomFor = '';
@@ -169,6 +170,7 @@
     }
 
     function showLiveGlobe(visible) {
+      liveGlobeVisible = visible;
       screen.classList.toggle('has-globe', visible);
       if (!visible) screen.classList.remove('is-globe-still-covered');
       const postcard = doc.getElementById?.('title-postcard');
@@ -183,11 +185,6 @@
     // Three.js restores its own context. Keep the still turning while it is needed.
     screen.addEventListener('webglcontextlost', event => {
       if (event.target === globe?.canvas) showLiveGlobe(false);
-    }, true);
-    screen.addEventListener('webglcontextrestored', event => {
-      if (event.target === globe?.canvas && title.isShown() && globeShown() && globe.material.map) {
-        showLiveGlobe(true);
-      }
     }, true);
 
     function dispose() {
@@ -246,17 +243,18 @@
     }
 
     function wrap(urls, world) {
+      const target = globe;
+      const current = () => target === globe && title.isShown() && globeShown()
+        && title.world()?.id === world?.id;
       firstImage(urls).then(image => {
-        if (!globe || !title.isShown() || !globeShown()) return;
-        globe.updateTexture(image.getAttribute('src'), image);
-        if (!globe.renderer.getContext().isContextLost()) showLiveGlobe(true);
+        if (!current()) return;
+        target.updateTexture(image.getAttribute('src'), image);
         // The relief sheet is up; the sharper texture replaces it once it
         // is here, after the first paint and never in its way.
         const sharp = sharpTexture(world, image.naturalWidth);
         if (!sharp) return;
         firstImage([sharp]).then(better => {
-          const now = title.world();
-          if (!globe || !title.isShown() || !globeShown() || now?.id !== world.id) return;
+          if (!current()) return;
           if (better.getAttribute('src') !== sharp) return;
           globe.updateTexture(sharp, better);
         }).catch(() => { /* the relief sheet stays */ });
@@ -298,6 +296,13 @@
         globe = null;
       }
       if (!globe?.ready) { globe = null; holdArtwork(); return; }
+      // A decoded texture can still be waiting for its first draw. Keep the
+      // saved map visible through that draw, including after a context loss.
+      const target = globe;
+      target.sphere.onAfterRender = () => {
+        if (!liveGlobeVisible && globe === target && target.material.map && title.isShown()
+            && !target.renderer.getContext().isContextLost()) showLiveGlobe(true);
+      };
       // Drawn by the processor (Safe graphics, a blocked driver): thirty
       // frames a second at one pixel per CSS pixel, so the menu beside it
       // keeps its share of a busy CPU. A graphics card keeps the full turn.
