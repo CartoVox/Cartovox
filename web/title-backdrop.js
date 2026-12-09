@@ -448,7 +448,8 @@
       const used = doc.getElementById('title-ring-canvas');
       const canvas = used?.cloneNode?.(false) || null;
       if (canvas) used.replaceWith(canvas);
-      const isSystem = Boolean(world.ringSystem?.rings?.length >= 2 && typeof Ring.createSystem === 'function');
+      const isSystem = Boolean((world.ringSystem?.rings?.length >= 2 || world.ringSystem?.planet)
+        && typeof Ring.createSystem === 'function');
       if (isSystem) {
         const made = canvas && Ring.createSystem(canvas, {
           ringSystem: world.ringSystem,
@@ -488,6 +489,12 @@
             }
           });
         });
+        if (world.ringSystem.planet && typeof made.setPlanetTexture === 'function') {
+          const pUrls = [world.ringSystem.planet.sheet, world.ringSystem.planet.sheetFallback].filter(Boolean);
+          firstImage(pUrls, '').then(image => {
+            if (ring === made) made.setPlanetTexture(image);
+          }).catch(() => { /* planet keeps base shading */ });
+        }
         return;
       }
       const made = canvas && Ring.create(canvas, {

@@ -242,10 +242,11 @@
     const rings = rawRings.map(normalizeRingEntry);
     rings.sort((a, b) => (a.radius_km - b.radius_km) || a.id.localeCompare(b.id));
 
+    const rawPlanet = rawSystem?.system_mode === 'planet_ring' && rawSystem?.planet ? rawSystem.planet : null;
     const maxRadiusKm = rings.reduce((hi, ring) => Math.max(hi, ring.radius_km), 1);
     const starRaw = rawSystem?.star || {};
     const starType = String(starRaw.star_type || 'g').toLowerCase();
-    const lightSource = String(starRaw.light_source || 'central').toLowerCase();
+    const lightSource = rawPlanet ? 'orbital' : String(starRaw.light_source || 'central').toLowerCase();
     const clockRaw = rawSystem?.clock || {};
     const syzygyDays = Number(clockRaw.syzygy_days) > 0 ? Number(clockRaw.syzygy_days) : DEFAULT_SYZYGY_DAYS;
     const precessionEnabled = Boolean(clockRaw.precession_enabled);
@@ -279,8 +280,22 @@
       };
     });
 
+    const planet = rawPlanet ? {
+      id: 'planet',
+      name: String(rawPlanet.name || 'Planet'),
+      radius_km: Number(rawPlanet.radius_km) > 0 ? Number(rawPlanet.radius_km) : 6371,
+      gravity: Number(rawPlanet.gravity) > 0 ? Number(rawPlanet.gravity) : 9.81,
+      day_length_hours: Number(rawPlanet.day_length_hours) > 0 ? Number(rawPlanet.day_length_hours) : 24,
+      axial_tilt_deg: Number.isFinite(Number(rawPlanet.axial_tilt_deg)) ? Number(rawPlanet.axial_tilt_deg) : 23.4,
+      habitat_mode: String(rawSystem?.habitat_mode || 'inside'),
+      unitRadius: clamp((Number(rawPlanet.radius_km) || 6371) / maxRadiusKm, 0.16, 0.84),
+    } : null;
+
     return {
       name: String(rawSystem?.name || ''),
+      system_mode: String(rawSystem?.system_mode || (planet ? 'planet_ring' : 'rings')),
+      habitat_mode: planet ? planet.habitat_mode : null,
+      planet,
       preset: String(rawSystem?.preset || 'custom'),
       primary_ring_id: String(rawSystem?.primary_ring_id || prepared[0]?.id || ''),
       active_ring_id: String(rawSystem?.active_ring_id || rawSystem?.primary_ring_id || prepared[0]?.id || ''),
@@ -698,6 +713,19 @@
     };
   }
 
+  /* Ray-sphere intersection against a central planet of radius `radius` at the origin. */
+  function pickPlanet(rayOrigin, rayDir, radius) {
+    if (!(radius > 0)) return null;
+    const b = 2 * dot(rayOrigin, rayDir);
+    const c = dot(rayOrigin, rayOrigin) - radius * radius;
+    const disc = b * b - 4 * c;
+    if (disc < 0) return null;
+    const t = 0.5 * (-b - Math.sqrt(disc));
+    if (t <= 1e-4) return null;
+    const point = add(rayOrigin, scale(rayDir, t));
+    return { t, point, id: 'planet', ringIndex: -2, isPlanet: true };
+  }
+
   return {
     TAU, DEG, DEFAULT_SYZYGY_DAYS,
     ECLIPSE_UMBRA_DEPTH, COPLANAR_PEAK_DEPTH, PENUMBRA_MIN_DEG, MAX_ECLIPSE_DEPTH,
@@ -709,7 +737,7 @@
     zUpToGl, glToZUp, initialPlaneBasis,
     prepareSystem, spinRateRadPerHour, evaluateSystem, ringSurfacePoint,
     orbitalStarDirection, computeEclipseCasters, eclipseAttenuation,
-    cameraRay, pickRing, formatClockTime, formatSystemDate,
+    cameraRay, pickRing, pickPlanet, formatClockTime, formatSystemDate,
     ringTileForSpot, approachCamera,
   };
 }));

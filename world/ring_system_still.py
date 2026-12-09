@@ -114,6 +114,55 @@ def _ring_strip_rgb(sheet_dir: str, tex_w: int, tex_h: int) -> np.ndarray:
     return np.full((tex_h, tex_w, 3), (0.18, 0.34, 0.48), dtype=np.float32)
 
 
+def _planet_rgb(sheet_dir: str, tex_w: int = 512, tex_h: int = 256) -> np.ndarray:
+    """Return a ``(tex_h, tex_w, 3)`` float32 (0..1) banner-free equirectangular planet map."""
+    npz_path = os.path.join(sheet_dir, "world_data.npz")
+    if os.path.isfile(npz_path):
+        try:
+            from . import relief_light
+            from .natural_colour import WATER_RGB, native_rgb, source_spec
+            from .species_ranges import saved_radius_km
+
+            radius_km = saved_radius_km(sheet_dir)
+            with np.load(npz_path, allow_pickle=False) as data:
+                spec = source_spec(data)
+                rgb = native_rgb(data, radius_km=radius_km, spec=spec,
+                                 sea_ice=True, world_dir=sheet_dir).astype(np.float32)
+                elevation = np.asarray(data["elevation"], dtype=np.float32)
+                land = np.asarray(data["land"], dtype=bool)
+                names = set(data.files)
+                lake = np.asarray(data["lake"], dtype=bool) if "lake" in names else np.zeros(land.shape, bool)
+            h, w = elevation.shape
+            cell_y = math.pi * radius_km / max(h, 1)
+            cell_x = (math.tau * radius_km / max(w, 1)) * np.cos(
+                np.linspace(math.pi / 2.0, -math.pi / 2.0, h, endpoint=False) - math.pi / (2.0 * h)
+            )
+            cell_x = np.maximum(cell_x, cell_y * 0.25)[:, None]
+            ground = np.maximum(elevation, 0.0)
+            terms = relief_light.cell_terms(ground, land, cell_x, cell_y, wrap=True)
+            east, south = relief_light.slopes(ground, float(np.mean(cell_x)), cell_y, wrap=True)
+            val = relief_light.relief(relief_light.hillshade(east, south), terms["ambient"], terms["valley"])
+            rgb = rgb.copy()
+            rgb[lake & land] = WATER_RGB
+            lit = relief_light.apply(rgb, val, land, sea=0.0)
+            img = Image.fromarray(np.clip(lit, 0, 255).astype(np.uint8), "RGB")
+            if img.size != (tex_w, tex_h):
+                img = img.resize((tex_w, tex_h), Image.Resampling.BILINEAR)
+            return np.asarray(img, dtype=np.float32) / 255.0
+        except (OSError, KeyError, ValueError):
+            pass
+    try:
+        from .title_picture import picture
+        import io
+        blob = picture(sheet_dir, 1024)
+        with Image.open(io.BytesIO(blob)) as opened:
+            img = opened.convert("RGB").resize((tex_w, tex_h), Image.Resampling.BILINEAR)
+            return np.asarray(img, dtype=np.float32) / 255.0
+    except Exception:
+        pass
+    return np.full((tex_h, tex_w, 3), (0.18, 0.38, 0.56), dtype=np.float32)
+
+
 def _sample_bilinear(tex: np.ndarray, u: np.ndarray, v: np.ndarray) -> np.ndarray:
     """Wrap-horizontal, clamp-vertical bilinear lookup on ``(H, W, 3)``."""
     h, w, _ = tex.shape
@@ -156,13 +205,17 @@ def render_system_still(
     if max_r <= 0.0:
         max_r = 1.0
 
+    planet = sys_data.get("planet") if (
+        sys_data.get("system_mode") == "planet_ring" and isinstance(sys_data.get("planet"), Mapping)
+    ) else None
+    habitat_mode = str(sys_data.get("habitat_mode") or "inside")
     star = sys_data.get("star") if isinstance(sys_data.get("star"), Mapping) else {}
-    light_source = str(star.get("light_source") or "central").lower()
+    light_source = "orbital" if planet is not None else str(star.get("light_source") or "central").lower()
     star_type = str(star.get("star_type") or "g").lower()
     star_colour = np.array(STAR_COLOURS.get(star_type, STAR_COLOURS["g"]), dtype=np.float32)
 
     clock = sys_data.get("clock") if isinstance(sys_data.get("clock"), Mapping) else {}
-    eclipses_on = bool(clock.get("eclipses_enabled", True)) and light_source != "distributed"
+    eclipses_on = (planet is None) and bool(clock.get("eclipses_enabled", True)) and light_source != "distributed"
     syzygy_days = float(clock.get("syzygy_days") or 360.0)
     prec_on = bool(clock.get("precession_enabled", False))
 
@@ -268,6 +321,37 @@ def render_system_still(
     rim_col = np.array([0.44, 0.37, 0.25], dtype=np.float32)
     star_tint = 0.72 + 0.28 * star_colour
 
+    # Central planet sphere for Planet + ring systems (textured globe with atmosphere limb).
+    if planet is not None:
+        planet_r_km = max(100.0, float(planet.get("radius_km") or 6371.0))
+        planet_r = max(0.18, min(0.84, planet_r_km / max_r))
+        p_tex = _planet_rgb(ring_dir(world_dir, "planet"), tex_w, max(128, tex_w // 2))
+        b_sp = 2.0 * np.sum(eye[None, None, :] * dirs, axis=-1)
+        c_sp = float(np.dot(eye, eye)) - planet_r * planet_r
+        disc_sp = b_sp * b_sp - 4.0 * c_sp
+        hit_sp = disc_sp >= 0.0
+        if np.any(hit_sp):
+            t_sp = 0.5 * (-b_sp[hit_sp] - np.sqrt(np.maximum(disc_sp[hit_sp], 0.0)))
+            valid_sp = t_sp > 1e-3
+            if np.any(valid_sp):
+                ys_idx, xs_idx = np.nonzero(hit_sp)
+                ys_idx, xs_idx, t_sel = ys_idx[valid_sp], xs_idx[valid_sp], t_sp[valid_sp]
+                pos = eye[None, :] + t_sel[:, None] * dirs[ys_idx, xs_idx]
+                norm = pos / planet_r
+                lon = np.arctan2(norm[:, 0], norm[:, 2])
+                lat = np.arcsin(np.clip(norm[:, 1], -1.0, 1.0))
+                u_p = (0.5 + lon / (2.0 * math.pi)) % 1.0
+                v_p = np.clip(0.5 - lat / math.pi, 0.0, 1.0)
+                p_rgb = _sample_bilinear(p_tex, u_p, v_p)
+                view_p = -dirs[ys_idx, xs_idx]
+                facing_p = np.clip(np.sum(norm * view_p, axis=-1), 0.0, 1.0)
+                sun_p = np.clip(norm @ key_dir, 0.0, 1.0)
+                limb = np.power(1.0 - facing_p, 2.8)
+                lit_p = p_rgb * star_tint[None, :] * (0.18 + 0.92 * sun_p)[:, None]
+                lit_p = lit_p * (1.0 - 0.34 * limb[:, None]) + air_col[None, :] * (0.42 * limb * (0.35 + 0.65 * sun_p))[:, None]
+                frame[ys_idx, xs_idx] = np.clip(lit_p, 0.0, 1.0)
+                zbuf[ys_idx, xs_idx] = t_sel
+
     # Precompute ray-cylinder hits for each ring (both outer hull t1 and inner face t2).
     for idx, rec in enumerate(ring_records):
         c0, c1, c2 = rec["col0"], rec["col1"], rec["col2"]
@@ -312,8 +396,15 @@ def render_system_still(
             graze = np.power(1.0 - facing, 2.8)
 
             to_star = -world_pos / np.maximum(np.linalg.norm(world_pos, axis=-1, keepdims=True), 1e-6)
-            star_lit = 0.25 + 0.85 * np.clip(np.sum(in_norm * to_star, axis=-1), 0.0, 1.0)
-            lit = tex_rgb * star_tint[None, :] * (0.82 + 0.18 * facing)[:, None] * star_lit[:, None]
+            if planet is not None:
+                sun_dot = np.clip(in_norm @ key_dir, 0.0, 1.0)
+                star_lit = 0.32 + 0.78 * sun_dot
+            else:
+                star_lit = 0.25 + 0.85 * np.clip(np.sum(in_norm * to_star, axis=-1), 0.0, 1.0)
+            if planet is not None and habitat_mode == "outside":
+                lit = hull_col[None, :] * (0.42 + 0.58 * star_lit)[:, None]
+            else:
+                lit = tex_rgb * star_tint[None, :] * (0.82 + 0.18 * facing)[:, None] * star_lit[:, None]
 
             # K11b analytical eclipse shadows from all inner rings j < idx.
             if eclipses_on and idx > 0:
@@ -365,9 +456,17 @@ def render_system_still(
             graze = np.power(1.0 - facing, 2.5)
             key_lit = np.clip(out_norm @ key_dir, 0.0, 1.0)
             rim_band = _smoothstep(0.84 * half, half, np.abs(ly))
-            base = hull_col[None, :] * (1.0 - rim_band[:, None]) + rim_col[None, :] * rim_band[:, None]
-            shaded = base * (0.48 + 0.72 * key_lit)[:, None] + air_col[None, :] * (0.16 * graze)[:, None]
-            frame[hit_out] = shaded
+            if planet is not None and habitat_mode == "outside":
+                ang_o = np.arctan2(lx, lz)
+                u_o = (1.0 - ang_o / (2.0 * math.pi)) % 1.0
+                v_o = np.clip((half - ly) / max(2.0 * half, 1e-6), 0.0, 1.0)
+                tex_o = _sample_bilinear(rec["tex"], u_o, v_o)
+                base = tex_o * star_tint[None, :] * (1.0 - 0.55 * rim_band[:, None]) + rim_col[None, :] * (0.85 * rim_band[:, None])
+                shaded = base * (0.35 + 0.78 * key_lit)[:, None] + air_col[None, :] * (0.24 * graze)[:, None]
+            else:
+                base = hull_col[None, :] * (1.0 - rim_band[:, None]) + rim_col[None, :] * rim_band[:, None]
+                shaded = base * (0.48 + 0.72 * key_lit)[:, None] + air_col[None, :] * (0.16 * graze)[:, None]
+            frame[hit_out] = np.clip(shaded, 0.0, 1.0)
             zbuf[hit_out] = t_sel
 
     # Composite central star glow wherever the star is in front of the z-buffer.

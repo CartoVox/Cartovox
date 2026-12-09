@@ -299,6 +299,90 @@
       colour = vec4(col, alpha);
     }`;
 
+  /* UV sphere mesh for the central planet in Planet + ring systems.
+     Vertex stride: pos(3) + normal(3) + uv(2) = 8 floats. */
+  function buildSphereMesh(radius, lonSegs = 48, latSegs = 24) {
+    const pts = [];
+    const tris = [];
+    for (let j = 0; j <= latSegs; j += 1) {
+      const v = j / latSegs;
+      const phi = (0.5 - v) * Math.PI;
+      const cp = Math.cos(phi);
+      const sp = Math.sin(phi);
+      for (let i = 0; i <= lonSegs; i += 1) {
+        const u = i / lonSegs;
+        const theta = (u - 0.5) * Math.PI * 2;
+        const nx = cp * Math.sin(theta);
+        const ny = sp;
+        const nz = cp * Math.cos(theta);
+        pts.push(nx * radius, ny * radius, nz * radius, nx, ny, nz, u, v);
+      }
+    }
+    const row = lonSegs + 1;
+    for (let j = 0; j < latSegs; j += 1) {
+      for (let i = 0; i < lonSegs; i += 1) {
+        const a = j * row + i;
+        const b = a + 1;
+        const c = a + row;
+        const d = c + 1;
+        tris.push(a, c, b, b, c, d);
+      }
+    }
+    return { points: new Float32Array(pts), triangles: new Uint16Array(tris) };
+  }
+
+  /* Central planet shader for Planet + ring systems. */
+  const PLANET_VERT = `#version 300 es
+    in vec3 aPos;
+    in vec3 aNormal;
+    in vec2 aUv;
+    uniform mat4 uViewProj;
+    uniform float uSpin;
+    out vec3 vNormal;
+    out vec3 vWorld;
+    out vec2 vUv;
+    void main() {
+      float c = cos(uSpin);
+      float s = sin(uSpin);
+      vec3 pos = vec3(aPos.x * c + aPos.z * s, aPos.y, -aPos.x * s + aPos.z * c);
+      vec3 norm = vec3(aNormal.x * c + aNormal.z * s, aNormal.y, -aNormal.x * s + aNormal.z * c);
+      vWorld = pos;
+      vNormal = normalize(norm);
+      vUv = aUv;
+      gl_Position = uViewProj * vec4(pos, 1.0);
+    }`;
+
+  const PLANET_FRAG = `#version 300 es
+    precision highp float;
+    uniform sampler2D uMap;
+    uniform int uHasMap;
+    uniform vec3 uEye;
+    uniform vec3 uStarDir;
+    uniform vec3 uStarColour;
+    uniform vec3 uAirColour;
+    uniform float uHighlight;
+    in vec3 vNormal;
+    in vec3 vWorld;
+    in vec2 vUv;
+    out vec4 colour;
+    void main() {
+      vec3 n = normalize(vNormal);
+      vec3 viewDir = normalize(uEye - vWorld);
+      float facing = clamp(dot(n, viewDir), 0.0, 1.0);
+      float sunLit = clamp(dot(n, normalize(uStarDir)), 0.0, 1.0);
+      vec3 base = uHasMap == 1
+        ? texture(uMap, vec2(fract(vUv.x), clamp(vUv.y, 0.0, 1.0))).rgb
+        : vec3(0.22, 0.44, 0.58);
+      vec3 tint = mix(vec3(1.0), uStarColour, 0.24);
+      vec3 lit = base * tint * (0.20 + 0.90 * sunLit);
+      float limb = pow(1.0 - facing, 2.8);
+      lit = mix(lit, uAirColour, limb * (0.28 + 0.34 * sunLit));
+      if (uHighlight > 0.01) {
+        lit = mix(lit, vec3(1.0, 0.92, 0.70), uHighlight * (0.14 + 0.24 * limb));
+      }
+      colour = vec4(clamp(lit, 0.0, 1.0), 1.0);
+    }`;
+
   /* Gimbal nodal hinge points (thin luminous dots along pairwise nodal axes). */
   const GUIDE_VERT = `#version 300 es
     in vec3 aPos;
@@ -414,10 +498,14 @@
     let ringProg;
     let starProg;
     let guideProg;
+    let planetProg = null;
     try {
       ringProg = linkProgram(gl, RING_VERT, RING_FRAG);
       starProg = linkProgram(gl, STAR_VERT, STAR_FRAG);
       guideProg = linkProgram(gl, GUIDE_VERT, GUIDE_FRAG);
+      if (options.prepared?.planet) {
+        planetProg = linkProgram(gl, PLANET_VERT, PLANET_FRAG);
+      }
     } catch (_err) {
       lose();
       return null;
@@ -477,6 +565,44 @@
     if (guideLoc >= 0) {
       gl.enableVertexAttribArray(guideLoc);
       gl.vertexAttribPointer(guideLoc, 3, gl.FLOAT, false, 0, 0);
+    }
+    // Central planet sphere VAO when prepared.planet is present (Planet + ring).
+    let planetGpu = null;
+    if (prepared.planet && planetProg) {
+      const sp = buildSphereMesh(prepared.planet.unitRadius, 48, 24);
+      const pVao = gl.createVertexArray();
+      const pVbo = gl.createBuffer();
+      const pIbo = gl.createBuffer();
+      gl.bindVertexArray(pVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, pVbo);
+      gl.bufferData(gl.ARRAY_BUFFER, sp.points, gl.STATIC_DRAW);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, pIbo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, sp.triangles, gl.STATIC_DRAW);
+      [['aPos', 3, 0], ['aNormal', 3, 3], ['aUv', 2, 6]].forEach(([name, size, off]) => {
+        const loc = gl.getAttribLocation(planetProg, name);
+        if (loc < 0) return;
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 8 * 4, off * 4);
+      });
+      const pLoc = name => gl.getUniformLocation(planetProg, name);
+      planetGpu = {
+        vao: pVao,
+        vbo: pVbo,
+        ibo: pIbo,
+        indexCount: sp.triangles.length,
+        texture: null,
+        u: {
+          uViewProj: pLoc('uViewProj'),
+          uSpin: pLoc('uSpin'),
+          uMap: pLoc('uMap'),
+          uHasMap: pLoc('uHasMap'),
+          uEye: pLoc('uEye'),
+          uStarDir: pLoc('uStarDir'),
+          uStarColour: pLoc('uStarColour'),
+          uAirColour: pLoc('uAirColour'),
+          uHighlight: pLoc('uHighlight'),
+        },
+      };
     }
     gl.bindVertexArray(null);
 
@@ -671,8 +797,31 @@
         gl.drawElements(gl.TRIANGLES, gpu.indexCount, gl.UNSIGNED_SHORT, 0);
       }
 
-      // 2. Draw glowing central star (depth-tested against rings, depth-write off).
-      if (lightMode === 0) {
+      // 2. Draw central planet sphere (Planet + ring) OR glowing central star.
+      if (planetGpu && planetProg) {
+        const pu = planetGpu.u;
+        const pDay = Number(prepared.planet?.day_length_hours) || 24;
+        const pSpin = (day * 24 / Math.max(pDay, 0.5)) * (Math.PI * 2) * 0.08;
+        gl.useProgram(planetProg);
+        gl.uniformMatrix4fv(pu.uViewProj, false, viewProj);
+        gl.uniform1f(pu.uSpin, pSpin);
+        gl.uniform3fv(pu.uEye, eye);
+        gl.uniform3fv(pu.uStarDir, starDir);
+        gl.uniform3fv(pu.uStarColour, prepared.star.colour);
+        gl.uniform3fv(pu.uAirColour, [0.42, 0.64, 0.95]);
+        gl.uniform1f(pu.uHighlight, params.planetHovered ? 1.0 : 0.0);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, planetGpu.texture || placeholderTex);
+        gl.uniform1i(pu.uMap, 0);
+        gl.uniform1i(pu.uHasMap, planetGpu.texture ? 1 : 0);
+        gl.depthMask(true);
+        gl.disable(gl.BLEND);
+        gl.enable(gl.CULL_FACE);
+        gl.cullFace(gl.BACK);
+        gl.bindVertexArray(planetGpu.vao);
+        gl.drawElements(gl.TRIANGLES, planetGpu.indexCount, gl.UNSIGNED_SHORT, 0);
+        gl.disable(gl.CULL_FACE);
+      } else if (lightMode === 0) {
         const innerR = prepared.rings[0]?.unitRadius || 0.3;
         const starRadius = Math.max(0.09, Math.min(0.24, innerR * 0.56));
         // Camera right and up extracted from rows 0 and 1 of view matrix.
@@ -753,6 +902,11 @@
         if (entry.texture) gl.deleteTexture(entry.texture);
         entry.texture = makeTexture(gl, image);
       },
+      setPlanetTexture(image) {
+        if (disposed || !image || !planetGpu) return;
+        if (planetGpu.texture) gl.deleteTexture(planetGpu.texture);
+        planetGpu.texture = makeTexture(gl, image);
+      },
       setRingTile(ringIndex, image, rect, mix = 1) {
         if (disposed || !ringGpu[ringIndex]) return;
         const entry = ringGpu[ringIndex];
@@ -797,6 +951,12 @@
           gl.deleteBuffer(entry.ibo);
           gl.deleteVertexArray(entry.vao);
         }
+        if (planetGpu) {
+          if (planetGpu.texture) gl.deleteTexture(planetGpu.texture);
+          gl.deleteBuffer(planetGpu.vbo);
+          gl.deleteBuffer(planetGpu.ibo);
+          gl.deleteVertexArray(planetGpu.vao);
+        }
         gl.deleteTexture(placeholderTex);
         gl.deleteBuffer(starVbo);
         gl.deleteVertexArray(starVao);
@@ -805,6 +965,7 @@
         gl.deleteProgram(ringProg);
         gl.deleteProgram(starProg);
         gl.deleteProgram(guideProg);
+        if (planetProg) gl.deleteProgram(planetProg);
         lose();
       },
     };
@@ -856,7 +1017,11 @@
       // Build painter-sorted strips for all rings + central star.
       const items = [];
       const starP = project([0, 0, 0], viewProj, w, h);
-      if (starP && prepared.star.light_source === 'central') {
+      if (starP && prepared.planet) {
+        const edgeP = project([prepared.planet.unitRadius, 0, 0], viewProj, w, h);
+        const rad = edgeP ? Math.max(12, Math.hypot(edgeP[0] - starP[0], edgeP[1] - starP[1])) : Math.min(w, h) * 0.14;
+        items.push({ z: starP[2], kind: 'planet', x: starP[0], y: starP[1], r: rad, hi: Boolean(params.planetHovered) });
+      } else if (starP && prepared.star.light_source === 'central') {
         items.push({ z: starP[2], kind: 'star', x: starP[0], y: starP[1] });
       }
       const steps = 48;
@@ -884,7 +1049,22 @@
       }
       items.sort((a, b) => b.z - a.z);
       for (const item of items) {
-        if (item.kind === 'star') {
+        if (item.kind === 'planet') {
+          const grad = ctx.createRadialGradient(
+            item.x - item.r * 0.3, item.y - item.r * 0.3, item.r * 0.1,
+            item.x, item.y, item.r,
+          );
+          grad.addColorStop(0, '#72aec4');
+          grad.addColorStop(0.55, '#3b7088');
+          grad.addColorStop(1, '#182f3e');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(item.x, item.y, item.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = item.hi ? '#eab64d' : 'rgba(155, 194, 207, 0.65)';
+          ctx.lineWidth = item.hi ? 2 : 1.2;
+          ctx.stroke();
+        } else if (item.kind === 'star') {
           const r = Math.min(w, h) * 0.065;
           const grad = ctx.createRadialGradient(item.x, item.y, r * 0.1, item.x, item.y, r);
           const [sr, sg, sb] = prepared.star.colour.map(v => Math.round(v * 255));
@@ -930,6 +1110,7 @@
       rendererName: 'Canvas2D',
       maxFps: 30,
       setRingTexture() {},
+      setPlanetTexture() {},
       setRingTile() {},
       refreshTheme() {},
       render,

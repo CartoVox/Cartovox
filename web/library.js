@@ -682,9 +682,15 @@
       const primary = flat?.ring_system?.primary_ring_id;
       const ringQuery = primary ? `?ring=${encodeURIComponent(primary)}` : '';
       const shape = region ? (region.disc ? 'disc' : 'region') : (flat ? 'flat' : 'globe');
-      const system = flat?.ring_system && Array.isArray(flat.ring_system.rings) && flat.ring_system.rings.length >= 2
+      const system = flat?.ring_system && Array.isArray(flat.ring_system.rings)
+        && (flat.ring_system.rings.length >= 2 || flat.ring_system.planet)
         ? {
           ...flat.ring_system,
+          planet: flat.ring_system.planet ? {
+            ...flat.ring_system.planet,
+            sheet: `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=1024&ring=planet`,
+            sheetFallback: file('01_relief.png?globe=1&ring=planet'),
+          } : null,
           rings: flat.ring_system.rings.map(r => ({
             ...r,
             sheet: file(`maps/relief.png?ring=${encodeURIComponent(r.id)}`),

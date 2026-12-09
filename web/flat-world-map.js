@@ -1290,10 +1290,10 @@
         if (night) night.hidden = true;
       }
       useScale(Boolean(world));
-      win.AtlasRingSystemView?.instance?.worldOpened?.(world, card, {
-        fresh: openMeta.fresh ?? (previousId !== world?.id),
-        changedWorld: openMeta.changedWorld ?? (previousId !== world?.id),
-        changedRing: openMeta.changedRing ?? (previousId === world?.id && previousRingId !== nextRingId),
+      win.AtlasRingSystemView?.instance?.worldOpened?.(systemWorld || world, card, {
+        fresh: openMeta.fresh ?? (previousId !== (systemWorld?.id || world?.id)),
+        changedWorld: openMeta.changedWorld ?? (previousId !== (systemWorld?.id || world?.id)),
+        changedRing: openMeta.changedRing ?? (previousId === (systemWorld?.id || world?.id) && previousRingId !== nextRingId),
       });
       renderCard();
       renderHeightControls(true);

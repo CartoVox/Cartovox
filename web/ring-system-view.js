@@ -270,21 +270,33 @@
         tip.hidden = true;
         return;
       }
-      const ring = hit.ring;
-      const roleWord = ring.role ? t(ROLE_WORDS[ring.role] || ring.role) : '';
-      const heading = roleWord ? `${ring.name} · ${roleWord}` : ring.name;
       const titleEl = tip.querySelector('[data-rsv-tip="name"]');
       const metaEl = tip.querySelector('[data-rsv-tip="meta"]');
       const hintEl = tip.querySelector('[data-rsv-tip="hint"]');
-      if (titleEl) titleEl.textContent = heading;
-      if (metaEl) {
-        const tiltText = localeNumber(ring.plane.tilt_deg, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-        metaEl.textContent = t('Radius {radius} · Width {width} · Tilt {tilt}° · Day {day}', {
-          radius: formatDistance(ring.radius_km),
-          width: formatDistance(ring.width_km),
-          tilt: tiltText,
-          day: formatHours(ring.spin.hours),
-        });
+      if (hit.isPlanet && prepared?.planet) {
+        const pl = prepared.planet;
+        if (titleEl) titleEl.textContent = `${pl.name} · ${t('Planet')}`;
+        if (metaEl) {
+          metaEl.textContent = t('Radius {radius} km · Gravity {g} m/s² · Tilt {tilt}°', {
+            radius: localeNumber(Math.round(pl.radius_km)),
+            g: localeNumber(pl.gravity, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+            tilt: localeNumber(pl.axial_tilt_deg, { minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+          });
+        }
+      } else {
+        const ring = hit.ring;
+        const roleWord = ring.role ? t(ROLE_WORDS[ring.role] || ring.role) : '';
+        const heading = roleWord ? `${ring.name} · ${roleWord}` : ring.name;
+        if (titleEl) titleEl.textContent = heading;
+        if (metaEl) {
+          const tiltText = localeNumber(ring.plane.tilt_deg, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+          metaEl.textContent = t('Radius {radius} · Width {width} · Tilt {tilt}° · Day {day}', {
+            radius: formatDistance(ring.radius_km),
+            width: formatDistance(ring.width_km),
+            tilt: tiltText,
+            day: formatHours(ring.spin.hours),
+          });
+        }
       }
       if (hintEl) hintEl.textContent = t('Click to open map');
       tip.hidden = false;
@@ -365,6 +377,15 @@
         };
         img.src = url;
       });
+      if (prep.planet && typeof renderer.setPlanetTexture === 'function') {
+        const pImg = new win.Image();
+        pImg.onload = () => {
+          if (gen !== textureGen || !renderer) return;
+          renderer.setPlanetTexture(pImg);
+          requestDraw();
+        };
+        pImg.src = `/api/worlds/${encodeURIComponent(worldId)}/title-picture?size=${Math.min(sharpSize, 1600)}&ring=planet${rev}`;
+      }
     }
 
     function requestLodTile(ringIndex, ringId, fx, fy, progress) {
@@ -500,7 +521,8 @@
         up: cam.up,
         fov: camera.fov,
         day,
-        hoveredIndex: hovered ? hovered.ringIndex : -1,
+        hoveredIndex: hovered && !hovered.isPlanet ? hovered.ringIndex : -1,
+        planetHovered: Boolean(hovered?.isPlanet),
         selectedIndex: selectedIdx,
         eclipsesEnabled,
         showGuides: Boolean(prepared.clock.precession_enabled),
@@ -535,7 +557,12 @@
       const effFov = aspect >= 1 ? camera.fov : 2 * Math.atan(Math.tan(camera.fov * 0.5) / Math.max(aspect, 0.25));
       const cam = activeCameraVectors();
       const ray = M.cameraRay(cam.eye, cam.target, cam.up, effFov, aspect, ndcX, ndcY);
-      return M.pickRing(ray.origin, ray.direction, prepared, lastStates);
+      const ringHit = M.pickRing(ray.origin, ray.direction, prepared, lastStates);
+      const planetHit = prepared.planet && M.pickPlanet
+        ? M.pickPlanet(ray.origin, ray.direction, prepared.planet.unitRadius)
+        : null;
+      if (planetHit && (!ringHit || planetHit.t < ringHit.t)) return planetHit;
+      return ringHit;
     }
 
     function frameMapAtSpot(fx, fy) {
@@ -579,7 +606,7 @@
         }
       };
 
-      if (reduced() || !M?.approachCamera || !lastStates[hit.ringIndex]) {
+      if (hit.isPlanet || reduced() || !M?.approachCamera || !lastStates[hit.ringIndex]) {
         handOff();
         return;
       }
@@ -837,7 +864,7 @@
     /* Called by flat-world-map.js worldOpened(record, openMeta). */
     function worldOpened(record, flatCard, openMeta = {}) {
       const sys = flatCard?.ring_system || record?.ring_system || null;
-      const isSystem = Boolean(sys && Array.isArray(sys.rings) && sys.rings.length >= 2);
+      const isSystem = Boolean(sys && Array.isArray(sys.rings) && (sys.rings.length >= 2 || sys.planet));
       const prevWorldId = world?.id || '';
       const changedWorld = prevWorldId !== (record?.id || '');
       if (!isSystem) {

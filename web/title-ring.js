@@ -506,6 +506,12 @@
         drawnAt = -Infinity;
         resume();
       },
+      setPlanetTexture(image) {
+        if (disposed || !image || typeof glView.setPlanetTexture !== 'function') return;
+        glView.setPlanetTexture(image);
+        drawnAt = -Infinity;
+        resume();
+      },
       setTexture(image) {
         api.setRingTexture(0, image);
       },
