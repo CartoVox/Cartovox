@@ -6,7 +6,7 @@ import zipfile
 import pytest
 from playwright.sync_api import expect
 
-from e2e.clipped_text import format_rows, scan
+from e2e.clipped_text import CANDIDATES, SCAN, format_rows
 from tests.e2e.map_shell import open_world_export_formats
 from world.export_layers import HEIGHT_SCALE, LAYERS
 
@@ -27,6 +27,7 @@ def _open(page, *, via_formats=False):
     return dialog
 
 
+@pytest.mark.viewports("desktop", reason="the destination's checked layers and ZIP contents are layout-independent")
 @pytest.mark.parametrize("preset,chosen", [
     ("blender", {"heightmap", "land", "sea", "water", "biome", "night-lights", "hillshade"}),
     ("unreal", {"heightmap", "land", "sea", "water", "biome", "rainfall", "temperature"}),
@@ -69,16 +70,19 @@ def test_custom_layer_choice_and_live_localized_layout(atlas_page):
 
     for language, title in (("en", "Layer ZIP"), ("de", "Ebenen-ZIP"), ("fr", "ZIP de calques"),
                             ("es", "ZIP de capas"), ("pt", "ZIP de camadas"), ("pl", "ZIP z warstwami")):
-        page.evaluate("language => window.__atlasInterfaceLanguage.set(language)", language)
+        page.evaluate("language => { window.atlasAppSettings.set({appearance: {language}}); }", language)
         expect(dialog.locator("h3")).to_have_text(title)
         expect(files).to_have_attribute("aria-pressed", "true")
         page.evaluate("async () => { await document.fonts.ready; }")
-        clipped = [row for row in scan(page, "#export-layers-grid-note")
-                   if "export-layer" in row["selector"]]
+        rows = page.evaluate(SCAN, {
+            "candidates": f"#export-layers-dialog :is({CANDIDATES}), #export-layers-grid-note",
+            "userText": [],
+        })
+        clipped = [row for row in rows if "export-layer" in row["selector"]]
         assert not clipped, f"{language}\n{format_rows(clipped)}"
         assert dialog.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
 
-    for layer in dialog.locator("input:checked").all():
+    for layer in dialog.locator('input[name="layer"]').all():
         layer.uncheck()
     expect(files).to_have_attribute("aria-pressed", "false")
     download = dialog.locator("#export-layers-download")
@@ -89,4 +93,5 @@ def test_custom_layer_choice_and_live_localized_layout(atlas_page):
     with zipfile.ZipFile(caught.value.path()) as bundle:
         assert set(bundle.namelist()) == {"river_overlay.png", "layers.json"}
     expect(page.locator("#btn-export-dropdown")).to_be_focused()
-    page.evaluate("window.__atlasInterfaceLanguage.set('en')")
+    page.evaluate("() => { window.atlasAppSettings.set({appearance: {language: 'en'}}); }")
+    expect(page.locator("html")).to_have_attribute("lang", "en")
