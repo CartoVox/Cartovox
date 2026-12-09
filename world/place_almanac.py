@@ -343,14 +343,53 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     if not fixed and not disc_world:
         system_notes = _system_rows(cfg, calendar, rows, year_days, tilt, day_hours, lat)
 
-    from .planet_ring import light_for_sheet
+    from .planet_ring import light_for_sheet, physics_summary
     paired_light = light_for_sheet(world_dir)
+    paired_meta = None
     if paired_light:
+        lat_rad = math.radians(lat)
+        peak_shadow = 0.0
         for row in rows:
-            phase = .25 + (row["day"] - 1) / year_days
-            _, shade = paired_light.planet_day(math.radians(lat), phase)
-            row["shadow_hours"] = round(float(shade) * day_hours, 2)
-        system_notes.append(Text("The ring shades this latitude as the seasons turn. Ringshine lights the night."))
+            phase = 0.25 + (row["day"] - 1) / year_days
+            info = paired_light.planet_shadow_spans(lat_rad, phase, day_hours)
+            row["shadow_hours"] = info["shadow_hours"]
+            if info["shadow_hours"] > peak_shadow:
+                peak_shadow = info["shadow_hours"]
+            if info["spans_hours"]:
+                row["ring_shadow"] = {
+                    "spans": [[clock(a), clock(b)] for a, b in info["spans_hours"]],
+                    "spans_hours": info["spans_hours"],
+                    "sunlight_lost": info["sunlight_lost"],
+                }
+        phys = physics_summary(paired_light.system)
+        s_star = float(getattr(cfg, "stellar_irradiance_wm2", 1361.0) or 1361.0)
+        local_ringshine = float(paired_light.ringshine_at(lat_rad)) * s_star
+        paired_meta = {
+            **phys,
+            "body": "planet",
+            "peak_shadow_hours": round(peak_shadow, 2),
+            "local_ringshine_wm2": round(local_ringshine, 2),
+        }
+        if peak_shadow >= 0.05:
+            system_notes.append(Text(
+                "The {ring} ring shades this latitude up to {peak} h per day across the seasons. "
+                "Ringshine lights the night ({shine} W/m² here).",
+                ring=phys["ring_name"],
+                peak=f"{peak_shadow:.1f}",
+                shine=f"{local_ringshine:.1f}",
+            ))
+        elif local_ringshine > 0.05:
+            system_notes.append(Text(
+                "The {ring} ring arches across the sky without shading the sun at this latitude. "
+                "Ringshine lights the night ({shine} W/m² here).",
+                ring=phys["ring_name"],
+                shine=f"{local_ringshine:.1f}",
+            ))
+        else:
+            system_notes.append(Text(
+                "The {ring} ring lies below the horizon at this latitude.",
+                ring=phys["ring_name"],
+            ))
     southern = sun_lat < 0
     marks = []
     for mark in calendar.get("marks") or []:
@@ -376,6 +415,8 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
         "sky": _night_sky(world_dir, lat),
         "sky_events": [] if fixed or disc_world else _sky_events(world_dir),
     }
+    if paired_meta is not None:
+        out["planet_ring"] = paired_meta
     notes = [Text("Times are local solar time on this world's {hours}-hour clock; noon is "
                   "{noon}.", hours=f"{day_hours:g}", noon=clock(day_hours / 2.0))]
     if fixed and disc_world:

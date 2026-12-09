@@ -526,27 +526,80 @@ void main() {
     return {mesh: new Float32Array(values), reach};
   }
 
-  /* Oblique SVG overview of a 2–5 ring system round one star (works in every
-     graphics mode, including reduced motion and Safe graphics). The orbits
-     are fitted to the drawing box with an even margin, so no ring reaches
-     the caption below it whatever its tilt. The count and the active ring
-     are written in the HTML caption under the drawing, never in the SVG. */
+  /* Oblique SVG overview of a 2–5 ring system round one star, or a planet +
+     ring pair with its central globe and optional orbital tethers (works in
+     every graphics mode, including reduced motion and Safe graphics). The
+     orbits are fitted to the drawing box with an even margin, so no ring
+     reaches the caption below it whatever its tilt. Captions stay in HTML
+     below the drawing, never in the SVG. */
   function drawSystem(svg, system) {
     svg.replaceChildren();
     const rings = Array.isArray(system?.rings) ? system.rings : [];
+    const planet = system?.planet || null;
     const activeIndex = Number(system?.activeIndex) || 0;
     const width = 400, height = 210, cx = width / 2, cy = height / 2;
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     const active = rings[activeIndex] || rings[0];
-    const desc = t('Ring system overview: {count} rings round one star, active ring {name}', {
-      count: rings.length, name: active?.name || '',
-    });
+    const desc = planet
+      ? t('Planet + ring overview: {planet} with {ring}', {
+        planet: planet.name || t('Home world'), name: active?.name || '', ring: active?.name || t('Habitat'),
+      })
+      : t('Ring system overview: {count} rings round one star, active ring {name}', {
+        count: rings.length, name: active?.name || '',
+      });
     svg.setAttribute('aria-label', desc);
     svg.append(svgNode('title', {}, desc));
     const maxRadius = Math.max(...rings.map(r => Number(r.radius_km) || 1), 1);
     const camPitch = 32 * RAD;
     const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
     const steps = 96;
+    if (planet && active) {
+      const rKm = Math.max(1e-6, Number(active.radius_km) || 10000);
+      const pKm = Math.max(1e-6, Number(planet.radius_km) || 6371);
+      const tilt = Number(active.tilt_deg) || 0;
+      const node = Number(active.node_deg) || 0;
+      const rawPts = [];
+      let reachX = 0, reachY = 0;
+      for (let i = 0; i <= steps; i++) {
+        const a = i / steps * TAU;
+        const [rx, ry, rz] = rotatePlane(Math.cos(a), 0, Math.sin(a), tilt, node);
+        const px = rx, py = -(ry * cp - rz * sp);
+        const depth = ry * sp + rz * cp;
+        rawPts.push([px, py, depth]);
+        reachX = Math.max(reachX, Math.abs(px));
+        reachY = Math.max(reachY, Math.abs(py));
+      }
+      const margin = 14;
+      const fit = Math.min((width / 2 - margin) / Math.max(reachX, 1e-6),
+        (height / 2 - margin) / Math.max(reachY, 1e-6));
+      const globeR = Math.max(16, Math.min(fit * 0.38, (height / 2 - margin - 6), fit * (pKm / rKm) * 0.44));
+      const backPts = [];
+      const frontPts = [];
+      for (const [px, py, depth] of rawPts) {
+        const pt = `${(cx + px * fit).toFixed(1)} ${(cy + py * fit).toFixed(1)}`;
+        if (depth < 0) backPts.push(pt);
+        else frontPts.push(pt);
+      }
+      if (backPts.length >= 2) {
+        svg.append(svgNode('path', {d: `M ${backPts.join(' L ')}`, class: 'ring-system-orbit', 'data-ring-index': 0}));
+      }
+      if (planet.habitat_mode === 'outside') {
+        const offsets = Math.abs(tilt) >= 1 ? [0, Math.PI] : [0, Math.PI / 2, Math.PI, 1.5 * Math.PI];
+        for (const a of offsets) {
+          const [ix, iy, iz] = rotatePlane(Math.cos(a) * globeR, 0, Math.sin(a) * globeR, tilt, node);
+          const [ox, oy, oz] = rotatePlane(Math.cos(a) * fit, 0, Math.sin(a) * fit, tilt, node);
+          const x1 = cx + ix, y1 = cy - (iy * cp - iz * sp);
+          const x2 = cx + ox, y2 = cy - (oy * cp - oz * sp);
+          svg.append(svgNode('line', {x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1), class: 'ring-system-tether'}));
+        }
+      }
+      svg.append(svgNode('circle', {cx, cy, r: (globeR + 4).toFixed(1), class: 'ring-system-planet-halo'}));
+      svg.append(svgNode('circle', {cx, cy, r: globeR.toFixed(1), class: 'ring-system-planet'}));
+      if (frontPts.length >= 2) {
+        svg.append(svgNode('path', {d: `M ${frontPts.join(' L ')}`, class: 'ring-system-orbit ring-system-orbit-active', 'data-ring-index': 0}));
+      }
+      return;
+    }
     // Project each orbit around the star, then fit every point into the box
     // with a margin wide enough for the active orbit's stroke.
     const orbits = rings.map((ring, idx) => {
@@ -939,9 +992,16 @@ void main() {
 
     /* What the band and the section show. Unchanged values draw nothing. */
     function update(next) {
-      const sys = next.system && Array.isArray(next.system.rings) && next.system.rings.length >= 2
+      const hasSystem = next.system && Array.isArray(next.system.rings)
+        && (next.system.rings.length >= 2 || (next.system.planet && next.system.rings.length >= 1));
+      const sys = hasSystem
         ? {
           activeIndex: Number(next.system.activeIndex) || 0,
+          planet: next.system.planet ? {
+            name: String(next.system.planet.name || ''),
+            radius_km: Number(next.system.planet.radius_km) || 6371,
+            habitat_mode: String(next.system.planet.habitat_mode || 'inside'),
+          } : null,
           rings: next.system.rings.map(r => ({
             name: String(r.name || ''),
             role: String(r.role || ''),
@@ -967,12 +1027,34 @@ void main() {
           systemSvg.dataset.key = sysSvgKey;
           drawSystem(systemSvg, sys);
           const active = sys.rings[sys.activeIndex] || sys.rings[0];
-          systemSummary.textContent = t('{count} rings · shared star', {count: sys.rings.length});
-          systemActive.textContent = t('Active ring: {name} · Radius {radius} · Tilt {tilt}°', {
-            name: active.name,
-            radius: distance(active.radius_km),
-            tilt: figure(active.tilt_deg, {maximumFractionDigits: 1}),
-          });
+          if (sys.planet) {
+            const modeText = t({
+              orbit: 'Orbiting habitat',
+              inside: 'Inner surface · spin gravity',
+              outside: 'Outer highway · planet gravity',
+            }[sys.planet.habitat_mode] || 'Planet + ring');
+            systemSummary.textContent = `${sys.planet.name || t('Home world')} · ${modeText}`;
+            systemActive.textContent = sys.planet.habitat_mode === 'outside'
+              ? t('{planet} + {ring} · Altitude {altitude} · Tilt {tilt}°', {
+                planet: sys.planet.name || t('Home world'),
+                ring: active.name || t('Habitat'),
+                altitude: distance(Math.max(0, active.radius_km - sys.planet.radius_km)),
+                tilt: figure(active.tilt_deg, {maximumFractionDigits: 1}),
+              })
+              : t('{planet} + {ring} · Radius {radius} · Tilt {tilt}°', {
+                planet: sys.planet.name || t('Home world'),
+                ring: active.name || t('Habitat'),
+                radius: distance(active.radius_km),
+                tilt: figure(active.tilt_deg, {maximumFractionDigits: 1}),
+              });
+          } else {
+            systemSummary.textContent = t('{count} rings · shared star', {count: sys.rings.length});
+            systemActive.textContent = t('Active ring: {name} · Radius {radius} · Tilt {tilt}°', {
+              name: active.name,
+              radius: distance(active.radius_km),
+              tilt: figure(active.tilt_deg, {maximumFractionDigits: 1}),
+            });
+          }
         }
       }
       const sectionKey = JSON.stringify({...next, system: undefined});

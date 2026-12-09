@@ -57,9 +57,38 @@
      NEAR_SNOWBALL_SHARE. A belt is one
      temperature rim to rim, so it freezes all at once below that line. */
   const ORBITAL_GAIN = Math.cos(Math.PI / 4) / Math.PI;
+  const EARTH_WM2 = 1361;
   const DEFAULT_ORBIT_WM2 = 1512;
+  const DEFAULT_PAIRED_RADIUS = {orbit: 18000, inside: 10000, outside: 6671};
   const snowballFloor = greenhouse => (203.3 - 2.09 * greenhouse) / (1 - 0.3);
   const NEAR_SNOWBALL_SHARE = 0.1;
+  function pairedFloorSunlight({mode, flux, radius_km, planet_radius_km, tilt_deg = 0, axial_tilt_deg = 23.4}) {
+    const r = Math.max(1.0001, radius_km / Math.max(1, planet_radius_km));
+    const ob = axial_tilt_deg * Math.PI / 180;
+    const inc = tilt_deg * Math.PI / 180;
+    const ny = -Math.sin(inc), nz = Math.cos(inc);
+    let sum = 0;
+    for (let m = 0; m < 12; m++) {
+      const lon = 2 * Math.PI * ((m + 0.5) / 12 - 0.25);
+      const sy = Math.sin(lon) * Math.cos(ob);
+      const sz = Math.sin(lon) * Math.sin(ob);
+      const axial = sy * ny + sz * nz;
+      const sPerp = Math.sqrt(Math.max(0, 1 - axial * axial));
+      if (mode === 'outside') {
+        sum += flux * sPerp / Math.PI;
+      } else {
+        const threshold = Math.sqrt(Math.max(0, r * r - 1));
+        const angle = Math.acos(Math.max(-1, Math.min(1, threshold / Math.max(r * sPerp, 1e-12))));
+        const overlap = Math.min(angle, Math.PI / 2);
+        const qSun = flux * sPerp * (1 - Math.sin(overlap)) / Math.PI;
+        const fp = 1 / (r * r);
+        const qVis = flux * (8 / (3 * Math.PI * Math.PI)) * 0.30 * fp;
+        const qIr = flux * 0.25 * fp;
+        sum += qSun + qVis + qIr;
+      }
+    }
+    return sum / 12;
+  }
   function floorSunlight({light, flux, daylight, radius_km, width_km, lamp}) {
     if (light === 'orbital') return flux * ORBITAL_GAIN;
     if (light === 'distributed') return flux * daylight;
@@ -220,8 +249,16 @@
       }
       if (requestedArrangement) {
         const select = existing.querySelector('[name="ring_arrangement"]');
-        select.value = requestedArrangement;
-        select.dispatchEvent(new Event('input', {bubbles: true}));
+        if (select) {
+          select.value = requestedArrangement;
+          select.dispatchEvent(new Event('input', {bubbles: true}));
+        }
+      } else if (!source) {
+        const select = existing.querySelector('[name="ring_arrangement"]');
+        if (select && select.value === 'planet_ring') {
+          select.value = 'single';
+          select.dispatchEvent(new Event('input', {bubbles: true}));
+        }
       }
       return;
     }
@@ -336,22 +373,40 @@
       ['orbit', 'Orbiting habitat'], ['inside', 'Inner surface · spin gravity'],
       ['outside', 'Outer highway · planet gravity'],
     ]);
+    const fate = choice('home_fate', 'Home world', [['', 'Earth-like'],
+      ['ruined', 'Ruined home + Hubris ring'], ['recovering', 'Recovering home + Backup colony ring']]);
     const home = field('home_name', 'Planet name', element('input'));
     home.maxLength = 120;
+    home.placeholder = t('Home world');
+    const pairRingName = field('ring_pair_name', 'Ring name', element('input'));
+    pairRingName.maxLength = 120;
+    pairRingName.placeholder = t('Habitat');
     const homeBrief = field('home_thesis', 'Your world in a few sentences', element('textarea'));
     const homeLand = choice('home_land', 'Land shape', [
       ['balanced', 'Balanced Continents'], ['archipelago', 'Shattered Archipelago'],
       ['pangaea', 'One Great Continent'], ['inland_sea', 'The Inner Sea'],
+      ['twin_hemispheres', 'Twin Worlds'],
     ]);
-    const fate = choice('home_fate', 'Home world', [['', 'Earth-like'],
-      ['ruined', 'Ruined home + Hubris ring'], ['recovering', 'Recovering home + Backup colony ring']]);
-    const orbitRadius = number('orbit_radius', 'Physical radius (km)', 10000, 6372, 1000000, 'any');
+    const homeClimate = choice('home_climate', 'Planet climate', [
+      ['auto', 'Earth-like'], ['cold', 'Cold world'], ['warm', 'Warm world'],
+      ['arid', 'Arid world'], ['lush', 'Lush world'],
+    ]);
+    const orbitRadius = number('orbit_radius', 'Physical radius (km)', 18000, 6372, 1000000, 'any');
     const orbitTilt = number('orbit_tilt', 'Plane tilt (°)', 0, 0, 90, 'any');
+    const homeRadius = number('home_radius_km', 'Planet radius (km)', 6371, 800, 40000, 'any');
+    const homeTilt = number('home_axial_tilt_deg', 'Planet axial tilt (°)', 23.4, 0, 90, 'any');
+    let pairedRadiusEdited = false;
     for (const [control, tip] of [[mode, 'Choose how the habitat is supported.'],
-      [home, 'Name the planet at the centre of the ring.'], [homeBrief, 'Describe the planet beneath the habitat.'],
-      [homeLand, 'Choose the land shape of the central planet.'], [fate, 'Choose the history of the home world.'],
+      [home, 'Name the planet at the centre of the ring.'],
+      [pairRingName, 'Name the inhabited ring around the planet.'],
+      [homeBrief, 'Describe the planet beneath the habitat.'],
+      [homeLand, 'Choose the land shape of the central planet.'],
+      [homeClimate, 'Choose the climate bias of the central planet.'],
+      [fate, 'Choose the history of the home world.'],
       [orbitRadius, 'Distance from the planet centre to the habitat floor.'],
-      [orbitTilt, 'Tilt of the ring relative to the planet equator.']]) control.title = t(tip);
+      [orbitTilt, 'Tilt of the ring relative to the planet equator.'],
+      [homeRadius, 'Radius of the central planet in kilometres.'],
+      [homeTilt, 'Axial tilt of the central planet, setting its seasons and shadow swing.']]) control.title = t(tip);
     // Edit world setup on an existing ring system: toggle Shared story, clock,
     // eclipses and the active ring's plane tilt without replacing the system.
     const isSystemEdit = Boolean(source?.edit && (source?.ring_system?.planet || source?.ring_system?.rings?.length >= 2));
@@ -905,10 +960,49 @@
       for (const input of advancedFields) input.parentElement.hidden = !advanced;
       const sysMode = isSystem();
       planetGroup.disabled = planetGroup.hidden = !paired();
+      homeRadius.parentElement.hidden = !paired() || !advanced;
+      homeTilt.parentElement.hidden = !paired() || !advanced;
+      const planetR = Math.max(800, Number(homeRadius.valueAsNumber) || 6371);
+      const planetG = 9.80665;
+      const outsideMaxR = Math.floor(planetR * Math.sqrt(planetG / 0.5));
+      orbitRadius.min = String(Math.ceil(planetR + 1));
+      orbitRadius.max = mode.value === 'outside' ? String(outsideMaxR) : '1000000';
       if (paired()) {
+        if (changed === arrangement && !source?.ring_system?.planet) {
+          flux.value = String(EARTH_WM2);
+          width.value = '1000';
+          if (!pairedRadiusEdited) {
+            const defR = mode.value === 'outside' ? planetR + 300 : (DEFAULT_PAIRED_RADIUS[mode.value] || 10000);
+            orbitRadius.value = String(Math.max(Math.ceil(planetR + 1), defR));
+          }
+        }
+        if (changed === mode && !pairedRadiusEdited) {
+          const defR = mode.value === 'outside' ? planetR + 300 : (DEFAULT_PAIRED_RADIUS[mode.value] || 10000);
+          orbitRadius.value = String(Math.max(Math.ceil(planetR + 1), defR));
+        }
+        if (changed === fate) {
+          if (fate.value === 'ruined') {
+            mode.value = 'orbit';
+            orbitRadius.max = '1000000';
+            if (!pairedRadiusEdited) orbitRadius.value = String(Math.max(Math.ceil(planetR + 1), 16000));
+            width.value = '1400';
+            sharedStory.value = 'yes';
+            if (!pairRingName.value.trim()) pairRingName.value = t('Hubris ring');
+          } else if (fate.value === 'recovering') {
+            mode.value = 'inside';
+            orbitRadius.max = '1000000';
+            if (!pairedRadiusEdited) orbitRadius.value = String(Math.max(Math.ceil(planetR + 1), 24000));
+            width.value = '1600';
+            sharedStory.value = 'yes';
+            if (!pairRingName.value.trim()) pairRingName.value = t('Backup colony ring');
+          }
+        }
+        if (Number.isFinite(orbitRadius.valueAsNumber)) {
+          if (orbitRadius.valueAsNumber <= planetR) orbitRadius.value = String(Math.ceil(planetR + 300));
+          if (mode.value === 'outside' && orbitRadius.valueAsNumber > outsideMaxR) orbitRadius.value = String(outsideMaxR);
+        }
         light.value = 'orbital';
         circumference.value = String(Math.min(40000, 2 * Math.PI * orbitRadius.valueAsNumber));
-        if (changed === arrangement) flux.value = String(DEFAULT_ORBIT_WM2);
       }
       for (const input of [scale, physics, radiusInput, periodInput, rpm, speed]) {
         input.disabled = paired();
@@ -918,10 +1012,9 @@
       circumference.readOnly = paired();
       circumference.parentElement.hidden = paired();
       light.disabled = paired();
-      const localGravity = 9.80665 * (6371 / orbitRadius.valueAsNumber) ** 2;
-      if (paired() && mode.value === 'outside') gravity.value = String(localGravity);
+      const localGravity = planetG * (planetR / Math.max(planetR + 1, orbitRadius.valueAsNumber || 10000)) ** 2;
+      if (paired() && mode.value === 'outside') gravity.value = String(Number(localGravity.toPrecision(5)));
       gravity.readOnly = paired() && mode.value === 'outside';
-      orbitRadius.max = mode.value === 'outside' ? String(Math.floor(6371 * Math.sqrt(9.80665 / .5))) : '1000000';
       if (paired() && changed === mode && mode.value !== 'outside') gravity.value = '9.80665';
       for (const control of [systemPreset, systemCount, sharedStory, systemEclipses, systemPrecession,
         systemSyzygyDays, ringMemberName, ringMemberRole, ringPlaneTilt, ringPlaneNode]) {
@@ -930,27 +1023,33 @@
       systemPreset.parentElement.hidden = !sysMode;
       systemCount.parentElement.hidden = !sysMode;
       sharedStory.disabled = sharedStory.parentElement.hidden = !sysMode && !paired();
-      sharedStoryNote.hidden = !sysMode;
+      sharedStoryNote.hidden = !sysMode && !paired();
+      sharedStoryNote.textContent = paired()
+        ? t('One history across planet and ring: peoples span both bodies with tether or shuttle routes, shared lore and Chronicle.')
+        : t('One history across the system: peoples can span rings, with inter-ring trade, travel routes, shared lore and Chronicle.');
       systemEclipses.parentElement.hidden = !sysMode;
       systemPrecession.parentElement.hidden = !sysMode;
       systemSyzygyDays.parentElement.hidden = !sysMode;
       ringBar.hidden = !sysMode;
       activeRingGroup.hidden = !sysMode;
       ringPlaneNode.parentElement.hidden = !sysMode || !advanced;
-      starNote.hidden = !sysMode;
+      starNote.hidden = !sysMode && !paired();
+      starNote.textContent = paired()
+        ? t('Planet and ring orbit this shared star. Earth orbit (1,361 W/m²) keeps both bodies temperate.')
+        : t('All rings in this system share this star. Incident light and climate can still vary per ring.');
       ringCandidateNote.hidden = !sysMode;
       applyDetailAllBtn.hidden = !sysMode;
-      systemCostNote.hidden = !sysMode;
+      systemCostNote.hidden = !sysMode && !paired();
       if (sysMode) {
         ringCandidateNote.textContent = t('Previewing {name}. Detail and seed apply to this ring.', {
           name: ringMemberName.value.trim() || systemRings[activeRingIndex]?.name || '',
         });
       }
       const nameLabel = name.parentElement?.firstElementChild;
-      if (nameLabel) nameLabel.textContent = t(sysMode ? 'System name' : 'Name');
+      if (nameLabel) nameLabel.textContent = t(sysMode || paired() ? 'System name' : 'Name');
       if (!source?.edit) submit.textContent = t(paired() ? 'Build planet + ring' : sysMode ? 'Build ring system' : 'Build ringworld');
       const summaryHeading = document.getElementById(dialogId + '-summary');
-      if (summaryHeading) summaryHeading.textContent = t(sysMode ? 'Your ring system' : 'Your ring');
+      if (summaryHeading) summaryHeading.textContent = t(paired() ? 'Your planet + ring' : sysMode ? 'Your ring system' : 'Your ring');
       const overridden = physics.value === 'override';
       const tau = 2 * Math.PI;
       if (changed === physics) {
@@ -1083,15 +1182,38 @@
       fraction.disabled = natural || form.elements.ring_daylight.value !== 'custom';
       fraction.parentElement.hidden = natural || fraction.disabled;
       const format = value => figure(value, {maximumSignificantDigits: 4});
-      let summary = Number.isFinite(hours) ? t('Radius {radius} km · spin period {hours} h', {
-        radius: format(radius), hours: format(hours),
-      }) : '';
-      if (overridden && Number.isFinite(radius)) summary += ' · ' + mappedDimensions(radius);
-      const acceleration = radius * 1000 * (tau / (hours * 3600)) ** 2;
-      if (overridden && hours > 0 && radius > 0) {
-        summary += ' · ' + t('Gravity from spin: {spin} m/s² · effective gravity: {gravity} m/s²', {
-          spin: format(acceleration), gravity: format(gravity.valueAsNumber),
-        });
+      let summary = '';
+      if (paired() && Number.isFinite(hours) && radius > planetR) {
+        const altKm = Math.max(0, radius - planetR);
+        const angDeg = 2 * Math.asin(Math.min(1, planetR / radius)) * 180 / Math.PI;
+        const eqEclH = Math.asin(Math.min(1, planetR / radius)) * hours / Math.PI;
+        if (mode.value === 'outside') {
+          const tethers = Math.abs(orbitTilt.valueAsNumber || 0) >= 1 ? 2 : 4;
+          summary = t('Altitude {alt} km · planet gravity {g} m/s² ({ge} g) · co-rotating {hours} h day · {tethers} tethers', {
+            alt: format(altKm), g: format(localGravity), ge: format(localGravity / 9.80665),
+            hours: format(hours), tethers: figure(tethers),
+          });
+        } else if (mode.value === 'inside') {
+          summary = t('Radius {radius} km · spin {hours} h ({speed} km/s) · planet {angle}° overhead · eclipse {ecl} h/day', {
+            radius: format(radius), hours: format(hours), speed: format(tau * radius / (3600 * hours)),
+            angle: format(angDeg), ecl: format(eqEclH),
+          });
+        } else {
+          summary = t('Orbit {radius} km · period {hours} h · planet {angle}° in sky · eclipse {ecl} h/orbit', {
+            radius: format(radius), hours: format(hours), angle: format(angDeg), ecl: format(eqEclH),
+          });
+        }
+      } else {
+        summary = Number.isFinite(hours) ? t('Radius {radius} km · spin period {hours} h', {
+          radius: format(radius), hours: format(hours),
+        }) : '';
+        if (overridden && Number.isFinite(radius)) summary += ' · ' + mappedDimensions(radius);
+        const acceleration = radius * 1000 * (tau / (hours * 3600)) ** 2;
+        if (overridden && hours > 0 && radius > 0) {
+          summary += ' · ' + t('Gravity from spin: {spin} m/s² · effective gravity: {gravity} m/s²', {
+            spin: format(acceleration), gravity: format(gravity.valueAsNumber),
+          });
+        }
       }
       if (reading.textContent !== summary) reading.textContent = summary;
       const cells = DETAIL_CELLS[form.elements.detail?.value] || DETAIL_CELLS.sketch;
@@ -1119,16 +1241,22 @@
           needed: figure(Math.ceil(habitat.scale_height_km * Math.log(100) / 5) * 5000),
         }));
       }
-      lines.push(t('Floor material needed: {strength} MJ/kg ({material})', {
-        strength: format(habitat.hoop_specific_strength_jkg / 1e6), material: t(MATERIAL_WORDS[habitat.material]),
-      }));
-      if (keelKm > 0) {
-        lines.push(t('The {thickness} keel adds {share}% to the hoop load the floor carries.', {
-          thickness: distance(keelKm), share: format(keelKm / FLOOR_STRUCTURE_KM * 100),
+      if (paired() && mode.value === 'outside') {
+        lines.push(t('Supported as an orbital-ring highway above the planet; gravity comes from the planet below, with elevator tethers to the equator.'));
+      } else if (paired() && mode.value === 'orbit') {
+        lines.push(t('Free-orbiting ring round the planet; local floor gravity is engineered independently of orbital speed.'));
+      } else {
+        lines.push(t('Floor material needed: {strength} MJ/kg ({material})', {
+          strength: format(habitat.hoop_specific_strength_jkg / 1e6), material: t(MATERIAL_WORDS[habitat.material]),
         }));
+        if (keelKm > 0) {
+          lines.push(t('The {thickness} keel adds {share}% to the hoop load the floor carries.', {
+            thickness: distance(keelKm), share: format(keelKm / FLOOR_STRUCTURE_KM * 100),
+          }));
+        }
       }
       if (light.value === 'central') lines.push(t('A ring round its own sun drifts off-centre without station-keeping thrusters.'));
-      if (overridden && (lore.value.trim() || Math.abs(acceleration - gravity.valueAsNumber) > 1e-6 * gravity.valueAsNumber)) {
+      if (!paired() && overridden && (lore.value.trim() || Math.abs(radius * 1000 * (tau / (hours * 3600)) ** 2 - gravity.valueAsNumber) > 1e-6 * gravity.valueAsNumber)) {
         lines.push(t('Gravity is the author’s, not the spin’s alone; these readings use it.'));
       }
       engineering.textContent = Number.isFinite(habitat.hoop_specific_strength_jkg) ? lines.join(' · ') : '';
@@ -1137,8 +1265,14 @@
       const daylight = form.elements.ring_daylight.value === 'custom' ? fraction.valueAsNumber
         : Number(form.elements.ring_daylight.value);
       const lamp = light.value === 'central' ? {offset_deg: lampOffset.valueAsNumber || 0, swing_deg: lampSwing.valueAsNumber || 0} : null;
-      const floorLight = floorSunlight({light: light.value, flux: flux.valueAsNumber, daylight, radius_km: radius,
-        width_km: width.valueAsNumber, lamp});
+      const floorLight = paired()
+        ? pairedFloorSunlight({
+          mode: mode.value, flux: flux.valueAsNumber, radius_km: radius,
+          planet_radius_km: planetR, width_km: width.valueAsNumber,
+          tilt_deg: orbitTilt.valueAsNumber || 0, axial_tilt_deg: homeTilt.valueAsNumber || 23.4,
+        })
+        : floorSunlight({light: light.value, flux: flux.valueAsNumber, daylight, radius_km: radius,
+          width_km: width.valueAsNumber, lamp});
       const offset = greenhouse.valueAsNumber || 0;
       const freezing = snowballFloor(offset);
       const lightWords = {floor: figure(Math.round(floorLight)), line: figure(Math.round(freezing)),
@@ -1159,7 +1293,26 @@
         renderRingBar();
       }
       const systemStage = sysMode && systemRings.length >= 2
-        ? {activeIndex: activeRingIndex, rings: systemRings.map(ringStageSummary)} : null;
+        ? {activeIndex: activeRingIndex, rings: systemRings.map(ringStageSummary)}
+        : paired()
+          ? {
+            activeIndex: 0,
+            planet: {
+              name: home.value.trim() || t('Home world'),
+              radius_km: planetR,
+              habitat_mode: mode.value,
+            },
+            rings: [{
+              name: pairRingName.value.trim() || t('Habitat'),
+              role: 'primary',
+              radius_km: radius,
+              width_km: width.valueAsNumber,
+              rim_km: crest / 1000,
+              tilt_deg: orbitTilt.valueAsNumber || 0,
+              node_deg: 0,
+            }],
+          }
+          : null;
       if (stage && shown.every(value => Number.isFinite(value) && value >= 0) && radius > 0 && width.valueAsNumber > 0) {
         stage.update({width_km: width.valueAsNumber, radius_km: radius, rim_km: crest / 1000, field,
           keel_km: keelKm,
@@ -1233,7 +1386,8 @@
         : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})];
       if (edge.value !== 'natural') terrain.push(said(edge));
       return {
-        size: paired() ? [t('Planet + ring'), home.value, said(homeLand), said(mode), said(fate),
+        size: paired() ? [t('Planet + ring'), home.value.trim() || t('Home world'), pairRingName.value.trim() || t('Habitat'),
+          said(homeLand), said(homeClimate), said(mode), said(fate),
           distance(orbitRadius.valueAsNumber), t('Belt width {width}', {width: distance(width.valueAsNumber)}),
           figure(orbitTilt.valueAsNumber) + '°', said(sharedStory)] : [said(scale), physics.value === 'override'
           ? mappedDimensions(radiusInput.valueAsNumber || 0)
@@ -1300,7 +1454,8 @@
     function singleRingPayload() {
       const {name, seed, detail, vary_land: _varyLand, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics,
         radius, period, rpm, speed, ring_globe_biomes, trench_depth_m, river_threshold_km2, atmospheric_greenhouse_c,
-        habitat_mode, home_name, home_thesis, home_land, home_fate, orbit_radius, orbit_tilt,
+        habitat_mode, home_name, ring_pair_name, home_thesis, home_land, home_climate, home_fate,
+        orbit_radius, orbit_tilt, home_radius_km, home_axial_tilt_deg,
         ring_arrangement, system_preset, system_ring_count, shared_story: _sharedStory,
         system_eclipses: _sysEclipses, system_precession: _sysPrecession, system_syzygy_days: _sysSyz,
         edit_shared_story, edit_system_eclipses, edit_system_precession, edit_syzygy_days,
@@ -1420,16 +1575,50 @@
     function payload() {
       if (paired()) {
         const ring = singleRingPayload();
-        const planetBrief = source?.ring_system?.planet?.brief || window.AtlasEditorBridge?.collectBrief?.() || {};
-        return {kind: 'ring_system', system_mode: 'planet_ring', habitat_mode: mode.value,
-          lang: document.documentElement.lang, name: ring.name, seed: ring.seed, detail: ring.detail, shared_story: sharedStory.value === 'yes',
-          star: {light_source: 'orbital', stellar_irradiance_wm2: Number(flux.value)},
-          planet: {name: home.value, home_fate: fate.value, radius_km: 6371, gravity: 9.80665,
-            day_length_hours: 24, brief: {...planetBrief, thesis: homeBrief.value,
-              topology: {...planetBrief.topology, archetype: homeLand.value}}},
-          rings: [{id: 'ring-1', name: ringMemberName.value || t('Habitat'), role: 'primary',
-            settings: ring.settings, seed: chosen?.seed ?? ring.seed, radius_km: orbitRadius.valueAsNumber,
-            width_km: width.valueAsNumber, tilt_deg: orbitTilt.valueAsNumber}]};
+        const baseBrief = source?.ring_system?.planet?.brief || {};
+        const climateChoice = homeClimate.value || 'auto';
+        const climate = {
+          ...(baseBrief.climate || {}),
+          temperature: climateChoice === 'cold' || climateChoice === 'warm' ? climateChoice : 'auto',
+          wetness: climateChoice === 'arid' || climateChoice === 'lush' ? climateChoice : 'auto',
+        };
+        const planetR = Math.max(800, Number(homeRadius.valueAsNumber) || 6371);
+        const planetTilt = Number.isFinite(homeTilt.valueAsNumber) ? homeTilt.valueAsNumber : 23.4;
+        return {
+          kind: 'ring_system',
+          system_mode: 'planet_ring',
+          habitat_mode: mode.value,
+          lang: document.documentElement.lang,
+          name: ring.name,
+          seed: ring.seed,
+          detail: ring.detail,
+          shared_story: sharedStory.value === 'yes',
+          star: {light_source: 'orbital', stellar_irradiance_wm2: Number(flux.value) || EARTH_WM2},
+          planet: {
+            name: home.value.trim() || t('Home world'),
+            home_fate: fate.value,
+            radius_km: planetR,
+            gravity: 9.80665,
+            day_length_hours: 24,
+            axial_tilt_deg: planetTilt,
+            brief: {
+              ...baseBrief,
+              thesis: homeBrief.value,
+              topology: {...(baseBrief.topology || {}), archetype: homeLand.value},
+              climate,
+            },
+          },
+          rings: [{
+            id: 'ring-1',
+            name: pairRingName.value.trim() || t('Habitat'),
+            role: 'primary',
+            settings: ring.settings,
+            seed: chosen?.seed ?? ring.seed,
+            radius_km: orbitRadius.valueAsNumber,
+            width_km: width.valueAsNumber,
+            tilt_deg: orbitTilt.valueAsNumber,
+          }],
+        };
       }
       if (!isSystem()) return singleRingPayload();
       captureActiveRing();
@@ -1538,6 +1727,7 @@
         'flat_width_km', 'flat_height_km', 'ring_landform', 'target_land_fraction'].includes(event.target.name)) {
         if (systemPreset.value !== 'custom') systemPreset.value = 'custom';
       }
+      if (event.target === orbitRadius && paired()) pairedRadiusEdited = true;
       if (event.target === catchment) catchmentKm2 = units.areaKm2(catchment.value, catchmentSystem);
       if (event.target === recipe && recipes[recipe.value]) {
         for (const [key, value] of Object.entries(recipes[recipe.value])) form.elements[key].value = value;
@@ -1551,6 +1741,8 @@
         'shared_story', 'system_eclipses', 'system_precession', 'system_syzygy_days',
         'edit_shared_story', 'edit_system_eclipses', 'edit_system_precession', 'edit_syzygy_days',
         'edit_ring_plane_tilt_deg', 'edit_ring_plane_node_deg',
+        'home_name', 'ring_pair_name', 'home_thesis', 'home_land', 'home_climate', 'home_fate', 'home_radius_km', 'home_axial_tilt_deg',
+        'habitat_mode', 'orbit_tilt',
         'ring_member_name', 'ring_member_role', 'ring_plane_tilt_deg', 'ring_plane_node_deg'].includes(event.target.name)) return;
       workshop.reset();
     });
@@ -1601,11 +1793,18 @@
       name.value = system.name;
       mode.value = system.habitat_mode;
       home.value = system.planet.name;
-      homeBrief.value = system.planet.brief.thesis;
-      homeLand.value = system.planet.brief.topology.archetype;
+      pairRingName.value = system.rings?.[0]?.name || '';
+      homeBrief.value = system.planet.brief?.thesis || '';
+      homeLand.value = system.planet.brief?.topology?.archetype || 'balanced';
+      const srcClim = system.planet.brief?.climate || {};
+      homeClimate.value = srcClim.temperature && srcClim.temperature !== 'auto'
+        ? srcClim.temperature : (srcClim.wetness && srcClim.wetness !== 'auto' ? srcClim.wetness : 'auto');
       fate.value = system.planet.home_fate || '';
-      orbitRadius.value = system.rings[0].radius_km;
-      orbitTilt.value = system.rings[0].plane.tilt_deg;
+      homeRadius.value = String(system.planet.radius_km || 6371);
+      homeTilt.value = String(system.planet.axial_tilt_deg ?? 23.4);
+      orbitRadius.value = String(system.rings[0].radius_km);
+      pairedRadiusEdited = true;
+      orbitTilt.value = String(system.rings[0].plane?.tilt_deg || 0);
       sharedStory.value = system.shared_story ? 'yes' : 'no';
     }
     steps.goTo('size', {focus: false});

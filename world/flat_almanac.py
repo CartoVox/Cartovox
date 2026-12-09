@@ -179,13 +179,29 @@ def sun_day(setup, x_km: float, y_km: float, phase: float) -> Dict[str, Any]:
     if light := setup.get("paired_light"):
         fraction = .25 + phase / math.tau
         angle = float(light.eclipse_half_angle(fraction, y_km))
-        shadow = day_hours * angle / math.pi
-        daylight = day_hours / 2 - (0 if light.outside else shadow)
+        shadow = 0.0 if light.outside else day_hours * angle / math.pi
+        daylight = max(0.0, day_hours / 2.0 - shadow)
         beta = math.asin(float(np.clip(light.sun(fraction) @ light.normal, -1, 1)))
-        return {"daylight_hours": round(daylight, 2), "shadow_hours": round(shadow, 3),
-                "sunrise": _clock(day_hours / 4), "sunset": _clock(day_hours * .75),
-                "noon_altitude_deg": round(90 - abs(math.degrees(beta)), 1),
-                "declination_deg": round(math.degrees(beta), 2), "polar": None}
+        row: Dict[str, Any] = {
+            "daylight_hours": round(daylight, 2),
+            "sunrise": _clock(day_hours / 4.0),
+            "sunset": _clock(day_hours * 0.75),
+            "noon_altitude_deg": round(90.0 - abs(math.degrees(beta)), 1),
+            "declination_deg": round(math.degrees(beta), 2),
+            "polar": None,
+        }
+        if not light.outside:
+            row["shadow_hours"] = round(shadow, 3)
+            if shadow >= 0.01:
+                noon = day_hours / 2.0
+                a = max(0.0, noon - shadow / 2.0)
+                b = min(day_hours, noon + shadow / 2.0)
+                row["ring_shadow"] = {
+                    "spans": [[_clock(a), _clock(b)]],
+                    "spans_hours": [[round(a, 3), round(b, 3)]],
+                    "sunlight_lost": round(min(1.0, math.sin(min(angle, math.pi / 2.0))), 3),
+                }
+        return row
     if setup["model"] == "torus":
         from .torus_world import day_at
         grid = setup["grid"]
@@ -356,7 +372,9 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
             notes.append(Text("A {tilt}° tilt gives seasons; inside the hole they come twice a year, round "
                               "both solstices.", tilt=f"{tilt:g}"))
     elif setup["model"] in ("central", "orbital", "distributed"):
-        if setup["model"] == "orbital":
+        if setup.get("paired_light"):
+            pass
+        elif setup["model"] == "orbital":
             notes.append(Text("An orbiting habitat faces the distant star for half of each spin."))
         elif setup["model"] == "distributed":
             notes.append(Text("Local lamps light the floor on the selected cycle."))
@@ -372,27 +390,83 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
     if grid.edge == "ring":
         ring = _ring_place(world_dir, setup, x_km, y_km)
         out["ring"] = ring
-        if ring["lighter_percent"] >= 0.01 and not (setup.get("paired_light") and setup["paired_light"].outside):
-            notes.append(Text("Gravity here is {gravity} m/s², {share}% less than at sea level: spin "
-                              "gravity weakens toward the ring's axis.",
-                              gravity=f"{ring['gravity_ms2']:.3f}", share=f"{ring['lighter_percent']:.2f}"))
-        turn = _hours(ring["rotation_hours"])
-        speed = f"{ring['speed_kms']:,.2f}"
-        rim = f"{ring['rim_km']:,.1f}"
-        if ring["air_holder"] == "field":
-            notes.append(Text("The ring turns once every {turn}, its floor racing round at {speed} km/s. "
-                              "A transparent air field stands at the open edge {rim} km away.",
-                              turn=turn, speed=speed, rim=rim))
+        paired = setup.get("paired_light")
+        if paired is not None:
+            from .planet_ring import physics_summary
+            phys = physics_summary(paired.system)
+            out["planet_ring"] = {**phys, "body": "ring"}
+            if paired.outside:
+                notes.append(Text(
+                    "Gravity here comes from {planet} below ({gravity} m/s² at {altitude} km altitude), "
+                    "held up as an orbital-ring highway turning with its {day} day.",
+                    planet=phys["planet_name"],
+                    gravity=f"{ring['gravity_ms2']:.2f}",
+                    altitude=f"{phys['altitude_km']:,.0f}",
+                    day=_hours(phys["ring_day_hours"]),
+                ))
+                notes.append(Text(
+                    "The highway crosses {planet}’s shadow at night; daytime sun is unobstructed.",
+                    planet=phys["planet_name"],
+                ))
+            else:
+                if ring["lighter_percent"] >= 0.01 and paired.mode == "inside":
+                    notes.append(Text("Gravity here is {gravity} m/s², {share}% less than at sea level: spin "
+                                      "gravity weakens toward the ring's axis.",
+                                      gravity=f"{ring['gravity_ms2']:.3f}", share=f"{ring['lighter_percent']:.2f}"))
+                if paired.mode == "inside":
+                    notes.append(Text(
+                        "The ring spins once every {turn} ({speed} km/s) for spin gravity, with {planet} "
+                        "hanging overhead ({angle}° across).",
+                        turn=_hours(ring["rotation_hours"]),
+                        speed=f"{ring['speed_kms']:,.2f}",
+                        planet=phys["planet_name"],
+                        angle=f"{phys['planet_angular_diameter_deg']:.1f}",
+                    ))
+                else:
+                    notes.append(Text(
+                        "The ring orbits {planet} once every {turn}, with {planet} always in its sky ({angle}° across).",
+                        planet=phys["planet_name"],
+                        turn=_hours(ring["rotation_hours"]),
+                        angle=f"{phys['planet_angular_diameter_deg']:.1f}",
+                    ))
+                ecl_min = min(float(r.get("shadow_hours") or 0.0) for r in rows)
+                ecl_max = max(float(r.get("shadow_hours") or 0.0) for r in rows)
+                if ecl_max > 0.01:
+                    notes.append(Text(
+                        "{planet} eclipses the noon sun for {low} to {high} per cycle. Planetshine lights the night ({shine} W/m² visible, {ir} W/m² thermal glow).",
+                        planet=phys["planet_name"],
+                        low=_hours(ecl_min),
+                        high=_hours(ecl_max),
+                        shine=f"{phys['planetshine_wm2']:.1f}",
+                        ir=f"{phys['planet_ir_wm2']:.1f}",
+                    ))
+                else:
+                    notes.append(Text(
+                        "{planet}’s shadow passes clear of this rim latitude. Planetshine lights the night ({shine} W/m² visible, {ir} W/m² thermal glow).",
+                        planet=phys["planet_name"],
+                        shine=f"{phys['planetshine_wm2']:.1f}",
+                        ir=f"{phys['planet_ir_wm2']:.1f}",
+                    ))
         else:
-            notes.append(Text("The ring turns once every {turn}, its floor racing round at {speed} km/s. "
-                              "The nearest rim wall stands {rim} km away and {wall} km tall.",
-                              turn=turn, speed=speed, rim=rim, wall=f"{ring['rim_height_m'] / 1000:,.1f}"))
-        notes.append(Text("The light gives {flux} W/m² at its brightest and lights {share}% of each "
-                          "{cycle} cycle.", flux=f"{ring['lamp_wm2']:,.0f}",
-                          share=f"{ring['daylight_percent']:.0f}", cycle=_hours(ring["cycle_hours"])))
-        if setup.get("paired_light"):
-            notes.append(Text("The planet eclipses the ring on each crossing of its shadow. Planetshine lights the night."))
-        elif setup.get("ring_system") is not None:
+            if ring["lighter_percent"] >= 0.01:
+                notes.append(Text("Gravity here is {gravity} m/s², {share}% less than at sea level: spin "
+                                  "gravity weakens toward the ring's axis.",
+                                  gravity=f"{ring['gravity_ms2']:.3f}", share=f"{ring['lighter_percent']:.2f}"))
+            turn = _hours(ring["rotation_hours"])
+            speed = f"{ring['speed_kms']:,.2f}"
+            rim = f"{ring['rim_km']:,.1f}"
+            if ring["air_holder"] == "field":
+                notes.append(Text("The ring turns once every {turn}, its floor racing round at {speed} km/s. "
+                                  "A transparent air field stands at the open edge {rim} km away.",
+                                  turn=turn, speed=speed, rim=rim))
+            else:
+                notes.append(Text("The ring turns once every {turn}, its floor racing round at {speed} km/s. "
+                                  "The nearest rim wall stands {rim} km away and {wall} km tall.",
+                                  turn=turn, speed=speed, rim=rim, wall=f"{ring['rim_height_m'] / 1000:,.1f}"))
+            notes.append(Text("The light gives {flux} W/m² at its brightest and lights {share}% of each "
+                              "{cycle} cycle.", flux=f"{ring['lamp_wm2']:,.0f}",
+                              share=f"{ring['daylight_percent']:.0f}", cycle=_hours(ring["cycle_hours"])))
+        if setup.get("paired_light") is None and setup.get("ring_system") is not None:
             _root, system, ring_entry = setup["ring_system"]
             from .ring_system import (
                 DEFAULT_SYZYGY_DAYS, eclipse_attenuation_at_day, eclipse_context,
@@ -517,11 +591,7 @@ def light_at(setup, month: float, hour: float) -> np.ndarray:
         lit = lit_at(phase, hour / setup["day_hours"],
                      0.5 if setup["model"] == "orbital" else setup["cfg"].ring_daylight).astype(float)
         if light := setup.get("paired_light"):
-            angle = math.tau * ((hour / setup["day_hours"] + phase) % 1 - .5)
-            shadow_centre = math.pi if light.outside else 0
-            separation = np.arccos(np.clip(np.cos(angle - shadow_centre), -1, 1))
-            eclipsed = separation < light.eclipse_half_angle(.25 + (month + .5) / 12, grid.y2d_km)
-            return np.where((lit > 0) & ~eclipsed, 1.0, math.sqrt(light.planetshine))
+            return light.ring_night_brightness(lit, hour / setup["day_hours"], phase, month, grid.y2d_km)
         if setup.get("ring_system") is not None:
             _root, system, ring_entry = setup["ring_system"]
             from .ring_system import eclipse_attenuation_at_day, eclipse_context

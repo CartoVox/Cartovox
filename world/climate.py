@@ -1241,8 +1241,10 @@ class Climate:
         if self.ring_shadow is not None:
             q = self.ring_shadow.apply(q, float(decl), float(phase))
         if self.habitat_light is not None:
-            transmission, _ = self.habitat_light.planet_day(self.sun_lat2d[:, 0], phase)
-            q = q * transmission[:, None] + flux * self.habitat_light.ringshine / 2
+            lat_rad = self.sun_lat2d[:, 0]
+            transmission, _ = self.habitat_light.planet_day(lat_rad, phase)
+            ringshine = self.habitat_light.ringshine_at(lat_rad)
+            q = q * transmission[:, None] + flux * ringshine[:, None] * 0.5
         if self.host_light is not None:
             q = self.host_light.apply(q, float(decl), flux)
         return q

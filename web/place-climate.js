@@ -148,7 +148,7 @@
     const shadow = r => (r.ring_shadow ? r.ring_shadow.spans.map(([a, b]) => `${a}–${b}`).join(', ') : '—');
     /* On a doughnut planet, the hours the sun is up but hidden behind the
        far side of the ring (world/torus_world.py day_at). */
-    const doughnut = book.rows.some(r => r.shadow_hours != null);
+    const doughnut = !ringed && book.rows.some(r => r.shadow_hours != null);
     const hidden = r => (r.shadow_hours != null ? t('{hours} h', { hours: number(r.shadow_hours) }) : '—');
     const rows = book.rows.map(r => `<tr><th scope="row">${escape(r.label)}</th><td>${escape(number(r.first_day, 0))}</td>
       <td>${escape(r.sunrise || (r.polar === 'day' ? t('Sun never sets') : r.polar === 'night' ? t('Sun never rises') : '—'))}</td>
@@ -162,6 +162,36 @@
     ].sort((a, b) => a.day - b.day);
     const tides = said.tides;
     const ringSys = book.ring_system || null;
+    const paired = book.planet_ring || null;
+    const modeLabels = {
+      orbit: t('Orbiting habitat'),
+      inside: t('Inner surface · spin gravity'),
+      outside: t('Outer highway · planet gravity'),
+    };
+    const pairedHtml = paired ? `<div class="place-climate-system">
+      <h3>${escape(t('Planet + ring sky'))}</h3>
+      <p>${escape(paired.body === 'planet'
+        ? t('{ring} ({mode}) · peak shadow {hours} h/day · ringshine {shine} W/m²', {
+          ring: paired.ring_name || '',
+          mode: modeLabels[paired.habitat_mode] || paired.habitat_mode || '',
+          hours: number(paired.peak_shadow_hours || 0),
+          shine: number(paired.local_ringshine_wm2 || 0),
+        })
+        : paired.habitat_mode === 'outside'
+          ? t('{planet} below ({altitude} km altitude · {gravity} m/s² planet gravity · {day} h day)', {
+            planet: paired.planet_name || '',
+            altitude: number(paired.altitude_km || 0, 0),
+            gravity: number(paired.floor_gravity_ms2 || 0),
+            day: number(paired.ring_day_hours || 0),
+          })
+          : t('{planet} overhead ({angle}° across) · eclipse {low}–{high} h/cycle · planetshine {shine} W/m²', {
+            planet: paired.planet_name || '',
+            angle: number(paired.planet_angular_diameter_deg || 0),
+            low: number(paired.eclipse_min_hours || 0),
+            high: number(paired.eclipse_max_hours || 0),
+            shine: number(paired.planetshine_wm2 || 0),
+          }))}</p>
+    </div>` : '';
     const ringSysHtml = ringSys ? `<div class="place-climate-system">
       <h3>${escape(t('Ring system cycle'))}</h3>
       <p>${escape(t('Syzygy every {days} days ({system} · {ring}).', {
@@ -173,7 +203,7 @@
         : ''}</p>
     </div>` : '';
     return `<figure class="place-climate-figure"><img alt="${escape(t('Daylight through the year at {place}', { place: book.place.name }))}" src="${escape(fileUrl(current, 'almanac', 'svg'))}"></figure>
-      ${ringSysHtml}
+      ${pairedHtml}${ringSysHtml}
       <div class="place-climate-box" tabindex="0" role="region" aria-label="${escape(t('The sun through the year'))}"><table>
       <thead><tr><th scope="col">${escape(t('Month'))}</th><th scope="col">${escape(t('From day'))}</th><th scope="col">${escape(t('Sunrise'))}</th><th scope="col">${escape(t('Sunset'))}</th><th scope="col">${escape(t('Daylight hours'))}</th><th scope="col">${escape(t('Noon sun'))}</th>${twin ? `<th scope="col">${escape(t('Second sun'))}</th>` : ''}${ringed ? `<th scope="col">${escape(t('Behind the rings'))}</th>` : ''}${doughnut ? `<th scope="col">${escape(t('Behind the ring'))}</th>` : ''}</tr></thead>
       <tbody>${rows}</tbody></table></div>

@@ -316,9 +316,6 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
         detail = "sketch"
 
     planet = None
-    if paired:
-        from .planet_ring import planet_record
-        planet = planet_record(raw.get("planet"), raw.get("habitat_mode"), system_seed, detail)
 
     preset = str(raw.get("preset") or "custom").strip().lower()
     if preset not in (*PRESETS, "custom"):
@@ -330,7 +327,11 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
         light_source = "orbital"
     if light_source not in _LIGHT_SOURCES:
         raise ValueError(Text("A ring system setting is outside its allowed range."))
-    default_flux = DEFAULT_ORBIT_WM2 if light_source == "orbital" else DEFAULT_LAMP_WM2
+    if paired:
+        from .ringworld import EARTH_WM2
+        default_flux = EARTH_WM2
+    else:
+        default_flux = DEFAULT_ORBIT_WM2 if light_source == "orbital" else DEFAULT_LAMP_WM2
     star_flux = _clean_number(
         raw_star.get("stellar_irradiance_wm2", default_flux),
         *LIMITS["stellar_irradiance_wm2"],
@@ -343,6 +344,10 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
         "stellar_irradiance_wm2": star_flux,
         "star_type": star_type,
     }
+    if paired:
+        from .planet_ring import planet_record
+        planet = planet_record(raw.get("planet"), raw.get("habitat_mode"), system_seed, detail,
+                               star_flux=star_flux)
 
     raw_clock = raw.get("clock") if isinstance(raw.get("clock"), Mapping) else {}
     syzygy_days = _clean_number(raw_clock.get("syzygy_days", DEFAULT_SYZYGY_DAYS), 1.0, 100000.0)
@@ -427,7 +432,7 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
 
         if paired:
             from .planet_ring import habitat_settings
-            options = habitat_settings(planet, raw["habitat_mode"], item, options)
+            options = habitat_settings(planet, raw["habitat_mode"], item, options, star_flux=star_flux)
         norm_settings = ring_settings(options)
         radius_km, width_km, mapped_length_km, spin = _ring_geometry(norm_settings)
 
@@ -460,7 +465,7 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
     else:
         active_id = primary_id
 
-    return {
+    result = {
         **({"system_mode": "planet_ring", "habitat_mode": raw["habitat_mode"], "planet": planet, "language": language(raw.get("lang", "en"))} if paired else {}),
         "schema_version": SCHEMA_VERSION,
         "name": system_name,
@@ -474,6 +479,12 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
         "active_ring_id": active_id,
         "rings": rings,
     }
+    if paired:
+        from .planet_ring import tether_specs
+        tethers = tether_specs(result)
+        if tethers:
+            result["tethers"] = tethers
+    return result
 
 
 def system_members(system):
@@ -1141,7 +1152,16 @@ def public_record(world_dir: str, system: Mapping[str, Any] | None = None,
         "rings": rings_out,
     }
     if data.get("system_mode") == "planet_ring":
-        out.update(system_mode="planet_ring", habitat_mode=data["habitat_mode"], planet=dict(data["planet"]))
+        from .planet_ring import physics_summary, tether_specs
+        tethers = list(data.get("tethers") or tether_specs(data))
+        out.update(
+            system_mode="planet_ring",
+            habitat_mode=data["habitat_mode"],
+            planet=dict(data["planet"]),
+            physics=physics_summary(data),
+        )
+        if tethers:
+            out["tethers"] = tethers
     if story is not None:
         out["shared_story_summary"] = story
     return out
@@ -1212,10 +1232,17 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
         totals = {key: sum(row[key] for row in rows) for key in keys}
         totals["biomes"] = len(biomes)
         totals["highest_peak_m"] = max(row["highest_peak_m"] for row in rows)
-    return {
+    planet_card = None
+    if system.get("system_mode") == "planet_ring":
+        planet_row = next((r for r in rows if r["id"] == "planet"), {})
+        planet_card = {**dict(system["planet"]), **planet_row}
+    out = {
         "name": str(system.get("name") or ""),
-        **({k: system[k] for k in ("system_mode", "habitat_mode", "planet")}
-           if system.get("system_mode") == "planet_ring" else {}),
+        **({
+            "system_mode": "planet_ring",
+            "habitat_mode": system["habitat_mode"],
+            "planet": planet_card,
+        } if system.get("system_mode") == "planet_ring" else {}),
         "ring_count": len(system["rings"]),
         "preset": str(system.get("preset") or "custom"),
         "primary_ring_id": str(system.get("primary_ring_id") or ""),
@@ -1226,6 +1253,12 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
         "rings": [r for r in rows if not system.get("planet") or r["id"] != "planet"],
         "totals": totals,
     }
+    if system.get("system_mode") == "planet_ring":
+        from .planet_ring import tether_specs
+        tethers = list(system.get("tethers") or tether_specs(system))
+        if tethers:
+            out["tethers"] = tethers
+    return out
 
 
 def system_dossier_markdown(world_dir: str) -> str:
@@ -1258,10 +1291,67 @@ def system_dossier_markdown(world_dir: str) -> str:
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     if system.get("planet"):
+        from .planet_ring import physics_summary, tether_specs
         planet = system["planet"]
-        lines = [f"# {system['name']}", "", f"## {planet['name']}", "",
-                 f"R = {planet['radius_km']:,.1f} km · {planet['gravity']:.2f} m/s²", "",
-                 *lines[-2:]]
+        phys = physics_summary(system)
+        mode_labels = {
+            "orbit": "Orbiting habitat",
+            "inside": "Inner surface · spin gravity",
+            "outside": "Outer highway · planet gravity",
+        }
+        mode_str = mode_labels.get(str(system.get("habitat_mode") or ""), str(system.get("habitat_mode") or ""))
+        lines = [
+            f"# {system['name']}",
+            "",
+            "## Planet + ring",
+            "",
+            f"- **Habitat mode:** {mode_str}",
+            f"- **Shared star:** {float(star.get('stellar_irradiance_wm2') or 1361.0):,.0f} W/m²",
+            f"- **Story:** {'Shared across both bodies' if shared else 'Independent per body'}",
+            "",
+            f"## {planet['name']}",
+            "",
+            f"- **Radius:** {planet['radius_km']:,.1f} km · **Gravity:** {planet['gravity']:.2f} m/s² · "
+            f"**Day:** {planet['day_length_hours']:g} h · **Axial tilt:** {planet['axial_tilt_deg']:g}°",
+            f"- **Ringshine (equatorial):** {phys['ringshine_wm2']:.1f} W/m²",
+            "",
+            "| Ring | Role | Radius (km) | Width (km) | Tilt (°) | Day (h) | Gravity (m/s²) | Land |",
+            "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+        for row in rings_by_radius(system):
+            plane = row.get("plane") or {}
+            spin = row.get("spin") or {}
+            folder = ring_dir(world_dir, row["id"])
+            flat = read_json(os.path.join(folder, "flat_world.json"), {}) or {}
+            land_pct = flat.get("land_share")
+            land_str = f"{float(land_pct) * 100:.1f}%" if isinstance(land_pct, (int, float)) else "—"
+            lines.append(
+                f"| {row['name']} | {row.get('role') or '—'} | {float(row.get('radius_km') or 0):,.1f} "
+                f"| {float(row.get('width_km') or 0):,.0f} | {float(plane.get('tilt_deg') or 0):.1f} "
+                f"| {float(spin.get('hours') or 0):.2f} | {float(spin.get('gravity_ms2') or 0):.2f} | {land_str} |"
+            )
+        if phys["habitat_mode"] == "outside":
+            tethers = list(system.get("tethers") or tether_specs(system))
+            if tethers:
+                lines.extend(["", "## Orbital tethers", ""])
+                for t_row in tethers:
+                    lines.append(f"- **{t_row['name']}:** 0°N, {t_row['lon']:g}° · {t_row['altitude_km']:,.0f} km tether")
+        else:
+            lines.extend([
+                "",
+                f"- **Planet eclipse:** {phys['eclipse_min_hours']:.2f}–{phys['eclipse_max_hours']:.2f} h per ring-day "
+                f"(equinox {phys['eclipse_equinox_hours']:.2f} h; planet {phys['planet_angular_diameter_deg']:.1f}° across)",
+                f"- **Planetshine:** {phys['planetshine_wm2']:.1f} W/m² visible (peak {phys['planetshine_peak_wm2']:.1f} W/m²) · "
+                f"{phys['planet_ir_wm2']:.1f} W/m² thermal IR",
+            ])
+        story = load_shared_story(world_dir) if shared else None
+        if story:
+            lines.extend(["", "## Shared story", ""])
+            for sp in story.get("spanning_peoples") or ():
+                lines.append(f"- **{sp['name']}:** {sp['summary']}")
+            for rt in story.get("inter_ring_routes") or ():
+                lines.append(f"- **{rt['name']}:** {rt['description']}")
+        return "\n".join(lines) + "\n"
     for row in rings_by_radius(system):
         plane = row.get("plane") or {}
         spin = row.get("spin") or {}
@@ -1314,6 +1404,15 @@ def sync_primary_root(world_dir: str, system: Mapping[str, Any]) -> dict[str, An
         "primary_ring_id": primary_id,
         "shared_story": bool(system.get("shared_story", False)),
         "clock": dict(system.get("clock") or {}),
+        **({
+            "system_mode": "planet_ring",
+            "habitat_mode": system["habitat_mode"],
+            "planet": {
+                "id": system["planet"]["id"],
+                "name": system["planet"]["name"],
+                "radius_km": system["planet"]["radius_km"],
+            },
+        } if system.get("system_mode") == "planet_ring" else {}),
     }
     atomic_write_json(os.path.join(world_dir, "flat_world.json"), root_flat)
 
@@ -1331,6 +1430,15 @@ def sync_primary_root(world_dir: str, system: Mapping[str, Any]) -> dict[str, An
         "primary_ring_id": primary_id,
         "shared_story": bool(system.get("shared_story", False)),
         "clock": dict(system.get("clock") or {}),
+        **({
+            "system_mode": "planet_ring",
+            "habitat_mode": system["habitat_mode"],
+            "planet": {
+                "id": system["planet"]["id"],
+                "name": system["planet"]["name"],
+                "radius_km": system["planet"]["radius_km"],
+            },
+        } if system.get("system_mode") == "planet_ring" else {}),
         "rings": [
             {
                 "id": row["id"],
@@ -1366,8 +1474,14 @@ def build_ring_config(ring: Mapping[str, Any], ring_out_dir: str,
     if context and context[1].get("system_mode") == "planet_ring":
         planet = context[1]["planet"]
         # One common orbital year, counted in the local days of each body.
-        cfg = dataclasses.replace(cfg, year_length_days=planet["year_length_days"] *
-                                  planet["day_length_hours"] / ring["spin"]["hours"])
+        # Keep day_length_hours and year_length_days consistent so flat_climate's
+        # year_seconds() equals the planet's real orbital period.
+        day_lo, day_hi = LIMITS["day_length_hours"]
+        yr_lo, yr_hi = LIMITS["year_length_days"]
+        ring_day_h = min(max(float(ring["spin"]["hours"]), float(day_lo)), float(day_hi))
+        planet_year_h = float(planet["year_length_days"]) * float(planet["day_length_hours"])
+        ring_year_d = min(max(planet_year_h / ring_day_h, float(yr_lo)), float(yr_hi))
+        cfg = dataclasses.replace(cfg, day_length_hours=ring_day_h, year_length_days=ring_year_d)
     cfg, adjustments = enforce_studio_quality(cfg, tier=str(ring.get("detail") or "sketch"))
     cfg, mem_adjustments = resolve_memory(cfg, memory_profile)
     adjustments.update(mem_adjustments)
@@ -1427,12 +1541,18 @@ def build_system(system: Mapping[str, Any], out_dir: str, *,
     total = len(rings) + int(bool(planet))
     if planet:
         from .planet_ring import build_planet, place_elevators
+        step_planet = Text("Building planet {name}…", name=planet["name"])
+        if progress_callback is not None:
+            progress_callback(0.0, step_planet)
         if persisted["habitat_mode"] == "outside":
             place_elevators(ring_dir(out_dir, planet["id"]), persisted)
         build_planet(planet, ring_dir(out_dir, planet["id"]), memory_profile, log_callback,
-                     (lambda frac, stage: progress_callback(frac / total, stage)) if progress_callback else None,
+                     (lambda frac, _stage: progress_callback(max(0.0, min(1.0, float(frac))) / total, step_planet))
+                     if progress_callback else None,
                      cancel_callback)
-    say(f"ring system '{persisted['name']}': {total} rings around one {persisted['star']['light_source']} star")
+        say(f"planet + ring '{persisted['name']}': {planet['name']} + {rings[0]['name']} ({persisted['habitat_mode']})")
+    else:
+        say(f"ring system '{persisted['name']}': {total} rings around one {persisted['star']['light_source']} star")
 
     primary_id = str(persisted["primary_ring_id"])
     primary_cfg = None

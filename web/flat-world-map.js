@@ -203,6 +203,8 @@
     const settings = card.workshop?.settings || {};
     const system = card.ring_system || null;
     const activeRing = system?.active_ring || null;
+    const pairedPhys = system?.planet ? (card.ring_system_lighting || system.physics || null) : null;
+    const isOutside = Boolean(system?.planet && system.habitat_mode === 'outside');
     return [
       ...(system && activeRing ? [
         [t(system.planet ? 'Planet + ring' : 'Ring system'), system.name || ''],
@@ -210,10 +212,26 @@
           [t('Habitat mode'), t({inside: 'Inner surface · spin gravity', outside: 'Outer highway · planet gravity',
             orbit: 'Orbiting habitat'}[system.habitat_mode])]] : []),
         [t('Ring'), activeRing.name || ''],
-        ...(activeRing.role ? [[t('Ring role'), t(ROLE_WORDS[activeRing.role] || activeRing.role)]] : []),
+        ...(!system.planet && activeRing.role ? [[t('Ring role'), t(ROLE_WORDS[activeRing.role] || activeRing.role)]] : []),
         [t('Plane tilt (°)'), grouped(activeRing.plane?.tilt_deg || 0, 1)],
-        [t('Story'), t(system.shared_story ? 'Shared across all rings' : 'Independent per ring')],
-        ...(system.shared_story_summary ? [[t('Inter-ring links'), t('{peoples} spanning peoples · {routes} routes', {
+        ...(pairedPhys && isOutside ? [
+          [t('Altitude above planet'), Units.format('distance-km', pairedPhys.altitude_km || 0)],
+          [t('Orbital tethers'), grouped(pairedPhys.tether_count || system.tethers?.length || 0)],
+        ] : []),
+        ...(pairedPhys && !isOutside ? [
+          [t('Planet eclipse'), t('{low}–{high} h per cycle', {
+            low: grouped(pairedPhys.eclipse_min_hours || 0, 2),
+            high: grouped(pairedPhys.eclipse_max_hours || 0, 2),
+          })],
+          [t('Planetshine'), t('{visible} W/m² visible · {ir} W/m² thermal', {
+            visible: grouped(pairedPhys.planetshine_wm2 || 0, 1),
+            ir: grouped(pairedPhys.planet_ir_wm2 || 0, 1),
+          })],
+        ] : []),
+        [t('Story'), t(system.planet
+          ? (system.shared_story ? 'Shared across planet and ring' : 'Independent per body')
+          : (system.shared_story ? 'Shared across all rings' : 'Independent per ring'))],
+        ...(system.shared_story_summary ? [[t(system.planet ? 'Shared links' : 'Inter-ring links'), t('{peoples} spanning peoples · {routes} routes', {
           peoples: grouped(system.shared_story_summary.spanning_peoples_count || 0),
           routes: grouped(system.shared_story_summary.inter_ring_routes_count || 0),
         })]] : []),
@@ -250,14 +268,14 @@
         ] : [[t('Circumference'), Units.format('distance-km', card.ringworld.circumference_km)]]),
         [t('Belt width'), Units.format('distance-km', card.ringworld.width_km)],
         [t('Surface gravity (m/s²)'), grouped(card.ringworld.gravity_ms2, 2)],
-        [t('Spin period (hours)'), grouped(card.ringworld.rotation_hours, 2)],
+        [t(isOutside ? 'Day length (hours)' : system?.habitat_mode === 'orbit' ? 'Orbital period (hours)' : 'Spin period (hours)'), grouped(card.ringworld.rotation_hours, 2)],
         [t('Radius'), Units.format('distance-km', card.ringworld.radius_km, { digits: 1 })],
-        ...(card.ringworld.rpm == null ? [] : [
+        ...(isOutside || card.ringworld.rpm == null ? [] : [
           [t('Revolutions per minute'), grouped(card.ringworld.rpm, 5)],
           [t('Rim speed'), Units.format('speed-kms', card.ringworld.speed_kms, { digits: 3 })],
-          [t('Gravity from spin (m/s²)'), grouped(card.ringworld.spin_gravity_ms2, 3)],
+          ...(system?.habitat_mode === 'orbit' ? [] : [[t('Gravity from spin (m/s²)'), grouped(card.ringworld.spin_gravity_ms2, 3)]]),
         ]),
-        ...engineeringFacts(card.ringworld),
+        ...(isOutside ? [] : engineeringFacts(card.ringworld)),
         ...(card.ringworld.physics_note ? [[t('Lore explanation (optional)'), card.ringworld.physics_note]] : []),
         [t('Spin direction'), t(card.ringworld.rotation_direction === 'retrograde' ? 'Retrograde' : 'Prograde')],
         [t('Shadow screens'), grouped(card.sun === 'orbital' || card.ringworld.daylight_fraction === 1 ? 0 : card.ringworld.screens)],
@@ -466,7 +484,9 @@
         btn.setAttribute('aria-pressed', String(active));
         btn.disabled = switchingRing;
         btn.textContent = ring.name || ring.id;
-        btn.title = t('Open {name}', {name: btn.textContent});
+        btn.title = ring.role === 'planet'
+          ? t('Open planet {name}', {name: btn.textContent})
+          : t('Open ring {name}', {name: btn.textContent});
         btn.addEventListener('click', () => selectRing(ring.id));
         host.append(btn);
       }
@@ -503,7 +523,9 @@
       const variant = el('ringworld-new-from-settings');
       if (variant) {
         variant.hidden = !card?.workshop || !card.ringworld;
-        const variantKey = system ? 'New ring system from these settings' : 'New ring from these settings';
+        const variantKey = system?.planet
+          ? 'New planet + ring from these settings'
+          : system ? 'New ring system from these settings' : 'New ring from these settings';
         variant.dataset.i18n = variantKey;
         variant.textContent = t(variantKey);
       }
@@ -1366,7 +1388,7 @@
         renderNight();
       });
       win.addEventListener?.('atlas:interface-language-changed', () => {
-        if (open()) renderCard();
+        if (open() || systemWorld) renderCard();
         renderHeightControls(true);
       });
     }

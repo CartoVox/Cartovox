@@ -7059,6 +7059,9 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-system-summary, .ring-system-caption-active { min-width: 0; overflow-wrap: anywhere; }
   .ring-system-star { fill: var(--warning); }
   .ring-system-star-halo { fill: color-mix(in srgb, var(--warning) 28%, transparent); }
+  .ring-system-planet { fill: var(--accent); stroke: var(--ink-2); stroke-width: 1.25; }
+  .ring-system-planet-halo { fill: color-mix(in srgb, var(--accent) 20%, transparent); }
+  .ring-system-tether { stroke: var(--ink-2); stroke-width: 1.25; stroke-dasharray: 3 2; }
   .ring-system-orbit { fill: none; stroke: var(--ink-3); stroke-width: 1.5; }
   .ring-system-orbit-active { stroke: var(--accent); stroke-width: 2.75; }
   .ring-system-cost[data-warning="cost"] { color: var(--danger); font-weight: 600; }
