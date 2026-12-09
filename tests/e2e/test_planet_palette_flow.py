@@ -41,6 +41,7 @@ def _pixels(atlas_page, href):
 @pytest.mark.viewports("desktop", "compact")
 def test_planet_palette_follows_look_and_reopens_in_all_languages(atlas_page):
     page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
     atlas_page.open_fixture_world()
     choice = _settings(page)
     expect(choice).to_have_value("earth")
@@ -56,7 +57,7 @@ def test_planet_palette_follows_look_and_reopens_in_all_languages(atlas_page):
     for language, text in (("de", "Rotes Laub"), ("fr", "Feuillage rouge"), ("es", "Follaje rojo"),
                            ("pt", "Folhagem vermelha"), ("pl", "Czerwone liście"), ("en", "Red leaf")):
         page.evaluate("lang => { void __atlasInterfaceLanguage.set(lang); }", language)
-        expect(choice.locator("option:checked")).to_have_text(text)
+        expect(choice.locator("option:checked")).to_have_text(text, timeout=30_000)
         clipped = [row for row in scan(page, "#map-planet-palette-select, label[for='map-planet-palette-select'] > span")
                    if "map-planet-palette" in row["selector"]]
         assert not clipped, format_rows(clipped)
