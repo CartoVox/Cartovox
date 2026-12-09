@@ -120,7 +120,7 @@ def reference_lengths(parts, shape):
     return weights
 
 
-def longest_course(weights, wet, terminal, receiver):
+def longest_course(weights, wet, terminal, receiver, arms=None):
     """Most reference kilometres within one cell of one wet route to the outlet.
 
     Each bit represents a source cell. Union along a downstream chain counts
@@ -137,6 +137,34 @@ def longest_course(weights, wet, terminal, receiver):
                 if wet[y, x % w]:
                     index = y * w + x % w
                     nearby[index] = nearby.get(index, 0) | (1 << bit)
+    if arms:
+        # Score each alternative path separately. Two arms of a delta cannot
+        # pool their kilometres to pass the course threshold.
+        memo = {}
+        for start in nearby:
+            stack = [(start,False)]
+            while stack:
+                cell, visited = stack.pop()
+                if cell in memo:
+                    continue
+                successors = [int(receiver[cell]), *arms.get(cell, ())]
+                successors = [i for i in successors if i>=0 and (wet.flat[i] or terminal.flat[i])]
+                if not visited:
+                    stack.append((cell,True))
+                    stack.extend((i,False) for i in successors if i not in memo)
+                    continue
+                choices = {0} if terminal.flat[cell] else set()
+                for other in successors:
+                    choices.update(memo[other])
+                local = nearby.get(cell,0)
+                options = sorted({bits|local for bits in choices},key=int.bit_count,reverse=True)
+                keep = []
+                for bits in options:
+                    if not any(bits & ~other == 0 for other in keep):
+                        keep.append(bits)
+                memo[cell] = keep
+        candidates = {bits for cell in nearby for bits in memo[cell]}
+        return covered_km(candidates,weights[reference])
     # A negative value denotes a dry gap, cycle or unrelated outlet.
     reaches = {}
     wet = wet.ravel()
@@ -159,9 +187,12 @@ def longest_course(weights, wet, terminal, receiver):
             if bits >= 0:
                 bits |= nearby.get(cell, 0)
             reaches[cell] = bits
+    return covered_km({reaches.get(cell,-1) for cell in nearby},weights[reference])
+
+
+def covered_km(candidates,values):
     best = 0.
-    values = weights[reference]
-    for bits in {reaches.get(cell, -1) for cell in nearby}:
+    for bits in candidates:
         if bits > 0:
             included = np.frombuffer(bits.to_bytes((len(values) + 7) // 8, "little"), np.uint8)
             indices = np.unpackbits(included, bitorder="little", count=len(values))
@@ -169,7 +200,7 @@ def longest_course(weights, wet, terminal, receiver):
     return best
 
 
-def river_scores(raw, saved, reference=None):
+def river_scores(raw, saved, reference=None, arms=None):
     land = saved["land"]
     wet = saved["is_river"] | saved["lake"]
     receiver = saved["channel_receiver"].ravel()
@@ -181,6 +212,9 @@ def river_scores(raw, saved, reference=None):
         outlet = outlet & (receiver.reshape(land.shape) < 0)
         to_sea = land.ravel() & (receiver >= 0) & ~land.ravel()[np.maximum(receiver, 0)]
         outlet.ravel()[to_sea] = True
+        for src,targets in (arms or {}).items():
+            if any(not land.flat[t] for t in targets):
+                outlet.flat[src] = True
     rows = []
     for parts, mouths in (atlas_rivers(reference) if reference else named_rivers(raw)):
         near = np.zeros_like(wet)
@@ -188,7 +222,7 @@ def river_scores(raw, saved, reference=None):
             r, c = cells(point, land.shape)
             near[max(0, r-2):min(h, r+3), (c + np.arange(-2, 3)) % w] = True
         weights = reference_lengths(parts, land.shape)
-        covered = longest_course(weights, wet, near & outlet, receiver)
+        covered = longest_course(weights, wet, near & outlet, receiver, arms)
         total = weights.sum()
         name = max(parts, key=lambda p: p[2].sum())[0]
         rows.append((name, round(total), float(100 * covered / total)))
@@ -220,7 +254,10 @@ def measure(world, raw, bundle_dir=None, river_reference=None):
         from tools.hydrolakes_shapes import FILENAME
         from tools.measure_earth_lakes import measure as measure_lakes
         lakes = measure_lakes(lake, raw / FILENAME, saved["lake_id"])
-        rivers = river_scores(raw, saved, river_reference)
+        graph=json.loads((world/'hydrology_graph.json').read_text())
+        splits=graph.get('lake_routing',{}).get('distributary_splits',[])
+        arms={int(r['cell']):(int(r['arm']),) for r in splits if 0<r['share']<1}
+        rivers = river_scores(raw, saved, river_reference, arms)
         return dict(shape=list(land.shape), observed_koppen_percent=float(100 * (koppen[valid] == expected[valid]).mean()),
                     koppen_coverage_percent=float(100 * valid.sum() / land.sum()),
                     igbp_class_match_percent=cover_agreement,

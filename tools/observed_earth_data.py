@@ -137,6 +137,12 @@ SOURCES = {
                    'Messager, M.L., Lehner, B., Grill, G., Nedeva, I. and Schmitt, O. (2016). '
                    'Nature Communications 7, 13603. https://doi.org/10.1038/ncomms13603. CC-BY-4.0.'),
     },
+    'swbd': {
+        'title': 'Shuttle Radar Topography Mission Water Body Data',
+        'url': 'https://data.nasa.gov/dataset/srtm-water-body-data',
+        'version': 'SRTM version 2.1 vector shorelines', 'license': 'Public domain (United States Government)',
+        'credit': 'SRTM Water Body Data from NASA and NGA, distributed by USGS EROS. Marine shorelines sampled at surveyed river mouths.',
+    },
     'sword': {
         'title': 'SWOT River Database (SWORD)',
         'url': 'https://doi.org/10.5281/zenodo.15299138',
@@ -182,7 +188,7 @@ def _download(url: str, path: Path, *, label: str = '') -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + '.part')
     print(f'downloading {label or path.name}...', flush=True)
-    with urllib.request.urlopen(url, timeout=300) as response, temporary.open('wb') as out:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent":"curl/8.0 (CartoVox reference data cutter)"}), timeout=300) as response, temporary.open('wb') as out:
         while True:
             block = response.read(1 << 20)
             if not block:
@@ -684,8 +690,9 @@ def _source_records(raw: Path) -> list:
         'noaa_normals': [raw / (name + '.mon.ltm.1991-2020.nc') for name in NOAA_VARIABLES.values()],
         'koppen': [raw / 'koppen_geiger_tif.zip'],
         'modis': sorted((raw / 'modis3').glob('*.png')),
+        'swbd': sorted((raw/'swbd').glob('*.zip')),
         'sword': [raw / 'SWORD_v17b_gpkg.zip'],
-        'natural_earth': [raw / (name + '.geojson') for name in (*NE_LAYERS.values(), ELEVATION_POINTS)],
+        'natural_earth': [raw / (name + '.geojson') for name in (*NE_LAYERS.values(), ELEVATION_POINTS, "ne_10m_land")],
     }
     records = []
     for key, record in SOURCES.items():
@@ -813,7 +820,8 @@ def build(raw: Path, out: Path) -> dict:
     names['names']['islands'], names['masks']['islands'] = islands, island_mask
     levels, quick_lakes = observed_lakes(raw, names)
     from tools.sword_channels import cut, URL, ARCHIVE
-    sword = cut(_download(URL, raw / ARCHIVE), HEIGHT)
+    from tools.earth_estuaries import Coast
+    sword = cut(_download(URL, raw / ARCHIVE), HEIGHT, Coast(raw, _download, HEIGHT))
 
     river_rank = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
     for feature in rivers['features']:

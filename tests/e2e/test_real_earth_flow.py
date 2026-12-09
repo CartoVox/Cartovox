@@ -82,3 +82,25 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
     assert payload['tier'] == tier and payload['physical_names'] == real_names
     expect(page.locator('#generation-modal')).to_be_visible()
     assert not any('/api/import-workshop/' in url for url in requests)
+
+
+@pytest.mark.viewports('desktop', 'compact')
+def test_observed_world_sources_reach_the_build_record_and_dossier(atlas_page):
+    from compendium_helpers import open_compendium_section
+    from world.real_earth import observed_sources
+    folder = atlas_page.server.world_dir
+    config = folder/'world_config.json'
+    config.write_text(json.dumps({**json.loads(config.read_text()), 'real_earth':'observed'}))
+    (folder/'WORLDBOOK.md').write_text('# Earth\n\n## Sources\n\n' +
+                                        '\n'.join('- '+credit for credit in observed_sources()))
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_panel().locator('.build-record-panel > summary').click()
+    record = page.locator('#world-build-record')
+    expect(record.get_by_role('heading',name='Observed Earth')).to_be_visible()
+    expect(record.get_by_role('heading',name='Sources')).to_be_visible()
+    atlas_page.open_workspace('write','dossier')
+    open_compendium_section(page,'world')
+    dossier = page.locator('#world-reference-dossier')
+    for source in ('ETOPO','TerraClimate','NOAA PSL','Beck','MODIS','Natural Earth','HydroLAKES','SWOT'):
+        expect(dossier).to_contain_text(source)

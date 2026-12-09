@@ -75,16 +75,29 @@ def settle(water):
     surface.ravel()[wet] = levels[ids[wet]]
     native = native_drainage(g, surface, water.land).receiver
     down = receivers(g, water.elev, water.land, obs.downstream, obs.channels, ids.reshape(shape), native)
-    layers = forest_layers(down)
+    arms = getattr(obs, "branches", None)
+    if arms is None:
+        arms = np.array([], np.intp), np.array([], np.intp), np.array([], float)
+    split, arm, share = arms
+    layers = forest_layers(down, arms)
+    second = np.full(down.size, -1, np.int32)
+    fraction = np.zeros(down.size)
+    second[split], fraction[split] = arm, share
+    water.delta_routing = {
+        "arms": [
+            {"delta": i, "trunk": False, "cells": [int(s), int(t)], "share": float(q)}
+            for i, (s, t, q) in enumerate(zip(*arms))
+        ]
+    }
     order = np.concatenate(layers)
     season = prepare_hydrology_storage_cycle(
         SimpleNamespace(elevation=water.elev, land=water.land, areas=area * 1e6), water
     )
     sources = np.stack(
-        [np.where(wet, s['rain_m'].ravel() * area * 1e6, s['runoff_m3'].ravel()) for s in season.steps]
+        [np.where(wet, s["rain_m"].ravel() * area * 1e6, s["runoff_m3"].ravel()) for s in season.steps]
     )
     losses = np.stack(
-        [(s['evaporation_m'] + s['seepage_m']).ravel()[wet] * area[wet] * 1e6 for s in season.steps]
+        [(s["evaporation_m"] + s["seepage_m"]).ravel()[wet] * area[wet] * 1e6 for s in season.steps]
     )
     discharge = sources.copy()
     discharge[:, wet] -= losses
@@ -93,7 +106,9 @@ def settle(water):
     for band in layers:
         discharge[:, band] = np.maximum(0.0, discharge[:, band])
         take = band[down[band] >= 0]
-        np.add.at(discharge, (slice(None), down[take]), discharge[:, take])
+        fork = take[second[take] >= 0]
+        np.add.at(discharge, (slice(None), down[take]), discharge[:, take] * (1 - fraction[take]))
+        np.add.at(discharge, (slice(None), second[fork]), discharge[:, fork] * fraction[fork])
     drainage = forest_accumulate(down, np.where(land, area, 0.0), layers=layers).ravel()
     has = down >= 0
     target = np.maximum(down, 0)
@@ -102,7 +117,7 @@ def settle(water):
     direction = np.zeros(down.size, np.int8)
     match = adj[:, cells] == down[cells]
     if not match.any(axis=0).all():
-        raise ValueError('Non-local observed receiver')
+        raise ValueError("Non-local observed receiver")
     direction[cells] = match.argmax(axis=0)
     distance = np.zeros(down.size)
     distance[cells] = step_lengths_m(g, adj)[direction[cells], cells] / 1000
@@ -153,15 +168,20 @@ def settle(water):
     def totals(group, samples):
         return np.stack([np.bincount(group, weights=row, minlength=max_id + 1) for row in samples])
 
-    incoming = totals(ids[target[passed]], discharge[:, passed])
-    outgoing = totals(ids[passed], discharge[:, passed])
+    carried = discharge[:, passed] * (1 - fraction[passed])
+    incoming = totals(ids[target[passed]], carried)
+    outgoing = totals(ids[passed], carried)
+    cross = ids[split] != ids[arm]
+    carried = discharge[:, split[cross]] * share[cross]
+    incoming += totals(ids[arm[cross]], carried)
+    outgoing += totals(ids[split[cross]], carried)
     rain = totals(ids[wet], sources[:, wet])
     evaporation = totals(
-        ids[wet], [s['evaporation_m'].ravel()[wet] * area[wet] * 1e6 for s in season.steps]
+        ids[wet], [s["evaporation_m"].ravel()[wet] * area[wet] * 1e6 for s in season.steps]
     )
-    seep = totals(ids[wet], [s['seepage_m'].ravel()[wet] * area[wet] * 1e6 for s in season.steps])
+    seep = totals(ids[wet], [s["seepage_m"].ravel()[wet] * area[wet] * 1e6 for s in season.steps])
     wet_cells = np.flatnonzero(wet)
-    by_lake = wet_cells[np.argsort(ids[wet_cells], kind='stable')]
+    by_lake = wet_cells[np.argsort(ids[wet_cells], kind="stable")]
     for group in np.split(by_lake, np.flatnonzero(np.diff(ids[by_lake])) + 1):
         if not len(group):
             continue
@@ -172,7 +192,7 @@ def settle(water):
         exits = group[has[group] & (ids[target[group]] != i)]
         spill = int(exits[drainage[exits].argmax()]) if exits.size else -1
         outlet = int(down[spill]) if spill >= 0 else -1
-        regime = 'open' if outlet >= 0 else 'closed_fresh'
+        regime = "open" if outlet >= 0 else "closed_fresh"
         if outlet >= 0:
             water.lake_outlet.flat[outlet] = True
         volume = float(np.dot(area[group], depth) * 1e6)
@@ -187,7 +207,7 @@ def settle(water):
         water.lake_nodes.append(
             LakeNode(
                 id=pit,
-                basin_id=int(water.depression_id.flat[pit]) if hasattr(water, 'depression_id') else -1,
+                basin_id=int(water.depression_id.flat[pit]) if hasattr(water, "depression_id") else -1,
                 cells=np.column_stack(np.unravel_index(group, shape)),
                 regime=regime,
                 hydrologically_open=outlet >= 0,
@@ -207,24 +227,25 @@ def settle(water):
                 storage_change_m3yr=inc + direct - evap - leak - out,
                 residence_time_years=volume / max(out, inc, 1.0),
                 routing={
-                    'level_basis': 'HydroLAKES',
-                    'source_index': int(i),
-                    'surface_liquid_schema': 1,
-                    'direct_liquid_seasonal_m3': rain[:, i].tolist(),
+                    "level_basis": "HydroLAKES",
+                    "source_index": int(i),
+                    "surface_liquid_schema": 1,
+                    "direct_liquid_seasonal_m3": rain[:, i].tolist(),
                 },
             )
         )
     water.lake_routing = {
-        'model_version': 3,
-        'method': 'Observed lake footprints and levels; seasonal runoff on surveyed channels.',
-        'surface_liquid': {
-            'schema_version': 1,
-            'snow_model_version': int(water.snow_model_version),
-            'annual_field': 'surface_liquid_annual_mm',
-            'seasonal_fields': [f'surface_liquid_{s}_mm' for s in water.discharge_season_names],
+        "model_version": 3,
+        "distributary_splits": [dict(cell=int(s), arm=int(t), share=float(q)) for s, t, q in zip(*arms)],
+        "method": "Observed lake footprints and levels; seasonal runoff on surveyed channels.",
+        "surface_liquid": {
+            "schema_version": 1,
+            "snow_model_version": int(water.snow_model_version),
+            "annual_field": "surface_liquid_annual_mm",
+            "seasonal_fields": [f"surface_liquid_{s}_mm" for s in water.discharge_season_names],
         },
-        'season_weights': weights.tolist(),
-        'seconds_per_year': year,
-        'solved_basins': len(water.lake_nodes),
-        'limits': 'Discharge, evaporation and storage residuals are modelled. Surveyed levels prescribe lake extent.',
+        "season_weights": weights.tolist(),
+        "seconds_per_year": year,
+        "solved_basins": len(water.lake_nodes),
+        "limits": "Discharge, evaporation and storage residuals are modelled. Surveyed levels prescribe lake extent.",
     }

@@ -102,6 +102,9 @@ class Observations:
     shore_ids: np.ndarray | None = None
     coverage: np.ndarray | None = None
     channels: np.ndarray | None = None
+    marine: np.ndarray | None = None
+    edges: np.ndarray | None = None
+    branches: tuple | None = None
 
     @classmethod
     def load(cls, shape, read=_asset):
@@ -123,7 +126,9 @@ class Observations:
                        archive.get("sword_flow" if shape == (720, 1440) else "quick_sword_flow")
                        if shape in ((720,1440),(360,720)) else None,
                        _labels(archive[shore+"lake_shore_id"],shape) if shore+"lake_shore_id" in archive else None,
-                       _labels(archive[shore+"lake_sixteenths"],shape)/16 if shore+"lake_sixteenths" in archive else None)
+                       _labels(archive[shore+"lake_sixteenths"],shape)/16 if shore+"lake_sixteenths" in archive else None,
+                       marine=archive.get(shore+"marine_channel") if shape in ((720,1440),(360,720)) else None,
+                       edges=archive.get(shore+"sword_edges") if shape in ((720,1440),(360,720)) else None)
 
     def apply_climate(self, climate):
         """Use the land normals wherever measured. Oceans retain the circulation solver."""
@@ -228,14 +233,25 @@ def burn_water(grid, elevation, land, observed, lake_depth):
         # A mapped centreline crossing an estuary can start several cells
         # seaward of the ETOPO shoreline. Keep its connected watercourse up
         # to the final surveyed step. The receiving sea remains ocean.
+        marine = getattr(observed, "marine", None)
+        if marine is not None:
+            marine = marine & ~lake & observed.channels
+            land = land & ~marine
+            elevation = np.where(marine, np.minimum(-.05, elevation), elevation)
+            observed.downstream[marine] = -1
         tidal = (observed.downstream >= 0) & ~land
         land = land | tidal
         elevation = np.where(tidal, .05, elevation)
+    arms = None
+    if getattr(observed, 'edges', None) is not None:
+        from .observed_distributaries import select
+        arms = select(observed.downstream, observed.channels, land, lake, observed.edges)
+        observed.branches = arms
     level_table = np.zeros(int(observed.lakes.max()) + 1)
     for index in np.unique(observed.lakes[lake]):
         level_table[index] = observed.levels[str(index)]
     levels = level_table[observed.lakes]
-    ground = grade_channels(elevation, land, observed.downstream, lake, levels)
+    ground = grade_channels(elevation, land, observed.downstream, lake, levels, arms)
     # Rim and submerged floor remain distinct even on a one-cell lake.
     surface = np.where(lake, levels, -np.inf)
     rim = surface.copy()
@@ -251,7 +267,7 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     ground = np.where(land & ~lake, np.maximum(ground, rim), ground)
     # Regrade after the rim is set. A channel at the shore of a high
     # neighbouring lake can otherwise jump up onto that rim by kilometres.
-    ground = grade_channels(ground, land, observed.downstream, lake, levels)
+    ground = grade_channels(ground, land, observed.downstream, lake, levels, arms)
     ground[lake] = np.minimum(ground[lake], levels[lake] - lake_depth)
     # One geographic anchor per polygon component. An island or a thin
     # strait can split one named lake into several bowls at Quick resolution.
@@ -378,7 +394,7 @@ def _orient_channels(edges, labels, elevation, land):
     return receiver.reshape(land.shape), labels.reshape(land.shape)
 
 
-def grade_channels(elevation, land, receiver, lake, levels):
+def grade_channels(elevation, land, receiver, lake, levels, arms=None):
     """Cut downstream over DEM sills, then fill pits up to a step above their outlet."""
     from .surface_flow import forest_layers
     shape = land.shape
@@ -389,10 +405,16 @@ def grade_channels(elevation, land, receiver, lake, levels):
     ground[lake.ravel()] = levels[lake].ravel()
     down[~land.ravel() | lake.ravel()] = -1
     outlet_height = np.where(land.ravel(), ground, 0.)
-    bands = forest_layers(down)
+    bands = forest_layers(down,arms)
+    second = np.full(down.size,-1,np.int32)
+    if arms is not None:
+        second[arms[0]] = arms[1]
+    def edges(band):
+        primary = band[down[band]>=0]
+        fork = band[second[band]>=0]
+        return np.r_[primary,fork],np.r_[down[primary],second[fork]]
     for band in bands:
-        cells = band[down[band] >= 0]
-        target = down[cells]
+        cells,target = edges(band)
         dry = land.ravel()[target] & ~lake.ravel()[target]
         np.minimum.at(ground, target[dry], ground[cells[dry]] - .05)
     above_datum = land.ravel() & (np.asarray(elevation).ravel() >= 0.) & ~lake.ravel()
@@ -400,11 +422,10 @@ def grade_channels(elevation, land, receiver, lake, levels):
     # Keep the river above its receiving lake or sea, without levelling
     # the channel. Inland below-sea basins keep their own datum.
     for band in reversed(bands):
-        cells = band[down[band] >= 0]
-        target = down[cells]
+        cells,target = edges(band)
         base = np.where(land.ravel()[target] & ~lake.ravel()[target],
                         ground[target], outlet_height[target])
-        ground[cells] = np.maximum(ground[cells], base + .05)
+        np.maximum.at(ground,cells,base+.05)
     return ground.reshape(shape)
 
 

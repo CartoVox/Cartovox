@@ -202,3 +202,15 @@ def test_flux_audit_detects_changed_discharge_on_a_surveyed_world():
     assert check(fields,graph,model,6371.).status == 'pass'
     fields['discharge_annual_m3s'][0,1] *= 2
     assert check(fields,graph,model,6371.).status == 'error'
+
+
+def test_mapped_distributary_rejects_upstream_recapture_and_divides_by_width():
+    from world.observed_distributaries import select
+    down=np.array([[1,2,3,-1,5,-1]])
+    land=np.ones_like(down,bool)
+    mapped=land.copy()
+    edges=np.array([[1,2,50,90],[1,4,20,30],[2,1,80,100]])
+    s,t,f=select(down,mapped,land,~land,edges)
+    np.testing.assert_array_equal(s,[1])
+    np.testing.assert_array_equal(t,[4])
+    np.testing.assert_allclose(f,[.25])

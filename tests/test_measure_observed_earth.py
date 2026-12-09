@@ -121,3 +121,21 @@ def test_raw_class_reference_splits_the_source_pixels_crossing_a_model_cell_edge
     # outweighs its half neighbour on each of the two outer cells.
     got = majority_at(source, (1, 4), np.zeros(4, int), np.arange(4))
     assert got.tolist() == [1, 3, 3, 1]
+
+
+def test_fork_cannot_combine_coverage_from_two_disjoint_arms():
+    wet = np.ones((10,22),bool)
+    down = np.full(wet.size,-1,int)
+    def index(y,x):
+        return 22*y+x
+    branch=index(5,2)
+    for y in (2,8):
+        steps=[index(i,2) for i in (range(5,1,-1) if y==2 else range(5,9))]
+        steps += [index(y,x) for x in range(3,19)]
+        steps += [index(i,18) for i in (range(3,6) if y==2 else range(7,4,-1))]
+        down[steps[:-1]]=steps[1:]
+    weights=np.zeros(wet.shape)
+    weights[[2,8],5:16]=1
+    mouth=np.zeros_like(wet)
+    mouth[5,18]=True
+    assert measure.longest_course(weights.ravel(),wet,mouth,down,{branch:(index(4,2),)})==11
