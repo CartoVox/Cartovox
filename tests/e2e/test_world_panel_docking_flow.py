@@ -231,3 +231,16 @@ def test_tools_share_docks_and_keep_their_close_controls(atlas_page):
             grip.press('Space')
         close.click()
         expect(panel).to_be_hidden()
+
+
+@pytest.mark.viewports('compact', reason='an expanded planet card takes a sheet above the phone command bar')
+def test_open_planet_card_uses_a_phone_sheet(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    planet = page.locator('#world-planet')
+    if not planet.is_visible():
+        page.locator('#map-view-menu > summary').click()
+        page.locator('#btn-toggle-planet').click()
+    if planet.evaluate("el => el.classList.contains('is-folded')"):
+        planet.locator('#btn-unfold-planet:visible, #btn-fold-planet:visible').first.click()
+    check_panel(page, planet, 'bottom')

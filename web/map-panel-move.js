@@ -103,7 +103,7 @@
       if (p.dock) return p.dock;
       if (p.x || p.y) return 'floating';
       if (e.panel.classList.contains('preview-needs-dock')) return 'right';
-      if (e.key === 'world-planet' && !e.panel.classList.contains('is-folded')) return 'right';
+      if (e.key === 'world-planet' && !e.panel.classList.contains('is-folded')) return phone() ? 'bottom' : 'right';
       if (e.ambient) return 'home';
       return win.innerHeight < 480 && win.innerWidth > win.innerHeight ? 'right' : e.home;
     }
