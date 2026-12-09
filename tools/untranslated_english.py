@@ -181,6 +181,7 @@ QUIET_ERRORS = {
     ('web/deep-time-editor.js', 'Plate data is smaller than its declared dimensions'),
     ('web/deep-time-viewer.js', 'unreadable'),
     ('web/editor.js', 'unavailable'),
+    ('web/map-projection.js', 'Invalid Dymaxion net'),
     ('web/map-projection.js', 'The unfolding tree does not reach every face.'),
     ('web/map-sharpen.js', 'The ground here could not be sharpened'),
     ('web/map-sharpen.js', 'replaced'),
