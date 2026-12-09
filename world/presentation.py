@@ -893,7 +893,7 @@ def crosses_cut(projection: str, lon_a: Any, lat_a: Any, lon_b: Any, lat_b: Any)
         start = wrap_longitude(np.asarray(lon_a) - meridian)
         end = wrap_longitude(np.asarray(lon_b) - meridian)
         if projection == "orthographic":
-            return (np.abs(start) > 90) | (np.abs(end) > 90)
+            return np.broadcast_to((np.abs(start) > 90) | (np.abs(end) > 90), shape)
         seam = np.abs(end - start) > 180
         if projection == "goode-homolosine":
             lat_a, lat_b = np.asarray(lat_a), np.asarray(lat_b)

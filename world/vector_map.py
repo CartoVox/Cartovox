@@ -1996,7 +1996,6 @@ class _Builder:
                                     else f"{abs(row['value']):g}° {'E' if row['value'] >= 0 else 'W'}")
             layer.items.append(Lines(self.ids(f"marked {title}"), title, sheet, row["ink"],
                                      self.width_of(0.6), opacity=0.9, dash=(3.0, 2.0)))
-            start = sheet[0][0]
             if self.lens.projection in ATLAS_EXTENTS:
                 size = self.size(4.5)
                 for part in sheet:
@@ -2007,6 +2006,7 @@ class _Builder:
                                                  spot[0], spot[1], size, row["ink"], anchor=spot[2]))
                         break
                 continue
+            start = sheet[0][0]
             layer.items.append(Label(self.ids(f"marked name {title}"), title, float(start[0]) + 2.0,
                                      float(start[1]) - 1.5, self.size(4.5), row["ink"]))
         if self.wall:

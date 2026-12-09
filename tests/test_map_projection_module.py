@@ -112,7 +112,8 @@ def test_the_viewer_loads_the_lens_before_any_consumer_and_offers_the_choice():
     """)
     assert result is True
     catalog = (WEB / 'map-catalog.js').read_text(encoding='utf-8')
-    assert 'AtlasMapProjection?.setActive?.(view?.projection?.id' in catalog
+    assert "AtlasMapProjection?.setActive?.(view?.id === 'globes' ? 'equirectangular'" in catalog
+    assert ": view?.projection?.id || 'equirectangular'" in catalog
     assert '/presentation`' in catalog and "method: 'PATCH'" in catalog
     controls = (WEB / 'create-generation-controls.js').read_text(encoding='utf-8')
     assert "projection: node('header-map-projection')?.value" in controls and 'mapProjection' in controls

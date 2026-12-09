@@ -1092,9 +1092,7 @@
             regionOutline.value = saved.atlasRegionOutline;
           }
           const projection = node('header-map-projection');
-          if (projection && ['equirectangular', 'equal-earth', 'robinson', 'mollweide',
-            'mercator', 'gott', 'cahill', 'waterman', 'icosahedron']
-            .includes(saved.mapProjection)) {
+          if ([...(projection?.options || [])].some(option => option.value === saved.mapProjection)) {
             projection.value = saved.mapProjection;
           }
           for (const [id, key] of [

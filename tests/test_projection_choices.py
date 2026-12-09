@@ -106,7 +106,8 @@ def test_projection_export_embeds_identity_and_distortion_metadata(tmp_path):
 def test_projection_registry_is_deliberate_and_rejects_unknown_names():
     assert set(PROJECTION_SPECS) == {
         "equirectangular", "mercator", "equal-earth", "mollweide", "robinson", "gott",
-        "cahill", "waterman", "icosahedron"}
+        "cahill", "waterman", "icosahedron", "orthographic", "winkel-tripel", "sinusoidal",
+        "goode-homolosine"}
     assert projection_spec("equal_earth")["id"] == "equal-earth"
     # The View menu calls the simulation's own sheet Stretched.
     assert projection_spec("stretched")["id"] == "equirectangular"

@@ -158,7 +158,7 @@ def test_the_plan_offers_the_world_maps_projections(world):
     assert any(view["id"] == "relief" for view in body["views"])
     assert body["detail"]["enlarged"] and body["detail"]["fine_relief"]
     assert body["detail"]["grid_km"] == pytest.approx(2 * np.pi * 6100 / _fields()["elevation"].shape[1])
-    for bad in ({"subject": {"kind": "world", "projection": "orthographic"}},
+    for bad in ({"subject": {"kind": "world", "projection": "invented"}},
                 {"subject": {"kind": "world", "projection": "icosahedron-turn-p1"}}):
         with pytest.raises(lm.LargeMapError):
             lm.clean_request(bad)
@@ -166,7 +166,8 @@ def test_the_plan_offers_the_world_maps_projections(world):
     assert _hashes(world) == before
 
 
-@pytest.mark.parametrize("projection", ["equirectangular", "robinson", "cahill"])
+@pytest.mark.parametrize("projection", ["equirectangular", "robinson", "cahill",
+                                        "orthographic", "winkel-tripel", "sinusoidal", "goode-homolosine"])
 def test_other_projections_draw_whole_sheets(world, tmp_path, projection):
     request = _request(projection, size=1024, layers=["coast"], view="biomes")
     result = lm.export(str(world), request, str(tmp_path / f"{projection}.png"))

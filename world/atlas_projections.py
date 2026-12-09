@@ -57,9 +57,10 @@ def _goode_profile(lat):
             lower = 2 * mid + np.sin(2 * mid) < target
             low, high = np.where(lower, mid, low), np.where(lower, high, mid)
     theta = (low + high) / 2
-    cos_theta = np.where(np.abs(lat) >= _HALF_PI, 0.0, np.cos(theta))
-    return (np.where(polar, 2 * math.sqrt(2) / math.pi * cos_theta, np.cos(lat)),
-            np.where(polar, np.copysign(math.sqrt(2) * np.sin(theta) - _GOODE_OFFSET, lat), lat))
+    pole = np.abs(lat) >= _HALF_PI
+    scale = np.where(pole, 0, 2 * math.sqrt(2) / math.pi * np.cos(theta))
+    height = np.where(pole, EXTENTS["goode-homolosine"][1], math.sqrt(2) * np.sin(theta) - _GOODE_OFFSET)
+    return np.where(polar, scale, np.cos(lat)), np.where(polar, np.copysign(height, lat), lat)
 
 
 def _goode_inverse_profile(y):
@@ -160,6 +161,8 @@ def fraction_box_on_sheet(projection, box):
     if projection == "goode-homolosine":
         for fy in (y0, y1):
             y = (1 - 2 * fy) * EXTENTS[projection][1]
+            if y == 0:
+                continue
             scale, _ = _goode_inverse_profile(np.asarray(y))
             if not any(
                 (centre + (west - centre) * scale + 180) / 360 <= x0

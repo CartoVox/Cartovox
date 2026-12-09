@@ -141,7 +141,8 @@ def test_small_scale_bar_fits_and_letters_fractional_kilometres():
 
 
 @pytest.mark.parametrize("projection", ["equal-earth", "robinson", "mollweide", "gott",
-                                        "cahill", "waterman", "icosahedron"])
+                                        "cahill", "waterman", "icosahedron", "orthographic",
+                                        "winkel-tripel", "sinusoidal", "goode-homolosine"])
 @pytest.mark.parametrize("rows", [(0, 18), (3, 15)])
 def test_projected_label_coordinates_match_the_painted_geography(projection, rows):
     grid = _tiny_plate_inputs()[0]
@@ -166,7 +167,9 @@ def test_projected_label_coordinates_match_the_painted_geography(projection, row
     assert not lookup[2][0, 0]
 
 
-def test_world_projects_the_shared_base_before_placing_crisp_type(tmp_path):
+@pytest.mark.parametrize("projection", ["robinson", "orthographic", "winkel-tripel", "sinusoidal",
+                                        "goode-homolosine"])
+def test_world_projects_the_shared_base_before_placing_crisp_type(tmp_path, projection):
     (grid, cfg, elev, land, hydro, biome, canopy, civ, settle, names) = _tiny_plate_inputs()
     order = []
     real_project, real_labels = project_band, atlas._draw_labels
@@ -185,7 +188,7 @@ def test_world_projects_the_shared_base_before_placing_crisp_type(tmp_path):
             patch.object(atlas, "_draw_labels", side_effect=labels):
         atlas.render_atlas(grid, cfg, elev, land, hydro, biome, canopy,
                            str(tmp_path / "named.png"), civ=civ, settle=settle, names=names,
-                           width_px=420, mode="world", projection="robinson",
+                           width_px=420, mode="world", projection=projection,
                            companion_path=str(tmp_path / "bare.png"))
     assert order == ["geography", "labels"]
 

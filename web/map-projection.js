@@ -153,6 +153,7 @@
     if (projection === 'goode-homolosine') {
       return [y0, y1].every(fy => {
         const y = (1 - 2 * fy) * ATLAS_EXTENTS[projection].y;
+        if (y === 0) return true;
         const [scale] = goodeInverseProfile(y);
         return GOODE_LOBES.some(([west, east, south, , centre]) => (south === 0) === (y >= 0)
           && (centre + (west - centre) * scale + 180) / 360 <= x0

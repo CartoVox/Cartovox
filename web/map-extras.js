@@ -253,7 +253,7 @@
       }
       return d;
     };
-    const sampled = (lon, lat) => [...point(lon, lat), lon, lat];
+    const sampled = (lon, lat) => atlas ? [0, 0, lon, lat] : [...point(lon, lat), lon, lat];
     // Meridians run between the seam's two sides, never on the seam itself.
     const seam = centre - 180;
     const meridian = lon => {
@@ -2480,9 +2480,14 @@
       // The names already set: a later one stands clear of them as of a panel.
       const taken = [];
       const mercator = ['mercator', 'web-mercator'].includes(projection?.activeId?.());
+      const fits = projection?.isAtlasProjection?.(projection.activeId?.()) ? label => projection.atlasBoxOnSheet(
+        projection.activeId(),
+        (label.left + box.left - plate.left) / plate.width, (label.top + box.top - plate.top) / plate.height,
+        (label.right + box.left - plate.left) / plate.width, (label.bottom + box.top - plate.top) / plate.height,
+      ) : null;
       for (const row of rows) {
         if (row.axis === 'lat' && mercator && Math.abs(row.value) > 75.9) continue;
-        const spot = clearEntry(row, span, toScreen, box, taken);
+        const spot = clearEntry(row, span, toScreen, box, taken, fits);
         if (spot) placed.push({ ...row, x: spot[0], y: spot[1] });
       }
       while (grid.labelPool.length < placed.length) {
@@ -2510,7 +2515,7 @@
        kept (grid.covers) until a panel opens, closes or the view changes
        size. A name also stands clear of those already set (`taken`, which
        it joins). Null when the line shows nowhere clear. */
-    function clearEntry(row, span, toScreen, box, taken = []) {
+    function clearEntry(row, span, toScreen, box, taken = [], fits = null) {
       grid.covers ||= [];
       const width = labelWidth(row.text);
       const labelAt = (x, y) => (row.axis === 'lat'
@@ -2520,7 +2525,8 @@
       const clear = (lon, lat) => {
         const at = toScreen(lon, lat);
         const label = labelAt(at[0], at[1]);
-        return grid.covers.some(cover => meets(label, cover)) || taken.some(other => meets(label, other))
+        return (fits && !fits(label)) || grid.covers.some(cover => meets(label, cover))
+          || taken.some(other => meets(label, other))
           ? [NaN, NaN] : at;
       };
       for (let tries = 0; tries < 6; tries += 1) {
