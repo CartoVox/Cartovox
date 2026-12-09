@@ -255,19 +255,26 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
         page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing',
                                timeout=MAP_DRAW_TIMEOUT)
     if atlas_page.viewport['name'] == 'wide' and screen[0] in ('world-map', 'world-sculptor'):
-        # These fixed journeys show the Equal Earth world at fit. Decoded
-        # tiles alone can still leave the original picture under the ink.
+        # Equal Earth over 2048 CSS pixels replaces the original picture
+        # with a full-fit raster. A side dock can shrink this same window
+        # into the normal tile range, where the saved picture stays visible.
         page.wait_for_function("""() => {
           const drawing = state.mapViewportDrawing;
           const raster = document.querySelector('#map-viewport > .map-fit-raster:not([hidden])');
-          const ink = document.querySelector('#map-viewport .map-sharp-layer.is-fit-picture');
-          const preview = document.querySelector('#active-map-img.is-covered-fit-preview');
-          return !state.mapDetailPending && state.mapZoom === 1
+          const ink = document.querySelector('#map-viewport .map-sharp-layer');
+          const preview = document.querySelector('#active-map-img');
+          const ready = !state.mapDetailPending && state.mapZoom === 1
             && AtlasMapProjection.activeId() === 'equal-earth'
             && drawing?.view === 'relief' && drawing.tiles > 0
-            && drawing.tiles === drawing.width * drawing.height / drawing.tileSize ** 2
+            && ink?.querySelectorAll('.map-sharp-tile').length === drawing.tiles;
+          if (!ready || !preview?.complete || !preview.naturalWidth) return false;
+          const viewport = document.querySelector('#map-viewport');
+          if (viewport.clientWidth <= 2048) {
+            return !raster && !preview.classList.contains('is-covered-fit-preview');
+          }
+          return drawing.tiles === drawing.width * drawing.height / drawing.tileSize ** 2
             && raster?.width > 0 && raster.height > 0 && raster.getBoundingClientRect().width > 0
-            && ink && preview && ink.querySelectorAll('.map-sharp-tile').length === drawing.tiles;
+            && ink.classList.contains('is-fit-picture') && preview.classList.contains('is-covered-fit-preview');
         }""", timeout=MAP_DRAW_TIMEOUT)
     if screen[0] == 'world-render':
         assert page.locator('#render-preview-img').evaluate("""(image, compact) => {
