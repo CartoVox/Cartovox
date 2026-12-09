@@ -71,6 +71,9 @@ def test_menus_and_studios_are_indexed_from_the_page(palette):
         <nav id="codex-category-list"><div class="codex-nav-group" aria-labelledby="g-ref">
           <span id="g-ref">World reference</span>
           <a href="#" class="codex-nav-link" data-view="gazetteer">Gazetteer</a>
+          <button id="btn-open-magic" class="codex-authoring-link" data-lore-structured="magic_system">Magic system</button>
+          <button id="btn-open-pantheon" class="codex-authoring-link" data-lore-structured="pantheon">Pantheon</button>
+          <button id="btn-open-factions" class="codex-authoring-link" data-lore-structured="faction_chart">Faction org chart</button>
           <button id="btn-open-dynasty" class="codex-authoring-link">Dynasty &amp; succession</button>
         </div></nav>
         <section id="tab-chronicle" class="tab-view">

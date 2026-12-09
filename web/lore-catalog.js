@@ -306,6 +306,7 @@
     let editing = '';
     let composing = null;
     let structuredDraft = null;
+    let editOnLoad = null;
     let composingWorld = null;
     let highlight = '';
     // The highlighted entry is brought into view once, not on every redraw.
@@ -504,9 +505,10 @@
       }, control, t('Saving…'), t('{title} is written.', { title }));
     }
 
-    function openStructured(kind, row = null) {
+    function startStructured(kind, row = null) {
       const api_ = globalThis.AtlasLoreStructured;
-      if (!api_) return;
+      if (!api_?.KINDS.includes(kind)) return;
+      editOnLoad = null;
       composing = null;
       composingWorld = state.activeWorldId;
       if (row && row.structured) {
@@ -531,6 +533,10 @@
           parent: null,
         };
       }
+    }
+
+    function openStructured(kind, row = null) {
+      startStructured(kind, row);
       render();
       doc.getElementById?.('ls-title')?.focus?.();
     }
@@ -1110,13 +1116,52 @@
       const target = host();
       if (!target) return;
       const world = state.activeWorldId;
+      if (editOnLoad && editOnLoad.world !== world) editOnLoad = null;
       if (composingWorld !== world) { composing = null; structuredDraft = null; composingWorld = world; }
+      const typesOpen = Boolean(target.querySelector?.('.lore-chart-menu')?.open);
       target.replaceChildren();
       const page = element('div', null, { class: 'lore-catalog' });
       target.append(page);
       page.append(element('h1', t('Your lore')));
       if (!world) {
         page.append(element('p', t('Open a world to file its lore.')));
+        return;
+      }
+      const data = current();
+      let openedEntry = false;
+      if (editOnLoad?.world === world && data && !cache.pending) {
+        const row = data.entries.find(item => item.id === editOnLoad.entry);
+        editOnLoad = null;
+        if (row?.structured) {
+          editing = '';
+          startStructured(row.structured.kind, row);
+          openedEntry = true;
+        } else if (!row) {
+          editing = '';
+          message = t('No longer in this world');
+        }
+      }
+      page.append(element('p', message, { role: 'status', 'aria-live': 'polite', id: 'lore-catalog-status' }));
+      if (editOnLoad) {
+        page.append(element('p', cache.error || t('Reading your lore…'), { role: 'status' }));
+        return;
+      }
+      if (structuredDraft && globalThis.AtlasLoreStructured) {
+        page.append(globalThis.AtlasLoreStructured.createEditor(doc, {
+          draft: structuredDraft,
+          busy,
+          scopeControl: opts => scopeControl(doc, opts),
+          loadTargets,
+          onSave: (draft, control) => saveStructured(draft, control),
+          onCancel: () => {
+            const slug = structuredDraft.slug;
+            structuredDraft = null;
+            render();
+            const back = slug && doc.querySelector(`[data-lore-edit-structured="${CSS_ESCAPE('lore:note:' + slug)}"]`);
+            (back || doc.getElementById('lore-chart-types'))?.focus();
+          },
+        }));
+        if (openedEntry) doc.getElementById('ls-title')?.focus();
         return;
       }
       page.append(element('p', t('Regenerating the world never touches your lore.'),
@@ -1131,17 +1176,26 @@
       bring.addEventListener('click', () => context.openView?.('lore_import'));
       bar.append(write, bring);
       if (globalThis.AtlasLoreStructured) {
-        const structuredButtons = [
-          ['magic_system', 'Magic system', 'lore-structured-magic'],
-          ['pantheon', 'Pantheon', 'lore-structured-pantheon'],
-          ['faction_chart', 'Faction org chart', 'lore-structured-faction'],
+        const chartDoors = [
+          ['btn-open-magic', 'lore-structured-magic'],
+          ['btn-open-pantheon', 'lore-structured-pantheon'],
+          ['btn-open-factions', 'lore-structured-faction'],
         ];
-        for (const [kind, label, id] of structuredButtons) {
-          const btn = element('button', t(label), { type: 'button', class: 'btn btn-ghost btn-sm', id });
+        const types = element('details', null, { class: 'lore-chart-menu' });
+        types.open = typesOpen;
+        types.append(element('summary', t('Charts and magic'), { id: 'lore-chart-types',
+          class: 'btn btn-ghost btn-sm', title: t('Write a magic system, pantheon or faction chart') }));
+        for (const [doorId, id] of chartDoors) {
+          const door = doc.getElementById(doorId);
+          if (!door) continue;
+          const btn = element('button', t(globalThis.AtlasLoreStructured.KIND_LABELS[door.dataset.loreStructured]), {
+            type: 'button', class: 'btn btn-ghost btn-sm', id, title: door.title,
+          });
           btn.disabled = busy;
-          btn.addEventListener('click', () => openStructured(kind));
-          bar.append(btn);
+          btn.addEventListener('click', () => door.click());
+          types.append(btn);
         }
+        bar.append(types);
       }
       if (starters) {
         const template = element('button', t('Start from a template'), { type: 'button', class: 'btn btn-ghost btn-sm',
@@ -1155,19 +1209,7 @@
         bar.append(template, several);
       }
       page.append(bar);
-      page.append(element('p', message, { role: 'status', 'aria-live': 'polite', id: 'lore-catalog-status' }));
       if (composing) page.append(composer());
-      if (structuredDraft && globalThis.AtlasLoreStructured) {
-        page.append(globalThis.AtlasLoreStructured.createEditor(doc, {
-          draft: structuredDraft,
-          busy,
-          scopeControl: opts => scopeControl(doc, opts),
-          loadTargets,
-          onSave: (draft, control) => saveStructured(draft, control),
-          onCancel: () => { structuredDraft = null; render(); },
-        }));
-      }
-      const data = current();
       // A Compendium with only generated pages is offered the lore sets.
       const panel = starters?.element({ offer: Boolean(data) && !(data.entries || []).length && !needleOf() });
       if (panel) page.append(panel);
@@ -1249,35 +1291,25 @@
     /** Open the page on one entry, or on a new one (optionally of the whole
         world), from a link anywhere in the Compendium or a dossier's Edit. */
     function show({ entry = '', compose = null, edit = false, tag = null, structured = '' } = {}) {
-      // The Compendium's Studios group opens a new magic system, pantheon
-      // or faction chart in its editor here.
-      if (structured) {
-        highlight = '';
-        reveal = false;
-        editing = '';
-        message = '';
-        openStructured(structured);
-        context.openView?.('lore');
-        render();
-        // The redraw replaced the field openStructured focused.
-        doc.getElementById?.('ls-title')?.focus?.();
-        return;
-      }
+      editOnLoad = null;
       highlight = String(entry || '');
-      // The Compendium's index opens the page narrowed to one tag.
+      if (entry || structured || compose) tagFilter = '';
       if (tag !== null) tagFilter = String(tag || '');
       reveal = Boolean(highlight);
       editing = edit ? highlight : '';
-      structuredDraft = null;
-      if (edit && highlight && globalThis.AtlasLoreStructured) {
-        const match = (current()?.entries || []).find(row => row.id === highlight);
-        if (match?.structured) {
-          editing = '';
-          openStructured(match.structured.kind, match);
-          context.openView?.('lore');
-          return;
-        }
+      message = '';
+      if (structured) {
+        // A second door to the open editor must preserve the author’s draft.
+        if (composingWorld !== state.activeWorldId || structuredDraft?.kind !== structured) startStructured(structured);
+        context.openView?.('lore');
+        render();
+        doc.getElementById?.('ls-title')?.focus?.();
+        return;
       }
+      // A dossier or search hit may be the first visit to Your lore.
+      // Resolve its stable id when the catalogue arrives, including on reload.
+      structuredDraft = null;
+      if (edit && entry) editOnLoad = { world: state.activeWorldId, entry };
       if (compose) {
         composingWorld = state.activeWorldId;
         // 'world', or the entries a dossier's "Write lore about it" names.

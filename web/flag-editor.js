@@ -56,13 +56,6 @@
         if(!footer||footer.contains(event.target))return;
         if(event.target.getBoundingClientRect().bottom>footer.getBoundingClientRect().top)event.target.scrollIntoView({block:'nearest'});
       });
-      node('btn-open-flags')?.addEventListener('click',()=>{
-        group.dispatchEvent(new Event('atlas:lore-section-request', {bubbles:true}));
-        node('lore-editor').open=true;
-        group.open=true;
-        group.scrollIntoView({block:'start'});
-        load();
-      });
       group.addEventListener('input',event=>{if(event.target.matches('input,select')&&event.target.id!=='le-flag-realm-select')preview();});
       node('le-flag-realm-select').addEventListener('change',()=>{node('le-realm-select').value=node('le-flag-realm-select').value;node('le-realm-select').dispatchEvent(new Event('change',{bubbles:true}));});
       node('le-realm-select').addEventListener('change',()=>{if(group.open)load();});

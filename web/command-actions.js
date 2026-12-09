@@ -536,17 +536,15 @@
         known.add(key);
         out.push({
           id: `compendium:${key}`, group: 'Compendium', label,
+          previousId: link.dataset.loreStructured ? `lore:${link.dataset.loreStructured}`
+            : link.dataset.loreSection ? `ctl:${link.dataset.loreSection}` : null,
           hint: [uiText('Write'), uiText('Compendium'), heading(link.closest('.codex-nav-group'))]
             .filter(Boolean).join(' · '),
           purpose: purpose(link), keywords: link.getAttribute('data-search') || '',
           feature: true, needsWorld: true,
-          run: () => {
-            go('dossier');
-            after(() => {
-              const now = link.id ? doc.getElementById(link.id)
-                : doc.querySelector(`#codex-category-list .codex-nav-link[data-view="${link.dataset.view}"]`);
-              now?.click();
-            }, 80);
+          run: async () => {
+            await go('dossier');
+            link.click();
           },
         });
       });
@@ -575,24 +573,11 @@
     return out;
   }
 
-  /* What none of those menus holds: the lore editor's structured pages,
-     which its catalogue draws only while open, the planet's rings and
+  /* What none of those menus holds: the planet's rings and
      second star in Create, and the map's central meridian in Map
      appearance. */
   function extraCommands(context) {
     const { doc, go, after, click, advanced, uiText } = context;
-    const lorePage = (kind, label, id, keywords) => ({
-      id: `lore:${kind}`, group: 'Studio', label,
-      hint: [uiText('Write'), uiText('Compendium'), uiText('Your lore')].join(' · '),
-      keywords, feature: true, needsWorld: true,
-      run: () => {
-        go('dossier');
-        after(() => {
-          doc.querySelector('#codex-category-list .codex-nav-link[data-view="lore"]')?.click();
-          after(() => click(id), 160);
-        }, 80);
-      },
-    });
     const meridian = (id, label, keywords, act) => ({
       id: `view:${id}`, group: 'Map tool', label,
       hint: [uiText('World · Map'), uiText('Map appearance')].join(' · '),
@@ -607,9 +592,6 @@
       },
     });
     return [
-      lorePage('magic_system', 'Magic system', 'lore-structured-magic', 'magic rules costs sources practitioners'),
-      lorePage('pantheon', 'Pantheon', 'lore-structured-pantheon', 'gods deities pantheon tree faith'),
-      lorePage('faction_chart', 'Faction org chart', 'lore-structured-faction', 'faction organisation organization chart guild order'),
       { id: 'planet:rings', group: 'Control', label: 'Rings', hint: [uiText('Create'), uiText('Planet')].join(' · '),
         keywords: 'planetary rings ring shadow ringed planet', feature: true,
         run: () => advanced({ setting: 'rings_enabled' }) },
@@ -649,7 +631,8 @@
   function controlCommands(context) {
     const { doc, go, after, g, plainCaption, WORKSPACES, TAB_LABELS, TAB_OF_SECTION } = context;
     const out = [];
-    const seen = new Set();
+    const seen = new Set([...doc.querySelectorAll('#codex-category-list [data-lore-section]')]
+      .map(door => door.dataset.loreSection));
     doc.querySelectorAll('.tab-view label, .tab-view details > summary').forEach(node => {
       const section = node.closest('.tab-view');
       const tab = section ? TAB_OF_SECTION[section.id] : null;
@@ -687,6 +670,8 @@
             /* A collapsed group hides its controls behind a handle. */
             const collapsed = target.closest('.is-panel-collapsed');
             collapsed?.querySelector('.panel-collapse-toggle')?.click();
+            const section = target.closest('#lore-editor .le-group');
+            section?.dispatchEvent(new CustomEvent('atlas:lore-section-request', { bubbles: true }));
             g('revealControl')?.(target.id);
             if (target.tagName === 'DETAILS') target.open = true;
             after(() => target.focus?.({ preventScroll: true }), 260);

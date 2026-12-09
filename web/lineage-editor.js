@@ -125,12 +125,6 @@
           </div>
         </div>`;
       host.insertBefore(group, host.querySelector('.le-group'));
-      node('btn-open-lineages')?.addEventListener('click', () => {
-        group.dispatchEvent(new Event('atlas:lore-section-request', {bubbles: true}));
-        node('lore-editor').open = true;
-        group.scrollIntoView({block: 'start'});
-        load();
-      });
       group.addEventListener('toggle', ()=>{ if (group.open) load(); });
       node('le-tree-kind').addEventListener('change', ()=>{kind=node('le-tree-kind').value; selected=null; zoom=null; render();});
       node('le-tree-node').addEventListener('change', ()=>{ selected=node('le-tree-node').value; fill(); draw(); });

@@ -312,10 +312,6 @@
         ['Advanced', 'Raw JSON overrides', 'le-json'],
       ];
       const targets = new Map();
-      /* Arms, flags and the religion and language trees are opened from
-         the Compendium's Studios group: the Section list does not offer
-         them a second time, though it names the one shown. */
-      const STUDIO_SECTIONS = new Set(['le-arms', 'le-flags', 'le-lineages']);
       // The sections that edit the realm chosen in Realm details.
       const REALM_SECTIONS = new Set(['le-arms', 'le-diplomacy', 'le-regiments', 'le-markets']);
       function syncSections() {
@@ -348,9 +344,20 @@
             categories.set(category, group); options.push(group);
           }
           const option = make('option'); option.value = section.id; option.textContent = t(name);
-          option.hidden = STUDIO_SECTIONS.has(anchor);
           categories.get(category).append(option); targets.set(section.id, section);
         }
+        // The same index also opens tools with a home outside this desk.
+        // Reuse their buttons so subject choice and loading stay with the owner.
+        const studios = make('optgroup');
+        studios.label = t('Studios');
+        for (const door of nav.querySelectorAll('[data-codex-group="studios"] .codex-authoring-link:not([data-lore-section])')) {
+          const option = make('option');
+          option.value = door.id;
+          option.textContent = t(door.querySelector('[data-i18n]').dataset.i18n);
+          option.title = door.title;
+          studios.append(option);
+        }
+        options.push(studios);
         jump.replaceChildren(...options);
         // Visibility must be settled before the native editor toggle. A
         // saved preview can observe the disclosure opening before that event.
@@ -370,15 +377,39 @@
       // Native details toggle events arrive later than visibility observers.
       body.addEventListener('atlas:lore-section-request', event => {
         const section = event.target;
+        if (side.classList.contains('is-panel-collapsed')) side.querySelector('.panel-collapse-toggle')?.click();
         if (!targets.has(section.id)) syncSections();
         if (targets.get(section.id) === section) {
           if (event.detail?.opener) opener = event.detail.opener;
           showSection(section);
         }
       });
+      // Import/Export and the palette can invoke these same buttons from
+      // another workspace. Open the desk before presenting its selected form.
+      for (const door of nav.querySelectorAll('[data-lore-section]')) {
+        door.addEventListener('click', async () => {
+          if (!tab.classList.contains('active')) await win.switchTab('dossier');
+          const section = targets.get(door.dataset.loreSection);
+          if (!section || !tab.classList.contains('active')) return;
+          section.dispatchEvent(new win.CustomEvent('atlas:lore-section-request', {
+            bubbles: true, detail: { opener: door },
+          }));
+          editor.open = true;
+          body.scrollTop = 0;
+          jump.focus({ preventScroll: true });
+        });
+      }
       jump.addEventListener('change', () => {
         const section = targets.get(jump.value);
-        if (!section) return;
+        if (!section) {
+          const door = doc.getElementById(jump.value);
+          if (door && nav.contains(door)) {
+            jump.value = [...targets.values()].find(row => !row.hidden)?.id || '';
+            closeTools(true);
+            door.click();
+          }
+          return;
+        }
         showSection(section);
         headSize();
         if (body.scrollHeight > body.clientHeight) {
@@ -415,7 +446,7 @@
       } catch (error) { /* the button below says what failed */ }
       doc.getElementById('btn-dl-world-bible')?.click();
     });
-    /* A Studios link (Arms, Flag maker, the trees, Magic system...) opens
+    /* A Studios link (Arms, Flag maker, the trees) opens
        the Lore editor from the reference list. Focus goes into the desk, so
        Escape closes it, and comes back to that link afterwards. */
     editor.addEventListener('toggle', () => {
@@ -429,6 +460,10 @@
         }
       });
     });
+    nav.addEventListener('click', event => {
+      const door = event.target.closest('.codex-authoring-link');
+      if (door && !door.dataset.loreSection) closeTools();
+    }, true);
     function closeTools(restore = false) {
       for (const menu of [editor, transfers]) if (menu.open) {
         menu.open = false;

@@ -1,5 +1,7 @@
 """Each old export entry opens the one Import/Export page with that kind ticked."""
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -107,3 +109,19 @@ def test_writing_manuscript_atlas_seasonal_arms_and_recipe_open_pre_ticked(atlas
         page.locator("#settings-group-select").select_option("recipes")
     page.locator("#btn-open-import-export-recipe").click()
     _expect_open(page, ["recipe"])
+
+
+@pytest.mark.viewports("desktop", "laptop")
+def test_picture_import_from_world_opens_the_selected_realm_designer(atlas_page):
+    page = _page(atlas_page)
+    for door, section in [("arms", "le-arms"), ("flags", "le-flags")]:
+        atlas_page.open_workspace("world", "atlas")
+        page.locator("#btn-open-import-export-atlas").click()
+        dialog = page.locator("#import-export-page")
+        dialog.locator(f'[data-import-target="btn-open-{door}"]').click()
+        expect(dialog).to_be_hidden()
+        expect(page.locator("#tab-dossier")).to_have_class(re.compile(r"\bactive\b"))
+        desk = page.locator("#lore-editor")
+        expect(desk.locator(f"#{section}")).to_be_visible()
+        expect(desk.locator(".lore-desk-jump select").first).to_have_value(section)
+        expect(desk.locator("#le-flag-realm" if door == "flags" else "#le-arms-realm")).to_contain_text("Westreach")

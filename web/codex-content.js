@@ -539,6 +539,7 @@ function openLoreEditorForQuestion(question, slug) {
   const slugInput = doc.getElementById('le-note-slug');
   const noteInput = doc.getElementById('le-note-text');
   if (!editor || !slugInput || !noteInput) return;
+  slugInput.closest?.('.le-group')?.dispatchEvent(new CustomEvent('atlas:lore-section-request', { bubbles: true }));
   editor.open = true;
   if (realm && realmSelect) realmSelect.value = realm.id || realm.name;
   slugInput.value = slug;

@@ -779,7 +779,7 @@
     /* The commands a query finds, best first and grouped: the palette's
        list, and what the tests read. */
     function search(query) {
-      const recent = readRecent();
+      const recent = readRecent().map(id => all.find(cmd => cmd.previousId === id)?.id || id);
       const hasWorld = !!activeWorld();
       const typed = Boolean(normal(query));
       // "rain" is a thing to look at, "export pdf" a thing to do: a noun
@@ -2037,7 +2037,7 @@
     async function run(id) {
       await ensureFeatures();
       all = catalogue();
-      return all.find(cmd => cmd.id === id)?.run?.();
+      return all.find(cmd => cmd.id === id || cmd.previousId === id)?.run?.();
     }
 
     return Object.freeze({ init, dispose, open: openPalette, close: closePalette, catalogue, find, run, showCheat, showMessages });

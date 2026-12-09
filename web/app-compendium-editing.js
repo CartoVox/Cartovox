@@ -354,13 +354,7 @@
         await actions.switchTab('dossier');
         await services.loreEditorDomain.load();
         await services.provinceEditorDomain.render();
-        // Allow the Lore desk to register the mounted section.
-        await new Promise(resolve => window.requestAnimationFrame(resolve));
-        const editor = document.getElementById('lore-editor');
-        if (editor) editor.open = true;
-        const jump = document.querySelector('[aria-label="Jump to a Lore editor section"]');
-        if (jump) { jump.value = 'le-provinces'; jump.dispatchEvent(new Event('change', {bubbles: true})); }
-        document.getElementById('le-provinces-realm')?.focus();
+        openLoreEditorAt('le-provinces-realm');
       }
 
       /* The Lore editor's realm quick edit, opened on one realm: what the
@@ -368,17 +362,12 @@
       async function openRealmQuickEdit(loreId) {
         await actions.switchTab('dossier');
         await services.loreEditorDomain.load();
-        await new Promise(resolve => window.requestAnimationFrame(resolve));
-        const editor = document.getElementById('lore-editor');
-        if (editor) editor.open = true;
         const select = document.getElementById('le-realm-select');
         if (select && [...select.options].some(option => option.value === loreId)) {
           select.value = loreId;
           select.dispatchEvent(new Event('change', {bubbles: true}));
         }
-        const jump = document.querySelector('[aria-label="Jump to a Lore editor section"]');
-        if (jump) { jump.value = 'le-realm-select'; jump.dispatchEvent(new Event('change', {bubbles: true})); }
-        document.getElementById('le-realm-motto')?.focus();
+        openLoreEditorAt('le-realm-motto');
       }
 
       async function loadLoreOverrides() {

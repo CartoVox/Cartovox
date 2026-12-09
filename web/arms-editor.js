@@ -152,12 +152,6 @@
         const file = event.target.files?.[0];
         if (file) importPicture(file);
       });
-      // The Compendium's Studios group opens the arms beside the flag maker.
-      node('btn-open-arms')?.addEventListener('click', () => {
-        group.dispatchEvent(new Event('atlas:lore-section-request', {bubbles: true}));
-        node('lore-editor').open = true;
-        group.scrollIntoView({block: 'start'});
-      });
       // The lore editor rewrites the realm list whenever the world's lore is
       // read again: the arms follow.
       new MutationObserver(() => load()).observe(node('le-realm-select'), {childList: true});

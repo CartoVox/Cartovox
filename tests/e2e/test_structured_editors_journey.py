@@ -15,6 +15,7 @@ def _open_your_lore(atlas_page):
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
     open_compendium_section(page, "lore")
+    page.locator("#lore-chart-types").click()
     expect(page.locator("#lore-structured-magic")).to_be_visible(timeout=15_000)
     return page
 
@@ -110,3 +111,80 @@ def test_faction_org_chart_structured_editor_journey(atlas_page):
     expect(dossier_chart).to_be_visible(timeout=15_000)
     expect(dossier_chart.locator(".lore-org-node.is-root")).to_contain_text("Admiral Veyra")
     expect(dossier_chart.locator(".lore-org-children .lore-org-node")).to_contain_text("Captain Orin")
+
+
+def test_studio_palette_has_one_direct_door_per_structured_kind(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    for label, kind, door in [("Magic system", "magic_system", "magic"), ("Pantheon", "pantheon", "pantheon"),
+                              ("Faction org chart", "faction_chart", "factions")]:
+        page.keyboard.press("ControlOrMeta+k")
+        field = page.locator(".cmdk-input")
+        field.fill(label)
+        rows = page.locator(f'.cmdk-row[data-cmd-id="lore:{kind}"], '
+                            f'.cmdk-row[data-cmd-id="compendium:btn-open-{door}"]')
+        expect(rows).to_have_count(1)
+        rows.click()
+        expect(page.locator("#lore-structured-editor")).to_have_attribute("data-structured-kind", kind)
+        expect(page.locator("#ls-title")).to_be_focused()
+        page.locator("#ls-cancel").click()
+
+
+def test_saved_chart_opens_on_its_slug_from_search_and_stays_open_from_studios(atlas_page):
+    from tests.test_structured_lore_editors import _save_structured
+
+    from compendium_helpers import open_gazetteer_entry
+    from test_world_authoring_flow import open_tool
+
+    world = atlas_page.server.world_dir
+    _save_structured(str(world), "the-old-court", "The Old Court", {
+        "kind": "pantheon", "summary": "Before the flood",
+        "deities": [{"id": "d1", "name": "Aster"}],
+    })
+    saved = (world / "lore_overrides.json").read_bytes()
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    open_gazetteer_entry(page, "lore:note:the-old-court", "The Old Court")
+    page.locator("#gazetteer-more-button").click()
+    page.locator('[data-gazetteer-action="edit"]').click()
+    expect(page.locator("#ls-title")).to_have_value("The Old Court")
+    expect(page.locator("[data-ls-deity-name='0']")).to_have_value("Aster")
+    page.locator("#ls-summary").fill("Draft for the old court")
+    open_tool(page, "pantheon")
+    expect(page.locator("#ls-title")).to_have_value("The Old Court")
+    expect(page.locator("#ls-summary")).to_have_value("Draft for the old court")
+    expect(page.locator("#lore-structured-editor")).to_have_count(1)
+    page.locator("#ls-cancel").click()
+    assert (world / "lore_overrides.json").read_bytes() == saved
+
+
+def test_lore_section_picker_opens_each_studio_home_in_both_tool_depths(atlas_page):
+    from test_tongue_studio_flow import _seed_vahlen
+
+    page = atlas_page.page
+    _seed_vahlen(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "dossier")
+    page.emulate_media(reduced_motion="reduce")
+    editor = page.locator("#lore-editor")
+    jump = editor.locator(".lore-desk-jump select").first
+    for depth, theme in [("essentials", "light"), ("everything", "dark")]:
+        page.evaluate("depth => surfaceDepthDomain.set(depth)", depth)
+        atlas_page.set_theme(theme)
+        for target, home in [("le-arms", "#le-arms"), ("le-flags", "#le-flags"),
+                             ("le-lineages", "#le-lineages"), ("btn-open-token-composer", "#token-composer-dialog"),
+                             ("btn-open-dynasty", "#dynasty-dialog"), ("btn-open-tongue-studio", "#tongue-studio"),
+                             ("btn-open-magic", '[data-structured-kind="magic_system"]'),
+                             ("btn-open-pantheon", '[data-structured-kind="pantheon"]'),
+                             ("btn-open-factions", '[data-structured-kind="faction_chart"]')]:
+            if editor.get_attribute("open") is None:
+                editor.locator(":scope > summary").click()
+            jump.select_option(value=target)
+            expect(page.locator(home)).to_be_visible()
+            if target.startswith("le-"):
+                expect(jump).to_have_value(target)
+            elif home.startswith("#"):
+                page.locator(home).locator("[data-panel-close]").first.click()
+            else:
+                page.locator("#ls-cancel").click()
