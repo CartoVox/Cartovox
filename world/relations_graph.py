@@ -30,10 +30,11 @@ def graph(world_dir: str) -> Dict[str, Any]:
     edges: List[Dict[str, Any]] = []
     seen: set = set()
 
-    def node(node_id: str, name: str, group: str, kind_label: str, entry: bool) -> str:
+    def node(node_id: str, name: str, group: str, kind_label: str, entry: bool,
+             tags: Any = ()) -> str:
         if node_id not in nodes and len(nodes) < MAX_NODES:
             nodes[node_id] = {"id": node_id, "name": name, "group": group, "kind_label": kind_label,
-                              "entry": entry}
+                              "entry": entry, "tags": list(tags)}
         return node_id
 
     def edge(a: str, b: str, kind: str, label: str, colour: str = "", directed: bool = False) -> None:
@@ -51,7 +52,8 @@ def graph(world_dir: str) -> Dict[str, Any]:
         if entry.get("kind") in ("realms", "cultures", "characters", "tongues"):
             group = {"realms": "realm", "cultures": "culture", "characters": "character",
                      "tongues": "language"}[entry["kind"]]
-            node(entry["id"], entry.get("name") or entry["id"], group, entry.get("kind_label") or group, True)
+            node(entry["id"], entry.get("name") or entry["id"], group, entry.get("kind_label") or group, True,
+                 entry.get("tags") or ())
     realm_ids = by_kind.get("realms", {})
     culture_ids = by_kind.get("cultures", {})
 
@@ -215,7 +217,8 @@ def _web_stamp(root: str) -> Tuple[Any, ...]:
         names = []
     for name in names:
         batches.append((name, _files_stamp(os.path.join(imported, name, ".import"))))
-    return (input_stamp(root, ("world_lore.json", "lore_merges.json", "relations.json")),
+    return (input_stamp(root, ("world_lore.json", "lore_merges.json", "relations.json",
+                              "codex/tags.json")),
             _files_stamp(os.path.join(root, "codex", "characters"), ".md"), tuple(batches))
 
 

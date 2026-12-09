@@ -820,6 +820,11 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         facts.append(_fact("Also called", ", ".join(row["aliases"]), AUTHORED))
     if row.get("tags"):
         facts.append(_fact(Text("Tags"), " ".join(f"#{tag}" for tag in row["tags"]), AUTHORED))
+        try:
+            from .author_tags import by_name
+            row["tag_details"] = by_name(world_dir, row["tags"])
+        except Exception:  # noqa: BLE001 - a damaged tag file must not hide the lore
+            pass
     # The kind's own fields first, in its order, then the author's others.
     from .lore_templates import kind_fields
     fields = dict(row.get("fields") or {})
@@ -887,6 +892,7 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         "seasons": [], "senses": {}, "neighbours": [], "landmarks": [], "related": related,
         "pages": [{"path": row["path"], "title": row["title"], "label": label}] if row.get("path") else [],
         "figures": _picture_figures(row, row["title"]), "lexicon": [],
+        "tags": list(row.get("tag_details") or []),
         # Its other files (a PDF of the house rules, a letter), to download.
         "attachments": list(row.get("files") or []),
         "caveats": ["Written or imported by you. Change its category or what it applies to from Your lore in the Compendium."],

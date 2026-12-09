@@ -112,6 +112,16 @@ def get_gazetteer(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_tags(_world_id: str, world_dir: str, _query: Query,
+             _params: Mapping[str, str]) -> JsonResponse:
+    """Every author tag and the things that carry it (world/author_tags.py)."""
+    from world.author_tags import catalog
+    try:
+        return JsonResponse(catalog(world_dir))
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_omni_search(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> JsonResponse:
     """The command palette's search of everything the open world holds:

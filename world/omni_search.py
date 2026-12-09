@@ -52,7 +52,7 @@ MAX_BODY_PREFIX_KEYS = 600
 
 #: The palette's groups, in their order when two tie.
 GROUPS = ("places", "underworld", "city", "characters", "realms", "faiths", "magic",
-          "factions", "lore", "species", "chronicle", "manuscript", "views", "canvases")
+          "factions", "lore", "species", "chronicle", "manuscript", "views", "canvases", "tags")
 
 # --------------------------------------------------------------------------
 # Words
@@ -134,7 +134,7 @@ def _unlinked(value: Any) -> str:
 
 def record(kind: str, group: str, rid: str, title: Any, subtitle: Any = "", text: Any = "", *,
            kind_label: Any = "", lat: Any = None, lon: Any = None, open: Optional[Mapping[str, Any]] = None,
-           aliases: Iterable[Any] = (), rank: int = 0) -> Optional[Dict[str, Any]]:
+           aliases: Iterable[Any] = (), rank: int = 0, tags: Iterable[Any] = ()) -> Optional[Dict[str, Any]]:
     """One thing to find, or None when it has no title."""
     title = re.sub(r"\s+", " ", _unlinked(title)).strip()[:200]
     if not title:
@@ -146,6 +146,7 @@ def record(kind: str, group: str, rid: str, title: Any, subtitle: Any = "", text
         "text": _unlinked(text)[:MAX_TEXT],
         "aliases": " ".join(str(alias) for alias in aliases if alias)[:600],
         "open": dict(open or {}), "rank": int(rank or 0),
+        "tags": [str(tag) for tag in tags if tag][:24],
     }
     for key, value in (("lat", lat), ("lon", lon)):
         try:
@@ -330,7 +331,8 @@ def _gazetteer_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
         out.append(record(
             "gazetteer", group, entry["id"], entry.get("name"), subtitle,
             kind_label=entry.get("kind_label") or "", lat=entry.get("lat"), lon=entry.get("lon"),
-            open={"type": "gazetteer", "id": entry["id"]}, aliases=aliases, rank=entry.get("rank") or 0))
+            open={"type": "gazetteer", "id": entry["id"]}, aliases=aliases, rank=entry.get("rank") or 0,
+            tags=entry.get("tags") or ()))
     return out
 
 
@@ -351,7 +353,8 @@ def _lore_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
             " · ".join(part for part in (row.get("category_label"), scope) if part), body,
             kind_label=row.get("category_label") or "",
             open={"type": "gazetteer", "id": row["id"]},
-            aliases=[*row.get("aliases", ()), *(row.get("tags") or ()), search_terms(row.get("structured"))]))
+            aliases=[*row.get("aliases", ()), *(row.get("tags") or ()), search_terms(row.get("structured"))],
+            tags=row.get("tags") or ()))
     return out
 
 
@@ -407,7 +410,8 @@ def _chronicle_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
 
 def _manuscript_stamp(world_dir: str) -> Any:
     from .manuscript.base import HISTORY_DIR, NOVELS_DIR, TRASH_DIR
-    return _tree(os.path.join(world_dir, NOVELS_DIR), skip=(HISTORY_DIR, TRASH_DIR, "_trash"))
+    return (_tree(os.path.join(world_dir, NOVELS_DIR), skip=(HISTORY_DIR, TRASH_DIR, "_trash")),
+            _stat(os.path.join(world_dir, "codex", "tags.json")))
 
 
 _SCENE_MARKER = re.compile(r"^[ \t]*<!-- atlas:scene id=[A-Za-z0-9_-]{1,40} -->[ \t]*$", re.M)
@@ -430,6 +434,12 @@ def _manuscript_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
     out: List[Optional[Dict[str, Any]]] = []
     if not os.path.isdir(root):
         return out
+    try:
+        from .author_tags import read as read_tags
+        tagged = read_tags(world_dir)
+        tag_names = {row["id"]: row["name"] for row in tagged["tags"]}
+    except Exception:  # noqa: BLE001 - a damaged tag file must not hide the book
+        tagged, tag_names = {"assignments": {}}, {}
     for name in sorted(os.listdir(root)):
         folder = os.path.join(root, name)
         if name.startswith((".", "_")) or not os.path.isfile(os.path.join(folder, MANIFEST_NAME)):
@@ -453,13 +463,17 @@ def _manuscript_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
                 meta = scenes.get(segment["id"]) or {}
                 if not (meta.get("title") or meta.get("summary")):
                     continue
+                target = f"scene:{name}:{row['file']}:{segment['id']}"
+                tags = [tag_names[ident] for ident in tagged["assignments"].get(target, ())
+                        if ident in tag_names]
                 out.append(record(
-                    "scene", "manuscript", f"scene:{name}:{row['file']}:{segment['id']}",
+                    "scene", "manuscript", target,
                     meta.get("title") or row["title"], " · ".join(part for part in (row["title"], meta.get("summary")) if part),
                     meta.get("summary") or "", kind_label="Scene",
                     open={"type": "chapter", "book": name, "chapter": row["file"], "scene": segment["id"]},
-                    aliases=[meta.get("pov"), meta.get("location"), " ".join(meta.get("characters") or ())],
-                    rank=number))
+                    aliases=[meta.get("pov"), meta.get("location"), " ".join(meta.get("characters") or ()),
+                             " ".join(f"#{tag}" for tag in tags)],
+                    rank=number, tags=tags))
     return out
 
 
@@ -553,6 +567,27 @@ def _city_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
     return out
 
 
+def _tags_stamp(world_dir: str) -> Any:
+    # A tag's name and its things come from the tag file, the lore and the
+    # manuscript; the gazetteer index changes when any of those do.
+    return (_stat(os.path.join(world_dir, "codex", "tags.json")),
+            _lore_stamp(world_dir), _manuscript_stamp(world_dir),
+            _gazetteer_stamp(world_dir))
+
+
+def _tags_records(world_dir: str) -> List[Optional[Dict[str, Any]]]:
+    from .author_tags import catalog
+    out = []
+    for row in catalog(world_dir).get("tags") or []:
+        out.append(record(
+            "tag", "tags", f"tag:{row['id']}", row.get("name"),
+            row.get("explanation") or "", "", kind_label="",
+            open={"type": "tag", "id": row["id"]},
+            aliases=[" ".join(f"#{use.get('name')}" for use in row.get("uses") or [])],
+            tags=[]))
+    return out
+
+
 #: (name, stamp, records): the shards, cheapest-to-check first.
 SOURCES: Tuple[Tuple[str, Callable[[str], Any], Callable[[str], List[Optional[Dict[str, Any]]]]], ...] = (
     ("views", _views_stamp, _views_records),
@@ -562,6 +597,7 @@ SOURCES: Tuple[Tuple[str, Callable[[str], Any], Callable[[str], List[Optional[Di
     ("manuscript", _manuscript_stamp, _manuscript_records),
     ("gazetteer", _gazetteer_stamp, _gazetteer_records),
     ("cities", _city_stamp, _city_records),
+    ("tags", _tags_stamp, _tags_records),
 )
 
 _CACHE: Dict[Tuple[str, str], Tuple[Any, Shard]] = {}
@@ -759,7 +795,7 @@ def search(world_dir: str, query: Any, *, limit: Any = DEFAULT_LIMIT, per_group:
             opened["occurrence"] = snippet["occurrence"]
         answer["results"].append({
             "id": row["id"], "kind": row["kind"], "group": row["group"], "kind_label": row["kind_label"],
-            "title": row["title"], "subtitle": row["subtitle"],
+            "title": row["title"], "subtitle": row["subtitle"], "tags": row.get("tags") or [],
             "snippet": {"text": snippet["text"], "marks": snippet["marks"]},
             "lat": row["lat"], "lon": row["lon"], "open": opened,
             "quality": round(quality, 2), "near": near,

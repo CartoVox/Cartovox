@@ -189,6 +189,7 @@ def extract_server_routes(
 
 
 SERVICE_OWNER_RULES = (
+    ('/tags', 'world.author_tags'),
     ('/detail-sections', 'world.detail_sections'),
     ('/rules', 'world.custom_biomes'),
     ('/wildlife', 'world.author_species'),

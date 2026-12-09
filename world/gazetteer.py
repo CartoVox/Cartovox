@@ -1140,7 +1140,7 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
     home = _region_home(root)
     stamp = input_stamp(root, ("world_summary.json", "world_lore.json", "physiography.json",
                                "codex/_generated", "city_plans/city_plans.json",
-                               "codex/characters", "divisions.json", "lore_overrides.json",
+                               "codex/characters", "codex/tags.json", "divisions.json", "lore_overrides.json",
                                "world_config.json", "world_features.geojson", "transport_source.json",
                                "walls.json", "canals.json", "dams.json", "own_regions.json", "sky_constellations.json",
                                "sky_scenario.json", "world_brief.json", "historical_map.json",
@@ -1457,6 +1457,13 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
             entries.append(_entry("characters", person["id"], person["name"], " · ".join(bit for bit in bits if bit),
                                   None, None, {"path": person["path"]}, person.get("aliases") or ()))
     except Exception:  # noqa: BLE001 - a broken page must not hide the world
+        pass
+
+    # The author's tags (world/author_tags.py). Reading them never writes.
+    try:
+        from .author_tags import attach as attach_tags
+        attach_tags(root, entries)
+    except Exception:  # noqa: BLE001 - a damaged tag file must not hide the world
         pass
 
     kinds = []
@@ -3321,6 +3328,15 @@ def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
     dossier["sections"].append(_books_section(world, dossier))
     dossier["sections"].append(_campaigns_section(world, dossier))
     _roll_tables(world, dossier)
+    # The author's tags on this entry (world/author_tags.py); the panel draws
+    # them and lets the author change them, so they stay data, not a section.
+    try:
+        from .author_tags import tags_for
+        tags = tags_for(world.dir, str(dossier.get("id") or ""))
+        if tags:
+            dossier["tags"] = tags
+    except Exception:  # noqa: BLE001 - a damaged tag file must not hide the dossier
+        pass
     dossier["sections"] = [row for row in dossier["sections"] if row]
     dossier["related"] = _uniq(dossier["related"])
     dossier["pages"] = _uniq(dossier["pages"])
