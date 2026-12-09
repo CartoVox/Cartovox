@@ -624,3 +624,17 @@ def test_varied_candidates_validate_the_brief_and_return_exact_build_settings(mo
         assert "land_settings" not in reply.body
         assert reply.body["built"]["ring_landform"] == "inland"
     assert post_ringworld_candidate({"settings": {"ring_sectors": 25}, "vary_land": True}).status == 400
+
+
+def test_candidate_continent_count_joins_the_seam_and_leaves_out_walls_and_islands():
+    from world.flat_world import label_landmasses
+    grid = PlanarGrid(220, 20, 100, edge="ring")
+    cfg = PlanetConfig(**ringworld.settings({}))
+    land = ringworld.wall_profile(grid) > 0
+    land[6:12, :20] = True
+    land[6:12, -20:] = True
+    land[8:10, 100:110] = True
+    floor = ringworld.continent_floor(grid, cfg, land)
+    _, saved = label_landmasses(grid, floor)
+    assert [row["area_km2"] for row in saved] == [2.4e6, 200000]
+    assert ringworld.land_summary(grid, land, cfg) == {"label": "Continental belt", "continents": 1}
