@@ -1202,7 +1202,7 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
     home = _region_home(root)
     stamp = input_stamp(root, ("world_summary.json", "world_lore.json", "physiography.json",
                                "codex/_generated", "city_plans/city_plans.json",
-                               "codex/characters", tag_file(root), "divisions.json", "lore_overrides.json",
+                               "codex/characters", os.path.relpath(tag_file(root), root), "divisions.json", "lore_overrides.json",
                                "world_config.json", "world_features.geojson", "transport_source.json",
                                "walls.json", "canals.json", "dams.json", "own_regions.json", "sky_constellations.json",
                                "sky_scenario.json", "world_brief.json", "historical_map.json",

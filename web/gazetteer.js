@@ -126,20 +126,21 @@
     if (!worldId || !tongue || !result) return null;
     const esc = escape || (value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
     if (!text) { result.innerHTML = `<p class="side-note">${esc(t('Type a line to say in the tongue.'))}</p>`; return null; }
-    const query = `tongue=${encodeURIComponent(tongue)}&text=${encodeURIComponent(text)}`;
+    const query = `tongue=${encodeURIComponent(tongue)}&text=${encodeURIComponent(text)}`
+      + (ringId ? `&ring=${encodeURIComponent(ringId)}` : '');
     const base = `/api/worlds/${encodeURIComponent(worldId)}/tongues`;
     const asFigure = button.dataset.tongueSayGo === 'figure';
     // Busy, not disabled: a disabled button drops the keyboard's focus.
     if (button.getAttribute('aria-busy') === 'true') return null;
     button.setAttribute('aria-busy', 'true');
     try {
-      const response = await fetch(onBody(`${base}/say?${query}${asFigure ? '&figure=1' : ''}`, ringId));
+      const response = await fetch(`${base}/say?${query}${asFigure ? '&figure=1' : ''}`);
       const body = await response.json().catch(() => ({}));
       if (!response.ok) { result.innerHTML = `<p class="side-note is-error">${esc(body.error || t('The line could not be said.'))}</p>`; return null; }
       if (asFigure) { insert?.(body.path, body.caption); return body; }
       const orders = { SVO: t('Subject, verb, object'), SOV: t('Subject, object, verb'), VSO: t('Verb, subject, object') };
       const words = (body.words || []).map(row => `<li><span>${esc(row.english)}</span> <strong data-i18n-ignore>${esc(row.word)}</strong>${row.name ? ` <small>${esc(t('a name, kept as written'))}</small>` : row.root ? ` <small>${esc(t('the tongue’s own root'))}</small>` : ` <small>${esc(t('invented'))}</small>`}</li>`).join('');
-      const svg = onBody(`${base}/figure?${query}&kind=line`, ringId);
+      const svg = `${base}/figure?${query}&kind=line`;
       const speaker = globalThis.CartoVoxTongueVoice?.buttonHtml?.({ text: body.line, tongue }) || '';
       result.innerHTML = `<p class="tongue-say-line"><strong data-i18n-ignore>${esc(body.line)}</strong>${speaker}</p>
         <p class="side-note">${esc(t('Said: {sound}', { sound: body.say }))}</p>
