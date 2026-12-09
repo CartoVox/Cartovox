@@ -781,6 +781,7 @@
       if (!skipNotice) return;
       const button = doc.createElement('button');
       button.type = 'button';
+      button.dataset.tip = UPDATE_TIPS.unskip;
       button.dataset.i18n = 'Undo';
       button.textContent = t('Undo');
       button.addEventListener('click', () => {
