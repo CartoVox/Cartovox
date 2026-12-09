@@ -94,6 +94,35 @@
         ?.scrollIntoView?.({ block: 'start' });
     }
 
+    function localizeEarthDossier(container) {
+      const intro = container.querySelector?.('blockquote p');
+      const title = intro?.querySelector('strong')?.textContent;
+      const mode = {'Observed Earth.': 'Observed Earth', 'Simulated Earth.': 'Simulated Earth'}[title];
+      if (!mode) return;
+      const label = (tag, key) => {
+        const el = doc.createElement(tag);
+        el.textContent = t(key);
+        el.setAttribute('data-i18n', key);
+        return el;
+      };
+      const explanation = mode === 'Observed Earth'
+        ? 'Terrain, climate, rivers, lakes and land cover come from Earth data. Peoples, settlements and history are generated.'
+        : 'Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.';
+      // Only translate fixed text from the generated dossier. Authors' edits
+      // and the providers’ required attribution stay exactly as written.
+      if (intro.textContent.trim() !== title + ' ' + explanation) return;
+      intro.replaceChildren(label('strong', mode), '. ', label('span', explanation));
+      const fixed = new Set(['Sources', 'Matched physical features use names from Natural Earth (public domain).',
+        'These named waters follow Natural Earth marine polygons. Area and extent use the water cells inside each boundary. The table lists the twelve largest.']);
+      for (const element of container.querySelectorAll('h2, p')) {
+        const key = element.textContent.trim();
+        if (!element.childElementCount && fixed.has(key)) {
+          element.textContent = t(key);
+          element.setAttribute('data-i18n', key);
+        }
+      }
+    }
+
     function render(section, options = {}) {
       if (!host) return null;
       const chosen = (SECTIONS.find(row => row.key === section) || SECTIONS[0]).key;
@@ -111,6 +140,7 @@
       text.className = 'world-reference-dossier-text';
       dossier.append(text);
       context.renderDossier?.(text, String(options.dossierMarkdown || ''));
+      localizeEarthDossier(text);
       page.addEventListener('click', event => {
         const link = event.target?.closest?.('[data-world-section]');
         if (!link || !page.contains(link)) return;

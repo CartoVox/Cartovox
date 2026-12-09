@@ -93,12 +93,12 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
 @pytest.mark.viewports('desktop', 'compact')
 def test_observed_world_sources_reach_the_build_record_and_dossier(atlas_page):
     from compendium_helpers import open_compendium_section
-    from world.real_earth import observed_sources, foundation, PLANET
+    from world.real_earth import OBSERVED_DOSSIER, observed_sources, foundation, PLANET
     from world.health import build_saved_simulation_health
     folder = atlas_page.server.world_dir
     config = folder/'world_config.json'
     config.write_text(json.dumps({**json.loads(config.read_text()), **PLANET, 'real_earth':'observed'}))
-    (folder/'WORLDBOOK.md').write_text('# Earth\n\n## Sources\n\n' +
+    (folder/'WORLDBOOK.md').write_text(f'# Earth\n\n> **Observed Earth.** {OBSERVED_DOSSIER}\n\n## Sources\n\n' +
                                         '\n'.join('- '+credit for credit in observed_sources()))
     page = atlas_page.page
     recipe = foundation(True, 'observed')['preparation']['report']
@@ -122,3 +122,10 @@ def test_observed_world_sources_reach_the_build_record_and_dossier(atlas_page):
     dossier = page.locator('#world-reference-dossier')
     for source in ('ETOPO','TerraClimate','NOAA PSL','Beck','MODIS','Natural Earth','HydroLAKES','SWOT'):
         expect(dossier).to_contain_text(source)
+    for language in ('de', 'fr', 'es', 'pl', 'pt', 'en'):
+        page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", language)
+        expect(dossier.get_by_role('heading', name=page.evaluate("AtlasInterfaceLanguage.t('Sources')"),
+                                   exact=True)).to_be_visible()
+        expect(dossier.locator('blockquote strong')).to_have_text(
+            page.evaluate("AtlasInterfaceLanguage.t('Observed Earth')"))
+        expect(dossier).to_contain_text('10.5281/zenodo.15299138')
