@@ -365,3 +365,20 @@ def test_hexcrawl_setup_paints_the_illustrated_hex_map(atlas_page):
     assert saved.value.suggested_filename.endswith("_hexmap_800km.png")
     assert image.size == (width, height)
     assert int(image.text["cartovox:hex_width_px"]) == hex_px
+
+
+@pytest.mark.viewports('laptop', reason='The translated action must fit the world overview drawer')
+def test_world_overview_keeps_the_authored_world_action_readable(atlas_page):
+    from clipped_text import format_rows, scan
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    atlas_page.show_map_tasks()
+    panel = page.locator('#world-context-panel')
+    if not panel.is_visible():
+        page.locator('#world-task-rail [data-world-task="world"]').click()
+    action = panel.locator('[data-realms-action="authored-world"]')
+    action.scroll_into_view_if_needed()
+    clipped = [r for r in scan(page) if r['selector'].startswith('#world-realms')]
+    assert not clipped, format_rows(clipped)

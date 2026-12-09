@@ -938,6 +938,9 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 }
 
 /* World is identity and findings in the bounded drawer. */
+#world-context-panel .realms-actions > .btn {
+  min-width: 0; max-width: 100%; height: auto; white-space: normal;
+}
 :where(body.world-workspace-ready) #tab-studio #world-context-panel {
   display: block;
 }
