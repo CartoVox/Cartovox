@@ -3070,9 +3070,12 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #tab-studio #editor-toolbar.sculpt-short-sheet[data-panel-dock]:not(.is-minimized) > .sculptor-body {
   position: static; display: block; overflow: visible; height: auto;
 }
-#app #tab-studio #editor-toolbar.sculpt-short-sheet[data-panel-dock]:not(.is-minimized) :is(.sculpt-workarea,.sculpt-inspector,.sculpt-scroll-content,.sculpt-palette) {
-  overflow: visible; height: auto; max-height: none;
+#app #tab-studio #editor-toolbar.sculpt-short-sheet[data-panel-dock]:not(.is-minimized) .sculpt-workarea {
+  /* A short outer scroll reaches the footer. Keep the long tool catalogue
+     and settings inside their own panes, where all options remain reachable. */
+  height: 220px; min-height: 220px; overflow: visible;
 }
+#app #tab-studio #editor-toolbar.sculpt-short-sheet[data-panel-dock] .sculpt-tool-picker { position: static; }
 #app #tab-studio #editor-toolbar.sculpt-short-sheet[data-panel-dock] > summary { position: static; }
 
 #app .map-instrument-heading {

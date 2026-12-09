@@ -74,7 +74,7 @@
     if (node.style.getPropertyValue(name) !== css) node.style.setProperty(name, css);
   }
   function position(node, box) {
-    if (node.id === 'editor-toolbar') node.classList.toggle('sculpt-short-sheet', box.height < 160);
+    if (node.id === 'editor-toolbar') node.classList.toggle('sculpt-short-sheet', box.height < 250);
     pixels(node, '--panel-x', box.left); pixels(node, '--panel-y', box.top);
     pixels(node, '--panel-w', box.width); pixels(node, '--panel-h', box.height);
   }
@@ -283,7 +283,14 @@
       }
     }
 
+    function leaveEnlargedWeather(e) {
+      if (e.key === 'weather-year-panel' && e.panel.classList.contains('is-enlarged')) {
+        // Use the weather renderer's own switch to restore its canvas scale.
+        e.panel.querySelector('#btn-weather-year-enlarge')?.click();
+      }
+    }
     function save(e, change) {
+      if (change.dock || change.sheet) leaveEnlargedWeather(e);
       places[e.key] = {...placeOf(e), ...change};
       store();
       sync();
@@ -296,6 +303,7 @@
     }
     function home(e) {
       if (!e) return;
+      leaveEnlargedWeather(e);
       const p = placeOf(e);
       places[e.key] = p.folded ? {folded: true} : {};
       store(); sync(); e.onChange?.(); announcePosition(e);

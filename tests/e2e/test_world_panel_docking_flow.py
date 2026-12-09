@@ -74,6 +74,14 @@ def test_dock_world_workbenches(atlas_page, width, height):
                 grip.press('Enter')
             assert visited == {'left', 'right', 'bottom', 'floating'}
         grip.press('Home')
+        if panel_id == 'weather-year-panel' and width == 900:
+            enlarge = panel.locator('#btn-weather-year-enlarge')
+            enlarge.click()
+            expect(enlarge).to_have_attribute('aria-pressed', 'true')
+            grip.press('Enter')
+            expect(enlarge).to_have_attribute('aria-pressed', 'false')
+            check_panel(page, panel, 'floating')
+            grip.press('Home')
         close = panel.locator('[data-panel-close],.workbench-close').first
         if close.count() and close.is_visible():
             close.click()
