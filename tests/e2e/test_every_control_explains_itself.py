@@ -219,6 +219,14 @@ class TipSweep(Sweep):
             card = self.page.locator("#create-earth-card")
             card.locator('[data-earth-tier="full"]').wait_for(state="visible")
             self._record("earth-create-tiers")
+            choices = card.locator("[data-earth-mode]")
+            original = card.locator("[data-earth-mode]:checked").input_value()
+            try:
+                for choice in choices.all():
+                    choice.check()
+                    self._record(f"earth-create-{choice.input_value()}")
+            finally:
+                card.locator(f'[data-earth-mode][value="{original}"]').check()
             self.page.keyboard.press("Escape")
             card.wait_for(state="hidden")
         if surface == "library":
