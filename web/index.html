@@ -5722,9 +5722,9 @@
                     <label data-i18n="Draw a leader line from the place to displaced text"><input id="render-place-leader" type="checkbox"> Draw a leader line from the place to displaced text</label>
                     <label data-i18n="Hide this place name"><input id="render-place-hidden" type="checkbox"> Hide this place name</label>
                     <div class="btn-row">
-                      <button id="btn-render-place-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply label edit">Apply label edit</button>
-                      <button id="btn-render-place-preview-position" type="button" class="btn btn-ghost btn-sm" data-i18n="Move selected label on preview">Move selected label on preview</button>
-                      <button id="btn-render-place-reset" type="button" class="text-btn" data-i18n="Reset this label">Reset this label</button>
+                      <button id="btn-render-place-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply label edit" data-i18n-attrs="title" title="Apply the chosen lettering settings to this place label.">Apply label edit</button>
+                      <button id="btn-render-place-preview-position" type="button" class="btn btn-ghost btn-sm" data-i18n="Move selected label on preview" data-i18n-attrs="title" title="Choose where to draw this label by clicking the map preview.">Move selected label on preview</button>
+                      <button id="btn-render-place-reset" type="button" class="text-btn" data-i18n="Reset this label" data-i18n-attrs="title" title="Return this place to its saved name and automatic lettering.">Reset this label</button>
                     </div>
                   </fieldset>
                   <button id="btn-render-place-clear" type="button" class="text-btn" data-i18n="Reset all place labels" data-i18n-attrs="title" title="Every place returns to its saved name and automatic lettering.">Reset all place labels</button>
@@ -6860,7 +6860,7 @@
                    role="status" aria-live="polite" hidden>
                 <span class="map-editor-feedback-text"></span>
                 <button class="map-editor-feedback-close" type="button"
-                        aria-label="Close this message" data-i18n-attrs="aria-label">×</button>
+                        aria-label="Close this message" data-i18n-attrs="title aria-label" title="Dismiss this message and continue editing the map.">×</button>
               </div>
               <div class="map-hud">
                 <div id="map-focus-status" class="map-focus-status" hidden>

@@ -120,7 +120,7 @@
       const shelf = libraryRow(ramp);
       if (!ramp) {
         host.append(element('p', {class: 'side-note'}, t('Using the {palette} colours. Edit them height by height to make this composition’s own.', {palette: palette()?.label || t('palette')})));
-        const start = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-start': ''}, t('Edit colours by height'));
+        const start = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-start': '', 'data-tip': 'Start a custom elevation colour scale using the current palette.'}, t('Edit colours by height'));
         start.disabled = !palette()?.ramp;
         host.append(start);
         if (shelf) host.append(shelf);

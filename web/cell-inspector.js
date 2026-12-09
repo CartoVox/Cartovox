@@ -799,7 +799,7 @@
         };
         const naturalRegionName = nr.name || nr.label;
         const naturalRegionValue = nr.id && naturalRegionName
-          ? `<a href="#" class="cell-region-link" data-ui-action="open-land-region" data-land-region="${escapeHtml(nr.id)}">${escapeHtml(nr.name || nr.label)}</a>`
+          ? `<a href="#" class="cell-region-link" data-tip="Open the record for the land region containing this cell." data-ui-action="open-land-region" data-land-region="${escapeHtml(nr.id)}">${escapeHtml(nr.name || nr.label)}</a>`
           : cellValue(naturalRegionName);
         if (elements.cellInspectorTitle) {
           // A built island is the author's own ground, titled by its name,

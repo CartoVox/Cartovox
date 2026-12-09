@@ -4303,6 +4303,7 @@
       grid.replaceChildren();
       for (const entry of entries) {
         const button=doc.createElement('button');button.type='button';button.className='render-kit-card';
+        button.dataset.tip = uiText('Load {name} so you can place editable copies on the canvas.', {name: entry.name});
         button.dataset.kitId=entry.id;button.setAttribute('aria-label',uiText('Load {name}',{name:entry.name}));
         const bounds=transforms.bounds(entry.structure.objects,1000), padding=20;
         const preview=svg('svg',{viewBox:`${bounds.left-padding} ${bounds.top-padding} ${bounds.right-bounds.left+padding*2} ${bounds.bottom-bounds.top+padding*2}`,

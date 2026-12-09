@@ -559,6 +559,8 @@
           const button = doc.createElement('button'); button.type = 'button'; button.textContent = text;
           button.className = 'btn btn-ghost btn-sm'; button.dataset.moveLayer = id; button.dataset.delta = delta;
           button.setAttribute('aria-label', direction === 'up' ? t('Move {layer} up', {layer: named}) : t('Move {layer} down', {layer: named}));
+          button.dataset.tip = direction === 'up' ? t('Draw {layer} above the next layer in the stack.', {layer: named})
+            : t('Draw {layer} beneath the preceding layer in the stack.', {layer: named});
           button.disabled = direction === 'up' ? position === 0 : position === order.length - 1;
           if (button.disabled) button.dataset.disabledReason = direction === 'up' ? t('{layer} is already the top layer.', {layer: named})
             : t('{layer} is already the bottom layer.', {layer: named});
@@ -638,6 +640,7 @@
           own.className = 'btn btn-ghost btn-sm';
           own.dataset.compassDesignerOpen = 'routed';
           own.dataset.furnitureLayer = id;
+          own.dataset.tip = t('Create a custom design for the {layer} layer of this map.', {layer: named});
           own.textContent = id === 'compass' ? t('Design your own rose…')
             : id === 'cartouche' ? t('Design your own cartouche…') : t('Design your own border…');
           controls.append(own);
@@ -727,6 +730,7 @@
           }
         }
         const reset = doc.createElement('button'); reset.type = 'button'; reset.className = 'text-btn';
+        reset.dataset.tip = t('Restore the default appearance of the {layer} layer.', {layer: named});
         reset.dataset.resetLayer = id; reset.textContent = t('Reset style'); controls.append(reset);
         const hint = doc.createElement('small');
         hint.textContent = spec.color ? t('Custom colour {color}', {color: spec.color}) : t('Original colours; choose a colour to override.');
