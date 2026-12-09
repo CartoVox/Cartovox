@@ -62,3 +62,19 @@ def test_lake_area_measure_counts_dry_shores_and_excludes_islands():
     with_island = polygon_coverage(lake, [shoreline, land_island])
     assert .65 < without_island < .8
     assert .95 < with_island <= 1.
+
+
+def test_a_main_stem_passing_the_reference_mouth_cannot_discharge_elsewhere(monkeypatch):
+    shape = (20, 40)
+    row, cols = 10, np.arange(2, 33)
+    coords = np.column_stack((-180 + (cols + .5) * 360 / shape[1],
+                              np.full(cols.shape, 90 - (row + .5) * 180 / shape[0])))
+    parts = [("Trunk", coords[:22], measure.distances(coords[:22]))]
+    monkeypatch.setattr(measure, "atlas_rivers", lambda path: [(parts, [coords[21]])])
+    wet = np.zeros(shape, bool)
+    wet[row, cols] = True
+    down = np.full(shape, -1, dtype=np.int32)
+    down[row, cols[:-1]] = row * shape[1] + cols[1:]
+    saved = {"land": np.ones(shape, bool), "lake": np.zeros(shape, bool),
+             "is_river": wet, "channel_receiver": down}
+    assert measure.river_scores(None, saved, "atlas")[0][2] == 0

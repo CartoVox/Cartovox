@@ -120,13 +120,22 @@ def river_scores(raw, saved, reference=None):
         if np.array_equal(next_jump, jump):
             break
         jump = next_jump
+    # RiverATLAS ranks terminal basins. A main stem can flow past the
+    # reference mouth on its way to a different outlet. Count the last
+    # land cell or its receiving sea cell, and the ends of inland flows.
+    # The separate named comparison also contains tributary confluences.
+    outlet = stream | lake | ~land
+    if reference:
+        outlet = outlet & (receiver.reshape(land.shape) < 0)
+        to_sea = land.ravel() & (receiver >= 0) & ~land.ravel()[np.maximum(receiver, 0)]
+        outlet.ravel()[to_sea] = True
     rows = []
     for parts, mouths in (atlas_rivers(reference) if reference else named_rivers(raw)):
         near = np.zeros_like(stream)
         for point in mouths:
             r, c = cells(point, stream.shape)
             near[max(0, r-2):min(h, r+3), (c + np.arange(-2, 3)) % w] = True
-        marked = (near & (stream | lake | ~land)).ravel()
+        marked = (near & outlet).ravel()
         for jump in powers:
             marked = marked | marked[jump]
         upstream = marked.reshape(stream.shape) & (stream | lake)
