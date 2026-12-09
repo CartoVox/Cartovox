@@ -108,6 +108,13 @@ def _kind(world_dir: str) -> str:
 def _sources(world_dir: str, kind: str) -> Tuple[str, ...]:
     """The files a picture is drawn from: a new one is a new picture."""
     if kind == "flat":
+        from .ring_system import SYSTEM_FILE, is_ring_system, primary_ring_dir
+        if is_ring_system(world_dir):
+            data_dir = primary_ring_dir(world_dir)
+            return (SYSTEM_FILE,
+                    os.path.relpath(os.path.join(data_dir, "world_data.npz"), world_dir),
+                    os.path.relpath(os.path.join(data_dir, "flat_world.json"), world_dir),
+                    os.path.relpath(os.path.join(data_dir, "world_config.json"), world_dir))
         return ("world_data.npz", "flat_world.json", "world_config.json")
     from .manifest import MANIFEST_NAME
     from .region_worlds import card_paths, home
@@ -187,7 +194,9 @@ def _saved_globe_picture(world_dir: str) -> bytes | None:
 
 def _draw(world_dir: str, kind: str, size: int) -> bytes:
     if kind == "flat":
-        image = _flat(world_dir, size)
+        from .ring_system import is_ring_system, primary_ring_dir
+        source_dir = primary_ring_dir(world_dir) if is_ring_system(world_dir) else world_dir
+        image = _flat(source_dir, size)
     else:
         image = _region(world_dir, size, kind == "disc")
     return _webp(image)

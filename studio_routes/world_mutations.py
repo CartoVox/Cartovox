@@ -302,6 +302,9 @@ def _follow_name(world_id: str, world_dir: str, name_before: Any,
     world/world_move.py moves it when that is safe and says why not when it
     is not; either answer rides on the response as ``folder``.
     """
+    # Never move a ring subfolder inside a ring system as if it were a top-level world.
+    if os.path.basename(os.path.dirname(world_dir)) == "rings":
+        return body
     name_after = (load_manifest(world_dir) or {}).get("name")
     if not name_after or name_after == name_before:
         return body
@@ -1095,6 +1098,12 @@ def patch_waterworks(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def _patch_ring_system(world_id: str, world_dir: str, body: Body,
+                       params: Mapping[str, str]) -> JsonResponse:
+    from studio_routes.flat_worlds import patch_ring_system
+    return patch_ring_system(world_id, world_dir, body, params)
+
+
 WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/wildlife", "wildlife", patch_wildlife),
     _world_route("/api/worlds/{world_id}/food-web", "food-web", patch_food_web),
@@ -1163,6 +1172,8 @@ WORLD_MUTATION_ROUTES = (
                  patch_atlas_plate_edits),
     _world_route("/api/worlds/{world_id}/waterworks", "waterworks",
                  patch_waterworks),
+    _world_route("/api/worlds/{world_id}/ring-system", "ring-system",
+                 _patch_ring_system),
     _world_route("/api/worlds/{world_id}", None, patch_world),
 )
 

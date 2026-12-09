@@ -129,7 +129,7 @@ def post_flat_nation_tongues(world_id: str, world_dir: str, body: Mapping[str, A
 
 
 def rebuild_flat_settings(handle: JobHandle, world_dir: str, *, kind: str, label: str, settings: Mapping[str, Any] | None = None,
-             extra: Mapping[str, Any] | None = None) -> None:
+             extra: Mapping[str, Any] | None = None, sheet_dir: str | None = None) -> None:
     """Build the flat world again in its folder with ``settings`` laid over
     its config, record the revision and finish the job. A failure puts the
     config back."""
@@ -137,14 +137,20 @@ def rebuild_flat_settings(handle: JobHandle, world_dir: str, *, kind: str, label
     from world.flat_world import build
     from world.manager import rebuild_index
     from world.manifest import atomic_write_json, read_json, record_revision, update_manifest
+    from world.ring_system import is_ring_system, load_system, ring_dir as resolve_ring_dir, sync_primary_root
     from world.ui_text import Figure, Text
     started = time.time()
-    config_path = os.path.join(world_dir, "world_config.json")
+    target_dir = sheet_dir or resolve_ring_dir(world_dir)
+    config_path = os.path.join(target_dir, "world_config.json")
     previous = read_json(config_path, {}) or {}
     try:
         cfg, _migration = load_saved_config(dict(previous, **dict(settings or {})))
-        cfg = dataclasses.replace(cfg, out_dir=world_dir)
+        cfg = dataclasses.replace(cfg, out_dir=target_dir)
         summary = build(cfg, log_callback=handle.log, progress_callback=handle.progress)
+        if is_ring_system(world_dir):
+            system = load_system(world_dir)
+            if system is not None:
+                sync_primary_root(world_dir, system)
         record_revision(world_dir, kind=kind, label=str(label), resolved_config=cfg,
                         extra=dict(extra or {}))
         update_manifest(world_dir, {"project_status": "completed"})
@@ -163,7 +169,9 @@ def run_flat_edits(handle: JobHandle, world_dir: str, incoming: Mapping[str, Any
     ones there, or in their place), then the whole flat world built again.
     Its Sculpt marks stay as they are."""
     from world.override import _merge_overrides, get_world_overrides, save_world_overrides
-    stored = get_world_overrides(world_dir)
+    from world.ring_system import ring_dir as resolve_ring_dir
+    target_dir = resolve_ring_dir(world_dir)
+    stored = get_world_overrides(target_dir)
     if strategy == "replace":
         merged = dict(stored)
         for bucket in FLAT_EDIT_BUCKETS:
@@ -171,10 +179,10 @@ def run_flat_edits(handle: JobHandle, world_dir: str, incoming: Mapping[str, Any
     else:
         merged = _merge_overrides(stored, {bucket: list(incoming.get(bucket) or [])
                                            for bucket in FLAT_EDIT_BUCKETS})
-    save_world_overrides(world_dir, merged)
+    save_world_overrides(target_dir, merged)
     count = sum(len(incoming.get(bucket) or []) for bucket in FLAT_EDIT_BUCKETS)
     rebuild_flat_settings(handle, world_dir, kind="edit", label="Flat world peoples edited",
-             extra={"flat_edits": count})
+             extra={"flat_edits": count}, sheet_dir=target_dir)
 
 
 def run_flat_settings(handle: JobHandle, world_dir: str, wanted: Mapping[str, Any], label: str) -> None:

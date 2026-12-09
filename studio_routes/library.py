@@ -393,7 +393,11 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     # ``?part=head``: what the page reads before the map picture
     # (world/manager.py ``get_world``); the whole record follows it.
     head = query_value(query, "part", "") == "head"
-    world = get_world(world_id, head=head)
+    ring_id = query_value(query, "ring", "") or None
+    try:
+        world = get_world(world_id, head=head, ring_id=ring_id)
+    except KeyError as exc:
+        return JsonResponse(error_body(exc.args[0] if exc.args else Text("Ring not found in this ring system.")), 404)
     if not world:
         return JsonResponse(error_body(Text("World not found")), 404)
     folder = {"name": os.path.basename(world_dir), "path": os.path.realpath(world_dir)}
@@ -415,7 +419,10 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
         if warm is not None and not opening:
             warm(world_id, world_dir)
         return JsonResponse(world)
-    world["config_migration"] = _config_migration_note(world_dir)
+    from world.ring_system import is_ring_system, ring_dir as resolve_ring_dir
+    sheet_dir = (resolve_ring_dir(world_dir, (world.get("ring_system") or {}).get("active_ring_id"))
+                 if is_ring_system(world_dir) else world_dir)
+    world["config_migration"] = _config_migration_note(sheet_dir)
     # Opened: the constellations' names reach the library's search, written
     # in the background when missing or stale (world/sky_lore.py).
     from world.sky_lore import refresh_names_index
@@ -426,11 +433,11 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     # Realms & settlements, said in words on the dashboard row that changes
     # it (web/realms-control.js).
     from studio_routes.jobs import realms_setting
-    world["realms_setting"] = realms_setting(world_dir)
+    world["realms_setting"] = realms_setting(sheet_dir)
     # Which build made it, when that is not this generator: a rebuild
     # re-simulates from the seed, so the ground would come out differently.
     from world.build_stamp import world_generator_notice
-    world["generator"] = world_generator_notice(world_dir)
+    world["generator"] = world_generator_notice(sheet_dir)
     # Update to this version: the offer, the last update and what it moved,
     # or whose previous version this copy is (world/version_update.py).
     from world.version_update import describe as describe_version_update
@@ -440,15 +447,15 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     # not find their place; the naming studio offers them to another place
     # (empty for a world nothing was ever released from).
     from world.name_reconciliation import released_entries, released_names
-    world["released_names"] = released_names(world_dir)
-    world["released_entries"] = released_entries(world_dir)
+    world["released_names"] = released_names(sheet_dir)
+    world["released_entries"] = released_entries(sheet_dir)
     # Chapters that name, in plain words, a place the last rebuild moved a
     # long way or did not find (world/rebuild_follow.py).
     from world.rebuild_follow import read_mentions
-    world["rebuild_mentions"] = read_mentions(world_dir)
+    world["rebuild_mentions"] = read_mentions(sheet_dir)
     # What the 3D globe draws beyond the planet: its rings
     # (world/planetary_system.py).
-    world["sky_system"] = _sky_system(world_dir)
+    world["sky_system"] = _sky_system(sheet_dir)
     return JsonResponse(world)
 
 

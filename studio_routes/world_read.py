@@ -256,6 +256,12 @@ def _flat_world_night(world_id: str, world_dir: str, query: Query,
     return get_flat_world(world_id, world_dir, query, params)
 
 
+def _ring_system_read(world_id: str, world_dir: str, query: Query,
+                      params: dict[str, str]) -> RouteResponse:
+    from studio_routes.flat_worlds import get_ring_system
+    return get_ring_system(world_id, world_dir, query, params)
+
+
 def get_rebuild_drafts(_world_id: str, world_dir: str, _query: Query,
                        _params: dict[str, str]) -> JsonResponse:
     from world import rebuild_drafts
@@ -377,6 +383,7 @@ WORLD_READ_ROUTES = (
     _world_route('/api/worlds/{world_id}/flat-world/night', 'flat-world/night', _flat_world_night),
     # A flat world's whole sheet as ground for Explore in 3D (a ring's bent).
     _world_route('/api/worlds/{world_id}/flat-world/terrain3d', 'flat-world/terrain3d', _flat_world_night),
+    _world_route('/api/worlds/{world_id}/ring-system', 'ring-system', _ring_system_read),
     # The ground along a measured line, and what a tower on it sees.
     _world_route('/api/worlds/{world_id}/terrain-profile', 'terrain-profile', get_terrain_profile),
     # A block diagram cut out of the ground under a measured line or box.

@@ -564,7 +564,8 @@ RECORD_HEAD_OMITS = ("summary", "name_registry_deferred", "story_checks", "candi
                      "lore_overrides", "names_revision")
 
 
-def get_world(world_id: str, head: bool = False) -> Optional[Dict[str, Any]]:
+def get_world(world_id: str, head: bool = False, *,
+              ring_id: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """One world as the studio opens it (GET /api/worlds/<id>).
 
     ``head``: what the page reads before the world's map picture is shown
@@ -595,7 +596,7 @@ def get_world(world_id: str, head: bool = False) -> Optional[Dict[str, Any]]:
         # A flat world (experimental) is divided as it is built
         # (world/flat_publish.py), has no globe to check a brief against,
         # and opens on its own card.
-        return _flat_world_record(world_id, world_dir, cached)
+        return _flat_world_record(world_id, world_dir, cached, ring_id=ring_id)
     from .political_maps import ensure_saved
     ensure_saved(world_dir)
     if head:
@@ -785,36 +786,49 @@ def _attach_lore_overrides(world: Dict[str, Any], world_dir: str) -> None:
 
 
 def _flat_world_record(world_id: str, world_dir: str,
-                       cached: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+                       cached: Optional[Dict[str, Any]],
+                       *, ring_id: Optional[str] = None) -> Dict[str, Any]:
     """A flat world as the studio opens it: the Library's entry, its summary,
     the flat world's card (world/flat_library.py) and the few facts every
     world's record carries."""
     from .flat_library import record
+    from .ring_system import is_ring_system, public_record, ring_dir as resolve_ring_dir
     from .world_ids import export_stem
     world = _entry_from_dir(world_id, cached, include_summary=True)
+    ring_sys = public_record(world_dir, ring_id=ring_id) if is_ring_system(world_dir) else None
+    sheet_dir = resolve_ring_dir(world_dir, ring_id) if ring_sys is not None else world_dir
+    if ring_sys is not None:
+        sheet_summary = read_json(os.path.join(sheet_dir, "world_summary.json"), None)
+        if isinstance(sheet_summary, dict):
+            world["summary"] = sheet_summary
+        world["ring_system"] = ring_sys
     if isinstance(world.get("summary"), dict):
         _trim_summary(world, world["summary"])
-    world["flat_world"] = record(world_dir)
+    world["flat_world"] = record(
+        sheet_dir,
+        system_root=world_dir if ring_sys is not None else None,
+        ring_id=ring_sys["active_ring_id"] if ring_sys is not None else None,
+    )
     world["story_checks"] = []
     world["candidate_promise"] = None
     world["brief_ledger"] = None
     world["export_stem"] = export_stem(world_dir)
-    saved_config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    saved_config = read_json(os.path.join(sheet_dir, "world_config.json"), {}) or {}
     try:
         world["resolution"] = {"width": int(saved_config["width"]),
                                "height": int(saved_config["height"]), "reduced": False}
     except (KeyError, TypeError, ValueError):
         pass
-    world["has_numerical_archive"] = os.path.isfile(os.path.join(world_dir, "world_data.npz"))
+    world["has_numerical_archive"] = os.path.isfile(os.path.join(sheet_dir, "world_data.npz"))
     world["rebuild_preservation"] = {"mode": "recipe"}
-    world["files"] = [filename for filename in sorted(os.listdir(world_dir))
+    world["files"] = [filename for filename in sorted(os.listdir(sheet_dir))
                       if filename.endswith((".png", ".jpg", ".md", ".json", ".npz"))]
     world["plates"] = []
     # Its peoples' lore, as a globe's (world/flat_publish.py write_lore).
-    _attach_lore(world, world_dir)
-    _attach_lore_overrides(world, world_dir)
+    _attach_lore(world, sheet_dir)
+    _attach_lore_overrides(world, sheet_dir)
     from .naming import names_revision
-    world["names_revision"] = names_revision(world_dir)
+    world["names_revision"] = names_revision(sheet_dir)
     return world
 
 

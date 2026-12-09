@@ -165,14 +165,14 @@ class RouteFamily:
         if self.flat_family and path.startswith("/api/worlds/"):
             # A flat world (experimental) is answered by its own readers or
             # told plainly what it does not have yet; a globe passes on.
-            from studio_routes.flat_worlds import Measured, intercept
+            from studio_routes.flat_worlds import Measured, ScopedSheet, intercept
             answer = intercept(
                 self.flat_family, _FlatRoutes(self), path,
                 str(args[0]) if self.path_at == 1 else None, kwargs.get("worlds_root"),
                 query=kwargs.get("query"), body=kwargs.get("body"),
                 context=kwargs.get("context"))
-            if isinstance(answer, Measured):
-                # Run the globe's route measured on the flat world's sheet.
+            if isinstance(answer, (Measured, ScopedSheet)):
+                # Run the globe's route measured on the flat world's sheet (or scoped to a ring sheet).
                 return answer.run(_resolve(f"{self.module}:{self.dispatcher}"), args, kwargs)
             if answer is not None:
                 return answer

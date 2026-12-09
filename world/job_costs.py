@@ -145,3 +145,59 @@ def seasonal_plates_cost(width: int, height: int, source_cells: int, *,
                 room=room if room is not None else machine_room(),
                 smaller=candidates,
                 fallback=Text("Choose a smaller plate width or free some memory."))
+
+
+#: Reference wall time (seconds) and peak working memory (bytes) per detail
+#: tier for one ring sheet built through world/flat_world.py. Rings inside a
+#: system run one at a time, so wall time scales with the number of rings
+#: while peak memory tracks the finest single ring in the system.
+_RING_TIER_SECONDS = {"sketch": 6.0, "quick": 18.0, "full": 55.0}
+_RING_TIER_PEAK_BYTES = {"sketch": 220 * MIB, "quick": 420 * MIB, "full": 1150 * MIB}
+
+
+def ring_system_cost(rings: Iterable[Mapping], *,
+                     room: tuple[int, int] | None = None) -> dict:
+    """Price building a system of 2–5 rings (about one ring build per ring).
+
+    Rings are built sequentially inside one world folder, freeing arrays
+    between sheets, so peak RAM is the largest single ring's working peak
+    plus modest system headroom while elapsed time is the sum across rings.
+    """
+    ring_list = list(rings)
+    if not ring_list:
+        raise ValueError("A ring system must have at least one ring.")
+    per_ring = []
+    peak = 0
+    total_seconds = 0.0
+    for row in ring_list:
+        tier = str(row.get("detail") or "sketch").strip().lower()
+        if tier not in _RING_TIER_SECONDS:
+            tier = "sketch"
+        ring_peak = _RING_TIER_PEAK_BYTES[tier]
+        ring_seconds = _RING_TIER_SECONDS[tier]
+        peak = max(peak, ring_peak)
+        total_seconds += ring_seconds
+        per_ring.append({
+            "id": str(row.get("id") or ""),
+            "name": str(row.get("name") or ""),
+            "detail": tier,
+            "peak_bytes": ring_peak,
+            "seconds": ring_seconds,
+        })
+    # Modest headroom for system metadata and primary-root sync.
+    peak += 32 * MIB
+    smaller = []
+    if peak > _RING_TIER_PEAK_BYTES["quick"] + 32 * MIB:
+        smaller.append((Text("Choose Quick detail for each ring."), _RING_TIER_PEAK_BYTES["quick"] + 32 * MIB))
+    if peak > _RING_TIER_PEAK_BYTES["sketch"] + 32 * MIB:
+        smaller.append((Text("Choose Sketch detail for each ring."), _RING_TIER_PEAK_BYTES["sketch"] + 32 * MIB))
+    result = cost(
+        peak,
+        total_seconds,
+        room=room if room is not None else machine_room(),
+        smaller=smaller,
+        fallback=Text("Choose fewer rings or a lower detail level, or free some memory."),
+    )
+    result["ring_count"] = len(per_ring)
+    result["per_ring"] = per_ring
+    return result

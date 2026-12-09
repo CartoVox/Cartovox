@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 import hmac
 import json
@@ -142,6 +144,20 @@ def decode_json_object(raw: bytes) -> tuple[dict[str, Any] | None,
     return body, None
 
 
+_SHEET_DIR_OVERRIDE: ContextVar[tuple[str, str] | None] = ContextVar(
+    "cvx_sheet_dir_override", default=None)
+
+
+@contextmanager
+def scoped_sheet_directory(world_id: str, sheet_dir: str) -> Iterator[None]:
+    """Scope ``resolve_world_directory`` to a validated ring sheet subfolder."""
+    token = _SHEET_DIR_OVERRIDE.set((str(world_id), os.path.realpath(sheet_dir)))
+    try:
+        yield
+    finally:
+        _SHEET_DIR_OVERRIDE.reset(token)
+
+
 def resolve_world_directory(root: str, world_id: str, *,
                             must_exist: bool = True
                             ) -> tuple[str | None, RequestPolicyError | None]:
@@ -163,6 +179,11 @@ def resolve_world_directory(root: str, world_id: str, *,
             # The lookup may have waited for a refused move to restore the
             # original folder, or for a move back to this particular name.
             return None, RequestPolicyError(Text("World not found"), 404)
+    override = _SHEET_DIR_OVERRIDE.get()
+    if (override is not None and override[0] == str(world_id)
+            and override[1].startswith(candidate + os.sep)
+            and (not must_exist or os.path.isdir(override[1]))):
+        candidate = override[1]
     if must_exist:
         # Its own biomes are the table of this request's work before the
         # route reads any of its maps, names or keys (world/custom_biomes.py;

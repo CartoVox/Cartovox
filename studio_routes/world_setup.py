@@ -178,13 +178,17 @@ def apply_setup(world_id, world_dir, body, context):
     from world.generation_preflight import saved_world_estimate_bytes
     from world.jobs import JobLaunch
     from world.manager import saved_world_seed
+    from world.ring_system import is_ring_system, load_system, resolve_ring, ring_dir as resolve_ring_dir
     from world.world_update_job_runners import ErosionAcceptSpec, run_erosion_accept
     from .flat_world_edits import rebuild_flat_settings
     from .jobs import NO_SEED_ERROR, _held_world_refusal, _launch, _project_conflict
 
     manifest = load_manifest(world_dir) or {}
-    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
-    seed = saved_world_seed(world_dir)
+    ring_sys = load_system(world_dir) if is_ring_system(world_dir) else None
+    active_ring = resolve_ring(ring_sys) if ring_sys is not None else None
+    sheet_dir = resolve_ring_dir(world_dir, active_ring["id"]) if active_ring is not None else world_dir
+    saved = read_json(os.path.join(sheet_dir, "world_config.json"), {})
+    seed = active_ring["seed"] if active_ring is not None else saved_world_seed(world_dir)
     if seed is None or not saved:
         return JsonResponse(dict(NO_SEED_ERROR), 409)
     held = _held_world_refusal(world_dir)
@@ -192,7 +196,7 @@ def apply_setup(world_id, world_dir, body, context):
         return held
     revision = manifest.get("active_revision") or "legacy"
     try:
-        source = _source(world_dir, manifest, seed, saved)
+        source = _source(sheet_dir, manifest, seed, saved)
         if body.get("read") is True:
             if source["kind"] == "planet":
                 from world.presets import PRESETS
@@ -202,7 +206,9 @@ def apply_setup(world_id, world_dir, body, context):
                 source.update(advanced=_advanced_groups(load_saved_config(saved)[0]),
                               planets=[{"id": p["profile_id"], "name": p["name"]} for p in PLANET_PROFILES], presets=[
                     {"id": key, "name": PRESETS[key]["name"]} for key in presets if key in PRESETS])
-            return JsonResponse(dict(source, revision=revision, name=manifest.get("name") or world_id))
+            display_name = (f"{manifest.get('name') or world_id} · {active_ring['name']}"
+                            if active_ring is not None else (manifest.get("name") or world_id))
+            return JsonResponse(dict(source, revision=revision, name=display_name))
         if body.get("revision") != revision or body.get("kind") != source["kind"]:
             return JsonResponse(error_body(Text("This world changed after the edit list was loaded. Reload it before applying changes.")), 409)
         changes, setup = _plan(source, body, saved)
@@ -210,7 +216,7 @@ def apply_setup(world_id, world_dir, body, context):
         return JsonResponse(error_body(exc), 400)
     changed = bool(changes or setup)
     if body.get("preview") is True or not changed:
-        return JsonResponse({"changed": changed, "terrain": _terrain(world_dir, source["kind"], changes, saved)})
+        return JsonResponse({"changed": changed, "terrain": _terrain(sheet_dir, source["kind"], changes, saved)})
     label = Text("Edit world setup")
     preset = manifest.get("preset") or "balanced"
 
@@ -218,7 +224,7 @@ def apply_setup(world_id, world_dir, body, context):
         if ((load_manifest(world_dir) or {}).get("active_revision") or "legacy") != revision:
             handle.fail(ValueError(Text("This world changed after the edit list was loaded. Reload it before applying changes.")))
         elif source["kind"] in {"flat", "torus", "ringworld"}:
-            rebuild_flat_settings(handle, world_dir, kind="edit", label=label, settings=changes)
+            rebuild_flat_settings(handle, world_dir, kind="edit", label=label, settings=changes, sheet_dir=sheet_dir)
         else:
             run_erosion_accept(handle, ErosionAcceptSpec(
                 world_id, world_dir, seed, preset, label, changes, {**saved, **changes},
@@ -226,4 +232,4 @@ def apply_setup(world_id, world_dir, body, context):
 
     return _launch(context, JobLaunch(world_id=world_id, seed=seed, preset=preset,
         first_line=f"Rebuilding {world_id}", first_step=label, runner=run, kind="edit",
-        cancellable=False, exclusive=True, world_dir=world_dir, memory_estimate_bytes=saved_world_estimate_bytes(world_dir), world_conflict=_project_conflict(world_id)))
+        cancellable=False, exclusive=True, world_dir=world_dir, memory_estimate_bytes=saved_world_estimate_bytes(sheet_dir), world_conflict=_project_conflict(world_id)))

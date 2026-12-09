@@ -169,7 +169,9 @@ def post_torus_candidate(body: Mapping[str, Any]) -> JsonResponse:
 
 def post_flat_world_build(body: Mapping[str, Any], context: Mapping[str, Callable[..., Any]]
                           ) -> JsonResponse:
-    """Build a flat world from Create's sheet into the Library, as a job."""
+    """Build a flat world or a multi-ring system from Create into the Library."""
+    if body.get("kind") == "ring_system":
+        return post_ring_system_build(body, context)
     from .jobs import post_generate
     from world.ui_text import error_body
     try:
@@ -177,6 +179,220 @@ def post_flat_world_build(body: Mapping[str, Any], context: Mapping[str, Callabl
     except ValueError as exc:
         return JsonResponse(error_body(exc.args[0]), 400)
     return post_generate(request, context)
+
+
+def post_ring_system_build(body: Mapping[str, Any], context: Mapping[str, Callable[..., Any]]
+                           ) -> JsonResponse:
+    """Validate, cost-check and launch a 2–5 ring system generation job."""
+    from .job_costs import precheck
+    from .jobs import _generation_conflict
+    from world.job_costs import machine_room, ring_system_cost
+    from world.jobs import JobLaunch
+    from world.low_memory import normalize as normalize_memory
+    from world.manager import create_world_identity
+    from world.ring_system import validate_system
+    from world.ui_text import Text, error_body
+    try:
+        system = validate_system(body)
+        memory_profile = normalize_memory(body.get("memory_profile"))
+    except ValueError as exc:
+        return JsonResponse(error_body(exc.args[0] if exc.args else exc), 400)
+    forecast = ring_system_cost(system["rings"], room=machine_room())
+    checked = precheck(body, forecast)
+    if checked is not None:
+        return checked
+    worlds_root_fn = context.get("worlds_root")
+    launch = context.get("launch")
+    if worlds_root_fn is None or launch is None:
+        raise RuntimeError("Job route lacks context worlds_root or launch")
+    worlds_root = str(worlds_root_fn())
+    world_id = create_world_identity(worlds_root, system["name"])
+    out_dir = os.path.join(worlds_root, world_id)
+    count = len(system["rings"])
+    opening = f"[   0.0s] building ring system {system['name']} ({count} rings, preset {system['preset']})"
+    payload, status = launch(JobLaunch(
+        world_id=world_id,
+        seed=system["seed"],
+        preset="balanced",
+        first_line=opening,
+        first_step=Text("Building ring system…"),
+        runner=lambda handle: run_ring_system_generation(handle, world_id, out_dir, system, memory_profile),
+        kind="generation",
+        cancellable=True,
+        world_dir=out_dir,
+        exclusive=True,
+        exclusive_conflict=_generation_conflict,
+        memory_estimate_bytes=int(forecast["peak_bytes"]),
+        world_name=system["name"],
+        started_response={"seed": system["seed"], "ring_count": count, "cost": forecast},
+    ))
+    return JsonResponse(payload, status)
+
+
+def run_ring_system_generation(handle: JobHandle, world_id: str, out_dir: str,
+                               system: Mapping[str, Any], memory_profile: str = "standard") -> None:
+    """Build every ring in ``system`` sequentially into one world folder."""
+    from world.analysis import CONTINENT_MIN_AREA_KM2, landmass_counts, landmasses_by_area
+    from world.job_runner_common import _discard_live_fields, _pct
+    from world.jobs import GenerationCancelled
+    from world.low_memory import worker_policy
+    from world.manager import delete_world, rebuild_index, register_world
+    from world.manifest import atomic_write_json, ensure_manifest, read_json, record_revision, update_manifest
+    from world.presentation import save_presentation
+    from world.ring_system import build_system
+    from world.ui_text import Figure, Text
+    from world.world_move import name_new_world
+
+    started = time.time()
+    os.makedirs(out_dir, exist_ok=True)
+    save_presentation(out_dir, {})
+    ensure_manifest(
+        out_dir,
+        world_id=world_id,
+        seed=int(system["seed"]),
+        preset="balanced",
+        name=str(system["name"]),
+        project_status="generating",
+    )
+    update_manifest(out_dir, {"memory_profile": memory_profile})
+    rebuild_index()
+    handle.checkpoint.world_dir = out_dir
+    try:
+        with worker_policy(memory_profile):
+            root_summary, primary_cfg, persisted = build_system(
+                system,
+                out_dir,
+                memory_profile=memory_profile,
+                log_callback=handle.log,
+                progress_callback=handle.progress,
+                cancel_callback=handle.cancel,
+                preview_callback=lambda frame: handle.update(live_preview=frame),
+            )
+        display_name = str(persisted["name"])
+        handle.update(world_name=display_name)
+        named = name_new_world(handle, os.path.dirname(out_dir), world_id, display_name)
+        if named:
+            world_id, out_dir = named
+            primary_cfg = dataclasses.replace(primary_cfg, out_dir=out_dir)
+            root_cfg = read_json(os.path.join(out_dir, "world_config.json"), None)
+            if isinstance(root_cfg, dict):
+                root_cfg["out_dir"] = out_dir
+                atomic_write_json(os.path.join(out_dir, "world_config.json"), root_cfg)
+        p = root_summary.get("planet", {})
+        landmasses = [row for _, row in landmasses_by_area(root_summary.get("landmasses", []))]
+        conts = [lm for lm in landmasses if lm.get("area_km2", 0) >= CONTINENT_MIN_AREA_KM2]
+        reg_stats = {
+            "continent_count": len(conts),
+            "island_count": landmass_counts(lm.get("area_km2", 0) for lm in landmasses)[1],
+            "largest_continent_mkm2": round(landmasses[0]["area_km2"] / 1e6, 2) if landmasses else 0.0,
+            "top_continents_mkm2": [round(lm["area_km2"] / 1e6, 2) for lm in conts[:4]],
+            "total_land_mkm2": round(p.get("land_area_km2", 0) / 1e6, 2),
+            "land_fraction_pct": round(p.get("land_fraction", 0) * 100, 1),
+            "polar_land_pct": _pct(p.get("polar_land_fraction")),
+            "usable_land_pct": _pct(p.get("usable_land_fraction")),
+            "northern_hemisphere_pct": _pct(p.get("northern_land_fraction")),
+            "highest_peak_m": round(p.get("highest_point_m", 0)),
+            "deepest_trench_m": round(p.get("deepest_point_m", 0)),
+            "overrides": {},
+            "tier": str(persisted.get("detail") or "sketch"),
+            "memory_profile": memory_profile,
+            "ring_count": len(persisted["rings"]),
+        }
+        register_world(
+            world_id,
+            seed=int(persisted["seed"]),
+            name=display_name,
+            preset="balanced",
+            stats=reg_stats,
+            resolved_config=primary_cfg,
+        )
+        record_revision(
+            out_dir,
+            kind="generation",
+            label="Initial generation",
+            resolved_config=primary_cfg,
+            extra={
+                "atlas": False,
+                "tier": str(persisted.get("detail") or "sketch"),
+                "memory_profile": memory_profile,
+                "ring_system": {
+                    "ring_count": len(persisted["rings"]),
+                    "preset": persisted["preset"],
+                },
+            },
+        )
+        _discard_live_fields(out_dir)
+        update_manifest(out_dir, {"project_status": "completed"})
+        try:
+            from world.world_recipe import write_world_recipe
+            write_world_recipe(out_dir)
+        except (OSError, ValueError, TypeError) as exc:
+            handle.log(f"[recipe] could not write world_recipe.json: {exc}")
+        rebuild_index()
+        try:
+            from world.world_collection import ensure
+            ensure(out_dir, stats=reg_stats)
+        except (OSError, ValueError) as exc:
+            handle.log(f"[collection] Card will be recovered on the next Library visit: {exc}")
+        handle.complete(
+            Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f")),
+            outputs={"ring_count": len(persisted["rings"]), "tier": str(persisted.get("detail") or "sketch")},
+        )
+    except GenerationCancelled as exc:
+        _discard_live_fields(out_dir)
+        delete_world(world_id)
+        handle.cancelled(
+            exc,
+            Text("Cancelled safely; incomplete files moved to trash"),
+            "[cancelled] The run stopped at a safe pipeline boundary.",
+        )
+    except Exception as exc:
+        _discard_live_fields(out_dir)
+        if os.path.isdir(out_dir):
+            try:
+                update_manifest(out_dir, {"project_status": "failed"})
+                rebuild_index()
+            except OSError:
+                pass
+        handle.fail(exc, Text("Failed: {error}", error=str(exc)))
+
+
+def get_ring_system(_world_id: str, world_dir: str, query: Mapping, _params: Mapping) -> JsonResponse:
+    """``GET /api/worlds/<id>/ring-system``: system definition and all rings."""
+    from .parsers import query_value
+    from world.ring_system import public_record
+    from world.ui_text import Text, error_body
+    ring_id = query_value(query, "ring", "") or None
+    try:
+        record = public_record(world_dir, ring_id=ring_id)
+    except KeyError as exc:
+        return JsonResponse(error_body(exc.args[0] if exc.args else Text("Ring not found in this ring system.")), 404)
+    if record is None:
+        return JsonResponse(error_body(Text("This world is not a ring system.")), 404)
+    return JsonResponse(record)
+
+
+def patch_ring_system(_world_id: str, world_dir: str, body: Mapping[str, Any], _params: Mapping) -> JsonResponse:
+    """``PATCH /api/worlds/<id>/ring-system``: switch the active ring on the map."""
+    from world.flat_library import record as flat_record
+    from world.ring_system import is_ring_system, ring_dir as resolve_ring_dir, set_active_ring
+    from world.ui_text import Text, error_body, sidecars
+    if not is_ring_system(world_dir):
+        return JsonResponse(error_body(Text("This world is not a ring system.")), 404)
+    ring_id = body.get("active_ring_id") or body.get("ring_id")
+    if not isinstance(ring_id, str) or not ring_id.strip():
+        return JsonResponse(error_body(Text("Choose a ring to open.")), 400)
+    try:
+        system = set_active_ring(world_dir, ring_id.strip())
+    except KeyError as exc:
+        return JsonResponse(error_body(exc.args[0] if exc.args else Text("Ring not found in this ring system.")), 404)
+    except ValueError as exc:
+        return JsonResponse(error_body(exc.args[0] if exc.args else exc), 400)
+    sheet_dir = resolve_ring_dir(world_dir, system["active_ring_id"])
+    return JsonResponse({
+        "ring_system": system,
+        "flat_world": sidecars(flat_record(sheet_dir, system_root=world_dir, ring_id=system["active_ring_id"])),
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -196,9 +412,10 @@ def _cell(world_id: str, world_dir: str, query: Mapping, _body: Any) -> JsonResp
         return JsonResponse(error_body(exc), 404)
 
 
-def _maps(world_id: str, world_dir: str, _query: Mapping, _body: Any) -> JsonResponse:
+def _maps(world_id: str, world_dir: str, _query: Mapping, _body: Any,
+          *, ring_id: str | None = None) -> JsonResponse:
     from world.flat_library import map_catalog
-    return JsonResponse(map_catalog(world_id, world_dir))
+    return JsonResponse(map_catalog(world_id, world_dir, ring_id=ring_id))
 
 
 def _map_tile(world_id, world_dir, query, _body):
@@ -218,10 +435,11 @@ def _places(_world_id: str, world_dir: str, _query: Mapping, _body: Any) -> Json
         return JsonResponse(error_body(exc), 400)
 
 
-def _record(_world_id: str, world_dir: str, _query: Mapping, _body: Any) -> JsonResponse:
+def _record(_world_id: str, world_dir: str, _query: Mapping, _body: Any,
+            *, system_root: str | None = None, ring_id: str | None = None) -> JsonResponse:
     from world.flat_library import record
     from world.ui_text import sidecars
-    return JsonResponse(sidecars(record(world_dir)))
+    return JsonResponse(sidecars(record(world_dir, system_root=system_root, ring_id=ring_id)))
 
 
 def _geojson(_world_id: str, world_dir: str, _query: Mapping, _body: Any):
@@ -548,6 +766,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "title-picture", "rebuild-drafts", "story-canvases",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
+        "ring-system",
     }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS
     | HISTORY_READS | ATLAS_READS | RENDER_READS,
     "world_exports": frozenset({"export/hexcrawl", "export/vtt-map", "export/foundry-module", "export/heightmap", "export/obj", "export/stl", "export/glb",
@@ -558,7 +777,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_mutations": frozenset({
         "story-pins", "observatory", "observatory/constellations", "observatory/constellations/lore", "body-maps",
         "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "colour-ramps", "furniture-designs", "presentation", "manuscript", "lore_overrides",
-        "lore_overrides/merge", "weather-year/sheet",
+        "lore_overrides/merge", "weather-year/sheet", "ring-system",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",
     }) | NATION_MUTATIONS | frozenset({"history/pins"}) | ATLAS_MUTATIONS,
@@ -581,6 +800,15 @@ FLAT_JOBS: dict[tuple[str, str], Callable[..., Any]] = {}
 def _tail(pattern: str) -> str:
     prefix = "/api/worlds/{world_id}"
     return pattern[len(prefix):].lstrip("/") if pattern.startswith(prefix) else pattern
+
+
+#: Routes that always operate on the ring-system root folder rather than on
+#: an individual ring's sheet subfolder.
+SYSTEM_LEVEL_ROUTES: dict[str, frozenset[str]] = {
+    "world_read": frozenset({"ring-system"}),
+    "world_mutations": frozenset({"", "ring-system"}),
+    "jobs": frozenset({"duplicate", "world-setup", "flat-sculpt"}),
+}
 
 
 def intercept(family: str, routes: Iterable[Any], path: str, method: str | None, worlds_root: str | None,
@@ -609,6 +837,26 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
     if route is None:
         return None
     tail = _tail(route.pattern)
+
+    from world.ring_system import is_ring_system, load_system, resolve_ring, ring_dir as resolve_ring_dir
+    from world.ui_text import Text, error_body
+    ring_sys = is_ring_system(world_dir)
+    ring_id: str | None = None
+    sheet_dir: str | None = None
+    if ring_sys and tail not in SYSTEM_LEVEL_ROUTES.get(family, frozenset()):
+        from .parsers import query_value
+        requested = query_value(query or {}, "ring", "") or None
+        system = load_system(world_dir)
+        if system is not None:
+            try:
+                chosen = resolve_ring(system, requested)
+                ring_id = str(chosen["id"])
+                sheet_dir = resolve_ring_dir(world_dir, ring_id)
+            except KeyError as exc:
+                return JsonResponse(error_body(exc.args[0] if exc.args else Text("Ring not found in this ring system.")), 404)
+            except ValueError as exc:
+                return JsonResponse(error_body(exc.args[0] if exc.args else exc), 400)
+
     job = FLAT_JOBS.get((family, tail))
     if job is not None:
         from .request import resolve_world_directory
@@ -622,19 +870,41 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
         resolved, error = resolve_world_directory(worlds_root, world_id)
         if error:
             return JsonResponse(error.body, error.status)
-        return answer(world_id, resolved, query or {}, body)
+        target_dir = sheet_dir or resolved
+        if tail == "maps" and ring_id is not None:
+            return _maps(world_id, target_dir, query or {}, body, ring_id=ring_id)
+        if tail == "flat-world" and ring_id is not None:
+            return _record(world_id, target_dir, query or {}, body, system_root=resolved, ring_id=ring_id)
+        return answer(world_id, target_dir, query or {}, body)
     if tail in MEASURED.get(family, frozenset()):
         from world.flat_closer import sheet_for
-        return Measured(sheet_for(world_dir))
+        target_dir = sheet_dir or world_dir
+        return Measured(sheet_for(target_dir), world_id=world_id if sheet_dir else None, sheet_dir=sheet_dir)
     if tail in PASS_THROUGH.get(family, frozenset()):
+        if sheet_dir is not None:
+            return ScopedSheet(world_id, sheet_dir)
         return None
     if family in READ_FAMILIES:
         return JsonResponse(unavailable(), 200)
-    from world.ui_text import Text, error_body
     return JsonResponse({
         **error_body(Text("Flat worlds are experimental: this is not on a flat world yet.")),
         **unavailable(),
     }, 409)
+
+
+class ScopedSheet:
+    """Scope a pass-through route dispatcher to one ring's sheet folder."""
+
+    __slots__ = ("world_id", "sheet_dir")
+
+    def __init__(self, world_id: str, sheet_dir: str) -> None:
+        self.world_id = world_id
+        self.sheet_dir = sheet_dir
+
+    def run(self, dispatcher: Callable[..., Any], args: tuple, kwargs: dict) -> Any:
+        from .request import scoped_sheet_directory
+        with scoped_sheet_directory(self.world_id, self.sheet_dir):
+            return dispatcher(*args, **kwargs)
 
 
 class Measured:
@@ -644,17 +914,24 @@ class Measured:
     starts runs its runner inside it too (a job runs on its own thread,
     which does not carry the measure)."""
 
-    __slots__ = ("sheet",)
+    __slots__ = ("sheet", "world_id", "sheet_dir")
 
-    def __init__(self, sheet: Sheet | None) -> None:
+    def __init__(self, sheet: Sheet | None, *, world_id: str | None = None,
+                 sheet_dir: str | None = None) -> None:
         self.sheet = sheet
+        self.world_id = world_id
+        self.sheet_dir = sheet_dir
 
     def run(self, dispatcher: Callable[..., Any], args: tuple, kwargs: dict) -> Any:
+        from contextlib import nullcontext
+        from .request import scoped_sheet_directory
         from world.planar_grid import measuring
         context = kwargs.get("context")
         if isinstance(context, Mapping) and callable(context.get("launch")):
             kwargs = dict(kwargs, context=_measured_context(context, self.sheet))
-        with measuring(self.sheet):
+        scope = (scoped_sheet_directory(self.world_id, self.sheet_dir)
+                 if self.world_id and self.sheet_dir else nullcontext())
+        with scope, measuring(self.sheet):
             return dispatcher(*args, **kwargs)
 
 
@@ -717,8 +994,10 @@ def post_flat_sculpt(world_id: str, world_dir: str, body: Mapping[str, Any],
             **error_body(Text("This world changed after the edit list was loaded. Reload it before "
                               "applying changes.")),
             "active_revision": manifest.get("active_revision")}, 409)
+    from world.ring_system import ring_dir as resolve_ring_dir
+    sheet_dir = resolve_ring_dir(world_dir)
     try:
-        marks = submitted_marks(world_dir, body.get("marks"), append=body.get("append"))
+        marks = submitted_marks(sheet_dir, body.get("marks"), append=body.get("append"))
     except (TypeError, ValueError, KeyError) as exc:
         return JsonResponse(error_body(exc), 400)
     launch = context.get("launch")
@@ -729,29 +1008,36 @@ def post_flat_sculpt(world_id: str, world_dir: str, body: Mapping[str, Any],
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] rebuilding the flat world with {len(marks)} sculpt marks",
         first_step=Text("Rebuilding the flat world…"),
-        runner=lambda handle: run_flat_rebuild(handle, world_dir, marks),
+        runner=lambda handle: run_flat_rebuild(handle, world_dir, marks, sheet_dir=sheet_dir),
         kind="generation", cancellable=False, world_dir=world_dir, exclusive=True,
         started_response={"marks": len(marks)}))
     return JsonResponse(payload, status)
 
 
-def run_flat_rebuild(handle: JobHandle, world_dir: str, marks: list) -> None:
+def run_flat_rebuild(handle: JobHandle, world_dir: str, marks: list, *,
+                     sheet_dir: str | None = None) -> None:
     """The job: keep the marks, build the whole flat world again in its folder,
     record the revision."""
     from world.config import load_saved_config
     from world.flat_world import build
     from world.manager import rebuild_index
     from world.manifest import atomic_write_json, read_json, record_revision, update_manifest
+    from world.ring_system import is_ring_system, load_system, sync_primary_root
     from world.ui_text import Figure, Text
     started = time.time()
-    overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    target_dir = sheet_dir or world_dir
+    overrides = read_json(os.path.join(target_dir, "overrides.json"), {}) or {}
     overrides = dict(overrides, flat_sculpt=list(marks))
-    atomic_write_json(os.path.join(world_dir, "overrides.json"), overrides)
-    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    atomic_write_json(os.path.join(target_dir, "overrides.json"), overrides)
+    saved = read_json(os.path.join(target_dir, "world_config.json"), {}) or {}
     cfg, _migration = load_saved_config(saved)
-    cfg = dataclasses.replace(cfg, out_dir=world_dir)
+    cfg = dataclasses.replace(cfg, out_dir=target_dir)
     try:
         build(cfg, log_callback=handle.log, progress_callback=handle.progress)
+        if is_ring_system(world_dir):
+            system = load_system(world_dir)
+            if system is not None:
+                sync_primary_root(world_dir, system)
         record_revision(world_dir, kind="edit", label="Flat world sculpt",
                         resolved_config=cfg, extra={"flat_sculpt": len(marks)})
         update_manifest(world_dir, {"project_status": "completed"})
@@ -781,8 +1067,10 @@ def post_flat_climate_apply(world_id: str, world_dir: str, body: Mapping[str, An
     changes = body.get("changes")
     if not isinstance(changes, Mapping) or not changes:
         return JsonResponse(error_body(Text("Climate changes must be an object")), 400)
+    from world.ring_system import ring_dir as resolve_ring_dir
+    sheet_dir = resolve_ring_dir(world_dir)
     try:
-        planned = plan(world_dir, changes)
+        planned = plan(sheet_dir, changes)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except ValueError as exc:
@@ -802,14 +1090,15 @@ def post_flat_climate_apply(world_id: str, world_dir: str, body: Mapping[str, An
         preset=str(manifest.get("preset") or "balanced"),
         first_line=f"[   0.0s] rebuilding the flat world — {label}",
         first_step=label,
-        runner=lambda handle: run_flat_climate(handle, world_dir, planned),
+        runner=lambda handle: run_flat_climate(handle, world_dir, planned, sheet_dir=sheet_dir),
         kind="climate", cancellable=False, world_dir=world_dir, exclusive=True,
         started_response={"label": label, "i18n": {"label": label.message()},
                           "settings": dict(planned["fields"])}))
     return JsonResponse(payload, status)
 
 
-def run_flat_climate(handle: JobHandle, world_dir: str, planned: Mapping[str, Any]) -> None:
+def run_flat_climate(handle: JobHandle, world_dir: str, planned: Mapping[str, Any], *,
+                     sheet_dir: str | None = None) -> None:
     """The job: the change into the config, the flat world built again in its
     folder, a revision named for the change and the review of what it did.
     A failure puts the previous settings back."""
@@ -818,24 +1107,30 @@ def run_flat_climate(handle: JobHandle, world_dir: str, planned: Mapping[str, An
     from world.flat_world import build
     from world.manager import rebuild_index
     from world.manifest import atomic_write_json, read_json, record_revision, update_manifest
+    from world.ring_system import is_ring_system, load_system, sync_primary_root
     from world.ui_text import Figure, Text
     started = time.time()
-    config_path = os.path.join(world_dir, "world_config.json")
+    target_dir = sheet_dir or world_dir
+    config_path = os.path.join(target_dir, "world_config.json")
     previous = read_json(config_path, {}) or {}
     try:
-        before = climate_measures(world_dir)
+        before = climate_measures(target_dir)
     except (OSError, ValueError, KeyError):
         before = None
     updated = dict(previous)
     updated.update(planned["fields"])
     try:
         cfg, _migration = load_saved_config(updated)
-        cfg = dataclasses.replace(cfg, out_dir=world_dir)
+        cfg = dataclasses.replace(cfg, out_dir=target_dir)
         build(cfg, log_callback=handle.log, progress_callback=handle.progress)
+        if is_ring_system(world_dir):
+            system = load_system(world_dir)
+            if system is not None:
+                sync_primary_root(world_dir, system)
         extra: dict = {"climate_settings": dict(planned["fields"])}
         outputs = None
         if before is not None:
-            review = climate_review(before, climate_measures(world_dir), label=planned["label"])
+            review = climate_review(before, climate_measures(target_dir), label=planned["label"])
             review["rebuilt"] = "whole"
             extra["climate_review"] = review
             outputs = {"climate_review": review}

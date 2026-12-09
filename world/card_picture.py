@@ -83,6 +83,12 @@ def sources(world_dir: str, shape: str) -> Tuple[str, ...]:
     if shape == "globe":
         return ("world_data.npz",)
     if shape == "flat":
+        from .ring_system import SYSTEM_FILE, is_ring_system, primary_ring_dir
+        if is_ring_system(world_dir):
+            data_dir = primary_ring_dir(world_dir)
+            return (SYSTEM_FILE,
+                    os.path.relpath(os.path.join(data_dir, "world_data.npz"), world_dir),
+                    os.path.relpath(os.path.join(data_dir, "flat_world.json"), world_dir))
         return ("world_data.npz", "flat_world.json")
     from .region_generation import build_path
     from .region_worlds import card_paths
@@ -145,7 +151,12 @@ def draw(world_dir: str, shape: str, size: int) -> bytes:
     """The picture, drawn now (:func:`picture` keeps it)."""
     width, height = int(size), max(1, round(int(size) / ASPECT))
     if shape in ("globe", "flat"):
-        image = _fields_picture(world_dir, width, height, flat=shape == "flat")
+        source_dir = world_dir
+        if shape == "flat":
+            from .ring_system import is_ring_system, primary_ring_dir
+            if is_ring_system(world_dir):
+                source_dir = primary_ring_dir(world_dir)
+        image = _fields_picture(source_dir, width, height, flat=shape == "flat")
     else:
         image = _region_picture(world_dir, width, height, disc=shape == "disc")
     buffer = io.BytesIO()

@@ -111,8 +111,13 @@ def saved_grid(world_dir: str, fields: Optional[Dict[str, np.ndarray]] = None):
     return saved_planar_grid(_config(world_dir), width, height, inside=inside)
 
 
-def record(world_dir: str) -> Dict[str, Any]:
+def record(world_dir: str, *, system_root: Optional[str] = None,
+           ring_id: Optional[str] = None) -> Dict[str, Any]:
     """What the World map's flat-world card shows."""
+    from .ring_system import is_ring_system, public_record, ring_dir as resolve_ring_dir
+    if system_root is None and is_ring_system(world_dir):
+        system_root = world_dir
+        world_dir = resolve_ring_dir(system_root, ring_id)
     flat = summary(world_dir)
     keys = ("schema_version", "experimental", "seed", "grid", "sheet_km", "outline", "edge",
             "sun", "sun_path_km", "world_area_km2", "land_share", "land_area_km2", "plates",
@@ -163,6 +168,10 @@ def record(world_dir: str) -> Dict[str, Any]:
         card["sun_height_km"] = None
     from .flat_world import SCULPT_MODES, sculpt_marks
     card["sculpt"] = {"modes": list(SCULPT_MODES), "marks": sculpt_marks(world_dir)}
+    if system_root is not None:
+        sys_rec = public_record(system_root, ring_id=ring_id)
+        if sys_rec is not None:
+            card["ring_system"] = sys_rec
     return card
 
 
@@ -200,6 +209,10 @@ def library_card(world_dir: str) -> Optional[Dict[str, Any]]:
     ring = flat.get("ringworld")
     if ring and not math.isclose(math.tau * ring["radius_km"], ring["circumference_km"]):
         card["mapped_stretch"] = True
+    from .ring_system import library_summary
+    ring_sys = library_summary(world_dir)
+    if ring_sys is not None:
+        card["ring_system"] = ring_sys
     return card
 
 
@@ -207,7 +220,7 @@ def library_card(world_dir: str) -> Optional[Dict[str, Any]]:
 # The World map's views
 # ---------------------------------------------------------------------------
 
-def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
+def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None) -> Dict[str, Any]:
     """The flat world's maps, as the World map's catalogue lists views."""
     from .map_catalog import MAP_GROUPS, STATIC_MAP_VIEWS
     from .dynamic_map_controls import dynamic_map_spec
@@ -218,6 +231,7 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
     config = _config(world_dir) if flat.get("edge") == "ring" else {}
     field = config.get("ring_air_holder") == "field"
     spill = not field and bool(config.get("ring_spill_mountains") and config.get("ring_rim_height_m"))
+    ring_suffix = f"&ring={quote(ring_id, safe='')}" if ring_id else ""
     views: List[Dict[str, Any]] = []
     for view_id, name, group, title, description in VIEWS:
         relative = os.path.join("maps", f"{name}.png")
@@ -228,7 +242,7 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
         if available:
             stamp = f"{os.stat(path).st_mtime_ns:x}"
             url = (f"/api/worlds/{quote(world_id, safe='')}/file/maps/{quote(name)}.png"
-                   f"?world_revision={stamp}")
+                   f"?world_revision={stamp}{ring_suffix}")
             from PIL import Image
             with Image.open(path) as image:
                 size = {"width": image.width, "height": image.height}
@@ -248,7 +262,7 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
         spec = dynamic_map_spec(world_dir, key)
         if not spec:
             continue
-        url = f"/api/worlds/{quote(world_id, safe='')}/dynamic-map?view={key}"
+        url = f"/api/worlds/{quote(world_id, safe='')}/dynamic-map?view={key}{ring_suffix}"
         views.append({"id": key, "group": definition["group"], "title": definition["title"],
                       "description": definition["description"], "available": True,
                       "render_state": "ready", "url": url, "download_name": f"{key}.png",
@@ -263,7 +277,7 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
                           "title": definition["title"], "description": definition["description"],
                           "available": True, "render_state": "ready", "source_size": size,
                           "download_name": "settlement.png",
-                          "url": f"/api/worlds/{quote(world_id, safe='')}/dynamic-map?view=civilization"})
+                          "url": f"/api/worlds/{quote(world_id, safe='')}/dynamic-map?view=civilization{ring_suffix}"})
     dimensions = {"width": grid.get("width"), "height": grid.get("height")}
     for view in views:
         view.update({
