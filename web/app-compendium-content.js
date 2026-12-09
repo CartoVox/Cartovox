@@ -53,7 +53,8 @@
           state,
           host: () => elements.dossierContent,
           fetch: (...args) => window.fetch(...args),
-          authoredLoreRows: () => services.loreCatalogDomain.current()?.entries || [],
+          authoredLoreRows: () => (services.loreCatalogDomain.current()?.entries || [])
+            .filter(row => row.category === 'creature'),
           openCreature: id => services.codexBestiaryDomain.open(id),
           newCreature: () => services.codexBestiaryDomain.fresh(),
           openSpecies: (id, options) => services.speciesEditorDomain.open(

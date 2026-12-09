@@ -159,6 +159,8 @@ def test_species_tab_hands_edits_to_the_existing_editors():
 
 def test_species_module_reads_with_text_nodes_and_never_inner_html():
     source = (WEB / "species-browser.js").read_text(encoding="utf-8")
+    app = (WEB / "app-compendium-content.js").read_text(encoding="utf-8")
+    assert ".filter(row => row.category === 'creature')" in app
     assert "/bestiary`" in source and "/wildlife`" in source
     assert "state.activeSpeciesEntry" in source
     assert "node.textContent = String(text)" in source
