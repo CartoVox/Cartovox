@@ -795,9 +795,10 @@
          is a whole-world sheet; null otherwise. */
       function onScreen(projection) {
         const described = context.viewPicture?.describe?.() || null;
+        const lens = vectorLens();
         return described && (!projection || described.projection === projection
-          || (win.AtlasMapProjection?.isAtlasProjection?.(projection)
-            && win.AtlasMapProjection.base(described.projection) === projection)) ? described : null;
+          || (lens?.isAtlasProjection?.(projection) && lens.base(described.projection) === projection))
+          ? described : null;
       }
 
       /* The chip for the projection on screen saves the map as shown: the
@@ -837,7 +838,7 @@
       function markCurrentProjection() {
         const current = state.mapPresentation?.projection || '';
         const shown = node('btn-dl-mercator-shown');
-        shown?.classList?.toggle?.('hidden', !(current === 'mercator' && described?.projection === 'mercator'));
+        shown?.classList?.toggle?.('hidden', !(current === 'mercator' && onScreen('mercator')));
         for (const chip of doc.querySelectorAll?.('#export-dropdown-menu [data-projection]') || []) {
           const on = Boolean(current) && chip.dataset?.projection === current;
           chip.classList?.toggle?.('is-current', on);

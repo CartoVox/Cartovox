@@ -410,6 +410,27 @@ def test_the_chip_on_screen_saves_the_map_as_shown():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_turned_atlas_chip_saves_the_displayed_projection():
+    result = _run("""
+      const projection = require('./web/map-projection.js');
+      const chip = control('btn-dl-orthographic');
+      chip.dataset.projection = 'orthographic';
+      nodes.set(chip.id, chip);
+      document.querySelectorAll = () => [];
+      const saved = [];
+      const viewPicture = {
+        describe: () => ({ projection: 'orthographic-meridian-p02375', label: 'Orthographic' }),
+        save: async options => { saved.push(options); return { name: 'Orthographic.png' }; },
+      };
+      const controller = exportsModule.create({...base, projection, viewPicture});
+      controller.init();
+      await [...chip.listeners.get('click')][0]({preventDefault(){}});
+      process.stdout.write(JSON.stringify({saved, opened: calls.filter(row => row[0] === 'open')}));
+    """)
+    assert result == {"saved": [{"grey": False}], "opened": []}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_vector_map_starts_from_the_views_rivers_and_grid():
     result = _run("""
       const boxes={rivers:{checked:true},graticule:{checked:true}};
