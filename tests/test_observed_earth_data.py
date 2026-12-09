@@ -144,3 +144,11 @@ def test_lake_surfaces_come_from_the_survey_and_are_rasterised_for_each_tier(tmp
 def test_modis_unclassified_pixels_do_not_vote_for_the_closest_land_colour():
     colours = np.array([[100, 100, 100], [134, 202, 227], [33, 138, 33], [255, 0, 0]])
     assert cutter.modis_codes(colours).tolist() == [0, 0, 1, 13]
+
+
+def test_noaa_wraps_longitudes_and_interpolates_at_actual_gaussian_latitudes():
+    latitude = np.array([80., 30., -30., -80.])
+    longitude = np.arange(0., 360., 90.)
+    values = latitude[:, None] + np.array([0., 10., 20., 10.])
+    field = cutter.noaa_grid(values, latitude, longitude, (6, 4))
+    np.testing.assert_allclose(field, (75. - np.arange(6) * 30)[:, None] + [15., 5., 5., 15.])

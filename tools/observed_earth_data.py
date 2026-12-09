@@ -48,14 +48,13 @@ BUNDLE = 'observed-earth-025deg.npz'
 WIDTH, HEIGHT = 1440, 720
 CELL_DEG = 360.0 / WIDTH
 
-# TerraClimate's v1.1 1991-2020 climatology covers land between 81.5N and
-# 56.5S; WorldClim's 1970-2000 monthly climatology fills the polar bands and
-# any remaining land cell the newer TerraClimate grid does not reach.
+# Annual TerraClimate files cover the nonpolar land band. NOAA supplies missing land normals.
 TERRACLIMATE_ANNUAL = ('http://thredds.northwestknowledge.net:8080/thredds/dodsC/'
                        'TERRACLIMATE_ALL/data/TerraClimate_{variable}_{year}.nc.dods?'
                        '{variable}.{variable}[0:1:11][0:6:4142][0:6:10799]')
 TERRACLIMATE_ROWS, TERRACLIMATE_COLS = 691, 1800
-WORLDCLIM_BASE = 'https://geodata.ucdavis.edu/climate/worldclim/2_1/base/wc2.1_10m_%s.zip'
+NOAA_NORMALS = 'https://downloads.psl.noaa.gov/Datasets/ncep.reanalysis.derived/surface_gauss/'
+NOAA_VARIABLES = {'tmin': 'tmin.2m', 'tmax': 'tmax.2m', 'ppt': 'prate.sfc'}
 KOPPEN_URL = 'https://ndownloader.figshare.com/files/61012822'
 MODIS_TILE = ('https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/'
               'MODIS_Combined_L3_IGBP_Land_Cover_Type_Annual/default/2020-01-01/'
@@ -94,16 +93,14 @@ SOURCES = {
         'credit': ('TerraClimate (Abatzoglou et al. 2018; Northwest Knowledge Network), '
                    'v1.1 1991-2020 climatology, CC-BY-4.0.'),
     },
-    'worldclim': {
-        'title': 'WorldClim 2.1 monthly climatology 1970-2000',
-        'url': 'https://www.worldclim.org/data/worldclim21.html',
-        'version': '2.1, 10 arc-minute, monthly',
-        'license': 'WorldClim terms of use',
-        'license_url': 'https://www.worldclim.org/about.html',
-        'license_text': 'Redistribution and commercial use require prior permission from WorldClim.',
-        'credit': ('WorldClim 2.1, Fick, S.E. and Hijmans, R.J. (2017), '
-                   'doi:10.1002/joc.5086. The development bundle resamples its '
-                   '1970–2000 monthly normals where TerraClimate lacks coverage.'),
+    'noaa_normals': {
+        'title': 'NCEP/NCAR Reanalysis 1 monthly long-term means',
+        'url': 'https://psl.noaa.gov/data/gridded/data.ncep.reanalysis.html',
+        'version': '1991–2020 normals, T62 Gaussian surface grid',
+        'license': 'Public domain (United States Government)',
+        'credit': ('NCEP/NCAR Reanalysis 1 data provided by NOAA PSL, Boulder, Colorado, USA, '
+                   'https://psl.noaa.gov. Monthly 1991–2020 normals resampled for land '
+                   'outside the complete TerraClimate record.'),
     },
     'koppen': {
         'title': 'Koppen-Geiger climate classification 1991-2020',
@@ -285,7 +282,7 @@ def fetch_terraclimate(raw: Path, variable: str) -> np.ndarray:
 
     The upstream precomputed 1991–2020 file contains fill values in eleven of
     its twelve time slices. Annual files carry those months and use different
-    temperature packing. A partial record is left for the WorldClim fallback.
+    temperature packing. A partial record is left for the NOAA fallback.
     """
     shape = (12, TERRACLIMATE_ROWS, TERRACLIMATE_COLS)
     totals = np.zeros(shape, dtype=np.int32)
@@ -307,16 +304,43 @@ def fetch_terraclimate(raw: Path, variable: str) -> np.ndarray:
     return means
 
 
-def fetch_worldclim(raw: Path, variable: str) -> Path:
-    """One WorldClim variable's twelve monthly GeoTIFFs, unpacked."""
-    folder = raw / f'wc_{variable}'
-    if not folder.is_dir() or len(list(folder.glob('*.tif'))) != 12:
-        archive = raw / f'wc2.1_10m_{variable}.zip'
-        _download(WORLDCLIM_BASE % variable, archive, label=f'WorldClim {variable}')
-        folder.mkdir(exist_ok=True)
-        with zipfile.ZipFile(archive) as zipped:
-            zipped.extractall(folder)
-    return folder
+def noaa_months(raw, variable):
+    """Decode monthly Gaussian-grid climatology. h5py is a cutter-only dependency."""
+    import h5py
+    name = NOAA_VARIABLES[variable]
+    filename = name + '.mon.ltm.1991-2020.nc'
+    path = _download(NOAA_NORMALS + filename, raw / filename)
+    with h5py.File(path) as dataset:
+        field = dataset[name.split('.')[0]]
+        precip = variable == 'ppt'
+        if (field.attrs['units'] != (b'Kg/m^2/s' if precip else b'degK')
+                or dataset['time'].attrs['climo_period'] != b'1991/01/01 - 2020/12/31'):
+            raise ValueError(f'Unexpected NOAA units or period in {filename}')
+        values = field[:]
+        if np.any(values == field.attrs['missing_value']) or not np.isfinite(values).all():
+            raise ValueError(f'Incomplete NOAA normals in {filename}')
+        values = values * field.attrs.get('scale_factor', 1.) + field.attrs.get('add_offset', 0.)
+        if precip:
+            days = np.array([31, 28 + 8/30, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
+            values = values * (86400 * days[:, None, None])
+        else:
+            values = values - 273.15
+        return dataset['lat'][:], dataset['lon'][:], values
+
+
+def noaa_grid(source, latitudes, longitudes, shape):
+    """Interpolate the nonuniform latitude axis and wrap the 0–360 longitude seam."""
+    h, w = shape
+    y = np.interp(90 - (np.arange(h) + .5)*180/h, latitudes[::-1], np.arange(len(latitudes))[::-1])
+    lon = ((np.arange(w) + .5)*360/w - 180) % 360
+    x = np.interp(lon, np.r_[longitudes, longitudes[0] + 360], np.arange(len(longitudes) + 1))
+    iy, ix = y.astype(int), x.astype(int)
+    south = np.minimum(iy + 1, len(latitudes)-1)
+    west, east = ix % len(longitudes), (ix + 1) % len(longitudes)
+    dx, dy = x - ix, (y - iy)[:, None]
+    north_row = source[np.ix_(iy, west)]*(1-dx) + source[np.ix_(iy, east)]*dx
+    south_row = source[np.ix_(south, west)]*(1-dx) + source[np.ix_(south, east)]*dx
+    return (1-dy)*north_row + dy*south_row
 
 
 def fetch_koppen(raw: Path) -> Path:
@@ -382,23 +406,20 @@ def _terraclimate_grid(source):
 
 def cut_climate(raw: Path) -> dict:
     """Monthly tmin, tmax and precipitation, packed, one month at a time."""
-    polar = (90.0 - (np.arange(HEIGHT) + 0.5) * (180.0 / HEIGHT))
-    polar = (polar > 81.5)[:, None] | (polar < -56.5)[:, None]
+    with np.load(ROOT / 'web/assets/reference/earth-etopo2022-025deg.npz') as heights:
+        land = heights['elevation'] >= 0
     packed = {}
     for variable in ('tmin', 'tmax', 'ppt'):
         _room(f'climate {variable}')
         source = fetch_terraclimate(raw, variable)
-        world = fetch_worldclim(raw, 'prec' if variable == 'ppt' else variable)
+        lat, lon, normals = noaa_months(raw, variable)
         dtype = np.int16 if variable != 'ppt' else np.uint16
         out = np.empty((12, HEIGHT, WIDTH), dtype=dtype)
         for month in range(12):
             terra = _terraclimate_grid(source[month])
-            world_month = next(world.glob(f'*_{month + 1:02d}.tif'))
-            values = np.array(Image.open(world_month), dtype=np.float32, copy=True)
-            values[values < -1e30] = np.nan
-            world_field = _resample_continuous(values)
-            fill = polar | ~np.isfinite(terra)
-            terra = np.where(fill & np.isfinite(world_field), world_field, terra)
+            missing_land = land & ~np.isfinite(terra)
+            fallback = noaa_grid(normals[month], lat, lon, land.shape)
+            terra[missing_land] = fallback[missing_land]
             if variable == 'ppt':
                 raw_values = np.rint(np.maximum(terra, 0.0) / 0.1)
                 out[month] = np.where(np.isfinite(terra),
@@ -407,7 +428,7 @@ def cut_climate(raw: Path) -> dict:
                 raw_values = np.rint((terra + 73.0) / 0.1)
                 out[month] = np.where(np.isfinite(terra),
                                       np.clip(raw_values, -32767, 32767), -32768)
-            del terra, values, world_field
+            del terra, fallback
         del source
         packed[variable] = out
         _step(f'climate {variable} packed')
@@ -645,7 +666,7 @@ def _source_records(raw: Path) -> list:
     raw_files = {
         'terraclimate': sorted((raw / 'annual').glob('*.dods.gz')),
         'hydrolakes': [raw / 'HydroLAKES_polys_v10_shp.zip'],
-        'worldclim': sorted(raw.glob('wc2.1_10m_*.zip')),
+        'noaa_normals': [raw / (name + '.mon.ltm.1991-2020.nc') for name in NOAA_VARIABLES.values()],
         'koppen': [raw / 'koppen_geiger_tif.zip'],
         'modis': sorted((raw / 'modis3').glob('*.png')),
         'natural_earth': [raw / (name + '.geojson') for name in NE_LAYERS.values()],

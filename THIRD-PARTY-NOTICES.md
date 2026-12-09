@@ -50,11 +50,9 @@ the source versions and the transformations applied to each dataset.
   [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/)
 
 The applicable [Creative Commons Attribution 4.0 International licence](https://creativecommons.org/licenses/by/4.0/)
-permits redistribution and adaptation with attribution. The WorldClim
-2.1 normals used for development have separate terms. Fick and Hijmans
-(2017) provide the 1970–2000 normals. Redistribution requires permission.
-[WorldClim publication](https://doi.org/10.1002/joc.5086) ·
-[WorldClim terms](https://www.worldclim.org/about.html)
+permits redistribution and adaptation with attribution.
+
+NCEP/NCAR Reanalysis 1 data provided by NOAA PSL, Boulder, Colorado, USA. CartoVox resamples these public-domain 1991–2020 monthly normals where land lacks complete TerraClimate coverage. [NOAA PSL](https://psl.noaa.gov/data/gridded/data.ncep.reanalysis.html)
 
 ## Measured landforms
 

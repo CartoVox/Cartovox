@@ -3,7 +3,7 @@
 Read every seventh model row and column. Resolve each cell's footprint into
 quarter-degree cells and bilinearly sample the original TerraClimate axes at
 their centres. Use only land with complete observations at all four source
-corners for all years. This intentionally omits the WorldClim fallback area.
+corners for all years. This intentionally omits the NOAA fallback area.
 """
 import argparse
 from pathlib import Path
