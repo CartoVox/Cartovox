@@ -544,6 +544,9 @@ def _side_effect(method: str, pattern: str) -> str:
             # moon's or planet's map is drawn into body_maps/ when its cache
             # is missing or stale (world/body_maps.py).
             return "local-cache-write"
+        if pattern.endswith("/earth-tiles"):
+            # Reads the finer Earth data cache and its manifest; no network.
+            return "read-only"
         if ("/region-maps/{path}/" in pattern or "/region-atlas" in pattern
                 or pattern.endswith("/region-weather")):
             # A region map's peoples record is a derived cache under
@@ -611,6 +614,10 @@ def _side_effect(method: str, pattern: str) -> str:
     if pattern.endswith("/region-maps/{path}/generate"):
         # A background job writing a region's tiles under regions/.
         return "derived-artifact-write"
+    if pattern.endswith("/region-maps/{path}/earth-tiles"):
+        # An explicit download into the app's cache, verified and recorded
+        # in its manifest (world/earth_tiles.py); no world file changes.
+        return "local-cache-write"
     if method == "DELETE" and pattern.endswith("/continents/{path}"):
         # A continent map goes to the continents' own Trash.
         return "recoverable-derived-delete"

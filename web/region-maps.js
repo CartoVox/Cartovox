@@ -125,8 +125,23 @@
       id: String(row?.id || ''),
       name: row?.name || t('Region {number}', { number: index + 1 }),
       size: sideText(side[1] - side[0], side[3] - side[2]),
-      levels, budget,
+      levels, budget, earthTiles: row?.earth_tiles || null,
     };
+  }
+
+  function earthOfferHtml(card) {
+    const offer = card.earthTiles;
+    if (!offer) return '';
+    if (card.earthRunning) {
+      return `<p class="region-earth-offer" role="status">${escapeHtml(t('Downloading finer Earth data…'))}
+        <button type="button" class="btn btn-ghost btn-sm" data-region-action="earth-cancel" data-region="${escapeHtml(card.id)}">${escapeHtml(t('Cancel download'))}</button></p>`;
+    }
+    if (offer.complete) {
+      return `<p class="region-earth-offer" role="status">${escapeHtml(t('Finer Earth data is ready offline ({size}).', { size: bytesText(offer.cached_bytes) }))}</p>`;
+    }
+    const resumed = offer.partial_bytes
+      ? ` <span>${escapeHtml(t('Resumes {size} already downloaded.', { size: bytesText(offer.partial_bytes) }))}</span>` : '';
+    return `<p class="region-earth-offer">${resumed}<button type="button" class="btn btn-ghost btn-sm" data-region-action="earth-tiles" data-region="${escapeHtml(card.id)}">${escapeHtml(t('Download finer Earth data ({size}, NOAA ETOPO 2022, CC0)', { size: bytesText(offer.missing_bytes) }))}</button></p>`;
   }
 
   function create(doc, win) {
@@ -143,6 +158,8 @@
     // The levels being built, as world|region|level: the card says so and
     // offers no second Generate while the job runs.
     const building = new Set();
+    // The regions whose explicit finer Earth data download runs.
+    const earthRunning = new Set();
 
     async function request(url, options) {
       const response = await win.fetch(url, options);
@@ -177,6 +194,7 @@
         ${listing?.error ? `<p class="region-maps-note">${escapeHtml(listing.error)}</p>` : ''}
         ${rows.length ? `<ul class="continent-list">${rows.map((row, index) => {
           const card = cardModel(row, index, new Set(LEVELS.filter(level => building.has(`${listingWorld}|${row?.id}|${level}`))));
+          card.earthRunning = earthRunning.has(`${listingWorld}|${card.id}`);
           return `<li class="continent-card" data-region-map="${escapeHtml(card.id)}">
             <div class="continent-card-head">
               <strong class="continent-card-name">${escapeHtml(card.name)}</strong>
@@ -191,6 +209,7 @@
             </div>`).join('')}
             ${card.budget ? `<label class="continent-field continent-card-budget"><span>${escapeHtml(t('Finer detail may use'))}</span>
               <select data-region-budget="${escapeHtml(card.id)}">${card.budget.choices.map(mb => `<option value="${mb}"${mb === card.budget.chosen ? ' selected' : ''}>${escapeHtml(bytesText(mb * 1024 ** 2))}</option>`).join('')}</select></label>` : ''}
+            ${earthOfferHtml(card)}
             <div class="continent-card-actions"><button type="button" class="btn btn-ghost btn-sm" data-region-action="delete" data-region="${escapeHtml(card.id)}">${escapeHtml(t('Delete'))}</button></div>
           </li>`;
         }).join('')}</ul>` : ''}
@@ -277,6 +296,38 @@
       say(ok ? t('Finer detail may now use {size}', { size: bytesText(megabytes * 1024 ** 2) })
         : (data.error || t('The disk budget could not be kept.')));
       load();
+    }
+
+    async function earthTiles(region) {
+      const worldId = appState().activeWorldId;
+      say(t('Starting the finer Earth data download…'));
+      const { ok, body: data } = await request(worldUrl(`region-maps/${encodeURIComponent(region)}/earth-tiles`), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+      if (!ok) { say(data.error || t('The finer Earth data could not be started.')); return; }
+      if (data.status === 'ready') { say(t('Finer Earth data is already ready offline')); load(); return; }
+      const key = `${worldId}|${region}`;
+      earthRunning.add(key);
+      const after = () => {
+        earthRunning.delete(key);
+        if (appState().activeWorldId === worldId) load();
+      };
+      say(t('Downloading finer Earth data; follow it in the build dock.'));
+      bridge().pollGenerationLogs?.(worldId, { kind: 'earth_tiles',
+        onComplete: () => { say(t('Finer Earth data is ready offline')); after(); },
+        onFailure: () => { say(t('The finer Earth data could not be downloaded.')); after(); },
+        onCancel: after });
+      render();
+    }
+
+    async function cancelEarth(region) {
+      const worldId = appState().activeWorldId;
+      const { ok, body: data } = await request('/api/generate/cancel', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ world_id: worldId }),
+      });
+      say(ok ? t('Stopping the download; what arrived is kept.')
+        : (data.error || t('The download could not be stopped.')));
     }
 
     function onChange(event) {
@@ -427,6 +478,8 @@
       else if (action === 'open') viewer()?.openRegion?.(control.dataset.region, control.dataset.level);
       else if (action === 'delete') remove(control.dataset.region);
       else if (action === 'free') freeLevel(control.dataset.region, control.dataset.level);
+      else if (action === 'earth-tiles') earthTiles(control.dataset.region);
+      else if (action === 'earth-cancel') cancelEarth(control.dataset.region);
     }
 
     function init() {

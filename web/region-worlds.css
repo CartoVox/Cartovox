@@ -224,6 +224,8 @@ body.create-workspace-ready #app #tab-explorer:is([data-create-path="region"], [
 #app .region-maps-actions select { max-width: 100%; }
 #app .region-level-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
 #app .region-level-row span { color: var(--dock-ink-2); font: 400 var(--text-xs)/1.4 var(--sans); overflow-wrap: anywhere; }
+#app .region-earth-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-1) 0 0; color: var(--dock-ink-2); font: 400 var(--text-xs)/1.45 var(--sans); overflow-wrap: anywhere; }
+#app .region-earth-offer .btn { min-width: 0; white-space: normal; text-align: start; }
 
 /* Drawing a region on the World map: a crosshair layer over the map. */
 #app .region-draw-layer {

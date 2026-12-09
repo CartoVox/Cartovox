@@ -37,6 +37,8 @@
     region_map: ['Building the region map', 'Region map ready', 'Region map failed', 'Region map stopped'],
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],
     seasonal_plates: ['Exporting seasonal plates', 'Seasonal plates ready', 'Seasonal plates export failed', 'Seasonal plates export stopped'],
+    // The explicit finer Earth data download (world/earth_tiles.py).
+    earth_tiles: ['Downloading finer Earth data', 'Finer Earth data ready', 'The finer Earth data download failed', 'Download stopped'],
   });
   const ATLAS = ['Drawing the atlas plates', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
   /* A disc world's map is its disc (world/region_generation.run_job sets the
