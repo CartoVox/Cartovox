@@ -76,7 +76,9 @@ def apply(grid, measured, hydro, named):
             labels = names[bucket]
             if bucket == "continents" and "islands" in masks and masks["islands"][row, col]:
                 labels, index = names["islands"], int(masks["islands"][row, col])
-            label = ""
+            label = feature.get("source_name", "")
+            if bucket == "lakes" and "source_name" in feature:
+                index = 0  # a different lake can occupy a larger fraction of a shore cell
             cells = feature.pop("_earth_cells", None)
             if cells is not None:
                 if bucket == "continents" and "islands" in masks and feature["area_km2"] < 8e6:
@@ -221,3 +223,36 @@ def cell_names(shape, row, col, river, lake, land):
         if key in layers and layers[key][row, col]:
             labels.append(names[key][layers[key][row, col]])
     return list(dict.fromkeys(label for label in labels if label))
+
+
+def marine_sites(grid, land):
+    """Place a marine name on water inside its Natural Earth polygon."""
+    from .analysis import label_by_id, span_km
+
+    names, layers, *_ = _cell_catalogue((grid.h, grid.w))
+    ids = layers["waters"]
+    components = label_by_id(grid, np.where(~land & (ids > 0), ids.astype(int), -1))
+    sites = []
+    for component in components:
+        cells = component["cells"]
+        rows, cols = cells.T
+        vectors = grid.xyz[rows, cols]
+        areas = np.broadcast_to(grid.cell_area_km2, land.shape)[rows, cols]
+        centre = np.average(vectors, axis=0, weights=areas)
+        row, col = map(int, cells[np.argmax(vectors @ centre)])
+        name = names["waters"][component["id"]]
+        if not name:
+            continue
+        kind = next((word for word in ("strait", "gulf", "bay", "sound", "sea", "channel",
+                                       "lagoon", "fjord", "inlet")
+                     if word in re.findall(r"[^\W_]+", name.casefold())), "water")
+        sites.append(dict(row=row, col=col, source_name=name, kind=kind,
+                          area_km2=float(component["area_km2"]), length_km=span_km(grid, cells),
+                          lat=float(grid.lat2d_deg[row, col]), lon=float(grid.lon2d_deg[row, col])))
+    return sites
+
+
+@lru_cache(maxsize=1)
+def lake_labels():
+    with open_bundle() as bundle:
+        return json.loads(str(bundle["feature_names"]))["lakes"]

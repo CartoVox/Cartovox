@@ -3237,7 +3237,7 @@ class NameForge:
         out["water_sites"] = []
         for i, body in enumerate(stats.get("water_bodies", []), 1):
             r, c = body["row"], body["col"]
-            nm = self.name(body.get("kind", "bay"), f"W{i}", r, c, bucket="waters")
+            nm = body.get("source_name") or self.name(body.get("kind", "bay"), f"W{i}", r, c, bucket="waters")
             out["waters"][f"W{i}"] = nm
             out["water_sites"].append({"row": r, "col": c, "name": nm,
                                        "kind": body.get("kind", "bay"),
@@ -3270,7 +3270,8 @@ class NameForge:
             r, c = _rc(rec)
             identity = rec.get("lake_id")
             draw = ("lake-cell", int(identity)) if identity is not None and identity >= 0 else None
-            nm = self.name("lake", f"K{i}", r, c, bucket="lakes", draw=draw)
+            nm = (rec["source_name"] if "source_name" in rec else
+                  self.name("lake", f"K{i}", r, c, bucket="lakes", draw=draw))
             out["lakes"][f"K{i}"] = nm
             out["lake_sites"].append({"row": r, "col": c, "name": nm,
                                       "area_km2": rec.get("area_km2", 0.0),

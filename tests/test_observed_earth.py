@@ -256,3 +256,23 @@ def test_inspector_distinguishes_two_points_in_a_single_lakeshore_cell():
     a['bits'][3,1,2]=np.uint64(1)<<np.uint64(63)
     assert _cell(a,'bits',1,2,(2,4),subcell=(15,15))
     assert not _cell(a,'bits',1,2,(2,4),subcell=(15,14))
+
+
+def test_marine_atlas_keeps_both_real_names_and_places_each_on_its_water(monkeypatch):
+    from world import observed_names
+    from world.sphere import Grid
+    grid = Grid(20, 10, 6371.)
+    waters = np.zeros((10, 20), np.uint16)
+    waters[2:4, :4] = 1
+    waters[2:4, -2:] = 1
+    waters[4:6, 5:7] = 2
+    land = np.zeros_like(waters, bool)
+    land[:, 1] = True
+    monkeypatch.setattr(observed_names, "_cell_catalogue", lambda shape: (
+        {"waters": ["", "Example Strait", "Example Bay"]}, {"waters": waters}))
+    sites = observed_names.marine_sites(grid, land)
+    assert [(s["source_name"], s["kind"]) for s in sites] == [
+        ("Example Strait", "strait"), ("Example Bay", "bay")]
+    for i, s in enumerate(sites, 1):
+        assert waters[s["row"], s["col"]] == i and not land[s["row"], s["col"]]
+        assert s["area_km2"] > 0 and s["length_km"] > 0

@@ -173,6 +173,9 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     # runs on to the last of those, every rank holding its number, and the
     # rest of it names nothing.
     reach = max([RIVERS_NAMED] + [place + 1 for place, index in enumerate(ranked) if index in drowned])
+    observed = getattr(cfg, "real_earth", "") == "observed"
+    if observed:
+        reach = len(ranked)
     for place, index in enumerate(ranked[:reach]):
         riv = hyd.rivers[index]
         path = riv.get("path")
@@ -197,8 +200,11 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     # lands in water.
     out["lakes"] = []
     # One record per settled lake: its cells may touch only diagonally.
-    kcomps = label_by_id(grid, _lake_ids(grid, hyd), min_area_km2=6000.0)
-    for c in kcomps[:40]:
+    kcomps = label_by_id(grid, _lake_ids(grid, hyd), min_area_km2=0.0 if observed else 6000.0)
+    if observed:
+        from world.observed_names import lake_labels
+        lake_names = lake_labels()
+    for c in (kcomps if observed else kcomps[:40]):
         pts = component_interior_points(c["cells"], land.shape)
         r, col = (pts[0][0], pts[0][1]) if pts else \
             _rc(c["centroid_lat"], c["centroid_lon"])
@@ -207,6 +213,11 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
             "row": int(r), "col": int(col), "lake_id": int(c["id"]),
         })
+
+        if observed:
+            # The navigation cell belongs to one specific HydroLAKES polygon.
+            lake_index = hyd.observations.lakes[r, col]
+            out["lakes"][-1]["source_name"] = lake_names[lake_index]
 
     desert_ids = [BIOME_INDEX["hot_desert"], BIOME_INDEX["cold_desert"],
                   BIOME_INDEX["polar_desert"]]
@@ -246,7 +257,11 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             far = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, p3), -1, 1)) * grid.radius_km
             work = np.where(far < 4200.0, -1.0, work)
 
-    out["water_bodies"] = measure_water_bodies(grid, land, d_shore)
+    if observed:
+        from world.observed_names import marine_sites
+        out["water_bodies"] = marine_sites(grid, land)
+    else:
+        out["water_bodies"] = measure_water_bodies(grid, land, d_shore)
     return out
 
 
@@ -604,17 +619,25 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     # ---- the named waters ---------------------------------------------
     # Every figure here is the same measurement the plate labelled, so a reader
     # who finds a gulf on the map can look up why it is a gulf and not a bay.
-    bodies = measure_water_bodies(grid, L)
+    observed = getattr(cfg, "real_earth", "") == "observed"
+    if observed:
+        from world.observed_names import marine_sites
+        bodies = marine_sites(grid, L)
+    else:
+        bodies = measure_water_bodies(grid, L)
     stats["water_bodies"] = bodies
     if bodies:
         s.append("\n### Enclosed waters\n")
-        s.append("Found by closing the coastline at 760 km and keeping the sea "
+        if observed:
+            s.append("These named waters follow Natural Earth marine polygons. Area and extent use the water cells inside each boundary. The table lists the twelve largest.\n")
+        else:
+            s.append("Found by closing the coastline at 760 km and keeping the sea "
                  "that the land wraps around; classified from each body's own "
                  "area and its length against its mean width. A body is called "
                  "a strait because it is more than three and a half times longer "
                  "than it is broad, not because it looked like one.\n")
         wrows = []
-        for i, b in numbered(bodies, order.get("waters")):
+        for i, b in numbered(bodies, order.get("waters"), 12 if observed else None):
             nm = (names or {}).get("waters", {}).get(f"W{i}")
             wrows.append([f"W{i}" + (f" — **{nm}**" if nm else ""),
                           b["kind"],
