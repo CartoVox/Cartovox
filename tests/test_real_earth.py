@@ -42,6 +42,18 @@ def test_offline_pack_contains_attributed_quarter_degree_metres(tmp_path, monkey
     with np.load(io.BytesIO(real_earth._asset('earth-physical-names.npz'))) as archive:
         assert set(json.loads(str(archive['names']))) == {'ranges', 'deserts', 'waters', 'oceans', 'rivers', 'lakes'}
 
+    from world.observed_earth import MANIFEST, open_bundle
+    manifest = json.loads(real_earth._asset(MANIFEST))
+    assert {r['id'] for r in manifest['sources']} == {
+        'terraclimate', 'noaa_normals', 'koppen', 'modis', 'hydrolakes', 'swbd', 'sword', 'natural_earth'}
+    assert manifest['bundle']['bytes'] < 45_000_000
+    with open_bundle() as archive:
+        packing = {'schema_version', 'width', 'height', 'temp_scale', 'temp_offset',
+                   'precip_scale', 'nodata_temperature', 'nodata_precipitation'}
+        assert set(archive.files) == set(manifest['assets']) | packing
+        assert archive['lake_subcells'].shape == (4,720,1440)
+        assert archive['quick_lake_subcells'].shape == (4,360,720)
+
 
 @pytest.mark.parametrize(('tier', 'mode', 'width'), [('quick', 'named', 720), ('full', 'generated', 1440), ('full', 'observed', 1440)])
 def test_routes_build_on_the_same_ground_and_real_planet(tmp_path, monkeypatch, tier, mode, width):
