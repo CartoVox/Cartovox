@@ -253,6 +253,8 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_terrain_kit"): ["f'{_stem(world_dir)}_terrain_kit.zip'"],
     ("world_exports.py", "_writing_export"): ["f'{_stem(world_dir)}_{target}_transfer.zip'"],
     ("world_exports.py", "get_codex_zip"): ["f'{_stem(world_dir)}_obsidian_vault.zip'"],
+    # The destination presets' aligned layers (K8 [g]).
+    ("world_exports.py", "get_export_layers"): ["f'{_stem(world_dir)}_layers.zip'"],
     ("world_manuscript_reads.py", "get_manuscript_export"): ["result['download_name']"],
     # The game engine pack (world/engine_pack.py): "<world>_<engine>_terrain_<size>.zip".
     ("world_exports.py", "get_engine_pack"): ["result['download_name']"],
