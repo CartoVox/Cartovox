@@ -11,8 +11,11 @@ This journey walks the whole app -- a fixture globe and a Sketch ringworld --
 and records, per surface, every visible enabled button, link-button, toggle,
 segmented option/chip, link and form control that has no explanation.
 Labelled plain text entries are exempt. Missing explanations and unreached
-surfaces fail the journey. Each viewport writes a separate diagnostic report
-outside the repository.
+surfaces fail the journey. For the owner's quality pass, every control that
+does have a tip is also compared with its caption and accessible name, and
+tips that add nothing beyond the name are reported by workspace (the gate
+for those arrives once the list has been reviewed). Each viewport writes a
+separate diagnostic report outside the repository.
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from pathlib import Path
 import pytest
 
 import test_no_clipped_text as clip
+from control_tip_quality import near_caption_reason
 from test_no_clipped_text import Sweep
 
 
@@ -118,12 +122,14 @@ SCAN = r"""
     || el.classList.contains('disabled') || el.classList.contains('is-disabled');
   const words = text => (text || '').toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  // A shortcut beside the caption or the tip is not part of the explanation.
+  const shortcut = /\s*(?:·\s*(?:key \S+|[⌘⌥⇧⌃]+\S+)|\((?:[A-Z]|Esc|Enter|Delete|[⌘⌥⇧⌃][^)]*|(?:Ctrl|Cmd|Alt|Shift)[+/][^)]*)\))\.?$/i;
+  const tipBody = tip => tip.replace(shortcut, '');
   const issue = el => {
     const tip = window.AtlasUiHints.instance.explanationFor(el).trim();
     if (!tip) return 'missing explanation';
     const caption = words(el.innerText);
-    // A shortcut beside the caption still leaves the action unexplained.
-    const explanation = tip.replace(/\s*(?:·\s*(?:key \S+|[⌘⌥⇧⌃]+\S+)|\((?:[A-Z]|Esc|Enter|Delete|[⌘⌥⇧⌃][^)]*|(?:Ctrl|Cmd|Alt|Shift)[+/][^)]*)\))\.?$/i, '');
+    const explanation = tipBody(tip);
     if (caption && words(explanation) === caption) {
       return 'tooltip repeats the visible caption';
     }
@@ -157,9 +163,8 @@ SCAN = r"""
   const named = el => (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
   const controls = [...root.querySelectorAll(selector)].filter(el =>
     visible(el) && !disabled(el) && !selfExplainingEntry(el) && !el.closest('.hint-mark, .ui-tip, .hint-collapsed'));
-  const missing = controls.map(el => [el, issue(el)]).filter(([, reason]) => reason)
-    .map(([el, reason]) => ({
-    reason,
+  const describe = (el, extra) => ({
+    ...extra,
     tag: el.tagName.toLowerCase(),
     type: el.getAttribute('type') || '',
     id: el.id || '',
@@ -172,9 +177,18 @@ SCAN = r"""
     section: el.parentElement?.closest('[id]')?.id || '',
     action: Object.fromEntries(Object.entries(el.dataset || {}).filter(([key]) =>
       key !== 'i18n' && key !== 'i18nAttrs' && key !== 'tip' && key !== 'tipName')),
-  }));
+  });
+  const missing = controls.map(el => [el, issue(el)]).filter(([, reason]) => reason)
+    .map(([el, reason]) => describe(el, {reason}));
+  // The quality pass needs the words a reader sees beside every control that
+  // does have a tip, so the helper can tell an explanation from a caption.
+  const tips = controls.map(el => {
+    const tip = window.AtlasUiHints.instance.explanationFor(el).trim();
+    if (!tip) return null;
+    return describe(el, {tip: tipBody(tip).trim(), tipRaw: tip});
+  }).filter(Boolean);
   return {root: root === document.body ? 'body' : (root.id || root.tagName.toLowerCase()),
-          checked: controls.length, missing};
+          checked: controls.length, missing, tips};
 }
 """
 
@@ -195,8 +209,10 @@ class TipSweep(Sweep):
         super().__init__(atlas_page, theme)
         self.output = OUTPUT_DIR / f"missing-control-tips-{atlas_page.viewport['name']}.json"
         self.checked = 0
+        self.tipped = 0
         self.surfaces: list[dict] = []
         self.controls: dict[str, dict] = {}
+        self.flagged: dict[str, dict] = {}
 
     def home(self) -> None:
         """Return to the Library, once more if a reload ran out of room.
@@ -320,12 +336,31 @@ class TipSweep(Sweep):
             seen["occurrences"] += 1
             if surface not in seen["surfaces"]:
                 seen["surfaces"].append(surface)
+        flagged_keys = []
+        for row in result.get("tips", []):
+            row["surface"] = surface
+            row["workspace"] = workspace_of(surface)
+            reason = near_caption_reason(
+                row.get("text", ""), row.get("aria", ""), row.get("tip", ""))
+            if not reason:
+                continue
+            key = _key(row)
+            flagged_keys.append(key)
+            seen = self.flagged.setdefault(key, {
+                "key": key, "occurrences": 0, "surfaces": [],
+                "sample": dict(row, reason=reason),
+            })
+            seen["occurrences"] += 1
+            if surface not in seen["surfaces"]:
+                seen["surfaces"].append(surface)
+        self.tipped += len(result.get("tips", []))
         self.checked += result["checked"]
         self.surfaces.append({
             "surface": surface,
             "workspace": workspace_of(surface),
             "checked": result["checked"],
             "missing": len(set(keys)),
+            "flagged": len(set(flagged_keys)),
             "root": result["root"],
         })
         self.write()
@@ -353,6 +388,48 @@ class TipSweep(Sweep):
             total["missing"] = len(total.pop("missing_keys"))
         top = sorted(unique, key=lambda row: (
             len(row["surfaces"]), row["occurrences"]), reverse=True)[:30]
+        # The quality pass keeps every control that does have a tip, then
+        # flags the ones whose tip only restates the name (UFL3 phase B).
+        unique_flagged = list(self.flagged.values())
+        flagged_global = {row["key"] for row in unique_flagged
+                          if len(row["surfaces"]) >= 8}
+        flagged_workspaces: dict[str, dict] = {}
+        for surface in self.surfaces:
+            flagged_workspaces.setdefault(surface["workspace"], {
+                "flagged": 0, "flagged_keys": set(),
+            })
+        for row in unique_flagged:
+            if row["key"] in flagged_global:
+                continue
+            for surface in row["surfaces"]:
+                name = workspace_of(surface)
+                if name in flagged_workspaces:
+                    flagged_workspaces[name]["flagged_keys"].add(row["key"])
+        def usage(row: dict) -> tuple[int, int]:
+            return (len(row["surfaces"]), row["occurrences"])
+        def flagged_row(row: dict) -> dict:
+            return {
+                "key": row["key"],
+                "occurrences": row["occurrences"],
+                "surfaces": row["surfaces"][:8],
+                "surface_count": len(row["surfaces"]),
+                "sample": row["sample"],
+            }
+        def top_flagged(rows: list[dict]) -> list[dict]:
+            return [flagged_row(row) for row in sorted(
+                rows, key=usage, reverse=True)[:60]]
+        workspace_top = {}
+        for name, total in flagged_workspaces.items():
+            total["flagged"] = len(total.pop("flagged_keys"))
+            workspace_top[name] = top_flagged([
+                row for row in unique_flagged
+                if row["key"] not in flagged_global
+                and any(workspace_of(surface) == name
+                        for surface in row["surfaces"])])
+        reasons: dict[str, int] = {}
+        for row in unique_flagged:
+            reason = row["sample"].get("reason", "")
+            reasons[reason] = reasons.get(reason, 0) + 1
         self.output.parent.mkdir(parents=True, exist_ok=True)
         self.output.write_text(json.dumps({
             "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
@@ -362,8 +439,20 @@ class TipSweep(Sweep):
                 "controls_checked": self.checked,
                 "unique_controls_missing": len(unique),
                 "global_chrome_missing": len(global_keys),
+                "controls_with_tip": self.tipped,
+                "unique_controls_flagged": len(unique_flagged),
+                "global_chrome_flagged": len(flagged_global),
             },
             "workspaces": workspaces,
+            "flagged": {
+                "workspaces": {name: total["flagged"]
+                               for name, total in flagged_workspaces.items()},
+                "reasons": reasons,
+                "top": top_flagged(unique_flagged),
+                "top_by_workspace": workspace_top,
+                "all": [flagged_row(row) for row in sorted(
+                    unique_flagged, key=usage, reverse=True)],
+            },
             "surfaces": self.surfaces,
             "unreached": self.unreached,
             "top_missing": [{
