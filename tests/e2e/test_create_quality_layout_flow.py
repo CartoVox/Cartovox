@@ -88,7 +88,8 @@ def test_drawn_earth_region_build_buttons_are_reachable_by_scrolling(atlas_page)
     expect(image).to_be_visible()
     # A Playwright click would scroll even overflow:hidden into view. An
     # author with a mouse needs an actual scroll container.
-    image.hover(position={'x': 30, 'y': 25})
+    frame = card.locator('[data-earth-box-layer]').bounding_box()
+    page.mouse.move(frame['x'] + 30, frame['y'] + 25)
     page.mouse.wheel(0, 1200)
     tier = card.locator('[data-earth-tier=quick]')
     expect(tier).to_be_in_viewport(ratio=1)
@@ -102,7 +103,40 @@ def test_drawn_earth_region_build_buttons_are_reachable_by_scrolling(atlas_page)
 def test_default_geography_checks_follow_the_interface_language(atlas_page):
     page = _describe(atlas_page)
     page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
-    checks = page.locator('#brief-reading .thesis-checklist')
+    checks = page.locator('#brief-reading .thesis-search-contract .thesis-checklist')
     expect(checks).to_contain_text('Vielfalt der Großkontinente')
     expect(checks).to_contain_text('≥ 3 und ≤ 7')
     expect(checks).to_contain_text('Keine übermächtige Landmasse')
+
+
+@pytest.mark.viewports("desktop", reason="per-ring candidates survive changes to the number of rings")
+def test_resizing_the_system_preserves_the_surviving_rings_candidates(atlas_page):
+    from browser_helpers import ring_step
+
+    page = atlas_page.page
+    open_library_shape(page, 'ringworld')
+    dialog = page.locator('#ringworld-dialog')
+    dialog.locator('[name=ring_arrangement]').select_option('system')
+    ring_step(dialog, 'candidates')
+    dialog.locator('[name=seed]').fill('8616')
+    dialog.locator('[name=count]').select_option('3')
+    dialog.get_by_role('button', name='Find candidates', exact=True).click()
+    cards = dialog.locator('.ringworld-cards article')
+    expect(cards).to_have_count(3, timeout=90000)
+    cards.nth(1).get_by_role('button', name='Select', exact=True).click()
+    ring_step(dialog, 'size')
+    dialog.locator('[name=system_ring_count]').select_option('4')
+    ring_step(dialog, 'candidates')
+    expect(cards).to_have_count(3)
+    expect(cards.nth(1).get_by_role('button', name='Selected', exact=True)).to_have_attribute('aria-pressed', 'true')
+
+
+@pytest.mark.viewports("desktop", reason="the docked brief shares width with its live reading")
+def test_docked_planet_tiles_and_simulation_help_fit(atlas_page):
+    page = _describe(atlas_page)
+    page.set_viewport_size({'width': 900, 'height': 720})
+    for section, selector in [('planet', '#planet-pills'), ('advanced', '.setting-help')]:
+        page.locator(f'#brief-tab-{section}').click()
+        page.locator(selector).first.wait_for(state='attached')
+        rows = [row for row in scan(page) if selector in row['selector']]
+        assert not rows, format_rows(rows)

@@ -17,6 +17,8 @@
         Object.hasOwn(values, name) ? String(values[name]) : match);
     // Completed searches in one sitting before the step offers other ways in.
     const SHAPE_HINT_AFTER = 3;
+    const ReviewTools = typeof module !== 'undefined' && module.exports
+      ? require('./brief-review-tools.js') : globalThis.AtlasBriefReviewTools;
 
     function create(context = {}) {
       const doc = context.document || {};
@@ -819,7 +821,7 @@
          reading ("5 not applied yet"), not six times across the grid. */
       function contractNote(contract) {
         const failures = (contract?.checks || [])
-          .filter(check => check.hard && check.passed === false);
+          .filter(check => check.hard && check.passed === false).map(ReviewTools.checkWords);
         const miss = failures.find(check => check.kind !== 'topology')
           || failures[0];
         const parts = [];
@@ -851,7 +853,8 @@
          often its target, which is how "exactly 1 major continent — 1 major
          continent · exactly 1 major continent" once ended up on a 250px card. */
       const PLAIN_MODE_WORDS = Object.freeze({ prefer: 'If possible:', avoid: 'Avoid:' });
-      function checkRow(check) {
+      function checkRow(raw) {
+        const check = ReviewTools.checkWords(raw);
         const unread = check.scored === false;
         const label = checkLabel(check);
         const tone = unread ? 'unscored' : (check.passed ? 'pass' : 'miss');
@@ -891,7 +894,7 @@
           ? t('{passed} of {total} active checks passed', { passed, total: scored.length }) : t('No scored checks');
         const text = stamp.tone === 'failed' ? t('{count} · missed', { count })
           : judge ? t('{count} · {review} to judge', { count, review: judge }) : count;
-        const lines = checks.map(check => {
+        const lines = checks.map(ReviewTools.checkWords).map(check => {
           const found = check.scored === false ? '' : measured(check);
           return `${check.scored === false ? '?' : check.passed ? '✓' : '!'} ${
             [modeWord(check), checkLabel(check)].filter(Boolean).join(': ')}${

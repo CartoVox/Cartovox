@@ -251,6 +251,8 @@
       if (chosen) chosen.hidden = id !== 'candidates' && !last();
       summarise();
       main.scrollTop = 0;
+      // Compact workshops scroll the dialog, including the preview and footer.
+      dialog.scrollTop = 0;
       onStep?.(id);
       if (focus) title.focus({preventScroll: true});
     }

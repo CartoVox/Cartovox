@@ -873,6 +873,8 @@
 
     function renderRingBar() {
       if (!isSystem()) return;
+      const focusedRing = ringBarButtons.contains(document.activeElement)
+        ? document.activeElement.dataset.ringIndex : null;
       ringBarButtons.replaceChildren();
       systemRings.forEach((ring, idx) => {
         const tab = element('button');
@@ -897,6 +899,7 @@
         });
         ringBarButtons.append(tab);
       });
+      if (focusedRing != null) ringBarButtons.children[Number(focusedRing)]?.focus({preventScroll: true});
     }
 
     function ringStageSummary(ring) {
@@ -1715,11 +1718,13 @@
       }
       if (event.target === systemCount && isSystem()) {
         captureActiveRing();
+        const previous = systemRings[activeRingIndex];
         resizeSystemRings(Number(systemCount.value), systemPreset.value);
         loadRingIntoForm(activeRingIndex);
-        renderRingBar();
+        if (systemRings[activeRingIndex] !== previous) {
+          workshop.restore(systemRings[activeRingIndex].search);
+        }
         refresh(event.target);
-        workshop.reset();
         return;
       }
       if (isSystem() && event.target === light) {

@@ -981,7 +981,7 @@ body.create-workspace-ready {
 
 :where(body.create-workspace-ready) #tab-explorer #create-tuning {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   grid-auto-flow: row dense;
   align-items: stretch;
   gap: 6px var(--space-2);
@@ -1191,6 +1191,12 @@ body.create-workspace-ready {
 :where(body.create-workspace-ready) #tab-explorer #brief-section-land .archetype-picker > select {
   width: auto;
   max-width: 220px;
+}
+
+/* Keep the translated menus readable in the writing pane when the brief
+   index and world reading take space on either side. */
+:where(body.create-workspace-ready) #tab-explorer :is(#brief-section-land, #brief-section-peoples) > .brief-section-split {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
 }
 
 /* Peoples: the realms on the left, how peoples and magic run on the
@@ -7238,6 +7244,11 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .real-earth-tiers small { font: var(--text-xs)/1.4 var(--mono); }
   .create-earth-card[hidden] { display: none; }
   .create-earth-card { margin-block: var(--space-2) var(--space-3); }
+  /* The desktop stage has a fixed footer and clips overflow. The map and
+     four edge fields must scroll together to reach either Earth build. */
+  @media (min-width: 900px) {
+    .create-earth-card { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  }
   .real-earth-region { display: grid; gap: var(--space-1); min-width: 0; }
   .real-earth-region select { min-width: 0; max-width: 100%; }
   .real-earth-box { display: grid; gap: var(--space-1); margin: 0; min-width: 0; }

@@ -77,5 +77,15 @@
     </section>`;
     }
 
-    return { setupMarkup, filters, active, matches, filterMarkup };
+    // Built-in geography checks come from the land or planet preset. Other
+    // checks may use the author's exact words, even if they match a preset.
+    function checkWords(check) {
+      if (check.kind !== 'topology') return check;
+      const target = check.low != null && check.high != null
+        ? t('{lower} and {upper}', {lower: '≥ ' + check.low + (check.unit || ''),
+          upper: '≤ ' + check.high + (check.unit || '')}) : check.target;
+      return {...check, label: t(check.label), target};
+    }
+
+    return { setupMarkup, filters, active, matches, filterMarkup, checkWords };
   }));

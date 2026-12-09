@@ -297,6 +297,10 @@
   margin: 0;
 }
 
+:where(body.create-workspace-ready) #tab-explorer .advanced-pane .setting-help > summary {
+  flex-wrap: wrap;
+}
+
 :where(body.create-workspace-ready) #tab-explorer .advanced-pane .setting-row > .setting-help[open] {
   grid-column: 1 / -1;
 }

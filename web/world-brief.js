@@ -1581,7 +1581,7 @@
             foldAttr('search-checks', true)}>
             <summary><strong data-i18n="What the search checks">What the search checks</strong> · ${
               escapeHtml(active)}${yours ? ` · ${escapeHtml(yours)}` : ''}</summary>
-            <ul class="thesis-checklist">${checks.map(check => `<li class="${
+            <ul class="thesis-checklist">${checks.map(ReviewTools.checkWords).map(check => `<li class="${
               check.scored ? 'is-measured' : 'is-yours'}"><strong>${escapeHtml(modeWord(check))}:</strong> ${
               escapeHtml(check.label)}${check.scored ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>
             ${leftOut}
