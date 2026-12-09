@@ -195,6 +195,7 @@ LAYOUT = frozenset({
     "test_area_preview_language_flow.py",
     "test_notes_inbox_flow.py",
     "test_oblique_controls_flow.py",
+    "test_paint_biomes_flow.py",
     "test_panel_contract_flow.py",
     "test_persistent_undo_flow.py",
     "test_place_actions_flow.py",
