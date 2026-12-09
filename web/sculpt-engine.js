@@ -436,9 +436,55 @@
 
   /* ---------------------------------------------------------------------
      Painted strokes (world/sculpt_stroke.py). */
+  /* Paintable biomes, in the same order and colours as world/biomes.py.
+     Water and built ground are not here: a stroke never paints them. */
+  const PAINT_BIOMES = Object.freeze([
+    ['ice_cap', 5, 246, 249, 252],
+    ['polar_desert', 6, 206, 214, 222],
+    ['tundra', 7, 150, 158, 136],
+    ['alpine', 8, 176, 172, 170],
+    ['taiga', 9, 44, 86, 68],
+    ['cold_steppe', 10, 158, 156, 112],
+    ['cold_desert', 11, 188, 172, 146],
+    ['temperate_forest', 12, 78, 124, 60],
+    ['temperate_rain', 13, 36, 100, 72],
+    ['temperate_grass', 14, 154, 172, 88],
+    ['mediterranean', 15, 132, 146, 74],
+    ['hot_desert', 16, 232, 202, 132],
+    ['semi_arid', 17, 197, 179, 106],
+    ['savanna', 18, 176, 172, 76],
+    ['monsoon_forest', 19, 96, 146, 62],
+    ['tropical_rain', 20, 30, 104, 52],
+    ['marsh', 21, 96, 132, 112],
+    ['mangrove', 22, 74, 139, 113],
+    ['swamp', 23, 74, 108, 82],
+    ['bog', 24, 116, 100, 104],
+    ['salt_marsh', 25, 122, 152, 140],
+    ['sand_dunes', 26, 217, 175, 108],
+    ['tall_grass_prairie', 27, 137, 179, 84],
+    ['short_grass_prairie', 28, 172, 173, 109],
+    ['flooded_grassland', 29, 112, 160, 128],
+    ['montane_grassland', 30, 144, 166, 118],
+  ]);
+  const BIOME_BY_KEY = new Map(PAINT_BIOMES.map(row => [row[0], row[1]]));
+  const BIOME_RGB = new Uint8Array(256 * 3);
+  PAINT_BIOMES.forEach(row => {
+    BIOME_RGB[row[1] * 3] = row[2];
+    BIOME_RGB[row[1] * 3 + 1] = row[3];
+    BIOME_RGB[row[1] * 3 + 2] = row[4];
+  });
+  function biomeKey(value) {
+    const key = String(value || '');
+    return BIOME_BY_KEY.has(key) ? key : null;
+  }
+  function biomeId(value) {
+    const key = biomeKey(value);
+    return key ? BIOME_BY_KEY.get(key) : null;
+  }
+
   const STROKE_TOOLS = Object.freeze([
     'raise', 'lower', 'smooth', 'flatten', 'noise', 'mountains', 'coast',
-    'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'canyon', 'mesa', 'weather',
+    'land', 'sea', 'terrace', 'cliff', 'forest', 'clearing', 'biome', 'canyon', 'mesa', 'weather',
     'crater', 'erode', 'shore', 'stamp', 'coast_lasso', 'deterrace', 'reterrace',
   ]);
   /* Erode routes the whole planet's water (world/sculpt_stroke.eroded_ground),
@@ -483,6 +529,7 @@
     }).filter(node => Number.isFinite(node[0]) && Number.isFinite(node[1]));
     const params = {
       tool: STROKE_TOOLS.includes(op.tool) ? op.tool : 'raise',
+      biome: op.tool === 'biome' ? biomeKey(op.biome) : null,
       nodes,
       radiusKm: numberIn(op.radius_km, 100, 5, 1500),
       hardness: numberIn(op.hardness, 0.35, 0, 1),
@@ -820,7 +867,7 @@
       (smooth tool only). Returns NaN when the cell is filtered out. */
   function strokeCell(grid, params, base, weight, index, soft, noise, freq, offset) {
     if (weight <= 0) return NaN;
-    if (WOODLAND_TOOLS.includes(params.tool)) return NaN;
+    if (WOODLAND_TOOLS.includes(params.tool) || params.tool === 'biome') return NaN;
     // Measured once the stroke is down (applyMeasured), never cell by cell.
     if (MEASURED_TOOLS.includes(params.tool)) return NaN;
     if (params.affect === 'land' && !(base > 0)) return NaN;
@@ -1566,6 +1613,46 @@
         weights = new Float64Array(grid.size);
       }
       applyWoodland(grid, field, op, weights);
+    }
+    return field;
+  }
+
+  /* A painted biome (world/biome_author.py). The cell holds the biome
+     index, or 255 where the author has not painted. Later strokes win.
+     Sea is left alone when `ground` is the height field. */
+
+  function isBiomeStroke(op) {
+    return Boolean(op) && op.enabled !== false && op.mode === 'stroke'
+      && op.tool === 'biome' && op.affect !== 'sea' && biomeKey(op.biome);
+  }
+
+  function applyBiome(grid, field, op, ground = null, weights = null) {
+    if (!isBiomeStroke(op)) return null;
+    const params = strokeParams(op);
+    const index = biomeId(params.biome);
+    if (index == null || !params.nodes.length) return null;
+    const scratch = weights || new Float64Array(grid.size);
+    const span = strokeWeights(grid, params, scratch, 0, null);
+    if (!span) return null;
+    const [r0, r1] = span;
+    for (let i = r0 * grid.w; i < (r1 + 1) * grid.w; i += 1) {
+      if (scratch[i] > 0 && (!ground || ground[i] > 0)) field[i] = index;
+      scratch[i] = 0;
+    }
+    return span;
+  }
+
+  function biomeField(grid, operations, ground = null) {
+    let field = null;
+    let weights = null;
+    for (const op of operations || []) {
+      if (!isBiomeStroke(op)) continue;
+      if (!field) {
+        field = new Uint8Array(grid.size);
+        field.fill(255);
+        weights = new Float64Array(grid.size);
+      }
+      applyBiome(grid, field, op, ground, weights);
     }
     return field;
   }
@@ -3553,6 +3640,13 @@
     visitCaps,
     STROKE_TOOLS,
     WOODLAND_TOOLS,
+    PAINT_BIOMES,
+    BIOME_RGB,
+    biomeKey,
+    biomeId,
+    isBiomeStroke,
+    applyBiome,
+    biomeField,
     FOREST_GAIN,
     CLEARING_FLOOR,
     MAX_STROKE_NODES,

@@ -872,6 +872,7 @@
                 'Spin gravity weakens toward the ring’s axis, so high ground is lighter than the shore.']] : []),
               ['Climate', cellValue(climateBrief)],
               ['Biome', cellValue(e.biome)],
+              ...(e.biome_source ? [['Source', cellValue(e.biome_source)]] : []),
               ['Water', cellValue(waterBrief)],
               ['Nearest place', cellValue(nearestBrief)],
             ])}</section>`;
@@ -997,6 +998,7 @@
           ${cellGroup('life', 'Life', 'Biome, canopy and wild life', `
           <section id="cell-section-life" tabindex="-1"><h4 data-i18n="Life">Life</h4>${cellRows([
             ['Biome', cellValue(e.biome)],
+            ...(e.biome_source ? [['Source', cellValue(e.biome_source)]] : []),
             ...(s.water_body === 'ocean' ? [['Marine zone', cellValue(c.marine_zone?.name)]] : []),
             ...(!isWater ? [['Canopy', cellValue(e.canopy_fraction == null ? null : e.canopy_fraction * 100, '%', 0)]] : []),
             ...(!isWater && e.biogeographic_realm?.name ? [

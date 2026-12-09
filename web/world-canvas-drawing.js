@@ -442,6 +442,10 @@
           if (!state.coverSurface) actions.rebuildCover();
           if (state.coverSurface) ctx.drawImage(state.coverSurface, ox, oy, drawWidth, drawHeight);
         }
+        if (state.biomes && !state.hd) {
+          if (!state.biomeSurface) actions.rebuildBiome();
+          if (state.biomeSurface) ctx.drawImage(state.biomeSurface, ox, oy, drawWidth, drawHeight);
+        }
         session.coastline?.draw(ctx, ox, oy, drawWidth, drawHeight);
         if (state.showGrid && !state.hd) drawGraticule(ctx, ox, oy, drawWidth, drawHeight);
         if (state.hd) {

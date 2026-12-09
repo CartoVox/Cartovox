@@ -143,6 +143,7 @@
         hint: '' }),
       ice: Object.freeze({ label: 'Ice', key: 'n', cover: 'ice',
         hint: '' }),
+      biome: Object.freeze({ label: 'Biome', key: 'j', hint: '' }),
       uncover: Object.freeze({ label: 'Clear cover', key: 'x', cover: null,
         hint: '' }),
       realm: Object.freeze({
@@ -166,6 +167,35 @@
     const TOOL_IDS = Object.freeze(Object.keys(TOOLS));
 
     const COVER_TOOLS = Object.freeze(['forest', 'grassland', 'desert', 'wetland', 'tundra', 'ice']);
+    /* Exact biome indices an author can paint (world/biomes.py). Not cover classes. */
+    const PAINT_BIOMES = Object.freeze([
+      Object.freeze({ key: 'ice_cap', id: 5, rgb: Object.freeze([246, 249, 252]) }),
+      Object.freeze({ key: 'polar_desert', id: 6, rgb: Object.freeze([206, 214, 222]) }),
+      Object.freeze({ key: 'tundra', id: 7, rgb: Object.freeze([150, 158, 136]) }),
+      Object.freeze({ key: 'alpine', id: 8, rgb: Object.freeze([176, 172, 170]) }),
+      Object.freeze({ key: 'taiga', id: 9, rgb: Object.freeze([44, 86, 68]) }),
+      Object.freeze({ key: 'cold_steppe', id: 10, rgb: Object.freeze([158, 156, 112]) }),
+      Object.freeze({ key: 'cold_desert', id: 11, rgb: Object.freeze([188, 172, 146]) }),
+      Object.freeze({ key: 'temperate_forest', id: 12, rgb: Object.freeze([78, 124, 60]) }),
+      Object.freeze({ key: 'temperate_rain', id: 13, rgb: Object.freeze([36, 100, 72]) }),
+      Object.freeze({ key: 'temperate_grass', id: 14, rgb: Object.freeze([154, 172, 88]) }),
+      Object.freeze({ key: 'mediterranean', id: 15, rgb: Object.freeze([132, 146, 74]) }),
+      Object.freeze({ key: 'hot_desert', id: 16, rgb: Object.freeze([232, 202, 132]) }),
+      Object.freeze({ key: 'semi_arid', id: 17, rgb: Object.freeze([197, 179, 106]) }),
+      Object.freeze({ key: 'savanna', id: 18, rgb: Object.freeze([176, 172, 76]) }),
+      Object.freeze({ key: 'monsoon_forest', id: 19, rgb: Object.freeze([96, 146, 62]) }),
+      Object.freeze({ key: 'tropical_rain', id: 20, rgb: Object.freeze([30, 104, 52]) }),
+      Object.freeze({ key: 'marsh', id: 21, rgb: Object.freeze([96, 132, 112]) }),
+      Object.freeze({ key: 'mangrove', id: 22, rgb: Object.freeze([74, 139, 113]) }),
+      Object.freeze({ key: 'swamp', id: 23, rgb: Object.freeze([74, 108, 82]) }),
+      Object.freeze({ key: 'bog', id: 24, rgb: Object.freeze([116, 100, 104]) }),
+      Object.freeze({ key: 'salt_marsh', id: 25, rgb: Object.freeze([122, 152, 140]) }),
+      Object.freeze({ key: 'sand_dunes', id: 26, rgb: Object.freeze([217, 175, 108]) }),
+      Object.freeze({ key: 'tall_grass_prairie', id: 27, rgb: Object.freeze([137, 179, 84]) }),
+      Object.freeze({ key: 'short_grass_prairie', id: 28, rgb: Object.freeze([172, 173, 109]) }),
+      Object.freeze({ key: 'flooded_grassland', id: 29, rgb: Object.freeze([112, 160, 128]) }),
+      Object.freeze({ key: 'montane_grassland', id: 30, rgb: Object.freeze([144, 166, 118]) }),
+    ]);
 
     const COVER_TOOL_IDS = Object.freeze([...COVER_TOOLS, 'uncover']);
 
@@ -175,7 +205,7 @@
       raise: 'relief', lower: 'relief', smooth: 'relief', flatten: 'relief', range: 'relief',
       mountains: 'relief', roughen: 'relief',
       forest: 'cover', grassland: 'cover', desert: 'cover', wetland: 'cover', tundra: 'cover',
-      ice: 'cover', uncover: 'cover', region: 'cover', river: 'water', realm: 'territory', city: 'territory',
+      ice: 'cover', biome: 'cover', uncover: 'cover', region: 'cover', river: 'water', realm: 'territory', city: 'territory',
       road: 'territory', label: 'annotate',
     });
 
@@ -388,6 +418,7 @@
       MAX_REGION_POINTS, HANDLE_PX, MIDPOINT_PX, DRAFT_DELAY_MS, MIN_LAND_SHARE, MAX_LAND_SHARE,
       RIVER_WIDTH_PX, RIVER_DEPTH, RIVER_FALL_PER_PX, RIVER_HIT_PX, LABEL_HIT_PX, MAX_RIVERS,
       MAX_RIVER_POINTS, MAX_LABELS, MAX_LABEL_CHARS, TOOLS, TOOL_IDS, COVER_TOOLS, COVER_TOOL_IDS,
+      PAINT_BIOMES,
       TOOL_GROUPS, RAIL_GROUPS, COVER_COLOURS, COVER_NONE, REALM_PALETTE, MAX_REALMS,
       MAX_REALM_POINTS, MAX_CITIES, MAX_ROADS, MAX_ROAD_POINTS, CITY_KINDS, MAX_OUTLINES,
       RANGE_SNAP_PX, MAX_RANGE_POINTS, CANVAS_SIZES, MAX_OUTLINE_POINTS, HD_MAX_WIDTH,

@@ -63,6 +63,8 @@
         regions: normaliseRegions(extra.regions, width, height),
         cover: extra.cover && extra.cover.length === width * height
           && coverSummary(extra.cover).painted_share > 0 ? toBase64(extra.cover) : null,
+        ...(extra.biomes && extra.biomes.length === width * height
+          && extra.biomes.some(value => value !== 255) ? { biomes: toBase64(extra.biomes) } : {}),
         field: toBase64(quantize(field)),
         ...(extra.lossless ? {field_float32: toBase64(new Uint8Array(
           field.buffer, field.byteOffset, field.byteLength))} : {}),
@@ -117,6 +119,11 @@
         const coverBytes = fromBase64(draft.cover);
         if (coverBytes.length === width * height) cover = Uint8Array.from(coverBytes);
       }
+      let biomes = null;
+      if (typeof draft.biomes === 'string') {
+        const biomeBytes = fromBase64(draft.biomes);
+        if (biomeBytes.length === width * height) biomes = Uint8Array.from(biomeBytes);
+      }
       const pending = draft.pending || {};
       if (typeof pending !== 'object' || Array.isArray(pending)) return null;
       for (const shape of Object.values(pending)) {
@@ -131,6 +138,7 @@
         ranges: normaliseRanges(draft.ranges, width, height),
         regions: normaliseRegions(draft.regions, width, height),
         cover,
+        biomes,
         width,
         height,
         field,

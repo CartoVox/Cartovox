@@ -212,13 +212,23 @@ def write_terrain_files(out_dir: str, spec: GenerationSpec) -> None:
     if snapshot:
         atomic_write_json(os.path.join(out_dir, "overrides.json"), snapshot["author_edits"])
     class_raster = terrain_preparation.get("class_index")
+    biome_author = terrain_preparation.get("biome_author")
     if class_raster is not None:
         # The map's classes ride beside the heightfield so the build can
         # honour them; without this file the world is built as before.
+        # A painted biome rides in the same file, and only when painted.
         from .map_intent import sidecar_path, write_sidecar
         write_sidecar(sidecar_path(terrain_path), class_raster,
                       class_ids=terrain_preparation.get("class_ids"),
-                      flags=terrain_preparation.get("class_flags"))
+                      flags=terrain_preparation.get("class_flags"),
+                      biome_author=biome_author)
+    elif biome_author is not None:
+        import numpy as np
+        from .map_intent import NO_READING, sidecar_path, write_sidecar
+        painted = np.asarray(biome_author)
+        if painted.ndim == 2 and bool((painted != NO_READING).any()):
+            blank = np.full(painted.shape, NO_READING, dtype=np.uint8)
+            write_sidecar(sidecar_path(terrain_path), blank, biome_author=painted)
     # Guide layers (a heightmap, a biome map) as the author supplied
     # them: their effect is already in the foundation and the sidecar,
     # and these copies let a recipe or backup carry them again.

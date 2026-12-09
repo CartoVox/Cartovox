@@ -220,6 +220,8 @@
       // (null when there are none), and each stroke's painted land area.
       this.woodland = null;
       this.woodlandAreas = new Map();
+      // Painted biome index per cell (255 unpainted), or null.
+      this.biomes = null;
       // Held for Before/After (sculpt-changes.js): draw the saved ground,
       // without the pending edits, in the same colours and light.
       this.before = false;
@@ -286,6 +288,7 @@
       this.detail = null;
       this.woodland = null;
       this.woodlandAreas = new Map();
+      this.biomes = null;
       this.recompute();
     }
 
@@ -307,6 +310,7 @@
       this.detail = null;
       this.woodland = null;
       this.woodlandAreas = new Map();
+      this.biomes = null;
       this.clearCanvas();
     }
 
@@ -388,6 +392,7 @@
       this.sequence = result.sequence;
       this.woodland = this.engine.woodlandField?.(this.grid, this.ops) || null;
       this.woodlandAreas = new Map();
+      this.biomes = this.engine.biomeField?.(this.grid, this.ops, this.committed) || null;
       this.summaryCache = null;
       this.colour = null;
       this.markDirty(0, this.grid.h - 1);
@@ -468,6 +473,35 @@
       return value;
     }
 
+    /** The biome stroke being painted right now, or null. */
+    biomeStroke() {
+      const stroke = this.stroke;
+      if (!stroke || stroke.params.tool !== 'biome') return null;
+      return stroke.template.affect === 'sea' ? null : stroke;
+    }
+
+    /** The painted biome index at cell i, the live stroke included. 255 is none. */
+    biomeAt(i) {
+      const stroke = this.biomeStroke();
+      if (stroke && stroke.weights[i] > 0) {
+        const ground = this.current();
+        if (!ground || ground[i] > 0) return this.engine.biomeId(stroke.template.biome) ?? 255;
+      }
+      return this.biomes ? this.biomes[i] : 255;
+    }
+
+    /** Wash a land cell with the painted biome's colour. */
+    tintBiome(colour, o, index) {
+      if (!(index >= 0) || index === 255) return;
+      const rgb = this.engine.BIOME_RGB;
+      if (!rgb) return;
+      const mix = 0.72;
+      colour[o] += (rgb[index * 3] - colour[o]) * mix;
+      colour[o + 1] += (rgb[index * 3 + 1] - colour[o + 1]) * mix;
+      colour[o + 2] += (rgb[index * 3 + 2] - colour[o + 2]) * mix;
+      colour[o + 3] = Math.max(colour[o + 3], 210);
+    }
+
     /** How strongly cell i is painted: +1 a full forest, -1 a full clearing. */
     woodlandShare(i) {
       const value = this.woodlandAt(i);
@@ -518,6 +552,14 @@
       let forestArea = 0;
       let clearingArea = 0;
       let strokeLand = 0;
+      const biome = this.biomeStroke();
+      if (biome) {
+        for (let i = 0; i < grid.size; i += 1) {
+          if (field[i] > 0 && biome.weights[i] > 0) {
+            strokeLand += grid.cellAreaKm2[Math.floor(i / grid.w)];
+          }
+        }
+      }
       if (this.woodland || stroke) {
         for (let i = 0; i < grid.size; i += 1) {
           if (!(field[i] > 0)) continue;
@@ -658,7 +700,7 @@
       // The columns whose ground moved (or, for a woodland stroke, that the
       // brush reaches), so the window repaints a box rather than a band
       // the width of the screen.
-      const woodland = Boolean(this.woodlandStroke());
+      const woodland = Boolean(this.woodlandStroke() || this.biomeStroke());
       const w = grid.w;
       let c0 = w;
       let c1 = -1;
@@ -705,6 +747,21 @@
           if (weights[i] > 0) {
             this.woodland[i] *= this.engine.woodlandFactor(
               params.tool, weights[i] * params.strength);
+          }
+        }
+        this.summaryCache = null;
+      }
+      if (this.engine.isBiomeStroke?.(op)) {
+        if (!this.biomes) {
+          this.biomes = new Uint8Array(this.grid.size);
+          this.biomes.fill(255);
+        }
+        const index = this.engine.biomeId(op.biome);
+        const { weights } = stroke;
+        const ground = stroke.display;
+        if (index != null) {
+          for (let i = 0; i < weights.length; i += 1) {
+            if (weights[i] > 0 && ground[i] > 0) this.biomes[i] = index;
           }
         }
         this.summaryCache = null;
@@ -867,6 +924,7 @@
               colour[o + 3] = 60 + 170 * t;
             }
             if (woodland && value > 0) this.hatchWoodland(colour, o, share[i], r + c, r - c, period, band, true);
+            if (value > 0 && !this.before) this.tintBiome(colour, o, this.biomeAt(i));
             continue;
           }
           const ie = r * w + (c + 1) % w;
@@ -908,6 +966,7 @@
           this.cells.reliefAlpha[i] = reliefAlpha;
           colour[o + 3] = reliefAlpha;
           if (woodland && land) this.hatchWoodland(colour, o, share[i], r + c, r - c, period, band, false);
+          if (land && !this.before) this.tintBiome(colour, o, this.biomeAt(i));
         }
       }
     }
@@ -1335,6 +1394,7 @@
             const reach = share[a] * wa + share[b] * wb + share[c] * wc + share[d] * wd;
             this.hatchWoodland(data, o, reach, u + v, v - u, period, band, true);
           }
+          if (height > 0 && !this.before) this.tintBiome(data, o, this.biomeAt(a));
           return;
         }
         // Ground at or under the datum is sea, or a dry hollow, as the
@@ -1369,6 +1429,7 @@
         data[o + 3] = alpha[a] * wa + alpha[b] * wb + alpha[c] * wc + alpha[d] * wd;
         if (wet) mask[p] = 1;
         if (painted) painted[p] = wet ? 0 : share[a] * wa + share[b] * wb + share[c] * wc + share[d] * wd;
+        if (land && !this.before) this.tintBiome(data, o, this.biomeAt(a));
       };
     }
 

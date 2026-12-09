@@ -58,7 +58,7 @@
         // the press began and grows or shrinks with the drag.
         if (event.shiftKey && event.button === 0
             && (PAINT_TOOLS.includes(state.tool) || COVER_TOOL_IDS.includes(state.tool)
-              || state.tool === 'islands')) {
+              || state.tool === 'biome' || state.tool === 'islands')) {
           state.drag = { kind: 'resize', startX: sx, radius: state.radius,
             anchor: screenToCanvas(state.view, sx, sy) };
           state.pointer = state.drag.anchor;
@@ -82,6 +82,20 @@
             point[0], point[1], state.radius, value, actions.wrapsEdges());
           state.drag = { kind: 'cover', last: point, value, changed: Boolean(rect) };
           if (rect) actions.rebuildCover();
+          state.pointer = point;
+          event.preventDefault?.();
+          actions.requestDraw();
+          return;
+        }
+        if (state.tool === 'biome') {
+          if (state.hd) return;
+          actions.pushHistory();
+          actions.ensureBiomes();
+          const value = state.biomeId;
+          const rect = stampCover(state.biomes, actions.shownField(), state.width, state.height,
+            point[0], point[1], state.radius, value, actions.wrapsEdges());
+          state.drag = { kind: 'biome', last: point, value, changed: Boolean(rect) };
+          if (rect) actions.rebuildBiome();
           state.pointer = point;
           event.preventDefault?.();
           actions.requestDraw();
@@ -422,6 +436,23 @@
           }
           state.drag.last = state.pointer;
           if (changed) { state.drag.changed = true; actions.rebuildCover(); }
+          actions.requestDraw();
+          return;
+        }
+        if (state.drag.kind === 'biome') {
+          const value = state.drag.value;
+          const [lx, ly] = state.drag.last;
+          const steps = Math.max(1, Math.ceil(Math.hypot(state.pointer[0] - lx, state.pointer[1] - ly) / Math.max(1, state.radius * 0.35)));
+          let changed = false;
+          for (let i = 1; i <= steps; i += 1) {
+            const t = i / steps;
+            const rect = stampCover(state.biomes, actions.shownField(), state.width, state.height,
+              lx + (state.pointer[0] - lx) * t, ly + (state.pointer[1] - ly) * t,
+              state.radius, value, actions.wrapsEdges());
+            changed = changed || Boolean(rect);
+          }
+          state.drag.last = state.pointer;
+          if (changed) { state.drag.changed = true; actions.rebuildBiome(); }
           actions.requestDraw();
           return;
         }

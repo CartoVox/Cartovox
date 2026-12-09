@@ -140,6 +140,9 @@
         activeOutline: null,  // outline being traced
         cover: null,          // one class per cell, COVER_NONE where unpainted
         coverSurface: null,   // its tinted image
+        biomes: null,         // painted biome index, 255 where unpainted
+        biomeSurface: null,
+        biomeId: 12,          // temperate broadleaf forest
         realms: [],           // { name, colour, points }
         activeRealm: null,    // border being drawn
         cities: [],           // { name, kind, realm, x, y }

@@ -265,6 +265,13 @@
       instruction: 'Drag through the forest to clear it. The ground does not move: the map hatches the land you clear in brown, Quick look shows the open country, and Apply clears it. Alt plants forest instead.',
       defaults: { strength: 1 },
     },
+    biome: {
+      name: 'Biome', kind: 'paint', stroke: 'biome',
+      controls: ['radius', 'strength', 'hardness', 'pressure', 'biome'],
+      description: 'Paints one biome on the land. Climate stays simulated; the paint is yours and survives a rebuild.',
+      instruction: 'Drag to paint this biome on land. The ground stays put.',
+      defaults: { strength: 1 },
+    },
     'paint-land': {
       name: 'Paint land', kind: 'paint', stroke: 'land', invert: 'paint-sea',
       controls: ['radius', 'strength', 'target', 'overwrite', 'hardness', 'pressure'],
@@ -684,6 +691,10 @@
     // both ways. Written only when chosen, so a plain stroke is as it was.
     if (profile.controls.includes('overwrite') && brush.overwrite) {
       template.overwrite = true;
+    }
+    if (profile.controls.includes('biome')) {
+      template.biome = brush.biome || 'temperate_forest';
+      template.affect = 'land';
     }
     if (brush.pressure && brush.pressure !== 'none') {
       template.pressure = brush.pressure;

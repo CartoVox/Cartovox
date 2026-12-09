@@ -1252,6 +1252,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             ("rivers", "labels", "realms", "cities", "roads", "sea_lanes"))
         exact_coasts = geometry.get("exact_coasts") or []
         cover = _drawn_cover(drawn.get("cover"), preparation) or None
+        biomes = _drawn_biomes(drawn.get("biome_paint"), preparation) or None
         preparation["report"]["drawn_canvas"] = {
             **({"source_geometry": source_geometry}
                if preparation["report"]["world_completion"]["enabled"] else {}),
@@ -1274,6 +1275,7 @@ def _terrain_upload(terrain_upload: Any, worlds_root: str) -> dict[str, Any]:
             **({"source": str(drawn["source"])}
                if drawn.get("source") in ("geojson", "azgaar", "merak") else {}),
             "cover": cover,
+            **({"biomes": biomes} if biomes else {}),
             "river_count": len(rivers),
             "label_count": len(labels),
             "realm_count": len(realms),
@@ -1392,6 +1394,46 @@ def _drawn_cover(cover: Any, preparation: dict) -> dict:
               for class_id in COVER_CLASSES if class_id in class_ids}
     return {"painted_share": round(float((class_index != NO_READING).mean()), 4),
             "classes": {k: v for k, v in shares.items() if v > 0}}
+
+
+def _drawn_biomes(paint: Any, preparation: dict) -> dict:
+    """A biome painted on the canvas, kept beside the heightfield.
+
+    The raster is the biome index, 255 where the author did not paint. It
+    does not become a climate class. An empty paint writes nothing.
+    """
+    if not isinstance(paint, dict):
+        return {}
+    from world.biome_author import CANVAS_NONE, catalog
+    from world.map_intent import NO_READING
+    data_url = str(paint.get("data_url") or "")
+    if "," not in data_url:
+        return {}
+    try:
+        raw = base64.b64decode(data_url.split(",", 1)[1], validate=True)
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.width * image.height > 16_000_000:
+                return {}
+            painted = np.asarray(image.convert("L"), dtype=np.uint8)
+    except (ValueError, binascii.Error, OSError, Image.DecompressionBombError):
+        return {}
+    lookup = np.full(256, CANVAS_NONE, dtype=np.uint8)
+    for row in catalog():
+        index = int(row["id"])
+        if 0 <= index < 256:
+            lookup[index] = np.uint8(index)
+    raster = lookup[painted]
+    if not bool((raster != NO_READING).any()):
+        return {}
+    placement = preparation["report"].get("world_completion") or {}
+    if placement.get("enabled"):
+        top, left, bottom, right = placement["placed_bounds_pixels"]
+        resized = np.asarray(Image.fromarray(raster).resize(
+            (right - left, bottom - top), Image.Resampling.NEAREST))
+        raster = np.full(placement["canvas_shape"], NO_READING, dtype=np.uint8)
+        raster[top:bottom, left:right] = resized
+    preparation["biome_author"] = raster
+    return {"painted_share": round(float((raster != NO_READING).mean()), 4)}
 
 
 def _run_generation(handle, spec, promise: Mapping[str, Any] | None,

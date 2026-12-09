@@ -61,12 +61,22 @@ SIDECAR_FLAGS = ("keep_heights", "follow_biomes")
 
 def write_sidecar(path: str, class_index: np.ndarray,
                   class_ids: Optional[Any] = None,
-                  flags: Optional[Mapping[str, Any]] = None) -> str:
-    """Write the class raster atomically and return its path."""
+                  flags: Optional[Mapping[str, Any]] = None,
+                  biome_author: Optional[np.ndarray] = None) -> str:
+    """Write the class raster atomically and return its path.
+
+    ``biome_author`` is the author's painted biome index (255 unpainted).
+    It is written only when some cell is painted, so a sidecar with no
+    biome paint is the file it always was.
+    """
     raster = np.asarray(class_index)
     ids = np.array(list(class_ids or CLASS_IDS), dtype="U16")
     extra = {name: np.uint8(bool((flags or {}).get(name))) for name in SIDECAR_FLAGS
              if (flags or {}).get(name)}
+    if biome_author is not None:
+        painted = np.asarray(biome_author, dtype=np.uint8)
+        if painted.shape == raster.shape and bool((painted != NO_READING).any()):
+            extra["biome_author"] = painted
     # Named .npz, or numpy would append it to the temporary name.
     with replacing(path, ".npz") as temporary:
         np.savez_compressed(temporary, class_index=raster.astype(np.uint8), class_ids=ids, **extra)
@@ -86,11 +96,16 @@ def load_sidecar(path: str) -> Optional[Dict[str, Any]]:
                 else list(CLASS_IDS)
             flags = {name: bool(data[name]) if name in data.files else False
                      for name in SIDECAR_FLAGS}
+            biome_author = (np.asarray(data["biome_author"], dtype=np.uint8)
+                            if "biome_author" in data.files else None)
     except (OSError, ValueError):
         return None
     if raster.ndim != 2:
         return None
-    return {"class_index": raster, "class_ids": ids, "flags": flags}
+    loaded = {"class_index": raster, "class_ids": ids, "flags": flags}
+    if biome_author is not None and biome_author.shape == raster.shape:
+        loaded["biome_author"] = biome_author
+    return loaded
 
 
 def resize_classes(class_index: np.ndarray, width: int, height: int) -> np.ndarray:

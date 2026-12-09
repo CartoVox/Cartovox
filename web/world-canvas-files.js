@@ -310,6 +310,11 @@
             classes: [...COVER_TOOLS],
             summary: coverSummary(coverForExport()),
           } : null,
+          ...(state.biomes && state.biomes.some(value => value !== 255) ? {
+            biome_paint: {
+              data_url: coverDataUrl(state.biomes, state.width, state.height, createCanvas),
+            },
+          } : {}),
         };
       }
 

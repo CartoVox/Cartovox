@@ -297,6 +297,7 @@ SERVICE_OWNER_RULES = (
     ("/sculpt-field", "world.sculpt_preview"),
     ("/sculpt-review", "world.sculpt_review"),
     ("/sculpt-levels", "world.sculpt_height"),
+    ("/biome-names", "world.biome_author"),
     ("/refined-sculpt-height", "world.regional_refinement"),
     ("/rebuild-drafts", "world.rebuild_drafts"),
     ("/voxels", "world.voxels"),

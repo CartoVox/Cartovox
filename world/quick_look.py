@@ -279,6 +279,15 @@ def quick_look(world_dir: str, world_id: str, operations: Any, *,
                                      else before["moisture_states"]),
                          land_evaporation=before["land_evaporation"],
                          built=edited_built)
+    # Pending biome strokes and biome regions, on the classified picture.
+    # Rain and temperature stay the cascade's. Saved strokes are already in
+    # the rebuilt world; this look shows what is still pending.
+    from .biome_author import apply_author_biomes, author_field
+    painted_field = author_field(grid, edits, world_dir=world_dir)
+    if painted_field is not None:
+        after["biome"], _canopy, _mask = apply_author_biomes(
+            after["biome"], np.zeros(after["biome"].shape, np.float64),
+            painted_field, land=after["land"], lake=after.get("lake"))
     statement = Text("A quick look at {width} x {height}: climate, rivers and biomes "
                      "solved coarsely from the edited ground, without erosion or ice. "
                      "Nothing is saved; re-simulate for the real thing.", width=width, height=height)

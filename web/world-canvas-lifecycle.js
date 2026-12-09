@@ -157,6 +157,10 @@
         for (const tool of [...TOOL_IDS, 'pan']) {
           listen(node(`world-canvas-tool-${tool}`), 'click', () => actions.setTool(tool));
         }
+        listen(node('world-canvas-biome'), 'change', event => {
+          const index = Number(event.target?.value);
+          if (Number.isInteger(index) && index >= 5 && index <= 30) state.biomeId = index;
+        });
         for (const group of RAIL_GROUPS) {
           listen(node(`world-canvas-rail-${group}`), 'click', () => actions.setGroup(group));
         }

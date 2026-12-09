@@ -35,6 +35,9 @@ class TerrainImport:
     coverage: np.ndarray | None = None
     #: Confirmed imported land; lake solving must not drown these cells.
     authored_land: np.ndarray | None = None
+    #: Painted biome indices from the drawn map (255 unpainted), or None
+    #: when the author did not paint a biome. Applied after the climate.
+    biome_author: np.ndarray | None = None
 
 
 def _resolve_source(cfg) -> str:
@@ -1089,54 +1092,66 @@ def import_heightfield(cfg, grid, reference_elevation=None,
     # become relief here; the climate steer happens after the climate runs.
     intent = None
     map_reading_report = None
-    from .map_intent import (apply_relief, intent_fields, load_sidecar,
+    biome_author = None
+    from .map_intent import (NO_READING, apply_relief, intent_fields, load_sidecar,
                              resize_classes, sidecar_path)
     sidecar = load_sidecar(sidecar_path(source))
     if sidecar is not None:
         classes = resize_classes(sidecar["class_index"], grid.w, grid.h)
-        intent = intent_fields(classes, land, grid, sidecar["class_ids"])
-        flags = sidecar.get("flags") or {}
-        # A biome guide's classes on this grid, for the biome stage to follow.
-        intent["classes"] = classes
-        intent["class_ids"] = list(sidecar["class_ids"])
-        intent["follow_biomes"] = bool(flags.get("follow_biomes"))
-        # Heights from a height guide are the author's: the colours steer the
-        # climate but raise no range or ice, and no generated valleys are
-        # laid over them. Basins are still drained so rivers reach the sea.
-        keep_heights = bool(flags.get("keep_heights"))
-        elevation = np.asarray(elevation, dtype=np.float32).copy()
-        # Ground kept as supplied is not drained either: its hollows are the
-        # author's, and hydrology fills them as lakes on a routing copy.
-        land_borrowed = bool(
-            (mapping.get("height_sources") or {}).get("land", {}).get("source")
-            in ("generated", "guide"))
-        if not categorical and reference_elevation is not None and not land_borrowed \
-                and not keep_heights and not as_supplied:
-            # A surface read from a map's colours is broad ramp and painted
-            # range; it has no valleys, so water runs down its flanks in
-            # parallel lines. The generated tectonic relief has the
-            # dendritic detail erosion leaves: its fine part is laid over the
-            # imported land, gently on lowland and more on highland, without
-            # moving the coastline.
-            elevation = _with_reference_detail(
-                elevation, land, np.asarray(reference_elevation, dtype=np.float64), grid)
-        range_height = float(getattr(cfg, "terrain_range_height_m", 2000.0))
-        nothing = np.zeros(land.shape, dtype=bool)
-        relief_report = None if as_supplied else apply_relief(
-            elevation, land, nothing if keep_heights else intent["ridge"],
-            nothing if keep_heights else intent["ice"], grid,
-            seed=int(getattr(cfg, "seed", 1) or 1),
-            lowland=None if keep_heights else intent["lowland"],
-            lakes=intent.get("lakes"), within=coverage, drain=True,
-            ridge_height_m=range_height)
-        map_reading_report = {
-            "classed_land_share": intent["classed_land_share"],
-            "heights_kept": keep_heights or as_supplied,
-            "biomes_followed": intent["follow_biomes"],
-            "relief": relief_report,
-            "range_height_m": range_height,
-            "sidecar": os.path.basename(sidecar_path(source)),
-        }
+        raw_author = sidecar.get("biome_author")
+        if raw_author is not None:
+            biome_author = resize_classes(
+                np.asarray(raw_author, dtype=np.uint8), grid.w, grid.h)
+        # A sidecar that only paints biomes must not raise ranges or steer
+        # the climate. The class raster is empty; the paint is applied after
+        # the climate has run. A sidecar with no biome raster keeps today's
+        # path, including an all-unpainted class raster.
+        biome_only = (biome_author is not None
+                      and not bool(np.any(classes != NO_READING)))
+        if not biome_only:
+            intent = intent_fields(classes, land, grid, sidecar["class_ids"])
+            flags = sidecar.get("flags") or {}
+            # A biome guide's classes on this grid, for the biome stage to follow.
+            intent["classes"] = classes
+            intent["class_ids"] = list(sidecar["class_ids"])
+            intent["follow_biomes"] = bool(flags.get("follow_biomes"))
+            # Heights from a height guide are the author's: the colours steer the
+            # climate but raise no range or ice, and no generated valleys are
+            # laid over them. Basins are still drained so rivers reach the sea.
+            keep_heights = bool(flags.get("keep_heights"))
+            elevation = np.asarray(elevation, dtype=np.float32).copy()
+            # Ground kept as supplied is not drained either: its hollows are the
+            # author's, and hydrology fills them as lakes on a routing copy.
+            land_borrowed = bool(
+                (mapping.get("height_sources") or {}).get("land", {}).get("source")
+                in ("generated", "guide"))
+            if not categorical and reference_elevation is not None and not land_borrowed \
+                    and not keep_heights and not as_supplied:
+                # A surface read from a map's colours is broad ramp and painted
+                # range; it has no valleys, so water runs down its flanks in
+                # parallel lines. The generated tectonic relief has the
+                # dendritic detail erosion leaves: its fine part is laid over the
+                # imported land, gently on lowland and more on highland, without
+                # moving the coastline.
+                elevation = _with_reference_detail(
+                    elevation, land, np.asarray(reference_elevation, dtype=np.float64), grid)
+            range_height = float(getattr(cfg, "terrain_range_height_m", 2000.0))
+            nothing = np.zeros(land.shape, dtype=bool)
+            relief_report = None if as_supplied else apply_relief(
+                elevation, land, nothing if keep_heights else intent["ridge"],
+                nothing if keep_heights else intent["ice"], grid,
+                seed=int(getattr(cfg, "seed", 1) or 1),
+                lowland=None if keep_heights else intent["lowland"],
+                lakes=intent.get("lakes"), within=coverage, drain=True,
+                ridge_height_m=range_height)
+            map_reading_report = {
+                "classed_land_share": intent["classed_land_share"],
+                "heights_kept": keep_heights or as_supplied,
+                "biomes_followed": intent["follow_biomes"],
+                "relief": relief_report,
+                "range_height_m": range_height,
+                "sidecar": os.path.basename(sidecar_path(source)),
+            }
 
     # Water the sea does not reach is a lake on the land, painted or not: the
     # hydrology settles it from its own water budget, and it has no ocean
@@ -1226,7 +1241,7 @@ def import_heightfield(cfg, grid, reference_elevation=None,
         }
     atomic_write_json(os.path.join(cfg.out_dir, "terrain_import.json"), report)
     return TerrainImport(elevation, land.astype(bool), report, local_name,
-                         intent, coverage, authored_land)
+                         intent, coverage, authored_land, biome_author)
 
 
 def report_mapping_uses_tectonics(mapping: dict[str, Any]) -> bool:

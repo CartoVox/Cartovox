@@ -70,11 +70,11 @@ FILE = "own_regions.json"
 VERSION = 1
 #: The kinds an author region may be. ``natural`` is the part split off a
 #: natural region.
-KINDS = ("cultural", "political", "historical", "informal", "other", "natural")
+KINDS = ("cultural", "political", "historical", "informal", "other", "natural", "biome")
 KIND_LABELS = {
     "cultural": "Cultural region", "political": "Political region",
     "historical": "Historical region", "informal": "Informal region",
-    "other": "Region", "natural": "Natural region",
+    "other": "Region", "natural": "Natural region", "biome": "Biome region",
 }
 #: Offered to a new region in turn.
 COLOURS = ("#d9a441", "#5f8fcf", "#c4665a", "#6aa86b", "#9a72c4", "#d98a3d",
@@ -235,6 +235,13 @@ def _clean_region(row: Any) -> Optional[Dict[str, Any]]:
         out["plate"] = True
     if isinstance(row.get("from"), str) and _NATURAL_ID.fullmatch(row["from"]):
         out["from"] = row["from"]
+    # Only a biome region carries which biome it paints. Other kinds stay
+    # the records they were.
+    if kind == "biome":
+        from .biome_author import paintable_key
+        biome = row.get("biome")
+        if paintable_key(biome):
+            out["biome"] = str(biome)
     return out
 
 
@@ -1026,6 +1033,14 @@ def _name(value: Any) -> str:
     return name
 
 
+def _biome_choice(value: Any) -> str:
+    from .biome_author import paintable_key
+    biome = str(value or "")
+    if not paintable_key(biome):
+        raise ValueError(Text("Choose a biome for this region."))
+    return biome
+
+
 def _kind(value: Any, default: str = "cultural") -> str:
     if value in (None, ""):
         return default
@@ -1106,6 +1121,8 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                 raise ValueError(Text("A world holds at most {count} regions of your own.", count=MAX_REGIONS))
             row = {"id": _new_id(document), "name": _name(body.get("name")),
                    "kind": _kind(body.get("kind")), "parts": [{"rings": rings}]}
+            if row["kind"] == "biome":
+                row["biome"] = _biome_choice(body.get("biome"))
             colour = _colour(body.get("colour")) or COLOURS[(len(document["regions"])) % len(COLOURS)]
             row["colour"] = colour
             document["regions"].append(row)
@@ -1119,6 +1136,10 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
                 row["name"] = name
             if "kind" in body:
                 row["kind"] = _kind(body.get("kind"), row["kind"])
+            if row.get("kind") == "biome" and ("biome" in body or "kind" in body):
+                row["biome"] = _biome_choice(body.get("biome", row.get("biome")))
+            elif row.get("kind") != "biome":
+                row.pop("biome", None)
             if "colour" in body:
                 colour = _colour(body.get("colour"))
                 if colour:

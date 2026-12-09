@@ -165,7 +165,7 @@ const SCULPT_TOOL_KEYS = Object.freeze({
   6: 'flatten', 7: 'river', h: 'mountains', r: 'roughen', t: 'terrace',
   c: 'coast', p: 'mountain', i: 'land', m: 'ridge',
   k: 'cliff', e: 'weather',
-  f: 'forest', x: 'clearing',
+  f: 'forest', x: 'clearing', j: 'biome',
   // R is Roughen here, so a road is W, for way.
   w: 'road',
   // G for the gullies water cuts, O for the shore; U is the map's rivers
@@ -657,6 +657,12 @@ class MapEditor {
       () => this.updateCraterHistorySelection());
     this.listen(document.getElementById('editor-crater-history-stamp'), 'click',
       () => this.stampHistoryCrater());
+    this.listen(document.getElementById('editor-biome-kind'), 'change', () => {
+      this.updateToolControls();
+      this.refreshImmediatePreview();
+    });
+    this.listen(document.getElementById('editor-biome-rename'), 'click',
+      () => this.renameBiome());
     this.listen(document.getElementById('editor-lake-basin'), 'change', event => {
       const survey = this.lakeSurvey;
       if (!survey) return;
@@ -1498,6 +1504,7 @@ class MapEditor {
       // Alt flips a cliff's side for one stroke, as it inverts Raise.
       cliffFlip: this.brushCliffFlip !== Boolean(this.altHeld),
       pressure: this.penSeen ? this.brushPressure : 'none',
+      biome: document.getElementById('editor-biome-kind')?.value || 'temperate_forest',
     };
   }
 
@@ -1733,23 +1740,28 @@ class MapEditor {
     } else if (this.gesture?.phase === 'paint') {
       const name = window.AtlasSculptPreview?.toolProfile(this.gesture.tool)?.name
         || profile?.name || 'brush';
-      const land = this.isWoodlandTool(this.gesture.tool)
+      const land = (this.isWoodlandTool(this.gesture.tool) || this.isBiomeTool(this.gesture.tool))
         ? this.live?.summary?.()?.stroke_land_km2 : null;
       text = editorText('Painting · {tool}', { tool: editorText(name) })
         + (land !== null && land !== undefined
           ? ` · ${editorText('{area} of land so far', { area: editorDisplayUnit('area-km2', land, 0) })}` : '');
     } else if (terrain + regions) {
-      const woodland = (this.pendingEdits.elevation_nudges || [])
-        .filter(op => op.enabled !== false && op.mode === 'stroke'
+      const nudges = this.pendingEdits.elevation_nudges || [];
+      const woodland = nudges.filter(op => op.enabled !== false && op.mode === 'stroke'
           && this.isWoodlandTool(op.tool)).length;
-      countOnly = !woodland;
+      const biomes = nudges.filter(op => op.enabled !== false && op.mode === 'stroke'
+          && this.isBiomeTool(op.tool)).length;
+      countOnly = !woodland && !biomes;
       const count = terrain + regions === 1 ? editorText('1 pending edit')
         : editorText('{count} pending edits', { count: editorDeviceNumber((terrain + regions)) });
-      text = !woodland
-        ? count
-        : woodland === terrain + regions
-          ? `${count} — ${editorText('the hatching marks where you asked for forest (green) or clearing (brown)')}`
-          : `${count} — ${editorText('hatching marks painted forest (green) and clearings (brown)')}`;
+      const biomeNote = editorText('the tint marks the biome you painted');
+      text = biomes && !woodland
+        ? `${count} — ${biomeNote}`
+        : !woodland
+          ? count
+          : woodland === terrain + regions
+            ? `${count} — ${editorText('the hatching marks where you asked for forest (green) or clearing (brown)')}`
+            : `${count} — ${editorText('hatching marks painted forest (green) and clearings (brown)')}`;
     } else if (this.unbuiltPinCount()) {
       // Saved with the author's words; what the rebuild that takes it in does.
       const count = this.unbuiltPinCount();
@@ -2841,6 +2853,38 @@ class MapEditor {
 
   isWoodlandTool(tool) {
     return tool === 'forest' || tool === 'clearing';
+  }
+
+  isBiomeTool(tool) {
+    return tool === 'biome';
+  }
+
+  async renameBiome() {
+    const worldId = this.currentWorldId;
+    if (!worldId) return;
+    const biome = document.getElementById('editor-biome-kind')?.value || 'temperate_forest';
+    const name = document.getElementById('editor-biome-name')?.value || '';
+    let response;
+    let answer;
+    try {
+      response = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/biome-names`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rename', biome, name }),
+      });
+      answer = await response.json();
+    } catch (_) {
+      this.flashProblem(editorText('The name could not be saved.'));
+      return;
+    }
+    if (!response.ok) {
+      this.flashProblem(editorSaid(answer, 'error') || editorText('The name could not be saved.'));
+      return;
+    }
+    const given = name.trim();
+    this.flashFeedback(given
+      ? editorText('This world calls it {name}.', { name: given })
+      : editorText('The simulated name is restored.'));
   }
 
   /** A forest or clearing moves no ground, so its message says what it did
@@ -5357,14 +5401,18 @@ class MapEditor {
       const summary = this.live?.summary?.();
       const planet = this.live?.grid?.radiusKm;
       const woodland = this.isWoodlandTool(gesture.tool);
+      const biome = this.isBiomeTool(gesture.tool);
       return said([
         editorText(preview.toolProfile(gesture.tool).name),
         editorText('{radius} brush', { radius: editorDisplayUnit('distance-km', this.brushRadiusKm, 0) }),
         summary && planet ? (woodland
           ? editorText('{area} of land hatched so far', {
             area: editorDisplayUnit('area-km2', summary.stroke_land_km2 || 0, 0) })
-          : editorText('{area} changed so far', {
-            area: editorDisplayUnit('area-km2', summary.affected_area_km2, 0) })) : '',
+          : biome
+            ? editorText('{area} of land so far', {
+              area: editorDisplayUnit('area-km2', summary.stroke_land_km2 || 0, 0) })
+            : editorText('{area} changed so far', {
+              area: editorDisplayUnit('area-km2', summary.affected_area_km2, 0) })) : '',
       ], editorText('release to keep it, Esc to cancel'));
     }
     if (gesture.phase === 'resize') {

@@ -15,7 +15,7 @@
     const { paintRegion } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
     const {
-      COVER_COLOURS, COVER_NONE, COVER_TOOLS, SEA_LEVEL,
+      COVER_COLOURS, COVER_NONE, COVER_TOOLS, PAINT_BIOMES, SEA_LEVEL,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
     const { rasterOutline } = typeof module !== 'undefined' && module.exports
@@ -148,6 +148,39 @@
         return state.cover;
       }
 
+      function ensureBiomes() {
+        if (!state.biomes || state.biomes.length !== state.width * state.height) {
+          state.biomes = new Uint8Array(state.width * state.height).fill(COVER_NONE);
+          state.biomeSurface = null;
+        }
+        return state.biomes;
+      }
+
+      function rebuildBiome() {
+        const raster = state.biomes;
+        if (!raster || !raster.some(value => value !== COVER_NONE)) {
+          state.biomeSurface = null;
+          return;
+        }
+        const surface = state.biomeSurface || createCanvas();
+        const ctx = surface?.getContext?.('2d');
+        if (!surface || !ctx) return;
+        if (surface.width !== state.width || surface.height !== state.height) {
+          surface.width = state.width; surface.height = state.height;
+        }
+        const image = ctx.createImageData(state.width, state.height);
+        const data = image.data;
+        const colours = new Map(PAINT_BIOMES.map(row => [row.id, row.rgb]));
+        for (let i = 0; i < raster.length; i += 1) {
+          const colour = colours.get(raster[i]);
+          if (!colour) continue;
+          data[i * 4] = colour[0]; data[i * 4 + 1] = colour[1]; data[i * 4 + 2] = colour[2];
+          data[i * 4 + 3] = 128;
+        }
+        ctx.putImageData(image, 0, 0);
+        state.biomeSurface = surface;
+      }
+
 
       /* The regions as a class raster, rebuilt only when a region changes. */
       function rebuildRegionMask() {
@@ -237,6 +270,10 @@
             const i = y * width + x;
             if (!(ground[i] < SEA_LEVEL)) continue;
             if (cover[i] !== COVER_NONE) { cover[i] = COVER_NONE; changed = true; }
+            if (state.biomes && state.biomes[i] !== COVER_NONE) {
+              state.biomes[i] = COVER_NONE;
+              changed = true;
+            }
             // A drawn region only covers land, so its tint leaves with it too.
             if (regions && shown && shown[i] !== COVER_NONE) regionsMoved = true;
           }
@@ -244,6 +281,7 @@
         if (changed || regionsMoved) {
           state.coverShown = null;
           rebuildCover();
+          if (state.biomes) rebuildBiome();
         }
         return changed;
       }
@@ -286,7 +324,7 @@
       }
       return {
         ensureField, rebuildRangeLayer, clampRect, recomposite, riversMode, shownField,
-        ensureSurface, ensureCover, rebuildRegionMask, rebuildCoverShown, rebuildCover, pruneCover,
+        ensureSurface, ensureCover, ensureBiomes, rebuildBiome, rebuildRegionMask, rebuildCoverShown, rebuildCover, pruneCover,
         rebuildSurface, replaceField,
       };
     }

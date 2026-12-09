@@ -43,7 +43,7 @@ from .ui_text import Text
 #: Every painted tool. Their meanings are spelled out in :func:`apply_stroke`.
 STROKE_TOOLS = (
     "raise", "lower", "smooth", "flatten", "noise", "mountains", "coast",
-    "land", "sea", "terrace", "cliff", "forest", "clearing", "canyon", "mesa",
+    "land", "sea", "terrace", "cliff", "forest", "clearing", "biome", "canyon", "mesa",
     "crater", "weather", "erode", "shore", "stamp", coast_lasso.TOOL, *sculpt_terrace.TOOLS,
 )
 #: Weather wears crests down to the smoothed ground at full strength and
@@ -337,6 +337,14 @@ def validate_stroke(operation: Mapping[str, Any], *,
         "seed": detail_seed(operation),
     }
     params.update(sculpt_height.target_fields(operation, tool))
+    if tool == "biome":
+        # A biome the author paints outright. Climate still classifies the
+        # cell; this choice replaces it afterwards (world/biome_author.py).
+        from .biome_author import paintable_key
+        biome = str(operation.get("biome") or "")
+        if not paintable_key(biome):
+            raise ValueError(Text("A painted biome needs a biome kind."))
+        params["biome"] = biome
     if tool == "crater":
         # One centre and its own settings (world/craters.py); it moves the
         # ground wherever it lies, land or sea.
@@ -705,8 +713,8 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
     when None)."""
     params = validate_stroke(operation)
     tool = params["tool"]
-    if tool in WOODLAND_TOOLS:
-        # Forest and clearing paint the biomes, not the ground.
+    if tool in WOODLAND_TOOLS or tool == "biome":
+        # Forest, clearing and a painted biome do not move the ground.
         return
     weights, first, last = stroke_weights(grid, params)
     band = out[first:last + 1]
@@ -881,6 +889,10 @@ def describe_stroke(operation: Mapping[str, Any], planet_radius_km: float) -> st
         return describe(params)
     if params["fill"] == "whole":
         return f"{params['tool']} · whole {'region' if params.get('area') else 'map'}"
+    if params["tool"] == "biome":
+        from .biomes import BIOME_INDEX, BIOME_NAMES
+        name = BIOME_NAMES[BIOME_INDEX[params["biome"]]]
+        return f"biome · {name} · {round(params['radius_km']):,} km brush"
     if params["tool"] == coast_lasso.TOOL:
         return Text("Coast lasso")
     if params["fill"] == "polygon":

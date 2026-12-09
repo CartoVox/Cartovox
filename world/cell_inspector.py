@@ -1060,8 +1060,11 @@ def inspect_world_cell(world_dir: str, latitude: float,
         current_v = _cell(data, "current_v", row, col, shape)
 
         realm_key = f"C{realm_id + 1}" if realm_id >= 0 else None
-        biome_name = (Text(BIOME_NAMES[biome_id])
-                      if 0 <= biome_id < len(BIOME_NAMES) else Text("Unclassified"))
+        from .biome_author import own_label
+        author_name = own_label(world_dir, biome_id)
+        biome_name = (author_name if author_name is not None else
+                      (Text(BIOME_NAMES[biome_id])
+                       if 0 <= biome_id < len(BIOME_NAMES) else Text("Unclassified")))
         boundary_name = (_named(BOUNDARY_NAMES.get(boundary_code, "plate interior"))
                          if boundary_code else Text("plate interior"))
         bedrock_id = int(_cell(data, "bedrock_id", row, col, shape, -1))
@@ -1798,6 +1801,13 @@ def inspect_world_cell(world_dir: str, latitude: float,
         if built_here is not None:
             result["surface"]["built_island"] = {
                 "id": built_here["applied_edit_id"], "name": built_here["name"]}
+        # Painted or simulated, and only when the author has painted
+        # somewhere: an unpainted world does not grow this field.
+        if ("biome_author" in data.files
+                and np.asarray(data["biome_author"]).shape == shape):
+            result["ecology"]["biome_source"] = (
+                Text("Painted") if int(data["biome_author"][row, col])
+                else Text("Simulated"))
         # These arrays also describe the terrain under standing water. They
         # are not observations of soil or vegetation at the water surface.
         # Mask the query response only; preserve all canonical saved fields.

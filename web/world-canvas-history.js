@@ -46,6 +46,8 @@
           ranges: cloneVectors(state.ranges),
           regions: cloneVectors(state.regions),
           cover: state.cover ? Uint8Array.from(state.cover) : null,
+          biomes: state.biomes && state.biomes.some(value => value !== 255)
+            ? Uint8Array.from(state.biomes) : null,
         };
       }
 
@@ -71,6 +73,8 @@
         state.regions = cloneVectors(entry.regions || []);
         state.cover = entry.cover ? Uint8Array.from(entry.cover) : null;
         state.coverSurface = null;
+        state.biomes = entry.biomes ? Uint8Array.from(entry.biomes) : null;
+        state.biomeSurface = null;
         state.selected = null;
         state.activeRiver = null;
         state.activeOutline = null;
@@ -128,6 +132,8 @@
         state.cover = null;
         state.coverSurface = null;
         state.coverShown = null;
+        state.biomes = null;
+        state.biomeSurface = null;
         state.selected = null;
         state.activeRiver = null;
         state.activeRealm = null;
@@ -191,14 +197,24 @@
       function encodeKeptSteps(tip, rows) {
         const fields = undoTools.encodeChain(tip.field, rows.map(row => row.field));
         const covers = undoTools.encodeChain(tip.cover, rows.map(row => row.cover || null));
-        return rows.map((row, index) => ({ ...row, field: fields[index], cover: covers[index] }));
+        const encoded = rows.map((row, index) => ({ ...row, field: fields[index], cover: covers[index] }));
+        if (tip.biomes || rows.some(row => row.biomes)) {
+          const biomes = undoTools.encodeChain(tip.biomes || null, rows.map(row => row.biomes || null));
+          encoded.forEach((row, index) => { row.biomes = biomes[index]; });
+        }
+        return encoded;
       }
 
 
       function decodeKeptSteps(tip, rows) {
         const fields = undoTools.decodeChain(tip.field, rows.map(row => row.field));
         const covers = undoTools.decodeChain(tip.cover || null, rows.map(row => row.cover || null));
-        return rows.map((row, index) => ({ ...row, field: fields[index], cover: covers[index] }));
+        const decoded = rows.map((row, index) => ({ ...row, field: fields[index], cover: covers[index] }));
+        if (tip.biomes || rows.some(row => row.biomes)) {
+          const biomes = undoTools.decodeChain(tip.biomes || null, rows.map(row => row.biomes || null));
+          decoded.forEach((row, index) => { row.biomes = biomes[index]; });
+        }
+        return decoded;
       }
 
 
@@ -213,6 +229,9 @@
         }
         // Encoded now: the surface under the brush changes in place.
         const tip = { field: Float32Array.from(whole.field), cover: state.cover ? Uint8Array.from(state.cover) : null };
+        if (state.biomes && state.biomes.some(value => value !== 255)) {
+          tip.biomes = Uint8Array.from(state.biomes);
+        }
         const plan = {
           description: { editor: 'world-canvas', scope: 'app', base: undoTools.hashText(text) },
           stacks: { undo: encodeKeptSteps(tip, undo), redo: encodeKeptSteps(tip, redo), extra: tip },
@@ -238,7 +257,8 @@
         // still changes the drawing, so its exact surface must match too.
         if (kept.status === 'stale' || (kept.status === 'ok' && exactField
             && (!sameCells(kept.extra?.field, state.field)
-              || !sameCells(paintedCover(kept.extra?.cover), paintedCover(state.cover))))) {
+              || !sameCells(paintedCover(kept.extra?.cover), paintedCover(state.cover))
+              || !sameCells(paintedCover(kept.extra?.biomes), paintedCover(state.biomes))))) {
           actions.notice('Undo steps from an earlier session were set aside: this drawing was changed elsewhere since they were kept.');
           return;
         }
@@ -275,6 +295,7 @@
               ranges: whole.ranges,
               regions: state.regions,
               cover: state.cover,
+              biomes: state.biomes,
               lossless,
               reference: state.trace?.src || null,
               traceOpacity: state.traceOpacity,
@@ -358,6 +379,8 @@
         state.ranges = draft.ranges || [];
         state.regions = draft.regions || [];
         state.cover = draft.cover || null;
+        state.biomes = draft.biomes || null;
+        state.biomeSurface = null;
         for (const key of ['activeRiver', 'activeOutline', 'activeRealm', 'activeRoad', 'activeRange', 'activeRegion']) {
           state[key] = draft.pending?.[key] || null;
         }
@@ -399,7 +422,7 @@
         state.labels = [];
         for (const key of ['outlines', 'realms', 'cities', 'roads', 'ranges', 'regions']) state[key] = [];
         for (const key of ['activeOutline', 'activeRealm', 'activeRoad', 'activeRange', 'activeRegion',
-          'rangeLayer', 'regionMask', 'cover', 'coverShown', 'coverSurface', 'shown', 'trace', 'traceEdges']) state[key] = null;
+          'rangeLayer', 'regionMask', 'cover', 'coverShown', 'coverSurface', 'biomes', 'biomeSurface', 'shown', 'trace', 'traceEdges']) state[key] = null;
         if (state.hd) { state.width = state.hd.parent.width; state.height = state.hd.parent.height; state.hd = null; }
         state.selected = null;
         state.activeRiver = null;

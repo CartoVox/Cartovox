@@ -2378,6 +2378,18 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     # climate or the soil would grow there (world/built_islands.py).
     from .built_islands import apply_biome as _built_biome, built_mask as _built_mask
     biome_id, canopy = _built_biome(biome_id, canopy, land, _built_mask(grid, nudges))
+    # A painted biome replaces the classified one on the land the author
+    # marked. Temperature, rain, aridity and the Köppen reading are already
+    # settled and are not touched. Nothing is painted: the same arrays return
+    # and no mask is kept, so the archive stays the one it always was.
+    from .biome_author import apply_author_biomes, author_field
+    _canvas = (getattr(terrain_import, "biome_author", None)
+               if terrain_import is not None else None)
+    biome_id, canopy, biome_author = apply_author_biomes(
+        biome_id, canopy,
+        author_field(grid, nudges, canvas=_canvas, world_dir=out_dir),
+        land=land, lake=getattr(hyd, "lake", None),
+        salt_pan=getattr(hyd, "salt_pan", None))
     emit_preview("biomes", biome_id=biome_id, land=land, grid=grid, elevation=elev,
                  temperature=clim.temp_annual, precipitation=clim.precip_annual,
                  rivers=getattr(hyd, "is_river", None), lakes=getattr(hyd, "lake", None))
@@ -2566,6 +2578,7 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     return SimpleNamespace(
         resumed=False, tec=tec, clim=clim, glacial=glacial, hyd=hyd,
         elev=elev, land=land, biome_id=biome_id, canopy=canopy,
+        **({"biome_author": biome_author} if biome_author is not None else {}),
         aridity=aridity, soil_water=soil_water, ground_surface=ground_surface, dunes=dunes,
         surface=surface, resources=resources, domestication=domestication,
         biogeography=biogeography,
@@ -4834,6 +4847,12 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
         coastal_arrays = {}
         if getattr(tec, "coastal_wear_m", None) is not None:
             coastal_arrays = {"coastal_wear_m": np.asarray(tec.coastal_wear_m, dtype=np.float32)}
+        # Where the author painted a biome. Absent unless they did, so an
+        # unpainted world's archive is the one it always was.
+        author_arrays = {}
+        painted_mask = getattr(sim, "biome_author", None)
+        if painted_mask is not None:
+            author_arrays = {"biome_author": np.asarray(painted_mask, dtype=np.uint8)}
         # A member given as ``lambda: ...`` is made each time the archive's
         # checks, writer and index read it, and let go after: the float32
         # copies are not all held at once (manifest._MadeWhenRead).
@@ -4965,6 +4984,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             **geologic_arrays,
             **sand_arrays,
             **coastal_arrays,
+            **author_arrays,
             dune_type_id=lambda: sim.dunes["dune_type_id"].astype(np.int8),
             dune_drift_deg=lambda: sim.dunes["dune_drift_deg"].astype(np.float32),
             dune_sand_thickness_m=lambda: sim.dunes["dune_sand_thickness_m"].astype(np.float32),

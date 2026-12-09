@@ -52,10 +52,11 @@
     ?? ((number, given) => number.toLocaleString('en-GB', given)))(value, options, 'en-GB');
 
   const FIELD_MAGIC = 'CVRF';
-  const KINDS = Object.freeze(['cultural', 'political', 'historical', 'informal', 'other']);
+  const KINDS = Object.freeze(['cultural', 'political', 'historical', 'informal', 'other', 'biome']);
   const KIND_LABELS = Object.freeze({
     cultural: 'Cultural region', political: 'Political region', historical: 'Historical region',
     informal: 'Informal region', other: 'Region', natural: 'Natural region',
+    biome: 'Biome region',
   });
   const TOOLS = Object.freeze(['lasso', 'polygon', 'brush']);
   const MIN_BRUSH_KM = 10;
@@ -175,7 +176,7 @@
       selected: null, filter: '', showNatural: false,
       // What the map is doing: drawing a new region, painting, or cutting.
       mode: null, tool: 'lasso', paint: 'add', radiusKm: DEFAULT_BRUSH_KM,
-      stroke: null, pending: null, draft: { name: '', kind: 'cultural', colour: '' },
+      stroke: null, pending: null, draft: { name: '', kind: 'cultural', colour: '', biome: 'temperate_forest' },
       swallowClickUntil: 0, cursorAt: null,
       // The keyboard's cursor over the map (client pixels, the place under
       // it) and whether its pen is down; null until an arrow key moves it.
@@ -908,6 +909,43 @@
       return KINDS.map(kind => `<option value="${kind}"${kind === selected ? ' selected' : ''}>${escape(kindLabel(kind))}</option>`).join('');
     }
 
+    function biomeChoices() {
+      return [
+        ['ice_cap', t('Ice cap')],
+        ['polar_desert', t('Polar desert')],
+        ['tundra', t('Tundra')],
+        ['alpine', t('Alpine zone')],
+        ['taiga', t('Boreal forest')],
+        ['cold_steppe', t('Cold steppe')],
+        ['cold_desert', t('Cold desert')],
+        ['temperate_forest', t('Temperate broadleaf forest')],
+        ['temperate_rain', t('Temperate rainforest')],
+        ['temperate_grass', t('Temperate grassland')],
+        ['mediterranean', t('Mediterranean woodland')],
+        ['hot_desert', t('Subtropical desert')],
+        ['semi_arid', t('Semi-arid scrub')],
+        ['savanna', t('Tropical savanna')],
+        ['monsoon_forest', t('Monsoon forest')],
+        ['tropical_rain', t('Tropical rainforest')],
+        ['marsh', t('Marsh')],
+        ['mangrove', t('Mangrove coast')],
+        ['swamp', t('Swamp forest')],
+        ['bog', t('Bog and fen')],
+        ['salt_marsh', t('Salt marsh')],
+        ['sand_dunes', t('Sand dune desert')],
+        ['tall_grass_prairie', t('Tall-grass prairie')],
+        ['short_grass_prairie', t('Short-grass prairie')],
+        ['flooded_grassland', t('Flooded grassland')],
+        ['montane_grassland', t('Montane grassland')],
+      ];
+    }
+
+    function biomeOptions(selected) {
+      const choice = selected || 'temperate_forest';
+      return biomeChoices().map(([key, label]) =>
+        `<option value="${key}"${key === choice ? ' selected' : ''}>${escape(label)}</option>`).join('');
+    }
+
     function modeMarkup() {
       if (!ui.mode) return '';
       if (ui.pending) {
@@ -916,6 +954,7 @@
         return `<div class="regions-mode" role="group" aria-label="${escape(split ? t('The part you cut off') : t('New region'))}">
           <label>${escape(t('Name'))} <input id="regions-new-name" type="text" maxlength="120" value="${escape(draft.name)}" autocomplete="off" data-regions-field="draft-name"></label>
           ${split ? '' : `<label>${escape(t('Kind'))} <select data-regions-field="draft-kind">${kindOptions(draft.kind)}</select></label>
+          ${draft.kind === 'biome' ? `<label>${escape(t('Biome'))} <select data-regions-field="draft-biome">${biomeOptions(draft.biome)}</select></label>` : ''}
           <label class="regions-colour-field">${escape(t('Colour'))} <input type="color" value="${escape(draft.colour || '#d9a441')}" data-regions-field="draft-colour"></label>`}
           <div class="regions-row-buttons">
             <button type="button" class="btn btn-primary btn-sm" data-regions-action="save-new"${ui.busy ? ' disabled' : ''}>${escape(split ? t('Split it off') : t('Save the region'))}</button>
@@ -979,6 +1018,7 @@
           <label>${escape(t('Name'))} <span class="regions-inline"><input type="text" maxlength="120" value="${escape(row.name)}" data-regions-field="name" data-id="${escape(row.id)}" aria-label="${escape(t('Name of {name}', { name: row.name }))}">
             <button type="button" class="btn btn-ghost btn-sm" data-regions-action="rename" data-id="${escape(row.id)}">${escape(t('Rename'))}</button></span></label>
           ${row.kind === 'natural' ? '' : `<label>${escape(t('Kind'))} <select data-regions-field="kind" data-id="${escape(row.id)}">${kindOptions(row.kind)}</select></label>`}
+          ${row.kind === 'biome' ? `<label>${escape(t('Biome'))} <select data-regions-field="biome" data-id="${escape(row.id)}">${biomeOptions(row.biome)}</select></label>` : ''}
           <div class="regions-row-buttons">
             <label class="regions-colour-field">${escape(t('Colour'))} <input type="color" value="${escape(row.colour || '#d9a441')}" data-regions-field="colour" data-id="${escape(row.id)}" aria-label="${escape(t('Colour of {name}', { name: row.name }))}"></label>
             <label class="regions-check"><input type="checkbox" data-regions-field="plate" data-id="${escape(row.id)}"${row.plate ? ' checked' : ''}> ${escape(t('Give it an atlas plate'))}</label>
@@ -1195,7 +1235,10 @@
       }
       const done = ui.mode === 'split'
         ? await send({ action: 'split', id: ui.selected, shape: pending.shape, name })
-        : await send({ action: 'create', name, kind: ui.draft.kind, colour: ui.draft.colour || undefined, shape: pending.shape });
+        : await send({
+          action: 'create', name, kind: ui.draft.kind, colour: ui.draft.colour || undefined, shape: pending.shape,
+          ...(ui.draft.kind === 'biome' ? { biome: ui.draft.biome || 'temperate_forest' } : {}),
+        });
       if (done) {
         endMode();
         render();
@@ -1221,9 +1264,19 @@
       const field = event.target?.dataset?.regionsField;
       if (!field || !panel()?.contains(event.target)) return;
       const id = event.target.dataset.id;
-      if (field === 'draft-kind') ui.draft.kind = event.target.value;
+      if (field === 'draft-kind') {
+        ui.draft.kind = event.target.value;
+        if (ui.draft.kind === 'biome' && !ui.draft.biome) ui.draft.biome = 'temperate_forest';
+        render();
+      } else if (field === 'draft-biome') ui.draft.biome = event.target.value;
       else if (field === 'draft-colour') ui.draft.colour = event.target.value;
-      else if (field === 'kind') send({ action: 'update', id, kind: event.target.value });
+      else if (field === 'kind') {
+        const kind = event.target.value;
+        send({
+          action: 'update', id, kind,
+          ...(kind === 'biome' ? { biome: region(id)?.biome || 'temperate_forest' } : {}),
+        });
+      } else if (field === 'biome') send({ action: 'update', id, biome: event.target.value });
       else if (field === 'colour') send({ action: 'update', id, colour: event.target.value });
       else if (field === 'plate') send({ action: 'update', id, plate: Boolean(event.target.checked) });
       else if (field === 'notes') send({ action: 'update', id, notes: String(event.target.value || '') });

@@ -5662,14 +5662,27 @@ def _own_region_dossier(world: _World, fid: str) -> Dict[str, Any]:
                                                           rain=_mm(float(np.average(rain, weights=weights))))))
         if biome is not None:
             try:
-                from .biomes import BIOME_NAMES
+                from .biomes import BIOME_INDEX, BIOME_NAMES
+                from .biome_author import names_for
+                own_names = names_for(world.dir)
                 values, inverse = np.unique(biome, return_inverse=True)
                 totals = np.bincount(inverse, weights=weights)
                 ranked = sorted(zip(totals, values), reverse=True)[:3]
-                words = [f"{_word(BIOME_NAMES[int(value)])} ({_pct(total / weights.sum())})"
+
+                def _biome_word(value: int):
+                    key = next((name for name, index in BIOME_INDEX.items()
+                                if index == int(value)), None)
+                    if key and key in own_names:
+                        return own_names[key]
+                    return _word(BIOME_NAMES[int(value)])
+
+                words = [f"{_biome_word(value)} ({_pct(total / weights.sum())})"
                          for total, value in ranked if 0 <= int(value) < len(BIOME_NAMES)]
                 if words:
                     facts.append(_fact(Text("Biomes"), ", ".join(str(word) for word in words), DERIVED))
+                painted = field("biome_author")
+                if painted is not None and bool((np.asarray(painted) > 0).any()):
+                    facts.append(_fact(Text("Biome source"), Text("Painted"), AUTHORED))
             except ImportError:  # pragma: no cover
                 pass
         realm_names = world.names.get("realms") or {}
@@ -5859,6 +5872,32 @@ def _species_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+def _painted_biome_word(world_dir: str, index: int):
+    """Painted or simulated for this biome, or None when nobody has painted.
+
+    Absent when the archive has no mask, so an unpainted world's dossier
+    stays the one it always was.
+    """
+    import numpy as np
+    path = os.path.join(world_dir, "world_data.npz")
+    if not os.path.isfile(path):
+        return None
+    try:
+        with np.load(path, allow_pickle=False) as data:
+            if "biome_author" not in data.files or "biome_id" not in data.files:
+                return None
+            mask = np.asarray(data["biome_author"])
+            biome = np.asarray(data["biome_id"])
+    except (OSError, ValueError):
+        return None
+    if mask.shape != biome.shape:
+        return None
+    here = biome == index
+    if not bool(here.any()):
+        return None
+    return Text("Painted") if bool((mask[here] > 0).any()) else Text("Simulated")
+
+
 def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
     try:
         from .biome_traits import TERRAN_TRADE_GOODS, TERRAN_TRAITS
@@ -5870,6 +5909,8 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
         raise KeyError(f"No biome {fid!r}")
     name = BIOME_NAMES[index]
     key = next((k for k, v in BIOME_INDEX.items() if v == index), None)
+    from .biome_author import names_for
+    author_name = names_for(world.dir).get(key) if key else None
     # An author's own biome (world/custom_biomes.py) says what it is, and
     # reads as the biome it behaves like for travellers, goods and senses.
     from .custom_biomes import host_key, reading as own_reading
@@ -5878,7 +5919,8 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
     senses_name = BIOME_NAMES[BIOME_INDEX[trait_key]] if own and trait_key in BIOME_INDEX else name
     areas = {str(row.get("biome")): _num(row.get("area_km2")) for row in (world.summary.get("biome_areas") or []) if isinstance(row, Mapping)}
     area = areas.get(name)
-    dossier = _base("biomes", fid, _word(name), _km2(area) if area else "")
+    dossier = _base("biomes", fid, author_name if author_name else _word(name),
+                    _km2(area) if area else "")
     planet = world.summary.get("planet") or {}
     land_area = _num(planet.get("land_area_km2"))
     facts = []
@@ -5933,6 +5975,9 @@ def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
         facts.append(_fact(Text("Realms built on it"), ", ".join(f"{realm_names[r]} ({_fmt(s)}%)" for s, r in holders[:6]), DERIVED))
         dossier["related"].extend({"id": f"realms:{r}", "name": realm_names[r], "kind": "realms",
                                    "relation": Text("{share}% of its land", share=_fmt(s))} for s, r in holders[:8])
+    painted_word = _painted_biome_word(world.dir, index)
+    if painted_word is not None:
+        facts.append(_fact(Text("Biome source"), painted_word, AUTHORED))
     dossier["sections"].append(_section("biome", Text("The biome"), facts))
     senses = BIOME_SENSES.get(senses_name)
     if senses:

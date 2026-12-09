@@ -1299,6 +1299,25 @@ def post_feature_terrain_operation(_world_id: str, world_dir: str,
     ))
 
 
+def post_biome_names(_world_id: str, world_dir: str, body: Body,
+                     _context: Context) -> JsonResponse:
+    """Read the biomes an author can paint, or give one the world's own name.
+
+    ``{"action": "read"}`` lists them. ``{"action": "rename", "biome": key,
+    "name": text}`` sets the name; an empty name restores the simulated one.
+    """
+    from world.biome_author import catalog, change_name
+    action = str(body.get("action") or "read")
+    try:
+        if action == "rename":
+            change_name(world_dir, body.get("biome"), body.get("name"))
+        elif action != "read":
+            raise ValueError(Text("Ask to read or rename."))
+        return JsonResponse({"biomes": catalog(world_dir)})
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def post_sculpt_levels(_world_id: str, world_dir: str, body: Body,
                        _context: Context) -> JsonResponse:
     from world.sculpt_height import palette
@@ -1866,6 +1885,8 @@ WORLD_ACTION_ROUTES = (
                  "lake-suggestions", post_lake_suggestions),
     _world_route("/api/worlds/{world_id}/sculpt-levels", "sculpt-levels",
                  post_sculpt_levels),
+    _world_route("/api/worlds/{world_id}/biome-names", "biome-names",
+                 post_biome_names),
     _world_route("/api/worlds/{world_id}/refined-sculpt-height", "refined-sculpt-height",
                  post_refined_sculpt_height),
     _world_route("/api/worlds/{world_id}/sculpt-review", "sculpt-review",

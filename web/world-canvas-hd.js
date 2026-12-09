@@ -236,6 +236,17 @@
           state.cover = resized;
           state.coverSurface = null;
         }
+        if (state.biomes) {
+          const resizedBiomes = new Uint8Array(newWidth * newHeight).fill(COVER_NONE);
+          for (let y = 0; y < newHeight; y += 1) {
+            const srcY = Math.min(state.height - 1, Math.floor(y / sy));
+            for (let x = 0; x < newWidth; x += 1) {
+              resizedBiomes[y * newWidth + x] = state.biomes[srcY * state.width + Math.min(state.width - 1, Math.floor(x / sx))];
+            }
+          }
+          state.biomes = resizedBiomes;
+          state.biomeSurface = null;
+        }
         state.width = newWidth;
         state.height = newHeight;
         // After the new size, not before: the brush ceiling is a share of the
