@@ -202,6 +202,14 @@ def test_saved_favourites_remain_openable_and_filter_tracks_changes(atlas_page):
         _check_whole_pictures(page, 1600, wide=True)
         page.set_viewport_size(compact)
         _check_whole_pictures(page, 1600, wide=False)
+    card.locator('[data-card-more]').click()
+    items = card.get_by_role('menuitem')
+    assert items.count() >= 7
+    for item in items.all():
+        assert item.evaluate('el => AtlasUiHints.instance.explanationFor(el).trim()')
+    page.keyboard.press('Escape')
+    assert page.locator('#btn-update-all-worlds').evaluate(
+        'el => Boolean(el.dataset.tip || el.title)')
     if not world.get('is_favorite'):
         card.get_by_role('button', name='Add to favourites', exact=True).click()
     expect(card.get_by_role('button', name='Remove from favourites', exact=True)).to_be_visible()

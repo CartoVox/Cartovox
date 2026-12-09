@@ -1055,8 +1055,8 @@
        250 px wide). The items keep their data-ui-action: app-shell.js runs
        them as it ran the icons they replace. */
     function cardMoreMenu(w, worldId, index, open) {
-      const item = (action, icon, label, extra = '') => `<button type="button" role="menuitem" tabindex="-1"
-                  data-ui-action="${action}" data-world-id="${worldId}"${extra}>
+      const item = (action, icon, label, tip, extra = '') => `<button type="button" role="menuitem" tabindex="-1"
+                  data-ui-action="${action}" data-world-id="${worldId}"${extra} data-tip="${escapeHtml(tip)}">
                 <svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg><span>${escapeHtml(label)}</span>
               </button>`;
       const menu = `card-more-${index}`;
@@ -1068,16 +1068,17 @@
             </button>
             <div class="dropdown-menu card-more-menu" id="${menu}" role="menu"
                  aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}"${open ? '' : ' hidden'}>
-              ${item('rename-world', 'i-rename', t('Rename'))}
-              ${item('duplicate-world', 'i-copy', t('Duplicate'))}
+              ${item('rename-world', 'i-rename', t('Rename'), t('Rename the world'))}
+              ${item('duplicate-world', 'i-copy', t('Duplicate'), t('Keep a separate copy of this saved world.'))}
               ${item('archive-world', w.archived ? 'i-unarchive' : 'i-archive',
-                w.archived ? t('Restore to the shelf') : t('Archive'), ` data-archived="${!w.archived}"`)}
-              ${w.ready ? item('edit-world-setup', 'i-settings', t('Edit world setup')) : ''}
+                w.archived ? t('Restore to the shelf') : t('Archive'),
+                w.archived ? t('Return this world to the main Library shelf.') : t('Move this world to the Archived shelf.'), ` data-archived="${!w.archived}"`)}
+              ${w.ready ? item('edit-world-setup', 'i-settings', t('Edit world setup'), t('Review and edit the saved settings used to build this world.')) : ''}
               ${item('replicate-library-world', 'i-generate', t('Build another like this'),
-                ` data-world-name="${escapeHtml(w.name)}"`)}
-              ${item('show-world-folder', 'i-folder', t('Show folder'))}
-              ${item('backup-world', 'i-download', t('Back up'))}
-              <button type="button" role="menuitem" tabindex="-1" data-share-world="${worldId}">
+                t('Start a new world with these settings and a new seed.'), ` data-world-name="${escapeHtml(w.name)}"`)}
+              ${item('show-world-folder', 'i-folder', t('Show folder'), t('Open the folder containing this world’s files.'))}
+              ${item('backup-world', 'i-download', t('Back up'), t('Download a complete backup of this world.'))}
+              <button type="button" role="menuitem" tabindex="-1" data-share-world="${worldId}" data-tip="${escapeHtml(t('Choose what to include in a Discover sharing file.'))}">
                 <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>${escapeHtml(t('Share to Discover'))}</span>
               </button>
             </div>
