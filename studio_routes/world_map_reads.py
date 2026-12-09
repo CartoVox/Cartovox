@@ -1100,7 +1100,9 @@ def get_satellite_edge(_world_id: str, world_dir: str, query: Query,
     from world import satellite_overlays
     try:
         projection, _caption, _centre_lon = _viewing(query, world_dir)
-        return BinaryResponse(satellite_overlays.edge_layer(projection), "image/webp",
+        from world.presentation import load_presentation
+        palette = load_presentation(world_dir).get("planet_palette", "earth")
+        return BinaryResponse(satellite_overlays.edge_layer(projection, palette=palette), "image/webp",
                               cache_control="private, no-cache", body_etag=True)
     except (ValueError, TypeError) as exc:
         return JsonResponse(error_body(exc), 400)

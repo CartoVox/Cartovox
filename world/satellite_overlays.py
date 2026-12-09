@@ -634,11 +634,12 @@ def snow_summary(world_dir, season):
 # Edge glow
 # ---------------------------------------------------------------------------
 
-def edge_sheet(projection, width=EDGE_WIDTH):
+def edge_sheet(projection, width=EDGE_WIDTH, *, palette="earth"):
     """The limb glow (curved projections) or vignette (rectangular ones) as
     RGBA pixels, the sheet's box plus ``EDGE_MARGIN`` of its width all round,
     and that margin in pixels."""
     from .presentation import normalise_projection, project_image
+    from .planet_palette import tint
     from .satellite import blur
     projection = normalise_projection(projection)
     if projection in RECTANGULAR:
@@ -670,20 +671,20 @@ def edge_sheet(projection, width=EDGE_WIDTH):
     inner = np.clip(rim, 0.0, 1.0) * inside * EDGE_RIM_OPACITY
     alpha = outer + inner * (1.0 - outer)
     out = np.zeros(alpha.shape + (4,), np.uint8)
-    out[..., :3] = np.array(EDGE_RGB, np.float32)
+    out[..., :3] = tint(np.array(EDGE_RGB, np.float32), palette, "sky")
     out[..., 3] = np.clip(alpha * 255.0, 0, 255)
     return out, margin
 
 
-def edge_layer(projection="equirectangular"):
-    """The edge picture as served: WebP bytes. The same for every world."""
+def edge_layer(projection="equirectangular", *, palette="earth"):
+    """The projection's atmosphere or vignette as WebP bytes."""
     from .presentation import normalise_projection
     projection = normalise_projection(projection)
-    key = ("edge", OVERLAY_VERSION, projection)
+    key = ("edge", OVERLAY_VERSION, projection, palette)
     kept = _kept(key)
     if kept is not None:
         return kept
-    return _keep(key, _webp(Image.fromarray(edge_sheet(projection)[0], "RGBA")))
+    return _keep(key, _webp(Image.fromarray(edge_sheet(projection, palette=palette)[0], "RGBA")))
 
 
 def composite_png(world_dir, sheet_png, *, clouds=None, night=None, edge=False, snow=None,
@@ -708,7 +709,9 @@ def composite_png(world_dir, sheet_png, *, clouds=None, night=None, edge=False, 
         with Image.open(io.BytesIO(body)) as layer:
             out = Image.alpha_composite(out, layer.convert("RGBA").resize(out.size, Image.Resampling.BICUBIC))
     if edge:
-        pixels, margin = edge_sheet(projection)
+        from .presentation import load_presentation
+        palette = load_presentation(world_dir).get("planet_palette", "earth")
+        pixels, margin = edge_sheet(projection, palette=palette)
         glow = Image.fromarray(pixels[margin:pixels.shape[0] - margin, margin:pixels.shape[1] - margin],
                                "RGBA")
         out = Image.alpha_composite(out, glow.resize(out.size, Image.Resampling.BICUBIC))

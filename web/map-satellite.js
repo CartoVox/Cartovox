@@ -85,8 +85,11 @@
   function edgeUrl(worldId, sheetUrl) {
     const params = new URLSearchParams();
     try {
-      const projection = new URL(sheetUrl, 'http://atlas.local').searchParams.get('projection');
-      if (projection) params.set('projection', projection);
+      const sheet = new URL(sheetUrl, 'http://atlas.local');
+      for (const key of ['projection', 'appearance_revision']) {
+        const value = sheet.searchParams.get(key);
+        if (value) params.set(key, value);
+      }
     } catch (_error) { /* the plain projection */ }
     return `/api/worlds/${encodeURIComponent(worldId)}/satellite-edge?${params}`;
   }

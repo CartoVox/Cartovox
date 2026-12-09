@@ -86,3 +86,27 @@ def test_palette_updates_the_material_keys_and_their_drawings(tmp_path):
         (row["key"], row["value"], row["label"], row["default"]) for row in painted}
     assert render_dynamic_map(world, "biomes") != before
     assert render_dynamic_map(world, "precipitation") == rain
+
+
+def test_export_sheet_restores_earth_even_after_a_themed_export(tmp_path):
+    from world.interactive_map import _sheet
+    from world.upsample import render_scaled_source
+    _saved_world(str(tmp_path))
+    world = str(tmp_path)
+    render_scaled_source(world, "relief", 1)
+    earth, _ = _sheet(world, "relief")
+    save_presentation(world, {"planet_palette": "blue_grey"})
+    coloured, _ = _sheet(world, "relief")
+    assert coloured.tobytes() != earth.tobytes()
+    save_presentation(world, {"planet_palette": "earth"})
+    reset, _ = _sheet(world, "relief")
+    assert reset.tobytes() == earth.tobytes()
+
+
+def test_satellite_sky_changes_colour_with_the_same_silhouette():
+    from world.satellite_overlays import edge_sheet
+    earth, margin = edge_sheet("equal-earth", width=144)
+    violet, themed_margin = edge_sheet("equal-earth", width=144, palette="violet")
+    assert margin == themed_margin
+    assert np.array_equal(earth[..., 3], violet[..., 3])
+    assert not np.array_equal(earth[..., :3], violet[..., :3])
