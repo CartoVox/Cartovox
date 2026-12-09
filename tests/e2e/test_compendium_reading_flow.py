@@ -60,3 +60,60 @@ def test_selecting_a_compendium_section_reveals_the_page_on_a_phone(atlas_page):
     expect(heading).to_be_in_viewport()
     expect(page.locator('.compendium-current-section')).to_be_focused()
     expect(page.locator('.codex-nav-link[data-view="tags"]')).to_have_attribute('aria-current', 'page')
+
+
+@pytest.mark.viewports('desktop', reason='checks the shared hover reader on real static and rebuilt writing controls')
+def test_writing_and_compendium_actions_explain_their_effect(atlas_page):
+    from test_manuscript_split_flow import _book
+
+    page = atlas_page.page
+    book = 'Harbour journal'
+    _book(atlas_page, book)
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+
+    def help_for(selector):
+        return page.locator(selector).first.evaluate('el => AtlasUiHints.instance.explanationFor(el)')
+
+    for lang in ('en', 'de'):
+        page.evaluate("lang => atlasAppSettings.set({appearance: {language: lang}})", lang)
+        expect(page.locator('html')).to_have_attribute('lang', lang)
+        assert help_for('#manuscript-book-select') == (
+            'Open the selected book and its chapters.' if lang == 'en' else
+            'Das gewählte Buch mit seinen Kapiteln öffnen.')
+    atlas_page.open_workspace('write', 'dossier')
+    for view, controls in [
+        ('gazetteer', ['[data-gazetteer-group]', '[data-gazetteer-kind]', '[data-gazetteer-action="random"]']),
+        ('species', ['[data-species-species]']),
+        ('tags', ['#author-tag-new']),
+    ]:
+        open_compendium_section(page, view)
+        for css in controls:
+            assert len(help_for(css).split()) >= 4
+    page.locator('#author-tag-new').click()
+    assert help_for('#author-tag-colour') == 'Die Farbe für dieses Tag überall in der Welt wählen.'
+
+
+@pytest.mark.viewports('compact', reason='German picker values need their full width beside other controls')
+def test_compact_chart_and_tag_selects_fit_the_selected_german_text(atlas_page):
+    from clipped_text import scan
+
+    page = atlas_page.page
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    open_compendium_section(page, 'world')
+    metric = page.locator('#world-chart-metric')
+    metric.scroll_into_view_if_needed()
+    assert not [r for r in scan(page) if r['selector'] == '#world-chart-metric']
+    open_compendium_section(page, 'tags')
+    expect(page.locator('#author-tag-new')).to_be_visible()
+    page.evaluate("""() => {
+      const control = AtlasAuthorTags.picker(document, {tags: [{name: 'Hafen'}], selected: ['Hafen']});
+      document.querySelector('#dossier-content').prepend(control.element);
+    }""")
+    select = page.locator('.author-tag-add')
+    select.scroll_into_view_if_needed()
+    assert not [problem for row in scan(page) if 'author-tag-add' in row['selector']
+                for problem in row['problems'] if problem.startswith('shows ')]

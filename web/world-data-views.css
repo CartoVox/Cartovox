@@ -3,6 +3,7 @@
 .data-view-controls { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; margin-bottom: var(--space-4); }
 .data-view-controls label { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; flex: 1 1 160px; }
 .data-view-controls input, .data-view-controls select { width: 100%; min-width: 0; font-size: 16px; }
+.world-chart-page .data-view-controls label:first-child { flex-basis: min(100%, 18rem); }
 .data-view-controls [hidden] { display: none; }
 .date-timeline, .date-gantt, .event-calendar, .world-bars { list-style: none; padding: 0; margin: var(--space-3) 0; }
 .date-timeline { border-left: 2px solid var(--accent); padding-left: var(--space-3); }

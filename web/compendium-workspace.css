@@ -848,7 +848,7 @@
   background: var(--bg-sunken); color: var(--ink-2); font: 400 var(--text-sm)/1 var(--sans); cursor: pointer;
 }
 .author-tag-remove:hover { border-color: var(--accent); color: var(--ink); }
-.author-tag-add { min-width: 0; max-width: 220px; }
+.author-tag-add { min-width: min(100%, 16rem); max-width: 100%; }
 .author-tag-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
 .author-tag-strip .ms-chips { margin: 0; }
 .gazetteer-tag-editor { flex: 1 1 100%; }

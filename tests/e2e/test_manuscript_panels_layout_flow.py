@@ -134,3 +134,21 @@ def test_can_dismiss_compact_book_tools_without_choosing_an_action(atlas_page):
     expect(trigger).to_be_focused()
     expect(menu.locator('.write-menu-body')).to_be_hidden()
     expect(page.locator('#manuscript-editor-pane .manuscript-prose')).to_contain_text('The lantern swung.')
+
+
+@pytest.mark.viewports('desktop', reason='chapter tools wrap to the right of the desk at 900 pixels')
+def test_docked_chapter_menu_fits_the_writing_desk(atlas_page):
+    page = atlas_page.page
+    book = 'Docked desk'
+    _book(atlas_page, book)
+    page.set_viewport_size({'width': 900, 'height': 720})
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+    menu = page.locator('#write-chapter-menu')
+    menu.locator(':scope > summary').click()
+    body = menu.locator('.write-menu-body').bounding_box()
+    desk = page.locator('#manuscript-main').bounding_box()
+    assert body['x'] >= desk['x'] - 1
+    assert body['x'] + body['width'] <= desk['x'] + desk['width'] + 1

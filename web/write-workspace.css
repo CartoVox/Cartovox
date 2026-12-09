@@ -296,6 +296,9 @@ body.write-workspace-ready {
 }
 
 @media (min-width: 900px) {
+  #app #write-chapter-menu[data-align-start="false"] > .write-menu-body {
+    left: auto; right: 0;
+  }
   #app #write-book-menu[data-align-start="true"] > .write-menu-body {
     left: 0; right: auto;
   }
@@ -1196,7 +1199,7 @@ body.write-workspace-ready {
 }
 #app #manuscript-side .manuscript-scene-figures { flex-wrap: wrap; }
 #app #write-status { flex-wrap: wrap; }
-#app #write-status .write-status-counts { flex: 1 1 110px; flex-wrap: wrap; overflow: visible; }
+#app #write-status .write-status-counts { flex: 1 1 110px; flex-wrap: wrap; overflow: visible; text-overflow: clip; }
 #app #write-status .write-status-views { flex-wrap: wrap; }
 #app #manuscript-main { position: relative; }
 body.manuscript-focus #app .write-panel-bar,

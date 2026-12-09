@@ -559,10 +559,12 @@
         const desk = main?.getBoundingClientRect?.();
         // Book tools can wrap to the start of a new line at larger text sizes.
         // Open towards the page so the chapter rail cannot cover its commands.
-        const bookMenu = node('write-book-menu');
-        if (desk && bookMenu) {
-          const trigger = bookMenu.getBoundingClientRect();
-          bookMenu.dataset.alignStart = String(trigger.left - desk.left < desk.right - trigger.right);
+        for (const id of ['write-book-menu', 'write-chapter-menu']) {
+          const menu = node(id);
+          if (desk && menu) {
+            const trigger = menu.getBoundingClientRect();
+            menu.dataset.alignStart = String(trigger.left - desk.left < desk.right - trigger.right);
+          }
         }
         const statusInside = status && desk
           ? Math.max(0, Math.min(status.bottom, desk.bottom) - status.top) : status?.height || 0;
