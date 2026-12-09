@@ -411,6 +411,8 @@ body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is
   inset: 0 0 auto;
   z-index: 7;
   padding: var(--space-5) var(--reveal-edge) var(--space-4);
+  /* The app's Back rides over this layer at the rail's corner: start the eyebrow past it. */
+  padding-inline-start: max(var(--reveal-edge), calc(var(--back-clear, 0px) + var(--space-3)));
   border: 0;
   background: linear-gradient(to bottom, var(--map-scrim-veil), transparent);
 }

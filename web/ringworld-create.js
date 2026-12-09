@@ -717,9 +717,11 @@
         tab.addEventListener('click', () => {
           if (idx === activeRingIndex) return;
           captureActiveRing();
+          // Each ring keeps its own candidates and choice; coming back to a ring shows them again.
+          if (systemRings[activeRingIndex]) systemRings[activeRingIndex].search = workshop.snapshot();
           activeRingIndex = idx;
           loadRingIntoForm(idx);
-          workshop.reset();
+          workshop.restore(systemRings[idx].search);
           chosen = systemRings[idx].chosen || null;
           renderRingBar();
           refresh();

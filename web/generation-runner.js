@@ -172,6 +172,18 @@
           }
           image.classList?.remove('is-arriving');
           image.classList?.remove('is-settling');
+          if (under && event?.type !== 'error') {
+            // The picture underneath is only for the cross-fade. Once the new one
+            // is fully in, it goes: a narrower picture (a ring's strip after a
+            // wider frame) must not leave the old one showing at its sides.
+            const fading = under.getAttribute?.('src') || '';
+            const seconds = parseFloat(win.getComputedStyle?.(image)?.transitionDuration || '0') || 0;
+            win.setTimeout?.(() => {
+              if (!fading || under.getAttribute?.('src') !== fading) return;
+              under.hidden = true;
+              under.removeAttribute?.('src');
+            }, Math.ceil(seconds * 1000) + 50);
+          }
           // Restarted, so each new stage drifts from the same place.
           void image.offsetWidth;
           image.classList?.add('is-settling');

@@ -428,6 +428,19 @@
       shortlist.setAttribute('aria-pressed', 'false');
       render();
     }
+    // A ring system keeps one search per ring: switching rings stores this one and brings the other back.
+    function snapshot() {
+      return {candidates: [...candidates], selected, nextSeed};
+    }
+
+    function restore(state) {
+      reset();
+      if (!state) return;
+      candidates.push(...state.candidates);
+      selected = candidates.includes(state.selected) ? state.selected : null;
+      nextSeed = state.nextSeed;
+      render();
+    }
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (searching || building) return;
@@ -468,7 +481,7 @@
     dialog.addEventListener('cancel', event => { if (building) event.preventDefault(); });
     dialog.addEventListener('close', () => { stopped = true; });
     render();
-    return {reset, busy: () => building};
+    return {reset, snapshot, restore, busy: () => building};
   }
 
   window.AtlasPlanarWorkshop = Object.freeze({attach});

@@ -94,5 +94,14 @@ def test_details_and_flat_preview_keep_the_build_open(atlas_page, tmp_path):
     expect(modal).to_have_attribute("data-interaction-state", "completed")
     page.wait_for_function("!state.isGenerating")
     expect(forming).to_be_hidden()
+    # Owner 9 Dec: the picture kept under for the cross-fade leaves once the new one is in,
+    # so a narrower picture never shows an older one at its sides.
+    page.wait_for_function("document.getElementById('generation-preview-under').hidden")
+    # ...and the app's Back, carried over this layer, never covers the eyebrow.
+    back = page.locator("#app-back")
+    if back.is_visible():
+        b = back.bounding_box()
+        title = modal.locator("#modal-title").bounding_box()
+        assert b["x"] + b["width"] <= title["x"] or b["y"] + b["height"] <= title["y"] or title["y"] + title["height"] <= b["y"], (b, title)
     page.keyboard.press("Escape")
     expect(modal).to_be_hidden()

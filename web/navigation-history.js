@@ -100,6 +100,11 @@
       }
       button.classList.toggle('is-over-dialog', host !== home);
       button.disabled = !stack.previous() || busy;
+      // A full-window layer keeps its own heading clear of the carried Back.
+      if (host !== home && host !== doc.body) {
+        const right = button.getBoundingClientRect?.().right || 0;
+        if (right > 0) host.style?.setProperty('--back-clear', Math.ceil(right) + 'px');
+      }
     }
     function record() {
       if (busy) return;

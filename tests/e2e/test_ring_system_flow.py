@@ -63,6 +63,18 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     ring_step(dialog, 'candidates')
     dialog.locator('[name=detail]').select_option('sketch')
     dialog.locator('[name=seed]').fill('101')
+    # Owner 9 Dec: a ring's candidates and its choice survive a visit to another ring.
+    dialog.get_by_role('button', name='Find candidates', exact=True).click()
+    cards = dialog.locator('.ringworld-cards article')
+    expect(cards).to_have_count(3, timeout=180_000)
+    cards.nth(1).get_by_role('button', name='Select').click()
+    expect(cards.nth(1)).to_have_attribute('data-selected', 'true')
+    picked = cards.nth(1).get_by_role('button', name='Selected').get_attribute('data-control')
+    dialog.locator('.ring-system-tab').nth(1).click()
+    expect(cards).to_have_count(0)
+    dialog.locator('.ring-system-tab').nth(0).click()
+    expect(cards).to_have_count(3)
+    expect(dialog.locator(f'[data-control="{picked}"]')).to_have_attribute('aria-pressed', 'true')
 
     # Ring 2
     ring_step(dialog, 'size')
@@ -112,7 +124,8 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     assert sent['shared_story'] is False
     assert [r['name'] for r in sent['rings']] == ['Solaris Inner', 'Aurelia Outer']
     assert [r['plane']['tilt_deg'] for r in sent['rings']] == [0, 24]
-    assert [r['seed'] for r in sent['rings']] == [101, 202]
+    # Ring 1 builds the candidate chosen for it; ring 2 its typed seed.
+    assert [r['seed'] for r in sent['rings']] == [int(picked.removeprefix('select')), 202]
     assert [r['settings']['ring_keel_thickness_km'] for r in sent['rings']] == [0.5, 2.0]
 
     world_id = built.value.json()['world_id']
