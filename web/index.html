@@ -5101,11 +5101,11 @@
                       <label data-i18n="Tags">Tags <input id="render-art-tags" data-disabled-hint="Choose a piece of artwork in the list first." maxlength="160" placeholder="forest, winter, trees" data-i18n-attrs="placeholder"></label>
                     </div>
                     <div class="btn-row">
-                      <button id="btn-art-update" type="button" class="btn btn-ghost btn-sm" data-i18n="Save art details">Save art details</button>
-                      <button id="btn-art-place" data-disabled-hint="Choose a piece of artwork in the list first." type="button" class="btn btn-ghost btn-sm" data-i18n="Place selected art">Place selected art</button>
-                      <button id="btn-art-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export art pack">Export art pack</button>
-                    <button id="btn-art-delete" type="button" class="text-btn" data-i18n="Remove unused art">Remove unused art</button>
-                      <button id="btn-art-prune" type="button" class="btn btn-ghost btn-sm" data-i18n="Remove all unused art">Remove all unused art</button>
+                      <button id="btn-art-update" type="button" class="btn btn-ghost btn-sm" data-i18n="Save art details" data-i18n-attrs="title" title="Save the edited name, pack and tags on the selected artwork.">Save art details</button>
+                      <button id="btn-art-place" data-disabled-hint="Choose a piece of artwork in the list first." type="button" class="btn btn-ghost btn-sm" data-i18n="Place selected art" data-i18n-attrs="title" title="Place the selected image as an object at the centre of the map.">Place selected art</button>
+                      <button id="btn-art-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export art pack" data-i18n-attrs="title" title="Save this map’s artwork as a pack for use on other maps.">Export art pack</button>
+                    <button id="btn-art-delete" type="button" class="text-btn" data-i18n="Remove unused art" data-i18n-attrs="title" title="Remove the selected image from this map’s artwork if no object uses it.">Remove unused art</button>
+                      <button id="btn-art-prune" type="button" class="btn btn-ghost btn-sm" data-i18n="Remove all unused art" data-i18n-attrs="title" title="Used stamps and textures are kept, including hidden objects. Undo restores the removed library entries.">Remove all unused art</button>
                     </div>
                     <label data-i18n="Import CartoVox art pack">Import CartoVox art pack <input id="render-art-import" type="file" accept="application/json,.json"></label>
                     <p id="render-art-status" class="side-note" role="status"></p>
@@ -5124,10 +5124,10 @@
                       <div class="btn-row">
                         <button id="artwork-library-metadata" type="button" class="btn btn-ghost btn-sm" data-i18n="Save shared artwork details" data-i18n-attrs="title" title="Save the edited details with the selected library entry.">Save shared artwork details</button>
                         <button id="artwork-library-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add artwork to this map" data-i18n-attrs="title" title="Copy this artwork into the current map’s collection for placement.">Add artwork to this map</button>
-                        <button id="artwork-library-stamp" type="button" class="btn btn-ghost btn-sm" data-i18n="Place saved artwork at centre">Place saved artwork at centre</button>
-                        <button id="artwork-library-texture" type="button" class="btn btn-ghost btn-sm" data-i18n="Texture selected shapes">Texture selected shapes</button>
+                        <button id="artwork-library-stamp" type="button" class="btn btn-ghost btn-sm" data-i18n="Place saved artwork at centre" data-i18n-attrs="title" title="Place the selected image as an object at the centre of the map.">Place saved artwork at centre</button>
+                        <button id="artwork-library-texture" type="button" class="btn btn-ghost btn-sm" data-i18n="Texture selected shapes" data-i18n-attrs="title" title="Fill the selected shapes with the chosen library image.">Texture selected shapes</button>
                         <button id="artwork-library-scatter" type="button" class="btn btn-ghost btn-sm" data-i18n="Scatter with the paint brush" data-i18n-attrs="title" title="Load the selected artwork into the brush to scatter copies across the map.">Scatter with the paint brush</button>
-                        <button id="artwork-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export shared artwork">Export shared artwork</button>
+                        <button id="artwork-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export shared artwork" data-i18n-attrs="title" title="Download the selected artwork from the shared library.">Export shared artwork</button>
                         <button id="artwork-library-trash" type="button" class="text-btn" data-i18n="Move artwork to trash" data-i18n-attrs="title" title="Move the selected library entry to the Trash, where you can restore it.">Move artwork to trash</button>
                         <button id="artwork-library-restore" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Restore artwork" data-i18n-attrs="title" title="Return this entry from the Trash to the active library.">Restore artwork</button>
                         <button id="artwork-library-delete" type="button" class="text-btn" hidden data-i18n="Remove artwork permanently" data-i18n-attrs="title" title="Permanently delete this entry from the library’s Trash.">Remove artwork permanently</button>
@@ -5149,7 +5149,7 @@
                       <div class="btn-row">
                         <button id="symbol-pack-scatter" type="button" class="btn btn-ghost btn-sm" data-i18n="Scatter with the paint brush" data-i18n-attrs="title" title="Load the selected artwork into the brush to scatter copies across the map.">Scatter with the paint brush</button>
                         <button id="symbol-pack-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add artwork to this map" data-i18n-attrs="title" title="Copy this artwork into the current map’s collection for placement.">Add artwork to this map</button>
-                        <button id="symbol-pack-delete" type="button" class="text-btn" data-i18n="Remove this symbol pack">Remove this symbol pack</button>
+                        <button id="symbol-pack-delete" type="button" class="text-btn" data-i18n="Remove this symbol pack" data-i18n-attrs="title" title="Its pictures leave this device. Maps that used it draw their own symbols again; artwork already added to a map stays.">Remove this symbol pack</button>
                       </div>
                       <p id="symbol-pack-status" role="status"></p>
                     </details>
@@ -5163,8 +5163,8 @@
                       </div>
                       <label><span data-i18n="Font name">Font name</span> <input id="author-font-rename-input" type="text" maxlength="80" data-disabled-hint="Import a font or choose one in the list first."></label>
                       <div class="btn-row">
-                        <button id="author-font-rename" type="button" class="btn btn-ghost btn-sm" data-disabled-hint="Import a font or choose one in the list first." data-i18n="Rename font">Rename font</button>
-                        <button id="author-font-delete" type="button" class="text-btn" data-disabled-hint="Import a font or choose one in the list first." data-i18n="Remove this font">Remove this font</button>
+                        <button id="author-font-rename" type="button" class="btn btn-ghost btn-sm" data-disabled-hint="Import a font or choose one in the list first." data-i18n="Rename font" data-i18n-attrs="title" title="Save the new name for the selected font on this computer.">Rename font</button>
+                        <button id="author-font-delete" type="button" class="text-btn" data-disabled-hint="Import a font or choose one in the list first." data-i18n="Remove this font" data-i18n-attrs="title" title="Remove this font from the device so maps and books that use it fall back to the built-in serif font.">Remove this font</button>
                       </div>
                       <p id="author-font-status" role="status"></p>
                     </details>
@@ -5204,17 +5204,17 @@
                     <div class="render-row">
                       <label data-i18n="Anchor from left (%)">Anchor from left (%) <input id="render-anchor-x" type="number" min="0" max="100" step="0.001"></label>
                       <label data-i18n="Anchor from top (%)">Anchor from top (%) <input id="render-anchor-y" type="number" min="0" max="100" step="0.001"></label>
-                      <button id="btn-anchor-move" type="button" class="btn btn-ghost btn-sm" data-i18n="Move anchor">Move anchor</button>
+                      <button id="btn-anchor-move" type="button" class="btn btn-ghost btn-sm" data-i18n="Move anchor" data-i18n-attrs="title" title="Move the selected drawing point to the coordinates entered here.">Move anchor</button>
                     </div>
                     <div class="btn-row">
-                      <button id="btn-curve-smooth" data-disabled-hint="Choose a drawing with 2–64 anchors to smooth." type="button" class="btn btn-ghost btn-sm" data-i18n="Smooth drawing">Smooth drawing</button>
-                      <button id="btn-curve-straight" type="button" class="btn btn-ghost btn-sm" data-i18n="Straighten drawing">Straighten drawing</button>
-                      <button id="btn-curve-split" type="button" class="btn btn-ghost btn-sm" data-i18n="Split after anchor">Split after anchor</button>
-                      <button id="btn-curve-remove" type="button" class="text-btn" data-i18n="Remove anchor">Remove anchor</button>
+                      <button id="btn-curve-smooth" data-disabled-hint="Choose a drawing with 2–64 anchors to smooth." type="button" class="btn btn-ghost btn-sm" data-i18n="Smooth drawing" data-i18n-attrs="title" title="Turn the straight edges in the active path or ring into editable curves.">Smooth drawing</button>
+                      <button id="btn-curve-straight" type="button" class="btn btn-ghost btn-sm" data-i18n="Straighten drawing" data-i18n-attrs="title" title="Replace the curves in the active path or ring with straight edges.">Straighten drawing</button>
+                      <button id="btn-curve-split" type="button" class="btn btn-ghost btn-sm" data-i18n="Split after anchor" data-i18n-attrs="title" title="Insert another anchor on the segment after the selected point.">Split after anchor</button>
+                      <button id="btn-curve-remove" type="button" class="text-btn" data-i18n="Remove anchor" data-i18n-attrs="title" title="Drop the selected anchor and connect the remaining points of the drawing.">Remove anchor</button>
                     </div>
                     <div class="render-row">
                       <label data-i18n="Boolean shape">Boolean shape <select id="render-boolean-op"><option value="union" data-i18n="Union">Union</option><option value="intersection" data-i18n="Intersection">Intersection</option><option value="subtract" data-i18n="Subtract second from first">Subtract second from first</option></select></label>
-                      <button id="btn-boolean-shapes" type="button" class="btn btn-ghost btn-sm" data-i18n="Replace two polygons">Replace two polygons</button>
+                      <button id="btn-boolean-shapes" type="button" class="btn btn-ghost btn-sm" data-i18n="Replace two polygons" data-i18n-attrs="title" title="Replace the selected polygons with the result of the chosen shape operation.">Replace two polygons</button>
                     </div>
                     <p class="side-note" data-i18n="Select two polygon drawings. First = lower in the object list; its style is kept. Curves become straight edges (up to 128 samples). Separate parts remain separate drawings. Holes and ambiguous touching boundaries are refused.">Select two polygon drawings. First = lower in the object list; its style is kept. Curves become straight edges (up to 128 samples). Separate parts remain separate drawings. Holes and ambiguous touching boundaries are refused.</p>
                     <p id="render-curve-status" class="side-note" role="status"></p>
@@ -5641,7 +5641,7 @@
                   <div class="render-row">
                     <label data-i18n="Selection scale">Selection scale <input id="render-selection-scale" type="number" min="0.25" max="4" step="0.001" value="1"></label>
                     <label data-i18n="Selection rotation (°)">Selection rotation (°) <input id="render-selection-angle" type="number" min="-180" max="180" step="0.001" value="0"></label>
-                    <button id="btn-selection-transform" type="button" class="btn btn-ghost btn-sm" data-i18n="Transform selection">Transform selection</button>
+                    <button id="btn-selection-transform" type="button" class="btn btn-ghost btn-sm" data-i18n="Transform selection" data-i18n-attrs="title" title="Scale and rotate the selected artwork about its transform origin.">Transform selection</button>
                   </div>
                   <label data-i18n="Lock selected object"><input id="render-object-lock" data-disabled-hint="Select an object on an unlocked layer first." type="checkbox"> Lock selected object</label>
                   <fieldset id="render-object-fields" disabled data-disabled-hint="Select an object on the canvas first.">
