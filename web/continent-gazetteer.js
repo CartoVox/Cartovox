@@ -35,7 +35,7 @@
     valley: 'Valley', gorge: 'Gorge', forest: 'Forest', desert: 'Desert', dune_sea: 'Dune sea',
     heath: 'Heath', moor: 'Moor', marsh: 'Marsh', sea: 'Sea', bay: 'Bay', cove: 'Cove',
     strait: 'Strait', sound: 'Sound', peninsula: 'Peninsula', cape: 'Cape', island: 'Island',
-    river: 'River', tributary: 'Tributary', lake: 'Lake', division: 'Division',
+    river: 'River', tributary: 'Tributary', lake: 'Lake', ocean: 'Ocean', glacier: 'Glacier', division: 'Division',
     // A region map no realm rules, by its own name (world/region_gazetteer.py).
     wild_land: 'Wild land', unruled_land: 'Unruled land',
     // A region the author drew (world/own_regions.py), on any map.
@@ -245,6 +245,13 @@
       // The author's notes on a region of their own.
       lore = dossier.kind === 'author_region' && dossier.notes
         ? `<p class="continent-dossier-lore">${escapeHtml(dossier.notes)}</p>` : '';
+    }
+    if (dossier.source && dossier.id?.startsWith('earth-')) {
+      rows.push([t('Source'), dossier.source]);
+      if (dossier.latlon) {
+        rows.push([t('Latitude'), grouped(dossier.latlon[0], 2) + '°'],
+          [t('Longitude'), grouped(dossier.latlon[1], 2) + '°']);
+      }
     }
     // On a disc a place is so far from the hub, on a bearing, as the map's
     // own readings say it (world/region_gazetteer.py _on_disc).
