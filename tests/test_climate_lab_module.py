@@ -87,7 +87,8 @@ def test_season_loading_preserves_layer_route_and_metric_rendering():
       const ids = ['climate-lab-panel', 'btn-climate-lab',
         'btn-close-climate-lab', 'climate-lab-layer', 'climate-lab-season',
         'btn-climate-compare', 'btn-climate-review', 'climate-lab-parameter',
-        'climate-lab-season-readout'];
+        'climate-lab-season-readout', 'climate-season-summary',
+        'climate-lab-resolution-help'];
       const controls = Object.fromEntries(ids.map(id => [id, control(id)]));
       controls['climate-lab-layer'].value = 'temperature';
       controls['climate-lab-season'].value = '1';
@@ -97,6 +98,7 @@ def test_season_loading_preserves_layer_route_and_metric_rendering():
         displayMetricUnit:(value, unit, digits) => `${Number(value).toFixed(digits)} ${unit}`,
         async fetch(url) {calls.push(url); return {ok:true, async json(){return {
           available:true, unit:'c', resolution_note:'Seasonal diagnostic.',
+          evidence:{frame_grid_shape:[12, 24], simulation_grid_shape:[24, 48]},
           layers:[{id:'temperature', label:'Temperature'}],
           frames:[{season:'Winter', min:-4, max:20, mean:8},
             {season:'Summer', min:3, max:30, mean:16.5}],
@@ -105,6 +107,8 @@ def test_season_loading_preserves_layer_route_and_metric_rendering():
       controller.init();
       return controller.load().then(() => ({calls,
         readout:controls['climate-lab-season-readout'].innerHTML,
+        summary:controls['climate-season-summary'].textContent,
+        help:controls['climate-lab-resolution-help'].textContent,
         max:controls['climate-lab-season'].max,
         disabled:controls['climate-lab-season'].disabled,
         layers:controls['climate-lab-layer'].innerHTML,
@@ -115,7 +119,9 @@ def test_season_loading_preserves_layer_route_and_metric_rendering():
     ]
     assert "<strong>Summer</strong>" in result["readout"]
     assert "mean 16.5 c" in result["readout"]
-    assert "Seasonal diagnostic." in result["readout"]
+    assert "Seasonal diagnostic." not in result["readout"]
+    assert result["summary"] == "Four seasons at half the map’s detail (24 × 12 cells)."
+    assert result["help"] == "Seasonal diagnostic."
     assert result["max"] == "1"
     assert result["disabled"] is False
     assert "Temperature" in result["layers"]

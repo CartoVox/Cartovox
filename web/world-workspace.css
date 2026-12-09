@@ -2263,6 +2263,10 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 :where(body.world-workspace-ready) #tab-studio .world-tool-scope {
   color: var(--dock-ink-2);
   font-weight: 600;
+  /* The ledge's 0.01em tracking rounds into a visible gap inside the bold
+     German "Bearbeitet" at 1x (the "b|e" pair); the bold phrase sets its
+     own tracking, while the quieter state keeps the ledge's. */
+  letter-spacing: 0;
 }
 
 :where(body.world-workspace-ready) #tab-studio .world-tool-ledge[data-tool-scope="world"] .world-tool-scope,

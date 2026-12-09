@@ -6357,6 +6357,9 @@
                   <section class="climate-section">
                     <h5 data-i18n="Read the climate">Read the climate</h5>
                     <p class="side-note" data-i18n="Read a season, change the planet’s rain and warmth, or compare one setting before applying it. Applying rebuilds the world on the ground you have.">Read a season, change the planet’s rain and warmth, or compare one setting before applying it. Applying rebuilds the world on the ground you have.</p>
+                    <!-- The technical note stays in the (i); the reading below
+                         says the same thing in one plain line. -->
+                    <p id="climate-lab-resolution-help" class="side-note"></p>
                     <p class="side-note climate-line" data-keep-note data-i18n="A season’s rain, warmth and ice, layer by layer.">A season’s rain, warmth and ice, layer by layer.</p>
                     <div class="climate-lab-row climate-row-read">
                       <select id="climate-lab-layer" aria-label="Seasonal climate layer" data-i18n-attrs="aria-label"></select>
@@ -6364,6 +6367,7 @@
                              step="1" value="0" aria-label="Season" data-i18n-attrs="aria-label">
                     </div>
                     <div id="climate-lab-season-readout" class="side-note climate-reading" role="status" aria-live="polite"></div>
+                    <p id="climate-season-summary" class="side-note climate-season-summary" data-keep-note></p>
                   </section>
 
                   <section class="climate-section">

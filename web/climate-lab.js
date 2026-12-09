@@ -118,7 +118,7 @@
       // it was shown on: only that is offered to apply.
       // ``settings`` is the world's own value of each parameter, from the
       // seasons read (world/climate_lab.current_settings).
-      const climate = { frames: null, compared: null, settings: null };
+      const climate = { raw: null, frames: null, compared: null, settings: null };
       const ownedListeners = [];
       let initialized = false;
       let seasonsVersion = 0;
@@ -151,23 +151,27 @@
         try {
           // The readout keeps the previous layer's words while the next one
           // is read, so it dims rather than going blank.
-          const { response, data } = await trackWork(async () => {
+          const { response, raw, data } = await trackWork(async () => {
             const answer = await request(
               `/api/worlds/${encodeURIComponent(worldId)}/climate-seasons`
               + `?layer=${encodeURIComponent(layer)}`);
-            return { response: answer, data: sayAll(await answer.json()) };
+            const raw = await answer.json();
+            return { response: answer, raw, data: sayAll(raw) };
           }, { region: readout, notice: { title: t('Still reading the year'),
             detail: t('The seasonal frames are being sampled from this world.') } });
           if (!response.ok) throw new Error(data.error || t('could not read the year'));
           if (!currentWorld(version, seasonsVersion, worldId)) return;
+          climate.raw = raw;
           climate.frames = data;
           const known = Boolean(climate.settings);
           climate.settings = data.settings && typeof data.settings === 'object' ? data.settings : null;
           // The field starts from the world's value once it is known; a value
           // the author has already typed stays theirs.
           syncValueHint({ prefill: !known });
+          fillLayerOptions(layer);
           if (!data.available) {
             readout.textContent = data.note;
+            renderResolution(data);
             if (slider) slider.disabled = true;
             return;
           }
@@ -175,21 +179,57 @@
             slider.disabled = false;
             slider.max = String(Math.max(0, (data.frames || []).length - 1));
           }
-          if (layerSelect && !layerSelect.options.length) {
-            layerSelect.innerHTML = (data.layers || []).map(row =>
-              `<option value="${escapeHtml(row.id)}">${escapeHtml(t(row.label))}</option>`
-            ).join('');
-            layerSelect.value = layer;
-          }
           renderSeason();
         } catch (error) {
           if (currentWorld(version, seasonsVersion, worldId)) {
+            climate.raw = null;
             climate.frames = null;
+            renderResolution(null);
             const slider = doc.getElementById?.('climate-lab-season');
             if (slider) slider.disabled = true;
             readout.textContent = error.message;
           }
         }
+      }
+
+      /* The layer menu is built from the answer, so it is rebuilt when the
+         answer is read again or the language changes: its options never
+         keep the words they were opened in. */
+      function fillLayerOptions(layer = '') {
+        const select = doc.getElementById?.('climate-lab-layer');
+        const data = climate.frames;
+        if (!select || !Array.isArray(data?.layers) || !data.layers.length) return;
+        const kept = layer || select.value || data.layer || 'temperature';
+        select.innerHTML = data.layers.map(row =>
+          `<option value="${escapeHtml(row.id)}">${escapeHtml(t(row.label))}</option>`
+        ).join('');
+        select.value = data.layers.some(row => row.id === kept) ? kept : (data.layer || 'temperature');
+      }
+
+      /* The reading's one plain line, and the technical note behind the (i):
+         the long grid and sampling detail is for the curious, not the line. */
+      function renderResolution(data = climate.frames) {
+        const summary = doc.getElementById?.('climate-season-summary');
+        const help = doc.getElementById?.('climate-lab-resolution-help');
+        const frame = data?.evidence?.frame_grid_shape;
+        const native = data?.evidence?.simulation_grid_shape;
+        if (summary) {
+          const height = Array.isArray(frame) ? Number(frame[0]) : 0;
+          const width = Array.isArray(frame) ? Number(frame[1]) : 0;
+          if (!data?.available || !width || !height) summary.textContent = '';
+          else {
+            const nativeH = Array.isArray(native) ? Number(native[0]) : 0;
+            const nativeW = Array.isArray(native) ? Number(native[1]) : 0;
+            const key = data.disc ? 'Four seasons across the disc.'
+              : nativeW === width * 2 && nativeH === height * 2
+                ? 'Four seasons at half the map’s detail ({width} × {height} cells).'
+                : nativeW === width && nativeH === height
+                  ? 'Four seasons at the map’s detail ({width} × {height} cells).'
+                  : 'Four seasons at a separate saved detail ({width} × {height} cells).';
+            summary.textContent = t(key, { width, height });
+          }
+        }
+        if (help) help.textContent = data?.resolution_note || '';
       }
 
       function renderSeason() {
@@ -206,8 +246,8 @@
             low: displayMetricUnit(frame.min, data.unit, 1),
             high: displayMetricUnit(frame.max, data.unit, 1),
             where: data.disc ? t('mean over the disc') : t('global mean'),
-            mean: displayMetricUnit(frame.mean, data.unit, 1) }))
-          + ` <em>${escapeHtml(data.resolution_note || '')}</em>`;
+            mean: displayMetricUnit(frame.mean, data.unit, 1) }));
+        renderResolution(data);
       }
 
       function comparisonMaps(row) {
@@ -453,6 +493,21 @@
         if (rulesPending()) return rules?.apply();
       }
 
+      /* A language switch says the reading, the two menus and the setting
+         line again. The raw answer keeps the message sidecars, so the
+         server's note and the layer names are said in the new language
+         without asking the world again. */
+      function onLanguage() {
+        syncPending();
+        if (!climate.raw) return;
+        climate.frames = sayAll(climate.raw);
+        fillLayerOptions();
+        fillParameters(true);
+        syncValueHint();
+        renderSeason();
+        renderResolution();
+      }
+
       /* A different parameter or value is not what was compared. */
       function forgetComparison() {
         climate.compared = null;
@@ -469,8 +524,10 @@
         comparisonVersion += 1;
         reviewVersion += 1;
         applyVersion += 1;
+        climate.raw = null;
         climate.frames = null;
         climate.settings = null;
+        renderResolution(null);
         forgetComparison();
         fillParameters();
         for (const id of ['climate-lab-compare', 'climate-lab-review',
@@ -595,12 +652,12 @@
       }
 
       let filledWith = null;
-      function fillParameters() {
+      function fillParameters(force = false) {
         const select = doc.getElementById?.('climate-lab-parameter');
         if (!select) return;
         const rows = parameterRows();
         const kept = select.value;
-        if (filledWith === rows) return;
+        if (!force && filledWith === rows) return;
         filledWith = rows;
         select.innerHTML = rows.map(([id, label]) =>
           `<option value="${id}">${escapeHtml(t(label))}</option>`).join('');
@@ -626,7 +683,7 @@
           panel.classList.toggle('hidden', !opening);
           toggle.setAttribute('aria-pressed', String(opening));
           if (opening) {
-            fillParameters();
+            fillParameters(true);
             syncValueHint();
             adjust?.open();
             loadSeasons();
@@ -646,8 +703,9 @@
         listen(panel, 'input', syncPending);
         listen(panel, 'change', syncPending);
         listen(doc.getElementById?.('btn-climate-adjust-apply'), 'click', applyPending);
-        // The pending line follows the reader's language while it is open.
-        listen(doc.defaultView, 'atlas:interface-language-changed', syncPending);
+        // The reading, the menus and the pending line follow the reader's
+        // language while the place is open.
+        listen(doc.defaultView, 'atlas:interface-language-changed', onLanguage);
         return controller;
       }
 
@@ -660,6 +718,7 @@
         comparisonVersion += 1;
         reviewVersion += 1;
         applyVersion += 1;
+        climate.raw = null;
         climate.frames = null;
         climate.compared = null;
         climate.settings = null;

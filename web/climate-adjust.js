@@ -363,6 +363,8 @@
         for (const key of ['warm', 'band', 'cold']) listen(el(`climate-adjust-disc-${key}-km`), 'input', sync);
         listen(el('btn-climate-adjust-reset'), 'click', reset);
         listen(el('btn-climate-adjust-region'), 'click', describeRegion);
+        // The readouts and notes are said in the language of the moment.
+        listen(doc.defaultView, 'atlas:interface-language-changed', sync);
         sync();
         return controller;
       }

@@ -444,6 +444,25 @@
         }).join('');
       }
 
+      /* A language switch says the rule labels and the biome editor again.
+         The inputs keep the values the author has typed or pasted. */
+      function relabel() {
+        if (!saved) return;
+        const label = name => saved.labels?.[name] || name.replace(/_/g, ' ');
+        doc.querySelectorAll?.('[data-world-rule]')?.forEach?.((input) => {
+          const row = input.closest?.('.world-rule-field');
+          const caption = row?.querySelector?.(':scope > span:not(.side-note)');
+          if (caption) caption.textContent = t(label(input.dataset.worldRule));
+          const earth = row?.querySelector?.(':scope > .side-note');
+          if (earth) {
+            earth.textContent = t('Earth {value}', {
+              value: String(saved.earth?.[input.dataset.worldRule] ?? '') });
+          }
+        });
+        editor?.render();
+        onPending();
+      }
+
       function asked() {
         const rules = {};
         doc.querySelectorAll?.('[data-world-rule]')?.forEach?.((input) => {
@@ -619,6 +638,7 @@
         listen(el('btn-world-rules-share'), 'click', share);
         listen(el('btn-world-rules-use-code'), 'click', () => revealCodeRow({ focus: true }));
         listen(el('btn-world-rules-code'), 'click', useCode);
+        listen(doc.defaultView, 'atlas:interface-language-changed', relabel);
       }
 
       function worldChanged() {

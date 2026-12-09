@@ -7,12 +7,85 @@ place: one tile, one panel, every old control home, a coherent order, the
 world's own figures still in the sliders, and no clipped text.
 """
 
+import json
+from pathlib import Path
+
 import pytest
 from playwright.sync_api import expect
 
 from clipped_text import format_rows, scan
 
 pytestmark = pytest.mark.e2e
+
+WEB = Path(__file__).resolve().parents[2] / "web"
+
+
+def _catalog(language):
+    path = WEB / "locales" / f"{language}.json"
+    return json.loads(path.read_text(encoding="utf-8"))["messages"]
+
+
+_GERMAN = _catalog("de")
+#: English messages whose German is a different message. A visible leaf that
+#: still equals one of these is English left in the panel.
+_ENGLISH_LEFT = sorted(key for key in _catalog("en")
+                       if _GERMAN.get(key, key) != key)
+
+
+def _english_left_in_panel(page):
+    """Visible panel text that still says an English catalogue message."""
+    return page.evaluate("""keys => {
+      const panel = document.getElementById('climate-lab-panel');
+      const wanted = new Set(keys);
+      const bad = new Set();
+      for (const select of panel.querySelectorAll('select')) {
+        for (const option of select.options) {
+          const text = option.textContent.replace(/\\s+/g, ' ').trim();
+          if (text && wanted.has(text)) bad.add('option: ' + text);
+        }
+      }
+      const visible = element => {
+        if (!element) return false;
+        const style = getComputedStyle(element);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+        const box = element.getBoundingClientRect();
+        return box.width > 0 && box.height > 0;
+      };
+      const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        if (node.parentElement?.closest('option')) continue;
+        const text = node.nodeValue.replace(/\\s+/g, ' ').trim();
+        if (text && wanted.has(text) && visible(node.parentElement)) bad.add(text);
+      }
+      return [...bad];
+    }""", _ENGLISH_LEFT)
+
+
+def _assert_german_reading(page):
+    """The open place says its reading, menus and heads in German."""
+    left = _english_left_in_panel(page)
+    assert not left, left
+    expect(page.locator("#climate-season-summary")).to_contain_text("Jahreszeiten")
+    assert "Jahreszeiten" in page.locator("#climate-lab-resolution-help").text_content()
+    readout = page.locator("#climate-lab-season-readout").inner_text()
+    assert "bis" in readout and "Mittel" in readout, readout
+    expect(page.locator("#climate-lab-parameter option:checked")).to_have_text(
+        _GERMAN["Global temperature change"])
+    expect(page.locator("#climate-lab-layer option:checked")).to_have_text(
+        _GERMAN["Temperature"])
+    expect(page.locator("#climate-lab-panel .world-tool-scope")).to_have_text(
+        _GERMAN["Edits the world"])
+    assert page.evaluate(
+        "getComputedStyle(document.querySelector('#climate-lab-panel .world-tool-scope'))"
+        ".letterSpacing") == "0px"
+    line = page.locator("#climate-lab-current").inner_text()
+    assert "Änderung" in line and not line.startswith("A change"), line
+    expect(page.locator("#climate-pending-count")).to_have_text(
+        _GERMAN["Nothing to apply"])
+    earth = page.locator("#world-rules-fields .world-rule-field .side-note").first
+    if earth.count():
+        assert earth.inner_text().startswith("Erde ")
 
 
 @pytest.mark.viewports("desktop", reason="the merged Climate panel at its real panel width")
@@ -137,6 +210,8 @@ def test_one_climate_place_holds_both_old_surfaces_without_clipping(atlas_page):
         heading = page.evaluate(
             "() => AtlasInterfaceLanguage.t('Read it, then change it')")
         expect(panel.locator(".explorer-panel-head strong")).to_have_text(heading)
+        if language == "de":
+            _assert_german_reading(page)
         clipped = [row for row in scan(page) if "climate" in str(row).lower()]
         assert not clipped, (language, format_rows(clipped))
         assert panel.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
@@ -173,6 +248,8 @@ def test_the_climate_place_keeps_its_action_bar_at_compact_width(atlas_page):
         page.wait_for_function("lang => document.documentElement.lang === lang", arg=language)
         expect(page.locator("#climate-pending-count")).to_be_visible()
         expect(page.locator("#btn-climate-adjust-apply")).to_be_visible()
+        if language == "de":
+            _assert_german_reading(page)
         for top in (0, 1):
             body.evaluate("(el, last) => { el.scrollTop = last ? el.scrollHeight : 0; }", top)
             page.wait_for_timeout(100)
