@@ -309,7 +309,8 @@ def test_dashboard_and_lore_editor_share_the_presentation_contract():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
     assert "function politicalPresentation(lore)" in content
-    assert "function governmentAlternativesMarkdown(realm)" in content
+    # The full realm page owns the alternatives (covered by test_gazetteer).
+    assert 'data-dossier-edit=""' in html
     assert "Other polities" in content
     assert "le-realm-presentation" in html
     assert "le-political-detail" in html
