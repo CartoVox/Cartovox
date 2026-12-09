@@ -5001,7 +5001,7 @@
                     <label data-i18n="Canvas tool">Canvas tool <select id="render-object-mode"><option value="select" data-i18n="Select and move">Select and move</option><option value="place" data-i18n="Place stamp or shape">Place stamp or shape</option><option value="structure" disabled data-i18n="Place loaded structure" data-disabled-hint="Load a saved structure before choosing this tool.">Place loaded structure</option><option value="light" data-i18n="Place or move a light">Place or move a light</option><option value="sight" data-i18n="Check line of sight">Check line of sight</option><option value="room" data-i18n="Draw rooms and corridors">Draw rooms and corridors</option><option value="path" data-i18n="Draw path / wall">Draw path / wall</option><option value="polygon" data-i18n="Draw polygon">Draw polygon</option><option value="curve" data-i18n="Draw smooth curve">Draw smooth curve</option><option value="curve-polygon" data-i18n="Draw smooth polygon">Draw smooth polygon</option><option value="brush" data-i18n="Freehand brush">Freehand brush</option><option value="paint" data-i18n="Paint and scatter stamps">Paint and scatter stamps</option><option value="eraser" data-i18n="Erase earlier artwork in active layer">Erase earlier artwork in active layer</option><option value="mask-erase" data-i18n="Hide parts of selected object">Hide parts of selected object</option><option value="mask-restore" data-i18n="Restore selected object mask">Restore selected object mask</option><option value="layer-mask-erase" data-i18n="Hide parts of active layer">Hide parts of active layer</option><option value="layer-mask-restore" data-i18n="Restore active layer mask">Restore active layer mask</option><option value="vertices" data-i18n="Edit drawing points">Edit drawing points</option></select></label>
                     <label data-i18n="Stamp or shape">Stamp or shape <select id="render-object-kind"></select></label>
                     <label id="render-room-use-row" hidden title="A room drawn for a use comes furnished for it; Undo takes the room and its furniture away together" data-i18n-attrs="title"><span data-i18n="Room is">Room is</span> <select id="render-room-use"><option value="" data-i18n="Empty">Empty</option><option value="tavern" data-i18n="Tavern hall">Tavern hall</option><option value="bedroom" data-i18n="Bedroom">Bedroom</option><option value="library" data-i18n="Library">Library</option><option value="storeroom" data-i18n="Storeroom">Storeroom</option><option value="shrine" data-i18n="Shrine">Shrine</option><option value="guardroom" data-i18n="Guard room">Guard room</option><option value="kitchen" data-i18n="Kitchen">Kitchen</option><option value="throne" data-i18n="Throne room">Throne room</option><option value="crypt" data-i18n="Crypt">Crypt</option></select></label>
-                    <span id="render-dungeon-row" class="render-kind-tools" hidden><label title="Describe a dungeon: how many rooms, what they are for, and whether it is flooded or ruined" data-i18n-attrs="title"><span data-i18n="Dungeon from a description">Dungeon from a description</span> <input id="render-dungeon-brief" type="text" maxlength="200" placeholder="a flooded crypt of six rooms" data-i18n-attrs="placeholder"></label><button id="btn-dungeon-generate" type="button" class="btn btn-ghost btn-sm" data-i18n="Generate dungeon">Generate dungeon</button></span>
+                    <span id="render-dungeon-row" class="render-kind-tools" hidden><label title="Describe a dungeon: how many rooms, what they are for, and whether it is flooded or ruined" data-i18n-attrs="title"><span data-i18n="Dungeon from a description">Dungeon from a description</span> <input id="render-dungeon-brief" type="text" maxlength="200" placeholder="a flooded crypt of six rooms" data-i18n-attrs="placeholder"></label><button id="btn-dungeon-generate" type="button" class="btn btn-ghost btn-sm" data-i18n="Generate dungeon" data-i18n-attrs="title" title="Generate a dungeon from the brief, replacing the active layer’s floors, walls and doors.">Generate dungeon</button></span>
                     <label id="render-line-kind-row" hidden title="What a drawn line is on a scene: a wall blocks sight on the tabletop; a road or river is drawn smooth" data-i18n-attrs="title"><span data-i18n="Line is">Line is</span> <select id="render-line-kind"><option value="wall" data-i18n="Wall">Wall</option><option value="road" data-i18n="Road">Road</option><option value="track" data-i18n="Track">Track</option><option value="river" data-i18n="River">River</option><option value="stream" data-i18n="Stream">Stream</option><option value="fence" data-i18n="Fence">Fence</option><option value="hedge" data-i18n="Hedge">Hedge</option><option value="cliff" data-i18n="Cliff edge">Cliff edge</option><option value="plain" data-i18n="Plain line">Plain line</option></select></label>
                     <label id="render-area-kind-row" hidden title="What a drawn area is on a scene: its ground colour or texture, and whether it stands tall enough to block sight" data-i18n-attrs="title"><span data-i18n="Area is">Area is</span> <select id="render-area-kind"><option value="flagstones" data-i18n="Stone floor">Stone floor</option><option value="cobbles" data-i18n="Cobbled ground">Cobbled ground</option><option value="planks" data-i18n="Wooden floor">Wooden floor</option><option value="grass" data-i18n="Grass">Grass</option><option value="dirt" data-i18n="Dirt">Dirt</option><option value="sand" data-i18n="Sand">Sand</option><option value="mud" data-i18n="Mud">Mud</option><option value="shallows" data-i18n="Shallow water">Shallow water</option><option value="deep" data-i18n="Deep water">Deep water</option><option value="lava" data-i18n="Lava">Lava</option><option value="rock" data-i18n="Solid rock">Solid rock</option><option value="plain" data-i18n="Plain area">Plain area</option></select></label>
                     <span id="render-object-kind-tools" class="render-kind-tools"><input id="render-object-kind-search" type="search" aria-label="Find a stamp" placeholder="Find a stamp" title="Find a stamp: table, barrel, tree…" data-i18n-attrs="aria-label placeholder title"> <button id="btn-object-kind-favourite" type="button" class="btn btn-ghost btn-sm" aria-pressed="false" title="Keep this stamp on the Favourites shelf at the top of the list" data-i18n-attrs="title"><span aria-hidden="true">☆</span> <span data-i18n="Favourite">Favourite</span></button></span>
@@ -5339,7 +5339,7 @@
                       <label data-i18n="Reference rotation (degrees clockwise)">Reference rotation (degrees clockwise) <input id="render-reference-rotation" type="number" min="-180" max="180" step="0.001" value="0"></label>
                       <label data-i18n="Reference width (% of sheet)">Reference width (% of sheet) <input id="render-reference-width" type="number" min="0.001" max="400" step="0.001" value="100"></label>
                     </div></details>
-                    <button id="btn-reference-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply reference settings">Apply reference settings</button>
+                    <button id="btn-reference-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply reference settings" data-i18n-attrs="title" title="Update the selected reference image with the displayed placement and appearance settings.">Apply reference settings</button>
                     <p id="render-reference-status" role="status" aria-live="polite"></p>
                     <p class="side-note" data-i18n="Up to six images, 8 MiB and 8,192 px per side each.">Up to six images, 8 MiB and 8,192 px per side each.</p>
                   </details>
@@ -5350,7 +5350,7 @@
                         <label data-i18n="Destination latitude">Destination latitude <input id="render-reference-latitude" type="number" min="-90" max="90" step="0.001" value="0"></label>
                         <label data-i18n="Destination longitude">Destination longitude <input id="render-reference-longitude" type="number" min="-180" max="180" step="0.001" value="0"></label>
                       </div>
-                      <button id="btn-reference-geographic-point" type="button" class="btn btn-ghost btn-sm" data-i18n="Use world coordinates">Use world coordinates</button>
+                      <button id="btn-reference-geographic-point" type="button" class="btn btn-ghost btn-sm" data-i18n="Use world coordinates" data-i18n-attrs="title" title="Use the entered latitude and longitude as the destination for this image landmark.">Use world coordinates</button>
                     </div>
                     <p id="render-reference-alignment-status" role="status" aria-live="polite"></p>
                     <div id="render-reference-calibration-options" class="render-row" hidden>
@@ -5369,15 +5369,15 @@
                       <label data-i18n="Image central meridian (°)">Image central meridian (°) <input id="render-reference-meridian" type="number" min="-180" max="180" step="0.001" placeholder="From the points" data-i18n-attrs="placeholder"></label>
                     </div>
                     <p class="side-note" data-i18n="Blue: image landmarks · orange: destinations. A warp checks each point against the warp the others make.">Blue: image landmarks · orange: destinations. A warp checks each point against the warp the others make.</p>
-                    <button id="btn-reference-align-back" type="button" class="btn btn-ghost btn-sm" data-i18n="Back one alignment point">Back one alignment point</button>
-                    <button id="btn-reference-align-add" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Add another control point">Add another control point</button>
-                    <button id="btn-reference-align-apply" type="button" class="btn btn-primary btn-sm" data-i18n="Apply reference alignment">Apply reference alignment</button>
-                    <button id="btn-reference-align-cancel" type="button" class="btn btn-ghost btn-sm" data-i18n="Cancel reference alignment">Cancel reference alignment</button>
+                    <button id="btn-reference-align-back" type="button" class="btn btn-ghost btn-sm" data-i18n="Back one alignment point" data-i18n-attrs="title" title="Return to the previous point in the alignment so you can choose it again.">Back one alignment point</button>
+                    <button id="btn-reference-align-add" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Add another control point" data-i18n-attrs="title" title="Choose another landmark on the image and its matching position on the map.">Add another control point</button>
+                    <button id="btn-reference-align-apply" type="button" class="btn btn-primary btn-sm" data-i18n="Apply reference alignment" data-i18n-attrs="title" title="Keep the previewed alignment of the reference image on this map.">Apply reference alignment</button>
+                    <button id="btn-reference-align-cancel" type="button" class="btn btn-ghost btn-sm" data-i18n="Cancel reference alignment" data-i18n-attrs="title" title="Discard the alignment preview and return the reference image to its previous placement.">Cancel reference alignment</button>
                   </div>
                   <div id="render-style-preview-controls" hidden>
                     <p id="render-style-preview-status" role="status" aria-live="polite"></p>
-                    <button id="btn-style-apply" type="button" class="btn btn-primary btn-sm" data-i18n="Apply style to selection">Apply style to selection</button>
-                    <button id="btn-style-cancel" type="button" class="btn btn-ghost btn-sm" data-i18n="Cancel style preview">Cancel style preview</button>
+                    <button id="btn-style-apply" type="button" class="btn btn-primary btn-sm" data-i18n="Apply style to selection" data-i18n-attrs="title" title="Keep the previewed style changes on the selected objects.">Apply style to selection</button>
+                    <button id="btn-style-cancel" type="button" class="btn btn-ghost btn-sm" data-i18n="Cancel style preview" data-i18n-attrs="title" title="Discard the style preview and restore the selection’s previous appearance.">Cancel style preview</button>
                   </div>
                   <p id="render-side-handle-help" role="status"></p>
                   <p class="side-note" id="render-transform-help" data-i18n="Shift snaps rotation to 15°; arrow keys resize or rotate a focused handle.">Shift snaps rotation to 15°; arrow keys resize or rotate a focused handle.</p>
@@ -5446,7 +5446,7 @@
                     </details>
                     <label data-i18n="Structure name">Structure name <input id="render-structure-name" maxlength="80" value="My structure"></label>
                     <div class="btn-row">
-                      <button id="btn-structure-export" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Export selected structure">Export selected structure</button>
+                      <button id="btn-structure-export" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Export selected structure" data-i18n-attrs="title" title="Download the selected objects together as a reusable structure file.">Export selected structure</button>
                       <label data-i18n="Load structure file">Load structure file <input id="render-structure-import" type="file" accept=".json,application/json"></label>
                     </div>
                     <div class="render-row">
@@ -5455,9 +5455,9 @@
                       <label title="A copy placed from the saved structure library stays linked to it and can take its later versions." data-i18n-attrs="title" data-i18n="Keep copies linked to the saved structure"><input id="render-structure-link" type="checkbox" checked> Keep copies linked to the saved structure</label>
                     </div>
                     <div class="btn-row">
-                      <button id="btn-structure-place" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Place on canvas">Place on canvas</button>
-                      <button id="btn-structure-center" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Place at centre">Place at centre</button>
-                      <button id="btn-structure-clear" type="button" class="text-btn" disabled data-i18n="Unload structure">Unload structure</button>
+                      <button id="btn-structure-place" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Place on canvas" data-i18n-attrs="title" title="Choose where to place a copy of the loaded structure on the canvas.">Place on canvas</button>
+                      <button id="btn-structure-center" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Place at centre" data-i18n-attrs="title" title="Place a copy of the loaded structure in the middle of the canvas.">Place at centre</button>
+                      <button id="btn-structure-clear" type="button" class="text-btn" disabled data-i18n="Unload structure" data-i18n-attrs="title" title="Stop placing this structure and keep the copies already on the canvas.">Unload structure</button>
                     </div>
                     <p id="render-structure-status" role="status"></p>
                     <details id="structure-links-panel" class="structure-links" data-disabled-hint="Place a saved structure on the map, then choose its copy in the list."><summary data-i18n="Linked copies">Linked copies</summary>
@@ -5480,7 +5480,7 @@
                         <button id="btn-structure-link-detach" type="button" class="text-btn" data-i18n="Detach as a plain copy" data-i18n-attrs="title" title="Keep the artwork on this map and stop following changes to the library structure.">Detach as a plain copy</button>
                       </div>
                       <p id="structure-links-status" role="status"></p>
-                      <button id="btn-structure-links-undo-remote" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Undo the update in other maps">Undo the update in other maps</button>
+                      <button id="btn-structure-links-undo-remote" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Undo the update in other maps" data-i18n-attrs="title" title="Restore the linked copies on other maps to their state before the last update.">Undo the update in other maps</button>
                       <p class="side-note" data-i18n="Saves the copy’s parts as the structure’s new version.">Saves the copy’s parts as the structure’s new version.</p>
                     </details>
                     <details id="structure-library-panel" class="structure-library" data-disabled-hint="Choose a saved structure in the list first."><summary data-i18n="Saved structure library">Saved structure library</summary>
@@ -5488,7 +5488,7 @@
                       <label data-i18n="Tags for new library copy">Tags for new library copy <input id="structure-library-save-tags" maxlength="160" placeholder="Keep, furniture, woodland" data-i18n-attrs="placeholder"></label>
                       <div class="btn-row">
                         <button id="btn-library-save-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selection to library" data-i18n-attrs="title" title="Keep a copy of the selection in the shared library for use on other maps.">Save selection to library</button>
-                        <button id="btn-library-save-loaded" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Save loaded structure to library">Save loaded structure to library</button>
+                        <button id="btn-library-save-loaded" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Save loaded structure to library" data-i18n-attrs="title" title="Add the loaded structure to the shared library for use in other maps and scenes.">Save loaded structure to library</button>
                       </div>
                       <div class="render-row">
                         <label data-i18n="Find saved structures">Find saved structures <input id="structure-library-search" type="search" placeholder="Name, tags or source" data-i18n-attrs="placeholder"></label>
@@ -5531,7 +5531,7 @@
                       <label data-i18n="Blend mode (can erase earlier artwork)"><input id="render-style-blend" type="checkbox"> Blend mode (can erase earlier artwork)</label>
                     </fieldset>
                     <details><summary data-i18n="Copied style values">Copied style values</summary><dl id="render-style-values"></dl></details>
-                    <button id="btn-style-preview" type="button" class="btn btn-ghost btn-sm" data-i18n="Preview style on selection">Preview style on selection</button>
+                    <button id="btn-style-preview" type="button" class="btn btn-ghost btn-sm" data-i18n="Preview style on selection" data-i18n-attrs="title" title="Preview the checked style properties on the selected objects before applying them.">Preview style on selection</button>
                     <p id="render-style-status" role="status" aria-live="polite"></p>
                     <details id="style-library-panel" class="style-library"><summary data-i18n="Saved styles">Saved styles</summary>
                       <div class="render-row">
