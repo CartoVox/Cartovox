@@ -756,6 +756,12 @@
   :where(body.create-workspace-ready) #tab-explorer[data-brief-section="advanced"][data-preview-collapsed="true"] .create-describe-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+  :where(body.create-workspace-ready) #tab-explorer .advanced-pane .setting-row:has(> input) > input {
+    grid-row: 1;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .advanced-pane .setting-row:has(> input) > .setting-help {
+    grid-column: 1 / -1;
+  }
 }
 }
 
