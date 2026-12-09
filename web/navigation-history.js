@@ -85,6 +85,48 @@
       return route;
     }
 
+    /* The Back is carried into a dialog as a fixed control. A transformed
+       host (the centred App settings panel) is its containing block, so the
+       clearance is measured from the host's own left edge. Only a heading
+       the button actually covers earns the clearance. */
+    function clearHeading(host) {
+      if (!host || host === home || host === doc.body) return;
+      const box = host.getBoundingClientRect?.();
+      const back = button.getBoundingClientRect?.();
+      const ids = (host.getAttribute?.('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+      const title = ids.map(id => byId(id)).find(node => node && visible(node))
+        || [...(host.querySelectorAll?.('h1, h2, h3') || [])]
+          .find(node => visible(node) && !node.closest('#app-back'));
+      // Measure the heading's container, whose left edge the clearance
+      // padding does not move; measuring the title itself would remove the
+      // clearance on the next frame because the padding had just moved it.
+      const head = title
+        ? (title.closest('.modal-head, .panel-title-row, .app-settings-head, header') || title)
+        : null;
+      const headBox = head?.getBoundingClientRect?.();
+      const covers = Boolean(box && back && headBox && back.right > headBox.left
+        && back.left < headBox.right && back.bottom > headBox.top && back.top < headBox.bottom);
+      if (covers) {
+        host.style?.setProperty('--back-clear', Math.ceil(back.right - box.left) + 'px');
+        host.setAttribute?.('data-back-clear', '');
+      } else {
+        host.style?.removeProperty?.('--back-clear');
+        host.removeAttribute?.('data-back-clear');
+      }
+    }
+    /* A dialog can open a frame after navigation-history's record (its host
+       is still hidden when the first measurement runs), and a window resize
+       moves both boxes. Re-measure the next few frames and on resize. */
+    function clearHeadingSoon(host) {
+      let tries = 0;
+      const run = () => {
+        if (button.parentElement !== host) return;
+        clearHeading(host);
+        if (++tries < 5) win.requestAnimationFrame?.(run);
+      };
+      win.requestAnimationFrame?.(run);
+    }
+
     function paint(route) {
       // Native modal dialogs make the rail inert. Carry the same control
       // into their top layer, anchored to the rail's position.
@@ -100,12 +142,14 @@
       }
       button.classList.toggle('is-over-dialog', host !== home);
       button.disabled = !stack.previous() || busy;
-      // A full-window layer keeps its own heading clear of the carried Back.
-      if (host !== home && host !== doc.body) {
-        const right = button.getBoundingClientRect?.().right || 0;
-        if (right > 0) host.style?.setProperty('--back-clear', Math.ceil(right) + 'px');
-      }
+      clearHeading(host);
+      if (host !== home && host !== doc.body) clearHeadingSoon(host);
     }
+    win.addEventListener?.('resize', () => {
+      const hostNow = button.parentElement;
+      if (hostNow && hostNow !== home && hostNow !== doc.body) clearHeadingSoon(hostNow);
+    });
+
     function record() {
       if (busy) return;
       const route = capture();
