@@ -12,8 +12,17 @@
 
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
-  const GROUP_COLOURS = {realm: '#e4b85f', culture: '#77caba', character: '#c678d8', imported: '#e57b6f'};
+  const GROUP_COLOURS = {realm: '#e4b85f', culture: '#77caba', character: '#c678d8',
+    language: '#9fbf6a', imported: '#e57b6f'};
   const EDGE_COLOURS = {people: '#77caba', family: '#c678d8', vassal: '#f0b35a', imported: '#e57b6f', drawn: '#8fb3e8'};
+  // The web's own sections, in the order the Compendium reads things: the
+  // named kinds a writer joins. A pair's suggestions come from the two
+  // groups (world/author_relations.py PAIR_KINDS); an imported record or an
+  // unfamiliar pair falls back to the general list.
+  const SECTIONS = Object.freeze([
+    ['', 'All names'], ['realm', 'Realms'], ['culture', 'Cultures'],
+    ['character', 'People'], ['language', 'Languages'],
+  ]);
   // The web's files: an Obsidian canvas (JSON Canvas), GraphML for Gephi,
   // a drawing, and the families alone as GEDCOM (world/gedcom.py).
   const EXPORTS = Object.freeze([
@@ -23,9 +32,16 @@
     ['gedcom', 'GEDCOM family tree', 'Every family the character pages name, as a GEDCOM 5.5.1 file for genealogy programs'],
   ]);
 
+  /* The fitting tie names for two groups, from the world's pair table. */
+  function suggestionsFor(first, second, byPair, fallback) {
+    const pair = [first, second].map(value => String(value || '')).sort().join('|');
+    return (byPair && byPair[pair]) || fallback || [];
+  }
+
   /* Places for every node: a circle to start, then springs along the edges
-     and a push between every pair. Deterministic: no random numbers. */
-  function layout(nodes, edges, {width = 900, height = 620, rounds = 260} = {}) {
+     and a push between every pair. Deterministic: no random numbers. A
+     place the author dragged (0..1 of the drawing) is put back as it was. */
+  function layout(nodes, edges, {width = 900, height = 620, rounds = 260, positions = {}} = {}) {
     const n = nodes.length;
     const at = new Map(nodes.map((node, index) => {
       const angle = 2 * Math.PI * index / Math.max(1, n);
@@ -74,6 +90,15 @@
         p.x = Math.max(side, Math.min(width - side, p.x + m.x * k + (width / 2 - p.x) * GRAVITY));
         p.y = Math.max(28, Math.min(height - 16, p.y + m.y * k + (height / 2 - p.y) * GRAVITY));
       }
+    }
+    for (const node of nodes) {
+      const point = positions?.[node.id];
+      if (!Array.isArray(point) || point.length !== 2) continue;
+      const fx = Number(point[0]), fy = Number(point[1]);
+      if (!Number.isFinite(fx) || !Number.isFinite(fy)) continue;
+      const side = labelHalf(node, width);
+      at.set(node.id, {x: Math.max(side, Math.min(width - side, fx * width)),
+        y: Math.max(28, Math.min(height - 16, fy * height))});
     }
     return at;
   }
@@ -155,9 +180,10 @@
     // Drawing relations: on, a drag from one name to another draws a tie,
     // and `pending` is the tie waiting for its name.
     let drawing = false, pending = null, editNote = '';
-    let friendly = false, loading = false;
-    // One entry and its neighbours, and the part of the drawing in view.
-    let focus = '', steps = 1, view = null, viewFor = '';
+    let friendly = false, loading = false, movingPoint = null;
+    // One entry and its neighbours, the part of the drawing in view, and the
+    // section shown ('' is every name together).
+    let focus = '', steps = 1, view = null, viewFor = '', section = '';
 
     // Read again after any save: the world's stamp changes with it.
     const stamp = () => `${state.activeWorldId}:${state.activeWorldData?.updated_at || ''}`;
@@ -179,9 +205,10 @@
     function render({ repaintDraft = false } = {}) {
       const target = host();
       if (!target) return;
-      // A background Compendium refresh must keep both pointer endpoints mounted.
+      // A background Compendium refresh must keep both pointer endpoints
+      // mounted, and must not pull a point out from under the hand dragging it.
       const moving = target.querySelector('.relations-edge.is-drawing');
-      if (!repaintDraft && moving && moving.dataset.world === state.activeWorldId) return;
+      if (!repaintDraft && (movingPoint || (moving && moving.dataset.world === state.activeWorldId))) return;
       if (pending && pending.world !== state.activeWorldId) {
         pending = null;
         drawing = false;
@@ -195,27 +222,34 @@
         load();
         return;
       }
-      const every = visibleEdges(data.edges || [], shown, friendly);
+      // A section is one kind of name and the ties inside it; every name of
+      // that kind travels even when nothing ties it, so a lonely culture or
+      // tongue can be joined. Every realm stays on the whole web (no section)
+      // for the same reason.
+      const named = data.nodes || [];
+      const inSection = node => !section || node.group === section;
+      const placed = new Set(named.filter(inSection).map(node => node.id));
+      const every = visibleEdges(data.edges || [], shown, friendly)
+        .filter(edge => !section || (placed.has(edge.from) && placed.has(edge.to)));
       const everyone = new Set(every.flatMap(edge => [edge.from, edge.to]));
       if (focus && !everyone.has(focus)) focus = '';
       const near = focus ? neighbourhood(every, focus, steps) : null;
       const edges = near ? every.filter(edge => near.has(edge.from) && near.has(edge.to)) : every;
       const tied = new Set(edges.flatMap(edge => [edge.from, edge.to]));
       if (focus) tied.add(focus);
-      // Every realm is on the web, tied or not (world/relations_graph.py keeps
-      // them), so the first tie of a world without any can be drawn.
-      const nodes = (data.nodes || []).filter(node => tied.has(node.id) || (!near && node.group === 'realm'));
+      const nodes = named.filter(node => inSection(node)
+        && (tied.has(node.id) || (!near && (section || node.group === 'realm'))));
       const width = 900, height = Math.max(420, Math.min(900, 260 + nodes.length * 6));
       const sheet = {x: 0, y: 0, w: width, h: height};
-      const shape = `${[...shown].sort()}|${friendly}|${focus}|${steps}|${nodes.length}`;
+      const shape = `${[...shown].sort()}|${friendly}|${focus}|${steps}|${section}|${nodes.length}`;
       if (!view || viewFor !== shape) { view = sheet; viewFor = shape; }
-      const at = layout(nodes, edges, {width, height});
+      const at = layout(nodes, edges, {width, height, positions: data.layout || {}});
       const spots = labelSpots(nodes, at, width);
       const lines = edges.map(edge => {
         const a = at.get(edge.from), b = at.get(edge.to);
         if (!a || !b) return '';
         const colour = edge.colour || EDGE_COLOURS[edge.kind] || '#b8b2a2';
-        return `<line class="relations-edge is-${escapeHtml(edge.kind)}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"
+        return `<line class="relations-edge is-${escapeHtml(edge.kind)}" data-from="${escapeHtml(edge.from)}" data-to="${escapeHtml(edge.to)}" x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}"
                   style="--edge:${escapeHtml(colour)}"${edge.directed ? ' marker-end="url(#relations-arrow)"' : ''}><title>${escapeHtml(edge.label)}</title></line>`;
       }).join('');
       const dots = nodes.map(node => {
@@ -229,8 +263,12 @@
                   <circle r="${node.group === 'realm' ? 7 : 5.5}"></circle><text dx="${spot.dx}" dy="${spot.dy}" text-anchor="${spot.anchor}">${escapeHtml(node.name)}</text>
                   <title>${escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</title></g>`;
       }).join('');
-      const names = (data.nodes || []).filter(node => everyone.has(node.id) || node.group === 'realm')
+      const names = named.filter(node => section ? node.group === section
+        : (everyone.has(node.id) || node.group === 'realm'))
         .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      // The editor joins any two names of the web, so a cross-kind tie can be
+      // drawn from a section as well; only the drawing itself is narrowed.
+      const everyName = [...named].sort((a, b) => String(a.name).localeCompare(String(b.name)));
       const focusControl = `<label data-i18n="Focus on">Focus on <select id="relations-focus" aria-label="Focus the web on one name" data-i18n-attrs="aria-label">
           <option value="" data-i18n="Everyone">Everyone</option>${names.map(node => `<option value="${escapeHtml(node.id)}"${node.id === focus ? ' selected' : ''}>${
             escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</option>`).join('')}</select></label>
@@ -242,19 +280,22 @@
           <button type="button" class="btn btn-ghost btn-sm" data-relations-zoom="reset" data-i18n="Whole web">Whole web</button></span>`;
       const kinds = (data.kinds || []).map(kind =>
         `<label><input type="checkbox" data-relations-kind="${escapeHtml(kind.id)}"${shown.has(kind.id) ? ' checked' : ''}> ${escapeHtml(kind.label)}</label>`).join('');
+      const sections = SECTIONS.map(([id, label]) => `<button type="button" class="btn btn-ghost btn-sm" data-relations-section="${id}" aria-pressed="${section === id ? 'true' : 'false'}">${escapeHtml(t(label))}</button>`).join('');
       target.innerHTML = `
         <section class="relations-view" aria-label="Web of relations" data-i18n-attrs="aria-label">
           <h2 data-i18n="Web of relations">Web of relations</h2>
           <p class="side-note" data-i18n="Realms&#x27; stances and vassals, peoples, families and links between imported notes.">Realms' stances and vassals, peoples, families and links between imported notes.</p>
+          <div class="relations-sections" role="group" aria-label="${escapeHtml(t('Sections'))}">${sections}</div>
+          <p class="side-note" data-i18n="Drag a name to arrange the web; the layout is saved when you let go.">Drag a name to arrange the web; the layout is saved when you let go.</p>
           <div class="relations-filters">${kinds}
             <label data-i18n="Friendly ties"><input type="checkbox" id="relations-friendly"${friendly ? ' checked' : ''}> Friendly ties</label></div>
           <div class="relations-filters">${focusControl}</div>
           ${nodes.length ? `<svg id="relations-graph" class="relations-graph" viewBox="${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}" role="group" aria-label="${escapeHtml(t('Web of relations: {names} names, {ties} ties', {names: nodes.length, ties: edges.length}))}">
             <defs><marker id="relations-arrow" viewBox="0 0 10 10" refX="16" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 Z" fill="#b8b2a2"/></marker></defs>${lines}${dots}</svg>`
-            : `<p class="side-note" id="relations-graph-status">${escapeHtml(data.error || t('Nothing is tied to anything yet.'))}</p>`}
+            : `<p class="side-note" id="relations-graph-status">${escapeHtml(data.error || (section ? t('Nothing is in this section yet.') : t('Nothing is tied to anything yet.')))}</p>`}
           <p class="side-note">${escapeHtml(t('{names} names · {ties} ties', {names: nodes.length, ties: edges.length}))}</p>
-          ${editorMarkup(names)}
+          ${editorMarkup(everyName)}
           <div class="relations-filters relations-exports" role="group" aria-label="Export the web" data-i18n-attrs="aria-label">
             <span data-i18n="Export">Export</span>
             ${EXPORTS.map(([format, label, title]) => `<button type="button" class="btn btn-ghost btn-sm" data-relations-export="${format}"
@@ -269,6 +310,13 @@
       target.querySelector('#relations-gedcom-file')?.addEventListener('change', event => readGedcom(target, event.target));
       target.querySelectorAll('[data-relations-kind]').forEach(box => box.addEventListener('change', () => {
         if (box.checked) shown.add(box.dataset.relationsKind); else shown.delete(box.dataset.relationsKind);
+        render({ repaintDraft: true });
+      }));
+      target.querySelectorAll('[data-relations-section]').forEach(button => button.addEventListener('click', () => {
+        section = button.dataset.relationsSection || '';
+        focus = '';
+        steps = 1;
+        pending = null;
         render({ repaintDraft: true });
       }));
       target.querySelector('#relations-friendly')?.addEventListener('change', event => { friendly = event.target.checked; render({ repaintDraft: true }); });
@@ -287,10 +335,30 @@
         const fx = (event.clientX - box.left) / (box.width || 1), fy = (event.clientY - box.top) / (box.height || 1);
         show(zoomed(view, event.deltaY < 0 ? 1.25 : 0.8, fx, fy, sheet));
       }, {passive: false});
-      let drag = null, tie = null, drew = false;
+      let drag = null, tie = null, drew = false, arranged = false;
+      // A tie's line follows its two names, which move with the point.
+      const paintEdges = id => {
+        svg?.querySelectorAll('.relations-edge[data-from][data-to]').forEach(line => {
+          if (line.dataset.from !== id && line.dataset.to !== id) return;
+          const a = at.get(line.dataset.from), b = at.get(line.dataset.to);
+          if (!a || !b) return;
+          line.setAttribute('x1', a.x.toFixed(1)); line.setAttribute('y1', a.y.toFixed(1));
+          line.setAttribute('x2', b.x.toFixed(1)); line.setAttribute('y2', b.y.toFixed(1));
+        });
+      };
+      // The arrangement is saved only when a point was actually dragged;
+      // every place shown travels, so the whole drawing comes back as left.
+      const saveArrangement = () => {
+        const positions = {};
+        for (const node of nodes) {
+          const p = at.get(node.id);
+          if (p) positions[node.id] = [Number((p.x / width).toFixed(4)), Number((p.y / height).toFixed(4))];
+        }
+        if (Object.keys(positions).length) changeTie({action: 'arrange', positions});
+      };
       svg?.addEventListener('pointerdown', event => {
         const from = event.target.closest?.('.relations-node');
-        if (tie) return;
+        if (tie || movingPoint) return;
         if (from && drawing) {
           // A tie starts at this name and follows the pointer to the next.
           const start = svgPoint(svg, event);
@@ -304,11 +372,37 @@
           event.preventDefault();
           return;
         }
-        if (from) return;
-        drag = {x: event.clientX, y: event.clientY, view};
-        svg.setPointerCapture?.(event.pointerId);
+        if (!from) {
+          drag = {x: event.clientX, y: event.clientY, view};
+          svg.setPointerCapture?.(event.pointerId);
+          return;
+        }
+        const p = at.get(from.dataset.relationsNode);
+        if (!p) return;
+        const point = svgPoint(svg, event);
+        movingPoint = {id: from.dataset.relationsNode, element: from, pointerId: event.pointerId,
+          dx: p.x - point.x, dy: p.y - point.y, startX: event.clientX, startY: event.clientY, moved: false};
       });
       svg?.addEventListener('pointermove', event => {
+        if (movingPoint) {
+          if (event.pointerId !== movingPoint.pointerId) return;
+          if (!movingPoint.moved
+              && Math.hypot(event.clientX - movingPoint.startX, event.clientY - movingPoint.startY) < 3) return;
+          if (!movingPoint.moved) {
+            movingPoint.moved = true;
+            svg.setPointerCapture?.(event.pointerId);
+          }
+          event.preventDefault();
+          const point = svgPoint(svg, event);
+          const node = named.find(row => row.id === movingPoint.id);
+          const side = labelHalf(node, width);
+          const x = Math.min(width - side, Math.max(side, movingPoint.dx + point.x));
+          const y = Math.min(height - 16, Math.max(28, movingPoint.dy + point.y));
+          at.set(movingPoint.id, {x, y});
+          movingPoint.element.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+          paintEdges(movingPoint.id);
+          return;
+        }
         if (tie) {
           if (event.pointerId !== tie.pointerId) return;
           const at = svgPoint(svg, event);
@@ -324,6 +418,18 @@
       });
       svg?.addEventListener('pointerup', event => {
         drag = null;
+        if (movingPoint && event.pointerId === movingPoint.pointerId) {
+          const point = movingPoint;
+          movingPoint = null;
+          if (point.moved) {
+            // The click that ends a drag belongs to the drag, not to the
+            // name's page; a plain click still opens the entry.
+            arranged = true;
+            setTimeout(() => { arranged = false; }, 0);
+            saveArrangement();
+          }
+          return;
+        }
         if (!tie || event.pointerId !== tie.pointerId) return;
         const under = doc.elementFromPoint?.(event.clientX, event.clientY)?.closest?.('.relations-node')
           || event.target.closest?.('.relations-node');
@@ -340,6 +446,12 @@
       });
       svg?.addEventListener('lostpointercapture', event => {
         drag = null;
+        if (movingPoint && event.pointerId === movingPoint.pointerId) {
+          const point = movingPoint;
+          movingPoint = null;
+          if (point.moved) saveArrangement();
+          return;
+        }
         if (!tie || event.pointerId !== tie.pointerId) return;
         tie.line.remove();
         tie = null;
@@ -349,6 +461,7 @@
       target.querySelectorAll('.relations-node[data-gazetteer-id]').forEach(item => {
         const open = () => {
           if (drew) { drew = false; return; }
+          if (arranged) { arranged = false; return; }
           if (!drawing) openEntry?.(item.dataset.gazetteerId);
         };
         item.addEventListener('click', open);
@@ -364,36 +477,46 @@
     }
 
     const nodeName = id => (data?.nodes || []).find(node => node.id === id)?.name || id;
+    const nodeGroup = id => (data?.nodes || []).find(node => node.id === id)?.group || '';
+    const kindsFor = (from, to) => suggestionsFor(nodeGroup(from), nodeGroup(to),
+      data?.suggested_by_pair, data?.suggested_relations);
 
     /* Drawing relations: the switch, the tie waiting for its name, a form
        that draws one without a pointer (from, to, kind), and every drawn
        tie with its name to change or the tie to remove. */
     function editorMarkup(names) {
       const choices = names.map(node => `<option value="${escapeHtml(node.id)}">${escapeHtml(node.name)} · ${escapeHtml(node.kind_label)}</option>`).join('');
-      const suggestions = (data.suggested_relations || []).map(label => `<option value="${escapeHtml(label)}"></option>`).join('');
+      const datalist = (id, labels) => `<datalist id="${escapeHtml(id)}">${(labels || []).map(label =>
+        `<option value="${escapeHtml(label)}"></option>`).join('')}</datalist>`;
       const drawn = (data.edges || []).filter(edge => edge.kind === 'drawn');
-      const rows = drawn.map(edge => `<li data-relation-id="${escapeHtml(edge.relation_id)}">
+      const rows = drawn.map(edge => {
+        const list = `relations-kinds-${edge.relation_id}`;
+        return `<li data-relation-id="${escapeHtml(edge.relation_id)}">
+          ${datalist(list, kindsFor(edge.from, edge.to))}
           <span>${escapeHtml(nodeName(edge.from))} → ${escapeHtml(nodeName(edge.to))}</span>
-          <input type="text" list="relations-kinds" value="${escapeHtml(edge.label)}" data-relation-label aria-label="${escapeHtml(t('What the tie is'))}">
+          <input type="text" list="${escapeHtml(list)}" value="${escapeHtml(edge.label)}" data-relation-label aria-label="${escapeHtml(t('What the tie is'))}">
           <button type="button" class="btn btn-ghost btn-sm" data-relation-retype data-i18n="Rename">${escapeHtml(t('Rename'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm danger" data-relation-remove data-i18n="Remove">${escapeHtml(t('Remove'))}</button></li>`).join('');
+          <button type="button" class="btn btn-ghost btn-sm danger" data-relation-remove data-i18n="Remove">${escapeHtml(t('Remove'))}</button></li>`;
+      }).join('');
+      const first = names[0]?.id || '', second = names[1]?.id || first;
       const ask = pending ? `<div class="relations-pending" role="group" aria-label="${escapeHtml(t('Name the new tie'))}">
+          ${datalist('relations-kinds-pending', kindsFor(pending.from, pending.to))}
           <span>${escapeHtml(t('{from} → {to}', {from: nodeName(pending.from), to: nodeName(pending.to)}))}</span>
-          <input type="text" id="relations-pending-label" list="relations-kinds" value="${escapeHtml(pending.label)}" aria-label="${escapeHtml(t('What the tie is'))}" placeholder="${escapeHtml(t('rival of'))}">
+          <input type="text" id="relations-pending-label" list="relations-kinds-pending" value="${escapeHtml(pending.label)}" aria-label="${escapeHtml(t('What the tie is'))}" placeholder="${escapeHtml(t('rival of'))}">
           <button type="button" class="btn btn-primary btn-sm" id="relations-pending-save" data-i18n="Draw the tie">${escapeHtml(t('Draw the tie'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="relations-pending-cancel" data-i18n="Cancel">${escapeHtml(t('Cancel'))}</button></div>` : '';
       return `<section class="relations-editor" aria-labelledby="relations-editor-title">
           <h3 id="relations-editor-title" data-i18n="Relations you drew">${escapeHtml(t('Relations you drew'))}</h3>
-          <datalist id="relations-kinds">${suggestions}</datalist>
           <div class="relations-filters">
             <button type="button" class="btn btn-ghost btn-sm" id="relations-draw" aria-pressed="${drawing ? 'true' : 'false'}"
               title="${escapeHtml(t('Drag from one name to another to tie them'))}">${escapeHtml(drawing ? t('Stop drawing ties') : t('Draw ties'))}</button>
           </div>
           ${ask}
           <div class="relations-filters relations-add" role="group" aria-label="${escapeHtml(t('Tie two names'))}">
+            ${datalist('relations-kinds-add', kindsFor(first, second))}
             <label>${escapeHtml(t('From'))} <select id="relations-add-from">${choices}</select></label>
             <label>${escapeHtml(t('To'))} <select id="relations-add-to">${choices}</select></label>
-            <label>${escapeHtml(t('Tie'))} <input type="text" id="relations-add-label" list="relations-kinds" placeholder="${escapeHtml(t('rival of'))}"></label>
+            <label>${escapeHtml(t('Tie'))} <input type="text" id="relations-add-label" list="relations-kinds-add" placeholder="${escapeHtml(t('rival of'))}"></label>
             <button type="button" class="btn btn-ghost btn-sm" id="relations-add" data-i18n="Add the tie">${escapeHtml(t('Add the tie'))}</button>
           </div>
           ${rows ? `<ul class="relations-drawn">${rows}</ul>` : `<p class="side-note">${escapeHtml(t('No ties drawn yet.'))}</p>`}
@@ -448,6 +571,17 @@
         pending = null;
         render();
       });
+      // The tie names offered follow the two names chosen: realms are offered
+      // alliances and wars, people kin and teachers, tongues their kin.
+      const fillAddKinds = () => {
+        const list = target.querySelector('#relations-kinds-add');
+        if (!list) return;
+        list.innerHTML = kindsFor(target.querySelector('#relations-add-from')?.value,
+          target.querySelector('#relations-add-to')?.value)
+          .map(label => `<option value="${escapeHtml(label)}"></option>`).join('');
+      };
+      target.querySelector('#relations-add-from')?.addEventListener('change', fillAddKinds);
+      target.querySelector('#relations-add-to')?.addEventListener('change', fillAddKinds);
       target.querySelector('#relations-add')?.addEventListener('click', () => {
         changeTie({action: 'add', from: target.querySelector('#relations-add-from')?.value,
                    to: target.querySelector('#relations-add-to')?.value,
@@ -529,5 +663,5 @@
     return Object.freeze({render, reset, changeTie, askForTie});
   }
 
-  return {create, layout, labelSpots, visibleEdges, neighbourhood, zoomed};
+  return {create, layout, labelSpots, visibleEdges, neighbourhood, zoomed, suggestionsFor, SECTIONS};
 }));

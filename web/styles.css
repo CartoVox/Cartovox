@@ -4995,6 +4995,8 @@ g.plate-mark * { vector-effect: none; }
 .impact-chapters { margin: 0 0 6px; font-size: var(--text-sm); color: var(--ink-2); }
 .impact-row blockquote { margin: var(--space-1) 0; padding-left: 10px; border-left: 2px solid var(--line-strong); font-size: var(--text-base); color: var(--ink-2); }
 /* The web of relations (web/relations-graph.js). */
+.relations-sections { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-2) 0; }
+.relations-sections button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .relations-filters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: var(--space-2) 0; font-size: var(--text-sm); color: var(--ink-2); }
 .relations-filters input { width: auto; min-height: 0; }
 .relations-graph { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-sunken); }
@@ -5002,7 +5004,8 @@ g.plate-mark * { vector-effect: none; }
 .relations-edge.is-people { stroke-dasharray: 3 4; }
 .relations-node circle { fill: var(--node); stroke: var(--bg-sunken); stroke-width: 2; }
 .relations-node text { fill: var(--ink); font-size: var(--text-md); paint-order: stroke fill; stroke: var(--bg-sunken); stroke-width: 3px; stroke-linejoin: round; }
-.relations-node.is-entry { cursor: pointer; }
+.relations-node.is-entry { cursor: grab; }
+.relations-node.is-entry:active { cursor: grabbing; }
 /* A name with no free place beside its dot: faint until pointed at. */
 .relations-node.is-crowded text { opacity: .35; }
 .relations-node.is-crowded:hover text, .relations-node.is-crowded:focus text { opacity: 1; }

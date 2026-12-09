@@ -3,9 +3,12 @@
 One graph from everything that already records a relation -- realms'
 stances and vassalage (world/diplomacy.py), each realm's people, the family
 the character pages write down (world/family.py), and the relationships an
-author drew between imported records (world/lore_relationships.py). An
-imported record merged with the world's own entry (world/lore_merges.py) is
-that entry here, so the graph never shows Ashford twice.
+author drew between imported records (world/lore_relationships.py). The
+names are the four sections the Compendium shows -- realms, cultures, people
+and languages -- so each keeps a web of its own, and a tie the author draws
+(world/author_relations.py) can join any two of them. An imported record
+merged with the world's own entry (world/lore_merges.py) is that entry here,
+so the graph never shows Ashford twice.
 """
 from __future__ import annotations
 
@@ -21,7 +24,7 @@ def graph(world_dir: str) -> Dict[str, Any]:
     from .gazetteer import build_gazetteer_index
     from .manifest import read_json
 
-    index = build_gazetteer_index(world_dir).get("entries") or []
+    index = build_gazetteer_index(world_dir, write_cache=False).get("entries") or []
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     nodes: Dict[str, Dict[str, Any]] = {}
     edges: List[Dict[str, Any]] = []
@@ -45,8 +48,9 @@ def graph(world_dir: str) -> Dict[str, Any]:
     by_kind: Dict[str, Dict[str, str]] = {}
     for entry in index:
         by_kind.setdefault(entry.get("kind"), {})[str(entry.get("name") or "").casefold()] = entry["id"]
-        if entry.get("kind") in ("realms", "cultures", "characters"):
-            group = {"realms": "realm", "cultures": "culture", "characters": "character"}[entry["kind"]]
+        if entry.get("kind") in ("realms", "cultures", "characters", "tongues"):
+            group = {"realms": "realm", "cultures": "culture", "characters": "character",
+                     "tongues": "language"}[entry["kind"]]
             node(entry["id"], entry.get("name") or entry["id"], group, entry.get("kind_label") or group, True)
     realm_ids = by_kind.get("realms", {})
     culture_ids = by_kind.get("cultures", {})
@@ -148,15 +152,21 @@ def graph(world_dir: str) -> Dict[str, Any]:
             if a and b:
                 edge(a, b, "imported", str(row.get("type") or "related to").replace("_", " "), "", directed=True)
     # The ties the author drew between names of the web (world/author_relations.py).
-    from .author_relations import SUGGESTED, read as read_drawn
+    from .author_relations import PAIR_KINDS, SUGGESTED, read as read_drawn
     drawn = read_drawn(world_dir)
     for row in drawn["relations"]:
         if row["from"] in nodes and row["to"] in nodes and len(edges) < MAX_EDGES:
             edges.append({"from": row["from"], "to": row["to"], "kind": "drawn", "label": row["label"],
                           "colour": "", "directed": True, "relation_id": row["id"]})
     kept = {edge_["from"] for edge_ in edges} | {edge_["to"] for edge_ in edges}
+    # Every name of the four sections travels even when nothing ties it: a
+    # section is where the author finds a lonely culture, person or tongue to
+    # join. Imported records stay only when a tie names them.
     return {"schema_version": 1, "drawn_revision": drawn["revision"], "suggested_relations": list(SUGGESTED),
-            "nodes": [row for row in nodes.values() if row["id"] in kept or row["group"] == "realm"],
+            "suggested_by_pair": {key: list(labels) for key, labels in PAIR_KINDS.items()},
+            "layout": drawn["layout"],
+            "nodes": [row for row in nodes.values()
+                      if row["id"] in kept or row["group"] in ("realm", "culture", "character", "language")],
             "edges": edges,
             "kinds": [{"id": "stance", "label": "Relations between realms"},
                       {"id": "vassal", "label": "Vassals"},
@@ -218,7 +228,7 @@ def cached_graph(world_dir: str) -> Dict[str, Any]:
     a drawn tie changes, or the gazetteer index is built again."""
     from .gazetteer import build_gazetteer_index
     root = os.path.realpath(world_dir)
-    index = build_gazetteer_index(root)
+    index = build_gazetteer_index(root, write_cache=False)
     stamp = _web_stamp(root)
     held = _WEB_CACHE.get(root)
     if held and held[0] == stamp and held[1] is index:
@@ -347,6 +357,17 @@ def layout(g: Dict[str, Any], width: float = 1600.0, height: float = 1200.0,
         pos += move / size * np.minimum(size, 30.0 * heat + 1.0)
         pos[:, 0] = pos[:, 0].clip(40, width - 40)
         pos[:, 1] = pos[:, 1].clip(30, height - 30)
+    # The places the author dragged are part of the world's web, so an export
+    # keeps the arrangement; they are fractions of the drawing, scaled to it.
+    saved = g.get("layout") if isinstance(g.get("layout"), dict) else {}
+    for key, point in saved.items():
+        if key not in index or not isinstance(point, (list, tuple)) or len(point) != 2:
+            continue
+        try:
+            x, y = float(point[0]) * width, float(point[1]) * height
+        except (TypeError, ValueError):
+            continue
+        pos[index[key]] = (min(width - 40, max(40, x)), min(height - 30, max(30, y)))
     return {key: (float(pos[i, 0]), float(pos[i, 1])) for key, i in index.items()}
 
 

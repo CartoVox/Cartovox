@@ -42,6 +42,67 @@ def test_every_kind_of_relation_meets_in_one_graph(tmp_path):
     assert not any(name == "Westreach" and key.startswith("imported:") for key, name in names.items())
 
 
+def test_languages_are_names_of_the_web_and_each_pair_gets_fitting_ties(tmp_path):
+    """A tongue is a name with its own section, and the offered tie names
+    fit the two groups joined: no mentor between realms, kin between
+    tongues."""
+    from tests.professionalization_world import build_professionalization_world
+    from world.manifest import atomic_write_json
+    world = build_professionalization_world(tmp_path)
+    summary = json.loads((world / "world_summary.json").read_text())
+    summary.setdefault("names", {})["tongues"] = {
+        "vahlen": {"label": "Vahlen", "blurb": "Hard consonants."}}
+    atomic_write_json(str(world / "world_summary.json"), summary)
+    lore = json.loads((world / "world_lore.json").read_text())
+    lore["cultures"] = [{"id": "culture_1", "name": "Seed People", "demonym": "Seeder"}]
+    atomic_write_json(str(world / "world_lore.json"), lore)
+
+    web = graph(str(world))
+    groups = {row["id"]: row["group"] for row in web["nodes"]}
+    assert groups["tongues:vahlen"] == "language"
+    assert groups["cultures:culture_1"] == "culture"
+    pairs = web["suggested_by_pair"]
+    assert {"allied with", "at war with", "vassal of"} <= set(pairs["realm|realm"])
+    assert "mentor of" not in pairs["realm|realm"]
+    assert {"parent of", "mentor of", "rival of"} <= set(pairs["character|character"])
+    assert {"parent culture of", "shares customs with"} <= set(pairs["culture|culture"])
+    assert {"parent tongue of", "loanwords from"} <= set(pairs["language|language"])
+    assert pairs["language|realm"] and pairs["character|realm"]
+
+
+def test_a_dragged_arrangement_is_read_back_and_a_quiet_read_writes_nothing(tmp_path):
+    """Reading the web leaves every world file as it was; arranging saves
+    each dragged place, and a later tie keeps it and every label written."""
+    import hashlib
+    from tests.professionalization_world import build_professionalization_world
+    from world.author_relations import read, update
+    world = build_professionalization_world(tmp_path)
+
+    def snapshot():
+        return {str(path.relative_to(world)): hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in sorted(world.rglob("*")) if path.is_file()}
+
+    before = snapshot()
+    graph(str(world))
+    assert snapshot() == before
+    assert not (world / "relations.json").exists()
+
+    update(str(world), {"action": "add", "from": "realms:C1", "to": "realms:C2",
+                        "label": "sworn to", "revision": 0})
+    arranged = update(str(world), {"action": "arrange", "revision": 1,
+                                   "positions": {"realms:C1": [0.2, 0.3], "realms:C2": [0.8, 0.7]}})
+    assert arranged["layout"] == {"realms:C1": [0.2, 0.3], "realms:C2": [0.8, 0.7]}
+    assert read(str(world))["layout"] == arranged["layout"]
+    web = graph(str(world))
+    assert web["layout"] == arranged["layout"]
+    assert [(row["from"], row["to"], row["label"]) for row in web["edges"] if row["kind"] == "drawn"] \
+        == [("realms:C1", "realms:C2", "sworn to")]
+    # A later edit of the ties is made beside the saved places, not over them.
+    update(str(world), {"action": "retype", "id": arranged["relations"][0]["id"],
+                        "label": "at war with", "revision": 2})
+    assert read(str(world))["layout"] == arranged["layout"]
+
+
 def test_the_layout_is_the_same_every_time_and_friendly_ties_wait_to_be_asked():
     node = shutil.which("node")
     if not node:
@@ -53,9 +114,16 @@ const one=g.layout(nodes,edges),two=g.layout(nodes,edges);
 const same=[...one.keys()].every(k=>one.get(k).x===two.get(k).x&&one.get(k).y===two.get(k).y);
 const inside=[...one.values()].every(p=>p.x>=30&&p.x<=870&&p.y>=20&&p.y<=600);
 const tied=Math.hypot(one.get('a').x-one.get('b').x,one.get('a').y-one.get('b').y),loose=Math.hypot(one.get('a').x-one.get('f').x,one.get('a').y-one.get('f').y);
-process.stdout.write(JSON.stringify({{same,inside,closer:tied<loose,hidden:g.visibleEdges(edges,new Set(['stance','family']),false).length,shown:g.visibleEdges(edges,new Set(['stance']),true).length}}));"""
+const saved=g.layout(nodes,edges,{{positions:{{a:[0.1,0.2],f:[2,-1]}}}});
+process.stdout.write(JSON.stringify({{same,inside,closer:tied<loose,savedA:saved.get('a'),savedF:saved.get('f'),
+  hidden:g.visibleEdges(edges,new Set(['stance','family']),false).length,shown:g.visibleEdges(edges,new Set(['stance']),true).length,
+  pair:g.suggestionsFor('realm','realm',{{'realm|realm':['at war with']}},['related to']),
+  pairFallback:g.suggestionsFor('imported','realm',{{'realm|realm':['at war with']}},['related to'])}}));"""
     out = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
-    assert out == {"same": True, "inside": True, "closer": True, "hidden": 2, "shown": 2}
+    assert out["same"] and out["inside"] and out["closer"]
+    assert out["savedA"] == {"x": 90, "y": 124} and out["savedF"]["y"] == 28
+    assert out["pair"] == ["at war with"] and out["pairFallback"] == ["related to"]
+    assert out["hidden"] == 2 and out["shown"] == 2
 
 
 def test_one_entry_and_its_neighbours_and_a_view_that_stays_on_the_web():

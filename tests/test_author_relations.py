@@ -31,6 +31,25 @@ def test_a_drawn_tie_is_added_retyped_and_removed_and_a_stale_save_is_refused(tm
     assert classify_path("relations.json") == "authored"
 
 
+def test_an_arrangement_saves_only_when_asked_and_merges_a_sections_places(tmp_path):
+    world = str(tmp_path)
+    assert read(world) == {"schema": 1, "revision": 0, "relations": [], "layout": {}}
+    assert not (Path(world) / "relations.json").exists()
+    first = update(world, {"action": "arrange", "revision": 0,
+                           "positions": {"realms:C1": [0.2, 0.3]}})
+    assert first["layout"] == {"realms:C1": [0.2, 0.3]} and first["revision"] == 1
+    with pytest.raises(Conflict):
+        update(world, {"action": "arrange", "revision": 0,
+                       "positions": {"realms:C2": [0.4, 0.5]}})
+    second = update(world, {"action": "arrange", "revision": 1,
+                            "positions": {"realms:C2": [0.4, 0.5], "bad": [float("nan"), 2]}})
+    assert second["layout"] == {"realms:C1": [0.2, 0.3], "realms:C2": [0.4, 0.5]}
+    with pytest.raises(ValueError):
+        update(world, {"action": "arrange", "revision": 2, "positions": {}})
+    with pytest.raises(ValueError):
+        update(world, {"action": "arrange", "revision": 2, "positions": {"realms:C1": [0]}})
+
+
 def test_drawn_ties_join_the_web_between_names_it_holds(tmp_path):
     from tests.professionalization_world import build_professionalization_world
     from world.relations_graph import graph
