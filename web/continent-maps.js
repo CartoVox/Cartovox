@@ -5008,6 +5008,10 @@
       for (const id of ['continent-dossier', 'continent-focus', 'continent-export', 'continent-sculpt', 'continent-plates']) {
         const panel = el(id);
         if (!panel || panel.hidden) continue;
+        if (panel.dataset.panelDock) {
+          for (const name of ['top','bottom','max-height']) panel.style.removeProperty(name);
+          continue;
+        }
         const bounds = resolution?.width > 0 && panel.getBoundingClientRect();
         const overlapsResolution = bounds
           && bounds.left < resolution.right && bounds.right > resolution.left;
@@ -5020,6 +5024,11 @@
       // cell's reading covered the scope in the rail. It stands under the
       // rail too while a reading of this map is open.
       const inspector = el('cell-inspector');
+      if (inspector?.dataset.panelDock) {
+        inspector.style.removeProperty('top');
+        inspector.style.removeProperty('max-height');
+        return;
+      }
       const host = inspector?.offsetParent;
       if (host && !inspector.classList.contains('hidden') && el('cell-inspector-body')?.dataset.continentCell) {
         const frame = host.getBoundingClientRect();
@@ -5517,6 +5526,11 @@
     function placeFind(box = stage.getBoundingClientRect()) {
       const search = el('continent-find');
       if (!search || search.hidden) return;
+      if (search.dataset.panelDock) {
+        search.style.removeProperty('top');
+        search.style.removeProperty('left');
+        return;
+      }
       const rail = el('world-task-rail');
       const anchor = el('btn-place-finder');
       const under = rail?.offsetParent ? railBottom(rail) : box.top;

@@ -108,6 +108,11 @@ def _acts_on_the_map(atlas_page, kind):
     finder = page.locator("#btn-place-finder").bounding_box()
     search = page.locator("#continent-find").bounding_box()
     assert search["y"] >= finder["y"] + finder["height"] - 1, (kind, finder, search)
+    finder = page.locator("#continent-find")
+    grip = finder.locator(".map-panel-grip")
+    grip.press("Enter")
+    assert finder.get_attribute("data-panel-dock") == "bottom", kind
+    grip.press("Home")
     page.locator("#continent-find-input").press("Escape")
     page.locator("#continent-find").wait_for(state="hidden")
 

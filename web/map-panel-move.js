@@ -492,11 +492,16 @@
       const panel = doc.getElementById(id), head = panel?.querySelector(selector);
       if (head) shared.attach(panel, {head, home, nativeFold, ambient, sheetOnPhone:id === 'render-preview-stage'});
     }
-    const canon = doc.getElementById('place-canon-drawer');
-    if (canon) new win.MutationObserver(() => {
-      const head = canon.querySelector('.explorer-panel-head');
-      if (head) shared.attach(canon, {head,home:'right'});
-    }).observe(canon,{childList:true});
+    function watchHeading(panel, selector, home) {
+      if (!panel) return;
+      const mount = () => {
+        const head = panel.querySelector(selector);
+        if (head) shared.attach(panel, {head, home});
+      };
+      mount();
+      new win.MutationObserver(mount).observe(panel, {childList:true});
+    }
+    watchHeading(doc.getElementById('place-canon-drawer'), '.explorer-panel-head', 'right');
     // The map controller builds these instruments and the modeless society
     // sheets on first use. Observe their immediate hosts, never the map tiles.
     const instruments = [
@@ -505,8 +510,34 @@
       ['.map-timeline', '.map-timeline-head', 'Time strip'],
       ['.map-real-detail', '.map-real-detail-text', 'Real detail'],
       ['.map-minimap', '.map-minimap-head', 'Minimap'],
+      ['#sculpt-change-bar', '.sculpt-change-count', 'Pending edits on the map'],
     ];
+    function wireChildMapPanel(node) {
+      if (node.matches?.('.continent-panel')) watchHeading(node, '.continent-panel-head', 'left');
+      if (node.id === 'continent-find') watchHeading(node, '.continent-find-row', 'right');
+      if (node.id === 'continent-swipe' || node.id === 'disc-faces') {
+        const swipe = node.id === 'continent-swipe';
+        const panel = swipe ? node.querySelector('.continent-swipe-chip') : node;
+        const title = swipe ? node.querySelector('.continent-swipe-left') : null;
+        const head = doc.createElement('div');
+        head.className = 'map-instrument-heading';
+        if (title) head.append(title);
+        else {
+          const name = doc.createElement('span');
+          name.dataset.i18n = 'Faces of the disc'; name.textContent = t(name.dataset.i18n); head.append(name);
+        }
+        panel.prepend(head);
+        shared.attach(panel, {key:node.id, head, home:'bottom', instrument:true, ambient:!swipe, nativeFold:true});
+      }
+    }
     const wireInstrument = node => {
+      wireChildMapPanel(node);
+      if (node.id === 'continent-stage') {
+        for (const child of node.children) wireChildMapPanel(child);
+        new win.MutationObserver(rows => {
+          for (const row of rows) for (const child of row.addedNodes) wireChildMapPanel(child);
+        }).observe(node, {childList:true});
+      }
       for (const [selector, heading, name] of instruments) {
         if (!node.matches?.(selector)) continue;
         let head = heading && node.querySelector(heading);
@@ -518,7 +549,10 @@
           head = bar;
         }
         const home = ['.map-timeline', '.map-split-labels'].includes(selector) ? 'bottom' : 'right';
-        shared.attach(node, {head, key:selector.slice(1), nativeFold:true, instrument:true, home});
+        // A stroke posts its feedback automatically. Keep the author's tools
+        // selected until they explicitly move that feedback to an edge.
+        shared.attach(node, {head, key:selector.slice(1), nativeFold:true, instrument:true, home,
+          ambient:selector === '#sculpt-change-bar'});
       }
     };
     for (const node of host.children) wireInstrument(node);

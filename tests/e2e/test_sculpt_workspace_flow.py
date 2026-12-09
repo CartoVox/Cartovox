@@ -129,6 +129,12 @@ def test_pending_edit_can_be_previewed_and_undone_without_losing_controls(atlas_
     page.keyboard.press('ControlOrMeta+Shift+z')
     page.wait_for_function("window.mapEditor.previewStatus === 'ready' && !window.mapEditor._previewAbort")
     assert page.locator('#sculpt-pending-list li').count() == 1
+    change_grip = page.locator('#sculpt-change-bar .map-panel-grip')
+    assert change_grip.is_visible()
+    if page.viewport_size['width'] >= 900:
+        change_grip.press('ArrowRight')
+        assert page.locator('#sculpt-change-bar').get_attribute('data-panel-dock') == 'floating'
+        change_grip.press('Home')
     page.locator('#sculpt-open-preview').click()
     controls_in_view(page)
     page.locator('#sculpt-view-change').click()
