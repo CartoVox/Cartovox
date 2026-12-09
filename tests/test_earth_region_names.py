@@ -34,6 +34,7 @@ def test_clipped_reference_and_simulated_coincidence():
     river = np.zeros_like(lake)
     river[:, 4] = True  # A crossing is insufficient.
     ground = SimpleNamespace(lat=lat, lon=lon, inside=inside, river=river, lake=lake, dry=~lake,
+                             fields={"aridity": np.ones((h, w))},
                              world={"biome_id": np.full((h, w), BIOME_INDEX["hot_desert"])},
                              fraction=lambda r,c: [c/w,r/h], finest_cell=lambda r,c:[r,c],
                              latlon=lambda r,c:(lat[r,c],lon[r,c]))
@@ -45,6 +46,10 @@ def test_clipped_reference_and_simulated_coincidence():
     observed = location_features(ground, {}, "observed", source)
     assert {r["name"] for r in observed} == {"Nile","Alps","Victoria","Sahara"}
     assert all(inside[tuple(r["cell"])] for r in observed)
+    ground.dry = inside.copy()
+    assert "Sahara" not in {r["name"] for r in location_features(ground, host, "named", source)}
+    ground.fields["aridity"][:] = 0.25
+    assert "Sahara" in {r["name"] for r in location_features(ground, host, "named", source)}
     ground.river = lake
     assert "Nile" in {r["name"] for r in location_features(ground, host, "named", source)}
 

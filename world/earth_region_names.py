@@ -66,15 +66,20 @@ def location_features(ground, host_names, mode, source=None):
 
     source = source or reference(mode)
     names, kinds, masks = source.names, source.kinds, source.masks
-    dry = np.isin(ground.world.get("biome_id"), [BIOME_INDEX[k] for k in DESERT_CLASSES])
-    evidence = {"rivers": ground.river, "lakes": ground.lake, "deserts": dry & ground.dry}
+    evidence = {}
+    if mode != "observed":
+        host_desert = np.isin(ground.world.get("biome_id"), [BIOME_INDEX[k] for k in DESERT_CLASSES])
+        # Regional rainfall can carve a wet pocket in a desert on the globe.
+        # Use the regional climate solver's desert threshold at the label.
+        evidence = {"rivers": ground.river, "lakes": ground.lake,
+                    "deserts": host_desert & ground.dry & (ground.fields["aridity"] < 0.5)}
     features = []
     for bucket, mask in masks.items():
         h, w = mask.shape
         rr = np.clip(((90 - ground.lat) * h / 180).astype(int), 0, h - 1)
         cc = (((ground.lon + 180) % 360) * w / 360).astype(int) % w
         ids = np.where(ground.inside, mask[rr, cc], 0)
-        simulated = mode != "observed" and bucket in evidence
+        simulated = bucket in evidence
         matched = set((host_names.get(bucket) or {}).values()) if simulated else set()
         values, counts = np.unique(ids, return_counts=True)
         for label, count in zip(values, counts):
