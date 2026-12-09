@@ -192,6 +192,7 @@
         const blocked = feature.needsWorld && !hasWorld();
         if (button) {
           button.textContent = blocked ? t('Open a world first') : t('Show me');
+          button.setAttribute?.('data-tip', blocked ? t('Open World Library') : t('Open this feature in the studio.'));
         }
         if (note) {
           note.textContent = blocked

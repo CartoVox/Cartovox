@@ -76,6 +76,9 @@ def test_an_update_opens_on_its_card_once(atlas_page):
 
     # Keyboard: Tab reaches See everything new, Enter reads the notes of
     # every version since the one last run, in the same card.
+    for action in ("more", "tour", "back"):
+        button = card.locator(f"[data-update-card-{action}]")
+        assert button.get_attribute("data-tip") or button.get_attribute("title")
     more = card.locator("[data-update-card-more]")
     for _ in range(40):
         if more.evaluate("node => node === document.activeElement"):
@@ -128,7 +131,11 @@ def test_an_update_opens_on_its_card_once(atlas_page):
     page = launch_updated(atlas_page)
     card = page.locator("#update-card")
     card.locator("[data-update-card-tour]").click()
-    expect(page.locator("#whats-new-modal")).to_be_visible()
+    tour = page.locator("#whats-new-modal")
+    expect(tour).to_be_visible()
+    for action in ("show", "notes", "skip", "next", "back", "own"):
+        button = tour.locator(f"#whats-new-{action}")
+        assert button.get_attribute("data-tip") or button.get_attribute("title")
     expect(page.locator("#update-card")).to_have_count(0)
     edition = page.evaluate("CartoVoxFirstRunTour.WHATS_NEW_EDITION")
     expect(page.locator("#whats-new-eyebrow")).to_have_text(f"What’s new in CartoVox {edition}")

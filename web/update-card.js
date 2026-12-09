@@ -119,13 +119,13 @@
       // The tour, when offered, is the first thing to do; the notes follow.
       const onTour = typeof context.onTour === 'function' ? context.onTour : null;
       const tour = onTour
-        ? `<button type="button" class="btn btn-primary btn-sm" data-update-card-tour>${escapeText(t('Take the tour'))}</button>`
+        ? `<button type="button" class="btn btn-primary btn-sm" data-update-card-tour data-tip="${escapeText(t('Explore the features in this update.'))}">${escapeText(t('Take the tour'))}</button>`
         : '';
       const kind = onTour ? 'btn-ghost' : 'btn-primary';
       // With no notes to read here, the whole archive in Settings.
       const more = notes.length
-        ? `<button type="button" class="btn ${kind} btn-sm" data-update-card-more>${escapeText(t('See everything new'))}</button>`
-        : `<button type="button" class="btn ${kind} btn-sm" data-open-app-settings-section="releases">${escapeText(t('See everything new'))}</button>`;
+        ? `<button type="button" class="btn ${kind} btn-sm" data-update-card-more data-tip="${escapeText(t('See what changed since the version you last ran.'))}">${escapeText(t('See everything new'))}</button>`
+        : `<button type="button" class="btn ${kind} btn-sm" data-open-app-settings-section="releases" data-tip="${escapeText(t('Read the release history in Settings.'))}">${escapeText(t('See everything new'))}</button>`;
       card.innerHTML = `
         <div class="update-card-head">
           <div class="update-card-heading">
@@ -141,7 +141,7 @@
           <div class="update-card-actions">
             ${tour}
             ${more}
-            <button type="button" class="text-btn" data-update-card-back hidden>${escapeText(t('Back to the highlights'))}</button>
+            <button type="button" class="text-btn" data-update-card-back hidden data-tip="${escapeText(t('Return to the short list of changes.'))}">${escapeText(t('Back to the highlights'))}</button>
           </div>
         </div>`;
 
