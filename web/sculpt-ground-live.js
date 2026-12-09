@@ -126,21 +126,31 @@
         start[0] * end[1] - start[1] * end[0]];
       for (const i of cells) {
         const [x, y, z] = unit(lat[i], lon[i]);
-        const toStart = x * start[0] + y * start[1] + z * start[2];
         let along = 0;
-        let cosine;
         let sign = 1;
-        if (chordSq <= 1e-18) {
-          cosine = clip(toStart, -1, 1);
-        } else {
+        let nx = start[0];
+        let ny = start[1];
+        let nz = start[2];
+        if (chordSq > 1e-18) {
           const toChord = x * chord[0] + y * chord[1] + z * chord[2];
           along = clip((toChord - startDotChord) / chordSq, 0, 1);
-          const length = Math.sqrt(Math.max(1e-18,
-            1.0 + 2.0 * along * startDotChord + along * along * chordSq));
-          cosine = clip((toStart + along * toChord) / length, -1, 1);
+          nx = start[0] + along * chord[0];
+          ny = start[1] + along * chord[1];
+          nz = start[2] + along * chord[2];
           sign = (x * normal[0] + y * normal[1] + z * normal[2]) >= 0 ? flip : -flip;
         }
-        const distance = Math.acos(cosine) * planet;
+        // The angle through atan2 of the cross and dot products, not acos
+        // of the cosine: a cosine near 1 (a cell on the brush's line) loses
+        // half its digits to acos, and the last bit the dot product rounds
+        // the other way moves a cliff's face by centimetres between the
+        // browser and the server. The cross is exactly zero when the cell
+        // is the segment's own point, so both read the same distance.
+        const dot = x * nx + y * ny + z * nz;
+        const crossX = y * nz - z * ny;
+        const crossY = z * nx - x * nz;
+        const crossZ = x * ny - y * nx;
+        const distance = Math.atan2(
+          Math.sqrt(crossX * crossX + crossY * crossY + crossZ * crossZ), dot) * planet;
         const pressure = pa + (pb - pa) * along;
         const size = sizeByPressure
           ? engine.MIN_PRESSURE_SIZE + (1 - engine.MIN_PRESSURE_SIZE) * pressure : 1.0;

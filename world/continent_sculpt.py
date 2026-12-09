@@ -384,20 +384,25 @@ def cell_weights(params: Mapping[str, Any], lat: np.ndarray, lon: np.ndarray,
         pa, pb = nodes[a][2], nodes[b][2]
         chord = end - start
         chord_sq = float(np.dot(chord, chord))
-        to_start = xyz @ start
         if chord_sq <= 1e-18:
-            along = np.zeros_like(to_start)
-            cosine = np.clip(to_start, -1.0, 1.0)
-            side = np.ones_like(to_start)
+            along = np.zeros(lat.shape, dtype=np.float64)
+            nearest_point = start
+            side = np.ones(lat.shape, dtype=np.float64)
         else:
             start_dot_chord = float(np.dot(start, chord))
             to_chord = xyz @ chord
             along = np.clip((to_chord - start_dot_chord) / chord_sq, 0.0, 1.0)
-            length = np.sqrt(np.maximum(
-                1e-18, 1.0 + 2.0 * along * start_dot_chord + along * along * chord_sq))
-            cosine = np.clip((to_start + along * to_chord) / length, -1.0, 1.0)
+            nearest_point = start + along[..., None] * chord
             side = np.where(xyz @ np.cross(start, end) >= 0.0, flip, -flip)
-        distance = np.arccos(cosine) * planet
+        # The angle through atan2 of the cross and dot products, not arccos
+        # of the cosine: a cosine near 1 (a cell on the brush's line) loses
+        # half its digits to arccos, and the last bit NumPy's dot product
+        # rounds the other way on another platform moves a cliff's face by
+        # centimetres. atan2 of the cross, which is exactly zero when the
+        # cell is the segment's own point, keeps the distance to noise.
+        cross = np.cross(xyz, nearest_point)
+        distance = np.arctan2(np.sqrt(np.einsum("...k,...k->...", cross, cross)),
+                              np.einsum("...k,...k->...", xyz, nearest_point)) * planet
         pressure = pa + (pb - pa) * along
         size = (MIN_PRESSURE_SIZE + (1.0 - MIN_PRESSURE_SIZE) * pressure
                 if size_by_pressure else 1.0)

@@ -178,7 +178,12 @@ def _painted_live(z, lat, lon, reached, operation, points):
           for (const point of rest) layer.extend(point);
           const out = [];
           for (let r = 0; r < d.h; r += 1) {{
-            for (let c = 0; c < d.w; c += 1) out.push(layer.heightAt(c + 0.5, r + 0.5).now);
+            for (let c = 0; c < d.w; c += 1) {{
+              // Unreached cells hold no ground (heightAt answers null); the
+              // route sends NaN there and the layer keeps base 0, as z32 does.
+              const h = layer.heightAt(c + 0.5, r + 0.5);
+              out.push(h ? h.now : 0);
+            }}
           }}
           process.stdout.write(JSON.stringify(out));
         }});
