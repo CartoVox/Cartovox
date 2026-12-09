@@ -155,6 +155,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "geologic_checkpoint": "tectonics",
     "frame": "tectonics",
     "terrain_import": "terrain_import",
+    # Real Earth: the Earth comparison reads whether the ground is the real ETOPO foundation (K5a).
+    "earth_reference": "terrain_import",
     "relief_guide": "terrain_import",
     # Levels the land the tectonics (or an import) raised.
     "flat_land": "tectonics",
@@ -393,6 +395,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "upsample": "zoom",
     # A child map re-simulated at a finer scale: the HD region's zoom, kept.
     "regional_refinement": "zoom",
+    # A marked section baked at finer detail re-simulates its window the same way (K8 [l]).
+    "detail_sections": "zoom",
     "regional_refinement_simulation": "zoom",
     # Nested refinement derives the child's inputs from its immediate parent.
     "regional_inheritance": "zoom",
