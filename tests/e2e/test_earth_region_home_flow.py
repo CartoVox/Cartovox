@@ -35,7 +35,7 @@ def test_earth_region_opens_on_its_ground_and_reopens_from_library(atlas_page, m
     expect(page.locator('#continent-scope-world')).to_be_visible()
     page.locator(FIND).click()
     page.locator('#continent-find-input').fill('Alps')
-    page.locator('#continent-find-results [data-continent-feature^="earth-"]').filter(has_text='Alps').first.click()
+    page.locator('#continent-find-results').get_by_text('Alps', exact=True).click()
     expect(page.locator('#continent-dossier-title')).to_have_text('Alps')
     expect(page.locator('#continent-dossier')).to_contain_text('Natural Earth')
     atlas_page.open_workspace('home', 'archive')
