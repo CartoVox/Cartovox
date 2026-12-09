@@ -76,6 +76,7 @@ def test_full_cost_is_available_without_building_and_rechecked_before_launch(mon
     quick, full = [jobs.post_real_earth({'tier': t, 'estimate_only': True}, {}).body['cost']
                    for t in ('quick', 'full')]
     assert full['peak_bytes'] > quick['peak_bytes'] and full['seconds'] > quick['seconds']
+    assert full['seconds'] >= 425 and quick['seconds'] >= 95
     monkeypatch.setattr('world.job_costs.machine_room', lambda: (quick['peak_bytes'], 32 << 30))
     refused = jobs.post_real_earth({'tier': 'full'}, {})
     assert refused.status == 409 and refused.body['cost']['smaller'] == 'Choose Quick Earth.'

@@ -118,13 +118,24 @@ def name_features(grid, measured, hydrology, named):
 
 def build_cost(tier, profile):
     from .build_estimate import REFERENCE_SECONDS, reference_seconds
+    from .build_history import load, timing_machine
+    from .build_stamp import current_stamp
     from .generation_preflight import tier_estimate_bytes
     from .job_costs import cost, machine_room
     from .ui_text import Text
 
     # Include the slower NumPy climate path in checkouts without the native kernel.
     kernel_factor = sum(reference_seconds('generation', tier).values()) / REFERENCE_SECONDS['generation'][tier]
-    seconds = {'quick': 105, 'full': 360}[tier] * kernel_factor
+    # Native, end-to-end on the Linux reference laptop: Quick 95 s, Full 425 s, plus headroom.
+    seconds = {'quick': 120, 'full': 510}[tier] * kernel_factor
+    machine = timing_machine()
+    for run in reversed(load()):
+        work = run.get('workload') or {}
+        if (run.get('tier') == tier and work.get('source_kind') == 'real_earth'
+                and work.get('machine') == machine and work.get('generator') == current_stamp()
+                and work.get('memory_profile') == profile and work.get('build_kind') == 'generation'):
+            seconds = max(seconds, run['seconds'] * 1.2)
+            break
     smaller = [(Text("Choose Quick Earth."), tier_estimate_bytes('quick'))] if tier == 'full' else []
     return cost(tier_estimate_bytes(tier, profile), seconds, room=machine_room(),
                 smaller=smaller, fallback=Text("Free some memory before building Earth."))

@@ -76,6 +76,11 @@ def workload(cfg: Any, *, memory_profile: str = 'standard',
     from .build_stamp import current_stamp
     from .low_memory import saved
     values = omit_unused_ring_choices(dataclasses.asdict(cfg)) if dataclasses.is_dataclass(cfg) else dict(vars(cfg))
+    if values.get('real_earth'):
+        source_kind = 'real_earth'
+    else:
+        # Preserve the identities of recipes recorded before Real Earth.
+        values.pop('real_earth', None)
     external = any(values.get(name) for name in (
         'terrain_heightmap_path', 'geologic_foundation_path', 'tectonic_intent_path'))
     eligible = build_kind == 'generation' and source_kind == 'procedural' and not external
