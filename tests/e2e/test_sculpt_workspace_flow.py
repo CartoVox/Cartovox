@@ -298,3 +298,26 @@ def test_terrace_tools_stage_brushes_and_whole_map_passes(atlas_page):
     assert page.evaluate("""mapEditor.pendingEdits.elevation_nudges.map(op =>
       [op.tool, op.fill || 'line', op.softness ?? null])""") == [
         ['reterrace', 'line', 0], ['reterrace', 'whole', 0], ['deterrace', 'whole', None]]
+
+
+@pytest.mark.viewports('desktop', reason='A live language switch in the open Sculpt catalogue')
+def test_sculpt_catalogue_and_picker_follow_the_interface_language(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    page.locator('#sculpt-browse-tools').click()
+    catalogue = page.locator('#sculpt-tool-catalogue')
+    search = catalogue.locator('input[type=search]')
+    search.fill('nonexistent')
+    for language in ('de', 'fr', 'es', 'pt', 'pl', 'en'):
+        page.evaluate('lang => atlasAppSettings.set({appearance: {language: lang}})', language)
+        page.wait_for_function('lang => document.documentElement.lang === lang', arg=language)
+        expected = page.evaluate("""() => ({
+          heading: AtlasInterfaceLanguage.t('{count} matching tools', {count: 0}),
+          groups: [...document.querySelectorAll('.sculpt-tool-group > span[data-i18n]')]
+            .map(span => AtlasInterfaceLanguage.t(span.dataset.i18n))
+        })""")
+        assert catalogue.locator('.sculpt-catalogue-head strong').inner_text() == expected['heading']
+        assert page.locator('#sculpt-tool-select optgroup').evaluate_all(
+            'groups => groups.map(group => group.label)') == expected['groups']
+        assert search.input_value() == 'nonexistent'

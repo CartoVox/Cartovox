@@ -39,10 +39,13 @@ window.AtlasSculptWorkspace = {mount() {
     button.dataset.tipName = button.querySelector('span[data-i18n]')?.dataset.i18n
       || button.textContent.trim();
   }
+  const groupLabels = new Map();
   for (const group of shelf.children) {
     const options = document.createElement('optgroup');
     const heading = group.querySelector(':scope > span');
-    options.label = heading.dataset.i18n ? t(heading.dataset.i18n) : heading.textContent;
+    const label = heading.dataset.i18n;
+    if (label) groupLabels.set(options, label);
+    options.label = label ? t(label) : heading.textContent;
     for (const button of group.querySelectorAll('[data-tool]')) {
       const option = document.createElement('option');
       option.value = button.dataset.tool;
@@ -224,6 +227,10 @@ window.AtlasSculptWorkspace = {mount() {
     showCatalogue(false); showTask('settings'); content.scrollTop = 0;
   });
   listen(search, 'input', filter);
+  listen(window, 'atlas:interface-language-changed', () => {
+    for (const [group, label] of groupLabels) group.label = t(label);
+    if (!catalogue.hidden) filter();
+  });
   listen(catalogue, 'keydown', event => {
     if (event.key !== 'Escape') return;
     event.preventDefault(); event.stopPropagation(); showCatalogue(false);
