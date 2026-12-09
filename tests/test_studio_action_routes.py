@@ -66,8 +66,13 @@ def test_registries_are_unique_governed_and_match_examples():
     # closer-map sheet and its tilt (large-map/sheet, large-map/oblique) and
     # regions of your own (own-regions) 59; 1.0.2's campaign war animator
     # (campaign-war, f7c5c505a) 62; the Cataclysm Lab's Chronicle entry
-    # (cataclysm/chronicle) 63; story canvases (story-canvases, 81ff08f7f) 64.
-    assert len(world_patterns) == len(set(world_patterns)) == 64
+    # (cataclysm/chronicle) 63; story canvases (story-canvases, 81ff08f7f) 64;
+    # river suggestions from saved drainage (28c550169) 65; lake suggestions
+    # (e775e83d3) 66; measured sculpt sizes and saved height targets
+    # (sculpt-levels, refined-sculpt-height, 7d1a38aaa) 68; imported arms and
+    # flags pictures (arms/import, flags/import, 3ae201821) 70; painted biome
+    # names (biome-names, ca504a5d8) 71.
+    assert len(world_patterns) == len(set(world_patterns)) == 71
     assert "/api/worlds/{world_id}/story-canvases" in world_patterns
     assert "/api/worlds/{world_id}/campaign-war" in world_patterns
     assert "/api/worlds/{world_id}/map-sketches" in world_patterns
@@ -344,9 +349,11 @@ def test_render_studio_and_tester_report_sync_actions(tmp_path):
     world = _world(tmp_path)
     plan = {"base": "full", "_private": 1, "honesty": {"statement": "s"},
             "resolution": {"width": 2048, "height": 1024}, "layers": []}
-    with patch("world.render_studio.plan", return_value=plan):
+    with patch("world.render_studio.plan", return_value=plan), \
+            patch("world.job_costs.render_cost", return_value={"fits": True}):
         response = _world_action(tmp_path, "render-studio/plan", {})
-    assert response.body == {key: value for key, value in plan.items() if key != "_private"}
+    assert response.body == {**{key: value for key, value in plan.items() if key != "_private"},
+                             "cost": {"fits": True}}
     with patch("world.render_studio.plan",
                side_effect=FileNotFoundError("no archive")):
         response = _world_action(tmp_path, "render-studio/plan", {})
