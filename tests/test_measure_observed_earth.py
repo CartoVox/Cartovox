@@ -50,3 +50,15 @@ def test_climate_reference_interpolates_source_corners_and_excludes_incomplete_y
     assert np.isnan(checked[3, 0])
     assert checked[3, 1] == 1
     np.testing.assert_allclose(checked[[0, 11]], 1)
+
+
+def test_lake_area_measure_counts_dry_shores_and_excludes_islands():
+    from tools.measure_earth_lakes import polygon_coverage
+    lake = np.ones((18, 36), bool)
+    land_island = np.array([[-20., -20.], [20, -20], [20, 20], [-20, 20], [-20, -20]])
+    shoreline = land_island * 2
+    lake[7:11, 16:20] = False
+    without_island = polygon_coverage(lake, [shoreline])
+    with_island = polygon_coverage(lake, [shoreline, land_island])
+    assert .65 < without_island < .8
+    assert .95 < with_island <= 1.

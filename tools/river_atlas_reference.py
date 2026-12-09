@@ -17,8 +17,8 @@ import numpy as np
 FIELDS = {"HYRIV_ID", "NEXT_DOWN", "MAIN_RIV", "ORD_CLAS", "DIS_AV_CMS"}
 
 
-def mainstems(stream):
-    """Stream dBASE records in batches, selecting only main-stem reaches."""
+def dbf_batches(stream, wanted):
+    """Read selected columns of a dBASE file in bounded batches."""
     header = stream.read(32)
     count, start, stride = struct.unpack_from("<IHH", header, 4)
     descriptors = stream.read(start - 32)
@@ -27,15 +27,21 @@ def mainstems(stream):
     for i in range(0, len(descriptors) - 1, 32):
         name = descriptors[i:i+11].split(b"\0")[0].decode("ascii")
         width = descriptors[i+16]
-        if name in FIELDS:
+        if name in wanted:
             columns.append((name, f"S{width}", offset))
         offset += width
     names, formats, offsets = zip(*columns)
     dtype = np.dtype(dict(names=names, formats=formats, offsets=offsets, itemsize=stride))
-    kept = []
     for begin in range(0, count, 8192):
         size = min(8192, count - begin)
         rows = np.frombuffer(stream.read(size * stride), dtype=dtype)
+        yield begin, rows
+
+
+def mainstems(stream):
+    """Retain only main-stem reaches from the original regional tables."""
+    kept = []
+    for begin, rows in dbf_batches(stream, FIELDS):
         use = np.flatnonzero(rows["ORD_CLAS"].astype(int) == 1)
         items = np.zeros(len(use), dtype=[("row", "i4"), ("reach", "i4"), ("down", "i4"),
                                           ("basin", "i4"), ("discharge", "f8")])
