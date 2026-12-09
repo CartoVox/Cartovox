@@ -255,6 +255,9 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_codex_zip"): ["f'{_stem(world_dir)}_obsidian_vault.zip'"],
     # The destination presets' aligned layers (K8 [g]).
     ("world_exports.py", "get_export_layers"): ["f'{_stem(world_dir)}_layers.zip'"],
+    # Seasonal plates (K8 [f], world/seasonal_plates.py resolve_download): one of
+    # "<world>_seasonal_plates.zip|.gif|.json" from a fixed list.
+    ("seasonal_plates.py", "get_seasonal_plates_download"): ["download_name"],
     ("world_manuscript_reads.py", "get_manuscript_export"): ["result['download_name']"],
     # The game engine pack (world/engine_pack.py): "<world>_<engine>_terrain_<size>.zip".
     ("world_exports.py", "get_engine_pack"): ["result['download_name']"],
@@ -327,6 +330,10 @@ COMPUTED_PAGE_NAMES = {
     ("shared-helpers.js", "downloadName(filename, blob?.type)"): "the helper itself",
     ("campaign.js", "playerAtlasName(campaign)"): "ends ' — player atlas.pdf'",
     ("library.js", "filename"): "card.id + '.png' or '.cartovox'",
+    ("seasonal-plates-export.js", "record.zip_name"): "the export record's name, ending _seasonal_plates.zip",
+    ("seasonal-plates-export.js", "record.gif_name"): "the export record's name, ending _seasonal_plates.gif",
+    ("seasonal-plates-export.js", "(record.zip_name || 'seasonal_plates.zip').replace(/\\.zip$/i, '.json')"):
+        "the zip's name with .json",
     ("lineage-editor.js", "filename"): "`${kind}-tree.svg`",
     ("globe-turntable.js", "name"): "`<world>-spinning-globe.<format>`: gif, webp, mp4 or webm",
     ("map-catalog.js", "downloadName"): "the map catalogue's file names (map-detail.js downloadName)",
