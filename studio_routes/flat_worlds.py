@@ -967,16 +967,17 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
 
 
 def _tag_ring_urls(payload: Any, world_id: str, ring_id: str) -> Any:
-    """Append ``ring=<ring_id>`` to world-relative API URLs in a planet's
-    map catalogue so in-flight thumbnails stay scoped if the user switches bodies."""
+    """Append ``ring=<ring_id>`` to concrete ``/file/<path>`` URLs in a planet's
+    map catalogue so in-flight image sheets stay scoped if the user switches bodies."""
     from urllib.parse import quote
-    encoded_prefix = f"/api/worlds/{quote(world_id, safe='')}/"
-    raw_prefix = f"/api/worlds/{world_id}/"
+    encoded_prefix = f"/api/worlds/{quote(world_id, safe='')}/file/"
+    raw_prefix = f"/api/worlds/{world_id}/file/"
     param = f"ring={quote(ring_id, safe='')}"
 
     def walk(node: Any) -> Any:
         if isinstance(node, str) and (node.startswith(encoded_prefix) or node.startswith(raw_prefix)):
-            if "ring=" in node:
+            tail_part = node.split("/file/", 1)[1]
+            if not tail_part or "ring=" in node:
                 return node
             return f"{node}{'&' if '?' in node else '?'}{param}"
         if isinstance(node, list):
