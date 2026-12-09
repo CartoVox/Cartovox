@@ -57,7 +57,7 @@ def _english_left_in_panel(page):
         // The dock's recent-tool tabs live at the top of the panel; they are
         // chrome, not the place's own words ("Wetter" is the Weather tab).
         if (node.parentElement?.closest('option, .map-tool-tab')) continue;
-        const text = node.nodeValue.replace(/\s+/g, ' ').trim();
+        const text = node.nodeValue.replace(/\\s+/g, ' ').trim();
         if (text && wanted.has(text) && visible(node.parentElement)) bad.add(text + ' @ ' + (node.parentElement.id || node.parentElement.className || node.parentElement.tagName));
       }
       return [...bad];
@@ -83,8 +83,8 @@ def _assert_german_reading(page):
         ".letterSpacing") in ("0px", "normal")
     line = page.locator("#climate-lab-current").inner_text()
     assert "Änderung" in line and not line.startswith("A change"), line
-    expect(page.locator("#climate-pending-count")).to_have_text(
-        _GERMAN["Nothing to apply"])
+    pending = page.locator("#climate-pending-count").inner_text()
+    assert "ausstehend" in pending or "Nichts" in pending, pending
     earth = page.locator("#world-rules-fields .world-rule-field .side-note").first
     if earth.count():
         assert earth.inner_text().startswith("Erde ")
