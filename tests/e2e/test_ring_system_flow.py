@@ -170,6 +170,10 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         ring_cfgs = [json.loads((world_dir / 'rings' / rid / 'world_config.json').read_text())
                      for rid in ('ring-1', 'ring-2')]
         assert [cfg['ring_keel_thickness_km'] for cfg in ring_cfgs] == [0.5, 2.0]
+        for cfg, selected in zip(ring_cfgs, (first_land, second_land)):
+            assert cfg['ring_landform'] == selected['ring_landform']
+            for key in land_keys[1:]:
+                assert cfg[key] == float(selected[key])
         ring_specs = [json.loads((world_dir / 'rings' / rid / 'flat_world.json').read_text())['ringworld']
                       for rid in ('ring-1', 'ring-2')]
         assert [spec['keel_thickness_km'] for spec in ring_specs] == [0.5, 2.0]
@@ -223,7 +227,13 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         summaries = [json.loads((world_dir / 'rings' / rid / 'world_summary.json').read_text())
                      for rid in ('ring-1', 'ring-2')]
         counts = [sum(row['area_km2'] >= 2e6 for row in summary['landmasses']) for summary in summaries]
-        expect(card.locator('.card-details').first).to_contain_text(f'{sum(counts)} continent')
+        details = card.locator('.card-details').first
+        expect(details).to_contain_text(f'{sum(counts)} continent')
+        peoples = sum(len(summary['names']['peoples']) for summary in summaries)
+        nations = sum(summary['peoples']['realms'] for summary in summaries)
+        cities = sum(summary['peoples'][kind] for summary in summaries
+                     for kind in ('capitals', 'regional_centres', 'towns'))
+        expect(details).to_contain_text(f'{peoples:,} peoples · {nations:,} nations · {cities:,} cities')
         card.locator('.card-record summary').click()
         for name, count in zip(('Solaris Inner', 'Aurelia Outer'), counts):
             expect(card.locator('.card-ring-facts')).to_contain_text(f'{name} · {count} continent')
