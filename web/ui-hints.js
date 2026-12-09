@@ -167,6 +167,7 @@
     let tip = null;
     let tipTimer = 0;
     let tipOwner = null;
+    let describedOwner = null;
     let pendingTipOwner = null;
     let observer = null;
     let scanTimer = 0;
@@ -203,6 +204,13 @@
 
     function dismissTip() {
       if (!tip) return;
+      if (describedOwner) {
+        const ids = (describedOwner.getAttribute('aria-describedby') || '').split(/\s+/)
+          .filter(id => id && id !== tip.id);
+        if (ids.length) describedOwner.setAttribute('aria-describedby', ids.join(' '));
+        else describedOwner.removeAttribute('aria-describedby');
+        describedOwner = null;
+      }
       tip.classList.remove('is-visible');
       if (tip.matches(':popover-open')) tip.hidePopover();
     }
@@ -433,6 +441,16 @@
         mountTip(element);
         fillTip(element, tipTextFor(element));
         tipOwner = element;
+        if (element === doc.activeElement && !element.getAttribute('aria-description')) {
+          // The tooltip supplements the focused control's accessible name.
+          // Preserve authored descriptions and avoid reading folded help twice.
+          const ids = (element.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+          const existing = ids.map(id => doc.getElementById(id)?.textContent.trim()).join(' ');
+          if (!ids.includes(tip.id) && !existing.includes(tip.textContent.trim())) {
+            element.setAttribute('aria-describedby', [...ids, tip.id].join(' '));
+            describedOwner = element;
+          }
+        }
         if (tip.hasAttribute('popover') && !tip.matches(':popover-open')) tip.showPopover();
         tip.classList.add('is-visible');
         place(element);

@@ -295,3 +295,24 @@ def test_native_picker_keeps_value_specific_help_and_explains_its_other_options(
         select.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
     }""")
     assert options.nth(1).get_attribute("title") == "Shade hills according to their elevation."
+
+
+
+def test_keyboard_tooltip_supplements_the_controls_existing_accessible_description(page):
+    page.eval_on_selector("#authored", """el => {
+        const note = document.createElement('p');
+        note.id = 'job-note';
+        note.textContent = 'Job complete.';
+        el.after(note);
+        el.setAttribute('aria-describedby', note.id);
+    }""")
+    page.locator("#counter").focus()
+    page.keyboard.press("Tab")
+    from playwright.sync_api import expect
+
+    button = page.locator("#authored")
+    expect(button).to_be_focused()
+    expect(button).to_have_accessible_name("Authored")
+    expect(button).to_have_accessible_description("Job complete. Authored tip")
+    page.keyboard.press("Tab")
+    expect(button).to_have_attribute("aria-describedby", "job-note")
