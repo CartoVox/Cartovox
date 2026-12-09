@@ -3338,9 +3338,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             spoken=_continuity.carried_tongues(names_before, forge),
             retongued=_continuity.retongued(names_before, forge))
         step(f"  summits kept their names with their ranges: {summits_kept} of {len(named['peaks'])}")
-    if observations is not None:
+    if cfg.real_earth == "observed":
         from .observed_names import apply as apply_observed_names
-        apply_observed_names(grid, _pre, hyd, observations, named)
+        apply_observed_names(grid, _pre, hyd, named)
     _continuity.write_sites(out_dir, name_sites, story_seed, grid_rows=int(grid.h))
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)
@@ -4904,7 +4904,8 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             temp_warmest=lambda: clim.temp_warmest.astype(np.float32),
             temp_coldest=lambda: clim.temp_coldest.astype(np.float32),
             precip_annual=lambda: clim.precip_annual.astype(np.float32),
-            **(dict(observed_koppen=clim.observed_koppen, observed_land_cover=clim.observed_land_cover,
+            **(dict(observed_lake_fraction=hyd.observed_lake_fraction.astype(np.float32),
+                    observed_shore_id=hyd.observed_shore_id, observed_koppen=clim.observed_koppen, observed_land_cover=clim.observed_land_cover,
                     observed_temp_monthly=clim.observed_temp_monthly,
                     observed_precip_monthly=clim.observed_precip_monthly)
                if cfg.real_earth == "observed" else {}),

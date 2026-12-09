@@ -99,6 +99,8 @@ class Observations:
     lakes: np.ndarray
     levels: dict
     sword: np.ndarray | None = None
+    shore_ids: np.ndarray | None = None
+    coverage: np.ndarray | None = None
     channels: np.ndarray | None = None
 
     @classmethod
@@ -113,12 +115,15 @@ class Observations:
             temperature *= .5
             rain = months("precip_monthly", 65535, 0.)
             lake_source = "quick_lakes" if shape == (360, 720) and "quick_lakes" in archive else "lakes"
+            shore = "quick_" if shape == (360, 720) else ""
             return cls(temperature, rain, koppen_classes(area_classes(archive["koppen"], shape, 0)),
                        area_classes(archive["land_cover"], shape, 255), archive["rivers"],
                        archive.get("river_vertices_millideg"), archive.get("river_offsets"), archive.get("river_line_ids"),
                        None, _labels(archive[lake_source], shape), json.loads(str(archive["lake_levels"])),
                        archive.get("sword_flow" if shape == (720, 1440) else "quick_sword_flow")
-                       if shape in ((720,1440),(360,720)) else None)
+                       if shape in ((720,1440),(360,720)) else None,
+                       _labels(archive[shore+"lake_shore_id"],shape) if shore+"lake_shore_id" in archive else None,
+                       _labels(archive[shore+"lake_sixteenths"],shape)/16 if shore+"lake_sixteenths" in archive else None)
 
     def apply_climate(self, climate):
         """Use the land normals wherever measured. Oceans retain the circulation solver."""
@@ -244,6 +249,9 @@ def burn_water(grid, elevation, land, observed, lake_depth):
                     adjacent[-1] = -np.inf
                 np.maximum(rim, adjacent, out=rim)
     ground = np.where(land & ~lake, np.maximum(ground, rim), ground)
+    # Regrade after the rim is set. A channel at the shore of a high
+    # neighbouring lake can otherwise jump up onto that rim by kilometres.
+    ground = grade_channels(ground, land, observed.downstream, lake, levels)
     ground[lake] = np.minimum(ground[lake], levels[lake] - lake_depth)
     # One geographic anchor per polygon component. An island or a thin
     # strait can split one named lake into several bowls at Quick resolution.

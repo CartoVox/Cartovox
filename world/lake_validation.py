@@ -39,6 +39,9 @@ def check_lake_routing(fields, graph, *, radius_km):
             raise ValueError('Lake-routing graph evidence requires the archive model marker')
         return InvariantResult('hydrology.lake_flux','warning',
             'This older world has no proof of distributed lake-flow accounting',{'model_version':None})
+    if version==3 and model.get('model_version')==3:
+        from .observed_water_validation import check
+        return check(fields, graph, model, radius_km)
     if version==2 and model.get('model_version')==2:
         return check_settled_lakes(fields,graph,model,radius_km=radius_km,liquid_source=liquid_source)
     if version!=1 or model.get('model_version')!=1:

@@ -136,6 +136,7 @@ READ: Dict[str, frozenset] = {
         # The world summary's ice_sheet_area_km2 (worldbook.py).
         "ice_thickness_m"}),
     "Hydrology": frozenset({
+        "observed_named_rivers", "observed_lake_fraction", "observed_shore_id",
         "channel_regime_id", "discharge_min_m3s", "discharge_peak_m3s", "drainage_basins",
         "drainage_km2",
         "flow_angle_rad", "is_major_river", "is_river", "lake", "lake_depth", "lake_id",
@@ -213,6 +214,7 @@ TERRAIN_READ: Optional[Dict[str, frozenset]] = {
         "lake_density_per_10000_km2", "lake_potential", "maximum_ice_thickness_m",
         "rebound_m"}),
     "Hydrology": frozenset({
+        "observed_named_rivers", "observed_lake_fraction", "observed_shore_id",
         "channel_bed_id", "channel_depth_m", "channel_downstream", "channel_morphology_id",
         "channel_regime_id", "channel_width_m", "conditioning", "conditioning_diagnostics",
         "deltas", "delta_routing", "depression_basins", "depression_depth", "depression_id",

@@ -1646,6 +1646,9 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "floodplain_width_km": _round(_cell(
                     data, "floodplain_width_km", row, col, shape), 2),
                 "lake": lake,
+                **({"observed_lake_fraction": _cell(data, "observed_lake_fraction", row, col, shape),
+                    "observed_shore_id": _cell(data, "observed_shore_id", row, col, shape)}
+                   if "observed_lake_fraction" in data.files else {}),
                 "salt_pan": bool(_cell(data, "salt_pan", row, col, shape, False)),
                 "lake_id": lake_id if lake_id >= 0 else None,
                 # The settled budget behind the lake or dry hollow here.

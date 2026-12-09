@@ -136,3 +136,69 @@ def test_quick_classes_use_the_whole_cell_and_weight_equal_pixel_counts_by_latit
     # At equal longitude width the pixels nearer the equator have more area.
     assert observed.area_classes(source, (2, 2), 0).tolist() == [[1, 2], [3, 8]]
     np.testing.assert_array_equal(observed.area_classes(source, source.shape, 0), source)
+
+
+def test_installed_pack_opens_verified_earth_without_a_loose_asset(tmp_path):
+    from desktop.build.web_pack import build_pack, packed_names
+    from world.web_assets import WebAssets
+    from pathlib import Path
+    import shutil
+    web = Path(__file__).resolve().parents[1]/"web"
+    names = packed_names(web)
+    for filename in (observed.BUNDLE, observed.MANIFEST):
+        relative = 'assets/reference/'+filename
+        assert relative in names
+        target = tmp_path/'source'/relative
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(web/relative,target)
+    pack = tmp_path/'web.pack'
+    build_pack(tmp_path/'source',pack)
+    shipped = WebAssets(str(tmp_path/'no-loose-assets'),str(pack))
+    with observed.open_bundle(lambda name: shipped.read('assets/reference/'+name)[0]) as data:
+        assert data['sword_flow'].shape == (720,1440)
+        assert data['quick_sword_flow'].shape == (360,720)
+        assert .05 < (data['sword_flow']>=0).sum()/data['sword_flow'].size < .4
+        assert np.all(data['lake_sixteenths'] <= 16)
+
+
+def test_surveyed_channel_crosses_a_lake_and_resists_neighbour_capture():
+    from world.sphere import Grid
+    from world.observed_water import receivers
+    from world.surface_flow import forest_layers, forest_accumulate
+    g = Grid(16,8,6371.)
+    land = np.ones((8,16),bool)
+    land[:,12:] = False
+    ground = np.where(land,80.,-1.)
+    ground[3,4:12] = [81,74,35,30,30,30,70,8]
+    ground[4,4:12] = 1.
+    lakes = np.zeros(land.shape,int)
+    lakes[2:4,7:10] = 1
+    down = np.full(land.shape,-1,int)
+    line = np.zeros_like(land)
+    line[3,4:12] = True
+    down[3,4:12] = np.arange(3*16+5,3*16+13)
+    route = receivers(g,ground,land,down,line,lakes)
+    path=[3*16+4]
+    while route[path[-1]]>=0:
+        path.append(route[path[-1]])
+    assert path == list(range(3*16+4,3*16+13))
+    assert len(np.concatenate(forest_layers(route))) == land.size
+    sources = np.zeros(land.size)
+    sources[path[0]]=120
+    np.testing.assert_equal(forest_accumulate(route,sources)[path],120)
+
+
+
+def test_flux_audit_detects_changed_discharge_on_a_surveyed_world():
+    from world.observed_water_validation import check
+    from world.sphere import Grid
+    g = Grid(8,4,6371.)
+    shape = (4,8)
+    fields = {'channel_receiver':np.full(shape,-1,int), 'hydrology_runoff_source':np.ones(shape,bool),
+              'lake_id':np.full(shape,-1,int), 'runoff_annual_mm':np.ones(shape)}
+    fields['discharge_annual_m3s'] = g.cell_area_km2*1000.
+    model = {'seconds_per_year':1.,'season_weights':[1.],'solved_basins':0}
+    graph = {'season_names':['annual'],'lakes':[]}
+    assert check(fields,graph,model,6371.).status == 'pass'
+    fields['discharge_annual_m3s'][0,1] *= 2
+    assert check(fields,graph,model,6371.).status == 'error'

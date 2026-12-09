@@ -41,12 +41,11 @@ the source versions and the transformations applied to each dataset.
   the 2020 IGBP land-cover classes supplied through NASA GIBS.
   [Dataset](https://doi.org/10.5067/MODIS/MCD12Q1.061)
 - M. L. Messager, B. Lehner, G. Grill, I. Nedeva and O. Schmitt (2016),
-- **SWOT River Database v17b** — Elizabeth H. Altenau, Tamlin M. Pavelsky, Michael T. Durand, Xiao Yang, Renato P. d. M. Frasson and Liam Bendezu (2025). CartoVox rasterizes reach geometry and downstream connections. [Dataset](https://doi.org/10.5281/zenodo.15299138), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-
   HydroLAKES v1.0. CartoVox adapts the shorelines, surface elevations
   and names to the Quick and Full grids. CC BY 4.0.
   [Dataset and licence](https://www.hydrosheds.org/products/hydrolakes) ·
   [Publication](https://doi.org/10.1038/ncomms13603)
+- **SWOT River Database v17b** — Elizabeth H. Altenau, Tamlin M. Pavelsky, Michael T. Durand, Xiao Yang, Renato P. d. M. Frasson and Liam Bendezu (2025). CartoVox rasterizes reach geometry and downstream connections. [Dataset](https://doi.org/10.5281/zenodo.15299138), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Natural Earth 1:10m physical vectors. CartoVox resamples the river
   courses and geographical names. Public domain.
   [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/)

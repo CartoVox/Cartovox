@@ -703,7 +703,11 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
         grid, hydro, names=names,
         profile=getattr(cfg, "lake_display_profile", "balanced"))
     lake = band_fill(np.array([-100.0]), sea_stops)[0]
-    rgb = np.where(displayed.lake[..., None], lake, rgb)
+    coverage = getattr(hydro, "observed_lake_fraction", None)
+    if coverage is not None and np.shape(coverage) == land.shape:
+        rgb = rgb*(1.-coverage[...,None]) + lake*coverage[...,None]
+    else:
+        rgb = np.where(displayed.lake[..., None], lake, rgb)
     rgb = np.where(displayed.salt_pan[..., None], np.array([226.0, 222.0, 208.0]), rgb)
     planet_palette.paint_ground(rgb, palette, elev, land, water=displayed.lake)
     nb = grid.neighbors8(land.astype(np.int8))
@@ -789,6 +793,9 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
                    land_stops=land_stops, sea_stops=sea_stops, water_level=water_level,
                    palette=palette)
     inputs = dict(elev=elev, land=land, lake=lake, salt_pan=salt_pan)
+    fraction = getattr(hydro, "observed_lake_fraction", None)
+    if fraction is not None and np.shape(fraction) == land.shape:
+        inputs["lake_fraction"] = fraction
     for name, field in (("blurred", blurred), ("biome_id", biome_id), ("canopy", canopy),
                         ("ground_surface", ground_surface), ("ice_thickness", ice_thickness)):
         if field is not None:
@@ -818,7 +825,7 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
     return Image.fromarray(raster_tiles.pixels(tile_cache, inputs, paint, identity=key, sphere_halo=3))
 
 
-def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows,
+def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows, lake_fraction=None,
                    draw_geography, land_stops, sea_stops, water_level, detail,
                    blurred=None, biome_id=None, canopy=None, ground_surface=None,
                    ice_thickness=None, palette=planet_palette.EARTH):
@@ -901,7 +908,13 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
         rgb *= grain[..., None]
         del texture, grain
 
-    if map_style == "classic":
+    if lake_fraction is not None:
+        shore = lake_fraction > 0
+        colour = (np.array([64,118,176])*(.7+.5*sh[shore])[:,None] if map_style == "classic"
+                  else ramp(np.array(water_level), sea_stops)*(.88+.16*sh[shore])[:,None])
+        share = lake_fraction[shore,None]
+        rgb[shore] = rgb[shore]*(1.-share) + colour*share
+    elif map_style == "classic":
         rgb[lake] = np.array([64, 118, 176]) * (0.7 + 0.5 * sh[lake])[:, None]
     else:
         rgb[lake] = (ramp(np.array(water_level), sea_stops)

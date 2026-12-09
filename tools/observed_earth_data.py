@@ -630,6 +630,7 @@ def observed_lakes(raw, names):
     source = _download(URL, raw / FILENAME)
     masks = {h: np.zeros((h, 2*h), np.uint16) for h in (HEIGHT, HEIGHT//2)}
     shares = {h: np.zeros_like(mask, dtype=np.float32) for h, mask in masks.items()}
+    shore_ids = {h: mask.copy() for h, mask in masks.items()}
     ne_names = names['names']['lakes']
     ne_mask = names['masks']['lakes']
     labels, levels = [''], {}
@@ -650,7 +651,7 @@ def observed_lakes(raw, names):
             cv2.fillPoly(patch, paths, 1, shift=8)
             fraction = patch.reshape(ymax-y, 4, xmax-x, 4).mean(axis=(1, 3))
             previous = shares[h][y:ymax, x:xmax]
-            keep = (fraction >= .5) & (fraction > previous)
+            keep = (fraction > 0) & (fraction > previous)
             if not keep.any():
                 continue
             if not name and h == HEIGHT:
@@ -658,11 +659,15 @@ def observed_lakes(raw, names):
                 if overlaps.size > 1 and overlaps[1:].max() > .5 * overlaps.sum():
                     name = ne_names[1 + overlaps[1:].argmax()]
             previous[keep] = fraction[keep]
-            mask[y:ymax, x:xmax][keep] = index
+            shore_ids[h][y:ymax, x:xmax][keep] = index
+            mask[y:ymax, x:xmax][keep & (fraction >= .45)] = index
             placed = True
         if placed:
             labels.append(name)
             levels[index] = float(level)
+    for h, prefix in ((HEIGHT, ''), (HEIGHT//2, 'quick_')):
+        names['masks'][prefix+'lake_shore_id'] = shore_ids[h]
+        names['masks'][prefix+'lake_sixteenths'] = np.rint(shares[h]*16).astype(np.uint8)
     names['masks']['lakes'] = masks[HEIGHT]
     names['names']['lakes'] = labels
     return levels, masks[HEIGHT//2]

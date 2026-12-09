@@ -47,7 +47,8 @@ def saved_check(root, fields):
                        for a in (z,labels,filled,routing))):
             raise ValueError('Remaining-basin fields have invalid shapes, types or values')
         lake_model = fields.get('lake_routing_schema')
-        settled = lake_model is not None and int(np.asarray(lake_model)) == 2
+        observed = lake_model is not None and int(np.asarray(lake_model)) == 3
+        settled = lake_model is not None and int(np.asarray(lake_model)) in (2,3)
         if settled:
             # Lake routing model 2 routes on the settled water surface: the
             # delivered ground, or the lake level over standing water. The
@@ -65,6 +66,24 @@ def saved_check(root, fields):
                          + np.abs(np.spacing(depth.astype(np.float32))).astype(float)
                          + np.abs(np.spacing(routing.astype(np.float32))).astype(float) + 1e-6)
             above = land & (routing > filled + allowance)
+            if observed:
+                # Prescribed lake levels may stand above the spill potential
+                # of the coarse DEM. Verify each surface against its survey
+                # record; an unexplained rise over dry land remains invalid.
+                ids = np.asarray(fields['lake_id'])
+                from .analysis import cells_by_label
+                values, grouped, bounds = cells_by_label(ids)
+                surveyed = {node['id']:node for node in graph.get('lakes',())}
+                for k,id_ in enumerate(values):
+                    if id_ < 0:
+                        continue
+                    node = surveyed[int(id_)]
+                    if node['routing'].get('level_basis') != 'HydroLAKES':
+                        raise ValueError('Missing surveyed lake level')
+                    group = grouped[bounds[k]:bounds[k+1]]
+                    if (abs(routing.ravel()[group]-node['level_m']) > allowance.ravel()[group]).any():
+                        raise ValueError('Lake level differs from its recorded survey')
+                above &= ~wet
             if above.any() and land.all():
                 # With no ocean the filled potential is seeded at the planet's
                 # lowest cell (hydrography._priority_flood_core), so the lake

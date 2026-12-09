@@ -938,6 +938,11 @@ class Hydrology:
             ephemeral = (
                 self.discharge_peak_m3s >= float(
                     cfg.river_min_peak_discharge_m3s))
+            surveyed = getattr(self, "observations", None)
+            if surveyed is not None:
+                # Observations establish the bed even when the seasonal
+                # water balance leaves a reach dry (intermittent regime).
+                ephemeral = ephemeral | surveyed.channels
             active_channel = perennial | seasonal | ephemeral
             is_river = base_channel & active_channel
             self.channel_regime_id = np.zeros((h, w), dtype=np.int8)
