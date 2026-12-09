@@ -155,9 +155,41 @@ def test_import_page_opens_the_lexicon_and_book_import_from_world(atlas_page):
             row.get_by_role("button").click()
             expect(page.locator("#tab-dossier")).to_be_visible()
             page.wait_for_function("state.activeCodexView === 'lexicon'")
-            expect(page.locator("#tab-dossier").get_by_role("heading", name="Lexicon", exact=True)).to_be_visible()
+            expect(page.locator("#tab-dossier").get_by_role("heading", name=re.compile(r"^Lexicon\b"))).to_be_visible()
         else:
             with page.expect_file_chooser() as picker:
                 row.get_by_role("button").click()
             assert picker.value.element.get_attribute("id") == "manuscript-import-file"
             expect(page.locator("#tab-manuscript")).to_be_visible()
+
+
+@pytest.mark.viewports("desktop", reason="the transfer picker dispatches the World heightmap shortcut")
+def test_body_picker_localizes_and_exports_the_submitted_ring(atlas_page):
+    from urllib.parse import parse_qs, urlsplit
+
+    page = _page(atlas_page)
+    # The fixture supplies the saved terrain. Give the picker a planet and a ring
+    # and inspect the request before it reaches that single-body fixture.
+    page.evaluate("""() => {
+      state.activeWorldData.ring_system = {
+        planet: {id: 'planet', name: 'Meridian'}, rings: [{id: 'halo', name: 'Halo'}],
+        active_ring_id: 'planet'
+      };
+      atlasAppSettings.set({appearance: {language: 'de'}});
+    }""")
+    page.route("**/export/heightmap?*", lambda route: route.fulfill(
+        status=200, content_type="image/png", body=b""))
+    page.locator("#btn-open-import-export-atlas").click()
+    dialog = page.locator("#import-export-page")
+    picker = dialog.get_by_role("combobox", name="Zu exportierender Himmelskörper")
+    expect(picker).to_have_value("planet")
+    expect(picker).to_have_attribute("data-tip", re.compile("Habitatring"))
+    picker.select_option("halo")
+    for kind in dialog.locator("input[data-kind]:checked").all():
+        kind.uncheck()
+    dialog.locator('[data-kind="heightmap"]').check()
+    with page.expect_request("**/export/heightmap?*") as request:
+        dialog.locator("#export-layers-download").click()
+    assert parse_qs(urlsplit(request.value.url).query)["ring"] == ["halo"]
+    expect(dialog).to_be_hidden()
+    assert not page.evaluate("AtlasImportExport.selectedBody()")

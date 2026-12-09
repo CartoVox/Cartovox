@@ -6,9 +6,18 @@
   'use strict';
   const doc = root.document;
   if (!doc?.getElementById) return;
-  const t = (key, vars) => (root.AtlasI18n?.t ? root.AtlasI18n.t(key, vars) : key);
+  const t = (key, vars) => (root.AtlasInterfaceLanguage?.t?.(key, vars) ?? key);
 
-  let openWritingTransfer;
+  let submittedBody = '';
+
+  function pickerBody() {
+    const row = doc.getElementById('import-export-ring-row');
+    return row && !row.hidden ? doc.getElementById('import-export-ring-select')?.value || '' : '';
+  }
+
+  function selectedBody() {
+    return dialog()?.open ? pickerBody() : submittedBody;
+  }
 
   function dialog() {
     return doc.getElementById('import-export-page');
@@ -27,17 +36,15 @@
         continue;
       }
       if (box.dataset.exportFocus === 'manuscript-export') {
-        openWritingTransfer('chapter-export');
+        root.AtlasImportExportWriting('chapter-export');
         continue;
       }
       if (box.dataset.exportUrl) {
         const worldId = root.AtlasImportExportWorld?.();
         if (!worldId) continue;
         let url = box.dataset.exportUrl.replaceAll('{id}', encodeURIComponent(worldId));
-        const ringRow = doc.getElementById('import-export-ring-row');
-        const ringSel = doc.getElementById('import-export-ring-select');
-        if (ringRow && !ringRow.hidden && ringSel?.value) {
-          url += `${url.includes('?') ? '&' : '?'}ring=${encodeURIComponent(ringSel.value)}`;
+        if (submittedBody) {
+          url += `${url.includes('?') ? '&' : '?'}ring=${encodeURIComponent(submittedBody)}`;
         }
         root.open(url, '_blank');
         continue;
@@ -90,7 +97,6 @@
   function open(options = {}) {
     const host = dialog();
     if (!host || host.open) return;
-    openWritingTransfer = options.openWritingTransfer;
     syncRingSystem();
     const ticks = new Set(options.ticks || []);
     for (const box of host.querySelectorAll('input[data-kind]')) {
@@ -113,8 +119,12 @@
     const layers = form.querySelector('input[name="layer"]:checked');
     const chosen = selected();
     const host = dialog();
+    const body = pickerBody();
     if (!layers && chosen.length) host?.close();
-    queueMicrotask(() => run(chosen));
+    queueMicrotask(() => {
+      submittedBody = body;
+      try { run(chosen); } finally { submittedBody = ''; }
+    });
   });
 
   dialog()?.addEventListener('click', event => {
@@ -130,11 +140,11 @@
     host?.close();
     queueMicrotask(() => {
       const kind = button.closest('.import-export-kind')?.querySelector('[data-kind]')?.dataset.kind;
-      if (kind === 'lexicon' || kind === 'manuscript') openWritingTransfer(kind === 'lexicon' ? kind : 'chapter-import');
+      if (kind === 'lexicon' || kind === 'manuscript') root.AtlasImportExportWriting(kind === 'lexicon' ? kind : 'chapter-import');
       else if (button.dataset.importTarget) doc.getElementById(button.dataset.importTarget)?.click();
       else doc.querySelector(button.dataset.importSelector)?.click();
     });
   });
 
-  root.AtlasImportExport = Object.freeze({ open });
+  root.AtlasImportExport = Object.freeze({ open, selectedBody });
 }(typeof globalThis !== 'undefined' ? globalThis : this));

@@ -1198,3 +1198,23 @@ def test_the_schematic_setup_counts_the_stations_offers_the_landmasses_and_downl
     assert result["started"] is True and result["hidden"] is True
     assert result["opened"] == ["/api/worlds/world-a/export/schematic-map?format=pdf&network=trade&scope=L5"
                                 "&stations=all&pace=horse&size=a3"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_world_export_uses_the_active_body_after_cancelling_the_transfer_picker():
+    urls = _run("""
+      state.activeWorldData={ring_system:{active_ring_id:'home',rings:[{id:'home'},{id:'outer'}]}};
+      for(const id of ['import-export-page','import-export-ring-row','import-export-ring-select','btn-dl-heightmap-16']){
+        nodes.set(id,control(id));
+      }
+      nodes.get('import-export-page').querySelectorAll=()=>[];
+      nodes.get('import-export-page').open=false;
+      nodes.get('import-export-ring-row').hidden=false;
+      nodes.get('import-export-ring-select').value='outer';
+      const urls=[];
+      const controller=exportsModule.create({...base,openExternal:url=>urls.push(url)});
+      controller.init();
+      await [...nodes.get('btn-dl-heightmap-16').listeners.get('click')][0]({preventDefault(){}});
+      process.stdout.write(JSON.stringify(urls));
+    """)
+    assert urls == ["/api/worlds/world-a/export/heightmap?bits=16&ring=home"]
