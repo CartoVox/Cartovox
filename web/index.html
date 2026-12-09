@@ -920,6 +920,7 @@
             <h2 id="create-start-question" data-i18n="How do you want to begin?">How do you want to begin?</h2>
             <p id="create-start-note" class="side-note"></p>
           </div>
+          <section class="real-earth-card" data-earth-card="create" aria-label="Real Earth" data-i18n-attrs="aria-label"></section>
           <div id="create-start-choices" class="create-start-choices"></div>
           <div class="create-start-foot">
             <button type="button" id="create-start-back"
@@ -10223,6 +10224,7 @@
             <p id="discover-world-intro" data-i18n="Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.">Hand-picked worlds, cities, dungeons, ships, scenes, tabletops and style packs that show what CartoVox can make. Each one is a recipe that makes the same thing on this computer, ready to explore and change.</p>
             <p id="discover-stale" class="discover-stale" hidden data-i18n="These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.">These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.</p>
           </header>
+          <section class="real-earth-card" data-earth-card="discover" aria-label="Real Earth" data-i18n-attrs="aria-label"></section>
           <section class="discover-picks" aria-labelledby="discover-featured-title">
             <h2 id="discover-featured-title" data-i18n="Featured today">Featured today</h2>
             <div id="discover-featured" class="discover-pick-row"></div>
@@ -14048,6 +14050,16 @@
   <script src="app-shell.js" defer></script>
   <script src="app-create-candidates.js" defer></script>
   <script src="app-formatting.js" defer></script>
+  <template id="real-earth-choices">
+    <h3 data-i18n="Real Earth">Real Earth</h3>
+    <p data-i18n="Simulate a new climate and history on Earth’s real terrain.">Simulate a new climate and history on Earth’s real terrain.</p>
+    <label><input type="checkbox" data-earth-names checked> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
+    <div class="real-earth-tiers">
+      <button type="button" class="btn btn-ghost" data-earth-tier="quick"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
+      <button type="button" class="btn btn-ghost" data-earth-tier="full"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
+    </div>
+    <p role="status" data-earth-status hidden></p>
+  </template>
   <template id="sketch-toolbar">
     <div class="sketch-tools" data-disabled-hint="Loading sketches…" hidden>
       <label><span data-i18n="Sketch tool">Sketch tool</span>

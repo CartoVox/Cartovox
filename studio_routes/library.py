@@ -182,6 +182,7 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         "migration": migration,
         # What the imported terrain was: a coastline mask with generated
         # relief, or elevations from the file, and its guide layers.
+        **({"real_earth": saved_raw["real_earth"]} if saved_raw.get("real_earth") else {}),
         "terrain_source": (terrain_provenance(import_report)
                            if saved_raw.get("terrain_heightmap_path") else None),
         "sources": {

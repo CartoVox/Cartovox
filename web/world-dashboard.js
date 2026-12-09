@@ -1001,6 +1001,9 @@
             }[name] || name]));
 
         return `
+          ${data.real_earth ? `<section><h3>${escapeHtml(t('Real Earth'))}</h3>
+            <p>${escapeHtml(t('Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.'))}</p>
+            ${data.real_earth === 'named' ? `<p>${escapeHtml(t('Matched physical features use names from Natural Earth (public domain).'))}</p>` : ''}</section>` : ''}
           <dl class="build-record">
             <dt data-i18n="Seed">Seed</dt><dd>${escapeHtml(String(data.seed ?? t('not recorded')))}</dd>
             <dt data-i18n="Preset">Preset</dt><dd>${escapeHtml(String(data.preset || 'balanced'))}</dd>

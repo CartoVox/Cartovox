@@ -803,6 +803,21 @@ const discoverDomain = workspaceAssets.defer('discover', () => window.AtlasDisco
   startJob: (worldId, options) => generationRunnerDomain.attach(worldId, options),
 }));
 discoverDomain.init();
+for (const card of document.querySelectorAll('[data-earth-card]')) {
+  card.append(document.getElementById('real-earth-choices').content.cloneNode(true));
+  for (const button of card.querySelectorAll('[data-earth-tier]')) {
+    const preview = () => import('./real-earth.js').then(module => module.preview(card, button)).catch(() => {});
+    button.addEventListener('pointerenter', preview);
+    button.addEventListener('focus', preview);
+  }
+  card.addEventListener('click', event => {
+    const button = event.target.closest('[data-earth-tier]');
+    if (button) import('./real-earth.js').then(module => module.build(card, button, {
+      prepareWorld: () => workspaceAssets.prepareGroup('world'),
+      startJob: (id, options) => generationRunnerDomain.attach(id, options),
+    }));
+  });
+}
 document.addEventListener('click', event => {
   const shared = event.target.closest?.('[data-open-shared]');
   if (shared) {

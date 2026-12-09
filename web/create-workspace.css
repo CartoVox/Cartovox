@@ -7189,3 +7189,28 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 .world-setup-dialog footer { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .world-setup-dialog .create-region-columns { display: block; }
 .world-setup-dialog [hidden] { display: none; }
+
+@layer components {
+  .real-earth-card {
+    display: grid;
+    gap: var(--space-2);
+    margin-block: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--rule);
+    border-radius: var(--r-md);
+    background: var(--sheet-2);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .real-earth-card h3, .real-earth-card p { margin: 0; }
+  .real-earth-tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .real-earth-tiers .btn {
+    display: grid;
+    min-width: 0;
+    height: auto;
+    padding: var(--space-2);
+    white-space: normal;
+  }
+  .real-earth-tiers small { font: var(--text-xs)/1.4 var(--mono); }
+  #create-start[data-create-question="purpose"] [data-earth-card] { display: none; }
+}
