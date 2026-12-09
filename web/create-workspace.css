@@ -7226,4 +7226,28 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .real-earth-tiers small { font: var(--text-xs)/1.4 var(--mono); }
   .create-earth-card[hidden] { display: none; }
   .create-earth-card { margin-block: var(--space-2) var(--space-3); }
+  .real-earth-region { display: grid; gap: var(--space-1); min-width: 0; }
+  .real-earth-region select { min-width: 0; max-width: 100%; }
+  .real-earth-box { display: grid; gap: var(--space-1); margin: 0; min-width: 0; }
+  .real-earth-box[hidden] { display: none; }
+  .real-earth-box-map {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-sm);
+    background: var(--sheet-3);
+    aspect-ratio: 2 / 1;
+    touch-action: none;
+  }
+  .real-earth-box-map img { display: block; width: 100%; height: 100%; object-fit: fill; }
+  .real-earth-box-layer { position: absolute; inset: 0; cursor: crosshair; }
+  .real-earth-box-rect {
+    position: absolute;
+    border: 2px solid var(--focus-ring);
+    background: color-mix(in srgb, var(--focus-ring) 18%, transparent);
+    pointer-events: none;
+  }
+  .real-earth-box-rect[hidden] { display: none; }
+  .real-earth-box figcaption { color: var(--ink-2); font: var(--text-xs)/1.45 var(--sans); overflow-wrap: anywhere; }
+  .real-earth-credit { color: var(--ink-2); font: var(--text-xs)/1.45 var(--sans); }
 }

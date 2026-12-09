@@ -14314,14 +14314,36 @@
   <script src="app-formatting.js" defer></script>
   <template id="real-earth-choices">
     <h3 data-i18n="Real Earth">Real Earth</h3>
-    <label title="Generate climate and rivers on Earth’s real terrain." data-i18n-attrs="title"><input type="radio" name="earth-mode" data-earth-mode value="simulated" checked> <strong data-i18n="Simulated Earth">Simulated Earth</strong><br><span data-i18n="Generate climate and rivers on Earth’s real terrain.">Generate climate and rivers on Earth’s real terrain.</span></label>
-    <label title="Use mapped rivers, lakes and land cover with measured climate." data-i18n-attrs="title"><input type="radio" name="earth-mode" data-earth-mode value="observed"> <strong data-i18n="Observed Earth">Observed Earth</strong><br><span data-i18n="Use mapped rivers, lakes and land cover with measured climate.">Use mapped rivers, lakes and land cover with measured climate.</span></label>
-    <p data-i18n="Peoples, settlements and history are generated in both worlds.">Peoples, settlements and history are generated in both worlds.</p>
-    <label title="Use real physical feature names" data-i18n-attrs="title"><input type="checkbox" data-earth-names checked> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
+    <p data-i18n="Simulate a new climate and history on Earth’s real terrain.">Simulate a new climate and history on Earth’s real terrain.</p>
+    <label class="real-earth-region"><span data-i18n="Region">Region</span>
+      <select data-earth-region>
+        <option value="" data-i18n="Whole Earth">Whole Earth</option>
+        <option value="europe" data-i18n="Europe">Europe</option>
+        <option value="africa" data-i18n="Africa">Africa</option>
+        <option value="asia" data-i18n="Asia">Asia</option>
+        <option value="north-america" data-i18n="North America">North America</option>
+        <option value="south-america" data-i18n="South America">South America</option>
+        <option value="oceania" data-i18n="Oceania">Oceania</option>
+        <option value="antarctica" data-i18n="Antarctica">Antarctica</option>
+        <option value="mediterranean" data-i18n="Mediterranean">Mediterranean</option>
+        <option value="box" data-i18n="Draw a box…">Draw a box…</option>
+      </select>
+    </label>
+    <figure class="real-earth-box" data-earth-box hidden>
+      <div class="real-earth-box-map">
+        <img data-earth-box-image src="/api/real-earth/preview?width=720" alt="Earth’s relief" data-i18n-attrs="alt">
+        <div class="real-earth-box-layer" data-earth-box-layer>
+          <div class="real-earth-box-rect" data-earth-box-rect hidden></div>
+        </div>
+      </div>
+      <figcaption data-earth-box-reading role="status" data-i18n="Drag a box on Earth’s map.">Drag a box on Earth’s map.</figcaption>
+    </figure>
+    <label><input type="checkbox" data-earth-names checked> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
     <div class="real-earth-tiers">
       <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build with half-degree cells." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
       <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build with quarter-degree cells." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
     </div>
+    <p class="real-earth-credit" data-i18n="Ground elevations from NOAA ETOPO 2022 (CC0). Climate is simulated, not observed. Peoples, nations and settlements are generated.">Ground elevations from NOAA ETOPO 2022 (CC0). Climate is simulated, not observed. Peoples, nations and settlements are generated.</p>
     <p role="status" data-earth-status hidden></p>
   </template>
   <template id="sketch-toolbar">

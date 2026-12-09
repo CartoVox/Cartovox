@@ -1,0 +1,124 @@
+"""Real Earth's named regions through the region-world path (K5b)."""
+from pathlib import Path
+
+import pytest
+
+from studio_routes import jobs
+from world import earth_regions, job_runners, real_earth
+
+ASSETS = Path(__file__).resolve().parents[1] / 'web/assets/reference'
+
+
+def test_every_named_region_is_a_region_map_size():
+    ids = [row['id'] for row in earth_regions.REGIONS]
+    assert ids == ['europe', 'africa', 'asia', 'north-america', 'south-america',
+                   'oceania', 'antarctica', 'mediterranean']
+    for row in earth_regions.region_rows():
+        region = earth_regions.named(row['id'])
+        assert region['name'] == row['name']
+        assert 10 <= min(region['width_km'], region['height_km'])
+        assert max(region['width_km'], region['height_km']) <= 8000
+        assert earth_regions.size(region)['unit'] == 'km'
+        assert earth_regions.label(region).endswith(' km')
+
+
+def test_a_drawn_box_becomes_a_region_and_bad_boxes_are_refused():
+    region = earth_regions.drawn_box({'west': -10, 'south': 36, 'east': 30, 'north': 60})
+    assert region['id'] == 'box' and region['name'] == 'Drawn region'
+    assert (region['lat'], region['lon']) == (48.0, 10.0)
+    assert 2500 < region['width_km'] < 3200
+    with pytest.raises(earth_regions.EarthRegionError):
+        earth_regions.drawn_box({'west': 10, 'south': 36, 'east': -10, 'north': 60})
+    with pytest.raises(earth_regions.EarthRegionError):
+        earth_regions.drawn_box({'west': 0, 'south': 20, 'east': 1, 'north': 20.01})
+    with pytest.raises(earth_regions.EarthRegionError):
+        earth_regions.clean({'region': 'atlantis'})
+    with pytest.raises(earth_regions.EarthRegionError):
+        earth_regions.clean({'region': 'box', 'box': {'west': 170, 'south': -10,
+                                                      'east': -170, 'north': 10}})
+
+
+def test_the_quote_covers_the_host_and_the_region(monkeypatch):
+    monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
+    monkeypatch.setattr('world.region_maps.machine_room', lambda *_a, **_k: {
+        'disk_free_bytes': 32 << 30, 'disk_total_bytes': 64 << 30,
+        'memory_available_bytes': 32 << 30, 'memory_total_bytes': 32 << 30, 'cpus': 8})
+    europe = earth_regions.named('europe')
+    quick = earth_regions.quote(europe, 'quick', 'standard', room=(32 << 30, 32 << 30))
+    full = earth_regions.quote(europe, 'full', 'standard', room=(32 << 30, 32 << 30))
+    assert full['seconds'] > quick['seconds']
+    assert full['peak_bytes'] >= 10 << 30 and quick['peak_bytes'] >= 4 << 30
+    assert quick['fits'] is True and full['fits'] is True
+
+
+def test_the_host_route_builds_real_earth_and_keeps_the_region_record(tmp_path, monkeypatch):
+    captured = []
+    monkeypatch.setattr(job_runners, 'run_generation', lambda _handle, spec: captured.append(spec))
+    monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
+    monkeypatch.setattr('world.region_maps.machine_room', lambda *_a, **_k: {
+        'disk_free_bytes': 32 << 30, 'disk_total_bytes': 64 << 30,
+        'memory_available_bytes': 32 << 30, 'memory_total_bytes': 32 << 30, 'cpus': 8})
+
+    def launch(job):
+        job.runner(None)
+        return {'world_id': job.world_id}, 200
+
+    context = {'worlds_root': lambda: str(tmp_path), 'launch': launch}
+    response = jobs.post_real_earth({'tier': 'quick', 'region': 'europe', 'seed': 42}, context)
+    assert response.status == 200
+    assert response.body['world_id'] and response.body['region']['id'] == 'europe'
+    spec, = captured
+    assert spec.terrain_bytes == (ASSETS / real_earth.BUNDLE).read_bytes()
+    assert spec.atlas is False and spec.atlas_options['projection'] == 'equirectangular'
+    cfg = job_runners.compose_config(spec, spec.out_dir)[0]
+    assert cfg.real_earth == 'named'
+    record = spec.manifest_extras['region_world']
+    assert record['real_earth'] == {'tier': 'quick', 'physical_names': True}
+    assert record['region'] is None and record['size']['width_km'] == 5000
+    assert record['brief'] == 'Europe'
+
+
+def test_a_region_estimate_does_not_launch_and_prefers_quick_when_full_cannot_fit(monkeypatch):
+    launched = []
+    monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
+    monkeypatch.setattr('world.region_maps.machine_room', lambda *_a, **_k: {
+        'disk_free_bytes': 32 << 30, 'disk_total_bytes': 64 << 30,
+        'memory_available_bytes': 32 << 30, 'memory_total_bytes': 32 << 30, 'cpus': 8})
+    monkeypatch.setattr(jobs, '_launch', lambda _context, job: launched.append(job))
+    response = jobs.post_real_earth({'tier': 'full', 'region': 'africa', 'estimate_only': True},
+                                    {'worlds_root': lambda: '/tmp'})
+    assert response.status == 200 and response.body['cost']['fits'] is True and not launched
+    monkeypatch.setattr('world.job_costs.machine_room', lambda: (5 << 30, 32 << 30))
+    refused = jobs.post_real_earth({'tier': 'full', 'region': 'africa'},
+                                   {'worlds_root': lambda: '/tmp'})
+    assert refused.status == 409 and str(refused.body['cost']['smaller']).startswith('Choose Quick Earth')
+    for request in ({'tier': 'quick', 'region': 'atlantis'},
+                    {'tier': 'quick', 'region': 'box'},
+                    {'tier': 'quick', 'region': 'europe', 'physical_names': 'yes'}):
+        assert jobs.post_real_earth(request, {'worlds_root': lambda: '/tmp'}).status == 400
+
+
+def test_the_preview_is_earth_as_a_small_equirectangular_png():
+    import io
+    from PIL import Image
+    from studio_routes import earth
+    response = earth.get_preview({'width': ['720']})
+    assert response.content_type == 'image/png'
+    with Image.open(io.BytesIO(response.body)) as image:
+        assert image.size == (720, 360)
+    small = earth.get_preview({'width': ['100']})
+    with Image.open(io.BytesIO(small.body)) as image:
+        assert image.size == (180, 90)
+
+
+def test_the_missing_names_are_never_a_silent_region(tmp_path, monkeypatch):
+    monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
+    monkeypatch.setattr('world.region_maps.machine_room', lambda *_a, **_k: {
+        'disk_free_bytes': 32 << 30, 'disk_total_bytes': 64 << 30,
+        'memory_available_bytes': 32 << 30, 'memory_total_bytes': 32 << 30, 'cpus': 8})
+    response = jobs.post_real_earth({'tier': 'quick', 'region': 'box',
+                                     'box': {'west': -10, 'south': 36, 'east': 30, 'north': 60},
+                                     'estimate_only': True}, {'worlds_root': lambda: str(tmp_path)})
+    assert response.status == 200 and response.body['cost']['fits'] is True
+    assert earth_regions.clean({'region': 'box', 'box': {'west': -10, 'south': 36,
+                                                          'east': 30, 'north': 60}})['id'] == 'box'

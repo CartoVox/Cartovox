@@ -1,0 +1,147 @@
+"""Real Earth: a named region and a drawn box from Create (K5b).
+
+The host is Real Earth at Quick, built by the ordinary generation job; when
+it is ready the page frames the chosen region as the world's home map
+through the ordinary region-world route. The two launches are stubbed at
+the server's single job entry, as the one-click Earth journey stubs them;
+the cost, payloads, region record and job hand-off are the real paths.
+"""
+import json
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+from studio_routes import jobs
+from studio_routes.parsers import JsonResponse
+
+pytestmark = pytest.mark.e2e
+
+
+def _stub_server(page, monkeypatch, tier='quick'):
+    started = []
+
+    def launch(_context, job):
+        started.append(job)
+        return JsonResponse({'world_id': 'earth-region-journey', 'status': 'started'})
+
+    monkeypatch.setattr(jobs, '_launch', launch)
+    monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
+    monkeypatch.setattr('world.region_maps.machine_room', lambda *_a, **_k: {
+        'disk_free_bytes': 64 << 30, 'disk_total_bytes': 128 << 30,
+        'memory_available_bytes': 32 << 30, 'memory_total_bytes': 32 << 30, 'cpus': 18})
+    statuses = []
+
+    def status(route):
+        statuses.append(route.request.url)
+        if len(statuses) == 1:
+            route.fulfill(json={'world_id': 'earth-region-journey', 'status': 'completed',
+                                'kind': 'generation', 'progress': 100, 'outputs': {}})
+        else:
+            route.fulfill(json={'world_id': 'earth-region-journey', 'status': 'running',
+                                'kind': 'region_map', 'progress': 3})
+
+    page.route(re.compile(r'.*/api/generate/status\?world_id=earth-region-journey.*'), status)
+    regions = []
+
+    def region(route):
+        regions.append(json.loads(route.request.post_data))
+        route.fulfill(json={'world_id': 'earth-region-journey', 'status': 'started',
+                            'region': 'r0123456789', 'level': 'standard'})
+
+    page.route(re.compile(r'.*/api/worlds/earth-region-journey/region-world$'), region)
+    return started, regions
+
+
+def _open_create(page, atlas_page):
+    atlas_page.open_workspace('create', 'explorer')
+    card = page.locator('[data-earth-card="create"]')
+    expect(card).to_be_visible()
+    return card
+
+
+def _wait_for(predicate, page, timeout=30_000):
+    import time
+    deadline = time.time() + timeout / 1000
+    while not predicate() and time.time() < deadline:
+        page.wait_for_timeout(100)
+    return predicate()
+
+
+@pytest.mark.viewports('desktop', 'laptop', 'compact', 'wide')
+def test_real_earth_europe_from_create(atlas_page, monkeypatch):
+    page = atlas_page.page
+    card = _open_create(page, atlas_page)
+    started, regions = _stub_server(page, monkeypatch)
+    seen = []
+    page.on('request', lambda request: seen.append(request.url))
+    page.on('console', lambda message: seen.append('CONSOLE ' + message.text) if message.type == 'error' else None)
+    select = card.locator('[data-earth-region]')
+    expect(select).to_have_value('')
+    select.select_option('europe')
+    expect(card.locator('[data-earth-box]')).to_be_hidden()
+
+    # Every language keeps the region menu and both tiers whole, not clipped.
+    for language in ('de', 'es', 'fr', 'pl', 'pt', 'en'):
+        page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", language)
+        expect(page.locator('html')).to_have_attribute('lang', language)
+        europe = select.locator('option[value="europe"]')
+        expect(europe).to_have_text(page.evaluate("AtlasInterfaceLanguage.t('Europe')"))
+        assert card.evaluate("""el => [el, ...el.querySelectorAll('label, select, button, strong, span')].every(
+          node => (!node.clientWidth || node.scrollWidth <= node.clientWidth + 1)
+            && (!node.clientHeight || node.scrollHeight <= node.clientHeight + 1))""")
+
+    card.locator('[data-earth-tier="quick"]').focus()
+    expect(card.locator('[data-earth-status]')).to_contain_text('of memory')
+    assert not started
+    with page.expect_response(lambda res: res.url.endswith('/api/real-earth/build')) as reply:
+        card.locator('[data-earth-tier="quick"]').click()
+    payload = json.loads(reply.value.request.post_data)
+    assert payload['region'] == 'europe' and payload['tier'] == 'quick'
+    assert payload['physical_names'] is True
+    assert len(started) == 1 and started[0].kind == 'generation'
+    _wait_for(lambda: len(regions) == 1, page)
+    assert len(regions) == 1, [url for url in seen if '/api/' in url][-20:]
+    body = regions[0]
+    assert body['lat'] == 52 and body['lon'] == 15
+    assert body['width'] == 5000 and body['height'] == 3800
+    assert body['unit'] == 'km' and body['level'] == 'standard'
+    assert 'Europe' in body['name']
+    expect(page.locator('#generation-modal')).to_be_visible()
+
+
+@pytest.mark.viewports('desktop', reason='a pointer drag is the point; one viewport is enough')
+def test_draw_a_box_on_real_earth(atlas_page, monkeypatch):
+    page = atlas_page.page
+    card = _open_create(page, atlas_page)
+    started, regions = _stub_server(page, monkeypatch)
+    card.locator('[data-earth-region]').select_option('box')
+    box = card.locator('[data-earth-box]')
+    expect(box).to_be_visible()
+    image = box.locator('[data-earth-box-image]')
+    image.scroll_into_view_if_needed()
+    frame = image.bounding_box()
+    assert frame and frame['width'] > 200
+    page.mouse.move(frame['x'] + frame['width'] * 0.40, frame['y'] + frame['height'] * 0.38)
+    page.mouse.down()
+    page.mouse.move(frame['x'] + frame['width'] * 0.52, frame['y'] + frame['height'] * 0.52,
+                    steps=8)
+    page.mouse.up()
+    caption = box.locator('[data-earth-box-reading]')
+    expect(caption).to_contain_text('Box:')
+    assert '°W' in caption.inner_text() and '°N' in caption.inner_text()
+
+    state = page.evaluate("""() => { const c = document.querySelector('[data-earth-card="create"]');
+      return {box: c._earthBox, region: c.querySelector('[data-earth-region]').value,
+              caption: c.querySelector('[data-earth-box-reading]').textContent,
+              status: c.querySelector('[data-earth-status]').textContent}; }""")
+    assert state['box'] and state['region'] == 'box'
+    with page.expect_response(lambda res: res.url.endswith('/api/real-earth/build')) as reply:
+        card.locator('[data-earth-tier="quick"]').click()
+    payload = json.loads(reply.value.request.post_data)
+    assert payload['box']['west'] < payload['box']['east']
+    assert payload['box']['south'] < payload['box']['north']
+    assert -180 <= payload['box']['west'] < payload['box']['east'] <= 180
+    assert len(started) == 1
+    _wait_for(lambda: len(regions) == 1, page)
+    assert len(regions) == 1 and regions[0]['width'] > 10

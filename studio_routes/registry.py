@@ -137,6 +137,8 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/usage-report/events", "usage:post_usage_events", "body"),
     ExactRoute("POST", "/api/city-names", "city_world:post_blank_city_names", "body"),
     ExactRoute("GET", "/api/discover", "discover:get_discover"),
+    # Earth's ground as a small map, for the Real Earth card's drawn box.
+    ExactRoute("GET", "/api/real-earth/preview", "earth:get_preview", "query"),
 )
 _BY_KEY = {(route.method, route.path): route for route in EXACT_ROUTES}
 

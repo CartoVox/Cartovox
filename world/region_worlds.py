@@ -72,7 +72,7 @@ LATITUDE_BANDS: Dict[str, Tuple[float, float]] = {
 #: smaller one on a Sketch (the owner's rule, docs/region-worlds.md).
 QUICK_FROM_KM = 1000.0
 #: The host grids, rows by columns (world/generation_quality.py).
-HOST_GRIDS = {"sketch": (180, 360), "quick": (360, 720)}
+HOST_GRIDS = {"sketch": (180, 360), "quick": (360, 720), "full": (720, 1440)}
 #: World-ready medians with plates deferred on the 1.0 reference Mac,
 #: from docs/scientific-evidence/v1-final-qualification-2026-11-20.
 HOST_SECONDS = {"sketch": 15.02, "quick": 27.06}
@@ -630,16 +630,23 @@ def clean_orbit(raw: Any) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 def host_seconds(tier: str) -> float:
-    """Reference wall time for building a host with this installation's solver."""
+    """Reference wall time for building a host with this installation's solver.
+    Full is Real Earth's own Full grid (world/real_earth.py), not a
+    procedural host, so its measured cost is the quote."""
+    if tier == "full":
+        from .real_earth import build_cost
+        return float(build_cost("full", "standard")["seconds"])
     from .transport_kernel import available
     return (HOST_SECONDS if available() else HOST_SECONDS_FALLBACK)[tier]
 
 
-def plan(size: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
+def plan(size: Mapping[str, Any], room: Mapping[str, int], *,
+         tier_override: Optional[str] = None) -> Dict[str, Any]:
     """Each detail level's finest cell and R1's estimate for this machine, on
     the host planet the region will be searched for on; with the host's own
-    build time added to the level's."""
-    tier = host_tier(size)
+    build time added to the level's. ``tier_override`` names a host that is
+    not the size's own (Real Earth's Quick or Full grid)."""
+    tier = tier_override or host_tier(size)
     globe_seconds = host_seconds(tier)
     rows, _cols = HOST_GRIDS[tier]
     world_cell = math.pi * EARTH_RADIUS_KM / rows
@@ -1270,7 +1277,8 @@ def search(world_dir: str, size: Mapping[str, Any], text: Any,
 
 def host_record(size: Mapping[str, Any], level: str, text: Any,
                 latitude_band: Optional[str], choices: Any = None,
-                orbit: Any = None, disc: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                orbit: Any = None, disc: Optional[Mapping[str, Any]] = None,
+                real_earth: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """What a host planet's manifest says before its region is chosen: its
     choices too, the planet's look among them, which the region's crowning
     reads its polity from, and the star and orbit the author set
@@ -1292,6 +1300,8 @@ def host_record(size: Mapping[str, Any], level: str, text: Any,
     if disc:
         record["shape"] = "disc"
         record["disc"] = dict(disc)
+    if real_earth:
+        record["real_earth"] = dict(real_earth)
     return record
 
 

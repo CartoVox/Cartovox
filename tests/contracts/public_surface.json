@@ -457,6 +457,7 @@
     "data:input:data-style-key=series_number": "input",
     "data:input:data-style-key=subjects": "input",
     "data:input:data-style-key=subtitle": "input",
+    "data:select:data-earth-region=": "select",
     "data:select:data-sketch-kind=": "select",
     "data:select:data-style-key=cover_align": "select",
     "data:select:data-style-key=cover_fit": "select",

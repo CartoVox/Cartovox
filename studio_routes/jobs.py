@@ -560,6 +560,64 @@ def post_region_generate(world_id: str, world_dir: str, body: Body,
                                 peoples=None if peoples is None else bool(peoples), body=body)
 
 
+def post_region_earth_tiles(world_id: str, world_dir: str, body: Body,
+                            context: Context) -> JsonResponse:
+    """Start the explicit download of the finer ETOPO 15 arc-second tiles
+    that cover one of this Real Earth region's extents (world/earth_tiles.py).
+
+    The offer is never started by a read: the page asks for the size first
+    (GET …/earth-tiles) and this POST only runs after the author's click.
+    A stopped download keeps its partial files, and the next request resumes
+    them. The response says what will be fetched, so a stale page cannot
+    start an unreported download."""
+    from world import earth_tiles
+    from world.region_maps import read_spec
+    rid = str(_context(context, "_path")())
+    try:
+        raw = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+        if not str(raw.get("real_earth") or ""):
+            return JsonResponse({**error_body(Text(
+                "Only worlds built on Real Earth have finer Earth data to download.")),
+                "reason": "not_real_earth"}, 409)
+        spec = read_spec(world_dir, rid)
+        found = earth_tiles.status(earth_tiles.bounds_for_spec(spec))
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
+    except (OSError, earth_tiles.EarthTilesError, ValueError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    out = {"region": rid, "earth_tiles": found}
+    if found["complete"]:
+        return JsonResponse({**out, "status": "ready"})
+    if body.get("estimate_only") is True:
+        return JsonResponse({**out, "status": "offer",
+                             "cost": {"bytes": found["missing_bytes"],
+                                      "seconds": max(4, found["missing_bytes"] // (2 * 1024 ** 2))}})
+    # The cache lives in the app's data folder: refuse before touching the
+    # network when there is not room for what the offer said it needs.
+    import shutil
+    from world import paths
+    try:
+        free = int(shutil.disk_usage(str(paths.data_root())).free)
+    except OSError:
+        free = 0
+    reserve = 512 * 1024 ** 2
+    if free and found["missing_bytes"] + reserve > free:
+        return JsonResponse({**out, "error": Text(
+            "The finer Earth data needs about {need} and only {free} is free. Free some space and try again.",
+            need=f"{found['missing_bytes'] / 1024 ** 3:.1f} GB",
+            free=f"{free / 1024 ** 3:.1f} GB"), "refused": True}, 409)
+    manifest = load_manifest(world_dir) or {}
+    return _launch(context, JobLaunch(
+        world_id=world_id, seed=manifest.get("seed"),
+        preset=str(manifest.get("preset") or "balanced"),
+        first_line=f"[   0.0s] fetching finer Earth data for region {rid} of {world_id}",
+        first_step=Text("Looking for the finer Earth tiles that cover this region…"),
+        runner=lambda handle: earth_tiles.run_job(handle, world_dir, rid),
+        kind="earth_tiles", cancellable=True, memory_class=LIGHT_MEMORY,
+        world_dir=None, memory_estimate_bytes=128 * 1024 ** 2,
+        started_response=out))
+
+
 def _launch_region_window(world_id: str, world_dir: str, rid: str, level: str, body: Body,
                           context: Context) -> JsonResponse:
     """Finer detail here on a region map: ``level`` built under ``window``
@@ -680,10 +738,15 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
     world, or Quick for a large region, from the region's own choices and
     brief, on the planet chosen, with the star and orbit the author set, with
     the atlas off. Its manifest says it is a region world from the start; the
-    region is chosen once it is built."""
+    region is chosen once it is built.
+
+    ``real_earth`` (``{"tier": "quick"|"full", "physical_names": bool}``)
+    makes the host Real Earth instead: the bundled ETOPO 2022 ground and
+    Earth's planet, with the region path otherwise unchanged."""
     from world import disc_worlds as dw
     from world import region_worlds as rw
     disc = None
+    earth = None
     try:
         if body.get("shape") == "disc":
             # A disc world's globe: sized and shaped so its cap is the disc.
@@ -692,8 +755,21 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
         else:
             size = rw.clean_size(body)
         level = str(body.get("level") or "standard")
+        raw_earth = body.get("real_earth")
+        if raw_earth is not None:
+            if disc is not None or body.get("shape") == "flat":
+                raise rw.RegionWorldError("Real Earth is a globe, not a disc or a flat world")
+            asked = raw_earth if isinstance(raw_earth, Mapping) else {}
+            tier = str(asked.get("tier") or "")
+            names = asked.get("physical_names", True)
+            if tier not in ("quick", "full"):
+                raise rw.RegionWorldError("Choose Quick Earth or Full Earth")
+            if not isinstance(names, bool):
+                raise rw.RegionWorldError("Use real physical names is on or off.")
+            earth = {"tier": tier, "physical_names": names}
         record = rw.host_record(size, level, body.get("brief"), body.get("latitude_band"),
-                                body.get("choices"), body.get("orbit"), disc=disc)
+                                body.get("choices"), body.get("orbit"), disc=disc,
+                                real_earth=earth)
         flat = None
         if body.get("shape") == "flat" and disc is None:
             # A region of a flat world (docs/design/flat-worlds.md section 14):
@@ -708,10 +784,19 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
         return JsonResponse(error_body(exc), 400)
     from world.job_costs import cost, machine_room
 
-    tier = dw.host_tier(disc) if disc else rw.host_tier(size)
-    peak = tier_estimate_bytes(tier)
-    forecast = cost(peak, rw.host_seconds(tier), room=machine_room(),
-                    fallback=Text("Choose a smaller region or free some memory."))
+    tier = earth["tier"] if earth else (dw.host_tier(disc) if disc else rw.host_tier(size))
+    if earth:
+        from world.real_earth import build_cost
+        from world.low_memory import normalize as normalize_memory
+        try:
+            profile = normalize_memory(body.get("memory_profile"))
+        except ValueError as exc:
+            return JsonResponse(error_body(exc), 400)
+        forecast = build_cost(tier, profile)
+    else:
+        peak = tier_estimate_bytes(tier)
+        forecast = cost(peak, rw.host_seconds(tier), room=machine_room(),
+                        fallback=Text("Choose a smaller region or free some memory."))
     checked = precheck(body, forecast)
     if checked is not None:
         return checked
@@ -730,16 +815,33 @@ def post_region_world_host(body: Body, context: Context) -> JsonResponse:
                "tier": tier,
                "brief": rw.host_brief(body.get("brief"), body.get("choices")),
                "planet_profile": planet}
+    terrain = None
+    memory_estimate = None
+    if earth:
+        # Real Earth's own ground and planet, exactly as the one-click build
+        # uses them; the region's name is not a brief and the planet is not
+        # a profile (world/real_earth.py).
+        from world.real_earth import PLANET, foundation
+        request.pop("brief", None)
+        request["planet_profile"] = None
+        request["overrides"] = dict(PLANET)
+        request["atlas_options"] = {"projection": "equirectangular"}
+        terrain = foundation(earth["physical_names"])
+        memory_estimate = forecast["peak_bytes"]
     # The author's own star and orbit win last, as Create's Advanced
     # changes do; none set leaves the request as it always was. A disc's
     # shape and globe win over them.
     if orbit or disc:
-        request["overrides"] = {**dict(orbit or {}), **(dw.host_overrides(disc) if disc else {})}
+        request["overrides"] = {**request.get("overrides", {}), **dict(orbit or {}),
+                                **(dw.host_overrides(disc) if disc else {})}
     if flat:
         request["overrides"] = {**request.get("overrides", {}), **flat}
     name = body.get("name")
     if isinstance(name, str) and name.strip():
         request["name"] = name
+    if earth:
+        return post_generate(request, context, manifest_extras={rw.MANIFEST_KEY: record},
+                             terrain=terrain, memory_estimate_bytes=memory_estimate)
     return post_generate(request, context, manifest_extras={rw.MANIFEST_KEY: record})
 
 
@@ -1454,7 +1556,13 @@ def _run_generation(handle, spec, promise: Mapping[str, Any] | None,
 
 
 def post_real_earth(body: Body, context: Context) -> JsonResponse:
-    """Build the packaged Earth ground with the ordinary saved-world job."""
+    """Build the packaged Earth ground with the ordinary saved-world job.
+
+    A ``region`` (a named continent or sea) or a ``box`` drawn on Earth's
+    map builds the host on that ground and frames the region as the world's
+    home map (world/earth_regions.py, world/region_worlds.py); the browser
+    starts the region map when the host is ready. Without one it is the
+    whole globe, unchanged."""
     import secrets
     from world.low_memory import normalize, validate_run
     from world.real_earth import build_cost, foundation, planet_settings
@@ -1470,7 +1578,31 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
         validate_run(profile, tier=tier, atlas=False)
     except ValueError as exc:
         return JsonResponse(error_body(exc), 400)
-    estimate = build_cost(tier, profile, mode)
+    region_body = body.get("region") not in (None, "", "whole", "earth") or "box" in body
+    if region_body:
+        from world import earth_regions
+        try:
+            region = earth_regions.clean(body)
+        except earth_regions.EarthRegionError as exc:
+            return JsonResponse(error_body(exc), 400)
+        estimate = earth_regions.quote(region, tier, profile)
+        checked = precheck(body, estimate)
+        if checked is not None:
+            return checked
+        if body.get("estimate_only") is True:
+            return JsonResponse({"cost": estimate, "region": region, "stage": "host+region"})
+        name = body.get("name")
+        if not isinstance(name, str) or not name.strip():
+            name = earth_regions.description(region)
+        request = dict(body)
+        request.update({"real_earth": {"tier": tier, "physical_names": names},
+                        "width": region["width"], "height": region["height"], "unit": "km",
+                        "brief": region["name"], "name": name, "memory_profile": profile})
+        response = post_region_world_host(request, context)
+        if response.status != 200:
+            return response
+        return JsonResponse({**response.body, "region": region}, response.status)
+    estimate = build_cost(tier, profile)
     checked = precheck(body, estimate)
     if checked is not None:
         return checked
@@ -3206,6 +3338,10 @@ WORLD_JOB_ROUTES = (
              re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/region-maps/"
                         r"(?P<path>[^/]+)/generate$"),
              post_region_generate),
+    JobRoute("/api/worlds/{world_id}/region-maps/{path}/earth-tiles",
+             re.compile(r"^/api/worlds/(?P<world_id>[^/]+)/region-maps/"
+                        r"(?P<path>[^/]+)/earth-tiles$"),
+             post_region_earth_tiles),
     _world_route("/api/worlds/{world_id}/render-studio/render",
                  "render-studio/render", post_render_studio_render),
     _world_route("/api/worlds/{world_id}/large-map/export", "large-map/export",
