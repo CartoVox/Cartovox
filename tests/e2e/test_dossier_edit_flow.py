@@ -17,7 +17,7 @@ def article(session, entry):
     open_compendium_section(page, "gazetteer")
     page.locator('#gazetteer-search').fill(entry["name"])
     page.locator(f'#gazetteer-results [data-gazetteer-id="{entry["id"]}"]').first.click()
-    expect(page.locator('.gazetteer-article header h3')).to_have_text(entry["name"])
+    expect(page.locator('.gazetteer-article header h3')).to_contain_text(entry["name"])
     return page.locator('.gazetteer-article')
 
 

@@ -11863,6 +11863,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 /* A long dossier's sections, one click each (web/gazetteer.js jumpHtml). */
 .ms-jump { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 0 var(--space-2); }
 .ms-jump-link {
+  min-height: 24px;
   padding: 2px var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm);
   background: transparent; color: var(--ink-2); font: inherit; font-size: var(--text-xs); cursor: pointer;
 }
