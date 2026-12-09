@@ -476,6 +476,7 @@ LOGIC = frozenset({
     "test_map_switch_cache_flow.py",
     "test_map_zoom_seamless_flow.py",
     "test_markets_flow.py",
+    "test_measured_landforms_flow.py",
     "test_memory_allowance_flow.py",
     "test_mention_menu_flow.py",
     "test_merak_import_flow.py",
