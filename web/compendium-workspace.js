@@ -50,7 +50,8 @@
         link.removeAttribute('data-i18n');
       }
       if (link.dataset.view && !link.title && !link.dataset.tip) {
-        link.dataset.tip = t('Read the {name} section of this world’s Compendium.', {name: caption.textContent.trim()});
+        const section = caption.dataset.i18n || caption.textContent.trim();
+        say(() => { link.dataset.tip = t('Read the {name} section of this world’s Compendium.', {name: t(section)}); });
       }
       link.append(icon(authoringIcons[link.id] || sectionIcons[link.dataset.view] || 'lore'), caption);
     }

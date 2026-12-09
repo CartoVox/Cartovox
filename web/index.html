@@ -5052,7 +5052,7 @@
                     <p class="side-note" data-i18n="Scene paper replaces the geographic background; output size sets the longest edge.">Scene paper replaces the geographic background; output size sets the longest edge.</p>
                     <label data-i18n="Starting layout">Starting layout <select id="render-scene-template"><option value="blank" data-i18n="Scene paper">Scene paper</option><option value="hall" data-i18n="Keep interior">Keep interior</option><option value="camp" data-i18n="Woodland encounter">Woodland encounter</option><option value="village" data-i18n="Village square">Village square</option><option value="place" data-i18n="From the linked place">From the linked place</option><option value="cave" data-i18n="Inside the linked cave, from its rock">Inside the linked cave, from its rock</option></select></label>
                     <label id="render-scene-season-row" hidden><span data-i18n="Season">Season</span> <select id="render-scene-season" title="Winter lays snow and ice where the place is cold enough, spring mud and high water, autumn turning leaves" data-i18n-attrs="title"><option value="" data-i18n="As the year runs">As the year runs</option><option value="spring" data-i18n="Spring">Spring</option><option value="summer" data-i18n="Summer">Summer</option><option value="autumn" data-i18n="Autumn">Autumn</option><option value="winter" data-i18n="Winter">Winter</option></select></label>
-                    <button id="btn-scene-create" type="button" class="btn btn-ghost btn-sm" data-i18n="Use scene paper and add layout">Use scene paper and add layout</button>
+                    <button id="btn-scene-create" type="button" class="btn btn-ghost btn-sm" data-i18n="Use scene paper and add layout" data-i18n-attrs="title" title="Set up the scene paper and add the objects from the chosen layout.">Use scene paper and add layout</button>
                     <div class="render-row">
                       <label data-i18n="Paper">Paper <input id="render-scene-background" type="color" value="#ddd3bd"></label>
                       <label data-i18n="Canvas proportions">Canvas proportions <select id="render-scene-canvas"><option value="wide" data-i18n="Wide 2:1">Wide 2:1</option><option value="landscape" data-i18n="Landscape 3:2">Landscape 3:2</option><option value="square" data-i18n="Square 1:1">Square 1:1</option><option value="portrait" data-i18n="Portrait 2:3">Portrait 2:3</option><option value="tall" data-i18n="Tall 1:2">Tall 1:2</option><option value="custom" data-i18n="Other proportions">Other proportions</option></select></label>
@@ -5069,7 +5069,7 @@
                       <label data-i18n="Floor shown">Floor shown <select id="render-scene-level" title="The floor the canvas shows, renders and exports to a tabletop; the floor below is shown faintly to line things up" data-i18n-attrs="title"><option value="0" data-i18n="Ground floor">Ground floor</option></select></label>
                       <button id="btn-floor-add" type="button" class="btn btn-ghost btn-sm" title="A new drawing layer one floor up, shown at once" data-i18n="Add a floor above" data-i18n-attrs="title">Add a floor above</button>
                     </div>
-                    <button id="btn-scene-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply scene settings">Apply scene settings</button>
+                    <button id="btn-scene-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply scene settings" data-i18n-attrs="title" title="Apply the chosen canvas, background and grid settings to the scene.">Apply scene settings</button>
                     <p id="render-scene-status" class="side-note" role="status"></p>
                     <details class="render-scene-sun">
                       <summary data-i18n="Height and shadow">Height and shadow</summary>
@@ -5197,7 +5197,7 @@
                       <label data-i18n="Mask strength">Mask strength <input id="render-mask-opacity" type="number" min="0" max="1" step="0.001" value="1"></label>
                     </div>
                     <p id="render-mask-status" class="side-note" role="status"></p>
-                    <button id="btn-mask-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear selected object mask">Clear selected object mask</button>
+                    <button id="btn-mask-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear selected object mask" data-i18n-attrs="title" title="The object shows whole again. Undo brings the masks back.">Clear selected object mask</button>
                   </details>
                   <details data-disabled-hint="Select an unlocked path or polygon to edit its points."><summary data-i18n="Curve and point editing">Curve and point editing</summary>
                     <label data-i18n="Active anchor">Active anchor <select id="render-curve-anchor"></select></label>
@@ -5229,14 +5229,14 @@
                     <div class="render-row">
                       <label data-i18n="Layer name">Layer name <input id="render-layer-name" maxlength="80" value="Base"></label>
                       <label data-i18n="On floor">On floor <input id="render-layer-level" type="number" min="-5" max="10" step="1" value="0" title="0 is the ground floor, 1 the floor above, -1 the cellar" data-i18n-attrs="title"></label>
-                      <button id="btn-layer-rename" type="button" class="btn btn-ghost btn-sm" data-i18n="Rename layer">Rename layer</button>
+                      <button id="btn-layer-rename" type="button" class="btn btn-ghost btn-sm" data-i18n="Rename layer" data-i18n-attrs="title" title="Give the active drawing layer the name entered above.">Rename layer</button>
                     </div>
                     <div class="btn-row">
                       <button id="btn-layer-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add drawing layer" data-i18n-attrs="title" title="Create a separate drawing layer for artwork in this composition.">Add drawing layer</button>
                       <button id="btn-layer-up" data-disabled-hint="This layer is already at the top." type="button" class="btn btn-ghost btn-sm" data-i18n="Raise layer" data-i18n-attrs="title" title="Place the active layer in front of the next one in the stack.">Raise layer</button>
                       <button id="btn-layer-down" data-disabled-hint="This layer is already at the bottom." type="button" class="btn btn-ghost btn-sm" data-i18n="Lower layer" data-i18n-attrs="title" title="Place the active layer behind the next one in the stack.">Lower layer</button>
-                      <button id="btn-layer-move" data-disabled-hint="Select unlocked objects and choose an unlocked drawing layer." type="button" class="btn btn-ghost btn-sm" data-i18n="Move selection to layer">Move selection to layer</button>
-                      <button id="btn-layer-remove" type="button" class="text-btn" data-i18n="Remove layer, keep objects">Remove layer, keep objects</button>
+                      <button id="btn-layer-move" data-disabled-hint="Select unlocked objects and choose an unlocked drawing layer." type="button" class="btn btn-ghost btn-sm" data-i18n="Move selection to layer" data-i18n-attrs="title" title="Transfer the selected objects to the active drawing layer.">Move selection to layer</button>
+                      <button id="btn-layer-remove" type="button" class="text-btn" data-i18n="Remove layer, keep objects" data-i18n-attrs="title" title="Delete this layer and its paint strokes, moving its objects to the base layer.">Remove layer, keep objects</button>
                     </div>
                     <div class="render-row">
                       <label data-i18n="Show layer"><input id="render-layer-visible" type="checkbox" checked> Show layer</label>
@@ -5255,7 +5255,7 @@
                         <label data-i18n="Mask strength">Mask strength <input id="render-layer-mask-opacity" type="number" min="0" max="1" step="0.001" value="1"></label>
                       </div>
                       <p id="render-layer-mask-status" class="side-note" role="status"></p>
-                      <button id="btn-layer-mask-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear active layer mask">Clear active layer mask</button>
+                      <button id="btn-layer-mask-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear active layer mask" data-i18n-attrs="title" title="The whole layer becomes visible again. Undo restores its mask.">Clear active layer mask</button>
                     </details>
                     <p id="render-layer-status" role="status"></p>
                     <details id="render-layer-tree-controls"><summary data-i18n="Layer tree">Layer tree</summary>
@@ -5264,7 +5264,7 @@
                       <div class="render-row">
                         <label data-i18n="New group name">New group name <input id="render-tree-group-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name" data-i18n-attrs="placeholder"></label>
                         <button id="btn-tree-group-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add empty group" data-i18n-attrs="title" title="Create an empty group to organise the drawing layers.">Add empty group</button>
-                        <button id="btn-tree-group-remove" type="button" class="text-btn" data-i18n="Remove empty group">Remove empty group</button>
+                        <button id="btn-tree-group-remove" type="button" class="text-btn" data-i18n="Remove empty group" data-i18n-attrs="title" title="Delete this empty group from the layer tree.">Remove empty group</button>
                       </div>
                       <p class="side-note" data-i18n="An empty group goes inside the focused group, or at the top of the active layer.">An empty group goes inside the focused group, or at the top of the active layer.</p>
                       <p id="render-layer-tree-status" role="status" aria-live="polite"></p>
@@ -5473,11 +5473,11 @@
                         <label data-i18n="Tint strength (%)">Tint strength (%) <input id="structure-link-tint-strength" type="number" min="0" max="100" step="0.001" value="0"></label>
                       </div>
                       <div class="btn-row">
-                        <button id="btn-structure-link-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply to this copy">Apply to this copy</button>
-                        <button id="btn-structure-link-update" type="button" class="btn btn-ghost btn-sm" data-i18n="Update this copy">Update this copy</button>
-                        <button id="btn-structure-links-update-map" type="button" class="btn btn-ghost btn-sm" data-i18n="Update all copies on this map">Update all copies on this map</button>
+                        <button id="btn-structure-link-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply to this copy" data-i18n-attrs="title" title="Apply the displayed position and appearance settings to this linked copy.">Apply to this copy</button>
+                        <button id="btn-structure-link-update" type="button" class="btn btn-ghost btn-sm" data-i18n="Update this copy" data-i18n-attrs="title" title="Bring this copy up to date with its saved library structure.">Update this copy</button>
+                        <button id="btn-structure-links-update-map" type="button" class="btn btn-ghost btn-sm" data-i18n="Update all copies on this map" data-i18n-attrs="title" title="Refresh all linked copies on this map from their saved library structures.">Update all copies on this map</button>
                         <button id="btn-structure-link-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save this copy to the library" data-i18n-attrs="title" title="Saves the copy’s parts as the structure’s new version.">Save this copy to the library</button>
-                        <button id="btn-structure-link-detach" type="button" class="text-btn" data-i18n="Detach as a plain copy">Detach as a plain copy</button>
+                        <button id="btn-structure-link-detach" type="button" class="text-btn" data-i18n="Detach as a plain copy" data-i18n-attrs="title" title="Keep the artwork on this map and stop following changes to the library structure.">Detach as a plain copy</button>
                       </div>
                       <p id="structure-links-status" role="status"></p>
                       <button id="btn-structure-links-undo-remote" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Undo the update in other maps">Undo the update in other maps</button>
@@ -5504,10 +5504,10 @@
                       </div>
                       <div class="btn-row">
                         <button id="btn-library-metadata" type="button" class="btn btn-ghost btn-sm" data-i18n="Save name and tags" data-i18n-attrs="title" title="Save the edited details with the selected library entry.">Save name and tags</button>
-                        <button id="btn-library-load" type="button" class="btn btn-ghost btn-sm" data-i18n="Load saved structure">Load saved structure</button>
-                        <button id="btn-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved structure">Export saved structure</button>
-                        <button id="btn-library-replace" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selection over this structure">Save selection over this structure</button>
-                        <button id="btn-library-update-copies" type="button" class="btn btn-ghost btn-sm" data-i18n="Update linked copies everywhere">Update linked copies everywhere</button>
+                        <button id="btn-library-load" type="button" class="btn btn-ghost btn-sm" data-i18n="Load saved structure" data-i18n-attrs="title" title="Load a kit piece, saved structure or structure file. Loading does not change your map.">Load saved structure</button>
+                        <button id="btn-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved structure" data-i18n-attrs="title" title="Download the selected structure as a file you can use on another map.">Export saved structure</button>
+                        <button id="btn-library-replace" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selection over this structure" data-i18n-attrs="title" title="Save the selected objects as the next version of this library structure.">Save selection over this structure</button>
+                        <button id="btn-library-update-copies" type="button" class="btn btn-ghost btn-sm" data-i18n="Update linked copies everywhere" data-i18n-attrs="title" title="Review and update copies linked to this structure across maps.">Update linked copies everywhere</button>
                         <button id="btn-library-trash" type="button" class="text-btn" data-i18n="Move structure to trash" data-i18n-attrs="title" title="Move the selected library entry to the Trash, where you can restore it.">Move structure to trash</button>
                         <button id="btn-library-restore" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Restore structure" data-i18n-attrs="title" title="Return this entry from the Trash to the active library.">Restore structure</button>
                         <button id="btn-library-delete" type="button" class="text-btn" hidden data-i18n="Remove permanently" data-i18n-attrs="title" title="Permanently delete this entry from the library’s Trash.">Remove permanently</button>
@@ -5521,7 +5521,7 @@
                   </details>
                   <details id="render-object-style-controls" data-disabled-hint="Select an object on the canvas first."><summary data-i18n="Copy artwork style">Copy artwork style</summary>
                     <p class="side-note" data-i18n="Copy the active object’s style, then select what to restyle.">Copy the active object’s style, then select what to restyle.</p>
-                    <div class="render-row"><button id="btn-style-copy" type="button" class="btn btn-ghost btn-sm" data-i18n="Copy active object style" data-i18n-attrs="title" title="Copy the active object’s style, then select what to restyle.">Copy active object style</button><button id="btn-style-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear copied style">Clear copied style</button></div>
+                    <div class="render-row"><button id="btn-style-copy" type="button" class="btn btn-ghost btn-sm" data-i18n="Copy active object style" data-i18n-attrs="title" title="Copy the active object’s style, then select what to restyle.">Copy active object style</button><button id="btn-style-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear copied style" data-i18n-attrs="title" title="Discard the style you copied for reuse on other objects.">Clear copied style</button></div>
                     <p id="render-style-source" role="status"></p>
                     <fieldset><legend data-i18n="Style properties to paste">Style properties to paste</legend>
                       <label data-i18n="Colours (ink and fill)"><input id="render-style-colors" type="checkbox" checked> Colours (ink and fill)</label>
@@ -5546,7 +5546,7 @@
                       </div>
                       <select id="style-library-list" size="5" aria-label="Saved styles" data-i18n-attrs="aria-label"></select>
                       <p id="style-library-info" class="side-note"></p>
-                      <button id="btn-style-library-use" type="button" class="btn btn-ghost btn-sm" data-i18n="Use this style">Use this style</button>
+                      <button id="btn-style-library-use" type="button" class="btn btn-ghost btn-sm" data-i18n="Use this style" data-i18n-attrs="title" title="Load this saved style so you can apply its settings to selected artwork.">Use this style</button>
                       <div class="render-row">
                         <label data-i18n="Saved name">Saved name <input id="style-library-name" type="text" maxlength="80"></label>
                         <label data-i18n="Saved tags">Saved tags <input id="style-library-tags" type="text" maxlength="160"></label>
@@ -5558,7 +5558,7 @@
                         <button id="btn-style-library-delete" type="button" class="text-btn" hidden data-i18n="Remove permanently" data-i18n-attrs="title" title="Permanently delete this entry from the library’s Trash.">Remove permanently</button>
                       </div>
                       <div class="render-row">
-                        <button id="btn-style-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved styles">Export saved styles</button>
+                        <button id="btn-style-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved styles" data-i18n-attrs="title" title="Download a file containing the whole library for use on another device.">Export saved styles</button>
                         <label data-i18n="Import saved styles">Import saved styles <input id="style-library-import" type="file" accept=".json,application/json"></label>
                       </div>
                       <p id="style-library-status" role="status"></p>
@@ -5606,17 +5606,17 @@
                     <p class="side-note" data-i18n="A mask stays where it was drawn while the artwork beneath it moves.">A mask stays where it was drawn while the artwork beneath it moves.</p>
                     <div class="render-row">
                       <label data-i18n="Mask name">Mask name <input id="render-clip-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name" data-i18n-attrs="placeholder"></label>
-                      <button id="btn-clip-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selected shape as a mask">Save selected shape as a mask</button>
+                      <button id="btn-clip-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selected shape as a mask" data-i18n-attrs="title" title="Keep the selected shape as a reusable clipping outline for artwork.">Save selected shape as a mask</button>
                     </div>
                     <label data-i18n="Saved mask">Saved mask <select id="render-clip-mask" data-disabled-hint="Save a shape as a mask first." aria-describedby="render-clip-status"></select></label>
                     <div class="render-row">
-                      <button id="btn-clip-objects" data-disabled-hint="Choose a saved mask and select unlocked objects." type="button" class="btn btn-ghost btn-sm" data-i18n="Clip selected objects">Clip selected objects</button>
-                      <button id="btn-clip-group" data-disabled-hint="Choose a saved mask and select an unlocked group." type="button" class="btn btn-ghost btn-sm" data-i18n="Clip selected group">Clip selected group</button>
-                      <button id="btn-clip-release" type="button" class="btn btn-ghost btn-sm" data-i18n="Remove clipping from selection">Remove clipping from selection</button>
+                      <button id="btn-clip-objects" data-disabled-hint="Choose a saved mask and select unlocked objects." type="button" class="btn btn-ghost btn-sm" data-i18n="Clip selected objects" data-i18n-attrs="title" title="Draw the selected objects only inside the chosen mask.">Clip selected objects</button>
+                      <button id="btn-clip-group" data-disabled-hint="Choose a saved mask and select an unlocked group." type="button" class="btn btn-ghost btn-sm" data-i18n="Clip selected group" data-i18n-attrs="title" title="Clip the entire selected group to the chosen mask as one picture.">Clip selected group</button>
+                      <button id="btn-clip-release" type="button" class="btn btn-ghost btn-sm" data-i18n="Remove clipping from selection" data-i18n-attrs="title" title="Show the selected artwork in full and keep its mask for other objects.">Remove clipping from selection</button>
                     </div>
                     <div class="render-row">
-                      <button id="btn-clip-rename" data-disabled-hint="Choose a saved mask first." type="button" class="btn btn-ghost btn-sm" data-i18n="Rename mask">Rename mask</button>
-                      <button id="btn-clip-delete" type="button" class="text-btn" data-i18n="Delete mask and unclip its artwork">Delete mask and unclip its artwork</button>
+                      <button id="btn-clip-rename" data-disabled-hint="Choose a saved mask first." type="button" class="btn btn-ghost btn-sm" data-i18n="Rename mask" data-i18n-attrs="title" title="Set the selected clipping mask’s name to the text in the field.">Rename mask</button>
+                      <button id="btn-clip-delete" type="button" class="text-btn" data-i18n="Delete mask and unclip its artwork" data-i18n-attrs="title" title="Remove this mask and show all artwork that used it in full.">Delete mask and unclip its artwork</button>
                       <label data-i18n="Outline the saved mask in the editor"><input id="render-clip-outline" type="checkbox"> Outline the saved mask in the editor</label>
                     </div>
                     <p id="render-clip-status" role="status" aria-live="polite"></p>
@@ -5727,7 +5727,7 @@
                       <button id="btn-render-place-reset" type="button" class="text-btn" data-i18n="Reset this label">Reset this label</button>
                     </div>
                   </fieldset>
-                  <button id="btn-render-place-clear" type="button" class="text-btn" data-i18n="Reset all place labels">Reset all place labels</button>
+                  <button id="btn-render-place-clear" type="button" class="text-btn" data-i18n="Reset all place labels" data-i18n-attrs="title" title="Every place returns to its saved name and automatic lettering.">Reset all place labels</button>
                   <p id="render-place-status" class="side-note" role="status"></p>
                 </details>
 
@@ -5743,12 +5743,12 @@
                     </div>
                     <label data-i18n="Text on this map">Text on this map <input id="render-feature-label-text" type="text" maxlength="160" required></label>
                     <p id="render-feature-label-evidence" class="side-note" data-i18n="Open a saved geographic world to inspect its feature paths.">Open a saved geographic world to inspect its feature paths.</p>
-                    <button type="button" id="btn-render-feature-label" class="btn btn-ghost btn-sm" data-i18n="Add feature label">Add feature label</button>
+                    <button type="button" id="btn-render-feature-label" class="btn btn-ghost btn-sm" data-i18n="Add feature label" data-i18n-attrs="title" title="Add this feature’s lettering to the map while keeping its saved name.">Add feature label</button>
                     <p id="render-feature-label-status" class="side-note" role="status" data-i18n="Saved features load when this map opens.">Saved features load when this map opens.</p>
                   </details>
                   <div id="render-captions"></div>
                   <div class="btn-row">
-                    <button type="button" id="btn-render-add-caption" class="btn btn-ghost btn-sm" data-i18n="Add caption">Add caption</button>
+                    <button type="button" id="btn-render-add-caption" class="btn btn-ghost btn-sm" data-i18n="Add caption" data-i18n-attrs="title" title="Add a text caption to this map composition.">Add caption</button>
                   </div>
                 </details>
 
