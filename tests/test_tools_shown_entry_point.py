@@ -79,11 +79,11 @@ def test_every_place_essentials_holds_back_ends_in_a_more_entry(page):
                 holder.parentElement.lastElementChild === holder];
       })""")
     assert sorted(entries) == sorted([
-        # Seven tools, the Coast Lab since db802710 and the Cataclysm Lab
-        # (1.0.2). UF21 merged the Climate Lab into the one Climate place,
-        # which stays in Essentials beside Measure. Seven codex sections:
-        # main already showed seven (lore import is the last), so the old six
-        # here was stale and failing on origin/main too.
+        # Tools: six from the audit, plus the Coast Lab (db802710) and the
+        # Cataclysm Lab (1.0.2), less the Climate Lab, merged into the one
+        # Climate place in Essentials (UF21). Compendium: six from the audit,
+        # plus World facts, a reference page held back beside the Physical
+        # dossier (c45ef0c67).
         ["tools", "More tools · 7", True],
         ["view", "More view controls · 1", True],
         ["codex", "More sections · 7", True],
