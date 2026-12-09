@@ -14,10 +14,10 @@ the author sees on Earth's map, not a claim that the continent ends there.
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, Mapping, Optional
 from pathlib import Path
+from typing import Any, Dict, Mapping, Optional
 
-from .ui_text import Text
+from .ui_text import Joined, Text, sidecars
 
 KM_PER_DEG = math.pi * 6371.0 / 180.0
 EARTH_RADIUS_KM = 6371.0
@@ -172,9 +172,11 @@ REGION_MEASUREMENTS = {
 FALLBACK_HOST = {"quick": (343.6, 3.10)}
 
 
-def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=None, worlds_root=None) -> dict:
+def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=None, worlds_root=None,
+          earth_mode="simulated") -> dict:
     """Price one globe and one regional build on the chosen machine."""
     from . import real_earth, region_maps
+    from .generation_preflight import _duration
     from .generation_quality import TIER_MINIMUMS
     from .job_costs import cost
     from .region_worlds import PEOPLES_SECONDS
@@ -201,7 +203,8 @@ def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=No
     steps = region_maps.frame_steps(shape, region_maps.level_chain(cell, shape.side_km, LEVEL))
     estimate = region_maps.estimate(steps, machine)
     region_seconds, region_gib = REGION_MEASUREMENTS.get(tier, {}).get(row["id"], (0, 0))
-    host_seconds, host_gib = (0, 0) if available() else FALLBACK_HOST.get(tier, (0, 0))
+    fallback_run = earth_mode == "simulated" and profile == "standard" and not available()
+    host_seconds, host_gib = FALLBACK_HOST.get(tier, (0, 0)) if fallback_run else (0, 0)
     globe_time = max(host["seconds"], host_seconds)
     region_time = estimate["seconds"] + PEOPLES_SECONDS
     if region_seconds:
@@ -218,6 +221,8 @@ def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=No
     fallback = (Text("Choose Quick Earth or a smaller region, or free some memory.") if tier == "full"
                 else Text("Choose a smaller region or free some memory."))
     forecast = cost(peak, seconds, room=room, fallback=fallback)
+    forecast["text"] = Joined([forecast["text"], Text("Globe {globe}, then region {region}.",
+                                                       globe=_duration(globe_time), region=_duration(region_time))])
     forecast["stages"] = {"host_seconds": round(globe_time, 1), "region_seconds": round(region_time, 1),
                           "region_workers": estimate["workers"], "region_disk_bytes": estimate["disk_bytes"]}
     refusal = estimate.get("refusal") or {}
@@ -226,7 +231,7 @@ def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=No
                      size=region_maps._gb(refusal["needed_bytes"]))
         forecast.update(fits=False, error=str(error))
         forecast["i18n"]["error"] = error.message()
-    return forecast
+    return sidecars(forecast)
 
 
 def description(row: Mapping[str, Any]) -> str:

@@ -1494,6 +1494,7 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
             region = earth_regions.clean(body)
             from world.paths import worlds_root
             estimate = earth_regions.quote(region, tier, profile, host=host_cost,
+                                          earth_mode=body.get("earth_mode", "simulated"),
                                           worlds_root=context.get("worlds_root", worlds_root)())
         except earth_regions.EarthRegionError as exc:
             return JsonResponse(error_body(exc), 400)
