@@ -139,6 +139,7 @@
         ['btn-open-current-map', 'Open this map'], ['map-download-key', 'Key on the image'],
         ['btn-dl-large-map', 'Large map'], ['btn-dl-greyscale', 'Greyscale'],
         ['btn-dl-planet-picture', 'Planet picture'], ['btn-dl-planet-turntable', 'Spinning globe'],
+        ['btn-dl-seasonal-plates', 'Seasonal plates'],
         ['btn-dl-map-pack', 'Map pack'], ['export-all-formats', 'All formats']]],
       ['projections', [['btn-dl-stretched', 'Stretched'], ['btn-dl-mercator', 'Web Mercator'],
         ['btn-dl-mercator-shown', 'Mercator as shown'], ['btn-dl-equal-earth', 'Equal Earth'],
@@ -163,6 +164,7 @@
         ['btn-dl-roll20-pack', 'Roll20 pack'], ['btn-dl-print-tiles', 'Interlocking map tiles']]],
       ['terrain', [['btn-dl-heightmap-16', 'Heightmap, 16-bit'], ['btn-dl-heightmap-8', 'Heightmap, 8-bit'],
         ['btn-dl-heightmap-bed', 'Heightmap under the ice'], ['btn-dl-terrain-kit', 'Terrain kit'],
+        ['btn-dl-layer-zip', 'Layer ZIP'],
         ['btn-dl-engine-pack', 'Game engine pack'], ['btn-dl-glb', 'Terrain, glTF'],
         ['btn-dl-obj', 'Terrain, OBJ'], ['btn-dl-stl', 'Terrain, STL'],
         ['btn-dl-print-stl', 'Printable terrain or globe']]],
@@ -198,6 +200,7 @@
     const codex = [
       ['overview', 'Overview'], ['questions', 'Questions this world raises', false],
       ['story_hooks', 'Story hooks'], ['lands', 'Lands'], ['gazetteer', 'Gazetteer'],
+      ['maps', 'Maps'],
       ['realms', 'Realms & geopolitics'], ['cultures', 'Cultures'], ['charts', 'World charts'],
       ['world_facts', 'World facts', false],
       ['timeline', 'History'], ['religions', 'Faith questions'],

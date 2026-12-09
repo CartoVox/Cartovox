@@ -440,6 +440,9 @@
       if (world) context.primeGazetteer?.();
       if (view === 'timeline') { context.renderHistory(); return; }
       if (view === 'charts') { context.renderCharts?.(); return; }
+      // Maps are read by era: the world as built, or the Chronicle's eras
+      // with the map each is read on and its own events.
+      if (view === 'maps') { context.renderMaps?.(); return; }
       if (view === 'world_facts') { context.renderWorldFacts?.(); return; }
       if (view === 'lore_import') { context.renderLoreImport?.(); return; }
       // The author's lore by category and scope renders itself: it is a set

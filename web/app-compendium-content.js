@@ -119,6 +119,7 @@
         // its first drawing rather than with the Library.
         let charts = null;
         let history;
+        let maps = null;
         const renderHistory = () => {
           history ||= window.AtlasCompendiumHistory.create({document, state, chronicle: services.chronicleDomain,
             host: elements.dossierContent, confirm: actions.requestConfirmation,
@@ -127,6 +128,30 @@
         };
         const worldCharts = () => (charts ||= window.AtlasWorldCharts.create({document, state,
           fetch: (...args) => window.fetch(...args), host: () => elements.dossierContent}));
+        // The maps page reads the saved map catalogue and the Chronicle, and
+        // keeps its era choice in this browser, by world (web/compendium-maps.js).
+        const compendiumMaps = () => (maps ||= window.AtlasCompendiumMaps.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          host: () => elements.dossierContent,
+          escapeHtml: actions.escapeHtml,
+          views: () => state.mapCatalog || [],
+          groups: () => state.mapCatalogGroups || [],
+          mapViewUrl: view => services.mapCatalogDomain?.mapViewUrl?.(view) || view?.url || '',
+          thumbnailUrl: view => window.AtlasMapCatalog?.thumbnailUrl?.(state.activeWorldId, view) || '',
+          keyColours: view => window.AtlasMapCatalog?.keyColours?.(view) || [],
+          openMapView: viewId => {
+            actions.switchTab('studio');
+            services.mapCatalogDomain?.selectMapView?.(viewId);
+          },
+          openChronicleEra: async eraId => {
+            await services.chronicleDomain.load();
+            await actions.switchTab('chronicle');
+            return services.chronicleDomain.selectEra(eraId, {readByEra: true});
+          },
+          announce: actions.announceInteraction,
+        }));
         return window.AtlasCodexBrowser.create({
           document,
           state,
@@ -168,6 +193,7 @@
           },
           renderHistory,
           renderCharts: () => worldCharts().render(),
+          renderMaps: () => compendiumMaps().render(),
           renderWorldFacts: () => window.AtlasWorldFacts.instance.renderCompendium(elements.dossierContent),
           renderLoreImport: () => services.loreImportDomain.render(),
           renderBulkRename: () => { services.codexBulkRenameDomain.init(); services.codexBulkRenameDomain.render(); },
