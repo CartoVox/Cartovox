@@ -776,3 +776,22 @@ def test_a_ring_asks_for_a_texture_twice_its_box_and_never_the_example_globe():
     # Loaded with the title's other living parts, before the backdrop.
     assert INDEX.index('<script src="title-ring.js"') < INDEX.index('<script src="title-backdrop.js"')
     assert '<canvas id="title-ring-canvas"></canvas>' in INDEX
+
+
+@pytest.mark.skipif(not NODE, reason="Node loads the title renderer")
+def test_title_spin_decay_is_independent_of_frame_rate_and_torus_closes():
+    subprocess.run([NODE, "-e", """
+      const assert = require('node:assert/strict');
+      const {coast} = require('./web/title-backdrop.js');
+      const a = coast(-0.01, 60), b = coast(-0.01, 20), c = coast(b.velocity, 40);
+      assert.ok(Math.abs(a.angle - b.angle - c.angle) < 1e-12);
+      assert.ok(Math.abs(a.velocity - c.velocity) < 1e-12);
+      assert.ok(Math.abs(coast(0.01, 2000).velocity) < 0.00003);
+      const {torusMesh, STRIDE} = require('./web/title-ring.js');
+      const {points, triangles} = torusMesh(0.4, 12, 8);
+      assert.equal(points.length, 13 * 9 * STRIDE);
+      assert.equal(triangles.length, 12 * 8 * 6);
+      for (let j = 0; j <= 8; ++j)
+        for (let k = 0; k < 3; ++k)
+          assert.ok(Math.abs(points[j*STRIDE+k] - points[(108+j)*STRIDE+k]) < 1e-6);
+    """], check=True)

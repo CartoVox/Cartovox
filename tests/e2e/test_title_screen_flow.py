@@ -330,3 +330,30 @@ def test_a_ringworld_keeps_its_flat_sheet_where_its_band_is_not_drawn(atlas_page
         atlas_page.leave()
         if (world_dir / "flat_world.json").exists():
             shutil.rmtree(world_dir, ignore_errors=True)
+
+
+@pytest.mark.viewports('desktop', reason='title preview input and angular momentum')
+def test_dragging_the_title_preview_turns_it_and_releases_with_inertia(atlas_page):
+    page = launch(atlas_page)
+    page.wait_for_selector('#title-screen.has-globe')
+    # Observe the existing arcball at its normal pointer entry point.
+    page.evaluate("""() => {
+      const read = PlanetGlobe.prototype._arcballVector;
+      PlanetGlobe.prototype._arcballVector = function(...args) {
+        window.draggedTitleGlobe = this;
+        return read.apply(this, args);
+      };
+    }""")
+    box = page.locator('#title-globe-canvas').bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 80, y + 25, steps=3)
+    assert page.evaluate("window.draggedTitleGlobe?.isDragging && draggedTitleGlobe.pointerMoved")
+    page.mouse.move(x + 100, y + 30)
+    page.mouse.up()
+    page.wait_for_function("!draggedTitleGlobe.isDragging && draggedTitleGlobe.isRotating")
+    before = page.evaluate("draggedTitleGlobe.sphere.quaternion.toArray()")
+    page.wait_for_function("q => draggedTitleGlobe.sphere.quaternion.toArray().some((v,i)=>v !== q[i])", arg=before)
+    page.keyboard.press('Escape')
+    wait_until_left(page)

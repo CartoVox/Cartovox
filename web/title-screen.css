@@ -123,6 +123,10 @@
   opacity: .55;
 }
 .title-planet {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
   position: absolute;
   top: 50%;
   right: max(4vw, calc(50vw - 700px));
@@ -132,6 +136,7 @@
   transition: transform 900ms cubic-bezier(.2, .7, .2, 1);
   animation: title-planet-in 1500ms cubic-bezier(.16, .8, .24, 1) 120ms both;
 }
+.title-planet:active { cursor: grabbing; }
 /* A halo, so the planet reads as lit against either theme's paper: the
    cool blue of air, thin and close to the limb. It was the brass accent at
    a quarter strength and twice as wide, and read as the planet on fire. */
@@ -168,6 +173,7 @@
   background-image: var(--title-world, none), url("title/starter-world.webp");
   background-size: 50% 100%;
   background-repeat: repeat-x;
+  background-position-x: var(--title-hand-map, 0%);
   animation: title-turn 160s linear infinite;
 }
 .title-planet-still::after {
@@ -220,6 +226,7 @@
   display: none;
   place-items: center;
   perspective: 1600px;
+  rotate: var(--title-hand-angle, 0rad);
 }
 :root:is([data-title-shape="disc"], [data-title-shape="plate"]) #title-screen .title-sheet { display: grid; }
 :root:is([data-title-shape="disc"], [data-title-shape="plate"]) #title-screen :is(.title-planet-still, #title-globe-canvas) { display: none; }

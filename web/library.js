@@ -667,6 +667,7 @@
         // joined to west: the title screen turns it as a band (title-ring.js).
         ring: Boolean(flat && flat.edge === 'ring'),
         ringAspect: ringAspect(flat),
+        torus: flat?.edge === 'torus' ? (flat.sheet_km?.[1] / flat.sheet_km?.[0] || 0.5) : 0,
       };
     }
 

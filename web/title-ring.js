@@ -88,6 +88,26 @@
     return { points: new Float32Array(points), triangles: new Uint16Array(triangles) };
   }
 
+  // A torus sheet wraps around both the hole (u) and the tube (v).
+  function torusMesh(ratio, around = 128, across = 48) {
+    const tube = Math.min(0.94, Math.max(0.05, ratio));
+    const points = [], triangles = [];
+    for (let i = 0; i <= around; i++) {
+      const a = 2 * Math.PI * i / around;
+      for (let j = 0; j <= across; j++) {
+        const b = Math.PI - 2 * Math.PI * j / across;
+        const radial = (1 + tube * Math.cos(b)) / (1 + tube);
+        points.push(radial * Math.sin(a), tube * Math.sin(b) / (1 + tube), radial * Math.cos(a),
+          Math.cos(b) * Math.sin(a), Math.sin(b), Math.cos(b) * Math.cos(a), i / around, j / across, PART.ground);
+        if (i < around && j < across) {
+          const p = i * (across + 1) + j, q = p + across + 1;
+          triangles.push(p, p + 1, q, q, p + 1, q + 1);
+        }
+      }
+    }
+    return { points: new Float32Array(points), triangles: new Uint16Array(triangles) };
+  }
+
   /* A triangle's corners in the order that faces `normal`. */
   function facing(points, [a, b, c], normal) {
     const at = index => points.slice(index * STRIDE, index * STRIDE + 3);
@@ -232,7 +252,7 @@
       if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'GL_LINK_STATUS');
     } catch (_error) { lose(); return null; }
     gl.useProgram(program);
-    const mesh = bandMesh(bandHeight(options.aspect));
+    const mesh = options.torus ? torusMesh(options.torus) : bandMesh(bandHeight(options.aspect));
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -290,7 +310,7 @@
       const step = Math.min(100, Math.max(0, now - (lastTime || now)));
       lastTime = now;
       turned += step / 1000 * (Math.PI * 2 / TURN_S) * along * along * (3 - 2 * along);
-      const model = multiply(rotation('z', ROLL), rotation('y', turned));
+      const model = multiply(rotation('z', ROLL), rotation('y', turned + (options.handAngle?.() || 0)));
       const [ex, ey, ez] = eye();
       const view = multiply(rotation('x', Math.atan2(ey, ez)), translation(-ex, -ey, -ez));
       // A wide box shows the ring at the same width; a tall one, the same height.
@@ -370,5 +390,5 @@
     return api;
   }
 
-  return { create, bandMesh, bandHeight, HEIGHT, SEGMENTS, STRIDE, PART };
+  return { create, torusMesh, bandMesh, bandHeight, HEIGHT, SEGMENTS, STRIDE, PART };
 }));

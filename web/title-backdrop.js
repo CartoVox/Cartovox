@@ -137,6 +137,13 @@
       .filter(line => line.length > 24 && line.length <= 170);
   }
 
+  // Integrate angular velocity over elapsed time so the same throw travels the
+  // same distance on a 30 Hz renderer and a 120 Hz display.
+  function coast(velocity, ms) {
+    const keep = Math.exp(-ms / 240);
+    return { angle: velocity * 240 * (1 - keep), velocity: velocity * keep };
+  }
+
   function attach(title, context = {}) {
     const win = context.window || globalThis;
     const doc = context.document || win.document;
@@ -290,6 +297,57 @@
     let ring = null;
     let ringFor = '';
     let ringAsked = 0;
+    const preview = doc.getElementById('title-planet');
+    let drag = null;
+    let spinFrame = 0;
+    let angle = 0;
+    function turn(delta) {
+      angle = (angle + delta) % (2 * Math.PI);
+      preview.style.setProperty('--title-hand-angle', angle + 'rad');
+      preview.style.setProperty('--title-hand-map', -angle / (2 * Math.PI) * 100 + '%');
+    }
+    function stopThrow() {
+      if (spinFrame) win.cancelAnimationFrame(spinFrame);
+      spinFrame = 0;
+      drag = null;
+    }
+    preview.addEventListener('pointerdown', event => {
+      // The live globe has its own trackball and inertia (globe.js).
+      if (event.target === globe?.canvas && screen.classList.contains('has-globe')) return;
+      if (event.button !== 0 || !event.isPrimary) return;
+      stopThrow();
+      drag = { id: event.pointerId, x: event.clientX, at: event.timeStamp, velocity: 0 };
+      preview.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    preview.addEventListener('pointermove', event => {
+      if (drag?.id !== event.pointerId) return;
+      const delta = (event.clientX - drag.x) * Math.PI / Math.max(1, preview.clientWidth / 2);
+      const ms = Math.max(1, event.timeStamp - drag.at);
+      turn(delta);
+      drag = { id: drag.id, x: event.clientX, at: event.timeStamp,
+        velocity: Math.max(-0.018, Math.min(0.018, delta / ms)) };
+    });
+    preview.addEventListener('pointerup', event => {
+      if (drag?.id !== event.pointerId) return;
+      let { at, velocity } = drag;
+      drag = null;
+      if (reduced() || event.timeStamp - at > 100) return;
+      at = win.performance.now();
+      function tick(now) {
+        spinFrame = 0;
+        if (!title.isShown() || reduced() || Math.abs(velocity) < 0.00003) return;
+        const next = coast(velocity, now - at);
+        at = now;
+        velocity = next.velocity;
+        turn(next.angle);
+        spinFrame = win.requestAnimationFrame(tick);
+      }
+      spinFrame = win.requestAnimationFrame(tick);
+    });
+    preview.addEventListener('lostpointercapture', event => {
+      if (drag?.id === event.pointerId) stopThrow();
+    });
     function dropRing() {
       ringAsked += 1;
       ring?.dispose();
@@ -311,7 +369,7 @@
       return Boolean(answer?.safe);
     }
     async function showRing(world) {
-      if (!world?.ring || html.getAttribute('data-title-shape') !== 'plate') { dropRing(); return; }
+      if (!(world?.ring || world?.torus) || html.getAttribute('data-title-shape') !== 'plate') { dropRing(); return; }
       if (ring && ringFor === world.id) { ring.resume(); return; }
       dropRing();
       const asked = ringAsked;
@@ -325,7 +383,7 @@
       const canvas = used?.cloneNode?.(false) || null;
       if (canvas) used.replaceWith(canvas);
       const made = canvas && Ring.create(canvas, {
-        aspect: world.ringAspect,
+        aspect: world.ringAspect, torus: world.torus, handAngle: () => angle,
         fps: lightweight(win) ? 30 : 60,
         software: softwareRenderer,
         visible: () => title.isShown() && !reduced(),
@@ -556,6 +614,7 @@
     title.on((type, detail) => {
       if (type === 'world') showWorld(detail); else if (type === 'move' || type === 'activate') sound(type);
       else if (type === 'leave') {
+        stopThrow();
         win.clearInterval(timer);
         // The planet's graphics memory goes with it.
         win.clearTimeout(disposing);
@@ -571,6 +630,6 @@
     showWorld(title.world());
   }
 
-  return { attach, releaseLines, versionLine, textureSize, ringTextureSize, parallaxTransform, softwareRenderer,
+  return { attach, coast, releaseLines, versionLine, textureSize, ringTextureSize, parallaxTransform, softwareRenderer,
     TEXTURE_SIZES, RING_SIZES, TIPS, TIPS_KEY, PARALLAX, PARALLAX_STEP };
 }));
