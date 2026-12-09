@@ -2102,7 +2102,7 @@ def _inputs(world_dir: str, rid: str, level: str, *, keep: bool = False
         parts.append(WILD_ALGORITHM)
     if earth_mode in ("named", "observed"):
         from .earth_region_names import reference
-        parts.extend(("earth-landmarks-1", reference(earth_mode).digest, world.get("earth_names")))
+        parts.extend(("earth-landmarks-2", reference(earth_mode).digest, world.get("earth_names")))
     parts.append("road-grown-seats-and-world-labels")
     return _key(*parts), built
 

@@ -83,6 +83,9 @@ def location_features(ground, host_names, mode, source=None):
         evidence = {"rivers": ground.river, "lakes": ground.lake,
                     "deserts": host_desert & ground.dry & (ground.fields["aridity"] < 0.5)}
     features = []
+    credits = {"sword": "SWOT River Database (SWORD)"}
+    if mode == "observed":
+        credits["lakes"] = "HydroLAKES / Natural Earth"
     land_names, river_names = set(), set()
     # Prefer the specific survey over its general geographical polygon or
     # an additional river-reach label for the same name in this window.
@@ -129,8 +132,7 @@ def location_features(ground, host_names, mode, source=None):
                 if category in ("bay", "strait", "sound", "plateau", "peninsula", "gorge", "valley"):
                     kind = category
             features.append({"id": f"earth-{bucket}-{label}", "kind": kind, "name": name,
-                             "source": ("HydroLAKES / Natural Earth" if mode == "observed" and bucket == "lakes"
-                                        else "SWOT River Database (SWORD)" if bucket == "sword" else "Natural Earth"),
+                             "source": credits.get(bucket, "Natural Earth"),
                              "group": "water" if bucket in WATER else "land",
                              "at": ground.fraction(r, c), "latlon": list(ground.latlon(r, c)),
                              "cell": ground.finest_cell(r, c), "size_cells": len(cells)})
