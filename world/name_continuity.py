@@ -989,6 +989,12 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
             moved("cities", move["was"], move["now"])
         elif move["fate"] == "release":
             released_entry("city", "cities", move["was"])
+    # Author cultures follow the naming ids they were hung on. Absent
+    # overlay: nothing is written (world/culture_tree.py carry).
+    from .culture_tree import carry as carry_culture_tree
+    culture_moves = carry_culture_tree(world_dir, fates)
+    if culture_moves:
+        report["culture_tree"] = culture_moves
     return report
 
 

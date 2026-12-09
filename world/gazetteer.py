@@ -946,7 +946,9 @@ class _World:
 
     @cached_property
     def lore_cultures(self) -> List[dict]:
-        return [row for row in (self.lore.get("cultures") or []) if isinstance(row, Mapping)]
+        from .culture_tree import present_cultures
+        rows = [row for row in (self.lore.get("cultures") or []) if isinstance(row, Mapping)]
+        return present_cultures(self.dir, rows)
 
     @cached_property
     def culture_by_id(self) -> Dict[str, dict]:
@@ -1242,8 +1244,10 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
             entry["kind_label"] = FAITH_QUESTION_LABEL
         entries.append(entry)
 
+    from .culture_tree import hidden_language_ids
+    hidden_tongues = hidden_language_ids(world.dir)
     for key, tongue in (names.get("tongues") or {}).items():
-        if not isinstance(tongue, Mapping):
+        if not isinstance(tongue, Mapping) or str(key) in hidden_tongues:
             continue
         entries.append(_entry(
             "tongues", str(key), _tongue_name(names, str(key)), str(tongue.get("blurb") or "tongue"),
@@ -4330,7 +4334,7 @@ def _culture_dossier(world: _World, fid: str) -> Dict[str, Any]:
     from .lore import culture_way
     dossier = _base("cultures", fid, name, culture_way(culture.get("archetype"), _status_of(culture, "archetype"))
                     or str(culture.get("way_of_life") or ""), where.get("lat"), where.get("lon"))
-    if culture.get("id"):
+    if culture.get("id") and not culture.get("authored"):
         dossier["edit"] = {"bucket": "cultures", "id": str(culture["id"])}
 
     def st(key: str) -> str:

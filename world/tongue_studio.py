@@ -553,9 +553,20 @@ def studio(world_dir: str, tongue: str, code: str = "en", noun: str = "", verb: 
     """Everything the studio panel shows for one tongue: its signs as
     editable strokes, the font weights, its grammar (the author's, or one
     suggested from its sounds) with tables of its roots, and its cognate
-    tree. KeyError for a tongue the world does not speak."""
+    tree. A sub-language (world/culture_tree.py) opens on its parent
+    tongue's script and keeps its own grammar. KeyError for a tongue the
+    world does not speak."""
+    from .culture_tree import language_binding, studio_languages
     from .tongue_font import LATIN, MAX_FONT_SIGNS, WEIGHTS
     from .tongue_script import _sign_path, _world_tongue, alphabet, editable, hand, script_key, sounds_of
+    binding = None
+    try:
+        binding = language_binding(world_dir, tongue)
+    except KeyError:
+        binding = None
+    storage = binding["id"] if binding else tongue
+    if binding:
+        tongue = binding["tongue"]
     names, specs, meta = _world_tongue(world_dir, tongue)
     spec = specs.get(tongue)
     if not spec:
@@ -570,10 +581,11 @@ def studio(world_dir: str, tongue: str, code: str = "en", noun: str = "", verb: 
              for row in alphabet(spec, key, LATIN, limit=MAX_FONT_SIGNS)]
     spoken = names.get("tongues") if isinstance(names.get("tongues"), Mapping) else {}
     labels = {k: str((v or {}).get("label") or "") for k, v in spoken.items() if isinstance(v, Mapping)}
-    label = str(meta.get("label") or spec.get("label") or tongue.split(":")[-1].title())
+    script_label = str(meta.get("label") or spec.get("label") or tongue.split(":")[-1].title())
+    label = binding["label"] if binding and binding["authored"] else script_label
     shared = sorted(labels.get(k) or k for k in specs if k != tongue and script_key(k, specs) == key
                     and k in spoken)
-    saved = load(world_dir)["tongues"].get(tongue) or {}
+    saved = load(world_dir)["tongues"].get(storage) or {}
     grammar = saved.get("grammar") or suggest(spec, tongue, code)
     daughters = saved.get("daughters") or []
     return {
@@ -586,6 +598,9 @@ def studio(world_dir: str, tongue: str, code: str = "en", noun: str = "", verb: 
         "tables": tables(spec, grammar, noun, verb, tongue),
         "daughters": daughters,
         "etymology": etymology(specs, labels, tongue, noun, daughters),
+        "language": storage, "authored": bool(binding and binding["authored"]),
+        "script_label": script_label,
+        "languages": studio_languages(world_dir, storage),
     }
 
 
@@ -598,28 +613,37 @@ def change(world_dir: str, tongue: str, body: Mapping[str, Any], code: str = "en
     forgets it, and the suggestion returns); ``preview`` answers the tables
     of an unsaved grammar; ``daughters`` keeps the imagined daughters;
     ``font`` adds the tongue's font to the author's own fonts."""
+    from .culture_tree import language_binding
     from .tongue_script import _world_tongue
     action = str(body.get("action") or "")
     if action not in ACTIONS:
         raise ValueError(Text("Unknown studio change “{action}”.", action=action[:24]))
+    # A sub-language keeps grammar under its own id and draws its parent's script.
+    storage, spoken = tongue, tongue
+    try:
+        binding = language_binding(world_dir, tongue)
+    except KeyError:
+        binding = None
+    if binding:
+        storage, spoken = binding["id"], binding["tongue"]
     if action == "glyph":
-        return {"glyph": set_glyph(world_dir, tongue, body.get("unit"), body.get("strokes")),
-                **studio(world_dir, tongue, code)}
+        return {"glyph": set_glyph(world_dir, spoken, body.get("unit"), body.get("strokes")),
+                **studio(world_dir, storage, code)}
     if action == "font":
         from .tongue_font import WEIGHTS, add_to_your_fonts
         weight = str(body.get("weight") or "regular")
         if weight not in WEIGHTS:
             raise ValueError(Text("Choose a weight: light, regular or bold."))
-        return add_to_your_fonts(world_dir, tongue, weight)
-    _names, specs, _meta = _world_tongue(world_dir, tongue)
-    spec = specs.get(tongue)
+        return add_to_your_fonts(world_dir, spoken, weight)
+    _names, specs, _meta = _world_tongue(world_dir, spoken)
+    spec = specs.get(spoken)
     if not spec:
-        raise KeyError(f"No tongue {tongue!r} in this world")
+        raise KeyError(f"No tongue {spoken!r} in this world")
     if action == "preview":
         return {"tables": tables(spec, body.get("grammar") or {}, str(body.get("noun") or ""),
-                                 str(body.get("verb") or ""), tongue)}
+                                 str(body.get("verb") or ""), spoken)}
     data = load(world_dir)
-    entry = dict(data["tongues"].get(tongue) or {})
+    entry = dict(data["tongues"].get(storage) or {})
     if action == "grammar":
         if body.get("grammar"):
             entry["grammar"] = clean_grammar(body["grammar"])
@@ -631,9 +655,9 @@ def change(world_dir: str, tongue: str, body: Mapping[str, Any], code: str = "en
             entry["daughters"] = daughters
         else:
             entry.pop("daughters", None)
-    data["tongues"][tongue] = entry
+    data["tongues"][storage] = entry
     save(world_dir, data)
-    return studio(world_dir, tongue, code, str(body.get("noun") or ""), str(body.get("verb") or ""))
+    return studio(world_dir, storage, code, str(body.get("noun") or ""), str(body.get("verb") or ""))
 
 
 # ---------------------------------------------------------------------------

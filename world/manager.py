@@ -754,8 +754,13 @@ def _attach_lore(world: Dict[str, Any], world_dir: str) -> None:
     # divisions an open asks for next read too; the record only sends it.
     lore = held_lore(world_dir, read_shared_json(os.path.join(world_dir, "world_lore.json")))
     if isinstance(lore, dict):
-        world["lore"] = {key: value for key, value in lore.items()
-                         if key not in DEFERRED_LORE}
+        # A copy: the shared parse stays the file's, and a hidden or
+        # author-added culture is applied only to what this record shows.
+        shown = {key: value for key, value in lore.items() if key not in DEFERRED_LORE}
+        if "cultures" in shown:
+            from .culture_tree import present_cultures
+            shown["cultures"] = present_cultures(world_dir, shown.get("cultures") or [])
+        world["lore"] = shown
         world["lore_deferred"] = [key for key in DEFERRED_LORE if key in lore]
 
 

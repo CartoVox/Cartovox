@@ -1190,7 +1190,8 @@ def _peoples_section(world: _World) -> Dict[str, Any]:
         realm_by_culture.setdefault(str(lore_row.get("culture_id") or ""), []).append(
             {"value": value, "id": str(lore_row.get("id") or "")})
     realm_area = {value: float(area_by[value]) for value in range(area_by.size)}
-    for culture in lore.get("cultures") or []:
+    from .culture_tree import present_cultures
+    for culture in present_cultures(world.dir, lore.get("cultures") or []):
         if not isinstance(culture, Mapping):
             continue
         held_realms = realm_by_culture.get(str(culture.get("id") or ""), [])
