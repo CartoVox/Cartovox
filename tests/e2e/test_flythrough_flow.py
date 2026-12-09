@@ -60,6 +60,23 @@ def _journey(atlas_page, rid, tmp_path):
     assert export.is_disabled()
     page.locator('#flythrough-dialog [data-fly="keep"]').click()
     page.evaluate("() => AtlasFlythrough.current().look({x: 9000, y: 1500, z: 6000, yaw: -0.7, pitch: -0.3})")
+    # Owner 9 Dec: a touchpad's two-finger scroll moves the camera in free flight;
+    # Shift+scroll only sets the speed.
+    canvas = page.locator('#flythrough-dialog canvas').first
+    box = canvas.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    before = _state(page)["camera"]
+    page.keyboard.down("Shift")
+    page.mouse.wheel(0, -120)
+    page.keyboard.up("Shift")
+    page.wait_for_timeout(100)
+    still = _state(page)["camera"]
+    assert (still["x"], still["z"]) == pytest.approx((before["x"], before["z"]), abs=1e-6)
+    for _ in range(4):
+        page.mouse.wheel(0, -60)
+    page.wait_for_function("([x, z]) => { const c = AtlasFlythrough.current().state().camera;"
+                           " return Math.hypot(c.x - x, c.z - z) > 1; }", arg=[before["x"], before["z"]])
+    page.evaluate("() => AtlasFlythrough.current().look({x: 9000, y: 1500, z: 6000, yaw: -0.7, pitch: -0.3})")
     page.locator('#flythrough-dialog [data-fly="keep"]').click()
     assert _state(page)["views"] == 2
     assert page.locator('#flythrough-dialog [data-fly="views"] li').count() == 2

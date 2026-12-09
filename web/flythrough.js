@@ -759,7 +759,7 @@
           <p data-fly="message-text" role="status"></p>
           <button type="button" class="btn btn-ghost btn-sm" data-fly="safe-graphics" hidden>${escapeHtml(t('Turn on Safe graphics'))}</button>
         </div>
-        <p class="flythrough-help">${escapeHtml(t('W A S D or arrows move · Q E down and up · drag to look · wheel sets speed · Shift is faster'))}</p>
+        <p class="flythrough-help">${escapeHtml(t('W A S D or arrows move · Q E down and up · drag to look · scroll moves ahead and back · Shift+scroll sets speed'))}</p>
         <aside class="flythrough-card" data-fly="card" hidden></aside>
       </div>
       <aside class="flythrough-panel" aria-labelledby="flythrough-title">
@@ -2487,9 +2487,23 @@
           if (!orbit.distance) startOrbit();
           orbit.distance = Math.max(10, Math.min(extent * 3, orbit.distance * factor));
           placeFromOrbit(); keepAboveGround();
-        } else {
+        } else if (event.shiftKey) {
           speedFactor = Math.max(0.05, Math.min(20, speedFactor / factor));
           status(t('Speed ×{factor}', { factor: speedFactor.toFixed(2) }));
+        } else {
+          // Owner 9 Dec: a touchpad's two-finger scroll (and the wheel) moves the
+          // camera ahead and back along the view, and sideways; Shift+scroll sets speed.
+          const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
+          const along = -Math.max(-150, Math.min(150, event.deltaY * unit));
+          const across = Math.max(-150, Math.min(150, event.deltaX * unit));
+          const step = core.flySpeed(clearance(), extent) * speedFactor * 0.004;
+          const [fx, fy, fz] = forward(cam.yaw, cam.pitch);
+          const wide = torus ? tori.stretch(torus, cam.z) : 1;
+          const sin = Math.sin(cam.yaw), cos = Math.cos(cam.yaw);
+          cam.x += (fx * along + cos * across) * step / wide;
+          cam.y += fy * along * step;
+          cam.z += (fz * along + sin * across) * step;
+          keepAboveGround();
         }
         idleSince = win.performance.now();
       }, { passive: false });
