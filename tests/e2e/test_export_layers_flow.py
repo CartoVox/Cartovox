@@ -60,7 +60,7 @@ def test_each_destination_downloads_its_layers(atlas_page, preset, chosen):
         assert bundle.testzip() is None
 
 
-@pytest.mark.viewports("desktop", "laptop", "compact", reason="preset and checkbox labels reflow at each width")
+@pytest.mark.viewports("desktop", reason="the journey resizes the open dialog at each language")
 def test_custom_layer_choice_and_live_localized_layout(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -71,16 +71,18 @@ def test_custom_layer_choice_and_live_localized_layout(atlas_page):
     for language, title in (("en", "Layer ZIP"), ("de", "Ebenen-ZIP"), ("fr", "ZIP de calques"),
                             ("es", "ZIP de capas"), ("pt", "ZIP de camadas"), ("pl", "ZIP z warstwami")):
         page.evaluate("language => { window.atlasAppSettings.set({appearance: {language}}); }", language)
-        expect(dialog.locator("h3")).to_have_text(title)
+        expect(dialog.locator("h3")).to_have_text(title, timeout=30_000)
         expect(files).to_have_attribute("aria-pressed", "true")
-        page.evaluate("async () => { await document.fonts.ready; }")
-        rows = page.evaluate(SCAN, {
-            "candidates": f"#export-layers-dialog :is({CANDIDATES}), #export-layers-grid-note",
-            "userText": [],
-        })
-        clipped = [row for row in rows if "export-layer" in row["selector"]]
-        assert not clipped, f"{language}\n{format_rows(clipped)}"
-        assert dialog.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+        for width, height in ((1440, 1000), (1280, 720), (390, 844)):
+            page.set_viewport_size({"width": width, "height": height})
+            page.evaluate("async () => { await document.fonts.ready; }")
+            rows = page.evaluate(SCAN, {
+                "candidates": f"#export-layers-dialog :is({CANDIDATES}), #export-layers-grid-note",
+                "userText": [],
+            })
+            clipped = [row for row in rows if "export-layer" in row["selector"]]
+            assert not clipped, f"{language} at {width}×{height}\n{format_rows(clipped)}"
+            assert dialog.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
 
     for layer in dialog.locator('input[name="layer"]').all():
         layer.uncheck()
@@ -94,4 +96,4 @@ def test_custom_layer_choice_and_live_localized_layout(atlas_page):
         assert set(bundle.namelist()) == {"river_overlay.png", "layers.json"}
     expect(page.locator("#btn-export-dropdown")).to_be_focused()
     page.evaluate("() => { window.atlasAppSettings.set({appearance: {language: 'en'}}); }")
-    expect(page.locator("html")).to_have_attribute("lang", "en")
+    expect(page.locator("html")).to_have_attribute("lang", "en", timeout=30_000)

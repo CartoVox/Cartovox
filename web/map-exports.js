@@ -993,6 +993,7 @@
         const query = new URLSearchParams(new FormData(event.currentTarget));
         if (!worldId || !query.has('layer')) return;
         node('export-layers-dialog').close();
+        node('btn-export-dropdown')?.focus({ preventScroll: true });
         return exportWork('the layer ZIP', () => openExternal(
           `/api/worlds/${encodeURIComponent(worldId)}/export/layers?${query}`, '_blank'));
       }
