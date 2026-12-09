@@ -48,3 +48,15 @@ def test_a_reader_browses_a_kind_reads_a_page_and_previews_its_neighbour(atlas_p
     # The trail's kind returns to the A-to-Z list.
     page.locator('.gazetteer-crumbs [data-gazetteer-kind="cities"]').click()
     expect(page.locator('.gazetteer-az')).to_be_visible()
+
+
+@pytest.mark.viewports('compact', reason='the section list and reading pane stack on a phone')
+def test_selecting_a_compendium_section_reveals_the_page_on_a_phone(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    open_compendium_section(page, 'tags')
+    heading = page.locator('#author-tags-title')
+    expect(heading).to_be_in_viewport()
+    expect(page.locator('.compendium-current-section')).to_be_focused()
+    expect(page.locator('.codex-nav-link[data-view="tags"]')).to_have_attribute('aria-current', 'page')

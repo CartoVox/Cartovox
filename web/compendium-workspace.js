@@ -517,6 +517,17 @@
     print.dataset.i18nAttrs = 'title';
     print.addEventListener('click', () => doc.dispatchEvent(new win.CustomEvent('cartovox:compendium-print')));
     content.before(desk); head.append(current, print, search); desk.append(head, content);
+    // On a phone the section index and reading pane share one scroll area.
+    // Move the reader, including keyboard focus, to the page they chose.
+    current.tabIndex = -1;
+    side.addEventListener('click', event => {
+      if (desktop() || !event.target.closest('.codex-nav-link[data-view]')) return;
+      win.requestAnimationFrame(() => {
+        if (!desk.getClientRects().length) return;
+        current.focus({ preventScroll: true });
+        desk.scrollIntoView({ block: 'start', behavior: 'instant' });
+      });
+    });
     let lastView = null;
     function selected() {
       const link = tab.querySelector('.codex-nav-link.active');
