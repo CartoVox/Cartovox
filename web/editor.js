@@ -9753,7 +9753,7 @@ class MapEditor {
       // Into the saved edits and the draft alike, so a change to another
       // applied edit still carries it.
       this.acceptSavedPin(data);
-      this.flashFeedback(editorText('Saved {name} with your words', { name: saved.name }));
+      this.flashFeedback(editorText('Saved {name} with your words', { name: data.pin.name }));
     } catch (error) {
       if (!this.isCurrent(lifecycle)) return;
       keepPending(error.message);
