@@ -1193,6 +1193,9 @@ class StudioHandler(BaseHTTPRequestHandler):
             if path.endswith(RENDER_PREVIEW_READ_SUFFIXES):
                 return self._with_world_read(path.split("/", 4)[3], callback)
             if path.endswith(READ_COMPUTE_SUFFIXES): return callback()
+            if path.endswith('/home-fate') and (body.get('action', 'read') in ('read', 'quote')
+                                                or body.get('estimate_only') is True):
+                return self._with_world_read(path.split("/", 4)[3], callback)
             if path.endswith('/lore-import') and body.get('action') in reads: return callback()
             if path.endswith('/cave-scene') and body.get('action') == 'preview': return callback()
             if path.endswith('/codex/vault-sync') and body.get('action') in ('preview', 'status', 'inbox-status', 'inbox-preview'): return callback()
@@ -1272,7 +1275,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_registered_response(response)
 
         response = dispatch_world_action_route(
-            path, body=body, worlds_root=worlds_dir())
+            path, body=body, worlds_root=worlds_dir(), context={"launch": _launch_job})
         if response is not None:
             return self._send_registered_response(response)
 

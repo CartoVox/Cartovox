@@ -19,6 +19,7 @@ LIVING = (
 def test_ruined_home_is_a_create_preset_and_a_quoted_copy(atlas_page):
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
+    page.emulate_media(reduced_motion="reduce")
     atlas_page.open_workspace("create", "explorer")
     page.locator("#brief-tab-planet").click()
     pills = page.locator("#home-fate-pills")
@@ -26,6 +27,7 @@ def test_ruined_home_is_a_create_preset_and_a_quoted_copy(atlas_page):
     expect(pills.locator("[data-home-fate='ruined']")).to_be_visible()
     expect(pills.locator("[data-home-fate='recovering']")).to_be_visible()
     for language, living in LIVING:
+        atlas_page.set_theme("light" if language in ("de", "es", "pl") else "dark")
         page.evaluate("lang => { void __atlasInterfaceLanguage.set(lang); }", language)
         expect(pills.locator("[data-home-fate='']")).to_have_text(living, timeout=30_000)
         clipped = scan(page, "#home-fate-pills, #home-fate-note")
@@ -58,6 +60,11 @@ def test_ruined_home_is_a_create_preset_and_a_quoted_copy(atlas_page):
         page.evaluate("lang => { void __atlasInterfaceLanguage.set(lang); }", language)
         clipped = [row for row in scan(page, "#home-fate-panel") if not row.get("userText")]
         assert not clipped, format_rows(clipped)
+    page.evaluate("() => __atlasInterfaceLanguage.set('en')")
+    assert panel.locator("#btn-home-fate-apply").evaluate("el => Boolean(el.title || el.dataset.tip)")
+    panel.locator("#btn-home-fate-apply").click()
+    expect(panel.locator("#home-fate-status")).to_contain_text("Open the new world", timeout=120_000)
+    expect(panel.locator("#home-fate-line")).to_contain_text("still living")
 
 
 def test_author_moves_a_recovering_home_from_map_and_sky(atlas_page, atlas_server):
@@ -73,7 +80,9 @@ def test_author_moves_a_recovering_home_from_map_and_sky(atlas_page, atlas_serve
     slider = panel.locator("#home-fate-epoch")
     expect(slider).to_be_visible(timeout=60_000)
     slider.focus()
-    slider.press("End")
+    with page.expect_response(lambda r: r.url.endswith("/home-fate") and "epoch" in (r.request.post_data or ""), timeout=60_000) as changed:
+        slider.press("End")
+    assert changed.value.ok, changed.value.text()
     expect(slider).to_have_attribute("aria-valuetext", "Recovered")
     expect(panel.locator("#home-fate-line")).to_contain_text("400 years")
     panel.locator("#btn-close-home-fate").click()
@@ -83,10 +92,18 @@ def test_author_moves_a_recovering_home_from_map_and_sky(atlas_page, atlas_serve
     other = sky.locator("#sky-home-epoch")
     expect(other).to_have_value("3")
     other.focus()
-    other.press("Home")
+    with page.expect_response(lambda r: r.url.endswith("/home-fate") and "epoch" in (r.request.post_data or ""), timeout=60_000) as changed:
+        other.press("Home")
+    assert changed.value.ok, changed.value.text()
     expect(sky.locator("#sky-home-line")).to_contain_text("20 years")
     expect(sky.locator("#sky-home-picture")).to_be_visible()
     page.wait_for_function("document.querySelector('#sky-home-picture').naturalWidth > 0")
     sky.locator(".sky-close").click()
     atlas_page.open_world_tool("#btn-ruin-home")
     expect(slider).to_have_attribute("aria-valuetext", "Wasteland")
+    source_id = page.evaluate("state.activeWorldId")
+    panel.locator("#btn-home-fate-ring").click()
+    workshop = page.locator("#ringworld-variant-dialog")
+    expect(workshop).to_be_visible()
+    expect(workshop.locator("[name=flat_width_km]")).to_have_value("36000")
+    expect(workshop.locator("[name=ring_globe]")).to_have_value(source_id)

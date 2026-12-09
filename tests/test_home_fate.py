@@ -274,3 +274,79 @@ def test_epoch_changes_the_saved_field_render_revision(tmp_path):
     first = view_revision(str(world), "natural_colour")
     set_epoch(str(world), "pioneer")
     assert view_revision(str(world), "natural_colour") != first
+
+
+def test_a_colony_reads_its_source_globe_in_sky_and_chronicle(tmp_path):
+    from studio_routes.observatory import get_observatory
+    from studio_routes.world_reference_reads import get_historical_map
+    from world.home_fate import observed_home
+    world = _world(tmp_path)
+    colony = tmp_path / "colony"
+    colony.mkdir()
+    (colony / "flat_world.json").write_text("{}")
+    config = colony / "world_config.json"
+    config.write_text(json.dumps({"flat_edge": "ring", "ring_globe": world.name}))
+    assert observed_home("colony", str(colony)) == {}
+    apply_in_place(str(world), kind="recovering", code="pl")
+    # Isolate the sky astronomy budget from this two-project contract.
+    from unittest.mock import patch
+    with patch("world.sky_observatory.view", return_value={"day": 20}):
+        sky = get_observatory("colony", str(colony), {}, {}).body["home_fate"]
+    history = get_historical_map("colony", str(colony), {}, {}).body["home_fate"]
+    assert history == sky and sky["world_id"] == world.name
+    set_epoch(str(world), "recovered")
+    assert get_historical_map("colony", str(colony), {}, {}).body["home_fate"]["years_since"] == 400
+    assert not (colony / FILE).exists()
+    assert "ruiny" in (world / "world_lore.json").read_text().lower()
+    config.write_text(json.dumps({"flat_edge": "ring", "ring_globe": "../westhaven"}))
+    assert observed_home("colony", str(colony)) == {}
+
+
+def test_system_variant_copies_the_project_and_changes_only_the_chosen_ring(tmp_path):
+    from studio_routes.registry import dispatch_world_action_route
+    from world.ring_system import preset_spec, validate_system, save_system
+    library = tmp_path / "library"
+    library.mkdir()
+    system = library / "bands"
+    system.mkdir()
+    (system / "world.json").write_text('{"id":"bands","name":"The bands"}')
+    (system / "flat_world.json").write_text("{}")
+    record = validate_system({**preset_spec("coplanar", count=2), "seed": 7})
+    save_system(str(system), record)
+    sheets = system / "rings"
+    sheets.mkdir()
+    for ring in record["rings"]:
+        folder = _world(sheets)
+        folder.rename(sheets / ring["id"])
+    chosen, sibling = [r["id"] for r in record["rings"]]
+    class Handle:
+        def complete(self, step, outputs):
+            self.outputs = outputs
+    def launch(spec):
+        handle = Handle()
+        spec.runner(handle)
+        return handle.outputs, 200
+    made = dispatch_world_action_route("/api/worlds/bands/home-fate",
+        worlds_root=str(library), context={"launch": launch, "worlds_root": lambda: str(library)},
+        body={"action": "apply", "kind": "recovering", "destination": "variant", "ring": chosen})
+    assert made.status == 200, made.body
+    target = library / made.body["world_id"]
+    assert load(str(target / "rings" / chosen))["variant_of"] == "bands"
+    assert (target / "rings" / sibling / "world_data.npz").read_bytes() == (
+        sheets / sibling / "world_data.npz").read_bytes()
+    assert not list(system.rglob(FILE)) and not (target / "rings" / sibling / FILE).exists()
+    assert (target / "ring_system.json").read_bytes() == (system / "ring_system.json").read_bytes()
+
+
+def test_epoch_failure_restores_palette_history_and_sidecar(tmp_path, monkeypatch):
+    import world.home_fate as fate
+    world = _world(tmp_path)
+    apply_in_place(str(world), kind="recovering")
+    names = [FILE, "historical_map.json", "presentation.json"]
+    before = {n: (world / n).read_bytes() for n in names if (world / n).exists()}
+    def fail(*_args):
+        raise OSError("disk full")
+    monkeypatch.setattr(fate, "_save", fail)
+    with pytest.raises(OSError):
+        set_epoch(str(world), "recovered")
+    assert before == {n: (world / n).read_bytes() for n in names if (world / n).exists()}

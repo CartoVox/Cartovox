@@ -16,7 +16,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 from pathlib import Path
 import os
-import time
 from typing import Any, Mapping
 
 import numpy as np
@@ -197,8 +196,9 @@ def _ids(keys: tuple[str, ...]) -> np.ndarray:
 
 
 def _irradiated(seed: int, rows: int, cols: int, origin) -> np.ndarray:
-    yy = np.arange(origin[0], origin[0] + rows, dtype=np.uint32)[:, None]
-    xx = np.arange(origin[1], origin[1] + cols, dtype=np.uint32)[None, :]
+    row, col = origin
+    yy = np.asarray(row if np.ndim(row) else np.arange(row, row + rows), dtype=np.uint32)[:, None]
+    xx = np.asarray(col if np.ndim(col) else np.arange(col, col + cols), dtype=np.uint32)[None, :]
     mixed = np.uint32(seed & 0xFFFFFFFF) ^ (yy * np.uint32(2246822519)) ^ (xx * np.uint32(3266489917))
     mixed = (mixed ^ (mixed >> np.uint32(16))) * np.uint32(0x7FEB352D)
     mixed = mixed ^ (mixed >> np.uint32(15))
@@ -238,7 +238,7 @@ def _compose(record, biome, canopy, land, elevation, temp, precip, seed: int, or
                  np.where(tropical, BIOME_INDEX["savanna"], BIOME_INDEX["temperate_grass"])))
     if epoch == "grass":
         # The saved biome is the climax the climate already classified.
-        # Canopy is still thin: the seas and the palette recover later.
+        # Grass and forest return with a climate-limited fraction of the saved canopy.
         thinned = np.array(canopy, copy=True)
         warmth = np.clip((temp + 4.0) / 26.0, 0, 1)
         moisture = np.clip(precip / 900.0, 0, 1)
@@ -257,8 +257,9 @@ def _compose(record, biome, canopy, land, elevation, temp, precip, seed: int, or
         stage[changed] = 1
         stage[changed & _irradiated(seed, *biome.shape, origin)] = 2
         return out, cover, stage, True
-    cover[changed] = np.clip(np.maximum(canopy[changed] * 0.2, 0.08), 0.0, 1.0)
-    cover[changed & np.isin(pioneer, _ids(_DESERT))] = np.clip(canopy[changed & np.isin(pioneer, _ids(_DESERT))] * 0.15, 0.0, 1.0)
+    cover[land] *= 0.20
+    dry_ground = changed & np.isin(pioneer, _ids(_DESERT))
+    cover[dry_ground] = canopy[dry_ground] * 0.15
     cover[high] = 0.0
     return out, cover, None, True
 
@@ -398,7 +399,7 @@ def _ruins(world_dir: str, code: str) -> None:
     save_lore_overrides(world_dir, data)
     # Publish the same settlement entries the Lore editor builds. Dossiers,
     # search and the Write vault consume the published lore, not its overrides.
-    from .codex import build_codex_vault
+    from .codex import refresh_settlement_pages
     from .manifest import atomic_write_json
     lore_path = os.path.join(world_dir, "world_lore.json")
     lore = read_json(lore_path, {}) or {}
@@ -409,13 +410,11 @@ def _ruins(world_dir: str, code: str) -> None:
     for row in lore.get("settlements") or []:
         published.append({**row, **by_id.pop(row.get("id"), {})})
     lore["settlements"] = published + list(by_id.values())
-    if "lore" in summary:
+    if isinstance(summary.get("lore"), dict):
         summary["lore"]["settlements"] = lore["settlements"]
         atomic_write_json(os.path.join(world_dir, "world_summary.json"), summary)
-    if os.path.isdir(os.path.join(world_dir, "codex", "_generated")):
-        build_codex_vault(world_dir, lore, summary)
-    else:
-        atomic_write_json(lore_path, lore)
+    atomic_write_json(lore_path, lore)
+    refresh_settlement_pages(world_dir, lore, summary)
 
 
 def _chronicle(world_dir: str, record: Mapping[str, Any]) -> None:
@@ -551,14 +550,16 @@ def set_epoch(world_dir: str, epoch: str) -> dict[str, Any]:
         return public(load(world_dir))
 
 
-def forecast(world_dir: str) -> dict[str, Any]:
+def forecast(world_dir: str, *, copy_from=None) -> dict[str, Any]:
     """What a copy costs, from the saved ground, before anything is written."""
     path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(path):
         raise FileNotFoundError(Text("This world has no saved ground to ruin."))
     size = os.path.getsize(path)
     peak = max(size * 3, 128 * 1024 * 1024)
-    seconds = max(1.0, size / (40 * 1024 * 1024))
+    from .version_update import folder_bytes
+    volume = folder_bytes(copy_from) if copy_from else size
+    seconds = max(1.0, volume / (40 * 1024 * 1024))
     from .job_costs import cost, machine_room
     return cost(peak, seconds, room=machine_room(),
                 fallback=Text("Free some memory, then ruin a copy of this world."))
@@ -582,38 +583,35 @@ def _unique_name(root: str, stem: str) -> str:
     return f"{stem} {number}"
 
 
-def copy_name(source_name: str, kind: str, destination: str) -> str:
+def copy_name(source_name: str, kind: str, destination: str, code=None) -> str:
+    loc = language(code)
+    fate = say(Text("Ruined home") if kind == "ruined" else Text("Recovering home"), loc)
     if destination == "variant":
-        label = "ruined variant" if kind == "ruined" else "recovering variant"
-    else:
-        label = "ruined home" if kind == "ruined" else "recovering home"
-    return f"{source_name} ({label})"
+        fate = f"{fate}, {say(Text('A variant'), loc)}"
+    suffix = f" ({fate})"
+    return source_name[:120 - len(suffix)].rstrip() + suffix
 
 
 def copy_and_apply(source_dir: str, worlds_root: str, *, kind: str,
                    destination: str, name: str | None = None, ring=None, code=None, cancel=lambda: None) -> dict[str, Any]:
     """A new world or a variant. The source folder is not modified."""
-    from .manifest import (atomic_write_json, load_manifest, new_world_id,
+    from .manifest import (load_manifest, new_world_id,
                            read_json, record_revision)
     from .version_update import copy_world_folder
     manifest = load_manifest(source_dir) or {}
     source_id = str(manifest.get("id") or os.path.basename(source_dir))
     source_name = str(manifest.get("name") or source_id)
-    label = name.strip() if isinstance(name, str) and name.strip() else copy_name(source_name, kind, destination)
-    label = _unique_name(worlds_root, label)
+    label = name.strip() if isinstance(name, str) and name.strip() else copy_name(source_name, kind, destination, code)
+    from .project_name import clean_name
+    label = _unique_name(worlds_root, clean_name(label))
     target_id = new_world_id(label)
     target = os.path.join(worlds_root, target_id)
-    copy_world_folder(source_dir, target, cancel=cancel)
+    from .document_lock import document_lock
+    with document_lock(source_dir, shared=True):
+        copy_world_folder(source_dir, target, cancel=cancel)
     try:
-        copied = load_manifest(target) or dict(manifest)
-        now = int(time.time())
-        copied.update(id=target_id, name=label, created_at=now, updated_at=now,
-                      project_status="completed",
-                      duplicated_from={"world_id": source_id, "name": source_name, "at": now})
-        atomic_write_json(os.path.join(target, "world.json"), copied)
-        record_revision(target, kind="duplicate",
-                        label=Text("Duplicated from {name}", name=source_name),
-                        resolved_config=read_json(os.path.join(target, "world_config.json"), {}))
+        from .manager import set_duplicate_identity
+        set_duplicate_identity(target, target_id, label, manifest, source_id, source_name)
         variant_of = source_id if destination == "variant" else None
         from .ring_system import ring_dir
         applied = apply_in_place(
@@ -621,6 +619,8 @@ def copy_and_apply(source_dir: str, worlds_root: str, *, kind: str,
             epoch="wasteland" if kind == "ruined" else "pioneer",
             source={"world_id": source_id, "name": source_name},
             destination=destination, variant_of=variant_of, code=code)
+        record_revision(target, kind="duplicate", label=Text("Duplicated from {name}", name=source_name),
+                        resolved_config=read_json(os.path.join(target, "world_config.json"), {}))
     except BaseException:
         from .windows_safe import remove_tree
         remove_tree(target)
@@ -651,6 +651,7 @@ def run_job(handle, source_dir: str, worlds_root: str, *, kind: str,
             destination="overwrite", code=code)
         target_id = str(manifest.get("id") or os.path.basename(source_dir))
         label = str(manifest.get("name") or target_id)
+        _refresh_library(worlds_root)
     else:
         made = copy_and_apply(source_dir, worlds_root, kind=kind,
                               destination=destination, name=name, ring=ring, code=code,
@@ -660,7 +661,7 @@ def run_job(handle, source_dir: str, worlds_root: str, *, kind: str,
         label = made["name"]
     finish = getattr(handle, "complete", None)
     if finish is not None:
-        finish(Text("The ruined world is ready."),
+        finish(Text("Ready"),
                outputs={"world_id": target_id, "name": label,
                         "kind": kind, "epoch": applied.get("epoch")})
     else:

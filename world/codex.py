@@ -249,8 +249,21 @@ def _take_away_unwritten(generated_dir: str) -> None:
             os.rmdir(base)
 
 
+def refresh_settlement_pages(world_dir, lore, stats):
+    """Republish the city pages after a settlement edit, including imported author edits."""
+    generated = os.path.join(world_dir, "codex", "_generated")
+    if not os.path.isdir(generated):
+        return
+    presentation = resolve_political_presentation(world_dir, lore, stats)
+    _draw_vault(world_dir, lore, stats, presentation, os.path.dirname(generated), generated,
+                cities_only=True)
+    relink_folder(os.path.join(generated, "cities"), renamed_pages(generated))
+    from .vault_sync import apply_page_edits
+    apply_page_edits(world_dir)
+
+
 def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
-                presentation: Dict[str, Any], codex_dir: str, generated_dir: str) -> None:
+                presentation: Dict[str, Any], codex_dir: str, generated_dir: str, *, cities_only=False) -> None:
     """Every page the generator owns, under ``codex/_generated``."""
     _folder(generated_dir)
 
@@ -288,6 +301,16 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
     # the settlement pages and the division pages alike. Empty otherwise.
     from .division_pages import vault_divisions, write_division_pages
     divided = vault_divisions(out_dir, lore, stats)
+
+    # 11. City stubs — one page per settlement, so every [[Capital]] link
+    #     in the vault resolves to a place you can write.
+    _write_city_files(
+        cities_dir, lore, stats, culture_pages, settlement_lands, media,
+        divided.get("chains"),
+        {str(r.get("id")) for r in presentation["detailed_realms"]})
+
+    if cities_only:
+        return
 
     # 1. Overview.md
     _write_overview(
@@ -361,13 +384,6 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
     _write_tongues_file(generated_dir, world_name, stats)
     from .lineages import build as build_lineages
     _write_lineages_file(generated_dir, lore.get("lineages") or build_lineages(lore, stats.get("names")))
-
-    # 11. City stubs — one page per settlement, so every [[Capital]] link
-    #     in the vault resolves to a place you can write.
-    _write_city_files(
-        cities_dir, lore, stats, culture_pages, settlement_lands, media,
-        divided.get("chains"),
-        {str(r.get("id")) for r in presentation["detailed_realms"]})
 
     # 11b. Lands — one measured page per saved natural region. The generated
     #      namespace is safe to replace; author-owned notes remain outside it.

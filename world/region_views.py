@@ -213,7 +213,7 @@ def _read(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, rows: np
 
 
 def _fate_fields(world_dir, fields, row, col):
-    if "biome_id" not in fields or "canopy" not in fields:
+    if not {"biome_id", "canopy", "land", "elevation"}.issubset(fields):
         return
     from .home_fate import shown
     biome, cover, stage, dead = shown(

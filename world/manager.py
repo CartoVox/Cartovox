@@ -908,6 +908,26 @@ def copy_name(name: str, worlds_root: Optional[str] = None) -> str:
     return candidate
 
 
+def set_duplicate_identity(target, target_id, name, manifest, world_id, source_name):
+    """Give a copied project its own Library identity before recording its revision."""
+    from .version_update import KEPT_FIELD, RECORD_NAME
+    from .world_collection import MARKER
+    for leftover in (MARKER, RECORD_NAME):
+        try:
+            os.unlink(os.path.join(target, leftover))
+        except FileNotFoundError:
+            pass
+    copied = load_manifest(target) or dict(manifest)
+    now = int(time.time())
+    copied.update(id=target_id, name=name, created_at=now, updated_at=now,
+                  is_favorite=False, project_status="completed",
+                  duplicated_from={"world_id": world_id, "name": source_name, "at": now})
+    for key in ("archived_at", KEPT_FIELD, "interrupted_job", "collection_card_id",
+                "collection_discovery", "example_world", "starter_world"):
+        copied.pop(key, None)
+    atomic_write_json(os.path.join(target, "world.json"), copied)
+
+
 def duplicate_world(world_id: str, name: Optional[str] = None) -> Dict[str, Any]:
     """A full copy of a finished world under a new name and id.
 
@@ -921,8 +941,8 @@ def duplicate_world(world_id: str, name: Optional[str] = None) -> Dict[str, Any]
     """
     from .project_name import clean_name
     from .region_worlds import unchosen_host
-    from .version_update import KEPT_FIELD, RECORD_NAME, copy_world_folder
-    from .world_collection import MARKER, ensure
+    from .version_update import copy_world_folder
+    from .world_collection import ensure
     root = worlds_dir()
     source = os.path.join(root, world_id)
     manifest = load_manifest(source)
@@ -937,20 +957,7 @@ def duplicate_world(world_id: str, name: Optional[str] = None) -> Dict[str, Any]
     target = os.path.join(root, target_id)
     copy_world_folder(source, target)
     try:
-        for leftover in (MARKER, RECORD_NAME):
-            try:
-                os.unlink(os.path.join(target, leftover))
-            except FileNotFoundError:
-                pass
-        copied = load_manifest(target) or dict(manifest)
-        now = int(time.time())
-        copied.update(id=target_id, name=name, created_at=now, updated_at=now,
-                      is_favorite=False, project_status="completed",
-                      duplicated_from={"world_id": world_id, "name": source_name, "at": now})
-        for key in ("archived_at", KEPT_FIELD, "interrupted_job", "collection_card_id",
-                    "collection_discovery", "example_world", "starter_world"):
-            copied.pop(key, None)
-        atomic_write_json(os.path.join(target, "world.json"), copied)
+        set_duplicate_identity(target, target_id, name, manifest, world_id, source_name)
         record_revision(target, kind="duplicate", label=Text("Duplicated from {name}", name=source_name),
                         resolved_config=read_json(os.path.join(target, "world_config.json"), {}))
     except BaseException:

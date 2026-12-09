@@ -125,7 +125,7 @@ function chosen(name, fallback) {
 async function quote() {
   setStatus(t('Quote the cost'));
   try {
-    const data = await post({ action: 'quote' });
+    const data = await post({action: 'quote', destination: chosen('home-fate-destination', 'new'), ring: shown?.ring});
     const text = say(data.cost?.i18n?.text, data.cost?.text) || t('Quote the cost');
     setStatus(text);
   } catch (error) {
@@ -139,7 +139,7 @@ async function poll(jobId, token, id) {
     const response = await fetch(`/api/generate/status?world_id=${encodeURIComponent(jobId)}`);
     const body = await response.json().catch(() => ({}));
     if (token !== polling || id !== worldId()) return;
-    if (!response.ok || !body.status) throw new Error(say(body.i18n?.error, body.error) || t('Could not ruin this world.'));
+    if (!response.ok || !body.status || body.status === 'idle') throw new Error(say(body.i18n?.error, body.error) || t('Could not ruin this world.'));
     if (body.status === 'completed') {
       const made = body.outputs?.world_id;
       const same = made === id;
@@ -170,7 +170,7 @@ async function apply() {
   submit.disabled = true;
   const kind = chosen('home-fate-kind', 'ruined');
   const destination = chosen('home-fate-destination', 'new');
-  setStatus(t('Writing the ruined world…'));
+  setStatus(t('Saving…'));
   try {
     const data = await post({
       action: 'apply', ring: shown?.ring,
@@ -181,7 +181,7 @@ async function apply() {
     if (id !== worldId()) return;
     const jobId = data.world_id;
     if (!jobId) {
-      setStatus(t('The ruined world is ready.'));
+      setStatus(t('Ready'));
       return;
     }
     polling += 1;

@@ -817,3 +817,19 @@ def test_procedural_region_rebuild_removes_rivers_from_newly_sealed_ground(tmp_p
     after, known = _stored(world, rid, level, step, names)
     assert (after["land"] & known).any()
     assert not ((after["is_river"] | after["lake"]) & known).any()
+
+
+def test_recovery_changes_the_region_picture_and_restores_its_saved_colours(tmp_path, small_levels):
+    from world import home_fate, region_views
+    world = str(_world(tmp_path))
+    rid = rm.create_region(world, EXTENT, room=_room())["id"]
+    rg.generate(world, rid, "standard", workers=1, room=_room())
+
+    def picture():
+        return region_views.render_picture(world, rid, "standard", 128, 80)
+
+    living = picture()
+    home_fate.apply_in_place(world, kind="recovering", epoch="wasteland")
+    assert picture() != living
+    home_fate.set_epoch(world, "recovered")
+    assert picture() == living

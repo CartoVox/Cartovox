@@ -1336,7 +1336,7 @@ def post_home_fate(world_id: str, world_dir: str, body: Body,
             return JsonResponse(set_epoch(sheet_dir, str(body.get("epoch") or "")))
         if action not in ("quote", "apply"):
             raise ValueError(Text("Ask to read, set the epoch, quote, or ruin this world."))
-        quoted = forecast(sheet_dir)
+        quoted = forecast(sheet_dir, copy_from=world_dir if body.get("destination") != "overwrite" else None)
         if action == "quote" or body.get("estimate_only") is True:
             held = precheck({**dict(body), "estimate_only": True}, quoted)
             return held if held is not None else JsonResponse({"cost": quoted})
@@ -1361,9 +1361,9 @@ def post_home_fate(world_id: str, world_dir: str, body: Body,
         payload, status = launch(JobLaunch(
             world_id=world_id,
             seed=None,
-            preset="ruined home",
-            first_line="Ruining a copy of this world",
-            first_step=Text("Writing the ruined world…"),
+            preset=kind,
+            first_line=Text("Saving…"),
+            first_step=Text("Saving…"),
             runner=lambda handle: run_job(
                 handle, world_dir, worlds_root, kind=kind,
                 destination=destination, name=name, ring=ring, code=body.get("lang")),

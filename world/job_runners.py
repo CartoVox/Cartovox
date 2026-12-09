@@ -481,6 +481,13 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         register_world(world_id, seed=seed, name=actual_name,
                        preset=preset_name, stats=reg_stats,
                        resolved_config=archive_cfg)
+        # A Create preset asked for a ruined or recovering home. The build
+        # itself is unchanged; the sidecar, the ash palette and the ruins
+        # are written onto the world that was just named.
+        if spec.home_fate in ("ruined", "recovering"):
+            from .home_fate import apply_created
+            apply_created(out_dir, spec.home_fate, name=display_name or actual_name,
+                          code=spec.home_fate_language)
         record_revision(
             out_dir, kind="generation", label="Initial generation",
             resolved_config=archive_cfg,
@@ -499,13 +506,6 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
                        terrain_preparation["report"]
                        if terrain_preparation else None)},
         )
-        # A Create preset asked for a ruined or recovering home. The build
-        # itself is unchanged; the sidecar, the ash palette and the ruins
-        # are written onto the world that was just named.
-        if spec.home_fate in ("ruined", "recovering"):
-            from .home_fate import apply_created
-            apply_created(out_dir, spec.home_fate, name=display_name or actual_name,
-                          code=spec.home_fate_language)
         # An imported picture stays one of the world's maps, placed where the
         # import put it. Never a reason to fail a finished world.
         if terrain_preparation is not None:
