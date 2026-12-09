@@ -90,6 +90,24 @@ def label_of(page, selector):
     return page.eval_on_selector(selector, "node => node.getAttribute('aria-label')")
 
 
+def test_new_candidate_explains_itself_before_the_mutation_observer_runs(page):
+    # Insert and read in one browser task, as soon as a workshop renders its cards.
+    readings = page.evaluate("""() => {
+      const preview = document.createElement('button');
+      preview.title = 'Open the map to inspect its terrain at a larger scale.';
+      preview.setAttribute('aria-label', 'Enlarge candidate map for seed 123');
+      const image = preview.appendChild(document.createElement('img'));
+      image.title = 'Candidate relief';
+      document.querySelector('main').append(preview);
+      const hints = AtlasUiHints.instance;
+      const first = hints.explanationFor(image);
+      preview.title = 'Inspect the new candidate.';
+      return [first, hints.explanationFor(preview), image.title, preview.getAttribute('aria-label')];
+    }""")
+    assert readings == ['Open the map to inspect its terrain at a larger scale.',
+                        'Inspect the new candidate.', 'Candidate relief', 'Enlarge candidate map for seed 123']
+
+
 def test_a_rewritten_title_replaces_the_tip_it_wrote(page):
     set_title(page, "#counter", "1,000 words · 12 paragraphs")
     assert tip_of(page, "#counter") == "1,000 words · 12 paragraphs"

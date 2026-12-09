@@ -597,10 +597,17 @@
 
     function tipTarget(node) {
       if (!node || node.nodeType !== 1) return null;
+      // A newly inserted control can receive hover or focus before the batched
+      // scan. Convert titles on this path before deciding which element owns the tip.
+      for (let titled = node.closest('[title]'); titled; titled = titled.parentElement?.closest('[title]')) {
+        convertTitle(titled);
+      }
       const target = node.closest('[data-tip], [data-tip-name], .hint-mark, [data-panel-close], '
         + '[aria-description], [aria-describedby], button, a, summary, [role=tab], [role=button], input, select, option, textarea, label');
       if (target?.matches('label') && !target.hasAttribute('data-tip')) {
-        return target.control || target;
+        const control = target.control;
+        if (control?.hasAttribute('title')) convertTitle(control);
+        return control || target;
       }
       return target;
     }
