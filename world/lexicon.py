@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import os
 import re
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
@@ -50,8 +51,13 @@ ROLE_WORDS = {"prefix": "begins names", "stem": "begins or ends names",
               "suffix": "ends names"}
 MAX_FORM_CHARS = 24
 MAX_MEANING_CHARS = 80
-MAX_ADDED = 200
-ACTIONS = ("meaning", "restore", "lock", "unlock", "add", "remove", "respell", "forms")
+MAX_PART_CHARS = 24
+MAX_NOTES_CHARS = 240
+MAX_ADDED = 2000
+MAX_IMPORT_ROWS = 5000
+ACTIONS = ("meaning", "restore", "lock", "unlock", "add", "remove", "respell", "forms", "import")
+IMPORT_FORMATS = ("auto", "csv", "tsv", "json")
+DUPLICATE_MODES = ("update", "skip")
 #: Name buckets a respelling renames through the locked name choice; natural
 #: regions go through the region renames instead.
 REGION_BUCKET = "physiography"
@@ -69,7 +75,36 @@ eastern western northern southern east west north south green-gold pale swift sl
 """.split())
 _DESCRIBING_ENDINGS = ("ern", "ful", "ous", "less")
 #: Parts of speech as a dictionary abbreviates them.
-PARTS = {"noun": "n.", "adjective": "adj.", "ending": "suffix"}
+PARTS = {
+    "noun": "n.",
+    "adjective": "adj.",
+    "ending": "suffix",
+    "verb": "v.",
+    "adverb": "adv.",
+    "pronoun": "pron.",
+    "preposition": "prep.",
+    "conjunction": "conj.",
+    "interjection": "interj.",
+    "particle": "part.",
+    "numeral": "num.",
+    "prefix": "prefix",
+    "phrase": "phr.",
+}
+PART_ALIASES = {
+    "n": "noun", "n.": "noun", "noun": "noun",
+    "adj": "adjective", "adj.": "adjective", "adjective": "adjective",
+    "v": "verb", "v.": "verb", "vb": "verb", "vb.": "verb", "verb": "verb",
+    "adv": "adverb", "adv.": "adverb", "adverb": "adverb",
+    "pron": "pronoun", "pron.": "pronoun", "pronoun": "pronoun",
+    "prep": "preposition", "prep.": "preposition", "preposition": "preposition",
+    "conj": "conjunction", "conj.": "conjunction", "conjunction": "conjunction",
+    "interj": "interjection", "interj.": "interjection", "interjection": "interjection",
+    "part": "particle", "part.": "particle", "particle": "particle",
+    "num": "numeral", "num.": "numeral", "numeral": "numeral",
+    "suffix": "ending", "suf": "ending", "suf.": "ending", "ending": "ending",
+    "prefix": "prefix", "pref": "prefix", "pref.": "prefix",
+    "phrase": "phrase", "phr": "phrase", "phr.": "phrase", "expr": "phrase", "expression": "phrase",
+}
 
 _FORM = re.compile(r"^[^\W\d_](?:[^\W\d_]|['\-])*[^\W\d_]$|^[^\W\d_]$", re.UNICODE)
 
@@ -90,6 +125,37 @@ def clean_meaning(value: Any) -> str:
     return " ".join(str(value or "").split())[:MAX_MEANING_CHARS]
 
 
+def clean_part(value: Any) -> str:
+    part = " ".join(str(value or "").split()).lower()
+    if not part:
+        return ""
+    part = PART_ALIASES.get(part, part)
+    return part[:MAX_PART_CHARS]
+
+
+def clean_notes(value: Any) -> str:
+    return " ".join(str(value or "").split())[:MAX_NOTES_CHARS]
+
+
+def clean_tags(value: Any) -> List[str]:
+    if value is None:
+        return []
+    if isinstance(value, str):
+        items = re.split(r"[,;/]+", value)
+    elif isinstance(value, Iterable) and not isinstance(value, (bytes, bytearray, Mapping)):
+        items = list(value)
+    else:
+        return []
+    out: List[str] = []
+    for item in items:
+        tag = " ".join(str(item or "").split()).lower()
+        if tag and tag not in out:
+            out.append(tag[:24])
+            if len(out) >= 6:
+                break
+    return out
+
+
 def _entry(raw: Any) -> Optional[Dict[str, Any]]:
     if not isinstance(raw, Mapping):
         return None
@@ -101,6 +167,12 @@ def _entry(raw: Any) -> Optional[Dict[str, Any]]:
         pass
     if "meaning" in raw:
         entry["meaning"] = clean_meaning(raw.get("meaning"))
+    part = clean_part(raw.get("part"))
+    if part:
+        entry["part"] = part
+    notes = clean_notes(raw.get("notes"))
+    if notes:
+        entry["notes"] = notes
     was = [str(item).lower() for item in (raw.get("was") or []) if str(item or "").strip()]
     if was:
         entry["was"] = list(dict.fromkeys(was))[:12]
@@ -329,6 +401,9 @@ def _dictionary(spec: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any]
                     "locked": bool(entry.get("locked")), "added": False,
                     "respelled": bool(entry.get("form")) and entry.get("form") != key,
                     "reglossed": "meaning" in entry,
+                    "part_authored": bool(entry.get("part")),
+                    "custom_part": entry.get("part") or "",
+                    "notes": entry.get("notes") or "",
                     "was": list(entry.get("was") or []),
                 }
             if role not in row["roles"]:
@@ -339,7 +414,11 @@ def _dictionary(spec: Mapping[str, Any], entries: Mapping[str, Mapping[str, Any]
                           "meaning": entry.get("meaning") or "", "generated_meaning": None,
                           "roles": [entry.get("role") or "stem"], "tags": list(entry.get("tags") or []),
                           "locked": bool(entry.get("locked")), "added": True,
-                          "respelled": False, "reglossed": False, "was": list(entry.get("was") or [])}
+                          "respelled": False, "reglossed": False,
+                          "part_authored": bool(entry.get("part")),
+                          "custom_part": entry.get("part") or "",
+                          "notes": entry.get("notes") or "",
+                          "was": list(entry.get("was") or [])}
     return roots
 
 
@@ -422,7 +501,8 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
             meta = meta if isinstance(meta, Mapping) else {}
             for row in roots.values():
                 row["say"], row["ipa"] = _say(row["form"], spec)
-                row["part"] = part_of_speech(row["meaning"], row["roles"])
+                custom_part = row.pop("custom_part", "")
+                row["part"] = custom_part or part_of_speech(row["meaning"], row["roles"])
             rows = sorted(roots.values(), key=lambda row: (-len(row["uses"]), row["form"]))
             # The forms as the forge gives them, and as the tongue gives
             # them itself, for the endings fields' placeholders.
@@ -439,9 +519,12 @@ def lexicon_view(world_dir: str) -> Dict[str, Any]:
                                    "used": sum(1 for row in rows if row["uses"]),
                                    "names": sum(1 for record in records if record["lang"] == family),
                                    "changed": sum(1 for row in rows if row["added"] or row["respelled"]
-                                                  or row["reglossed"] or row["locked"])}})
+                                                  or row["reglossed"] or row["locked"]
+                                                  or row["notes"] or row["part_authored"])}})
     return {"families": out, "rules": naming_rules(world_dir),
-            "roles": ROLE_WORDS, "limits": {"form": MAX_FORM_CHARS, "meaning": MAX_MEANING_CHARS}}
+            "roles": ROLE_WORDS,
+            "limits": {"form": MAX_FORM_CHARS, "meaning": MAX_MEANING_CHARS,
+                       "part": MAX_PART_CHARS, "notes": MAX_NOTES_CHARS}}
 
 
 # ---------------------------------------------------------------------------
@@ -460,7 +543,7 @@ def edit(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
     remove; or ``forms``, a built-in tongue's given-name endings (``forms``
     in the body; null gives the tongue back its own)."""
     action = str(body.get("action") or "").strip().lower()
-    if action not in ACTIONS or action == "respell":
+    if action not in ACTIONS or action in ("respell", "import"):
         raise ValueError("action must be meaning, restore, lock, unlock, add, remove or forms")
     family = str(body.get("family") or "")
     if action == "forms":
@@ -687,6 +770,454 @@ def respell(world_dir: str, family: str, key: str, form: Any,
 
 
 # ---------------------------------------------------------------------------
+# Import
+# ---------------------------------------------------------------------------
+
+_HEADWORD_COLUMNS = frozenset({
+    "headword", "root", "word", "form", "term", "entry", "lemma", "lexeme", "stem",
+})
+_MEANING_COLUMNS = frozenset({
+    "meaning", "gloss", "definition", "def", "translation", "english", "sense",
+})
+_PART_COLUMNS = frozenset({
+    "part_of_speech", "part", "pos", "speech", "category", "word_class", "class", "grammar",
+})
+_NOTES_COLUMNS = frozenset({
+    "notes", "note", "comment", "comments", "remarks", "remark", "usage", "etymology", "description",
+})
+_ROLE_COLUMNS = frozenset({"role", "roles", "position", "goes", "slot"})
+_TONGUE_COLUMNS = frozenset({"tongue", "family", "language", "lang"})
+_TAGS_COLUMNS = frozenset({"tags", "tag", "topics", "topic"})
+_JSON_LIST_KEYS = ("entries", "words", "roots", "lexicon", "dictionary", "items")
+
+
+def _norm_header(name: Any) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(name or "").strip().lower()).strip("_")
+
+
+def _clean_role(value: Any) -> str:
+    if isinstance(value, Iterable) and not isinstance(value, (str, bytes, bytearray, Mapping)):
+        parts = [str(item or "").strip().lower() for item in value]
+    else:
+        parts = re.split(r"[/,;\s]+", str(value or "").strip().lower())
+    valid = [item for item in parts if item in ROLES]
+    if "stem" in valid:
+        return "stem"
+    return valid[0] if valid else ""
+
+
+def _detect_format(text: str, fmt: str, filename: str) -> str:
+    fmt = str(fmt or "auto").strip().lower()
+    if fmt not in IMPORT_FORMATS:
+        raise ValueError("format must be auto, csv, tsv or json")
+    if fmt != "auto":
+        return fmt
+    lower_name = str(filename or "").strip().lower()
+    if lower_name.endswith(".json"):
+        return "json"
+    if lower_name.endswith((".tsv", ".tab")):
+        return "tsv"
+    if lower_name.endswith(".csv"):
+        return "csv"
+    stripped = text.lstrip()
+    if stripped.startswith(("{", "[")):
+        return "json"
+    for line in stripped.splitlines():
+        if line.strip():
+            return "tsv" if "\t" in line else "csv"
+    return "csv"
+
+
+def _pick_key(mapping: Mapping[str, Any], aliases: Iterable[str]) -> Tuple[bool, Any]:
+    lowered = {_norm_header(k): v for k, v in mapping.items()}
+    for key in aliases:
+        if key in lowered:
+            return True, lowered[key]
+    return False, None
+
+
+def _row_from_mapping(item: Mapping[str, Any], row_number: int,
+                      default_tongue: Optional[str] = None) -> Dict[str, Any]:
+    _has_hw, headword = _pick_key(item, _HEADWORD_COLUMNS)
+    _has_m, meaning = _pick_key(item, _MEANING_COLUMNS)
+    has_part, part = _pick_key(item, _PART_COLUMNS)
+    has_notes, notes = _pick_key(item, _NOTES_COLUMNS)
+    has_role, role = _pick_key(item, _ROLE_COLUMNS)
+    has_tags, tags = _pick_key(item, _TAGS_COLUMNS)
+    has_tongue, tongue = _pick_key(item, _TONGUE_COLUMNS)
+    return {
+        "row_number": row_number,
+        "headword": "" if headword is None else str(headword),
+        "meaning": "" if meaning is None else str(meaning),
+        "part": ("" if part is None else str(part)) if has_part else None,
+        "notes": ("" if notes is None else str(notes)) if has_notes else None,
+        "role": role if has_role else None,
+        "tags": tags if has_tags else None,
+        "tongue": (str(tongue).strip() if tongue is not None else "") if has_tongue else default_tongue,
+    }
+
+
+def _parse_json_entries(text: str) -> List[Dict[str, Any]]:
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"The word list is not valid JSON: {exc.msg}") from exc
+    rows: List[Dict[str, Any]] = []
+
+    def append_item(item: Any, default_tongue: Optional[str] = None) -> None:
+        idx = len(rows) + 1
+        if isinstance(item, Mapping):
+            rows.append(_row_from_mapping(item, idx, default_tongue=default_tongue))
+        elif isinstance(item, list) and item:
+            rows.append({
+                "row_number": idx,
+                "headword": "" if item[0] is None else str(item[0]),
+                "meaning": "" if len(item) < 2 or item[1] is None else str(item[1]),
+                "part": ("" if item[2] is None else str(item[2])) if len(item) >= 3 else None,
+                "notes": ("" if item[3] is None else str(item[3])) if len(item) >= 4 else None,
+                "role": None, "tags": None, "tongue": default_tongue,
+            })
+        else:
+            raise ValueError("Each JSON entry must be an object or a list of fields")
+
+    if isinstance(payload, list):
+        for item in payload:
+            append_item(item)
+    elif isinstance(payload, Mapping):
+        if isinstance(payload.get("families"), list):
+            for fam in payload["families"]:
+                if not isinstance(fam, Mapping):
+                    continue
+                tongue_tag = str(fam.get("id") or fam.get("label") or "").strip() or None
+                items = fam.get("entries")
+                if not isinstance(items, list):
+                    items = fam.get("roots")
+                if isinstance(items, list):
+                    for item in items:
+                        append_item(item, default_tongue=tongue_tag)
+        else:
+            list_items = None
+            for key in _JSON_LIST_KEYS:
+                if isinstance(payload.get(key), list):
+                    list_items = payload[key]
+                    break
+            if list_items is not None:
+                default_tongue = str(payload.get("tongue") or payload.get("family") or "").strip() or None
+                for item in list_items:
+                    append_item(item, default_tongue=default_tongue)
+            else:
+                for idx, (headword, value) in enumerate(payload.items(), start=1):
+                    if isinstance(value, Mapping):
+                        row = _row_from_mapping(value, idx)
+                        if not row["headword"]:
+                            row["headword"] = str(headword)
+                        rows.append(row)
+                    elif isinstance(value, str):
+                        rows.append({
+                            "row_number": idx, "headword": str(headword), "meaning": value,
+                            "part": None, "notes": None, "role": None, "tags": None, "tongue": None,
+                        })
+                    else:
+                        raise ValueError("JSON word list entries must be strings or objects")
+    else:
+        raise ValueError("JSON word list must be a list or an object")
+    return rows
+
+
+def _parse_delimited_entries(text: str, delimiter: str) -> List[Dict[str, Any]]:
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
+    raw_rows: List[Tuple[int, List[str]]] = []
+    for line_no, cells in enumerate(reader, start=1):
+        if not any(str(cell).strip() for cell in cells):
+            continue
+        raw_rows.append((line_no, cells))
+    if not raw_rows:
+        return []
+    first_cells = [_norm_header(cell) for cell in raw_rows[0][1]]
+    has_header = any(col in _HEADWORD_COLUMNS or col in _MEANING_COLUMNS for col in first_cells)
+    col_map: Dict[str, int] = {}
+    data_rows = raw_rows
+    if has_header:
+        alias_groups = (
+            ("headword", _HEADWORD_COLUMNS),
+            ("meaning", _MEANING_COLUMNS),
+            ("part", _PART_COLUMNS),
+            ("notes", _NOTES_COLUMNS),
+            ("role", _ROLE_COLUMNS),
+            ("tags", _TAGS_COLUMNS),
+            ("tongue", _TONGUE_COLUMNS),
+        )
+        for field, aliases in alias_groups:
+            for idx, col in enumerate(first_cells):
+                if col in aliases and field not in col_map:
+                    col_map[field] = idx
+                    break
+        data_rows = raw_rows[1:]
+    else:
+        col_map = {"headword": 0, "meaning": 1}
+        width = max(len(cells) for _line_no, cells in raw_rows)
+        if width >= 3:
+            col_map["part"] = 2
+        if width >= 4:
+            col_map["notes"] = 3
+
+    def cell_at(cells: List[str], field: str) -> Optional[str]:
+        idx = col_map.get(field)
+        if idx is None:
+            return None
+        return cells[idx] if idx < len(cells) else ""
+
+    out: List[Dict[str, Any]] = []
+    for line_no, cells in data_rows:
+        tongue = cell_at(cells, "tongue")
+        out.append({
+            "row_number": line_no,
+            "headword": cell_at(cells, "headword") or "",
+            "meaning": cell_at(cells, "meaning") or "",
+            "part": cell_at(cells, "part"),
+            "notes": cell_at(cells, "notes"),
+            "role": cell_at(cells, "role"),
+            "tags": cell_at(cells, "tags"),
+            "tongue": tongue.strip() if tongue is not None else None,
+        })
+    return out
+
+
+def parse_word_list(text: str, *, fmt: str = "auto",
+                    filename: str = "") -> Tuple[str, List[Dict[str, Any]]]:
+    """Parse a CSV, TSV or JSON word list into normalised raw rows."""
+    if not isinstance(text, str):
+        raise ValueError("Word list text is required")
+    cleaned = text.lstrip("\ufeff")
+    if not cleaned.strip():
+        raise ValueError("Choose a file or paste a word list to import")
+    detected = _detect_format(cleaned, fmt, filename)
+    if detected == "json":
+        rows = _parse_json_entries(cleaned)
+    else:
+        rows = _parse_delimited_entries(cleaned, "\t" if detected == "tsv" else ",")
+    if not rows:
+        raise ValueError("The word list has no entries")
+    if len(rows) > MAX_IMPORT_ROWS:
+        raise ValueError(f"Import at most {MAX_IMPORT_ROWS} rows at a time")
+    return detected, rows
+
+
+def _filter_target_tongue(rows: List[Dict[str, Any]], family: str,
+                          label: str) -> Tuple[List[Dict[str, Any]], int]:
+    """When a multi-tongue export is imported into one tongue, keep only
+    the matching tongue's rows; a single-tongue export imports into whichever
+    tongue the author chose."""
+    targets = {family.casefold(), label.casefold()}
+    tongues = {str(r["tongue"]).strip().casefold() for r in rows if str(r.get("tongue") or "").strip()}
+    if len(tongues) > 1 and tongues & targets:
+        kept = [r for r in rows if str(r.get("tongue") or "").strip().casefold() in targets]
+        return kept, len(rows) - len(kept)
+    return rows, 0
+
+
+def import_plan(world_dir: str, family: str, text: str, *, fmt: str = "auto",
+                filename: str = "", on_duplicate: str = "update") -> Dict[str, Any]:
+    """Preview importing a CSV, TSV or JSON dictionary into one tongue. Writes nothing."""
+    from .names import family_label, installed_tongues
+    on_duplicate = str(on_duplicate or "update").strip().lower()
+    if on_duplicate not in DUPLICATE_MODES:
+        raise ValueError("on_duplicate must be update or skip")
+    spec = _family_spec(world_dir, family)
+    _base, world_specs = _base_specs(world_dir)
+    with installed_tongues(world_specs):
+        label = family_label(family)
+    detected, raw_rows = parse_word_list(text, fmt=fmt, filename=filename)
+    scoped_rows, ignored_other = _filter_target_tongue(raw_rows, family, label)
+
+    data = load(world_dir)
+    entries = data["families"].get(family, {}).get("roots", {})
+    dictionary = _dictionary(spec, entries)
+    aliases = _aliases(entries)
+    existing_added = sum(1 for entry in entries.values() if entry.get("added"))
+
+    # Pass 1: clean every row and resolve duplicate headwords inside the file.
+    prepared: List[Dict[str, Any]] = []
+    seen_index: Dict[str, int] = {}
+    for raw in scoped_rows:
+        raw_headword = str(raw.get("headword") or "").strip()
+        row: Dict[str, Any] = {
+            "row_number": int(raw["row_number"]),
+            "headword": raw_headword,
+            "form": "",
+            "meaning": clean_meaning(raw.get("meaning")),
+            "part": clean_part(raw.get("part")) if raw.get("part") is not None else "",
+            "notes": clean_notes(raw.get("notes")) if raw.get("notes") is not None else "",
+            "role": _clean_role(raw.get("role")) if raw.get("role") is not None else "",
+            "tags": clean_tags(raw.get("tags")) if raw.get("tags") is not None else [],
+            "action": "pending",
+            "reason": "",
+            "changes": {},
+            "duplicate": False,
+        }
+        try:
+            form = clean_form(raw_headword.replace("’", "'"))
+        except ValueError:
+            row["action"] = "skip"
+            row["reason"] = "invalid_headword"
+            prepared.append(row)
+            continue
+        row["form"] = form
+        existing_key = aliases.get(form, form)
+        in_tongue = existing_key in dictionary
+        dedupe_key = existing_key if in_tongue else form
+        row["root_key"] = existing_key if in_tongue else form
+        row["in_tongue"] = in_tongue
+
+        if dedupe_key in seen_index:
+            prior_idx = seen_index[dedupe_key]
+            if on_duplicate == "skip":
+                row["action"] = "skip"
+                row["reason"] = "duplicate_in_file"
+                row["duplicate"] = True
+                row["duplicate_of"] = prepared[prior_idx]["row_number"]
+            else:
+                prepared[prior_idx]["action"] = "skip"
+                prepared[prior_idx]["reason"] = "superseded_in_file"
+                prepared[prior_idx]["duplicate"] = True
+                prepared[prior_idx]["superseded_by"] = row["row_number"]
+                seen_index[dedupe_key] = len(prepared)
+        else:
+            seen_index[dedupe_key] = len(prepared)
+        prepared.append(row)
+
+    # Pass 2: decide add / update / skip for every active row.
+    planned_adds = 0
+    for row in prepared:
+        if row["action"] == "skip":
+            continue
+        if row["in_tongue"]:
+            row["duplicate"] = True
+            current = dictionary[row["root_key"]]
+            current_part = current.get("custom_part") or part_of_speech(current["meaning"], current["roles"])
+            current_notes = current.get("notes") or ""
+            if on_duplicate == "skip":
+                row["action"] = "skip"
+                row["reason"] = "duplicate"
+                continue
+            if current["locked"]:
+                row["action"] = "skip"
+                row["reason"] = "locked"
+                continue
+            next_meaning = row["meaning"] or current["meaning"]
+            next_part = row["part"] or current_part
+            next_notes = row["notes"] if row["notes"] else current_notes
+            changes: Dict[str, Dict[str, str]] = {}
+            if next_meaning != current["meaning"]:
+                changes["meaning"] = {"from": current["meaning"], "to": next_meaning}
+            if next_part != current_part:
+                changes["part"] = {"from": current_part, "to": next_part}
+            if next_notes != current_notes:
+                changes["notes"] = {"from": current_notes, "to": next_notes}
+            if changes:
+                row["action"] = "update"
+                row["changes"] = changes
+            else:
+                row["action"] = "skip"
+                row["reason"] = "unchanged"
+        else:
+            if not row["meaning"]:
+                row["action"] = "skip"
+                row["reason"] = "missing_meaning"
+                continue
+            if existing_added + planned_adds >= MAX_ADDED:
+                row["action"] = "skip"
+                row["reason"] = "limit_reached"
+                continue
+            planned_adds += 1
+            role = row["role"] or (
+                "suffix" if row["part"] == "ending" else
+                "prefix" if row["part"] == "prefix" else "stem"
+            )
+            row["role"] = role
+            row["part_explicit"] = bool(row["part"])
+            if not row["part"]:
+                row["part"] = part_of_speech(row["meaning"], [role])
+            row["action"] = "add"
+
+    counts = {
+        "total": len(prepared),
+        "add": sum(1 for r in prepared if r["action"] == "add"),
+        "update": sum(1 for r in prepared if r["action"] == "update"),
+        "skip": sum(1 for r in prepared if r["action"] == "skip"),
+        "duplicates": sum(1 for r in prepared if r["duplicate"]),
+    }
+    return {
+        "family": family,
+        "label": label,
+        "format": detected,
+        "on_duplicate": on_duplicate,
+        "ignored_other_tongues": ignored_other,
+        "counts": counts,
+        "rows": prepared,
+    }
+
+
+def apply_import(world_dir: str, family: str, text: str, *, fmt: str = "auto",
+                 filename: str = "", on_duplicate: str = "update") -> Dict[str, Any]:
+    """Apply a previewed dictionary import to one tongue."""
+    plan = import_plan(world_dir, family, text, fmt=fmt, filename=filename,
+                       on_duplicate=on_duplicate)
+    add_count = plan["counts"]["add"]
+    update_count = plan["counts"]["update"]
+    skip_count = plan["counts"]["skip"]
+    if add_count == 0 and update_count == 0:
+        return {**plan, "applied": {"add": 0, "update": 0, "skip": skip_count}}
+    spec = _family_spec(world_dir, family)
+    data = load(world_dir)
+    entries = data["families"].setdefault(family, {"roots": {}})["roots"]
+    dictionary = _dictionary(spec, entries)
+    for row in plan["rows"]:
+        if row["action"] == "add":
+            entry: Dict[str, Any] = {
+                "added": True,
+                "form": row["form"],
+                "meaning": row["meaning"],
+                "role": row["role"],
+                "tags": row["tags"] or _tags_for(row["meaning"]),
+            }
+            if row.get("part_explicit") and row.get("part"):
+                entry["part"] = row["part"]
+            if row.get("notes"):
+                entry["notes"] = row["notes"]
+            entries[row["form"]] = entry
+        elif row["action"] == "update":
+            key = row["root_key"]
+            entry = entries.setdefault(key, {})
+            current = dictionary[key]
+            changes = row["changes"]
+            if "meaning" in changes:
+                new_meaning = changes["meaning"]["to"]
+                if not entry.get("added") and new_meaning == current["generated_meaning"]:
+                    entry.pop("meaning", None)
+                else:
+                    entry["meaning"] = new_meaning
+            if "part" in changes:
+                new_part = changes["part"]["to"]
+                eff_meaning = entry.get("meaning", current["meaning"])
+                default_part = part_of_speech(eff_meaning, current["roles"])
+                if not entry.get("added") and new_part == default_part:
+                    entry.pop("part", None)
+                else:
+                    entry["part"] = new_part
+            if "notes" in changes:
+                new_notes = changes["notes"]["to"]
+                if new_notes:
+                    entry["notes"] = new_notes
+                else:
+                    entry.pop("notes", None)
+            if key in entries and not entries[key]:
+                del entries[key]
+    save(world_dir, data)
+    return {**plan, "applied": {"add": add_count, "update": update_count, "skip": skip_count}}
+
+
+# ---------------------------------------------------------------------------
 # Export
 # ---------------------------------------------------------------------------
 
@@ -716,8 +1247,10 @@ def _dictionary_page(view: Mapping[str, Any],
                 used = " — in " + ", ".join(use["name"] for use in row["uses"][:6])
                 if len(row["uses"]) > 6:
                     used += f" and {len(row['uses']) - 6} more"
-            lines.append(f"- **{row['form']}** {row['ipa']} *{PARTS[row['part']]}* "
-                         f"{row['meaning'] or '—'}{used}")
+            part_abbr = PARTS.get(row["part"], row["part"])
+            note_tail = f" ({row['notes']})" if row.get("notes") else ""
+            lines.append(f"- **{row['form']}** {row['ipa']} *{part_abbr}* "
+                         f"{row['meaning'] or '—'}{note_tail}{used}")
         lines += ["", f"### {family['label']} by meaning", ""]
         index: Dict[str, List[str]] = {}
         for row in rows:
@@ -738,10 +1271,36 @@ def _dictionary_page(view: Mapping[str, Any],
     return "\n".join(lines).rstrip() + "\n"
 
 
-def export(world_dir: str, fmt: str = "csv") -> Tuple[str, str]:
-    """The lexicon as CSV, a Markdown table or a Markdown dictionary:
+def _delimited_export(families_list: List[Mapping[str, Any]], delimiter: str) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, delimiter=delimiter)
+    writer.writerow(["tongue", "root", "said", "ipa", "part_of_speech", "meaning", "role", "tags",
+                     "names", "used_by", "added", "respelled_from", "meaning_changed", "locked",
+                     "notes"])
+    for family in families_list:
+        for row in family["roots"]:
+            writer.writerow([family["label"], row["form"], row["say"], row["ipa"], row["part"],
+                             row["meaning"], "/".join(row["roles"]),
+                             ",".join(row["tags"]), len(row["uses"]),
+                             "; ".join(use["name"] for use in row["uses"]),
+                             "yes" if row["added"] else "",
+                             row["generated_form"] if row["respelled"] else "",
+                             "yes" if row["reglossed"] else "", "yes" if row["locked"] else "",
+                             row.get("notes") or ""])
+    return buffer.getvalue()
+
+
+def export(world_dir: str, fmt: str = "csv",
+           family: Optional[str] = None) -> Tuple[str, str]:
+    """The lexicon as CSV, TSV, JSON, a Markdown table or a Markdown dictionary:
     (text, file extension)."""
     view = lexicon_view(world_dir)
+    families_list = view["families"]
+    if family:
+        families_list = [row for row in families_list if row["id"] == family]
+        if not families_list:
+            raise KeyError(f"This world has no tongue called {family!r}")
+        view = {**view, "families": families_list}
     fmt = str(fmt or "csv").lower()
     if fmt == "dictionary":
         from .names import family_specs, installed_tongues
@@ -751,37 +1310,61 @@ def export(world_dir: str, fmt: str = "csv") -> Tuple[str, str]:
         return _dictionary_page(view, specs), "md"
     if fmt in ("md", "markdown"):
         lines = ["# Lexicon", ""]
-        for family in view["families"]:
-            lines += [f"## {family['label']}", ""]
-            if family["blurb"]:
-                lines += [family["blurb"], ""]
+        for fam in families_list:
+            lines += [f"## {fam['label']}", ""]
+            if fam["blurb"]:
+                lines += [fam["blurb"], ""]
             lines += ["| Root | Said | Part | Meaning | Role | Names built on it | Notes |",
                       "| --- | --- | --- | --- | --- | --- | --- |"]
-            for row in family["roots"]:
-                if not row["uses"] and not (row["added"] or row["respelled"] or row["reglossed"] or row["locked"]):
+            for row in fam["roots"]:
+                if not row["uses"] and not (row["added"] or row["respelled"] or row["reglossed"]
+                                            or row["locked"] or row.get("notes") or row.get("part_authored")):
                     continue
-                notes = ", ".join(word for word, flag in (
+                flags_text = [word for word, flag in (
                     ("added", row["added"]), ("respelled", row["respelled"]),
-                    ("meaning changed", row["reglossed"]), ("locked", row["locked"])) if flag)
+                    ("meaning changed", row["reglossed"]), ("locked", row["locked"])) if flag]
+                if row.get("notes"):
+                    flags_text.append(row["notes"])
+                notes = ", ".join(flags_text)
                 used = ", ".join(use["name"] for use in row["uses"][:12])
                 if len(row["uses"]) > 12:
                     used += f" and {len(row['uses']) - 12} more"
-                cells = [row["form"].title(), row["say"], PARTS[row["part"]], row["meaning"],
+                part_abbr = PARTS.get(row["part"], row["part"])
+                cells = [row["form"].title(), row["say"], part_abbr, row["meaning"],
                          " / ".join(row["roles"]), used, notes]
                 lines.append("| " + " | ".join(str(cell).replace("|", "/") for cell in cells) + " |")
             lines.append("")
         return "\n".join(lines).rstrip() + "\n", "md"
-    buffer = io.StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(["tongue", "root", "said", "ipa", "part_of_speech", "meaning", "role", "tags",
-                     "names", "used_by", "added", "respelled_from", "meaning_changed", "locked"])
-    for family in view["families"]:
-        for row in family["roots"]:
-            writer.writerow([family["label"], row["form"], row["say"], row["ipa"], row["part"],
-                             row["meaning"], "/".join(row["roles"]),
-                             ",".join(row["tags"]), len(row["uses"]),
-                             "; ".join(use["name"] for use in row["uses"]),
-                             "yes" if row["added"] else "",
-                             row["generated_form"] if row["respelled"] else "",
-                             "yes" if row["reglossed"] else "", "yes" if row["locked"] else ""])
-    return buffer.getvalue(), "csv"
+    if fmt == "json":
+        payload = {
+            "schema_version": SCHEMA_VERSION,
+            "format": "cartovox-lexicon",
+            "families": [
+                {
+                    "id": fam["id"],
+                    "label": fam["label"],
+                    "entries": [
+                        {
+                            "headword": row["form"],
+                            "root": row["form"],
+                            "meaning": row["meaning"],
+                            "part_of_speech": row["part"],
+                            "role": "/".join(row["roles"]),
+                            "roles": list(row["roles"]),
+                            "notes": row.get("notes") or "",
+                            "said": row["say"],
+                            "ipa": row["ipa"],
+                            "tags": list(row["tags"]),
+                            "added": bool(row["added"]),
+                            "locked": bool(row["locked"]),
+                        }
+                        for row in fam["roots"]
+                    ],
+                }
+                for fam in families_list
+            ],
+        }
+        return json.dumps(payload, ensure_ascii=False, indent=2) + "\n", "json"
+    if fmt == "tsv":
+        return _delimited_export(families_list, "\t"), "tsv"
+    return _delimited_export(families_list, ","), "csv"

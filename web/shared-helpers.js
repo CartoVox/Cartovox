@@ -159,7 +159,7 @@
     ['geojson', 'application/geo+json'], ['zip', 'application/zip'],
     ['cartovox', 'application/zip'], ['atlas-scene', 'application/zip'],
     ['atlas-scene-tree', 'application/zip'], ['cvxshare', 'application/zip'], ['cvxprofile', 'application/json'], ['md', 'text/markdown'],
-    ['txt', 'text/plain'], ['gpl', 'text/plain'], ['csv', 'text/csv'],
+    ['txt', 'text/plain'], ['gpl', 'text/plain'], ['csv', 'text/csv'], ['tsv', 'text/tab-separated-values'],
     ['html', 'text/html'], ['htm', 'text/html'],
     ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
     ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],

@@ -854,13 +854,14 @@ def get_kml(world_id: str, world_dir: str, _query: Query,
 
 def get_lexicon_export(world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
-    """The world's lexicon as CSV (a spreadsheet), Markdown (a page) or a
+    """The world's lexicon as CSV, TSV, JSON, Markdown (a page) or a
     Markdown dictionary (``format=dictionary``)."""
     import tempfile
     from world.lexicon import export
     try:
         fmt = _query_value(query, "format", "csv")
-        text, extension = export(world_dir, fmt)
+        family = _query_value(query, "family", "") or None
+        text, extension = export(world_dir, fmt, family=family)
         # The dictionary is its own page beside the Markdown table.
         what = "dictionary" if str(fmt).lower() == "dictionary" else "lexicon"
         directory = os.path.join(world_dir, "exports")
@@ -876,8 +877,14 @@ def get_lexicon_export(world_id: str, world_dir: str, query: Query,
                 os.unlink(temporary)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(Text("Could not export the lexicon: {error}", error=str(exc))), 400)
+    content_types = {
+        "csv": "text/csv",
+        "tsv": "text/tab-separated-values",
+        "json": "application/json",
+        "md": "text/markdown",
+    }
     return FileResponse(target, download_name=f"{_stem(world_dir)}_{what}.{extension}",
-                        content_type="text/csv" if extension == "csv" else "text/markdown")
+                        content_type=content_types.get(extension, "text/plain"))
 
 
 def get_interactive(world_id: str, world_dir: str, query: Query,

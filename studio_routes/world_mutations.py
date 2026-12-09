@@ -411,13 +411,34 @@ def patch_lexicon(_world_id: str, world_dir: str, body: Body,
     lexicon only. ``respell`` with ``preview: true`` says which names would
     change and writes nothing; without it the root is respelled and the
     names built on it are locked under their new spelling (``skip`` lists
-    names to leave as they are), through :func:`lock_names`.
+    names to leave as they are), through :func:`lock_names`. ``import``
+    previews or applies a CSV, TSV or JSON word list to one tongue.
     """
     from world import lexicon
     body = body or {}
     action = str(body.get("action") or "").strip().lower()
     family = str(body.get("family") or "")
     try:
+        if action == "import":
+            text = body.get("text")
+            if not isinstance(text, str):
+                return JsonResponse({"error": "text is required"}, 400)
+            fmt = str(body.get("format") or "auto").strip().lower()
+            filename = str(body.get("filename") or "")
+            on_duplicate = str(body.get("on_duplicate") or "update").strip().lower()
+            if body.get("preview"):
+                return JsonResponse({
+                    "plan": lexicon.import_plan(
+                        world_dir, family, text,
+                        fmt=fmt, filename=filename, on_duplicate=on_duplicate),
+                })
+            result = lexicon.apply_import(
+                world_dir, family, text,
+                fmt=fmt, filename=filename, on_duplicate=on_duplicate)
+            return JsonResponse({
+                "imported": result,
+                "lexicon": lexicon.lexicon_view(world_dir),
+            })
         if action == "respell":
             if body.get("preview"):
                 return JsonResponse({"plan": lexicon.respell_plan(

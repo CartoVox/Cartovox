@@ -25,15 +25,32 @@
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const VISIBLE_LIMIT = 300;
+  const IMPORT_PREVIEW_LIMIT = 200;
   const ROLE_SHORT = Object.freeze({ prefix: 'begins', stem: 'either', suffix: 'ends' });
-  /* A root's part of speech (world/lexicon.py part_of_speech) in the table. */
-  const PARTS = Object.freeze({ noun: 'noun', adjective: 'adjective', ending: 'ending' });
+  /* A root's part of speech (world/lexicon.py part_of_speech / PARTS) in the table. */
+  const PARTS = Object.freeze({
+    noun: 'noun', adjective: 'adjective', ending: 'ending',
+    verb: 'verb', adverb: 'adverb', pronoun: 'pronoun',
+    preposition: 'preposition', conjunction: 'conjunction',
+    interjection: 'interjection', particle: 'particle',
+    numeral: 'numeral', prefix: 'prefix', phrase: 'phrase',
+  });
   /* A given name's forms (world/given_forms.py), with each endings field's label. */
   const GIVEN_FORMS = Object.freeze([['feminine', 'Feminine endings'], ['masculine', 'Masculine endings'],
     ['neutral', 'Neutral endings']]);
   const STATUS_WORDS = Object.freeze({
     ok: '', same: 'reads the same', yours: 'yours, left as it is', worn: 'root worn down, left',
     clash: 'would repeat a name, left', world: 'the world’s name, left',
+  });
+  const IMPORT_REASON_WORDS = Object.freeze({
+    duplicate: 'already in this tongue',
+    unchanged: 'already matches this tongue',
+    locked: 'locked; unlock it first',
+    duplicate_in_file: 'duplicate headword in this file (row {row})',
+    superseded_in_file: 'replaced by a later row in this file (row {row})',
+    invalid_headword: 'headword must be 2–24 letters',
+    missing_meaning: 'missing meaning',
+    limit_reached: 'tongue root limit reached',
   });
 
   /* Pure helpers, testable without a page. */
@@ -45,7 +62,7 @@
       if (usedOnly && !(row.uses || []).length && !row.added) return false;
       if (!needle) return true;
       const names = (row.uses || []).map(use => use.name).join(' ');
-      return `${row.form} ${row.meaning} ${names}`.toLowerCase().includes(needle);
+      return `${row.form} ${row.meaning} ${row.notes || ''} ${names}`.toLowerCase().includes(needle);
     });
   }
 
@@ -90,6 +107,55 @@
     return Object.keys(out).length > 1 ? out : null;
   }
 
+  function partLabel(part) {
+    const key = String(part || '').trim();
+    return PARTS[key] ? t(PARTS[key]) : key;
+  }
+
+  function importActionLabel(action) {
+    if (action === 'add') return t('Add');
+    if (action === 'update') return t('Update');
+    return t('Skip');
+  }
+
+  function importRowDetail(row) {
+    if (!row) return '';
+    if (row.action === 'add') {
+      const bits = [row.meaning];
+      if (row.part) bits.push(partLabel(row.part));
+      if (row.notes) bits.push(row.notes);
+      return bits.filter(Boolean).join(' · ');
+    }
+    if (row.action === 'update') {
+      const changes = row.changes || {};
+      const bits = [];
+      if (changes.meaning) {
+        bits.push(t('meaning: {from} → {to}', { from: changes.meaning.from, to: changes.meaning.to }));
+      }
+      if (changes.part) {
+        bits.push(t('part: {from} → {to}', { from: partLabel(changes.part.from), to: partLabel(changes.part.to) }));
+      }
+      if (changes.notes) {
+        bits.push(changes.notes.from
+          ? t('notes: {from} → {to}', { from: changes.notes.from, to: changes.notes.to })
+          : t('notes: {to}', { to: changes.notes.to }));
+      }
+      return bits.join(' · ');
+    }
+    const reasonKey = IMPORT_REASON_WORDS[row.reason];
+    if (!reasonKey) return String(row.reason || '');
+    return t(reasonKey, { row: row.duplicate_of || row.superseded_by || '' });
+  }
+
+  function importSummaryLine(plan) {
+    const counts = plan?.counts || {};
+    return t('{add} to add · {update} to update · {skip} skipped', {
+      add: counts.add || 0,
+      update: counts.update || 0,
+      skip: counts.skip || 0,
+    });
+  }
+
   function priceText(price) {
     if (!price) return '';
     const time = price.seconds ? ` ${t('About {seconds} s.', { seconds: price.seconds })}` : '';
@@ -112,6 +178,8 @@
       family: null, query: '', usedOnly: true, selected: null, adding: false,
       plan: null, status: '', statusError: false, busy: false,
       rules: null, rulesOpen: false, rulesPrice: null, formsOpen: false,
+      importing: false, importText: '', importFilename: '',
+      importFormat: 'auto', importDuplicates: 'update', importPlan: null,
       // The Compendium's Studios › Tongue studio: open the studio once drawn.
       studioPending: false,
     };
@@ -162,6 +230,7 @@
     function adopt(data, id = worldId()) {
       if (ui.world !== id) {
         ui.family = null; ui.selected = null; ui.plan = null; ui.adding = false;
+        ui.importing = false; ui.importText = ''; ui.importFilename = ''; ui.importPlan = null;
         ui.rules = null; setStatus('');
       }
       ui.world = id;
@@ -194,8 +263,8 @@
           <td class="lexicon-form"><button type="button" data-lexicon-select="${escapeHtml(row.key)}"
               aria-label="${escapeHtml(title(row.form))}, ${escapeHtml(row.meaning)}">${escapeHtml(title(row.form))}</button>${marks}</td>
           <td class="lexicon-said" data-i18n-ignore>${voice}${row.ipa ? `<span title="${escapeHtml(row.ipa)}">${escapeHtml(row.say || '')}</span>` : escapeHtml(row.say || '')}</td>
-          <td class="lexicon-part">${PARTS[row.part] ? `<span data-i18n="${PARTS[row.part]}">${PARTS[row.part]}</span>` : ''}</td>
-          <td class="lexicon-meaning">${escapeHtml(row.meaning)}</td>
+          <td class="lexicon-part">${PARTS[row.part] ? `<span data-i18n="${PARTS[row.part]}">${PARTS[row.part]}</span>` : escapeHtml(row.part || '')}</td>
+          <td class="lexicon-meaning">${escapeHtml(row.meaning)}${row.notes ? `<span class="lexicon-row-note">${escapeHtml(row.notes)}</span>` : ''}</td>
           <td class="lexicon-role">${escapeHtml(row.roles.map(role => (ROLE_SHORT[role] ? t(ROLE_SHORT[role]) : role)).join(' · '))}</td>
           <td class="lexicon-uses">${escapeHtml(usesLine(row.uses))}</td>
         </tr>`;
@@ -236,6 +305,7 @@
       return `<aside class="lexicon-detail" aria-label="${escapeHtml(title(row.form))}">
           <h3>${escapeHtml(title(row.form))} ${voiceButton(row, current)}</h3>
           <p class="side-note">${escapeHtml(current.label)} · ${escapeHtml(row.roles.map(role => ui.data?.roles?.[role] || role).join('; '))}${row.tags?.length ? ` · ${escapeHtml(t('about {topics}', { topics: row.tags.join(', ') }))}` : ''}</p>
+          ${row.notes ? `<p class="lexicon-notes"><strong>${escapeHtml(t('Notes'))}:</strong> ${escapeHtml(row.notes)}</p>` : ''}
           <div class="lexicon-inline">
             <label data-i18n="Meaning">Meaning <input type="text" data-lexicon-field="meaning" value="${escapeHtml(row.meaning)}"
               maxlength="${ui.data?.limits?.meaning || 80}"${locked ? ' disabled' : ''}></label>
@@ -272,6 +342,68 @@
     /* The tongue's given-name forms: what each form ends in, written over
        for a built-in tongue; a tongue the author made keeps its own on its
        World Brief card. */
+    function importMarkup(current) {
+      if (!ui.importing || !current) return '';
+      const plan = ui.importPlan && ui.importPlan.family === current.id ? ui.importPlan : null;
+      const counts = plan?.counts || {};
+      const applying = (counts.add || 0) + (counts.update || 0);
+      const previewRows = (plan?.rows || []).slice(0, IMPORT_PREVIEW_LIMIT);
+      return `<section class="lexicon-import" data-lexicon-import aria-label="${escapeHtml(t('Import dictionary into {tongue}', { tongue: current.label }))}">
+          <h3>${escapeHtml(t('Import dictionary into {tongue}', { tongue: current.label }))}</h3>
+          <p class="side-note" data-i18n="Import a CSV, TSV or JSON word list (headword, meaning, optional part of speech and notes). Preview changes before applying.">Import a CSV, TSV or JSON word list (headword, meaning, optional part of speech and notes). Preview changes before applying.</p>
+          <div class="lexicon-import-controls">
+            <label><span data-i18n="Word list file">Word list file</span>
+              <input type="file" data-lexicon-import-file accept=".csv,.tsv,.tab,.json,.txt,text/csv,text/tab-separated-values,application/json">
+              ${ui.importFilename ? `<span class="side-note lexicon-import-filename">${escapeHtml(ui.importFilename)}</span>` : ''}</label>
+            <label><span data-i18n="Format">Format</span>
+              <select data-lexicon-import-format aria-label="Word list format" data-i18n-attrs="aria-label">
+                <option value="auto"${ui.importFormat === 'auto' ? ' selected' : ''} data-i18n="Auto-detect">Auto-detect</option>
+                <option value="csv"${ui.importFormat === 'csv' ? ' selected' : ''}>CSV</option>
+                <option value="tsv"${ui.importFormat === 'tsv' ? ' selected' : ''}>TSV</option>
+                <option value="json"${ui.importFormat === 'json' ? ' selected' : ''}>JSON</option>
+              </select></label>
+            <label><span data-i18n="Duplicate headwords">Duplicate headwords</span>
+              <select data-lexicon-import-duplicates aria-label="How to handle duplicate headwords" data-i18n-attrs="aria-label">
+                <option value="update"${ui.importDuplicates === 'update' ? ' selected' : ''} data-i18n="Update existing">Update existing</option>
+                <option value="skip"${ui.importDuplicates === 'skip' ? ' selected' : ''} data-i18n="Skip duplicates">Skip duplicates</option>
+              </select></label>
+          </div>
+          <label class="lexicon-import-paste"><span data-i18n="Or paste word list">Or paste word list</span>
+            <textarea class="lexicon-import-text" data-lexicon-import-text rows="5" spellcheck="false"
+              placeholder="e.g. vara, river crossing, noun, river word" data-i18n-attrs="placeholder">${escapeHtml(ui.importText)}</textarea></label>
+          <div class="brief-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="import-preview"${ui.busy ? ' disabled' : ''} data-i18n="Preview import">Preview import</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="import-close" data-i18n="Close">Close</button>
+          </div>
+          ${plan ? `<div class="lexicon-import-preview" data-lexicon-import-preview>
+              <div class="lexicon-import-summary">
+                <strong>${escapeHtml(importSummaryLine(plan))}</strong>
+                <span class="side-note">${escapeHtml(t('Format: {format}', { format: String(plan.format || '').toUpperCase() }))}</span>
+                ${plan.ignored_other_tongues ? `<span class="side-note">${escapeHtml(t('{count} rows from other tongues ignored.', { count: plan.ignored_other_tongues }))}</span>` : ''}
+              </div>
+              <div class="lexicon-import-table-wrap">
+                <table class="lexicon-import-table">
+                  <thead><tr><th>#</th><th data-i18n="Headword">Headword</th><th data-i18n="Action">Action</th><th data-i18n="Details">Details</th></tr></thead>
+                  <tbody>${previewRows.map(row => `<tr class="is-${escapeHtml(row.action)}" data-lexicon-import-row="${row.row_number}">
+                      <td class="lexicon-import-num">${row.row_number}</td>
+                      <td class="lexicon-import-headword">${escapeHtml(title(row.form || row.headword))}</td>
+                      <td><span class="lexicon-import-badge is-${escapeHtml(row.action)}">${escapeHtml(importActionLabel(row.action))}</span></td>
+                      <td class="lexicon-import-detail">${escapeHtml(importRowDetail(row))}</td>
+                    </tr>`).join('')}</tbody>
+                </table>
+              </div>
+              ${(plan.rows || []).length > IMPORT_PREVIEW_LIMIT ? `<p class="side-note" data-keep-note>${escapeHtml(t('Showing {shown} of {count}.', { shown: IMPORT_PREVIEW_LIMIT, count: plan.rows.length }))}</p>` : ''}
+              <div class="brief-actions">
+                <button type="button" class="btn btn-primary btn-sm" data-lexicon-action="import-apply"${ui.busy || !applying ? ' disabled' : ''}>${escapeHtml(!applying
+                  ? t('Nothing to apply')
+                  : applying === 1 ? t('Apply 1 change') : t('Apply {count} changes', { count: applying }))}</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="import-cancel" data-i18n="Cancel">Cancel</button>
+              </div>
+            </div>` : ''}
+          ${statusLine()}
+        </section>`;
+    }
+
     function formsMarkup(current) {
       const given = current.given_forms;
       if (!given) return '';
@@ -380,7 +512,10 @@
             <label><input type="checkbox" data-lexicon-used${ui.usedOnly ? ' checked' : ''}> <span data-i18n="Only roots in use">Only roots in use</span></label>
             <span class="lexicon-actions">
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="new" data-i18n="Add a root">Add a root</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-action="import-open" aria-expanded="${ui.importing ? 'true' : 'false'}" data-i18n="Import dictionary">Import dictionary</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="csv" data-i18n="Export CSV">Export CSV</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="tsv" data-i18n="Export TSV">Export TSV</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="json" data-i18n="Export JSON">Export JSON</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="md" data-i18n="Export Markdown">Export Markdown</button>
               <button type="button" class="btn btn-ghost btn-sm" data-lexicon-export="dictionary" title="Every root in alphabetical order with how it is said, its part of speech and its meaning, then an index by meaning and a phrasebook for the table" data-i18n-attrs="title" data-i18n="Export dictionary">Export dictionary</button>
             </span>
@@ -392,6 +527,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-tongue-studio="${escapeHtml(current.id)}" data-tongue-studio-world="${escapeHtml(worldId())}" data-tongue-studio-label="${escapeHtml(current.label)}" data-i18n="Font, signs and grammar">Font, signs and grammar</button>` : ''}
             <span class="side-note">${escapeHtml(t('{names} names · {used} roots in use', { names: current.counts.names, used: current.counts.used }))}${current.counts.changed ? ` · ${escapeHtml(t('{count} changed by you', { count: current.counts.changed }))}` : ''}</span>
           </div>
+          ${importMarkup(current)}
           ${formsMarkup(current)}
           <div class="lexicon-layout">
             <div>
@@ -462,6 +598,68 @@
 
     function newField(name) {
       return host()?.querySelector?.(`[data-lexicon-new="${name}"]`)?.value ?? '';
+    }
+
+    async function previewImport() {
+      const current = family();
+      if (!current || ui.busy) return;
+      const box = host()?.querySelector?.('[data-lexicon-import-text]');
+      if (box) ui.importText = String(box.value ?? '');
+      ui.busy = true;
+      setStatus('');
+      render();
+      try {
+        const data = await patch({
+          action: 'import',
+          preview: true,
+          text: ui.importText,
+          format: ui.importFormat,
+          filename: ui.importFilename,
+          on_duplicate: ui.importDuplicates,
+        });
+        ui.importPlan = data.plan;
+        setStatus(importSummaryLine(data.plan));
+      } catch (error) {
+        ui.importPlan = null;
+        setStatus(String(error?.message || error), true);
+      } finally {
+        ui.busy = false;
+        render();
+      }
+    }
+
+    async function applyImport() {
+      const plan = ui.importPlan;
+      const current = family();
+      if (!plan || !current || ui.busy) return;
+      const data = await change({
+        action: 'import',
+        text: ui.importText,
+        format: ui.importFormat,
+        filename: ui.importFilename,
+        on_duplicate: ui.importDuplicates,
+      }, result => {
+        const applied = result.imported?.applied || {};
+        ui.importing = false;
+        ui.importPlan = null;
+        ui.importText = '';
+        ui.importFilename = '';
+        if (applied.add) ui.usedOnly = false;
+        return t('Imported into {tongue}: {add} added, {update} updated, {skip} skipped.', {
+          tongue: current.label,
+          add: applied.add || 0,
+          update: applied.update || 0,
+          skip: applied.skip || 0,
+        });
+      });
+      if (!data) return;
+      const applied = data.imported?.applied || {};
+      announce('completed', t('Dictionary imported into {tongue}', { tongue: current.label }),
+        t('{add} added, {update} updated, {skip} skipped.', {
+          add: applied.add || 0,
+          update: applied.update || 0,
+          skip: applied.skip || 0,
+        }));
     }
 
     async function preview() {
@@ -552,7 +750,7 @@
       if (open) { context.openGazetteer?.(open.dataset.lexiconOpen); return; }
       const exported = event.target.closest('[data-lexicon-export]');
       if (exported) {
-        const format = ['md', 'dictionary'].includes(exported.dataset.lexiconExport)
+        const format = ['tsv', 'json', 'md', 'dictionary'].includes(exported.dataset.lexiconExport)
           ? exported.dataset.lexiconExport : 'csv';
         openExternal(`/api/worlds/${encodeURIComponent(worldId())}/export/lexicon?format=${format}`, '_blank');
         return;
@@ -571,7 +769,12 @@
       if (!button) return;
       const action = button.dataset.lexiconAction;
       const row = selectedRoot();
-      if (action === 'new') { ui.adding = true; ui.selected = null; ui.plan = null; setStatus(''); render(); return; }
+      if (action === 'new') { ui.adding = true; ui.importing = false; ui.selected = null; ui.plan = null; setStatus(''); render(); return; }
+      if (action === 'import-open') { ui.importing = !ui.importing; if (ui.importing) { ui.adding = false; setStatus(''); } render(); return; }
+      if (action === 'import-close') { ui.importing = false; ui.importPlan = null; setStatus(''); render(); return; }
+      if (action === 'import-cancel') { ui.importPlan = null; setStatus(''); render(); return; }
+      if (action === 'import-preview') { previewImport(); return; }
+      if (action === 'import-apply') { applyImport(); return; }
       if (action === 'cancel-add') { ui.adding = false; render(); return; }
       if (action === 'cancel-preview') { ui.plan = null; setStatus(''); render(); return; }
       if (action === 'preview') { preview(); return; }
@@ -618,6 +821,19 @@
     }
 
     function onInput(event) {
+      const importBox = event.target?.closest?.('[data-lexicon-import-text]');
+      if (importBox) {
+        ui.importText = String(importBox.value || '');
+        if (ui.importPlan) {
+          const start = importBox.selectionStart;
+          const end = importBox.selectionEnd;
+          ui.importPlan = null;
+          render();
+          const again = host()?.querySelector?.('[data-lexicon-import-text]');
+          if (again) { again.focus(); again.setSelectionRange?.(start, end); }
+        }
+        return;
+      }
       const search = event.target?.closest?.('[data-lexicon-search]');
       if (!search) return;
       ui.query = String(search.value || '');
@@ -628,7 +844,37 @@
 
     function onChange(event) {
       const select = event.target?.closest?.('[data-lexicon-family]');
-      if (select) { ui.family = select.value; ui.selected = null; ui.plan = null; ui.adding = false; setStatus(''); render(); return; }
+      if (select) { ui.family = select.value; ui.selected = null; ui.plan = null; ui.importPlan = null; ui.adding = false; setStatus(''); render(); return; }
+      const fileInput = event.target?.closest?.('[data-lexicon-import-file]');
+      if (fileInput) {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        ui.importFilename = String(file.name || '');
+        Promise.resolve(file.text()).then(text => {
+          ui.importText = String(text || '');
+          ui.importPlan = null;
+          render();
+          previewImport();
+        }).catch(error => {
+          setStatus(String(error?.message || error), true);
+          render();
+        });
+        return;
+      }
+      const importFmt = event.target?.closest?.('[data-lexicon-import-format]');
+      if (importFmt) {
+        ui.importFormat = importFmt.value;
+        if (ui.importPlan && ui.importText.trim()) { previewImport(); }
+        else { ui.importPlan = null; render(); }
+        return;
+      }
+      const importDup = event.target?.closest?.('[data-lexicon-import-duplicates]');
+      if (importDup) {
+        ui.importDuplicates = importDup.value;
+        if (ui.importPlan && ui.importText.trim()) { previewImport(); }
+        else { ui.importPlan = null; render(); }
+        return;
+      }
       const marks = event.target?.closest?.('[data-lexicon-forms-field="marks"]');
       if (marks) {
         // No distinction leaves the endings nothing to say.
@@ -679,5 +925,9 @@
     return controller;
   }
 
-  return { create, filterRoots, flags, usesLine, priceText, title, endingsText, formsBody, VISIBLE_LIMIT };
+  return {
+    create, filterRoots, flags, usesLine, priceText, title, endingsText, formsBody,
+    partLabel, importActionLabel, importRowDetail, importSummaryLine,
+    VISIBLE_LIMIT, IMPORT_PREVIEW_LIMIT,
+  };
 }));

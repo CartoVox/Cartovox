@@ -54,6 +54,7 @@ FILE_TYPES = (
     ("txt", "text/plain"),
     ("gpl", "text/plain"),
     ("csv", "text/csv"),
+    ("tsv", "text/tab-separated-values"),
     ("html", "text/html"),
     ("htm", "text/html"),
     ("docx",

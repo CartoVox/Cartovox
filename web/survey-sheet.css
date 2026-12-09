@@ -5187,6 +5187,8 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .lexicon-said { color: var(--ink-2); white-space: nowrap; font-size: var(--text-sm); }
 #app .lexicon-part { color: var(--ink-3); font-style: italic; white-space: nowrap; font-size: var(--text-sm); }
 #app .lexicon-meaning { color: var(--ink-2); font-style: italic; }
+#app .lexicon-row-note { display: block; color: var(--ink-3); font-style: normal; font-size: var(--text-sm); margin-top: 2px; }
+#app .lexicon-notes { margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
 #app .lexicon-uses { color: var(--ink-3); font-size: var(--text-sm); }
 #app .lexicon-flag {
   display: inline-block; margin-left: var(--space-1); padding: 0 var(--space-1); border-radius: var(--r-pill);
@@ -5227,11 +5229,65 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app .lexicon-forms-grid label:first-child { grid-column: 1 / -1; align-items: flex-start; }
 #app .lexicon-forms-grid select { max-width: 100%; }
 #app .lexicon-forms .brief-actions { margin-top: var(--space-2); }
+#app .lexicon-import {
+  margin: 0 0 var(--space-3); padding: var(--space-3); border: 1px solid var(--line);
+  border-radius: var(--r-md); background: var(--bg-sunken);
+  display: flex; flex-direction: column; gap: var(--space-2);
+}
+#app .lexicon-import h3 { margin: 0; font-family: var(--serif); font-size: var(--text-xl); }
+#app .lexicon-import-controls {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-2); align-items: start;
+}
+#app .lexicon-import-controls label,
+#app .lexicon-import-paste {
+  display: flex; flex-direction: column; gap: var(--space-1); min-width: 0;
+  color: var(--ink-3); font-size: var(--text-sm);
+}
+#app .lexicon-import-controls input,
+#app .lexicon-import-controls select { max-width: 100%; font-size: var(--text-base); }
+#app .lexicon-import-filename { overflow-wrap: anywhere; }
+#app .lexicon-import-text {
+  width: 100%; box-sizing: border-box; min-height: 6rem; resize: vertical;
+  font-family: var(--mono); font-size: var(--text-sm);
+}
+#app .lexicon-import-preview {
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding-top: var(--space-2); border-top: 1px solid var(--line);
+}
+#app .lexicon-import-summary {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3);
+}
+#app .lexicon-import-table-wrap { max-height: 20rem; overflow: auto; max-width: 100%; }
+#app .lexicon-import-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+#app .lexicon-import-table th {
+  text-align: left; padding: 6px var(--space-2); color: var(--ink-3);
+  font-size: var(--text-xs); letter-spacing: 0.04em; text-transform: uppercase;
+  border-bottom: 1px solid var(--line);
+}
+#app .lexicon-import-table td {
+  padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+#app .lexicon-import-num { color: var(--ink-3); white-space: nowrap; }
+#app .lexicon-import-headword { font-family: var(--serif); color: var(--ink); white-space: nowrap; }
+#app .lexicon-import-detail { color: var(--ink-2); overflow-wrap: anywhere; }
+#app .lexicon-import-table tr.is-skip td { color: var(--ink-3); }
+#app .lexicon-import-badge {
+  display: inline-block; padding: 1px var(--space-2); border-radius: var(--r-pill);
+  border: 1px solid var(--line); font-size: var(--text-xs); white-space: nowrap;
+}
+#app .lexicon-import-badge.is-add { border-color: var(--accent-line); color: var(--accent-hi); }
+#app .lexicon-import-badge.is-update { border-color: var(--line-strong); color: var(--ink); }
+#app .lexicon-import-badge.is-skip { color: var(--ink-3); }
 }
 
 @media (max-width: 899px) {
 @layer components {
 
+  #app .lexicon-bar label { max-width: 100%; }
+  #app .lexicon-bar input[type="search"],
+  #app .lexicon-bar select { min-width: 0; max-width: 100%; }
   #app .lexicon-layout { grid-template-columns: minmax(0, 1fr); }
   #app .lexicon-detail { position: static; }
 }
