@@ -1219,9 +1219,13 @@ def test_every_world_shows_its_one_card_picture_on_its_card_and_band():
             picture: '/api/worlds/r/region-world/picture'}}),
           flat: shown({id: 'f', name: 'F', ready: true, stats: {}, card: {v: 'f1', ready: false},
                        flat_world: {sheet_km: [6000, 4000]}}),
+          doughnut: shown({id: 't', name: 'T', ready: true, stats: {},
+                          flat_world: {sheet_km: [6000, 4000], edge: 'torus'}}),
           bare: shown({id: 'b', name: 'B', ready: true, stats: {}}),
         };
     """)
+    assert 'Doughnut planet · ' in result['doughnut']['card']
+    assert 'Flat world · ' in result['flat']['card']
     globe = result["globe"]
     assert ('src="/api/worlds/g/card-picture?size=720&amp;v=abc" alt="" data-world-shape="globe"'
             ' data-thumb-fallback="/api/worlds/g/file/02_biomes.png?caption=0"') in globe["card"]

@@ -903,6 +903,9 @@
         const region = w.region_world ? regionSaid(w.region_world.facts) : null;
         const ringSystem = w.flat_world?.ring_system || null;
         const ringTotals = ringSystem?.totals || null;
+        const sheetLabel = w.flat_world?.mapped_stretch ? 'Ringworld · mapped stretch {width} × {height} km'
+          : { ring: 'Ringworld · {width} × {height} km', torus: 'Doughnut planet · {width} × {height} km' }[w.flat_world?.edge]
+            || 'Flat world · {width} × {height} km';
         const planetFigures = !w.region_world && !ringSystem;
         const ringNameList = (ringSystem?.ring_names || []).join(', ');
         const ringCount = (count, singular, plural) => String(count) === '1' ? t(singular, { count: countText(count) })
@@ -938,9 +941,7 @@
           ringSystem ? `<span class="card-region">${escapeHtml((ringSystem.planet ? t('Planet + ring') : t('Ring system · {count} rings', {
             count: localeNumber(Number(ringSystem.ring_count || 0)),
           })) + (ringNameList ? `: ${ringNameList}` : ''))}</span>`
-            : w.flat_world?.sheet_km ? `<span class="card-region">${escapeHtml(t(w.flat_world.mapped_stretch
-              ? 'Ringworld · mapped stretch {width} × {height} km'
-              : w.flat_world.edge === 'ring' ? 'Ringworld · {width} × {height} km' : 'Flat world · {width} × {height} km', {
+            : w.flat_world?.sheet_km ? `<span class="card-region">${escapeHtml(t(sheetLabel, {
               width: localeNumber(Number(w.flat_world.sheet_km[0] || 0)),
               height: localeNumber(Number(w.flat_world.sheet_km[1] || 0)) }))}</span>` : '',
           // A ring system's totals across its rings: land, continents, the
