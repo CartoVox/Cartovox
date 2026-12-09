@@ -35,12 +35,14 @@
     }[ch]));
   }
 
-  function chip(tag, { selected = false, attribute = 'data-author-tag', label = null } = {}) {
+  function chip(tag, { selected = false, attribute = 'data-author-tag', label = null, displayOnly = false } = {}) {
     const colour = /^#[0-9a-fA-F]{6}$/.test(String(tag?.colour || '')) ? tag.colour : '#c8743a';
-    return `<button type="button" class="ms-chip author-tag-chip${selected ? ' is-selected' : ''}" ${attribute}="${esc(tag?.id || tag?.name || '')}"
-      title="${esc(tag?.explanation || '')}" aria-pressed="${selected ? 'true' : 'false'}">
+    const element = displayOnly ? 'span' : 'button';
+    const buttonAttrs = displayOnly ? '' : `type="button" aria-pressed="${selected ? 'true' : 'false'}"`;
+    return `<${element} ${buttonAttrs} class="ms-chip author-tag-chip${selected ? ' is-selected' : ''}" ${attribute}="${esc(tag?.id || tag?.name || '')}"
+      title="${esc(tag?.explanation || '')}">
       <span class="author-tag-dot" style="background:${esc(colour)}" aria-hidden="true"></span>${esc(label ?? tag?.name ?? '')}
-      ${tag?.count ? `<small>${esc(String(tag.count))}</small>` : ''}</button>`;
+      ${tag?.count ? `<small>${esc(String(tag.count))}</small>` : ''}</${element}>`;
   }
 
   function groupLabel(item) {
@@ -71,12 +73,14 @@
     }
     const add = doc.createElement('select');
     add.className = 'author-tag-add';
+    add.dataset.tip = "Apply the selected tag to this item.";
     add.setAttribute('aria-label', t('Add a tag'));
     add.disabled = Boolean(disabled);
     const manage = doc.createElement('button');
     manage.type = 'button';
     manage.className = 'btn btn-ghost btn-sm';
     manage.textContent = t('All tags');
+    manage.dataset.authorTagAll = '';
     manage.disabled = Boolean(disabled);
     if (onOpenTags) manage.addEventListener('click', () => onOpenTags());
 
@@ -86,12 +90,14 @@
         const row = byName.get(name.toLowerCase()) || { id: name, name, colour: '#c8743a' };
         const wrap = doc.createElement('span');
         wrap.className = 'author-tag-choice';
-        wrap.innerHTML = chip(row, { selected: true, attribute: 'data-selected-tag' });
+        wrap.innerHTML = chip(row, { selected: true, attribute: 'data-selected-tag', displayOnly: true });
         const remove = doc.createElement('button');
         remove.type = 'button';
         remove.className = 'author-tag-remove';
         remove.setAttribute('aria-label', t('Take {name} off', { name }));
         remove.textContent = '×';
+        remove.disabled = Boolean(disabled);
+        remove.dataset.tip = "Remove this tag from the item while keeping it in the world\u2019s list.";
         remove.addEventListener('click', () => {
           const at = chosen.findIndex(item => item.toLowerCase() === name.toLowerCase());
           if (at >= 0) chosen.splice(at, 1);
@@ -272,7 +278,7 @@
           <textarea id="author-tag-explanation" rows="2" maxlength="280"
             placeholder="${escapeHtml(t('One line an author would say: who or what this marks'))}">${escapeHtml(row.explanation || '')}</textarea></label>
         <div class="btn-row">
-          <button type="submit" class="btn btn-primary btn-sm">${escapeHtml(editingTag ? t('Save tag') : t('Create tag'))}</button>
+          <button type="submit" data-tip="Save the name, colour and meaning in this world’s tags." class="btn btn-primary btn-sm">${escapeHtml(editingTag ? t('Save tag') : t('Create tag'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="author-tag-cancel">${escapeHtml(t('Cancel'))}</button>
         </div>
       </form>`;

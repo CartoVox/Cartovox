@@ -9341,7 +9341,7 @@
               <h2 data-i18n="Manuscript">Manuscript</h2>
             </div>
             <label class="travel-field"><span data-i18n="Book">Book</span>
-              <select id="manuscript-book-select" aria-label="Book" data-i18n-attrs="aria-label"></select>
+              <select id="manuscript-book-select" aria-label="Book" data-i18n-attrs="data-tip aria-label" data-tip="Open the selected book and its chapters."></select>
             </label>
             <div class="manuscript-book-actions">
               <button type="button" id="manuscript-new-book" class="btn btn-ghost btn-sm" data-i18n="New book" data-i18n-attrs="title" title="Start a separate book in this world’s manuscript workspace.">New book</button>
@@ -9354,8 +9354,8 @@
               <input id="manuscript-import-folder" type="file" hidden webkitdirectory multiple>
               <!-- A chapter out to beta readers and their tracked changes back: a book's exchange, beside its imports. -->
               <button type="button" id="btn-beta-docx-roundtrip" class="btn btn-ghost btn-sm" title="Send a chapter to beta readers as Word, then bring back their tracked changes and comments" data-i18n="Beta-reader DOCX" data-i18n-attrs="title">Beta-reader DOCX</button>
-              <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm" data-i18n="Rename">Rename</button>
-              <button type="button" id="manuscript-delete-book" class="btn btn-danger btn-sm" data-i18n="Trash book">Trash book</button>
+              <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm" data-i18n="Rename" data-i18n-attrs="data-tip" data-tip="Change the title of the current book.">Rename</button>
+              <button type="button" id="manuscript-delete-book" class="btn btn-danger btn-sm" data-i18n="Trash book" data-i18n-attrs="data-tip" data-tip="Move this book and its chapters to the trash.">Trash book</button>
             </div>
             <p id="manuscript-import-status" class="manuscript-import-status" role="status" aria-live="polite"></p>
             <div class="manuscript-book-tools">
@@ -9367,7 +9367,7 @@
               <button type="button" id="manuscript-rename-review" class="btn btn-ghost btn-sm" title="Every renamed place in every chapter of every book, to change in one step" data-i18n="Renamed places" data-i18n-attrs="title">Renamed places</button>
               <button type="button" id="manuscript-refresh-maps" class="btn btn-ghost btn-sm" title="Draw the maps your chapters embed again where the world has changed since" data-i18n="Refresh embedded maps" data-i18n-attrs="title">Refresh embedded maps</button>
               <button type="button" class="btn btn-ghost btn-sm import-export-open" id="btn-open-import-export-manuscript" data-open-import-export="manuscript" data-i18n="Import and export">Import and export</button>
-              <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled data-i18n-attrs="aria-label">
+              <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled data-i18n-attrs="data-tip aria-label" data-tip="Download the current book in the chosen format.">
                 <option value="" data-i18n="Export book">Export book</option>
                 <option value="docx" data-i18n="Word document (.docx)">Word document (.docx)</option>
                 <option value="docx-insights" data-i18n="Word + Insights report (.docx)">Word + Insights report (.docx)</option>
@@ -9389,7 +9389,7 @@
             </div>
             <ol class="manuscript-chapters" id="manuscript-chapter-list" aria-label="Chapters" data-i18n-attrs="aria-label"></ol>
             <div class="manuscript-chapter-actions">
-              <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block" data-i18n="＋ Add chapter">＋ Add chapter</button>
+              <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block" data-i18n="＋ Add chapter" data-i18n-attrs="data-tip" data-tip="Name a new chapter in this book.">＋ Add chapter</button>
               <button type="button" id="manuscript-import-writing" class="btn btn-ghost btn-block"
  data-i18n="Import chapter" data-i18n-attrs="title" title="Choose a file to bring its text into the manuscript as a chapter.">Import chapter</button>
             </div>
@@ -9446,7 +9446,7 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-format="scene" title="Scene break; Plan tracks each scene's place and day" data-i18n="Scene" data-i18n-attrs="title">Scene</button>
                 <button type="button" class="btn btn-ghost btn-sm" aria-label="Rule" data-format="break" title="Insert a horizontal divider at the cursor." data-i18n-attrs="title aria-label">* * *</button>
                 <button type="button" class="btn btn-ghost btn-sm" aria-label="Link" data-format="link" title="Link a world page; or type [[ and a name" data-i18n-attrs="title aria-label">[[ ]]</button>
-                <button type="button" id="manuscript-link-edit" class="btn btn-ghost btn-sm" data-i18n="Link">Link</button>
+                <button type="button" id="manuscript-link-edit" class="btn btn-ghost btn-sm" data-i18n="Link" data-i18n-attrs="data-tip" data-tip="Insert or edit a link in the chapter text.">Link</button>
                 <details class="ms-layout-menu"><summary data-i18n="Place text">Place text</summary><div>
                   <button type="button" data-format="align-left" data-i18n="Align left">Align left</button>
                   <button type="button" data-format="align-center" data-i18n="Centre">Centre</button>
@@ -9467,7 +9467,7 @@
                 <button type="button" id="manuscript-focus-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Hide the panels around the page (Ctrl/Cmd+Shift+F). Dimming the other paragraphs is under Lenses." data-i18n="Focus" data-i18n-attrs="title">Focus</button>
                 <button type="button" id="manuscript-fullscreen-toggle" class="btn btn-ghost btn-sm" aria-pressed="false" title="Only the page, full screen (Ctrl/Cmd+Shift+Enter). Escape leaves it." data-i18n="Full screen" data-i18n-attrs="title">Full screen</button>
                 <button type="button" id="manuscript-sprint-toggle" class="btn btn-ghost btn-sm" title="Timed writing with a word goal" data-i18n="Sprint" data-i18n-attrs="title">Sprint</button>
-                <button type="button" id="manuscript-shortcuts-open" class="btn btn-ghost btn-sm" title="Keyboard shortcuts (Ctrl/Cmd+/)" data-i18n-attrs="title">?</button>
+                <button type="button" id="manuscript-shortcuts-open" class="btn btn-ghost btn-sm" title="Keyboard shortcuts (Ctrl/Cmd+/)" data-i18n-attrs="data-tip title" data-tip="Look up the keyboard commands for writing.">?</button>
                 <details class="ms-lens-menu" id="manuscript-lens-menu" data-field-tip="Highlight {field} while reviewing this chapter."><summary data-i18n="Lenses">Lenses</summary><div>
                   <label data-i18n="Sentence rhythm"><input type="checkbox" id="manuscript-lens-rhythm" data-lens="rhythm">Sentence rhythm</label>
                   <label data-i18n="Dialogue"><input type="checkbox" id="manuscript-lens-dialogue" data-lens="dialogue">Dialogue</label>
@@ -9486,7 +9486,7 @@
                     </div>
                   </fieldset>
                 </div></details>
-                <select id="manuscript-figure" class="manuscript-history manuscript-figure" aria-label="Insert a map or city plan" disabled data-i18n-attrs="aria-label">
+                <select id="manuscript-figure" class="manuscript-history manuscript-figure" aria-label="Insert a map or city plan" disabled data-i18n-attrs="data-tip aria-label" data-tip="Insert the chosen world map into the chapter.">
                   <option value="" data-i18n="Insert map">Insert map</option>
                 </select>
                 <span class="manuscript-format-gap"></span>
@@ -9580,17 +9580,17 @@
                       <p class="manuscript-side-lead" data-i18n="Lines, scenes and names to use one day. Ideas belong to no chapter and never appear in exports.">Lines, scenes and names to use one day. Ideas belong to no chapter and never appear in exports.</p>
                       <div class="ms-idea-new">
                         <textarea id="manuscript-idea-text" rows="2" maxlength="4000" aria-label="New idea" placeholder="A line, a scene to write, a name to use…" data-i18n-attrs="aria-label placeholder"></textarea>
-                        <button type="button" id="manuscript-idea-add" class="btn btn-ghost btn-sm" data-i18n="＋ Idea">＋ Idea</button>
+                        <button type="button" id="manuscript-idea-add" class="btn btn-ghost btn-sm" data-i18n="＋ Idea" data-i18n-attrs="data-tip" data-tip="Record an idea to revisit while drafting.">＋ Idea</button>
                       </div>
                       <ol id="manuscript-ideas-list" class="ms-draft-list"></ol>
                     </section>
                     <section aria-labelledby="manuscript-darlings-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-darlings-title" data-i18n="Saved passages">Saved passages</h3><button type="button" id="manuscript-darling-keep" class="btn btn-ghost btn-sm" data-i18n="Keep passage">Keep passage</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-darlings-title" data-i18n="Saved passages">Saved passages</h3><button type="button" id="manuscript-darling-keep" class="btn btn-ghost btn-sm" data-i18n="Keep passage" data-i18n-attrs="data-tip" data-tip="Keep a copy of this passage for later use.">Keep passage</button></div>
                       <p class="manuscript-side-lead" data-i18n="Keep selected prose out of the draft without losing it. Restore to its original place, or insert at the cursor. Saved passages stay with the book and its backups.">Keep selected prose out of the draft without losing it. Restore to its original place, or insert at the cursor. Saved passages stay with the book and its backups.</p>
                       <ol id="manuscript-darlings-list" class="ms-draft-list"></ol>
                     </section>
                     <section aria-labelledby="manuscript-placeholders-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-placeholders-title" data-i18n="Unresolved details">Unresolved details</h3><button type="button" id="manuscript-placeholder-add" class="btn btn-ghost btn-sm" data-i18n="＋ Placeholder">＋ Placeholder</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-placeholders-title" data-i18n="Unresolved details">Unresolved details</h3><button type="button" id="manuscript-placeholder-add" class="btn btn-ghost btn-sm" data-i18n="＋ Placeholder" data-i18n-attrs="data-tip" data-tip="Mark an unfinished detail to fill in later.">＋ Placeholder</button></div>
                       <p class="manuscript-side-lead" data-i18n-html="Mark a missing name, fact or date as {c1}. Click a detail below to replace it with prose. These visible markers remain in exports until you resolve them.">Mark a missing name, fact or date as <code>[TODO: detail]</code>. Click a detail below to replace it with prose. These visible markers remain in exports until you resolve them.</p>
                       <p id="manuscript-placeholder-count" class="manuscript-side-lead"></p>
                       <ol id="manuscript-placeholders-list" class="ms-draft-list"></ol>
@@ -9637,7 +9637,7 @@
                     <label><span data-i18n="Private notes">Private notes</span><textarea id="manuscript-plan-notes" maxlength="8000" rows="4" placeholder="Questions, edits, research" data-i18n-attrs="placeholder"></textarea></label>
                     <div class="manuscript-plan-save" id="manuscript-plan-save" role="status" aria-live="polite"></div>
                     <section class="manuscript-scenes" aria-labelledby="manuscript-scenes-title">
-                      <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title" data-i18n="Chapter scenes">Chapter scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm"  data-i18n="＋ Scene break">＋ Scene break</button></div>
+                      <div class="manuscript-scenes-head"><h3 id="manuscript-scenes-title" data-i18n="Chapter scenes">Chapter scenes</h3><button type="button" id="manuscript-new-scene" class="btn btn-ghost btn-sm"  data-i18n="＋ Scene break" data-i18n-attrs="data-tip" data-tip="Insert a scene break in the current chapter.">＋ Scene break</button></div>
                       <div class="manuscript-scene-figures btn-row">
                         <button type="button" id="manuscript-figure-journey" class="btn btn-ghost btn-sm" title="The scenes' places joined in order on the relief map" data-i18n="Journey figure" data-i18n-attrs="title">Journey figure</button>
                         <button type="button" id="manuscript-figure-calendar" class="btn btn-ghost btn-sm" title="The world's year with each scene's day marked" data-i18n="Calendar strip" data-i18n-attrs="title">Calendar strip</button>
@@ -9663,7 +9663,7 @@
                           <label><span data-i18n="Hour">Hour</span><input id="manuscript-scene-hour" type="number" min="0" max="47" step="1" inputmode="numeric" placeholder="0–23"></label>
                           <label><span data-i18n="Year">Year</span><input id="manuscript-scene-year" type="number" step="1" inputmode="numeric" placeholder="optional" data-i18n-attrs="placeholder"></label>
                         </div>
-                        <button type="button" class="btn btn-ghost btn-sm" id="manuscript-scene-sky-dates" data-sky-dates="scene" data-i18n="This day in every calendar, and its sky">This day in every calendar, and its sky</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="manuscript-scene-sky-dates" data-sky-dates="scene" data-i18n="This day in every calendar, and its sky" data-i18n-attrs="data-tip" data-tip="See how the scene’s date looks in the world’s calendars and sky.">This day in every calendar, and its sky</button>
                         <label><span data-i18n="History">History</span><select id="manuscript-scene-history-branch"><option value="canon" data-i18n="Canon">Canon</option></select></label>
                         <p class="side-note" data-i18n="A year selects this history&#x27;s dated settlements, routes and borders. Blank years use the current world. Physical weather and ground remain estimates from the saved world.">A year selects this history's dated settlements, routes and borders. Blank years use the current world. Physical weather and ground remain estimates from the saved world.</p>
                         <label><span data-i18n="When, in words">When, in words</span><input id="manuscript-scene-when" type="text" maxlength="160" placeholder="The morning after the festival" data-i18n-attrs="placeholder"></label>
@@ -9746,9 +9746,9 @@
                   <section id="manuscript-side-find" class="manuscript-side-search hidden" aria-label="Find in book" data-i18n-attrs="aria-label">
                     <label><span data-i18n="Find in book">Find in book</span><input id="manuscript-book-search" type="search" autocomplete="off" placeholder="A name, phrase, place…" data-i18n-attrs="placeholder"></label>
                     <div class="manuscript-find-options" role="group" aria-label="Find options" data-i18n-attrs="aria-label">
-                      <label data-i18n="Match case"><input type="checkbox" id="manuscript-find-case">Match case</label>
-                      <label data-i18n="Whole words"><input type="checkbox" id="manuscript-find-whole">Whole words</label>
-                      <label data-i18n="Regular expression"><input type="checkbox" id="manuscript-find-regex">Regular expression</label>
+                      <label data-i18n="Match case"><input type="checkbox" id="manuscript-find-case" data-i18n-attrs="data-tip" data-tip="Distinguish uppercase and lowercase letters when searching.">Match case</label>
+                      <label data-i18n="Whole words"><input type="checkbox" id="manuscript-find-whole" data-i18n-attrs="data-tip" data-tip="Only match complete words in the chapter.">Whole words</label>
+                      <label data-i18n="Regular expression"><input type="checkbox" id="manuscript-find-regex" data-i18n-attrs="data-tip" data-tip="Treat the search text as a regular expression.">Regular expression</label>
                     </div>
                     <div id="manuscript-search-summary" class="manuscript-search-summary" role="status" aria-live="polite"></div>
                     <ol id="manuscript-search-results" class="manuscript-search-results"></ol>
@@ -9758,8 +9758,8 @@
                     <label><span data-i18n="Replace with">Replace with</span><input id="manuscript-replace-with" type="text"></label>
                     <div class="manuscript-find-actions">
                       <button type="button" id="manuscript-find-next" class="btn btn-ghost btn-sm" title="Ctrl/Cmd+G" data-i18n="Find next">Find next</button>
-                      <button type="button" id="manuscript-replace-one" class="btn btn-ghost btn-sm" data-i18n="Replace">Replace</button>
-                      <button type="button" id="manuscript-replace-all" class="btn btn-ghost btn-sm" data-i18n="Replace all in chapter">Replace all in chapter</button>
+                      <button type="button" id="manuscript-replace-one" class="btn btn-ghost btn-sm" data-i18n="Replace" data-i18n-attrs="data-tip" data-tip="Replace the selected search match.">Replace</button>
+                      <button type="button" id="manuscript-replace-all" class="btn btn-ghost btn-sm" data-i18n="Replace all in chapter" data-i18n-attrs="data-tip" data-tip="Replace every match in this chapter.">Replace all in chapter</button>
                       <button type="button" id="manuscript-replace-book" class="btn btn-ghost btn-sm" title="List every match in the book to accept or skip before anything changes" data-i18n="Replace in whole book" data-i18n-attrs="title">Replace in whole book</button>
                       <button type="button" id="manuscript-replace-undo" class="btn btn-ghost btn-sm hidden" title="Put back every chapter the last whole-book replace changed" data-i18n="Undo replace" data-i18n-attrs="title">Undo replace</button>
                     </div>
@@ -9817,7 +9817,7 @@
                         <option value="sans" data-i18n="Inter (sans)">Inter (sans)</option>
                       </select></label>
                       <!-- A book font of your own, without opening Render Studio (author-fonts.js openDialog). -->
-                      <button type="button" class="btn btn-ghost btn-sm" id="manuscript-manage-fonts" data-open-author-fonts aria-haspopup="dialog" aria-controls="author-fonts-dialog" data-i18n="Manage your fonts">Manage your fonts</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="manuscript-manage-fonts" data-open-author-fonts aria-haspopup="dialog" aria-controls="author-fonts-dialog" data-i18n="Manage your fonts" data-i18n-attrs="data-tip" data-tip="Open the font library for this manuscript.">Manage your fonts</button>
                       <label><span data-i18n="Type size">Type size <output id="manuscript-style-size-value">17px</output></span><input type="range" data-style-key="font_size" min="13" max="26" step="1"></label>
                       <label><span data-i18n="Line height">Line height</span>
                       <select data-style-key="line_height">
@@ -9957,7 +9957,7 @@
                       <p class="manuscript-side-lead" data-i18n="Export › Presets sets the book for one purpose without changing its style: a submission manuscript in Word, a paperback PDF, an EPUB or a Kindle e-book. Keep the style above as a preset of your own.">Export › Presets sets the book for one purpose without changing its style: a submission manuscript in Word, a paperback PDF, an EPUB or a Kindle e-book. Keep the style above as a preset of your own.</p>
                       <label><span data-i18n="Preset name">Preset name</span><input type="text" id="manuscript-preset-name" maxlength="60" placeholder="Large print, Review copy…" data-i18n-attrs="placeholder"></label>
                       <label><span data-i18n="Exports to">Exports to</span>
-                        <select id="manuscript-preset-format">
+                        <select id="manuscript-preset-format" data-i18n-attrs="data-tip" data-tip="Choose which export format this style preset applies to.">
                           <option value="docx" data-i18n="Word">Word</option>
                           <option value="pdf" data-i18n="Print / PDF">Print / PDF</option>
                           <option value="epub" data-i18n="EPUB">EPUB</option>
@@ -9965,7 +9965,7 @@
                           <option value="html" data-i18n="Web page">Web page</option>
                           <option value="markdown" data-i18n="Markdown">Markdown</option>
                         </select></label>
-                      <button type="button" id="manuscript-preset-save" class="btn btn-ghost btn-sm" data-i18n="Keep this style as a preset">Keep this style as a preset</button>
+                      <button type="button" id="manuscript-preset-save" class="btn btn-ghost btn-sm" data-i18n="Keep this style as a preset" data-i18n-attrs="data-tip" data-tip="Save the current book style to use again.">Keep this style as a preset</button>
                       <ul id="manuscript-preset-list" class="ms-planning-list"></ul>
                     </fieldset>
                     <fieldset class="manuscript-style-group" data-depth="advanced">
@@ -10011,9 +10011,9 @@
                           <option value="300">300 dpi</option>
                           <option value="600">600 dpi</option>
                         </select></label>
-                      <label class="manuscript-side-check"><input type="checkbox" id="book-map-labels" checked> <span data-i18n="Names, title and compass">Names, title and compass</span></label>
-                      <label class="manuscript-side-check"><input type="checkbox" id="book-map-borders" checked> <span data-i18n="Realm borders">Realm borders</span></label>
-                      <label class="manuscript-side-check"><input type="checkbox" id="book-map-roads"> <span data-i18n="Roads">Roads</span></label>
+                      <label class="manuscript-side-check"><input type="checkbox" id="book-map-labels" checked data-i18n-attrs="data-tip" data-tip="Choose which details appear on the book map."> <span data-i18n="Names, title and compass">Names, title and compass</span></label>
+                      <label class="manuscript-side-check"><input type="checkbox" id="book-map-borders" checked data-i18n-attrs="data-tip" data-tip="Choose which details appear on the book map."> <span data-i18n="Realm borders">Realm borders</span></label>
+                      <label class="manuscript-side-check"><input type="checkbox" id="book-map-roads" data-i18n-attrs="data-tip" data-tip="Choose which details appear on the book map."> <span data-i18n="Roads">Roads</span></label>
                       <div class="manuscript-book-map-actions">
                         <button type="button" class="btn btn-primary btn-sm" data-book-map="insert" data-i18n="Place in the chapter">Place in the chapter</button>
                         <button type="button" class="btn btn-ghost btn-sm" data-book-map="png" data-i18n="Download PNG">Download PNG</button>
@@ -10029,7 +10029,7 @@
                       <!-- The printed book's whole cover, front, spine and back, beside the cover page's design. -->
                       <button type="button" id="btn-open-cover-builder" class="btn btn-ghost btn-sm" title="Front, spine and back for a printed book, sized to its printer and page count" data-i18n="Full-wrap cover builder" data-i18n-attrs="title">Full-wrap cover builder</button>
                       <label><span data-i18n="Cover title">Cover title</span><input data-style-key="cover_title" maxlength="200" placeholder="Use the book name" data-i18n-attrs="placeholder"></label>
-                      <label><span data-i18n="Cover map or illustration">Cover map or illustration</span><select id="manuscript-cover-map" data-style-key="cover_image"><option value="" data-i18n="No image">No image</option></select></label>
+                      <label><span data-i18n="Cover map or illustration">Cover map or illustration</span><select id="manuscript-cover-map" data-style-key="cover_image" data-i18n-attrs="data-tip" data-tip="Choose the illustration used on the book cover."><option value="" data-i18n="No image">No image</option></select></label>
                       <label><span data-i18n="Image fit">Image fit</span><select data-style-key="cover_fit"><option value="cover" data-i18n="Fill cover (crop edges)">Fill cover (crop edges)</option><option value="contain" data-i18n="Show entire map">Show entire map</option></select></label>
                       <label><span data-i18n="Text position">Text position</span><select data-style-key="cover_position"><option value="top" data-i18n="Top">Top</option><option value="center" data-i18n="Middle">Middle</option><option value="bottom" data-i18n="Bottom">Bottom</option></select></label>
                       <label><span data-i18n="Text alignment">Text alignment</span><select data-style-key="cover_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Centre">Centre</option><option value="right" data-i18n="Right">Right</option></select></label>
@@ -10037,12 +10037,12 @@
                       <label><span data-i18n="Background">Background</span><input type="color" data-style-key="cover_background"></label>
                       <label><span data-i18n="Text colour">Text colour</span><input type="color" data-style-key="cover_color"></label>
                       <label><span data-i18n="Darken image for text contrast">Darken image for text contrast</span><input type="range" data-style-key="cover_shade" min="0" max="85"></label>
-                      <label><span data-i18n="World card in Library">World card in Library</span><select id="manuscript-showcase"><option value="none" data-i18n="Default physical relief">Default physical relief</option><option value="book" data-i18n="This book cover">This book cover</option><option value="map" data-i18n="This cover map only">This cover map only</option></select></label>
+                      <label><span data-i18n="World card in Library">World card in Library</span><select id="manuscript-showcase" data-i18n-attrs="data-tip" data-tip="Choose the picture shown on this world’s Library card."><option value="none" data-i18n="Default physical relief">Default physical relief</option><option value="book" data-i18n="This book cover">This book cover</option><option value="map" data-i18n="This cover map only">This cover map only</option></select></label>
                     </fieldset>
                     <fieldset class="manuscript-style-group" id="manuscript-ebook-settings">
                       <legend data-i18n="E-book">E-book</legend>
                       <p class="manuscript-side-lead" data-i18n="What a store and a reading app list the book under, and what its EPUB and Kindle files carry. Each download is checked first and any problems are shown before it saves.">What a store and a reading app list the book under, and what its EPUB and Kindle files carry. Each download is checked first and any problems are shown before it saves.</p>
-                      <label><span data-i18n="E-book cover">E-book cover</span><select id="manuscript-ebook-cover" data-style-key="ebook_cover"><option value="" data-i18n="The cover design above">The cover design above</option></select></label>
+                      <label><span data-i18n="E-book cover">E-book cover</span><select id="manuscript-ebook-cover" data-style-key="ebook_cover" data-i18n-attrs="data-tip" data-tip="Choose the illustration used on the book cover."><option value="" data-i18n="The cover design above">The cover design above</option></select></label>
                       <label class="btn btn-ghost btn-sm manuscript-ebook-cover-upload" title="Put finished cover art of your own on the research shelf and use it as the e-book's cover, as drawn" data-i18n-attrs="title"><span data-i18n="Upload cover art">Upload cover art</span><input type="file" id="manuscript-ebook-cover-file" accept=".png,.jpg,.jpeg,.gif,.webp,image/png,image/jpeg,image/gif,image/webp" hidden></label>
                       <label><span data-i18n="Series">Series</span><input data-style-key="series" maxlength="200" placeholder="The Salt Road" data-i18n-attrs="placeholder"></label>
                       <label><span data-i18n="Number in the series">Number in the series</span><input data-style-key="series_number" maxlength="7" inputmode="decimal" placeholder="2"></label>
@@ -10060,7 +10060,7 @@
                     <div id="manuscript-side-checks" class="manuscript-side-checks ms-insights-section">
                       <h4 data-i18n="Continuity">Continuity</h4>
                       <p class="manuscript-side-lead" data-hint data-i18n="Links, names, journeys and scene days checked against the world.">Links, names, journeys and scene days checked against the world.</p>
-                      <button type="button" id="manuscript-checks-run" class="btn btn-primary btn-sm" data-i18n="Run checks">Run checks</button>
+                      <button type="button" id="manuscript-checks-run" class="btn btn-primary btn-sm" data-i18n="Run checks" data-i18n-attrs="data-tip" data-tip="Check this manuscript and list the passages to review.">Run checks</button>
                       <div id="manuscript-checks-body" class="manuscript-checks-body"></div>
                     </div>
                     <div id="manuscript-insights-scope" class="manuscript-insights-scope" role="group" aria-label="Insights scope" data-i18n-attrs="aria-label"></div>
@@ -10113,11 +10113,11 @@
               </div>
               <div role="region" class="manuscript-insights hidden" id="manuscript-insights" aria-label="Prose insights" data-i18n-attrs="aria-label">
                 <div class="manuscript-insights-bar">
-                  <button type="button" id="manuscript-insights-close" class="btn btn-ghost btn-sm manuscript-view-back" data-i18n="Back to writing"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
+                  <button type="button" id="manuscript-insights-close" class="btn btn-ghost btn-sm manuscript-view-back" data-i18n="Back to writing" data-i18n-attrs="data-tip" data-tip="Return to the chapter editor."><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <div id="manuscript-insights-scope-view" class="manuscript-insights-scope" role="group" aria-label="Insights scope" data-i18n-attrs="aria-label"></div>
                   <span class="manuscript-insights-info" id="manuscript-insights-info" role="status" aria-live="polite"></span>
                   <button type="button" id="manuscript-insights-save" class="btn btn-primary btn-sm" title="Report files in the world folder" disabled data-i18n="Save report" data-i18n-attrs="title">Save report</button>
-                  <button type="button" id="manuscript-insights-xlsx" class="btn btn-sm" disabled data-i18n="Export .xlsx">Export .xlsx</button>
+                  <button type="button" id="manuscript-insights-xlsx" class="btn btn-sm" disabled data-i18n="Export .xlsx" data-i18n-attrs="data-tip" data-tip="Download the figures for use in a spreadsheet.">Export .xlsx</button>
                 </div>
                 <div class="manuscript-insights-view" id="manuscript-insights-view"></div>
               </div>

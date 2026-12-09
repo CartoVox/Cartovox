@@ -97,3 +97,28 @@ def test_tag_validation_keeps_the_draft_and_search_keeps_its_caret(atlas_page):
     expect(query).to_have_value('Winter')
     assert query.evaluate('e=>e.selectionStart') == 4
     expect(page.locator('[data-author-tag-open]').filter(has_text='Winter')).to_be_visible()
+
+
+@pytest.mark.viewports('desktop', reason='tag choices must have a single keyboard action and respect read-only mode')
+def test_tag_picker_has_one_remove_action_per_choice_and_respects_disabled(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    open_compendium_section(page, 'tags')
+    expect(page.locator('#author-tag-new')).to_be_visible()
+    for disabled in (False, True):
+        page.evaluate("""disabled => {
+          document.querySelector('#qa-picker')?.remove();
+          const tags = [{id: 'pilots', name: 'Pilots', colour: '#287a96'}];
+          const {element} = AtlasAuthorTags.picker(document, {tags, selected: ['Pilots'], disabled});
+          element.id = 'qa-picker';
+          document.querySelector('#dossier-content').prepend(element);
+        }""", disabled)
+        choice = page.locator('#qa-picker .author-tag-choice')
+        expect(choice.get_by_role('button')).to_have_count(1)
+        remove = choice.get_by_role('button', name='Take Pilots off')
+        if disabled:
+            expect(remove).to_be_disabled()
+        else:
+            remove.click()
+            expect(choice).to_have_count(0)

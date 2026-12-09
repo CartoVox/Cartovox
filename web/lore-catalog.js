@@ -1229,7 +1229,7 @@
       write.disabled = busy;
       write.addEventListener('click', () => { structuredDraft = null; composing = composing || { title: '', text: '', category: 'note', scope: null };
         render(); doc.querySelector?.('[aria-label="Title of the new entry"]')?.focus(); });
-      const bring = element('button', t('Import lore'), { type: 'button', class: 'btn btn-ghost btn-sm' });
+      const bring = element('button', t('Import lore'), { type: 'button', 'data-tip': 'Review files and choose what to add to this world’s lore.', class: 'btn btn-ghost btn-sm' });
       bring.addEventListener('click', () => context.openView?.('lore_import'));
       bar.append(write, bring);
       if (globalThis.AtlasLoreStructured) {

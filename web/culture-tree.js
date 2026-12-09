@@ -191,8 +191,8 @@
           <label><span>${escape(t('One of them'))}</span><input name="demonym" maxlength="120" autocomplete="off"></label>
           <label><span>${escape(t('Note'))}</span><textarea name="note" maxlength="2000" rows="3"></textarea></label>
           <label><span>${escape(t('Add a subculture'))}</span>
-            <select name="parent">${options(cultures.nodes, '', 'A culture of its own')}</select></label>
-          <button type="submit">${escape(t('Add a culture'))}</button>
+            <select data-tip="Choose where the new entry belongs in the tree." name="parent">${options(cultures.nodes, '', 'A culture of its own')}</select></label>
+          <button type="submit" data-tip="Add the named entry at the selected place in the tree.">${escape(t('Add a culture'))}</button>
         </form>
         <div data-culture-list="cultures">${listHtml(cultures.nodes, 'cultures')}</div>
         <h3>${escape(t('Hidden cultures'))}</h3>
@@ -203,8 +203,8 @@
           <label><span>${escape(t('Name'))}</span><input name="name" maxlength="120" required autocomplete="off"></label>
           <label><span>${escape(t('Note'))}</span><textarea name="note" maxlength="2000" rows="3"></textarea></label>
           <label><span>${escape(t('Under a tongue'))}</span>
-            <select name="parent" required>${options(languages.nodes, '', 'Under a tongue')}</select></label>
-          <button type="submit">${escape(t('Add a sub-language'))}</button>
+            <select data-tip="Choose where the new entry belongs in the tree." name="parent" required>${options(languages.nodes, '', 'Under a tongue')}</select></label>
+          <button type="submit" data-tip="Add the named entry at the selected place in the tree.">${escape(t('Add a sub-language'))}</button>
         </form>
         <div data-culture-list="languages">${listHtml(languages.nodes, 'languages')}</div>
         <h3>${escape(t('Hidden languages'))}</h3>

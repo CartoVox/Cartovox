@@ -1455,7 +1455,7 @@
       } else {
         menu.innerHTML = items.map((row, index) =>
           `<li><button type="button" class="manuscript-link-item${index === linkMenu.index ? ' active' : ''}"
-              data-index="${index}" role="option" aria-selected="${index === linkMenu.index}">
+              data-tip="Insert a link to this world entry in the chapter." data-index="${index}" role="option" aria-selected="${index === linkMenu.index}">
             <span class="manuscript-link-title">${escapeHtml(row.display_title || linkTargetName(row.title))}</span>
             <span class="manuscript-link-kind">${escapeHtml(row.label ? t(row.label) : row.kind || '')}</span>
           </button></li>`).join('');

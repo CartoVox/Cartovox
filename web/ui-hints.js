@@ -69,6 +69,89 @@
     '.modal-subtitle',
   ].join(', ');
 
+  // Write builds these controls as chapters, dossiers and filters change.
+  // Resolve their help at hover time in the reader's current language.
+  const WRITE_FIELD_HELP = Object.freeze({
+    "manuscript-insights-stop": "Choose whether common grammatical words appear in the counts.",
+    "manuscript-words-common": "Choose whether common grammatical words appear in the counts.",
+    "manuscript-words-csv": "Download the figures for use in a spreadsheet.",
+    "manuscript-words-chapter": "Choose which chapters to include in the word counts.",
+    "manuscript-words-sort": "Change the order of the word-frequency list.",
+    "book-map-dpi": "Set {name} for the map printed in the book.",
+    "book-map-focus": "Set {name} for the map printed in the book.",
+    "book-map-ink": "Set {name} for the map printed in the book.",
+    "book-map-page": "Set {name} for the map printed in the book.",
+    "book-map-trim": "Set {name} for the map printed in the book.",
+    "author-tag-cancel": "Discard these tag edits and return to the list.",
+    "author-tag-colour": "Choose the colour used to mark this tag throughout the world.",
+    "author-tag-new": "Give a new tag a name, colour and meaning.",
+    "lore-catalog-write": "Start a new lore page for this world.",
+    "lore-source-tool": "Choose how to interpret the imported lore files.",
+    "reader-select-all": "Change which pages and extras go into the reader’s companion.",
+    "reader-clear": "Change which pages and extras go into the reader’s companion.",
+    "reader-download": "Save a reader’s companion with the selected pages.",
+    "reader-download-free": "Save the standalone app for reading companions offline.",
+    "relations-add": "Save a tie between the two selected entries.",
+    "relations-add-from": "Choose one end of the relationship to add.",
+    "relations-add-to": "Choose one end of the relationship to add.",
+    "relations-focus": "Choose which relationships appear in the diagram.",
+    "relations-friendly": "Choose which relationships appear in the diagram.",
+    "world-chart-metric": "Choose the data or presentation of the world chart.",
+    "world-chart-type": "Choose the data or presentation of the world chart.",
+  });
+  const WRITE_ACTION_HELP = Object.freeze({
+    "authorTagOpen": "See everything that carries this tag.",
+    "authorTagEdit": "Change the colour or meaning of this tag.",
+    "authorTagDelete": "Delete this tag if nothing carries it.",
+    "authorTagAll": "Browse this world’s tags and the things they mark.",
+    "gazetteerTagEdit": "Choose the tags carried by this entry.",
+    "authorTagScene": "Open this scene in its chapter.",
+    "sceneJump": "Open this scene in its chapter.",
+    "authorTagGazetteer": "Read the Compendium page for {name}.",
+    "gazetteerOpen": "Read the Compendium page for {name}.",
+    "landRegion": "Read the Compendium page for {name}.",
+    "speciesSpecies": "Read the Compendium page for {name}.",
+    "gazetteerGroup": "Filter the index by the selected group.",
+    "gazetteerKind": "Browse entries of this kind in alphabetical order.",
+    "msJump": "Scroll to {name} on this page.",
+    "dossierEdit": "Open the editable fields for this entry.",
+    "compendiumMapView": "Open this view on the world map.",
+    "landRename": "Give this natural region a new name.",
+    "speciesNewCreature": "Create an entry for a creature of your own.",
+    "styleKey": "Adjust {name} in the book’s typography and layout.",
+    "insightsScope": "Calculate writing statistics for the selected scope.",
+    "insightsOpen": "Open the full writing statistics and charts.",
+    "versionName": "Give this saved chapter version a label.",
+    "versionCompare": "Compare the saved version with the current chapter.",
+    "versionRestore": "Replace the editor text with this earlier copy?",
+    "bookPaths": "See where the book’s characters travel on the world map.",
+    "describeInsertName": "Insert a world name into this description.",
+    "describeField": "Choose the value to save with this entry.",
+    "describeHistory": "Review previous saved descriptions for this entry.",
+    "describeFilter": "Limit the editing list to the selected kind of entry.",
+    "describeBlanks": "List only entries that still need a description.",
+    "readerEntry": "Change which pages and extras go into the reader’s companion.",
+    "readerPart": "Change which pages and extras go into the reader’s companion.",
+    "relationsKind": "Choose which relationships appear in the diagram.",
+    "relationsSection": "Choose which relationships appear in the diagram.",
+    "gazetteerAction=random": "Open a randomly chosen Gazetteer entry.",
+    "gazetteerAction=home": "Return to the index of named things.",
+    "gazetteerAction=make-rumours": "Build a table of rumours about this entry.",
+    "gazetteerAction=species-map": "See where this species lives on the world map.",
+    "gazetteerAction=city-area": "Set the area occupied by this settlement.",
+    "cityArea": "Set the area occupied by this settlement.",
+    "impactReview=names": "Review renamed places where they appear in the manuscript.",
+    "impactReview=maps": "Update embedded chapter maps from the saved world.",
+    "relationsZoom": "Change the scale of the relationship diagram.",
+    "treeFold=open": "Expand the tree to show all nested groups.",
+    "treeFold=close": "Collapse the tree to its top-level groups.",
+    "loreStarterSet": "Preview the pages in this set before adding them.",
+    "sceneMove=-1": "Move this scene up",
+    "sceneMove=1": "Move this scene down",
+    "bookMap=insert": "Insert the printable map at the cursor in this chapter.",
+    "bookMap": "Save the printable book map in the chosen file format.",
+  });
+
   const ANCHOR_SELECTOR = 'h1, h2, h3, h4, h5, h6, label, legend, strong, .field-label, .side-label, .eyebrow, .setting-name';
   /* A control cannot hold a mark (a button inside a button is not HTML), so
      a note whose only label is the control itself becomes that control's
@@ -315,7 +398,7 @@
         return t('Review the import and export formats for this part of the world.');
       }
       if (element.matches('[data-gazetteer-id], [data-compendium-open]')) {
-        const name = element.querySelector('strong')?.textContent || element.firstChild?.textContent.trim()
+        const name = element.querySelector('strong, .manuscript-link-title')?.textContent || element.dataset.title || element.firstChild?.textContent.trim()
           || element.getAttribute('aria-label');
         if (name) return t('Read the Compendium page for {name}.', {name});
       }
@@ -365,6 +448,20 @@
       if (element.matches('[role=tab]')) {
         const name = element.getAttribute('aria-label') || element.textContent.trim();
         return t('Display the {name} tab in this panel.', {name});
+      }
+      if (element.closest('#tab-manuscript, #tab-dossier')) {
+        let help = WRITE_FIELD_HELP[element.id];
+        if (!help) {
+          for (const [key, value] of Object.entries(element.dataset)) {
+            help = WRITE_ACTION_HELP[`${key}=${value}`] || WRITE_ACTION_HELP[key];
+            if (help) break;
+          }
+        }
+        if (help) {
+          const name = fieldCaption(element.closest('label')) || element.querySelector('strong')?.textContent
+            || element.getAttribute('aria-label') || element.textContent.trim();
+          return t(help, {name});
+        }
       }
       return '';
     }

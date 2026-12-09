@@ -244,7 +244,7 @@
 
     function toggleMarkup(mode) {
       const choice = (value, label) => `<label class="compendium-era-choice">
-          <input type="radio" name="compendium-maps-era" value="${value}"${value === mode ? ' checked' : ''}>
+          <input type="radio" data-tip="Choose whether to browse present-day or historical maps." name="compendium-maps-era" value="${value}"${value === mode ? ' checked' : ''}>
           <span>${escapeHtml(t(label))}</span>
         </label>`;
       return `<fieldset class="compendium-era-toggle">

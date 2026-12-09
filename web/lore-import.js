@@ -41,7 +41,7 @@
     const host=()=>doc.getElementById('dossier-content');
     const active=()=>state.activeCodexView==='lore_import';
     function element(tag,text,attrs={}){const el=doc.createElement(tag);if(text!==null)el.textContent=text;for(const [key,value]of Object.entries(attrs))el.setAttribute(key,value);return el;}
-    function button(text,fn,disabled=false){const el=element('button',text,{type:'button',class:'btn btn-ghost btn-sm'});el.disabled=disabled||busy;el.addEventListener('click',fn);return el;}
+    function button(text,fn,disabled=false,tip=''){const el=element('button',text,{type:'button',class:'btn btn-ghost btn-sm'});if(tip)el.dataset.tip=tip;el.disabled=disabled||busy;el.addEventListener('click',fn);return el;}
     async function api(body,world=owner){if(['preview','commit'].includes(body.action)&&sourceApp)body={...body,source_app:sourceApp};const response=await request(`/api/worlds/${encodeURIComponent(world)}/lore-import`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok)throw Error(data.error||t('Lore import request failed.'));return data;}
     async function run(task){
       if(busy)return;
@@ -453,12 +453,12 @@
         legendkeeper:t('Choose a Markdown or HTML export, including ZIP. Native LK/JSON maps and boards are not converted.'),
         campfire:t('Choose exported HTML or DOCX lore elements, including ZIP. Native project backups are not converted.')
       })[sourceApp]+' '+t('Portable text: 512 KiB per member, 2 MiB total; ZIP: 500 members, 32 MiB expanded. Maps, permissions and native relationships are not reconstructed. Originals stay with the import.'),{'data-keep-note':''}));
-      const label=element('label',t('Files: CSV, spreadsheets, Markdown, GeoJSON or lore JSON, with attachments')+' '),input=element('input',null,{type:'file',multiple:'',accept:sourceApp?'.zip,.html,.htm,.md,.markdown,.json,.docx,.png,.jpg,.jpeg,.webp,.gif':'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':t('Choose lore files')});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
+      const label=element('label',t('Files: CSV, spreadsheets, Markdown, GeoJSON or lore JSON, with attachments')+' '),input=element('input',null,{'data-tip':'Review files and choose what to add to this world’s lore.',type:'file',multiple:'',accept:sourceApp?'.zip,.html,.htm,.md,.markdown,.json,.docx,.png,.jpg,.jpeg,.webp,.gif':'.csv,.tsv,.xlsx,.ods,.md,.markdown,.json,.geojson,.png,.jpg,.jpeg,.webp,.gif,.pdf,.txt,.rtf,.docx,.odt,.epub,.mp3,.ogg,.wav,.m4a','aria-label':t('Choose lore files')});input.disabled=busy;input.addEventListener('change',choose);label.append(input);main.append(label);
       main.append(element('p',t('Up to 50 files and 200 pages per import; attachments 8 MiB each.')));
-      main.append(button(t('Download CSV template'),()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv')));
+      main.append(button(t('Download CSV template'),()=>download('atlas-lore-template.csv','title,kind,body,aliases,links,latitude,longitude\nHarbor Watch,faction,Guards the east quay.,The Watch,[[East Quay]],,\nEast Quay,place,The old landing place.,Old Landing,[[Harbor Watch]],12.5,-45\n','text/csv'),false,'Download a sample CSV with the columns the lore importer reads.'));
       main.append(element('p',message,{role:'status','aria-live':'polite',id:'lore-import-status'}));
       if(review)renderReview(main);
-      main.append(element('h3',t('Import history')),button(t('Refresh import history'),refresh));
+      main.append(element('h3',t('Import history')),button(t('Refresh import history'),refresh,false,'Read the saved list of lore imports again.'));
       if(!batches.length)main.append(element('p',t('No imported lore batches yet.')));
       for(const row of batches){const line=element('article',null);line.append(element('strong',row.trash?t('Trash · {title}',{title:row.title||row.id}):(row.title||row.id)));
         if(row.error)line.append(element('p',row.error));

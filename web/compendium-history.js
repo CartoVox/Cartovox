@@ -15,6 +15,10 @@
       const control = node('button', t(label));
       control.type = 'button';
       control.className = 'btn btn-ghost btn-sm';
+      if (['Delete era', 'Delete event'].includes(label)) control.dataset.tip = 'Review this timeline item before removing it.';
+      if (['Add era', 'Edit this era', 'Add an event', 'Edit event'].includes(label)) {
+        control.dataset.tip = 'Open the timeline editor for this change.';
+      }
       parent.append(control);
       control.addEventListener('click', act);
       return control;
