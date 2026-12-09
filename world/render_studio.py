@@ -54,6 +54,7 @@ from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Sequence, Tuple)
 
 import numpy as np
+from . import planet_palette
 from PIL import Image, ImageDraw
 
 from .paths import data_root
@@ -877,6 +878,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
 
     local_only = scene_canvas and not set(chosen) - LOCAL_SCENE_LAYERS
     typography = None
+    palette = planet_palette.EARTH
     tiles = tile_grid(width, tile, height=height, geographic=not scene_canvas)
     single = max(width, height) <= SINGLE_IMAGE_MAX_WIDTH
     if local_only:
@@ -907,6 +909,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         from .map_name_style import patch_label_style
         presentation = load_presentation(world_dir)
         map_style = presentation["map_style"]
+        palette = presentation.get("planet_palette", planet_palette.EARTH)
         typography = presentation.get("map_names")
         label_style = dict(appearance["layer_styles"].get("labels", {}))
         if typography and "labels" in chosen:
@@ -1007,6 +1010,7 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "_local_scene": local_only,
         "base": base,
         "map_style": map_style,
+        **({"planet_palette": palette} if palette != planet_palette.EARTH else {}),
         "appearance": appearance,
         **({"map_names": typography} if typography else {}),
         "label_editor": label_editor,
@@ -1728,6 +1732,8 @@ def _layer_ocean(window: _Window) -> np.ndarray:
                            rgb * 0.85 + np.array([110, 168, 190]) * 0.15, rgb)
         if window.noise is not None:
             rgb = rgb * (1.0 + 0.05 * window.plan["detail"] * window.noise[..., None])
+        rgb = planet_palette.tint(rgb, window.plan.get("planet_palette", planet_palette.EARTH),
+                                  "ocean")
         rgb = _print_sea(window, rgb)
         rgb = window.paint_texture(rgb, "ocean")
     # Opaque everywhere: this is the sheet's backing, and a hole in it would
@@ -1775,6 +1781,9 @@ def _layer_land(window: _Window) -> np.ndarray:
             rgb = land_band_fill(window.fine_surface, tinted)
         else:
             rgb = land_ramp(window.fine_surface, stops)
+        palette = window.plan.get("planet_palette", planet_palette.EARTH)
+        planet_palette.paint_ground(rgb, palette, window.fine_surface, window.land,
+                                    biome_id=window.biome if palette != planet_palette.EARTH else None)
         if window.surface is not window.elevation:
             from .ice_sheets import wash_ice_sheets
             rgb = wash_ice_sheets(rgb, window.land,
@@ -1828,6 +1837,8 @@ def _layer_biomes(window: _Window) -> np.ndarray:
                                                   window.box, window.size),
                           window.land, 0.85)
 
+    planet_palette.paint_ground(rgb, window.plan.get("planet_palette", planet_palette.EARTH),
+                                window.elevation, window.land, biome_id=window.biome)
     # A per-biome texture is keyed "biomes:<id>"; a bare "biomes" covers all.
     rgb = window.paint_texture(rgb, "biomes")
     for slot in window.plan["_resolved_textures"]:
@@ -1893,14 +1904,17 @@ def water_inks(map_style: Any, plan: Optional[Mapping[str, Any]] = None) -> Dict
     carried to the look (map_illustration.look_water).
     """
     moved = map_illustration.look_water(plan) if plan is not None else None
-    if moved is not None:
-        return moved
     from .map_appearance import MAP_STYLES, normalise_map_style
     from PIL import ImageColor
     spec = MAP_STYLES[normalise_map_style(map_style)]
     defaults = {"lake": (64, 118, 176), "river": (70, 143, 204), "river_casing": (20, 49, 78)}
-    return {key: (ImageColor.getrgb(spec[key]) if key in spec else value)
-            for key, value in defaults.items()}
+    inks = moved if moved is not None else {
+        key: (ImageColor.getrgb(spec[key]) if key in spec else value)
+        for key, value in defaults.items()}
+    palette = (plan or {}).get("planet_palette", planet_palette.EARTH)
+    if palette == planet_palette.EARTH:
+        return inks
+    return {key: planet_palette.water_ink(value, palette) for key, value in inks.items()}
 
 
 def _layer_lakes(window: _Window) -> np.ndarray:
@@ -3647,6 +3661,7 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
         "version": 1,
         "base": plan_data["base"],
         "map_style": plan_data.get("map_style", "natural"),
+        **({"planet_palette": plan_data["planet_palette"]} if "planet_palette" in plan_data else {}),
         "appearance": {**plan_data.get("appearance", {}),
                        "map_style": plan_data.get("map_style", "natural")},
         "resolution": plan_data["resolution"],
@@ -4065,7 +4080,7 @@ OBLIQUE_HAZE_NEAR = .4
 OBLIQUE_HAZE = .9
 
 
-def dress_sky(image: np.ndarray, sky: str) -> np.ndarray:
+def dress_sky(image: np.ndarray, sky: str, palette=planet_palette.EARTH) -> np.ndarray:
     """A tilted view under a sky: a gradient behind the horizon and the far
     ground fading into the horizon's colour, as distance does outdoors.
     Decoration of the camera's, like its side shading; the ground's own
@@ -4074,6 +4089,8 @@ def dress_sky(image: np.ndarray, sky: str) -> np.ndarray:
     if colours is None:
         return image
     overhead, horizon = (np.array(colour, dtype=np.float64) for colour in colours)
+    overhead = planet_palette.tint(overhead, palette, "sky")
+    horizon = planet_palette.tint(horizon, palette, "sky")
     height = image.shape[0]
     alpha = image[..., 3:4].astype(np.float64) / 255.0
     # The horizon is where most columns meet the ground, not the top of the
@@ -4210,7 +4227,7 @@ def oblique_view(world_dir: str, bundle_dir: str, *,
                    else OBLIQUE_SKY_SHARE))
     if sky != "clear":
         # Under the names, which stay crisp and unhazed above it.
-        view["image"] = dress_sky(view["image"], sky)
+        view["image"] = dress_sky(view["image"], sky, planet_palette.normalise(manifest.get("planet_palette")))
         notes.append(
             "The sky and the haze over the far ground are the camera's, like its "
             "side shading: decoration, not weather.")

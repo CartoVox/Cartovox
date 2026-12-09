@@ -624,6 +624,10 @@ def _sharpened_style(world_dir: str, query: Query, style: str) -> RouteResponse:
     # The realm sheet follows the author's realm colours.
     named = [style, styles.DERIVED_STYLE_VERSIONS.get(style, 0), styles.STYLE_RIVERS,
              styles.STYLE_WINDOW_VERSION]
+    from world.presentation import load_presentation
+    planet_palette = load_presentation(world_dir).get("planet_palette")
+    if planet_palette:
+        named.append(planet_palette)
     if style == "realms":
         from world.colour_ramps import realm_palette_colours
         from world.nations import author_colours

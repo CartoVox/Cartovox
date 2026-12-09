@@ -862,18 +862,23 @@ def paint_sampled(sampled: Dict[str, np.ndarray], view: str, season: Optional[st
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]
     # The sea in the World map's Shallows choice, as the viewers draw it.
-    from .presentation import look
-    shallows = look(world_dir)[1] if world_dir else "glow"
+    from .presentation import load_presentation
+    from .planet_palette import EARTH, paint_view
+    look = load_presentation(world_dir) if world_dir else {}
+    shallows = look.get("shallows", "glow")
     rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=style,
                     shallows=shallows)
     if include is not None and world_dir:
         rgb = cv.hide_classes(world_dir, view, rgb, sampled[cv.class_field(view)], land,
                               sampled["_shade"], include)
+    lake = None
     if "lake" in sampled:
         lake = np.asarray(sampled["lake"]).astype(bool) & land
         if lake.any():
             water = LAKE_RGB * (0.88 + 0.16 * sampled["_shade"][..., None])
             rgb = np.where(lake[..., None], water, rgb)
+    paint_view(rgb, look.get("planet_palette", EARTH), view, sampled["elevation"], land,
+               biome_id=sampled.get("biome_id"), lake=lake)
     return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
 
 

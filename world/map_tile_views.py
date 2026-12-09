@@ -23,6 +23,7 @@ import os
 import threading
 
 import numpy as np
+from . import planet_palette
 
 #: The class maps of the ground drawn as tiles, their classes' edges and
 #: their coast drawn smooth between cell centres from 2x: as a whole-world
@@ -233,8 +234,10 @@ def native(source, view: str, variant: str = "", stamp: str | None = None,
             suitability = _fill_sea_from_land(data["suitability"], np.asarray(data["land"], dtype=bool))
         made = {"suitability": suitability, "ink": settlement_ink(source.world_dir), "projections": {}}
     elif view == "natural_colour":
-        made = {"rgb": _natural_ground(source, path, season or "annual"),
-                "spec": tile_spec(source.world_dir, view, stamp)}
+        spec = tile_spec(source.world_dir, view, stamp)
+        palette = spec.get("planet_palette", planet_palette.EARTH)
+        made = {"rgb": _natural_ground(source, path, season or "annual", palette),
+                "spec": spec}
     else:
         from .dynamic_map_fields import _resampled_fields
         spec = tile_spec(source.world_dir, view, stamp)
@@ -263,7 +266,7 @@ def native(source, view: str, variant: str = "", stamp: str | None = None,
     return made
 
 
-def _natural_ground(source, path: str, season: str) -> tuple:
+def _natural_ground(source, path: str, season: str, palette=planet_palette.EARTH) -> tuple:
     """The natural colour of the world's cells in ``season``
     (world/natural_colour.py ``native_rgb``), unlit: ``(land, ice)``, the
     land's colours carried a few cells out to sea, and the share of each sea
@@ -278,8 +281,10 @@ def _natural_ground(source, path: str, season: str) -> tuple:
         spec = source_spec(data)
         spec = {**spec, "optional_source_fields": [
             name for name in spec["optional_source_fields"] if name not in ("is_river", "lake")]}
-        rgb = native_rgb(data, season, radius_km=saved_radius_km(source.world_dir), spec=spec)
-        water = open_water(np.asarray(data["elevation"], dtype=np.float32))
+        rgb = native_rgb(data, season, radius_km=saved_radius_km(source.world_dir), spec=spec,
+                         palette=palette)
+        water = planet_palette.tint(open_water(np.asarray(data["elevation"], dtype=np.float32)),
+                                    palette, "ocean")
     cell_land = source.coast_sign > 0
     # Softened among the land cells (world/sharpen_views.py SOFTEN_CELLS
     # softens a window's): the cover steps from biome to biome, and read
@@ -593,6 +598,9 @@ def paint(source, view: str, options: dict, ground: dict) -> np.ndarray:
     from .map_tiles import SMOOTH_CLASSES_FROM
     made = native(source, view, options["variant"], season=options.get("season", ""))
     spec = dict(made["spec"])
+    palette = spec.get("planet_palette", planet_palette.EARTH)
+    if palette != planet_palette.EARTH:
+        rgb[~land] = planet_palette.tint(rgb[~land], palette, "ocean")
     spec["map_style"], spec["shallows"] = ground["style"], ground["shallows"]
     primary = _VIEW_ARRAY.get(view)
     cell_land = source.coast_sign > 0
@@ -627,7 +635,7 @@ def paint(source, view: str, options: dict, ground: dict) -> np.ndarray:
         # The rainfall is a land map: its sea is the map's own, not the flat
         # pale sheet its picture had.
         rgb = np.where(land[..., None], rgb, sea)
-    return _paint_lakes(rgb, _FieldBundle({"lake": ground["lake"]}), options["lakes"])
+    return _paint_lakes(rgb, _FieldBundle({"lake": ground["lake"]}), options["lakes"], palette=palette)
 
 
 def _paint_natural(source, options: dict, ground: dict, sea: np.ndarray) -> np.ndarray:
@@ -639,19 +647,20 @@ def _paint_natural(source, options: dict, ground: dict, sea: np.ndarray) -> np.n
     relief is lit. ``sea`` stands where a colour cannot be read."""
     from .natural_colour import ICE_RGB, WATER_RGB, open_water
     made = native(source, "natural_colour", "", season=options.get("season", ""))
+    palette = made["spec"].get("planet_palette", planet_palette.EARTH)
     land_rgb, ice = made["rgb"]
     land = ground["land"]
     read = ground["continuous"]
     frozen = np.clip(read(ice), 0.0, 1.0)[..., None]
     # Tinted by the floor without its finer relief (``floor``), which shows
     # in the light instead: through the tint every canyon was a dark spike.
-    water = open_water(ground.get("floor", ground["z"])) * (1.0 - frozen) \
+    water = planet_palette.tint(open_water(ground.get("floor", ground["z"])), palette, "ocean") * (1.0 - frozen) \
         + np.asarray(ICE_RGB) * frozen
     rgb = np.where(land[..., None], np.stack([read(land_rgb[..., k]) for k in range(3)], axis=-1),
                    water)
     if options["lakes"]:
         rgb = np.where(np.asarray(ground["lake"], dtype=bool)[..., None],
-                       np.asarray(WATER_RGB), rgb)
+                       planet_palette.tint(np.asarray(WATER_RGB), palette, "ocean"), rgb)
     return np.where(np.isfinite(rgb), rgb, sea)
 
 

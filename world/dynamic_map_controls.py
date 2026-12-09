@@ -918,17 +918,23 @@ SHARED_WATER_CLASSES = frozenset(("ocean", "shelf", "reef", "lake"))
 OWN_COLOUR_VIEWS = frozenset(("sea_ice", "waterways", "underworld"))
 
 
-def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
+def dynamic_map_spec(world_dir: str, view_id: str, *, planet_palette_id: str | None = None) -> dict | None:
     """The palette and class controls share the renderer's color grading."""
     spec = _base_dynamic_map_spec(world_dir, view_id)
     if not spec:
         return spec
     from .presentation import load_presentation
     from .map_appearance import grade_hex
+    from . import planet_palette
     presentation = load_presentation(world_dir)
     style = presentation["map_style"]
     spec["map_style"] = style
     spec["shallows"] = presentation["shallows"]
+    palette = planet_palette.EARTH
+    if view_id in planet_palette.CLASS_VIEWS or view_id == "natural_colour":
+        palette = planet_palette_id or presentation.get("planet_palette", planet_palette.EARTH)
+    if palette != planet_palette.EARTH:
+        spec["planet_palette"] = palette
     if view_id=='tectonics':
         spec['parameters']=[dict(key='land_fill',label='Land fill',default='50',control='range',options=[
             dict(key=str(value),label=f'{value}%') for value in range(0,101,5)])]
@@ -1001,6 +1007,7 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     for row in spec.get("categories", []):
         grade = grade_hex if row["key"] in authored else categorical_hex
         row["color"] = grade(row["color"], style)
+        row["color"] = planet_palette.class_colour(view_id, row, palette)
     if view_id == "biomes":
         spec["categories"] = order_biome_categories(spec["categories"])
     for scale in [spec.get("value_scale")] + list(spec.get("variants", [])):

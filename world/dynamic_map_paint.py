@@ -748,11 +748,12 @@ def _paint_scalar(rgb: np.ndarray, data: _FieldBundle, view_id: str,
 
 
 def _paint_lakes(rgb: np.ndarray, data: np.lib.npyio.NpzFile,
-                 enabled: bool) -> np.ndarray:
+                 enabled: bool, *, palette="earth") -> np.ndarray:
     if not enabled or "lake" not in data.files:
         return rgb
     lake = np.asarray(data["lake"], dtype=bool)
-    rgb[lake] = np.array([65.0, 120.0, 176.0])
+    from .planet_palette import tint
+    rgb[lake] = tint(np.array([65.0, 120.0, 176.0]), palette, "ocean")
     return rgb
 
 

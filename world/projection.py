@@ -250,6 +250,7 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
     presentation = load_presentation(world_dir)
     map_style = presentation["map_style"]
     shallows = presentation["shallows"]
+    palette = presentation.get("planet_palette", "earth")
     # A clean base, like the dashboard's own drawing: no 30 degree grid the
     # author did not ask for, and the rivers only when the world shows them.
     from dataclasses import replace
@@ -259,12 +260,13 @@ def render_saved_projection_source(world_dir: str, source_key: str) -> str:
                       names=hydro.names, map_style=map_style,
                       biome_id=biome_id, canopy=canopy, shallows=shallows,
                       ground_surface=ground_surface,
-                      draw_rivers=presentation["rivers"], ice_thickness=ice_thickness)
+                      draw_rivers=presentation["rivers"], ice_thickness=ice_thickness,
+                      palette=palette)
     else:
         render_biomes(
             grid, cfg, elevation, land, hydro, biome_id, canopy, output_path,
             map_style=map_style, ground_surface=ground_surface,
-            draw_rivers=presentation["rivers"], ice_thickness=ice_thickness)
+            draw_rivers=presentation["rivers"], ice_thickness=ice_thickness, palette=palette)
     return output_path
 
 

@@ -1775,6 +1775,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         rgb, shade = _neutral_geography(grid, z, land, style, shallows)
         if sea_tone is not None:
             rgb = neutral_colours(np.where(shown, z, sea_tone), land, shade, style, shallows)
+        if palette != planet_palette.EARTH:
+            rgb[~land] = planet_palette.tint(rgb[~land], palette, "ocean")
         categories = source.biome_spec["categories"]
         selected = set(options["include"] if options["include"] is not None
                        else (row["key"] for row in categories))
@@ -1794,9 +1796,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                                             categories, selected, land[at], view)
                           for vote in votes) / len(votes)
         rgb = _paint_lakes(rgb, _FieldBundle({"lake": lake,
-                           "salt_pan": mask(source.salt_pan)}), options["lakes"])
-        planet_palette.paint_ground(rgb, palette, z, land, biome_id=classes,
-                                    water=lake if options["lakes"] else None)
+                           "salt_pan": mask(source.salt_pan)}), options["lakes"], palette=palette)
         image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),
                      source, grid, continuous, land, lake, shallows)
         river_colour = "#468fcc"

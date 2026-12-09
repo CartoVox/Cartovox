@@ -370,6 +370,19 @@ class _Sheet:
         t = np.abs(self.sd - centre)
         return np.clip((width * 0.5 + feather - t) / max(feather, 1e-3), 0, 1)
 
+    def planet_colours(self, img, options):
+        from . import planet_palette
+        palette = options.get("_palette", planet_palette.EARTH)
+        if palette == planet_palette.EARTH:
+            return img
+        pixels = np.array(img)
+        biomes = options.get("_palette_biomes")
+        if biomes is not None:
+            biomes = self.up(biomes, Image.NEAREST).astype(np.int16)
+        planet_palette.paint_ground(pixels[..., :3], palette, self.elev, self.mask,
+                                    biome_id=biomes, water=self.lake > .5)
+        return Image.fromarray(pixels)
+
     def tint(self, img, alpha, colour):
         lay = np.zeros((self.H, self.W, 4), np.uint8)
         lay[..., 0], lay[..., 1], lay[..., 2] = colour[:3]
@@ -750,6 +763,7 @@ def render_tolkien_style(grid, elev, land, hydro, names=None, width_px=1440,
     # The relief as a pen shades it: a sepia wash on the slopes away from
     # the light and in the valleys, never a fill (world/relief_light.py).
     img = sh.tint(img, sh.shadow(1.5) * sh.lf, (110, 86, 58, 120))
+    img = sh.planet_colours(img, _kw)
 
     w = max(1.2, sh.W / 900.0)
     img = sh.coast(img, (*INK, 235), weight=w, hachures=4, spacing=4.2,
@@ -869,6 +883,7 @@ def render_nautical_style(grid, elev, land, hydro, names=None, width_px=1440,
     base[..., :3] = VELLUM
     base[..., 3] = 255
     img = Image.fromarray(np.where(sh.mask[..., None], base, lay))
+    img = sh.planet_colours(img, _kw)
 
     d = ImageDraw.Draw(img, "RGBA")
     for cx, cy in centres:
@@ -978,6 +993,7 @@ def render_modern_style(grid, elev, land, hydro, names=None, width_px=1440,
     hs = sh.hill * 0.7 + sh.hill2 * 0.3
     rgb = rgb * np.where(sh.mask, hs * 0.62 + 0.72, 1.0)[..., None]
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).convert("RGBA")
+    img = sh.planet_colours(img, _kw)
 
     img = sh.river_lines(img, (34, 96, 148, 240), top=90,
                          thin=max(1.0, sh.W / 1500.0),
@@ -1050,6 +1066,7 @@ def render_political_base_style(grid, elev, land, hydro, names=None,
                 prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
     img = Image.new("RGBA", (sh.W, sh.H), (70, 137, 184, 255))
     img = sh.tint(img, sh.lf, (255, 255, 255, 255))
+    img = sh.planet_colours(img, _kw)
     img = sh.coast(
         img, (20, 34, 44, 255), weight=max(1.2, sh.W / 900.0))
     return img.convert("RGB")
@@ -1148,6 +1165,7 @@ def render_realm_territory_style(grid, elev, land, hydro, names=None,
     img = Image.new("RGBA", (sh.W, sh.H), (74, 132, 171, 255))
     img = sh.tint(img, sh.lf, (241, 238, 226, 255))
     img = sh.tint(img, sh.shadow(1.3) * sh.lf, (70, 62, 54, 70))
+    img = sh.planet_colours(img, _kw)
 
     realm_source = getattr(settle, "realm", None) if settle is not None else None
     if realm_source is not None and np.any(np.asarray(realm_source) >= 0):
@@ -1188,6 +1206,7 @@ def render_ink_style(grid, elev, land, hydro, names=None, width_px=1440,
     # rivers, symbols, and labels carry the hierarchy when printed cheaply.
     img = sh.tint(img, np.clip(sh.lf * 1.4 - 0.2, 0, 1), (246, 246, 246, 255))
     img = sh.tint(img, sh.shadow(1.4) * sh.lf, (60, 60, 60, 70))
+    img = sh.planet_colours(img, _kw)
     img = sh.coast(
         img, (8, 8, 8, 255), weight=max(1.2, sh.W / 1000.0),
         hachures=4, spacing=4.2, hachure_colour=(72, 72, 72, 170), fade=0.62, band="hatch")
@@ -1264,6 +1283,7 @@ def render_grimdark_style(grid, elev, land, hydro, names=None, width_px=1440,
     # Ash: high ground goes pale, the way a burnt country does.
     ash = np.clip((sh.elev - 2600.0) / 2200.0, 0, 1) * sh.mask
     img = sh.tint(img, ash, (176, 172, 168, 190))
+    img = sh.planet_colours(img, _kw)
 
     img = sh.river_lines(img, (14, 17, 24, 235), top=70,
                          thin=max(1.0, sh.W / 1500.0),
@@ -1380,6 +1400,7 @@ def render_imhof_style(grid, elev, land, hydro, names=None, width_px=1440,
         rgb = np.where(below[..., None], below_sea_land_colour(IMHOF_LAND_RAMP), rgb)
     rgb = imhof_shade(rgb, sh.mask, height, light)
     img = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8)).convert("RGBA")
+    img = sh.planet_colours(img, _kw)
 
     img = sh.river_lines(img, (62, 104, 150, 230), top=90,
                          thin=max(0.9, sh.W / 1600.0),
@@ -1458,28 +1479,31 @@ def _render_style(world_dir, style_key, grid, fields, hydro, width_px, prepared,
                   anchor=None):
     """One style drawn from the saved fields (``_saved_style_fields``, or a
     window of them placed on the world by ``anchor``) on ``grid``."""
+    from .presentation import load_presentation
+    presentation = load_presentation(world_dir)
+    palette = {"_palette": presentation.get("planet_palette", "earth"),
+               "_palette_biomes": fields.biome_id}
     if names:
-        from .presentation import load_presentation
-        typography = load_presentation(world_dir).get("map_names")
+        typography = presentation.get("map_names")
         if typography:
             names = {**names, "map_names": typography}
     if style_key in {"tolkien", "nautical", "modern"}:
         return STYLE_RENDERERS[style_key][1](
             grid, fields.elevation, fields.land, hydro, names=names,
             width_px=width_px, biome_id=fields.biome_id, canopy=fields.canopy,
-            _prepared=prepared, _anchor=anchor)
+            _prepared=prepared, _anchor=anchor, **palette)
     if style_key == "ink":
         return render_ink_style(
             grid, fields.elevation, fields.land, hydro, names=names,
-            width_px=width_px, canopy=fields.canopy, _prepared=prepared, _anchor=anchor)
+            width_px=width_px, canopy=fields.canopy, _prepared=prepared, _anchor=anchor, **palette)
     if style_key == "political":
         return render_political_base_style(
             grid, fields.elevation, fields.land, hydro, width_px=width_px,
-            _prepared=prepared, _anchor=anchor)
+            _prepared=prepared, _anchor=anchor, **palette)
     if style_key == "imhof":
         return render_imhof_style(
             grid, fields.elevation, fields.land, hydro, names=names,
-            width_px=width_px, _prepared=prepared, _anchor=anchor)
+            width_px=width_px, _prepared=prepared, _anchor=anchor, **palette)
     if style_key == "realms":
         from .colour_ramps import realm_palette_colours
         from .nations import author_colours
@@ -1488,11 +1512,11 @@ def _render_style(world_dir, style_key, grid, fields, hydro, width_px, prepared,
             settle=SimpleNamespace(realm=fields.realm),
             realm_colours=author_colours(world_dir),
             realm_palette=realm_palette_colours(world_dir, None),
-            _prepared=prepared, _anchor=anchor)
+            _prepared=prepared, _anchor=anchor, **palette)
     return render_grimdark_style(
         grid, fields.elevation, fields.land, hydro, names=names, width_px=width_px,
         fantasy=SimpleNamespace(id_map=fields.fantasy_id, intensity=fields.fantasy_intensity),
-        _prepared=prepared, _anchor=anchor)
+        _prepared=prepared, _anchor=anchor, **palette)
 
 
 def draw_saved_derived_style(world_dir, style_key, width_px=1440):
@@ -1747,9 +1771,12 @@ def _style_source(world_dir, style_key=None):
     # The author's realm colours redraw the realm sheet. Only that sheet of
     # a world that has some carries the key, so every other style, and every
     # world without one, stays current.
+    from .presentation import load_presentation
+    presentation = load_presentation(world_dir)
+    if "planet_palette" in presentation:
+        source["planet_palette"] = presentation["planet_palette"]
     if style_key in {"tolkien", "nautical", "modern", "ink", "imhof", "grimdark"}:
-        from .presentation import load_presentation
-        typography = load_presentation(world_dir).get("map_names")
+        typography = presentation.get("map_names")
         if typography:
             source["map_names"] = typography
     if style_key != 'realms':

@@ -324,7 +324,11 @@ def cache_key(world_dir: str, view_id: str, scale: int) -> str:
     spec = SHEET_REGISTRY[view_id]
     if spec["kind"] == "style":
         from .styles import DERIVED_STYLE_VERSIONS
+        from .presentation import load_presentation
         payload["style_version"] = DERIVED_STYLE_VERSIONS[spec["style"]]
+        palette = load_presentation(world_dir).get("planet_palette")
+        if palette:
+            payload["planet_palette"] = palette
     if spec["kind"] == "globes":
         # The globes are wrapped from the relief's own denser drawing, so
         # they are stale whenever it is.

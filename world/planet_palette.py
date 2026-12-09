@@ -22,6 +22,16 @@ COLOURS = {
 _RGB = {key: dict(zip(MATERIALS, map(ImageColor.getrgb, colours)))
         for key, colours in COLOURS.items()}
 _LUMA = np.array([0.2126, 0.7152, 0.0722])
+# These keys describe visible materials. Other thematic keys retain the
+# colours that encode their data, such as temperature, rainfall and realms.
+CLASS_VIEWS = {
+    "biomes": None,
+    "vegetation_types": "vegetation",
+    "soils": "soil",
+    "bedrock": "rock",
+    "rock_types": "rock",
+    "rock_families": "rock",
+}
 
 
 def normalise(value) -> str:
@@ -56,6 +66,40 @@ def tint(rgb, palette: str, material: str):
 
 def water_ink(rgb, palette: str) -> tuple[int, int, int]:
     return tuple(np.rint(tint(rgb, palette, "ocean")).astype(int))
+
+
+def height_material(height: float) -> str:
+    return MATERIALS[int(height >= 550) + int(height >= 2400)]
+
+
+def paint_view(rgb, palette: str, view: str, elevation, land, *, biome_id=None, lake=None):
+    """Apply the appearance to a sampled map plate, leaving data palettes alone."""
+    if palette == EARTH:
+        return rgb
+    if view in {"relief", "biomes", "natural_colour"}:
+        return paint_ground(rgb, palette, elevation, land, biome_id=biome_id, water=lake)
+    material = CLASS_VIEWS.get(view)
+    if material:
+        wet = ~land if lake is None else ~land | lake
+        rgb[~wet] = tint(rgb[~wet], palette, material)
+        rgb[wet] = tint(rgb[wet], palette, "ocean")
+    return rgb
+
+
+def class_colour(view: str, row: dict, palette: str) -> str:
+    colour = row["color"]
+    if palette == EARTH or view not in CLASS_VIEWS:
+        return colour
+    material = CLASS_VIEWS[view]
+    if row["key"] in {"ocean", "shelf", "reef", "lake"}:
+        material = "ocean"
+    elif view == "biomes":
+        index = int(row["value"])
+        material = (*MATERIALS[:3], None)[_biome_materials()[index]]
+    if material is None:
+        return colour
+    rgb = np.rint(tint(ImageColor.getrgb(colour), palette, material)).astype(int)
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
 
 
 def _biome_materials() -> np.ndarray:

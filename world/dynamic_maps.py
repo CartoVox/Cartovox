@@ -8,6 +8,7 @@ from typing import Iterable
 
 from PIL import Image
 import numpy as np
+from . import planet_palette
 
 from .frames import GlobalFrame
 from .sphere import Grid
@@ -79,10 +80,11 @@ def _render(data_path: str, view_id: str, variant_key: str,
             scale: int, tracks_enabled: bool = False,
             active_only: bool = False, marine_sediments: bool = False,
             land_deposits: bool = False, ice_cover: bool = False, palette_key: str = 'default', land_fill_key: str = '50', *,
-            map_style: str = "natural", shallows: str = "glow") -> bytes:
+            map_style: str = "natural", shallows: str = "glow",
+            palette_id: str = planet_palette.EARTH) -> bytes:
     world_dir = os.path.dirname(data_path)
     with np.load(data_path, allow_pickle=False) as data:
-        spec = dynamic_map_spec(world_dir, view_id)
+        spec = dynamic_map_spec(world_dir, view_id, planet_palette_id=palette_id)
         if not spec:
             raise ValueError(f"{view_id} is unavailable for this saved world")
         # Painted in the look the picture is kept under, even if the author
@@ -98,7 +100,7 @@ def _render(data_path: str, view_id: str, variant_key: str,
         render_data = _resampled_fields(
             data, view_id, scale, world_dir, variant_key or None,
             origin_key or None, season_key, direction_key,
-            sea_level_delta_key, species_key, compare_species_key)
+            sea_level_delta_key, species_key, compare_species_key, planet_palette_id=palette_id)
         elevation = np.asarray(render_data["elevation"], dtype=float)
         land = np.asarray(render_data["land"], dtype=bool)
         if elevation.ndim != 2 or land.shape != elevation.shape:
@@ -139,6 +141,8 @@ def _render(data_path: str, view_id: str, variant_key: str,
             return output.getvalue()
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))
+        if palette_id != planet_palette.EARTH:
+            rgb[~land] = planet_palette.tint(rgb[~land], palette_id, "ocean")
         # A channel class map at 2x and beyond draws its classes along the
         # courses, not as each cell's square of the world's grid.
         class_courses = view_id in CHANNEL_CLASS_VIEWS and scale > 1 and bool(world_dir)
@@ -153,7 +157,8 @@ def _render(data_path: str, view_id: str, variant_key: str,
         if view_id in {"natural_regions", "groundwater"}:
             values = np.asarray(render_data[_VIEW_ARRAY[view_id]], dtype=np.int32)
 
-        rgb = _paint_lakes(rgb, _traced_lakes(data, render_data, scale, land), lake_enabled)
+        rgb = _paint_lakes(rgb, _traced_lakes(data, render_data, scale, land), lake_enabled,
+                           palette=palette_id)
         rgb = _paint_coast(rgb, grid, land)
         vector_rivers = bool(river_enabled) and scale > 1 and bool(world_dir)
         drawn = None
@@ -464,11 +469,14 @@ def render_dynamic_map(world_dir: str, view_id: str,
     from . import render_cache
     map_style, shallows = spec["map_style"], spec.get("shallows", "glow")
     records = render_cache.view_records(world_dir, view_id)
-    cache_key = render_cache.key("dynamic", records, map_style, shallows, arguments)
+    palette_id = spec.get("planet_palette", planet_palette.EARTH)
+    extra = (palette_id,) if palette_id != planet_palette.EARTH else ()
+    cache_key = render_cache.key("dynamic", records, map_style, shallows, arguments, *extra)
 
     # The look is pinned for the draw; a world rebuilt during it is not, so
     # such a picture is handed back but not kept.
     return render_cache.cached(
         world_dir, cache_key,
-        lambda: _render(data_path, *arguments, map_style=map_style, shallows=shallows),
+        lambda: _render(data_path, *arguments, map_style=map_style, shallows=shallows,
+                        palette_id=palette_id),
         keep=lambda: render_cache.view_records(world_dir, view_id) == records)

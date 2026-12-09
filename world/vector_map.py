@@ -1239,7 +1239,15 @@ class _Builder:
         # wall map's are its own, each band's colour at its middle.
         self.land_stops, self.sea_stops = (_wall_stops() if self.wall
                                            else band_ramp_stops(self.style))
-        self.inks = {key: _hex(value) for key, value in water_inks(self.style).items()}
+        from . import planet_palette
+        self.planet_palette = presentation.get("planet_palette", planet_palette.EARTH)
+        if self.planet_palette != planet_palette.EARTH:
+            self.land_stops = tuple((height, planet_palette.tint(
+                rgb, self.planet_palette, planet_palette.height_material(height)))
+                for height, rgb in self.land_stops)
+            self.sea_stops = tuple((depth, planet_palette.tint(rgb, self.planet_palette, "ocean"))
+                                   for depth, rgb in self.sea_stops)
+        self.inks = {key: _hex(value) for key, value in water_inks(self.style, presentation).items()}
         self.layers_on = set(options["layers"])
         self.tracer = Tracer(self.shape)
         self.ids = _unique_ids()
@@ -1345,7 +1353,7 @@ class _Builder:
 
     def land_bands(self) -> List[Tuple[float, Optional[float], str]]:
         """(lower bound, upper bound, colour) per land band, low to high."""
-        if self.wall:
+        if self.wall and self.planet_palette == "earth":
             return [(low, WALL_LAND_BANDS[i + 1][0] if i + 1 < len(WALL_LAND_BANDS) else None, colour)
                     for i, (low, colour) in enumerate(WALL_LAND_BANDS)]
         return _band_colours(self.land_stops)
@@ -1353,7 +1361,7 @@ class _Builder:
     def sea_bands(self) -> List[Tuple[float, Optional[float], str]]:
         """The same for the sea, deepest first, ending with the open water
         above the shallowest band (the sea's own colour under them all)."""
-        if self.wall:
+        if self.wall and self.planet_palette == "earth":
             rows = [(low, WALL_SEA_BANDS[i + 1][0] if i + 1 < len(WALL_SEA_BANDS) else 0.0, colour)
                     for i, (low, colour) in enumerate(WALL_SEA_BANDS)]
             return rows + [(0.0, None, WALL_SEA_BANDS[-1][1])]

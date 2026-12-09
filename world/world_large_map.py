@@ -207,8 +207,10 @@ class WorldSubject:
         self.central_meridian = split_meridian(self.projection)[1]
         self.name = "The whole world"
         self.map_style = _map_style(self.world_dir)
-        from .presentation import look
-        self.shallows = look(self.world_dir)[1]
+        from .presentation import load_presentation
+        look = load_presentation(self.world_dir)
+        self.shallows = look["shallows"]
+        self.planet_palette = look.get("planet_palette", "earth")
         self._fields: Dict[str, np.ndarray] = {}
 
     def choose(self, variant, choices) -> None:
@@ -363,12 +365,16 @@ class WorldSubject:
                     self._relief_at_pixels(sampled, lon, lat, ground, layout.scale)
         rgb = cv.colour(view, sampled, land, sampled["_shade"], season, style=self.map_style,
                         shallows=self.shallows)
+        lake = None
         if "lake" in sampled:
             from .large_maps import LAKE_RGB
             lake = np.asarray(sampled["lake"]).astype(bool) & land
             if lake.any():
                 rgb = np.where(lake[..., None], LAKE_RGB * (0.88 + 0.16 * sampled["_shade"][..., None]),
                                rgb)
+        from .planet_palette import paint_view
+        paint_view(rgb, self.planet_palette, view, sampled["elevation"], land,
+                   biome_id=sampled.get("biome_id"), lake=lake)
         rgb = np.where(valid[..., None], rgb, PAPER_RGB)
         return np.clip(rgb + 0.5, 0, 255).astype(np.uint8)
 

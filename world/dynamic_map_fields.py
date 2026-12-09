@@ -59,7 +59,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                       direction_key: str = "outbound",
                       sea_level_delta_key: str = "0",
                       species_key: str = "", compare_species_key: str = "none", *,
-                      native_ground: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None) -> _FieldBundle:
+                      native_ground: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None,
+                      planet_palette_id: str = "earth") -> _FieldBundle:
     """Load only fields used by one dynamic drawing under the central rules."""
     scale = validate_scale(scale)
     computed = SCALED_VIEW_REGISTRY[view_id].get("computed")
@@ -95,7 +96,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     if computed == "natural_colour":
         from .natural_colour import native_rgb
         from .species_ranges import saved_radius_km
-        rgb = native_rgb(data, season_key, radius_km=saved_radius_km(world_dir))
+        rgb = native_rgb(data, season_key, radius_km=saved_radius_km(world_dir),
+                         palette=planet_palette_id)
         # Keep the saved land/water footprint while interpolating colour
         # within each domain. Ocean blue never bleeds onto a land cell.
         fields["natural_colour_rgb"] = np.stack([

@@ -13,6 +13,7 @@ import os
 import zipfile
 
 import numpy as np
+from . import planet_palette
 from PIL import Image
 
 from .biomes import BIOME_COLORS, BIOME_INDEX
@@ -159,7 +160,8 @@ def open_water(elevation):
     return np.asarray(SHALLOW_WATER_RGB) * (1.0 - depth) + np.asarray(DEEP_WATER_RGB) * depth
 
 
-def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True):
+def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True,
+               palette=planet_palette.EARTH):
     """Unshaded native-grid RGB; source arrays are never changed. ``sea_ice``
     False leaves the sea open water (the Library card: a world read at a
     glance, where a frozen ocean drawn white read as a broken picture)."""
@@ -205,6 +207,7 @@ def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True):
         banks |= grid.roll_y(river, 1) | grid.roll_y(river, -1)
         banks &= land & ~lake & ~river
         rgb[banks] = rgb[banks] * .88 + np.array((54., 111., 61.)) * .12
+    planet_palette.paint_ground(rgb, palette, elevation, land, biome_id=biomes, water=lake | river)
     sea_ice = np.zeros(land.shape)
     if not sea_ice_wanted:
         pass
@@ -297,8 +300,11 @@ def png_from_fields(fields, *, radius_km):
 def render_native_png(world_dir, season="annual"):
     """Unframed, equirectangular RGB PNG at the saved terrain dimensions."""
     from .species_ranges import saved_radius_km
+    from .presentation import load_presentation
+    palette = load_presentation(world_dir).get("planet_palette", planet_palette.EARTH)
     radius_km = saved_radius_km(world_dir)
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
-        return png_from_fields({"natural_colour_rgb": native_rgb(data, season, radius_km=radius_km),
+        return png_from_fields({"natural_colour_rgb": native_rgb(data, season, radius_km=radius_km,
+                                                                 palette=palette),
                                 "elevation": np.asarray(data["elevation"], float),
                                 "land": np.asarray(data["land"], bool)}, radius_km=radius_km)

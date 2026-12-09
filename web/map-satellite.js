@@ -521,6 +521,7 @@
         observers.push(resized);
       }
       node('map-style-select')?.addEventListener('change', syncControls);
+      doc.addEventListener('cartovox:map-look-changed', syncGlobe);
       node('map-satellite-clouds')?.addEventListener('change', event => {
         settings.clouds = Boolean(event.target.checked);
         if (!settings.clouds) { drift = false; frame = 0; }
@@ -585,6 +586,7 @@
     }
 
     function dispose() {
+      doc.removeEventListener('cartovox:map-look-changed', syncGlobe);
       stopDrift();
       if (settle !== null) win.clearTimeout(settle);
       settle = null;
