@@ -371,6 +371,24 @@ def test_explanations_live_on_hover_unless_the_author_asks_to_see_them(browser):
         always.close()
 
 
+def test_switching_to_visible_notes_preserves_the_buttons_hover_help(page):
+    words = page.evaluate("""() => {
+      const button = document.createElement('button');
+      button.dataset.tip = 'Open the saved document.';
+      button.innerHTML = 'Reopen <small class="field-help">The saved version will open.</small>';
+      document.body.appendChild(button);
+      const hints = window.AtlasUiHints.instance;
+      hints.refresh();
+      const folded = hints.explanationFor(button);
+      document.documentElement.setAttribute('data-explanations', 'always');
+      hints.refresh();
+      return [folded, hints.explanationFor(button),
+              hints.explanationFor(document.getElementById('btn-open-history-editor'))];
+    }""")
+    assert words[:2] == ["The saved version will open.", "Open the saved document."]
+    assert "own land share" in words[2]
+
+
 def test_asking_a_control_to_explain_itself_is_not_using_it():
     source = (ROOT / "web/untried-tools.js").read_text(encoding="utf-8")
     assert "if (target?.closest?.('.hint-mark')) return;" in source

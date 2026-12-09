@@ -250,7 +250,7 @@
       }
       if (!control.matches('input, select, textarea')) return '';
       const label = control.closest('label') || control.labels?.[0];
-      const detail = label?.querySelector('[data-control-help], .switch-text > small, .composer-field > small:not([role=status]), .field > small:not([role=status])');
+      const detail = label?.querySelector('[data-control-help], .switch-text > small, .switch-text > em, .brief-field > small, .composer-field > small:not([role=status]), .field > small:not([role=status])');
       if (detail && noteText(detail)) return noteText(detail);
       const ownTip = label?.getAttribute('data-tip');
       if (ownTip) return said(label, ownTip);
@@ -293,6 +293,14 @@
       if (element.matches('[data-panel-close]')) return t('Dismiss this panel to return to the view beneath it.');
       const help = fieldHelp(element);
       if (help) return help;
+      // Always-show mode leaves the note in the button. Hover and focus
+      // still read it, just as they do when the same note is folded.
+      if (!shouldFold() && element.matches(CONTROL_ANCHOR_SELECTOR)) {
+        const notes = [...element.querySelectorAll(HINT_SELECTOR)].filter(note =>
+          note.closest(CONTROL_ANCHOR_SELECTOR) === element && isHintSource(note));
+        const text = notes.map(noteText).filter(Boolean).join(' ');
+        if (text) return text;
+      }
       if (element.matches('details > summary')) {
         return element.parentElement.open ? t('Fold this section to put its contents away.')
           : t('Expand this section to see its contents.');
@@ -614,6 +622,7 @@
       const control = anchor.closest('summary') || anchor;
       if (control.matches(CONTROL_ANCHOR_SELECTOR)) {
         note.hintControl = control;
+        if (!control.hintNotes?.length) control.hintBeforeFold = control.getAttribute('data-tip');
         control.hintNotes = [...(control.hintNotes || []).filter(source => source.isConnected), note];
         note.classList.add('hint-collapsed');
         syncControl(note);
@@ -684,7 +693,14 @@
         const rest = (control.hintNotes || []).filter(source => source !== note && source.hintControl === control);
         control.hintNotes = rest;
         if (rest.length) syncControl(rest[0]);
-        else clearTip(control);
+        else {
+          if (control.getAttribute('data-tip') === control.hintTipFromNote) {
+            if (control.hintBeforeFold) setTip(control, control.hintBeforeFold);
+            else clearTip(control);
+          }
+          delete control.hintBeforeFold;
+          delete control.hintTipFromNote;
+        }
         return;
       }
       const mark = note.hintMark;
