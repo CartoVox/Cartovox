@@ -43,7 +43,7 @@
   /* The sizes the server draws a disc, region or flat world's title picture
      at (world/title_picture.py SIZES). A screen that needs no more than the
      Library card's 1200 pixels keeps the card. */
-  const PICTURE_SIZES = Object.freeze([1600, 2048, 2560]);
+  const PICTURE_SIZES = Object.freeze([1024, 1600, 2048, 2560]);
   const CARD_PX = 1200;
   /* Interface text in the reader's language (web/interface-language.js). */
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)

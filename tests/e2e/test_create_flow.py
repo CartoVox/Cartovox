@@ -25,8 +25,7 @@ def test_every_create_start_door_displays_artwork(atlas_page):
         expect(card).to_be_visible()
         assert card.evaluate("card => card.dataset.routeDoor || card.dataset.routeChoice") == door
         assert card.evaluate("""async (card, door) => {
-            const art = door === 'planet_ring' ? 'ringworld' : door;
-            const asset = 'start-' + art.replace('_', '-') + '.jpg';
+            const asset = 'start-' + door.replace('_', '-') + '.jpg';
             const background = getComputedStyle(card, '::before').backgroundImage;
             if (!background.endsWith('/' + asset + '")')) return false;
             const picture = new Image();

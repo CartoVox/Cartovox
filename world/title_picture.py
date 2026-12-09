@@ -43,8 +43,9 @@ from typing import Callable, Tuple
 import numpy as np
 
 #: The sizes the title screen may ask for, in pixels across the picture's
-#: longer side (a disc's rim). Below the smallest, the card is sharp enough.
-SIZES = (1600, 2048, 2560)
+#: longer side (a disc's rim). 1024 serves compact previews and paired planet
+#: textures alongside the desktop sizes.
+SIZES = (1024, 1600, 2048, 2560)
 #: A globe's texture may also be asked for this wide: it wraps the whole
 #: planet, so a planet about 1,300 device pixels across (a 2560 x 1440
 #: screen at 2x, or a 4K one) shows a little over 4,000 texture pixels round

@@ -4436,7 +4436,7 @@ body { --graticule: none; }
   #app .create-choice[data-route-choice="region"]::before { background-image: url("start-region.jpg"); }
   #app .create-choice[data-route-choice="disc"]::before { background-image: url("start-disc.jpg"); }
   #app .create-choice[data-route-choice="deep_time"]::before { background-image: url("start-deep-time.jpg"); }
-  #app .create-choice[data-route-door="planet_ring"]::before,
+  #app .create-choice[data-route-door="planet_ring"]::before { background-image: url("start-planet-ring.jpg"); }
   #app .create-choice[data-route-door="ringworld"]::before { background-image: url("start-ringworld.jpg"); }
   #app .create-choice[data-route-door="torus"]::before { background-image: url("start-torus.jpg"); }
   #app .create-choice[data-route-door="flat"]::before { background-image: url("start-flat.jpg"); }
@@ -4772,7 +4772,7 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
   #app .create-choice[data-route-choice="region"]::before { background-image: url("start-region.jpg"); }
   #app .create-choice[data-route-choice="disc"]::before { background-image: url("start-disc.jpg"); }
   #app .create-choice[data-route-choice="deep_time"]::before { background-image: url("start-deep-time.jpg"); }
-  #app .create-choice[data-route-door="planet_ring"]::before,
+  #app .create-choice[data-route-door="planet_ring"]::before { background-image: url("start-planet-ring.jpg"); }
   #app .create-choice[data-route-door="ringworld"]::before { background-image: url("start-ringworld.jpg"); }
   #app .create-choice[data-route-door="torus"]::before { background-image: url("start-torus.jpg"); }
   #app .create-choice[data-route-door="flat"]::before { background-image: url("start-flat.jpg"); }

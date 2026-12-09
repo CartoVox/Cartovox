@@ -78,7 +78,7 @@
   /* The sizes the server draws a globe's title texture at
      (world/title_picture.py GLOBE_SIZES): a Retina laptop or a 4K screen
      shows about 4,000 texture pixels round the planet's equator. */
-  const TEXTURE_SIZES = Object.freeze([1600, 2048, 2560, 4096]);
+  const TEXTURE_SIZES = Object.freeze([1024, 1600, 2048, 2560, 4096]);
   /* Texture pixels across a globe's map per device pixel of the planet's
      box, min(76vh, 46vw) (title-screen.css): the planet fills about three
      quarters of the box and its map runs pi times round it. */
@@ -117,7 +117,7 @@
      map runs once round the band and about half of it faces the viewer
      across the planet's box, min(76vh, 46vw). 0 when a sheet ``shown``
      pixels wide will do. */
-  const RING_SIZES = Object.freeze([1600, 2048, 2560]);
+  const RING_SIZES = Object.freeze([1024, 1600, 2048, 2560]);
   function ringTextureSize(width, height, ratio, shown = 0) {
     const need = Math.min(0.76 * (height || 0), 0.46 * (width || 0)) * (ratio || 1) * 2;
     if (!(need > (shown || 0))) return 0;
