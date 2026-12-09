@@ -1954,7 +1954,8 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         configure_hydrology_feature_removals(grid, water, feature_removals, include_lake_fills=final)
         if observations is not None:
             lake = observations.lakes != 0
-            lines = (observations.river_ids > 0) & land & ~lake
+            lines = observations.channels & land & ~lake
+            water.observations = observations
             water.observed_downstream = observations.downstream
             water.channel_inclusion_mask = lines | getattr(water, "channel_inclusion_mask", False)
             water.channel_exclusion_mask = ~lines
@@ -3337,6 +3338,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
             spoken=_continuity.carried_tongues(names_before, forge),
             retongued=_continuity.retongued(names_before, forge))
         step(f"  summits kept their names with their ranges: {summits_kept} of {len(named['peaks'])}")
+    if observations is not None:
+        from .observed_names import apply as apply_observed_names
+        apply_observed_names(grid, _pre, hyd, observations, named)
     _continuity.write_sites(out_dir, name_sites, story_seed, grid_rows=int(grid.h))
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)

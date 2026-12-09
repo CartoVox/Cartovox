@@ -65,6 +65,7 @@ NATURAL_EARTH = ('https://services.arcgis.com/0xnwbwUttaTjns4i/ArcGIS/rest/servi
                  '&outFields=*&outSR=4326&f=geojson&maxAllowableOffset=0.02'
                  '&geometryPrecision=3&orderByFields=scalerank+DESC,FID'
                  '&resultOffset=0&resultRecordCount=4000')
+ELEVATION_POINTS = 'ne_10m_geography_regions_elevation_points'
 NE_LAYERS = {
     11: 'ne_10m_rivers_lake_centerlines',
     73: 'ne_10m_geography_regions_polys',
@@ -135,6 +136,15 @@ SOURCES = {
         'credit': ('Lake shorelines and surface elevations adapted from HydroLAKES v1.0, '
                    'Messager, M.L., Lehner, B., Grill, G., Nedeva, I. and Schmitt, O. (2016). '
                    'Nature Communications 7, 13603. https://doi.org/10.1038/ncomms13603. CC-BY-4.0.'),
+    },
+    'sword': {
+        'title': 'SWOT River Database (SWORD)',
+        'url': 'https://doi.org/10.5281/zenodo.15299138',
+        'version': 'v17b', 'license': 'CC-BY-4.0',
+        'credit': ('SWOT River Database v17b, Elizabeth H. Altenau, Tamlin M. Pavelsky, Michael T. Durand, '
+                   'Xiao Yang, Renato P. d. M. Frasson and Liam Bendezu (2025). '
+                   'https://doi.org/10.5281/zenodo.15299138. Reach geometry and downstream links '
+                   'converted to grid receivers. https://creativecommons.org/licenses/by/4.0/'),
     },
     'natural_earth': {
         'title': 'Natural Earth 1:10m physical vectors',
@@ -669,7 +679,8 @@ def _source_records(raw: Path) -> list:
         'noaa_normals': [raw / (name + '.mon.ltm.1991-2020.nc') for name in NOAA_VARIABLES.values()],
         'koppen': [raw / 'koppen_geiger_tif.zip'],
         'modis': sorted((raw / 'modis3').glob('*.png')),
-        'natural_earth': [raw / (name + '.geojson') for name in NE_LAYERS.values()],
+        'sword': [raw / 'SWORD_v17b_gpkg.zip'],
+        'natural_earth': [raw / (name + '.geojson') for name in (*NE_LAYERS.values(), ELEVATION_POINTS)],
     }
     records = []
     for key, record in SOURCES.items():
@@ -786,7 +797,18 @@ def build(raw: Path, out: Path) -> dict:
     regions = _natural_earth(raw, 73, 'ne_10m_geography_regions_polys')
     marine = _natural_earth(raw, 75, 'ne_10m_geography_marine_polys')
     names = cut_names(rivers, lakes, regions, marine)
+    points = _load_json(_download('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/'
+                                 + ELEVATION_POINTS + '.geojson', raw / (ELEVATION_POINTS + '.geojson')))
+    peaks = []
+    for feature in points['features']:
+        props = feature['properties']
+        if props['featurecla'] == 'mountain' and props.get('name'):
+            peaks.append([*feature['geometry']['coordinates'][:2], props.get('name_en') or props['name']])
+    island_mask, islands = _raster_polygons(_polygon_features(regions['features'], {'island'}))
+    names['names']['islands'], names['masks']['islands'] = islands, island_mask
     levels, quick_lakes = observed_lakes(raw, names)
+    from tools.sword_channels import cut, URL, ARCHIVE
+    sword = cut(_download(URL, raw / ARCHIVE), HEIGHT)
 
     river_rank = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
     for feature in rivers['features']:
@@ -810,7 +832,8 @@ def build(raw: Path, out: Path) -> dict:
     _step('rivers, lakes and names packed')
 
     assets = {
-        **climate,
+        **climate, **sword,
+        "summits": json.dumps(peaks, ensure_ascii=False),
         'koppen': koppen,
         'land_cover': land_cover,
         'river_rank': river_rank,

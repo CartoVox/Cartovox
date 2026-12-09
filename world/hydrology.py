@@ -835,6 +835,9 @@ class Hydrology:
         or marked a salt pan whole: depth is asked of its deepest point and
         size of its footprint, as before.
         """
+        if getattr(self, "observations", None) is not None:
+            from .observed_water import settle
+            return settle(self)
         built = getattr(self, "built_deltas", None)
         if built:
             # The distributaries of every fan the build made, split before

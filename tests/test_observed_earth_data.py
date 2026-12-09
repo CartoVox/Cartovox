@@ -152,3 +152,14 @@ def test_noaa_wraps_longitudes_and_interpolates_at_actual_gaussian_latitudes():
     values = latitude[:, None] + np.array([0., 10., 20., 10.])
     field = cutter.noaa_grid(values, latitude, longitude, (6, 4))
     np.testing.assert_allclose(field, (75. - np.arange(6) * 30)[:, None] + [15., 5., 5., 15.])
+
+
+def test_sword_links_preserve_mainstem_through_bends_and_confluences():
+    from tools.sword_channels import network, encode
+    # Paths run upstream. Native survey geometry doubles back within one
+    # cell at a bend. A smaller tributary joins the main stem at cell 13.
+    reaches = {1: ((), 100, 0, 0, [11,12,13]), 2: ((1,), 80, 0, 20, [13,14,13,14,15]),
+               3: ((1,), 10, 0, 15, [13,23,33])}
+    down = network(reaches, 5)
+    assert down[[11,12,13,14,15,23,33]].tolist() == [-1,11,12,13,14,13,23]
+    assert encode(down,5)[1,1] == 0

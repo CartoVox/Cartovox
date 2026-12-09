@@ -98,6 +98,8 @@ class Observations:
     downstream: np.ndarray | None
     lakes: np.ndarray
     levels: dict
+    sword: np.ndarray | None = None
+    channels: np.ndarray | None = None
 
     @classmethod
     def load(cls, shape, read=_asset):
@@ -114,7 +116,9 @@ class Observations:
             return cls(temperature, rain, koppen_classes(area_classes(archive["koppen"], shape, 0)),
                        area_classes(archive["land_cover"], shape, 255), archive["rivers"],
                        archive.get("river_vertices_millideg"), archive.get("river_offsets"), archive.get("river_line_ids"),
-                       None, _labels(archive[lake_source], shape), json.loads(str(archive["lake_levels"])))
+                       None, _labels(archive[lake_source], shape), json.loads(str(archive["lake_levels"])),
+                       archive.get("sword_flow" if shape == (720, 1440) else "quick_sword_flow")
+                       if shape in ((720,1440),(360,720)) else None)
 
     def apply_climate(self, climate):
         """Use the land normals wherever measured. Oceans retain the circulation solver."""
@@ -213,6 +217,15 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     else:
         observed.downstream, observed.river_ids = directed_channels(
             observed.vertices, observed.offsets, observed.line_names, land.shape, elevation, land)
+    observed.channels = observed.river_ids != 0
+    if getattr(observed, "sword", None) is not None:
+        observed.downstream, observed.channels = surveyed_network(observed.sword, observed.downstream, observed.river_ids)
+        # A mapped centreline crossing an estuary can start several cells
+        # seaward of the ETOPO shoreline. Keep its connected watercourse up
+        # to the final surveyed step. The receiving sea remains ocean.
+        tidal = (observed.downstream >= 0) & ~land
+        land = land | tidal
+        elevation = np.where(tidal, .05, elevation)
     level_table = np.zeros(int(observed.lakes.max()) + 1)
     for index in np.unique(observed.lakes[lake]):
         level_table[index] = observed.levels[str(index)]
@@ -385,3 +398,48 @@ def grade_channels(elevation, land, receiver, lake, levels):
                         ground[target], outlet_height[target])
         ground[cells] = np.maximum(ground[cells], base + .05)
     return ground.reshape(shape)
+
+
+def surveyed_network(codes, natural_down, natural_names):
+    """Join SWORD to the Natural Earth linework in gaps and beyond its surveyed ends."""
+    h, w = codes.shape
+    steps = np.flatnonzero(codes.ravel() > 0)
+    dy, dx = np.divmod(codes.ravel()[steps] - 1, 3)
+    down = natural_down.ravel().copy()
+    down[steps] = (steps//w + dy-1)*w + (steps%w + dx-1)%w
+    # A Natural Earth continuation can turn upstream through the SWORD
+    # segment that reaches it. Keep the surveyed end in that case.
+    ends = np.flatnonzero((codes.ravel() == 0) & (down >= 0))
+    for end in ends:
+        cell, seen = int(end), set()
+        while cell >= 0 and cell not in seen:
+            seen.add(cell)
+            cell = int(down[cell])
+        if cell >= 0:
+            down[end] = -1
+    # At an intersection between surveys, never let an inferred direction
+    # bring a SWORD reach back to itself. Remove just the inferred step.
+    remove_cycles(down, codes.ravel() <= 0)
+    return down.reshape(h,w), (codes >= 0) | (natural_names != 0)
+
+
+def remove_cycles(down, adjustable):
+    """Break only ambiguous links where two individually acyclic forests meet."""
+    # Mark only components that have not already reached a known outlet.
+    state = np.zeros(down.size, np.uint8)
+    for start in np.flatnonzero(down >= 0):
+        if state[start]:
+            continue
+        trail = []
+        cell = int(start)
+        while cell >= 0 and not state[cell]:
+            state[cell] = 1
+            trail.append(cell)
+            cell = int(down[cell])
+        if cell >= 0 and state[cell] == 1:
+            cycle = trail[trail.index(cell):]
+            candidates = [i for i in cycle if adjustable[i]]
+            if not candidates:
+                raise ValueError('Cycle inside surveyed river reaches')
+            down[candidates[0]] = -1
+        state[trail] = 2
