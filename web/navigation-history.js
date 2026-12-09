@@ -1,0 +1,246 @@
+/* Session-local destinations. Back restores the app's existing controllers in
+   place so that open documents, frames and Create drafts keep their owners. */
+(function (root) {
+  'use strict';
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  function trail() {
+    const entries = [];
+    return {
+      visit(route) {
+        // Closing a dialog ends that session. Going Back must never replay
+        // the command (possibly a Save or Delete) that originally opened it.
+        if (entries.at(-1)?.dialog && entries.at(-1).dialog !== route.dialog) {
+          const closed = entries.at(-1).dialog;
+          while (entries.at(-1)?.dialog === closed) entries.pop();
+        }
+        if (!same(entries.at(-1), route)) entries.push(route);
+      },
+      previous: () => entries.at(-2),
+      arrive(route) { entries.pop(); entries[entries.length - 1] = route; },
+    };
+  }
+
+  function mount({doc, state, actions, panels, gazetteer, frames, title, flush}) {
+    const win = doc.defaultView, byId = id => doc.getElementById(id);
+    const button = byId('app-back'), home = button.parentElement;
+    const stack = trail();
+    const panelApi = win.AtlasWorldPanelManager;
+    const panelIds = Object.values(panelApi.WORLD_PANEL_ZONES).flat();
+    const esc = win.CSS.escape;
+    const visible = node => Boolean(node?.getClientRects().length);
+    const modalSelector = 'dialog[open], [role="dialog"][aria-modal="true"]:not([hidden],.hidden)';
+    const selected = '[role="tab"][aria-selected="true"], [data-settings-section][aria-current="page"], [aria-current="step"]';
+    const watched = '.tab-view,dialog,[role="dialog"],[role="tab"],[data-settings-section],[data-create-go],'
+      + '[data-region-go],.ring-step,.codex-link,#continent-stage,#continent-dossier,#title-screen,'
+      + panelIds.map(id => '#' + id).join(',');
+    let busy = false, scheduled = false, armed = false;
+    const dirty = new WeakSet();
+
+    function topDialog() {
+      const open = [...doc.querySelectorAll(modalSelector)].filter(node =>
+        node.id && node.id !== 'title-screen' && node.id !== 'back-confirm' && visible(node) && !node.inert);
+      return open.findLast(node => node.contains(doc.activeElement)) || open.at(-1);
+    }
+
+    function selectedControls(area) {
+      return [...area.querySelectorAll(selected)].filter(visible).map(node => {
+        if (node.id) return '#' + esc(node.id);
+        if (node.closest('[data-ring-step]')) return '[data-ring-step="' + esc(node.closest('[data-ring-step]').dataset.ringStep) + '"] button';
+        for (const key of ['data-settings-section', 'data-side-tab', 'aria-controls']) {
+          if (node.hasAttribute(key)) return node.tagName.toLowerCase() + '[' + key + '="' + esc(node.getAttribute(key)) + '"]';
+        }
+        return null;
+      }).filter(Boolean);
+    }
+
+    function capture() {
+      const area = doc.querySelector('.tab-view.active');
+      const tab = area?.id.slice(4) || 'archive';
+      const dialog = topDialog();
+      const route = {tab, world: tab === 'archive' || tab === 'explorer' ? null : state.activeWorldId || null};
+      if (title.isShown()) route.title = true;
+      if (dialog) route.dialog = dialog.id;
+      const scope = dialog || area;
+      if (scope && !route.title) route.controls = selectedControls(scope);
+      if (tab === 'explorer') route.path = area.dataset.createPath || null;
+      if (tab === 'dossier') {
+        route.view = state.activeCodexView;
+        if (route.view === 'gazetteer') route.entry = gazetteer.view?.entryId || null;
+        if (route.view === 'lands') route.land = state.activeLandRegionId || null;
+      }
+      if (tab === 'studio') {
+        const maps = win.AtlasContinentMaps?.instance;
+        const place = maps?.current();
+        route.map = place ? {number: place.number, region: place.region, level: place.level, home: place.home} : null;
+        route.layer = state.activeLayer;
+        route.panels = panelIds.filter(id => panels.worldPanelIsOpen(id));
+        route.pin = panels.pinnedPanel();
+        if (route.panels.includes('lore-feature-card')) route.feature = state.activeLoreFeatureId;
+        if (route.panels.includes('cell-inspector')) route.cell = state.reportPlace;
+        if (route.map) route.card = byId('continent-dossier')?.dataset.feature || null;
+      }
+      if (frames.tabFor(tab)) route.frame = frames.loadedAddress(tab);
+      return route;
+    }
+
+    function paint(route) {
+      // Native modal dialogs make the rail inert. Carry the same control
+      // into their top layer, anchored to the rail's position.
+      const layer = route.dialog ? byId(route.dialog) : route.title ? byId('title-screen') : null;
+      const host = layer || home;
+      if (button.parentElement !== host) host.append(button);
+      button.classList.toggle('is-over-dialog', Boolean(layer));
+      button.disabled = !stack.previous() || busy;
+    }
+    function record() {
+      if (busy) return;
+      const route = capture();
+      stack.visit(route);
+      paint(route);
+      if (!armed && stack.previous()) {
+        // A same-document entry catches the platform's native Back gesture
+        // before the browser unloads the app. Re-arm it even after Cancel.
+        if (!win.history.state?.cartovoxBack) win.history.pushState({cartovoxBack: true}, '');
+        armed = true;
+      }
+    }
+    function schedule() {
+      if (busy || scheduled) return;
+      scheduled = true;
+      win.requestAnimationFrame(() => { scheduled = false; record(); });
+    }
+    function owner(node) { return node?.closest('dialog,[role="dialog"],.tab-view'); }
+    doc.addEventListener('input', event => {
+      const scope = owner(event.target);
+      if (scope && event.isTrusted && event.target.matches('textarea,input:not([type="search"]),select,[contenteditable]')) dirty.add(scope);
+    }, true);
+
+    async function restore(route, from) {
+      if (from.dialog && route.dialog !== from.dialog) {
+        const dialog = byId(from.dialog);
+        const closer = dialog.querySelector('[data-panel-close], [data-close-manual], .close-modal');
+        if (closer) closer.click();
+        else if (dialog.requestClose) dialog.requestClose();
+        else return false;
+        if (visible(dialog)) return false;
+      }
+      if (from.title && !route.title) title.leave();
+      if (route.world && route.world !== state.activeWorldId) {
+        await actions.loadWorldIntoStudio(route.world, {restoreTab: false});
+        if (state.activeWorldId !== route.world) return false;
+      }
+      if (route.frame && route.frame !== frames.loadedAddress(route.tab)) {
+        if (!await frames.open(route.frame)) return false;
+      } else if (route.tab !== from.tab) await actions.switchTab(route.tab);
+      if (route.title) { title.show(); return true; }
+      const area = byId('tab-' + route.tab);
+      if (!area?.classList.contains('active')) return false;
+      if (route.tab === 'studio') {
+        const maps = win.AtlasContinentMaps?.instance;
+        if (!same(capture().map, route.map)) {
+          if (route.map?.region) await maps.openRegion(route.map.region, route.map.level, {home: route.map.home});
+          else if (route.map) await maps.openContinent(route.map.number);
+          else maps?.close();
+        }
+        if (route.layer && state.activeLayer !== route.layer) await actions.selectMapView(route.layer);
+        if (route.map && route.card !== byId('continent-dossier')?.dataset.feature) {
+          if (route.card) await maps.openCard(route.card);
+          else maps.closeCard();
+        }
+        for (const id of panelIds) {
+          if (panels.worldPanelIsOpen(id) && !route.panels.includes(id)) panels.hideWorldPanel(id);
+        }
+        for (const id of route.panels) {
+          if (id === 'lore-feature-card' && route.feature) actions.openLoreFeature?.(route.feature);
+          else if (id === 'cell-inspector' && route.cell) await actions.inspectMapCell(route.cell.latitude, route.cell.longitude);
+          else if (!panels.worldPanelIsOpen(id)) {
+            const control = byId(panelApi.WORLD_PANEL_CONTROLS[id]);
+            if (control) control.click();
+            else panels.showWorldPanel(id);
+          }
+          if (id === route.pin) panels.setPinnedPanel(id);
+        }
+      }
+      if (route.tab === 'dossier') {
+        if (state.activeCodexView !== route.view) actions.openCodexView(route.view);
+        if (route.view === 'gazetteer' && route.entry !== gazetteer.view?.entryId) {
+          if (route.entry) await gazetteer.open(route.entry);
+          else gazetteer.back();
+        }
+        if (route.view === 'lands' && route.land !== state.activeLandRegionId) {
+          state.activeLandRegionId = route.land;
+          actions.renderActiveCodexView();
+        }
+      }
+      if (route.path && route.path !== area.dataset.createPath) await win.AtlasCreateWorkspaceController?.chooseSegment(route.path);
+      const scope = route.dialog ? byId(route.dialog) : area;
+      for (const selector of route.controls || []) {
+        const target = scope?.querySelector(selector);
+        if (target && !target.matches(selected) && !target.disabled) target.click();
+      }
+      return true;
+    }
+
+    function confirmLeave() {
+      const question = byId('back-confirm');
+      question.returnValue = 'stay';
+      return new Promise(resolve => {
+        question.addEventListener('close', () => resolve(question.returnValue === 'back'), {once: true});
+        question.showModal();
+      });
+    }
+
+    async function back() {
+      if (busy) return;
+      record();
+      const route = stack.previous();
+      if (!route) return;
+      const from = capture();
+      const scope = byId(from.dialog || 'tab-' + from.tab);
+      busy = true;
+      try {
+        let saved = false;
+        try { saved = await flush(); } catch { /* ask before leaving */ }
+        const leavingForm = from.dialog !== route.dialog || !from.dialog;
+        if ((!saved || (leavingForm && dirty.has(scope))) && !await confirmLeave()) return;
+        if (await restore(route, from)) {
+          if (leavingForm) dirty.delete(scope);
+          stack.arrive(capture());
+        }
+      } finally {
+        busy = false;
+        record();
+      }
+    }
+    button.addEventListener('click', back);
+    doc.addEventListener('keydown', event => {
+      if (event.altKey && event.key === 'ArrowLeft' && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        event.preventDefault();
+        if (!event.repeat) void back();
+      }
+    }, true);
+    doc.addEventListener('mouseup', event => {
+      if (event.button === 3) { event.preventDefault(); void back(); }
+    }, true);
+    doc.addEventListener('mousedown', event => { if (event.button === 3) event.preventDefault(); }, true);
+    doc.addEventListener('auxclick', event => { if (event.button === 3) event.preventDefault(); }, true);
+    win.addEventListener('popstate', () => {
+      if (!armed || win.history.state?.cartovoxBack) return;
+      win.history.pushState({cartovoxBack: true}, '');
+      void back();
+    });
+    doc.addEventListener('click', schedule, true);
+    doc.addEventListener('change', schedule, true);
+    doc.addEventListener('load', event => { if (event.target.tagName === 'IFRAME') schedule(); }, true);
+    new win.MutationObserver(changes => {
+      if (changes.some(c => c.target.matches(watched) || c.attributeName === 'data-title-screen')) schedule();
+    }).observe(doc.documentElement, {subtree: true, attributes: true,
+      attributeFilter: ['class','hidden','open','aria-selected','aria-current','data-feature','data-create-view','data-title-screen']});
+    record();
+    return {back};
+  }
+  const api = {mount, trail};
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasNavigationHistory = api;
+})(globalThis);

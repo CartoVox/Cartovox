@@ -5357,3 +5357,28 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
     outline-offset: var(--focus-offset);
   }
 }
+
+@layer overrides {
+  .app-header .brand-group {
+    display: flex;
+    flex-flow: row nowrap;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .brand-group .brand-mark, .brand-group .brand-mark img { width: 32px; height: 32px; }
+  #app-back {
+    flex: none;
+    width: 28px;
+    height: 32px;
+    padding: 3px;
+  }
+  #app-back.is-over-dialog {
+    position: fixed;
+    z-index: 210;
+    inset: 10px auto auto 44px;
+    background: var(--panel);
+  }
+  #back-confirm { max-width: min(28rem, 94vw); overflow-wrap: anywhere; }
+  #back-confirm form { padding: var(--space-3); }
+}

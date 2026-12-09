@@ -723,6 +723,10 @@
             <img src="app-icon-192.png" alt="">
           </span>
         </button>
+        <button type="button" id="app-back" class="icon-btn" aria-label="Back" title="Back"
+                data-i18n-attrs="aria-label title" aria-keyshortcuts="Alt+ArrowLeft" disabled>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
       </div>
       <nav class="workspace-nav" aria-label="Main workspaces" data-i18n-attrs="aria-label">
         <button class="workspace-btn" type="button" data-workspace="create"
@@ -11857,6 +11861,14 @@
     </div>
 
     <!-- Native prompt() is unavailable in some embedded desktop browsers. -->
+    <dialog id="back-confirm" aria-labelledby="back-confirm-title">
+      <form method="dialog">
+        <h2 id="back-confirm-title" data-i18n="Unsaved changes">Unsaved changes</h2>
+        <p data-i18n="Going back may discard unsaved changes. Stay here to keep editing.">Going back may discard unsaved changes. Stay here to keep editing.</p>
+        <button class="btn" value="stay" autofocus data-i18n="Cancel">Cancel</button>
+        <button class="btn" value="back" data-i18n="Back">Back</button>
+      </form>
+    </dialog>
     <div id="text-input-modal" class="modal hidden" role="dialog" aria-modal="true" data-modal-manager="off"
          aria-labelledby="text-input-title" aria-describedby="text-input-description"
          aria-hidden="true">
@@ -13458,6 +13470,7 @@
   <script src="memory-allowance.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>
   <script src="build-resources.js" defer type="application/x-cartovox-workspace" data-workspace-asset="settings"></script>
   <script src="desktop-integration.js" defer></script>
+  <script src="navigation-history.js" defer></script>
   <script src="workspace-navigation.js" defer></script>
   <script src="embedded-pages.js" defer></script>
   <script src="planet-classification.js" defer></script>

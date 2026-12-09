@@ -101,6 +101,18 @@
     host.navigate(url.href);
   });
 
+  function back(event) {
+    if (!root.parent.CartoVoxBack) return;
+    event.preventDefault();
+    if (!event.repeat) root.parent.CartoVoxBack.back();
+  }
+  doc.addEventListener('keydown', event => {
+    if (event.altKey && event.key === 'ArrowLeft' && !event.ctrlKey && !event.shiftKey && !event.metaKey) back(event);
+  });
+  doc.addEventListener('mousedown', event => { if (event.button === 3) event.preventDefault(); });
+  doc.addEventListener('mouseup', event => { if (event.button === 3) back(event); });
+  doc.addEventListener('auxclick', event => { if (event.button === 3) event.preventDefault(); });
+
   // Focus inside the frame would otherwise swallow the window's shortcuts.
   doc.addEventListener('keydown', event => {
     if (event.defaultPrevented || !(event.metaKey || event.ctrlKey)) return;

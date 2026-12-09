@@ -10780,6 +10780,7 @@
     "Godot (Terrain3D)": "Godot (Terrain3D)",
     "Goes": "Place",
     "Goes underground at": "S’enfonce sous terre à",
+    "Going back may discard unsaved changes. Stay here to keep editing.": "Revenir en arrière peut faire perdre les modifications non enregistrées. Restez ici pour continuer la modification.",
     "Going to {place}.": "Destination : {place}.",
     "Gold": "Or",
     "Gold markers show original locations; blue markers show rebuilt locations.": "Les repères dorés montrent les emplacements d’origine ; les bleus, les emplacements reconstruits.",

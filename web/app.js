@@ -951,3 +951,19 @@ const capabilityTour = { index: 0, requested: true };
 const untriedToolsDomain = appActions.composeUntriedToolsDomain();
 
 appActions.installCreateBoot();
+
+document.addEventListener('DOMContentLoaded', () => {
+  window.CartoVoxBack = window.AtlasNavigationHistory.mount({
+    doc: document, state, actions: appActions, panels: worldPanelDomain,
+    gazetteer: gazetteerDomain, frames: embeddedPagesDomain, title: titleScreenDomain,
+    // The author documents checked on desktop close. An unopened workspace
+    // has no documents to flush, so Back never needs to load it.
+    flush: async () => (await Promise.all([
+      workspaceAssets.isLoaded('create') ? tracingDraftsDomain.flush() : true,
+      workspaceAssets.isLoaded('create') ? worldCanvasDomain.flushBeforeClose() : true,
+      workspaceAssets.isLoaded('brief') ? worldBriefDomain.save() : true,
+      manuscriptDomain.flush(), codexBulkDescribeDomain.flush(),
+      renderStudioDomain.flush(), embeddedPagesDomain.flush(),
+    ])).every(Boolean),
+  });
+});
