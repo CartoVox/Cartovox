@@ -333,17 +333,22 @@
   /* One column of tools: two columns in this narrow palette
      left the longest names (German "Plattenbewegung") no room outside
      their buttons and cut the tool picker's own choices. */
-  #editor-toolbar .sculpt-workarea { grid-template-columns: 184px minmax(0, 1fr); }
+  #editor-toolbar .sculpt-workarea { grid-template-columns: var(--sculpt-palette-width, 176px) minmax(0, 1fr); }
+  /* The German compound tool names need eight more pixels in the picker. */
+  :root:lang(de) #editor-toolbar {
+    --sculpt-palette-width: 184px;
+    --sculpt-field-gutter: var(--space-1);
+  }
   /* The picker takes the palette's whole width, so its longest choice
      ("Alles Land einebnen") fits beside the chevron. */
   #editor-toolbar .sculpt-tool-picker { padding-inline: 0; }
   #editor-toolbar #sculpt-tool-select {
-    padding-left: var(--space-1); padding-right: 20px;
+    padding-left: var(--sculpt-field-gutter, var(--space-2)); padding-right: 20px;
     background-position: right var(--space-1) center;
   }
   /* The settings pane gives its long mode names (German "Flusslinie
      zeichnen") the room they need rather than the panel's wide padding. */
-  #editor-toolbar .sculpt-scroll-content { padding-inline: var(--space-1); }
+  #editor-toolbar .sculpt-scroll-content { padding-inline: var(--sculpt-field-gutter, var(--space-2)); }
   #editor-toolbar .sculpt-scroll-content select {
     padding-inline: var(--space-1) 20px; background-position: right var(--space-1) center;
   }
