@@ -259,6 +259,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         for control, modal in (("btn-dl-vector-map", "vector-map-modal"),
                                ("btn-dl-atlas-pdf", "atlas-pdf-modal"),
                                ("btn-dl-hexcrawl", "hexcrawl-modal"),
+                               ("btn-dl-layer-zip", "export-layers-dialog"),
                                ("btn-dl-print-stl", "print-stl-modal")):
             open_world_export_formats(page)
             page.locator(f"#{control}").click()

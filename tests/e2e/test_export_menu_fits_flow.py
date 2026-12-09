@@ -120,7 +120,8 @@ def test_export_intents_preview_the_world_and_open_the_selected_format(atlas_pag
     # Share and publish (UI audit 2.1): World website, World Bible and the
     # Spinning globe, and Print a poster, which since 1.1.5 offers the Sea
     # chart poster between the Large map and the Bound atlas (e1c2d2250).
-    for intent, picks in zip(intents.all(), (3, 3, 5, 2, 2)):
+    # Game engines and GIS also offers the Layer ZIP.
+    for intent, picks in zip(intents.all(), (3, 3, 5, 3, 2)):
         intent.locator('summary').click()
         expect(intent.locator('[data-export-format]:visible')).to_have_count(picks)
         expect(menu.locator('.export-intent[open]')).to_have_count(1)
