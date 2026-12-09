@@ -204,10 +204,21 @@ def _clean_css(text: str) -> str:
     return re.sub(r"url\(\s*([^)]*)\)", reference, out, flags=re.I)
 
 
+#: SVG animation that can rewrite another attribute, such as a link's href.
+ANIMATION_ELEMENTS = frozenset({"animate", "set", "animatemotion", "animatetransform", "animatecolor"})
+
+
+def _squeezed(value: Any) -> str:
+    """The value as a browser reads a URL: case-folded, with the whitespace and
+    control characters it ignores taken out (java&#9;script: is javascript:)."""
+    return re.sub(r"[\x00-\x20\x7f]+", "", str(value)).lower()
+
+
 def _clean_attributes(element: ET.Element) -> None:
     for key, value in list(element.attrib.items()):
         local = _local(key)
-        if local.startswith("on") or "\\" in str(value):
+        squeezed = _squeezed(value)
+        if local.startswith("on") or "\\" in str(value) or "javascript:" in squeezed or "vbscript:" in squeezed:
             del element.attrib[key]
         elif local in ("href", "src"):
             if not _safe_reference(value):
@@ -232,6 +243,13 @@ def _clean_tree(element: ET.Element, counter: list[int]) -> None:
             element.remove(child)
             continue
         if _local(child.tag) in UNSAFE_ELEMENTS:
+            element.remove(child)
+            continue
+        # Animation may not retarget a reference or a handler: that is how a
+        # link is turned into javascript: after the checks above have run.
+        if _local(child.tag) in ANIMATION_ELEMENTS and (
+                _squeezed(child.get("attributeName")).rsplit(":", 1)[-1] in ("href", "src")
+                or _squeezed(child.get("attributeName")).startswith("on")):
             element.remove(child)
             continue
         if _local(child.tag) == "style":

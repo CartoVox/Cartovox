@@ -218,3 +218,16 @@ def test_the_import_routes_keep_the_picture_and_refuse_bad_records(world):
     overrides["realms"] = {"realm_1": {"arms_image": {"file": "arms/imported/realms/realm_1.exe"}}}
     with pytest.raises(ValueError, match="imported pictures folder"):
         save_lore_overrides(str(world), overrides)
+
+
+def test_an_svg_cannot_smuggle_javascript_through_entities_or_animation():
+    from world import arms_images
+
+    raw = (b'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 10 10">'
+           b'<a href="#x"><set attributeName="href" to="java&#9;script:alert(1)"/>'
+           b'<animate attributeName="xlink:href" values="javascript:alert(1)"/>'
+           b'<rect width="10" height="10" fill="red" data-x="java&#10;script:alert(1)"/></a></svg>')
+    cleaned = arms_images.sanitize_svg(raw).decode("utf-8")
+    assert "<set" not in cleaned and "<animate" not in cleaned
+    assert "script:" not in cleaned.replace("\t", "").replace("\n", "")
+    assert "<rect" in cleaned
