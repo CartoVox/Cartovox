@@ -177,33 +177,58 @@ def settings(raw):
     return omit_unused_ring_choices(out)
 
 
+def continent_count(grid, cfg):
+    """The crust blobs a ring's land is raised from.
+
+    A planet's count grows with its whole area (world/flat_tectonics.py).
+    A belt's long way is its mapped length, so its lands are raised one per
+    stretch of that length, with room for a second row across a wide belt
+    rather than one continent stretched the whole way round. The blob radii
+    then follow the area the land asks for, so on a ring they are sized to
+    the belt's width.
+    """
+    along = grid.width_km / 4500.0
+    extra = max(0.0, grid.height_km / 2500.0 - 0.6)
+    return int(np.clip(round(along + extra), 2, 14))
+
+
 def shape_continents(score, grid, cfg, coast_noise):
     """Bias continental crust before sea-level selection, periodic at the seam."""
     if cfg.ring_landform == "continental" or not cfg.ring_pattern_strength:
         return score
+    seed = int(cfg.seed)
     phase = math.tau * ((cfg.seed * 0.618033988749895) % 1)
     angle = math.tau * grid.x2d_km / grid.width_km
     across = 2 * grid.y2d_km / grid.height_km
-    wave = np.sin(cfg.ring_sectors * angle + phase)
-    centre = 0.28 * wave + 0.22 * coast_noise
+    section = cfg.ring_sectors * angle + phase
+    wave = np.sin(section)
+    # Each seed wanders and breaks its pattern differently, so two seeds of
+    # one layout are two lands, not one land moved along the belt.
+    centre = (0.20 + 0.06 * (seed % 5)) * wave + 0.20 * coast_noise
+    peak = np.clip(np.cos(section), 0.0, 1.0)
+    break_power = 5 + (seed * 3) % 4
     if cfg.ring_landform == "archipelago":
-        pattern = 0.9 * np.cos(cfg.ring_sectors * angle + phase) - 2 * (across - centre) ** 2
+        pattern = 0.9 * np.cos(section) - 2 * (across - centre) ** 2
     elif cfg.ring_landform == "braided":
-        pattern = -3 * np.minimum(abs(across - 0.62 * wave), abs(across + 0.62 * wave))
+        ridges = np.minimum(abs(across - 0.62 * wave), abs(across + 0.62 * wave))
+        # The two braids break into strands where the pattern peaks.
+        pattern = -3 * ridges - 2.6 * peak ** break_power
     elif cfg.ring_landform == "strait":
-        pattern = 1.6 * abs(across - centre)
+        # Two rim bands broken into stretches, so a long belt is a series
+        # of sound-crossed lands, not one band down each side.
+        pattern = 1.6 * abs(across - centre) - 2.8 * peak ** break_power
     elif cfg.ring_landform == "engineered":
         # Land laid out by its builders, not raised by plates: one broad,
         # square-shouldered plate per sector, kept off the rims, with a
         # straight sea lane across the whole belt between neighbours. The
         # lanes lie where the sectors meet, so they close round the seam.
-        sector = (cfg.ring_sectors * angle + phase) / math.tau
+        sector = section / math.tau
         along = 2 * np.abs(sector % 1.0 - 0.5)  # 0 mid-plate, 1 in a lane
         # A superellipse: flat in the middle, falling steeply at its sides.
         reach = (along ** 8 + np.abs(across / 0.85) ** 8) ** (1 / 8)
         pattern = 2.4 * (0.8 - reach)
-    else:  # a meandering continental spine
-        pattern = -2.4 * abs(across - centre)
+    else:  # a meandering continental spine, broken into stretches
+        pattern = -2.4 * abs(across - centre) - 2.6 * peak ** break_power
     return (1 - 0.8 * cfg.ring_pattern_strength) * score + cfg.ring_pattern_strength * pattern
 
 

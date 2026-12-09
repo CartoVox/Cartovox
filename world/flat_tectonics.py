@@ -251,6 +251,10 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None, globe_source
     # 2. Continental crust: warped blobs, sized for the land asked for.
     land_share = float(np.clip(float(cfg.target_land_fraction), 0.02, 0.95))
     n_continents = continent_count(grid)
+    if grid.edge == "ring":
+        # A belt's land layouts add blobs (world/ringworld.py continent_count).
+        from .ringworld import continent_count as ring_continent_count
+        n_continents = ring_continent_count(grid, cfg)
     allowed = inside.copy()
     if sinks:
         allowed &= edge_km > 2.2 * sink_km
@@ -266,7 +270,16 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None, globe_source
     score = np.full((grid.h, grid.w), -np.inf)
     for (x0, y0), radius in zip(centres, radii):
         east, north = grid.offsets_km(x0, y0)
-        r = np.hypot(east + cx * warp * radius, north + cy * warp * radius) / radius
+        de = east + cx * warp * radius
+        dn = north + cy * warp * radius
+        if grid.edge == "ring":
+            # A belt's continents are sized to its width: a blob's radius
+            # across is at most 45 % of the belt's width, and the rest of
+            # its area stretches along the belt instead of over the rims.
+            across = min(radius, 0.45 * grid.height_km)
+            r = np.hypot(de * across / (radius * radius), dn / across)
+        else:
+            r = np.hypot(de, dn) / radius
         score = np.maximum(score, 1.0 - r)
     score += 0.35 * grid.fbm(noise, 4, float(cfg.craton_gulf_scale), 2.0, 0.5, offset=77.0)
     if sinks:

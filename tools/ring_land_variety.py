@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Measure how varied a ringworld's land is, from the saved generator.
+
+For each ring landform and each size Create's ring presets offer, build the
+candidate-sized terrain (Sketch: the search's own grid) for a set of seeds and
+report, per build:
+
+* landmasses > 1 % of the land (the count the owner's target speaks of),
+* the largest landmass's share of the land,
+* the land fraction of the mapped floor,
+* coastline kilometres per 1,000 km of belt,
+* inland seas and lakes: enclosed water bodies at least 0.1 % of the floor,
+  the largest water body (the surrounding sea) left out,
+* islands (40,000 km² to 2 million km²) and continents (2 million km² up).
+
+Run it on a branch and on origin/main to compare before and after::
+
+    git worktree add /tmp/cvx-baseline origin/main
+    PYTHONPATH=/tmp/cvx-baseline python tools/ring_land_variety.py \
+        --json /tmp/before.jsonl --workers 6
+    python tools/ring_land_variety.py --json /tmp/after.jsonl --workers 6
+
+The summary prints the medians across seeds, per landform, and the medians
+on belts 20,000 km long and longer (the target's belts).
+"""
+from __future__ import annotations
+
+import argparse
+import dataclasses
+import json
+import multiprocessing
+import statistics
+import sys
+from pathlib import Path
+
+#: The sizes Create's ring presets offer (web/ringworld-create.js
+#: SYSTEM_PRESETS, lengths 10,000-40,000 km and widths 1,000-3,000 km).
+PRESET_SIZES = (
+    (12000, 1500), (22000, 2400), (36000, 3000),
+    (16000, 1000), (21000, 1000), (26500, 1000), (32075, 1000), (38000, 1000),
+    (10000, 1400), (18000, 2200), (27000, 2600), (38000, 3000),
+)
+#: The layouts a generated ring chooses from (world/config.py SETTING_CHOICES).
+LANDFORMS = ("continental", "archipelago", "spine", "strait", "braided", "engineered")
+TARGET_LENGTH_KM = 20000
+
+
+def measure(task):
+    """One build's numbers (see the module docstring for their definitions)."""
+    import numpy as np
+
+    from world.analysis import ISLAND_MIN_AREA_KM2, CONTINENT_MIN_AREA_KM2, label_components
+    from world.composition import compose
+    from world.flat_tectonics import build
+    from world.flat_workshop import _coast_km
+    from world.generation_quality import enforce_studio_quality
+    from world.planar_grid import planar_grid_for
+    from world.ringworld import settings
+
+    landform, length_km, width_km, seed = task
+    raw = {"flat_width_km": float(length_km), "flat_height_km": float(width_km),
+           "ring_landform": landform, "target_land_fraction": 0.35,
+           "ring_pattern_strength": 0.75}
+    cfg = compose(None, None, dict(settings(raw)), preset="balanced")["config"]
+    cfg, _adjustments = enforce_studio_quality(
+        dataclasses.replace(cfg, seed=int(seed)), tier="sketch")
+    grid = planar_grid_for(cfg)
+    terrain = build(grid, cfg, np.random.default_rng(cfg.seed))
+    land = terrain.land & grid.inside
+    _labels, components = label_components(grid, land, 0.0, describe=False)
+    areas = [float(row["area_km2"]) for row in components]
+    land_area = sum(areas) or 1.0
+    large = [area for area in areas if area > 0.01 * land_area]
+    islands = sum(ISLAND_MIN_AREA_KM2 <= area < CONTINENT_MIN_AREA_KM2 for area in areas)
+    continents = sum(area >= CONTINENT_MIN_AREA_KM2 for area in areas)
+    _water_labels, water = label_components(grid, ~land, 0.0, describe=False)
+    water_rows = [sorted({int(y) for y, _x in row["cells"]}) for row in water]
+    # The largest water body is the surrounding sea; the rest, held off the
+    # rims, are the inland seas and lakes.
+    order = sorted(range(len(water)), key=lambda index: -water[index]["area_km2"])
+    ocean = order[0] if order else None
+    inland = sum(1 for index in order[1:]
+                 if water_rows[index] and water_rows[index][0] > 0
+                 and water_rows[index][-1] < grid.h - 1
+                 and water[index]["area_km2"] >= 0.001 * grid.world_area_km2)
+    coast = _coast_km(grid, land)
+    return {
+        "landform": landform, "length": length_km, "width": width_km, "seed": seed,
+        "landmasses_1pct": len(large),
+        "largest_share": round(max(areas) / land_area, 4) if areas else 0.0,
+        "land_fraction": round(float(land[grid.inside].mean()), 4),
+        "coast_per_1000km": round(coast / (length_km / 1000.0), 1),
+        "inland_seas": inland,
+        "islands": islands, "continents": continents,
+        "grid_w": grid.w, "grid_h": grid.h,
+        "world_area_km2": round(grid.world_area_km2),
+        "ocean_share": round(water[ocean]["area_km2"] / grid.world_area_km2, 4)
+        if ocean is not None else 1.0,
+    }
+
+
+def summarise(rows):
+    """Medians per landform, and over every build on belts 20,000 km up."""
+    def medians(selected):
+        def median(key):
+            return round(statistics.median(row[key] for row in selected), 3)
+        return {
+            "builds": len(selected),
+            "landmasses_1pct": median("landmasses_1pct"),
+            "largest_share": median("largest_share"),
+            "land_fraction": median("land_fraction"),
+            "coast_per_1000km": median("coast_per_1000km"),
+            "inland_seas": median("inland_seas"),
+            "islands": median("islands"),
+            "continents": median("continents"),
+        }
+
+    landforms = {}
+    for landform in sorted({row["landform"] for row in rows}):
+        landforms[landform] = medians([row for row in rows if row["landform"] == landform])
+    long_belts = [row for row in rows if row["length"] >= TARGET_LENGTH_KM]
+    return {"landforms": landforms, "target_belts": medians(long_belts)}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--landforms", default=",".join(LANDFORMS),
+                        help="comma-separated layouts (default: %(default)s)")
+    parser.add_argument("--seeds", type=int, default=20,
+                        help="seeds per layout and size (default: %(default)s)")
+    parser.add_argument("--workers", type=int, default=min(6, multiprocessing.cpu_count()),
+                        help="parallel builds (default: %(default)s)")
+    parser.add_argument("--json", help="write one measured build per line here")
+    parser.add_argument("--resume", action="store_true",
+                        help="skip builds already named in --json and append")
+    parser.add_argument("--sizes", help="comma-separated LENGTHxWIDTH overrides")
+    args = parser.parse_args(argv)
+
+    sizes = PRESET_SIZES
+    if args.sizes:
+        sizes = tuple(tuple(int(part) for part in pair.split("x"))
+                      for pair in args.sizes.split(","))
+    landforms = tuple(item.strip() for item in args.landforms.split(",") if item.strip())
+    rows = []
+    done = set()
+    if args.resume and args.json and Path(args.json).is_file():
+        for line in Path(args.json).read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+                rows.append(row)
+                done.add((row["landform"], row["length"], row["width"], row["seed"]))
+            except (ValueError, KeyError):
+                continue
+    tasks = [(landform, length, width, seed)
+             for landform in landforms
+             for (length, width) in sizes
+             for seed in range(1, args.seeds + 1)
+             if (landform, length, width, seed) not in done]
+    stream = (open(args.json, "a" if args.resume else "w", encoding="utf-8")
+              if args.json else None)
+    try:
+        with multiprocessing.Pool(args.workers) as pool:
+            for row in pool.imap_unordered(measure, tasks, chunksize=4):
+                rows.append(row)
+                if stream is not None:
+                    stream.write(json.dumps(row) + "\n")
+                    stream.flush()
+    finally:
+        if stream is not None:
+            stream.close()
+    print(json.dumps(summarise(rows), indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

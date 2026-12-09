@@ -1,4 +1,5 @@
 import math
+import statistics
 
 import numpy as np
 import pytest
@@ -526,3 +527,62 @@ def test_a_transparent_field_round_trips_and_matches_zero_rim_terrain(tmp_path):
     assert facts["air_retained"] == 1 and not facts["air_warning"] and not facts["closed_ends"]
     with pytest.raises(ValueError):
         ringworld.settings({"ring_air_holder": "unknown"})
+
+
+def _ring_land(grid, cfg, seed):
+    from world.analysis import label_components
+    from world.flat_tectonics import build
+    terrain = build(grid, cfg, np.random.default_rng(seed))
+    land = terrain.land & grid.inside
+    _labels, components = label_components(grid, land, 0.0, describe=False)
+    areas = [row["area_km2"] for row in components]
+    total = sum(areas) or 1.0
+    return land, [area / total for area in areas]
+
+
+def test_ring_continents_scale_with_belt_length_not_one_blob_per_seed():
+    from world.config import PlanetConfig
+    from world.planar_grid import PlanarGrid
+    cfg = PlanetConfig(seed=11, **ringworld.settings({}))
+    short_grid = PlanarGrid(120, 20, 100, edge="ring")
+    long_grid = PlanarGrid(300, 20, 100, edge="ring")
+    assert ringworld.continent_count(short_grid, cfg) < ringworld.continent_count(long_grid, cfg)
+    short = statistics.median(
+        sum(share > 0.01 for share in _ring_land(short_grid, cfg, seed)[1])
+        for seed in range(1, 6))
+    long = statistics.median(
+        sum(share > 0.01 for share in _ring_land(long_grid, cfg, seed)[1])
+        for seed in range(1, 6))
+    assert short < long
+    assert long >= 4
+
+
+@pytest.mark.parametrize("landform", ringworld.LANDFORMS)
+def test_every_landform_gives_several_landmasses_and_different_seeds(landform):
+    from world.config import PlanetConfig
+    from world.planar_grid import PlanarGrid
+    grid = PlanarGrid(300, 20, 100, edge="ring")
+    counts, shares, masks = [], [], set()
+    for seed in range(1, 7):
+        cfg = PlanetConfig(seed=seed, **ringworld.settings({"ring_landform": landform}))
+        land, share = _ring_land(grid, cfg, seed)
+        counts.append(sum(value > 0.01 for value in share))
+        shares.append(max(share))
+        masks.add(land.tobytes())
+    assert statistics.median(counts) >= 4
+    assert statistics.median(shares) <= 0.5
+    assert len(masks) == 6
+
+
+def test_ring_landmasses_on_a_fixed_seed_stay_where_they_were():
+    """Seed 7 on a 300 x 20 ring (30,000 x 2,000 km): a pinned regression."""
+    from world.config import PlanetConfig
+    from world.planar_grid import PlanarGrid
+    grid = PlanarGrid(300, 20, 100, edge="ring")
+    expected = {"continental": 8, "archipelago": 6, "spine": 8,
+                "strait": 12, "braided": 9, "engineered": 8}
+    for landform, count in expected.items():
+        cfg = PlanetConfig(seed=7, **ringworld.settings({"ring_landform": landform}))
+        _land, share = _ring_land(grid, cfg, 7)
+        assert sum(value > 0.01 for value in share) == count
+        assert max(share) < 0.5
