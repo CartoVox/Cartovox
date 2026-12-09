@@ -27,7 +27,7 @@
     const trigger = document.getElementById('btn-open-voxels');
     const T = root.THREE, geometry = root.AtlasVoxelGeometry, continuous = root.AtlasTerrainGeometry;
     let world = null, data = null, meshData = null, region = null, selection = null;
-    let sampleShape = null, sampleEdge = null;
+    let sampleShape = null;
     let renderer = null, scene = null, camera = null, group = null, water = null, marker = null;
     let atmosphere = null, sky = null;
     let sun = null, ambient = null, observer = null, controller = null, worker = null;
@@ -119,7 +119,7 @@
       cancelWork();
       destroyScene();
       data = null; selection = null; world = null;
-      sampleShape = sampleEdge = null;
+      sampleShape = null;
       $('export').disabled = true; $('region').disabled = true;
       $('dialog').dataset.ready = 'false';
       if (dialog.open) dialog.close();
@@ -621,7 +621,6 @@
         const payload = geometry.decode(await response.arrayBuffer());
         if (token !== generation || !dialog.open) return;
         sampleShape = payload.shape || null;
-        sampleEdge = payload.edge || null;
         syncControls();
         if (payload.world_id !== world.id || (world.active_revision && payload.active_revision !== world.active_revision)) {
           throw new Error(t('The saved world changed. Close this viewer and reopen the world.'));
