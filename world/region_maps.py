@@ -764,10 +764,17 @@ def machine_room(world_dir: Optional[str] = None) -> Dict[str, int]:
         # Unknown: nothing is refused for disk.
         free = total = 0
     from .performance import usable_cpus
+    cpus = usable_cpus()
+    if world_dir:
+        from .manifest import load_manifest
+        manifest = load_manifest(world_dir) or {}
+        region = manifest.get("region_world")
+        if manifest.get("memory_profile") == "low_memory" and isinstance(region, Mapping) and region.get("real_earth"):
+            cpus = 1
     available, memory = room_for_work()
     return {"disk_free_bytes": free, "disk_total_bytes": total,
             "memory_available_bytes": int(available), "memory_total_bytes": int(memory),
-            "cpus": int(usable_cpus())}
+            "cpus": int(cpus)}
 
 
 def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, Any]:

@@ -122,3 +122,42 @@ def test_the_missing_names_are_never_a_silent_region(tmp_path, monkeypatch):
     assert response.status == 200 and response.body['cost']['fits'] is True
     assert earth_regions.clean({'region': 'box', 'box': {'west': -10, 'south': 36,
                                                           'east': 30, 'north': 60}})['id'] == 'box'
+
+
+def test_profile_reaches_host_and_region_workers(tmp_path, monkeypatch):
+    from world import region_maps
+    from world.manifest import ensure_manifest, update_manifest
+
+    monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
+    captured = []
+    monkeypatch.setattr(job_runners, 'run_generation', lambda _, spec: captured.append(spec))
+
+    def launch(job):
+        job.runner(None)
+        return {'world_id': job.world_id}, 200
+
+    body = {'region': 'europe', 'tier': 'quick', 'memory_profile': 'low_memory'}
+    context = {'worlds_root': lambda: str(tmp_path), 'launch': launch}
+    estimate = jobs.post_real_earth({**body, 'estimate_only': True}, context)
+    assert estimate.body['cost']['stages']['region_workers'] == 1
+    assert jobs.post_real_earth(body, context).status == 200
+    spec, = captured
+    assert spec.memory_profile == 'low_memory'
+    ensure_manifest(str(tmp_path), world_id='test', seed=42)
+    update_manifest(str(tmp_path), {**spec.manifest_extras, 'memory_profile': spec.memory_profile})
+    assert region_maps.machine_room(str(tmp_path))['cpus'] == 1
+    assert jobs.post_real_earth({**body, 'tier': 'full'}, context).status == 400
+
+
+def test_drawn_extent_and_disk_are_checked_before_the_host(tmp_path, monkeypatch):
+    from world import region_maps
+    box = {'west': -14, 'east': 25, 'south': 62, 'north': 70}
+    region = earth_regions.drawn_box(box)
+    assert earth_regions.extent(region) == {'kind': 'rectangle', **box}
+    monkeypatch.setattr('world.job_costs.machine_room', lambda: (32 << 30, 32 << 30))
+    monkeypatch.setattr(region_maps, 'machine_room', lambda path: {
+        'disk_free_bytes': 1024, 'disk_total_bytes': 32 << 30, 'cpus': 8})
+    response = jobs.post_real_earth({'region': 'box', 'box': box, 'tier': 'quick'},
+                                    {'worlds_root': lambda: str(tmp_path)})
+    assert response.status == 409 and response.body['refused']
+    assert 'disk' in response.body['error'] and response.body['i18n']['error']

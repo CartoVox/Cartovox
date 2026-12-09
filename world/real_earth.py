@@ -142,11 +142,11 @@ def _peak_bytes(tier, profile):
     return max(floor, tier_estimate_bytes(tier, profile))
 
 
-def build_cost(tier, profile, room=None):
+def build_cost(tier, profile):
     from .build_estimate import REFERENCE_SECONDS, reference_seconds
     from .build_history import load, timing_machine
     from .build_stamp import current_stamp
-    from .job_costs import cost
+    from .job_costs import cost, machine_room
     from .ui_text import Text
 
     # Include the slower NumPy climate path in checkouts without the native kernel.
@@ -167,8 +167,5 @@ def build_cost(tier, profile, room=None):
             seconds = max(seconds, run['seconds'] * 1.2)
             break
     smaller = [(Text("Choose Quick Earth."), _peak_bytes('quick', profile))] if tier == 'full' else []
-    if room is None:
-        from .job_costs import machine_room
-        room = machine_room()
-    return cost(_peak_bytes(tier, profile), seconds, room=room,
+    return cost(_peak_bytes(tier, profile), seconds, room=machine_room(),
                 smaller=smaller, fallback=Text("Free some memory before building Earth."))

@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import math
 from typing import Any, Dict, Mapping, Optional
+from pathlib import Path
+
+from .ui_text import Text
 
 KM_PER_DEG = math.pi * 6371.0 / 180.0
 EARTH_RADIUS_KM = 6371.0
@@ -61,9 +64,11 @@ def region_rows() -> list:
 
 
 def _number(value: Any) -> Optional[float]:
+    if isinstance(value, bool):
+        return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return number if math.isfinite(number) else None
 
@@ -72,11 +77,11 @@ def _centre_size(lat: float, lon: float, width_km: float, height_km: float,
                  *, region_id: str = "box", name: str = "Drawn region") -> Dict[str, Any]:
     short, long_ = min(width_km, height_km), max(width_km, height_km)
     if short < MIN_REGION_KM:
-        raise EarthRegionError(f"A region world is at least {MIN_REGION_KM:g} km across")
+        raise EarthRegionError(Text("Each side of an Earth region must be between 10 and 8,000 km."))
     if long_ > MAX_SIDE_KM:
-        raise EarthRegionError(f"A region world is at most {MAX_SIDE_KM:,.0f} km across")
+        raise EarthRegionError(Text("Each side of an Earth region must be between 10 and 8,000 km."))
     if not -90.0 <= lat <= 90.0:
-        raise EarthRegionError("Choose a latitude between 90°S and 90°N")
+        raise EarthRegionError(Text("Enter latitude from −90 to 90 and longitude from −180 to 180."))
     lon = ((lon + 180.0) % 360.0) - 180.0
     return {"id": region_id, "name": name, "lat": round(lat, 6), "lon": round(lon, 6),
             "width_km": round(width_km, 3), "height_km": round(height_km, 3),
@@ -88,7 +93,7 @@ def named(region_id: Any) -> Dict[str, Any]:
     """One of :data:`REGIONS` as a region request, or an error naming it."""
     row = BY_ID.get(str(region_id or ""))
     if row is None:
-        raise EarthRegionError("Choose one of the offered regions")
+        raise EarthRegionError(Text("Choose the whole globe, a named region, or your own bounds."))
     return _centre_size(row["lat"], row["lon"], row["width_km"], row["height_km"],
                         region_id=row["id"], name=row["name"])
 
@@ -102,21 +107,21 @@ def drawn_box(box: Any) -> Dict[str, Any]:
     size the kilometres between its edges at that latitude.
     """
     if not isinstance(box, Mapping):
-        raise EarthRegionError("Draw a box on Earth first")
+        raise EarthRegionError(Text("Drag between opposite corners or enter the four edges below."))
     west, south = _number(box.get("west")), _number(box.get("south"))
     east, north = _number(box.get("east")), _number(box.get("north"))
     if None in (west, south, east, north):
-        raise EarthRegionError("Draw a box on Earth first")
+        raise EarthRegionError(Text("Drag between opposite corners or enter the four edges below."))
     if not (-90.0 <= south < north <= 90.0):
-        raise EarthRegionError("Draw a box between 90°S and 90°N")
+        raise EarthRegionError(Text("Enter latitude from −90 to 90 and longitude from −180 to 180."))
     if not (-180.0 <= west < east <= 180.0):
-        raise EarthRegionError("Draw a box that does not cross the date line")
+        raise EarthRegionError(Text("Choose west and east between −180° and 180°, without crossing the date line."))
     lat = (south + north) / 2.0
     height_km = (north - south) * KM_PER_DEG
     width_km = (east - west) * KM_PER_DEG * max(0.05, math.cos(math.radians(lat)))
-    if height_km > MAX_SIDE_KM or width_km > MAX_SIDE_KM:
-        raise EarthRegionError(f"A region world is at most {MAX_SIDE_KM:,.0f} km across")
-    return _centre_size(lat, (west + east) / 2.0, width_km, height_km)
+    region = _centre_size(lat, (west + east) / 2.0, width_km, height_km)
+    region["box"] = {"west": west, "east": east, "south": south, "north": north}
+    return region
 
 
 def clean(body: Mapping[str, Any]) -> Dict[str, Any]:
@@ -126,11 +131,9 @@ def clean(body: Mapping[str, Any]) -> Dict[str, Any]:
     if isinstance(region, Mapping):
         region = region.get("id")
     if region in (None, "", "whole", "earth"):
-        raise EarthRegionError("Choose a region or draw a box on Earth")
+        raise EarthRegionError(Text("Choose the whole globe, a named region, or your own bounds."))
     if str(region) == "box":
-        found = drawn_box(body.get("box"))
-        found.update(id="box", name="Drawn region")
-        return found
+        return drawn_box(body.get("box"))
     return named(region)
 
 
@@ -147,51 +150,83 @@ def label(row: Mapping[str, Any]) -> str:
     return f"{number(row['width'])} × {number(row['height'])} km"
 
 
-def _quote_floor(row: Mapping[str, Any], tier: str) -> Dict[str, float]:
-    """Measured region-stage time and peak memory, when this machine has
-    them (MEASURED, filled from Linux reference laptop runs; see the NOTE in the branch)."""
-    return MEASURED.get((row["id"], tier), {})
+def extent(row: Mapping[str, Any]) -> dict:
+    """Preserve all four geographic edges of a drawn box at high latitudes."""
+    if "box" in row:
+        return {"kind": "rectangle", **row["box"]}
+    return {"kind": "centre", **{key: row[key] for key in ("lat", "lon", "width", "height", "unit")}}
 
 
-#: Whole-flow figures measured on the Linux reference laptop: seconds and the build's peak memory
-#: in bytes, for each named region at Quick and Full Earth. Filled from
-#: tools/measure_earth_regions.py; the estimates below remain the floor on a
-#: machine that has not run one. A drawn box quotes from the estimate.
-MEASURED: Dict[tuple, Dict[str, float]] = {}
+# Standard region stage on the Linux reference laptop, wall seconds and peak process-tree GiB.
+# The globe and region run in sequence. A box uses its own tile/worker plan.
+REGION_MEASUREMENTS = {
+    "quick": {
+        "europe": (174.5, 6.53), "africa": (272.8, 7.57), "asia": (246.5, 6.61),
+        "north-america": (307.3, 6.39), "south-america": (237.4, 5.08),
+        "oceania": (210.7, 5.52), "antarctica": (140.2, 3.30),
+        "mediterranean": (151.0, 3.02),
+    },
+}
+# Host measurements here used the fallback transport kernel. Native builds
+# have their own end-to-end reference and machine-local history in real_earth.
+FALLBACK_HOST = {"quick": (343.6, 3.10)}
 
 
-def quote(row: Mapping[str, Any], tier: str, profile: str,
-          room: Optional[Mapping[str, int]] = None) -> Dict[str, Any]:
-    """The cost of building this region on Quick or Full Earth.
-
-    The host is Real Earth at that tier (world/real_earth.build_cost); the
-    region is a Standard region map of the framed size plus its peoples. The
-    two run one after the other, so the quote is their times added and the
-    larger of their peaks, with a little headroom for the handover.
-    """
-    if tier not in ("quick", "full"):
-        raise EarthRegionError("Choose Quick Earth or Full Earth")
-    if room is None:
-        from .job_costs import machine_room
-        room = machine_room()
-    from . import real_earth
+def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=None, worlds_root=None) -> dict:
+    """Price one globe and one regional build on the chosen machine."""
+    from . import real_earth, region_maps
+    from .generation_quality import TIER_MINIMUMS
     from .job_costs import cost
-    from .region_maps import machine_room as region_room
-    from .region_worlds import PEOPLES_SECONDS, plan as region_plan
-    from .ui_text import Text
+    from .region_worlds import PEOPLES_SECONDS
+    from .transport_kernel import available
 
-    host = real_earth.build_cost(tier, profile, room=room)
-    planned = region_plan(size(row), region_room(), tier_override=tier)
-    level = planned["levels"][LEVEL]
-    estimate = level["estimate"]
-    measured = _quote_floor(row, tier)
-    seconds = max(host["seconds"] + estimate["seconds"] + PEOPLES_SECONDS,
-                  float(measured.get("seconds") or 0.0))
-    peak = max(int(host["peak_bytes"]), int(estimate["peak_bytes"])) + 256 * 1024 ** 2
-    peak = max(peak, int(measured.get("peak_bytes") or 0))
-    smaller = [(Text("Choose Quick Earth or a smaller region."), peak // 2)] if tier == "full" else []
-    return cost(peak, seconds, room=(int(room[0]), int(room[1])), smaller=smaller,
-                fallback=Text("Choose Quick Earth or a smaller region, or free some memory."))
+    if tier not in ("quick", "full"):
+        raise EarthRegionError(Text("Choose Quick Earth or Full Earth."))
+    if host is None:
+        host = real_earth.build_cost(tier, profile)
+    if room is None:
+        room = host["available_bytes"], host["total_bytes"]
+    disk = Path(worlds_root) if worlds_root else None
+    while disk is not None and not disk.exists() and disk != disk.parent:
+        disk = disk.parent
+    machine = {**region_maps.machine_room(str(disk) if disk else None), "memory_available_bytes": room[0],
+               "memory_total_bytes": room[1]}
+    if profile == "low_memory":
+        machine["cpus"] = 1
+    try:
+        shape = region_maps.region_shape(region_maps.clean_extent(extent(row)), EARTH_RADIUS_KM)
+    except region_maps.RegionError as exc:
+        raise EarthRegionError(Text("Each side of an Earth region must be between 10 and 8,000 km.")) from exc
+    cell = math.pi * EARTH_RADIUS_KM / TIER_MINIMUMS[tier]["height"]
+    steps = region_maps.frame_steps(shape, region_maps.level_chain(cell, shape.side_km, LEVEL))
+    estimate = region_maps.estimate(steps, machine)
+    region_seconds, region_gib = REGION_MEASUREMENTS.get(tier, {}).get(row["id"], (0, 0))
+    host_seconds, host_gib = (0, 0) if available() else FALLBACK_HOST.get(tier, (0, 0))
+    globe_time = max(host["seconds"], host_seconds)
+    region_time = estimate["seconds"] + PEOPLES_SECONDS
+    if region_seconds:
+        # Calibrate the tile model on the measured reference, then use its
+        # worker scaling on a machine with a different core or memory budget.
+        reference_room = {**machine, "cpus": 24, "memory_available_bytes": 24 << 30,
+                          "memory_total_bytes": 32 << 30}
+        reference = region_maps.estimate(steps, reference_room)
+        region_time = region_seconds * region_time / (reference["seconds"] + PEOPLES_SECONDS)
+        region_gib *= estimate["peak_bytes"] / reference["peak_bytes"]
+    seconds = globe_time + region_time
+    peak = max(host["peak_bytes"], estimate["peak_bytes"], int(max(host_gib, region_gib) * 1024**3))
+    peak += 256 * 1024**2
+    fallback = (Text("Choose Quick Earth or a smaller region, or free some memory.") if tier == "full"
+                else Text("Choose a smaller region or free some memory."))
+    forecast = cost(peak, seconds, room=room, fallback=fallback)
+    forecast["stages"] = {"host_seconds": round(globe_time, 1), "region_seconds": round(region_time, 1),
+                          "region_workers": estimate["workers"], "region_disk_bytes": estimate["disk_bytes"]}
+    refusal = estimate.get("refusal") or {}
+    if refusal.get("reason") == "disk":
+        error = Text("Free disk space before building this Earth region. It needs {size} for the region tiles.",
+                     size=region_maps._gb(refusal["needed_bytes"]))
+        forecast.update(fits=False, error=str(error))
+        forecast["i18n"]["error"] = error.message()
+    return forecast
 
 
 def description(row: Mapping[str, Any]) -> str:
