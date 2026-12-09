@@ -40,12 +40,18 @@ def test_one_climate_place_holds_both_old_surfaces_without_clipping(atlas_page):
             "btn-world-rules-code", "btn-climate-review"):
         expect(page.locator(f"#{control}")).to_have_count(1)
 
-    # The place reads in one order: read, change, try, one region, rules, bundle.
-    # (A heading may carry the hint marker button after its words.)
+    # The place reads in one order: read, change, try, one region, rules,
+    # share, bundle. Every section has the same anatomy: a heading, the "i"
+    # that holds its explanation, and one short line.
     assert panel.locator("h5").evaluate_all(
         "(els) => els.map(el => (el.childNodes[0]?.textContent || '').trim())") == [
-        "The year", "Change the climate", "Try a setting first",
-        "One region only", "Rules of the world", "Review bundle"]
+        "Read the climate", "Change rain and warmth", "Try a setting",
+        "One region only", "Rules of the world", "Share these rules",
+        "Review bundle"]
+    sections = panel.locator(".climate-section")
+    expect(sections).to_have_count(7)
+    expect(panel.locator(".climate-section .hint-mark")).to_have_count(7)
+    expect(panel.locator(".climate-section > .climate-line")).to_have_count(7)
     expect(panel).to_contain_text("Read it, then change it")
     expect(panel).to_contain_text(
         "Read a season, change the planet’s rain and warmth, or compare one setting")
@@ -54,9 +60,35 @@ def test_one_climate_place_holds_both_old_surfaces_without_clipping(atlas_page):
     expect(page.locator("#climate-lab-season-readout")).to_contain_text("Midwinter")
     page.wait_for_function(
         "document.getElementById('climate-adjust-rain-note').textContent.includes('mm')")
+
+    # The footer says what is pending, and the head's scope line says the
+    # same. One primary action waits there; the code field waits behind its
+    # own button, never focused as the place opens.
+    pending = page.locator("#climate-pending-count")
+    expect(pending).to_have_text("Nothing to apply")
+    assert page.locator("#btn-climate-adjust-apply").is_disabled()
+    expect(panel.locator(".world-tool-state")).to_have_text("nothing pending")
+    expect(page.locator("#world-rules-code")).to_be_hidden()
+    assert page.evaluate("document.activeElement?.id || ''") != "world-rules-code"
     page.locator("#climate-adjust-rain").fill("25")
     expect(page.locator("#climate-adjust-rain-value")).to_have_text("+25%")
+    expect(pending).to_have_text("1 change pending")
+    expect(panel.locator(".world-tool-state")).to_have_text("1 change pending")
     assert page.locator("#btn-climate-adjust-apply").is_enabled()
+    page.locator("#climate-adjust-temperature").fill("2")
+    expect(pending).to_have_text("2 changes pending")
+    expect(panel.locator(".world-tool-state")).to_have_text("2 changes pending")
+    page.locator("#btn-climate-adjust-reset").click()
+    expect(pending).to_have_text("Nothing to apply")
+    expect(panel.locator(".world-tool-state")).to_have_text("nothing pending")
+    assert page.locator("#btn-climate-adjust-apply").is_disabled()
+
+    # The code field appears only when asked for.
+    page.locator("#btn-world-rules-use-code").click()
+    expect(page.locator("#world-rules-code-row")).to_be_visible()
+    expect(page.locator("#world-rules-code")).to_be_visible()
+    expect(page.locator("#btn-world-rules-use-code")).to_have_attribute(
+        "aria-expanded", "true")
 
     # The merged place edits the world, so its scope line says so.
     expect(panel.locator(".world-tool-scope")).to_have_text("Edits the world")

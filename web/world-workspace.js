@@ -149,6 +149,8 @@
       'editor-toolbar': 'pending-edits-count',
       'nations-panel': 'pending-edits-count',
       'render-studio': 'map-document-status',
+      // The Climate place counts its own pending changes in its footer.
+      'climate-lab-panel': 'climate-pending-count',
     });
 
     /* The Sculptor's badge holds its count in data-count (its words

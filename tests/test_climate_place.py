@@ -28,8 +28,10 @@ CONTROLS = (
     "climate-adjust-disc-note", "btn-climate-adjust-apply",
     "btn-climate-adjust-reset", "climate-adjust-status", "climate-adjust-review",
     "btn-climate-adjust-region", "btn-world-rules-load", "btn-world-rules-apply",
-    "btn-world-rules-share", "world-rules-code", "btn-world-rules-code",
-    "btn-climate-review", "climate-lab-review", "btn-close-climate-lab",
+    "btn-world-rules-share", "btn-world-rules-use-code", "world-rules-code",
+    "world-rules-code-row", "world-rules-share-status", "btn-world-rules-code",
+    "climate-pending-count", "btn-climate-review", "climate-lab-review",
+    "btn-close-climate-lab",
 )
 
 

@@ -2901,3 +2901,73 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
     #app #tab-studio .world-readout-line > #map-mouse-coords.is-hover-hint { display: none; }
   }
 }
+
+@layer workspaces {
+  /* UFL1: the Climate place reads top to bottom. Its head and its footer stay
+     put; only the body scrolls, so no line ever slides under the head. Every
+     section is the same: heading, the "i" holding its explanation, one short
+     line, its controls, and a quiet rule before the next. */
+  :where(body.world-workspace-ready) #tab-studio #map-viewport > #climate-lab-panel:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  #app #tab-studio #map-viewport > #climate-lab-panel > .explorer-panel-head {
+    flex: 0 0 auto;
+  }
+  #app #tab-studio #map-viewport > #climate-lab-panel > .climate-lab-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    display: grid;
+    gap: var(--space-3);
+    align-content: start;
+  }
+  #app #tab-studio #map-viewport > #climate-lab-panel > .climate-lab-foot {
+    flex: 0 0 auto;
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4) var(--space-3);
+    border-top: 1px solid var(--dock-line);
+    background: var(--dock-surface);
+  }
+  #app #climate-lab-panel .climate-lab-foot-status,
+  #app #climate-lab-panel .climate-lab-foot-note {
+    margin: 0;
+    color: var(--dock-ink-3);
+  }
+  #app #climate-lab-panel .climate-section { display: grid; gap: var(--space-2); min-width: 0; }
+  #app #climate-lab-panel .climate-section + .climate-section {
+    margin-top: var(--space-1);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--dock-line);
+  }
+  #app #climate-lab-panel .climate-section > h5 {
+    display: flex;
+    align-items: center;
+    margin: 0;
+  }
+  #app #climate-lab-panel .climate-section > .side-note { margin: 0; }
+  #app #climate-lab-panel .climate-line { color: var(--dock-ink-3); }
+  #app #climate-lab-panel .climate-lab-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: center;
+  }
+  #app #climate-lab-panel .climate-row-compare,
+  #app #climate-lab-panel .climate-code-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #app #climate-lab-panel .climate-lab-row > :is(select, input) {
+    width: 100%;
+    min-width: 0;
+  }
+  #app #climate-lab-panel .climate-actions { display: flex; gap: var(--space-2); }
+  #app #climate-lab-panel .climate-actions > .btn { flex: 1 1 0; min-width: 0; }
+  #app #climate-lab-panel .climate-setting-line { color: var(--dock-ink-2); }
+  #app #climate-lab-panel .climate-reading { margin: 0; }
+  #app #climate-lab-panel .hint-mark { margin-left: var(--space-2); }
+}

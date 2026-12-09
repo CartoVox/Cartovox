@@ -44,9 +44,10 @@ def test_climate_lab_lifecycle_owns_each_listener_once_and_disposes():
         removeEventListener(type, handler, options) {
           changes.push(['remove', id, type, this.handlers?.[type] === handler]);
         }});
-      const ids = ['climate-lab-panel', 'btn-climate-lab',
-        'btn-close-climate-lab', 'climate-lab-layer', 'climate-lab-season',
-        'btn-climate-compare', 'btn-climate-review', 'climate-lab-parameter'];
+          const ids = ['climate-lab-panel', 'btn-climate-lab',
+            'btn-close-climate-lab', 'climate-lab-layer', 'climate-lab-season',
+            'btn-climate-compare', 'btn-climate-review', 'climate-lab-parameter',
+            'btn-climate-adjust-apply'];
       const controls = Object.fromEntries(ids.map(id => [id, control(id)]));
       const controller = climateLab.create({
         document:{getElementById:id => controls[id]}, state:{activeWorldId:'w1'},
@@ -65,8 +66,8 @@ def test_climate_lab_lifecycle_owns_each_listener_once_and_disposes():
     """)
     assert result["same"] is True
     assert result["initialized"] is False
-    assert len(result["added"]) == 7
-    assert len(result["removed"]) == 7
+    assert len(result["added"]) == 10
+    assert len(result["removed"]) == 10
     assert all(row[3] is True for row in result["removed"])
     assert "Axial tilt" in result["options"]
     # What a tester looking for a warmer or colder planet asks for leads.
@@ -387,11 +388,11 @@ def test_each_field_starts_from_the_worlds_value_and_temperature_is_a_change():
     assert result["tilt"]["value"] == "23.44"
     assert result["tilt"]["label"] == "New climate value"
     # Earth's value stands beside the world's, with what the setting does.
-    assert result["tilt"]["note"].startswith("This world now: 23.44°. Type the new value. Earth: 23.4°. How strong the seasons are")
+    assert result["tilt"]["note"].startswith("Now 23.44° · Earth 23.4°. How strong the seasons are")
     # Comparing the world's own value would change nothing, and is not run.
     assert "That is this world’s value now" in result["same"] and result["calls"] == 2
     assert result["switched"]["value"] == "23.44"
     assert result["day"]["value"] == "24"
-    assert result["day"]["note"].startswith("This world now: 24 h. Type the new value. Earth: 24 h.")
+    assert result["day"]["note"].startswith("Now 24 h · Earth 24 h. How fast the planet spins")
     # Reading another layer keeps what the author typed.
     assert result["kept"] == "30"

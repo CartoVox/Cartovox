@@ -125,8 +125,8 @@
       let comparisonVersion = 0;
       let reviewVersion = 0;
       let applyVersion = 0;
-      const adjust = Adjust?.create?.(context) || null;
-      const rules = Biomes?.createWorldRules?.(context) || null;
+      const adjust = Adjust?.create?.({ ...context, onPending: () => syncPending() }) || null;
+      const rules = Biomes?.createWorldRules?.({ ...context, onPending: () => syncPending() }) || null;
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -282,7 +282,7 @@
           return;
         }
         if (parameter !== TEMPERATURE && worldValue(parameter) === Number(raw)) {
-          host.innerHTML = `<p class="side-note">${escapeHtml(t('That is this world’s value now. Type a new value to compare.'))}</p>`;
+          host.innerHTML = `<p class="side-note">${escapeHtml(t('That is this world’s value now.'))}</p>`;
           return;
         }
         const version = ++comparisonVersion;
@@ -391,15 +391,19 @@
         }
         if (note) {
           const earth = EARTH[parameter];
+          const written = number => `${deviceNumber(number, {
+            maximumFractionDigits: 6, signDisplay: 'negative' })}${UNITS[parameter] ?? ''}`;
           const now = change
             ? t('A change from this world as built: +5 is warmer, −5 colder.')
             : value === null ? ''
-              : t('This world now: {value}. Type the new value.', {
-                value: `${deviceNumber(value, { maximumFractionDigits: 6, signDisplay: 'negative' })}${UNITS[parameter] ?? ''}` });
+              : earth === undefined ? t('Now {value}', { value: written(value) })
+                : t('Now {value} · Earth {earth}', {
+                  value: written(value),
+                  earth: `${deviceNumber(earth, { maximumFractionDigits: 3 })}${UNITS[parameter] ?? ''}` });
+          // One compact line for the world's value (and Earth's), then one
+          // sentence on what the setting does.
           note.textContent = [
-            now,
-            earth === undefined ? '' : t('Earth: {value}.', {
-              value: `${deviceNumber(earth, { maximumFractionDigits: 3 })}${UNITS[parameter] ?? ''}` }),
+            now && !now.endsWith('.') ? `${now}.` : now,
             MEANING[parameter] ? t(MEANING[parameter]) : '',
           ].filter(Boolean).join(' ');
         }
@@ -407,6 +411,46 @@
 
       function showApply(visible) {
         doc.getElementById?.('btn-climate-apply')?.classList.toggle('hidden', !visible);
+      }
+
+      /* What the place has waiting to be applied: the rain and warmth
+         changes, and this world's rules when its fields are open. A
+         compared setting is a preview with its own apply, not a change. */
+      function climatePending() {
+        return Object.keys(adjust?.changes?.() || {})
+          .filter(name => !name.endsWith('_km')).length;
+      }
+      function rulesPending() {
+        return rules?.pending?.() || 0;
+      }
+
+      function syncPending() {
+        const line = doc.getElementById?.('climate-pending-count');
+        const apply = doc.getElementById?.('btn-climate-adjust-apply');
+        const rulesApply = doc.getElementById?.('btn-world-rules-apply');
+        const climate = climatePending();
+        const ruleCount = rulesPending();
+        const count = climate + ruleCount;
+        if (line) {
+          line.textContent = count === 0 ? t('Nothing to apply')
+            : count === 1 ? t('1 change pending')
+              : t('{count} changes pending', { count });
+          if (line.dataset) line.dataset.count = String(count);
+        }
+        if (apply) apply.disabled = count === 0 || !state.activeWorldId;
+        // Rules have their own rebuild. Offer it beside the primary only
+        // when climate changes are waiting too; otherwise the primary
+        // applies whichever kind is pending.
+        if (rulesApply) rulesApply.hidden = !(climate && ruleCount);
+      }
+
+      /* The footer's one primary action: the pending climate changes (the
+         rain and warmth sliders) or, when only those are waiting, the
+         world's rules. */
+      async function applyPending() {
+        if (!state.activeWorldId) return;
+        if (climatePending()) return adjust?.apply();
+        if (rulesPending()) return rules?.apply();
       }
 
       /* A different parameter or value is not what was compared. */
@@ -441,6 +485,7 @@
         if (!doc.getElementById?.('climate-lab-panel')?.classList.contains('hidden')) {
           await loadSeasons();
         }
+        syncPending();
       }
 
       /* Rebuild the world with the compared change, as the Erosion Lab's
@@ -574,6 +619,7 @@
         const parameterSelect = doc.getElementById?.('climate-lab-parameter');
         fillParameters();
         syncValueHint();
+        syncPending();
 
         listen(toggle, 'click', () => {
           const opening = panel.classList.contains('hidden');
@@ -584,6 +630,7 @@
             syncValueHint();
             adjust?.open();
             loadSeasons();
+            syncPending();
           }
         });
         listen(doc.getElementById?.('btn-close-climate-lab'), 'click', close);
@@ -594,6 +641,13 @@
         listen(parameterSelect, 'change', () => { forgetComparison(); syncValueHint({ prefill: true }); });
         listen(doc.getElementById?.('climate-lab-value'), 'input', forgetComparison);
         listen(doc.getElementById?.('btn-climate-review'), 'click', writeReview);
+        // Every control in the place updates the footer's count: the two
+        // sliders, a disc's rings, and the rules' fields and biome editor.
+        listen(panel, 'input', syncPending);
+        listen(panel, 'change', syncPending);
+        listen(doc.getElementById?.('btn-climate-adjust-apply'), 'click', applyPending);
+        // The pending line follows the reader's language while it is open.
+        listen(doc.defaultView, 'atlas:interface-language-changed', syncPending);
         return controller;
       }
 
@@ -638,6 +692,8 @@
         parameters: () => parameterRows().map(row => [...row]),
         hasFrames: () => Boolean(climate.frames),
         compared: () => (climate.compared ? { ...climate.compared.changes } : null),
+        pending: () => climatePending() + rulesPending(),
+        syncPending,
         isInitialized: () => initialized,
         adjust: () => adjust,
       });

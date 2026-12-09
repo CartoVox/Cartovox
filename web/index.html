@@ -6351,18 +6351,25 @@
                           aria-label="Close Climate" data-i18n-attrs="aria-label">×</button>
                 </div>
                 <div class="climate-lab-body world-drawer-body">
-                  <p class="side-note" data-keep-note data-i18n="Read a season, change the planet’s rain and warmth, or compare one setting before applying it. Applying rebuilds the world on the ground you have.">Read a season, change the planet’s rain and warmth, or compare one setting before applying it. Applying rebuilds the world on the ground you have.</p>
+                  <!-- Every section has the same anatomy: its heading, the "i"
+                       that holds its explanation, one short line, then its
+                       controls, and a quiet rule between sections. -->
+                  <section class="climate-section">
+                    <h5 data-i18n="Read the climate">Read the climate</h5>
+                    <p class="side-note" data-i18n="Read a season, change the planet’s rain and warmth, or compare one setting before applying it. Applying rebuilds the world on the ground you have.">Read a season, change the planet’s rain and warmth, or compare one setting before applying it. Applying rebuilds the world on the ground you have.</p>
+                    <p class="side-note climate-line" data-keep-note data-i18n="A season’s rain, warmth and ice, layer by layer.">A season’s rain, warmth and ice, layer by layer.</p>
+                    <div class="climate-lab-row climate-row-read">
+                      <select id="climate-lab-layer" aria-label="Seasonal climate layer" data-i18n-attrs="aria-label"></select>
+                      <input id="climate-lab-season" type="range" min="0" max="3"
+                             step="1" value="0" aria-label="Season" data-i18n-attrs="aria-label">
+                    </div>
+                    <div id="climate-lab-season-readout" class="side-note climate-reading" role="status" aria-live="polite"></div>
+                  </section>
 
-                  <h5 data-i18n="The year">The year</h5>
-                  <div class="climate-lab-row">
-                    <select id="climate-lab-layer" aria-label="Seasonal climate layer" data-i18n-attrs="aria-label"></select>
-                    <input id="climate-lab-season" type="range" min="0" max="3"
-                           step="1" value="0" aria-label="Season" data-i18n-attrs="aria-label">
-                  </div>
-                  <div id="climate-lab-season-readout" class="side-note" role="status" aria-live="polite"></div>
-
-                  <h5 data-i18n="Change the climate">Change the climate</h5>
-                  <p class="side-note" data-keep-note data-i18n="Change the whole planet’s rain and warmth. The terrain stays exactly as it is; rivers, lakes, forests, deserts, ice and towns follow the new climate.">Change the whole planet’s rain and warmth. The terrain stays exactly as it is; rivers, lakes, forests, deserts, ice and towns follow the new climate.</p>
+                  <section class="climate-section">
+                    <h5 data-i18n="Change rain and warmth">Change rain and warmth</h5>
+                    <p class="side-note" data-i18n="Change the whole planet’s rain and warmth. The terrain stays exactly as it is; rivers, lakes, forests, deserts, ice and towns follow the new climate.">Change the whole planet’s rain and warmth. The terrain stays exactly as it is; rivers, lakes, forests, deserts, ice and towns follow the new climate.</p>
+                    <p class="side-note climate-line" data-keep-note data-i18n="Rain and warmth for the whole planet; the ground stays as it is.">Rain and warmth for the whole planet; the ground stays as it is.</p>
                   <label class="climate-adjust-control" for="climate-adjust-rain">
                     <span data-i18n="Rainfall">Rainfall</span>
                     <output id="climate-adjust-rain-value" for="climate-adjust-rain">0%</output>
@@ -6411,67 +6418,106 @@
                       <input type="number" id="climate-adjust-disc-band-km" min="0" max="5000" step="0.001" inputmode="decimal"></label>
                     <p id="climate-adjust-disc-note" class="side-note" data-keep-note></p>
                   </fieldset>
-                  <div class="btn-row">
-                    <button type="button" id="btn-climate-adjust-apply" class="btn btn-primary btn-sm" disabled
-                            data-i18n="Apply and rebuild" data-i18n-attrs="title" title="Review which parts of the world will be rebuilt before committing the climate changes.">Apply and rebuild</button>
-                    <button type="button" id="btn-climate-adjust-reset" class="btn btn-ghost btn-sm" disabled
-                            data-i18n="Reset" data-i18n-attrs="title" title="Restore the climate controls to the values used by the saved world.">Reset</button>
-                  </div>
-                  <p id="climate-adjust-status" class="side-note" role="status" aria-live="polite"></p>
-                  <div id="climate-adjust-review" class="climate-adjust-review" aria-live="polite" data-no-hints></div>
+                    <div class="climate-actions">
+                      <button type="button" id="btn-climate-adjust-reset" class="btn btn-ghost btn-sm" disabled
+                              data-i18n="Reset" data-i18n-attrs="title" title="Restore the climate controls to the values used by the saved world.">Reset</button>
+                    </div>
+                    <div id="climate-adjust-review" class="climate-adjust-review" aria-live="polite" data-no-hints></div>
+                  </section>
 
-                  <h5 data-i18n="Try a setting first">Try a setting first</h5>
-                  <p class="side-note" data-keep-note data-i18n="Compare one setting against the world as it is, with maps, and apply it only if you like the result.">Compare one setting against the world as it is, with maps, and apply it only if you like the result.</p>
-                  <div class="climate-lab-row">
-                    <select id="climate-lab-parameter" class="climate-lab-parameter" aria-label="Climate parameter" data-i18n-attrs="aria-label"></select>
-                    <input id="climate-lab-value" type="number" step="any"
-                           placeholder="new value" aria-label="New climate value" data-i18n-attrs="placeholder aria-label"
-                           aria-describedby="climate-lab-current">
-                    <button type="button" id="btn-climate-compare"
-                            class="btn btn-ghost btn-sm" data-i18n="Compare" data-i18n-attrs="title" title="Compare the trial climate with the climate saved in this world.">Compare</button>
-                  </div>
-                  <p id="climate-lab-current" class="side-note" data-keep-note></p>
-                  <div id="climate-lab-compare" class="climate-lab-compare"
-                       aria-live="polite"></div>
-                  <button type="button" id="btn-climate-apply" class="btn btn-primary btn-sm hidden"
-                          title="Rebuild this world with the change you compared; the world as it is now stays as a restore point"
-                          data-i18n="Apply to this world" data-i18n-attrs="title">Apply to this world</button>
-                  <p id="climate-lab-apply-status" class="side-note" role="status" aria-live="polite"></p>
+                  <section class="climate-section">
+                    <h5 data-i18n="Try a setting">Try a setting</h5>
+                    <p class="side-note" data-i18n="Compare one setting against the world as it is, with maps, and apply it only if you like the result.">Compare one setting against the world as it is, with maps, and apply it only if you like the result.</p>
+                    <p class="side-note climate-line" data-keep-note data-i18n="Compare one setting before you apply it.">Compare one setting before you apply it.</p>
+                    <div class="climate-lab-row climate-row-parameter">
+                      <select id="climate-lab-parameter" class="climate-lab-parameter" aria-label="Climate parameter" data-i18n-attrs="aria-label"></select>
+                    </div>
+                    <div class="climate-lab-row climate-row-compare">
+                      <input id="climate-lab-value" type="number" step="any"
+                             placeholder="new value" aria-label="New climate value" data-i18n-attrs="placeholder aria-label"
+                             aria-describedby="climate-lab-current">
+                      <button type="button" id="btn-climate-compare"
+                              class="btn btn-ghost btn-sm" data-i18n="Compare" data-i18n-attrs="title" title="Compare the trial climate with the climate saved in this world.">Compare</button>
+                    </div>
+                    <p id="climate-lab-current" class="side-note climate-setting-line" data-keep-note></p>
+                    <div id="climate-lab-compare" class="climate-lab-compare"
+                         aria-live="polite"></div>
+                    <div class="climate-actions">
+                      <button type="button" id="btn-climate-apply" class="btn btn-ghost btn-sm hidden"
+                              title="Rebuild this world with the change you compared; the world as it is now stays as a restore point"
+                              data-i18n="Apply to this world" data-i18n-attrs="title">Apply to this world</button>
+                    </div>
+                    <p id="climate-lab-apply-status" class="side-note" role="status" aria-live="polite"></p>
+                  </section>
 
-                  <h5 data-i18n="One region only">One region only</h5>
-                  <p class="side-note" data-i18n="Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.">Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.</p>
-                  <button type="button" id="btn-climate-adjust-region" class="btn btn-ghost btn-sm"
-                          data-i18n="Describe a region" data-i18n-attrs="title" title="Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.">Describe a region</button>
+                  <section class="climate-section">
+                    <h5 data-i18n="One region only">One region only</h5>
+                    <p class="side-note" data-i18n="Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.">Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.</p>
+                    <p class="side-note climate-line" data-keep-note data-i18n="Paint one area with its own climate.">Paint one area with its own climate.</p>
+                    <div class="climate-actions">
+                      <button type="button" id="btn-climate-adjust-region" class="btn btn-ghost btn-sm"
+                              data-i18n="Describe a region" data-i18n-attrs="title" title="Draw the area and write what it is like: “desert”, “rainforest”, “steppe” or “tundra”.">Describe a region</button>
+                    </div>
+                  </section>
 
                   <!-- This world's rules and its own biomes, rebuilt under new
                        ones (web/custom-biomes.js createWorldRules). -->
-                  <section id="world-rules" class="world-rules">
+                  <section id="world-rules" class="climate-section world-rules">
                     <h5 data-i18n="Rules of the world">Rules of the world</h5>
-                    <p class="side-note" data-keep-note data-i18n="Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.">Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.</p>
-                    <button type="button" id="btn-world-rules-load" class="btn btn-ghost btn-sm"
-                            data-i18n="Show this world’s rules" data-i18n-attrs="title" title="Read this world’s saved biome and erosion rules into the editor.">Show this world’s rules</button>
+                    <p class="side-note" data-i18n="Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.">Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.</p>
+                    <p class="side-note climate-line" data-keep-note data-i18n="Where biomes draw their lines, and how the land wears.">Where biomes draw their lines, and how the land wears.</p>
+                    <div class="climate-actions">
+                      <button type="button" id="btn-world-rules-load" class="btn btn-ghost btn-sm"
+                              data-i18n="Show this world’s rules" data-i18n-attrs="title" title="Read this world’s saved biome and erosion rules into the editor.">Show this world’s rules</button>
+                    </div>
                     <div id="world-rules-fields" class="world-rules-fields"></div>
                     <div id="world-custom-biomes" class="custom-biomes-editor"></div>
-                    <div class="climate-lab-row">
-                      <button type="button" id="btn-world-rules-apply" class="btn btn-primary btn-sm"
-                              data-i18n="Apply and rebuild" data-i18n-attrs="title" title="Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.">Apply and rebuild</button>
+                    <p id="world-rules-status" class="side-note" role="status" aria-live="polite"></p>
+                  </section>
+
+                  <section class="climate-section">
+                    <h5 data-i18n="Share these rules">Share these rules</h5>
+                    <p class="side-note" data-i18n="Make a code from this world’s rules and biomes, or paste a code another author made. A code stays on this machine until you share it.">Make a code from this world’s rules and biomes, or paste a code another author made. A code stays on this machine until you share it.</p>
+                    <p class="side-note climate-line" data-keep-note data-i18n="Carry this world’s rules to another copy of CartoVox.">Carry this world’s rules to another copy of CartoVox.</p>
+                    <div class="climate-actions">
                       <button type="button" id="btn-world-rules-share" class="btn btn-ghost btn-sm"
                               data-i18n="Make a code" data-i18n-attrs="title" title="Copy the current world rules as a code you can share.">Make a code</button>
+                      <button type="button" id="btn-world-rules-use-code" class="btn btn-ghost btn-sm"
+                              aria-controls="world-rules-code-row" aria-expanded="false"
+                              data-i18n="Use a code…" data-i18n-attrs="title" title="Show the field for a rules code another author made.">Use a code…</button>
                     </div>
-                    <div class="climate-lab-row">
+                    <div id="world-rules-code-row" class="climate-lab-row climate-code-row" hidden>
                       <input type="text" id="world-rules-code" autocomplete="off" spellcheck="false"
                              placeholder="CVXR1…" aria-label="Sharing code" data-i18n-attrs="placeholder aria-label">
                       <button type="button" id="btn-world-rules-code" class="btn btn-ghost btn-sm"
                               data-i18n="Use this code" data-i18n-attrs="title" title="Read the pasted rules into the editor so you can review them.">Use this code</button>
                     </div>
-                    <p id="world-rules-status" class="side-note" role="status" aria-live="polite"></p>
+                    <p id="world-rules-share-status" class="side-note" role="status" aria-live="polite"></p>
                   </section>
 
-                  <h5 data-i18n="Review bundle">Review bundle</h5>
-                  <p class="side-note" data-i18n="Seed, settings and every check, written beside this world.">Seed, settings and every check, written beside this world.</p>
-                  <button type="button" id="btn-climate-review"
-                          class="btn btn-ghost btn-sm" data-i18n="Write the bundle" data-i18n-attrs="title" title="Seed, settings and every check, written beside this world.">Write the bundle</button>
-                  <div id="climate-lab-review" class="side-note" aria-live="polite"></div>
+                  <section class="climate-section">
+                    <h5 data-i18n="Review bundle">Review bundle</h5>
+                    <p class="side-note" data-i18n="Write the seed, settings and every check beside this world, for review.">Write the seed, settings and every check beside this world, for review.</p>
+                    <p class="side-note climate-line" data-keep-note data-i18n="Seed, settings and every check, written beside this world.">Seed, settings and every check, written beside this world.</p>
+                    <div class="climate-actions">
+                      <button type="button" id="btn-climate-review"
+                              class="btn btn-ghost btn-sm" data-i18n="Write the bundle" data-i18n-attrs="title" title="Seed, settings and every check, written beside this world.">Write the bundle</button>
+                    </div>
+                    <div id="climate-lab-review" class="side-note" aria-live="polite"></div>
+                  </section>
+                </div>
+
+                <!-- One action bar for the place: what is pending, and the one
+                     primary action that rebuilds the world with it. -->
+                <div class="climate-lab-foot">
+                  <p id="climate-pending-count" class="climate-lab-foot-status" data-count="0"></p>
+                  <div class="climate-actions climate-lab-foot-actions">
+                    <button type="button" id="btn-climate-adjust-apply" class="btn btn-primary btn-sm" disabled
+                            title="Apply every pending change and rebuild this world" data-i18n="Apply and rebuild" data-i18n-attrs="title">Apply and rebuild</button>
+                    <button type="button" id="btn-world-rules-apply" class="btn btn-ghost btn-sm" hidden
+                            data-i18n="Apply these rules" data-i18n-attrs="title" title="Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.">Apply these rules</button>
+                  </div>
+                  <p id="climate-adjust-status" class="side-note climate-lab-foot-note" role="status" aria-live="polite"></p>
                 </div>
               </section>
 

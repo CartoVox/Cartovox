@@ -76,6 +76,8 @@
       const escapeHtml = context.escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
       const requestConfirmation = context.requestConfirmation || (async () => false);
       const startJob = context.startJob || (() => false);
+      // The Climate place's footer reads what is pending from here.
+      const onPending = context.onPending || (() => {});
       const el = id => doc.getElementById?.(id) || null;
       const ownedListeners = [];
       let initialized = false;
@@ -197,10 +199,9 @@
         }
         syncDisc();
         const asked = Object.keys(changes()).length > 0;
-        const apply = el('btn-climate-adjust-apply');
-        if (apply) apply.disabled = !asked || !state.activeWorldId;
         const reset = el('btn-climate-adjust-reset');
         if (reset) reset.disabled = !asked;
+        onPending();
       }
 
       function reset() {
@@ -360,7 +361,6 @@
         listen(el('climate-adjust-disc-band'), 'change', sync);
         listen(el('climate-adjust-disc-cold'), 'change', sync);
         for (const key of ['warm', 'band', 'cold']) listen(el(`climate-adjust-disc-${key}-km`), 'input', sync);
-        listen(el('btn-climate-adjust-apply'), 'click', apply);
         listen(el('btn-climate-adjust-reset'), 'click', reset);
         listen(el('btn-climate-adjust-region'), 'click', describeRegion);
         sync();

@@ -386,6 +386,8 @@
       const escapeHtml = context.escapeHtml || plainEscape;
       const requestConfirmation = context.requestConfirmation || (async () => false);
       const startJob = context.startJob || (() => false);
+      // The Climate place's footer reads what is pending from here.
+      const onPending = context.onPending || (() => {});
       const el = id => doc.getElementById?.(id) || null;
       const ownedListeners = [];
       let editor = null;
@@ -403,6 +405,29 @@
       function setStatus(message) {
         const status = el('world-rules-status');
         if (status) status.textContent = message;
+      }
+
+      function setShareStatus(message) {
+        const status = el('world-rules-share-status');
+        if (status) status.textContent = message;
+      }
+
+      /* How many edits are waiting in this section: the rule fields that
+         differ from the world's own, its biome list, and species a pasted
+         code brought. Zero until the rules are open. */
+      function pending() {
+        if (!saved) return 0;
+        let count = 0;
+        doc.querySelectorAll?.('[data-world-rule]')?.forEach?.((input) => {
+          const before = Number(saved.rules?.[input.dataset.worldRule]);
+          const now = input.value === '' ? NaN : Number(input.value);
+          if (Number.isFinite(before) && Number.isFinite(now) && now !== before) count += 1;
+        });
+        const current = normalise(editor ? editor.get() : saved.custom_biomes || []);
+        const previous = normalise(saved.custom_biomes || []);
+        if (JSON.stringify(current) !== JSON.stringify(previous)) count += 1;
+        if (importedSpecies.length) count += 1;
+        return count;
       }
 
       // Each rule as a number field, the world's value in it, Earth's beside.
@@ -447,6 +472,7 @@
           editor.setSpecies(data.signature_species || []);
           editor.set(data.custom_biomes || [], data.coverage || []);
           setStatus('');
+          onPending();
         } catch (error) {
           if (mine === version) setStatus(error.message);
         }
@@ -459,6 +485,8 @@
         if (!editor?.addBiome(signature)) {
           setStatus(t('This world already has {max} custom biomes.', { max: MAX_BIOMES }));
           el('world-rules-status')?.scrollIntoView?.({ block: 'nearest' });
+        } else {
+          onPending();
         }
       }
 
@@ -525,6 +553,15 @@
         }
       }
 
+      /* The code field waits behind "Use a code…"; it is never in the tab
+         order, and never focused, until someone asks for it. */
+      function revealCodeRow({ focus = false } = {}) {
+        const row = el('world-rules-code-row');
+        if (row) row.hidden = false;
+        el('btn-world-rules-use-code')?.setAttribute('aria-expanded', 'true');
+        if (focus) el('world-rules-code')?.focus?.({ preventScroll: true });
+      }
+
       /* The world's rules and biomes as a code another copy can paste into
          Create's Rules of the world. */
       async function share() {
@@ -535,10 +572,15 @@
             rules: body.rules, biomes: body.custom_biomes,
             custom_species: signatureRecords(body.custom_biomes, [...(saved?.custom_species || []), ...importedSpecies]) });
           const field = el('world-rules-code');
-          if (field) { field.value = code; field.select?.(); }
-          setStatus(await copyCode(code) ? t('The rules code is copied.') : t('Select the code and copy it.'));
+          if (field) field.value = code;
+          const copied = await copyCode(code);
+          if (!copied) {
+            revealCodeRow({ focus: true });
+            field?.select?.();
+          }
+          setShareStatus(copied ? t('The rules code is copied.') : t('Select the code and copy it.'));
         } catch (error) {
-          setStatus(error.message || t('Select the code and copy it.'));
+          setShareStatus(error.message || t('Select the code and copy it.'));
         }
       }
 
@@ -559,9 +601,10 @@
               .map(row => ({ id: row.id, name: row.name, author: true }))]);
             editor.set(read.biomes);
           }
-          setStatus(t('The code’s rules are on the panel. Apply them to rebuild the world.'));
+          setShareStatus(t('The code’s rules are on the panel. Apply them to rebuild the world.'));
+          onPending();
         } catch (error) {
-          setStatus(error.message);
+          setShareStatus(error.message);
         }
       }
 
@@ -571,6 +614,7 @@
         listen(el('btn-world-rules-load'), 'click', load);
         listen(el('btn-world-rules-apply'), 'click', apply);
         listen(el('btn-world-rules-share'), 'click', share);
+        listen(el('btn-world-rules-use-code'), 'click', () => revealCodeRow({ focus: true }));
         listen(el('btn-world-rules-code'), 'click', useCode);
       }
 
@@ -582,6 +626,8 @@
         const host = el('world-rules-fields');
         if (host) host.innerHTML = '';
         setStatus('');
+        setShareStatus('');
+        onPending();
       }
 
       function dispose() {
@@ -594,7 +640,8 @@
         initialized = false;
       }
 
-      return Object.freeze({ init, load, newBiome, apply, rebuild, share, useCode, worldChanged, dispose });
+      return Object.freeze({ init, load, newBiome, apply, rebuild, share, useCode, worldChanged,
+        pending, dispose });
     }
 
     return { normalise, encodeCode, decodeCode, signatureRecords, createEditor, createWorldRules,
