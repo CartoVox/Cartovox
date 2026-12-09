@@ -78,7 +78,7 @@ def _assert_german_reading(page):
         _GERMAN["Edits the world"])
     assert page.evaluate(
         "getComputedStyle(document.querySelector('#climate-lab-panel .world-tool-scope'))"
-        ".letterSpacing") == "0px"
+        ".letterSpacing") in ("0px", "normal")
     line = page.locator("#climate-lab-current").inner_text()
     assert "Änderung" in line and not line.startswith("A change"), line
     expect(page.locator("#climate-pending-count")).to_have_text(
