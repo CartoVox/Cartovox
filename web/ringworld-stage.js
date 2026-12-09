@@ -965,7 +965,7 @@ void main() {
       if (!canvas.getClientRects().length) return;
       const scale = Math.min(root.devicePixelRatio || 1, 2);
       const size = Math.max(64, Math.round(canvas.clientWidth * scale));
-      if (canvas.width !== size) Object.assign(canvas, {width: size, height: size});
+      if (canvas.width !== size || canvas.height !== size) Object.assign(canvas, {width: size, height: size});
       const context = canvas.getContext('2d');
       const radius = size / 2 - 2 * scale;
       const centre = size / 2;

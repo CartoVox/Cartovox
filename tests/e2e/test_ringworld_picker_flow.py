@@ -42,7 +42,8 @@ def test_point_labels_fit_at_the_globe_limb(atlas_page, atlas_server):
     globe.scroll_into_view_if_needed()
     # B starts at the right limb. Keep its ink and halo inside the canvas
     # and leave the rectangular drawing surface free of a mask.
-    width, labels = globe.evaluate('canvas => [canvas.width, canvas.labelBounds]')
+    width, height, labels = globe.evaluate('canvas => [canvas.width, canvas.height, canvas.labelBounds]')
+    assert width == height
     assert set(labels) >= {'A', 'B'}
     assert labels['B']['left'] > width * 0.8
     for box in labels.values():
