@@ -367,3 +367,23 @@ def test_fixed_light_fields_have_a_contract_and_bounds(tmp_path):
     fields["substellar_lat_deg"] = np.array([95.0], dtype=np.float32)
     np.savez(tmp_path / "world_data.npz", **fields)
     assert not validate_saved_archive(tmp_path / "world_data.npz")["passed"]
+
+
+def test_observed_cells_have_typed_shapes_units_and_a_distinct_missing_value():
+    from world.field_schema import OBSERVED_FIELDS, storage_contract
+
+    shape = (2, 4)
+    for name in OBSERVED_FIELDS:
+        contract = storage_contract(name, shape)
+        dtype = {"uint64": np.uint64, "integer": np.int32, "real": np.float32}[contract["kind"]]
+        values = np.ones(contract["shape"], dtype=dtype)
+        if contract["missing"] is not None:
+            values.flat[0] = contract["missing"]
+        assert array_contract(name, values, **contract).status == "pass"
+    rainfall = storage_contract("observed_precip_monthly", shape)
+    assert array_contract("rain", np.zeros((11, *shape)), **rainfall).status == "error"
+    assert array_contract("rain", np.full((12, *shape), -1.), **rainfall).status == "error"
+    shore = storage_contract("observed_lake_subcells", shape)
+    assert array_contract("shore", np.zeros((4, *shape), np.uint32), **shore).status == "error"
+    cover = storage_contract("observed_land_cover", shape)
+    assert array_contract("cover", np.full(shape, 254, np.uint8), **cover).status == "error"

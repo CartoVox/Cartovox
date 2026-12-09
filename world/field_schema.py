@@ -424,8 +424,26 @@ REQUIRED_V2_FIELDS = REQUIRED_V1_FIELDS | {"climate_coupling_schema"}
 REQUIRED_V2_COMPANIONS = REQUIRED_V1_COMPANIONS + ("climate_coupling.json",)
 
 
+# Monthly observations use -9999 on cells with no record. Four uint64 words
+# record the actual 16-by-16 shoreline locations within a model cell.
+OBSERVED_FIELDS = {
+    "observed_temp_monthly": (12, "degC", "real", -3350, 3204, -9999),
+    "observed_precip_monthly": (12, "mm/month", "real", 0, 6554, -9999),
+    "observed_lake_subcells": (4, "64 shoreline bits", "uint64", None, None, None),
+    "observed_lake_fraction": (0, "fraction", "real", 0, 1, None),
+    "observed_shore_id": (0, "lake catalogue index", "integer", 0, 65535, None),
+    "observed_river_name_id": (0, "river catalogue index", "integer", 0, 65535, None),
+    "observed_land_cover": (0, "IGBP class", "integer", 0, 17, 255),
+    "observed_koppen": (0, "Köppen class", "integer", -1, 30, None),
+}
+
+
 def storage_contract(name: str, shape: tuple[int, int]) -> dict | None:
     """Describe shape/type/units without guessing the meaning of unknown data."""
+    if name in OBSERVED_FIELDS:
+        layers, units, kind, low, high, missing = OBSERVED_FIELDS[name]
+        return {"shape": (layers, *shape) if layers else shape, "units": units, "kind": kind,
+                "minimum": low, "maximum": high, "missing": missing}
     if name in SCALAR_FIELDS:
         dimensions, units, kind = SCALAR_FIELDS[name]
         return {"shape": dimensions, "units": units, "kind": kind}

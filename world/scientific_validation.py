@@ -124,7 +124,7 @@ def _first_location(mask: np.ndarray) -> dict[str, int] | None:
 def array_contract(name: str, values: np.ndarray, *, shape: tuple[int, ...],
                    units: str, minimum: float | None = None,
                    maximum: float | None = None,
-                   kind: str | None = None) -> InvariantResult:
+                   kind: str | None = None, missing: int | None = None) -> InvariantResult:
     """Check declared shape, units, finiteness, and inclusive bounds."""
 
     array = np.asarray(values)
@@ -135,6 +135,7 @@ def array_contract(name: str, values: np.ndarray, *, shape: tuple[int, ...],
             {"units": units, "shape": list(array.shape),
              "expected_shape": list(shape)})
     valid_type = {
+        "uint64": array.dtype.kind == "u" and array.itemsize == 8,
         "boolean": np.issubdtype(array.dtype, np.bool_),
         "integer": np.issubdtype(array.dtype, np.integer),
         "real": (np.issubdtype(array.dtype, np.floating)
@@ -162,6 +163,8 @@ def array_contract(name: str, values: np.ndarray, *, shape: tuple[int, ...],
         out_of_range |= array < minimum
     if maximum is not None:
         out_of_range |= array > maximum
+    if missing is not None:
+        out_of_range &= array != missing
     if out_of_range.any():
         return InvariantResult(
             f"array.{name}", "error", f"{name} exceeds its declared bounds",
