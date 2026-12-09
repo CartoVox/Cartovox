@@ -215,6 +215,15 @@ def river_scores(raw, saved, reference=None, arms=None, diagnostics=None):
         for src,targets in (arms or {}).items():
             if any(not land.flat[t] for t in targets):
                 outlet.flat[src] = True
+    # Geographic coverage without connectivity provides a diagnostic upper
+    # bound. A near-complete upper bound and a short best path indicate
+    # splitting or capture, even where the line was drawn in the right place.
+    near_channel = wet.copy()
+    if diagnostics is not None:
+        horizontal = wet | np.roll(wet, 1, axis=1) | np.roll(wet, -1, axis=1)
+        near_channel[:] = horizontal
+        near_channel[:-1] |= horizontal[1:]
+        near_channel[1:] |= horizontal[:-1]
     rows = []
     for parts, mouths in (atlas_rivers(reference) if reference else named_rivers(raw)):
         near = np.zeros_like(wet)
@@ -243,7 +252,8 @@ def river_scores(raw, saved, reference=None, arms=None, diagnostics=None):
                     else:
                         lo=mid
                 radius=int(hi)
-            diagnostics[name]=dict(unconstrained_percent=100*anywhere/total,
+            diagnostics[name]=dict(near_channel_percent=100*weights[near_channel.ravel()].sum()/total,
+                                   unconstrained_percent=100*anywhere/total,
                                    nearest_qualifying_outlet_cells=radius)
     return rows
 
