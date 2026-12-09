@@ -940,6 +940,7 @@
     "torus-doughnut-view": "MODE:view",
     "torus-key-toggle": "MODE:view",
     "torus-new-from-settings": "NESTED:map-viewport",
+    "ui-action:edit-world-setup": "NESTED:map-viewport",
     "untried-tools-dismiss": "PERSISTENT",
     "untried-tools-toggle": "PERSISTENT",
     "weather-animation-export": "NESTED:btn-weather-year",

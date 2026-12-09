@@ -143,7 +143,7 @@
 
   /* ``onRender`` hears the candidates and the selected one each time the
      list is drawn (the ringworld's stage wears the chosen one's relief). */
-  function attach({ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload, onRender}) {
+  function attach({edit, ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload, onRender}) {
     const kind = KINDS[torus ? 'torus' : ring ? 'ring' : 'flat'];
     // A ringworld or a doughnut is built once and its workshop closed.
     const once = Boolean(ring || torus);
@@ -153,6 +153,18 @@
       if (ring && key === 'flat_height_km') key = 'beltWidth';
       explain(control, key, ring || key !== 'controls');
     }
+    if (edit) {
+      dialog.querySelector('h2').textContent = t('Edit world setup') + ' · ' + edit.name;
+      submit.removeAttribute('data-i18n');
+      submit.textContent = t('Review changes');
+      for (const key of ['name', 'detail', 'seed']) {
+        const field = form.elements[key];
+        field?.closest('label')?.setAttribute('hidden', '');
+        if (field) field.disabled = true;
+      }
+    }
+    let initialSettings;
+    if (edit) queueMicrotask(() => { initialSettings = payload().settings; });
     const views = kind.views;
     const buildError = kind.buildError;
     const cards = element('div');
@@ -231,7 +243,7 @@
       search.textContent = t(candidates.length ? 'Find more candidates' : 'Find candidates');
       stop.hidden = !searching;
       submit.disabled = searching || building;
-      chosen.textContent = selected ? t('Selected seed {seed}', {seed: selected.seed}) : t('Build directly or choose a candidate.');
+      chosen.textContent = edit ? '' : selected ? t('Selected seed {seed}', {seed: selected.seed}) : t('Build directly or choose a candidate.');
     }
 
     function openMap(row, opener) {
@@ -417,6 +429,10 @@
       close.disabled = true;
       controls();
       try {
+        if (edit) {
+          if (await edit.apply({...body, initial_settings: initialSettings})) dialog.close();
+          return;
+        }
         const response = await fetch('/api/flat-world/build', {method: 'POST', headers, body: JSON.stringify(body)});
         const result = await readResponse(response, buildError);
         if (!once && form.elements.seed.value === '') form.elements.seed.value = result.seed ?? body.seed ?? '';

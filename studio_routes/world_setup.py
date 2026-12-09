@@ -88,9 +88,14 @@ def _plan(source, body, saved):
         if not isinstance(body.get("settings"), dict):
             raise ValueError(Text("A world recipe must be a JSON object."))
         requested = generate_body(dict(body, kind=kind))["overrides"]
+        # Compare both sides through the Create normaliser, which derives
+        # fields (e.g. a torus year) and omits neutral rim treatments.
+        original = generate_body({"kind": kind, "settings": body["initial_settings"]})["overrides"]
         if kind == "ringworld":
             requested = {**OPTIONAL_RING_DEFAULTS, **requested}
-        changes = {key: value for key, value in requested.items() if not _same(getattr(cfg, key), value)}
+            original = {**OPTIONAL_RING_DEFAULTS, **original}
+        changes = {key: value for key, value in requested.items() if not _same(original.get(key), value)
+                   and not _same(getattr(cfg, key), value)}
         return changes, metadata
 
     changes = {}
@@ -137,6 +142,14 @@ def apply_setup(world_id, world_dir, body, context):
     try:
         source = _source(world_dir, manifest, saved)
         if body.get("read") is True:
+            if source["kind"] == "planet":
+                from world.presets import PRESETS
+                from world.planet_classes import GEOGRAPHY_PRESETS
+                from world.region_worlds import planet_choices
+                presets = dict.fromkeys((*GEOGRAPHY_PRESETS, source["preset"]))
+                source.pop("overrides", None)
+                source.update(planets=planet_choices(), presets=[
+                    {"id": key, "name": PRESETS[key]["name"]} for key in presets if key in PRESETS])
             return JsonResponse(dict(source, revision=revision, name=manifest.get("name") or world_id))
         if body.get("revision") != revision or body.get("kind") != source["kind"]:
             return JsonResponse(error_body(Text("This world changed after the edit list was loaded. Reload it before applying changes.")), 409)

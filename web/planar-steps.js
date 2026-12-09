@@ -138,7 +138,8 @@
      `rows()` gives Build's summary: step id → its words. `onReveal(control)`
      brings back a control Simple put away, so its problem can be shown. */
   function attach({dialog, form, header, close, main, brief, footer, submit, steps, label,
-    summaryTitle, rows, onReveal, onStep, story}) {
+    summaryTitle, rows, onReveal, onStep, story, edit}) {
+    if (edit) steps = steps.filter(([id]) => id !== 'candidates');
     dialog.classList.add('ring-steps');
     form.classList.add('ring-steps-form');
     const bar = element('nav');
@@ -237,7 +238,7 @@
       });
       count.textContent = t('Step {number} of {count}', {number: at + 1, count: steps.length});
       title.textContent = t(name);
-      lead.textContent = sentences.map(sentence => t(sentence)).join(' ');
+      lead.textContent = last() && edit ? t('Review changes to this saved world before applying them.') : sentences.map(sentence => t(sentence)).join(' ');
       back.hidden = at === 0;
       forward.hidden = last();
       submit.hidden = !last();

@@ -2913,5 +2913,5 @@
       return controller;
     }
 
-    return { create, LAND_BANDS, landBand, collectRules, cueKey };
+    return { create, LAND_BANDS, landBand, collectRules, cueKey, CONTROL_FIELDS };
   }));

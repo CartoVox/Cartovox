@@ -974,6 +974,7 @@
               ${item('duplicate-world', 'i-copy', t('Duplicate'))}
               ${item('archive-world', w.archived ? 'i-unarchive' : 'i-archive',
                 w.archived ? t('Restore to the shelf') : t('Archive'), ` data-archived="${!w.archived}"`)}
+              ${w.ready ? item('edit-world-setup', 'i-settings', t('Edit world setup')) : ''}
               ${item('replicate-library-world', 'i-generate', t('Build another like this'),
                 ` data-world-name="${escapeHtml(w.name)}"`)}
               ${item('show-world-folder', 'i-folder', t('Show folder'))}

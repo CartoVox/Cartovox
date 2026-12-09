@@ -344,6 +344,7 @@
     "data:button:data-tutorial-path=map-maker": "button",
     "data:button:data-tutorial-path=novelist": "button",
     "data:button:data-ui-action=clear-comparison": "button",
+    "data:button:data-ui-action=edit-world-setup": "button",
     "data:button:data-usage-consent=not_now|occurrence:1": "button",
     "data:button:data-usage-consent=not_now|occurrence:2": "button",
     "data:button:data-usage-consent=show": "button",

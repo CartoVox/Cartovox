@@ -112,7 +112,7 @@
   ];
 
   function open(source = null) {
-    const dialogId = source ? 'torus-variant-dialog' : 'torus-dialog';
+    const dialogId = source?.edit ? 'torus-edit-dialog' : source ? 'torus-variant-dialog' : 'torus-dialog';
     const existing = document.getElementById(dialogId);
     if (existing) {
       if (!existing.open) existing.showModal();
@@ -326,7 +326,7 @@
     const said = input => input.selectedOptions?.[0]?.textContent || input.value;
     steps = window.AtlasPlanarSteps.attach({dialog, form, header, close, main, brief, footer, submit,
       story: {shape: 'torus', saved: source?.settings, presets: {torus_preset: PRESETS}},
-      label: 'Doughnut planet steps', summaryTitle: 'Your doughnut', steps: STEPS,
+      label: 'Doughnut planet steps', summaryTitle: 'Your doughnut', steps: STEPS, edit: source?.edit,
       rows: () => ({
         shape: [said(preset), t('R {major} km · R / r {aspect}', {major: format(major.valueAsNumber || 0),
           aspect: format(aspect.valueAsNumber || 0)}), said(spin)],
@@ -360,7 +360,7 @@
     }
 
     const status = element('p');
-    const workshop = window.AtlasPlanarWorkshop.attach({torus: true, dialog, form, results, brief, footer,
+    const workshop = window.AtlasPlanarWorkshop.attach({edit: source?.edit, torus: true, dialog, form, results, brief, footer,
       close, submit, batch, status, payload, onRender: ({selected, candidates}) => {
         // The strip of the chosen candidate, or the first one found.
         chosen = selected;

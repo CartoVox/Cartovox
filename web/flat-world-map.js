@@ -363,6 +363,8 @@
         title.dataset.i18n = card.ringworld ? 'Ringworld' : card.torus ? 'Doughnut planet' : 'Flat world';
         title.textContent = t(title.dataset.i18n);
       }
+      const edit = section.querySelector?.('[data-ui-action="edit-world-setup"]');
+      if (edit) edit.hidden = !card?.workshop;
       const variant = el('ringworld-new-from-settings');
       if (variant) variant.hidden = !card?.workshop || !card.ringworld;
       const flatVariant = el('flat-world-new-from-settings');

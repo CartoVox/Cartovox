@@ -157,7 +157,7 @@
   }
 
   function open(source = null) {
-    const dialogId = source ? 'ringworld-variant-dialog' : 'ringworld-dialog';
+    const dialogId = source?.edit ? 'ringworld-edit-dialog' : source ? 'ringworld-variant-dialog' : 'ringworld-dialog';
     const existing = document.getElementById(dialogId);
     if (existing) {
       if (!existing.open) {
@@ -708,7 +708,7 @@
     // Simple put away is brought back by Advanced so its problem shows.
     const steps = window.AtlasPlanarSteps.attach({dialog, form, header, close, main, brief, footer, submit,
       story: {shape: 'ringworld', saved: source?.settings, presets: {recipe: recipes, scale: SCALES}},
-      steps: STEPS, label: 'Ringworld steps', summaryTitle: 'Your ring', rows, onStep: updateStrip,
+      steps: STEPS, edit: source?.edit, label: 'Ringworld steps', summaryTitle: 'Your ring', rows, onStep: updateStrip,
       onReveal: control => {
         if (control.closest('label')?.hidden && depth.value !== 'advanced') {
           depth.value = 'advanced';
@@ -772,7 +772,7 @@
 
     const status = element('p');
     status.className = 'ring-steps-status';
-    const workshop = window.AtlasPlanarWorkshop.attach({ring: true, dialog, form, results, brief, footer,
+    const workshop = window.AtlasPlanarWorkshop.attach({edit: source?.edit, ring: true, dialog, form, results, brief, footer,
       close, submit, batch, status, payload, onRender: ({selected, candidates}) => {
         // The band wears the chosen candidate, or the first one found.
         chosen = selected;

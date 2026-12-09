@@ -397,6 +397,7 @@
     "POST /api/worlds/{world_id}/upgrade-resolution",
     "POST /api/worlds/{world_id}/version-update",
     "POST /api/worlds/{world_id}/weather-year/route",
+    "POST /api/worlds/{world_id}/world-setup",
     "POST /api/worlds/{world_id}/writing/import"
   ],
   "routes": {
@@ -1111,6 +1112,7 @@
     "POST /api/worlds/{world_id}/upgrade-resolution": {"service": "world.resolution_upgrade", "side_effect": "background-job-and-world-write"},
     "POST /api/worlds/{world_id}/version-update": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/weather-year/route": {"service": "world.weather_route", "side_effect": "read-only-computation"},
+    "POST /api/worlds/{world_id}/world-setup": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/world-tour": {"service": "world.manager", "side_effect": "local-project-mutation"},
     "POST /api/worlds/{world_id}/writing/import": {"service": "world.manager", "side_effect": "local-project-mutation"}
   }

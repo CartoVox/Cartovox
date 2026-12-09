@@ -82,7 +82,7 @@
       const format = value => figure(value, {maximumSignificantDigits: 4});
       const status = form.querySelector('[role=status]');
       const steps = win.AtlasPlanarSteps.attach({dialog, form, header: dialog.querySelector('header'), close,
-        main: form.querySelector('.ring-steps-main'), brief, footer, submit, steps: STEPS,
+        main: form.querySelector('.ring-steps-main'), brief, footer, submit, steps: STEPS, edit: source?.edit,
         story: {shape: 'flat', saved: source?.settings, presets: {recipe: recipes}},
         label: 'Flat world steps', summaryTitle: 'Your flat world',
         rows: () => ({
@@ -93,7 +93,7 @@
           candidates: [chosen ? t('Selected seed {seed}', {seed: chosen.seed})
             : fields.seed.value ? t('Seed {seed}', {seed: fields.seed.value}) : t('A new random seed')],
         })});
-      const controls = win.AtlasPlanarWorkshop.attach({ring: false, dialog, form, brief,
+      const controls = win.AtlasPlanarWorkshop.attach({edit: source?.edit, ring: false, dialog, form, brief,
         results: form.querySelector('.ringworld-results'), footer, close, submit, batch: fields.count,
         status, payload: () => request(Object.fromEntries(new win.FormData(form))),
         onRender: ({selected, candidates}) => {
@@ -161,11 +161,13 @@
       if (!original) return;
       template ??= original.cloneNode(true);
       if (source) {
-        if (el('flat-world-variant-dialog')) return;
+        const suffix = source.edit ? 'edit' : 'variant';
+        const id = 'flat-world-' + suffix + '-dialog';
+        if (el(id)) return;
         const copy = template.cloneNode(true);
-        copy.id = 'flat-world-variant-dialog';
-        for (const child of copy.querySelectorAll('[id]')) child.id += '-variant';
-        copy.setAttribute('aria-labelledby', 'flat-world-title-variant');
+        copy.id = id;
+        for (const child of copy.querySelectorAll('[id]')) child.id += '-' + suffix;
+        copy.setAttribute('aria-labelledby', 'flat-world-title-' + suffix);
         doc.body.append(copy);
         prepare(copy, source);
         copy.addEventListener('close', () => copy.remove(), {once: true});

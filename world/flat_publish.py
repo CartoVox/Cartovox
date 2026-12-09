@@ -111,6 +111,7 @@ def publish(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any], *,
     civ, settle = result.civ, result.settle
     story_seed = int(result.story_seed)
     generated = result.names
+    carried = None
     if result.kept is not None and before:
         # What the author keyed by id follows its place; what was written for
         # a place the rebuild did not find goes to the released-names review.
@@ -122,8 +123,6 @@ def publish(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any], *,
         if released:
             say(f"  {released} of your names or notes were written for a place this rebuild "
                 f"did not find; they are held in the naming studio, under Released in a rebuild")
-        continuity.write_released(out_dir, carried, generated)
-        continuity.remap_scene_links(carried["scenes"])
     # The roster's names and the drawn towns' locked under the places' ids
     # now, after the carry above moved the author's own to theirs.
     author = getattr(result, "author", None)
@@ -173,6 +172,11 @@ def publish(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any], *,
         if stats.get(key):
             world_summary[key] = _located(grid, stats[key])
     write_lore(out_dir, grid, cfg, result, world_summary, named, generated, log=say)
+    # Publishing the generated names and lore invalidates the old review.
+    # Write the surviving and newly released entries after both snapshots.
+    if carried is not None:
+        continuity.write_released(out_dir, carried, generated)
+        continuity.remap_scene_links(carried["scenes"])
     return named
 
 

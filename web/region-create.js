@@ -555,6 +555,10 @@
       const store = storage();
       let kept = null;
       try { kept = JSON.parse(store?.getItem(STORE_KEY) || 'null'); } catch (_error) { kept = null; }
+      fillSetup(kept);
+    }
+
+    function fillSetup(kept) {
       if (!kept || typeof kept !== 'object') return;
       const pick = (name, value) => {
         const input = [...(section()?.querySelectorAll(`input[name="${name}"]`) || [])]
@@ -583,7 +587,7 @@
         set(el('disc-lean'), kept.disc.lean);
         if (el('disc-unaware')) el('disc-unaware').checked = kept.disc.unaware === true;
         for (const name of ['warm', 'band', 'cold']) {
-          if (el(`disc-${name}-km`) && kept.disc[`${name}_km`]) el(`disc-${name}-km`).value = kept.disc[`${name}_km`];
+          if (el(`disc-${name}-km`) && kept.disc[`${name}_km`] != null) el(`disc-${name}-km`).value = kept.disc[`${name}_km`];
         }
         if (el('disc-land')) el('disc-land').value = kept.disc.target_land_fraction ?? '';
       }
@@ -1366,7 +1370,7 @@
     }
 
     return Object.freeze({
-      init, sync, show, readPlan, find, another, cancelHost, choose, build, setWay, draw, loadOrbit, surprise,
+      inputs, fillSetup, syncDiscSun, init, sync, show, readPlan, find, another, cancelHost, choose, build, setWay, draw, loadOrbit, surprise,
       state: () => ({ plan, host, candidates, chosen, busy, building, orbit: orbitChanges(), shape: shape() }),
     });
   }

@@ -1028,6 +1028,8 @@
           ${renderLineage(data.lineage)}
           ${renderInterviewRecord(data.interview)}
           <div class="build-record-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-ui-action="edit-world-setup"
+                    data-i18n="Edit world setup">Edit world setup</button>
             <button type="button" class="btn btn-ghost btn-sm"
                     data-ui-action="reuse-world-recipe" data-i18n="Build another like this">Build another like this</button>
             <button type="button" class="btn btn-ghost btn-sm"

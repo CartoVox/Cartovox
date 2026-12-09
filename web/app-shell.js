@@ -477,6 +477,16 @@
             case 'reuse-world-recipe':
               actions.reuseWorldRecipe();
               break;
+            case 'edit-world-setup': {
+              const id = control.dataset.worldId || state.activeWorldId;
+              try {
+                await services.workspaceAssets.ensure('create');
+                await window.AtlasWorldSetup.open(id);
+              } catch (error) {
+                announceInteraction('failed', t('Edit world setup'), error.message);
+              }
+              break;
+            }
             case 'replicate-world':
               services.worldRecipeDomain.replicateWorld(state.activeWorldId, { control });
               break;

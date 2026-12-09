@@ -7155,3 +7155,18 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     margin-block-start: var(--space-2);
   }
 }
+
+.world-setup-dialog {
+  max-inline-size: min(42rem, 94vw);
+  padding: var(--space-5);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.world-setup-dialog :is(form, details, fieldset, label) { min-inline-size: 0; }
+.world-setup-dialog form, .world-setup-dialog label { display: grid; gap: var(--space-2); }
+.world-setup-dialog form { gap: var(--space-3); }
+.world-setup-dialog details > label { margin-block: var(--space-2); }
+.world-setup-dialog :is(select, textarea, input) { max-inline-size: 100%; }
+.world-setup-dialog footer { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.world-setup-dialog .create-region-columns { display: block; }
+.world-setup-dialog [hidden] { display: none; }
