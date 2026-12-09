@@ -166,13 +166,17 @@ def world_plates(world_dir: str) -> Dict[str, Any]:
     from .manifest import read_json
     from .species_ranges import saved_radius_km
     from .sphere import Grid
+    radius = saved_radius_km(world_dir)
+    plates: List[Dict[str, Any]] = []
+    reading = {"schema_version": 1, "radius_km": radius, "plates": plates,
+               "presets": dict(SPEED_PRESETS),
+               "limits": {"min_cm_yr": MIN_SPEED_CM_YR, "max_cm_yr": MAX_SPEED_CM_YR}}
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
         if "plate_id" not in saved.files:
-            raise LookupError("This world has no saved plates")
+            return reading
         plate_id = np.asarray(saved["plate_id"]).astype(np.int32)
         boundary = (np.asarray(saved["boundary_type"]) if "boundary_type" in saved.files
                     else np.zeros(plate_id.shape, np.int8))
-    radius = saved_radius_km(world_dir)
     height, width = plate_id.shape
     grid = Grid(width, height, radius)
     provenance = read_json(os.path.join(world_dir, "tectonic_provenance.json"), {}) or {}
@@ -181,7 +185,6 @@ def world_plates(world_dir: str) -> Dict[str, Any]:
     area = np.asarray(grid.cell_area_km2, dtype=float)
     total = float(area.sum())
     span = np.sqrt(area)
-    plates: List[Dict[str, Any]] = []
     for identity in (int(v) for v in np.unique(plate_id) if v >= 0):
         mask = plate_id == identity
         index = anchor_index(grid.xyz, area, mask)
@@ -208,9 +211,7 @@ def world_plates(world_dir: str) -> Dict[str, Any]:
             edges[side] += float(span[mask & (boundary == code)].sum())
         entry["boundary_km"] = {key: round(value) for key, value in edges.items()}
         plates.append(entry)
-    return {"schema_version": 1, "radius_km": radius, "plates": plates,
-            "presets": dict(SPEED_PRESETS),
-            "limits": {"min_cm_yr": MIN_SPEED_CM_YR, "max_cm_yr": MAX_SPEED_CM_YR}}
+    return reading
 
 
 def drawn_mountains(reading_index: Optional[np.ndarray], class_ids: Iterable[str],

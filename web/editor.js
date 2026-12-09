@@ -4026,6 +4026,7 @@ class MapEditor {
     let text;
     if (held?.loading) text = editorText('Reading the tectonic plates…');
     else if (held?.error) text = held.error;
+    else if (held?.plates?.length === 0) text = editorText('This world has no saved tectonic records.');
     else if (!plate) {
       // The gesture line above already says how to choose one.
       text = editorText('{count} plates; none chosen yet. Its speed and direction show here.',

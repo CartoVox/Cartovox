@@ -169,3 +169,12 @@ def test_drawn_mountains_mark_the_edge_points_they_stand_on():
     canvas[4:6, 9:11] = True
     pm.mark_edge_mountains(edges, canvas)
     assert [point[3] for point in edges[0]["points"]] == [1, 0]
+
+
+def test_saved_world_without_plate_ids_has_an_empty_motion_reading(tmp_path):
+    from studio_routes.plate_motion_reads import get_plate_motions
+
+    np.savez(tmp_path / 'world_data.npz', elevation=np.zeros((2, 4)))
+    response = get_plate_motions('older-world', str(tmp_path), {}, {})
+    assert response.status == 200
+    assert response.body['plates'] == []
