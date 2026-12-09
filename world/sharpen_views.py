@@ -845,7 +845,6 @@ def _part_of(result: Mapping[str, Any], fields: Mapping[str, Any], lat: np.ndarr
     ``part`` of its plate and a few fine cells beyond (downscale
     ``part_crop``), with the box that is the part's own plate."""
     from . import downscale as ds
-    from . import planet_palette
 
     piece, (rows, columns), box = ds.part_crop(result, part, factor)
     shape = tuple(np.shape(result["land"]))
@@ -870,12 +869,13 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
     from PIL import Image
 
     from . import downscale as ds
+    from . import planet_palette
     from .dynamic_map_paint import _paint_lakes, neutral_colours
     from .dynamic_map_types import _FieldBundle
     from .dynamic_maps import paint_view
     from .map_tiles import _extend
 
-    palette = chosen["spec"].get("planet_palette", planet_palette.EARTH)
+    palette = (chosen.get("spec") or {}).get("planet_palette", planet_palette.EARTH)
     read = read_view(view, result, world_dir, chosen.get("season", "annual"), palette=palette)
     cells = WindowCells(result, _world_shape(world_dir))
     lat = cells.fine_lat()
@@ -954,7 +954,8 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
         # hills finer than that show in the light, not as spikes of tint.
         softened = cv2.GaussianBlur(elevation.astype(np.float32), (0, 0), max(1.0, float(factor)),
                                     borderType=cv2.BORDER_REPLICATE)
-        water = planet_palette.tint(open_water(softened), palette, "ocean") * (1.0 - frozen) +            + np.asarray(ICE_RGB) * frozen
+        water = (planet_palette.tint(open_water(softened), palette, "ocean") * (1.0 - frozen)
+                 + np.asarray(ICE_RGB) * frozen)
         colour = np.where(drawn_land[..., None], np.nan_to_num(colour), water)
         rgb = colour * np.where(drawn_land, 0.78 + 0.30 * shade, 1.0)[..., None]
     else:

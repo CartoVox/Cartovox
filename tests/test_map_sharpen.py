@@ -369,7 +369,7 @@ def test_the_natural_colour_is_not_drawn_as_squares(monkeypatch, tmp_path):
     rows, columns = result["elevation"].shape
     speckle = np.random.default_rng(1).random((rows, columns)) > 0.5
     rgb = np.where(speckle[..., None], [40.0, 110.0, 50.0], [150.0, 150.0, 80.0])
-    monkeypatch.setattr(sv, "read_view", lambda view, window, world_dir, season: {
+    monkeypatch.setattr(sv, "read_view", lambda view, window, world_dir, season, palette="earth": {
         "land": window["land"], "natural_colour_rgb": rgb})
     monkeypatch.setattr(sv, "_world_shape", lambda world_dir: (90, 180))
     body = sv.draw(result, str(tmp_path), "natural_colour", {"season": "annual"}, pixels=columns * 8)
