@@ -357,3 +357,29 @@ def test_roof_seals_low_walls_and_optional_choices_stay_sparse(tmp_path):
     for key in ('ring_air_holder', 'ring_edge_treatment', 'ring_wall_wear'):
         with pytest.raises(ValueError):
             ringworld.settings({key: 'unrecognised'})
+
+
+def test_keel_is_a_sparse_section_dimension_with_no_structural_load_model(tmp_path):
+    from studio_routes.flat_worlds import generate_body
+    from world.config import LIMITS, load_saved_config, write_world_config
+
+    key = 'ring_keel_thickness_km'
+    for value in (None, True, '1', -1, float('nan'), float('inf'), LIMITS[key][1] + 1):
+        with pytest.raises(ValueError):
+            generate_body(dict(kind='ringworld', settings={key: value}))
+    assert key not in generate_body(dict(kind='ringworld', settings={key: 0}))['overrides']
+    request = generate_body(dict(kind='ringworld', settings={key: 1.25}))
+    assert request['overrides'][key] == 1.25
+    plain = write_world_config(tmp_path, _ring())
+    assert key not in plain
+    cfg, report = load_saved_config(plain)
+    assert report['is_current'] and cfg.ring_keel_thickness_km == 0
+    bare_spec = ringworld.properties(cfg)
+    assert 'keel_thickness_km' not in bare_spec
+    with_keel = write_world_config(tmp_path, _ring(**{key: request['overrides'][key]}))
+    restored, report = load_saved_config(with_keel)
+    assert report['is_current'] and restored.ring_keel_thickness_km == 1.25
+    keel_spec = ringworld.properties(restored)
+    assert keel_spec == dict(bare_spec, keel_thickness_km=1.25)
+    assert ringworld.engineering(keel_spec, keel_spec['rim_height_m']) == ringworld.engineering(
+        bare_spec, bare_spec['rim_height_m'])

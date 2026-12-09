@@ -62,6 +62,7 @@ _SPIN_AND_ANGLES = ("ring_spin_hours", "ring_radius_km", "ring_inclination_deg",
                     "ring_globe_phase_deg", "ring_lamp_offset_deg", "ring_lamp_swing_deg")
 _TEXT_LENGTHS = {"ring_physics_note": 500, "ring_globe": 180}
 _OPTIONAL_NUMBERS = {
+    "ring_keel_thickness_km": LIMITS["ring_keel_thickness_km"],
     "ring_pattern_strength": LIMITS["ring_pattern_strength"],
     "craton_warp": (0, 0.5),
     "max_orogeny_m": (500, 12000),
@@ -446,7 +447,8 @@ def properties(cfg):
             "daylight_fraction": 0.5 if cfg.ring_light_source == "orbital" else cfg.ring_daylight,
             "screens": 0 if cfg.ring_light_source == "orbital" else cfg.ring_screens,
             "rotation_direction": cfg.rotation_direction,
-            "cycle_hours": hours if cfg.ring_light_source == "orbital" else cfg.day_length_hours, "lamp_wm2": cfg.stellar_irradiance_wm2}
+            "cycle_hours": hours if cfg.ring_light_source == "orbital" else cfg.day_length_hours, "lamp_wm2": cfg.stellar_irradiance_wm2,
+            **({"keel_thickness_km": cfg.ring_keel_thickness_km} if cfg.ring_keel_thickness_km > 0 else {})}
 
 
 #: The rim transit a new ring's Journey Lab offers, km/h (a maglev's pace),

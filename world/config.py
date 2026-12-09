@@ -182,6 +182,7 @@ class PlanetConfig:
     ring_air_holder: str = "walls"
     ring_edge_treatment: str = "natural"
     ring_wall_wear: str = "none"
+    ring_keel_thickness_km: float = 0.0
     ring_landform: str = "continental"  # the land's layout round a generated belt; "engineered" is built sector plates
     ring_sectors: int = 4               # repeats around a patterned belt
     ring_pattern_strength: float = 0.75
@@ -1240,6 +1241,7 @@ LIMITS = {
     "disc_faces": (1, 2),
     "disc_flip_lean_deg": (0.0, 80.0),
     "ring_rim_height_m": (0.0, 2000000.0),
+    "ring_keel_thickness_km": (0.0, 2000.0),
     "ring_transit_kmh": (0.0, 20000.0),
     "ring_rim_sea_percent": (0.0, 8.0),
     "ring_daylight": (0.1, 1.0),
@@ -1558,7 +1560,8 @@ _HIDDEN_IN_STUDIO = {
     "disc_cold_ring_deg", "disc_faces", "disc_face_light", "disc_flip_lean_deg",
     # A flat world's sheet sets these (docs/design/flat-worlds.md).
     "flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_mask_path",
-    "ring_rim_sea_percent", "ring_rim_height_m", "ring_air_holder", "ring_edge_treatment", "ring_wall_wear", "ring_daylight", "ring_screens",
+    "ring_rim_sea_percent", "ring_rim_height_m", "ring_air_holder", "ring_edge_treatment", "ring_wall_wear",
+    "ring_keel_thickness_km", "ring_daylight", "ring_screens",
     "ring_landform", "ring_sectors", "ring_pattern_strength",
     "ring_light_source", "ring_spin_hours", "ring_radius_km", "ring_physics_note",
     "ring_globe", "ring_inclination_deg", "ring_node_deg", "ring_spill_mountains", "ring_transit_kmh",
@@ -1953,7 +1956,8 @@ _SAVED_WORLD_FILLS = {"terrain_sea_level_auto": False}
 
 # These choices are saved only when selected. Their absence is the original
 # ring recipe, including in older configs and checkpoint identities.
-OPTIONAL_RING_DEFAULTS = {"ring_edge_treatment": "natural", "ring_wall_wear": "none"}
+OPTIONAL_RING_DEFAULTS = {"ring_edge_treatment": "natural", "ring_wall_wear": "none",
+                          "ring_keel_thickness_km": 0.0}
 
 
 def omit_unused_ring_choices(record):
