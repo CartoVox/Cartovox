@@ -42,7 +42,7 @@ def test_regional_lifecycle_is_idempotent_and_disposes_all_owned_listeners():
         return controls.get(id);
       };
       const document = {
-        getElementById: control,
+        getElementById: control, defaultView: control('window'),
         querySelectorAll: () => [control('tool-inspect'), control('tool-route')],
       };
       const state = {regionalRouteDrag: {pointerId: 4}};
@@ -60,8 +60,11 @@ def test_regional_lifecycle_is_idempotent_and_disposes_all_owned_listeners():
     assert result["lifecycle"] is True
     # 21, two more since a child map can be refined and the refinement
     # cleared, three for sculpting the refined ground (undo, clear, brush),
-    # and one for a pin's Players checkbox.
-    assert len(result["added"]) == 27
+    # one for a pin's Players checkbox, the height mode and two view listeners.
+    assert ["add", "region-sculpt-height-mode", "change"] in result["added"]
+    assert ["add", "window", "atlas:preferences-changed"] in result["added"]
+    assert ["add", "window", "atlas:interface-language-changed"] in result["added"]
+    assert len(result["added"]) == 30
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

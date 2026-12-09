@@ -1379,8 +1379,8 @@ function setupRegionalProjects() {
   });
   listen(el.sculptBrush, 'change', () => renderRegionalSculpt(activeRegionalProject()));
   listen(document.getElementById('region-sculpt-height-mode'), 'change', () => renderRegionalSculpt(activeRegionalProject()));
-  listen(window, 'atlas:preferences-changed', () => renderRegionalSculpt(activeRegionalProject()));
-  listen(window, 'atlas:interface-language-changed', () => renderRegionalSculpt(activeRegionalProject(), true));
+  listen(document.defaultView, 'atlas:preferences-changed', () => renderRegionalSculpt(activeRegionalProject()));
+  listen(document.defaultView, 'atlas:interface-language-changed', () => renderRegionalSculpt(activeRegionalProject(), true));
   listen(el.view, 'change', () => {
     const project = activeRegionalProject();
     if (project) { renderRegionalProjectMap(project); renderRegionalArtChoices(); }
