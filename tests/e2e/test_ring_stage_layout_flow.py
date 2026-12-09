@@ -72,6 +72,15 @@ def _svg_health(page):
           return style.stroke && style.stroke !== 'none' && parseFloat(style.strokeWidth) > 0;
         };
         const strokes = [...svg.querySelectorAll('path,line,circle,polyline,polygon')].filter(tint);
+        for (const shape of strokes) {
+          const box = shape.getBBox();
+          if (view && (box.x < view.x - .5 || box.y < view.y - .5
+              || box.x + box.width > view.x + view.width + .5
+              || box.y + box.height > view.y + view.height + .5)) {
+            problems.push({kind: 'drawing outside viewBox', stroke: shape.getAttribute('class'),
+              box: [box.x, box.y, box.width, box.height]});
+          }
+        }
         for (const text of svg.querySelectorAll('text')) {
           if (!text.getClientRects().length) continue;
           const words = text.textContent;
@@ -159,8 +168,6 @@ def _tilted_system(dialog):
     dialog.locator('.ring-system-tab').nth(2).click()
     dialog.locator('[name=ring_plane_tilt_deg]').fill('26')
     expect(dialog.locator('.ring-system-overview')).to_be_visible()
-    expect(dialog.locator('.ring-system-summary')).not_to_be_empty()
-    expect(dialog.locator('.ring-system-caption-active')).not_to_be_empty()
 
 
 @pytest.mark.parametrize('language', ['en', 'de'])
@@ -177,24 +184,28 @@ def test_figures_and_captions_keep_their_own_boxes(atlas_page, language):
 
     # A single ring: the preview's caption below its band, the section below.
     _assert_stage_layout(page, f'{where}/single')
+
+    # Three rings round one shared star, the outer plane tilted as the owner
+    # reported: the orbits stay inside their box, clear of both captions,
+    # and every label stays off the strokes (the failure this journey was
+    # written against).
+    _tilted_system(dialog)
+    _assert_stage_layout(page, f'{where}/system')
+    expect(dialog.locator('.ring-system-summary')).not_to_be_empty()
+    expect(dialog.locator('.ring-system-caption-active')).not_to_be_empty()
+
+    # The 3D cutaway button lives in the cross-section's header row, above
+    # its drawing, never floating over a picture, and still turns the band.
     cutaway = dialog.locator('.ring-section-head button')
     expect(cutaway).to_be_visible()
     assert cutaway.evaluate('button => button.parentElement.classList.contains("ring-section-head")')
     box = cutaway.bounding_box()
     section = dialog.locator('.ring-section-svg').bounding_box()
-    assert box['y'] <= section['y']
     assert box['y'] + box['height'] <= section['y'] + 0.5
     cutaway.click()
     expect(stage).to_have_attribute('data-view', 'cutaway')
-    _assert_stage_layout(page, f'{where}/single cutaway')
+    _assert_stage_layout(page, f'{where}/system cutaway')
     cutaway.click()
-
-    # Three rings round one shared star, the outer plane tilted as the owner
-    # reported: the orbits stay inside their box, clear of both captions.
-    _tilted_system(dialog)
-    _assert_stage_layout(page, f'{where}/system')
-    expect(dialog.locator('.ring-system-summary')).to_be_visible()
-    expect(dialog.locator('.ring-system-caption-active')).to_be_visible()
 
     # A docked window: the narrowest two-column stage, where captions wrap.
     page.set_viewport_size(DOCKED)
