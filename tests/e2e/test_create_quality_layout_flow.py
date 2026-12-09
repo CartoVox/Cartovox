@@ -140,3 +140,31 @@ def test_docked_planet_tiles_and_simulation_help_fit(atlas_page):
         page.locator(selector).first.wait_for(state='attached')
         rows = [row for row in scan(page) if selector in row['selector']]
         assert not rows, format_rows(rows)
+
+
+@pytest.mark.viewports("desktop", reason="hover help follows the active candidate and brush controls")
+def test_workshop_candidate_and_draw_controls_explain_their_effects(atlas_page):
+    from browser_helpers import ring_step
+    page = atlas_page.page
+
+    def explains(control):
+        assert control.evaluate("el => Boolean(AtlasUiHints.instance.explanationFor(el).trim())")
+
+    open_library_shape(page, 'flat')
+    dialog = page.locator('#flat-world-dialog')
+    ring_step(dialog, 'candidates')
+    dialog.locator('[name=count]').select_option('3')
+    dialog.get_by_role('button', name='Find candidates', exact=True).click()
+    card = dialog.locator('.ringworld-cards article').first
+    card.wait_for(timeout=90000)
+    for selector in ('.planar-preview-button', '[data-control^=select]', '[data-control^=keep]'):
+        explains(card.locator(selector))
+    dialog.locator('[data-panel-close]').click()
+    atlas_page.open_workspace('create', 'explorer')
+    page.locator('[data-route-choice=import]').click()
+    purpose = page.locator('[data-route-choice=writing]')
+    if purpose.is_visible():
+        purpose.click()
+    page.locator('#btn-draw-world').click()
+    for field in ('radius', 'strength', 'hardness', 'wrap', 'save-format'):
+        explains(page.locator('#world-canvas-' + field))

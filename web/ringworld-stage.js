@@ -1172,6 +1172,8 @@ void main() {
       button.className = 'btn btn-ghost';
       button.textContent = label;
       button.dataset.point = which;
+      button.title = which === 'seam' ? t('Click the globe to place the seam along the belt’s centreline.')
+        : t('Click the globe to move point {point} and change the path of the belt.', {point: which});
       button.addEventListener('click', () => { next = which; problem = ''; drawSoon(); });
       pointButtons[which] = button;
       tools.append(button);

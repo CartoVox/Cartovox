@@ -330,6 +330,7 @@
     function mapButton(row, origin) {
       const opener = button('', () => openMap(row, opener));
       opener.className = 'planar-preview-button';
+      opener.title = t('Open the map to inspect its terrain at a larger scale.');
       opener.dataset.control = origin + row.seed;
       opener.setAttribute('aria-haspopup', 'dialog');
       opener.setAttribute('aria-label', t('Enlarge candidate map for seed {seed}', {seed: row.seed}));
@@ -393,6 +394,8 @@
           render();
         });
         const keep = button('Favourite', () => { row.kept = !row.kept; render(); });
+        select.title = t('Use this terrain for the build, or click again to clear the choice.');
+        keep.title = t('Mark or unmark this terrain as a favourite in this search.');
         for (const [node, pressed, action] of [[select, row === selected, 'select'], [keep, row.kept, 'keep']]) {
           node.setAttribute('aria-pressed', String(Boolean(pressed)));
           node.dataset.control = action + row.seed;

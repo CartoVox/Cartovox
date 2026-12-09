@@ -1086,6 +1086,7 @@
             checked ? ' selected-compare' : ''}${
             decision.rejected ? ' candidate-rejected' : ''}" data-seed="${seed}">
             <button type="button" class="candidate-pick" role="radio"
+                    title="${escapeHtml(t('Choose this world to review its map and build settings.'))}"
                     aria-checked="${selected}" tabindex="${selected || focusable ? 0 : -1}"${
                     selected || focusable ? ' data-create-autofocus' : ''}
                     data-seed="${seed}">
