@@ -176,6 +176,38 @@ def apply(rgb: np.ndarray, value: np.ndarray, land: np.ndarray, *,
     return rgb
 
 
+# East derivative in metres per drawing pixel. At each radius the centred
+# difference reads the adjacent rows with weights 1:4:1. Its leading error
+# is proportional to the Laplacian in every direction. Combining the one-
+# and two-pixel estimates as (4 D1 - D2)/3 cancels that error, retaining
+# the contrast of narrow ridges. Transposing gives the south derivative.
+_DRAWING_DX = np.array([
+    [1,   0, 0,  0, -1],
+    [0,  -8, 0,  8,  0],
+    [4, -32, 0, 32, -4],
+    [0,  -8, 0,  8,  0],
+    [1,   0, 0,  0, -1],
+], dtype=np.float32) / 72
+
+
+def drawing_gradient(height, *, sphere=False):
+    """East and south rise per pixel. A complete sphere meets across its
+    meridian and poles. A cropped drawing holds at its outer boundary."""
+    import cv2
+    z = np.asarray(height, dtype=np.float32)
+    if sphere:
+        # Crossing a pole reads the same row on the opposite meridian.
+        poles = np.pad(z, ((2, 2), (0, 0)), mode="symmetric")
+        poles[:2] = np.roll(poles[:2], z.shape[1] // 2, axis=1)
+        poles[-2:] = np.roll(poles[-2:], z.shape[1] // 2, axis=1)
+        z = np.pad(poles, ((0, 0), (2, 2)), mode="wrap")
+    east, south = (cv2.filter2D(z, -1, kernel, borderType=cv2.BORDER_REPLICATE)
+                   for kernel in (_DRAWING_DX, _DRAWING_DX.T))
+    if sphere:
+        return east[2:-2, 2:-2], south[2:-2, 2:-2]
+    return east, south
+
+
 def slopes(elevation: np.ndarray, km_x, km_y: float, *, wrap: bool = True
            ) -> Tuple[np.ndarray, np.ndarray]:
     """East and south slopes (metres a metre) of ``elevation`` on cells

@@ -2653,7 +2653,7 @@ def drawing_factor(result: Mapping[str, Any], pixels=None,
     return max(1, min(MAX_DRAWN_FACTOR, wanted, max(1, int(max_width) // width)))
 
 
-def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False) -> Dict[str, Any]:
+def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False, relief_plate=False) -> Dict[str, Any]:
     """A window's fields at ``factor`` pixels a fine cell, drawn crisp.
 
     Magnified by the browser, the plate's one pixel a cell was a blur and
@@ -2704,16 +2704,28 @@ def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False) -> Di
     # them: the slopes of a bicubic surface ring at every cell and the light
     # drew a fine checker over the hills.
     gradients = []
-    for side in (land_side, sea_side):
-        gy, gx = np.gradient(side)
-        gradients.append((cv2.resize(gy.astype(np.float32), size, interpolation=cv2.INTER_LINEAR),
-                          cv2.resize(gx.astype(np.float32), size, interpolation=cv2.INTER_LINEAR)))
-    land_side = _within_cells(cubic(land_side), land_side, sx, sy)
-    sea_side = _within_cells(cubic(sea_side), sea_side, sx, sy)
+    if not relief_plate:
+        for side in (land_side, sea_side):
+            gy, gx = np.gradient(side)
+            gradients.append((cv2.resize(gy.astype(np.float32), size, interpolation=cv2.INTER_LINEAR),
+                              cv2.resize(gx.astype(np.float32), size, interpolation=cv2.INTER_LINEAR)))
+    # OpenCV's cubic (-0.75) changes the slope even on a plane, in each
+    # screen axis once per fine cell. The physical relief plate lights these
+    # pixels directly. Catmull-Rom (-0.5) reproduces the plane at every phase.
+    def height_pixels(side):
+        if relief_plate:
+            from PIL import Image
+            return np.asarray(Image.fromarray(side.astype(np.float32)).resize(
+                size, Image.Resampling.BICUBIC))
+        return cubic(side)
+
+    land_side = _within_cells(height_pixels(land_side), land_side, sx, sy)
+    sea_side = _within_cells(height_pixels(sea_side), sea_side, sx, sy)
     # The sea floor's shelf breaks, canyons, ridge fabric and seamounts,
     # held within the saved cells under the window, and their rise in the
     # light (world/seafloor_detail.py).
     from . import seafloor_detail
+    lit = sea_side
     under = seafloor_detail.window_floor(result)
     if under is not None:
         floor, x0, y0 = under
@@ -2722,11 +2734,18 @@ def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False) -> Di
         sea_side, lit = seafloor_detail.draw(base, x0 + (sx + 0.5) / scale - 0.5,
                                              y0 + (sy + 0.5) / scale - 0.5, factor * scale,
                                              floor, ~drawn_land)
-        if lit is not base:
+        if not relief_plate and lit is not base:
             # Slopes per fine cell, as the cells' own are.
             rise_y, rise_x = np.gradient(lit - base)
             gradients[1] = (gradients[1][0] + rise_y * factor,
                             gradients[1][1] + rise_x * factor)
+    if relief_plate:
+        from .relief_light import drawing_gradient
+        # Work on each shore separately. The slope units, like those of the
+        # other window views below, are metres per fine cell.
+        for side in (land_side, lit):
+            east, south = drawing_gradient(side)
+            gradients.append((south * factor, east * factor))
     heights = np.where(drawn_land, land_side, sea_side)
     gradient_y = np.where(drawn_land, gradients[0][0], gradients[1][0])
     gradient_x = np.where(drawn_land, gradients[0][1], gradients[1][1])
@@ -2933,7 +2952,8 @@ def render_window(result: Mapping[str, Any], out_path: str,
             f"style must be one of {WINDOW_STYLES}, not {style!r}")
 
     factor = drawing_factor(result, pixels, max(max_width, MAX_DRAWN_WIDTH)) if pixels else 1
-    drawn = _drawn(result, factor, marine_biomes=style == "biomes")
+    drawn = _drawn(result, factor, marine_biomes=style == "biomes",
+                   relief_plate=relief_config is not None and style == "relief")
     land, elevation, kind = drawn["land"], drawn["elevation"], drawn["kind"]
     rivers = drawn["rivers"]
     if relief_config is not None and style == "relief":
@@ -2952,6 +2972,14 @@ def render_window(result: Mapping[str, Any], out_path: str,
         x_km = grid.dlat_km * (east - west) * height / ((north - south) * width)
         widths = x_km * np.maximum(np.cos(grid.lat[:, None]), 0.01)
         grid.dlon_km = np.broadcast_to(widths, land.shape)
+        gradients = drawn.get("gradients")
+        if gradients is None:
+            from .relief_light import drawing_gradient
+            east, south = drawing_gradient(elevation)
+        else:
+            south, east = gradients
+        grid.terrain_slopes = (east / (factor * 1000 * grid.dlon_km),
+                               south / (factor * 1000 * grid.dlat_km))
         lake = drawn["lake"] if lakes and drawn["lake"] is not None else np.zeros_like(land)
         water = SimpleNamespace(lake=lake, salt_pan=np.zeros_like(land))
         hydro = SimpleNamespace(displayed_lakes=water, displayed_delta_fan=np.zeros_like(land),

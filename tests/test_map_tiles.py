@@ -1199,3 +1199,21 @@ def test_the_tile_cache_is_trimmed_now_and_then_not_after_every_tile(monkeypatch
         clock[0] += map_tiles.TRIM_EVERY_S
         map_tiles._trim_now_and_then(tmp_path)
     assert len(calls) == 3
+
+
+def test_mountain_slopes_keep_short_ridges_at_every_orientation():
+    from types import SimpleNamespace
+
+    y, x = np.mgrid[:96, :96]
+    grid = SimpleNamespace(dlon_km=1., dlat_km=1.)
+    land = np.ones(x.shape, dtype=bool)
+    gains = []
+    for angle in np.deg2rad([0, 45, 90, 135]):
+        phase = (x * np.cos(angle) + y * np.sin(angle)) * (np.pi / 2)
+        z = 1000 * np.sin(phase)
+        east, south = map_tiles._side_slopes(z, z, land, grid)
+        inside = np.s_[4:-4, 4:-4]
+        power = np.mean((east**2 + south**2)[inside])
+        gains.append(power / np.mean(((np.pi / 2) * np.cos(phase[inside]))**2))
+    assert max(gains) / min(gains) < 1.1
+    assert min(gains) > .65

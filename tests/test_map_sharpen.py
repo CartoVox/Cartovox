@@ -1397,3 +1397,23 @@ def test_natural_colour_sharpens_registered_coast_without_replacing_its_path(tmp
     assert reply.body == {**body, "paths": [
         dict(coast, colour=natural_colour.COAST_INK, width=natural_colour.COAST_WIDTH)]}
     assert body["paths"] == [coast, river] and coast["width"] == .7
+
+
+def test_a_planar_mountain_face_gets_one_light_at_every_subcell(tmp_path):
+    from unittest.mock import patch
+    from PIL import Image
+    from world.config import PlanetConfig
+
+    y, x = np.mgrid[:32, :32]
+    z = 1000. + 30*x + 17*y
+    result = dict(elevation=z, land=z>0, extent=[48, 47, 0, 1], km_per_cell=2.)
+    slopes = []
+    def read_light(grid, cfg, elevation, land, hydro, path, **options):
+        from world.render import hillshade
+        slopes.append(hillshade(grid, elevation))
+        return Image.new("RGB", elevation.shape[::-1])
+    with patch("world.render.render_relief", read_light):
+        ds.render_window(result, str(tmp_path/"face.png"), pixels=128, relief_config=PlanetConfig())
+    # Latitude changes the physical east-west slope smoothly down a column.
+    # There must be no lighting ripple along a row of this mountain face.
+    assert np.ptp(slopes[0][12:-12, 12:-12], axis=1).max() < 1e-5

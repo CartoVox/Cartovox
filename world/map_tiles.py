@@ -72,7 +72,7 @@ BLEED = 2
 #: 24: subpixel coverage of shelf and reef class edges.
 #: 25: local signed contours and circular tile sampling for marine biome classes.
 #: 27: signed elevation shore contours and saved dry hollows tinted in native relief.
-VERSION = 27
+VERSION = 28
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -368,7 +368,7 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     if source.ice_thickness is not None:
         lit_ground = lit_ground + np.where(coast_cells, np.maximum(source.ice_thickness, 0.0), 0.0)
     source.light = relief_light.cell_terms(
-        lit_ground, coast_cells, np.maximum(2 * dlat_km * np.cos(latitude), 1e-3), dlat_km)
+        lit_ground, coast_cells, np.maximum(2 * math.pi * source.radius_km / source.columns * np.cos(latitude), 1e-3), dlat_km)
     # Keep one world only: native fields can be large on ordinary laptops.
     _SOURCES.clear()
     _SOURCES[key] = source
@@ -376,7 +376,7 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
 
 
 #: Bump when what ``_drawn_parts`` makes, or how it is packed, changes.
-SOURCE_PARTS_VERSION = 1
+SOURCE_PARTS_VERSION = 2
 #: Their name among the world's kept answers.
 SOURCE_PARTS = "map-tile-source"
 GROUND_PARTS = "map-tile-ground"
@@ -422,9 +422,10 @@ def _drawn_parts(world_dir: str, source, need_river_courses: bool = True) -> dic
         world_dir, 1, need_river_courses=need_river_courses)
     parts = {}
     shown = ice_surface(z, land, source.ice_thickness)
-    parts["slopes"] = (
-        ((np.roll(shown, -1, 1) - np.roll(shown, 1, 1)) / (2 * grid.dlon_km * 1000)).astype(np.float32),
-        ((grid.roll_y(shown, -1) - grid.roll_y(shown, 1)) / (2 * grid.dlat_km * 1000)).astype(np.float32))
+    from .relief_light import drawing_gradient
+    east, south = drawing_gradient(shown, sphere=True)
+    parts["slopes"] = ((east / (grid.dlon_km * 1000)).astype(np.float32),
+                       (south / (grid.dlat_km * 1000)).astype(np.float32))
     displayed = select_lakes_for_display(
         grid, hydro, names=hydro.names, profile=cfg.lake_display_profile)
     parts["displayed"] = displayed
@@ -877,11 +878,11 @@ def _side_slopes(z_land, z_sea, land, grid):
     """East and south slopes (m/m) of each side's own heights, joined at the
     coast, so the shading has no bevel where a 4 km drop was smoothed over
     one cell."""
-    def slopes(z):
-        return ((np.roll(z, -1, 1) - np.roll(z, 1, 1)) / (2 * grid.dlon_km * 1000.0),
-                (np.roll(z, -1, 0) - np.roll(z, 1, 0)) / (2 * grid.dlat_km * 1000.0))
-    (lx, ly), (sx, sy) = slopes(z_land), slopes(z_sea)
-    return np.where(land, lx, sx), np.where(land, ly, sy)
+    from .relief_light import drawing_gradient
+    lx, ly = drawing_gradient(z_land)
+    sx, sy = drawing_gradient(z_sea)
+    return (np.where(land, lx, sx) / (grid.dlon_km * 1000.0),
+            np.where(land, ly, sy) / (grid.dlat_km * 1000.0))
 
 
 def _project_run(points, projection, bounds, source):
@@ -1690,7 +1691,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     grid.lat_deg = 90 - (bounds["y"] - halo + np.arange(size[1]) + 0.5) * 180 / bounds["height"]
     grid.lat2d = np.broadcast_to(np.deg2rad(grid.lat_deg)[:, None], z.shape)
     grid.dlat_km = math.pi * source.radius_km / bounds["height"]
-    widths = np.maximum(2 * grid.dlat_km * np.cos(grid.lat2d[:, :1]), 1e-6)
+    widths = np.maximum(2 * math.pi * source.radius_km / bounds["width"] * np.cos(grid.lat2d[:, :1]), 1e-6)
     grid.dlon_km = np.broadcast_to(widths, z.shape)
     grid.cell_area_km2 = np.broadcast_to(grid.dlat_km * widths, z.shape)
     if latitude is not None:

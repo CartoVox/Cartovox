@@ -78,3 +78,11 @@ def test_class_colours_keep_their_hue_in_one_balanced_family():
             # Their order of lightness is kept.
             assert np.argsort(lightness).tolist() == np.argsort(source[:, 0]).tolist()
     assert map_appearance.categorical_hex("#ff0000", "natural").startswith("#")
+
+
+def test_ridged_detail_does_not_pin_every_crest_to_saved_grid_intersections():
+    y, x = np.mgrid[:32, :64]
+    at_centres = relief_detail.detail(x, y, 64, 24)
+    between = relief_detail.detail(x + .43, y + .29, 64, 24)
+    assert at_centres.std() > .8 * between.std()
+    assert abs(at_centres.mean() - between.mean()) < .02

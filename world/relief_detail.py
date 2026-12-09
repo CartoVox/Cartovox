@@ -112,6 +112,35 @@ def _octave(gx, gy, columns: int, frequency: float, key: int, wrap_rows=None) ->
     return rows[0] + (rows[1] - rows[0]) * sv
 
 
+def _land_octave(gx, gy, columns, frequency, key, wrap_rows):
+    """Radially weighted gradients on equilateral triangles. Independent
+    phases keep different octaves' zero crossings off the saved cell centres.
+    Offset-row vertex addresses meet at the meridian and around a torus."""
+    # Match the site's area to the square octave it replaces.
+    cols = max(1, round(columns * frequency * np.sqrt(np.sqrt(3.) / 2)))
+    row_frequency = cols / columns * 2 / np.sqrt(3.)
+    rows = 2 * max(1, round(wrap_rows * row_frequency / 2)) if wrap_rows else None
+    if rows:
+        row_frequency = rows / wrap_rows
+    phase_x, phase_y = .5 + .5 * _lattice_hash([0, 1], [1, 0], key)
+    v = gy * row_frequency + phase_y
+    u = gx * (cols / columns) - .5 * v + phase_x
+    i, j = np.floor(u).astype(np.int64), np.floor(v).astype(np.int64)
+    du, dv = (u - i).astype(np.float32), (v - j).astype(np.float32)
+
+    def contribution(a, b):
+        row = j + b
+        angle = np.pi * _lattice_hash((i + a + row // 2) % cols, row % rows if rows else row, key)
+        dx = du - a + .5 * (dv - b)
+        dy = np.float32(np.sqrt(3.) / 2) * (dv - b)
+        # The support ends at the triangle's opposite edge.
+        weight = np.maximum(.75 - dx * dx - dy * dy, 0)
+        return weight**4 * (dx * np.cos(angle) + dy * np.sin(angle))
+
+    upper = du + dv > 1
+    return 5.8 * (contribution(1, 0) + contribution(0, 1) + contribution(upper, upper))
+
+
 def detail(gx, gy, columns: int, cell_px: float, *, salt: int = SALT, wrap_rows=None):
     """Ridged fractal noise, -1 to 1, at cell positions ``gx``, ``gy`` (a
     centre at a whole number, on the world's own cells, ``columns`` round),
@@ -121,6 +150,7 @@ def detail(gx, gy, columns: int, cell_px: float, *, salt: int = SALT, wrap_rows=
     gx = np.asarray(gx, dtype=np.float64)
     gy = np.asarray(gy, dtype=np.float64)
     out = None
+    variance = 0.0
     total = 0.0
     for octave, frequency in enumerate(OCTAVES):
         weight = PERSISTENCE ** octave
@@ -129,15 +159,17 @@ def detail(gx, gy, columns: int, cell_px: float, *, salt: int = SALT, wrap_rows=
         fade = float(np.clip((step_px - MIN_PX) / FADE_PX, 0.0, 1.0))
         if fade <= 0.0:
             continue
-        noise = _octave(gx, gy, columns, frequency, int(salt) * 31 + octave, wrap_rows)
-        # Ridged: sharp crests where the noise crosses zero, broad hollows
-        # between them, as eroded uplands are.
-        ridged = 1.0 - np.abs(noise) * (1.0 / 0.7) - _RIDGE_MEAN
-        term = (weight * fade) * (0.6 * ridged + 0.4 * noise * (1.0 / 0.7))
+        noise = _land_octave(gx, gy, columns, frequency, int(salt) * 31 + octave, wrap_rows)
+        amplitude = weight * fade
+        variance += amplitude**2
+        term = amplitude * noise
         out = term if out is None else out + term
     if out is None:
         return None
-    return np.clip(out * (GAIN / total), -1.0, 1.0).astype(np.float32)
+    # Fine wavelengths bend the same crest. Ridging each octave separately
+    # superimposed intersecting, unrelated crests on every mountainside.
+    crest = (1 - _RIDGE_MEAN) * np.sqrt(variance) - np.abs(out) / .7
+    return np.clip((.6 * crest + .4 * out / .7) * (GAIN / total), -1, 1).astype(np.float32)
 
 
 def add(z, noise, low, high, share: float) -> np.ndarray:
