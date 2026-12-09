@@ -50,7 +50,8 @@ def test_burn_cuts_a_channel_through_a_sill_and_holds_the_lake_level():
     lakes[2:4, 13:16] = 1
     down = np.full(ground.shape, -1, dtype=int)
     down[5, 3:10] = 5 * grid.w + np.arange(4, 11)
-    data = SimpleNamespace(river_ids=rivers, downstream=down, lakes=lakes, levels={"1": 150})
+    vertices = np.array([[grid.lon_deg[c], grid.lat_deg[5]] for c in (3, 10)]) * 1000
+    data = SimpleNamespace(vertices=vertices, offsets=[0, 2], line_names=[1], lakes=lakes, levels={"1": 150})
     bed, _, fills = observed.burn_water(grid, ground, land, data, 12.)
     assert (np.diff(bed[5, 3:11]) < 0).all()
     assert bed[5, 6] < ground[5, 6]
@@ -59,9 +60,11 @@ def test_burn_cuts_a_channel_through_a_sill_and_holds_the_lake_level():
     assert not np.shares_memory(bed, ground)
 
 
-def test_directed_reach_keeps_source_direction_and_wraps_at_the_date_line():
+def test_reversed_vector_routes_to_the_coast_across_the_date_line():
     pts = np.array([[150, 4], [178, 4], [-178, 4], [-151, 4]]) * 1000
-    down, ids = observed.directed_channels(pts, [0, 4], [2], (18, 36))
+    land = np.ones((18, 36), bool)
+    land[8, 2] = False
+    down, ids = observed.directed_channels(pts[::-1], [0, 4], [2], land.shape, land.astype(float), land)
     row = 8
     assert ids[row, 35] == ids[row, 0] == 2
     assert down[row, 35] == row * 36
@@ -80,10 +83,20 @@ def test_seasons_close_to_observed_annual_rain_and_report_unknown_origin():
         precip_ocean_source_mm=z.copy(), precip_recycled_source_mm=z.copy(),
         precip_unresolved_source_mm=z.copy(), moisture_unresolved_fraction=z.copy(),
         moisture_provenance={}, _area_total=np.sum)
-    data = observed.Observations(t, rain, z, z, z, z, z, {})
+    data = observed.Observations(t, rain, z, z, z, z, z, z, None, z, {})
     data.apply_climate(model)
     assert model.seasons["midsummer"]["temperature"].item() > model.seasons["midwinter"]["temperature"].item()
     annual = sum(season["precip_mm"] * weight for season, weight in zip(
         model.seasons.values(), model.season_weights))
     np.testing.assert_allclose(annual, model.precip_annual, atol=1e-12, rtol=0)
     np.testing.assert_equal(model.precip_unresolved_source_mm, model.precip_annual)
+
+def test_original_raster_bundle_routes_a_one_cell_channel_on_quick_grid():
+    source = np.zeros((8, 16), dtype=np.uint16)
+    source[2, 3:14] = 7
+    land = np.ones((4, 8), bool)
+    land[1, 7] = False
+    bed = np.broadcast_to(np.arange(8)[::-1], land.shape)
+    down, names = observed.raster_channels(source, bed, land)
+    assert (names[1, 1:7] == 7).all()
+    assert down[1, 1:6].tolist() == list(range(10, 15))

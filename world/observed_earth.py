@@ -61,7 +61,10 @@ class Observations:
     koppen: np.ndarray
     cover: np.ndarray
     river_ids: np.ndarray
-    downstream: np.ndarray
+    vertices: np.ndarray | None
+    offsets: np.ndarray | None
+    line_names: np.ndarray | None
+    downstream: np.ndarray | None
     lakes: np.ndarray
     levels: dict
 
@@ -76,11 +79,10 @@ class Observations:
             temperature += months("temp_max_monthly", -32768, -73.)
             temperature *= .5
             rain = months("precip_monthly", 65535, 0.)
-            downstream, ids = directed_channels(archive["river_vertices_millideg"],
-                                                archive["river_offsets"], archive["river_line_ids"], shape)
             return cls(temperature, rain, koppen_classes(_labels(archive["koppen"], shape)),
-                       _labels(archive["land_cover"], shape), ids, downstream,
-                       _labels(archive["lakes"], shape), json.loads(str(archive["lake_levels"])))
+                       _labels(archive["land_cover"], shape), archive["rivers"],
+                       archive.get("river_vertices_millideg"), archive.get("river_offsets"), archive.get("river_line_ids"),
+                       None, _labels(archive["lakes"], shape), json.loads(str(archive["lake_levels"])))
 
     def apply_climate(self, climate):
         """Use the land normals wherever measured. Oceans retain the circulation solver."""
@@ -159,6 +161,11 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     """
     lake = observed.lakes != 0
     land = land | lake
+    if observed.vertices is None:
+        observed.downstream, observed.river_ids = raster_channels(observed.river_ids, elevation, land)
+    else:
+        observed.downstream, observed.river_ids = directed_channels(
+            observed.vertices, observed.offsets, observed.line_names, land.shape, elevation, land)
     level_table = np.zeros(int(observed.lakes.max()) + 1)
     for index in np.unique(observed.lakes[lake]):
         level_table[index] = observed.levels[str(index)]
@@ -197,43 +204,102 @@ def burn_water(grid, elevation, land, observed, lake_depth):
     return ground, routing_land, fills
 
 
-def directed_channels(vertices, offsets, ids, shape):
-    """A D8 forest from ordered source polylines, retaining each river's identity."""
+def directed_channels(vertices, offsets, ids, shape, elevation, land):
+    """Orient the vector network toward its outlets on ETOPO.
+
+    Natural Earth segments can be digitised in either direction. Rasterise
+    consecutive vertices as undirected edges, keeping nearby parallel rivers
+    separate unless their actual lines meet within a cell. From each seaward
+    outlet, minimise adverse bed rise first, then the distance to the outlet.
+    """
+    from collections import defaultdict
     from .drawn_rivers import river_cells
     h, w = shape
-    # Revisiting a cell at coarse resolution collapses the intervening bend.
-    # Rasterise one segment at a time so river_cells' deduplication across a
-    # whole line cannot jump from a returning meander to a distant cell.
-    receiver = np.full(h * w, -1, dtype=np.int32)
-    names = np.zeros(h * w, dtype=np.uint16)
+    edges = defaultdict(set)
+    labels = np.zeros(h * w, dtype=np.uint16)
     for start, stop, name in zip(offsets, offsets[1:], ids):
-        points = vertices[start:stop] * .001
-        path, index = [], {}
-        for a, b in zip(points, points[1:]):
-            for row, col in river_cells((a, b), w, h):
-                cell = row * w + col
-                if cell in index:
-                    while path[-1] != cell:
-                        del index[path.pop()]
-                else:
-                    index[cell] = len(path)
-                    path.append(cell)
-        if path:
-            names[path] = name
-            receiver[path[:-1]] = path[1:]
-    # A braided split rejoining within a pixel can close a loop between two
-    # otherwise acyclic arcs. Cut one edge rather than send discharge in a cycle.
-    done = np.zeros(receiver.size, bool)
-    for start in np.flatnonzero(names):
-        cell = int(start)
-        walking = {}
-        while cell >= 0 and not done[cell] and cell not in walking:
-            walking[cell] = len(walking)
-            cell = int(receiver[cell])
-        if cell in walking:
-            receiver[next(reversed(walking))] = -1
-        done[list(walking)] = True
-    return receiver.reshape(shape), names.reshape(shape)
+        coords = vertices[start:stop] * .001
+        for a, b in zip(coords, coords[1:]):
+            cells = [r * w + c for r, c in river_cells((a, b), w, h)]
+            labels[cells] = name
+            for first, second in zip(cells, cells[1:]):
+                edges[first].add(second)
+                edges[second].add(first)
+
+    return _orient_channels(edges, labels, elevation, land)
+
+
+def raster_channels(river_ids, elevation, land):
+    """Project adjacent source cells before reducing the grid, so narrow reaches survive Quick."""
+    from collections import defaultdict
+    sh, sw = river_ids.shape
+    h, w = land.shape
+    rows, cols = np.nonzero(river_ids)
+    def project(r, c):
+        return ((2 * r + 1) * h // (2 * sh)) * w + (2 * c + 1) * w // (2 * sw)
+
+    edges = defaultdict(set)
+    labels = np.zeros(h * w, dtype=river_ids.dtype)
+    source = project(rows, cols)
+    labels[source] = river_ids[rows, cols]
+    # Each pair occurs once. Segments that meet on the source grid form a
+    # junction. Nearby cells that contain no mapped river stay disconnected.
+    for dy, dx in ((0, 1), (1, -1), (1, 0), (1, 1)):
+        nr, nc = rows + dy, (cols + dx) % sw
+        valid = (nr < sh) & (river_ids[np.minimum(sh - 1, nr), nc] > 0)
+        for first, second in zip(source[valid], project(nr[valid], nc[valid])):
+            if first != second:
+                edges[first].add(second)
+                edges[second].add(first)
+    return _orient_channels(edges, labels, elevation, land)
+
+
+def _orient_channels(edges, labels, elevation, land):
+    import heapq
+    h, w = land.shape
+    # A connected inland sea below datum is a terminal basin. Only the
+    # largest connected sea defines the coastal outlets of through rivers.
+    import cv2
+    _, seas = cv2.connectedComponents((~land).astype(np.uint8))
+    counts = np.bincount(seas.ravel())
+    ocean = seas == (1 + counts[1:].argmax()) if counts.size > 1 else ~land
+    import_boundary = np.pad(ocean, ((0, 0), (1, 1)), mode="wrap").astype(np.uint8)
+    coast = cv2.dilate(import_boundary, np.ones((3, 3), np.uint8))[:, 1:-1].ravel()
+    bed = np.asarray(elevation).ravel()
+    receiver = np.full(h * w, -1, dtype=np.int32)
+    seen = set()
+    for start in edges:
+        if start in seen:
+            continue
+        component = [start]
+        seen.add(start)
+        for cell in component:
+            for other in edges[cell]:
+                if other not in seen:
+                    component.append(other)
+                    seen.add(other)
+        ends = [c for c in component if len(edges[c]) == 1]
+        mouths = [c for c in ends if coast[c]]
+        if not mouths:
+            candidates = [c for c in component if ocean.flat[c]]
+            mouths = [min(candidates or ends or component, key=lambda c: (bed[c], c))]
+        costs = {cell: 0. for cell in mouths}
+        queue = [(0., cell) for cell in mouths]
+        heapq.heapify(queue)
+        while queue:
+            cost, cell = heapq.heappop(queue)
+            if cost > costs[cell]:
+                continue
+            for other in edges[cell]:
+                # An ascent costs more than one level reach, while ties on
+                # flat deltas move toward the nearer coastal outlet.
+                adverse = max(0., min(4000., bed[cell]) - min(4000., bed[other]))
+                new = cost + 1. + adverse * .2
+                if new < costs.get(other, np.inf):
+                    costs[other] = new
+                    receiver[other] = cell
+                    heapq.heappush(queue, (new, other))
+    return receiver.reshape(land.shape), labels.reshape(land.shape)
 
 
 def grade_channels(elevation, land, receiver, lake, levels):
