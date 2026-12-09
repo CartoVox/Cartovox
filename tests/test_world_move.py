@@ -441,7 +441,8 @@ def test_dossier_read_follows_renames_while_waiting_for_its_snapshot(library, mo
             wm.move_world(str(library), middle.name, final.name)
         return False
 
-    def dossier(folder, entry_id):
+    def dossier(folder, entry_id, *, editing=False):
+        assert not editing
         snapshots.append(Path(folder))
         if entry_id != "realms:C1" or not Path(folder).is_dir():
             raise KeyError(entry_id)
