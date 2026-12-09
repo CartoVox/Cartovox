@@ -572,7 +572,7 @@ def test_the_explanation_opens_in_plain_words_and_offers_levers():
     # A cause's share is said as what it does, never as a signed amount.
     assert "500 mm drier" in result and "-500" not in result and "−500" not in result
     assert "What would change this place" in result and "Raise the rain." in result
-    assert 'data-lever-tool="btn-climate-adjust"' in result
+    assert 'data-lever-tool="btn-climate-lab"' in result
 
 
 def test_app_commands_use_injected_controllers():

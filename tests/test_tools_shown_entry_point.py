@@ -79,19 +79,24 @@ def test_every_place_essentials_holds_back_ends_in_a_more_entry(page):
                 holder.parentElement.lastElementChild === holder];
       })""")
     assert sorted(entries) == sorted([
-        # Six, the Coast Lab since db802710 and the Cataclysm Lab (1.0.2).
-        ["tools", "More tools · 8", True],
+        # Seven tools, the Coast Lab since db802710 and the Cataclysm Lab
+        # (1.0.2). UF21 merged the Climate Lab into the one Climate place,
+        # which stays in Essentials beside Measure. Seven codex sections:
+        # main already showed seven (lore import is the last), so the old six
+        # here was stale and failing on origin/main too.
+        ["tools", "More tools · 7", True],
         ["view", "More view controls · 1", True],
-        ["codex", "More sections · 6", True],
+        ["codex", "More sections · 7", True],
     ])
-    assert not _visible(page, "#btn-climate-lab")
+    assert _visible(page, "#btn-climate-lab")
+    assert not _visible(page, "#btn-erosion-lab")
     assert not _visible(page, ".codex-nav-link[data-view='raw_dossier']")
     assert _visible(page, "#btn-map-measure"), "reading the map is not held back"
 
 
 def test_more_shows_them_there_and_never_changes_tools_shown(page):
     page.click("[data-depth-more='tools']")
-    assert _visible(page, "#btn-climate-lab")
+    assert _visible(page, "#btn-erosion-lab")
     assert page.text_content("[data-depth-more='tools']") == "Fewer tools"
     assert page.get_attribute("[data-depth-more='tools']", "aria-expanded") == "true"
     # Only that place: the Compendium still holds its sections back.
@@ -103,13 +108,13 @@ def test_more_shows_them_there_and_never_changes_tools_shown(page):
       const button = document.querySelector('[data-depth-more="tools"]');
       return button.parentElement.lastElementChild === button; }""")
     page.click("[data-depth-more='tools']")
-    assert not _visible(page, "#btn-climate-lab")
+    assert not _visible(page, "#btn-erosion-lab")
 
 
 def test_choosing_everything_removes_the_entries_and_essentials_brings_them_back(page):
     page.evaluate("() => depth.set('everything')")
     assert page.evaluate("() => document.querySelectorAll('[data-depth-more]').length") == 0
-    assert _visible(page, "#btn-climate-lab")
+    assert _visible(page, "#btn-erosion-lab")
     page.evaluate("() => depth.set('essentials')")
     assert page.evaluate("() => document.querySelectorAll('[data-depth-more]').length") == 3
     # A reveal does not outlive a change of depth.

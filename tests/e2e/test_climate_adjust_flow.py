@@ -74,9 +74,9 @@ def test_more_rain_over_the_whole_planet_keeps_the_terrain_and_shows_what_change
         f"document.getElementById('active-world-title')?.textContent?.includes('{WORLD_NAME}')")
     atlas_page.wait_for_map_ready()
 
-    # In the Tools menu's Simulation group, beside the Climate Lab.
-    atlas_page.open_world_tool("#btn-climate-adjust")
-    panel = page.locator("#climate-adjust-panel")
+    # In the Tools menu's Simulation group: one Climate place.
+    atlas_page.open_world_tool("#btn-climate-lab")
+    panel = page.locator("#climate-lab-panel")
     panel.wait_for(state="visible")
     page.wait_for_function(
         "document.getElementById('climate-adjust-rain-note').textContent.includes('mm')")
@@ -104,7 +104,7 @@ def test_more_rain_over_the_whole_planet_keeps_the_terrain_and_shows_what_change
 
     # The review: what changed, and that the ground did not.
     if not panel.is_visible():
-        atlas_page.open_world_tool("#btn-climate-adjust")
+        atlas_page.open_world_tool("#btn-climate-lab")
     review = page.locator("#climate-adjust-review")
     page.wait_for_function(
         "document.getElementById('climate-adjust-review').textContent.includes('What changed')",

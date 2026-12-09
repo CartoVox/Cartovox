@@ -163,8 +163,9 @@ def test_every_tool_says_what_it_operates_on():
     assert kinds.pop("render-studio") == "drawing"
     # The Nations panel's waiting edits are the Sculptor's pending list.
     assert kinds.pop("nations-panel") == "world"
-    # Applying the Climate panel rebuilds the world with its new climate (Delta V15).
-    assert kinds.pop("climate-adjust-panel") == "world"
+    # Applying a change in the Climate place rebuilds the world (UF21 merged the
+    # old Rain and warmth panel into the Climate Lab's one place).
+    assert kinds.pop("climate-lab-panel") == "world"
     # Regions of your own save at once and change what the world's regions are (1.0).
     assert kinds.pop("regions-panel") == "world"
     assert set(kinds.values()) == {"view"}
@@ -214,7 +215,8 @@ def test_every_tool_says_what_it_operates_on():
     # 1.1.2 adds Explore in 3D for flat worlds and the ringworld arch view.
     assert "btn-flat-explore3d" in result["grouped"]
     assert "btn-ringworld-arch" in result["grouped"]
-    assert len(set(result["grouped"])) == result["tools"] == 33
+    # UF21 merged the old Climate tile into the Climate Lab's one place.
+    assert len(set(result["grouped"])) == result["tools"] == 32
     # Closer maps after Inspect and Artwork after Viewing, so the three
     # columns hold ten tiles each (owner, 27 Nov).
     assert result["groups"] == ["Inspect", "Closer maps", "Viewing", "Artwork",

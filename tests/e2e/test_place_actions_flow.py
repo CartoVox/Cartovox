@@ -69,7 +69,7 @@ def test_tools_are_grouped_by_task_and_a_pin_keeps_one_beside_the_next(atlas_pag
     page.locator("#btn-climate-lab").click()
     lab = page.locator("#climate-lab-panel")
     expect(lab).to_be_visible()
-    expect(lab.locator(".world-tool-scope")).to_have_text("")
+    expect(lab.locator(".world-tool-scope")).to_have_text("Edits the world")
     lab.get_by_role("button", name="Keep open", exact=True).click()
     expect(lab.locator(".world-tool-pin")).to_have_attribute("aria-pressed", "true")
 

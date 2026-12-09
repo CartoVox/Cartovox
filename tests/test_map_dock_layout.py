@@ -213,7 +213,7 @@ def test_recent_tool_close_is_clear_and_keyboard_accessible(page):
     remove = recent.locator('.map-tool-tab-forget')
     assert current.get_attribute('data-tool') == 'weather-year-panel'
     assert current.locator('.map-tool-tab-forget').count() == 0
-    assert remove.get_attribute('aria-label') == 'Close Climate Lab tab'
+    assert remove.get_attribute('aria-label') == 'Close Climate tab'
     assert remove.locator('use').count() == 0
     assert remove.text_content() == '×'
     assert remove.get_attribute('tabindex') == '0'

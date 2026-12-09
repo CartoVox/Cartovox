@@ -79,21 +79,21 @@ def test_essentials_keeps_the_maps_a_world_is_read_from():
 
 def test_the_instruments_that_read_the_map_stay_and_the_laboratories_wait():
     """Measure, the lore overlay, the regional lens, turn and zoom are how
-    you read a map. The climate lab and Planet Advisor interrogate the planet
-    behind it, which is exactly what a world that is not a planet does not
-    need."""
+    you read a map. The Climate place is kept (rain and warmth are a world
+    edit, not a laboratory), while the specialty labs and Planet Advisor
+    wait, which is what a world that is not a planet does not need."""
     result = _run("""
       const ask = id => depth.hides('tool', id, 'essentials');
       return {
         kept: ['btn-map-measure', 'btn-lore-overlay', 'btn-region-lens',
                'btn-turn-world', 'btn-zoom-in', 'btn-report-map'].map(ask),
-        held: ['btn-climate-explain', 'btn-climate-lab', 'btn-weather-year',
-               'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab',
-               'btn-planet-advisor', 'btn-cataclysm-lab'].map(ask),
+        held: ['btn-climate-explain', 'btn-weather-year', 'btn-director-audit',
+               'btn-erosion-lab', 'btn-coast-lab', 'btn-planet-advisor',
+               'btn-cataclysm-lab'].map(ask),
       };
     """)
     assert result["kept"] == [False] * 6, "reading the map is not a bell or a whistle"
-    assert result["held"] == [True] * 8
+    assert result["held"] == [True] * 7
 
 
 def test_what_an_author_writes_with_survives_essentials():

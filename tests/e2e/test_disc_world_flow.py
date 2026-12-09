@@ -71,13 +71,13 @@ def _tools_read_the_disc(atlas_page):
     page.locator("#btn-close-deposits").click()
     # The Climate panel moves the disc's rings; under a sun over the hub only
     # its warm band, since that sun always warms the hub.
-    atlas_page.open_world_tool("#btn-climate-adjust")
+    atlas_page.open_world_tool("#btn-climate-lab")
     page.locator("#climate-adjust-disc").wait_for(state="visible")
     assert page.locator("#climate-adjust-disc-warm").get_attribute("aria-disabled") == "true"
     page.locator("#climate-adjust-disc-band").select_option("narrow")
     assert page.locator("#btn-climate-adjust-apply").is_enabled()
     page.locator("#btn-climate-adjust-reset").click()
-    page.locator("#btn-close-climate-adjust").click()
+    page.locator("#btn-close-climate-lab").click()
     # The Advisor asks of the disc's rings, not of its latitudes.
     atlas_page.open_world_tool("#btn-planet-advisor")
     page.locator('#planet-advisor-body [data-tip*="distance from the hub"]').first.wait_for(
