@@ -49,3 +49,18 @@ def test_click_hex_stamp_override_and_undo_in_hexcrawl_modal(atlas_page):
     assert page.locator("#hexcrawl-key-poi").input_value() == ""
     assert page.locator("#hexcrawl-key-terrain").input_value() == ""
     assert not page.locator("#hexcrawl-key-colour-on").is_checked()
+
+
+@pytest.mark.viewports('compact', reason='The download list must fit the German format names at phone width')
+def test_hexcrawl_download_choices_fit(atlas_page):
+    from clipped_text import scan
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    open_world_export_formats(page)
+    page.locator('#btn-dl-hexcrawl').click()
+    picker = page.locator('#hexcrawl-format')
+    for value in picker.locator('option').evaluate_all('options => options.map(o => o.value)'):
+        picker.select_option(value)
+        assert not [row for row in scan(page) if row['selector'] == '#hexcrawl-format']

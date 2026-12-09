@@ -186,3 +186,14 @@ def test_two_measurements_stay_drawn_and_survive_a_reload(atlas_page):
     assert page.evaluate(
         "Object.keys(localStorage).filter(k => k.startsWith('cartovox.mapMeasurements.v1.'))"
     ) == []
+
+
+@pytest.mark.viewports('laptop', reason='A translated setup instruction shares the map readout with coordinates')
+def test_measurement_instruction_fits_the_readout(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    atlas_page.open_world_tool('#btn-map-measure')
+    instruction = page.locator('#map-mouse-coords')
+    expect(instruction).to_contain_text('Messung')
+    assert instruction.evaluate('e => e.scrollWidth <= e.clientWidth + 1')

@@ -1605,8 +1605,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
    the tooltip. */
 :where(body.world-workspace-ready) #tab-studio .world-readout-line {
   display: grid;
-  grid-template-columns: fit-content(100%) minmax(0, 1fr);
-  grid-template-rows: repeat(2, calc(var(--text-xs) * 1.35));
+  grid-template-columns: fit-content(90%) minmax(0, 1fr);
+  grid-template-rows: calc(var(--text-xs) * 1.35) minmax(calc(var(--text-xs) * 1.35), auto);
   font: 400 var(--text-xs)/1.35 var(--mono);
   align-items: center;
   order: 1;
@@ -1659,6 +1659,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 
 :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-mouse-coords {
   grid-area: 2 / 1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
 }
 
 /* The measured ruler must not shrink; only its optional location caption

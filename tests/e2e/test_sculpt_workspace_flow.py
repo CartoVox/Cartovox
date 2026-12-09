@@ -321,6 +321,10 @@ def test_sculpt_catalogue_and_picker_follow_the_interface_language(atlas_page):
         assert page.locator('#sculpt-tool-select optgroup').evaluate_all(
             'groups => groups.map(group => group.label)') == expected['groups']
         assert search.input_value() == 'nonexistent'
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'pt'}})")
+    catalogue.locator('button').first.click()
+    assert page.locator('.sculpt-task-nav button').evaluate_all(
+        'buttons => buttons.every(b => b.scrollWidth <= b.clientWidth + 1)')
 
 
 @pytest.mark.viewports('compact', reason='German tool names must fit beside the settings at phone width')
