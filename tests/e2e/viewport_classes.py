@@ -417,6 +417,7 @@ LOGIC = frozenset({
     "test_hot_ground_flow.py",
     "test_illustrated_look_flow.py",
     "test_import_audit_flow.py",
+    "test_import_export_page_flow.py",
     "test_import_mountain_guide_flow.py",
     "test_import_oblique_named_flow.py",
     "test_import_outcomes_flow.py",

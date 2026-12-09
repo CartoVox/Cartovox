@@ -22,7 +22,7 @@ def _open(page, *, via_formats=False):
         page.locator("#btn-export-dropdown").click()
         page.locator("#export-intent-engine").click()
         page.locator('[data-export-format="btn-dl-layer-zip"]').click()
-    dialog = page.locator("#export-layers-dialog")
+    dialog = page.locator("#import-export-page")
     expect(dialog).to_be_visible()
     return dialog
 
@@ -68,8 +68,9 @@ def test_custom_layer_choice_and_live_localized_layout(atlas_page):
     files = dialog.locator('[data-layer-preset="files"]')
     expect(files).to_have_attribute("aria-pressed", "true")
 
-    for language, title in (("en", "Layer ZIP"), ("de", "Ebenen-ZIP"), ("fr", "ZIP de calques"),
-                            ("es", "ZIP de capas"), ("pt", "ZIP de camadas"), ("pl", "ZIP z warstwami")):
+    for language, title in (("en", "Import and export"), ("de", "Importieren und exportieren"),
+                            ("fr", "Importer et exporter"), ("es", "Importar y exportar"),
+                            ("pt", "Importar e exportar"), ("pl", "Importuj i eksportuj")):
         page.evaluate("language => { window.atlasAppSettings.set({appearance: {language}}); }", language)
         expect(dialog.locator("h3")).to_have_text(title, timeout=30_000)
         expect(files).to_have_attribute("aria-pressed", "true")
@@ -77,7 +78,7 @@ def test_custom_layer_choice_and_live_localized_layout(atlas_page):
             page.set_viewport_size({"width": width, "height": height})
             page.evaluate("async () => { await document.fonts.ready; }")
             rows = page.evaluate(SCAN, {
-                "candidates": f"#export-layers-dialog :is({CANDIDATES}), #export-layers-grid-note",
+                "candidates": f"#import-export-page :is({CANDIDATES}), #export-layers-grid-note",
                 "userText": [],
             })
             clipped = [row for row in rows if "export-layer" in row["selector"]]
