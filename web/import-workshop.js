@@ -2458,9 +2458,9 @@
               </label>
               ${renderOceanMargin(data.placement)}
               <label class="composer-field"><span data-i18n="Outside your map">Outside your map</span>
-                <select data-import-fill>
-                  <option value="generated" ${cleanup.completion_fill === 'generated' ? 'selected' : ''} data-i18n="Generate more continents and oceans">Generate more continents and oceans</option>
-                  <option value="ocean" ${cleanup.completion_fill === 'ocean' ? 'selected' : ''} data-i18n="Ocean only">Ocean only</option>
+                <select data-import-fill data-tip="Choose what surrounds the imported coastline.">
+                  <option value="generated" ${cleanup.completion_fill === 'generated' ? 'selected' : ''} title="Generate land and sea beyond the edges of your map." data-i18n-attrs="title" data-i18n="Generate more continents and oceans">Generate more continents and oceans</option>
+                  <option value="ocean" ${cleanup.completion_fill === 'ocean' ? 'selected' : ''} title="Fill the area beyond your map with ocean." data-i18n-attrs="title" data-i18n="Ocean only">Ocean only</option>
                 </select>
               </label>
               <label class="composer-field import-range-field">

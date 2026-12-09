@@ -460,7 +460,7 @@
         const select = doc.getElementById?.('history-saved');
         if (!select) return rows;
         select.innerHTML = rows.map(row =>
-          `<option value="${row.id}"${row.id === activeId ? ' selected' : ''}>${historyLabel(row)}</option>`
+          `<option value="${row.id}" title="Open this saved run to inspect its maps and eras." data-i18n-attrs="title"${row.id === activeId ? ' selected' : ''}>${historyLabel(row)}</option>`
         ).join('');
         select.disabled = !rows.length;
         const field = select.closest?.('.history-saved-field');
