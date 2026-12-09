@@ -864,7 +864,8 @@ for (const card of document.querySelectorAll('[data-earth-card]')) {
   // The status line is live text, not a data-i18n node: say the estimate
   // again in the language the reader just switched to, from the answer
   // already held.
-  document.addEventListener('atlas:interface-language-changed', () => {
+  window.addEventListener('atlas:interface-language-changed', () => {
+    if (!card.earthPreview && card.querySelector('[data-earth-region]')?.value !== 'box') return;
     import('./real-earth.js').then(module => module.resay(card)).catch(() => {});
   });
 }

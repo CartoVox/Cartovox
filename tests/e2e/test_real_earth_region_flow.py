@@ -73,7 +73,7 @@ def _wait_for(predicate, page, timeout=30_000):
     return predicate()
 
 
-@pytest.mark.viewports('desktop', 'compact')
+@pytest.mark.viewports('desktop', 'laptop')
 def test_region_feedback_follows_the_current_box_and_language(atlas_page):
     page = atlas_page.page
     card = _open_create(page, atlas_page)
@@ -101,6 +101,7 @@ def test_region_feedback_follows_the_current_box_and_language(atlas_page):
     assert not requests
     page.evaluate("atlasAppSettings.set({appearance:{language:'en'}})")
     expect(reading).to_have_text(limits)
+    expect(reading).to_have_attribute('lang', 'en')
     card.locator('[data-earth-edge=north]').fill('41')
     expect(reading).to_contain_text('41°N')
 

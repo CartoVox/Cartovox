@@ -174,6 +174,7 @@ function updateBoxReading(card) {
   const caption = card.querySelector('[data-earth-box-reading]');
   const box = boxOf(card);
   if (!caption) return;
+  caption.lang = document.documentElement.lang;
   caption.textContent = box
     ? t('Box: {west} to {east}, {south} to {north}', {
       west: degree(box.west, 'E', 'W'), east: degree(box.east, 'E', 'W'),
