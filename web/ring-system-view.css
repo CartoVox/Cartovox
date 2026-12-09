@@ -1,0 +1,200 @@
+/* 3D Ring System View (web/ring-system-view.js, K10b).
+   Uses only declared design-system tokens so every theme (dark, light,
+   custom) and density renders cleanly with zero clipped text. */
+@layer workspaces {
+  #ring-system-view[hidden] { display: none; }
+  #ring-system-view {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    overflow: hidden;
+    background: var(--bg-sunken);
+    user-select: none;
+  }
+
+  #ring-system-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: grab;
+  }
+  #ring-system-canvas:active { cursor: grabbing; }
+  #ring-system-canvas:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
+  }
+
+  /* While the 3D System view owns the stage, tuck away 2D-only map furniture
+     so the rings stand unobstructed; the author can still toggle the ring card
+     on top at any time. */
+  body.ring-system-view-open #map-container,
+  body.ring-system-view-open .world-map-input-tools,
+  body.ring-system-view-open #map-scale,
+  body.ring-system-view-open #map-minimap,
+  body.ring-system-view-open #map-legend {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  body.ring-system-view-open:not(.ring-system-card-over) #tab-studio #flat-world-card {
+    display: none;
+  }
+  body.ring-system-view-open.ring-system-card-over #tab-studio #flat-world-card {
+    z-index: 5;
+  }
+
+  /* System view toggle inside the ring picker bar. */
+  #tab-studio .ring-system-view-toggle {
+    white-space: normal;
+  }
+  #tab-studio .ring-system-view-toggle[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--ink-inverse);
+    font-weight: 600;
+  }
+
+  /* Floating hover readout for the ring under the pointer. */
+  .ring-system-tooltip[hidden] { display: none; }
+  .ring-system-tooltip {
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    max-width: min(320px, calc(100% - 2 * var(--space-3)));
+    padding: var(--space-2) var(--space-3);
+    background: var(--bg-panel);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--r-md);
+    color: var(--ink);
+    box-shadow: var(--shadow-3);
+    display: grid;
+    gap: var(--space-1);
+  }
+  .ring-system-tooltip-name {
+    font: 600 var(--text-sm)/1.3 var(--sans);
+    color: var(--ink);
+    white-space: normal;
+  }
+  .ring-system-tooltip-meta {
+    font: 400 var(--text-xs)/1.35 var(--sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+    white-space: normal;
+  }
+  .ring-system-tooltip-hint {
+    font: 500 var(--text-xs)/1.25 var(--sans);
+    color: var(--accent);
+    white-space: normal;
+  }
+
+  /* Simplified-fallback notice (Safe graphics / no WebGL2 / context lost). */
+  .ring-system-notice[hidden] { display: none; }
+  .ring-system-notice {
+    position: absolute;
+    z-index: 4;
+    top: 112px;
+    left: var(--space-3);
+    margin: 0;
+    max-width: min(440px, calc(100% - 2 * var(--space-3)));
+    padding: var(--space-1) var(--space-2);
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    color: var(--ink-2);
+    font: 400 var(--text-xs)/1.35 var(--sans);
+    white-space: normal;
+  }
+
+  /* Docked bottom time & view control bar. */
+  .ring-system-controls {
+    position: absolute;
+    z-index: 4;
+    left: var(--space-3);
+    right: var(--space-3);
+    bottom: calc(var(--world-bar-clearance, 57px) + var(--space-2));
+    margin-inline: auto;
+    max-width: min(960px, calc(100% - 2 * var(--space-3)));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r-md);
+    color: var(--ink);
+    box-shadow: var(--shadow-3);
+  }
+  .ring-system-controls-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+  }
+  .ring-system-time-group {
+    flex: 1 1 360px;
+  }
+  .ring-system-scrubber {
+    flex: 1 1 120px;
+    min-width: 96px;
+    accent-color: var(--accent);
+  }
+  .ring-system-speed {
+    font: 400 var(--text-xs)/1.3 var(--sans);
+    padding: var(--space-1) var(--space-2);
+    background: var(--bg-raised);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--r-sm);
+    max-width: 100%;
+  }
+  .ring-system-date {
+    font: 500 var(--text-xs)/1.3 var(--mono);
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+    white-space: normal;
+    min-width: 0;
+  }
+  .ring-system-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font: 400 var(--text-xs)/1.3 var(--sans);
+    color: var(--ink-2);
+    cursor: pointer;
+    white-space: normal;
+  }
+  .ring-system-toggle input {
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .ring-system-controls .btn {
+    white-space: normal;
+  }
+  .ring-system-card-default {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    color: var(--ink-2);
+    cursor: pointer;
+    white-space: normal;
+  }
+  .ring-system-card-default[hidden] { display: none; }
+
+  @media (max-width: 899px) {
+    .ring-system-controls {
+      bottom: calc(var(--world-bar-clearance, 57px) + var(--space-1));
+      padding: var(--space-1) var(--space-2);
+      gap: var(--space-1);
+    }
+    .ring-system-time-group {
+      flex: 1 1 100%;
+    }
+    .ring-system-controls-group {
+      gap: var(--space-1);
+    }
+  }
+}
