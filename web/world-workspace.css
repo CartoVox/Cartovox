@@ -2990,3 +2990,97 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
     display: none;
   }
 }
+
+@layer overrides {
+.studio-layout {
+  --dock-left: 0px; --dock-right: 0px; --dock-bottom: 0px;
+  --dock-desk-left: 0px; --dock-desk-right: 0px; --dock-desk-bottom: 0px;
+}
+[data-panel-dock], .panel-dock-tabs, .panel-dock-guides {
+  --panel-x: 0px; --panel-y: 0px; --panel-w: auto; --panel-h: auto;
+}
+/* The camera still belongs to the viewport. Keep the command bar on the desk
+   where it was before a panel opened, so its controls do not get squeezed
+   into a narrow strip beside the workbench. */
+#app #tab-studio .has-panel-docks #map-viewport {
+  position: absolute; inset: 0 var(--dock-right, 0px) var(--dock-bottom, 0px) var(--dock-left, 0px);
+  width: auto; height: auto; min-height: 0;
+}
+#app #tab-studio .has-panel-docks #map-container { inset: 0; width: auto; height: auto; min-height: 0; }
+#app #tab-studio .has-panel-docks #map-viewport > .map-dock-layout {
+  position: fixed;
+  left: calc(var(--dock-desk-left) + var(--world-workspace-inset));
+  right: calc(var(--dock-desk-right) + var(--world-workspace-inset));
+  bottom: calc(var(--dock-desk-bottom) + var(--world-workspace-inset));
+}
+#app [data-panel-dock], .panel-dock-tabs, .panel-dock-guides {
+  position: fixed; box-sizing: border-box;
+  inset: var(--panel-y) auto auto var(--panel-x);
+  width: var(--panel-w); height: var(--panel-h);
+  min-width: 0; min-height: 0; max-width: none; max-height: none;
+  margin: 0; transform: none;
+}
+#app [data-panel-dock] {
+  z-index: 18; overflow: auto; overscroll-behavior: contain;
+}
+#app [data-panel-dock].panel-dock-inactive { visibility: hidden; pointer-events: none; }
+#app #tab-studio [data-panel-dock="floating"]:focus-within,
+#app #tab-studio .is-panel-dragging { z-index: 20; }
+#app .map-panel-handle { cursor: grab; touch-action: none; }
+#app .map-panel-grip { display: inline-grid; place-items: center; touch-action: none; }
+#app [data-panel-dock].is-panel-folded { height: auto; max-height: var(--panel-h); }
+#app [data-panel-dock].is-panel-folded > :not(.map-panel-handle) { display: none; }
+#app #tab-studio #editor-toolbar[data-panel-dock]:not(.is-minimized) .sculpt-workarea {
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+}
+#app #tab-studio #editor-toolbar[data-panel-dock="bottom"] .sculpt-workarea {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+}
+#app #tab-studio #editor-toolbar[data-panel-dock="bottom"] .sculpt-tool-group .tool-group {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
+#app #tab-studio #editor-toolbar[data-panel-dock] { scrollbar-gutter: auto; }
+.panel-dock-tabs {
+  z-index: 19; display: flex; overflow-x: auto; background: var(--dock-bg);
+}
+.panel-dock-tabs[hidden] { display: none; }
+.panel-dock-tabs button {
+  flex: 1 0 auto; padding-inline: var(--space-2); color: var(--dock-ink); background: var(--dock-bg);
+  border: 1px solid var(--dock-line);
+}
+.panel-dock-tabs button[aria-pressed="true"] { border-bottom-color: var(--focus-ring); }
+.panel-dock-guides { z-index: 28; pointer-events: none; }
+.panel-dock-guides span {
+  position: absolute; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--dock-line-strong); border-radius: var(--r-md);
+  background: var(--dock-bg); color: var(--dock-ink); box-shadow: var(--shadow-2);
+}
+.panel-dock-guides .active { background: var(--accent); color: var(--ink-inverse); outline: 2px solid var(--focus-ring); }
+.panel-dock-guides [data-zone="left"] { left: 0; top: 42%; }
+.panel-dock-guides [data-zone="right"] { right: 0; top: 42%; }
+.panel-dock-guides :is([data-zone="floating"],[data-zone="half"]) { left: 50%; top: 45%; transform: translate(-50%,-50%); }
+.panel-dock-guides :is([data-zone="bottom"],[data-zone="peek"]) { left: 50%; bottom: 0; transform: translateX(-50%); }
+.panel-dock-guides [data-zone="full"] { left: 50%; top: 0; transform: translateX(-50%); }
+@media (max-width: 899px), (max-height: 620px) {
+  /* Short sheets use a single scroll surface: even the last setting and
+     commit action can be reached when only the header initially fits. */
+  #app #tab-studio #editor-toolbar[data-panel-dock]:not(.is-minimized) > .sculptor-body {
+    position: static; display: block; overflow: visible; height: auto;
+  }
+  #app #tab-studio #editor-toolbar[data-panel-dock]:not(.is-minimized) :is(.sculpt-workarea,.sculpt-inspector,.sculpt-scroll-content,.sculpt-palette) {
+    overflow: visible; height: auto; max-height: none;
+  }
+  #app #tab-studio #editor-toolbar[data-panel-dock] > summary { position: static; }
+}
+}
+
+@layer overrides {
+#app .map-instrument-heading {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-width: 0;
+}
+#app .map-minimap .map-instrument-heading {
+  position: relative; z-index: 1; padding-inline: var(--space-1); background: var(--dock-bg);
+}
+#app .map-minimap:not([data-panel-dock]) .map-instrument-heading { padding-right: var(--space-5); }
+#app [data-panel-dock].is-panel-dragging { transition: none; }
+}

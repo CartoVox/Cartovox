@@ -153,8 +153,12 @@
        band along the bottom of the map, so its bottom does not move when the
        key grows). The grip stands a little above the bar and stays inside
        the map too. */
+    function deskBounds() {
+      return (host.closest('.studio-layout.has-panel-docks') || host).getBoundingClientRect();
+    }
+
     function frame() {
-      const hostBox = host.getBoundingClientRect();
+      const hostBox = deskBounds();
       const hudBox = hud.getBoundingClientRect();
       const width = dock.offsetWidth;
       const height = dock.offsetHeight;
@@ -443,7 +447,7 @@
         }
         return;
       }
-      const hostBox = host.getBoundingClientRect();
+      const hostBox = deskBounds();
       const barBox = dock.getBoundingClientRect();
       const rise = grip ? Math.max(0, -grip.offsetTop) : 0;
       const rail = el('world-task-rail')?.getBoundingClientRect();
@@ -531,7 +535,7 @@
       // separate prevents a class legend from resizing the map library.
       const layout = host.closest('.studio-layout');
       if (layout) {
-        const hostBox = box?.hostBox || host.getBoundingClientRect();
+        const hostBox = box?.hostBox || deskBounds();
         const hudBox = box?.hudBox || hud.getBoundingClientRect();
         const planet = el('world-planet')?.getBoundingClientRect();
         const obstacles = planet?.width ? [readout, corner].map(part => part?.getBoundingClientRect()) : [];

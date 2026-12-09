@@ -1556,7 +1556,7 @@
       // Moved by its header and folded to its title and controls
       // (map-panel-move.js), like the tool drawers beside it.
       win.AtlasMapPanelMove?.install?.(doc, win)?.attach(hd.card, {
-        key: 'map-hd-card', head, onChange: syncCardClearance });
+        key: 'map-hd-card', head, home: 'right', onChange: syncCardClearance });
 
       ['pointerdown', 'mousedown', 'click', 'wheel', 'dblclick'].forEach(type => {
         hd.card.addEventListener(type, event => event.stopPropagation());
