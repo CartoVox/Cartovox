@@ -551,3 +551,14 @@ def test_cross_ring_token_door_uses_the_entrys_ring_and_local_key():
         return {available, afterFailure, opened};
     """)
     assert result == {"available": True, "afterFailure": 0, "opened": [["outer", "writer-7", "Twins"]]}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_body_dossier_reads_its_own_source_map_and_figures():
+    result = _run(DOSSIER + HARNESS + """
+        dossier.ring_id = 'planet';
+        await controller.open('cities:C1');
+        return {files:calls.filter(url => url.includes('/file/')), html:content.innerHTML};
+    """)
+    assert result["files"] == ["/api/worlds/w1/file/codex/_generated/cities/Zhargundbar.md?ring=planet"]
+    assert "/file/city_plans/C1-z.png?ring=planet" in result["html"]

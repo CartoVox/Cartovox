@@ -62,7 +62,7 @@
             if (state.activeWorldId !== worldId) return false;
             if (!await services.manuscriptDomain.flush()) return false;
             if (ring_id && state.activeWorldData?.ring_system?.active_ring_id !== ring_id) {
-              await window.AtlasFlatWorldMap?.instance?.selectRing(ring_id);
+              await window.AtlasFlatWorldMap?.instance?.switchRing(ring_id, { worldId, restoreTab: false });
               if (state.activeWorldId !== worldId || state.activeWorldData?.ring_system?.active_ring_id !== ring_id) return false;
             }
             if (!await services.manuscriptDomain.load({ force: true })) return false;

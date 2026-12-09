@@ -78,6 +78,10 @@
   /* The night sky's chart, or one constellation picked out on its
      hemisphere (world/star_chart.py), drawn as the night sky. */
   const STAR_CHART_RE = /^star-chart:(north|south|both)(?::([A-Za-z0-9_-]{1,24}))?$/;
+  function onBody(url, ringId) {
+    return url && ringId ? `${url}${url.includes('?') ? '&' : '?'}ring=${encodeURIComponent(ringId)}` : url;
+  }
+
   function figureUrl(worldId, path) {
     const clean = String(path || '').trim();
     const chart = STAR_CHART_RE.exec(clean);
@@ -113,7 +117,7 @@
      word (GET tongues/say), with how it sounds and the line written in the
      tongue's script (GET tongues/figure kind=line). ``insert`` places the
      script as a chapter figure when a chapter is open. */
-  async function sayInTongue({ worldId, button, insert = null, escapeHtml: escape }) {
+  async function sayInTongue({ worldId, ringId, button, insert = null, escapeHtml: escape }) {
     const section = button?.closest?.('[data-ms-section="say"]');
     const field = section?.querySelector?.('[data-tongue-say-text]');
     const result = section?.querySelector?.('[data-tongue-say-result]');
@@ -129,13 +133,13 @@
     if (button.getAttribute('aria-busy') === 'true') return null;
     button.setAttribute('aria-busy', 'true');
     try {
-      const response = await fetch(`${base}/say?${query}${asFigure ? '&figure=1' : ''}`);
+      const response = await fetch(onBody(`${base}/say?${query}${asFigure ? '&figure=1' : ''}`, ringId));
       const body = await response.json().catch(() => ({}));
       if (!response.ok) { result.innerHTML = `<p class="side-note is-error">${esc(body.error || t('The line could not be said.'))}</p>`; return null; }
       if (asFigure) { insert?.(body.path, body.caption); return body; }
       const orders = { SVO: t('Subject, verb, object'), SOV: t('Subject, object, verb'), VSO: t('Verb, subject, object') };
       const words = (body.words || []).map(row => `<li><span>${esc(row.english)}</span> <strong data-i18n-ignore>${esc(row.word)}</strong>${row.name ? ` <small>${esc(t('a name, kept as written'))}</small>` : row.root ? ` <small>${esc(t('the tongue’s own root'))}</small>` : ` <small>${esc(t('invented'))}</small>`}</li>`).join('');
-      const svg = `${base}/figure?${query}&kind=line`;
+      const svg = onBody(`${base}/figure?${query}&kind=line`, ringId);
       const speaker = globalThis.CartoVoxTongueVoice?.buttonHtml?.({ text: body.line, tongue }) || '';
       result.innerHTML = `<p class="tongue-say-line"><strong data-i18n-ignore>${esc(body.line)}</strong>${speaker}</p>
         <p class="side-note">${esc(t('Said: {sound}', { sound: body.say }))}</p>
@@ -1397,7 +1401,8 @@
       let markdown = '';
       let failed = false;
       try {
-        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(page.path)}`);
+        const response = await request(onBody(`/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(page.path)}`,
+          page.ring_id || view.dossier?.ring_id));
         if (!response.ok) failed = true;
         else markdown = await response.text();
       } catch (error) {
@@ -1464,11 +1469,12 @@
       return searchWorld(view.index, [], query, view.group === 'pages' ? '' : view.group, query ? 20 : 40);
     }
 
-    function paint() {
+    function paint(dossier = view.dossier) {
+      const ringId = dossier?.ring_id;
       return renderers({
-        escapeHtml, figureSrc: path => figureUrl(view.worldId, path), canInsertFigure: false, openAll: true,
-        fileSrc: path => loreFileUrl(view.worldId, path),
-        tongueFigureSrc: (kind, tongue) => tongueFigureUrl(view.worldId, kind, tongue),
+        escapeHtml, figureSrc: path => onBody(figureUrl(view.worldId, path), ringId), canInsertFigure: false, openAll: true,
+        fileSrc: path => onBody(loreFileUrl(view.worldId, path), ringId),
+        tongueFigureSrc: (kind, tongue) => onBody(tongueFigureUrl(view.worldId, kind, tongue), ringId),
         canAddCharacter: typeof request === 'function', canRoll: true,
       });
     }
@@ -1850,7 +1856,7 @@
        section when that section is facts alone; the body then starts at the
        second. Also used for every page of a printed kind. */
     function articleBodyHtml(draw, dossier) {
-      const infobox = draw.infoboxHtml(dossier, { mapSrc: worldMapUrl(view.worldId) });
+      const infobox = draw.infoboxHtml(dossier, { mapSrc: onBody(worldMapUrl(view.worldId), dossier.ring_id) });
       const moved = infobox && infoboxSection(dossier);
       const shown = moved ? { ...dossier, sections: dossier.sections.slice(1) } : dossier;
       return {
@@ -2032,7 +2038,7 @@
       if (jumpToSection(event, target)) return true;
       const say = event.target?.closest?.('[data-tongue-say-go]');
       if (say && target?.contains?.(say)) {
-        sayInTongue({ worldId: view.worldId, button: say, escapeHtml });
+        sayInTongue({ worldId: view.worldId, ringId: view.dossier?.ring_id, button: say, escapeHtml });
         return true;
       }
       // The Compendium's home and the pager open entries from any page.
@@ -2286,7 +2292,6 @@
       if (!worldId || !rows.length || rows.length > PRINT_KIND_LIMIT) return null;
       const label = button?.textContent || '';
       if (button) button.disabled = true;
-      const draw = paint();
       const pages = new Array(rows.length);
       let done = 0;
       let next = 0;
@@ -2302,6 +2307,7 @@
             if (dossier) preview.dossiers.set(id, dossier);
           }
           if (dossier) {
+            const draw = paint(dossier);
             pages[at] = `<article class="gazetteer-article compendium-print-page"><header>${draw.headerHtml(dossier, { arms: false, voice: false })}</header>${articleBodyHtml(draw, dossier).html}</article>`;
           }
           done += 1;
@@ -2353,7 +2359,7 @@
       const kind = said?.kind_label || entry?.kind_label || '';
       const subtitle = said?.subtitle || subtitleOf(entry);
       const arms = card ? (card.arms ? { path: card.arms } : null) : (said?.figures || []).find(row => row.kind === 'arms');
-      const armsSrc = arms ? figureUrl(view.worldId, arms.path) : null;
+      const armsSrc = arms ? onBody(figureUrl(view.worldId, arms.path), dossier?.ring_id || entry?.ring_id) : null;
       const facts = card ? card.facts || [] : (said ? (infoboxSection(said) || said.sections?.[0]) : null)?.facts || [];
       return `${armsSrc ? `<img class="gazetteer-preview-arms" src="${escapeHtml(armsSrc)}" alt="">` : ''}
         <p class="gazetteer-preview-kind">${escapeHtml(t(kind))}</p>
@@ -2576,7 +2582,7 @@
       if (!id || indexStale(worldId)) return;
       const fill = dossier => {
         const arms = (dossier?.figures || []).find(row => row.kind === 'arms');
-        const src = arms ? figureUrl(worldId, arms.path) : null;
+        const src = arms ? onBody(figureUrl(worldId, arms.path), dossier?.ring_id) : null;
         const slot = featured.querySelector('.compendium-home-featured-arms');
         if (src && slot) slot.innerHTML = `<img src="${escapeHtml(src)}" alt="${escapeHtml(sayAll(arms).label || '')}">`;
       };
