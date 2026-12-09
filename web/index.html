@@ -9363,8 +9363,8 @@
                 </select>
                 <span class="manuscript-format-gap"></span>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="suggest" aria-pressed="false" title="Suggest: what you type and delete is kept as a suggestion to accept or reject" data-i18n="Suggest" data-i18n-attrs="title">Suggest</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="undo" title="Undo (Ctrl/Cmd+Z)" data-i18n="Undo" data-i18n-attrs="title">Undo</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="redo" title="Redo (Ctrl/Cmd+Shift+Z)" data-i18n="Redo" data-i18n-attrs="title">Redo</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="undo" title="Take back the most recent edit in this editor (Ctrl/Cmd+Z)." data-i18n="Undo" data-i18n-attrs="title">Undo</button>
+                <button type="button" class="btn btn-ghost btn-sm" data-format="redo" title="Restore the edit you most recently undid in this editor (Ctrl/Cmd+Shift+Z)." data-i18n="Redo" data-i18n-attrs="title">Redo</button>
               </div>
               <div class="manuscript-suggest-bar hidden" id="manuscript-suggest-bar" role="group" aria-label="Suggestions" data-i18n-attrs="aria-label">
                 <span class="manuscript-suggest-count" id="manuscript-suggest-count" role="status" aria-live="polite"></span>
@@ -11628,10 +11628,10 @@
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-tool-edit" aria-pressed="false" title="Edit (E): drag points; hollow midpoints add, double-click removes" data-i18n="Edit" data-i18n-attrs="title">Edit</button>
             <button type="button" class="btn btn-ghost btn-sm import-viewer-land" id="import-viewer-tool-land" aria-pressed="true" title="Land (L): outline a coast; click for corners, drag for detail" data-i18n-attrs="title" data-i18n="Land">Land <b id="import-viewer-outline-count" class="world-canvas-count" hidden></b></button>
             <button type="button" class="btn btn-ghost btn-sm import-viewer-water" id="import-viewer-tool-water" aria-pressed="false" title="Water (W): outline a lake or inland sea inside land" data-i18n="Water" data-i18n-attrs="title">Water</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-close-outline" disabled title="Close outline (Enter)" data-i18n="Close outline" data-i18n-attrs="title">Close outline</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-delete" disabled title="Delete outline (Delete)" data-i18n="Delete outline" data-i18n-attrs="title">Delete outline</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-undo" title="Undo (Ctrl/Cmd+Z)" data-i18n="Undo" data-i18n-attrs="title">Undo</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-redo" disabled title="Redo (Ctrl/Cmd+Shift+Z)" data-i18n="Redo" data-i18n-attrs="title">Redo</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-close-outline" disabled title="Join the last tracing point to the first to finish this outline (Enter)." data-i18n="Close outline" data-i18n-attrs="title">Close outline</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-delete" disabled title="Remove the selected outline from the tracing (Delete)." data-i18n="Delete outline" data-i18n-attrs="title">Delete outline</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-undo" title="Take back the most recent edit in this editor (Ctrl/Cmd+Z)." data-i18n="Undo" data-i18n-attrs="title">Undo</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-redo" disabled title="Restore the edit you most recently undid in this editor (Ctrl/Cmd+Shift+Z)." data-i18n="Redo" data-i18n-attrs="title">Redo</button>
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-clear" disabled title="Discard every outline" data-i18n="Clear" data-i18n-attrs="title">Clear</button>
           </div>
         </div>
@@ -11697,7 +11697,7 @@
               <button type="button" class="btn btn-ghost btn-sm" id="import-names-accept-sure" title="Names read at least 90% surely" data-i18n="Accept the sure ones" data-i18n-attrs="title">Accept the sure ones</button>
               <button type="button" class="btn btn-ghost btn-sm" id="import-names-merge" disabled title="Join the chosen readings into one name (M)" data-i18n="Merge chosen" data-i18n-attrs="title">Merge chosen</button>
               <button type="button" class="btn btn-ghost btn-sm" id="import-names-split" disabled title="Split at the cursor or between words (S)" data-i18n="Split chosen" data-i18n-attrs="title">Split chosen</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="import-names-add" aria-pressed="false" title="Add a missed name (N)" data-i18n="Add a missed name" data-i18n-attrs="title">Add a missed name</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="import-names-add" aria-pressed="false" title="Mark the position of a name the map reader missed (N)." data-i18n="Add a missed name" data-i18n-attrs="title">Add a missed name</button>
             </div>
             <ol id="import-names-list" class="import-names-list" aria-label="Names read on the map" data-i18n-attrs="aria-label"></ol>
             <p class="side-note" data-i18n="A accepts, R rejects. Read on this computer; nothing is sent.">A accepts, R rejects. Read on this computer; nothing is sent.</p>
@@ -11877,7 +11877,7 @@
             </div>
             </div>
             <div class="wc-strip-end">
-              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Undo (Ctrl/Cmd+Z)" data-i18n="Undo" data-i18n-attrs="title">Undo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Redo (Ctrl/Cmd+Shift+Z)" data-i18n="Redo" data-i18n-attrs="title">Redo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean" data-i18n="Clear" data-i18n-attrs="title">Clear</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-undo" title="Take back the most recent edit in this editor (Ctrl/Cmd+Z)." data-i18n="Undo" data-i18n-attrs="title">Undo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-redo" title="Restore the edit you most recently undid in this editor (Ctrl/Cmd+Shift+Z)." data-i18n="Redo" data-i18n-attrs="title">Redo</button> <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-clear" title="Return the whole canvas to open ocean" data-i18n="Clear" data-i18n-attrs="title">Clear</button>
               <button type="button" class="close-modal" id="world-canvas-close" aria-label="Close canvas" title="Close (Esc). Your drawing stays as a draft." data-i18n-attrs="aria-label title">&times;</button>
             </div>
           </div>

@@ -114,7 +114,9 @@ SCAN = r"""
     const tip = window.AtlasUiHints.instance.explanationFor(el).trim();
     if (!tip) return 'missing explanation';
     const caption = words(el.innerText);
-    if (caption && words(tip.replace(/\s+·\s+key \S+$/i, '')) === caption) {
+    // A shortcut beside the caption still leaves the action unexplained.
+    const explanation = tip.replace(/\s*(?:·\s*(?:key \S+|[⌘⌥⇧⌃]+\S+)|\((?:[A-Z]|Esc|Enter|Delete|[⌘⌥⇧⌃][^)]*|(?:Ctrl|Cmd|Alt|Shift)[+/][^)]*)\))\.?$/i, '');
+    if (caption && words(explanation) === caption) {
       return 'tooltip repeats the visible caption';
     }
     if (el.matches('button, a[href], [role=button]') && !caption
