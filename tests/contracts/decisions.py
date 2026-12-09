@@ -361,6 +361,10 @@ WORLD = {
         # A flat world's card (flat-world-map.js), in the planet card's place
         # while a flat world is open: shown by the world, not by a control.
         "#flat-world-card": "NESTED:map-viewport",
+        # A ring system's picker and default 3D System view (flat-world-map.js,
+        # ring-system-view.js): shown only for multi-ring systems.
+        "#ring-system-picker": "NESTED:map-viewport",
+        "#ring-system-view": "NESTED:map-viewport",
         # --- disclosures inside the workbenches --------------------------------
         # The Sculptor's summary stopped being its handle when it became a
         # panel; the head's button opens it, and its summary holds the way

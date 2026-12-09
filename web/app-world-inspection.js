@@ -237,6 +237,9 @@
       }
 
       function focusWorldMapCoordinate(...args) {
+        if (window.AtlasRingSystemView?.instance?.isOpen?.()) {
+          window.AtlasRingSystemView.instance.close({ revealCard: true });
+        }
         return services.mapInteractionsDomain.focusCoordinate(...args);
       }
 

@@ -105,9 +105,10 @@
       return place ? shareFromDegrees(place.latitude, place.longitude) : null;
     }
 
-    async function pictureOf(view, maxSide, signal) {
+    async function pictureOf(view, maxSide, signal, ringId = '') {
+      const ringPart = ringId ? `&ring=${encodeURIComponent(ringId)}` : '';
       const url = `/api/worlds/${encodeURIComponent(world.id)}/file/maps/${encodeURIComponent(view)}.png?rev=`
-        + encodeURIComponent(world.active_revision || '');
+        + encodeURIComponent(world.active_revision || '') + ringPart;
       const response = await win.fetch(url, { signal });
       if (!response.ok) throw new Error(t('The map’s picture could not be read.'));
       const bitmap = await win.createImageBitmap(await response.blob());
@@ -135,35 +136,38 @@
 
     /* Explore in 3D over `share` of the sheet ({fx, fy}), in `mode`
        ('free', or 'arch' on a ringworld). */
-    async function open({ mode = 'free', share = null } = {}) {
+    async function open({ mode = 'free', share = null, onReturnToSystem = null } = {}) {
       if (!world) return null;
       if (!win.THREE) await win.AtlasEditorBridge?.ensureWorkspace?.('planet');
       if (!win.THREE || !win.AtlasFlythrough || !world) return null;
       const opened = world;
+      const activeRingId = card?.ring_system?.active_ring_id || world?.ring_system?.active_ring_id || '';
+      const ringPart = activeRingId ? `&ring=${encodeURIComponent(activeRingId)}` : '';
       const start = { ...(share || viewCentre()), mode: ring() && mode === 'arch' ? 'arch' : 'free' };
       return win.AtlasFlythrough.open({
         kind: ring() ? 'ring' : torus() ? 'torus' : 'flat',
-        title: opened.name || (ring() ? t('Ringworld') : card?.torus ? t('Doughnut planet') : t('Flat world')),
+        title: card?.ring_system?.active_ring?.name || opened.name || (ring() ? t('Ringworld') : card?.torus ? t('Doughnut planet') : t('Flat world')),
         worldId: opened.id,
         mode: start.mode,
         start,
         view: 'relief',
         views: VIEWS.map(row => ({ ...row })),
         async loadGround({ nodes, signal }) {
-          const response = await win.fetch(`/api/worlds/${encodeURIComponent(opened.id)}/flat-world/terrain3d?nodes=${nodes}`, { signal });
+          const response = await win.fetch(`/api/worlds/${encodeURIComponent(opened.id)}/flat-world/terrain3d?nodes=${nodes}${ringPart}`, { signal });
           if (!response.ok) {
             const body = await response.json().catch(() => ({}));
             throw new Error(body.error || t('The ground could not be loaded.'));
           }
           return response.arrayBuffer();
         },
-        loadPicture: ({ view, maxSide, signal }) => pictureOf(view || 'relief', maxSide, signal),
+        loadPicture: ({ view, maxSide, signal }) => pictureOf(view || 'relief', maxSide, signal, activeRingId),
         // The saved maps that paint the river cells (world/flat_world.py
         // draw_maps): the viewer gives them back to the ground beside them.
         paintsRivers: view => view === 'relief' || view === 'biomes',
         pins: () => placePins(),
         onClose: where => {
           if (world?.id === opened.id && where) frame(where);
+          if (typeof onReturnToSystem === 'function') onReturnToSystem();
         },
       });
     }

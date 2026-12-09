@@ -866,6 +866,7 @@ SYSTEM_LEVEL_ROUTES: dict[str, frozenset[str]] = {
 #: query parameter narrows them to one ring.
 CROSS_RING_READS: frozenset[str] = frozenset({
     "gazetteer", "gazetteer/entry", "gazetteer/cards", "omni-search", "place-finder",
+    "title-picture",
 })
 
 

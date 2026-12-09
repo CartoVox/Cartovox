@@ -95,6 +95,9 @@ STATE_OWNERSHIP = {
     "cartovox.creationChecklist": ("creation-checklist.js", CLEAR, ""),
     "cartovox.createRoute": ("create-routing.js", CLEAR, ""),
     "cartovox.regionChoices.v1": ("region-create.js", CLEAR, ""),
+    "cartovox.ringSystemDefaultView.v1": (
+        "ring-system-view.js", CLEAR,
+        "whether a ring system opens on the 3D System view by default (per world); a reset restores the default"),
     "cartovox.capabilityTourDismissed.v1": ("app-help.js", CLEAR, ""),
     "cartovox.untriedTools.v1": (
         "untried-tools.js", CLEAR,

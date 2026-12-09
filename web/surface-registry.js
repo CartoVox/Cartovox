@@ -88,6 +88,8 @@
     add('panel', 'world-task-rail', MAP, 'Task rail', { element: 'world-task-rail' });
     add('panel', 'world-planet', MAP, 'Planet card',
         { element: 'world-planet', toggle: 'btn-toggle-planet', essentials: false, needs: ['planet'] });
+    add('panel', 'ring-system-view', MAP, 'Ring system view',
+        { element: 'ring-system-view', toggle: 'btn-ring-system-view', needs: ['ringworld'] });
     add('panel', 'rebuild-drafts-panel', 'mode:sculpt', 'Rebuild drafts', { element: 'rebuild-drafts-panel' });
     add('panel', 'world-rebuild-settings', 'mode:sculpt', 'Rebuild settings', { element: 'world-rebuild-settings' });
     add('panel', 'sculpt-quick-look', 'mode:sculpt', 'Quick look', { element: 'sculpt-quick-look' });

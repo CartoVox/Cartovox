@@ -901,6 +901,7 @@
       'cartovox.worldCanvasDraft',
       'cartovox.regionChoices.v1',
       'cartovox.customBiomes.v1',
+      'cartovox.ringSystemDefaultView.v1',
     ];
 
     const controller = {

@@ -297,3 +297,155 @@ def test_ray_cylinder_picking_and_calendar_formatting():
     assert out["d35"]["atSyzygy"] is False
     assert "Sunwake" in out["d35"]["text"] and "12:00" in out["d35"]["text"]
     assert out["dEnd"]["atSyzygy"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="Node loads web/title-zoom-ring-system.js and web/ring-system-view.js")
+def test_k10a_ring_system_adapter_and_default_view_storage():
+    """K10a adapter matches only multi-ring systems, scopes tile/picture/terrain
+    to the picked ring, and per-world default-view preference persists cleanly."""
+    spec = ring_system.validate_system({
+        **ring_system.preset_spec("crossed", count=3),
+        "name": "Tri-Ring Adapter",
+        "seed": 19,
+    })
+    out = _run_node(f"""
+      globalThis.CartoVoxRingSystemMath = require('./web/ring-system-math.js');
+      globalThis.CartoVoxTitleRing = require('./web/title-ring.js');
+      const registered = [];
+      globalThis.CartoVoxTitleZoom = {{ register: a => registered.push(a) }};
+      const ZoomSys = require('./web/title-zoom-ring-system.js');
+      const View = require('./web/ring-system-view.js');
+
+      const sysWorld = {{ id: 'sys-1', name: 'Tri', ring: true, torus: 0, ringSystem: {json.dumps(spec)} }};
+      const singleWorld = {{ id: 'ring-1', name: 'One', ring: true, torus: 0, ringSystem: null }};
+      const planetWorld = {{ id: 'earth-1', name: 'Earth', ring: false, torus: 0 }};
+
+      const adapter = ZoomSys.adapter;
+      const aimNonPrimary = adapter.aim(sysWorld, {{ ringId: 'ring-1', share: {{ fx: 0.35, fy: 0.45 }} }});
+      const pic = adapter.picture(sysWorld, aimNonPrimary);
+      const tileLow = adapter.tile(sysWorld, aimNonPrimary, 0.2);
+      const tileHi = adapter.tile(sysWorld, aimNonPrimary, 0.78);
+      const pose0 = adapter.pose(0, sysWorld, aimNonPrimary);
+      const pose1 = adapter.pose(1, sysWorld, aimNonPrimary);
+      const mesh = adapter.mesh(sysWorld, aimNonPrimary);
+      const spotHit = adapter.spot(sysWorld, aimNonPrimary, {{
+        ndc: {{ x: 0, y: 0 }}, pose: {{ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, t: 0 }}, aspect: 1,
+      }});
+
+      // Per-world default storage.
+      const backing = new Map();
+      const store = {{
+        getItem: k => backing.has(k) ? backing.get(k) : null,
+        setItem: (k, v) => backing.set(k, String(v)),
+        removeItem: k => backing.delete(k),
+      }};
+      const defBefore = [View.isDefaultOpen('w-a', store), View.isDefaultOpen('w-b', store)];
+      View.setDefaultOpen('w-a', false, store);
+      const defAfterOff = [View.isDefaultOpen('w-a', store), View.isDefaultOpen('w-b', store)];
+      View.renameDefaultOpen('w-a', 'w-a-renamed', store);
+      const defAfterRename = [View.isDefaultOpen('w-a', store), View.isDefaultOpen('w-a-renamed', store)];
+      View.setDefaultOpen('w-a-renamed', true, store);
+      const storeEmptyAfterReset = !backing.has(View.DEFAULT_VIEW_KEY);
+
+      process.stdout.write(JSON.stringify({{
+        registeredCount: registered.length,
+        registeredId: registered[0]?.id,
+        matchesSys: adapter.matches(sysWorld),
+        matchesSingle: adapter.matches(singleWorld),
+        matchesPlanet: adapter.matches(planetWorld),
+        aimRingId: aimNonPrimary.ringId,
+        pic,
+        tileLow,
+        tileHi,
+        pose0,
+        pose1,
+        meshVerts: mesh.positions.length / 3,
+        spotHit,
+        defBefore,
+        defAfterOff,
+        defAfterRename,
+        storeEmptyAfterReset,
+      }}));
+    """)
+    assert out["registeredCount"] == 1
+    assert out["registeredId"] == "ring-system"
+    assert out["matchesSys"] is True
+    assert out["matchesSingle"] is False
+    assert out["matchesPlanet"] is False
+    assert out["aimRingId"] == "ring-1"
+    assert "ring=ring-1" in out["pic"]
+    assert out["tileLow"] is None
+    assert out["tileHi"] is not None and "ring=ring-1" in out["tileHi"]["url"]
+    assert out["pose0"]["t"] == 0 and out["pose1"]["t"] == 1
+    assert out["meshVerts"] > 100
+    assert out["defBefore"] == [True, True]
+    assert out["defAfterOff"] == [False, True]
+    assert out["defAfterRename"] == [True, False]
+    assert out["storeEmptyAfterReset"] is True
+
+
+def test_ring_system_still_draws_all_rings_for_library_card_and_title(tmp_path):
+    """3D System still renders every ring (not only the primary ring) for both
+    card_picture and title_picture, and invalidates if any ring changes."""
+    import io
+    from PIL import Image
+    from world import card_picture, ring_system_still, title_picture
+
+    root = tmp_path / "sys_still"
+    root.mkdir()
+    spec = ring_system.validate_system({
+        **ring_system.preset_spec("crossed", count=3),
+        "name": "Still Tri-Ring",
+        "seed": 31,
+    })
+    ring_system.save_system(str(root), spec)
+    (root / "flat_world.json").write_text(json.dumps({
+        "edge": "ring", "sheet_km": [26500, 1000], "grid": {"width": 64, "height": 16},
+    }))
+    (root / "world_config.json").write_text(json.dumps({"flat_edge": "ring"}))
+
+    # Paint each ring a distinct bright solid colour so we can verify every ring contributes pixels.
+    colours = {"ring-1": (235, 65, 55), "ring-2": (55, 210, 85), "ring-3": (60, 130, 235)}
+    for entry in spec["rings"]:
+        rdir = root / "rings" / entry["id"]
+        (rdir / "maps").mkdir(parents=True, exist_ok=True)
+        (rdir / "flat_world.json").write_text(json.dumps({
+            "edge": "ring", "sheet_km": [entry["mapped_length_km"], entry["width_km"]],
+            "grid": {"width": 64, "height": 16},
+        }))
+        (rdir / "world_config.json").write_text(json.dumps({"flat_edge": "ring"}))
+        Image.new("RGB", (64, 16), colours[entry["id"]]).save(rdir / "maps" / "relief.png")
+
+    # Card picture sources include all 3 rings + ring_system.json.
+    c_sources = card_picture.sources(str(root), "flat")
+    for rid in ("ring-1", "ring-2", "ring-3"):
+        assert any(rid in s for s in c_sources), c_sources
+    t_sources = title_picture._sources(str(root), "flat")
+    for rid in ("ring-1", "ring-2", "ring-3"):
+        assert any(rid in s for s in t_sources), t_sources
+
+    # Render 3D still directly and via card_picture + title_picture.
+    img_a = ring_system_still.render_system_still(str(root), 360, 180)
+    assert img_a.size == (360, 180)
+    arr_a = np.asarray(img_a, dtype=np.int16)
+    # Central star should glow brightly near the centre.
+    centre_max = int(arr_a[70:110, 160:200].max())
+    assert centre_max >= 200, f"expected bright central star, got max {centre_max}"
+
+    # Change non-primary ring-1's map colour -> rendered still must visibly change!
+    Image.new("RGB", (64, 16), (245, 240, 70)).save(root / "rings" / "ring-1" / "maps" / "relief.png")
+    img_b = ring_system_still.render_system_still(str(root), 360, 180)
+    diff_pixels = int(np.sum(np.abs(np.asarray(img_b, dtype=np.int16) - arr_a).sum(axis=-1) > 30))
+    assert diff_pixels > 80, f"non-primary ring-1 must visibly appear in 3D still (changed {diff_pixels} px)"
+
+    # Card picture & title picture both produce valid WebP images at expected dimensions.
+    card_bytes = card_picture.picture(str(root), 720)
+    with Image.open(io.BytesIO(card_bytes)) as opened:
+        assert opened.format == "WEBP"
+        assert opened.size == (720, 360)
+
+    title_bytes = title_picture.picture(str(root), 1600)
+    with Image.open(io.BytesIO(title_bytes)) as opened:
+        assert opened.format == "WEBP"
+        assert opened.size == (1600, 1000)
+

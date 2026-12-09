@@ -108,13 +108,13 @@ def _kind(world_dir: str) -> str:
 def _sources(world_dir: str, kind: str) -> Tuple[str, ...]:
     """The files a picture is drawn from: a new one is a new picture."""
     if kind == "flat":
-        from .ring_system import SYSTEM_FILE, is_ring_system, primary_ring_dir
+        from .ring_system import SYSTEM_FILE, cross_ring_records, is_ring_system
         if is_ring_system(world_dir):
-            data_dir = primary_ring_dir(world_dir)
-            return (SYSTEM_FILE,
-                    os.path.relpath(os.path.join(data_dir, "world_data.npz"), world_dir),
-                    os.path.relpath(os.path.join(data_dir, "flat_world.json"), world_dir),
-                    os.path.relpath(os.path.join(data_dir, "world_config.json"), world_dir))
+            found = [SYSTEM_FILE]
+            for _ring, folder in cross_ring_records(world_dir):
+                for name in ("world_data.npz", "flat_world.json", "world_config.json"):
+                    found.append(os.path.relpath(os.path.join(folder, name), world_dir))
+            return tuple(found)
         return ("world_data.npz", "flat_world.json", "world_config.json")
     from .manifest import MANIFEST_NAME
     from .region_worlds import card_paths, home
@@ -151,6 +151,10 @@ def picture_with_quality(world_dir: str, size: int) -> tuple[bytes, bool]:
     if kind == "globe":
         return _globe_picture(world_dir, size)
     stamps = [(name, stat_stamp(os.path.join(world_dir, name))) for name in _sources(world_dir, kind)]
+    if kind == "flat":
+        from .ring_system import is_ring_system
+        if is_ring_system(world_dir):
+            stamps.append(("ring-system-still", 1))
     key = render_cache.key("title-picture", VERSION, kind, size, stamps)
     return render_cache.cached(world_dir, key, lambda: _draw(world_dir, kind, size)), True
 
@@ -194,9 +198,12 @@ def _saved_globe_picture(world_dir: str) -> bytes | None:
 
 def _draw(world_dir: str, kind: str, size: int) -> bytes:
     if kind == "flat":
-        from .ring_system import is_ring_system, primary_ring_dir
-        source_dir = primary_ring_dir(world_dir) if is_ring_system(world_dir) else world_dir
-        image = _flat(source_dir, size)
+        from .ring_system import is_ring_system
+        if is_ring_system(world_dir):
+            from .ring_system_still import render_system_still
+            image = render_system_still(world_dir, int(size), max(1, round(int(size) * 0.625)))
+        else:
+            image = _flat(world_dir, size)
     else:
         image = _region(world_dir, size, kind == "disc")
     return _webp(image)

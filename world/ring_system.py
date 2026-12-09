@@ -1148,7 +1148,8 @@ def _ring_card_stats(folder):
 
 
 def library_summary(world_dir: str) -> dict[str, Any] | None:
-    """Read every member of a saved system, including systems built before this card."""
+    """Read every member of a saved system for Library cards and the title
+    screen, including systems built before this card."""
     system = load_system(world_dir)
     if system is None:
         return None
@@ -1160,8 +1161,18 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
         except (OSError, ValueError, KeyError, TypeError):
             stats = {}
         biomes.update(stats.pop("biome_keys", ()))
-        rows.append({"id": ring["id"], "name": ring.get("name") or ring["id"],
-                     "built": bool(stats), **stats})
+        rows.append({
+            "id": str(ring.get("id") or ""),
+            "name": str(ring.get("name") or ring.get("id") or ""),
+            "role": str(ring.get("role") or ""),
+            "radius_km": ring.get("radius_km"),
+            "width_km": ring.get("width_km"),
+            "mapped_length_km": ring.get("mapped_length_km"),
+            "plane": dict(ring.get("plane") or {}),
+            "spin": dict(ring.get("spin") or {}),
+            "built": bool(stats),
+            **stats,
+        })
     totals = None
     if rows and all(row["built"] for row in rows):
         keys = ["continents", "landmasses", "islands", "land_area_km2", "world_area_km2"]
@@ -1171,12 +1182,17 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
         totals["biomes"] = len(biomes)
         totals["highest_peak_m"] = max(row["highest_peak_m"] for row in rows)
     return {
+        "name": str(system.get("name") or ""),
         "ring_count": len(rows),
         "preset": str(system.get("preset") or "custom"),
         "primary_ring_id": str(system.get("primary_ring_id") or ""),
+        "active_ring_id": str(system.get("active_ring_id") or system.get("primary_ring_id") or ""),
         "shared_story": bool(system.get("shared_story", False)),
+        "star": dict(system.get("star") or {}),
+        "clock": dict(system.get("clock") or {}),
         "ring_names": [row["name"] for row in rows],
-        "rings": rows, "totals": totals,
+        "rings": rows,
+        "totals": totals,
     }
 
 

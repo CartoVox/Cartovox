@@ -448,6 +448,48 @@
       const used = doc.getElementById('title-ring-canvas');
       const canvas = used?.cloneNode?.(false) || null;
       if (canvas) used.replaceWith(canvas);
+      const isSystem = Boolean(world.ringSystem?.rings?.length >= 2 && typeof Ring.createSystem === 'function');
+      if (isSystem) {
+        const made = canvas && Ring.createSystem(canvas, {
+          ringSystem: world.ringSystem,
+          handAngle: () => angle,
+          fps: lightweight(win) ? 30 : 60,
+          software: softwareRenderer,
+          visible: () => title.isShown() && !reduced(),
+          onFirstFrame: () => {
+            if (ring !== made) return;
+            screen.classList.add('has-ring');
+            screen.dataset.titleRingCount = String(world.ringSystem.rings.length);
+            settleRing('band');
+          },
+          onLost: () => { if (ring === made) { dropRing(); settleRing('sheet'); } },
+        });
+        if (!made) { holdArtwork(); settleRing('sheet'); return; }
+        ring = made;
+        ringFor = world.id;
+        let loadedAny = false;
+        let pending = world.ringSystem.rings.length;
+        world.ringSystem.rings.forEach(entry => {
+          const urls = [entry.sheet, entry.sheetFallback].filter(Boolean);
+          firstImage(urls, '').then(image => {
+            if (ring !== made) return;
+            loadedAny = true;
+            made.setRingTexture(entry.id, image);
+            const sharp = ringTexture(world, image.naturalWidth, entry.id);
+            if (!sharp) return;
+            firstImage([sharp], '').then(better => {
+              if (ring === made) made.setRingTexture(entry.id, better);
+            }).catch(() => { /* base sheet stays */ });
+          }).catch(() => {}).finally(() => {
+            pending -= 1;
+            if (pending === 0 && !loadedAny && ring === made) {
+              dropRing();
+              settleRing('sheet');
+            }
+          });
+        });
+        return;
+      }
       const made = canvas && Ring.create(canvas, {
         aspect: world.ringAspect, torus: world.torus, handAngle: () => angle,
         fps: lightweight(win) ? 30 : 60,
@@ -456,6 +498,7 @@
         onFirstFrame: () => {
           if (ring !== made) return;
           screen.classList.add('has-ring');
+          screen.dataset.titleRingCount = '1';
           settleRing('band');
         },
         onLost: () => { if (ring === made) { dropRing(); settleRing('sheet'); } },
@@ -477,13 +520,13 @@
     }
     /* The ring's sharper texture, or '' when the sheet will do: its map
        runs once round the band, so about twice the box's width shows. */
-    function ringTexture(world, shown) {
+    function ringTexture(world, shown, ringId = '') {
       const device = win.screen || {};
       const size = ringTextureSize(Math.max(device.width || 0, win.innerWidth || 0),
         Math.max(device.height || 0, win.innerHeight || 0), win.devicePixelRatio, shown);
-      const primary = world?.ringSystem?.primary_ring_id;
-      const ring = primary ? `&ring=${encodeURIComponent(primary)}` : '';
-      return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}${ring}` : '';
+      const chosen = ringId || world?.ringSystem?.primary_ring_id || '';
+      const ringPart = chosen ? `&ring=${encodeURIComponent(chosen)}` : '';
+      return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}${ringPart}` : '';
     }
     win.addEventListener?.('atlas:interface-language-changed', describePreview);
     win.addEventListener?.('atlas:preferences-changed', () => {

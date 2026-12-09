@@ -682,6 +682,18 @@
       const primary = flat?.ring_system?.primary_ring_id;
       const ringQuery = primary ? `?ring=${encodeURIComponent(primary)}` : '';
       const shape = region ? (region.disc ? 'disc' : 'region') : (flat ? 'flat' : 'globe');
+      const system = flat?.ring_system && Array.isArray(flat.ring_system.rings) && flat.ring_system.rings.length >= 2
+        ? {
+          ...flat.ring_system,
+          rings: flat.ring_system.rings.map(r => ({
+            ...r,
+            sheet: file(`maps/relief.png?ring=${encodeURIComponent(r.id)}`),
+            sheetFallback: file(`01_relief.png?ring=${encodeURIComponent(r.id)}`),
+          })),
+        } : null;
+      const systemStill = system
+        ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=1600`
+        : '';
       return {
         id: world.id,
         name: world.name || world.id,
@@ -689,11 +701,12 @@
         shape,
         map: shape === 'globe' ? file('01_relief.png?globe=1') : '',
         fallback: shape === 'globe' ? file('02_biomes.png?globe=1') : '',
-        sheet: region ? region.picture || '' : (flat ? file('maps/relief.png') + ringQuery : ''),
+        sheet: region ? region.picture || '' : (system ? systemStill : (flat ? file('maps/relief.png') + ringQuery : '')),
         sheetFallback: flat ? file('01_relief.png') + ringQuery : '',
         region: Boolean(region),
         // A ringworld is a flat world whose sheet is its belt unrolled, east
-        // joined to west: the title screen turns it as a band (title-ring.js).
+        // joined to west: the title screen turns it as a band (title-ring.js),
+        // or every ring of a ring system nested round its star (K10b).
         ring: Boolean(flat && flat.edge === 'ring'),
         ringAspect: ringAspect(flat),
         torus: flat?.edge === 'torus' ? (flat.sheet_km?.[1] / flat.sheet_km?.[0] || 0.5) : 0,
@@ -701,7 +714,7 @@
         // flies over, so the title zoom can open Explore on that ground.
         discRim: region?.picture_rim_share || 1,
         tileOffsets: flat?.tile_offsets,
-        ringSystem: flat?.ring_system || null,
+        ringSystem: system || flat?.ring_system || null,
         sheetKm: Array.isArray(flat?.sheet_km) ? flat.sheet_km.map(Number) : null,
         regionId: region?.region ? String(region.region) : '',
         regionLevel: region?.level ? String(region.level) : '',

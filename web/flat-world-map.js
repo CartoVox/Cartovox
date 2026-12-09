@@ -376,15 +376,20 @@
       if (putAway) setPlacing(false);
       try { win.localStorage?.setItem(PLANET_VISIBLE_KEY, String(!putAway)); }
       catch (_error) { /* private browsing: it works, it just will not last */ }
+      win.AtlasRingSystemView?.instance?.noteCardToggled?.(!putAway);
       renderCard();
       if (putAway) el('btn-toggle-flat-world')?.focus?.({ preventScroll: true });
     }
 
-    async function selectRing(ringId, { worldId: expectedWorld = world?.id, restoreTab = true } = {}) {
+    async function selectRing(ringId, { worldId: expectedWorld = world?.id, restoreTab = true, keepSystemClosed = false } = {}) {
       if (!open() || !world?.id || world.id !== expectedWorld || switchingRing) return false;
       const system = card?.ring_system || world?.ring_system;
       if (!system) return false;
-      if (system.active_ring_id === ringId) return true;
+      const sysView = win.AtlasRingSystemView?.instance;
+      if (system.active_ring_id === ringId) {
+        if (!keepSystemClosed && sysView?.isOpen?.()) sysView.close({ revealCard: true });
+        return true;
+      }
       switchingRing = true;
       renderRingPicker();
       const targetWorldId = world.id;
@@ -400,6 +405,9 @@
           return;
         }
         if (world?.id !== targetWorldId) return false;
+        if (!keepSystemClosed && sysView?.isOpen?.()) {
+          sysView.close({ revealCard: true });
+        }
         await bridge()?.reloadWorld?.(targetWorldId, { restoreTab });
         return world?.id === targetWorldId && (card?.ring_system || world?.ring_system)?.active_ring_id === ringId;
       } catch (_error) {
@@ -426,6 +434,13 @@
         } else {
           sheetCard.removeAttribute('href');
         }
+      }
+      const sysDefaultRow = el('flat-card-system-default-row');
+      if (sysDefaultRow) sysDefaultRow.hidden = !isSystem;
+      const sysToggle = el('btn-ring-system-view');
+      if (sysToggle) {
+        sysToggle.hidden = !isSystem;
+        sysToggle.setAttribute('aria-pressed', String(Boolean(win.AtlasRingSystemView?.instance?.isOpen?.())));
       }
       if (!picker) return;
       if (!isSystem) {
@@ -458,12 +473,15 @@
       if (!section) return;
       const system = card?.ring_system || world?.ring_system || null;
       const toggle = el('btn-toggle-flat-world');
+      const systemViewOpen = Boolean(win.AtlasRingSystemView?.instance?.isOpen?.());
       if (toggle) {
         toggle.hidden = !open();
         const heading = system ? 'Ring system' : card?.ringworld ? 'Ringworld' : card?.torus ? 'Doughnut planet' : 'Flat world';
         toggle.textContent = t(heading);
         toggle.dataset.i18n = heading;
-        toggle.setAttribute('aria-pressed', String(open() && !putAway));
+        const shownOnScreen = open() && !putAway
+          && (!systemViewOpen || doc.body?.classList?.contains('ring-system-card-over'));
+        toggle.setAttribute('aria-pressed', String(shownOnScreen));
       }
       section.hidden = !open() || putAway;
       if (section.hidden) return;
@@ -1213,7 +1231,7 @@
     }
 
     /* Called as any world opens (app-library.js openWorldNow). */
-    function worldOpened(record) {
+    function worldOpened(record, openMeta = {}) {
       const previousId = world?.id;
       const previousRevision = world?.active_revision;
       const previousRingId = card?.ring_system?.active_ring_id || null;
@@ -1244,11 +1262,20 @@
         if (night) night.hidden = true;
       }
       useScale(Boolean(world));
+      win.AtlasRingSystemView?.instance?.worldOpened?.(world, card, {
+        fresh: openMeta.fresh ?? (previousId !== world?.id),
+        changedWorld: openMeta.changedWorld ?? (previousId !== world?.id),
+        changedRing: openMeta.changedRing ?? (previousId === world?.id && previousRingId !== nextRingId),
+      });
       renderCard();
       renderHeightControls(true);
       win.AtlasMapScale?.instance?.schedule?.();
       win.AtlasFlatWorld3d?.instance?.worldOpened?.(world, card);
       win.AtlasTorusMap?.instance?.worldOpened?.(world, card);
+    }
+
+    function onSystemViewClosed() {
+      if (open()) renderCard();
     }
 
     function init() {
@@ -1279,7 +1306,15 @@
       });
       el('flat-sculpt-rebuild')?.addEventListener('click', () => rebuild());
       el('btn-close-flat-world')?.addEventListener('click', () => setPutAway(true));
-      el('btn-toggle-flat-world')?.addEventListener('click', () => setPutAway(!putAway));
+      el('btn-toggle-flat-world')?.addEventListener('click', () => {
+        const sysView = win.AtlasRingSystemView?.instance;
+        if (sysView?.isOpen?.()) {
+          const shown = doc.body?.classList?.contains('ring-system-card-over');
+          setPutAway(shown);
+          return;
+        }
+        setPutAway(!putAway);
+      });
       el('flat-world-card')?.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented) return;
         event.preventDefault();
@@ -1332,7 +1367,7 @@
 
     return Object.freeze({
       init, worldOpened, selectRing, skySaved, rebuild, setPlacing, comparisonSubmission,
-      switchRing: selectRing, worldId: () => world?.id,
+      switchRing: selectRing, onSystemViewClosed, worldId: () => world?.id,
       opened: () => ({ world, card }),
       workshopRecipe: () => (card?.workshop && card?.ring_system
         ? { ...card.workshop, ring_system: card.ring_system } : card?.workshop),

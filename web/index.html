@@ -277,6 +277,8 @@
   <link rel="stylesheet" href="rock-editor.css">
   <!-- The title screen: shown over the Library at launch (title-screen.js). -->
   <link rel="stylesheet" href="title-screen.css">
+  <!-- 3D Ring System View (ring-system-view.js, K10b). -->
+  <link rel="stylesheet" href="ring-system-view.css">
   <!-- What's new and the empty states of the 1.0 panels. -->
   <link rel="stylesheet" href="whats-new.css">
   <link rel="stylesheet" href="usage.css">
@@ -5879,6 +5881,12 @@
               <a id="ring-system-sheet-download" class="btn btn-ghost btn-sm btn-block" download hidden
                  title="One page drawing every ring in the system with its name, radius, tilt and the syzygy cycle"
                  data-i18n="Download system sheet (SVG)" data-i18n-attrs="title">Download system sheet (SVG)</a>
+              <label id="flat-card-system-default-row" class="ring-system-card-default" hidden
+                     title="Open this ring system on the 3D System view first. Turn off to open directly on the ring’s flat map."
+                     data-i18n-attrs="title">
+                <input id="flat-card-system-default" type="checkbox" checked>
+                <span data-i18n="Open on System view">Open on System view</span>
+              </label>
               <details id="flat-world-night" class="flat-world-sculpt">
                 <summary data-i18n="Day &amp; night">Day &amp; night</summary>
                 <p class="side-note" data-i18n="Where it is night on the sheet at a month and hour, as the sun or suns stand.">Where it is night on the sheet at a month and hour, as the sun or suns stand.</p>
@@ -5964,11 +5972,70 @@
             </section>
             <nav id="ring-system-picker" class="ring-system-picker" aria-label="Ring system" data-i18n-attrs="aria-label" hidden>
               <span id="ring-system-picker-name" class="ring-system-picker-name"></span>
+              <button id="btn-ring-system-view" class="btn btn-ghost btn-sm ring-system-view-toggle" type="button"
+                      aria-pressed="false"
+                      title="Show all rings turning together in the 3D System view"
+                      data-i18n="System view" data-i18n-attrs="title">System view</button>
               <div id="ring-system-picker-rings" class="ring-system-picker-rings" role="group" aria-label="Rings in this system" data-i18n-attrs="aria-label"></div>
             </nav>
             <div class="map-viewport" id="map-viewport" data-map-surface tabindex="0"
                  role="region" aria-label="World map"
                  data-map-label="World map" data-i18n-attrs="aria-label">
+              <!-- 3D Ring System View (ring-system-view.js, K10b): default view for
+                   multi-ring systems, showing all rings nested round their star. -->
+              <section id="ring-system-view" class="ring-system-view"
+                       aria-label="Ring system 3D view" data-i18n-attrs="aria-label" hidden>
+                <canvas id="ring-system-canvas" tabindex="0" role="application"
+                        aria-label="Ring system 3D view. Drag to orbit, scroll to zoom, hover a ring for facts, click a ring to open its map."
+                        data-i18n-attrs="aria-label"></canvas>
+                <div id="ring-system-tooltip" class="ring-system-tooltip" role="status" aria-live="polite" hidden>
+                  <span class="ring-system-tooltip-name" data-rsv-tip="name"></span>
+                  <span class="ring-system-tooltip-meta" data-rsv-tip="meta"></span>
+                  <span class="ring-system-tooltip-hint" data-rsv-tip="hint"></span>
+                </div>
+                <p id="ring-system-notice" class="ring-system-notice" role="status" aria-live="polite" hidden></p>
+                <div id="ring-system-controls" class="ring-system-controls" role="toolbar"
+                     aria-label="Ring system controls" data-i18n-attrs="aria-label">
+                  <div class="ring-system-controls-group ring-system-time-group">
+                    <button id="rsv-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false"
+                            title="Play or pause ring spin and gimbal precession (Space)"
+                            data-i18n="Play" data-i18n-attrs="title">Play</button>
+                    <select id="rsv-speed" class="ring-system-speed"
+                            aria-label="Simulation clock speed"
+                            title="Simulation clock speed: real time, one day per second, or one year per second"
+                            data-i18n-attrs="aria-label title">
+                      <option value="real" data-i18n="Real time" data-i18n-attrs="title" title="Advance the system clock at real wall-clock speed.">Real time</option>
+                      <option value="day" selected data-i18n="1 day / s" data-i18n-attrs="title" title="Advance one world day per second to watch rings spin and eclipses sweep.">1 day / s</option>
+                      <option value="year" data-i18n="1 year / s" data-i18n-attrs="title" title="Advance one world year per second to watch the gimbal ladder precess to syzygy.">1 year / s</option>
+                    </select>
+                    <input id="rsv-scrubber" class="ring-system-scrubber" type="range" min="0" max="1000" step="1" value="0"
+                           aria-label="Position in realignment cycle"
+                           title="Scrub across one full realignment period (syzygy)"
+                           data-i18n-attrs="aria-label title">
+                    <span id="rsv-date" class="ring-system-date" role="status" aria-live="off"
+                          title="Current date in this world’s calendar" data-i18n-attrs="title"></span>
+                  </div>
+                  <div class="ring-system-controls-group">
+                    <label class="ring-system-toggle"
+                           title="Show or hide eclipse shadow bands cast by inner rings" data-i18n-attrs="title">
+                      <input id="rsv-eclipses" type="checkbox" checked>
+                      <span data-i18n="Eclipses">Eclipses</span>
+                    </label>
+                    <button id="rsv-explore3d" type="button" class="btn btn-ghost btn-sm"
+                            title="Descend to the active ring’s floor in Explore in 3D (Esc returns here)"
+                            data-i18n="Explore in 3D" data-i18n-attrs="title">Explore in 3D</button>
+                    <button id="rsv-reset" type="button" class="btn btn-ghost btn-sm"
+                            title="Reset camera angle, pan and zoom"
+                            data-i18n="Reset view" data-i18n-attrs="title">Reset view</button>
+                    <label class="ring-system-toggle"
+                           title="Open this ring system on the 3D System view first. Turn off to open directly on the ring’s flat map."
+                           data-i18n-attrs="title">
+                      <input id="rsv-default-open" type="checkbox" checked>
+                      <span data-i18n="Open on System view">Open on System view</span>
+                    </label>
+                  </div>
+                </div>
+              </section>
               <!-- This world is being rebuilt: the provisional picture of
                    the new one, stage by stage, over the map it replaces
                    (generation-jobs.js). The map under it is still the
@@ -14121,6 +14188,7 @@
   <script src="flythrough-torus.js" defer type="application/x-cartovox-workspace" data-workspace-asset="flythrough"></script>
   <script src="flythrough.js" defer type="application/x-cartovox-workspace" data-workspace-asset="flythrough"></script>
   <script src="flat-world-3d.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="ring-system-view.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="torus-map.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="prose-analysis.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-text.js" defer></script>
@@ -14450,12 +14518,15 @@
   <!-- The title screen's menu loads at startup; its turning planet, gamepad,
        sounds and tips follow once the menu can be used. -->
   <script src="title-screen.js" defer></script>
+  <script src="ring-system-math.js" defer type="application/x-cartovox-workspace" data-workspace-asset="ring-system"></script>
+  <script src="ring-system-gl.js" defer type="application/x-cartovox-workspace" data-workspace-asset="ring-system"></script>
   <script src="title-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title"></script>
   <script src="title-backdrop.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title"></script>
   <!-- The zoom path loads on the first scroll, not with the Library. -->
   <script src="title-zoom.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
   <script src="title-zoom-planet.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
   <script src="title-zoom-ring.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
+  <script src="title-zoom-ring-system.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
   <script src="title-zoom-torus.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
   <script src="title-zoom-flat.js" defer type="application/x-cartovox-workspace" data-workspace-asset="title-zoom"></script>
 

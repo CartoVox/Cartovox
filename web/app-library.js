@@ -507,7 +507,7 @@
             // in place of the planet's (flat-world-map.js); any other world
             // puts the planet's back.
             const flatWorld = Boolean(world.flat_world);
-            window.AtlasFlatWorldMap?.instance?.worldOpened(world);
+            window.AtlasFlatWorldMap?.instance?.worldOpened(world, { fresh, changedWorld, changedRing });
             let triedRegionHome = false;
             let regionOpened = false;
             const regionMaps = window.AtlasContinentMaps?.instance;

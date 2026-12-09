@@ -281,6 +281,7 @@
     const texture = gl.createTexture();
     let textured = false;
     let disposed = false;
+    let paused = false;
     let frame = 0;
     let drawnAt = -Infinity;
     let startedAt = 0;
@@ -398,6 +399,137 @@
     return api;
   }
 
-  return { create, torusMesh, bandMesh, bandHeight, HEIGHT, SEGMENTS, STRIDE, PART,
-    PITCH, ROLL, DISTANCE, FOV };
+  /* Multi-ring system turning on the title screen (K10b): all 2-5 rings
+     nested round their star via CartoVoxRingSystemMath + CartoVoxRingSystemGL.
+     Respects the exact same reduced-motion / Safe-graphics / software-GL /
+     visibility-pause rules as create(). Returns null when refused. */
+  function createSystem(canvas, options = {}) {
+    const doc = canvas?.ownerDocument;
+    const win = doc?.defaultView;
+    const M = win?.CartoVoxRingSystemMath || globalThis.CartoVoxRingSystemMath;
+    const GL = win?.CartoVoxRingSystemGL || globalThis.CartoVoxRingSystemGL;
+    if (!canvas || !win || !M || !GL || !options.ringSystem?.rings?.length) return null;
+    const prepared = M.prepareSystem(options.ringSystem);
+    if (!prepared.rings.length) return null;
+    let firstFrame = false;
+    const glView = GL.createWebGL(canvas, {
+      prepared,
+      allowSoftware: false,
+      transparent: true,
+      software: options.software,
+      onFirstFrame: () => {
+        if (!firstFrame) {
+          firstFrame = true;
+          options.onFirstFrame?.();
+        }
+      },
+      onLost: () => {
+        api.dispose();
+        options.onLost?.();
+      },
+    });
+    if (!glView) return null;
+
+    let disposed = false;
+    let paused = false;
+    let frame = 0;
+    let drawnAt = -Infinity;
+    let startedAt = win.performance.now();
+    let lastTime = 0;
+    let turned = 0;
+    let day = 0;
+    let texturedCount = 0;
+    const fps = Math.max(1, Number(options.fps) || 60);
+    const syz = prepared.clock.syzygy_days || 360;
+    // Gentle orbital precession speed on the title screen (~0.45 day/s -> majestic).
+    const TITLE_DAYS_PER_SEC = 0.45;
+    const visible = () => !doc.hidden && Boolean(canvas.offsetParent) && (options.visible ? options.visible() : true);
+
+    function draw(now) {
+      const since = now - startedAt;
+      const along = Math.min(1, since / EASE_MS);
+      const ease = along * along * (3 - 2 * along);
+      const step = Math.min(100, Math.max(0, now - (lastTime || now)));
+      lastTime = now;
+      turned += (step / 1000) * (Math.PI * 2 / TURN_S) * ease;
+      day = (day + (step / 1000) * TITLE_DAYS_PER_SEC * ease) % syz;
+      const states = M.evaluateSystem(prepared, day, { includeSpin: true });
+      const yaw = turned + (options.handAngle?.() || 0);
+      const dist = 3.85;
+      const pitch = 0.56;
+      const eyePos = [
+        dist * Math.cos(pitch) * Math.sin(yaw),
+        dist * Math.sin(pitch),
+        dist * Math.cos(pitch) * Math.cos(yaw),
+      ];
+      glView.render({
+        states,
+        eye: eyePos,
+        target: [0, 0, 0],
+        up: [0, 1, 0],
+        fov: FOV,
+        day,
+        eclipsesEnabled: Boolean(prepared.clock.eclipses_enabled),
+        showGuides: false,
+      });
+    }
+
+    function tick(now) {
+      frame = 0;
+      if (disposed || paused || !texturedCount) return;
+      if (!visible()) return;
+      frame = win.requestAnimationFrame(tick);
+      if (now - drawnAt < 1000 / fps - 2) return;
+      drawnAt = now;
+      draw(now);
+    }
+
+    function resume() {
+      if (disposed || paused || frame || !texturedCount) return;
+      lastTime = 0;
+      frame = win.requestAnimationFrame(tick);
+    }
+    const onVisibility = () => { if (!doc.hidden) resume(); };
+    doc.addEventListener('visibilitychange', onVisibility);
+
+    const api = {
+      ringIds: prepared.rings.map(r => r.id),
+      ringCount: prepared.rings.length,
+      setRingTexture(ringIdOrIndex, image) {
+        if (disposed || !image) return;
+        const idx = typeof ringIdOrIndex === 'number'
+          ? ringIdOrIndex
+          : prepared.rings.findIndex(r => r.id === ringIdOrIndex);
+        if (idx < 0) return;
+        glView.setRingTexture(idx, image);
+        if (!texturedCount) startedAt = win.performance.now();
+        texturedCount += 1;
+        drawnAt = -Infinity;
+        resume();
+      },
+      setTexture(image) {
+        api.setRingTexture(0, image);
+      },
+      resume,
+      angle: () => turned + (options.handAngle?.() || 0),
+      day: () => day,
+      hold(next) {
+        paused = Boolean(next);
+        if (!paused) resume();
+      },
+      running: () => Boolean(frame),
+      stats: () => glView.stats(),
+      dispose() {
+        if (disposed) return;
+        disposed = true;
+        if (frame) win.cancelAnimationFrame(frame);
+        frame = 0;
+        doc.removeEventListener('visibilitychange', onVisibility);
+        glView.dispose();
+      },
+    };
+    return api;
+  }
+
+  return { create, createSystem, torusMesh, bandMesh, bandHeight, HEIGHT, SEGMENTS, STRIDE, PART, PITCH, ROLL, DISTANCE, FOV };
 }));
