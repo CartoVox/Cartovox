@@ -76,6 +76,10 @@ export async function preview(card, button) {
 }
 
 export function resay(card) {
+  if (selectedRegion(card) === 'box' && !boxOf(card)) {
+    show(card, boxHint(card));
+    return true;
+  }
   const body = card.earthPreview;
   if (!body) return false;
   const message = body.cost ? window.AtlasJobCosts.text(body.cost, body.cost.error ? 'error' : 'text')
