@@ -1948,8 +1948,8 @@ def _stat(path: str) -> Optional[Tuple[int, int]]:
 _WORLD_READS: "OrderedDict[tuple, Dict[str, Any]]" = OrderedDict()
 
 
-def _world_reads(world_dir: str, rid: str, level: str, built: Mapping[str, Any]
-                 ) -> Dict[str, Any]:
+def _world_reads(world_dir: str, rid: str, level: str, built: Mapping[str, Any], *,
+                 matched_earth_names: bool) -> Dict[str, Any]:
     """What the settling reads of the world, cut to the world's cells under
     the region's first step and a margin round it (``_crop_for_bounds``):
 
@@ -1976,7 +1976,7 @@ def _world_reads(world_dir: str, rid: str, level: str, built: Mapping[str, Any]
     first = dict((built.get("steps") or [{}])[0])
     first.pop("tiles", None)
     spec = rm.read_spec(world_dir, rid)
-    stamp = (os.path.realpath(world_dir), rid, level,
+    stamp = (os.path.realpath(world_dir), rid, level, matched_earth_names,
              tuple(_stat(path) for path in paths.values()),
              json.dumps([first, spec.get("extent"), spec.get("drawing")], sort_keys=True,
                         default=str))
@@ -2039,8 +2039,9 @@ def _world_reads(world_dir: str, rid: str, level: str, built: Mapping[str, Any]
     arrays = {f"world/{name}": np.asarray(value) for name, value in sorted(cut.items())}
     reads = {"key": _key(PEOPLES_ALGORITHM, local["crop"], scale, sorted(arrays)),
              "arrays": arrays, "statistics": statistics}
-    out = {"local": local, "reads": reads,
-           "earth_names": {k: sorted((names.get(k) or {}).values()) for k in ("rivers", "lakes", "deserts")}}
+    out = {"local": local, "reads": reads}
+    if matched_earth_names:
+        out["earth_names"] = {k: sorted((names.get(k) or {}).values()) for k in ("rivers", "lakes", "deserts")}
     with _LOCK:
         _WORLD_READS[stamp] = out
         while len(_WORLD_READS) > _KEPT:
@@ -2080,7 +2081,8 @@ def _inputs(world_dir: str, rid: str, level: str, *, keep: bool = False
     if isinstance(config, Mapping):
         files["world_config.json"] = _key({key: value for key, value in config.items()
                                            if not (isinstance(value, str) and os.path.isabs(value))})
-    world = _world_reads(world_dir, rid, level, built)
+    earth_mode = (config or {}).get("real_earth")
+    world = _world_reads(world_dir, rid, level, built, matched_earth_names=earth_mode == "named")
     reference = world_reads_path(world_dir, rid, level)
     held = reads_hold(reference, world["reads"])
     if keep and not held:
@@ -2098,10 +2100,9 @@ def _inputs(world_dir: str, rid: str, level: str, *, keep: bool = False
         parts.append(polity)
     if polity == WILD:
         parts.append(WILD_ALGORITHM)
-    if (config or {}).get("real_earth") in ("named", "observed"):
+    if earth_mode in ("named", "observed"):
         from .earth_region_names import reference
-        parts.extend(("earth-landmarks-1", reference(config["real_earth"]).digest,
-                      world["earth_names"]))
+        parts.extend(("earth-landmarks-1", reference(earth_mode).digest, world.get("earth_names")))
     parts.append("road-grown-seats-and-world-labels")
     return _key(*parts), built
 
