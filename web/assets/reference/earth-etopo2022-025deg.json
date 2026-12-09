@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "name": "Real Earth",
+  "dataset": "NOAA ETOPO 2022 v1, ice surface",
+  "source": "https://www.ngdc.noaa.gov/thredds/dodsC/global/ETOPO2022/60s/60s_surface_elev_netcdf/ETOPO_2022_v1_60s_N90W180_surface.nc",
+  "request": "https://www.ngdc.noaa.gov/thredds/dodsC/global/ETOPO2022/60s/60s_surface_elev_netcdf/ETOPO_2022_v1_60s_N90W180_surface.nc.ascii?z[7:15:10792][7:15:21592]",
+  "citation": "NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model. https://doi.org/10.25921/fd45-gt74",
+  "license": "CC0-1.0",
+  "license_source": "https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.dem%3Aetopo_2022",
+  "accessed": "2026-12-09",
+  "width": 1440,
+  "height": 720,
+  "row_order": "north to south",
+  "column_order": "west to east",
+  "projection": "equirectangular",
+  "sea_level_m": 0,
+  "units": "metres above EGM2008 geoid",
+  "sampling": "At each quarter-degree cell centre, sampled from the 60 arc-second ice-surface grid and rounded to the nearest metre.",
+  "sha256": "689d7f66eff55427294646130148933a300d23373b934797cae4e7ec97d7bca6",
+  "source_response_sha256": "7b63ce602212ea90d5ce13ceb6cee598651da4770ec5ec4b6c2f3065887b86d3"
+}

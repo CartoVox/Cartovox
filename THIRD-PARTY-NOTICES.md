@@ -1,6 +1,10 @@
 # Third-party notices
 
-## Earth elevation example
+## Earth elevations
+
+The offline Real Earth foundation samples the centres of a 1440 × 720
+equirectangular grid at 0.25° from NOAA ETOPO 2022 v1 (ice surface).
+Elevations are rounded to whole metres. Quick Earth resamples this same grid.
 
 The optional offline import example in `web/assets/reference/` contains a
 one-degree sample of NOAA ETOPO 2022 v1 ice-surface elevations, taken from
@@ -13,7 +17,8 @@ NOAA National Centers for Environmental Information. 2022: ETOPO 2022
 Accessed 19 October 2026. NOAA dedicates these data under CC0-1.0; see
 https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.dem%3Aetopo_2022.
 The adjacent JSON records the exact sampling request, orientation, checksum
-and limitations. `tools/build_earth_example.py` reproduces the packaged sample.
+and limitations. `tools/build_earth_example.py` reproduces the 1° example; pass
+`--resolution 025deg` to reproduce the Real Earth foundation.
 
 ## Print colour profile
 
