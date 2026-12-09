@@ -316,6 +316,13 @@ def test_full_planet_ring_build_almanacs_story_search_exports_and_home_fate(tmp_
     assert b"<svg" in sheet_svg and b"<svg" in sheet_de
     assert sheet_png[:8] == b"\x89PNG\r\n\x1a\n"
 
+    # 4b. K10b 3D orbital still draws the central textured planet (not a glowing star)
+    from world import ring_system_still
+    still = ring_system_still.render_system_still(str(world_dir), 320, 200)
+    assert still.size == (320, 200)
+    center_rgb = still.getpixel((still.width // 2, still.height // 2))
+    assert max(center_rgb) < 235, f"Center pixel looks like a star instead of a planet: {center_rgb}"
+
     # 5. Library summary preserves K10b seam (rings = physical ring only, planet separate)
     lib = ring_system.library_summary(str(world_dir))
     assert lib["system_mode"] == "planet_ring"
@@ -364,3 +371,36 @@ def test_inside_mode_ring_almanac_shows_noon_eclipse_and_shuttle_story(tmp_path)
     assert story is not None
     assert story["inter_ring_routes"][0]["mode"] == "shuttle"
     assert b"<svg" in ring_system_sheet.draw(str(world_dir), fmt="svg", language="en")
+
+
+def test_k10b_ring_system_math_prepares_and_picks_central_planet():
+    """CartoVoxRingSystemMath carries central planet geometry and picks it cleanly."""
+    import json
+    import subprocess
+    from pathlib import Path
+
+    script = r"""
+const M = require('./web/ring-system-math.js');
+const prep = M.prepareSystem({
+  name: 'Solara + Halo',
+  system_mode: 'planet_ring',
+  habitat_mode: 'outside',
+  planet: { id: 'planet', name: 'Solara', radius_km: 6371, gravity: 9.81, day_length_hours: 24, axial_tilt_deg: 23.4 },
+  rings: [{ id: 'ring-1', name: 'Halo', radius_km: 8000, width_km: 500, plane: { tilt_deg: 0, node_deg: 0 }, spin: { hours: 24 } }],
+});
+const hit = M.pickPlanet([0, 0, 3.5], [0, 0, -1], prep.planet.unitRadius);
+const miss = M.pickPlanet([2.0, 0, 3.5], [0, 0, -1], prep.planet.unitRadius);
+console.log(JSON.stringify({
+  light: prep.star.light_source,
+  planet: prep.planet,
+  hit: Boolean(hit && hit.isPlanet && hit.id === 'planet'),
+  miss: miss === null,
+}));
+"""
+    root = Path(__file__).resolve().parents[1]
+    out = subprocess.check_output(["node", "-e", script], cwd=root, text=True)
+    res = json.loads(out)
+    assert res["light"] == "orbital"
+    assert res["planet"]["id"] == "planet"
+    assert 0.7 < res["planet"]["unitRadius"] < 0.85
+    assert res["hit"] is True and res["miss"] is True

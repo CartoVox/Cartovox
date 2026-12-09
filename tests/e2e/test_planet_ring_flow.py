@@ -143,6 +143,9 @@ def test_planet_and_ring_round_trip(atlas_page, atlas_server, mode, radius, tilt
     folder = atlas_server.world_dir.parent / world_id
 
     page.locator("#generation-modal.is-revealed #btn-view-generated-world").click(timeout=300_000)
+    # Planet + ring opens into K10b's 3D System view with the central planet and picker visible.
+    sys_view = page.locator("#ring-system-view")
+    expect(sys_view).to_be_visible(timeout=20_000)
     picker = page.locator("#ring-system-picker")
     planet_btn = picker.locator('[data-ring-id="planet"]')
     ring_btn = picker.locator('[data-ring-id="ring-1"]')
@@ -150,9 +153,10 @@ def test_planet_and_ring_round_trip(atlas_page, atlas_server, mode, radius, tilt
     assert _hover_tip(planet_btn)
     assert _hover_tip(ring_btn)
 
-    # Switch to the planet body: loads through the globe pipeline with its own brief & almanac.
+    # Switch to the planet body: closes System view and loads the globe with its own brief & almanac.
     planet_btn.click()
     expect(planet_btn).to_have_attribute("aria-pressed", "true", timeout=60_000)
+    expect(sys_view).to_be_hidden(timeout=20_000)
     p_rec = page.request.get(atlas_server.url + f"/api/worlds/{world_id}").json()
     assert p_rec["planet_radius_km"] == 6371 and not p_rec.get("flat_world")
     assert p_rec["brief"]["topology"]["archetype"] == "archipelago"
