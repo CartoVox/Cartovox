@@ -49,12 +49,32 @@
       disc: 'Size, climate span and land share can regenerate the ground. The rim appearance alone keeps the land.',
     };
     if (preview.changed) dialog.append(node('p', t(guide[source.kind])));
+    if (preview.shared_story_changed) {
+      dialog.append(node('p', t(preview.next_shared_story
+        ? 'Shared story will weave spanning peoples, inter-ring trade routes and a shared Chronicle across every ring.'
+        : 'Turning Shared story off restores independent histories for each ring while keeping all terrain and climate.')));
+    }
+    if (preview.cost) {
+      const costText = window.AtlasInterfaceLanguage?.say?.(preview.cost.i18n?.summary, preview.cost.summary)
+        || preview.cost.summary || '';
+      if (costText) {
+        const line = node('p', costText);
+        line.className = 'ring-system-cost';
+        if (preview.cost.fits === false) line.dataset.warning = 'cost';
+        dialog.append(line);
+      }
+      if (preview.cost.fits === false && preview.cost.reason) {
+        const why = window.AtlasInterfaceLanguage?.say?.(preview.cost.i18n?.reason, preview.cost.reason)
+          || preview.cost.reason;
+        dialog.append(node('p', why));
+      }
+    }
     if (preview.changed) dialog.append(node('p', t('This rebuilds the same world. Names and notes follow surviving places. Names and notes for lost places go to the name review.')));
     const footer = node('footer');
     const back = button('Back');
     back.onclick = () => dialog.close();
     footer.append(back);
-    if (preview.changed) {
+    if (preview.changed && preview.cost?.fits !== false) {
       const apply = button('Apply', true);
       apply.onclick = () => dialog.close('apply');
       footer.append(apply);

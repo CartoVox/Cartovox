@@ -174,13 +174,92 @@ def _terrain(world_dir, kind, changes, saved=None):
     return "keep" if keeps else "regenerate"
 
 
+def _plan_ring_system_edits(ring_sys, active_ring, raw_edits):
+    """Validate and diff ring-system edits (shared_story, clock, active ring plane)."""
+    from world.ring_system import PLANE_NODE_LIMITS, PLANE_TILT_LIMITS
+    if not isinstance(raw_edits, dict):
+        return None
+    next_sys = dict(ring_sys)
+    rings = [dict(r) for r in (ring_sys.get("rings") or ())]
+    next_sys["rings"] = rings
+    clock = dict(ring_sys.get("clock") or {})
+    shared_changed = False
+    clock_changed = False
+    plane_changed = False
+    next_shared = bool(ring_sys.get("shared_story", False))
+
+    if "shared_story" in raw_edits:
+        val = raw_edits["shared_story"]
+        if not isinstance(val, bool):
+            raise ValueError(Text("A ring system setting is outside its allowed range."))
+        next_shared = val
+        shared_changed = next_shared != bool(ring_sys.get("shared_story", False))
+        next_sys["shared_story"] = next_shared
+
+    raw_clock = raw_edits.get("clock")
+    if isinstance(raw_clock, dict):
+        if "syzygy_days" in raw_clock:
+            val = raw_clock["syzygy_days"]
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or not 1.0 <= float(val) <= 100000.0:
+                raise ValueError(Text("A ring system setting is outside its allowed range."))
+            if not _same(float(clock.get("syzygy_days", 360.0)), float(val)):
+                clock["syzygy_days"] = float(val)
+                clock_changed = True
+        for key in ("precession_enabled", "eclipses_enabled"):
+            if key in raw_clock:
+                val = raw_clock[key]
+                if not isinstance(val, bool):
+                    raise ValueError(Text("A ring system setting is outside its allowed range."))
+                default_val = True if key == "eclipses_enabled" else False
+                if bool(clock.get(key, default_val)) != val:
+                    clock[key] = val
+                    clock_changed = True
+        next_sys["clock"] = clock
+
+    raw_plane = raw_edits.get("plane")
+    if isinstance(raw_plane, dict):
+        for row in rings:
+            if row["id"] != active_ring["id"]:
+                continue
+            plane = dict(row.get("plane") or {})
+            if "tilt_deg" in raw_plane:
+                val = raw_plane["tilt_deg"]
+                if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or not PLANE_TILT_LIMITS[0] <= float(val) <= PLANE_TILT_LIMITS[1]:
+                    raise ValueError(Text("A ring system setting is outside its allowed range."))
+                if not _same(float(plane.get("tilt_deg", 0.0)), float(val)):
+                    plane["tilt_deg"] = float(val)
+                    plane_changed = True
+            if "node_deg" in raw_plane:
+                val = raw_plane["node_deg"]
+                if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or not PLANE_NODE_LIMITS[0] <= float(val) <= PLANE_NODE_LIMITS[1]:
+                    raise ValueError(Text("A ring system setting is outside its allowed range."))
+                if not _same(float(plane.get("node_deg", 0.0)), float(val)):
+                    plane["node_deg"] = float(val)
+                    plane_changed = True
+            row["plane"] = plane
+            break
+
+    return {
+        "system": next_sys,
+        "shared_story_changed": shared_changed,
+        "next_shared_story": next_shared,
+        "clock_changed": clock_changed,
+        "plane_changed": plane_changed,
+    }
+
+
 def apply_setup(world_id, world_dir, body, context):
     from world.generation_preflight import saved_world_estimate_bytes
+    from world.job_costs import machine_room, ring_system_rebuild_cost
     from world.jobs import JobLaunch
     from world.manager import saved_world_seed
-    from world.ring_system import is_ring_system, load_system, resolve_ring, ring_dir as resolve_ring_dir
+    from world.ring_system import (
+        is_ring_system, load_system, public_record, resolve_ring,
+        ring_dir as resolve_ring_dir, save_system, sync_primary_root,
+    )
     from world.world_update_job_runners import ErosionAcceptSpec, run_erosion_accept
     from .flat_world_edits import rebuild_flat_settings
+    from .job_costs import precheck
     from .jobs import NO_SEED_ERROR, _held_world_refusal, _launch, _project_conflict
 
     manifest = load_manifest(world_dir) or {}
@@ -208,21 +287,121 @@ def apply_setup(world_id, world_dir, body, context):
                     {"id": key, "name": PRESETS[key]["name"]} for key in presets if key in PRESETS])
             display_name = (f"{manifest.get('name') or world_id} · {active_ring['name']}"
                             if active_ring is not None else (manifest.get("name") or world_id))
-            return JsonResponse(dict(source, revision=revision, name=display_name))
+            out = dict(source, revision=revision, name=display_name)
+            if ring_sys is not None:
+                out["ring_system"] = public_record(world_dir, ring_sys, ring_id=active_ring["id"])
+            return JsonResponse(out)
         if body.get("revision") != revision or body.get("kind") != source["kind"]:
             return JsonResponse(error_body(Text("This world changed after the edit list was loaded. Reload it before applying changes.")), 409)
         changes, setup = _plan(source, body, saved)
+        sys_plan = (_plan_ring_system_edits(ring_sys, active_ring, body.get("ring_system_edits"))
+                    if ring_sys is not None and body.get("ring_system_edits") is not None else None)
     except (ValueError, KeyError, TypeError) as exc:
         return JsonResponse(error_body(exc), 400)
-    changed = bool(changes or setup)
+
+    sys_changed = bool(sys_plan and (sys_plan["shared_story_changed"] or sys_plan["clock_changed"] or sys_plan["plane_changed"]))
+    changed = bool(changes or setup or sys_changed)
+    rings_to_rebuild: list[str] = []
+    forecast = None
+    if ring_sys is not None:
+        if sys_plan and sys_plan["clock_changed"]:
+            rings_to_rebuild = [str(r["id"]) for r in ring_sys["rings"]]
+        elif sys_plan and sys_plan["plane_changed"]:
+            active_r = float(active_ring.get("radius_km") or 0.0)
+            rings_to_rebuild = [
+                str(r["id"]) for r in ring_sys["rings"]
+                if r["id"] == active_ring["id"] or float(r.get("radius_km") or 0.0) > active_r + 1e-3
+            ]
+        elif changes:
+            rings_to_rebuild = [str(active_ring["id"])]
+        story_pass = bool(
+            (sys_plan and (sys_plan["shared_story_changed"] or sys_plan["next_shared_story"]))
+            or (ring_sys.get("shared_story") and rings_to_rebuild)
+        )
+        if changed:
+            forecast = ring_system_rebuild_cost(
+                ring_sys["rings"], rebuild_ids=rings_to_rebuild, story_pass=story_pass, room=machine_room(),
+            )
     if body.get("preview") is True or not changed:
-        return JsonResponse({"changed": changed, "terrain": _terrain(sheet_dir, source["kind"], changes, saved)})
+        resp = {"changed": changed, "terrain": _terrain(sheet_dir, source["kind"], changes, saved)}
+        if forecast is not None:
+            resp["cost"] = forecast
+            resp["rings_to_rebuild"] = rings_to_rebuild
+        if sys_plan is not None:
+            resp["shared_story_changed"] = sys_plan["shared_story_changed"]
+            resp["next_shared_story"] = sys_plan["next_shared_story"]
+        return JsonResponse(resp)
+
+    if forecast is not None:
+        checked = precheck(body, forecast)
+        if checked is not None:
+            return checked
+
     label = Text("Edit world setup")
     preset = manifest.get("preset") or "balanced"
 
     def run(handle):
         if ((load_manifest(world_dir) or {}).get("active_revision") or "legacy") != revision:
             handle.fail(ValueError(Text("This world changed after the edit list was loaded. Reload it before applying changes.")))
+        elif ring_sys is not None and sys_changed:
+            import dataclasses
+            import time
+            from world.flat_world import build as build_flat
+            from world.manager import rebuild_index
+            from world.manifest import atomic_write_json, record_revision, update_manifest
+            from world.ring_system_story import unweave_shared_story, weave_shared_story
+            from world.ui_text import Figure
+            started = time.time()
+            updated_sys = sys_plan["system"]
+            # Persist active ring setting updates into ring_system.json too.
+            if changes:
+                for row in updated_sys["rings"]:
+                    if row["id"] == active_ring["id"]:
+                        row["settings"] = {**dict(row.get("settings") or {}), **changes}
+                        break
+            save_system(world_dir, updated_sys)
+            total_steps = max(1, len(rings_to_rebuild) + (1 if (sys_plan["next_shared_story"] or sys_plan["shared_story_changed"]) else 0))
+            done = 0
+            last_cfg = None
+            try:
+                for rid in rings_to_rebuild:
+                    r_dir = resolve_ring_dir(world_dir, rid)
+                    r_saved = read_json(os.path.join(r_dir, "world_config.json"), {}) or {}
+                    if rid == active_ring["id"] and changes:
+                        r_saved = {**r_saved, **changes}
+                    cfg_r, _ = load_saved_config(r_saved)
+                    cfg_r = dataclasses.replace(cfg_r, out_dir=r_dir)
+                    handle.progress(done / total_steps, label)
+                    build_flat(cfg_r, log_callback=handle.log)
+                    from world.ring_system import _stamp_ring_name_in_summary
+                    r_entry = resolve_ring(updated_sys, rid)
+                    _stamp_ring_name_in_summary(r_dir, str(r_entry["name"]))
+                    last_cfg = cfg_r
+                    done += 1
+                if sys_plan["next_shared_story"]:
+                    handle.progress(done / total_steps, Text("Weaving shared story across rings…"))
+                    weave_shared_story(world_dir, updated_sys, log_callback=handle.log)
+                elif sys_plan["shared_story_changed"]:
+                    handle.progress(done / total_steps, Text("Restoring independent ring histories…"))
+                    unweave_shared_story(world_dir, updated_sys, log_callback=handle.log)
+                sync_primary_root(world_dir, updated_sys)
+                if last_cfg is None:
+                    last_cfg, _ = load_saved_config(read_json(os.path.join(sheet_dir, "world_config.json"), {}) or {})
+                record_revision(
+                    world_dir, kind="edit", label=str(label), resolved_config=last_cfg,
+                    extra={"ring_system_edits": {
+                        "shared_story": updated_sys["shared_story"],
+                        "clock": updated_sys["clock"],
+                        "rings_rebuilt": rings_to_rebuild,
+                    }},
+                )
+                update_manifest(world_dir, {"project_status": "completed"})
+                rebuild_index()
+            except Exception as exc:
+                handle.fail(exc, Text("Failed: {error}", error=str(exc)))
+                return
+            handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f")),
+                            outputs={"rings_rebuilt": rings_to_rebuild, "shared_story": updated_sys["shared_story"]})
         elif source["kind"] in {"flat", "torus", "ringworld"}:
             rebuild_flat_settings(handle, world_dir, kind="edit", label=label, settings=changes, sheet_dir=sheet_dir)
         else:
@@ -230,6 +409,7 @@ def apply_setup(world_id, world_dir, body, context):
                 world_id, world_dir, seed, preset, label, changes, {**saved, **changes},
                 revision_kind="edit", subject="world_setup", setup=setup))
 
+    mem_bytes = int(forecast["peak_bytes"]) if forecast is not None else saved_world_estimate_bytes(sheet_dir)
     return _launch(context, JobLaunch(world_id=world_id, seed=seed, preset=preset,
         first_line=f"Rebuilding {world_id}", first_step=label, runner=run, kind="edit",
-        cancellable=False, exclusive=True, world_dir=world_dir, memory_estimate_bytes=saved_world_estimate_bytes(sheet_dir), world_conflict=_project_conflict(world_id)))
+        cancellable=False, exclusive=True, world_dir=world_dir, memory_estimate_bytes=mem_bytes, world_conflict=_project_conflict(world_id)))

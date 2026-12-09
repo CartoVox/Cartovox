@@ -529,3 +529,160 @@ def test_orbital_seasons_from_plane_tilt_enter_sunlight_climate_and_almanac(tmp_
     assert book["ring_system"]["orbital_seasons"]["tilt_deg"] == 35.0
     decs = [row["declination_deg"] for row in book["rows"]]
     assert min(decs) < -8.0 and max(decs) > 8.0
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 Step 3: Shared story toggle and Edit world setup costed rebuild
+# ---------------------------------------------------------------------------
+
+def test_shared_story_build_and_edit_world_setup_toggle_with_costed_rebuild(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from studio_routes.world_setup import apply_setup
+    from world import ring_system_story
+    from world.job_costs import ring_system_rebuild_cost
+
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
+    worlds_root = tmp_path / "worlds"
+    worlds_root.mkdir()
+    world_id = "shared-story-sys"
+    world_dir = worlds_root / world_id
+    world_dir.mkdir()
+
+    raw = {
+        "name": "Concordia Array",
+        "seed": 509,
+        "preset": "coplanar",
+        "shared_story": True,
+        "clock": {"syzygy_days": 360, "precession_enabled": False, "eclipses_enabled": True},
+        "rings": [
+            {
+                "id": "ring-1",
+                "name": "Inner Hearth",
+                "role": "primary",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 0.0, "node_deg": 0.0},
+                "settings": {"flat_width_km": 10000, "flat_height_km": 1500, "generated_lore": "suggestions"},
+            },
+            {
+                "id": "ring-2",
+                "name": "Outer Reach",
+                "role": "outer",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 18.0, "node_deg": 60.0},
+                "settings": {"flat_width_km": 18000, "flat_height_km": 2000, "generated_lore": "suggestions"},
+            },
+        ],
+    }
+    validated = ring_system.validate_system(raw)
+    assert validated["shared_story"] is True
+    ctx_story = ring_system.shared_story_context(validated)
+    assert ctx_story["enabled"] is True and ctx_story["mode"] == "shared"
+
+    with patch.object(ring_system, "build_ring_config", side_effect=_small_ring_cfg):
+        _root_sum, primary_cfg, _persisted = ring_system.build_system(validated, str(world_dir))
+
+    ensure_manifest(str(world_dir), world_id=world_id, seed=509, preset="balanced",
+                    name="Concordia Array", resolved_config=primary_cfg, project_status="completed")
+    rev = record_revision(str(world_dir), kind="generation", label="Initial generation",
+                          resolved_config=primary_cfg)
+    update_manifest(str(world_dir), {"project_status": "completed"})
+
+    # Shared story artifact exists and populates spanning peoples, inter-ring routes, and shared Chronicle.
+    story = ring_system_story.load_shared_story(str(world_dir))
+    assert story is not None
+    assert len(story["spanning_peoples"]) >= 1
+    assert len(story["inter_ring_routes"]) >= 1
+    assert len(story["timeline"]) >= 3
+    for rid in ("ring-1", "ring-2"):
+        lore = json.loads((world_dir / "rings" / rid / "world_lore.json").read_text())
+        assert lore["shared_system_story"]["enabled"] is True
+        assert any(str(e.get("id") or "").startswith("ring-sys:") for e in lore["timeline"])
+        assert any(r.get("kind") == "inter_ring" for r in lore["trade"]["routes"])
+        assert len(lore["trade"]["inter_ring_routes"]) >= 1
+
+    pub = ring_system.public_record(str(world_dir))
+    assert pub["shared_story"] is True
+    assert pub["shared_story_summary"]["inter_ring_routes_count"] >= 1
+
+    # Capture terrain bytes before toggling Shared story off via Edit world setup.
+    r1_elev_before = np.load(world_dir / "rings" / "ring-1" / "world_data.npz")["elevation"].copy()
+
+    # Edit world setup read includes ring_system state.
+    read_resp = apply_setup(world_id, str(world_dir), {"read": True}, {})
+    assert read_resp.status == 200
+    assert read_resp.body["ring_system"]["shared_story"] is True
+    revision = read_resp.body["revision"]
+    initial_settings = read_resp.body["settings"]
+
+    # Preview toggling Shared story OFF quotes through Costed jobs and keeps terrain.
+    preview_body = {
+        "kind": "ringworld",
+        "revision": revision,
+        "settings": initial_settings,
+        "initial_settings": initial_settings,
+        "ring_system_edits": {"shared_story": False},
+        "preview": True,
+    }
+    monkeypatch.setattr("world.job_costs.machine_room", lambda: (4096 * MIB, 8192 * MIB))
+    prev_resp = apply_setup(world_id, str(world_dir), preview_body, {})
+    assert prev_resp.status == 200
+    assert prev_resp.body["changed"] is True
+    assert prev_resp.body["terrain"] == "keep"
+    assert prev_resp.body["shared_story_changed"] is True
+    assert prev_resp.body["next_shared_story"] is False
+    assert prev_resp.body["cost"]["fits"] is True
+    assert prev_resp.body["cost"]["story_pass"] is True
+
+    # Low RAM refuses with 409 before launching.
+    monkeypatch.setattr("world.job_costs.machine_room", lambda: (16 * MIB, 4096 * MIB))
+    refused = apply_setup(world_id, str(world_dir), {**preview_body, "preview": False}, {})
+    assert refused.status == 409 and refused.body["refused"] is True
+
+    # Apply toggling Shared story OFF: runs synchronously in test harness.
+    monkeypatch.setattr("world.job_costs.machine_room", lambda: (4096 * MIB, 8192 * MIB))
+    launched = []
+
+    def fake_launch(spec):
+        launched.append(spec)
+        handle = SimpleNamespace(
+            log=lambda _line: None,
+            progress=lambda _f, _s: None,
+            complete=lambda *_a, **_kw: None,
+            fail=lambda exc, *_a, **_kw: (_ for _ in ()).throw(exc),
+        )
+        spec.runner(handle)
+        return ({"world_id": world_id, "job_id": "test-job"}, 202)
+
+    applied = apply_setup(world_id, str(world_dir), {**preview_body, "preview": False},
+                          {"launch": fake_launch})
+    assert applied.status == 202 and len(launched) == 1
+    assert not (world_dir / ring_system_story.STORY_FILE).exists()
+    assert ring_system.load_system(str(world_dir))["shared_story"] is False
+    for rid in ("ring-1", "ring-2"):
+        lore_off = json.loads((world_dir / "rings" / rid / "world_lore.json").read_text())
+        assert "shared_system_story" not in lore_off
+        assert not any(str(e.get("id") or "").startswith("ring-sys:") for e in lore_off.get("timeline") or ())
+        assert not any(r.get("kind") == "inter_ring" for r in (lore_off.get("trade") or {}).get("routes") or ())
+    # Terrain stayed byte-identical!
+    r1_elev_after = np.load(world_dir / "rings" / "ring-1" / "world_data.npz")["elevation"]
+    assert np.array_equal(r1_elev_before, r1_elev_after)
+
+    # Toggle back ON through Edit world setup.
+    read_again = apply_setup(world_id, str(world_dir), {"read": True}, {})
+    on_resp = apply_setup(world_id, str(world_dir), {
+        "kind": "ringworld",
+        "revision": read_again.body["revision"],
+        "settings": read_again.body["settings"],
+        "initial_settings": read_again.body["settings"],
+        "ring_system_edits": {"shared_story": True},
+    }, {"launch": fake_launch})
+    assert on_resp.status == 202
+    assert (world_dir / ring_system_story.STORY_FILE).is_file()
+    assert ring_system.load_system(str(world_dir))["shared_story"] is True
+
+    # Rebuild cost function scales with affected ring count.
+    c_story = ring_system_rebuild_cost(validated["rings"], rebuild_ids=[], story_pass=True,
+                                       room=(4096 * MIB, 8192 * MIB))
+    c_all = ring_system_rebuild_cost(validated["rings"], rebuild_ids=["ring-1", "ring-2"], story_pass=True,
+                                     room=(4096 * MIB, 8192 * MIB))
+    assert c_all["seconds"] > c_story["seconds"] and c_all["ring_count"] == 2

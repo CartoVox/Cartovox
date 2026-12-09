@@ -315,7 +315,48 @@
       ['2', '2 rings'], ['3', '3 rings'], ['4', '4 rings'], ['5', '5 rings'],
     ]);
     systemCount.value = '3';
+    const sharedStory = choice('shared_story', 'Shared story', [
+      ['no', 'Independent per ring'],
+      ['yes', 'Shared story across all rings'],
+    ]);
+    const sharedStoryNote = note();
+    sharedStoryNote.textContent = t('One history across the system: peoples can span rings, with inter-ring trade, travel routes, shared lore and Chronicle.');
     if (source?.edit || (source && !source.ring_system)) systemSetupGroup.hidden = true;
+
+    // Edit world setup on an existing ring system: toggle Shared story, clock,
+    // eclipses and the active ring's plane tilt without replacing the system.
+    const isSystemEdit = Boolean(source?.edit && source?.ring_system?.rings?.length >= 2);
+    let editSharedStory = null;
+    let editSystemEclipses = null;
+    let editSystemPrecession = null;
+    let editSyzygyDays = null;
+    let editPlaneTilt = null;
+    let editPlaneNode = null;
+    if (isSystemEdit) {
+      section('Ring system', 'size');
+      group.classList.add('ring-wide', 'ring-system-edit');
+      const sysEdit = source.ring_system;
+      const activePlane = sysEdit.active_ring?.plane || {};
+      const sysClock = sysEdit.clock || {};
+      editSharedStory = choice('edit_shared_story', 'Shared story', [
+        ['no', 'Independent per ring'],
+        ['yes', 'Shared story across all rings'],
+      ]);
+      editSharedStory.value = sysEdit.shared_story ? 'yes' : 'no';
+      editSystemEclipses = choice('edit_system_eclipses', 'Eclipses from inner rings', [
+        ['yes', 'On'], ['no', 'Off'],
+      ]);
+      editSystemEclipses.value = sysClock.eclipses_enabled === false ? 'no' : 'yes';
+      editSystemPrecession = choice('edit_system_precession', 'Gimbal precession', [
+        ['no', 'Off'], ['yes', 'On'],
+      ]);
+      editSystemPrecession.value = sysClock.precession_enabled ? 'yes' : 'no';
+      editSyzygyDays = number('edit_syzygy_days', 'Syzygy cycle (days)', Number(sysClock.syzygy_days) || 360, 1, 100000, 'any');
+      editPlaneTilt = number('edit_ring_plane_tilt_deg', 'Plane tilt (°)', Number(activePlane.tilt_deg) || 0, 0, 90, 'any');
+      editPlaneNode = number('edit_ring_plane_node_deg', 'Plane node (°)', Number(activePlane.node_deg) || 0, -180, 180, 'any');
+      const editNote = note();
+      editNote.textContent = t('Toggling Shared story keeps every ring’s terrain and climate and rebuilds the system’s shared peoples, trade routes and Chronicle.');
+    }
 
     // Ring selector strip: shown across Size, Light, Terrain and Candidates in
     // system mode so every existing control edits the currently selected ring.
@@ -400,6 +441,13 @@
     const starNote = note();
     starNote.textContent = t('All rings in this system share this star. Incident light and climate can still vary per ring.');
     starNote.hidden = true;
+    const systemEclipses = choice('system_eclipses', 'Eclipses from inner rings', [
+      ['yes', 'On'], ['no', 'Off'],
+    ]);
+    const systemPrecession = choice('system_precession', 'Gimbal precession', [
+      ['no', 'Off'], ['yes', 'On'],
+    ]);
+    const systemSyzygyDays = number('system_syzygy_days', 'Syzygy cycle (days)', 360, 1, 100000, 'any');
     const lightNote = note();
     const greenhouse = number('atmospheric_greenhouse_c', '', 0, -80, 120, 'any');
     greenhouse.parentElement.firstElementChild.textContent = t('Greenhouse temperature offset ({unit})', {
@@ -655,6 +703,7 @@
         .map((tpl, idx) => snapshotFromTemplate(tpl, idx));
       resizeSystemRings(target, presetKey);
       systemCount.value = String(systemRings.length);
+      systemPrecession.value = presetKey === 'crossed' ? 'yes' : 'no';
       activeRingIndex = Math.max(0, systemRings.findIndex(r => r.role === 'primary'));
       loadRingIntoForm(activeRingIndex);
       renderRingBar();
@@ -798,11 +847,17 @@
       const advanced = depth.value === 'advanced';
       for (const input of advancedFields) input.parentElement.hidden = !advanced;
       const sysMode = isSystem();
-      for (const control of [systemPreset, systemCount, ringMemberName, ringMemberRole, ringPlaneTilt, ringPlaneNode]) {
+      for (const control of [systemPreset, systemCount, sharedStory, systemEclipses, systemPrecession,
+        systemSyzygyDays, ringMemberName, ringMemberRole, ringPlaneTilt, ringPlaneNode]) {
         control.disabled = !sysMode;
       }
       systemPreset.parentElement.hidden = !sysMode;
       systemCount.parentElement.hidden = !sysMode;
+      sharedStory.parentElement.hidden = !sysMode;
+      sharedStoryNote.hidden = !sysMode;
+      systemEclipses.parentElement.hidden = !sysMode;
+      systemPrecession.parentElement.hidden = !sysMode;
+      systemSyzygyDays.parentElement.hidden = !sysMode;
       ringBar.hidden = !sysMode;
       activeRingGroup.hidden = !sysMode;
       ringPlaneNode.parentElement.hidden = !sysMode || !advanced;
@@ -1063,8 +1118,16 @@
           });
         });
         return {
-          size: [t('{count} rings ({preset})', {count: systemRings.length, preset: said(systemPreset)}), ...ringLines],
-          light: [t('Shared star: {source}', {source: said(light)})],
+          size: [
+            t('{count} rings ({preset})', {count: systemRings.length, preset: said(systemPreset)}),
+            t('Story: {mode}', {mode: said(sharedStory)}),
+            ...ringLines,
+          ],
+          light: [
+            t('Shared star: {source}', {source: said(light)}),
+            t('Syzygy every {days} days', {days: figure(systemSyzygyDays.valueAsNumber || 360)}),
+            ...(systemEclipses.value === 'yes' ? [t('Eclipse bands from inner rings')] : []),
+          ],
           terrain: systemRings.map(ring => {
             const globeId = ring.form?.ring_globe;
             if (globeId) {
@@ -1151,8 +1214,11 @@
     function singleRingPayload() {
       const {name, seed, detail, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics,
         radius, period, rpm, speed, ring_globe_biomes, trench_depth_m, river_threshold_km2, atmospheric_greenhouse_c,
-        ring_arrangement, system_preset, system_ring_count, ring_member_name, ring_member_role,
-        ring_plane_tilt_deg, ring_plane_node_deg, ...settings}
+        ring_arrangement, system_preset, system_ring_count, shared_story: _sharedStory,
+        system_eclipses: _sysEclipses, system_precession: _sysPrecession, system_syzygy_days: _sysSyz,
+        edit_shared_story, edit_system_eclipses, edit_system_precession, edit_syzygy_days,
+        edit_ring_plane_tilt_deg, edit_ring_plane_node_deg,
+        ring_member_name, ring_member_role, ring_plane_tilt_deg, ring_plane_node_deg, ...settings}
         = Object.fromEntries(new FormData(form));
       if (source || physics === 'override') {
         settings.ring_spin_hours = spin.period;
@@ -1186,7 +1252,22 @@
       if (wear.disabled || wear.value === 'none') delete variantSettings.ring_wall_wear;
       if (ring_globe_biomes === 'yes') variantSettings.ring_globe_biomes = true;
       else delete variantSettings.ring_globe_biomes;
-      return {kind: 'ringworld', name, detail, settings: variantSettings, seed: resolvedSeed};
+      const out = {kind: 'ringworld', name, detail, settings: variantSettings, seed: resolvedSeed};
+      if (isSystemEdit) {
+        out.ring_system_edits = {
+          shared_story: edit_shared_story === 'yes',
+          clock: {
+            syzygy_days: Number(edit_syzygy_days) || 360,
+            precession_enabled: edit_system_precession === 'yes',
+            eclipses_enabled: edit_system_eclipses !== 'no',
+          },
+          plane: {
+            tilt_deg: Number(edit_ring_plane_tilt_deg) || 0,
+            node_deg: Number(edit_ring_plane_node_deg) || 0,
+          },
+        };
+      }
+      return out;
     }
 
     function snapshotToPayload(ring) {
@@ -1265,8 +1346,12 @@
         preset: systemPreset.value,
         detail: primaryRing.detail,
         star: {light_source: light.value, stellar_irradiance_wm2: primaryFlux, star_type: 'g'},
-        clock: {syzygy_days: 360, precession_enabled: false},
-        shared_story: false,
+        clock: {
+          syzygy_days: Number(systemSyzygyDays.valueAsNumber) || 360,
+          precession_enabled: systemPrecession.value === 'yes',
+          eclipses_enabled: systemEclipses.value === 'yes',
+        },
+        shared_story: sharedStory.value === 'yes',
         primary_ring_id: primaryRing.id,
         rings: ringsOut,
       };
@@ -1335,13 +1420,21 @@
         'gravity', 'rotation_direction', 'ring_daylight', 'ring_screens', 'custom_daylight',
         'stellar_irradiance_wm2', 'day_length_hours', 'flat_wind_turn_deg', 'ring_transit_kmh',
         'ring_lamp_offset_deg', 'ring_lamp_swing_deg', 'ring_keel_thickness_km',
+        'shared_story', 'system_eclipses', 'system_precession', 'system_syzygy_days',
+        'edit_shared_story', 'edit_system_eclipses', 'edit_system_precession', 'edit_syzygy_days',
+        'edit_ring_plane_tilt_deg', 'edit_ring_plane_node_deg',
         'ring_member_name', 'ring_member_role', 'ring_plane_tilt_deg', 'ring_plane_node_deg'].includes(event.target.name)) return;
       workshop.reset();
     });
     if (source) dialog.addEventListener('close', () => dialog.remove(), {once: true});
-    if (source?.ring_system?.rings?.length >= 2) {
+    if (source?.ring_system?.rings?.length >= 2 && !source?.edit) {
       arrangement.value = 'system';
       systemPreset.value = SYSTEM_PRESETS[source.ring_system.preset] ? source.ring_system.preset : 'custom';
+      sharedStory.value = source.ring_system.shared_story ? 'yes' : 'no';
+      const srcClock = source.ring_system.clock || {};
+      systemEclipses.value = srcClock.eclipses_enabled === false ? 'no' : 'yes';
+      systemPrecession.value = srcClock.precession_enabled ? 'yes' : 'no';
+      systemSyzygyDays.value = String(Number(srcClock.syzygy_days) || 360);
       systemRings = source.ring_system.rings.map((ring, idx) => snapshotFromTemplate(ring, idx, false));
       systemCount.value = String(systemRings.length);
       activeRingIndex = Math.max(0, systemRings.findIndex(r => r.id === source.ring_system.active_ring_id));

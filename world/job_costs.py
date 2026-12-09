@@ -201,3 +201,47 @@ def ring_system_cost(rings: Iterable[Mapping], *,
     result["ring_count"] = len(per_ring)
     result["per_ring"] = per_ring
     return result
+
+
+def ring_system_rebuild_cost(rings: Iterable[Mapping], *,
+                             rebuild_ids: Iterable[str] = (),
+                             story_pass: bool = False,
+                             room: tuple[int, int] | None = None) -> dict:
+    """Price an Edit world setup rebuild on a saved ring system.
+
+    Full ring rebuilds cost about one ring build per affected ring (sequential
+    peak memory, summed elapsed time). Toggling ``shared_story`` alone keeps
+    every ring's terrain and climate and runs a lightweight cross-ring story
+    pass across the system.
+    """
+    ring_list = list(rings)
+    rebuild_set = {str(rid) for rid in rebuild_ids}
+    rebuilt = [row for row in ring_list if str(row.get("id") or "") in rebuild_set]
+    peak = 0
+    total_seconds = 0.0
+    for row in rebuilt:
+        tier = str(row.get("detail") or "sketch").strip().lower()
+        if tier not in _RING_TIER_SECONDS:
+            tier = "sketch"
+        peak = max(peak, _RING_TIER_PEAK_BYTES[tier])
+        total_seconds += _RING_TIER_SECONDS[tier]
+    if story_pass:
+        peak = max(peak, 128 * MIB)
+        total_seconds += max(2.0, 1.5 * len(ring_list))
+    if peak == 0:
+        peak = 128 * MIB
+        total_seconds = 2.0
+    peak += 32 * MIB
+    smaller = []
+    if peak > _RING_TIER_PEAK_BYTES["quick"] + 32 * MIB:
+        smaller.append((Text("Rebuild one ring at a time or free some memory."), _RING_TIER_PEAK_BYTES["quick"] + 32 * MIB))
+    result = cost(
+        peak,
+        total_seconds,
+        room=room if room is not None else machine_room(),
+        smaller=smaller,
+        fallback=Text("Free some memory before rebuilding this ring system."),
+    )
+    result["ring_count"] = len(rebuilt)
+    result["story_pass"] = bool(story_pass)
+    return result

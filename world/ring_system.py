@@ -352,9 +352,6 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
     shared_story = raw.get("shared_story", False)
     if not isinstance(shared_story, bool):
         raise ValueError(Text("A ring system setting is outside its allowed range."))
-    # Phase 1: each ring keeps its own peoples, nations, cities and lore.
-    # The field is preserved as a Phase 2 seam.
-    shared_story = False
 
     seen_ids: set[str] = set()
     rings: list[dict[str, Any]] = []
@@ -547,8 +544,27 @@ def system_for_ring_dir(sheet_dir: str | None) -> tuple[str, dict[str, Any], dic
 
 
 def shared_story_context(system: Mapping[str, Any]) -> dict[str, Any]:
-    """Phase 2 seam: shared history / cross-ring peoples toggle (owner [2])."""
-    return {"enabled": False, "mode": "independent", "ring_count": len(system.get("rings") or ())}
+    """Shared history / cross-ring peoples configuration (owner decision [2])."""
+    enabled = bool(system.get("shared_story", False))
+    rings = list(system.get("rings") or ())
+    clock = system.get("clock") if isinstance(system.get("clock"), Mapping) else {}
+    return {
+        "enabled": enabled,
+        "mode": "shared" if enabled else "independent",
+        "system_name": str(system.get("name") or ""),
+        "seed": int(system.get("seed") or 0),
+        "ring_count": len(rings),
+        "syzygy_days": float(clock.get("syzygy_days") or DEFAULT_SYZYGY_DAYS),
+        "rings": [
+            {
+                "id": str(row.get("id") or ""),
+                "name": str(row.get("name") or row.get("id") or ""),
+                "role": str(row.get("role") or ""),
+                "radius_km": float(row.get("radius_km") or 0.0),
+            }
+            for row in rings
+        ],
+    }
 
 
 def eclipse_context(system: Mapping[str, Any], ring_id: str) -> dict[str, Any] | None:
@@ -1070,7 +1086,9 @@ def public_record(world_dir: str, system: Mapping[str, Any] | None = None,
         if "summary" in row and isinstance(row["summary"], Mapping):
             entry["summary"] = dict(row["summary"])
         rings_out.append(entry)
-    return {
+    from .ring_system_story import story_summary
+    story = story_summary(world_dir) if data.get("shared_story") else None
+    out = {
         "schema_version": int(data.get("schema_version") or SCHEMA_VERSION),
         "name": str(data.get("name") or ""),
         "seed": data.get("seed"),
@@ -1094,6 +1112,9 @@ def public_record(world_dir: str, system: Mapping[str, Any] | None = None,
         },
         "rings": rings_out,
     }
+    if story is not None:
+        out["shared_story_summary"] = story
+    return out
 
 
 def library_summary(world_dir: str) -> dict[str, Any] | None:
@@ -1138,6 +1159,8 @@ def sync_primary_root(world_dir: str, system: Mapping[str, Any]) -> dict[str, An
         "preset": system["preset"],
         "ring_count": len(system["rings"]),
         "primary_ring_id": primary_id,
+        "shared_story": bool(system.get("shared_story", False)),
+        "clock": dict(system.get("clock") or {}),
     }
     atomic_write_json(os.path.join(world_dir, "flat_world.json"), root_flat)
 
@@ -1153,6 +1176,8 @@ def sync_primary_root(world_dir: str, system: Mapping[str, Any]) -> dict[str, An
         "preset": system["preset"],
         "ring_count": len(system["rings"]),
         "primary_ring_id": primary_id,
+        "shared_story": bool(system.get("shared_story", False)),
+        "clock": dict(system.get("clock") or {}),
         "rings": [
             {
                 "id": row["id"],
@@ -1297,6 +1322,12 @@ def build_system(system: Mapping[str, Any], out_dir: str, *,
 
     if cancel_callback is not None:
         cancel_callback()
+
+    if persisted.get("shared_story"):
+        if progress_callback is not None:
+            progress_callback(0.95, Text("Weaving shared story across rings…"))
+        from .ring_system_story import weave_shared_story
+        weave_shared_story(out_dir, persisted, log_callback=log_callback)
 
     save_system(out_dir, persisted)
     root_summary = sync_primary_root(out_dir, persisted)

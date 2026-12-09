@@ -209,6 +209,11 @@
         [t('Ring'), activeRing.name || ''],
         ...(activeRing.role ? [[t('Ring role'), t(ROLE_WORDS[activeRing.role] || activeRing.role)]] : []),
         [t('Plane tilt (°)'), grouped(activeRing.plane?.tilt_deg || 0, 1)],
+        [t('Story'), t(system.shared_story ? 'Shared across all rings' : 'Independent per ring')],
+        ...(system.shared_story_summary ? [[t('Inter-ring links'), t('{peoples} spanning peoples · {routes} routes', {
+          peoples: grouped(system.shared_story_summary.spanning_peoples_count || 0),
+          routes: grouped(system.shared_story_summary.inter_ring_routes_count || 0),
+        })]] : []),
         ...(system.clock?.syzygy_days ? [[t('System syzygy'), t('{days} days', { days: grouped(system.clock.syzygy_days, 0) })]] : []),
         ...(card.ring_system_lighting?.eclipses ? [[t('Eclipse bands'), t('{rings} (up to {peak}% dimmed)', {
           rings: (card.ring_system_lighting.eclipses.casters || []).join(', '),
