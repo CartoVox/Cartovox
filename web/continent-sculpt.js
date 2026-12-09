@@ -657,7 +657,8 @@
             <input type="range" id="continent-sculpt-softness" min="0" max="100" step="1">
             <output id="continent-sculpt-softness-value"></output></label>
           <button type="button" class="btn btn-ghost btn-sm" id="continent-sculpt-terrace-pass"
-                  data-sculpt-action="terrace-pass" hidden>${escapeHtml(t('Stage whole-region pass'))}</button>
+                  data-sculpt-action="terrace-pass" data-i18n-attrs="data-tip"
+                  data-tip="Queue this terrace tool for the entire map." hidden></button>
           <label class="continent-field" id="continent-sculpt-crater-field" hidden><span>${escapeHtml(t('Kind'))}</span>
             <select id="continent-sculpt-crater-kind">
               <option value="caldera">${escapeHtml(t('Caldera'))}</option>
@@ -900,6 +901,7 @@
       el('continent-sculpt-step-field').hidden = tool !== 'reterrace';
       el('continent-sculpt-softness-field').hidden = tool !== 'reterrace';
       const pass = el('continent-sculpt-terrace-pass');
+      pass.textContent = isDisc(open) ? t('Stage whole-map pass') : t('Stage whole-region pass');
       pass.hidden = !spec?.terracePass || !open?.region;
       pass.disabled = busy;
       if (tool === 'reterrace') {

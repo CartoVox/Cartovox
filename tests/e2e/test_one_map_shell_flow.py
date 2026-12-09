@@ -305,6 +305,10 @@ def _journey(atlas_page):
     panel = page.locator("#continent-sculpt")
     panel.wait_for(state="visible")
     assert page.locator("#continent-sculpt-title").inner_text() == "Sculpt the disc"
+    panel.locator('[data-sculpt-tool="reterrace"]').click()
+    terrace = panel.locator('#continent-sculpt-terrace-pass')
+    assert terrace.inner_text() == "Stage whole-map pass"
+    assert terrace.get_attribute("data-tip") == "Queue this terrace tool for the entire map."
     words = panel.inner_text().lower()
     assert "region" not in words and "world’s edit" not in words and "equator" not in words, words
     page.locator("[data-world-edit-map]").click()
