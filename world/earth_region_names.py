@@ -50,8 +50,9 @@ def reference(mode="named"):
                 by_name = dict(zip(names.get(key, ()), kinds.get(key, ())))
                 kinds[key] = [by_name.get(label) for label in labels]
                 names[key] = labels
-        summits = tuple(json.loads(str(data["summits"])))
-        masks.pop("peaks", None)
+        summits = tuple(json.loads(str(data["summits"]))) if "summits" in data else ()
+        if summits:
+            masks.pop("peaks", None)
     return Reference(names, kinds, masks, digest + manifest["bundle"]["sha256"], summits)
 
 
