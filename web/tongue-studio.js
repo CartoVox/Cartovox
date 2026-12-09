@@ -757,7 +757,7 @@
       if (!button) return;
       event.preventDefault();
       const { tongueStudioRing: ring, tongueStudioWorld: worldId } = button.dataset;
-      if (ring && !await globalThis.AtlasFlatWorldMap?.instance?.switchRing(ring, worldId)) return;
+      if (ring && !await globalThis.AtlasFlatWorldMap?.instance?.switchRing(ring, { worldId, restoreTab: false })) return;
       open({ worldId, tongue: button.dataset.tongueStudio,
         label: button.dataset.tongueStudioLabel || '' });
     });

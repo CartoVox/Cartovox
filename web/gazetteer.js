@@ -1531,7 +1531,7 @@
     // author actually opens a tool that works with the active ring's files.
     async function editOnSheet(dossier, action) {
       const worldId = view.worldId;
-      if (dossier.ring_id && !await globalThis.AtlasFlatWorldMap?.instance?.switchRing(dossier.ring_id, worldId)) {
+      if (dossier.ring_id && !await globalThis.AtlasFlatWorldMap?.instance?.switchRing(dossier.ring_id, { worldId, restoreTab: false })) {
         announce('error', t('Could not switch to that ring.'));
         return;
       }
@@ -2672,7 +2672,7 @@
           && (!row.ring_id || row.ring_id === activeRing))?.id;
       if (!resolved) return false;
       const ringId = /^ring:([^:]+):/.exec(resolved)?.[1] || activeRing;
-      if (ringId && !await globalThis.AtlasFlatWorldMap?.instance?.switchRing(ringId, worldId)) {
+      if (ringId && !await globalThis.AtlasFlatWorldMap?.instance?.switchRing(ringId, { worldId, restoreTab: false })) {
         announce('error', t('Could not switch to that ring.'));
         return false;
       }
@@ -2682,14 +2682,17 @@
       return true;
     }
 
-    async function refreshEditedPage({detail: {worldId, id}}) {
+    async function refreshEditedPage({detail: {worldId, id, ringId}}) {
       if (state.activeWorldId !== worldId) return;
+      const qualifiedId = ringId ? `ring:${ringId}:${id}` : id;
       preview.dossiers.delete(id);
+      preview.dossiers.delete(qualifiedId);
+      const entry = view.entryId;
       const turn = sequence;
       await loadIndex({force: true});
-      if (view.entryId === id && turn === sequence && state.activeWorldId === worldId) {
-        const result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`);
-        if (result.ok && turn === sequence && view.entryId === id && state.activeWorldId === worldId) {
+      if ((entry === qualifiedId || entry === id) && view.entryId === entry && turn === sequence && state.activeWorldId === worldId) {
+        const result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(qualifiedId)}`);
+        if (result.ok && turn === sequence && view.entryId === entry && state.activeWorldId === worldId) {
           view.dossier = result.body;
           view.dossierWorld = state.activeWorldData;
           preview.dossiers.set(id, result.body);

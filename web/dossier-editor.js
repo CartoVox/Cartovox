@@ -55,8 +55,8 @@
     return '<textarea rows="2" maxlength="' + limit + '"' + attr + '>' + esc(field.value) + '</textarea>';
   }
 
-  async function read(url) {
-    const response = await fetch(url);
+  async function read(url, request = fetch) {
+    const response = await request(url);
     const body = await response.json();
     if (!response.ok) throw Error(body.error || t('The page could not be read.'));
     return body;
@@ -123,12 +123,13 @@
     dialog.addEventListener('close', () => dialog.remove(), {once: true});
     dialog.showModal();
     const api = '/api/worlds/' + encodeURIComponent(worldId);
+    const request = ringId ? (url, options) => fetch(url + (url.includes('?') ? '&' : '?')
+      + 'ring=' + encodeURIComponent(ringId), options) : fetch;
     status.textContent = t('Reading the world…');
     try {
-      const ring = ringId ? 'ring=' + encodeURIComponent(ringId) : '';
       const [page, catalog, baseline] = await Promise.all([
-        dossier?.page_fields ? dossier : read(api + '/gazetteer/entry?id=' + encodeURIComponent(id) + '&edit=1' + (ring ? '&' + ring : '')),
-        index || read(api + '/gazetteer' + (ring ? '?' + ring : '')), read(api + '/lore_overrides'),
+        dossier?.page_fields ? dossier : read(api + '/gazetteer/entry?id=' + encodeURIComponent(id) + '&edit=1', request),
+        index || read(api + '/gazetteer', request), read(api + '/lore_overrides', request),
       ]);
       if (!dialog.open) return;
       const fields = say(page).page_fields;
@@ -173,7 +174,7 @@
         const load = async () => {
           try {
             roster.textContent = t('Reading the town…');
-            sheet = sheet || await read(api + '/town-services?place=' + encodeURIComponent(place));
+            sheet = sheet || await read(api + '/town-services?place=' + encodeURIComponent(place), request);
             if (!dialog.open) return;
             roster.innerHTML = rosterHtml(sheet);
             for (const group of roster.querySelectorAll('[data-roster-group]')) {
@@ -241,7 +242,7 @@
         dialog.addEventListener('cancel', preventClose);
         status.textContent = t('Saving…');
         try {
-          await root.AtlasHelpers.updateLoreOverrides({fetch, label: page.name}, worldId, overrides => {
+          await root.AtlasHelpers.updateLoreOverrides({fetch: request, label: page.name}, worldId, overrides => {
             for (const [path, value] of edits) {
               const at = document => path.reduce((row, key) => Array.isArray(row)
                 ? row.find(item => item.id === key) : row?.[key], document);
@@ -256,7 +257,7 @@
               delete specialties[place];
           });
           dialog.close();
-          document.dispatchEvent(new CustomEvent('cartovox:dossier-saved', {detail: {worldId, id}}));
+          document.dispatchEvent(new CustomEvent('cartovox:dossier-saved', {detail: {worldId, id, ringId}}));
           await onSave?.();
         } catch (error) {status.textContent = error.message;}
         finally {save.disabled = close.disabled = false; dialog.removeEventListener('cancel', preventClose);}

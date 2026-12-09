@@ -953,7 +953,7 @@ window.AtlasEditorBridge = Object.freeze({
   pauseMapDrawing: () => mapDetailDomain.pause(),
   changeMapPresentation: u => mapCatalogDomain.changePresentation(u),
   holdWorldDrawing: worldId => generationRunnerDomain.holdDrawing(worldId),
-  reloadWorld: worldId => loadWorldIntoStudio(worldId),
+  reloadWorld: (worldId, options) => loadWorldIntoStudio(worldId, options),
   // A shape finer than the world's cells is sculpted on a refined child
   // map of its spot (regional-projects.js).
   refineChildMapAt: place => regionalProjectsDomain.createAt(place),
