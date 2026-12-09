@@ -190,3 +190,40 @@ def test_one_tag_links_a_magic_system_with_a_faith(tmp_path):
     labels = {use["kind_label"] for use in tag["uses"]}
     assert "Magic system" in labels and faith["kind_label"] in labels
     assert {use["name"] for use in tag["uses"]} >= {"Tide magic", faith["name"]}
+
+
+def test_a_tag_keeps_the_body_of_the_named_place_on_a_ring_system(tmp_path):
+    from shutil import copytree
+    from test_gazetteer import build_world
+    from world import ring_system
+    from world.gazetteer import build_gazetteer_entry, build_gazetteer_index, search_gazetteer
+    from world.omni_search import search
+
+    source = build_world(tmp_path)
+    root = tmp_path / 'system'
+    root.mkdir()
+    system = ring_system.validate_system(ring_system.preset_spec('coplanar', 2))
+    ring_system.save_system(str(root), system)
+    for member in system['rings']:
+        copytree(source, ring_system.ring_dir(str(root), member['id']))
+
+    index = build_gazetteer_index(str(root))
+    realms = [row for row in index['entries'] if row['kind'] == 'realms']
+    second = next(row for row in realms if row['ring_id'] == 'ring-2')
+    twin = second['id'].replace('ring:ring-2:', 'ring:ring-1:', 1)
+    author_tags.update(str(root), {'action': 'create', 'name': 'Tidal oath', 'revision': 0})
+    author_tags.update(str(root), {'action': 'assign', 'target': second['id'],
+                                  'tags': ['Tidal oath'], 'revision': 1})
+    index = build_gazetteer_index(str(root))
+    assert [row['id'] for row in search_gazetteer(index, 'Tidal oath')['entries']] == [second['id']]
+    assert [tag['name'] for tag in build_gazetteer_entry(str(root), second['id'])['tags']] == ['Tidal oath']
+    assert not build_gazetteer_entry(str(root), twin).get('tags')
+    tag = next(row for row in author_tags.catalog(str(root))['tags'] if row['name'] == 'Tidal oath')
+    assert [item['id'] for item in tag['uses']] == [second['id']]
+    hits = search(str(root), 'Tidal oath')['results']
+    assert any(row['id'] == second['id'] and 'Tidal oath' in row['tags'] for row in hits)
+    assert any(row['group'] == 'tags' and row['title'] == 'Tidal oath' for row in hits)
+    author_tags.update(str(root), {'action': 'unassign', 'target': second['id'],
+                                  'tags': ['Tidal oath'], 'revision': 2})
+    assert not build_gazetteer_entry(str(root), second['id']).get('tags')
+    assert all(row['id'] != second['id'] for row in search(str(root), 'Tidal oath')['results'])

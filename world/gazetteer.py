@@ -1164,6 +1164,9 @@ def _ring_system_gazetteer_index(root: str, *, write_cache: bool = True) -> Dict
             item["search"] = f"{item.get('search') or ''} {rname}".strip()
             entries.append(item)
 
+    from .author_tags import attach as attach_tags
+    attach_tags(root, entries)
+
     kinds = []
     counts: Dict[str, int] = {}
     for row in entries:
@@ -1664,7 +1667,7 @@ def search_gazetteer(index: Mapping[str, Any], query: str = "", kind: str = "",
             score = 0
         elif needle in name:
             score = 1
-        elif needle in str(row.get("search") or ""):
+        elif needle in str(row.get("search") or "").casefold():
             score = 2
         else:
             continue
@@ -7311,6 +7314,12 @@ def _prefix_ring_dossier(dossier: Dict[str, Any], rid: str, rname: str, system: 
     prefix = f"ring:{rid}:"
     if not str(dossier.get("id") or "").startswith("ring:"):
         dossier["id"] = prefix + str(dossier.get("id") or "")
+    from .author_tags import tags_for
+    system_tags = tags_for(system_root, dossier["id"])
+    if system_tags:
+        tags = {tag["id"]: tag for tag in dossier.get("tags", [])}
+        tags.update({tag["id"]: tag for tag in system_tags})
+        dossier["tags"] = list(tags.values())
     dossier["ring_id"] = rid
     dossier["ring_name"] = rname
     dossier["system_name"] = str(system.get("name") or "")
@@ -7363,6 +7372,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
             primary = resolve_ring(system, str(system.get("primary_ring_id") or ""))
             sheet_dir = resolve_ring_dir(world_dir, str(primary["id"]))
             dossier = _world_dossier(_World(sheet_dir))
+            from .author_tags import tags_for
+            dossier["tags"] = tags_for(world_dir, raw_id)
             dossier["name"] = str(system.get("name") or dossier["name"])
             dossier["subtitle"] = Text("Planet + ring") if system.get("planet") else Text("ring system · {count} rings", count=len(system.get("rings") or ()))
             dossier["ring_system"] = {

@@ -94,10 +94,15 @@ def _target(value: Any) -> str:
     text = str(value or "").strip()
     if not text or len(text) > MAX_TARGET or _CONTROLS.search(text):
         raise ValueError(Text("That is not a name a tag can be put on."))
-    kind = text.split(":", 1)[0]
+    local = text
+    if text.startswith("ring:"):
+        member, _, local = text.removeprefix("ring:").partition(":")
+        if not member:
+            raise ValueError(Text("That is not a name a tag can be put on."))
+    kind, separator, name = local.partition(":")
     from .gazetteer import KINDS
     allowed = {row[0] for row in KINDS} | {"lore", "scene"}
-    if kind not in allowed or ":" not in text or not text.split(":", 1)[1]:
+    if kind not in allowed or not separator or not name:
         raise ValueError(Text("That is not a name a tag can be put on."))
     return text
 
@@ -214,7 +219,7 @@ def tags_for(world_dir: str, target: str) -> List[Dict[str, str]]:
     return [dict(row) for row in stored["tags"] if row["id"] in wanted]
 
 
-def attach(world_dir: str, entries: Iterable[Dict[str, Any]]) -> None:
+def attach(world_dir: str, entries: Iterable[Dict[str, Any]], *, search_field: str = "search") -> None:
     """Put each stored tag on its gazetteer entry, as names search reads."""
     stored = read(world_dir)
     names = {row["id"]: row["name"] for row in stored["tags"]}
@@ -222,8 +227,8 @@ def attach(world_dir: str, entries: Iterable[Dict[str, Any]]) -> None:
         wanted = stored["assignments"].get(str(entry.get("id"))) or ()
         tags = [names[ident] for ident in wanted if ident in names]
         if tags:
-            entry["tags"] = tags
-            entry["search"] = (str(entry.get("search") or "") + " " + " ".join(
+            entry["tags"] = list(dict.fromkeys([*(entry.get("tags") or []), *tags]))
+            entry[search_field] = (str(entry.get(search_field) or "") + " " + " ".join(
                 f"#{name}" for name in tags)).strip()
 
 

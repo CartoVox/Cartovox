@@ -690,12 +690,17 @@ def shards(world_dir: str) -> List[Tuple[str, Shard]]:
     if is_ring_system(root):
         out: List[Tuple[str, Shard]] = []
         # System-level overview + shared story shard.
-        sys_stamp = _ring_system_story_stamp(root)
+        from .author_tags import FILE as TAG_FILE, attach as attach_tags
+        tag_stamp = _stat(os.path.join(root, TAG_FILE))
+        sys_stamp = (_ring_system_story_stamp(root), _tags_stamp(root) if tag_stamp else ())
         with _LOCK:
             held_sys = _CACHE.get((root, "ring_system"))
         if held_sys is None or held_sys[0] != sys_stamp:
             try:
-                sys_shard = Shard(_ring_system_story_records(root))
+                rows = _ring_system_story_records(root)
+                if tag_stamp:
+                    rows.extend(_tags_records(root))
+                sys_shard = Shard(rows)
             except Exception:  # noqa: BLE001
                 sys_shard = Shard(())
             held_sys = (sys_stamp, sys_shard)
@@ -709,7 +714,7 @@ def shards(world_dir: str) -> List[Tuple[str, Shard]]:
             sheet_root = os.path.realpath(sheet_dir)
             for name, stamp_of, build in SOURCES:
                 try:
-                    stamp = (rname, stamp_of(sheet_root))
+                    stamp = (rname, stamp_of(sheet_root), tag_stamp if name == "gazetteer" else ())
                 except Exception:  # noqa: BLE001
                     stamp = ("unreadable",)
                 cache_key = (sheet_root, f"ring:{rid}:{name}")
@@ -717,7 +722,10 @@ def shards(world_dir: str) -> List[Tuple[str, Shard]]:
                     held = _CACHE.get(cache_key)
                 if held is None or held[0] != stamp:
                     try:
-                        shard = Shard(_tag_ring_records(build(sheet_root), rid, rname))
+                        rows = _tag_ring_records(build(sheet_root), rid, rname)
+                        if tag_stamp and name == "gazetteer":
+                            attach_tags(root, rows, search_field="aliases")
+                        shard = Shard(rows)
                     except Exception:  # noqa: BLE001
                         shard = Shard(())
                     held = (stamp, shard)
