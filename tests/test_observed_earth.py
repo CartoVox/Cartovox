@@ -288,3 +288,14 @@ def test_two_surveyed_distributaries_rejoin_without_inventing_a_cross_channel():
     assert [list(r["path"]) for r in reaches] == [[10,20],[12,22],[11,21],[10,11],[12,11]]
     assert reaches[2]["upstream_reaches"] == [3,4]
     assert [r["downstream_reach"] for r in reaches[3:]] == [2,2]
+
+
+def test_vector_reach_names_use_the_tributary_at_its_surveyed_path(monkeypatch):
+    from world import observed_names
+    names = {"rivers": ["", "Trunk", "Creek"]}
+    natural = np.array([[1,1,1,2,2,2,0,0,0]])
+    monkeypatch.setattr(observed_names, "_cell_catalogue", lambda shape: (names, {}, None, [], {}))
+    name = observed_names.reach_labeler(natural)
+    assert name([3,4,5]) == "Creek"
+    assert name([0,1]) == "Trunk"
+    assert name([5,6,7]) == ""

@@ -208,6 +208,14 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     river_order = (named.get("feature_order") or {}).get("rivers") \
         if isinstance(named.get("feature_order"), dict) else None
     number_of = course_numbers(hydro, river_order)
+    observed_ids = getattr(hydro, "observed_named_rivers", None)
+    observed_name = None
+    lake_names = {}
+    if observed_ids is not None:
+        from .observed_names import reach_labeler
+        observed_name = reach_labeler(observed_ids)
+        lake_names = {site["lake_id"]: site["name"] for site in named.get("lake_sites", ())
+                      if site.get("name") and "lake_id" in site}
     from .river_course import with_lake_outflows
     # A lake that drains into a river part-way along has a short reach of
     # its own to it (``lake_outflow_into``).
@@ -219,6 +227,11 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         number = number_of.get(int(reach.get("course", -1)))
         river = ({"river_id": f"R{number}", "river": river_names[f"R{number}"]}
                  if number is not None and river_names.get(f"R{number}") else {})
+        if observed_name:
+            # The local reach may be a named tributary of its parent system.
+            label = observed_name(reach.get("path", ()))
+            if label:
+                river["name"] = label
         features.append({
             "type": "Feature",
             "geometry": geometry,
@@ -268,6 +281,7 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
             "properties": {
                 "id": f"lake_{int(lake.id)}",
                 "type": "Lake Node",
+                **({"name": lake_names[lake.id]} if lake.id in lake_names else {}),
                 "regime": str(lake.regime),
                 "hydrologically_open": bool(lake.hydrologically_open),
                 "area_km2": round(float(lake.area_km2), 3),

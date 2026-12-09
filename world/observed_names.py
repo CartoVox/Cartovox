@@ -256,3 +256,25 @@ def marine_sites(grid, land):
 def lake_labels():
     with open_bundle() as bundle:
         return json.loads(str(bundle["feature_names"]))["lakes"]
+
+
+def reach_labeler(natural_ids):
+    """Return the mapped local name at a reach, including named tributaries."""
+    names, _, sword, reaches, _ = _cell_catalogue(natural_ids.shape)
+
+    def name(path):
+        path = np.asarray(path, dtype=np.intp)
+        if not path.size:
+            return ""
+        label = outlet_name(path, natural_ids, names["rivers"], sword, reaches)
+        if label:
+            return label
+        for ids, words in ((natural_ids, names["rivers"]), (sword, reaches)):
+            if ids is None:
+                continue
+            votes = np.bincount(ids.ravel()[path])
+            if len(votes) > 1 and votes[1:].max() > len(path) / 2:
+                return words[1 + votes[1:].argmax()]
+        return ""
+
+    return name
