@@ -116,6 +116,7 @@ from studio_routes.world_manuscript_reads import (
     get_tongue_font,
     get_tongue_say,
     get_tongue_voice,
+    get_culture_tree,
     get_tongue_studio,
     get_manuscript,
     get_manuscript_chapter,
@@ -762,6 +763,7 @@ WORLD_READ_ROUTES = (
     # A name or a line planned as sounds, for the speaker buttons (web/tongue-voice.js).
     _world_route("/api/worlds/{world_id}/tongues/voice", "tongues/voice", get_tongue_voice),
     # A tongue's script and grammar studio, and its script as a font.
+    _world_route("/api/worlds/{world_id}/culture-tree", "culture-tree", get_culture_tree),
     _world_route("/api/worlds/{world_id}/tongues/studio", "tongues/studio", get_tongue_studio),
     _world_route("/api/worlds/{world_id}/tongues/font", "tongues/font", get_tongue_font),
     _world_route("/api/worlds/{world_id}/manuscript/chapter",

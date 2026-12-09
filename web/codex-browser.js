@@ -471,6 +471,11 @@
         context.renderBulkRename?.();
         return;
       }
+      // Cultures and sub-languages: a tree of buttons, so not the markdown page.
+      if (view === 'cultures' && context.renderCultureTree) {
+        context.renderCultureTree();
+        return;
+      }
       // A world's tongues root by root: renders itself for the same reason.
       if (view === 'lexicon') {
         context.renderLexicon?.();

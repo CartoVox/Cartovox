@@ -7,6 +7,19 @@
 /* One height for all three tabs, so switching tab does not move the tabs
    themselves up and down the screen as the dialog re-centres. */
 .tongue-studio { height: min(860px, calc(100dvh - 48px)); }
+.tongue-studio-language {
+  display: grid; gap: var(--space-1); width: 100%; box-sizing: border-box;
+  padding: 0 var(--space-4) var(--space-2); min-width: 0;
+}
+.tongue-studio-language select {
+  width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; height: auto;
+  min-height: var(--control-h); white-space: normal; overflow: visible; text-overflow: unset;
+}
+.tongue-studio-script-note {
+  margin: 0 var(--space-4) var(--space-2); white-space: normal; overflow-wrap: anywhere;
+  overflow: visible; text-overflow: unset; color: var(--ink-2);
+}
+.tongue-studio-script-note[hidden] { display: none; }
 .tongue-studio-body { padding-top: var(--space-3); }
 .tongue-studio-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2);
   border-bottom: 1px solid var(--rule); }

@@ -1019,6 +1019,21 @@ def patch_manuscript_beta_docx(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def patch_culture_tree(_world_id: str, world_dir: str, body: Body,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """Add, hide, restore or remove a culture or a sub-language
+    (world/culture_tree.py). The generated lore is left as it was."""
+    from world.culture_tree import change
+    from world.ui_text import sidecars
+
+    try:
+        return JsonResponse(sidecars(change(world_dir, body or {})))
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def patch_tongue_studio(_world_id: str, world_dir: str, body: Body,
                         _params: Mapping[str, str]) -> JsonResponse:
     """One change from a tongue's script and grammar studio
@@ -1115,6 +1130,7 @@ WORLD_MUTATION_ROUTES = (
                  patch_names_batch),
     _world_route("/api/worlds/{world_id}/names", "names", patch_name),
     _world_route("/api/worlds/{world_id}/lexicon", "lexicon", patch_lexicon),
+    _world_route("/api/worlds/{world_id}/culture-tree", "culture-tree", patch_culture_tree),
     _world_route("/api/worlds/{world_id}/tongues/studio", "tongues/studio", patch_tongue_studio),
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  patch_lore_overrides),

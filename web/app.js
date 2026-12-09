@@ -156,6 +156,7 @@ Object.defineProperties(appServices, {
   loreImportDomain: { get: () => loreImportDomain },
   codexBulkRenameDomain: { get: () => codexBulkRenameDomain },
   lexiconDomain: { get: () => lexiconDomain },
+  cultureTreeDomain: { get: () => cultureTreeDomain },
   codexBulkDescribeDomain: { get: () => codexBulkDescribeDomain },
   loreCatalogDomain: { get: () => loreCatalogDomain },
   codexEditDomain: { get: () => codexEditDomain },
@@ -420,6 +421,7 @@ const codexBulkRenameDomain = workspaceAssets.defer('world', () => appActions.co
    them; respelling a root renames those names the way Rename everything
    does, and a saved world chooses its language families here. */
 const lexiconDomain = workspaceAssets.defer('world', () => appActions.composeLexiconDomain());
+const cultureTreeDomain = workspaceAssets.defer('world', () => appActions.composeCultureTreeDomain());
 
 /* The other half of "rename/redescribe": the prose of every realm, culture,
    faith and place of power, including the fields the generator left blank on

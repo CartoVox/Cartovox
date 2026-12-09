@@ -86,7 +86,7 @@
     const node = selector => dialog.querySelector(selector);
 
     const base = () => `/api/worlds/${encodeURIComponent(state.worldId)}/tongues`;
-    const fontUrl = () => `${base()}/font?tongue=${encodeURIComponent(state.tongue)}&weight=${encodeURIComponent(state.weight)}`;
+    const fontUrl = () => `${base()}/font?tongue=${encodeURIComponent(state.view?.tongue || state.tongue)}&weight=${encodeURIComponent(state.weight)}`;
 
     async function answer(response) {
       const data = await response.json().catch(() => ({}));
@@ -126,6 +126,9 @@
       dialog.innerHTML = `<div class="modal-head"><div><span class="eyebrow" data-i18n="Tongue studio">${escape(t('Tongue studio'))}</span>
           <h2 id="tongue-studio-title"></h2></div>
           <button type="button" class="close-modal" data-panel-close aria-label="${escape(t('Close Tongue studio'))}" data-i18n-attrs="aria-label">&times;</button></div>
+        <label class="tongue-studio-language" for="tongue-studio-language"><span data-i18n="Language">${escape(t('Language'))}</span>
+          <select id="tongue-studio-language"></select></label>
+        <p id="tongue-studio-script-note" class="tongue-studio-script-note" hidden></p>
         <div class="tongue-studio-tabs" role="tablist" aria-label="${escape(t('Tongue studio'))}" data-i18n-attrs="aria-label">
           ${tab('script', 'Script and font', true)}${tab('grammar', 'Grammar', false)}${tab('family', 'Family of words', false)}</div>
         <div class="terrain-profile-body tongue-studio-body">
@@ -172,6 +175,7 @@
     /* A fresh studio answer: keep what the author is in the middle of. */
     function adopt(view) {
       state.view = view;
+      state.tongue = view.language || view.tongue || state.tongue;
       state.previewTables = null;
       state.grammar = structuredClone(view.grammar);
       state.daughters = structuredClone(view.daughters || []);
@@ -179,10 +183,50 @@
       state.verb = view.tables.verb;
       state.pen = view.pen?.[state.weight] || state.pen;
       node('#tongue-studio-title').textContent = t('{tongue}: script and grammar', { tongue: view.label });
+      node('[data-dossier-edit]').dataset.dossierEdit = 'tongues:' + (view.tongue || state.tongue);
+      renderLanguages();
       renderScript();
       renderGrammar();
       renderFamily();
       loadFontPreview();
+    }
+
+    /* The language, or a sub-language, this page is writing for. */
+    function renderLanguages() {
+      const view = state.view;
+      const select = node('#tongue-studio-language');
+      if (!select) return;
+      const current = view.language || view.tongue;
+      select.innerHTML = (view.languages || []).map(row => {
+        const indent = row.depth ? `${'– '.repeat(row.depth)}` : '';
+        return `<option value="${escape(row.id)}"${row.id === current ? ' selected' : ''}>${escape(indent + (row.label || row.id))}</option>`;
+      }).join('');
+      const note = node('#tongue-studio-script-note');
+      if (!note) return;
+      if (view.authored && view.script_label) {
+        note.hidden = false;
+        note.textContent = t('This sub-language writes in {tongue}’s script.', { tongue: view.script_label });
+      } else {
+        note.hidden = true;
+        note.textContent = '';
+      }
+    }
+
+    async function chooseLanguage(id) {
+      if (!id || id === state.tongue) return;
+      const tab = dialog.querySelector('[data-tongue-studio-tab][aria-selected="true"]')?.dataset.tongueStudioTab || 'script';
+      state.tongue = id;
+      state.sign = null;
+      state.strokes = null;
+      state.chosen = -1;
+      say(t('Reading the tongue…'));
+      try {
+        adopt(await read());
+        showTab(tab);
+        say('');
+      } catch (error) {
+        say(error.message);
+      }
     }
 
     // -----------------------------------------------------------------
@@ -668,6 +712,10 @@
     function onChange(event) {
       const target = event.target;
       if (!state?.view) return;
+      if (target.matches?.('#tongue-studio-language')) {
+        chooseLanguage(target.value);
+        return;
+      }
       if (target.matches?.('[data-tongue-weight]')) {
         state.weight = target.value;
         state.pen = state.view.pen?.[state.weight] || state.pen;

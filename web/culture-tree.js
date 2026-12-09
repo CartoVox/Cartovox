@@ -1,0 +1,252 @@
+/* Cultures and sub-languages (world/culture_tree.py, GET/PATCH culture-tree).
+
+   A nested list, as the gazetteer's page tree is: a culture, then the
+   subcultures under it, and the same for tongues and sub-languages.
+   Adding one keeps it through a rebuild. Hiding one the world made takes
+   it off the lists and can be undone; the simulation's file is not
+   rewritten. Renders itself, because the Compendium markdown pipeline
+   sanitises the buttons away. */
+(function attachAtlasCultureTree(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasCultureTree = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function cultureTreeModule() {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+
+  const FACTS = Object.freeze([
+    ['demonym', 'One of them'], ['archetype', 'Archetype'], ['environment', 'Environment'],
+    ['primary_hearth', 'Hearth'], ['philosophy', 'Outlook'], ['architecture', 'Architecture'],
+    ['attire', 'Attire'], ['diet', 'Diet'], ['taboos', 'Taboos'], ['military', 'War'],
+    ['burial', 'Burial'],
+  ]);
+
+  function create(context) {
+    const request = context.fetch || globalThis.fetch?.bind(globalThis);
+    let mounted = false;
+    let tree = null;
+
+    const worldId = () => context.state?.activeWorldId || '';
+    const host = () => context.host?.() || context.document?.getElementById?.('dossier-content');
+
+    async function call(method, body) {
+      const id = worldId();
+      if (!id) throw new Error(t('Open a world to edit its cultures.'));
+      const response = await request(`/api/worlds/${encodeURIComponent(id)}/culture-tree`, {
+        method, cache: 'no-store',
+        headers: method === 'PATCH' ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = await response.json().catch(() => ({}));
+      const said = sayAll(data);
+      if (!response.ok) throw new Error(said.error || data.error || t('The cultures could not be read.'));
+      return said;
+    }
+
+    function word(row, field, value) {
+      if (!value) return '';
+      if (row.authored || (field !== 'archetype' && field !== 'environment')) return value;
+      return t(value);
+    }
+
+    function facts(row) {
+      return FACTS.map(([field, label]) => {
+        const value = word(row, field, row[field]);
+        if (!value) return '';
+        return `<p class="culture-tree-detail"><span>${escape(t(label))}</span> ${escape(value)}</p>`;
+      }).join('');
+    }
+
+    function options(nodes, selected, emptyLabel) {
+      const empty = `<option value="">${escape(t(emptyLabel))}</option>`;
+      const rest = nodes.map(row => {
+        const indent = row.depth ? `${'– '.repeat(row.depth)}` : '';
+        const mark = row.id === selected ? ' selected' : '';
+        return `<option value="${escape(row.id)}"${mark}>${escape(indent + row.name)}</option>`;
+      }).join('');
+      return empty + rest;
+    }
+
+    function nodeHtml(row, children, kind) {
+      const subLabel = kind === 'cultures' ? 'Add a subculture' : 'Add a sub-language';
+      const hide = row.authored
+        ? `<button type="button" data-${kind === 'cultures' ? 'culture' : 'language'}-remove="${escape(row.id)}">${escape(t('Remove'))}</button>`
+        : `<button type="button" data-${kind === 'cultures' ? 'culture' : 'language'}-hide="${escape(row.id)}">${escape(t('Hide'))}</button>`;
+      const prefix = kind === 'cultures' ? 'culture' : 'language';
+      const badge = row.authored ? `<p class="culture-tree-meta">${escape(t('Written by you'))}</p>` : '';
+      const nested = children.length ? `<ul class="culture-tree-children" role="group">${children.join('')}</ul>` : '';
+      return `<li class="culture-tree-branch" role="treeitem" aria-expanded="${children.length ? 'true' : 'false'}">
+        <div class="culture-tree-node${row.authored ? ' is-authored' : ''}">
+          <p class="culture-tree-name">${escape(row.name)}</p>
+          ${badge}
+          ${facts(row)}
+          <div class="culture-tree-actions">
+            <button type="button" data-${prefix}-sub="${escape(row.id)}" data-${prefix}-sub-name="${escape(row.name)}">${escape(t(subLabel))}</button>
+            ${hide}
+          </div>
+        </div>
+        ${nested}</li>`;
+    }
+
+    function listHtml(nodes, kind) {
+      const ids = new Set(nodes.map(row => row.id));
+      const byParent = new Map();
+      for (const row of nodes) {
+        const parent = row.parent && ids.has(row.parent) ? row.parent : '';
+        if (!byParent.has(parent)) byParent.set(parent, []);
+        byParent.get(parent).push(row);
+      }
+      const branch = row => nodeHtml(row, (byParent.get(row.id) || []).map(branch), kind);
+      const roots = byParent.get('') || [];
+      if (!roots.length) return '';
+      return `<ul class="culture-tree" role="tree">${roots.map(branch).join('')}</ul>`;
+    }
+
+    function hiddenHtml(rows, kind) {
+      const prefix = kind === 'cultures' ? 'culture' : 'language';
+      if (!rows.length) return `<p class="culture-tree-detail">${escape(t('Nothing is hidden.'))}</p>`;
+      return `<ul class="culture-tree-hidden">${rows.map(row => `<li>
+        <span class="culture-tree-name">${escape(row.name)}</span>
+        <button type="button" data-${prefix}-restore="${escape(row.id)}">${escape(t('Bring back'))}</button>
+        </li>`).join('')}</ul>`;
+    }
+
+    function renderTree(shown) {
+      tree = shown;
+      const page = host();
+      if (!page) return;
+      const cultures = shown.cultures || { nodes: [], hidden: [] };
+      const languages = shown.languages || { nodes: [], hidden: [] };
+      page.innerHTML = `<section class="culture-tree-page">
+        <h2>${escape(t('Culture tree'))}</h2>
+        <p class="culture-tree-lead">${escape(t('A culture you add stays through a rebuild. Hiding a culture the world made takes it off the lists, and you can bring it back. The world that made it is left as it was.'))}</p>
+        <form class="culture-tree-form" data-culture-form>
+          <label><span>${escape(t('Name'))}</span><input name="name" maxlength="120" required autocomplete="off"></label>
+          <label><span>${escape(t('One of them'))}</span><input name="demonym" maxlength="120" autocomplete="off"></label>
+          <label><span>${escape(t('Note'))}</span><textarea name="note" maxlength="2000" rows="3"></textarea></label>
+          <label><span>${escape(t('Add a subculture'))}</span>
+            <select name="parent">${options(cultures.nodes, '', 'A culture of its own')}</select></label>
+          <button type="submit">${escape(t('Add a culture'))}</button>
+        </form>
+        ${listHtml(cultures.nodes, 'cultures')}
+        <h3>${escape(t('Hidden cultures'))}</h3>
+        ${hiddenHtml(cultures.hidden, 'cultures')}
+        <h2>${escape(t('Language tree'))}</h2>
+        <p class="culture-tree-lead">${escape(t('A sub-language belongs to a tongue. Choose it at the top of the tongue studio to write its grammar.'))}</p>
+        <form class="culture-tree-form" data-language-form>
+          <label><span>${escape(t('Name'))}</span><input name="name" maxlength="120" required autocomplete="off"></label>
+          <label><span>${escape(t('Note'))}</span><textarea name="note" maxlength="2000" rows="3"></textarea></label>
+          <label><span>${escape(t('Under a tongue'))}</span>
+            <select name="parent" required>${options(languages.nodes, '', 'Under a tongue')}</select></label>
+          <button type="submit">${escape(t('Add a sub-language'))}</button>
+        </form>
+        ${listHtml(languages.nodes, 'languages')}
+        <h3>${escape(t('Hidden languages'))}</h3>
+        ${hiddenHtml(languages.hidden, 'languages')}
+        <p class="culture-tree-status" role="status"></p>
+      </section>`;
+      if (shown.status) say(shown.status);
+    }
+
+    function say(text) {
+      const line = host()?.querySelector?.('.culture-tree-status');
+      if (line) line.textContent = text || '';
+      if (text) context.announce?.('completed', text);
+    }
+
+    async function render() {
+      const page = host();
+      if (!page) return;
+      if (!worldId()) {
+        page.innerHTML = `<p class="culture-tree-lead">${escape(t('Open a world to edit its cultures.'))}</p>`;
+        return;
+      }
+      page.setAttribute('aria-busy', 'true');
+      page.innerHTML = `<p class="culture-tree-lead">${escape(t('Reading the cultures…'))}</p>`;
+      try {
+        renderTree(await call('GET'));
+      } catch (error) {
+        page.innerHTML = `<p class="culture-tree-lead" role="alert">${escape(error.message || t('The cultures could not be read.'))}</p>`;
+      } finally {
+        page.removeAttribute('aria-busy');
+      }
+    }
+
+    async function act(body) {
+      try {
+        renderTree(await call('PATCH', body));
+      } catch (error) {
+        say(error.message || t('The cultures could not be read.'));
+      }
+    }
+
+    function onSubmit(event) {
+      const form = event.target;
+      if (!form?.matches?.('[data-culture-form], [data-language-form]')) return;
+      event.preventDefault();
+      const data = new FormData(form);
+      const name = String(data.get('name') || '').trim();
+      if (!name) {
+        say(t('Give it a name.'));
+        return;
+      }
+      if (form.matches('[data-culture-form]')) {
+        act({ action: 'add-culture', name, demonym: String(data.get('demonym') || ''),
+          note: String(data.get('note') || ''), parent: String(data.get('parent') || '') });
+        return;
+      }
+      const parent = String(data.get('parent') || '');
+      if (!parent) {
+        say(t('Choose a tongue or a sub-language.'));
+        return;
+      }
+      act({ action: 'add-language', name, note: String(data.get('note') || ''), parent });
+    }
+
+    function onClick(event) {
+      const button = event.target?.closest?.('button');
+      if (!button || !host()?.contains?.(button)) return;
+      const pick = (name) => button.getAttribute(name);
+      const cultureSub = pick('data-culture-sub');
+      const languageSub = pick('data-language-sub');
+      if (cultureSub || languageSub) {
+        const form = host().querySelector(cultureSub ? '[data-culture-form]' : '[data-language-form]');
+        const select = form?.querySelector('[name="parent"]');
+        const input = form?.querySelector('[name="name"]');
+        if (select) select.value = cultureSub || languageSub;
+        input?.focus();
+        return;
+      }
+      const cultureHide = pick('data-culture-hide');
+      const cultureRestore = pick('data-culture-restore');
+      const cultureRemove = pick('data-culture-remove');
+      const languageHide = pick('data-language-hide');
+      const languageRestore = pick('data-language-restore');
+      const languageRemove = pick('data-language-remove');
+      if (cultureHide) act({ action: 'hide-culture', id: cultureHide });
+      else if (cultureRestore) act({ action: 'restore-culture', id: cultureRestore });
+      else if (cultureRemove) act({ action: 'remove-culture', id: cultureRemove });
+      else if (languageHide) act({ action: 'hide-language', id: languageHide });
+      else if (languageRestore) act({ action: 'restore-language', id: languageRestore });
+      else if (languageRemove) act({ action: 'remove-language', id: languageRemove });
+    }
+
+    function init() {
+      if (mounted) return;
+      mounted = true;
+      const page = host();
+      page?.addEventListener('submit', onSubmit);
+      page?.addEventListener('click', onClick);
+    }
+
+    return { init, render };
+  }
+
+  return { create };
+}));

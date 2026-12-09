@@ -251,6 +251,20 @@ def get_tongue_voice(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_culture_tree(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """The culture tree and the language tree (world/culture_tree.py):
+    generated cultures and tongues, the ones the author added, and the
+    ones they hid."""
+    from world.culture_tree import view
+    from world.ui_text import sidecars
+
+    try:
+        return JsonResponse(sidecars(view(world_dir)))
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_tongue_studio(_world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     """A tongue's script and grammar studio (world/tongue_studio.py): its

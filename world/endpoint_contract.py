@@ -344,6 +344,7 @@ SERVICE_OWNER_RULES = (
     ("/names", "world.names"),
     ("/lore-import", "world.lore_import"),
     ("/sync-safety", "world.sync_conflicts"),
+    ("/culture-tree", "world.culture_tree"),
     ("/lore", "world.lore"),
     ("/atlas/", "world.plates"),
     ("/annotations", "world.annotations"),

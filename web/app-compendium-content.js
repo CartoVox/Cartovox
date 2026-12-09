@@ -67,6 +67,16 @@
         });
       }
 
+      function composeCultureTreeDomain() {
+        return window.AtlasCultureTree.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          host: () => elements.dossierContent,
+          announce: actions.announceInteraction,
+        });
+      }
+
       function composeLexiconDomain() {
         return window.AtlasLexicon.create({
           document,
@@ -162,6 +172,7 @@
           renderLoreImport: () => services.loreImportDomain.render(),
           renderBulkRename: () => { services.codexBulkRenameDomain.init(); services.codexBulkRenameDomain.render(); },
           renderLexicon: () => { services.lexiconDomain.init(); services.lexiconDomain.render(); },
+          renderCultureTree: () => { services.cultureTreeDomain.init(); services.cultureTreeDomain.render(); },
           renderBulkDescribe: () => { services.codexBulkDescribeDomain.init(); services.codexBulkDescribeDomain.render(); },
           renderLands: renderLandsView,
           renderGazetteer: () => services.gazetteerDomain.render(),
@@ -408,6 +419,7 @@
         composeRelationsGraphDomain,
         composeLandsBrowserDomain,
         composeCodexContentDomain,
+        composeCultureTreeDomain,
         composeLexiconDomain,
         composeLoreCatalogDomain,
         composeCodexBrowserDomain,
