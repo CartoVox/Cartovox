@@ -109,7 +109,7 @@
       return `<li class="culture-tree-branch" role="treeitem" aria-expanded="${open ? 'true' : 'false'}">
         <div class="culture-tree-node${row.authored ? ' is-authored' : ''}">
           <div class="culture-tree-row">
-            <button type="button" class="culture-tree-toggle" data-tree-toggle="${escape(row.id)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${escape(t(open ? 'Hide {name}' : 'Show {name}', { name: row.name }))}">
+            <button type="button" class="culture-tree-toggle" data-tree-toggle="${escape(row.id)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${escape(t(open ? 'Collapse {name}' : 'Expand {name}', { name: row.name }))}">
               <span class="culture-tree-chevron" aria-hidden="true"></span>
               <span class="culture-tree-name">${escape(row.name)}</span>
             </button>

@@ -18756,6 +18756,8 @@ Select {name} and read its legs	{name} auswählen und die Teilstrecken lesen	Sé
 {count} legs	{count} Teilstrecken	{count} tronçons	{count} tramos	{count} troços	{count} {count|one:odcinek|few:odcinki|many:odcinków|other:odcinka}
 Show {name}	{name} zeigen	Afficher {name}	Mostrar {name}	Mostrar {name}	Pokaż {name}
 Hide {name}	{name} ausblenden	Masquer {name}	Ocultar {name}	Ocultar {name}	Ukryj {name}
+Expand {name}	{name} aufklappen	Déplier {name}	Expandir {name}	Expandir {name}	Rozwiń {name}
+Collapse {name}	{name} einklappen	Replier {name}	Contraer {name}	Recolher {name}	Zwiń {name}
 Click the map to set the measurement start	Klicke auf die Karte, um den Startpunkt der Messung zu setzen	Cliquez sur la carte pour placer le début de la mesure	Haz clic en el mapa para fijar el inicio de la medición	Clique no mapa para definir o início da medição	Kliknij mapę, aby ustawić początek pomiaru
 Reload the world measurements?	Die Messungen der Welt neu laden?	Recharger les mesures du monde ?	¿Volver a cargar las mediciones del mundo?	Recarregar as medições do mundo?	Wczytać ponownie pomiary świata?
 Your unconfirmed browser copy is retained. Reload before resolving a save conflict.	Deine unbestätigte Browserkopie bleibt erhalten. Lade neu, bevor du einen Speicherkonflikt auflöst.	Votre copie non confirmée du navigateur est conservée. Rechargez avant de résoudre un conflit d’enregistrement.	Tu copia del navegador sin confirmar se conserva. Vuelve a cargar antes de resolver un conflicto al guardar.	A sua cópia do navegador por confirmar é mantida. Recarregue antes de resolver um conflito de gravação.	Twoja niepotwierdzona kopia w przeglądarce zostaje zachowana. Wczytaj ponownie przed rozwiązaniem konfliktu zapisu.
