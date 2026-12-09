@@ -442,7 +442,8 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
     from .home_fate import cell_reading
     fate = cell_reading(world_dir, row, col, fields) if inside else None
     if fate:
-        answer["ecology"].update(biome=fate["name"], biome_id=fate["biome_id"])
+        answer["ecology"].update(biome=fate["name"] or answer["ecology"]["biome"],
+                                 biome_id=fate["biome_id"], canopy_fraction=fate["canopy"])
     if grid.torus is not None:
         # Where on the doughnut, the gravity felt and the ring's shadow
         # (world/torus_world.py); a doughnut has no edge to be far from.

@@ -1084,6 +1084,14 @@ def inspect_world_cell(world_dir: str, latitude: float,
                           Text("Freshwater lake") if regime in {
                               "open", "closed_fresh", "small_freshwater_lake"}
                           else biome_name)
+        from .home_fate import cell_reading
+        fate_reading = cell_reading(world_dir, row, col, data)
+        shown_biome_id = biome_id
+        canopy = _cell(data, "canopy", row, col, shape)
+        if fate_reading is not None:
+            biome_name = fate_reading["name"] or biome_name
+            shown_biome_id = fate_reading["biome_id"]
+            canopy = fate_reading["canopy"]
         channel_regime_id = int(_cell(
             data, "channel_regime_id", row, col, shape, 0))
         morphology_id = int(_cell(
@@ -1494,12 +1502,6 @@ def inspect_world_cell(world_dir: str, latitude: float,
         if land and ground_m is not None and ice_m:
             sunk = float(bed_depression(ice_m))
             ground_m, ice_m = ground_m - sunk, ice_m + sunk
-        from .home_fate import cell_reading
-        fate_reading = cell_reading(world_dir, row, col, data)
-        shown_biome_id = biome_id
-        if fate_reading is not None:
-            biome_name = fate_reading["name"]
-            shown_biome_id = fate_reading["biome_id"]
         result = {
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
             "coordinates": {
@@ -1769,7 +1771,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "ecology": {
                 "biome_id": shown_biome_id if shown_biome_id >= 0 else None,
                 "biome": biome_name,
-                "canopy_fraction": _round(_cell(data, "canopy", row, col, shape), 3),
+                "canopy_fraction": _round(canopy, 3),
                 "aridity_index": _round(_cell(data, "aridity", row, col, shape), 3),
                 "grassland": _grassland_reading(biome_id),
                 "own_biome": _own_biome_reading(biome_id),

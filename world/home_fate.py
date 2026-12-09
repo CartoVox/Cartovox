@@ -326,34 +326,36 @@ def cell_reading(world_dir: str, row: int, col: int, data=None):
     if not (0 <= row < height and 0 <= col < width):
         return None
     biome = at("biome_id")
+    canopy = at("canopy") if "canopy" in names else np.zeros((1, 1))
     land = at("land")
     if (not land.item() or ("lake" in names and at("lake").item())) and record["epoch"] in ("wasteland", "pioneer"):
         return {"name": Text("Dead sea") if not land.item() else Text("Dead lake"),
-                "biome_id": int(biome.item())}
+                "biome_id": int(biome.item()), "canopy": None}
     if "temp_warmest" not in names or "precip_annual" not in names:
         return None
-    out, _cover, stage, _dead = _compose(
-        record, biome, np.zeros((1, 1)), land, at("elevation"), at("temp_warmest"),
+    out, cover, stage, _dead = _compose(
+        record, biome, canopy, land, at("elevation"), at("temp_warmest"),
         at("precip_annual"), _seed(world_dir), (row, col))
     if stage is not None and stage.item():
         name = Text("Irradiated ground") if stage.item() == 2 else Text("Scorched ground")
     elif out.item() == biome.item():
-        return None
+        name = None
     else:
         from .biomes import BIOME_NAMES
         name = Text(BIOME_NAMES[int(out.item())])
-    return {"name": name, "biome_id": int(out.item())}
+    return {"name": name, "biome_id": int(out.item()),
+            "canopy": float(cover.item()) if "canopy" in names else None}
 
 
 def _palette(world_dir: str, record: dict[str, Any]) -> None:
     from .planet_palette import EARTH
     from .presentation import load_presentation, save_presentation
-    if record["epoch"] in ("grass", "recovered"):
-        save_presentation(world_dir, {"planet_palette": record.get("palette_before") or EARTH})
-        return
     current = load_presentation(world_dir).get("planet_palette", EARTH)
     if not record.get("palette_before"):
         record["palette_before"] = current
+    if record["epoch"] in ("grass", "recovered"):
+        save_presentation(world_dir, {"planet_palette": record.get("palette_before") or EARTH})
+        return
     save_presentation(world_dir, {"planet_palette": ASH})
 
 
@@ -555,6 +557,10 @@ def forecast(world_dir: str, *, copy_from=None) -> dict[str, Any]:
     path = os.path.join(world_dir, "world_data.npz")
     if not os.path.isfile(path):
         raise FileNotFoundError(Text("This world has no saved ground to ruin."))
+    # The ZIP directory lists fields without expanding the climate grids.
+    with np.load(path, allow_pickle=False) as archive:
+        if not {"biome_id", "land", "elevation", "temp_warmest", "precip_annual"}.issubset(archive.files):
+            raise ValueError(Text("Rebuild this world to save the climate needed for recovery."))
     size = os.path.getsize(path)
     peak = max(size * 3, 128 * 1024 * 1024)
     from .version_update import folder_bytes

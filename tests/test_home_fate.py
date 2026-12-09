@@ -278,7 +278,7 @@ def test_epoch_changes_the_saved_field_render_revision(tmp_path):
 
 def test_a_colony_reads_its_source_globe_in_sky_and_chronicle(tmp_path):
     from studio_routes.observatory import get_observatory
-    from studio_routes.world_reference_reads import get_historical_map
+    from studio_routes.registry import dispatch_world_read_route
     from world.home_fate import observed_home
     world = _world(tmp_path)
     colony = tmp_path / "colony"
@@ -292,10 +292,13 @@ def test_a_colony_reads_its_source_globe_in_sky_and_chronicle(tmp_path):
     from unittest.mock import patch
     with patch("world.sky_observatory.view", return_value={"day": 20}):
         sky = get_observatory("colony", str(colony), {}, {}).body["home_fate"]
-    history = get_historical_map("colony", str(colony), {}, {}).body["home_fate"]
+    def history_read():
+        return dispatch_world_read_route("/api/worlds/colony/historical-map", query={}, worlds_root=str(tmp_path))
+
+    history = history_read().body["home_fate"]
     assert history == sky and sky["world_id"] == world.name
     set_epoch(str(world), "recovered")
-    assert get_historical_map("colony", str(colony), {}, {}).body["home_fate"]["years_since"] == 400
+    assert history_read().body["home_fate"]["years_since"] == 400
     assert not (colony / FILE).exists()
     assert "ruiny" in (world / "world_lore.json").read_text().lower()
     config.write_text(json.dumps({"flat_edge": "ring", "ring_globe": "../westhaven"}))
@@ -350,3 +353,30 @@ def test_epoch_failure_restores_palette_history_and_sidecar(tmp_path, monkeypatc
     with pytest.raises(OSError):
         set_epoch(str(world), "recovered")
     assert before == {n: (world / n).read_bytes() for n in names if (world / n).exists()}
+
+
+def test_an_older_world_can_be_read_but_needs_saved_climate_to_apply(tmp_path):
+    from studio_routes.world_actions import post_home_fate
+    world = _world(tmp_path)
+    np.savez(world / "world_data.npz", land=np.ones((2, 2), bool))
+    assert not post_home_fate(world.name, str(world), {"action": "read"}, {}).body["present"]
+    reply = post_home_fate(world.name, str(world), {"action": "apply", "kind": "ruined"}, {})
+    assert reply.status == 400 and "climate" in reply.body["error"]
+    assert not (world / FILE).exists()
+
+
+def test_the_saved_climate_bounds_canopy_at_every_epoch(tmp_path):
+    world = _world(tmp_path)
+    saved = _arrays(world)
+    cover = saved["canopy"].copy()
+    cover[1, 2] = 0.0
+    land = saved["land"].astype(bool)
+    apply_in_place(str(world), kind="recovering")
+    previous = np.zeros_like(cover)
+    for epoch in ("wasteland", "pioneer", "grass", "recovered"):
+        set_epoch(str(world), epoch)
+        _, shown_cover, _, _ = shown(str(world), saved["biome_id"], cover, land, saved["elevation"])
+        assert np.all(shown_cover[land] >= previous[land])
+        assert np.all(shown_cover[land] <= cover[land])
+        assert shown_cover[1, 2] == 0
+        previous = shown_cover
