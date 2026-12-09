@@ -1596,7 +1596,7 @@
                     <div id="celestial-actions" class="celestial-actions">
                       <button type="button" id="btn-open-celestial-advanced"
                               class="text-btn"
-                              data-open-celestial-advanced data-i18n="Open all Advanced controls">Open all Advanced controls</button>
+                              data-open-celestial-advanced data-i18n="Open all Advanced controls" data-i18n-attrs="title" title="Open the advanced settings for this planet and its sky.">Open all Advanced controls</button>
                     </div>
                   </details>
                 </div>
@@ -2397,7 +2397,7 @@
                 <summary data-i18n="View options">View options</summary>
               <div class="create-stage-tools candidate-head-tools" role="group" aria-label="Grid and search" data-i18n-attrs="aria-label">
                 <label class="candidate-head-field"><span data-i18n="Show">Show</span>
-                  <select id="candidate-filter">
+                  <select id="candidate-filter" data-i18n-attrs="title" title="Choose which candidates appear in the shortlist without discarding any of them.">
                     <option value="all" data-i18n="All candidates">All candidates</option>
                     <option value="favorites" data-i18n="Favourites">Favourites</option>
                     <option value="kept" data-i18n="Not rejected">Not rejected</option>
@@ -2405,7 +2405,7 @@
                   </select>
                 </label>
                 <label class="candidate-head-field"><span data-i18n="Sort">Sort</span>
-                  <select id="candidate-sort">
+                  <select id="candidate-sort" data-i18n-attrs="title" title="Reorder the current candidates by brief match, variety, land area or seed.">
                     <option value="score" data-i18n="Best brief match">Best brief match</option>
                     <option value="diversity" data-i18n="Most distinctive">Most distinctive</option>
                     <option value="land" data-i18n="Most land">Most land</option>
@@ -3739,7 +3739,7 @@
                     </summary>
                     <div class="map-download-menu-list">
                       <a id="btn-download-current-map" class="btn btn-ghost btn-sm disabled"
-                         href="#" download aria-disabled="true">
+                         href="#" download aria-disabled="true" data-i18n-attrs="title" title="Save a copy of the map currently on screen.">
                         <svg class="icon"><use href="#i-download"/></svg> <span data-i18n="Original PNG">Original PNG</span>
                       </a>
                       <label class="map-download-key hidden" id="map-download-key-field"
@@ -4723,7 +4723,7 @@
                 <details id="rebuild-drafts-panel" class="rebuild-drafts-panel">
                   <summary data-i18n="Compare a rebuilt world before keeping it">Compare a rebuilt world before keeping it</summary>
                   <p data-i18n="Builds a separate draft to compare, then keep as a new world or discard. Runs the full simulation.">Builds a separate draft to compare, then keep as a new world or discard. Runs the full simulation.</p>
-                  <div class="btn-row"><button type="button" id="btn-build-draft" class="btn btn-secondary btn-sm" data-i18n="Build comparison draft">Build comparison draft</button><button type="button" id="btn-refresh-drafts" class="btn btn-ghost btn-sm" data-i18n="Refresh drafts">Refresh drafts</button></div>
+                  <div class="btn-row"><button type="button" id="btn-build-draft" class="btn btn-secondary btn-sm" data-i18n="Build comparison draft" data-i18n-attrs="title" title="Build a separate draft so you can compare its terrain with the open world.">Build comparison draft</button><button type="button" id="btn-refresh-drafts" class="btn btn-ghost btn-sm" data-i18n="Refresh drafts" data-i18n-attrs="title" title="Reload the list of comparison drafts for this world.">Refresh drafts</button></div>
                   <p id="rebuild-draft-status" role="status"></p>
                   <div id="rebuild-draft-list"></div>
                 </details>
@@ -8117,7 +8117,7 @@
                 <!-- No aria-controls: the setup's own collapse control is the
                      one dashboard-shell.js pairs with it by that attribute. -->
                 <button type="button" id="travel-setup-toggle" class="travel-column-toggle"
-                        aria-expanded="true" data-i18n="Journey setup">Journey setup</button>
+                        aria-expanded="true" data-i18n="Journey setup" data-i18n-attrs="title" title="Open or fold the controls for choosing a route and its travellers.">Journey setup</button>
                 <button type="button" id="travel-result-toggle" class="travel-column-toggle"
                         aria-controls="travel-result-column" aria-expanded="true" data-i18n="Journey result">Journey result</button>
                 <label class="travel-map-choice"><span data-i18n="Map">Map</span>
@@ -8341,7 +8341,7 @@
                 <p id="campaign-summary"></p>
               </div>
               <button type="button" id="campaign-desk-toggle" class="btn btn-secondary campaign-desk-toggle"
-                      aria-expanded="false" data-i18n="Campaign desk">Campaign desk</button>
+                      aria-expanded="false" data-i18n="Campaign desk" data-i18n-attrs="title" title="Open or fold the desk where you manage what the players can see.">Campaign desk</button>
               <div id="campaign-player-controls" class="btn-row hidden">
                 <select id="campaign-player-map" class="select" aria-label="Player map layer" data-i18n-attrs="aria-label"></select>
                 <button type="button" id="campaign-board-open" class="btn btn-secondary" aria-expanded="false"
@@ -9129,8 +9129,8 @@
                 <div class="writing-transfer vault-sync" id="vault-sync">
                   <label for="btn-vault-sync-folder" data-i18n="Bring your edited vault back">Bring your edited vault back</label>
                   <div class="writing-transfer-row">
-                    <button id="btn-vault-sync-folder" type="button" class="btn btn-ghost btn-sm" data-i18n="Choose folder">Choose folder</button>
-                    <button id="btn-vault-sync-zip" type="button" class="btn btn-ghost btn-sm" data-i18n="Choose .zip">Choose .zip</button>
+                    <button id="btn-vault-sync-folder" type="button" class="btn btn-ghost btn-sm" data-i18n="Choose folder" data-i18n-attrs="title" title="Choose an Obsidian vault folder to review its changes before saving them.">Choose folder</button>
+                    <button id="btn-vault-sync-zip" type="button" class="btn btn-ghost btn-sm" data-i18n="Choose .zip" data-i18n-attrs="title" title="Open a zipped vault and review its changes before saving them.">Choose .zip</button>
                   </div>
                   <input id="vault-sync-folder" type="file" hidden webkitdirectory multiple>
                   <input id="vault-sync-zip" type="file" hidden accept=".zip,application/zip">
@@ -9140,11 +9140,11 @@
                 <div class="writing-transfer">
                   <label for="writing-import-source" data-i18n="Bring writing back into CartoVox">Bring writing back into CartoVox</label>
                   <div class="writing-transfer-row">
-                    <select id="writing-import-source" aria-label="Writing app source" data-i18n-attrs="aria-label">
+                    <select id="writing-import-source" aria-label="Writing app source" data-i18n-attrs="title aria-label" title="Choose the writing app that produced the file you want to import.">
                       <option value="scrivener" data-i18n="From Scrivener">From Scrivener</option>
                       <option value="ellipsus" data-i18n="From Ellipsus">From Ellipsus</option>
                     </select>
-                    <button id="btn-import-writing" class="btn btn-ghost btn-sm" data-i18n="Choose file">Choose file</button>
+                    <button id="btn-import-writing" class="btn btn-ghost btn-sm" data-i18n="Choose file" data-i18n-attrs="title" title="Open a file from the selected writing app to bring its text into this world.">Choose file</button>
                   </div>
                   <input id="writing-import-file" type="file" hidden
                          accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
@@ -9164,25 +9164,25 @@
                   <p id="notes-inbox-status" class="side-note" role="status" data-i18n="Open a saved world to review captures.">Open a saved world to review captures.</p>
                 </details>
                 <span class="codex-transfer-label" data-i18n="Export">Export</span>
-                <button id="btn-export-obsidian-zip" class="btn btn-ghost btn-block" data-i18n="Illustrated Obsidian vault (.zip)">
+                <button id="btn-export-obsidian-zip" class="btn btn-ghost btn-block" data-i18n="Illustrated Obsidian vault (.zip)" data-i18n-attrs="title" title="Download this world’s illustrated notes as a vault you can open in Obsidian.">
                   <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
                 </button>
-                <button id="btn-export-scrivener" class="btn btn-ghost btn-block" data-i18n="Scrivener transfer (.zip)">
+                <button id="btn-export-scrivener" class="btn btn-ghost btn-block" data-i18n="Scrivener transfer (.zip)" data-i18n-attrs="title" title="Download a ZIP package for taking this world’s writing into Scrivener.">
                   <svg class="icon"><use href="#i-download"/></svg> Scrivener transfer (.zip)
                 </button>
-                <button id="btn-export-ellipsus" class="btn btn-ghost btn-block" data-i18n="Ellipsus transfer (.zip)">
+                <button id="btn-export-ellipsus" class="btn btn-ghost btn-block" data-i18n="Ellipsus transfer (.zip)" data-i18n-attrs="title" title="Download a ZIP package for taking this world’s writing into Ellipsus.">
                   <svg class="icon"><use href="#i-download"/></svg> Ellipsus transfer (.zip)
                 </button>
                 <button type="button" class="btn btn-ghost btn-sm import-export-open" id="btn-open-import-export-writing" data-open-import-export="obsidian scrivener ellipsus" data-i18n="Import and export">Import and export</button>
-                <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block" data-i18n="Realm handbooks (.zip)">
+                <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block" data-i18n="Realm handbooks (.zip)" data-i18n-attrs="title" title="Download the realm handbooks together in a ZIP archive.">
                   <svg class="icon"><use href="#i-download"/></svg> Realm handbooks (.zip)
                 </button>
-                <button id="btn-export-markdown" class="btn btn-ghost btn-block">
+                <button id="btn-export-markdown" class="btn btn-ghost btn-block" data-i18n-attrs="title" title="Download the world book as a Markdown file you can edit.">
                   <svg class="icon"><use href="#i-download"/></svg> WORLDBOOK.md
                 </button>
                 <!-- The bound book of the world (World › Export's World Bible),
                      where a writer keeps their other exports. -->
-                <button id="btn-compendium-world-bible" type="button" class="btn btn-ghost btn-block" data-i18n="World Bible (PDF or EPUB)">
+                <button id="btn-compendium-world-bible" type="button" class="btn btn-ghost btn-block" data-i18n="World Bible (PDF or EPUB)" data-i18n-attrs="title" title="Choose what to include in a PDF or EPUB reference book for this world.">
                   <svg class="icon"><use href="#i-download"/></svg> World Bible (PDF or EPUB)
                 </button>
                 <details id="sync-safety-panel" class="writing-transfer">
@@ -10241,7 +10241,7 @@
             <div class="collection-tools">
               <label class="collection-search" data-i18n="Search cards">Search cards <input id="collection-search" type="search" aria-controls="collection-grid" placeholder="World name, seed or edition" data-i18n-attrs="placeholder"></label>
               <label class="collection-filter" data-i18n="Show">Show <select id="collection-filter" aria-controls="collection-grid"><option value="all" data-i18n="All cards">All cards</option><option value="favorites" data-i18n="Favourites">Favourites</option><option value="archived" data-i18n="Backed-up worlds">Backed-up worlds</option><option value="active" data-i18n="Available worlds">Available worlds</option><option value="rare" data-i18n="Rare, Legendary and Mythic">Rare, Legendary and Mythic</option></select></label>
-              <button id="collection-discover-open" type="button" class="btn btn-ghost btn-sm" data-i18n="Discover a world">Discover a world</button>
+              <button id="collection-discover-open" type="button" class="btn btn-ghost btn-sm" data-i18n="Discover a world" data-i18n-attrs="title" title="Browse Discover for worlds to add to your collection.">Discover a world</button>
             </div>
             <!-- What an edition is, said where the cards are kept rather than on
                  Create's Build step, where a newcomer decides what to build. -->
@@ -10269,8 +10269,8 @@
             <header class="trash-head">
               <p id="trash-policy" class="side-note" data-keep-note></p>
               <div class="btn-row">
-                <button id="btn-trash-refresh" type="button" class="btn btn-ghost btn-sm" data-i18n="Refresh">Refresh</button>
-                <button id="btn-trash-empty" type="button" class="btn btn-ghost btn-sm" data-i18n="Empty trash">Empty trash</button>
+                <button id="btn-trash-refresh" type="button" class="btn btn-ghost btn-sm" data-i18n="Refresh" data-i18n-attrs="title" title="Check the Library again for worlds that have been moved to the Trash.">Refresh</button>
+                <button id="btn-trash-empty" type="button" class="btn btn-ghost btn-sm" data-i18n="Empty trash" data-i18n-attrs="title" title="Permanently remove every world currently in the Library Trash.">Empty trash</button>
               </div>
             </header>
             <p id="trash-warning" class="trash-warning hidden" role="status"></p>
