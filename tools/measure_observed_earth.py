@@ -158,6 +158,9 @@ def measure(world, raw, bundle_dir=None, river_reference=None):
         if koppen is None:
             from world.koppen import classify_saved_world
             koppen = classify_saved_world(str(world))
+        cover_cells = land & ~lake & (observed.cover > 0) & (observed.cover <= 16)
+        cover_agreement = (float(100 * np.mean(saved["observed_land_cover"][cover_cells] == observed.cover[cover_cells]))
+                           if "observed_land_cover" in saved.files else None)
         expected = observed.koppen
         cover, _ = observed.apply_cover(np.full(land.shape, -1), np.zeros_like(land), land, lake,
                                         np.average(observed.temperature, axis=0, weights=DAYS))
@@ -174,6 +177,7 @@ def measure(world, raw, bundle_dir=None, river_reference=None):
         rivers = river_scores(raw, saved, river_reference)
         return dict(shape=list(land.shape), observed_koppen_percent=float(100 * (koppen[valid] == expected[valid]).mean()),
                     koppen_coverage_percent=float(100 * valid.sum() / land.sum()),
+                    igbp_class_match_percent=cover_agreement,
                     biome_coverage_percent=float(100 * (cover >= 0).sum() / (land & ~lake).sum()),
                     biome_percent=float(100 * (cover[cover >= 0] == saved["biome_id"][cover >= 0]).mean()),
                     temperature_rmse_c=rmse("temp_annual", temp), precipitation_rmse_mm_year=rmse("precip_annual", rain),

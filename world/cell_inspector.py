@@ -1202,6 +1202,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             # Seasonal frames are optional in older worlds. Their absence
             # removes only this derived reading, never the rest of inspection.
             koppen = None
+        igbp_class = _cell(data, "observed_land_cover", row, col, shape)
         sea_ice = None
         if not land:
             try:
@@ -1546,6 +1547,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             "domestication": domestication,
             "climate": {
                 "koppen": koppen,
+                **({"igbp_land_cover_class": igbp_class} if igbp_class is not None and 0 < igbp_class <= 16 else {}),
                 **({"monthly_temperature_c": _cell(data, "observed_temp_monthly", row, col, shape, months=True),
                     "monthly_precipitation_mm": _cell(data, "observed_precip_monthly", row, col, shape, months=True)}
                    if "observed_temp_monthly" in data.files else {}),

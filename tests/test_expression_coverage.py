@@ -206,7 +206,7 @@ SIGNATURE_GROUND_EXPANSION = "{name: getattr(sim, name) for name in SIGNATURE_GR
 
 
 EXPECTED_EXPANSIONS = {
-    "dict(observed_koppen, observed_temp_monthly, observed_precip_monthly) if cfg.real_earth == 'observed' else {}",
+    "dict(observed_koppen, observed_land_cover, observed_temp_monthly, observed_precip_monthly) if cfg.real_earth == 'observed' else {}",
     "hyd.export_fields()",
     "_seasonal_climate_frames(clim)",
     "_moisture_state_frames(clim)",
@@ -360,6 +360,7 @@ DISCOVERED_PRODUCT_SURFACES = _discovered_product_surfaces()
 # prefix rule.  The tests below verify each claim against its reader.
 PRODUCT_SURFACES = {
     "observed_koppen": ("cell inspector",),
+    "observed_land_cover": ("cell inspector",),
     "observed_temp_monthly": ("cell inspector",),
     "observed_precip_monthly": ("cell inspector",),
     # Painted or Simulated in the cell inspector's biome row (UF18).

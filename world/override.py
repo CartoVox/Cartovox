@@ -1880,6 +1880,7 @@ def _simulate_terrain(ctx: SimpleNamespace) -> SimpleNamespace:
         if observations is not None:
             observations.apply_climate(clim)
             clim.observed_koppen = np.where(land, observations.koppen, -1)
+            clim.observed_land_cover = np.where(land, observations.cover, 255).astype(np.uint8)
             ctx.observations = observations
         climate_workers = getattr(clim, 'execution_workers', 1)
         step(f"climate seasons: {climate_workers} worker{'s' if climate_workers != 1 else ''}; simulation detail unchanged")
@@ -4899,7 +4900,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             temp_warmest=lambda: clim.temp_warmest.astype(np.float32),
             temp_coldest=lambda: clim.temp_coldest.astype(np.float32),
             precip_annual=lambda: clim.precip_annual.astype(np.float32),
-            **(dict(observed_koppen=clim.observed_koppen,
+            **(dict(observed_koppen=clim.observed_koppen, observed_land_cover=clim.observed_land_cover,
                     observed_temp_monthly=clim.observed_temp_monthly,
                     observed_precip_monthly=clim.observed_precip_monthly)
                if cfg.real_earth == "observed" else {}),
