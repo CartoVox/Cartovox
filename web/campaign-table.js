@@ -137,10 +137,10 @@
         <div class="campaign-clock">
           <strong id="campaign-clock-label" aria-live="polite" data-i18n-live>${escapeHtml(t('Day 1'))}</strong>
           <div class="btn-row">
-            <button type="button" id="campaign-clock-next" class="btn btn-ghost btn-sm" data-i18n="Next day">Next day</button>
+            <button type="button" data-tip="Move the campaign clock forward by one day." id="campaign-clock-next" class="btn btn-ghost btn-sm" data-i18n="Next day">Next day</button>
             <label class="campaign-clock-days"><span data-i18n="Days">Days</span>
               <input id="campaign-clock-days" type="number" min="1" max="3650" step="1" value="7"></label>
-            <button type="button" id="campaign-clock-advance" class="btn btn-ghost btn-sm" data-i18n="Advance">Advance</button>
+            <button type="button" data-tip="Advance the campaign clock by the number of days you entered." id="campaign-clock-advance" class="btn btn-ghost btn-sm" data-i18n="Advance">Advance</button>
           </div>
           <button type="button" id="campaign-session-start" class="btn btn-ghost btn-sm"
                   title="Snapshots what the party knows, then opens a new session" data-i18n="Start the next session" data-i18n-attrs="title">Start the next session</button>
@@ -168,7 +168,7 @@
             <label class="campaign-clock-days"><span data-i18n="Calendar">Calendar</span>
               <select id="campaign-calendar" aria-label="Calendar the clock is read in" data-i18n-attrs="aria-label">
                 <option value="" data-i18n="The world’s own days">The world’s own days</option></select></label>
-            <button type="button" id="campaign-calendar-design" class="btn btn-ghost btn-sm" data-i18n="Design calendars">Design calendars</button>
+            <button type="button" data-tip="Edit the months and dates used to read the campaign clock." id="campaign-calendar-design" class="btn btn-ghost btn-sm" data-i18n="Design calendars">Design calendars</button>
           </div>
           <section id="campaign-today" class="campaign-today campaign-today-card" aria-live="polite"></section>
           <label class="campaign-table-line" data-i18n="Players see today’s weather"><input type="checkbox" id="campaign-weather-shown"> Players see today’s weather</label>

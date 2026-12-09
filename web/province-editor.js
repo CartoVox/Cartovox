@@ -103,18 +103,18 @@
         <label data-i18n="Political hierarchy">Political hierarchy</label>
         <p class="side-note" data-i18n="Build countries, states and counties, or use your world&#x27;s own titles. Each border stays inside its parent territory.">Build countries, states and counties, or use your world's own titles. Each border stays inside its parent territory.</p>
         <div class="le-hierarchy-settings">
-          <label data-i18n="Country / realm">Country / realm <select id="le-provinces-realm" aria-label="Country or realm to divide" data-i18n-attrs="aria-label"></select></label>
-          <label data-i18n="Apply titles to">Apply titles to <select id="le-hierarchy-scope"><option value="realm" data-i18n="This realm">This realm</option><option value="world" data-i18n="World default">World default</option></select></label>
-          <label data-i18n="Hierarchy">Hierarchy <select id="le-hierarchy-preset"><option value="culture" data-i18n="Culture&#x27;s own titles">Culture's own titles</option><option value="modern" data-i18n="Country → State → County">Country → State → County</option><option value="feudal" data-i18n="Kingdom → Duchy → County">Kingdom → Duchy → County</option><option value="custom" data-i18n="Custom titles">Custom titles</option></select></label>
+          <label data-i18n="Country / realm">Country / realm <select data-tip="Choose the realm whose subdivisions you want to edit." id="le-provinces-realm" aria-label="Country or realm to divide" data-i18n-attrs="aria-label"></select></label>
+          <label data-i18n="Apply titles to">Apply titles to <select data-tip="Choose whether these titles apply to one realm or become the world default." id="le-hierarchy-scope"><option value="realm" data-i18n="This realm">This realm</option><option value="world" data-i18n="World default">World default</option></select></label>
+          <label data-i18n="Hierarchy">Hierarchy <select data-tip="Choose the titles used at each level of government." id="le-hierarchy-preset"><option value="culture" data-i18n="Culture&#x27;s own titles">Culture's own titles</option><option value="modern" data-i18n="Country → State → County">Country → State → County</option><option value="feudal" data-i18n="Kingdom → Duchy → County">Kingdom → Duchy → County</option><option value="custom" data-i18n="Custom titles">Custom titles</option></select></label>
         </div>
         <div id="le-hierarchy-names" class="le-hierarchy-names">${Array.from({length: 5}, (_, level) =>
           `<label data-hierarchy-level="${level}">${escapeHtml(level ? t('Level {level}', { level }) : t('Top level'))}<input id="le-hierarchy-name-${level}" maxlength="40" placeholder="Culture's title" aria-label="${escapeHtml(level ? t('Title for political level {level}', { level }) : t('Title for the country or realm'))}" data-i18n-attrs="placeholder"></label>`).join('')}</div>
         <p id="le-hierarchy-preview" class="le-hierarchy-preview" aria-live="polite"></p>
         <nav id="le-provinces-path" class="le-provinces-path hidden" aria-label="Which division's parts are shown" data-i18n-attrs="aria-label"></nav>
         <div id="le-provinces-rows" class="le-provinces-rows"></div>
-        <label class="le-provinces-size" data-i18n="Every realm">Every realm <select id="le-provinces-size" aria-label="How finely every realm is divided" data-i18n-attrs="aria-label">${SIZES.map(([id, label]) =>
+        <label class="le-provinces-size" data-i18n="Every realm">Every realm <select data-tip="Choose the size of the provinces when dividing a realm." id="le-provinces-size" aria-label="How finely every realm is divided" data-i18n-attrs="aria-label">${SIZES.map(([id, label]) =>
           `<option value="${id}" data-i18n="${label}">${label}</option>`).join('')}</select></label>
-        <label class="le-provinces-size" data-i18n="Levels">Levels <select id="le-provinces-depth" aria-label="How many levels below each realm" data-i18n-attrs="aria-label">${DEPTHS.map(([id, label]) =>
+        <label class="le-provinces-size" data-i18n="Levels">Levels <select data-tip="Choose how many administrative levels to create beneath each realm." id="le-provinces-depth" aria-label="How many levels below each realm" data-i18n-attrs="aria-label">${DEPTHS.map(([id, label]) =>
           `<option value="${id}" data-i18n="${label}">${label}</option>`).join('')}</select></label>
         <label class="le-provinces-size" data-i18n="This realm">This realm <select id="le-provinces-realm-depth" aria-label="How many levels below the chosen realm" data-i18n-attrs="aria-label"><option value="" data-i18n="As every realm">As every realm</option>${DEPTHS.map(([id, label]) =>
           `<option value="${id}" data-i18n="${label}">${label}</option>`).join('')}</select></label>
@@ -122,7 +122,7 @@
         <div class="btn-row">
           <button type="button" id="le-provinces-keep" class="btn btn-primary btn-sm" disabled data-i18n="Keep these provinces">Keep these provinces</button>
           <button type="button" id="le-provinces-world" class="btn btn-ghost btn-sm" data-i18n="Use the world&#x27;s names">Use the world's names</button>
-          ${showBorders ? '<button type="button" id="le-hierarchy-map" class="btn btn-ghost btn-sm" data-i18n="Show borders on map">Show borders on map</button>' : ''}
+          ${showBorders ? '<button type="button" data-tip="Inspect the administrative borders on the world map." id="le-hierarchy-map" class="btn btn-ghost btn-sm" data-i18n="Show borders on map">Show borders on map</button>' : ''}
         </div>
         <p id="le-provinces-status" class="side-note" role="status"></p>`;
       anchor.after(group);

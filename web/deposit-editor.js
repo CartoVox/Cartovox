@@ -446,11 +446,11 @@
       const changed = lists.mineral_changed || [];
       const groupLabel = id => t((lists.market_groups || []).find(row => row.id === id)?.label || id);
       box.innerHTML = `<div class="deposit-edit-bar">
-          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="add"${busy ? ' disabled' : ''}
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Choose a point on the map for a deposit of your own." data-deposit-edit="add"${busy ? ' disabled' : ''}
             aria-pressed="${placing && !placing.row ? 'true' : 'false'}">${escapeHtml(t('Add a deposit'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="undo"${busy || !undo.length ? ' disabled' : ''}>${escapeHtml(t('Undo'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="rename-kind"${busy || !data() ? ' disabled' : ''}>${escapeHtml(t('Rename deposit kind'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-deposit-edit="bulk"${busy || !context.shown?.().length ? ' disabled' : ''}>${escapeHtml(t('Bulk edit deposits'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Choose a new name for a mineral type in this world." data-deposit-edit="rename-kind"${busy || !data() ? ' disabled' : ''}>${escapeHtml(t('Rename deposit kind'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Review changes to the deposits matched by the current filters." data-deposit-edit="bulk"${busy || !context.shown?.().length ? ' disabled' : ''}>${escapeHtml(t('Bulk edit deposits'))}</button>
         </div>
         <p id="deposits-edit-status" class="side-note" role="status" aria-live="polite">${escapeHtml(message)}</p>
         ${lists.unreadable ? `<p class="side-note deposit-edit-unreadable" data-deposits-unreadable>${escapeHtml(t('Your deposit edits could not be read, so the deposits stand as the rock placed them. Mend deposit_edits.json or restore it from a revision; until then no deposit edit is saved.'))}</p>` : ''}

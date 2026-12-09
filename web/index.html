@@ -6675,7 +6675,7 @@
                 </div>
                 <div class="deposits-filter-head">
                   <span data-i18n="Minerals">Minerals <small data-i18n="worked / all">worked / all</small></span>
-                  <button id="btn-deposits-only-all" class="btn btn-ghost btn-sm" type="button" data-i18n="Show all">Show all</button>
+                  <button id="btn-deposits-only-all" class="btn btn-ghost btn-sm" type="button" data-i18n="Show all" data-i18n-attrs="title" title="Restore every mineral type to the deposit map.">Show all</button>
                 </div>
                 <div id="deposits-minerals" class="deposits-minerals"></div>
                 </div>
@@ -8013,7 +8013,7 @@
             <div class="travel-endpoint">
               <div class="travel-endpoint-head"><label for="travel-start" data-i18n="From">From</label>
                 <button type="button" id="travel-pick-start" class="text-btn travel-pick"
-                        aria-pressed="false" aria-controls="travel-map" disabled data-i18n="Pick on map">Pick on map</button>
+                        aria-pressed="false" aria-controls="travel-map" disabled data-i18n="Pick on map" data-i18n-attrs="title" title="Choose the starting point of the journey directly on the map.">Pick on map</button>
               </div>
               <div class="travel-field">
                 <select id="travel-start" disabled data-picker-threshold="12"><option value="" data-i18n="Open a world first">Open a world first</option></select>
@@ -8022,11 +8022,11 @@
                 <span id="travel-start-name" class="travel-endpoint-name"></span>
               </div>
             </div>
-            <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap" data-i18n="⇅ Swap endpoints">⇅ Swap endpoints</button>
+            <button type="button" id="travel-swap" class="btn btn-ghost btn-sm travel-swap" data-i18n="⇅ Swap endpoints" data-i18n-attrs="title" title="Plan the return trip by exchanging the start and destination.">⇅ Swap endpoints</button>
             <div class="travel-endpoint">
               <div class="travel-endpoint-head"><label for="travel-end" data-i18n="To">To</label>
                 <button type="button" id="travel-pick-end" class="text-btn travel-pick"
-                        aria-pressed="false" aria-controls="travel-map" disabled data-i18n="Pick on map">Pick on map</button>
+                        aria-pressed="false" aria-controls="travel-map" disabled data-i18n="Pick on map" data-i18n-attrs="title" title="Choose the destination of the journey directly on the map.">Pick on map</button>
               </div>
               <div class="travel-field">
                 <select id="travel-end" disabled data-picker-threshold="12"><option value="" data-i18n="Open a world first">Open a world first</option></select>
@@ -8077,7 +8077,7 @@
               <p id="travel-history-note" class="side-note" data-i18n="Leave the year blank for the current world.">Leave the year blank for the current world.</p>
             </details>
             <div class="travel-actions" role="group" aria-label="Journey actions" data-i18n-attrs="aria-label">
-            <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled data-i18n="Calculate journey">Calculate journey</button>
+            <button type="button" id="travel-solve" class="btn btn-primary btn-block" disabled data-i18n="Calculate journey" data-i18n-attrs="title" title="Find a route between the chosen places and estimate the journey time.">Calculate journey</button>
             </div>
             <!-- Sheets from the From town (travel-reach.js): how far in so
                  many days, and when news reaches every other town. -->
@@ -8164,17 +8164,17 @@
                 <div id="travel-summary"></div>
                 <p id="travel-result-state" class="travel-result-state" role="status" hidden></p>
                 <div class="travel-next-actions" role="group" aria-label="Use this journey" data-i18n-attrs="aria-label">
-                  <button type="button" id="travel-write-scene" class="btn btn-primary btn-sm" data-travel-write-scene disabled data-i18n="Write a scene at the destination">Write a scene at the destination</button>
-                  <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-sm" disabled data-i18n="Save journey to campaign">Save journey to campaign</button>
-                  <button type="button" id="travel-download-csv" class="btn btn-ghost btn-sm" data-travel-journal-csv disabled data-i18n="Download the journey (CSV)">Download the journey (CSV)</button>
-                  <button type="button" id="travel-download-gpx" class="btn btn-ghost btn-sm" data-travel-journal-gpx disabled data-i18n="Download the route (GPX)">Download the route (GPX)</button>
+                  <button type="button" id="travel-write-scene" class="btn btn-primary btn-sm" data-travel-write-scene disabled data-i18n="Write a scene at the destination" data-i18n-attrs="title" title="Start a scene in the manuscript at this journey’s destination.">Write a scene at the destination</button>
+                  <button type="button" id="travel-save-campaign" class="btn btn-ghost btn-sm" disabled data-i18n="Save journey to campaign" data-i18n-attrs="title" title="Keep this route and its weather timeline in the campaign.">Save journey to campaign</button>
+                  <button type="button" id="travel-download-csv" class="btn btn-ghost btn-sm" data-travel-journal-csv disabled data-i18n="Download the journey (CSV)" data-i18n-attrs="title" title="Save the journey details as a table for a spreadsheet.">Download the journey (CSV)</button>
+                  <button type="button" id="travel-download-gpx" class="btn btn-ghost btn-sm" data-travel-journal-gpx disabled data-i18n="Download the route (GPX)" data-i18n-attrs="title" title="Save the calculated route as a GPX track.">Download the route (GPX)</button>
                 </div>
                 <nav class="travel-report-nav" aria-label="Journey reports" data-i18n-attrs="aria-label">
                   <span data-i18n="Explore">Explore</span>
-                  <button type="button" id="travel-open-route" data-travel-report="travel-route-details" data-i18n="Route details &amp; options">Route details &amp; options</button>
-                  <button type="button" id="travel-open-logistics" data-travel-report="travel-logistics-details" data-i18n="Supplies &amp; trade">Supplies &amp; trade</button>
-                  <button type="button" id="travel-open-journal" data-travel-report="travel-journal" data-i18n="Travel journal">Travel journal</button>
-                  <button type="button" id="travel-open-weather" data-travel-report="travel-weather" data-i18n="Departure &amp; weather">Departure &amp; weather</button>
+                  <button type="button" id="travel-open-route" data-travel-report="travel-route-details" data-i18n="Route details &amp; options" data-i18n-attrs="title" title="Inspect the route and compare ways to reach the destination.">Route details &amp; options</button>
+                  <button type="button" id="travel-open-logistics" data-travel-report="travel-logistics-details" data-i18n="Supplies &amp; trade" data-i18n-attrs="title" title="Inspect the supplies and trade opportunities along the journey.">Supplies &amp; trade</button>
+                  <button type="button" id="travel-open-journal" data-travel-report="travel-journal" data-i18n="Travel journal" data-i18n-attrs="title" title="Read the journal for the planned journey.">Travel journal</button>
+                  <button type="button" id="travel-open-weather" data-travel-report="travel-weather" data-i18n="Departure &amp; weather" data-i18n-attrs="title" title="Inspect the weather the party can expect along this route.">Departure &amp; weather</button>
                 </nav>
               </section>
               </div>
@@ -8230,7 +8230,7 @@
               </label>
               <button type="button" id="campaign-new"
                       class="btn btn-secondary btn-sm campaign-create-btn"
-                      aria-label="New campaign" data-i18n-attrs="aria-label" data-i18n="New campaign">
+                      aria-label="New campaign" data-i18n-attrs="title aria-label" data-i18n="New campaign" title="Start a separate campaign profile for this world.">
                 <span aria-hidden="true">＋</span> New campaign
               </button>
             </div>
@@ -8292,7 +8292,7 @@
                 <div id="campaign-templates" class="campaign-template-list"></div>
               </details>
               <div class="campaign-editor-actions">
-                <button type="button" id="campaign-save" class="btn btn-secondary btn-block" data-i18n="Save campaign profile">Save campaign profile</button>
+                <button type="button" id="campaign-save" class="btn btn-secondary btn-block" data-i18n="Save campaign profile" data-i18n-attrs="title" title="Save the party and its campaign settings with the world.">Save campaign profile</button>
                 <button type="button" id="campaign-delete" class="btn btn-danger btn-sm action-apart" data-i18n="Delete profile">Delete profile</button>
               </div>
               </div>
@@ -8426,7 +8426,7 @@
                     </label>
                   </div>
                 </details>
-                <button type="button" id="campaign-present" class="btn btn-primary" disabled data-i18n="Present player view">Present player view</button>
+                <button type="button" id="campaign-present" class="btn btn-primary" disabled data-i18n="Present player view" data-i18n-attrs="title" title="Open the player-facing map with the campaign’s visibility choices.">Present player view</button>
                 <button type="button" id="campaign-exit-present" class="btn btn-ghost hidden" data-i18n="Exit player view">Exit player view</button>
               </div>
             </header>

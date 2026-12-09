@@ -1524,10 +1524,10 @@
           <p class="nations-row-group" data-i18n="Language">Language</p>
           <p class="side-note">${escape(now)}${row.tongue_pending ? ` ${escape(t('After the names are drawn again: {wanted}', { wanted: speaksText(family || row.speaks, also, share) }))}` : ''}</p>
           <label>${escape(t('Speaks'))}
-            <select data-nations-field="tongue" data-nation="${row.value}" aria-label="${escape(t('Language {name} speaks', { name: row.name }))}"${ui.busy ? ' disabled' : ''}>${tongueOptions(family, { blank: row.speaks_label && !row.tongue_built ? t('As its land gives it ({tongue})', { tongue: row.speaks_label }) : t('As its land gives it') })}</select>
+            <select data-tip="Choose a language spoken in this nation." data-nations-field="tongue" data-nation="${row.value}" aria-label="${escape(t('Language {name} speaks', { name: row.name }))}"${ui.busy ? ' disabled' : ''}>${tongueOptions(family, { blank: row.speaks_label && !row.tongue_built ? t('As its land gives it ({tongue})', { tongue: row.speaks_label }) : t('As its land gives it') })}</select>
           </label>
           <label>${escape(t('Also spoken'))}
-            <select data-nations-field="tongue-also" data-nation="${row.value}" aria-label="${escape(t('Second language of {name}', { name: row.name }))}"${ui.busy ? ' disabled' : ''}>${tongueOptions(also, { blank: t('No second language'), exclude: family || row.speaks })}</select>
+            <select data-tip="Choose a language spoken in this nation." data-nations-field="tongue-also" data-nation="${row.value}" aria-label="${escape(t('Second language of {name}', { name: row.name }))}"${ui.busy ? ' disabled' : ''}>${tongueOptions(also, { blank: t('No second language'), exclude: family || row.speaks })}</select>
           </label>
           <label>${escape(t('Where the second language is spoken'))}
             <select data-nations-field="tongue-share" data-nation="${row.value}"${also && !ui.busy ? '' : ' disabled'}>${shares}</select>
@@ -1595,17 +1595,17 @@
           <div class="nations-row-buttons">
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="${drawing ? 'cancel-border' : 'border'}">${escape(drawing ? t('Stop drawing') : adding.border ? t('Draw the border again') : t('Draw its border'))}</button>
             ${adding.border && !drawing ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="clear-border" data-i18n="Clear the border">Clear the border</button>' : ''}
-            <button type="button" class="btn btn-primary btn-sm" data-nations-action="save-new"${ui.busy || drawing ? ' disabled' : ''} data-i18n="Add the nation">Add the nation</button>
+            <button type="button" class="btn btn-primary btn-sm" data-tip="Add this proposed nation to the waiting edits for the rebuild." data-nations-action="save-new"${ui.busy || drawing ? ' disabled' : ''} data-i18n="Add the nation">Add the nation</button>
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="cancel" data-i18n="Cancel">Cancel</button>
           </div></div>`;
       }
       if (ui.mode === 'paint') {
         const target = ui.paint.target;
         return `<div class="nations-mode nations-paint" role="group" aria-label="Painting ground" data-i18n-attrs="aria-label">
-          <label data-i18n="Give ground to">Give ground to <select id="nations-paint-target" data-nations-field="target">${targetOptions(target)}</select></label>
+          <label data-i18n="Give ground to">Give ground to <select id="nations-paint-target" data-tip="Choose who receives the ground you paint next." data-nations-field="target">${targetOptions(target)}</select></label>
           <div class="nations-shape" role="radiogroup" aria-label="How to paint" data-i18n-attrs="aria-label">
-            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'brush'}" data-nations-action="shape" data-shape="brush" data-i18n="Brush">Brush</button>
-            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'lasso'}" data-nations-action="shape" data-shape="lasso" data-i18n="Lasso">Lasso</button>
+            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'brush'}" data-nations-action="shape" data-tip="Paint territory along the path of the brush." data-shape="brush" data-i18n="Brush">Brush</button>
+            <button type="button" class="btn btn-ghost btn-sm" role="radio" aria-checked="${ui.paint.shape === 'lasso'}" data-nations-action="shape" data-tip="Outline the territory to assign with a closed loop." data-shape="lasso" data-i18n="Lasso">Lasso</button>
           </div>
           ${ui.paint.shape === 'brush' ? `<label class="nations-brush" data-i18n="Brush size">Brush size
             <input id="nations-brush-size" type="range" min="${MIN_BRUSH_KM}" max="${MAX_BRUSH_KM}" step="25" value="${ui.paint.radiusKm}" data-nations-field="radius">
@@ -1631,20 +1631,20 @@
         </button>
         ${selected ? `<div class="nations-row-actions">
           <div class="nations-row-buttons">
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename" data-nation="${row.value}" data-i18n="Rename">Rename</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="rename-capital" data-nation="${row.value}"${row.capital?.id ? '' : ' disabled'} data-i18n="Rename the capital">Rename the capital</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Choose the name this nation will use on the map and in its records." data-nations-action="rename" data-nation="${row.value}" data-i18n="Rename">Rename</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Choose a new name for this nation’s capital city." data-nations-action="rename-capital" data-nation="${row.value}"${row.capital?.id ? '' : ' disabled'} data-i18n="Rename the capital">Rename the capital</button>
             <label class="nations-colour-field" data-i18n="Colour">Colour <input type="color" value="${escape(row.colour)}" data-nations-field="colour" data-nation="${row.value}" aria-label="${escape(t('Colour of {name}', { name: row.name }))}"></label>
             ${row.author_colour ? `<button type="button" class="btn btn-ghost btn-sm" data-nations-action="reset-colour" data-nation="${row.value}" data-i18n="Map colour">Map colour</button>` : ''}
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="describe" data-nation="${row.value}" data-i18n="Describe">Describe</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="show" data-nation="${row.value}" data-i18n="Show on the map">Show on the map</button>
-            ${globalThis.AtlasRealmDashboard ? `<button type="button" class="btn btn-ghost btn-sm" data-nations-action="dashboard" data-nation="${row.value}" data-i18n="Dashboard">Dashboard</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Edit the lore entry for this nation." data-nations-action="describe" data-nation="${row.value}" data-i18n="Describe">Describe</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Centre the map on this nation’s capital." data-nations-action="show" data-nation="${row.value}" data-i18n="Show on the map">Show on the map</button>
+            ${globalThis.AtlasRealmDashboard ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Open the realm dashboard to read this nation’s figures and relationships." data-nations-action="dashboard" data-nation="${row.value}" data-i18n="Dashboard">Dashboard</button>` : ''}
           </div>
           <p class="nations-row-group" data-i18n="Waits for the rebuild">Waits for the rebuild</p>
           <div class="nations-row-buttons">
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="paint" data-nation="${row.value}" data-i18n="Paint its ground">Paint its ground</button>
-            ${merges ? `<label class="nations-merge" data-i18n="Merge into">Merge into <select data-nations-field="merge" data-nation="${row.value}">${merges}</select></label>
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="merge" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Merge">Merge</button>` : ''}
-            <button type="button" class="btn btn-ghost btn-sm" data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Remove">Remove</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Mark the land this nation should control when the edits are applied." data-nations-action="paint" data-nation="${row.value}" data-i18n="Paint its ground">Paint its ground</button>
+            ${merges ? `<label class="nations-merge" data-i18n="Merge into">Merge into <select data-tip="Choose the nation that will receive this nation’s territory." data-nations-field="merge" data-nation="${row.value}">${merges}</select></label>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Queue a merger into the selected nation for review before rebuilding." data-nations-action="merge" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Merge">Merge</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Queue this nation for removal when you apply the waiting edits." data-nations-action="remove" data-nation="${row.value}"${ui.busy ? ' disabled' : ''} data-i18n="Remove">Remove</button>
           </div>
           ${settlements.length ? `<div class="nations-row-buttons">
             <label data-i18n="Settlement">Settlement
@@ -1762,8 +1762,8 @@
       }
       host.innerHTML = `${explainer()}
         <div class="nations-tools">
-          <button type="button" class="btn btn-primary btn-sm" data-nations-action="add"${ui.busy ? ' disabled' : ''} data-i18n="Add a nation">Add a nation</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-nations-action="paint"${nations().length ? '' : ' disabled'} data-i18n="Paint ground">Paint ground</button>
+          <button type="button" class="btn btn-primary btn-sm" data-tip="Choose a name, colour and territory for a new nation." data-nations-action="add"${ui.busy ? ' disabled' : ''} data-i18n="Add a nation">Add a nation</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Mark the land this nation should control when the edits are applied." data-nations-action="paint"${nations().length ? '' : ' disabled'} data-i18n="Paint ground">Paint ground</button>
           ${ui.undo.length ? '<button type="button" class="btn btn-ghost btn-sm" data-nations-action="undo-colour" data-i18n="Undo colour">Undo colour</button>' : ''}
         </div>
         ${modeMarkup()}

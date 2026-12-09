@@ -111,10 +111,10 @@
         <label class="name-forge-cast" title="${escape(t('Inn cards, town notables, starter characters and quick NPCs get a feminine, masculine or neutral given name, where their tongue tells them apart. Off, they keep the names they have.'))}" data-i18n-attrs="title"><input type="checkbox" id="name-forge-cast">
           <span data-i18n="Give the people this world makes a feminine, masculine or neutral name">${escape(t('Give the people this world makes a feminine, masculine or neutral name'))}</span></label>
         <div class="society-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="name-forge-go" data-i18n="Forge names">${escape(t('Forge names'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="name-forge-again" data-i18n="New batch, keep locked">${escape(t('New batch, keep locked'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="name-forge-copy" data-i18n="Copy">${escape(t('Copy'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="name-forge-csv" data-i18n="Download CSV">${escape(t('Download CSV'))}</button>
+          <button type="button" class="btn btn-primary btn-sm" data-tip="Generate names using the selected language and filters." id="name-forge-go" data-i18n="Forge names">${escape(t('Forge names'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Generate another batch while keeping the names you locked." id="name-forge-again" data-i18n="New batch, keep locked">${escape(t('New batch, keep locked'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Copy the generated names to the clipboard as text." id="name-forge-copy" data-i18n="Copy">${escape(t('Copy'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Save the batch of names as a CSV table." id="name-forge-csv" data-i18n="Download CSV">${escape(t('Download CSV'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="name-forge-table" title="${escape(t('Make a roll table of these names, one result each, for the campaign'))}" data-i18n="Send to a roll table">${escape(t('Send to a roll table'))}</button>
         </div>
         <ol class="name-forge-list" id="name-forge-list"></ol>
