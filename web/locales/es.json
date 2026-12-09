@@ -5417,6 +5417,7 @@
     "Choose worked or known": "Elige explotado o conocido",
     "Choose world destinations at least 2 sheet units apart.": "Elige destinos en el mundo separados al menos 2 unidades de hoja.",
     "Choose {c1} from a close-up when a place needs its own working canvas. The working map remains anchored to the parent world's coordinates and stable feature identities, while keeping independent notes, local pins, and hand-drawn routes.": "Elige {c1} desde una vista cercana cuando un lugar necesite su propio lienzo de trabajo. El mapa de trabajo sigue anclado a las coordenadas del mundo padre y a sus identidades de elementos estables, pero conserva sus propias notas, marcadores locales y rutas dibujadas a mano.",
+    "Choose {choice}. {help}": "Elige «{choice}». {help}",
     "Choose {factor}× refinement.": "Elige un refinamiento de {factor}×.",
     "Choose {field} for the atlas sheets you are generating.": "Elige {field} para las láminas del atlas que vas a generar.",
     "Choose {field} for the current campaign.": "Elige {field} para la campaña actual.",

@@ -5426,6 +5426,7 @@
     "Choose worked or known": "Choose worked or known",
     "Choose world destinations at least 2 sheet units apart.": "Choose world destinations at least 2 sheet units apart.",
     "Choose {c1} from a close-up when a place needs its own working canvas. The working map remains anchored to the parent world's coordinates and stable feature identities, while keeping independent notes, local pins, and hand-drawn routes.": "Choose {c1} from a close-up when a place needs its own working canvas. The working map remains anchored to the parent world's coordinates and stable feature identities, while keeping independent notes, local pins, and hand-drawn routes.",
+    "Choose {choice}. {help}": "Choose {choice}. {help}",
     "Choose {factor}× refinement.": "Choose {factor}× refinement.",
     "Choose {field} for the atlas sheets you are generating.": "Choose {field} for the atlas sheets you are generating.",
     "Choose {field} for the current campaign.": "Choose {field} for the current campaign.",
