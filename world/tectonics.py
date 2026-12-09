@@ -3261,7 +3261,8 @@ class Tectonics:
         # it came out a sliver parallel to its neighbours. Summed once,
         # gently, it stays what it is: a broad rise the volcanoes sit on.
         swell = np.zeros(contrib.shape)
-        for pos, age_frac in chain:
+        from .seamounts import edifice
+        for link, (pos, age_frac) in enumerate(chain):
             d = tectonic_math.craton_distance(g.xyz, pos, g.radius_km)
             # Young volcanoes are tall; old ones subside into guyots/atolls.
             height = (4700.0 * cfg.volcanism * (1.0 - 0.72 * age_frac)
@@ -3270,7 +3271,17 @@ class Tectonics:
             # links are ~225 km apart, so they must not overlap or the chain
             # fuses into a ridge instead of reading as a string of islands.
             radius = cfg.hotspot_island_km * (1.0 + 0.55 * age_frac)
-            contrib += height * tectonic_math.exp(-((d / radius) ** 2))
+            lat = float(np.arcsin(np.clip(pos[2], -1.0, 1.0)))
+            lon = float(np.arctan2(pos[1], pos[0]))
+            # Its own stream: the shape must not renumber later heights.
+            shape_rng = np.random.default_rng([
+                int(cfg.seed) & 0xFFFF, 4711, link,
+                int(round(np.degrees(lat) * 1000)) & 0xFFFF,
+                int(round(np.degrees(lon) * 1000)) & 0xFFFF])
+            contrib += height * edifice(
+                g.lat2d, g.lon2d, centre_lat=lat, centre_lon=lon,
+                radius_km=radius, planet_radius_km=g.radius_km,
+                height_m=float(height), rng=shape_rng)
             swell = np.maximum(swell, tectonic_math.exp(-((d / 520.0) ** 2)))
         contrib += cfg.hotspot_swell_m * swell
         return {"root": p, "plate": plate.id, "chain": chain}
@@ -3785,6 +3796,11 @@ class Tectonics:
         self.classify_boundaries()
         self._report(0.54)
         elev = self.build_relief()
+        # A volcano narrower than a cell lands on one cell; despike before
+        # the sea level, the coastal grading and every later smooth can turn
+        # that cell into a radially symmetric bump.
+        from .dem_despike import despike
+        elev = despike(elev)
         self._report(0.79)
         # Two passes: the first finds the waterline so narrowness can be
         # measured against it, the second re-solves it once the narrow ground

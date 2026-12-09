@@ -1905,7 +1905,20 @@ class GeologicCycle:
                 plume["head"] = False
                 built |= self._plume_head(plume, distance, kind, elevation,
                                           thickness, plate, time_myr)
-            profile = np.exp(-((distance / radius) ** 2))
+            if plume["plateau"]:
+                profile = np.exp(-((distance / radius) ** 2))
+            else:
+                from .seamounts import edifice
+                root_lat = float(np.arcsin(np.clip(root[2], -1.0, 1.0)))
+                root_lon = float(np.arctan2(root[1], root[0]))
+                shape_rng = np.random.default_rng([
+                    int(cfg.seed) & 0xFFFF, 4712,
+                    int(round(root_lat * 1e6)) & 0xFFFF,
+                    int(round(root_lon * 1e6)) & 0xFFFF])
+                profile = edifice(
+                    g.lat2d, g.lon2d, centre_lat=root_lat, centre_lon=root_lon,
+                    radius_km=radius, planet_radius_km=g.radius_km,
+                    height_m=2600.0 * float(plume["strength"]), rng=shape_rng)
             reach = profile > 0.05
             if not reach.any():
                 continue
@@ -3346,6 +3359,10 @@ class GeologicCycle:
         oceanic = kind == OCEANIC
         elevation[oceanic] = np.minimum(
             elevation[oceanic], self.cfg.oceanic_summit_m)
+        # A sub-cell plume lands on one cell; despike before this step's
+        # smoothing can spread it into a radial bump.
+        from .dem_despike import despike
+        elevation = despike(elevation)
         smoothed = g.smooth(elevation, passes=1, weight=0.5)
         stable = ~active
         elevation = np.where(
@@ -3353,7 +3370,6 @@ class GeologicCycle:
             elevation * (1.0 - self.cfg.crust_diffusion)
             + smoothed * self.cfg.crust_diffusion,
             elevation)
-
         return {
             "plate_id": plate,
             "crust_kind": kind,

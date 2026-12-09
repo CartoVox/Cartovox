@@ -226,10 +226,12 @@ class NeutralityTests(unittest.TestCase):
         # and trenches narrowed to a 120 km reach: 4,761 -> 4,766 (was
         # 0.293888888889). Shallow inland seas ride the swells up with the
         # land (epoch 101): 4,766 -> 4,779 (was 0.294197530864).
-        # At 82b8847c7 and today the same shore cell is just land on macOS
+        # Despiking the one-cell peak at this world's shore (RD47) moved one
+        # cell across the waterline: 4,778 -> 4,779 here.
+        # At 82b8847c7 and before the same shore cell was just land on macOS
         # arm64 and exactly sea level on Linux x86-64. Every other cell
         # agrees. Exclude only this cell when comparing the historical count.
-        self.assertEqual(int(tectonics.land.sum()) - int(tectonics.land[41, 87]), 4778)
+        self.assertEqual(int(tectonics.land.sum()) - int(tectonics.land[41, 87]), 4779)
 
     def test_an_empty_intent_file_is_treated_as_no_intent_at_all(self):
         _grid, plain = build(None, seed=60613)
