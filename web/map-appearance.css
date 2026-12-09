@@ -426,7 +426,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--r);
-  background: var(--bg-subtle, var(--bg-raised));
+  background: var(--bg-raised);
 }
 .seasonal-plates-sources {
   border: 1px solid var(--line);
@@ -436,14 +436,14 @@
 .seasonal-plates-sources summary { cursor: pointer; font-weight: 600; font-size: var(--text-sm); }
 .seasonal-plates-sources ul {
   margin: var(--space-2) 0 0;
-  padding-inline-start: 1.15rem;
+  padding-inline-start: var(--space-4);
   display: grid;
   gap: var(--space-1);
   font-size: var(--text-sm);
 }
 .seasonal-plates-estimate.is-refused,
 #seasonal-plates-status.is-error {
-  color: var(--danger, #c43c2c);
+  color: var(--danger);
   font-weight: 600;
 }
 .seasonal-plates-progress-box { display: grid; gap: var(--space-1); }
