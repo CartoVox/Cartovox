@@ -10353,7 +10353,7 @@
               <button type="button" class="icon-btn" data-library-layout="list" aria-pressed="false"
                       aria-label="List" title="Arrange saved worlds in a compact list." data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-view-list"/></svg></button>
             </div>
-            <button id="btn-library-reset-view" type="button" class="text-btn" hidden data-i18n="Reset view">Reset view</button>
+            <button id="btn-library-reset-view" type="button" data-i18n-attrs="title" title="Clear the search and filters and show the most recently saved worlds first." class="text-btn" hidden data-i18n="Reset view">Reset view</button>
             <span id="library-shelf-status" class="library-shelf-status" role="status" aria-live="polite"></span>
           </div>
           <div id="archive-grid" class="card-grid"></div>
@@ -10362,7 +10362,7 @@
             <summary class="collection-summary"><h2 data-i18n="World collection">World collection</h2> <span id="collection-count"></span></summary>
             <div class="collection-tools">
               <label class="collection-search" data-i18n="Search cards">Search cards <input id="collection-search" type="search" aria-controls="collection-grid" placeholder="World name, seed or edition" data-i18n-attrs="placeholder"></label>
-              <label class="collection-filter" data-i18n="Show">Show <select id="collection-filter" aria-controls="collection-grid"><option value="all" data-i18n="All cards">All cards</option><option value="favorites" data-i18n="Favourites">Favourites</option><option value="archived" data-i18n="Backed-up worlds">Backed-up worlds</option><option value="active" data-i18n="Available worlds">Available worlds</option><option value="rare" data-i18n="Rare, Legendary and Mythic">Rare, Legendary and Mythic</option></select></label>
+              <label class="collection-filter" data-i18n="Show">Show <select id="collection-filter" data-i18n-attrs="title" title="Choose which cards appear in the collection." aria-controls="collection-grid"><option value="all" data-i18n="All cards">All cards</option><option value="favorites" data-i18n="Favourites">Favourites</option><option value="archived" data-i18n="Backed-up worlds">Backed-up worlds</option><option value="active" data-i18n="Available worlds">Available worlds</option><option value="rare" data-i18n="Rare, Legendary and Mythic">Rare, Legendary and Mythic</option></select></label>
               <button id="collection-discover-open" type="button" class="btn btn-ghost btn-sm" data-i18n="Discover a world" data-i18n-attrs="title" title="Browse Discover for worlds to add to your collection.">Discover a world</button>
             </div>
             <!-- What an edition is, said where the cards are kept rather than on

@@ -96,3 +96,17 @@ def test_accessibility_opens_the_shortcut_sheet(settings):
     settings.click("[data-open-shortcuts]")
     assert settings.evaluate("window.__sheet") is True
     assert not settings.evaluate("surface.isOpen()")
+
+
+def test_first_open_explains_each_section_and_empty_search_offers_a_way_back(settings):
+    tabs = settings.locator("[data-settings-section]")
+    assert tabs.count() > 0
+    assert all(tab.get_attribute("data-tip") for tab in tabs.all())
+    field = settings.locator("#app-settings-find")
+    field.fill("zzq no match")
+    clear = settings.locator(".app-settings-panels [data-clear-settings-search]")
+    assert clear.is_visible()
+    clear.click()
+    assert field.input_value() == ""
+    assert settings.evaluate("document.activeElement.id") == "app-settings-find"
+    assert shown_panels(settings) == ["appearance"]

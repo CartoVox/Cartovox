@@ -701,6 +701,7 @@
        search never lists them. */
     const find = doc.getElementById('app-settings-find');
     const findCount = doc.getElementById('app-settings-find-count');
+    const noMatches = doc.getElementById('app-settings-no-matches');
     const SEARCHED = ['appearance', 'accessibility', 'workspace', 'customise', 'creation', 'performance', 'data', 'updates'];
     const folded = value => String(value || '').normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
@@ -711,6 +712,7 @@
       dialog.querySelectorAll('.is-find-miss').forEach(node => node.classList.remove('is-find-miss'));
       dialog.querySelectorAll('.has-find-match').forEach(node => node.classList.remove('has-find-match'));
       if (findCount) findCount.textContent = '';
+      if (noMatches) noMatches.hidden = true;
     }
 
     function runFind() {
@@ -730,7 +732,9 @@
         if (searched) {
           panel.querySelectorAll('.settings-field').forEach(field => {
             // A section's own name finds all of it ("accessibility").
-            const words = `${heading} ${folded(field.textContent)}`;
+            const descriptions = Array.from(field.querySelectorAll('option[data-i18n-attrs~="title"]'),
+              option => option.title).join(' ');
+            const words = `${heading} ${folded(field.textContent)} ${folded(descriptions)}`;
             const hit = terms.every(term => words.includes(term));
             field.classList.toggle('is-find-miss', !hit);
             if (hit && !field.closest('[hidden], .hidden')) matches += 1;
@@ -745,12 +749,18 @@
         tab.classList.remove('is-current');
         tab.removeAttribute('aria-current');
       });
+      if (noMatches) noMatches.hidden = count > 0;
       if (findCount) {
         findCount.textContent = !count ? t('No setting matches.')
           : count === 1 ? t('1 setting found') : t('{count} settings found', { count });
       }
     }
 
+    dialog.querySelector('[data-clear-settings-search]')?.addEventListener('click', () => {
+      find.value = '';
+      runFind();
+      find.focus();
+    });
     find?.addEventListener('input', runFind);
     find?.addEventListener('keydown', event => {
       // The first Escape empties the search; the next one closes the dialog.
@@ -804,8 +814,7 @@
       if (backdrop) backdrop.hidden = false;
       doc.body.classList.add('app-settings-open');
       launchers().forEach(l => l.setAttribute('aria-expanded', 'true'));
-      if (section) showSection(section);
-      else if (shownSection === 'customise') customise?.render();
+      showSection(section || shownSection);
       syncControls();
       say(t('Saved automatically'));
       // Focus waits in the search field, ready for a word; on a touch

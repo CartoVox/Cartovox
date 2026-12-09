@@ -172,3 +172,19 @@ def test_about_fallback_version_follows_the_interface_language(atlas_page):
     expect(version).to_have_text("unknown")
     page.evaluate("atlasAppSettings.set({appearance: {language: 'es'}})")
     expect(version).to_have_text("desconocida")
+
+
+@pytest.mark.viewports("compact")
+def test_compact_creation_settings_fit_the_localized_projection_names(atlas_page):
+    from clipped_text import scan
+    page = atlas_page.page
+    page.locator("#app-settings-launcher").click()
+    panel = page.locator("#app-settings")
+    panel.locator('[data-settings-section="appearance"]').click()
+    language = panel.locator("#interface-language")
+    language.select_option("de")
+    panel.locator('[data-settings-section="creation"]').click()
+    projection = panel.locator('select[name="gen-map-projection"]')
+    for value in ("equal-earth", "equirectangular", "robinson", "mollweide"):
+        projection.select_option(value)
+        assert not [row for row in scan(page) if "settings-panel-creation" in row["selector"]]

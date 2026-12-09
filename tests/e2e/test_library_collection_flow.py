@@ -170,7 +170,9 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     expect(cards).to_have_count(0)
     expect(page.get_by_text('No worlds match this view.', exact=True)).to_be_visible()
     assert page.locator('#library-continue-name').inner_text() == resume
-    page.locator('#btn-library-reset-view').click()
+    reset = page.locator('#btn-library-reset-view')
+    assert reset.evaluate('el => AtlasUiHints.instance.explanationFor(el).trim()')
+    reset.click()
     expect(page.locator('#library-search')).to_be_focused()
     expect(cards).to_have_count(count)
     page.locator('#library-sort').select_option('created')

@@ -1418,7 +1418,7 @@
             ${card.state === 'active' ? `<button type="button" class="btn btn-ghost btn-sm" data-collection-action="discard">${escapeHtml(t('Remove prepared backup'))}</button>` : ''}
           </div>` : '';
       return `<article class="collection-card" data-edition="${escapeHtml(card.edition)}" data-collection-id="${id}" aria-label="${name}">
-        <button class="collection-picture" type="button" data-collection-action="view" aria-label="${escapeHtml(t('View card for {name}', { name: card.name }))}"><img loading="lazy" src="/api/collection/${id}/image?v=${escapeHtml(card.updated_at)}" alt="${escapeHtml(t('{edition} card for {name}', { edition, name: card.name }))}"></button>
+        <button class="collection-picture" type="button" data-collection-action="view" data-tip="${escapeHtml(t('Open a larger picture of the card for {name}.', {name: card.name}))}" aria-label="${escapeHtml(t('View card for {name}', { name: card.name }))}"><img loading="lazy" src="/api/collection/${id}/image?v=${escapeHtml(card.updated_at)}" alt="${escapeHtml(t('{edition} card for {name}', { edition, name: card.name }))}"></button>
         <div class="collection-card-actions">
           ${command ? collectionIcon(command, command === 'restore' ? t('Restore world') : t('Open world')) : ''}
           ${card.state === 'active' ? collectionIcon('archive', t('Back up and remove')) : ''}

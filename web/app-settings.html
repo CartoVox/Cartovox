@@ -66,6 +66,12 @@
         </nav>
 
         <div class="app-settings-panels">
+          <div id="app-settings-no-matches" hidden>
+            <p data-i18n="No setting matches.">No setting matches.</p>
+            <button type="button" class="btn btn-ghost btn-sm" data-clear-settings-search
+                    data-i18n="Clear search" data-i18n-attrs="data-tip"
+                    data-tip="Clear the search and return to the last settings section.">Clear search</button>
+          </div>
           <section id="settings-panel-appearance" class="app-settings-panel"
                    data-settings-panel="appearance"
                    aria-labelledby="settings-heading-appearance">
@@ -575,10 +581,10 @@
             <fieldset class="settings-field">
               <legend data-i18n="Map projection">Map projection</legend>
               <select name="gen-map-projection" aria-label="Map projection" data-i18n-attrs="aria-label">
-                <option value="equirectangular" data-i18n="Stretched grid · the simulation&#x27;s own sheet">Stretched grid · the simulation's own sheet</option>
-                <option value="equal-earth" selected data-i18n="Equal Earth · natural shapes, true areas">Equal Earth · natural shapes, true areas</option>
-                <option value="robinson" data-i18n="Robinson · the classic atlas look">Robinson · the classic atlas look</option>
-                <option value="mollweide" data-i18n="Mollweide · a full ellipse">Mollweide · a full ellipse</option>
+                <option value="equirectangular" data-i18n="Equirectangular" data-i18n-attrs="title" title="Stretched grid · the simulation&#x27;s own sheet">Equirectangular</option>
+                <option value="equal-earth" selected data-i18n="Equal Earth" data-i18n-attrs="title" title="Equal Earth · natural shapes, true areas">Equal Earth</option>
+                <option value="robinson" data-i18n="Robinson" data-i18n-attrs="title" title="Robinson · the classic atlas look">Robinson</option>
+                <option value="mollweide" data-i18n="Mollweide" data-i18n-attrs="title" title="Mollweide · a full ellipse">Mollweide</option>
                 <option value="orthographic" data-i18n="Orthographic">Orthographic</option>
                 <option value="winkel-tripel" data-i18n="Winkel tripel">Winkel tripel</option>
                 <option value="sinusoidal" data-i18n="Sinusoidal">Sinusoidal</option>

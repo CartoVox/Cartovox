@@ -15,6 +15,7 @@ def collection(atlas_page):
     page.locator('#tab-archive.active').wait_for()
     page.locator('#btn-open-collection').click()
     expect(page.locator('#world-collection')).to_have_attribute('open','')
+    assert page.locator('#collection-filter').evaluate('el => AtlasUiHints.instance.explanationFor(el).trim()')
     page.locator('#collection-filter').select_option('all')
     page.wait_for_function("document.querySelector('#collection-grid [data-collection-id]')")
     return page,page.locator('#collection-grid .collection-card').first
@@ -30,6 +31,8 @@ def test_cards_archive_cancel_restore_favorite_and_share(atlas_page,tmp_path):
     expected={name:(root/name).read_bytes() for name in ['world_data.npz','world_lore.json','01_relief.png',*paths]}
     page,card=collection(atlas_page)
     identifier=card.get_attribute('data-collection-id')
+    assert card.locator('[data-collection-action="view"]').evaluate(
+        'el => AtlasUiHints.instance.explanationFor(el).trim()')
     card.locator('[data-collection-action="view"]').click()
     expect(page.locator('#collection-card-dialog')).to_be_visible()
     expect(page.locator('#collection-card-description')).to_have_count(0)
