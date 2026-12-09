@@ -303,7 +303,7 @@
     group.classList.add('ring-wide', 'ring-system-setup');
     const systemSetupGroup = group;
     const arrangement = choice('ring_arrangement', 'Arrangement', [
-      ['single', 'Single ring'], ['system', 'Ring system (2–5 rings)'],
+      ['single', 'Single ring'], ['system', 'Ring system (2–5 rings)'], ['planet_ring', 'Planet + ring'],
     ]);
     const systemPreset = choice('system_preset', 'System preset', [
       ['coplanar', 'Coplanar nested'],
@@ -324,6 +324,29 @@
     sharedStoryNote.textContent = t('One history across the system: peoples can span rings, with inter-ring trade, travel routes, shared lore and Chronicle.');
     if (source?.edit || (source && !source.ring_system)) systemSetupGroup.hidden = true;
 
+    const paired = () => arrangement.value === 'planet_ring';
+    section('Planet + ring', 'size');
+    const planetGroup = group;
+    const mode = choice('habitat_mode', 'Habitat mode', [
+      ['orbit', 'Orbiting habitat'], ['inside', 'Inner surface · spin gravity'],
+      ['outside', 'Outer highway · planet gravity'],
+    ]);
+    const home = field('home_name', 'Planet name', element('input'));
+    home.maxLength = 120;
+    const homeBrief = field('home_thesis', 'Your world in a few sentences', element('textarea'));
+    const homeLand = choice('home_land', 'Land shape', [
+      ['balanced', 'Balanced Continents'], ['archipelago', 'Shattered Archipelago'],
+      ['pangaea', 'One Great Continent'], ['inland_sea', 'The Inner Sea'],
+    ]);
+    const fate = choice('home_fate', 'Home world', [['', 'Earth-like'],
+      ['ruined', 'Ruined home + Hubris ring'], ['recovering', 'Recovering home + Backup colony ring']]);
+    const orbitRadius = number('orbit_radius', 'Physical radius (km)', 10000, 6372, 1000000, 'any');
+    const orbitTilt = number('orbit_tilt', 'Plane tilt (°)', 0, 0, 90, 'any');
+    for (const [control, tip] of [[mode, 'Choose how the habitat is supported.'],
+      [home, 'Name the planet at the centre of the ring.'], [homeBrief, 'Describe the planet beneath the habitat.'],
+      [homeLand, 'Choose the land shape of the central planet.'], [fate, 'Choose the history of the home world.'],
+      [orbitRadius, 'Distance from the planet centre to the habitat floor.'],
+      [orbitTilt, 'Tilt of the ring relative to the planet equator.']]) control.title = t(tip);
     // Edit world setup on an existing ring system: toggle Shared story, clock,
     // eclipses and the active ring's plane tilt without replacing the system.
     const isSystemEdit = Boolean(source?.edit && source?.ring_system?.rings?.length >= 2);
@@ -821,7 +844,7 @@
     }
 
     async function updateSystemCost() {
-      if (!isSystem() || !dialog.open) {
+      if ((!isSystem() && !paired()) || !dialog.open) {
         systemCostNote.hidden = true;
         return;
       }
@@ -837,7 +860,7 @@
           body: JSON.stringify({...body, estimate_only: true}),
         });
         const result = await response.json().catch(() => ({}));
-        if (version !== costRevision || !isSystem()) return;
+        if (version !== costRevision || (!isSystem() && !paired())) return;
         const cost = result.cost;
         if (!cost) {
           systemCostNote.textContent = window.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error)
@@ -871,13 +894,25 @@
       const advanced = depth.value === 'advanced';
       for (const input of advancedFields) input.parentElement.hidden = !advanced;
       const sysMode = isSystem();
+      planetGroup.disabled = planetGroup.hidden = !paired();
+      if (paired()) {
+        light.value = 'orbital';
+        circumference.value = String(Math.min(40000, 2 * Math.PI * orbitRadius.valueAsNumber));
+        if (changed === arrangement) flux.value = String(DEFAULT_ORBIT_WM2);
+      }
+      circumference.readOnly = paired();
+      light.disabled = paired();
+      const localGravity = 9.80665 * (6371 / orbitRadius.valueAsNumber) ** 2;
+      if (paired() && mode.value === 'outside') gravity.value = String(localGravity);
+      gravity.readOnly = paired() && mode.value === 'outside';
+      if (paired() && changed === mode && mode.value !== 'outside') gravity.value = '9.80665';
       for (const control of [systemPreset, systemCount, sharedStory, systemEclipses, systemPrecession,
         systemSyzygyDays, ringMemberName, ringMemberRole, ringPlaneTilt, ringPlaneNode]) {
         control.disabled = !sysMode;
       }
       systemPreset.parentElement.hidden = !sysMode;
       systemCount.parentElement.hidden = !sysMode;
-      sharedStory.parentElement.hidden = !sysMode;
+      sharedStory.disabled = sharedStory.parentElement.hidden = !sysMode && !paired();
       sharedStoryNote.hidden = !sysMode;
       systemEclipses.parentElement.hidden = !sysMode;
       systemPrecession.parentElement.hidden = !sysMode;
@@ -896,7 +931,7 @@
       }
       const nameLabel = name.parentElement?.firstElementChild;
       if (nameLabel) nameLabel.textContent = t(sysMode ? 'System name' : 'Name');
-      if (!source?.edit) submit.textContent = t(sysMode ? 'Build ring system' : 'Build ringworld');
+      if (!source?.edit) submit.textContent = t(paired() ? 'Build planet + ring' : sysMode ? 'Build ring system' : 'Build ringworld');
       const summaryHeading = document.getElementById(dialogId + '-summary');
       if (summaryHeading) summaryHeading.textContent = t(sysMode ? 'Your ring system' : 'Your ring');
       const overridden = physics.value === 'override';
@@ -926,6 +961,7 @@
       if (scale.value === 'au' && (radius !== AU_KM || circumference.valueAsNumber !== SCALES.au.flat_width_km)) {
         scale.value = 'custom';
       }
+      if (paired()) radius = orbitRadius.valueAsNumber;
       currentScale = scale.value;
       const dimensionHelp = overridden
         ? t('The mapped length and physical radius are independent in Author override. The map can show just one stretch of a larger ring.')
@@ -940,6 +976,8 @@
       else if (changed === speed) hours = tau * radius / (3600 * speed.valueAsNumber);
       else if (changed === periodInput) hours = periodInput.valueAsNumber;
       else if (overridden && spin.period !== 0) hours = spin.period;
+      if (paired() && mode.value === 'outside') hours = 24;
+      if (paired() && mode.value === 'orbit') hours = tau * Math.sqrt(radius * 1000 / localGravity) / 3600;
       if (overridden && [periodInput, rpm, speed].includes(changed)) spin.period = hours;
       if (!overridden && [periodInput, rpm, speed].includes(changed) && hours > 0) {
         gravity.value = String(radius * 1000 * (tau / (hours * 3600)) ** 2);
@@ -1216,7 +1254,7 @@
       steps: STEPS, edit: source?.edit, label: 'Ringworld steps', summaryTitle: 'Your ring', rows,
       onStep: stepId => {
         updateStrip();
-        if (stepId === 'build' && isSystem()) updateSystemCost();
+        if (stepId === 'build' && (isSystem() || paired())) updateSystemCost();
       },
       onReveal: control => {
         if (control.closest('label')?.hidden && depth.value !== 'advanced') {
@@ -1243,6 +1281,7 @@
     function singleRingPayload() {
       const {name, seed, detail, vary_land: _varyLand, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics,
         radius, period, rpm, speed, ring_globe_biomes, trench_depth_m, river_threshold_km2, atmospheric_greenhouse_c,
+        habitat_mode, home_name, home_thesis, home_land, home_fate, orbit_radius, orbit_tilt,
         ring_arrangement, system_preset, system_ring_count, shared_story: _sharedStory,
         system_eclipses: _sysEclipses, system_precession: _sysPrecession, system_syzygy_days: _sysSyz,
         edit_shared_story, edit_system_eclipses, edit_system_precession, edit_syzygy_days,
@@ -1355,6 +1394,19 @@
     }
 
     function payload() {
+      if (paired()) {
+        const ring = singleRingPayload();
+        const planetBrief = window.AtlasEditorBridge?.collectBrief?.() || {};
+        return {kind: 'ring_system', system_mode: 'planet_ring', habitat_mode: mode.value,
+          name: ring.name, seed: ring.seed, detail: ring.detail, shared_story: sharedStory.value === 'yes',
+          star: {light_source: 'orbital', stellar_irradiance_wm2: Number(flux.value)},
+          planet: {name: home.value, home_fate: fate.value, radius_km: 6371, gravity: 9.80665,
+            day_length_hours: 24, brief: {...planetBrief, thesis: homeBrief.value,
+              topology: {...planetBrief.topology, archetype: homeLand.value}}},
+          rings: [{id: 'ring-1', name: ringMemberName.value || t('Habitat'), role: 'primary',
+            settings: ring.settings, seed: chosen?.seed ?? ring.seed, radius_km: orbitRadius.valueAsNumber,
+            width_km: width.valueAsNumber, tilt_deg: orbitTilt.valueAsNumber}]};
+      }
       if (!isSystem()) return singleRingPayload();
       captureActiveRing();
       const ringsOut = systemRings.map(ring => {
@@ -1467,7 +1519,7 @@
         for (const [key, value] of Object.entries(recipes[recipe.value])) form.elements[key].value = value;
       } else if (event.target.name in recipes.garden) recipe.value = 'custom';
       refresh(event.target);
-      if (form.dataset.step === 'build' && isSystem()) updateSystemCost();
+      if (form.dataset.step === 'build' && (isSystem() || paired())) updateSystemCost();
       if (['controls', 'physics', 'ring_physics_note', 'brightness', 'ring_light_source', 'period', 'rpm', 'speed', 'name', 'count', 'civilisation', 'realm_source', 'generated_languages', 'generated_lore',
         'gravity', 'rotation_direction', 'ring_daylight', 'ring_screens', 'custom_daylight',
         'stellar_irradiance_wm2', 'day_length_hours', 'flat_wind_turn_deg', 'ring_transit_kmh',

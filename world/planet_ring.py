@@ -58,6 +58,24 @@ def habitat_settings(planet, mode, item, options):
     return settings
 
 
+def place_elevators(folder, system):
+    """Place both ends at the two equatorial nodes of the supported highway."""
+    from .override import add_story_pin, get_world_overrides
+    from .ui_text import say
+    ring = system["rings"][0]
+    home = system["planet"]
+    at_home = folder.endswith("/" + home["id"])
+    other = ring["name"] if at_home else home["name"]
+    existing = {pin.get("id") for pin in get_world_overrides(folder).get("custom_pois", [])}
+    for index, longitude in enumerate((0.0, -180.0), 1):
+        pin_id = f"edit_orbital_elevator_{index}"
+        if pin_id not in existing:
+            add_story_pin(folder, {"id": pin_id, "lat": 0.0, "lon": longitude,
+                                   "name": say(Text("Elevator {number}", number=index), system.get("language", "en")),
+                                   "description": say(Text("Passenger and cargo tether to {name}.", name=other),
+                                                      system.get("language", "en"))})
+
+
 def build_planet(record, folder, memory_profile, log, progress, cancel):
     from generate import build_world
     from .composition import compose

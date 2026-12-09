@@ -204,7 +204,8 @@ def post_ring_system_build(body: Mapping[str, Any], context: Mapping[str, Callab
         memory_profile = normalize_memory(body.get("memory_profile"))
     except ValueError as exc:
         return JsonResponse(error_body(exc.args[0] if exc.args else exc), 400)
-    forecast = ring_system_cost(system["rings"], room=machine_room())
+    from world.ring_system import system_members
+    forecast = ring_system_cost(system_members(system), room=machine_room())
     if body.get("estimate_only") is True:
         return JsonResponse({"cost": forecast})
     checked = precheck(body, forecast)
@@ -400,7 +401,8 @@ def patch_ring_system(_world_id: str, world_dir: str, body: Mapping[str, Any], _
     sheet_dir = resolve_ring_dir(world_dir, system["active_ring_id"])
     return JsonResponse({
         "ring_system": system,
-        "flat_world": sidecars(flat_record(sheet_dir, system_root=world_dir, ring_id=system["active_ring_id"])),
+        "flat_world": (None if system["active_ring"].get("role") == "planet" else
+                       sidecars(flat_record(sheet_dir, system_root=world_dir, ring_id=system["active_ring_id"]))),
     })
 
 
@@ -912,6 +914,8 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
                     chosen = resolve_ring(system, requested)
                     ring_id = str(chosen["id"])
                     sheet_dir = resolve_ring_dir(world_dir, ring_id)
+                    if chosen.get("role") == "planet":
+                        return ScopedSheet(world_id, sheet_dir)
                 except KeyError as exc:
                     return JsonResponse(error_body(exc.args[0] if exc.args else Text("Ring not found in this ring system.")), 404)
                 except ValueError as exc:

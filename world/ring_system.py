@@ -1406,7 +1406,9 @@ def build_system(system: Mapping[str, Any], out_dir: str, *,
     planet = persisted.get("planet") if persisted.get("system_mode") == "planet_ring" else None
     total = len(rings) + int(bool(planet))
     if planet:
-        from .planet_ring import build_planet
+        from .planet_ring import build_planet, place_elevators
+        if persisted["habitat_mode"] == "outside":
+            place_elevators(ring_dir(out_dir, planet["id"]), persisted)
         build_planet(planet, ring_dir(out_dir, planet["id"]), memory_profile, log_callback,
                      (lambda frac, stage: progress_callback(frac / total, stage)) if progress_callback else None,
                      cancel_callback)
@@ -1427,6 +1429,8 @@ def build_system(system: Mapping[str, Any], out_dir: str, *,
 
         ring_cfg, _adjustments = build_ring_config(ring, ring_out, memory_profile=memory_profile)
         _seed_ring_name(ring_out, ring["name"])
+        if planet and persisted["habitat_mode"] == "outside":
+            place_elevators(ring_out, persisted)
 
         def ring_progress(frac: float, _stage: Any, *, idx: int = index, label: Any = step_label) -> None:
             if progress_callback is not None:

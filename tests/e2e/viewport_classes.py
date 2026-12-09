@@ -89,6 +89,7 @@ LAYOUT = frozenset({
     "test_ringworld_picker_flow.py",
     "test_ring_stage_layout_flow.py",
     "test_ring_system_flow.py",
+    "test_planet_ring_flow.py",
     "test_ring_land_variety_flow.py",
     "test_ring_system_view_flow.py",
     "test_shaped_create_steps_flow.py",

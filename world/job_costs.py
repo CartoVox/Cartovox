@@ -175,6 +175,10 @@ def ring_system_cost(rings: Iterable[Mapping], *,
             tier = "sketch"
         ring_peak = _RING_TIER_PEAK_BYTES[tier]
         ring_seconds = _RING_TIER_SECONDS[tier]
+        if row.get("role") == "planet":
+            from .generation_preflight import tier_estimate_bytes
+            ring_peak = tier_estimate_bytes(tier)
+            ring_seconds = {"sketch": 17.0, "quick": 55.0, "full": 320.0}[tier]
         peak = max(peak, ring_peak)
         total_seconds += ring_seconds
         per_ring.append({

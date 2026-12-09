@@ -311,6 +311,7 @@
     const preview = () => win.AtlasSculptPreview;
     let levelPalette = null;
     let world = null;
+    let systemWorld = null;
     let card = null;
     let saved = [];
     let added = [];
@@ -381,9 +382,9 @@
       if (putAway) el('btn-toggle-flat-world')?.focus?.({ preventScroll: true });
     }
 
-    async function selectRing(ringId, { worldId: expectedWorld = world?.id, restoreTab = true, keepSystemClosed = false } = {}) {
-      if (!open() || !world?.id || world.id !== expectedWorld || switchingRing) return false;
-      const system = card?.ring_system || world?.ring_system;
+    async function selectRing(ringId, { worldId: expectedWorld = systemWorld?.id, restoreTab = true, keepSystemClosed = false } = {}) {
+      if (!systemWorld?.id || systemWorld.id !== expectedWorld || switchingRing) return false;
+      const system = card?.ring_system || systemWorld?.ring_system;
       if (!system) return false;
       const sysView = win.AtlasRingSystemView?.instance;
       if (system.active_ring_id === ringId) {
@@ -392,7 +393,7 @@
       }
       switchingRing = true;
       renderRingPicker();
-      const targetWorldId = world.id;
+      const targetWorldId = systemWorld.id;
       try {
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(targetWorldId)}/ring-system`, {
           method: 'PATCH',
@@ -404,12 +405,12 @@
           status(say(body.i18n?.error, body.error) || t('Could not switch to that ring.'), 'error');
           return;
         }
-        if (world?.id !== targetWorldId) return false;
+        if (systemWorld?.id !== targetWorldId) return false;
         if (!keepSystemClosed && sysView?.isOpen?.()) {
           sysView.close({ revealCard: true });
         }
         await bridge()?.reloadWorld?.(targetWorldId, { restoreTab });
-        return world?.id === targetWorldId && (card?.ring_system || world?.ring_system)?.active_ring_id === ringId;
+        return systemWorld?.id === targetWorldId && (card?.ring_system || systemWorld?.ring_system)?.active_ring_id === ringId;
       } catch (_error) {
         status(t('Could not switch to that ring.'), 'error');
       } finally {
@@ -420,17 +421,17 @@
 
     function renderRingPicker() {
       const picker = el('ring-system-picker');
-      const system = open() ? (card?.ring_system || world?.ring_system || null) : null;
-      const rings = Array.isArray(system?.rings) ? system.rings : [];
+      const system = card?.ring_system || systemWorld?.ring_system || null;
+      const rings = system?.planet ? [system.planet, ...system.rings] : (system?.rings || []);
       const isSystem = Boolean(system && rings.length >= 2);
       const sheetMenu = el('btn-dl-ring-system-sheet');
       if (sheetMenu) sheetMenu.hidden = !isSystem;
       const sheetCard = el('ring-system-sheet-download');
       if (sheetCard) {
         sheetCard.hidden = !isSystem;
-        if (isSystem && world?.id) {
+        if (isSystem && systemWorld?.id) {
           const lang = globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
-          sheetCard.href = `/api/worlds/${encodeURIComponent(world.id)}/export/ring-system-sheet?format=svg&lang=${encodeURIComponent(lang)}`;
+          sheetCard.href = `/api/worlds/${encodeURIComponent(systemWorld.id)}/export/ring-system-sheet?format=svg&lang=${encodeURIComponent(lang)}`;
         } else {
           sheetCard.removeAttribute('href');
         }
@@ -462,6 +463,7 @@
         btn.setAttribute('aria-pressed', String(active));
         btn.disabled = switchingRing;
         btn.textContent = ring.name || ring.id;
+        btn.title = t('Open {name}', {name: btn.textContent});
         btn.addEventListener('click', () => selectRing(ring.id));
         host.append(btn);
       }
@@ -1237,6 +1239,7 @@
       const previousRingId = card?.ring_system?.active_ring_id || null;
       const flat = record?.flat_world || null;
       const sheet = flat ? sheetOf(flat) : null;
+      systemWorld = record?.ring_system ? record : null;
       world = flat && sheet ? record : null;
       card = world ? flat : null;
       const nextRingId = card?.ring_system?.active_ring_id || null;

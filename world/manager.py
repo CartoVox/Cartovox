@@ -596,6 +596,15 @@ def get_world(world_id: str, head: bool = False, *,
     cached = next((item for item in get_index().get("worlds", [])
                    if item.get("id") == world_id), None)
     from .flat_library import is_flat_world
+    system_record = None
+    if is_flat_world(world_dir):
+        from .ring_system import load_system, public_record, ring_dir
+        system = load_system(world_dir)
+        if system and system.get("system_mode") == "planet_ring" and (
+                ring_id or system["active_ring_id"]) == system["planet"]["id"]:
+            system_record = public_record(world_dir, system, ring_id=ring_id)
+            project = _entry_from_dir(world_id, cached, read_summary=False)
+            world_dir = ring_dir(world_dir, system["planet"]["id"])
     if is_flat_world(world_dir):
         # A flat world (experimental) is divided as it is built
         # (world/flat_publish.py), has no globe to check a brief against,
@@ -603,9 +612,16 @@ def get_world(world_id: str, head: bool = False, *,
         return _flat_world_record(world_id, world_dir, cached, ring_id=ring_id)
     from .political_maps import ensure_saved
     ensure_saved(world_dir)
-    if head:
+    if head and not system_record:
         return _world_head(world_id, world_dir, cached)
-    world = _entry_from_dir(world_id, cached, include_summary=True)
+    if system_record:
+        world = _entry_from_dir(os.path.basename(world_dir), worlds_root=os.path.dirname(world_dir),
+                                include_summary=True)
+        for key in ("id", "active_revision", "project_status", "ready", "revision_count"):
+            world[key] = project[key]
+        world["ring_system"] = system_record
+    else:
+        world = _entry_from_dir(world_id, cached, include_summary=True)
     summary = world.get("summary")
     summary_health = None
     if isinstance(summary, dict):
