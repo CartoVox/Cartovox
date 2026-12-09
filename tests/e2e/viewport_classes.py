@@ -151,6 +151,7 @@ LAYOUT = frozenset({
     "test_drawing_recovery_flow.py",
     "test_dymaxion_flow.py",
     "test_dynasty_studio_journey.py",
+    "test_every_control_explains_itself.py",
     "test_exomoon_flow.py",
     "test_export_layers_flow.py",
     "test_seasonal_plates_flow.py",

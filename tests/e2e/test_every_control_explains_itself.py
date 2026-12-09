@@ -1,0 +1,408 @@
+"""Audit: every visible control explains itself on hover (UFL3, phase 1).
+
+The owner (9 Dec): "Make sure every button and option has an explanation on
+mouse hover (I found Folded belt has none, there might be more)." The app's
+tooltip layer (web/ui-hints.js) turns a control's `title` (or `data-tip`) into
+the one styled tooltip, and folds a `field-help`-style note on to the control
+it explains. A tip says what the control does or what the option means; it
+never repeats the label.
+
+This journey walks the whole app -- a fixture globe and a Sketch ringworld --
+and records, per surface, every visible enabled button, link-button, toggle,
+segmented option/chip, checkbox/radio and select/range that has no
+explanation. It writes the list to /tmp/cvx-ufl3/missing-control-tips.json
+(never committed) for the writing passes that follow. Phase 1 only records;
+the gate (a short allow-list of controls whose label is already a full
+explanation) comes once the tips are written.
+"""
+
+from __future__ import annotations
+
+import datetime
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+import test_no_clipped_text as clip
+from test_no_clipped_text import Sweep
+
+
+pytestmark = [
+    pytest.mark.e2e,
+    pytest.mark.merge_on_demand,
+    pytest.mark.viewports(
+        "desktop", reason="one exhaustive audit; the tip layer does not depend on layout"),
+]
+
+OUTPUT = (Path(os.environ.get("CVX_UFL3_OUT", "/tmp/cvx-ufl3"))
+          / "missing-control-tips.json")
+
+#: Which workspace a surface belongs to. The audit's whole point is the
+#: per-workspace totals, and a surface name is the only thing the sweep keeps.
+WORKSPACES = (
+    ("create", "Create"),
+    ("deep-time", "Create"),
+    ("import-or-draw", "Create"),
+    ("map-review", "Create"),
+    ("earth", "Create"),
+    ("ringworld-create", "Create"),
+    ("torus-create", "Create"),
+    ("flat-create", "Create"),
+    ("discover", "Discover"),
+    ("disc", "Create"),
+    ("region", "Create"),
+    ("3d-terrain", "World map"),
+    ("explore3d", "Ring world"),
+    ("tool-btn-flat-explore3d", "Ring world"),
+    ("tool-btn-ringworld-arch", "Ring world"),
+    ("world", "World map"),
+    ("export-", "World map"),
+    ("tool-", "World map"),
+    ("nations", "World map"),
+    ("world-facts", "World map"),
+    ("continents", "World map"),
+    ("coast-lab", "World map"),
+    ("cell-inspector", "World map"),
+    ("sculptor", "World map"),
+    ("render-studio", "World map"),
+    ("atlas", "World map"),
+    ("travel", "World map"),
+    ("campaign", "World map"),
+    ("scenes", "World map"),
+    ("ringworld", "Ring world"),
+    ("dossier", "Write"),
+    ("compendium", "Write"),
+    ("chronicle", "Write"),
+    ("manuscript", "Write"),
+    ("library", "Library"),
+    ("settings", "Settings"),
+    ("make", "Make"),
+    ("palette", "Global chrome"),
+    ("layout", "Global chrome"),
+    ("title-screen", "Title & welcome"),
+    ("welcome", "Title & welcome"),
+    ("tour", "Title & welcome"),
+)
+
+
+def workspace_of(surface: str) -> str:
+    for prefix, name in WORKSPACES:
+        if surface.startswith(prefix):
+            return name
+    return surface
+
+#: Every control the owner named, at the point a person sees it. `title` is
+#: read too: ui-hints converts it on sight and a scan that runs before the
+#: conversion must still count it as an explanation. A checkbox or radio is
+#: explained by its own tip or by its label's tip/folded note. A `.hint-mark`
+#: is the affordance that shows an explanation, never a control that needs one.
+SCAN = r"""
+() => {
+  const visible = el => {
+    if (!el.getClientRects().length) return false;
+    const style = getComputedStyle(el);
+    return style.visibility !== 'hidden' && style.display !== 'none';
+  };
+  const disabled = el => el.matches(':disabled')
+    || el.getAttribute('aria-disabled') === 'true'
+    || el.getAttribute('data-disabled-reason')
+    || el.classList.contains('disabled') || el.classList.contains('is-disabled');
+  const noteText = node => !node.hidden ? (node.textContent || '').replace(/\s+/g, ' ').trim() : '';
+  const tipOn = el => (el.getAttribute('data-tip') || '').trim()
+    || (el.getAttribute('title') || '').trim();
+  const explainedByNotes = el => {
+    if ((el.hintNotes || []).some(note => noteText(note))) return true;
+    const label = el.labels && el.labels.length ? el.labels[0] : el.closest('label');
+    if (!label) return false;
+    if (tipOn(label)) return true;
+    if ((label.hintNotes || []).some(note => noteText(note))) return true;
+    return [...label.querySelectorAll('.hint-mark:not([hidden])')]
+      .some(mark => (mark.hintSources || []).some(note => noteText(note)));
+  };
+  const described = el => (el.getAttribute('aria-describedby') || '')
+    .split(/\s+/).filter(Boolean)
+    .some(id => { const node = document.getElementById(id); return node && noteText(node); });
+  const explained = el => Boolean(tipOn(el)) || explainedByNotes(el) || described(el);
+  // A modal owns the screen; controls behind it cannot be reached. A
+  // non-modal panel (an aside, an open details) does not, so the audit
+  // stays on the whole page for it.
+  const dialogs = [...document.querySelectorAll(
+    'dialog[open]:modal, [role="dialog"][aria-modal="true"]')].filter(visible);
+  const root = dialogs.length ? dialogs[dialogs.length - 1] : document.body;
+  const selector = 'button, a[role=button], a.btn, .btn, [role=switch], [role=tab], '
+    + '[role=radio], [role=option], [aria-pressed], input[type=checkbox], '
+    + 'input[type=radio], select, input[type=range]';
+  const named = el => (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+  const controls = [...root.querySelectorAll(selector)].filter(el =>
+    visible(el) && !disabled(el) && !el.closest('.hint-mark, .ui-tip, .hint-collapsed'));
+  const missing = controls.filter(el => !explained(el)).map(el => ({
+    tag: el.tagName.toLowerCase(),
+    type: el.getAttribute('type') || '',
+    id: el.id || '',
+    name: el.getAttribute('name') || '',
+    aria: named(el),
+    class: (el.className || '').toString().replace(/\s+/g, ' ').trim().slice(0, 120),
+    text: (el.innerText || el.value || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+    label: (el.labels && el.labels[0]
+      ? el.labels[0].innerText : '').replace(/\s+/g, ' ').trim().slice(0, 120),
+    section: el.closest('[id]') ? el.closest('[id]').id : '',
+  }));
+  return {root: root === document.body ? 'body' : (root.id || root.tagName.toLowerCase()),
+          checked: controls.length, missing};
+}
+"""
+
+
+def _key(row: dict) -> str:
+    if row.get("id"):
+        return f"id:{row['id']}"
+    return "sig:" + "|".join([
+        row.get("tag", ""), row.get("type", ""), row.get("aria", ""),
+        row.get("class", ""), row.get("text", ""), row.get("label", ""),
+    ])
+
+
+class TipSweep(Sweep):
+    """The clipping sweep's journey, scanning for explanations instead."""
+
+    def __init__(self, atlas_page, theme):
+        super().__init__(atlas_page, theme)
+        self.checked = 0
+        self.surfaces: list[dict] = []
+        self.controls: dict[str, dict] = {}
+
+    def home(self) -> None:
+        """Return to the Library, once more if a reload ran out of room.
+
+        The sweep reloads between every surface; on a loaded machine one
+        reload can fail with the browser's net::ERR_INSUFFICIENT_RESOURCES
+        before the Library draws. That is the environment, not a missing
+        explanation, so the audit asks again rather than losing the run.
+        """
+        for attempt in range(3):
+            try:
+                if attempt:
+                    self.page.wait_for_timeout(2_000)
+                    self.page.reload(wait_until="domcontentloaded")
+                    self.page.locator("#archive-grid article.world-card").first.wait_for(
+                        state="visible", timeout=60_000)
+                else:
+                    super().home()
+                return
+            except Exception:  # noqa: BLE001 - retried; the third attempt raises
+                if attempt == 2:
+                    raise
+
+    def scan(self, surface: str, also: str = "") -> None:
+        clip._wait_for_rendered_controls(self.page)
+        # Fold every note and spend every title now, so the scan sees the
+        # tooltips a reader will actually get rather than the pre-scan DOM.
+        self.page.evaluate("() => window.AtlasUiHints?.instance?.refresh?.()")
+        result = self.page.evaluate(SCAN)
+        rows = result["missing"]
+        for row in rows:
+            row["surface"] = surface
+            row["workspace"] = workspace_of(surface)
+        keys = []
+        for row in rows:
+            key = _key(row)
+            keys.append(key)
+            seen = self.controls.setdefault(key, {
+                "key": key, "occurrences": 0, "surfaces": [], "sample": row,
+            })
+            seen["occurrences"] += 1
+            if surface not in seen["surfaces"]:
+                seen["surfaces"].append(surface)
+        self.checked += result["checked"]
+        self.surfaces.append({
+            "surface": surface,
+            "workspace": workspace_of(surface),
+            "checked": result["checked"],
+            "missing": len(set(keys)),
+            "root": result["root"],
+        })
+        self.write()
+
+    def write(self) -> None:
+        if not self.surfaces:
+            return
+        unique = list(self.controls.values())
+        global_keys = {row["key"] for row in unique if len(row["surfaces"]) >= 8}
+        workspaces: dict[str, dict] = {}
+        for surface in self.surfaces:
+            total = workspaces.setdefault(surface["workspace"], {
+                "surfaces": 0, "checked": 0, "missing": 0, "missing_keys": set(),
+            })
+            total["surfaces"] += 1
+            total["checked"] += surface["checked"]
+        for row in unique:
+            if row["key"] in global_keys:
+                continue
+            for surface in row["surfaces"]:
+                name = workspace_of(surface)
+                if name in workspaces:
+                    workspaces[name]["missing_keys"].add(row["key"])
+        for total in workspaces.values():
+            total["missing"] = len(total.pop("missing_keys"))
+        top = sorted(unique, key=lambda row: (
+            len(row["surfaces"]), row["occurrences"]), reverse=True)[:30]
+        OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+        OUTPUT.write_text(json.dumps({
+            "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "viewport": self.atlas.viewport["name"],
+            "totals": {
+                "surfaces": len(self.surfaces),
+                "controls_checked": self.checked,
+                "unique_controls_missing": len(unique),
+                "global_chrome_missing": len(global_keys),
+            },
+            "workspaces": workspaces,
+            "surfaces": self.surfaces,
+            "unreached": self.unreached,
+            "top_missing": [{
+                "key": row["key"],
+                "occurrences": row["occurrences"],
+                "surfaces": row["surfaces"][:8],
+                "surface_count": len(row["surfaces"]),
+                "sample": row["sample"],
+            } for row in top],
+            "missing": sorted(unique, key=lambda row: (
+                -len(row["surfaces"]), row["key"])),
+        }, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def _extra_surfaces(atlas_page, sweep: TipSweep) -> None:
+    """Create's shape workshops and region/disc routes, Make, and 3D terrain.
+
+    The clipping sweep walks Create's generated path, Import/Draw and the
+    World map, but not every shape's own workshop (their fields live in
+    dialogs opened from the Library) or the region and disc routes. The ring
+    sweep below walks the ring world's 3D tools.
+    """
+    from browser_helpers import open_library_shape, ring_step
+
+    page = atlas_page.page
+
+    def library_shapes():
+        atlas_page.open_workspace("home", "archive")
+        page.locator("#archive-grid article.world-card").first.wait_for(state="visible")
+        page.locator("#home-start-shapes").click()
+        page.locator("#home-shapes-menu").wait_for(state="visible")
+        sweep.scan("library-world-shapes-menu")
+        page.keyboard.press("Escape")
+
+    def workshop(shape: str, dialog_selector: str, steps: tuple[str, ...]):
+        def steps_for():
+            atlas_page.open_workspace("home", "archive")
+            page.locator("#archive-grid article.world-card").first.wait_for(state="visible")
+            if shape in ("ringworld", "torus"):
+                open_library_shape(page, shape)
+            else:
+                # The flat workshop's row is an advanced-depth item, so the
+                # menu may keep it folded; its own click handler loads the
+                # workshop lazily and opens it.
+                page.locator("#home-start-shapes").click()
+                page.locator("#home-shapes-menu").wait_for(state="visible")
+                page.evaluate(
+                    "() => document.querySelector('#home-shapes-menu [data-open-flat-world]')"
+                    ".click()")
+            dialog = page.locator(dialog_selector)
+            dialog.wait_for(state="visible", timeout=30_000)
+            for step in steps:
+                current = dialog.locator(
+                    f'.ring-steps-bar [data-ring-step="{step}"][data-step-state="current"]')
+                if not current.count():
+                    ring_step(dialog, step)
+                sweep.scan(f"{shape}-create-{step}")
+            dialog.evaluate("node => node.close()")
+            dialog.wait_for(state="hidden")
+        return steps_for
+
+    def route(choice: str, selector: str, name: str):
+        def steps_for():
+            atlas_page.open_workspace("home", "archive")
+            page.locator("#archive-grid article.world-card").first.wait_for(state="visible")
+            if choice == "disc":
+                # The disc is a row of the Library's World shapes menu.
+                page.locator("#home-start-shapes").click()
+                page.locator("#home-shapes-menu").wait_for(state="visible")
+                page.locator(
+                    f'#home-shapes-menu [data-create-choice="{choice}"]').click()
+            else:
+                page.locator(f'[data-create-choice="{choice}"]').first.click()
+            page.locator(selector).wait_for(state="visible", timeout=30_000)
+            sweep.scan(name)
+        return steps_for
+
+    def make():
+        atlas_page.open_workspace("make", "make")
+        sweep.scan("make")
+
+    def voxels():
+        atlas_page.open_fixture_world()
+        atlas_page.open_world_tool("#btn-open-voxels")
+        page.locator("#voxel-dialog").wait_for(state="visible", timeout=60_000)
+        page.wait_for_function(
+            "() => document.getElementById('voxel-dialog')?.dataset.ready === 'true'",
+            timeout=60_000)
+        sweep.scan("3d-terrain")
+        page.keyboard.press("Escape")
+        page.locator("#voxel-dialog").wait_for(state="hidden")
+
+    for name, steps in (
+        ("library-world-shapes", library_shapes),
+        ("ringworld-create", workshop(
+            "ringworld", "#ringworld-dialog",
+            ("size", "light", "terrain", "candidates", "build"))),
+        ("torus-create", workshop(
+            "torus", "#torus-dialog",
+            ("shape", "sun", "terrain", "candidates", "build"))),
+        ("flat-create", workshop(
+            "flat", "#flat-world-dialog",
+            ("sheet", "light", "terrain", "candidates", "build"))),
+        ("region-create", route(
+            "region", "#create-region[data-region-step=describe]", "region-create-describe")),
+        ("disc-create", route(
+            "disc", "#create-region[data-region-step=describe]", "disc-create-describe")),
+        ("make", make),
+        ("3d-terrain", voxels),
+    ):
+        sweep.visit(name, steps)
+
+
+def test_every_control_explains_itself(atlas_page):
+    """Phase 1: record the controls that explain nothing, never fail them."""
+    page = atlas_page.page
+    page.wait_for_function("() => window.AtlasUiHints")
+    atlas_page.open_fixture_world()
+
+    original = clip.Sweep
+    clip.Sweep = TipSweep
+    try:
+        sweep = clip._sweep(atlas_page, "dark", everything=True)
+    finally:
+        clip.Sweep = original
+    _extra_surfaces(atlas_page, sweep)
+    clip._ring_sweep(atlas_page, sweep)
+    sweep.write()
+
+    # RD28: opening a just-built ring world can post detail-sections before
+    # the world document is free and the server answers 409, which the
+    # browser logs. Ring journeys already know this; it is not a control
+    # without an explanation. The host can also refuse a request outright
+    # while several sessions run browser suites at once; a surface that did
+    # not open is recorded in `unreached` above, not hidden by this filter.
+    ignored = ("status of 409", "net::ERR_INSUFFICIENT_RESOURCES")
+    atlas_page.failures.console_errors[:] = [
+        message for message in atlas_page.failures.console_errors
+        if not any(text in message for text in ignored)]
+    atlas_page.failures.request_failures[:] = [
+        message for message in atlas_page.failures.request_failures
+        if not any(text in message for text in ignored)]
+    assert sweep.surfaces, "the audit reached no surface at all"
+    assert OUTPUT.is_file(), f"the audit wrote no list at {OUTPUT}"
+    print(f"UFL3 audit: {sweep.checked} controls checked over "
+          f"{len(sweep.surfaces)} surfaces; {len(sweep.controls)} distinct "
+          f"controls without an explanation. List: {OUTPUT}")
