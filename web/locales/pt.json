@@ -9103,6 +9103,7 @@
     "Enter a positive surface area.": "Introduza uma área de superfície positiva.",
     "Enter a positive whole number for the preview width.": "Introduza um número inteiro positivo para a largura da pré-visualização.",
     "Enter a rectangle width-to-height ratio from 0.05 to 20.": "Introduza uma proporção largura-altura do retângulo de 0,05 a 20.",
+    "Enter a southern edge below the northern edge, both between −90° and 90°.": "O limite sul deve ficar ao sul do limite norte, ambos entre −90° e 90°.",
     "Enter a valid number in each active position field.": "Introduza um número válido em cada campo de posição ativo.",
     "Enter a value": "Introduza um valor",
     "Enter a vault page name or a complete https://, http:// or mailto: link.": "Escreva o nome de uma página do arquivo ou uma ligação completa https://, http:// ou mailto:.",

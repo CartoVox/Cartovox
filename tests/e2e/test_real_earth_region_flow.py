@@ -135,6 +135,11 @@ def test_draw_a_box_on_real_earth(atlas_page, monkeypatch):
         box.locator(f'[data-earth-edge="{edge}"]').fill(value)
     expect(box.locator('[data-earth-box-reading]')).to_contain_text('10°W')
     expect(box.locator('[data-earth-box-rect]')).to_be_visible()
+    box.locator('[data-earth-edge="south"]').fill('70')
+    expect(box.locator('[data-earth-box-reading]')).to_contain_text('southern edge')
+    box.locator('[data-earth-edge="south"]').fill('36.125')
+    expect(box.locator('[data-earth-box-reading]')).to_contain_text('36.125°N')
+    image.scroll_into_view_if_needed()
     frame = image.bounding_box()
     assert frame and frame['width'] > 200
     page.mouse.move(frame['x'] + frame['width'] * 0.40, frame['y'] + frame['height'] * 0.38)

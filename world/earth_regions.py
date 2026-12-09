@@ -176,6 +176,7 @@ def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=No
           earth_mode="simulated") -> dict:
     """Price one globe and one regional build on the chosen machine."""
     from . import real_earth, region_maps
+    from .generation_performance import RESERVE_BYTES
     from .generation_preflight import _duration
     from .generation_quality import TIER_MINIMUMS
     from .job_costs import cost
@@ -220,7 +221,8 @@ def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=No
     peak += 256 * 1024**2
     fallback = (Text("Choose Quick Earth or a smaller region, or free some memory.") if tier == "full"
                 else Text("Choose a smaller region or free some memory."))
-    forecast = cost(peak, seconds, room=room, fallback=fallback)
+    forecast = cost(peak, seconds, room=room, fallback=fallback,
+                    reserve=max(0, estimate["peak_bytes_per_worker"] + RESERVE_BYTES - peak))
     forecast["text"] = Joined([forecast["text"], Text("Globe {globe}, then region {region}.",
                                                        globe=_duration(globe_time), region=_duration(region_time))])
     forecast["stages"] = {"host_seconds": round(globe_time, 1), "region_seconds": round(region_time, 1),
