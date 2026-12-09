@@ -219,7 +219,7 @@ def measure(world, raw, bundle_dir=None, river_reference=None):
 
         from tools.hydrolakes_shapes import FILENAME
         from tools.measure_earth_lakes import measure as measure_lakes
-        lakes_passing = measure_lakes(lake, raw / FILENAME)["passing"]
+        lakes = measure_lakes(lake, raw / FILENAME, saved["lake_id"])
         rivers = river_scores(raw, saved, river_reference)
         return dict(shape=list(land.shape), observed_koppen_percent=float(100 * (koppen[valid] == expected[valid]).mean()),
                     koppen_coverage_percent=float(100 * valid.sum() / land.sum()),
@@ -228,7 +228,8 @@ def measure(world, raw, bundle_dir=None, river_reference=None):
                     biome_percent=float(100 * (cover[cover >= 0] == saved["biome_id"][cover >= 0]).mean()),
                     temperature_rmse_c=rmse("temp_annual", temp), precipitation_rmse_mm_year=rmse("precip_annual", rain),
                     rivers_passing=sum(row[2] >= 80 for row in rivers),
-                    lakes_at_least_80_percent=int(lakes_passing), rivers=rivers)
+                    lakes_at_least_80_percent=lakes["passing"],
+                    lakes_iou_at_least_80_percent=lakes["iou_passing"], rivers=rivers)
 
 
 if __name__ == "__main__":

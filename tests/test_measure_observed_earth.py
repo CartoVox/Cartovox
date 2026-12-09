@@ -102,3 +102,13 @@ def test_two_tributaries_at_one_outlet_cannot_be_combined_into_a_main_stem(monke
     saved = {"land": np.ones(shape, bool), "lake": np.zeros(shape, bool),
              "is_river": wet, "channel_receiver": down}
     assert 40 < measure.river_scores(None, saved, "atlas")[0][2] < 70
+
+
+def test_lake_match_counts_excess_water_outside_the_reference_shoreline():
+    from tools.measure_earth_lakes import lake_areas, overlap
+    ids = np.full((18, 36), -1, dtype=int)
+    ids[7:11, 15:23] = 5
+    shoreline = np.array([[-30., -20.], [10., -20.], [10., 20.], [-30., 20.], [-30., -20.]])
+    coverage, iou = overlap(ids >= 0, ids, lake_areas(ids), [shoreline])
+    assert coverage == 1.
+    assert .49 < iou < .51
