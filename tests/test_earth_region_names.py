@@ -120,3 +120,27 @@ def test_releasing_a_region_frees_its_survey_and_preview():
     assert earth_region_names.reference.cache_info().currsize and _preview.cache_info().currsize
     read_caches.release()
     assert earth_region_names.reference.cache_info().currsize == _preview.cache_info().currsize == 0
+
+
+def test_small_observed_lake_uses_a_wet_subcell_inside_the_window(monkeypatch):
+    import sys
+    from world import earth_region_names as earth
+
+    mask = np.array([[1, 0]], dtype=np.uint16)
+    bits = np.zeros((4, 1, 2), dtype=np.uint64)
+    bits[1, 0, 0] = 1  # Fifth subcell row, first column of the western source cell.
+    source = earth.Reference({"lakes": ["", "Small lake"]}, {}, {"lakes": mask}, "test", (), bits)
+    def sample(bits_, x, y):
+        assert bits_ is bits
+        np.testing.assert_array_equal(x, [[0, 1]])
+        np.testing.assert_array_equal(y, [[0, 0]])
+        return np.array([[False, False]])
+    monkeypatch.setitem(sys.modules, "world.observed_earth", SimpleNamespace(sample_shoreline=sample))
+    ground = SimpleNamespace(lat=np.zeros((1, 2)), lon=np.array([[-90., 90.]]),
+                             inside=np.array([[True, True]]), fraction=lambda r,c: [c/2, .5],
+                             finest_cell=lambda r,c: [r, c], cell_of=lambda lat,lon: (0, 0))
+    row, = earth.location_features(ground, {}, "observed", source)
+    assert row["latlon"] == [39.375, -174.375]
+    assert row["cell"] == [0, 0] and row["size_cells"] == 1
+    ground.cell_of = lambda lat,lon: None
+    assert earth.location_features(ground, {}, "observed", source) == []

@@ -26,6 +26,7 @@ class Reference(NamedTuple):
     masks: dict
     digest: str
     summits: tuple = ()
+    lake_bits: np.ndarray | None = None
 
 
 @lru_cache(maxsize=2)
@@ -55,13 +56,36 @@ def reference(mode="named"):
             shore = data["lake_shore_id"]
             masks["lakes"] = np.where((masks["lakes"] == 0) & (data["lake_sixteenths"] > 0),
                                       shore, masks["lakes"])
+        lake_bits = data["lake_subcells"] if "lake_subcells" in data else None
+        if lake_bits is not None:
+            masks["lakes"] = data["lake_shore_id"]
         if "sword_labels" in data and "sword_names" in data:
             masks["sword"] = data["sword_labels"]
             names["sword"] = json.loads(str(data["sword_names"]))
         summits = tuple(json.loads(str(data["summits"]))) if "summits" in data else ()
         if summits:
             masks.pop("peaks", None)
-    return Reference(names, kinds, masks, digest + manifest["bundle"]["sha256"], summits)
+    return Reference(names, kinds, masks, digest + manifest["bundle"]["sha256"], summits, lake_bits)
+
+
+def _small_lake_site(ground, bits, pixels):
+    """A lake can be smaller than one regional working cell. Locate a
+    surveyed wet subcell in the window and retain its actual coordinates."""
+    _, h, w = bits.shape
+    for pixel in np.unique(pixels):
+        row, col = divmod(int(pixel), w)
+        for block, word in enumerate(bits[:, row, col]):
+            word = int(word)
+            while word:
+                first = word & -word
+                y, x = divmod(block * 64 + first.bit_length() - 1, 16)
+                lat = 90 - (row + (y + .5) / 16) * 180 / h
+                lon = (col + (x + .5) / 16) * 360 / w - 180
+                cell = ground.cell_of(lat, lon)
+                if cell is not None and ground.inside[cell]:
+                    return cell, [lat, lon]
+                word ^= first
+    return None
 
 
 def location_features(ground, host_names, mode, source=None):
@@ -95,6 +119,11 @@ def location_features(ground, host_names, mode, source=None):
         rr = np.clip(((90 - ground.lat) * h / 180).astype(int), 0, h - 1)
         cc = (((ground.lon + 180) % 360) * w / 360).astype(int) % w
         ids = np.where(ground.inside, mask[rr, cc], 0)
+        shoreline = None
+        if bucket == "lakes" and source.lake_bits is not None:
+            from .observed_earth import sample_shoreline
+            shoreline = sample_shoreline(source.lake_bits, (ground.lon + 180) * w / 360 - .5,
+                                         (90 - ground.lat) * h / 180 - .5)
         simulated = bucket in evidence
         matched = set((host_names.get(bucket) or {}).values()) if simulated else set()
         nonzero = np.flatnonzero(ids)
@@ -121,7 +150,19 @@ def location_features(ground, host_names, mode, source=None):
                 elif len(local) < len(cells) * .6:
                     continue
                 cells = local
-            r, c = interior_cell(cells, ids.shape)
+            site = None
+            if shoreline is not None:
+                wet = cells[shoreline.flat[cells]]
+                if not len(wet):
+                    site = _small_lake_site(ground, source.lake_bits, rr.flat[cells] * w + cc.flat[cells])
+                    if site is None:
+                        continue
+                cells = wet
+            if site is None:
+                r, c = interior_cell(cells, ids.shape)
+                coordinates = list(ground.latlon(r, c))
+            else:
+                (r, c), coordinates = site
             if bucket not in WATER:
                 land_names.add(name)
             elif KINDS[bucket] == "river":
@@ -134,8 +175,8 @@ def location_features(ground, host_names, mode, source=None):
             features.append({"id": f"earth-{bucket}-{label}", "kind": kind, "name": name,
                              "source": credits.get(bucket, "Natural Earth"),
                              "group": "water" if bucket in WATER else "land",
-                             "at": ground.fraction(r, c), "latlon": list(ground.latlon(r, c)),
-                             "cell": ground.finest_cell(r, c), "size_cells": len(cells)})
+                             "at": ground.fraction(r, c), "latlon": coordinates,
+                             "cell": ground.finest_cell(r, c), "size_cells": max(1, len(cells))})
     for index, (lon, lat, name, *metadata) in enumerate(source.summits):
         cell = ground.cell_of(lat, lon)
         if cell is None or not ground.inside[cell] or not name:
