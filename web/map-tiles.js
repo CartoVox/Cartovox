@@ -27,11 +27,17 @@
       offsetX: plate.left * dpr - x, offsetY: plate.top * dpr - y};
   }
 
-  function visibleTiles({ plate, viewport, zoom = 1, dpr = 1, centre = 0, latitude = 0, maxLevel = 6 }) {
+  function visibleTiles({ plate, viewport, zoom = 1, dpr = 1, centre = 0, latitude = 0, maxLevel = 6,
+    levelOffsets = [1, 0] }) {
     if (!plate || !viewport || !(plate.width > 0 && plate.height > 0)) return null;
-    const level = Math.max(0, Math.min(maxLevel,
-      Math.ceil(Math.log2(Math.max(plate.width, plate.height * 2) * Math.max(1, dpr) / 1024))));
-    const columns = 2 ** (level + 1), rows = 2 ** level;
+    // The shorter axis of a belt holds one row until it needs a second.
+    const levelFor = (span, shift) => {
+      const pixels = span * Math.max(1, dpr);
+      return pixels <= 512 ? 0 : Math.ceil(Math.log2(pixels / 512)) - shift;
+    };
+    const [across, down] = levelOffsets;
+    const level = Math.min(maxLevel, Math.max(0, levelFor(plate.width, across), levelFor(plate.height, down)));
+    const columns = 2 ** Math.max(0, level + across), rows = 2 ** Math.max(0, level + down);
     const offset = ((centre / 360) % 1 + 1) % 1;
     const offsetY = -latitude / 180;
     const left = Math.max(0, (viewport.left - plate.left) / plate.width);
@@ -170,10 +176,8 @@
     function turnSheet(event) {
       if (!group || groupView !== 'flat_relief') return;
       const x = (event.detail.centre || 0) / 360 - groupOffset;
-      const y = -(event.detail.latitude || 0) / 180 - groupOffsetY;
-      group.style.translate = '';
-      const scale = Number(group.dataset.scale) || 1;
-      group.style.transform = `scale(${1 / scale}) translate(${(Math.round(x) - x) * 100}%, ${(Math.round(y) - y) * 100}%) var(--map-raster-depth, scale(1))`;
+      const y = -(projection?.centreLatitude?.() || 0) / 180 - groupOffsetY;
+      position(group, Number(group.dataset.scale), x, y);
     }
 
     doc.addEventListener?.('cartovox:map-turned', turnSheet);
@@ -482,13 +486,18 @@
        scaled back down by the zoom, rounds to screen pixels instead. Its
        size stops short of the browser's layout limit (33 million pixels). */
     const LAYOUT_LIMIT = 16e6;
+    function position(target, scale, x, y) {
+      const left = (Math.round(x) - x) * 100, top = (Math.round(y) - y) * 100;
+      target.style.transform = `scale(${1 / scale}) translate(${left}%, ${top}%) var(--map-raster-depth, scale(1))`;
+    }
+
     function fit(target, rect, shift = 0, shiftY = 0) {
       const scale = Math.max(1, Math.min(state.mapZoom || 1,
         LAYOUT_LIMIT / Math.max(rect.width, rect.height, 1)));
       Object.assign(target.style, { inset: 'auto', left: '0px', top: '0px',
         width: `${rect.width * scale}px`, height: `${rect.height * scale}px`,
-        transformOrigin: '0 0',
-        transform: `scale(${1 / scale}) translate(${-shift * 100}%, ${-shiftY * 100}%) var(--map-raster-depth, scale(1))` });
+        transformOrigin: '0 0' });
+      position(target, scale, shift, shiftY);
       target.dataset.scale = String(scale);
     }
 
@@ -525,7 +534,8 @@
       const latitude = view.flat ? projection?.centreLatitude?.() || 0 : 0;
       const batch = visibleTiles({ plate: fitted, viewport: viewportBox,
         zoom: state.mapZoom, dpr,
-        centre: projection?.centreLongitude?.() || 0, latitude, maxLevel: view.resolution.tiles.max_level });
+        centre: projection?.centreLongitude?.() || 0, latitude, levelOffsets: view.resolution.tiles.level_offsets,
+        maxLevel: view.resolution.tiles.max_level });
       // A map with no size on screen yet is still being laid out, which is
       // not the same as a map with no tiles to draw: say which.
       if (!batch) return fitted.width > 0 && fitted.height > 0 ? false : 'unplaced';
@@ -546,10 +556,7 @@
       Object.assign(layer.style, { left: '0px', top: '0px', translate: `${rect.left}px ${rect.top}px`,
         width: `${rect.width}px`, height: `${rect.height}px` });
       if (group) {
-        let shift = batch.offset - groupOffset;
-        shift -= Math.round(shift);
-        const shiftY = batch.offsetY - groupOffsetY;
-        fit(group, rect, shift, shiftY - Math.round(shiftY));
+        fit(group, rect, batch.offset - groupOffset, batch.offsetY - groupOffsetY);
       }
       // Thousands of paths: rewrite them only when the zoom has changed, not
       // on every request a pan settles into.
@@ -575,7 +582,7 @@
         if (cap.bundle) next.set('kind', 'bundle');
         return `${cap.endpoint}?${next}`;
       });
-      const key = JSON.stringify([urls, batch.offset, batch.offsetY, rect.width, rect.height]);
+      const key = JSON.stringify([urls, batch.tiles[0].left, batch.tiles[0].top, rect.width, rect.height]);
       // The batch that just failed, still in its wait: the tiles on screen
       // stay, and it is asked for again once the wait is over.
       if (key === failedKey && Date.now() < retryAt) return true;

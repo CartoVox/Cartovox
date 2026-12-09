@@ -53,7 +53,55 @@ def test_sheet_has_detail_within_cells_and_identical_bleed_across_tiles(tmp_path
     from world.flat_relief_tiles import draw, source
     import io
     bounds = map_tiles.tile_bounds(1, 1, 0)
-    smooth, _ = draw(source(str(tmp_path), map_tiles.revision(str(tmp_path), 'flat_relief')), bounds)
+    smooth, _ = draw(source(str(tmp_path)), bounds)
     baseline = np.asarray(Image.open(io.BytesIO(smooth)))
     difference = np.abs(right.astype(int) - baseline.astype(int))
     assert difference[32:-32, 32:-32].mean() > 1
+
+
+def test_narrow_sheet_uses_screen_sized_tile_rows_even_when_turned(tmp_path):
+    from pathlib import Path
+    import subprocess
+    from world.flat_relief_tiles import level_offsets
+
+    (tmp_path / 'flat_world.json').write_text(json.dumps({'grid': {'width': 224, 'height': 14}}))
+    offsets = level_offsets(str(tmp_path))
+    js = Path(__file__).parents[1] / 'web' / 'map-tiles.js'
+    batch = json.loads(subprocess.check_output(['node', '-e', """
+      const {visibleTiles} = require(process.argv[1]);
+      const plate = {left: -7000, top: 0, width: 16000, height: 1000};
+      const viewport = {left: 0, top: 0, width: 1400, height: 900};
+      console.log(JSON.stringify(visibleTiles({plate, viewport, centre: 178, latitude: 75,
+        levelOffsets: JSON.parse(process.argv[2])})));
+    """, str(js), json.dumps(offsets)]))
+    assert batch['width'] >= 16000 and batch['height'] >= 1000
+    assert batch['width'] / batch['height'] == 16
+    assert len(batch['tiles']) <= 16
+    for tile in batch['tiles']:
+        bounds = map_tiles.tile_bounds(batch['level'], tile['x'], tile['y'], offsets)
+        np.testing.assert_allclose((bounds['x'] / batch['width'], bounds['y'] / batch['height']),
+                                   ((tile['left'] + 178/360) % 1, (tile['top'] - 75/180) % 1),
+                                   atol=1e-10)
+
+
+def test_torus_relief_and_bleed_match_across_the_north_south_join(tmp_path):
+    _sheet(tmp_path, 'torus')
+    north, south = [np.asarray(Image.open(map_tiles.render_tile(
+        str(tmp_path), 'flat_relief', 1, 2, y))) for y in (0, 1)]
+    np.testing.assert_array_equal(south[-4:], north[:4])
+
+
+def test_earlier_sheet_traces_its_saved_receivers_without_a_reach_file(tmp_path):
+    _sheet(tmp_path, 'sea')
+    (tmp_path / 'atlas_source.json').unlink()
+    path = tmp_path / 'world_data.npz'
+    with np.load(path) as archive:
+        fields = dict(archive)
+    river = np.zeros_like(fields['land'])
+    river[8, 12:15] = True
+    receiver = np.full(river.shape, -1, dtype=int)
+    receiver[river] = np.flatnonzero(river) + 1
+    np.savez(path, **fields, is_river=river, channel_receiver=receiver)
+    assert map_tiles.capability('legacy', str(tmp_path), 'flat_relief')['bundle']
+    tile = map_tiles.render_tile(str(tmp_path), 'flat_relief', 1, 1, 1, geography=True)
+    assert any('Q' in p['d'] for p in json.loads(tile.read_text())['paths'] if p['kind'] == 'rivers')

@@ -379,18 +379,21 @@ def test_sheet_relief_and_rivers_at_screen_resolution(atlas_page, atlas_server, 
     atlas_page.failures.ignore_navigation_aborts = True
     world_id = 'world_zoom_' + shape
     folder = atlas_server.world_dir.parent / world_id
-    config = settings({'flat_width_km': 12000, 'flat_height_km': 3000,
-                       'civilisation': 'none', 'ring_rim_height_m': 0})
-    if shape == 'flat':
-        config = {'world_shape': 'flat', 'flat_edge': 'sea', 'flat_outline': 'ellipse',
-                  'flat_width_km': 12000, 'flat_height_km': 3000, 'civilisation': 'none'}
+    config = {'flat_width_km': 12000, 'flat_height_km': 3000, 'civilisation': 'none'}
+    if shape == 'ring':
+        config = settings({**config, 'ring_rim_height_m': 0})
+    else:
+        config.update(world_shape='flat', flat_edge='sea', flat_outline='ellipse')
     build(PlanetConfig(**{**config, 'width': 120, 'height': 60, 'seed': 761, 'out_dir': str(folder)}))
-    ensure_manifest(str(folder), world_id=world_id, name='Zoom ring', seed=761, project_status='completed')
-    record_revision(str(folder), kind="generate", label="Ring", resolved_config=json.loads((folder / "world_config.json").read_text()))
+    ensure_manifest(str(folder), world_id=world_id, name=f'Zoom {shape}', seed=761, project_status='completed')
+    record_revision(str(folder), kind='generate', label=shape,
+                    resolved_config=json.loads((folder / 'world_config.json').read_text()))
     rebuild_index()
     saved = ['world_data.npz', 'flat_world.npz', 'atlas_source.json', 'maps/relief.png']
+
     def hashes():
         return [hashlib.sha256((folder / name).read_bytes()).digest() for name in saved]
+
     before = hashes()
     with np.load(folder / 'world_data.npz') as archive:
         rows, cols = archive['land'].shape
@@ -418,21 +421,32 @@ def test_sheet_relief_and_rivers_at_screen_resolution(atlas_page, atlas_server, 
     measure = """async ([fx,fy]) => {
       const aim = """ + CENTRE + """;
       const samples = [];
-      for (const pan of [false,true]) {
+      for (const pan of [false, true]) {
         const frames = [], work = [];
         let prev = await new Promise(requestAnimationFrame);
-        for (let i=0; i<90; i++) {
+        for (let i = 0; i < 90; i++) {
           const t = await new Promise(requestAnimationFrame);
           const start = performance.now(), f = Math.sin(i * Math.PI / 45);
-          aim([fx + (pan ? f*.012 : 0), fy, pan ? 8 : 8 + f]);
-          work.push(performance.now()-start); frames.push(t-prev); prev=t;
+          aim([fx + (pan ? f * .012 : 0), fy, pan ? 8 : 8 + f]);
+          work.push(performance.now() - start);
+          frames.push(t - prev);
+          prev = t;
         }
-        frames.sort((a,b)=>a-b); work.sort((a,b)=>a-b);
-        samples.push([frames[45],frames[85],work[45],work[85]]);
+        frames.sort((a, b) => a - b);
+        work.sort((a, b) => a - b);
+        samples.push([frames[45], frames[85], work[45], work[85]]);
       }
       return samples;
     }"""
     frames = page.evaluate(measure, [fx, fy])
     print(f"{shape} zoom / pan, frame and handler p50/p95 (ms): {frames}")
     page.wait_for_function(SETTLED, timeout=60_000)
+    if shape == 'ring':
+        # A looped sheet moves under the cursor while its new tiles arrive.
+        surface = page.locator('#map-viewport')
+        surface.focus()
+        surface.press('Shift+ArrowRight')
+        page.wait_for_function("() => AtlasMapProjection.centreLongitude() === 45")
+        page.wait_for_function(TILES_SETTLED)
+        assert page.evaluate("state.mapViewportDrawing.view") == 'flat_relief'
     assert hashes() == before

@@ -257,8 +257,7 @@ def _source_revision(world: str) -> Optional[str]:
         return None
 
 
-def _neighbours(level: int, x: int, y: int):
-    columns, rows = 2 ** (level + 1), 2 ** level
+def _neighbours(columns, rows, x, y):
     for dy in (-1, 0, 1):
         for dx in (-1, 0, 1):
             if (dx or dy) and 0 <= y + dy < rows:
@@ -462,7 +461,8 @@ class TilePool:
             with self._preparing:
                 from .kept_answers import arrays_held
                 from .map_tiles import SOURCE_PARTS, SOURCE_PARTS_VERSION
-                if not arrays_held(world, SOURCE_PARTS, parts=SOURCE_PARTS_VERSION):
+                from .flat_library import is_flat_world
+                if not is_flat_world(world) and not arrays_held(world, SOURCE_PARTS, parts=SOURCE_PARTS_VERSION):
                     # One worker makes the drawn parts (8 s of a Full world
                     # after an update); the rest read them back.
                     executor.submit(_worker_prepare, world, None).result()
@@ -491,7 +491,10 @@ class TilePool:
         try:
             from .presentation import load_presentation
             from .flat_library import is_flat_world
+            from .flat_relief_tiles import level_offsets
+            from .map_tiles import tile_counts
             flat = is_flat_world(world)
+            offsets = level_offsets(world) if flat else (1, 0)
             projection = "equirectangular" if flat else load_presentation(world)["projection"]
         except Exception:  # noqa: BLE001
             return []
@@ -499,7 +502,7 @@ class TilePool:
                      projection=projection, variant=None, palette=None, season=None)
         tiles = []
         for level in OPENING_LEVELS:
-            columns, rows = 2 ** (level + 1), 2 ** level
+            columns, rows = tile_counts(level, offsets)
             row = sorted(((x, y) for x in range(columns) for y in range(rows)),
                          key=lambda t: (t[0] + 0.5 - columns / 2) ** 2 + (t[1] + 0.5 - rows / 2) ** 2)
             tiles.extend((world, "flat_relief" if flat else "relief", asked, None, level, x, y) for x, y in row)
@@ -522,7 +525,7 @@ class TilePool:
                 if self._view is None or self._view["key"] != key:
                     self._view = {"key": key, "world": world, "view": plan.view,
                                   "asked": dict(asked), "stamp": plan.stamp,
-                                  "level": plan.level, "recent": OrderedDict()}
+                                  "level": plan.level, "offsets": plan.offsets, "recent": OrderedDict()}
                     self._tried, self._warmed = set(), 0
                 recent = self._view["recent"]
                 if (plan.x, plan.y) not in recent:
@@ -618,11 +621,13 @@ class TilePool:
         level, recent = view["level"], list(view["recent"])
         if not recent:
             return None
-        columns = 2 ** (level + 1)
+        from .map_tiles import MAX_LEVEL, tile_counts
+        columns, rows = tile_counts(level, view["offsets"])
+        children = tile_counts(level + 1, view["offsets"])
+        nx_child, ny_child = children[0] // columns, children[1] // rows
         cx = sum(x + 0.5 for x, _ in recent) / len(recent)
         cy = sum(y + 0.5 for _, y in recent) / len(recent)
         best = None
-        from .map_tiles import MAX_LEVEL
 
         def consider(tier, at, x, y, fx, fy):
             nonlocal best
@@ -637,13 +642,13 @@ class TilePool:
             # The rest of the view being asked for, and the ring a pan
             # brings in, first (the page asks six at a time, row by row);
             # then the level a zoom in asks for.
-            for nx, ny in _neighbours(level, x, y):
+            for nx, ny in _neighbours(columns, rows, x, y):
                 consider(0, level, nx, ny, nx + 0.5, ny + 0.5)
             if level + 1 <= MAX_LEVEL:
-                for i in (0, 1):
-                    for j in (0, 1):
-                        consider(1, level + 1, 2 * x + i, 2 * y + j,
-                                 x + (i + 0.5) / 2, y + (j + 0.5) / 2)
+                for i in range(nx_child):
+                    for j in range(ny_child):
+                        consider(1, level + 1, nx_child * x + i, ny_child * y + j,
+                                 x + (i + 0.5) / nx_child, y + (j + 0.5) / ny_child)
         if best is None:
             return None
         _d, at, x, y = best
