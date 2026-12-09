@@ -901,7 +901,7 @@
             ? `<span title="${escapeHtml(t('Land area'))}">${escapeHtml(ringLand(ringTotals.land_area_km2 / 1e6))}</span>` : '',
           ringTotals
             ? `<span>${escapeHtml(ringCount(Number(ringTotals.continents), '{count} continent', '{count} continents'))}</span>` : '',
-          ringTotals
+          ringTotals?.peoples != null
             ? `<span>${escapeHtml(t('{peoples} peoples · {nations} nations · {cities} cities', {
               peoples: localeNumber(Number(ringTotals.peoples) || 0),
               nations: localeNumber(Number(ringTotals.nations) || 0),

@@ -1131,17 +1131,20 @@ def _ring_card_stats(folder):
     continents, islands = landmass_counts(areas)
     flat = summary.get("flat_world") or {}
     counts = summary.get("peoples") or (flat.get("peoples") or {}).get("counts") or {}
-    names = summary.get("names") or {}
-    return {
+    stats = {
         "land_area_km2": planet["land_area_km2"],
         "world_area_km2": planet.get("world_area_km2", 0),
         "highest_peak_m": planet.get("highest_point_m", 0),
         "continents": continents, "landmasses": len(areas), "islands": islands,
-        "peoples": len(names.get("peoples") or (summary.get("lore") or {}).get("cultures") or ()),
-        "nations": counts.get("realms", 0),
-        "cities": sum(counts.get(key, 0) for key in ("capitals", "regional_centres", "towns")),
         "biome_keys": tuple(flat.get("biome_shares") or ()),
     }
+    peoples = (summary.get("names") or {}).get("peoples")
+    if peoples is None:
+        peoples = (summary.get("lore") or {}).get("cultures")
+    if peoples is not None and all(key in counts for key in ("realms", "capitals", "regional_centres", "towns")):
+        stats.update(peoples=len(peoples), nations=counts["realms"],
+                     cities=sum(counts[key] for key in ("capitals", "regional_centres", "towns")))
+    return stats
 
 
 def library_summary(world_dir: str) -> dict[str, Any] | None:
@@ -1161,9 +1164,10 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
                      "built": bool(stats), **stats})
     totals = None
     if rows and all(row["built"] for row in rows):
-        totals = {key: sum(row[key] for row in rows) for key in
-                  ("continents", "landmasses", "islands", "land_area_km2", "world_area_km2",
-                   "peoples", "nations", "cities")}
+        keys = ["continents", "landmasses", "islands", "land_area_km2", "world_area_km2"]
+        if all("peoples" in row for row in rows):
+            keys.extend(("peoples", "nations", "cities"))
+        totals = {key: sum(row[key] for row in rows) for key in keys}
         totals["biomes"] = len(biomes)
         totals["highest_peak_m"] = max(row["highest_peak_m"] for row in rows)
     return {

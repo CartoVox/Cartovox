@@ -1002,6 +1002,15 @@ def test_library_uses_all_three_saved_summaries_even_after_the_active_ring_chang
                                          "highest_peak_m": 6000, "land_fraction_pct": 30.3}
     ring_system.set_active_ring(str(tmp_path), "ring-3")
     assert ring_system.library_summary(str(tmp_path)) == card
+    # A saved geography-only member contributes land. Population is unknown
+    # until every member has built its settlements.
+    member = tmp_path / "rings/ring-3/world_summary.json"
+    saved = json.loads(member.read_text())
+    del saved["peoples"]
+    member.write_text(json.dumps(saved))
+    geography = ring_system.library_summary(str(tmp_path))["totals"]
+    assert geography["continents"] == 6
+    assert not {"peoples", "nations", "cities"}.intersection(geography)
     (tmp_path / "rings/ring-2/world_summary.json").unlink()
     partial = ring_system.library_summary(str(tmp_path))
     assert partial["totals"] is None
