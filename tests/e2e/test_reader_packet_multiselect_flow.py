@@ -46,8 +46,8 @@ def test_many_pages_are_chosen_at_once(atlas_page, tmp_path):
     expect(second).to_be_checked()
     assert _chosen(page)[0] == 2
 
-    # Ctrl-click toggles only the page clicked.
-    second.click(modifiers=["Control"])
+    # Ctrl-click (Cmd-click on a Mac, where Ctrl-click is a right-click) toggles only the page clicked.
+    second.click(modifiers=["ControlOrMeta"])
     expect(second).not_to_be_checked()
     expect(first).to_be_checked()
     assert _chosen(page)[0] == 1
