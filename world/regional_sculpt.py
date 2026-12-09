@@ -30,6 +30,8 @@ from typing import Any, Dict, List, Mapping, Sequence
 
 import numpy as np
 
+from . import sculpt_height
+
 TOOLS = ("raise", "lower", "flatten", "smooth")
 MAX_EDITS = 200
 MAX_POINTS = 400
@@ -82,6 +84,7 @@ def normalise_edit(value: Any) -> Dict[str, Any]:
         edit["delta_m"] = round(_finite(value.get("delta_m"), 1.0, MAX_DELTA_M, DEFAULT_DELTA_M), 1)
     if tool == "flatten" and value.get("target_m") is not None:
         edit["target_m"] = round(_finite(value.get("target_m"), -11000.0, 9000.0), 1)
+    edit.update(sculpt_height.target_fields(value, tool))
     return edit
 
 
@@ -173,7 +176,9 @@ def apply_edits(z: np.ndarray, edits: Sequence[Mapping[str, Any]], window: Mappi
         weight = weight * float(edit["strength"])
         here = out[box]
         tool = edit["tool"]
-        if tool == "raise":
+        if edit.get("height_mode"):
+            here += sculpt_height.height_gap(here, edit["height_mode"], edit["target_m"]) * weight
+        elif tool == "raise":
             here += weight * float(edit["delta_m"])
         elif tool == "lower":
             here -= weight * float(edit["delta_m"])

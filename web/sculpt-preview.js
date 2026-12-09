@@ -126,7 +126,7 @@
       name: 'Raise', kind: 'paint', stroke: 'raise', invert: 'lower',
       controls: ['radius', 'intensity', ...PAINT_CONTROLS.slice(1)],
       description: 'Lifts the ground under the brush by up to the height below, in one pass.',
-      instruction: 'Drag to paint; go over it again to build higher. Alt lowers instead.',
+      instruction: 'Alt-click picks a height. Alt-drag reverses a relative stroke.',
       intensityLabel: 'Height',
       defaults: { intensity: 400 },
     },
@@ -134,7 +134,7 @@
       name: 'Lower', kind: 'paint', stroke: 'lower', invert: 'raise',
       controls: ['radius', 'intensity', ...PAINT_CONTROLS.slice(1)],
       description: 'Sinks the ground under the brush by up to the depth below, in one pass.',
-      instruction: 'Drag to paint; go over it again to dig deeper. Alt raises instead.',
+      instruction: 'Alt-click picks a height. Alt-drag reverses a relative stroke.',
       intensityLabel: 'Depth',
       defaults: { intensity: 400 },
     },
@@ -149,7 +149,7 @@
       name: 'Flatten', kind: 'paint', stroke: 'flatten',
       controls: ['radius', 'strength', 'target', ...PAINT_CONTROLS.slice(1)],
       description: 'Levels the ground under the brush to the Target height: low plains by default, or a height you type, pick from the map, or take from where each stroke starts.',
-      instruction: 'Drag across the area. Ctrl-click (or Pick) to take a height from the map. To clear every range at once, use Level land.',
+      instruction: 'Drag across the area. Alt-click or use Pick to take a height from the map.',
       defaults: { strength: 1, target: 200 },
     },
     mountains: {
@@ -516,6 +516,122 @@
     return toolKind(tool) === 'paint';
   }
 
+  const HEIGHT_MODES = Object.freeze(['relative', 'set', 'raise-to', 'lower-to']);
+  const hasHeightMode = tool => ['raise', 'lower', 'flatten'].includes(tool);
+
+  function heightModeLabel(mode, t) {
+    if (mode === 'relative') return t('Relative');
+    if (mode === 'set') return t('Set|height-mode');
+    if (mode === 'raise-to') return t('Raise to');
+    if (mode === 'lower-to') return t('Lower to');
+    return '';
+  }
+
+  function heightModeOptions(t) {
+    return HEIGHT_MODES
+      .map(mode => `<option value="${mode}">${heightModeLabel(mode, t)}</option>`).join('');
+  }
+
+  function heightTargetFields(mode, target) {
+    return HEIGHT_MODES.slice(1).includes(mode) ? { height_mode: mode, target_m: target } : {};
+  }
+
+  function measureInput(input, kind, value, min, max) {
+    const units = globalThis.AtlasUnits;
+    const display = number => String(Number(units.convert(kind, number).toFixed(6)));
+    input.value = display(value);
+    input.min = display(min);
+    input.max = display(max);
+    input.step = 'any';
+    input.dataset.unitFactor = String(units.convert(kind, 1));
+    const unit = input.parentElement.querySelector('[data-sculpt-unit]');
+    if (unit) unit.textContent = units.unit(kind);
+  }
+
+  function readMeasure(input, fallback) {
+    return input?.value !== '' && Number.isFinite(Number(input?.value))
+      ? Number(input.value) / Number(input.dataset.unitFactor || 1) : fallback;
+  }
+
+  function createLevelPalette(host, { t, worldId, target, choose, say }) {
+    const doc = host.ownerDocument;
+    const label = doc.createElement('label');
+    const select = doc.createElement('select');
+    const add = doc.createElement('button');
+    const remove = doc.createElement('button');
+    label.append(doc.createElement('span'), select);
+    for (const button of [add, remove]) {
+      button.type = 'button';
+      button.className = 'btn btn-ghost btn-sm';
+    }
+    host.append(label, add, remove);
+    let world = null;
+    let levels = [];
+    let reading = null;
+    let busy = false;
+
+    function render() {
+      const selected = select.value;
+      label.firstElementChild.textContent = t('Saved levels');
+      add.textContent = t('Save level');
+      remove.textContent = t('Remove level');
+      select.replaceChildren(new Option(t('Choose a level'), ''));
+      for (const level of levels) {
+        select.add(new Option(globalThis.AtlasUnits.format('length-m', level, { digits: 2 }), level));
+      }
+      select.value = levels.some(level => String(level) === selected) ? selected : '';
+      select.disabled = busy || !levels.length;
+      add.disabled = busy || !world || levels.length >= 6;
+      remove.disabled = busy || select.value === '';
+    }
+
+    async function request(action, level_m) {
+      const id = worldId();
+      if (!id || busy) return;
+      busy = true;
+      render();
+      try {
+        const response = await fetch(`/api/worlds/${encodeURIComponent(id)}/sculpt-levels`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, level_m }),
+        });
+        const data = await response.json();
+        if (id !== worldId()) return;
+        if (!response.ok) throw new Error(globalThis.AtlasInterfaceLanguage?.say(data.i18n?.error, data.error));
+        levels = data.levels_m;
+        reading = id;
+        render();
+        if (action === 'add') select.value = String(Math.round(level_m * 100) / 100);
+        if (action === 'remove') select.value = '';
+      } catch (error) {
+        if (id === worldId()) say(error.message || t('The saved levels could not be read.'));
+      } finally {
+        busy = false;
+        render();
+        if (worldId() !== id) sync();
+      }
+    }
+
+    function sync(refresh = false) {
+      const id = worldId();
+      if (id !== world) {
+        world = id;
+        levels = [];
+        reading = null;
+      }
+      render();
+      if (!host.hidden && id && (refresh || reading !== id)) request('read');
+    }
+
+    select.addEventListener('change', () => {
+      if (select.value !== '') choose(Number(select.value));
+      render();
+    });
+    add.addEventListener('click', () => request('add', target()));
+    remove.addEventListener('click', () => request('remove', Number(select.value)));
+    return { sync };
+  }
+
   /* The record a painted stroke starts from. The path is added as the
      pointer moves; everything else is fixed when the press begins. */
   function strokeTemplate(tool, brush = {}) {
@@ -538,6 +654,10 @@
     }
     if (profile.controls.includes('target')) {
       template.target_m = clamp(number(brush.targetM, 0), -11000, 9000);
+    }
+    if (hasHeightMode(tool) && brush.heightMode !== 'relative') {
+      Object.assign(template, heightTargetFields(brush.heightMode, brush.targetM));
+      if (template.height_mode) delete template.delta_m;
     }
     if (profile.controls.includes('step')) {
       template.step_m = clamp(number(brush.stepM, 300), 10, 5000);
@@ -1436,6 +1556,13 @@
     coastLassoRecord,
     toolKind,
     isPaintTool,
+    hasHeightMode,
+    heightModeLabel,
+    heightModeOptions,
+    heightTargetFields,
+    measureInput,
+    readMeasure,
+    createLevelPalette,
     strokeTemplate,
     terraceStepInput,
     terraceStepMetres,

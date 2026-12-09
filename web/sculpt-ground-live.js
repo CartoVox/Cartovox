@@ -249,7 +249,8 @@
     const strength = params.strength;
     const amount = Math.abs(params.deltaM);
     let next;
-    if (tool === 'raise' || tool === 'cliff') next = h + w * amount;
+    if (params.heightMode) next = h + engine.heightGap(h, params.heightMode, params.targetM) * w * strength;
+    else if (tool === 'raise' || tool === 'cliff') next = h + w * amount;
     else if (tool === 'lower') next = h - w * amount;
     else if (tool === 'smooth' || tool === 'weather' || tool === 'shore') {
       const share = tool === 'smooth' ? 1 : tool === 'shore' ? engine.shoreShare(h)
@@ -863,7 +864,8 @@
         const r = Math.floor((y - ground.row0) / ground.cells);
         const c = Math.floor((x - ground.col0) / ground.cells);
         if (r < 0 || c < 0 || r >= ground.rows || c >= ground.cols) return null;
-        return { saved: ground.base[r * ground.cols + c], now: current[r * ground.cols + c] };
+        const i = r * ground.cols + c;
+        return ground.reached[i] ? { saved: ground.base[i], now: current[i] } : null;
       } });
   }
 

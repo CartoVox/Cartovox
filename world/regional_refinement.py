@@ -526,6 +526,20 @@ def is_fresh(world_dir: str, project: Mapping[str, Any], *, _projects=None, _see
     return True
 
 
+def refined_height_at(world_dir: str, project: Mapping[str, Any], lon: float, lat: float) -> Optional[float]:
+    """Height of the fine cell shown under a point on a fresh working map."""
+    from .regional_refinement_places import _to_fine
+
+    if not (math.isfinite(lon) and math.isfinite(lat)) or not is_fresh(world_dir, project):
+        return None
+    data = _cached_arrays(world_dir, project)
+    ground = data["elevation"]
+    row, col = map(math.floor, _to_fine(data["window"], lon, lat))
+    if 0 <= row < ground.shape[0] and 0 <= col < ground.shape[1]:
+        return float(ground[row, col])
+    return None
+
+
 def refined_sheet(world_dir: str, project: Mapping[str, Any], view: str) -> Optional[bytes]:
     """The refined sheet of a child map, or None when it has no fresh one.
 

@@ -489,6 +489,8 @@
       strength: numberIn(op.strength, 1, 0, 1),
       deltaM: numberIn(op.delta_m, 400, -12000, 12000),
       targetM: numberIn(op.target_m, 0, -12000, 12000),
+      heightMode: ['raise', 'lower', 'flatten'].includes(op.tool)
+        && ['set', 'raise-to', 'lower-to'].includes(op.height_mode) ? op.height_mode : null,
       stepM: numberIn(op.step_m, 250, 10, 5000),
       softness: numberIn(op.softness, 0.2, 0, 1),
       scaleKm: numberIn(op.scale_km, 0, 0, 5000),
@@ -806,6 +808,13 @@
     return clip(planetRadiusKm / Math.max(1, wavelength), 2, 400);
   }
 
+  function heightGap(ground, mode, target) {
+    const gap = target - ground;
+    if (mode === 'raise-to') return Math.max(gap, 0);
+    if (mode === 'lower-to') return Math.min(gap, 0);
+    return gap;
+  }
+
   /** The new height of one cell under a stroke. `base` is its height before
       the stroke, `weight` its capsule weight, `soft` the smoothed field
       (smooth tool only). Returns NaN when the cell is filtered out. */
@@ -819,7 +828,8 @@
     const { tool, strength } = params;
     const amount = Math.abs(params.deltaM);
     let next;
-    if (tool === 'raise') next = base + weight * amount;
+    if (params.heightMode) next = base + heightGap(base, params.heightMode, params.targetM) * weight * strength;
+    else if (tool === 'raise') next = base + weight * amount;
     else if (tool === 'lower') next = base - weight * amount;
     else if (tool === 'smooth') next = base + (soft[index] - base) * weight * strength;
     else if (tool === 'shore') {
@@ -3506,6 +3516,7 @@
     applyBrush,
     applyFootprint,
     applyFold,
+    heightGap,
     levelLand,
     levelHeight,
     capCells,

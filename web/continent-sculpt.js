@@ -378,6 +378,8 @@
       feature_name: label, feature_action_label: `Draw ${label}`,
       points: line, lat: middle.lat, lon: middle.lon,
       geometry: { type: 'Point', coordinates: [middle.lon, middle.lat] },
+      ...(settings.riverWidth > 0
+        ? { valley_width_km: settings.riverWidth, cut_depth_m: settings.riverDepth } : {}),
     } };
   }
 
@@ -391,6 +393,7 @@
     let panel = null;
     let tool = 'raise';
     const settings = { size: 50, height: 300, target: 200, strength: 0.8,
+      heightMode: 'relative', riverWidth: 0, riverDepth: 50,
       stepM: 300, softness: 0.2,
       craterKind: 'caldera', depthShare: 0.3, keepLake: true,
       stampShape: 'volcano', stampBlend: 'add', stampTurn: 0, stampDig: false, stampImage: null,
@@ -424,6 +427,7 @@
     const ground = win.AtlasSculptGround?.createLayer({ doc, request: askGround }) || null;
     let groundRows = new Set();
     let chip = null;
+    let levelPalette = null;
 
     function current() {
       return viewer.current() || null;
@@ -544,7 +548,7 @@
     }
 
     function cellText(km) {
-      return km >= 1 ? `${grouped(km, 1)} km` : `${grouped(km * 1000)} m`;
+      return win.AtlasUnits.format('distance-km', km, { digits: 3 });
     }
 
     function say(text) {
@@ -623,12 +627,19 @@
                      aria-labelledby="continent-sculpt-${key}-label"
                      min="0" max="${unit === 'length-m' ? 1000 : 1500}" step="5" value="120">
               <output for="continent-sculpt-${key}"></output></label>`).join('')}
-          <label class="continent-field" id="continent-sculpt-size-field"><span>${escapeHtml(t('Size (km)'))}</span>
-            <input type="number" id="continent-sculpt-size" min="${MIN_RADIUS_KM}" max="${MAX_RADIUS_KM}" step="0.001"></label>
+          <label class="continent-field" id="continent-sculpt-size-field"><span>${escapeHtml(t('Size'))} (<span data-sculpt-unit>km</span>)</span>
+            <input type="number" id="continent-sculpt-size"></label>
+          <label class="continent-field" id="continent-sculpt-river-width-field" hidden><span>${escapeHtml(t('Valley width'))} (<span data-sculpt-unit>km</span>)</span>
+            <input type="number" id="continent-sculpt-river-width"></label>
+          <label class="continent-field" id="continent-sculpt-river-depth-field" hidden><span>${escapeHtml(t('Cut depth'))} (<span data-sculpt-unit>m</span>)</span>
+            <input type="number" id="continent-sculpt-river-depth"></label>
+          <label class="continent-field" id="continent-sculpt-height-mode-field" hidden><span>${escapeHtml(t('Height mode'))}</span>
+            <select id="continent-sculpt-height-mode">${win.AtlasSculptPreview.heightModeOptions(t)}</select></label>
           <label class="continent-field" id="continent-sculpt-height-field"><span>${escapeHtml(t('Height (m)'))}</span>
             <input type="number" id="continent-sculpt-height" min="1" max="6000" step="0.001"></label>
-          <label class="continent-field" id="continent-sculpt-target-field" hidden><span>${escapeHtml(t('Level (m)'))}</span>
-            <input type="number" id="continent-sculpt-target" min="-6000" max="6000" step="0.001"></label>
+          <label class="continent-field" id="continent-sculpt-target-field" hidden><span>${escapeHtml(t('Target'))} (<span data-sculpt-unit>m</span>)</span>
+            <input type="number" id="continent-sculpt-target"></label>
+          <div id="continent-sculpt-levels" class="sculpt-height-levels" hidden></div>
           <label class="continent-field" id="continent-sculpt-strength-field"><span>${escapeHtml(t('Strength'))}</span>
             <input type="range" id="continent-sculpt-strength" min="0.05" max="1" step="0.05"></label>
           <label class="continent-field" id="continent-sculpt-step-field" hidden><span></span>
@@ -710,10 +721,23 @@
           <button type="button" class="btn btn-ghost btn-sm" data-sculpt-action="discard" id="continent-sculpt-discard">${escapeHtml(t('Discard'))}</button>
         </div>`;
       stage.appendChild(panel);
+      levelPalette = win.AtlasSculptPreview.createLevelPalette(el('continent-sculpt-levels'), {
+        t, worldId: () => current()?.worldId, target: () => settings.target, say,
+        choose: height => {
+          settings.target = height;
+          sync();
+          viewer.draw();
+        },
+      });
       panel.addEventListener('click', onClick);
       panel.addEventListener('input', onInput);
       win.addEventListener('atlas:preferences-changed', () => {
-        if (active() && toolSpec()?.lasso) win.AtlasSculptPreview?.coastLassoSettings(panel);
+        if (active()) sync();
+      });
+      win.addEventListener('atlas:interface-language-changed', () => {
+        el('continent-sculpt-height-mode').innerHTML = win.AtlasSculptPreview.heightModeOptions(t);
+        el('continent-sculpt-height-mode').value = settings.heightMode;
+        if (active()) sync();
       });
       panel.addEventListener('keydown', event => {
         if (event.key === 'Enter' && gesture?.draw) { event.preventDefault(); finishDrawing(); }
@@ -840,18 +864,29 @@
       for (const control of panel.querySelectorAll('[data-sculpt-tool]')) {
         control.setAttribute('aria-pressed', String(control.dataset.sculptTool === tool));
       }
-      el('continent-sculpt-size').value = String(settings.size);
+      const preview = win.AtlasSculptPreview;
+      preview.measureInput(el('continent-sculpt-size'), 'distance-km', settings.size, minRadius(open), MAX_RADIUS_KM);
+      preview.measureInput(el('continent-sculpt-river-width'), 'distance-km', settings.riverWidth, 0, 1000);
+      preview.measureInput(el('continent-sculpt-river-depth'), 'length-m', settings.riverDepth, 0, 500);
+      el('continent-sculpt-river-width-field').hidden = tool !== 'river';
+      el('continent-sculpt-river-depth-field').hidden = tool !== 'river';
+      const heightMode = ['raise', 'lower'].includes(tool);
+      const hasTarget = spec?.target || (heightMode && settings.heightMode !== 'relative');
+      el('continent-sculpt-height-mode-field').hidden = !heightMode;
+      el('continent-sculpt-height-mode').value = settings.heightMode;
       const heightInput = el('continent-sculpt-height');
       const builtHeight = tool === 'built_island';
       heightInput.max = builtHeight ? '120' : '6000';
       heightInput.step = builtHeight ? '1' : '10';
       heightInput.value = String(builtHeight ? settings.builtHeight : settings.height);
-      el('continent-sculpt-target').value = String(settings.target);
+      preview.measureInput(el('continent-sculpt-target'), 'length-m', settings.target, -12000, 12000);
       el('continent-sculpt-strength').value = String(settings.strength);
       el('continent-sculpt-describe').hidden = !spec?.describe;
       if (spec?.describe) el('continent-sculpt-reading').textContent = readingText();
-      el('continent-sculpt-height-field').hidden = !spec?.height;
-      el('continent-sculpt-target-field').hidden = !spec?.target;
+      el('continent-sculpt-height-field').hidden = !spec?.height || (heightMode && hasTarget);
+      el('continent-sculpt-target-field').hidden = !hasTarget;
+      el('continent-sculpt-levels').hidden = !hasTarget;
+      levelPalette.sync();
       el('continent-sculpt-strength-field').hidden = isDraw() || isMove() || Boolean(spec?.crater)
         || Boolean(spec?.describe) || Boolean(spec?.terracePass) || Boolean(spec?.lasso);
       el('continent-sculpt-step-field').hidden = tool !== 'reterrace';
@@ -904,8 +939,6 @@
       el('continent-sculpt-size-field').hidden = ['wall', 'river', 'pin', 'built_island', MOVE_TOOL.id].includes(tool)
         || Boolean(spec?.lasso)
         || (tool === 'island' && ['rectangle', 'polygon'].includes(settings.islandShape));
-      el('continent-sculpt-size').min = String(minRadius(open));
-      el('continent-sculpt-size').step = open?.region ? '0.1' : '1';
       if (open) {
         const named = words(open);
         // A disc has no equator; its middle meridian is a line through the hub.
@@ -933,8 +966,8 @@
           : (open.region
             ? t('Painted on the region’s {cell} cells. Its average over each cell above it, and over each world cell, becomes the world’s edit; its full shape stays on the region.', {
               cell: cellText(simulatedCellKm(open.info)) })
-            : t('Painted on the continent’s {cell} km cells. Its average over each world cell becomes the world’s edit; its full shape stays on the continent.', {
-              cell: grouped(open.info.frame.cell_km, 1) }));
+            : t('Painted on the continent’s {cell} cells. Its average over each world cell becomes the world’s edit; its full shape stays on the continent.', {
+              cell: cellText(open.info.frame.cell_km) }));
       }
       el('continent-sculpt-hint').textContent = isMove()
         ? t('Click an island to pick it up, then drag it; drag its round handle to turn it (hold Shift for 15° steps).')
@@ -950,7 +983,8 @@
         ? t('Drag around the coast to draw a loop. Release to stage it.')
         : spec?.describe
         ? ''
-
+        : heightMode || spec?.target
+        ? t('Drag to paint. Alt-click picks a height.')
         : t('Drag to paint; a click is one dab. Shift-drag moves the map.');
       el('continent-sculpt-shape').hidden = !gesture?.draw;
       const list = el('continent-sculpt-pending');
@@ -980,7 +1014,9 @@
       }
       if (record.mode === 'fold') {
         const summary = row.summary || {};
-        const label = t(toolSpec(record.tool)?.label || record.tool);
+        const modeName = win.AtlasSculptPreview.heightModeLabel(record.height_mode, t);
+        const label = modeName ? `${modeName} · ${win.AtlasUnits.format('length-m', record.target_m, { digits: 2 })}`
+          : t(toolSpec(record.tool)?.label || record.tool);
         const values = {
           tool: row.words ? `“${row.words}”`
             : record.fill === 'whole' ? `${label} · ${t('Whole region')}` : label,
@@ -1061,6 +1097,12 @@
       }
       if (id === 'continent-sculpt-straight') { settings.builtStraight = event.target.checked; return; }
       if (id === 'continent-sculpt-mirror') { setMirror(event.target.value); return; }
+      if (id === 'continent-sculpt-height-mode') {
+        settings.heightMode = event.target.value;
+        sync();
+        viewer.draw();
+        return;
+      }
       if (id === 'continent-sculpt-step') {
         if (event.target.value) settings.stepM = win.AtlasSculptPreview.terraceStepMetres(event.target.value);
         return;
@@ -1086,10 +1128,14 @@
         el('continent-sculpt-stamp-hardness-value').textContent = `${Math.round(settings.stampHardness * 100)}%`;
         return;
       }
-      if (id === 'continent-sculpt-size') settings.size = clamp(value, minRadius(current()), MAX_RADIUS_KM);
+      const physical = win.AtlasSculptPreview.readMeasure(event.target, NaN);
+      if (!Number.isFinite(physical)) return;
+      if (id === 'continent-sculpt-size') settings.size = clamp(physical, minRadius(current()), MAX_RADIUS_KM);
+      else if (id === 'continent-sculpt-river-width') settings.riverWidth = clamp(physical, 0, 1000);
+      else if (id === 'continent-sculpt-river-depth') settings.riverDepth = clamp(physical, 0, 500);
       else if (id === 'continent-sculpt-height' && tool === 'built_island') settings.builtHeight = clamp(value, 1, 120);
       else if (id === 'continent-sculpt-height') settings.height = clamp(value, 1, 6000);
-      else if (id === 'continent-sculpt-target') settings.target = clamp(value, -6000, 6000);
+      else if (id === 'continent-sculpt-target') settings.target = clamp(physical, -12000, 12000);
       else if (id === 'continent-sculpt-strength') settings.strength = clamp(value, 0.05, 1);
       viewer.draw();
     }
@@ -1203,6 +1249,7 @@
       doc.querySelector('[data-world-edit-map]')?.setAttribute('aria-expanded', 'true');
       viewer.stage()?.setAttribute('data-sculpt', 'on');
       sync();
+      levelPalette.sync(true);
       viewer.draw();
     }
 
@@ -1248,6 +1295,18 @@
       if (!active() || busy || event.button !== 0 || event.shiftKey) return false;
       const at = point(event);
       if (!at) return true;
+      if (event.altKey && win.AtlasSculptPreview.hasHeightMode(tool)) {
+        const height = ground?.heightAt(at.x, at.y)?.now;
+        if (Number.isFinite(height)) {
+          settings.target = Math.round(height * 100) / 100;
+          if (settings.heightMode === 'relative' && tool !== 'flatten') settings.heightMode = 'set';
+          sync();
+          say(t('Target height {height}', { height: win.AtlasUnits.format('length-m', height) }));
+        } else {
+          say(t('The terrain under the pointer is still loading'));
+        }
+        return true;
+      }
       if (isMove()) {
         beginMove(at);
         return true;
@@ -1406,6 +1465,8 @@
         radius_km: settings.size, hardness: 0.35,
         strength: toolSpec(strokeTool)?.terracePass ? 1 : settings.strength,
         delta_m: settings.height, target_m: settings.target,
+        ...(['raise', 'lower'].includes(strokeTool)
+          ? win.AtlasSculptPreview.heightTargetFields(settings.heightMode, settings.target) : {}),
         ...(strokeTool === 'reterrace' ? { step_m: settings.stepM, softness: settings.softness } : {}),
         ...(seed !== undefined ? { detail_seed: seed } : {}),
       };

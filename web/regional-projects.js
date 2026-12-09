@@ -67,6 +67,7 @@
     let sceneContextKey = '';
     let artPicker = null;
     let artPickerSignature = '';
+    let levelPalette = null;
     const ownedListeners = [];
 
     function listen(target, type, handler, options) {
@@ -216,7 +217,7 @@ function renderRegionalRefinement(project) {
 
 /* The Sculpt tool works on a fresh refinement only: it shapes the refined
    ground, and the world is never changed. */
-function renderRegionalSculpt(project) {
+function renderRegionalSculpt(project, localize = false) {
   const el = regionalProjectElements();
   const fresh = Boolean(freshRefinement(project));
   if (el.sculptTool) {
@@ -229,9 +230,39 @@ function renderRegionalSculpt(project) {
   const count = project?.refined_edits?.length || 0;
   if (el.sculptUndo) el.sculptUndo.disabled = !fresh || !count;
   if (el.sculptClear) el.sculptClear.disabled = !fresh || !count;
-  if (el.sculptHeight) el.sculptHeight.closest('label')?.classList.toggle('hidden', !['raise', 'lower'].includes(el.sculptBrush?.value || 'raise'));
+  const preview = globalThis.AtlasSculptPreview;
+  const mode = document.getElementById('region-sculpt-height-mode');
+  const target = document.getElementById('region-sculpt-target');
+  const paletteHost = document.getElementById('region-sculpt-levels');
+  const heightTool = ['raise', 'lower'].includes(el.sculptBrush?.value);
+  if (preview && mode) {
+    if (!mode.options.length || localize) {
+      const value = mode.value || 'relative';
+      mode.innerHTML = preview.heightModeOptions(t);
+      mode.value = value;
+    }
+    const relative = mode.value === 'relative';
+    mode.closest('label').classList.toggle('hidden', !heightTool);
+    el.sculptHeight.closest('label').classList.toggle('hidden', !heightTool || !relative);
+    target.closest('label').classList.toggle('hidden', !heightTool || relative);
+    paletteHost.hidden = !fresh || !heightTool || relative || state.activeRegionalProjectTool !== 'sculpt';
+    levelPalette ||= preview.createLevelPalette(paletteHost, {
+      t, worldId: () => state.activeWorldId, target: () => preview.readMeasure(target, 200),
+      choose: height => preview.measureInput(target, 'length-m', height, -12000, 12000),
+      say: message => setRegionalProjectStatus(message, true),
+    });
+    for (const [input, kind, fallback, min, max] of [
+      [el.sculptSize, 'distance-km', 25, 0.5, 400],
+      [el.sculptHeight, 'length-m', 300, 1, 3000],
+      [target, 'length-m', 200, -12000, 12000],
+    ]) {
+      preview.measureInput(input, kind, preview.readMeasure(input, fallback), min, max);
+    }
+    levelPalette.sync();
+  }
   if (el.sculptNote) {
     el.sculptNote.textContent = (count ? `${sculptSummary(project)}. ` : `${t('Press and drag on the map to paint a stroke.')} `)
+      + (heightTool ? `${t('Alt-click picks a height from the map.')} ` : '')
       + t('Only this working map changes. A world rebuild makes the refinement stale; the strokes are kept and laid on the ground again when you refine again.');
   }
 }
@@ -246,15 +277,20 @@ function sculptStrokeWidth(project, radiusKm) {
 
 function sculptBrush() {
   const el = regionalProjectElements();
+  const preview = globalThis.AtlasSculptPreview;
   const number = (input, fallback) => {
     const value = Number(input?.value);
     return Number.isFinite(value) && value > 0 ? value : fallback;
   };
+  const tool = el.sculptBrush?.value || 'raise';
   return {
-    tool: el.sculptBrush?.value || 'raise',
-    radius_km: number(el.sculptSize, 25),
-    delta_m: number(el.sculptHeight, 300),
+    tool,
+    radius_km: preview.readMeasure(el.sculptSize, 25),
+    delta_m: preview.readMeasure(el.sculptHeight, 300),
     strength: Math.min(1, number(el.sculptStrength, 60) / 100),
+    ...(['raise', 'lower'].includes(tool) ? preview.heightTargetFields(
+      document.getElementById('region-sculpt-height-mode').value,
+      preview.readMeasure(document.getElementById('region-sculpt-target'), 200)) : {}),
   };
 }
 
@@ -1092,6 +1128,7 @@ function setRegionalProjectTool(tool) {
   // Cancel control is the action that discards it, so tool exploration does
   // not carry a hidden cost.
   updateRegionalRouteDraftControls();
+  if (tool === 'sculpt') renderRegionalSculpt(activeRegionalProject());
   renderRegionalProjectMap();
 }
 
@@ -1341,6 +1378,9 @@ function setupRegionalProjects() {
     await sendRegionalSculpt({ action: 'clear_sculpt' }, el.sculptClear);
   });
   listen(el.sculptBrush, 'change', () => renderRegionalSculpt(activeRegionalProject()));
+  listen(document.getElementById('region-sculpt-height-mode'), 'change', () => renderRegionalSculpt(activeRegionalProject()));
+  listen(window, 'atlas:preferences-changed', () => renderRegionalSculpt(activeRegionalProject()));
+  listen(window, 'atlas:interface-language-changed', () => renderRegionalSculpt(activeRegionalProject(), true));
   listen(el.view, 'change', () => {
     const project = activeRegionalProject();
     if (project) { renderRegionalProjectMap(project); renderRegionalArtChoices(); }
@@ -1427,9 +1467,34 @@ function setupRegionalProjects() {
       if (!freshRefinement(project)) return;
       // Press and drag paints one stroke; it is sent when the press ends.
       event.preventDefault();
+      const point = regionalProjectCoordinate(event, project, el.overlay);
+      if (event.altKey && ['raise', 'lower'].includes(el.sculptBrush.value)) {
+        const world = state.activeWorldId;
+        try {
+          const response = await fetch(`/api/worlds/${encodeURIComponent(world)}/refined-sculpt-height`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ project_id: project.id, lon: point[0], lat: point[1] }),
+          });
+          const data = await response.json();
+          if (world !== state.activeWorldId || activeRegionalProject()?.id !== project.id) return;
+          if (!response.ok || !Number.isFinite(data.height_m)) throw new Error();
+          const mode = document.getElementById('region-sculpt-height-mode');
+          if (mode.value === 'relative') mode.value = 'set';
+          globalThis.AtlasSculptPreview.measureInput(document.getElementById('region-sculpt-target'),
+            'length-m', Math.round(data.height_m * 100) / 100, -12000, 12000);
+          renderRegionalSculpt(project);
+          setRegionalProjectStatus(t('Target height {height}', {
+            height: globalThis.AtlasUnits.format('length-m', data.height_m) }));
+        } catch (_) {
+          if (world === state.activeWorldId && activeRegionalProject()?.id === project.id) {
+            setRegionalProjectStatus(t('The ground under the brush could not be read.'), true);
+          }
+        }
+        return;
+      }
       el.overlay.setPointerCapture?.(event.pointerId);
       state.regionalSculptStroke = { pointerId: event.pointerId, project: project.id,
-        brush: sculptBrush(), path: [regionalProjectCoordinate(event, project, el.overlay)] };
+        brush: sculptBrush(), path: [point] };
       renderRegionalProjectMap(project);
       return;
     }

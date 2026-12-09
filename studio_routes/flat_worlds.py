@@ -556,7 +556,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import", "story-canvases",
-                                "climate-compare"}) | NATION_ACTIONS | TRAVEL_ACTIONS
+                                "climate-compare", "sculpt-levels"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
     "world_tools": RENDER_TOOLS,
     "jobs": frozenset({"flat-sculpt", "duplicate", "history/run", "render-studio/render"})

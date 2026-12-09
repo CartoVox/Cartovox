@@ -103,6 +103,10 @@
 }
 #editor-toolbar .sculpt-control-grid .sculpt-target-control { grid-template-columns: minmax(0, 1fr) auto auto; }
 #editor-toolbar .sculpt-control-grid .sculpt-target-control > label { grid-column: 1 / -1; }
+.sculpt-height-levels { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-1); }
+.sculpt-height-levels[hidden] { display: none; }
+.sculpt-height-levels label { display: grid; flex: 1 1 100%; min-width: 0; gap: var(--space-1); }
+.sculpt-height-levels button { white-space: normal; min-width: 0; }
 #editor-toolbar .settlement-authoring-control { grid-template-columns: minmax(0, 1fr); }
 #editor-toolbar .sculpt-control-grid > *,
 #editor-toolbar :is(.road-authoring-control, .realms-form) { min-width: 0; grid-template-columns: minmax(0, 1fr); }

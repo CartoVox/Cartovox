@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from . import coast_lasso, sculpt_terrace
+from . import coast_lasso, sculpt_height, sculpt_terrace
 from .ui_text import Text
 
 
@@ -336,6 +336,7 @@ def validate_stroke(operation: Mapping[str, Any], *,
         "polygon_falloff": polygon_falloff,
         "seed": detail_seed(operation),
     }
+    params.update(sculpt_height.target_fields(operation, tool))
     if tool == "crater":
         # One centre and its own settings (world/craters.py); it moves the
         # ground wherever it lies, land or sea.
@@ -739,6 +740,8 @@ def apply_stroke(grid, out: np.ndarray, operation: Mapping[str, Any],
     elif tool == coast_lasso.TOOL:
         new = coast_lasso.heights(params, h, w, grid.xyz[first:last + 1][selected],
                                   grid.radius_km)
+    elif params.get("height_mode"):
+        new = h + sculpt_height.height_gap(h, params["height_mode"], params["target_m"]) * w * strength
     elif tool == "raise":
         new = h + w * abs(delta)
     elif tool == "lower":

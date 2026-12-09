@@ -193,6 +193,7 @@ class MapEditor {
     this._requests = new Set();
     this.activeTool = 'view';
     this.brushRadiusKm = 250;
+    this.brushHeightMode = 'relative';
     this.brushIntensityM = 1800;
     this.brushBearingDeg = 45;
     this.brushStrength = 0.8;
@@ -740,8 +741,29 @@ class MapEditor {
     this.listen(document.getElementById('editor-scale-slider'),
       'input', event => this.setBrushScaleKm(
         this.sliderValue(event.target), { fromSlider: true }));
+    const sculpt = window.AtlasSculptPreview;
     this.listen(document.getElementById('editor-target-input'),
-      'change', event => this.setBrushTargetM(event.target.value, { manual: true }));
+      'change', event => this.setBrushTargetM(sculpt.readMeasure(event.target, this.brushTargetM), { manual: true }));
+    const heightMode = document.getElementById('editor-height-mode');
+    const localizeModes = () => {
+      heightMode.innerHTML = sculpt.heightModeOptions(editorText);
+      heightMode.value = this.brushHeightMode;
+    };
+    localizeModes();
+    this.listen(heightMode, 'change', () => {
+      this.brushHeightMode = heightMode.value;
+      this.updateToolControls();
+      this.brushChanged();
+    });
+    this.levelPalette = sculpt.createLevelPalette(document.getElementById('editor-sculpt-levels'), {
+      t: editorText, worldId: () => this.currentWorldId, target: () => this.brushTargetM,
+      choose: height => this.setBrushTargetM(height, { manual: true }),
+      say: message => this.flashProblem(message),
+    });
+    this.listen(window, 'atlas:interface-language-changed', () => {
+      localizeModes();
+      this.levelPalette.sync();
+    });
     this.listen(document.getElementById('editor-settlement-fit'),
       'change', () => this.refreshSettlementFit());
     this.listen(document.getElementById('editor-realm-found'),
@@ -1233,6 +1255,7 @@ class MapEditor {
     for (const id of ['river-meander', 'river-valley-width', 'river-cut-depth']) {
       this.listen(document.getElementById(id), 'input', () => this.renderRiverDimensions());
     }
+    this.listen(document.getElementById('river-draw-valley'), 'change', () => this.renderRiverLineMode());
     this.listen(document.getElementById('river-meander'), 'change', () => {
       if (this.gesture?.source) this.suggestRiverAt(this.gesture.source);
     });
@@ -1267,7 +1290,18 @@ class MapEditor {
       'distance-km', this.brushRadiusKm, 0);
     if (intensity) intensity.textContent = editorDisplayUnit(
       'length-m', this.brushIntensityM, 0);
+    const blend = document.getElementById('editor-blend-val');
+    if (blend) blend.textContent = this.brushBlendKm
+      ? editorDisplayUnit('distance-km', this.brushBlendKm) : editorText('Hard edge');
+    const grain = document.getElementById('editor-scale-val');
+    if (grain) grain.textContent = this.brushScaleKm
+      ? editorDisplayUnit('distance-km', this.brushScaleKm) : editorText('Follows brush');
+    if (this.activeTool === 'mountain-guide') this.renderMountainGuidePanel();
     this.renderTerraceSettings();
+    this.renderBrushTarget();
+    const svgSize = document.getElementById('editor-island-svg-size');
+    if (svgSize) window.AtlasSculptPreview?.measureInput(svgSize, 'distance-km', this.svgIslandAcrossKm(), 1, 20000);
+    this.levelPalette?.sync();
     if (this.activeTool === 'coast-lasso') this.coastLassoSettings();
     this.renderPendingList();
     this.renderPreviewSummary();
@@ -1422,7 +1456,8 @@ class MapEditor {
   /** The tool a stroke actually uses: Alt inverts the ones that invert. */
   effectiveBrushTool() {
     const profile = window.AtlasSculptPreview?.toolProfile(this.activeTool);
-    return this.altHeld && profile?.invert ? profile.invert : this.activeTool;
+    return this.altHeld && profile?.invert
+      && !(this.hasRelativeHeightTool() && this.brushHeightMode !== 'relative') ? profile.invert : this.activeTool;
   }
 
   /** How the active brush is drawn. A cliff rises beside a line, so it has
@@ -1448,6 +1483,7 @@ class MapEditor {
       strength: this.brushStrength,
       hardness: this.brushHardness,
       targetM: target,
+      heightMode: this.hasRelativeHeightTool(tool) ? this.brushHeightMode : 'relative',
       stepM: this.brushStepM,
       terraceStepM: this.terraceStepM,
       terraceSoftness: this.terraceSoftness,
@@ -1461,7 +1497,12 @@ class MapEditor {
     };
   }
 
+  hasRelativeHeightTool(tool = this.activeTool) {
+    return tool === 'raise' || tool === 'lower';
+  }
+
   toolHasTarget(tool = this.activeTool) {
+    if (this.hasRelativeHeightTool(tool)) return this.brushHeightMode !== 'relative';
     return Boolean(window.AtlasSculptPreview?.toolProfile(tool)
       ?.controls?.includes('target'));
   }
@@ -1502,6 +1543,17 @@ class MapEditor {
       };
     }
     const controls = new Set(profile.controls || []);
+    if (this.hasRelativeHeightTool()) {
+      controls.add('height-mode');
+      if (this.brushHeightMode !== 'relative') {
+        controls.delete('intensity');
+        controls.add('strength');
+        controls.add('target');
+      }
+    }
+    if ((this.hasRelativeHeightTool() || this.activeTool === 'flatten') && controls.has('target')) {
+      controls.add('height-palette');
+    }
     // A trail states its own direction. The direction control only shapes the
     // single-peak case, so it stops asking once a second peak is down.
     if (profile.path && (this.gesture?.nodes?.length || 0) >= 2) {
@@ -1567,6 +1619,7 @@ class MapEditor {
       .forEach(control => {
         control.hidden = !controls.has(control.dataset.sculptControl);
       });
+    this.levelPalette?.sync();
     if (controls.has('coast-lasso')) this.coastLassoSettings();
     // A caldera's depth is a share of its summit; the other craters' depths
     // follow their size.
@@ -2166,12 +2219,16 @@ class MapEditor {
     return this.brushScaleKm;
   }
 
+  renderBrushTarget() {
+    const input = document.getElementById('editor-target-input');
+    if (input) window.AtlasSculptPreview?.measureInput(input, 'length-m', this.brushTargetM, -12000, 12000);
+  }
+
   setBrushTargetM(value, options = {}) {
     const number = Number(value);
     if (!Number.isFinite(number)) return this.brushTargetM;
-    this.brushTargetM = Math.max(-11000, Math.min(9000, Math.round(number)));
-    const input = document.getElementById('editor-target-input');
-    if (input && document.activeElement !== input) input.value = String(this.brushTargetM);
+    this.brushTargetM = Math.max(-12000, Math.min(12000, Math.round(number * 100) / 100));
+    this.renderBrushTarget();
     if (options.manual && this.activeTool === 'flatten') {
       // Typing a height means "this height", not "wherever I start".
       this.brushTargetAuto = false;
@@ -2235,7 +2292,12 @@ class MapEditor {
       this.flashFeedback(editorText('The terrain under the pointer is still loading'));
       return;
     }
+    if (this.hasRelativeHeightTool() && this.brushHeightMode === 'relative') {
+      this.brushHeightMode = 'set';
+      document.getElementById('editor-height-mode').value = 'set';
+    }
     this.setBrushTargetM(height, { manual: true });
+    this.updateToolControls();
     this.flashFeedback(editorText('Target height {height}', { height: editorDisplayUnit('length-m', height, 0) }));
   }
 
@@ -2974,7 +3036,7 @@ class MapEditor {
 
   /** The size the drawing is placed at with a plain click, in km across. */
   svgIslandAcrossKm() {
-    const value = Number(document.getElementById('editor-island-svg-size')?.value);
+    const value = window.AtlasSculptPreview.readMeasure(document.getElementById('editor-island-svg-size'), 400);
     return Number.isFinite(value) && value > 0 ? Math.min(20000, Math.max(1, value)) : 400;
   }
 
@@ -3045,7 +3107,7 @@ class MapEditor {
     if (gesture.dragged) {
       const size = document.getElementById('editor-island-svg-size');
       const turn = document.getElementById('editor-island-svg-turn');
-      if (size) size.value = String(Math.round(gesture.acrossKm));
+      if (size) window.AtlasSculptPreview.measureInput(size, 'distance-km', Math.round(gesture.acrossKm), 1, 20000);
       if (turn) turn.value = String(Math.round(gesture.turnDeg));
     }
     this.flashFeedback(refused
@@ -4342,12 +4404,23 @@ class MapEditor {
       return;
     }
     if (this.eyedropperArmed
+        || (event.altKey && (this.hasRelativeHeightTool() || this.activeTool === 'flatten')
+          && (!this.hasRelativeHeightTool() || this.brushHeightMode !== 'relative'))
         || ((event.ctrlKey || event.metaKey) && this.toolHasTarget())) {
       const point = this.mapCoordinate(event, true);
       event.preventDefault();
       event.stopPropagation();
       this.suppressNextMapClick();
       if (point) this.sampleTargetAt(point);
+      return;
+    }
+    if (event.altKey && this.hasRelativeHeightTool() && !this.gesture && !this._heightPickDragging) {
+      const point = this.mapCoordinate(event, true);
+      if (!point) return;
+      event.preventDefault();
+      event.stopPropagation();
+      this.capturePointer(event);
+      this._heightPickPress = { event, point, tool: this.activeTool };
       return;
     }
     if (this.activeTool === 'move-island') {
@@ -4609,6 +4682,15 @@ class MapEditor {
 
   handleGestureMove(event) {
     if (event.pointerType === 'pen') this.notePen();
+    const press = this._heightPickPress;
+    if (press?.event.pointerId === event.pointerId) {
+      if (Math.hypot(event.clientX - press.event.clientX, event.clientY - press.event.clientY) <= GESTURE_MOVE_PX) return;
+      this._heightPickPress = null;
+      if (press.tool !== this.activeTool) return;
+      this._heightPickDragging = true;
+      try { this.handleMapPointerDown(press.event); }
+      finally { this._heightPickDragging = false; }
+    }
     if (this._selectionPointerStart && Math.hypot(
         event.clientX - this._selectionPointerStart.x,
         event.clientY - this._selectionPointerStart.y) > GESTURE_MOVE_PX) {
@@ -4787,6 +4869,13 @@ class MapEditor {
   }
 
   handleGestureRelease(event) {
+    const press = this._heightPickPress;
+    if (press && press.event.pointerId === event?.pointerId) {
+      this._heightPickPress = null;
+      this.suppressNextMapClick();
+      if (event.type !== 'pointercancel' && press.tool === this.activeTool) this.sampleTargetAt(press.point);
+      return;
+    }
     if (this._selectionPointerStart && (!event || event.button === 0)) {
       if (this._selectionPointerStart.moved) this.suppressNextMapClick();
       this._selectionPointerStart = null;
@@ -8527,10 +8616,12 @@ class MapEditor {
         button.textContent = `${index + 1} · ${this.stampLabel(operation)}`;
         button.title = editorText('Show the stamp');
       } else if (operation.mode === 'stroke') {
-        const toolName = editorText(this.strokeToolName(operation.tool));
+        const modeName = preview.heightModeLabel(operation.height_mode, editorText);
+        const toolName = modeName || editorText(this.strokeToolName(operation.tool));
         const length = planet && operation.path?.length > 1
           ? window.AtlasMapGeometry.pathDistanceKm(operation.path, planet) : 0;
-        const change = ['raise', 'lower', 'mountains', 'noise'].includes(operation.tool)
+        const change = modeName ? ` · ${editorDisplayUnit('length-m', operation.target_m, 2)}`
+          : ['raise', 'lower', 'mountains', 'noise'].includes(operation.tool)
           ? ` · ${editorDisplayUnit('length-m',
             (operation.tool === 'lower' ? -1 : 1) * Number(operation.delta_m || 0), 0,
             { sign: operation.tool !== 'noise' })}`
@@ -10517,7 +10608,9 @@ class MapEditor {
     const suggest = this.suggestingRiver();
     document.getElementById('river-route-source').hidden = !suggest;
     document.getElementById('river-route-parent-label').hidden = this.riverLineMode() !== 'suggest-branch';
-    document.getElementById('river-valley-controls').hidden = !suggest && !this.gesture?.shaped;
+    const carve = document.getElementById('river-draw-valley');
+    document.getElementById('river-draw-valley-label').hidden = removing || suggest;
+    document.getElementById('river-valley-controls').hidden = removing || (!suggest && !carve.checked);
     this.renderRiverChoices();
     this.renderRiverDimensions();
     for (const id of ['editor-river-line-name']) {
@@ -10527,7 +10620,7 @@ class MapEditor {
       if (label) label.hidden = removing;
     }
     const keep = document.querySelector('label[for="editor-river-line-keep"]');
-    if (keep) keep.hidden = removing || suggest || Boolean(this.gesture?.shaped);
+    if (keep) keep.hidden = removing || suggest || carve.checked;
   }
 
   /** Take one branch of a river away (world/river_branches.py): the saved
@@ -10779,7 +10872,7 @@ class MapEditor {
     }
     if (gesture.saving) return;
     const lifecycle = this._lifecycleEpoch;
-    const shaped = gesture.source || gesture.shaped;
+    const shaped = Boolean(gesture.source || document.getElementById('river-draw-valley').checked);
     const keep = !shaped && Boolean(document.getElementById('editor-river-line-keep')?.checked);
     gesture.saving = true;
     this.flashFeedback(editorText('Checking the line against the river systems…'));
@@ -10828,10 +10921,10 @@ class MapEditor {
         return;
       }
     }
-    this.saveRiverLine(gesture, check, keep);
+    this.saveRiverLine(gesture, check, keep, shaped);
   }
 
-  saveRiverLine(gesture, check, keep) {
+  saveRiverLine(gesture, check, keep, shaped = Boolean(gesture.source)) {
     const api = this.riverLineApi();
     const nameInput = document.getElementById('editor-river-line-name');
     const name = String(nameInput?.value || '').trim();
@@ -10850,7 +10943,7 @@ class MapEditor {
       points, lat: middle.lat, lon: middle.lon,
       geometry: { type: 'Point', coordinates: [middle.lon, middle.lat] },
     };
-    if (gesture.source || gesture.shaped) {
+    if (shaped) {
       record.valley_width_km = Number(document.getElementById('river-valley-width').value);
       record.cut_depth_m = Number(document.getElementById('river-cut-depth').value);
     }
@@ -10924,12 +11017,14 @@ class MapEditor {
     const mode = document.getElementById('editor-river-line-mode');
     if (mode) mode.value = operation.branch ? 'add-branch' : 'line';
     this.gesture = {
-      shaped: operation.valley_width_km !== undefined, parentId: this.riverParent(operation.branch?.parent_id)?.id,
+      parentId: this.riverParent(operation.branch?.parent_id)?.id,
       tool: 'river-line', phase: 'road', replaces: String(operation.id), current: null,
       points: this.routePath(operation.points).map(point => ({
         lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) })),
     };
-    if (this.gesture.shaped) {
+    const carve = document.getElementById('river-draw-valley');
+    carve.checked = operation.valley_width_km !== undefined;
+    if (carve.checked) {
       document.getElementById('river-valley-width').value = operation.valley_width_km;
       document.getElementById('river-cut-depth').value = operation.cut_depth_m;
     }

@@ -4011,8 +4011,8 @@
                           <input type="file" id="editor-island-svg-file" accept=".svg,image/svg+xml" hidden>
                           <output id="editor-island-svg-status" aria-live="polite"></output>
                         </div>
-                        <label for="editor-island-svg-size" title="How far the drawing's longer side reaches on the ground when you click to place it; a drag sets it to the pointer instead" data-i18n="Across (km)" data-i18n-attrs="title">Across (km)</label>
-                        <input type="number" id="editor-island-svg-size" min="1" max="20000" step="0.001" value="400">
+                        <label for="editor-island-svg-size" title="How far the drawing's longer side reaches on the ground when you click to place it; a drag sets it to the pointer instead" data-i18n-attrs="title"><span data-i18n="Across">Across</span> (<span data-sculpt-unit>km</span>)</label>
+                        <input type="number" id="editor-island-svg-size" min="1" max="20000" step="any" value="400">
                         <label for="editor-island-svg-turn" title="How far the drawing is turned clockwise from north; a drag turns it to the pointer instead" data-i18n="Turn (°)" data-i18n-attrs="title">Turn (°)</label>
                         <input type="number" id="editor-island-svg-turn" min="0" max="359" step="0.001" value="0">
                       </div>
@@ -4127,16 +4127,21 @@
                         <input type="range" id="editor-hardness-slider" min="0" max="1" step="0.05" value="0.35">
                         <output id="editor-hardness-val">35%</output>
                       </label>
+                      <label class="slider" data-sculpt-control="height-mode" hidden>
+                        <span data-i18n="Height mode">Height mode</span>
+                        <select id="editor-height-mode"></select>
+                      </label>
                       <div class="slider sculpt-target-control" data-sculpt-control="target" hidden>
                         <label for="editor-target-input" title="The height this brush moves the ground toward" data-i18n="Target" data-i18n-attrs="title">Target</label>
                         <input type="number" id="editor-target-input" step="0.001" min="-11000" max="9000" value="200">
-                        <span class="sculpt-target-unit">m</span>
+                        <span class="sculpt-target-unit" data-sculpt-unit>m</span>
                         <button type="button" id="btn-sculpt-eyedropper" class="btn btn-ghost btn-sm"
-                                aria-pressed="false" title="Pick the height from the map (or Ctrl-click with the brush)" data-i18n="Pick" data-i18n-attrs="title">Pick</button>
+                                aria-pressed="false" title="Alt-click or use Pick to take a height from the map." data-i18n="Pick" data-i18n-attrs="title">Pick</button>
                         <label class="sculpt-inline-check" title="Flatten to the height where each stroke starts instead of the Target" data-i18n-attrs="title">
                           <input type="checkbox" id="editor-target-auto"> <span data-i18n="From stroke start">From stroke start</span>
                         </label>
                       </div>
+                      <div id="editor-sculpt-levels" class="sculpt-height-levels" data-sculpt-control="height-palette" hidden></div>
                       <div class="slider" data-sculpt-control="overwrite" hidden>
                         <label class="sculpt-inline-check" title="Replace the ground instead of building on it: the brush sets it to the Target, higher ground included, and an island clears the old coast round it. One step, one Undo." data-i18n-attrs="title">
                           <input type="checkbox" id="editor-overwrite"> <span data-i18n="Overwrite">Overwrite</span>
@@ -4314,6 +4319,10 @@
                           <label for="river-meander"><span data-i18n="Meander">Meander</span> <output id="river-meander-value" for="river-meander"></output></label>
                           <input id="river-meander" type="range" min="0" max="100" step="5" value="25">
                         </div>
+                        <label class="sculpt-inline-check" id="river-draw-valley-label" hidden>
+                          <input id="river-draw-valley" type="checkbox">
+                          <span data-i18n="Carve a valley">Carve a valley</span>
+                        </label>
                         <div class="river-route-fields" id="river-valley-controls" hidden>
                           <label for="river-valley-width"><span data-i18n="Valley width">Valley width</span> <output id="river-valley-width-value" for="river-valley-width"></output></label>
                           <input id="river-valley-width" type="range" min="0" max="1000" step="5" value="100">
@@ -5773,10 +5782,16 @@
                     <option value="land" data-i18n="Paint land">Paint land</option>
                     <option value="sea" data-i18n="Paint sea">Paint sea</option>
                   </select></label>
-                <label><span data-i18n="Brush reach, km">Brush reach, km</span>
+                <label><span><span data-i18n="Brush radius">Brush radius</span> (<span data-sculpt-unit>km</span>)</span>
                   <input id="flat-sculpt-radius" type="number" min="10" max="5000" step="0.001" value="300" inputmode="decimal"></label>
-                <label><span data-i18n="Height change, m">Height change, m</span>
+                <label id="flat-sculpt-height-mode-field"><span data-i18n="Height mode">Height mode</span>
+                  <select id="flat-sculpt-height-mode"></select></label>
+                <label id="flat-sculpt-amount-field"><span><span data-i18n="Height change">Height change</span> (<span data-sculpt-unit>m</span>)</span>
                   <input id="flat-sculpt-amount" type="number" min="10" max="6000" step="0.001" value="800" inputmode="decimal"></label>
+                <label id="flat-sculpt-target-field" hidden><span><span data-i18n="Target">Target</span> (<span data-sculpt-unit>m</span>)</span>
+                  <input id="flat-sculpt-target" type="number" value="200"></label>
+                <div id="flat-sculpt-levels" class="sculpt-height-levels" hidden></div>
+                <p id="flat-sculpt-pick-hint" class="side-note" hidden data-i18n="Alt-click picks a height from the map.">Alt-click picks a height from the map.</p>
                 <div class="flat-sculpt-buttons">
                   <button type="button" id="flat-sculpt-place" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Place marks">Place marks</button>
                   <button type="button" id="flat-sculpt-undo" class="btn btn-ghost btn-sm" data-i18n="Undo last mark">Undo last mark</button>
@@ -7489,12 +7504,19 @@
                     <option value="smooth" data-i18n="Smooth">Smooth</option>
                   </select>
                 </label>
-                <label class="travel-field"><span data-i18n="Brush radius (km)">Brush radius (km)</span>
+                <label class="travel-field"><span><span data-i18n="Brush radius">Brush radius</span> (<span data-sculpt-unit>km</span>)</span>
                   <input id="region-sculpt-size" type="number" min="0.5" max="400" step="0.001" value="25">
                 </label>
-                <label class="travel-field"><span data-i18n="Height (m)">Height (m)</span>
+                <label class="travel-field" id="region-sculpt-height-mode-field"><span data-i18n="Height mode">Height mode</span>
+                  <select id="region-sculpt-height-mode"></select>
+                </label>
+                <label class="travel-field"><span><span data-i18n="Height change">Height change</span> (<span data-sculpt-unit>m</span>)</span>
                   <input id="region-sculpt-height" type="number" min="1" max="3000" step="0.001" value="300">
                 </label>
+                <label class="travel-field hidden" id="region-sculpt-target-field"><span><span data-i18n="Target">Target</span> (<span data-sculpt-unit>m</span>)</span>
+                  <input id="region-sculpt-target" type="number" value="200">
+                </label>
+                <div id="region-sculpt-levels" class="sculpt-height-levels" hidden></div>
                 <label class="travel-field"><span data-i18n="Strength (%)">Strength (%)</span>
                   <input id="region-sculpt-strength" type="range" min="5" max="100" step="5" value="60">
                 </label>

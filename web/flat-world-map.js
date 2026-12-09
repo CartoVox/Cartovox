@@ -267,6 +267,7 @@
       out.lat = Number(mark.lat);
       out.lon = Number(mark.lon);
     }
+    if (mark.height_mode) Object.assign(out, { height_mode: mark.height_mode, target_m: mark.target_m });
     return out;
   }
 
@@ -274,6 +275,8 @@
     const el = id => doc.getElementById(id);
     const bridge = () => win.AtlasEditorBridge || null;
     const geometry = () => win.AtlasMapGeometry || null;
+    const preview = () => win.AtlasSculptPreview;
+    let levelPalette = null;
     let world = null;
     let card = null;
     let saved = [];
@@ -686,16 +689,51 @@
         button.textContent = placing ? t('Stop placing marks') : t('Place marks');
       }
       doc.body?.classList?.toggle('flat-sculpt-placing', placing);
+      renderHeightControls();
+    }
+
+    function renderHeightControls(refresh = false) {
+      if (!preview()) return;
+      levelPalette ||= preview().createLevelPalette(el('flat-sculpt-levels'), {
+        t, worldId: () => world?.id,
+        target: () => preview().readMeasure(el('flat-sculpt-target'), 200),
+        choose: height => preview().measureInput(el('flat-sculpt-target'), 'length-m', height, -12000, 12000),
+        say: status,
+      });
+      const height = ['raise', 'lower'].includes(el('flat-sculpt-mode').value);
+      const mode = el('flat-sculpt-height-mode');
+      if (!mode.options.length || refresh) {
+        const value = mode.value || 'relative';
+        mode.innerHTML = preview().heightModeOptions(t);
+        mode.value = value;
+      }
+      const relative = mode.value === 'relative';
+      el('flat-sculpt-height-mode-field').hidden = !height;
+      el('flat-sculpt-amount-field').hidden = height && !relative;
+      el('flat-sculpt-target-field').hidden = !height || relative;
+      el('flat-sculpt-levels').hidden = !height || relative || !open();
+      el('flat-sculpt-pick-hint').hidden = !height || !placing;
+      for (const [id, kind, fallback, min, max] of [
+        ['radius', 'distance-km', 300, 10, 5000],
+        ['amount', 'length-m', 800, 10, 6000],
+        ['target', 'length-m', 200, -12000, 12000],
+      ]) {
+        const input = el(`flat-sculpt-${id}`);
+        preview().measureInput(input, kind, preview().readMeasure(input, fallback), min, max);
+      }
+      levelPalette.sync(refresh);
     }
 
     function brush() {
       const mode = el('flat-sculpt-mode')?.value;
-      const radius = Number(el('flat-sculpt-radius')?.value);
-      const amount = Number(el('flat-sculpt-amount')?.value);
+      const radius = preview().readMeasure(el('flat-sculpt-radius'), 300);
+      const amount = preview().readMeasure(el('flat-sculpt-amount'), 800);
       return {
         mode: MODES.includes(mode) ? mode : 'raise',
         radius_km: Number.isFinite(radius) && radius > 0 ? radius : 300,
         amount_m: Number.isFinite(amount) && amount > 0 ? amount : 800,
+        ...(['raise', 'lower'].includes(mode) ? preview().heightTargetFields(
+          el('flat-sculpt-height-mode').value, preview().readMeasure(el('flat-sculpt-target'), 200)) : {}),
       };
     }
 
@@ -705,7 +743,7 @@
 
     /* A click on the map while placing marks puts one down there instead of
        opening the cell inspector. */
-    function onClick(event) {
+    async function onClick(event) {
       if (!placing || !open() || win.AtlasMapInteractions?.mapEventTargetsInterface(event)) return;
       const image = el('active-map-img');
       if (!image || !event.target?.closest?.('#map-viewport')) return;
@@ -715,6 +753,25 @@
       if (!point) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (event.altKey && ['raise', 'lower'].includes(el('flat-sculpt-mode').value)) {
+        const id = world.id;
+        try {
+          const url = `/api/worlds/${encodeURIComponent(id)}/cell?${new URLSearchParams(point)}`;
+          const response = await win.fetch(url);
+          const cell = await response.json();
+          if (id !== world?.id || !placing) return;
+          const height = cell.surface?.elevation_m;
+          if (!response.ok || cell.surface?.kind === 'void' || !Number.isFinite(height)) throw new Error();
+          const mode = el('flat-sculpt-height-mode');
+          if (mode.value === 'relative') mode.value = 'set';
+          preview().measureInput(el('flat-sculpt-target'), 'length-m', height, -12000, 12000);
+          renderHeightControls();
+          status(t('Target height {height}', { height: Units.format('length-m', height) }));
+        } catch (_) {
+          if (id === world?.id) status(t('The ground under the brush could not be read.'), 'error');
+        }
+        return;
+      }
       added.push({ ...brush(), lat: point.lat, lon: point.lon });
       renderMarks();
     }
@@ -908,12 +965,17 @@
       }
       useScale(Boolean(world));
       renderCard();
+      renderHeightControls(true);
       win.AtlasMapScale?.instance?.schedule?.();
       win.AtlasFlatWorld3d?.instance?.worldOpened?.(world, card);
       win.AtlasTorusMap?.instance?.worldOpened?.(world, card);
     }
 
     function init() {
+      for (const id of ['flat-sculpt-mode', 'flat-sculpt-height-mode']) {
+        el(id)?.addEventListener('change', () => renderHeightControls());
+      }
+      win.addEventListener?.('atlas:preferences-changed', () => renderHeightControls());
       doc.addEventListener?.('cartovox:map-turned', () => {
         if (card?.ringworld || card?.torus) { renderMarks(); renderNight(); }
       });
@@ -973,7 +1035,10 @@
         renderMarks();
         renderNight();
       });
-      win.addEventListener?.('atlas:interface-language-changed', () => { if (open()) renderCard(); });
+      win.addEventListener?.('atlas:interface-language-changed', () => {
+        if (open()) renderCard();
+        renderHeightControls(true);
+      });
     }
 
     return Object.freeze({

@@ -80,7 +80,7 @@ AUTHORED_FILES = frozenset({
     "custom_pois.json", "historical_maps.json", "notes.md", "world_hotspots.json",
     "lexicon.json", "history_pins.json", "historical_map.json",
     "map_measurements.json", "world_tour.json", "map_sketches.json", "story_canvases.json", "deposit_edits.json",
-    "atlas_label_edits.json", "own_regions.json", "atlas_plate_edits.json",
+    "atlas_label_edits.json", "own_regions.json", "atlas_plate_edits.json", "sculpt_levels.json",
     # The author's choices for the maps of moons and planets (world/body_maps.py).
     "body_maps.json",
 })

@@ -66,7 +66,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from . import coast_lasso, sculpt_terrace
+from . import coast_lasso, sculpt_height, sculpt_terrace
 from .ui_text import Text
 from .sculpt_stroke import (KEEP_COAST_MARGIN_M, MIN_PRESSURE_SIZE, MIN_RADIUS_KM,
                             SMOOTH_LENGTH_SHARE,
@@ -454,6 +454,8 @@ def stroke_ground(params: Mapping[str, Any], z: np.ndarray, lat: np.ndarray, lon
     elif tool == coast_lasso.TOOL:
         new = coast_lasso.heights(params, h, w, _unit(lat[selected], lon[selected]),
                                   params["planet_radius_km"])
+    elif params.get("height_mode"):
+        new = h + sculpt_height.height_gap(h, params["height_mode"], params["target_m"]) * w * strength
     elif tool in ("raise", "cliff"):
         new = h + w * abs(delta)
     elif tool == "lower":

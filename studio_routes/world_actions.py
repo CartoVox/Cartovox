@@ -1274,6 +1274,34 @@ def post_feature_terrain_operation(_world_id: str, world_dir: str,
     ))
 
 
+def post_sculpt_levels(_world_id: str, world_dir: str, body: Body,
+                       _context: Context) -> JsonResponse:
+    from world.sculpt_height import palette
+    try:
+        return JsonResponse({"levels_m": palette(world_dir, body.get("action", "read"),
+                                                  body.get("level_m"))})
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+    except OSError as exc:
+        return JsonResponse(error_body(exc), 503)
+
+
+def post_refined_sculpt_height(_world_id: str, world_dir: str, body: Body,
+                               _context: Context) -> JsonResponse:
+    from world.regional_projects import load_regional_projects
+    from world.regional_refinement import refined_height_at
+    projects = load_regional_projects(world_dir, decorate=False)["projects"]
+    project = next((row for row in projects if row["id"] == body.get("project_id")), None)
+    if project is not None:
+        try:
+            height = refined_height_at(world_dir, project, float(body.get("lon")), float(body.get("lat")))
+            if height is not None:
+                return JsonResponse({"height_m": height})
+        except (OSError, TypeError, ValueError):
+            pass
+    return JsonResponse(error_body(Text("The ground under the brush could not be read.")), 404)
+
+
 def post_sculpt_review(world_id: str, world_dir: str, body: Body,
                        _context: Context) -> JsonResponse:
     from world.sculpt_review import review_world
@@ -1809,6 +1837,10 @@ WORLD_ACTION_ROUTES = (
                  "river-branch-check", post_river_branch_check),
     _world_route("/api/worlds/{world_id}/lake-suggestions",
                  "lake-suggestions", post_lake_suggestions),
+    _world_route("/api/worlds/{world_id}/sculpt-levels", "sculpt-levels",
+                 post_sculpt_levels),
+    _world_route("/api/worlds/{world_id}/refined-sculpt-height", "refined-sculpt-height",
+                 post_refined_sculpt_height),
     _world_route("/api/worlds/{world_id}/sculpt-review", "sculpt-review",
                  post_sculpt_review),
     _world_route("/api/worlds/{world_id}/sculpt-preview", "sculpt-preview",

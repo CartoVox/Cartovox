@@ -445,9 +445,11 @@ def clean_mark(raw) -> Dict[str, Any]:
         raise ValueError(Text("A sculpt mark needs a place and a size")) from None
     if not all(math.isfinite(value) for value in (x_km, y_km, radius_km, amount_m)):
         raise ValueError(Text("A sculpt mark needs a place and a size"))
+    from .sculpt_height import target_fields
     return {"mode": mode, "x_km": round(x_km, 3), "y_km": round(y_km, 3),
             "radius_km": round(float(np.clip(radius_km, *SCULPT_RADIUS_KM)), 3),
-            "amount_m": round(float(np.clip(amount_m, *SCULPT_AMOUNT_M)), 1)}
+            "amount_m": round(float(np.clip(amount_m, *SCULPT_AMOUNT_M)), 1),
+            **target_fields(raw, mode)}
 
 
 def sculpt_marks(world_dir: str) -> list:
@@ -493,6 +495,7 @@ def apply_sculpt(grid, elevation, marks) -> np.ndarray:
     sunk to at least a shallow sea, more toward the middle, so the coast
     follows the brush's edge. Outside the outline nothing moves.
     """
+    from .sculpt_height import height_gap
     out = np.asarray(elevation, dtype=np.float64).copy()
     for mark in marks:
         east, north = grid.offsets_km(mark["x_km"], mark["y_km"])
@@ -501,7 +504,10 @@ def apply_sculpt(grid, elevation, marks) -> np.ndarray:
         touched = (weight > 0.0) & grid.inside
         if not touched.any():
             continue
-        if mark["mode"] == "raise":
+        if mark.get("height_mode"):
+            ground = out[touched]
+            out[touched] = ground + height_gap(ground, mark["height_mode"], mark["target_m"]) * weight[touched]
+        elif mark["mode"] == "raise":
             out[touched] += mark["amount_m"] * weight[touched]
         elif mark["mode"] == "lower":
             out[touched] -= mark["amount_m"] * weight[touched]
