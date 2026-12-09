@@ -197,6 +197,16 @@ class TipSweep(Sweep):
 
     def scan(self, surface: str, also: str = "") -> None:
         self._record(surface)
+        if surface == "world-export-menu":
+            # The task shortcuts and All formats share actions but use different
+            # controls. Open each disclosure so both sets are checked.
+            drawers = self.page.locator('#export-dropdown-menu details[name="export-intent"]')
+            for drawer in drawers.all():
+                summary = drawer.locator(":scope > summary")
+                name = summary.get_attribute("aria-labelledby")
+                summary.click()
+                self._record(f"world-export-{name}")
+                summary.click()
         if surface == "render-studio":
             panel = self.page.locator("#render-studio")
             tabs = panel.locator("[data-render-task]")

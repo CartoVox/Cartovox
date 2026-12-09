@@ -4813,12 +4813,12 @@
                   <div class="btn-row">
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-save" data-i18n="Save now" data-i18n-attrs="title" title="Write your current map composition to its saved document.">Save now</button>
                     <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-copy" title="Save a copy creates a new map; this one stays as it is." data-i18n="Save a copy" data-i18n-attrs="title">Save a copy</button>
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-reopen" data-i18n="Reopen saved">Reopen saved</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-reopen" data-i18n="Reopen saved" data-i18n-attrs="title" title="Unsaved map edits will be replaced by the saved document. Save a copy first to keep them.">Reopen saved</button>
                   </div>
                   <section class="render-command-history" aria-label="Document edit history" data-i18n-attrs="aria-label">
                     <div class="btn-row">
-                      <button id="btn-object-undo" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
-                      <button id="btn-object-redo" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Redo">Redo</button>
+                      <button id="btn-object-undo" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Undo" data-i18n-attrs="title" title="Revert the most recent change to the map composition.">Undo</button>
+                      <button id="btn-object-redo" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Redo" data-i18n-attrs="title" title="Reapply the composition change you last undid.">Redo</button>
                     </div>
                     <p id="render-command-history-status" class="side-note" role="status" aria-live="polite"></p>
                     <details class="render-history-steps"><summary data-i18n="History">History</summary>
@@ -4827,7 +4827,7 @@
                   </section>
                   <details><summary data-i18n="Saved versions">Saved versions</summary>
                     <label data-i18n="Version">Version <select id="map-document-history" aria-label="Saved map version" data-i18n-attrs="aria-label"></select></label>
-                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-restore" data-i18n="Restore version">Restore version</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="btn-map-document-restore" data-i18n="Restore version" data-i18n-attrs="title" title="The saved version is read back and written as a new one; later versions stay in the history.">Restore version</button>
                   </details>
                   <p id="map-document-status" class="side-note save-state" role="status" data-save-state="saved" data-i18n="Maps and artwork are saved with this world and included in its project backup.">Maps and artwork are saved with this world and included in its project backup.</p>
                 </section>
@@ -4883,7 +4883,7 @@
                     <section class="render-showcase-cohort" aria-labelledby="render-showcase-cohort-title">
                       <div class="render-showcase-cohort-heading">
                         <strong id="render-showcase-cohort-title" data-i18n="Six-map showcase progress">Six-map showcase progress</strong>
-                        <button type="button" id="btn-render-showcase-refresh" class="btn btn-ghost btn-sm" data-i18n="Refresh progress">Refresh progress</button>
+                        <button type="button" id="btn-render-showcase-refresh" class="btn btn-ghost btn-sm" data-i18n="Refresh progress" data-i18n-attrs="title" title="Reload the reviews saved for the world and its linked scenes.">Refresh progress</button>
                       </div>
                       <p id="render-showcase-cohort-summary" class="side-note" role="status" data-i18n="Open a saved map to read retained reviews across its world and linked scenes.">Open a saved map to read retained reviews across its world and linked scenes.</p>
                       <div role="group" id="render-showcase-cohort-list" class="render-showcase-cohort-list" aria-label="Showcase brief progress" data-i18n-attrs="aria-label"></div>
@@ -4904,8 +4904,8 @@
                       <label data-i18n="Harmonise editable vector artwork in every comparison"><input id="render-showcase-objects" type="checkbox" checked> Harmonise editable vector artwork in every comparison</label>
                     </details>
                     <div class="btn-row render-showcase-actions">
-                      <button type="button" id="btn-render-showcase-compare" class="btn btn-primary btn-sm" data-i18n="Compare three directions">Compare three directions</button>
-                      <button type="button" id="btn-render-showcase-apply" class="btn btn-ghost btn-sm" data-i18n="Apply brief setup">Apply brief setup</button>
+                      <button type="button" id="btn-render-showcase-compare" class="btn btn-primary btn-sm" data-i18n="Compare three directions" data-i18n-attrs="title" title="Three previews from the same content, one per direction.">Compare three directions</button>
+                      <button type="button" id="btn-render-showcase-apply" class="btn btn-ghost btn-sm" data-i18n="Apply brief setup" data-i18n-attrs="title" title="Apply the selected brief’s settings to this composition. Undo restores the previous setup.">Apply brief setup</button>
                     </div>
                     <p id="render-showcase-status" class="side-note" role="status" aria-live="polite" data-i18n="Compare previews when this map is ready for review.">Compare previews when this map is ready for review.</p>
                     <div role="group" id="render-showcase-gallery" class="render-showcase-gallery" aria-label="Art direction comparison" data-i18n-attrs="aria-label"></div>
@@ -4920,7 +4920,7 @@
                       </div>
                       <p id="render-showcase-focus-help" class="side-note" data-i18n="The cohort ranks these across all six maps.">The cohort ranks these across all six maps.</p>
                       <label data-i18n="Correction note">Correction note <textarea id="render-showcase-notes" rows="3" maxlength="1200" placeholder="Name the strongest result and the next specific visual correction." required data-i18n-attrs="placeholder"></textarea></label>
-                      <button type="button" id="btn-render-showcase-retain" class="btn btn-primary btn-sm" data-i18n="Retain review and create bundle">Retain review and create bundle</button>
+                      <button type="button" id="btn-render-showcase-retain" class="btn btn-primary btn-sm" data-i18n="Retain review and create bundle" data-i18n-attrs="title" title="Save the scores with this map and render a bundle containing the review.">Retain review and create bundle</button>
                     </fieldset>
                     <p id="render-showcase-saved" class="side-note" role="status"></p>
                   </details>
@@ -4984,7 +4984,7 @@
 
                 <details class="render-appearance render-object-editor">
                   <summary data-i18n="Draw and arrange">Draw and arrange</summary>
-                  <button id="btn-object-background" type="button" class="btn btn-ghost btn-sm" data-i18n="Load map background">Load map background</button>
+                  <button id="btn-object-background" type="button" class="btn btn-ghost btn-sm" data-i18n="Load map background" data-i18n-attrs="title" title="Draw the map behind the editable artwork as a reference.">Load map background</button>
                   <p id="render-object-bg-status" class="side-note" role="status"></p>
                   <details id="render-editable-terrain-panel" class="render-guided-action">
                     <summary data-i18n="Make generated terrain editable">Make generated terrain editable</summary>
@@ -4993,7 +4993,7 @@
                       <label data-i18n="Terrain to convert">Terrain to convert <select id="render-editable-terrain-mode"><option value="both" data-i18n="Mountains and forests">Mountains and forests</option><option value="mountains" data-i18n="Mountains, hills and volcanoes">Mountains, hills and volcanoes</option><option value="forests" data-i18n="Trees and wetland reeds">Trees and wetland reeds</option></select></label>
                       <label data-i18n="Editable detail">Editable detail <select id="render-editable-terrain-amount"><option value="light" data-i18n="Light · up to 120 objects">Light · up to 120 objects</option><option value="balanced" selected data-i18n="Balanced · up to 300 objects">Balanced · up to 300 objects</option><option value="rich" data-i18n="Rich · up to 600 objects">Rich · up to 600 objects</option></select></label>
                     </div>
-                    <button id="btn-render-editable-terrain" type="button" class="btn btn-ghost btn-sm" data-i18n="Create editable terrain">Create editable terrain</button>
+                    <button id="btn-render-editable-terrain" type="button" class="btn btn-ghost btn-sm" data-i18n="Create editable terrain" data-i18n-attrs="title" title="Turn generated terrain into vector artwork you can select and edit on a drawing layer.">Create editable terrain</button>
                     <button id="btn-render-editable-terrain-refresh" type="button" class="btn btn-ghost btn-sm" hidden title="Vectors you have not changed move onto the rebuilt ground; the ones you changed stay as they are" data-i18n="Follow the rebuilt world" data-i18n-attrs="title">Follow the rebuilt world</button>
                     <p id="render-editable-terrain-status" class="side-note" role="status" data-i18n="Geographic world maps only.">Geographic world maps only.</p>
                   </details>
@@ -5037,14 +5037,14 @@
                         <label data-i18n="Rotation (± degrees)">Rotation (± degrees) <input id="render-paint-rotate-jitter" type="number" min="0" max="180" step="0.001" value="0" title="How far each stamp may turn either way" data-i18n-attrs="title"></label>
                         <label data-i18n="Colour variation (%)">Colour variation (%) <input id="render-paint-color-jitter" type="number" min="0" max="100" step="0.001" value="0" title="How much each stamp's colour may vary: lighter or darker, warmer or cooler" data-i18n-attrs="title"></label>
                         <label data-i18n="Seed">Seed <input id="render-paint-seed" type="number" min="0" max="2147483647" step="1" value="1" title="The same seed scatters the same way; each stroke moves it on by one" data-i18n-attrs="title"></label>
-                        <button id="btn-paint-seed" type="button" class="btn btn-ghost btn-sm" data-i18n="New seed">New seed</button>
+                        <button id="btn-paint-seed" type="button" class="btn btn-ghost btn-sm" data-i18n="New seed" data-i18n-attrs="title" title="Vary the arrangement of stamps in the next brush stroke.">New seed</button>
                       </div>
                     </div>
                     <div class="render-row">
                       <button id="btn-paint-decorate-seas" type="button" class="btn btn-ghost btn-sm" title="Lay three to eight sea serpents, whales, krakens, ships, wind heads and roses on open water, clear of coasts, sea lanes and names. Press again for another arrangement." data-i18n="Decorate the seas" data-i18n-attrs="title">Decorate the seas</button>
                       <button id="btn-paint-keep-seas" type="button" class="btn btn-ghost btn-sm" title="Keep the ornaments just laid, so decorating again adds around them instead of replacing them." data-i18n="Keep these ornaments" data-i18n-attrs="title">Keep these ornaments</button>
                     </div>
-                    <button id="btn-paint-clear" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Clear this layer&#x27;s painting">Clear this layer's painting</button>
+                    <button id="btn-paint-clear" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Clear this layer&#x27;s painting" data-i18n-attrs="title" title="Remove the painted strokes from the active drawing layer.">Clear this layer's painting</button>
                     <p id="render-paint-status" class="side-note" role="status"></p>
                   </details>
                   <details class="render-scene-controls">
@@ -5111,10 +5111,10 @@
                     <p id="render-art-status" class="side-note" role="status"></p>
                     <details id="artwork-library-panel" class="structure-library artwork-library" data-disabled-hint="Choose a piece of shared artwork in the list first."><summary data-i18n="Shared artwork across maps">Shared artwork across maps</summary>
                       <p class="side-note" data-i18n="Shared on this device with other worlds and scenes.">Shared on this device with other worlds and scenes.</p>
-                      <button id="artwork-library-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selected artwork to shared library">Save selected artwork to shared library</button>
+                      <button id="artwork-library-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selected artwork to shared library" data-i18n-attrs="title" title="Keep a copy of the selection in the shared library for use on other maps.">Save selected artwork to shared library</button>
                       <label data-i18n="Find shared artwork">Find shared artwork <input id="artwork-library-search" type="search" placeholder="Name, pack, tags or source" data-i18n-attrs="placeholder"></label>
                       <label data-i18n="Artwork library view">Artwork library view <select id="artwork-library-filter"><option value="active" data-i18n="Saved artwork">Saved artwork</option><option value="trash" data-i18n="Trash">Trash</option></select></label>
-                      <button id="artwork-library-refresh" type="button" class="btn btn-ghost btn-sm" data-i18n="Refresh artwork library">Refresh artwork library</button>
+                      <button id="artwork-library-refresh" type="button" class="btn btn-ghost btn-sm" data-i18n="Refresh artwork library" data-i18n-attrs="title" title="Reload the entries available in this library on this device.">Refresh artwork library</button>
                       <label data-i18n="Shared artwork">Shared artwork <select id="artwork-library-list" size="4"></select></label>
                       <img id="artwork-library-preview" alt="Shared artwork preview" hidden data-i18n-attrs="alt">
                       <p id="artwork-library-info"></p>
@@ -5122,18 +5122,18 @@
                       <label data-i18n="Shared artwork pack">Shared artwork pack <input id="artwork-library-pack" maxlength="40"></label>
                       <label data-i18n="Shared artwork tags">Shared artwork tags <input id="artwork-library-tags" maxlength="160"></label>
                       <div class="btn-row">
-                        <button id="artwork-library-metadata" type="button" class="btn btn-ghost btn-sm" data-i18n="Save shared artwork details">Save shared artwork details</button>
-                        <button id="artwork-library-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add artwork to this map">Add artwork to this map</button>
+                        <button id="artwork-library-metadata" type="button" class="btn btn-ghost btn-sm" data-i18n="Save shared artwork details" data-i18n-attrs="title" title="Save the edited details with the selected library entry.">Save shared artwork details</button>
+                        <button id="artwork-library-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add artwork to this map" data-i18n-attrs="title" title="Copy this artwork into the current map’s collection for placement.">Add artwork to this map</button>
                         <button id="artwork-library-stamp" type="button" class="btn btn-ghost btn-sm" data-i18n="Place saved artwork at centre">Place saved artwork at centre</button>
                         <button id="artwork-library-texture" type="button" class="btn btn-ghost btn-sm" data-i18n="Texture selected shapes">Texture selected shapes</button>
-                        <button id="artwork-library-scatter" type="button" class="btn btn-ghost btn-sm" data-i18n="Scatter with the paint brush">Scatter with the paint brush</button>
+                        <button id="artwork-library-scatter" type="button" class="btn btn-ghost btn-sm" data-i18n="Scatter with the paint brush" data-i18n-attrs="title" title="Load the selected artwork into the brush to scatter copies across the map.">Scatter with the paint brush</button>
                         <button id="artwork-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export shared artwork">Export shared artwork</button>
-                        <button id="artwork-library-trash" type="button" class="text-btn" data-i18n="Move artwork to trash">Move artwork to trash</button>
-                        <button id="artwork-library-restore" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Restore artwork">Restore artwork</button>
-                        <button id="artwork-library-delete" type="button" class="text-btn" hidden data-i18n="Remove artwork permanently">Remove artwork permanently</button>
+                        <button id="artwork-library-trash" type="button" class="text-btn" data-i18n="Move artwork to trash" data-i18n-attrs="title" title="Move the selected library entry to the Trash, where you can restore it.">Move artwork to trash</button>
+                        <button id="artwork-library-restore" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Restore artwork" data-i18n-attrs="title" title="Return this entry from the Trash to the active library.">Restore artwork</button>
+                        <button id="artwork-library-delete" type="button" class="text-btn" hidden data-i18n="Remove artwork permanently" data-i18n-attrs="title" title="Permanently delete this entry from the library’s Trash.">Remove artwork permanently</button>
                       </div>
                       <p id="artwork-library-status" role="status"></p>
-                      <button id="artwork-library-export-all" type="button" class="btn btn-ghost btn-sm" data-i18n="Export whole artwork library">Export whole artwork library</button>
+                      <button id="artwork-library-export-all" type="button" class="btn btn-ghost btn-sm" data-i18n="Export whole artwork library" data-i18n-attrs="title" title="Download a file containing the whole library for use on another device.">Export whole artwork library</button>
                       <button id="artwork-library-painted" type="button" class="btn btn-ghost btn-sm" title="Seventeen painted mountains, trees, dunes and places, in this map's look, kept at 1,024 pixels for print." data-i18n="Add painted stamps to the library" data-i18n-attrs="title">Add painted stamps to the library</button>
                       <label data-i18n="Import artwork library file">Import artwork library file <input id="artwork-library-import" type="file" accept=".json,application/json"></label>
                       <p class="side-note" data-i18n="Textures need visible, unlocked, filled shapes. 96 images / 8 MiB per map.">Textures need visible, unlocked, filled shapes. 96 images / 8 MiB per map.</p>
@@ -5147,8 +5147,8 @@
                       <label><span data-i18n="Pictures in the pack">Pictures in the pack</span> <select id="symbol-pack-symbols" size="5"></select></label>
                       <img id="symbol-pack-preview" alt="Symbol preview" data-i18n-attrs="alt" hidden>
                       <div class="btn-row">
-                        <button id="symbol-pack-scatter" type="button" class="btn btn-ghost btn-sm" data-i18n="Scatter with the paint brush">Scatter with the paint brush</button>
-                        <button id="symbol-pack-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add artwork to this map">Add artwork to this map</button>
+                        <button id="symbol-pack-scatter" type="button" class="btn btn-ghost btn-sm" data-i18n="Scatter with the paint brush" data-i18n-attrs="title" title="Load the selected artwork into the brush to scatter copies across the map.">Scatter with the paint brush</button>
+                        <button id="symbol-pack-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add artwork to this map" data-i18n-attrs="title" title="Copy this artwork into the current map’s collection for placement.">Add artwork to this map</button>
                         <button id="symbol-pack-delete" type="button" class="text-btn" data-i18n="Remove this symbol pack">Remove this symbol pack</button>
                       </div>
                       <p id="symbol-pack-status" role="status"></p>
@@ -5232,9 +5232,9 @@
                       <button id="btn-layer-rename" type="button" class="btn btn-ghost btn-sm" data-i18n="Rename layer">Rename layer</button>
                     </div>
                     <div class="btn-row">
-                      <button id="btn-layer-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add drawing layer">Add drawing layer</button>
-                      <button id="btn-layer-up" data-disabled-hint="This layer is already at the top." type="button" class="btn btn-ghost btn-sm" data-i18n="Raise layer">Raise layer</button>
-                      <button id="btn-layer-down" data-disabled-hint="This layer is already at the bottom." type="button" class="btn btn-ghost btn-sm" data-i18n="Lower layer">Lower layer</button>
+                      <button id="btn-layer-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add drawing layer" data-i18n-attrs="title" title="Create a separate drawing layer for artwork in this composition.">Add drawing layer</button>
+                      <button id="btn-layer-up" data-disabled-hint="This layer is already at the top." type="button" class="btn btn-ghost btn-sm" data-i18n="Raise layer" data-i18n-attrs="title" title="Place the active layer in front of the next one in the stack.">Raise layer</button>
+                      <button id="btn-layer-down" data-disabled-hint="This layer is already at the bottom." type="button" class="btn btn-ghost btn-sm" data-i18n="Lower layer" data-i18n-attrs="title" title="Place the active layer behind the next one in the stack.">Lower layer</button>
                       <button id="btn-layer-move" data-disabled-hint="Select unlocked objects and choose an unlocked drawing layer." type="button" class="btn btn-ghost btn-sm" data-i18n="Move selection to layer">Move selection to layer</button>
                       <button id="btn-layer-remove" type="button" class="text-btn" data-i18n="Remove layer, keep objects">Remove layer, keep objects</button>
                     </div>
@@ -5263,7 +5263,7 @@
                       <div id="render-layer-tree" role="tree" aria-label="Drawing layers, groups and objects" aria-describedby="render-layer-tree-status" data-i18n-attrs="aria-label"></div>
                       <div class="render-row">
                         <label data-i18n="New group name">New group name <input id="render-tree-group-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name" data-i18n-attrs="placeholder"></label>
-                        <button id="btn-tree-group-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add empty group">Add empty group</button>
+                        <button id="btn-tree-group-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add empty group" data-i18n-attrs="title" title="Create an empty group to organise the drawing layers.">Add empty group</button>
                         <button id="btn-tree-group-remove" type="button" class="text-btn" data-i18n="Remove empty group">Remove empty group</button>
                       </div>
                       <p class="side-note" data-i18n="An empty group goes inside the focused group, or at the top of the active layer.">An empty group goes inside the focused group, or at the top of the active layer.</p>
@@ -5476,7 +5476,7 @@
                         <button id="btn-structure-link-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply to this copy">Apply to this copy</button>
                         <button id="btn-structure-link-update" type="button" class="btn btn-ghost btn-sm" data-i18n="Update this copy">Update this copy</button>
                         <button id="btn-structure-links-update-map" type="button" class="btn btn-ghost btn-sm" data-i18n="Update all copies on this map">Update all copies on this map</button>
-                        <button id="btn-structure-link-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save this copy to the library">Save this copy to the library</button>
+                        <button id="btn-structure-link-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save this copy to the library" data-i18n-attrs="title" title="Saves the copy’s parts as the structure’s new version.">Save this copy to the library</button>
                         <button id="btn-structure-link-detach" type="button" class="text-btn" data-i18n="Detach as a plain copy">Detach as a plain copy</button>
                       </div>
                       <p id="structure-links-status" role="status"></p>
@@ -5487,14 +5487,14 @@
                       <p class="side-note" data-keep-note data-i18n="Shared by all worlds and scenes on this device.">Shared by all worlds and scenes on this device.</p>
                       <label data-i18n="Tags for new library copy">Tags for new library copy <input id="structure-library-save-tags" maxlength="160" placeholder="Keep, furniture, woodland" data-i18n-attrs="placeholder"></label>
                       <div class="btn-row">
-                        <button id="btn-library-save-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selection to library">Save selection to library</button>
+                        <button id="btn-library-save-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selection to library" data-i18n-attrs="title" title="Keep a copy of the selection in the shared library for use on other maps.">Save selection to library</button>
                         <button id="btn-library-save-loaded" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Save loaded structure to library">Save loaded structure to library</button>
                       </div>
                       <div class="render-row">
                         <label data-i18n="Find saved structures">Find saved structures <input id="structure-library-search" type="search" placeholder="Name, tags or source" data-i18n-attrs="placeholder"></label>
                         <label data-i18n="Library view">Library view <select id="structure-library-filter"><option value="active" data-i18n="Saved structures">Saved structures</option><option value="trash" data-i18n="Trash">Trash</option></select></label>
                       </div>
-                      <button id="btn-library-refresh" type="button" class="btn btn-ghost btn-sm" data-i18n="Refresh structure library">Refresh structure library</button>
+                      <button id="btn-library-refresh" type="button" class="btn btn-ghost btn-sm" data-i18n="Refresh structure library" data-i18n-attrs="title" title="Reload the entries available in this library on this device.">Refresh structure library</button>
                       <label data-i18n="Saved structure">Saved structure <select id="structure-library-list" size="4"></select></label>
                       <img id="structure-library-preview" alt="Saved structure preview" hidden data-i18n-attrs="alt">
                       <p id="structure-library-info"></p>
@@ -5503,17 +5503,17 @@
                         <label data-i18n="Saved structure tags">Saved structure tags <input id="structure-library-tags" maxlength="160"></label>
                       </div>
                       <div class="btn-row">
-                        <button id="btn-library-metadata" type="button" class="btn btn-ghost btn-sm" data-i18n="Save name and tags">Save name and tags</button>
+                        <button id="btn-library-metadata" type="button" class="btn btn-ghost btn-sm" data-i18n="Save name and tags" data-i18n-attrs="title" title="Save the edited details with the selected library entry.">Save name and tags</button>
                         <button id="btn-library-load" type="button" class="btn btn-ghost btn-sm" data-i18n="Load saved structure">Load saved structure</button>
                         <button id="btn-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved structure">Export saved structure</button>
                         <button id="btn-library-replace" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selection over this structure">Save selection over this structure</button>
                         <button id="btn-library-update-copies" type="button" class="btn btn-ghost btn-sm" data-i18n="Update linked copies everywhere">Update linked copies everywhere</button>
-                        <button id="btn-library-trash" type="button" class="text-btn" data-i18n="Move structure to trash">Move structure to trash</button>
-                        <button id="btn-library-restore" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Restore structure">Restore structure</button>
-                        <button id="btn-library-delete" type="button" class="text-btn" hidden data-i18n="Remove permanently">Remove permanently</button>
+                        <button id="btn-library-trash" type="button" class="text-btn" data-i18n="Move structure to trash" data-i18n-attrs="title" title="Move the selected library entry to the Trash, where you can restore it.">Move structure to trash</button>
+                        <button id="btn-library-restore" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Restore structure" data-i18n-attrs="title" title="Return this entry from the Trash to the active library.">Restore structure</button>
+                        <button id="btn-library-delete" type="button" class="text-btn" hidden data-i18n="Remove permanently" data-i18n-attrs="title" title="Permanently delete this entry from the library’s Trash.">Remove permanently</button>
                       </div>
                       <p id="structure-library-status" role="status"></p>
-                      <button id="btn-library-export-all" type="button" class="btn btn-ghost btn-sm" data-i18n="Export whole structure library">Export whole structure library</button>
+                      <button id="btn-library-export-all" type="button" class="btn btn-ghost btn-sm" data-i18n="Export whole structure library" data-i18n-attrs="title" title="Download a file containing the whole library for use on another device.">Export whole structure library</button>
                       <label data-i18n="Import structure library file">Import structure library file <input id="structure-library-import" type="file" accept=".json,application/json"></label>
                       <p class="side-note" data-i18n="100 entries / 256 MiB including trash. Removing one never changes placed copies.">100 entries / 256 MiB including trash. Removing one never changes placed copies.</p>
                     </details>
@@ -5521,7 +5521,7 @@
                   </details>
                   <details id="render-object-style-controls" data-disabled-hint="Select an object on the canvas first."><summary data-i18n="Copy artwork style">Copy artwork style</summary>
                     <p class="side-note" data-i18n="Copy the active object’s style, then select what to restyle.">Copy the active object’s style, then select what to restyle.</p>
-                    <div class="render-row"><button id="btn-style-copy" type="button" class="btn btn-ghost btn-sm" data-i18n="Copy active object style">Copy active object style</button><button id="btn-style-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear copied style">Clear copied style</button></div>
+                    <div class="render-row"><button id="btn-style-copy" type="button" class="btn btn-ghost btn-sm" data-i18n="Copy active object style" data-i18n-attrs="title" title="Copy the active object’s style, then select what to restyle.">Copy active object style</button><button id="btn-style-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear copied style">Clear copied style</button></div>
                     <p id="render-style-source" role="status"></p>
                     <fieldset><legend data-i18n="Style properties to paste">Style properties to paste</legend>
                       <label data-i18n="Colours (ink and fill)"><input id="render-style-colors" type="checkbox" checked> Colours (ink and fill)</label>
@@ -5538,11 +5538,11 @@
                         <label data-i18n="Name">Name <input id="style-library-save-name" type="text" maxlength="80" placeholder="Coastal ink, dashed" data-i18n-attrs="placeholder"></label>
                         <label data-i18n="Tags">Tags <input id="style-library-save-tags" type="text" maxlength="160" placeholder="coast, rivers" data-i18n-attrs="placeholder"></label>
                       </div>
-                      <button id="btn-style-library-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save copied style">Save copied style</button>
+                      <button id="btn-style-library-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save copied style" data-i18n-attrs="title" title="Keep a copy of the selection in the shared library for use on other maps.">Save copied style</button>
                       <div class="render-row">
                         <label data-i18n="Search saved styles">Search saved styles <input id="style-library-search" type="search" maxlength="80"></label>
                         <label data-i18n="Show">Show <select id="style-library-filter"><option value="active" data-i18n="Saved styles">Saved styles</option><option value="trash" data-i18n="Trash">Trash</option></select></label>
-                        <button id="btn-style-library-refresh" type="button" class="btn btn-ghost btn-sm" data-i18n="Refresh">Refresh</button>
+                        <button id="btn-style-library-refresh" type="button" class="btn btn-ghost btn-sm" data-i18n="Refresh" data-i18n-attrs="title" title="Reload the entries available in this library on this device.">Refresh</button>
                       </div>
                       <select id="style-library-list" size="5" aria-label="Saved styles" data-i18n-attrs="aria-label"></select>
                       <p id="style-library-info" class="side-note"></p>
@@ -5550,12 +5550,12 @@
                       <div class="render-row">
                         <label data-i18n="Saved name">Saved name <input id="style-library-name" type="text" maxlength="80"></label>
                         <label data-i18n="Saved tags">Saved tags <input id="style-library-tags" type="text" maxlength="160"></label>
-                        <button id="btn-style-library-metadata" type="button" class="btn btn-ghost btn-sm" data-i18n="Save name and tags">Save name and tags</button>
+                        <button id="btn-style-library-metadata" type="button" class="btn btn-ghost btn-sm" data-i18n="Save name and tags" data-i18n-attrs="title" title="Save the edited details with the selected library entry.">Save name and tags</button>
                       </div>
                       <div class="render-row">
-                        <button id="btn-style-library-trash" type="button" class="text-btn" data-i18n="Move to trash">Move to trash</button>
-                        <button id="btn-style-library-restore" type="button" class="text-btn" hidden data-i18n="Restore">Restore</button>
-                        <button id="btn-style-library-delete" type="button" class="text-btn" hidden data-i18n="Remove permanently">Remove permanently</button>
+                        <button id="btn-style-library-trash" type="button" class="text-btn" data-i18n="Move to trash" data-i18n-attrs="title" title="Move the selected library entry to the Trash, where you can restore it.">Move to trash</button>
+                        <button id="btn-style-library-restore" type="button" class="text-btn" hidden data-i18n="Restore" data-i18n-attrs="title" title="Return this entry from the Trash to the active library.">Restore</button>
+                        <button id="btn-style-library-delete" type="button" class="text-btn" hidden data-i18n="Remove permanently" data-i18n-attrs="title" title="Permanently delete this entry from the library’s Trash.">Remove permanently</button>
                       </div>
                       <div class="render-row">
                         <button id="btn-style-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved styles">Export saved styles</button>
@@ -6996,7 +6996,7 @@
                                      data-projection="icosahedron"
                                      aria-label="Current map as a polyhedral icosahedron PNG (hex maps)" data-i18n="Polyhedral" data-i18n-attrs="aria-label">Polyhedral</a>
                                   <button type="button" id="btn-dl-greyscale" class="export-chip export-toggle"
-                                          role="menuitemcheckbox" aria-checked="false" data-i18n="Greyscale">Greyscale</button>
+                                          role="menuitemcheckbox" aria-checked="false" data-i18n="Greyscale" data-i18n-attrs="title" title="Remove colour from the projected PNG you download.">Greyscale</button>
                                   <a href="#" id="btn-dl-view-svg" class="export-chip hidden" role="menuitem"
                                      aria-label="This map as a vector layer (SVG, PDF)"
                                      data-tip="Opens the vector map with this view ticked" data-i18n-attrs="aria-label data-tip">SVG</a>
