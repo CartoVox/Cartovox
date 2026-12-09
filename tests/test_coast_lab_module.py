@@ -239,3 +239,40 @@ def test_a_declined_apply_never_starts_a_rebuild_and_a_click_asks_for_a_section(
     assert "coast-section-after" in result["drawn"]
     assert "toward the north-east" in result["drawn"]
     assert "moved 13.3 distance-km inland" in result["drawn"]
+
+
+def test_editing_or_leaving_a_running_try_cannot_publish_the_old_coast():
+    result = _run("const CONFIRM = true;" + HARNESS + """
+      await controller.load();
+      const input = value => controls['coast-lab-controls'].handlers.input({
+        target:{closest:() => ({dataset:{coastControl:'wear'}, value})}});
+      input('1.2');
+      const pending = controller.try();
+      input('1.5');
+      await pending;
+      await controller.apply();
+      const stale = controller.state().tried;
+      const another = controller.try();
+      controller.setMode('saved');
+      await another;
+      return {stale, mode:controller.state().mode, jobs, confirmations};
+    """)
+    assert result == {"stale": False, "mode": "saved", "jobs": [], "confirmations": []}
+
+
+def test_zoom_and_sections_read_the_displayed_try_until_new_settings_are_tried():
+    result = _run("const CONFIRM = true;" + HARNESS + """
+      await controller.load();
+      const input = value => controls['coast-lab-controls'].handlers.input({
+        target:{closest:() => ({dataset:{coastControl:'wear'}, value})}});
+      controls['coast-lab-divisor'].handlers.change({target:{value:'2'}});
+      input('1.2');
+      await controller.try();
+      input('1.7');
+      controls['coast-lab-divisor'].handlers.change({target:{value:'4'}});
+      await controller.section(12, 20);
+      await controller.apply();
+      return {section:calls.find(([url]) => url.includes('/section?'))[0], jobs, confirmations};
+    """)
+    assert "wear=1.2" in result["section"] and "divisor=2" in result["section"]
+    assert result["jobs"] == [] and result["confirmations"] == []

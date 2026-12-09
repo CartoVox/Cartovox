@@ -215,6 +215,7 @@
       let initialized = false;
       let loadVersion = 0;
       let tryVersion = 0;
+      let triedCurrent = false;
       let sectionVersion = 0;
       // A cross-section dragged along the coast: where the pointer is, the
       // one asked for while another is on its way, and whether the press
@@ -257,10 +258,11 @@
 
       /* The query every view of the lab shares: saved or tried, sea level. */
       function viewQuery() {
-        const query = new URLSearchParams({ mode: coast.mode, sea_level: String(coast.seaLevel) });
-        if (coast.mode === 'try' && coast.settings) {
-          Object.entries(coast.settings).forEach(([key, value]) => query.set(key, String(value)));
-          if (coast.divisor) query.set('divisor', String(coast.divisor));
+        const tried = coast.mode === 'try' && coast.tried;
+        const query = new URLSearchParams({ mode: tried ? 'try' : 'saved', sea_level: String(coast.seaLevel) });
+        if (tried) {
+          Object.entries(tried.settings).forEach(([key, value]) => query.set(key, String(value)));
+          if (tried.resolution?.divisor) query.set('divisor', String(tried.resolution.divisor));
         }
         return query;
       }
@@ -718,10 +720,9 @@
           if (!response.ok) throw new Error(data.error || t('the try could not run'));
           if (!currentWorld(version, tryVersion, worldId)) return;
           coast.tried = data;
+          triedCurrent = true;
           coast.mode = 'try';
-          const changed = Object.entries(data.settings || {}).some(
-            ([key, value]) => Number(value) !== Number(data.world_settings?.[key]));
-          showApply(changed);
+          showApply(Boolean(triedChanges()));
           setStatus(t('Nothing has been changed. This is a preview.'));
           render();
           if (coast.section) showSection(coast.section.shore.lat, coast.section.shore.lon);
@@ -737,13 +738,20 @@
         const control = (coast.summary?.controls || []).find(row => row.id === slider.dataset.coastControl);
         const output = doc.querySelector?.(`[data-coast-value="${slider.dataset.coastControl}"]`);
         if (output && control) output.textContent = controlValue(control, slider.value);
-        // What was tried is no longer what the sliders say.
+        invalidateTry();
+      }
+
+      function invalidateTry() {
+        tryVersion += 1;
+        triedCurrent = false;
         showApply(false);
       }
 
       function setMode(mode) {
         if (mode !== 'saved' && mode !== 'try') return;
+        if (mode === 'saved') tryVersion += 1;
         coast.mode = mode;
+        showApply(Boolean(triedChanges()));
         if (mode === 'try' && !coast.tried) {
           render();
           runTry();
@@ -760,7 +768,7 @@
       /* The tried settings that differ from the world's own. */
       function triedChanges() {
         const tried = coast.tried;
-        if (!tried) return null;
+        if (!tried || !triedCurrent || coast.mode !== 'try') return null;
         const changes = {};
         Object.entries(tried.settings || {}).forEach(([key, value]) => {
           if (Number(value) !== Number(tried.world_settings?.[key])) changes[key] = value;
@@ -774,6 +782,7 @@
         const button = el('btn-coast-lab-apply');
         if (!worldId || !changes) { showApply(false); return; }
         const version = ++applyVersion;
+        const trial = tryVersion;
         const post = body => request(`${base()}/apply`, { method: 'POST',
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         setStatus('');
@@ -783,7 +792,7 @@
             return { response: answer, data: await answer.json() };
           }, { control: button, working: t('Checking…'), notice: false });
           if (!response.ok) throw new Error(data.error || t('the rebuild could not be planned'));
-          if (!currentWorld(version, applyVersion, worldId)) return;
+          if (!currentWorld(version, applyVersion, worldId) || trial !== tryVersion) return;
           const description = [
             `${changeName(data)}.`,
             t('The whole world is simulated again with these coast settings. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
@@ -798,7 +807,7 @@
             description,
             confirmLabel: t('Apply and rebuild'),
           })) return;
-          if (!currentWorld(version, applyVersion, worldId)) return;
+          if (!currentWorld(version, applyVersion, worldId) || trial !== tryVersion) return;
           const started = await post({ settings: changes });
           const result = await started.json();
           if (!started.ok) throw new Error(result.error || t('the rebuild could not start'));
@@ -873,7 +882,7 @@
         listen(el('coast-lab-controls'), 'input', onControlInput);
         listen(el('coast-lab-divisor'), 'change', event => {
           coast.divisor = Number(event.target.value);
-          showApply(false);
+          invalidateTry();
         });
         listen(el('btn-coast-lab-try'), 'click', runTry);
         listen(el('btn-coast-lab-apply'), 'click', apply);
