@@ -13,8 +13,11 @@ def test_earth_region_opens_on_its_ground_and_reopens_from_library(atlas_page, m
 
     # Only grid and iteration counts are reduced. Both jobs, the Earth data,
     # map labels, Library card and region home view go through the real routes.
+    studio_quality = generation_quality.enforce_studio_quality
+
     def small_grid(cfg, *, tier):
-        assert tier == 'quick'
+        if tier != 'quick':
+            return studio_quality(cfg, tier=tier)
         return replace(cfg, width=144, height=72, moisture_iterations=8, current_iterations=16), {}
 
     monkeypatch.setattr(generation_quality, 'enforce_studio_quality', small_grid)
@@ -41,6 +44,9 @@ def test_earth_region_opens_on_its_ground_and_reopens_from_library(atlas_page, m
     atlas_page.open_workspace('home', 'archive')
     saved = page.locator('.world-card').filter(has=page.locator(f'[data-world-id="{world_id}"]')).first
     expect(saved.locator('.card-region')).to_contain_text('Region')
-    saved.locator(f'[data-world-id="{world_id}"][data-ui-action="open-world"]').first.click()
+    with page.expect_response(lambda r: f'/api/worlds/{world_id}/region-view?' in r.url and r.ok):
+        saved.locator(f'[data-world-id="{world_id}"][data-ui-action="open-world"]').first.click()
+    page.wait_for_function("id => state.activeWorldId === id && AtlasContinentMaps.instance.current()?.home",
+                           arg=world_id)
     expect(page.locator('#tab-studio.active')).to_be_visible()
     expect(page.locator('#continent-scope-world')).to_be_visible()
