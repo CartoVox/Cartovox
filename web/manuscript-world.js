@@ -71,8 +71,10 @@
       if (row?.kind === 'research' && hub.openResearch?.(row.path)) return null;
       // A generated page is the dossier of the entry filed there; its file
       // stem ("Aeledors Watch") need not be the entry's name.
-      const entryId = (row?.path && (gazetteer?.entries || []).find(entry => entry.page === row.path)?.id)
-        || gazetteerIdFor(gazetteer, row ? row.title : target);
+      const ringId = deps.state?.activeWorldData?.ring_system?.active_ring_id;
+      const pages = row?.path ? (gazetteer?.entries || []).filter(entry => entry.page === row.path) : [];
+      const entryId = (ringId && pages.find(entry => entry.ring_id === ringId)?.id)
+        || pages[0]?.id || gazetteerIdFor(gazetteer, row ? row.title : target, ringId);
       if (entryId) {
         await openGazetteerEntry(entryId, { pagePath: row ? row.path : '', sequence, focus: !reveal });
         return view.sidePage;
@@ -147,7 +149,7 @@
         let failed = false;
         try {
           const response = await request(
-            `/api/worlds/${encodeURIComponent(view.worldId)}/file/${encodePath(page.path)}`);
+            getGazetteerKit().onBody(`/api/worlds/${encodeURIComponent(view.worldId)}/file/${encodePath(page.path)}`, dossier.ring_id));
           if (!response.ok) failed = true;
           else markdown = await response.text();
         } catch (error) {
@@ -216,10 +218,13 @@
     function dossierRenderers() {
       const kit = getGazetteerKit();
       if (!kit) return null;
+      const ringId = view.sideDossier?.ring_id;
+      const asset = url => ringId ? kit.onBody(url, ringId) : url;
       return kit.renderers({
         escapeHtml,
-        figureSrc: path => figureSrc(view.worldId, path),
-        tongueFigureSrc: (kind, tongue) => kit.tongueFigureUrl?.(view.worldId, kind, tongue) ?? null,
+        figureSrc: path => asset(figureSrc(view.worldId, path)),
+        fileSrc: path => asset(kit.loreFileUrl?.(view.worldId, path)),
+        tongueFigureSrc: (kind, tongue) => asset(kit.tongueFigureUrl?.(view.worldId, kind, tongue)) ?? null,
         canInsertFigure: Boolean(view.chapter),
         canAddCharacter: Boolean(view.worldId),
       });
@@ -794,7 +799,7 @@
         // "Say it in…" on a tongue's page: its script goes into the chapter.
         const say = event?.target?.closest?.('[data-tongue-say-go]');
         if (say && !say.disabled) {
-          getGazetteerKit()?.sayInTongue?.({ worldId: view.worldId, button: say, escapeHtml,
+          getGazetteerKit()?.sayInTongue?.({ worldId: view.worldId, ringId: view.sideDossier?.ring_id, button: say, escapeHtml,
             insert: view.chapter ? (path, caption) => insertFigure(path, caption) : null });
           return;
         }

@@ -562,3 +562,18 @@ def test_a_body_dossier_reads_its_own_source_map_and_figures():
     """)
     assert result["files"] == ["/api/worlds/w1/file/codex/_generated/cities/Zhargundbar.md?ring=planet"]
     assert "/file/city_plans/C1-z.png?ring=planet" in result["html"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_author_world_links_prefer_the_named_body_when_two_entries_match():
+    result = _run("""
+        const entries = ['planet','ring-1'].map(ring => ({
+          id:'ring:'+ring+':cities:C1', ring_id:ring, name:'Westhaven', kind:'cities',
+          page:'codex/_generated/cities/Westhaven.md'
+        }));
+        const index = {entries};
+        return [gazetteer.gazetteerIdFor(index,'Westhaven','ring-1'),
+                gazetteer.gazetteerIdFor(index,'Westhaven','planet'),
+                gazetteer.gazetteerIdFor(index,'Westhaven')];
+    """)
+    assert result == ['ring:ring-1:cities:C1', 'ring:planet:cities:C1', 'ring:planet:cities:C1']

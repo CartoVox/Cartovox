@@ -243,7 +243,7 @@
   }
 
   /* The gazetteer id a page title answers to, from a loaded index. */
-  function gazetteerIdFor(gazetteer, title) {
+  function gazetteerIdFor(gazetteer, title, ringId = null) {
     const wanted = String(title || '').split('|')[0].split('#')[0].trim().toLowerCase()
       .replace(/\.md$/, '').replace(/^.*\//, '');
     if (!wanted) return null;
@@ -252,16 +252,21 @@
     let best = null;
     let named = null;
     for (const entry of gazetteer?.entries || []) {
-      if (phys && entry.id === `lands:${phys[1]}`) return entry.id;
+      const local = Boolean(ringId && entry.ring_id === ringId);
+      if (phys && (entry.id === `lands:${phys[1]}` || (local && sheetEntryId(entry.id) === `lands:${phys[1]}`))) return entry.id;
       if (String(entry.name || '').toLowerCase() !== bare) {
         // A character's other names answer a link too, after every real name.
-        if (!named && (entry.aliases || []).some(alias => String(alias).toLowerCase() === bare)) named = entry.id;
+        if ((!named || (local && !named.local)) && (entry.aliases || []).some(alias => String(alias).toLowerCase() === bare)) {
+          named = { id: entry.id, local };
+        }
         continue;
       }
       const rank = GAZETTEER_RANK[entry.kind] ?? 5;
-      if (!best || rank < best.rank) best = { rank, id: entry.id };
+      if (!best || (local && !best.local) || (local === best.local && rank < best.rank)) {
+        best = { rank, id: entry.id, local };
+      }
     }
-    return best ? best.id : named;
+    return best?.id || named?.id || null;
   }
 
 
@@ -1350,7 +1355,7 @@
        index is in (callers may `prime()` it when a world opens). */
     function resolveName(title) {
       forWorld();
-      return gazetteerIdFor(view.index, title);
+      return gazetteerIdFor(view.index, title, view.dossier?.ring_id || state.activeWorldData?.ring_system?.active_ring_id);
     }
 
     function prime() {
@@ -2758,7 +2763,7 @@
     return controller;
   }
 
-  return { create, renderers, addSectionEdits, searchWorld, gazetteerIdFor, figureUrl, tongueFigureUrl, sayInTongue, encodePath, revealScrollTop, scrollParent,
+  return { create, renderers, addSectionEdits, searchWorld, gazetteerIdFor, onBody, figureUrl, loreFileUrl, tongueFigureUrl, sayInTongue, encodePath, revealScrollTop, scrollParent,
            revealNode, jumpToSection, GROUPS, STATUS_BADGES, alphabetical, sortKey, neighboursInKind, locatorPoint, homeMapPoint, homeRingPath,
            infoboxSection, worldMapUrl, PRINT_KIND_LIMIT };
 }));
