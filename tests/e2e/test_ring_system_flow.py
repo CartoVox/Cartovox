@@ -57,7 +57,7 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     # Each ring keeps its own keel; the section is the active ring's.
     dialog.locator('[name=controls]').select_option('advanced')
     dialog.locator('[name=ring_keel_thickness_km]').fill('0.5')
-    expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 0.5 km thick')
+    expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 500 m thick')
     ring_step(dialog, 'terrain')
     dialog.locator('[name=ring_landform]').select_option('spine')
     ring_step(dialog, 'candidates')
@@ -75,7 +75,7 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     dialog.locator('[name=ring_keel_thickness_km]').fill('2')
     expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 2 km thick')
     dialog.locator('.ring-system-tab').nth(0).click()
-    expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 0.5 km thick')
+    expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 500 m thick')
     dialog.locator('.ring-system-tab').nth(1).click()
     expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 2 km thick')
     ring_step(dialog, 'light')

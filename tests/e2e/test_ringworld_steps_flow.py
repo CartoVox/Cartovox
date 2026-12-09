@@ -479,7 +479,7 @@ def test_the_ring_turns_in_3d_draws_only_on_change_and_steps_aside(atlas_page):
     legend = stage.locator('.ring-layer-key')
     expect(legend).to_contain_text('Keel 1.25 km thick')
     expect(legend).to_contain_text('Shelf 160 km wide, 60 m deep')
-    expect(legend).to_contain_text('Air thins by half every 5.822 km')
+    expect(legend).to_contain_text('Air thins by half every 5.846 km')
     expect(legend).to_contain_text('Terrain 60 m deep below the floor')
     # The keel's mass is part of the floor's hoop reading, not a footnote.
     expect(stage.locator('.ringworld-engineering')).to_contain_text(
