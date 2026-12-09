@@ -384,6 +384,10 @@ def view_records(world_dir: str, view_id: str) -> list:
     from .freshness import source_record
     from .upsample import SCALED_VIEW_REGISTRY
     rows = [source_record(world_dir, name) for name in view_files(view_id)]
+    if view_id == "natural_colour":
+        from .home_fate import FILE, stamp
+        if stamp(world_dir) is not None:
+            rows.append(source_record(world_dir, FILE))
     recipe = (SCALED_VIEW_REGISTRY.get(view_id) or {}).get("recipe_version")
     if recipe is not None:
         rows.append(["recipe_version", int(recipe)])

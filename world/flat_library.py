@@ -225,6 +225,8 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
     from .map_catalog import MAP_GROUPS, STATIC_MAP_VIEWS
     from .dynamic_map_controls import dynamic_map_spec
     from .sharpen_views import VIEWS as LAND_VIEWS
+    from .home_fate import stamp as fate_stamp
+    fate = fate_stamp(world_dir)
     flat = summary(world_dir)
     grid = flat.get("grid") or {}
     cell_km = float(grid.get("cell_km") or 0.0)
@@ -263,6 +265,8 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
         if not spec:
             continue
         url = f"/api/worlds/{quote(world_id, safe='')}/dynamic-map?view={key}{ring_suffix}"
+        if key == "natural_colour" and fate:
+            url += f"&rev={fate[1]:x}"
         views.append({"id": key, "group": definition["group"], "title": definition["title"],
                       "description": definition["description"], "available": True,
                       "render_state": "ready", "url": url, "download_name": f"{key}.png",
@@ -300,7 +304,7 @@ def map_catalog(world_id: str, world_dir: str, *, ring_id: Optional[str] = None)
     return sidecars({
         "schema_version": 1,
         "flat_world": True,
-        "presentation": {"home_view": HOME_VIEW, "projection": "flat_sheet",
+        "presentation": {"home_view": "natural_colour" if fate else HOME_VIEW, "projection": "flat_sheet",
                          "map_style": "flat", "style_options": []},
         "groups": [dict(group) for group in MAP_GROUPS if group["id"] in used],
         "evidence_classes": [],
@@ -435,6 +439,10 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
             "landmass": int(landmass) or None,
         },
     }
+    from .home_fate import cell_reading
+    fate = cell_reading(world_dir, row, col, fields) if inside else None
+    if fate:
+        answer["ecology"].update(biome=fate["name"], biome_id=fate["biome_id"])
     if grid.torus is not None:
         # Where on the doughnut, the gravity felt and the ring's shadow
         # (world/torus_world.py); a doughnut has no edge to be far from.

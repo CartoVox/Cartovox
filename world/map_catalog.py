@@ -3100,6 +3100,9 @@ def build_opening_map_catalog(world_id: str, world_dir: str) -> dict | None:
     from .region_travel import is_region_world
 
     presentation = load_presentation(world_dir)
+    from .home_fate import stamp as fate_stamp
+    if fate_stamp(world_dir):
+        return None
     if presentation.get("home_view", "relief") != "relief" or is_region_world(world_dir):
         return None
     definition = next(item for item in STATIC_MAP_VIEWS if item["id"] == "relief")
@@ -3220,6 +3223,9 @@ def _catalogue_record(world_id: str, world_dir: str, views: list[dict], presenta
     can_style = any(view.get("id") == "relief"
                     and view.get("resolution", {}).get("mode") == "saved_field_rerender"
                     for view in views)
+    from .home_fate import stamp as fate_stamp
+    if fate_stamp(world_dir) and any(v["id"] == "natural_colour" and v["available"] for v in views):
+        presentation = {**presentation, "home_view": "natural_colour"}
     available_count = sum(bool(view.get("available")) for view in views)
     shown = {view["id"] for view in views if view.get("available")}
     task_lines = {}

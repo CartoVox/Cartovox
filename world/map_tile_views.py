@@ -285,6 +285,9 @@ def _natural_ground(source, path: str, season: str, palette=planet_palette.EARTH
                          palette=palette, world_dir=source.world_dir)
         water = planet_palette.tint(open_water(np.asarray(data["elevation"], dtype=np.float32)),
                                     palette, "ocean")
+    from .home_fate import DEAD_SEA_RGB, dead_water
+    if dead_water(source.world_dir):
+        water[...] = DEAD_SEA_RGB
     cell_land = source.coast_sign > 0
     # Softened among the land cells (world/sharpen_views.py SOFTEN_CELLS
     # softens a window's): the cover steps from biome to biome, and read
@@ -654,13 +657,17 @@ def _paint_natural(source, options: dict, ground: dict, sea: np.ndarray) -> np.n
     frozen = np.clip(read(ice), 0.0, 1.0)[..., None]
     # Tinted by the floor without its finer relief (``floor``), which shows
     # in the light instead: through the tint every canyon was a dark spike.
-    water = planet_palette.tint(open_water(ground.get("floor", ground["z"])), palette, "ocean") * (1.0 - frozen) \
-        + np.asarray(ICE_RGB) * frozen
+    from .home_fate import DEAD_SEA_RGB, DEAD_WATER_RGB, dead_water
+    if dead_water(source.world_dir):
+        open_rgb, lake_rgb = np.asarray(DEAD_SEA_RGB), DEAD_WATER_RGB
+    else:
+        open_rgb = planet_palette.tint(open_water(ground.get("floor", ground["z"])), palette, "ocean")
+        lake_rgb = planet_palette.tint(np.asarray(WATER_RGB), palette, "ocean")
+    water = open_rgb * (1.0 - frozen) + np.asarray(ICE_RGB) * frozen
     rgb = np.where(land[..., None], np.stack([read(land_rgb[..., k]) for k in range(3)], axis=-1),
                    water)
     if options["lakes"]:
-        rgb = np.where(np.asarray(ground["lake"], dtype=bool)[..., None],
-                       planet_palette.tint(np.asarray(WATER_RGB), palette, "ocean"), rgb)
+        rgb = np.where(np.asarray(ground["lake"], dtype=bool)[..., None], lake_rgb, rgb)
     return np.where(np.isfinite(rgb), rgb, sea)
 
 

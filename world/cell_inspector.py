@@ -1495,7 +1495,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
             sunk = float(bed_depression(ice_m))
             ground_m, ice_m = ground_m - sunk, ice_m + sunk
         from .home_fate import cell_reading
-        fate_reading = cell_reading(world_dir, row, col)
+        fate_reading = cell_reading(world_dir, row, col, data)
         shown_biome_id = biome_id
         if fate_reading is not None:
             biome_name = fate_reading["name"]

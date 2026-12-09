@@ -59,6 +59,7 @@ class GenerationSpec:
     #: Create's ruined or recovering home. Absent on an ordinary build, so
     #: the saved arrays stay the ones the climate grew.
     home_fate: str | None = None
+    home_fate_language: str | None = None
 
 
 def kept_era_ice_age(cfg: PlanetConfig, foundation_path: str,
@@ -503,7 +504,8 @@ def _build_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         # are written onto the world that was just named.
         if spec.home_fate in ("ruined", "recovering"):
             from .home_fate import apply_created
-            apply_created(out_dir, spec.home_fate, name=display_name or actual_name)
+            apply_created(out_dir, spec.home_fate, name=display_name or actual_name,
+                          code=spec.home_fate_language)
         # An imported picture stays one of the world's maps, placed where the
         # import put it. Never a reason to fail a finished world.
         if terrain_preparation is not None:

@@ -1677,6 +1677,7 @@ def post_generate(body: Body, context: Context,
         nation_brief=nation_brief, tectonic_intent=tectonic_intent,
         manifest_extras=dict(manifest_extras) if manifest_extras else None,
         planet_profile=inputs["planet_profile"], discover_setup=discover_setup,
+        home_fate_language=body.get("lang"),
         home_fate=(body.get("home_fate")
                    if body.get("home_fate") in ("ruined", "recovering") else None))
     memory_bytes = memory_estimate_bytes or tier_estimate_bytes(tier, memory_profile)

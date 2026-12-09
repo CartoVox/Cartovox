@@ -96,7 +96,7 @@ def test_ruin_keeps_coasts_mountains_and_the_saved_arrays(tmp_path):
     lore = json.loads((world / "lore_overrides.json").read_text(encoding="utf-8"))
     place = lore["settlements"]["C1"]
     assert place["summary"] == "The ruins of Westhaven"
-    assert place["history"].startswith("It was Westhaven")
+    assert place["history"].startswith("Before the fall, Westhaven")
     assert "Westhaven" in place["known_for"]
     chronicle = (world / "historical_map.json").read_text(encoding="utf-8")
     assert "years since the fall" in chronicle
@@ -181,7 +181,7 @@ def test_the_inspector_names_scorched_ground_only_when_the_sidecar_exists(tmp_pa
     reading = cell_reading(str(world), row, col)
     assert reading["name"] in ("Scorched ground", "Irradiated ground")
     ocean = np.argwhere(~saved["land"])[0]
-    assert cell_reading(str(world), int(ocean[0]), int(ocean[1])) is None
+    assert cell_reading(str(world), int(ocean[0]), int(ocean[1]))["name"] == "Dead sea"
 
 
 def test_quote_writes_nothing_and_overwrite_needs_the_flag(tmp_path):
@@ -230,3 +230,47 @@ def test_quote_writes_nothing_and_overwrite_needs_the_flag(tmp_path):
     assert launched["outputs"]["kind"] == "recovering"
     made = root / launched["outputs"]["world_id"]
     assert json.loads((made / FILE).read_text(encoding="utf-8"))["epoch"] == "pioneer"
+
+
+def test_inspector_matches_every_surface_mark_and_dead_sea(tmp_path):
+    world = _world(tmp_path, rows=4, cols=8, alpine=False)
+    saved = _arrays(world)
+    apply_in_place(str(world), kind="ruined")
+    _, canopy, stage, _ = shown(str(world), saved["biome_id"], saved["canopy"],
+                                saved["land"], saved["elevation"])
+    names = {0: "Dead sea", 1: "Scorched ground", 2: "Irradiated ground"}
+    for row, col in np.ndindex(stage.shape):
+        reading = cell_reading(str(world), row, col)
+        assert reading and reading["name"] == names[stage[row, col]], (row, col)
+    assert not canopy.any()
+
+
+def test_recovery_keeps_authored_prose_and_updates_both_chronicle_dates(tmp_path):
+    world = _world(tmp_path)
+    (world / "lore_overrides.json").write_text(json.dumps({
+        "settlements": {"C1": {"summary": "An archive under the bridge."}}}))
+    apply_in_place(str(world), kind="recovering")
+    set_epoch(str(world), "recovered")
+    text = (world / "lore_overrides.json").read_text()
+    assert "An archive under the bridge." in text
+    after = json.loads((world / "historical_map.json").read_text())["eras"][-1]
+    assert "400 years since" in after["summary"]
+    assert {event["year"] for event in after["events"]} == {0, 400}
+
+
+def test_flat_dispatch_allows_the_costed_action(tmp_path):
+    from studio_routes.flat_worlds import intercept
+    from studio_routes.world_actions import WORLD_ACTION_ROUTES
+    world = _world(tmp_path)
+    (world / "flat_world.json").write_text("{}")
+    assert intercept("world_actions", WORLD_ACTION_ROUTES,
+                     "/api/worlds/westhaven/home-fate", None, str(tmp_path)) is None
+
+
+def test_epoch_changes_the_saved_field_render_revision(tmp_path):
+    from world.render_cache import view_revision
+    world = _world(tmp_path)
+    apply_in_place(str(world), kind="recovering", epoch="wasteland")
+    first = view_revision(str(world), "natural_colour")
+    set_epoch(str(world), "pioneer")
+    assert view_revision(str(world), "natural_colour") != first

@@ -14,11 +14,12 @@ treats that absence as the saved arrays themselves.
 from __future__ import annotations
 
 import os
+import time
 from typing import Any, Mapping
 
 import numpy as np
 
-from .ui_text import Text, sidecars
+from .ui_text import Text, language, say, sidecars
 
 FILE = "home_fate.json"
 VERSION = 1
@@ -41,7 +42,7 @@ _KEEP = ("ocean", "shelf", "reef", "lake", "salt_pan", "ice_cap",
 _DESERT = ("hot_desert", "cold_desert", "sand_dunes", "semi_arid")
 _EPOCH_YEARS = {"wasteland": 20, "pioneer": 80, "grass": 200}
 _STORED = ("version", "kind", "epoch", "fall_year", "return_year",
-           "palette_before", "source", "destination", "variant_of")
+           "palette_before", "source", "destination", "variant_of", "language")
 
 
 def _year(value: Any, default: int) -> int:
@@ -68,6 +69,7 @@ def load(world_dir: str) -> dict[str, Any] | None:
     source = data.get("source") if isinstance(data.get("source"), dict) else {}
     record = {
         "version": VERSION,
+        "language": language(data.get("language")),
         "kind": kind,
         "epoch": epoch,
         "fall_year": _year(data.get("fall_year"), DEFAULT_FALL),
@@ -161,9 +163,9 @@ def _ids(keys: tuple[str, ...]) -> np.ndarray:
     return np.array([BIOME_INDEX[key] for key in keys], dtype=np.int16)
 
 
-def _irradiated(seed: int, rows: int, cols: int) -> np.ndarray:
-    yy = np.arange(rows, dtype=np.uint32)[:, None]
-    xx = np.arange(cols, dtype=np.uint32)[None, :]
+def _irradiated(seed: int, rows: int, cols: int, origin) -> np.ndarray:
+    yy = np.arange(origin[0], origin[0] + rows, dtype=np.uint32)[:, None]
+    xx = np.arange(origin[1], origin[1] + cols, dtype=np.uint32)[None, :]
     mixed = np.uint32(seed & 0xFFFFFFFF) ^ (yy * np.uint32(2246822519)) ^ (xx * np.uint32(3266489917))
     mixed = (mixed ^ (mixed >> np.uint32(16))) * np.uint32(0x7FEB352D)
     mixed = mixed ^ (mixed >> np.uint32(15))
@@ -184,7 +186,7 @@ def _climate_pair(world_dir: str, shape: tuple[int, ...]):
     return temp, precip
 
 
-def _compose(record, biome, canopy, land, elevation, temp, precip, seed: int):
+def _compose(record, biome, canopy, land, elevation, temp, precip, seed: int, origin):
     """Display arrays. The saved ones are not written. Recovered is the caller."""
     from .biomes import BIOME_INDEX
     epoch = record["epoch"]
@@ -205,7 +207,9 @@ def _compose(record, biome, canopy, land, elevation, temp, precip, seed: int):
         # The saved biome is the climax the climate already classified.
         # Canopy is still thin: the seas and the palette recover later.
         thinned = np.array(canopy, copy=True)
-        thinned[land] = np.clip(canopy[land] * 0.65, 0.0, 1.0)
+        warmth = np.clip((temp + 4.0) / 26.0, 0, 1)
+        moisture = np.clip(precip / 900.0, 0, 1)
+        thinned[land] *= (0.25 + 0.40 * warmth * moisture)[land]
         return biome, thinned, None, False
     chosen = pioneer if epoch == "pioneer" else np.where(
         temp < 8.0, BIOME_INDEX["cold_desert"], BIOME_INDEX["hot_desert"])
@@ -215,10 +219,10 @@ def _compose(record, biome, canopy, land, elevation, temp, precip, seed: int):
     out[high] = BIOME_INDEX["alpine"]
     cover = np.array(canopy, copy=True)
     if epoch == "wasteland":
-        cover[changed | high] = 0.0
+        cover.fill(0.0)
         stage = np.zeros(biome.shape, dtype=np.uint8)
         stage[changed] = 1
-        stage[changed & _irradiated(seed, *biome.shape)] = 2
+        stage[changed & _irradiated(seed, *biome.shape, origin)] = 2
         return out, cover, stage, True
     cover[changed] = np.clip(np.maximum(canopy[changed] * 0.2, 0.08), 0.0, 1.0)
     cover[changed & np.isin(pioneer, _ids(_DESERT))] = np.clip(canopy[changed & np.isin(pioneer, _ids(_DESERT))] * 0.15, 0.0, 1.0)
@@ -227,7 +231,7 @@ def _compose(record, biome, canopy, land, elevation, temp, precip, seed: int):
 
 
 def shown(world_dir: str | None, biome, canopy, land, elevation, *,
-          temp=None, precip=None):
+          temp=None, precip=None, origin=(0, 0)):
     """Biome, canopy, scorched/irradiated stage, and whether the seas are dead.
 
     ``biome`` and ``canopy`` are the saved arrays. When the sidecar is absent,
@@ -244,7 +248,7 @@ def shown(world_dir: str | None, biome, canopy, land, elevation, *,
         temp, precip = _climate_pair(world_dir, shape)
     if temp is None:
         return biome, canopy, None, False
-    return _compose(record, biome, canopy, land, elevation, temp, precip, _seed(world_dir))
+    return _compose(record, biome, canopy, land, elevation, temp, precip, _seed(world_dir), origin)
 
 
 def paint_stage(rgb, stage) -> None:
@@ -253,6 +257,10 @@ def paint_stage(rgb, stage) -> None:
         return
     rgb[stage == 1] = SCORCHED_RGB
     rgb[stage == 2] = IRRADIATED_RGB
+
+
+def dead_water(world_dir):
+    return (load(world_dir) or {}).get("epoch") in ("wasteland", "pioneer")
 
 
 def paint_dead_water(rgb, land, lake, river) -> None:
@@ -266,60 +274,53 @@ def paint_dead_water(rgb, land, lake, river) -> None:
         rgb[wet] = DEAD_WATER_RGB
 
 
-def cell_reading(world_dir: str, row: int, col: int):
-    """The name a cell shows, or None when the sidecar does not change it.
-
-    None leaves the inspector's saved biome name untouched, including on a
-    world that has no sidecar.
-    """
+def cell_reading(world_dir: str, row: int, col: int, data=None):
+    """Read one cell at its actual coordinates, sharing the inspector's archive."""
     record = load(world_dir)
     if record is None or record["epoch"] == "recovered":
         return None
-    path = os.path.join(world_dir, "world_data.npz")
-    if not os.path.isfile(path):
+    if data is None:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as archive:
+            return cell_reading(world_dir, row, col, archive)
+    if any(key not in data for key in ("biome_id", "land", "elevation")):
         return None
-    with np.load(path, allow_pickle=False) as data:
-        if "biome_id" not in data.files or "elevation" not in data.files or "land" not in data.files:
-            return None
-        saved = np.asarray(data["biome_id"])
-        if not (0 <= row < saved.shape[0] and 0 <= col < saved.shape[1]):
-            return None
-        biome = saved[row:row + 1, col:col + 1]
-        elevation = np.asarray(data["elevation"])[row:row + 1, col:col + 1]
-        land = np.asarray(data["land"])[row:row + 1, col:col + 1]
-        canopy = (np.asarray(data["canopy"])[row:row + 1, col:col + 1]
-                  if "canopy" in data.files else np.zeros((1, 1), dtype=np.float32))
-        temp = np.asarray(data["temp_warmest"])[row:row + 1, col:col + 1] if "temp_warmest" in data.files else None
-        precip = np.asarray(data["precip_annual"])[row:row + 1, col:col + 1] if "precip_annual" in data.files else None
-    if not bool(land[0, 0]):
+    def at(name):
+        return np.asarray(data[name])[row:row + 1, col:col + 1]
+    biome = at("biome_id")
+    if biome.shape != (1, 1):
         return None
-    out, _cover, stage, _dead = shown(
-        world_dir, biome, canopy, land, elevation, temp=temp, precip=precip)
-    if stage is not None and int(stage[0, 0]) == 2:
-        name = Text("Irradiated ground")
-    elif stage is not None and int(stage[0, 0]) == 1:
-        name = Text("Scorched ground")
-    elif int(out[0, 0]) == int(biome[0, 0]):
+    land = at("land")
+    if (not land.item() or ("lake" in data and at("lake").item())) and record["epoch"] in ("wasteland", "pioneer"):
+        return {"name": Text("Dead sea") if not land.item() else Text("Dead lake"),
+                "biome_id": int(biome.item())}
+    if "temp_warmest" not in data or "precip_annual" not in data:
+        return None
+    out, _cover, stage, _dead = _compose(
+        record, biome, np.zeros((1, 1)), land, at("elevation"), at("temp_warmest"),
+        at("precip_annual"), _seed(world_dir), (row, col))
+    if stage is not None and stage.item():
+        name = Text("Irradiated ground") if stage.item() == 2 else Text("Scorched ground")
+    elif out.item() == biome.item():
         return None
     else:
         from .biomes import BIOME_NAMES
-        name = Text(BIOME_NAMES[int(out[0, 0])])
-    return {"name": name, "biome_id": int(out[0, 0])}
+        name = Text(BIOME_NAMES[int(out.item())])
+    return {"name": name, "biome_id": int(out.item())}
 
 
 def _palette(world_dir: str, record: dict[str, Any]) -> None:
     from .planet_palette import EARTH
     from .presentation import load_presentation, save_presentation
-    if record["epoch"] == "recovered":
+    if record["epoch"] in ("grass", "recovered"):
         save_presentation(world_dir, {"planet_palette": record.get("palette_before") or EARTH})
         return
     current = load_presentation(world_dir).get("planet_palette", EARTH)
-    if current != ASH and not record.get("palette_before"):
+    if not record.get("palette_before"):
         record["palette_before"] = current
     save_presentation(world_dir, {"planet_palette": ASH})
 
 
-def _ruins(world_dir: str) -> None:
+def _ruins(world_dir: str, code: str) -> None:
     """Each settlement keeps its name. Its history is the past; the line is a ruin."""
     from .lore_override import save_lore_overrides
     from .manifest import read_json
@@ -338,7 +339,7 @@ def _ruins(world_dir: str) -> None:
     if not isinstance(rows, dict):
         rows = {}
         data["settlements"] = rows
-    tiers = ("capital", "city", "town")
+    tiers = (Text("Capital"), Text("City"), Text("Town"))
     for place in places:
         entry = rows.get(place["id"])
         if not isinstance(entry, dict):
@@ -346,70 +347,73 @@ def _ruins(world_dir: str) -> None:
         history = str(entry.get("history") or "").strip()
         if not history:
             tier = tiers[place["tier"]] if 0 <= int(place["tier"]) < len(tiers) else "town"
-            history = f"It was {place['name']}, a {tier}."
+            history = say(Text("Before the fall, {name} was a {tier}.", name=place["name"], tier=tier), code)
         entry["history"] = history
-        if not str(entry.get("summary") or "").startswith("The ruins of "):
-            entry["summary"] = f"The ruins of {place['name']}"
+        ruin = say(Text("The ruins of {name}", name=place["name"]), code)
+        summary_before = str(entry.get("summary") or "")
+        if not summary_before.startswith(ruin):
+            entry["summary"] = f"{ruin}. {summary_before}" if summary_before else ruin
         if not str(entry.get("known_for") or "").strip():
-            entry["known_for"] = f"Who returns to {place['name']}, and what they still want of it."
+            hook = (Text("Who holds the keys to the buried council chamber of {name}?", name=place["name"])
+                    if place["tier"] == 0 else
+                    Text("Which families still leave a light in the ruins of {name}?", name=place["name"]))
+            entry["known_for"] = say(hook, code)
         rows[place["id"]] = entry
     save_lore_overrides(world_dir, data)
 
 
 def _chronicle(world_dir: str, record: Mapping[str, Any]) -> None:
-    from .historical_maps import save_historical_map
-    from .manifest import read_json
-    path = os.path.join(world_dir, "historical_map.json")
+    from .historical_maps import HISTORY_FILE
+    from .manifest import atomic_write_json, read_json
+    path = os.path.join(world_dir, HISTORY_FILE)
     raw = read_json(path, {}) or {}
     if not isinstance(raw, dict):
         raw = {}
     eras = list(raw.get("eras") or [])
-    years = years_since(record)
-    sentence = (f"{years} years since the fall. The return is dated year "
-                f"{int(record['return_year'])}.")
+    code = record["language"]
+    sentence = say(chronicle_line(record), code)
     event = {
         "id": "home-fate",
         "source_event_id": "home-fate",
         "type": "disaster",
-        "title": "The fall",
+        "title": say(Text("The fall"), code),
         "description": sentence,
         "year": int(record["fall_year"]),
         "geometry": {"type": "area", "coordinates": []},
     }
-    found = False
-    for era in eras:
-        if not isinstance(era, dict):
-            continue
-        for current in era.get("events") or []:
-            if not isinstance(current, dict):
-                continue
-            if current.get("source_event_id") == "home-fate" or current.get("id") == "home-fate":
-                current["description"] = sentence
-                current["year"] = int(record["fall_year"])
-                current["title"] = current.get("title") or "The fall"
-                found = True
-    if not found:
-        eras.append({
-            "id": "after-the-fall",
-            "title": "After the fall",
-            "year_label": str(record["fall_year"]),
-            "start_year": int(record["fall_year"]),
-            "end_year": int(record["return_year"]),
-            "summary": sentence,
-            "order": len(eras),
-            "events": [event],
-        })
-    raw = dict(raw)
+    era = next((item for item in eras if isinstance(item, dict)
+                and any(e.get("source_event_id") == "home-fate"
+                        for e in item.get("events", []) if isinstance(e, dict))), None)
+    if era is None:
+        era_id = "after-the-fall"
+        while any(item.get("id") == era_id for item in eras if isinstance(item, dict)):
+            era_id += "-home"
+        era = {"id": era_id, "title": say(Text("After the fall"), code), "order": len(eras),
+               "year_label": str(record["fall_year"]), "events": []}
+        eras.append(era)
+    era.update(start_year=record["fall_year"], end_year=record["return_year"], summary=sentence)
+    events = [event]
+    if record["kind"] == "recovering":
+        events.append({**event, "id": "home-return", "source_event_id": "home-return",
+                       "year": record["return_year"], "title": say(Text("Return home"), code), "type": "migration"})
+    for update in events:
+        existing = next((e for e in era["events"] if isinstance(e, dict)
+                         and e.get("source_event_id") == update["source_event_id"]), None)
+        if existing is None:
+            era["events"].append(update)
+        else:
+            existing.update(year=update["year"], description=sentence)
+    # Only these entries in canon belong to the fate. Preserve the author's
+    # active branch, draft, imported events, and other branches verbatim.
     raw["eras"] = eras
-    raw["branch_id"] = "canon"
+    raw.setdefault("active_era_id", era["id"])
     raw.setdefault("base_map_view", "style_realms")
-    raw["active_era_id"] = raw.get("active_era_id") or "after-the-fall"
-    save_historical_map(world_dir, raw)
+    atomic_write_json(path, raw)
 
 
 def apply_in_place(world_dir: str, *, kind: str, epoch: str | None = None,
                    source: Mapping[str, Any] | None = None,
-                   destination: str = "inplace", variant_of: str | None = None) -> dict[str, Any]:
+                   destination: str = "inplace", variant_of: str | None = None, code=None) -> dict[str, Any]:
     """Write the sidecar, the ash palette, the ruins, and the chronicle line.
 
     Elevation, land, and ``biome_id`` are not written.
@@ -423,6 +427,7 @@ def apply_in_place(world_dir: str, *, kind: str, epoch: str | None = None,
     record = {
         "version": VERSION,
         "kind": kind,
+        "language": language(previous.get("language") or code),
         "epoch": chosen,
         "fall_year": _year(previous.get("fall_year"), DEFAULT_FALL),
         "return_year": _year(previous.get("return_year"), DEFAULT_RETURN),
@@ -435,19 +440,19 @@ def apply_in_place(world_dir: str, *, kind: str, epoch: str | None = None,
     elif previous.get("variant_of"):
         record["variant_of"] = previous["variant_of"]
     _palette(world_dir, record)
-    _ruins(world_dir)
+    _ruins(world_dir, record["language"])
     _chronicle(world_dir, record)
     _save(world_dir, record)
     return public(load(world_dir))
 
 
-def apply_created(world_dir: str, kind: str | None, *, name: str = "") -> dict[str, Any] | None:
+def apply_created(world_dir: str, kind: str | None, *, name: str = "", code=None) -> dict[str, Any] | None:
     """A Create preset: the world just built is the new world, not a copy of an older one."""
     if kind not in KINDS:
         return None
     epoch = "wasteland" if kind == "ruined" else "pioneer"
     return apply_in_place(world_dir, kind=kind, epoch=epoch,
-                          source={"world_id": None, "name": name}, destination="created")
+                          source={"world_id": None, "name": name}, destination="created", code=code)
 
 
 def set_epoch(world_dir: str, epoch: str) -> dict[str, Any]:
@@ -505,7 +510,7 @@ def copy_name(source_name: str, kind: str, destination: str) -> str:
 
 
 def copy_and_apply(source_dir: str, worlds_root: str, *, kind: str,
-                   destination: str, name: str | None = None) -> dict[str, Any]:
+                   destination: str, name: str | None = None, ring=None, code=None, cancel=lambda: None) -> dict[str, Any]:
     """A new world or a variant. The source folder is not modified."""
     from .manifest import (atomic_write_json, load_manifest, new_world_id,
                            read_json, record_revision)
@@ -517,10 +522,10 @@ def copy_and_apply(source_dir: str, worlds_root: str, *, kind: str,
     label = _unique_name(worlds_root, label)
     target_id = new_world_id(label)
     target = os.path.join(worlds_root, target_id)
-    copy_world_folder(source_dir, target)
+    copy_world_folder(source_dir, target, cancel=cancel)
     try:
         copied = load_manifest(target) or dict(manifest)
-        now = int(__import__("time").time())
+        now = int(time.time())
         copied.update(id=target_id, name=label, created_at=now, updated_at=now,
                       project_status="completed",
                       duplicated_from={"world_id": source_id, "name": source_name, "at": now})
@@ -529,11 +534,12 @@ def copy_and_apply(source_dir: str, worlds_root: str, *, kind: str,
                         label=Text("Duplicated from {name}", name=source_name),
                         resolved_config=read_json(os.path.join(target, "world_config.json"), {}))
         variant_of = source_id if destination == "variant" else None
+        from .ring_system import ring_dir
         applied = apply_in_place(
-            target, kind=kind,
+            ring_dir(target, ring), kind=kind,
             epoch="wasteland" if kind == "ruined" else "pioneer",
             source={"world_id": source_id, "name": source_name},
-            destination=destination, variant_of=variant_of)
+            destination=destination, variant_of=variant_of, code=code)
     except BaseException:
         from .windows_safe import remove_tree
         remove_tree(target)
@@ -551,21 +557,23 @@ def _refresh_library(worlds_root: str) -> None:
 
 
 def run_job(handle, source_dir: str, worlds_root: str, *, kind: str,
-            destination: str, name: str | None = None) -> None:
+            destination: str, name: str | None = None, ring=None, code=None) -> None:
     """The costed job: a copy, or the original when the author chose that."""
     if destination == "overwrite":
         from .manifest import load_manifest
         manifest = load_manifest(source_dir) or {}
+        from .ring_system import ring_dir
         applied = apply_in_place(
-            source_dir, kind=kind,
+            ring_dir(source_dir, ring), kind=kind,
             epoch="wasteland" if kind == "ruined" else "pioneer",
             source={"world_id": manifest.get("id"), "name": manifest.get("name")},
-            destination="overwrite")
+            destination="overwrite", code=code)
         target_id = str(manifest.get("id") or os.path.basename(source_dir))
         label = str(manifest.get("name") or target_id)
     else:
         made = copy_and_apply(source_dir, worlds_root, kind=kind,
-                              destination=destination, name=name)
+                              destination=destination, name=name, ring=ring, code=code,
+                              cancel=getattr(handle, "cancel", lambda: None))
         applied = made["fate"]
         target_id = made["world_id"]
         label = made["name"]

@@ -1598,7 +1598,7 @@
 
       function homeFateField() {
         const fate = node('home-fate-pills')?.querySelector?.('[data-home-fate][aria-pressed="true"]')?.dataset?.homeFate;
-        return fate ? { home_fate: fate } : {};
+        return fate ? { home_fate: fate, lang: doc.documentElement.lang } : {};
       }
 
       function bindHomeFate() {

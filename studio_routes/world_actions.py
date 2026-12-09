@@ -1312,16 +1312,20 @@ def post_home_fate(world_id: str, world_dir: str, body: Body,
     from world.home_fate import KINDS, forecast, load, public, run_job, set_epoch
     from world.jobs import JobLaunch
 
+    from world.ring_system import ring_dir
+
     body = body or {}
     action = str(body.get("action") or "read")
     try:
+        sheet_dir = ring_dir(world_dir, body.get("ring"))
+        ring = os.path.basename(sheet_dir) if sheet_dir != world_dir else None
         if action == "read":
-            return JsonResponse(public(load(world_dir)))
+            return JsonResponse({**public(load(sheet_dir)), "ring": ring})
         if action == "epoch":
-            return JsonResponse(set_epoch(world_dir, str(body.get("epoch") or "")))
+            return JsonResponse(set_epoch(sheet_dir, str(body.get("epoch") or "")))
         if action not in ("quote", "apply"):
             raise ValueError(Text("Ask to read, set the epoch, quote, or ruin this world."))
-        quoted = forecast(world_dir)
+        quoted = forecast(sheet_dir)
         if action == "quote" or body.get("estimate_only") is True:
             held = precheck({**dict(body), "estimate_only": True}, quoted)
             return held if held is not None else JsonResponse({"cost": quoted})
@@ -1351,14 +1355,16 @@ def post_home_fate(world_id: str, world_dir: str, body: Body,
             first_step=Text("Writing the ruined world…"),
             runner=lambda handle: run_job(
                 handle, world_dir, worlds_root, kind=kind,
-                destination=destination, name=name),
+                destination=destination, name=name, ring=ring, code=body.get("lang")),
             kind="home_fate",
-            cancellable=True,
+            cancellable=destination != "overwrite",
             world_dir=world_dir if destination == "overwrite" else None,
             memory_estimate_bytes=int(quoted["peak_bytes"]),
             started_response={"cost": quoted, "destination": destination, "kind": kind},
         ))
         return JsonResponse(payload, status)
+    except KeyError as exc:
+        return JsonResponse(error_body(exc.args[0]), 404)
     except ValueError as exc:
         return JsonResponse(error_body(exc), 400)
     except FileNotFoundError as exc:

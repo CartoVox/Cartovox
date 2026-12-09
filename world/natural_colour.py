@@ -161,7 +161,7 @@ def open_water(elevation):
 
 
 def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True,
-               palette=planet_palette.EARTH, world_dir=None):
+               palette=planet_palette.EARTH, world_dir=None, origin=(0, 0)):
     """Unshaded native-grid RGB; source arrays are never changed. ``sea_ice``
     False leaves the sea open water (the Library card: a world read at a
     glance, where a frozen ocean drawn white read as a broken picture)."""
@@ -173,16 +173,19 @@ def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True,
     elevation = np.asarray(data["elevation"], dtype=float)
     land = np.asarray(data["land"], dtype=bool)
     biomes = np.asarray(data["biome_id"], dtype=int)
-    rgb = BIOME_COLORS[np.maximum(biomes, 0)].astype(float)
     canopy = np.asarray(data["canopy"], dtype=float) if "canopy" in usable else np.zeros(land.shape)
     stage = None
     dead_water = False
     if world_dir:
         # A ruined or recovering home remaps the picture. No sidecar, or a
         # recovered epoch, hands back these same arrays.
-        from .home_fate import shown
-        biomes, canopy, stage, dead_water = shown(
-            world_dir, biomes, canopy, land, elevation)
+        from .home_fate import load, shown
+        if load(world_dir):
+            biomes, canopy, stage, dead_water = shown(
+                world_dir, biomes, canopy, land, elevation, origin=origin,
+                temp=data["temp_warmest"] if "temp_warmest" in data else None,
+                precip=data["precip_annual"] if "precip_annual" in data else None)
+    rgb = BIOME_COLORS[np.maximum(biomes, 0)].astype(float)
     # A consistent brown/green continuum retains each biome's dry character.
     forest = (0.40 * canopy * land)[..., None]
     rgb = rgb * (1.0 - forest) + np.array((30., 70., 39.)) * forest

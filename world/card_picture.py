@@ -107,7 +107,8 @@ def stamp(world_dir: str) -> Tuple[str, str]:
     if shape in ("region", "disc"):
         rows.append(_region_home(world_dir))
     from .home_fate import stamp as fate_stamp
-    fate = fate_stamp(world_dir)
+    from .ring_system import primary_ring_dir
+    fate = fate_stamp(primary_ring_dir(world_dir) if shape == "flat" else world_dir)
     if fate is not None:
         rows.append(("home_fate.json", fate))
     return shape, digest([VERSION, shape, rows], default=str)[:16]
@@ -263,13 +264,15 @@ def _fields_picture(world_dir: str, width: int, height: int, *, flat: bool):
     # Lakes in the natural colour's own water; rivers in it too, drawn as a
     # thin smooth line however far the sheet is enlarged (RIVER_PX across)
     # rather than each river cell made a block.
-    picture[(up(_soft(lake, wrap)) >= 0.5) & on_land] = WATER_RGB
+    from .home_fate import DEAD_WATER_RGB, dead_water
+    water_colour = DEAD_WATER_RGB if dead_water(world_dir) else WATER_RGB
+    picture[(up(_soft(lake, wrap)) >= 0.5) & on_land] = water_colour
     scale = max(width / max(box[2] - box[0], 1e-9), 1.0)
     # Pixels from a river's middle: the enlarged share falls off a cell's
     # width either side of it.
     away = (1.0 - np.clip(up(river, Image.Resampling.BILINEAR), 0.0, 1.0)) * scale
     ink = np.clip(RIVER_PX / 2.0 + 0.5 - away, 0.0, 1.0) * on_land
-    picture += (np.asarray(WATER_RGB, dtype=np.float32) - picture) * ink[..., None]
+    picture += (np.asarray(water_colour, dtype=np.float32) - picture) * ink[..., None]
     # Slopes at the picture's own pixels, from the enlarged ground.
     z = np.maximum(up(elevation), 0.0)
     pixel_y = cell_y * (box[3] - box[1]) / height

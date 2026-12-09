@@ -138,8 +138,10 @@ def revision(world_dir: str, rid: str, level: str) -> str:
     _plan_, record = _plan(world_dir, rid, level)
     tiles = [[t.get("id"), t.get("digest"), t.get("water_digest"), t.get("surface_digest")]
              for s in record.get("steps") or [] for t in s.get("tiles") or []]
+    from .home_fate import stamp
+    fate = stamp(world_dir)
     key = json.dumps([VERSION, cv.VERSION, (record.get("world") or {}).get("generation_digest"),
-                      rid, level, tiles])
+                      rid, level, tiles] + ([fate] if fate else []))
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:20]
 
 
@@ -206,7 +208,21 @@ def _read(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, rows: np
     stored = [name for name in names if not name.startswith("_")]
     fields = level_fields(world_dir, rid, level, stored, step=sf.step,
                           window=(r0, r1, c0, c1), plan=plan)
+    _fate_fields(world_dir, fields, r0, c0)
     return fields, rows - r0, cols - c0
+
+
+def _fate_fields(world_dir, fields, row, col):
+    if "biome_id" not in fields or "canopy" not in fields:
+        return
+    from .home_fate import shown
+    biome, cover, stage, dead = shown(
+        world_dir, fields["biome_id"], fields["canopy"], fields["land"], fields["elevation"],
+        temp=fields.get("temp_warmest"), precip=fields.get("precip_annual"), origin=(row, col))
+    fields.update(biome_id=biome, canopy=cover)
+    if dead:
+        fields["_dead_water"] = True
+        fields["_fate_stage"] = stage
 
 
 def _derived(fields: Dict[str, np.ndarray], names: Sequence[str], cell_km: float,
@@ -226,7 +242,12 @@ def _derived(fields: Dict[str, np.ndarray], names: Sequence[str], cell_km: float
     if "_koppen" in names:
         fields["_koppen"] = cv.koppen_classes(fields, cv._season_weights(world_dir))
     if "_natural" in names:
-        fields["_natural"] = cv.natural_rgb(fields, radius_km)
+        rgb = cv.natural_rgb(fields, radius_km)
+        if fields.get("_dead_water"):
+            from .home_fate import paint_dead_water, paint_stage
+            paint_stage(rgb, fields["_fate_stage"])
+            paint_dead_water(rgb, fields["land"].astype(bool), fields.get("lake"), fields.get("is_river"))
+        fields["_natural"] = rgb
     if "_satellite" in names:
         fields["_satellite"] = cv.satellite_albedo(fields)
     if "_vegetation" in names:
@@ -247,12 +268,16 @@ _INPUTS = {"_natural": cv.NATURAL_FIELDS, "_satellite": cv.NATURAL_FIELDS,
 _HAZARDS = ("_seismic", "_tsunami")
 
 
-def _view_names(view: str, season: Optional[str], satellite: bool = False) -> list:
+def _view_names(view: str, season: Optional[str], satellite: bool = False, world_dir=None) -> list:
     names = list(cv._field_names(view, season))
     if satellite:
         names += ["_satellite", "lake", "temp_annual", "_lake_sign"]
     for name in list(names):
         names += list(_INPUTS.get(name, ()))
+    if world_dir and "biome_id" in names:
+        from .home_fate import stamp
+        if stamp(world_dir):
+            names.extend(("temp_warmest", "precip_annual", "canopy"))
     if "elevation" not in names:
         names.append("elevation")
     if "land" not in names:
@@ -551,7 +576,7 @@ def render_tile(world_dir: str, rid: str, level: str, view: str, z: int, x: int,
         if key in _TILES:
             _TILES.move_to_end(key)
             return _TILES[key]
-    names = _view_names(view, season, satellite)
+    names = _view_names(view, season, satellite, world_dir)
     steps = plan["steps"]
     finest = steps[-1]
     window = tile_window(finest.frame.w, finest.frame.h, z, x, y, extra_levels(detail))
@@ -819,7 +844,7 @@ def finer_sampled(world_dir: str, rid: str, level: str, view: str, season: Optio
             for row in detail["levels"] if row["per"] <= chosen["per"]):
         return None
     plan = _plan(world_dir, rid, level)[0]
-    names = list(dict.fromkeys(_view_names(view, season, satellite)
+    names = list(dict.fromkeys(_view_names(view, season, satellite, world_dir)
                                + [name for name in drawn if name not in _HAZARDS]))
     for name in list(names):
         names += [extra for extra in _INPUTS.get(name, ()) if extra not in names]
@@ -877,6 +902,7 @@ def _whole_first_step(world_dir: str, rid: str, level: str, names: Sequence[str]
     plan, _record = _plan(world_dir, rid, level)
     stored = [name for name in names if not name.startswith("_")]
     fields = level_fields(world_dir, rid, level, stored, step=0, plan=plan)
+    _fate_fields(world_dir, fields, 0, 0)
     _derived(fields, names, plan["steps"][0].frame.cell_km, world_dir,
              plan["steps"][0].frame.radius_km)
     rev = revision(world_dir, rid, level)
@@ -914,7 +940,7 @@ def region_key(world_dir: str, rid: str, level: str, view: str, *,
         return cc.key(catalogue_target(world_dir, rid, level, rev), view, season=season,
                       variant=variant, choices=choices)
     names = cv.key_fields(view, season)
-    fields = _whole_first_step(world_dir, rid, level, list(_view_names(view, season))
+    fields = _whole_first_step(world_dir, rid, level, list(_view_names(view, season, world_dir=world_dir))
                                if any(name.startswith("_") for name in names) else names)
     style = load_presentation(world_dir).get("map_style") or "natural"
     scale = region_range(world_dir, rid, level, view, season, rev) if view in cv.STRETCHED else None
@@ -1037,7 +1063,7 @@ def _picture(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, width
     steps = plan["steps"]
     finest = steps[-1]
     style, shallows, _rivers = look(world_dir)
-    names = _view_names(view, None)
+    names = _view_names(view, None, world_dir=world_dir)
     drawn = [name for name in names if name != "_satellite"]
     # The finest frame's edges on the step's cells (the plane's lattice:
     # a lattice unit is a finest cell).
@@ -1059,6 +1085,7 @@ def _picture(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, width
         fields = level_fields(world_dir, rid, level,
                               [name for name in names if not name.startswith("_")],
                               step=sf.step, window=(r0, r1, c0, c1), plan=plan)
+        _fate_fields(world_dir, fields, r0, c0)
         _derived(fields, drawn, sf.frame.cell_km, world_dir, sf.frame.radius_km)
         cells = {name: fields[name] for name in drawn if name in fields}
         land = cells["_signed"] > 0
@@ -1341,6 +1368,7 @@ def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dic
                                                   *cv.SURFACE_READINGS]
     fields = level_fields(world_dir, rid, read_level, names, step=finest.step,
                           window=(row, row + 1, col, col + 1), plan=plan)
+    _fate_fields(world_dir, fields, row, col)
     koppen = int(cv.koppen_classes(fields, cv._season_weights(world_dir))[0, 0])
     value = {name: fields[name][0, 0] for name in names if name in fields}
     lat, lon = frame.lonlat_at(np.array([(col + 0.5) / frame.w]), np.array([(row + 0.5) / frame.h]))
@@ -1365,6 +1393,13 @@ def read_cell(world_dir: str, rid: str, level: str, fx: float, fy: float) -> Dic
         if koppen >= 0:
             out["koppen"] = {"code": KOPPEN_CLASSES[koppen][0], "name": KOPPEN_CLASSES[koppen][1]}
         out.update(cv._surface_reading(value))
+    if fields.get("_dead_water"):
+        from .ui_text import Text
+        stage = fields["_fate_stage"]
+        if not land:
+            out["biome"] = Text("Dead sea")
+        elif stage is not None and stage.item():
+            out["biome"] = Text("Irradiated ground") if stage.item() == 2 else Text("Scorched ground")
     out["world_cell"] = cv.world_cell_reading(world_dir, frame.radius_km, lat, lon)
     disc = _disc(world_dir, rid)
     if disc is not None:

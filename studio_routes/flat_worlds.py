@@ -784,7 +784,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import", "story-canvases",
-                                "climate-compare", "sculpt-levels", "biome-names"}) | NATION_ACTIONS | TRAVEL_ACTIONS
+                                "home-fate", "climate-compare", "sculpt-levels", "biome-names"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
     "world_tools": RENDER_TOOLS,
     "jobs": frozenset({"world-setup", "flat-sculpt", "duplicate", "history/run", "render-studio/render"})
@@ -806,6 +806,7 @@ def _tail(pattern: str) -> str:
 #: an individual ring's sheet subfolder.
 SYSTEM_LEVEL_ROUTES: dict[str, frozenset[str]] = {
     "world_read": frozenset({"ring-system"}),
+    "world_actions": frozenset({"home-fate"}),
     "world_mutations": frozenset({"", "ring-system"}),
     "jobs": frozenset({"duplicate", "world-setup", "flat-sculpt"}),
 }
