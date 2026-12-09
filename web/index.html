@@ -1547,9 +1547,9 @@
                   <div class="archetypes">
                     <span class="field-label" data-i18n="After a fall">After a fall</span>
                     <div id="home-fate-pills" class="pill-group" role="group" aria-label="After a fall" data-i18n-attrs="aria-label">
-                      <button type="button" class="pill-btn active" data-home-fate="" aria-pressed="true" data-i18n="Living world">Living world</button>
-                      <button type="button" class="pill-btn" data-home-fate="ruined" aria-pressed="false" data-i18n="Ruined home">Ruined home</button>
-                      <button type="button" class="pill-btn" data-home-fate="recovering" aria-pressed="false" data-i18n="Recovering home">Recovering home</button>
+                      <button type="button" class="pill-btn active" data-home-fate="" title="A living world, as the climate grows it." data-i18n-attrs="title" aria-pressed="true" data-i18n="Living world">Living world</button>
+                      <button type="button" class="pill-btn" data-home-fate="ruined" title="Keep the shape. Strip the life." data-i18n-attrs="title" aria-pressed="false" data-i18n="Ruined home">Ruined home</button>
+                      <button type="button" class="pill-btn" data-home-fate="recovering" title="Recovery walks the same climate back, from wasteland to the world as it was." data-i18n-attrs="title" aria-pressed="false" data-i18n="Recovering home">Recovering home</button>
                     </div>
                     <p id="home-fate-note" class="side-note" data-i18n="A living world, as the climate grows it.">A living world, as the climate grows it.</p>
                   </div>
@@ -6277,39 +6277,41 @@
                   <div><span class="eyebrow" data-i18n="Ruined home">Ruined home</span>
                     <strong data-i18n="Keep the shape. Strip the life.">Keep the shape. Strip the life.</strong></div>
                   <button type="button" id="btn-close-home-fate" class="icon-btn" data-panel-close
-                          aria-label="Close Ruined home" data-i18n-attrs="aria-label">×</button>
+                          aria-label="Close Ruined home" title="Close Ruined home" data-i18n-attrs="aria-label title">×</button>
                 </div>
                 <div class="world-drawer-body">
                   <p id="home-fate-line" class="side-note" data-i18n="This world is still living.">This world is still living.</p>
                   <div id="home-fate-epoch-row" hidden>
                     <label><span data-i18n="Years since the fall">Years since the fall</span>
                       <input id="home-fate-epoch" type="range" min="0" max="3" step="1" value="1"
-                             aria-label="Years since the fall" data-i18n-attrs="aria-label"></label>
+                             aria-label="Years since the fall" title="The map shows this epoch of the same climate." data-i18n-attrs="aria-label title"></label>
                     <p id="home-fate-epoch-name" class="side-note" data-i18n="Pioneer scrub">Pioneer scrub</p>
                     <p class="side-note" data-i18n="The map shows this epoch of the same climate.">The map shows this epoch of the same climate.</p>
                   </div>
                   <fieldset>
                     <legend data-i18n="What happens">What happens</legend>
-                    <label><input type="radio" name="home-fate-kind" value="ruined" checked>
+                    <label><input type="radio" name="home-fate-kind" value="ruined" title="Keep the shape. Strip the life." data-i18n-attrs="title" checked>
                       <span data-i18n="Ruined home">Ruined home</span></label>
-                    <label><input type="radio" name="home-fate-kind" value="recovering">
+                    <label><input type="radio" name="home-fate-kind" value="recovering" title="Recovery walks the same climate back, from wasteland to the world as it was." data-i18n-attrs="title">
                       <span data-i18n="Recovering home">Recovering home</span></label>
                   </fieldset>
                   <fieldset>
                     <legend data-i18n="Where to write it">Where to write it</legend>
-                    <label><input type="radio" name="home-fate-destination" value="new" checked>
+                    <label><input type="radio" name="home-fate-destination" value="new" title="Keep the original and make a separate Library world." data-i18n-attrs="title" checked>
                       <span data-i18n="A separate world">A separate world</span></label>
-                    <label><input type="radio" name="home-fate-destination" value="variant">
+                    <label><input type="radio" name="home-fate-destination" value="variant" title="Keep a copy linked to the original." data-i18n-attrs="title">
                       <span data-i18n="A variant">A variant</span></label>
-                    <label><input type="radio" name="home-fate-destination" value="overwrite">
+                    <label><input type="radio" name="home-fate-destination" value="overwrite" title="Change the open world in place." data-i18n-attrs="title">
                       <span data-i18n="Replace the original">Replace the original</span></label>
                   </fieldset>
-                  <p class="side-note" data-i18n="The original stays as it is.">The original stays as it is.</p>
+                  <p id="home-fate-destination-note" class="side-note" data-i18n="The original stays as it is.">The original stays as it is.</p>
                   <div class="brief-actions">
-                    <button type="button" id="btn-home-fate-quote" class="btn btn-ghost btn-sm" data-i18n="Quote the cost">Quote the cost</button>
-                    <button type="button" id="btn-home-fate-apply" class="btn btn-primary btn-sm" data-i18n="Ruin this world">Ruin this world</button>
+                    <button type="button" id="btn-home-fate-quote" title="Estimate time and memory before making a change." data-i18n-attrs="title" class="btn btn-ghost btn-sm" data-i18n="Quote the cost">Quote the cost</button>
+                    <button type="button" id="btn-home-fate-apply" title="Apply the selected fate and destination." data-i18n-attrs="title" class="btn btn-primary btn-sm" data-i18n="Ruin this world">Ruin this world</button>
                   </div>
-                  <p id="home-fate-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
+                  <button type="button" id="btn-home-fate-ring" hidden class="btn btn-ghost btn-sm"
+                          title="Open the ring workshop with this home as its source globe." data-i18n-attrs="title"></button>
+                  <p id="home-fate-status" data-i18n-live class="side-note" role="status" aria-live="polite" data-panel-status></p>
                 </div>
               </section>
               <!-- Stage six: what the finished world made of the intent. -->
@@ -8750,7 +8752,7 @@
 
           <div class="chronicle-stage">
             <header class="page-head compact chronicle-head">
-              <div><span class="eyebrow" data-i18n="Chronicle · people and realms">Chronicle · people and realms</span><h1 id="chronicle-heading" data-i18n="No historical eras yet">No historical eras yet</h1><p id="chronicle-summary"></p></div>
+              <div><span class="eyebrow" data-i18n="Chronicle · people and realms">Chronicle · people and realms</span><h1 id="chronicle-heading" data-i18n="No historical eras yet">No historical eras yet</h1><p id="chronicle-summary"></p><p id="chronicle-home-fate" hidden></p></div>
               <div class="chronicle-playback-controls">
                 <!-- The Chronicle's own views, on its bar rather than folded under the map. -->
                 <span class="chronicle-view-tools" role="group" aria-label="Chronicle views" data-i18n-attrs="aria-label">

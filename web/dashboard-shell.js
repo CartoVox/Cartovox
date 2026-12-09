@@ -380,6 +380,8 @@
       });
   }
 
+  document.addEventListener('cartovox:home-ring', event => openHabitatSheet(true, event.detail));
+
   function resetWorkspaceScroll(workspaceId) {
     if (workspaceId !== 'home') return;
     window.setTimeout(() => {

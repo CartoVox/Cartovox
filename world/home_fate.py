@@ -13,6 +13,8 @@ treats that absence as the saved arrays themselves.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from pathlib import Path
 import os
 import time
 from typing import Any, Mapping
@@ -133,11 +135,42 @@ def public(record: Mapping[str, Any] | None) -> dict[str, Any]:
         "source": record.get("source") or {},
         "destination": record.get("destination") or "",
         "variant_of": record.get("variant_of"),
-        "epochs": [row[0] for row in (
-            ("wasteland", "Wasteland"), ("pioneer", "Pioneer scrub"),
-            ("grass", "Grass and forest"), ("recovered", "Recovered"))],
+        "epochs": list(EPOCHS),
+        "epoch_name": {"wasteland": Text("Wasteland"), "pioneer": Text("Pioneer scrub"),
+                       "grass": Text("Grass and forest"), "recovered": Text("Recovered")}[record["epoch"]],
     }
     return sidecars(body)
+
+
+def observed_home(world_id: str, world_dir: str) -> dict:
+    """A sheet's own home, or the saved home globe a ring drew its belt from."""
+    from .manifest import load_manifest, read_shared_json
+    sheet = Path(world_dir)
+    home = sheet
+    target = world_id
+    ring = sheet.name if sheet.parent.name == "rings" else None
+    record = load(world_dir)
+    if record is None:
+        if not (sheet / "flat_world.json").is_file():
+            return {}
+        config = read_shared_json(str(sheet / "world_config.json"), {}) or {}
+        source = config.get("ring_globe")
+        if config.get("flat_edge") != "ring" or not isinstance(source, str) or not source:
+            return {}
+        root = (sheet.parent.parent.parent if ring else sheet.parent).resolve()
+        if source in (".", "..") or any(char in source for char in "/\\:"):
+            return {}
+        home = (root / source).resolve()
+        if home.parent != root:
+            return {}
+        record = load(str(home))
+        if record is None:
+            return {}
+        target, ring = source, None
+    name = (load_manifest(str(home)) or {}).get("name") or home.name
+    return {"home_fate": {**public(record), "world_id": target, "name": name, "ring": ring,
+                          "globe": not (home / "flat_world.json").exists(),
+                          "region": bool((load_manifest(str(home)) or {}).get("region_world"))}}
 
 
 def _save(world_dir: str, record: Mapping[str, Any]) -> None:
@@ -282,18 +315,21 @@ def cell_reading(world_dir: str, row: int, col: int, data=None):
     if data is None:
         with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as archive:
             return cell_reading(world_dir, row, col, archive)
-    if any(key not in data for key in ("biome_id", "land", "elevation")):
+    names = getattr(data, "files", data)
+    if any(key not in names for key in ("biome_id", "land", "elevation")):
         return None
     def at(name):
-        return np.asarray(data[name])[row:row + 1, col:col + 1]
-    biome = at("biome_id")
-    if biome.shape != (1, 1):
+        return np.asarray([[data[name][row, col]]])
+
+    height, width = data["biome_id"].shape
+    if not (0 <= row < height and 0 <= col < width):
         return None
+    biome = at("biome_id")
     land = at("land")
-    if (not land.item() or ("lake" in data and at("lake").item())) and record["epoch"] in ("wasteland", "pioneer"):
+    if (not land.item() or ("lake" in names and at("lake").item())) and record["epoch"] in ("wasteland", "pioneer"):
         return {"name": Text("Dead sea") if not land.item() else Text("Dead lake"),
                 "biome_id": int(biome.item())}
-    if "temp_warmest" not in data or "precip_annual" not in data:
+    if "temp_warmest" not in names or "precip_annual" not in names:
         return None
     out, _cover, stage, _dead = _compose(
         record, biome, np.zeros((1, 1)), land, at("elevation"), at("temp_warmest"),
@@ -322,7 +358,7 @@ def _palette(world_dir: str, record: dict[str, Any]) -> None:
 
 def _ruins(world_dir: str, code: str) -> None:
     """Each settlement keeps its name. Its history is the past; the line is a ruin."""
-    from .lore_override import save_lore_overrides
+    from .lore_override import _authored_settlements, save_lore_overrides
     from .manifest import read_json
     from .provinces import settlements
     summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
@@ -360,6 +396,26 @@ def _ruins(world_dir: str, code: str) -> None:
             entry["known_for"] = say(hook, code)
         rows[place["id"]] = entry
     save_lore_overrides(world_dir, data)
+    # Publish the same settlement entries the Lore editor builds. Dossiers,
+    # search and the Write vault consume the published lore, not its overrides.
+    from .codex import build_codex_vault
+    from .manifest import atomic_write_json
+    lore_path = os.path.join(world_dir, "world_lore.json")
+    lore = read_json(lore_path, {}) or {}
+    names = summary.get("names") or {}
+    authored = _authored_settlements(rows, names)
+    by_id = {r["id"]: r for r in authored}
+    published = []
+    for row in lore.get("settlements") or []:
+        published.append({**row, **by_id.pop(row.get("id"), {})})
+    lore["settlements"] = published + list(by_id.values())
+    if "lore" in summary:
+        summary["lore"]["settlements"] = lore["settlements"]
+        atomic_write_json(os.path.join(world_dir, "world_summary.json"), summary)
+    if os.path.isdir(os.path.join(world_dir, "codex", "_generated")):
+        build_codex_vault(world_dir, lore, summary)
+    else:
+        atomic_write_json(lore_path, lore)
 
 
 def _chronicle(world_dir: str, record: Mapping[str, Any]) -> None:
@@ -411,6 +467,29 @@ def _chronicle(world_dir: str, record: Mapping[str, Any]) -> None:
     atomic_write_json(path, raw)
 
 
+@contextmanager
+def _fate_edit(world_dir, *, places=False):
+    """Serialize map/sky edits and restore the source documents on a failed write."""
+    from .document_lock import document_lock
+    from .presentation import PRESENTATION_FILE
+    from .windows_safe import atomic_write_bytes
+    names = [FILE, PRESENTATION_FILE, "historical_map.json"]
+    if places:
+        names.extend(("lore_overrides.json", "world_lore.json", "world_summary.json"))
+    with document_lock(world_dir):
+        paths = [Path(world_dir) / name for name in names]
+        before = {p: p.read_bytes() if p.exists() else None for p in paths}
+        try:
+            yield
+        except Exception:
+            for path, data in before.items():
+                if data is None:
+                    path.unlink(missing_ok=True)
+                elif not path.exists() or path.read_bytes() != data:
+                    atomic_write_bytes(path, data)
+            raise
+
+
 def apply_in_place(world_dir: str, *, kind: str, epoch: str | None = None,
                    source: Mapping[str, Any] | None = None,
                    destination: str = "inplace", variant_of: str | None = None, code=None) -> dict[str, Any]:
@@ -420,30 +499,31 @@ def apply_in_place(world_dir: str, *, kind: str, epoch: str | None = None,
     """
     if kind not in KINDS:
         raise ValueError(Text("Ask for a ruined or a recovering home."))
-    previous = load(world_dir) or {}
-    chosen = "wasteland" if kind == "ruined" else (epoch or previous.get("epoch") or "pioneer")
-    if chosen not in EPOCHS:
-        raise ValueError(Text("Choose wasteland, pioneer scrub, grass and forest, or recovered."))
-    record = {
-        "version": VERSION,
-        "kind": kind,
-        "language": language(previous.get("language") or code),
-        "epoch": chosen,
-        "fall_year": _year(previous.get("fall_year"), DEFAULT_FALL),
-        "return_year": _year(previous.get("return_year"), DEFAULT_RETURN),
-        "palette_before": previous.get("palette_before"),
-        "source": dict(source or previous.get("source") or {}),
-        "destination": destination,
-    }
-    if variant_of:
-        record["variant_of"] = variant_of
-    elif previous.get("variant_of"):
-        record["variant_of"] = previous["variant_of"]
-    _palette(world_dir, record)
-    _ruins(world_dir, record["language"])
-    _chronicle(world_dir, record)
-    _save(world_dir, record)
-    return public(load(world_dir))
+    with _fate_edit(world_dir, places=True):
+        previous = load(world_dir) or {}
+        chosen = "wasteland" if kind == "ruined" else (epoch or previous.get("epoch") or "pioneer")
+        if chosen not in EPOCHS:
+            raise ValueError(Text("Choose wasteland, pioneer scrub, grass and forest, or recovered."))
+        record = {
+            "version": VERSION,
+            "kind": kind,
+            "language": language(previous.get("language") or code),
+            "epoch": chosen,
+            "fall_year": _year(previous.get("fall_year"), DEFAULT_FALL),
+            "return_year": _year(previous.get("return_year"), DEFAULT_RETURN),
+            "palette_before": previous.get("palette_before"),
+            "source": dict(source or previous.get("source") or {}),
+            "destination": destination,
+        }
+        if variant_of:
+            record["variant_of"] = variant_of
+        elif previous.get("variant_of"):
+            record["variant_of"] = previous["variant_of"]
+        _palette(world_dir, record)
+        _ruins(world_dir, record["language"])
+        _chronicle(world_dir, record)
+        _save(world_dir, record)
+        return public(load(world_dir))
 
 
 def apply_created(world_dir: str, kind: str | None, *, name: str = "", code=None) -> dict[str, Any] | None:
@@ -456,18 +536,19 @@ def apply_created(world_dir: str, kind: str | None, *, name: str = "", code=None
 
 
 def set_epoch(world_dir: str, epoch: str) -> dict[str, Any]:
-    record = load(world_dir)
-    if record is None:
-        raise ValueError(Text("This world has no ruined or recovering home."))
-    if record["kind"] != "recovering":
-        raise ValueError(Text("A ruined home stays in the wasteland."))
-    if epoch not in EPOCHS:
-        raise ValueError(Text("Choose wasteland, pioneer scrub, grass and forest, or recovered."))
-    record["epoch"] = epoch
-    _palette(world_dir, record)
-    _chronicle(world_dir, record)
-    _save(world_dir, record)
-    return public(load(world_dir))
+    with _fate_edit(world_dir):
+        record = load(world_dir)
+        if record is None:
+            raise ValueError(Text("This world has no ruined or recovering home."))
+        if record["kind"] != "recovering":
+            raise ValueError(Text("A ruined home stays in the wasteland."))
+        if epoch not in EPOCHS:
+            raise ValueError(Text("Choose wasteland, pioneer scrub, grass and forest, or recovered."))
+        record["epoch"] = epoch
+        _palette(world_dir, record)
+        _chronicle(world_dir, record)
+        _save(world_dir, record)
+        return public(load(world_dir))
 
 
 def forecast(world_dir: str) -> dict[str, Any]:

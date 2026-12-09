@@ -933,6 +933,7 @@
     "id:btn-history-run-generated": "button",
     "id:btn-home-fate-apply": "button",
     "id:btn-home-fate-quote": "button",
+    "id:btn-home-fate-ring": "button",
     "id:btn-import-choices-build": "button",
     "id:btn-import-choices-close": "button",
     "id:btn-import-choices-compare": "button",

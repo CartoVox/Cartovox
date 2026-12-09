@@ -210,6 +210,7 @@
     "btn-group-root": "NESTED:render-group-controls",
     "btn-home-fate-apply": "NESTED:btn-ruin-home",
     "btn-home-fate-quote": "NESTED:btn-ruin-home",
+    "btn-home-fate-ring": "NESTED:btn-ruin-home",
     "btn-keep-current-terrain": "NESTED:world-rebuild-settings",
     "btn-keep-current-world": "NESTED:world-rebuild-settings",
     "btn-layer-add": "MODE:render",

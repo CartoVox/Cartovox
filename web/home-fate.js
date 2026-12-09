@@ -10,6 +10,7 @@ const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, valu
 const EPOCHS = Object.freeze(['wasteland', 'pioneer', 'grass', 'recovered']);
 
 function say(message, english) {
+  if (globalThis.AtlasInterfaceLanguage?.say) return globalThis.AtlasInterfaceLanguage.say(message, english);
   if (message && typeof message === 'object' && message.key) return t(message.key, message.values || {});
   return english == null ? '' : String(english);
 }
@@ -43,10 +44,10 @@ let bound = false;
 let shown = null;
 let polling = 0;
 
-function setStatus(text, key) {
+function setStatus(text) {
   const status = node('home-fate-status');
   if (!status) return;
-  if (key) status.setAttribute('data-i18n', key);
+  status.removeAttribute('data-i18n');
   status.textContent = text;
 }
 
@@ -57,7 +58,13 @@ function paint(record) {
     const message = record?.i18n?.chronicle_line;
     const english = record?.chronicle_line || t('This world is still living.');
     line.textContent = say(message, english);
-    if (message?.key) line.setAttribute('data-i18n', message.key);
+    line.removeAttribute('data-i18n');
+    line.setAttribute('data-i18n-live', '');
+  }
+  const ring = node('btn-home-fate-ring');
+  if (ring) {
+    ring.hidden = !record?.ring_preset;
+    ring.textContent = record?.kind === 'recovering' ? t('Backup colony ring') : t('Hubris ring');
   }
   const row = node('home-fate-epoch-row');
   const slider = node('home-fate-epoch');
@@ -66,6 +73,7 @@ function paint(record) {
   if (recovering && slider) {
     const index = Math.max(0, EPOCHS.indexOf(record.epoch));
     slider.value = String(index);
+    slider.setAttribute('aria-valuetext', epochLabel(record.epoch));
     const name = node('home-fate-epoch-name');
     if (name) {
       name.textContent = epochLabel(record.epoch);
@@ -76,11 +84,11 @@ function paint(record) {
   }
 }
 
-async function post(body) {
-  const response = await fetch(`/api/worlds/${encodeURIComponent(worldId())}/home-fate`, {
+async function post(body, id = worldId()) {
+  const response = await fetch(`/api/worlds/${encodeURIComponent(id)}/home-fate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+    body: JSON.stringify({lang: document.documentElement.lang, ...body}),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -97,9 +105,11 @@ async function refresh() {
     return;
   }
   try {
-    paint(await post({ action: 'read' }));
+    const id = worldId();
+    const record = await post({ action: 'read' }, id);
+    if (id === worldId()) paint(record);
   } catch (error) {
-    setStatus(error.message || t('Could not read this world\'s fate.'), 'Could not read this world\'s fate.');
+    setStatus(error.message || t('Could not read this world\'s fate.'));
   }
 }
 
@@ -113,36 +123,34 @@ function chosen(name, fallback) {
 }
 
 async function quote() {
-  setStatus(t('Quote the cost'), 'Quote the cost');
+  setStatus(t('Quote the cost'));
   try {
     const data = await post({ action: 'quote' });
     const text = say(data.cost?.i18n?.text, data.cost?.text) || t('Quote the cost');
     setStatus(text);
   } catch (error) {
-    setStatus(error.message, 'Could not ruin this world.');
+    setStatus(error.message);
   }
 }
 
-async function poll(jobId, token) {
+async function poll(jobId, token, id) {
   const wait = () => new Promise((resolve) => { setTimeout(resolve, 700); });
-  for (let step = 0; step < 120 && token === polling; step += 1) {
+  while (token === polling && id === worldId()) {
     const response = await fetch(`/api/generate/status?world_id=${encodeURIComponent(jobId)}`);
     const body = await response.json().catch(() => ({}));
-    if (token !== polling) return;
+    if (token !== polling || id !== worldId()) return;
+    if (!response.ok || !body.status) throw new Error(say(body.i18n?.error, body.error) || t('Could not ruin this world.'));
     if (body.status === 'completed') {
       const made = body.outputs?.world_id;
-      const same = !made || made === worldId();
-      setStatus(same ? t('The original was replaced. This world is the ruined one.')
-        : t('Open the new world from the Library.'),
-      same ? 'The original was replaced. This world is the ruined one.'
-        : 'Open the new world from the Library.');
-      document.dispatchEvent(new CustomEvent('cartovox:home-fate'));
+      const same = made === id;
+      setStatus(same ? t('The selected fate now applies to the original.')
+        : t('Open the new world from the Library.'));
+      if (same) notify(id);
       await refresh();
       return;
     }
     if (body.status === 'failed' || body.status === 'cancelled') {
-      setStatus(say(body.i18n?.error, body.error) || t('Could not ruin this world.'),
-        'Could not ruin this world.');
+      setStatus(say(body.i18n?.error, body.error) || t('Could not ruin this world.'));
       return;
     }
     const stepText = say(body.i18n?.current_step, body.current_step);
@@ -151,43 +159,74 @@ async function poll(jobId, token) {
   }
 }
 
+function notify(id) {
+  document.dispatchEvent(new CustomEvent('cartovox:home-fate', {detail: {worldId: id}}));
+}
+
 async function apply() {
+  const id = worldId();
+  const submit = node('btn-home-fate-apply');
+  if (submit.disabled) return;
+  submit.disabled = true;
   const kind = chosen('home-fate-kind', 'ruined');
   const destination = chosen('home-fate-destination', 'new');
-  setStatus(t('Writing the ruined world…'), 'Writing the ruined world…');
+  setStatus(t('Writing the ruined world…'));
   try {
     const data = await post({
-      action: 'apply',
+      action: 'apply', ring: shown?.ring,
       kind,
       destination,
       overwrite: destination === 'overwrite',
     });
+    if (id !== worldId()) return;
     const jobId = data.world_id;
     if (!jobId) {
-      setStatus(t('The ruined world is ready.'), 'The ruined world is ready.');
+      setStatus(t('The ruined world is ready.'));
       return;
     }
     polling += 1;
-    await poll(jobId, polling);
+    await poll(jobId, polling, id);
   } catch (error) {
-    setStatus(error.message || t('Could not ruin this world.'), 'Could not ruin this world.');
+    setStatus(error.message || t('Could not ruin this world.'));
+  } finally {
+    submit.disabled = false;
   }
 }
 
 async function moveEpoch() {
   const slider = node('home-fate-epoch');
+  const id = worldId();
+  const previous = shown;
   const epoch = EPOCHS[Number(slider?.value)] || 'pioneer';
+  slider.disabled = true;
   try {
-    paint(await post({ action: 'epoch', epoch }));
-    document.dispatchEvent(new CustomEvent('cartovox:home-fate'));
+    const record = await post({ action: 'epoch', epoch, ring: previous.ring }, id);
+    if (id !== worldId()) return;
+    paint({...previous, ...record});
+    notify(id);
   } catch (error) {
-    setStatus(error.message || t('Could not ruin this world.'), 'Could not ruin this world.');
+    if (id === worldId()) { paint(previous); setStatus(error.message); }
+  } finally {
+    slider.disabled = false;
   }
 }
 
 function bind() {
   if (bound) return;
   bound = true;
+  for (const input of document.querySelectorAll('[name="home-fate-destination"]')) {
+    input.addEventListener('change', () => {
+      const note = node('home-fate-destination-note');
+      const key = input.value === 'overwrite' ? 'The selected fate will change the original.' : 'The original stays as it is.';
+      note.setAttribute('data-i18n', key);
+      note.textContent = t(key);
+    });
+  }
+  node('btn-home-fate-ring')?.addEventListener('click', () => {
+    if (shown?.ring_preset) document.dispatchEvent(new CustomEvent('cartovox:home-ring', {detail: {
+      settings: {...shown.ring_preset, name: shown.kind === 'recovering' ? t('Backup colony ring') : t('Hubris ring')},
+    }}));
+  });
   node('btn-close-home-fate')?.addEventListener('click', close);
   node('btn-home-fate-quote')?.addEventListener('click', () => { quote(); });
   node('btn-home-fate-apply')?.addEventListener('click', () => { apply(); });
@@ -203,6 +242,6 @@ export function toggle() {
   const opening = panel.classList.contains('hidden');
   panel.classList.toggle('hidden', !opening);
   button?.setAttribute('aria-pressed', String(opening));
-  if (opening) refresh();
+  if (opening) { paint(null); setStatus(''); refresh(); }
   else close();
 }

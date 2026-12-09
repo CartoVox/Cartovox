@@ -58,3 +58,35 @@ def test_ruined_home_is_a_create_preset_and_a_quoted_copy(atlas_page):
         page.evaluate("lang => { void __atlasInterfaceLanguage.set(lang); }", language)
         clipped = [row for row in scan(page, "#home-fate-panel") if not row.get("userText")]
         assert not clipped, format_rows(clipped)
+
+
+def test_author_moves_a_recovering_home_from_map_and_sky(atlas_page, atlas_server):
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool("#btn-ruin-home")
+    panel = page.locator("#home-fate-panel")
+    panel.locator('[name=home-fate-kind][value=recovering]').check()
+    panel.locator('[name=home-fate-destination][value=overwrite]').check()
+    expect(panel.locator('#home-fate-destination-note')).to_contain_text("original")
+    panel.locator("#btn-home-fate-apply").click()
+    slider = panel.locator("#home-fate-epoch")
+    expect(slider).to_be_visible(timeout=60_000)
+    slider.focus()
+    slider.press("End")
+    expect(slider).to_have_attribute("aria-valuetext", "Recovered")
+    expect(panel.locator("#home-fate-line")).to_contain_text("400 years")
+    panel.locator("#btn-close-home-fate").click()
+    atlas_page.open_world_tool("#btn-weather-year")
+    page.locator("#btn-sky-observatory").click()
+    sky = page.locator("#sky-observatory")
+    other = sky.locator("#sky-home-epoch")
+    expect(other).to_have_value("3")
+    other.focus()
+    other.press("Home")
+    expect(sky.locator("#sky-home-line")).to_contain_text("20 years")
+    expect(sky.locator("#sky-home-picture")).to_be_visible()
+    page.wait_for_function("document.querySelector('#sky-home-picture').naturalWidth > 0")
+    sky.locator(".sky-close").click()
+    atlas_page.open_world_tool("#btn-ruin-home")
+    expect(slider).to_have_attribute("aria-valuetext", "Wasteland")

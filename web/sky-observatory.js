@@ -353,6 +353,27 @@
   function render() {
    if(!data)return;
    mapNight();key();
+   const fate=data.home_fate, home=node('sky-home-recovery');
+   if(home){
+    home.hidden=!fate;
+    if(fate){
+     const slider=node('sky-home-epoch'),label=t('Home after the fall: {name}',{name:fate.name});
+     node('sky-home-label').textContent=label;
+     slider.hidden=fate.kind!=='recovering';
+     slider.setAttribute('aria-label',label);
+     slider.value=String(fate.epochs.indexOf(fate.epoch));
+     slider.setAttribute('aria-valuetext',t(fate.i18n.epoch_name.key));
+     node('sky-home-line').textContent=t(fate.i18n.chronicle_line.key,fate.i18n.chronicle_line.values);
+     const query=new URLSearchParams({view:'natural_colour',epoch:fate.epoch});
+     if(fate.ring)query.set('ring',fate.ring);
+     if(fate.globe)query.set('globe','1');
+     const base='/api/worlds/'+encodeURIComponent(fate.world_id);
+     const url=fate.region ? base+'/card-picture?size=720&v='+encodeURIComponent(fate.epoch)
+                           : base+'/dynamic-map?'+query;
+     const picture=node('sky-home-picture');
+     if(picture.getAttribute('src')!==url)picture.src=url;
+    }
+   }
    const stars=node('sky-layer').value==='stars';node('sky-stage').classList.toggle('is-sky-chart',stars);node('sky-map').hidden=stars;node('sky-stars').hidden=!stars;
    // A disc's picture is the disc, square; its hidden globe's degrees are not offered.
    node('sky-stage').classList.toggle('is-disc',Boolean(data.disc));node('sky-position').hidden=Boolean(data.disc);
@@ -592,6 +613,23 @@
    finally{if(token===version)node('sky-stage').setAttribute('aria-busy','false');}
   }
   /* A dragged slider asks once it rests, not for every pixel it passes. */
+  async function moveHomeEpoch(){
+   const fate=data?.home_fate, id=state.activeWorldId, slider=node('sky-home-epoch');
+   if(!fate||slider.disabled)return;
+   pause();slider.disabled=true;
+   try{
+    const response=await request('/api/worlds/'+encodeURIComponent(fate.world_id)+'/home-fate',{
+     method:'POST',headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({action:'epoch',epoch:fate.epochs[Number(slider.value)],ring:fate.ring})});
+    const body=await response.json();
+    if(!response.ok)throw new Error(body.i18n?.error?t(body.i18n.error.key,body.i18n.error.values):body.error);
+    if(id!==state.activeWorldId||!host.open)return;
+    doc.dispatchEvent(new CustomEvent('cartovox:home-fate',{detail:{worldId:fate.world_id,record:body}}));
+    state.historicalMapData=null;
+    await refresh();
+   }catch(error){render();status(error.message);}
+   finally{slider.disabled=false;}
+  }
   function refreshSoon(){readouts();if(settle!==null)win?.clearTimeout(settle);settle=win.setTimeout(()=>{settle=null;refresh();},140);}
   async function save(){pause();if(!draft||worldId!==state.activeWorldId)return;const epoch=draftEpoch,id=worldId,saveToken=++saveVersion;
    const button=node('sky-save');button.disabled=true;status(t('Saving…'));
@@ -635,6 +673,7 @@
    // Create's moon settings open the Sky setup at its added moons.
    showMoons=!flat&&options.section==='moons';const setupSection=node('sky-setup-section');if(setupSection&&showMoons)setupSection.open=true;
   for(const key of ['sky-save','sky-play','sky-export'])node(key).disabled=true;returnFocus=doc.activeElement;host.showModal();
+   node('sky-home-recovery').hidden=true;
    node('sky-map').removeAttribute('src');node('sky-stars').getContext?.('2d')?.clearRect(0,0,720,400);
    // The year's length arrives with the first view; until then the slider
    // must not clamp a late day of a long year.
@@ -711,6 +750,12 @@
     <button type="button" class="close-modal sky-close" data-panel-close aria-label="Close sky &amp; planet" data-i18n-attrs="aria-label">&times;</button></div>
     <div class="modal-body sky-body">
      <div class="sky-main">
+      <section id="sky-home-recovery" hidden>
+       <strong id="sky-home-label"></strong>
+       <img id="sky-home-picture" width="220" alt="${escape(t('Home after the fall'))}" data-i18n-attrs="alt">
+       <input id="sky-home-epoch" type="range" min="0" max="3" step="1" title="${escape(t('The map shows this epoch of the same climate.'))}" data-i18n-attrs="title">
+       <p id="sky-home-line" class="side-note" aria-live="polite"></p>
+      </section>
       <div class="sky-stage" id="sky-stage" aria-busy="false"><img id="sky-map" alt="${escape(t('Planetary sky map'))}"><canvas id="sky-stars" width="720" height="400" hidden aria-label="${escape(t('Local night sky'))}"></canvas><span id="sky-marker" class="sky-marker" aria-hidden="true"></span></div>
       <div id="sky-legend" class="sky-key"></div><p id="sky-disc-note" class="side-note" hidden></p>
       <div class="sky-time">
@@ -763,6 +808,7 @@
     if(!host.open||playing||d.source==='sky'||d.worldId!==state.activeWorldId)return;
     const day=String(Math.round(Number(d.day)||0));if(node('sky-day').value!==day){node('sky-day').value=day;refreshSoon();}});
    listen(node('sky-stage'),'click',placeObserver);
+   listen(node('sky-home-epoch'),'change',moveHomeEpoch);
    if(win.ResizeObserver){stageObserver=new win.ResizeObserver(()=>{if(host.open&&node('sky-layer').value==='stars')drawStars();});stageObserver.observe(node('sky-stage'));}
    listen(node('sky-study-run'),'click',runStudy);
    listen(node('sky-earth'),'toggle',()=>{if(node('sky-earth').open)loadEarth();});

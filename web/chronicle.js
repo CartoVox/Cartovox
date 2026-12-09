@@ -1152,6 +1152,12 @@ function renderChronicle() {
   renderChronicleUndo();
   fillParticipantPicker();
   const data = state.historicalMapData;
+  const fateLine = document.getElementById('chronicle-home-fate');
+  if (fateLine) {
+    const fate = data?.home_fate;
+    fateLine.hidden = !fate;
+    fateLine.textContent = fate ? t(fate.i18n.chronicle_line.key, fate.i18n.chronicle_line.values) : '';
+  }
   // Read by year, the era shown is the one the year falls in.
   if (byYear()) {
     const index = eraAt(data.eras, chronicleYearNow());

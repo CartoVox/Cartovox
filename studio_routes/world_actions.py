@@ -1320,7 +1320,18 @@ def post_home_fate(world_id: str, world_dir: str, body: Body,
         sheet_dir = ring_dir(world_dir, body.get("ring"))
         ring = os.path.basename(sheet_dir) if sheet_dir != world_dir else None
         if action == "read":
-            return JsonResponse({**public(load(sheet_dir)), "ring": ring})
+            result = public(load(sheet_dir))
+            if result["present"]:
+                from world.manifest import read_json
+                cfg = read_json(os.path.join(sheet_dir, "world_config.json"), {}) or {}
+                if cfg.get("world_shape", "globe") == "globe" and not os.path.isfile(os.path.join(sheet_dir, "flat_world.json")):
+                    result["ring_preset"] = {
+                        "ring_globe": world_id, "ring_globe_land_mode": "exact",
+                        "flat_width_km": 36000 if result["kind"] == "recovering" else 16000,
+                        "flat_height_km": 1600, "ring_light_source": "orbital",
+                        "stellar_irradiance_wm2": 1512,
+                    }
+            return JsonResponse({**result, "ring": ring})
         if action == "epoch":
             return JsonResponse(set_epoch(sheet_dir, str(body.get("epoch") or "")))
         if action not in ("quote", "apply"):

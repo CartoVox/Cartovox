@@ -13,8 +13,10 @@ def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
         if query_value(query, 'study') == '1':
             from world.moon_study import read
             return JsonResponse(read(world_dir))
-        return JsonResponse(view(world_dir, **{key:query_value(query,key,default) for key,default in
-            [('day','0'),('hour','0'),('lat','0'),('lon','0'),('layer','daylight')]}))
+        from world.home_fate import observed_home
+        result = view(world_dir, **{key:query_value(query,key,default) for key,default in
+            [('day','0'),('hour','0'),('lat','0'),('lon','0'),('layer','daylight')]})
+        return JsonResponse({**result, **observed_home(_world_id, world_dir)})
     except FileNotFoundError as exc:
         return JsonResponse({'error':str(exc)},404)
     except (OSError,ValueError,KeyError,TypeError) as exc:
