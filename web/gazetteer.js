@@ -68,6 +68,8 @@
 
   /* A realm's arms (world/heraldry.py): shown with the dossier, never inserted. */
   const ARMS_RE = /^arms\/[A-Za-z0-9_-]+\.svg$/;
+  /* A realm's flag (world/flags.py): shown with the dossier, never inserted. */
+  const FLAG_RE = /^flags\/[A-Za-z0-9_-]+\.svg$/;
   /* A picture an imported page of the author's lore carries
      (world/lore_import.py attachment_list): its gallery. */
   const LORE_PICTURE_RE = /^codex\/Imported lore\/lore-[a-f0-9]{32}\/attachments\/[^/\\]+\.(?:png|jpe?g|gif|webp)$/i;
@@ -87,7 +89,7 @@
       return `/api/worlds/${encodeURIComponent(worldId)}/star-chart?${query}`;
     }
     if (!worldId || clean.includes('..')
-        || !(FIGURE_RE.test(clean) || ARMS_RE.test(clean) || LORE_PICTURE_RE.test(clean) || NOTE_PICTURE_RE.test(clean))) return null;
+        || !(FIGURE_RE.test(clean) || ARMS_RE.test(clean) || FLAG_RE.test(clean) || LORE_PICTURE_RE.test(clean) || NOTE_PICTURE_RE.test(clean))) return null;
     return `/api/worlds/${encodeURIComponent(worldId)}/file/${encodePath(String(path).trim())}`;
   }
 
@@ -831,16 +833,20 @@
       const label = t(kindInfo?.label || '');
       const bar = letters.map(([letter]) =>
         `<button type="button" class="gazetteer-letter" data-gazetteer-letter="${esc(letter)}">${esc(letter)}</button>`).join('');
-      const body = letters.map(([letter, rows]) => `<section class="gazetteer-az-letter" data-letter="${esc(letter)}"><h5>${esc(letter)}</h5><ul>${rows.map(row =>
-        `<li><button type="button" class="gazetteer-az-entry" data-gazetteer-id="${esc(row.id)}">${esc(row.name)}${row.subtitle ? `<small>${esc(subtitleOf(row))}</small>` : ''}</button></li>`).join('')}</ul></section>`).join('');
-      return `<section class="gazetteer-az" aria-label="${esc(t('{kind}, A to Z', { kind: label }))}">
+      const body = letters.map(([letter, rows]) => `<details class="gazetteer-az-letter" data-letter="${esc(letter)}" open><summary><span>${esc(letter)}</span><small>${esc(String(rows.length))}</small></summary><ul>${rows.map(row =>
+        `<li><button type="button" class="gazetteer-az-entry" data-gazetteer-id="${esc(row.id)}">${esc(row.name)}${row.subtitle ? `<small>${esc(subtitleOf(row))}</small>` : ''}</button></li>`).join('')}</ul></details>`).join('');
+      return `<section class="gazetteer-az" data-gazetteer-az aria-label="${esc(t('{kind}, A to Z', { kind: label }))}">
         <header class="gazetteer-az-head"><h4>${esc(t('{kind}, A to Z', { kind: label }))} <small>${esc(String(entries.length))}</small></h4>
           <div class="gazetteer-az-actions">
+            <input type="search" class="gazetteer-az-filter" data-gazetteer-az-filter placeholder="Type to filter…" aria-label="Filter this list" autocomplete="off" data-i18n-attrs="placeholder aria-label">
+            <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-az-fold="open">${esc(t('Expand all groups'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-az-fold="close">${esc(t('Collapse all groups'))}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="print-list">${esc(t('Print this list'))}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="print-kind"${entries.length > PRINT_KIND_LIMIT ? ` disabled title="${esc(t('Print every page of a kind with at most {count} entries', { count: PRINT_KIND_LIMIT }))}"` : ''}>${esc(t('Print every page'))}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="home">${esc(t('All kinds'))}</button>
           </div></header>
-        <nav class="gazetteer-az-letters" aria-label="${esc(t('Jump to a letter'))}">${bar}</nav>${body}</section>`;
+        <nav class="gazetteer-az-letters" aria-label="${esc(t('Jump to a letter'))}">${bar}</nav>
+        <p class="gazetteer-az-status" role="status" data-gazetteer-az-status hidden></p>${body}</section>`;
     }
 
     /* The pages read lately in this world, newest first. */
@@ -1075,6 +1081,11 @@
     const editEntry = context.editEntry || null;
     /* A new page of the author's lore that applies to the open entry. */
     const writeLore = context.writeLore || null;
+    /* The realm roster's doors, kept beside a realm's page: describe every
+       realm, or add and remove nations on the World map. */
+    const openDescribeAll = context.openDescribeAll || null;
+    const openNations = context.openNations || null;
+    const decorateRenames = context.decorateRenames || null;
     const ownedListeners = [];
     let initialized = false;
     let sequence = 0;
@@ -1083,7 +1094,7 @@
 
     const view = {
       worldId: null, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
-      entryId: null, dossier: null, page: null, loading: false, error: '', kind: '', history: [],
+      entryId: null, dossier: null, dossierWorld: null, page: null, loading: false, error: '', kind: '', history: [],
       // The tag the A–Z of the author's lore is narrowed to, or ''.
       tag: '',
     };
@@ -1189,7 +1200,7 @@
       const worldId = state.activeWorldId || null;
       if (view.worldId !== worldId) {
         Object.assign(view, { worldId, index: null, indexWorld: null, query: '', group: '', sideQuery: '',
-                              entryId: null, dossier: null, page: null, loading: false, error: '', kind: '', history: [] });
+                              entryId: null, dossier: null, dossierWorld: null, page: null, loading: false, error: '', kind: '', history: [] });
         preview.dossiers.clear();
       }
       return worldId;
@@ -1297,6 +1308,7 @@
         return null;
       }
       view.dossier = result.body;
+      view.dossierWorld = state.activeWorldData;
       preview.dossiers.set(String(entryId), result.body);
       remember(result.body);
       render();
@@ -1332,7 +1344,10 @@
       return open(entryId);
     }
 
-    function showName(title) {
+    async function showName(title) {
+      // A link can name a realm before the index has arrived; read it first
+      // so the name opens its own page rather than a search for it.
+      if (indexStale(forWorld())) await loadIndex();
       const id = resolveName(title);
       if (id) return show(id);
       switchTab('dossier');
@@ -1443,6 +1458,8 @@
       const more = [
         !hasPageEditor(dossier) && dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? t('Write lore that applies to the whole world') : dossier.edit.lore ? t('Change this entry’s category or what it applies to') : t('Change what the world wrote here, or write what it left blank; kept through regeneration'))}">${escapeHtml(dossier.edit.lore_new ? t('Write world lore') : t('Edit'))}</button>` : '',
         loreTarget(dossier) ? `<button type="button" ${item} data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>` : '',
+        /^realms:/.test(dossier.id || '') && typeof openDescribeAll === 'function' ? `<button type="button" ${item} data-gazetteer-action="describe-realms" title="${escapeHtml(t('Open Describe everything at the realms, with every field of each realm in one place'))}">${escapeHtml(t('Describe every realm'))}</button>` : '',
+        /^realms:/.test(dossier.id || '') && typeof openNations === 'function' ? `<button type="button" ${item} data-gazetteer-action="nations" title="${escapeHtml(t('Opens Nations on the World map. Add a nation or remove one, then apply the rebuild it waits for.'))}">${escapeHtml(t('Add or remove nations'))}</button>` : '',
         view.worldId ? `<button type="button" ${item} data-gazetteer-action="pin" title="${escapeHtml(t('Pinned pages are listed on the Compendium’s front page'))}">${escapeHtml(pinsFor(view.worldId).some(row => row.id === dossier.id) ? t('Unpin this page') : t('Pin this page'))}</button>` : '',
         `<button type="button" ${item} data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>`,
         `<button type="button" ${item} data-gazetteer-action="print" title="${escapeHtml(t('Print this page, or save it as a PDF from the print dialog'))}">${escapeHtml(t('Print or PDF'))}</button>`,
@@ -1805,6 +1822,15 @@
         view.query = sideQuery;
         if (sideQuery) { view.dossier = null; view.entryId = null; view.page = null; view.error = ''; }
       }
+      // A refresh after a rename or a lore save replaces the world record,
+      // so the open page is read again rather than left with its old name.
+      if (view.dossier && view.entryId && view.dossierWorld !== state.activeWorldData) {
+        const id = view.entryId;
+        view.dossierWorld = state.activeWorldData;
+        Promise.resolve().then(() => {
+          if (active() && state.activeWorldId === worldId && view.entryId === id) open(id);
+        });
+      }
       const draw = paint();
       const dossier = view.dossier;
       const worldName = view.index?.world || '';
@@ -1857,6 +1883,7 @@
       parts.push('</div>');
       target.innerHTML = parts.join('');
       addSectionEdits(target, dossier);
+      if (dossier?.kind === 'realms' && typeof decorateRenames === 'function') decorateRenames(target);
       // A world without a relief sheet (an import still reading) shows its
       // infobox without the locator rather than a broken picture.
       target.querySelectorAll?.('.gazetteer-locator img')?.forEach?.(img => img.addEventListener('error', () => {
@@ -1866,6 +1893,35 @@
       renderResults();
       renderPage();
       if (indexStale(worldId)) loadIndex().then(() => { if (active() && state.activeWorldId === worldId) redrawInPlace(); });
+    }
+
+    /* The A–Z list's own filter: rows stay in their letters, and letters
+       with nothing to show fold away while the author types. */
+    function filterAlphabet(input) {
+      const list = host()?.querySelector?.('[data-gazetteer-az]');
+      if (!list) return;
+      const needle = String(input?.value || '').trim().toLowerCase();
+      let shown = 0;
+      for (const group of list.querySelectorAll?.('.gazetteer-az-letter') || []) {
+        let visible = 0;
+        for (const item of group.querySelectorAll?.('li') || []) {
+          const match = !needle || (item.textContent || '').toLowerCase().includes(needle);
+          item.hidden = !match;
+          if (match) visible += 1;
+        }
+        group.hidden = visible === 0;
+        if (needle && visible) group.open = true;
+        shown += visible;
+      }
+      const status = list.querySelector?.('[data-gazetteer-az-status]');
+      if (status) {
+        status.hidden = !needle || shown > 0;
+        status.textContent = needle && !shown ? t('Nothing matches that.') : '';
+      }
+    }
+
+    function foldAlphabet(open) {
+      for (const group of host()?.querySelectorAll?.('.gazetteer-az-letter') || []) group.open = Boolean(open);
     }
 
     function onClick(event) {
@@ -1880,6 +1936,11 @@
       // An item chosen from the More menu closes it, the focus back on More
       // (its own work may then move it on), then does its work.
       if (event.target?.closest?.('.gazetteer-more-items')) closeMore({ focus: true });
+      const fold = event.target?.closest?.('[data-gazetteer-az-fold]');
+      if (fold && target?.contains?.(fold)) {
+        foldAlphabet(fold.dataset.gazetteerAzFold === 'open');
+        return true;
+      }
       if (jumpToSection(event, target)) return true;
       const say = event.target?.closest?.('[data-tongue-say-go]');
       if (say && target?.contains?.(say)) {
@@ -1984,6 +2045,10 @@
           openChildMap(view.dossier.child_map.region_id, view.dossier.child_map.name, action);
         } else if (kind === 'edit' && view.dossier?.edit && typeof editEntry === 'function') {
           editEntry(view.dossier.edit, view.dossier);
+        } else if (kind === 'describe-realms' && typeof openDescribeAll === 'function') {
+          openDescribeAll('realms');
+        } else if (kind === 'nations' && typeof openNations === 'function') {
+          openNations();
         } else if (kind === 'write-lore' && loreTarget(view.dossier)) {
           writeLore({ id: view.dossier.id, name: view.dossier.name || view.dossier.id });
         } else if (kind === 'manuscript' && view.dossier && typeof openInManuscript === 'function') {
@@ -2089,8 +2154,8 @@
     }
 
     /* Whatever the Compendium shows, on paper: a gazetteer page or list as
-       above, any other page (History, Realms & geopolitics, the Overview)
-       as it reads, without its controls. */
+       above, any other page (History, the Overview) as it reads, without its
+       controls. */
     function printView() {
       if (active() && host()?.querySelector?.('.gazetteer-article')) return printArticle();
       if (active() && host()?.querySelector?.('.gazetteer-az')) return printList();
@@ -2459,6 +2524,10 @@
 
     function onInput(event) {
       const input = event.target;
+      if (input?.matches?.('[data-gazetteer-az-filter]')) {
+        filterAlphabet(input);
+        return;
+      }
       if (!input || input.id !== 'gazetteer-search') return;
       view.query = String(input.value || '');
       if (view.dossier || view.error) {
@@ -2501,6 +2570,7 @@
         const result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`);
         if (result.ok && turn === sequence && view.entryId === id && state.activeWorldId === worldId) {
           view.dossier = result.body;
+          view.dossierWorld = state.activeWorldData;
           preview.dossiers.set(id, result.body);
           redrawInPlace();
         }
@@ -2515,7 +2585,9 @@
         const button = event.target?.closest?.('[data-dossier-edit]');
         if (!button) return;
         const id = button.dataset.dossierEdit || doc.getElementById('le-realm-select')?.value;
-        editPage(id, button.dataset.section);
+        const from = view.dossier?.id === id
+          ? { view: 'gazetteer', label: view.dossier.name || t('the Gazetteer') } : null;
+        editPage(id, button.dataset.section, from);
       });
       listen(doc, 'cartovox:dossier-saved', event => refreshEditedPage(event).catch(error => announce('error', error.message)));
       listen(elements.dossierContent, 'click', onClick);

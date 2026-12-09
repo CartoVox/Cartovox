@@ -201,7 +201,7 @@
       ['overview', 'Overview'], ['questions', 'Questions this world raises', false],
       ['story_hooks', 'Story hooks'], ['lands', 'Lands'], ['gazetteer', 'Gazetteer'],
       ['maps', 'Maps'],
-      ['realms', 'Realms & geopolitics'], ['cultures', 'Cultures'], ['charts', 'World charts'],
+      ['cultures', 'Cultures'], ['charts', 'World charts'],
       ['world_facts', 'World facts', false],
       ['timeline', 'History'],
       ['trade', 'Trade & economy', false], ['places_of_power', 'Places of power'],

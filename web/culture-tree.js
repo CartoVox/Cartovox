@@ -31,6 +31,9 @@
     const request = context.fetch || globalThis.fetch?.bind(globalThis);
     let mounted = false;
     let tree = null;
+    let query = '';
+    let sideQuery = '';
+    const collapsed = new Set();
 
     const worldId = () => context.state?.activeWorldId || '';
     const host = () => context.host?.() || context.document?.getElementById?.('dossier-content');
@@ -73,7 +76,28 @@
       return empty + rest;
     }
 
-    function nodeHtml(row, children, kind) {
+    function nodeMatches(row, needle) {
+      if (!needle) return true;
+      return [row.name, row.demonym, row.archetype, row.environment,
+        row.primary_hearth, row.philosophy, row.note, row.kind_label]
+        .some(value => String(value || '').toLowerCase().includes(needle));
+    }
+
+    function visibleIds(nodes, needle) {
+      const byId = new Map(nodes.map(row => [row.id, row]));
+      const keep = new Set();
+      for (const row of nodes) {
+        if (!nodeMatches(row, needle)) continue;
+        let at = row;
+        while (at && !keep.has(at.id)) {
+          keep.add(at.id);
+          at = at.parent ? byId.get(at.parent) : null;
+        }
+      }
+      return keep;
+    }
+
+    function nodeHtml(row, children, kind, searching) {
       const subLabel = kind === 'cultures' ? 'Add a subculture' : 'Add a sub-language';
       const hide = row.authored
         ? `<button type="button" data-${kind === 'cultures' ? 'culture' : 'language'}-remove="${escape(row.id)}">${escape(t('Remove'))}</button>`
@@ -81,28 +105,39 @@
       const prefix = kind === 'cultures' ? 'culture' : 'language';
       const badge = row.authored ? `<p class="culture-tree-meta">${escape(t('Written by you'))}</p>` : '';
       const nested = children.length ? `<ul class="culture-tree-children" role="group">${children.join('')}</ul>` : '';
-      return `<li class="culture-tree-branch" role="treeitem" aria-expanded="${children.length ? 'true' : 'false'}">
+      const open = searching || !collapsed.has(row.id);
+      return `<li class="culture-tree-branch" role="treeitem" aria-expanded="${open ? 'true' : 'false'}">
         <div class="culture-tree-node${row.authored ? ' is-authored' : ''}">
-          <p class="culture-tree-name">${escape(row.name)}</p>
-          ${badge}
-          ${facts(row)}
-          <div class="culture-tree-actions">
-            <button type="button" data-${prefix}-sub="${escape(row.id)}" data-${prefix}-sub-name="${escape(row.name)}">${escape(t(subLabel))}</button>
-            ${hide}
+          <div class="culture-tree-row">
+            <button type="button" class="culture-tree-toggle" data-tree-toggle="${escape(row.id)}" aria-expanded="${open ? 'true' : 'false'}" aria-label="${escape(t(open ? 'Hide {name}' : 'Show {name}', { name: row.name }))}">
+              <span class="culture-tree-chevron" aria-hidden="true"></span>
+              <span class="culture-tree-name">${escape(row.name)}</span>
+            </button>
+            ${badge}
+          </div>
+          <div class="culture-tree-body"${open ? '' : ' hidden'}>
+            ${facts(row)}
+            <div class="culture-tree-actions">
+              <button type="button" data-${prefix}-sub="${escape(row.id)}" data-${prefix}-sub-name="${escape(row.name)}">${escape(t(subLabel))}</button>
+              ${hide}
+            </div>
           </div>
         </div>
-        ${nested}</li>`;
+        ${open ? nested : ''}</li>`;
     }
 
     function listHtml(nodes, kind) {
-      const ids = new Set(nodes.map(row => row.id));
+      const needle = String(query || '').trim().toLowerCase();
+      const keep = needle ? visibleIds(nodes, needle) : null;
+      const shown = keep ? nodes.filter(row => keep.has(row.id)) : nodes;
+      const ids = new Set(shown.map(row => row.id));
       const byParent = new Map();
-      for (const row of nodes) {
+      for (const row of shown) {
         const parent = row.parent && ids.has(row.parent) ? row.parent : '';
         if (!byParent.has(parent)) byParent.set(parent, []);
         byParent.get(parent).push(row);
       }
-      const branch = row => nodeHtml(row, (byParent.get(row.id) || []).map(branch), kind);
+      const branch = row => nodeHtml(row, (byParent.get(row.id) || []).map(branch), kind, Boolean(needle));
       const roots = byParent.get('') || [];
       if (!roots.length) return '';
       return `<ul class="culture-tree" role="tree">${roots.map(branch).join('')}</ul>`;
@@ -117,15 +152,40 @@
         </li>`).join('')}</ul>`;
     }
 
+    function drawLists() {
+      const page = host();
+      if (!page || !tree) return;
+      const needle = String(query || '').trim().toLowerCase();
+      for (const kind of ['cultures', 'languages']) {
+        const slot = page.querySelector?.(`[data-culture-list="${kind}"]`);
+        if (!slot) continue;
+        const nodes = tree[kind]?.nodes || [];
+        const empty = needle && !visibleIds(nodes, needle).size;
+        slot.innerHTML = listHtml(nodes, kind)
+          || (empty ? `<p class="culture-tree-lead">${escape(t('Nothing matches that.'))}</p>` : '');
+      }
+    }
+
     function renderTree(shown) {
       tree = shown;
       const page = host();
       if (!page) return;
+      const incoming = String(context.state?.codexSearchQuery || '');
+      if (incoming !== sideQuery) {
+        sideQuery = incoming;
+        query = incoming;
+      }
       const cultures = shown.cultures || { nodes: [], hidden: [] };
       const languages = shown.languages || { nodes: [], hidden: [] };
       page.innerHTML = `<section class="culture-tree-page">
         <h2>${escape(t('Culture tree'))}</h2>
         <p class="culture-tree-lead">${escape(t('A culture you add stays through a rebuild. Hiding a culture the world made takes it off the lists, and you can bring it back. The world that made it is left as it was.'))}</p>
+        <div class="culture-tree-tools" role="group" aria-label="${escape(t('Filter cultures and languages'))}">
+          <label class="culture-tree-search"><span>${escape(t('Filter cultures and languages'))}</span>
+            <input type="search" data-culture-tree-search value="${escape(query)}" placeholder="Type to filter…" aria-label="Filter cultures and languages" autocomplete="off" data-i18n-attrs="placeholder aria-label"></label>
+          <button type="button" data-tree-fold="open">${escape(t('Expand all groups'))}</button>
+          <button type="button" data-tree-fold="close">${escape(t('Collapse all groups'))}</button>
+        </div>
         <form class="culture-tree-form" data-culture-form>
           <label><span>${escape(t('Name'))}</span><input name="name" maxlength="120" required autocomplete="off"></label>
           <label><span>${escape(t('One of them'))}</span><input name="demonym" maxlength="120" autocomplete="off"></label>
@@ -134,7 +194,7 @@
             <select name="parent">${options(cultures.nodes, '', 'A culture of its own')}</select></label>
           <button type="submit">${escape(t('Add a culture'))}</button>
         </form>
-        ${listHtml(cultures.nodes, 'cultures')}
+        <div data-culture-list="cultures">${listHtml(cultures.nodes, 'cultures')}</div>
         <h3>${escape(t('Hidden cultures'))}</h3>
         ${hiddenHtml(cultures.hidden, 'cultures')}
         <h2>${escape(t('Language tree'))}</h2>
@@ -146,11 +206,12 @@
             <select name="parent" required>${options(languages.nodes, '', 'Under a tongue')}</select></label>
           <button type="submit">${escape(t('Add a sub-language'))}</button>
         </form>
-        ${listHtml(languages.nodes, 'languages')}
+        <div data-culture-list="languages">${listHtml(languages.nodes, 'languages')}</div>
         <h3>${escape(t('Hidden languages'))}</h3>
         ${hiddenHtml(languages.hidden, 'languages')}
         <p class="culture-tree-status" role="status"></p>
       </section>`;
+      drawLists();
       if (shown.status) say(shown.status);
     }
 
@@ -213,6 +274,28 @@
       const button = event.target?.closest?.('button');
       if (!button || !host()?.contains?.(button)) return;
       const pick = (name) => button.getAttribute(name);
+      const toggle = pick('data-tree-toggle');
+      if (toggle) {
+        if (query) {
+          query = '';
+          const search = host()?.querySelector?.('[data-culture-tree-search]');
+          if (search) search.value = '';
+        }
+        if (collapsed.has(toggle)) collapsed.delete(toggle);
+        else collapsed.add(toggle);
+        drawLists();
+        [...(host()?.querySelectorAll?.('[data-tree-toggle]') || [])]
+          .find(node => node.dataset.treeToggle === toggle)?.focus?.();
+        return;
+      }
+      const fold = pick('data-tree-fold');
+      if (fold) {
+        const ids = ['cultures', 'languages'].flatMap(kind => (tree?.[kind]?.nodes || []).map(row => row.id));
+        collapsed.clear();
+        if (fold === 'close') ids.forEach(id => collapsed.add(id));
+        drawLists();
+        return;
+      }
       const cultureSub = pick('data-culture-sub');
       const languageSub = pick('data-language-sub');
       if (cultureSub || languageSub) {
@@ -237,12 +320,19 @@
       else if (languageRemove) act({ action: 'remove-language', id: languageRemove });
     }
 
+    function onInput(event) {
+      if (!event.target?.matches?.('[data-culture-tree-search]')) return;
+      query = String(event.target.value || '');
+      drawLists();
+    }
+
     function init() {
       if (mounted) return;
       mounted = true;
       const page = host();
       page?.addEventListener('submit', onSubmit);
       page?.addEventListener('click', onClick);
+      page?.addEventListener('input', onInput);
     }
 
     return { init, render };

@@ -1998,6 +1998,11 @@
         if (action === 'codex' && feature.gazetteer_id && context.openGazetteer) {
           context.openGazetteer(feature.gazetteer_id); return;
         }
+        if (action === 'codex' && feature.codex_view === 'realms' && context.openGazetteerName) {
+          // Realms & geopolitics is retired into the gazetteer: the realm or
+          // capital named here opens its own gazetteer page.
+          context.openGazetteerName(feature.name); return;
+        }
         if (action === 'codex') {
           state.activeCodexView = feature.codex_view || 'overview';
           state.codexSearchQuery = feature.name;

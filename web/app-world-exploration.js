@@ -18,6 +18,8 @@
           openImportedNote: (batch,page) => services.loreImportDomain.openMappedNote(batch,page),
           // A volcano, cave or coastal landform opens its gazetteer dossier.
           openGazetteer: id => services.gazetteerDomain.show(id),
+          // A map name that is a realm or capital opens its gazetteer page.
+          openGazetteerName: title => services.gazetteerDomain.showName(title),
           // A town or place of power written about in the drawer on the map.
           canWriteAbout: feature => Boolean(window.AtlasPlaceCanon.target(feature, state.activeWorldData?.lore)),
           writeAbout: feature => services.placeCanonDomain.show(feature),

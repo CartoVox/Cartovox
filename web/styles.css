@@ -11970,6 +11970,31 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised);
 }
 .culture-tree-node.is-authored { border-color: var(--accent); }
+.culture-tree-tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); min-width: 0; }
+.culture-tree-search { display: grid; flex: 1 1 16rem; gap: var(--space-1); min-width: 0; }
+.culture-tree-search input {
+  width: 100%; min-width: 0; box-sizing: border-box; white-space: normal;
+  overflow: visible; text-overflow: unset;
+}
+.culture-tree-tools > button {
+  white-space: normal; overflow-wrap: anywhere; text-overflow: unset;
+  height: auto; min-height: var(--control-h);
+}
+.culture-tree-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); min-width: 0; }
+.culture-tree-toggle {
+  display: inline-flex; flex: 1 1 auto; align-items: baseline; gap: var(--space-2);
+  min-width: 0; padding: 0; border: 0; background: none; color: var(--ink);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.culture-tree-toggle .culture-tree-name { flex: 1 1 auto; }
+.culture-tree-chevron {
+  flex: none; width: 0; height: 0; border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent; border-left: 7px solid var(--ink-3);
+  transition: transform var(--dur-1) var(--ease);
+}
+.culture-tree-toggle[aria-expanded="true"] .culture-tree-chevron { transform: rotate(90deg); }
+.culture-tree-body { display: grid; gap: var(--space-1); min-width: 0; }
+.culture-tree-body[hidden] { display: none; }
 .culture-tree-actions, .culture-tree-form, .culture-tree-hidden li {
   display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; min-width: 0;
 }

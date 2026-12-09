@@ -76,10 +76,14 @@
       return buildIndex(state.activeWorldData, state.landGazetteer?.report?.regions || []);
     }
 
-    /* The heading's own words, or the wiki link inside it. */
+    /* The heading's own words, or the wiki link inside it, without the buttons
+       set beside it (a say-aloud speaker, a saved marker). */
     function headingText(heading) {
       const link = heading.querySelector?.('[data-wikilink]');
-      return link ? link.getAttribute('data-wikilink') : heading.textContent;
+      if (link) return link.getAttribute('data-wikilink');
+      return [...(heading.childNodes || [])]
+        .filter(node => !(node.tagName === 'BUTTON' || node.classList?.contains?.('codex-provenance')))
+        .map(node => node.textContent).join('');
     }
 
     function decorate(host) {

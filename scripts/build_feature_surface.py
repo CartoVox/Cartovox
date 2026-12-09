@@ -52,6 +52,15 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
     # of its own. The Updates row's one remaining action is recorded as a
     # rename, not a retirement, because finding a newer build still works.
     "controls": {
+        # 1.1.6 (8 December 2026): the owner approved retiring Realms &
+        # geopolitics into the gazetteer's realm pages, which say more. The
+        # nav entry is gone; realm names and capitals open their gazetteer
+        # pages, and the realm shelf is the gazetteer's Realm, A to Z list.
+        "data:a:data-view=realms": (
+            "1.1.6 navigation consolidation (2026-12-08): Realms & "
+            "geopolitics is retired into the gazetteer's realm pages; the "
+            "Compendium's Gazetteer holds the realm shelf and every realm's "
+            "page."),
         # 1.0 polish 5C (19 November 2026): Layout is folded into App
         # settings' Workspace & layout section (dashboard-shell.js moves the
         # Layout panel in there), so Settings no longer opens a separate

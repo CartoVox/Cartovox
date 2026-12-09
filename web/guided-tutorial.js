@@ -430,10 +430,10 @@
           text: 'The Compendium keeps a page for each realm, town, river and people, linked to the others. Its history, its peoples and your own notes are on it.',
           tab: 'dossier',
           needsWorld: true,
-          targets: ['#dossier-content > h2', '#codex-category-list [data-view="realms"]'],
+          targets: ['#dossier-content > h2', '#codex-category-list [data-view="gazetteer"]'],
           prepare: probe => {
-            if (!probe.pressed('#codex-category-list [data-view="realms"]')) {
-              probe.click('#codex-category-list [data-view="realms"]');
+            if (!probe.pressed('#codex-category-list [data-view="gazetteer"]')) {
+              probe.click('#codex-category-list [data-view="gazetteer"]');
             }
           },
           done: NEVER,

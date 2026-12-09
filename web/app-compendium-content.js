@@ -164,7 +164,7 @@
           insertName: (input, name) => services.nameByMeaningDomain.insertInto(input, name),
           announce: actions.announceInteraction,
           rerender: () => {
-            if (['lore', 'overview', 'realms', 'cultures', 'species', 'timeline', 'religions', 'places_of_power']
+            if (['lore', 'overview', 'cultures', 'species', 'timeline', 'religions', 'places_of_power']
               .includes(state.activeCodexView)
               && document.getElementById('tab-dossier')?.classList.contains('active')) renderActiveCodexView();
           },
@@ -245,7 +245,6 @@
             overview: (...args) => services.codexContentDomain.overview(...args),
             questions: (...args) => services.codexContentDomain.questions(...args),
             notes: (...args) => services.codexContentDomain.notes(...args),
-            realms: (...args) => services.codexContentDomain.realms(...args),
             cultures: (...args) => services.codexContentDomain.cultures(...args),
             religions: (...args) => services.codexContentDomain.religions(...args),
             trade: lore => services.codexContentDomain.tradeDocument(lore),
@@ -275,6 +274,8 @@
           },
           resolveGazetteer: title => services.gazetteerDomain.resolveName(title),
           openGazetteer: id => services.gazetteerDomain.show(id),
+          openGazetteerName: title => services.gazetteerDomain.showName(title),
+          browseGazetteerKind: kind => services.gazetteerDomain.browseKind(kind),
           openImportedPage: (batch, page) => services.loreImportDomain.openMappedNote(batch, page),
           showAuthorQuestionOnMap: (...args) => services.codexContentDomain.showQuestionOnMap(...args),
           openAuthorQuestionEditor: (...args) => services.codexContentDomain.openQuestionEditor(...args),
@@ -327,6 +328,10 @@
             else actions.openDescribeSheet({ bucket: edit.bucket, id: edit.id,
                                      from: { view: 'gazetteer', label: dossier?.name || 'the dossier' } });
           },
+          openDescribeAll: bucket => actions.openDescribeSheet({ bucket,
+            from: { view: 'gazetteer', label: t('the Gazetteer') } }),
+          openNations: () => actions.openNationsPanel(),
+          decorateRenames: host => services.codexRenameDomain.decorate(host),
         });
       }
 
@@ -444,10 +449,6 @@
         return services.codexContentDomain.questions(lore);
       }
 
-      function generateRealmsMarkdown(lore) {
-        return services.codexContentDomain.realms(lore);
-      }
-
       function generateCulturesMarkdown(lore) {
         return services.codexContentDomain.cultures(lore);
       }
@@ -531,7 +532,6 @@
         setupCodexContent,
         generateOverviewMarkdown,
         generateAuthorQuestionsMarkdown,
-        generateRealmsMarkdown,
         generateCulturesMarkdown,
         generateTimelineMarkdown,
         generateReligionsMarkdown,

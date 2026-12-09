@@ -2734,6 +2734,9 @@ def _people_section(world: _World, realm_fid: Optional[str]) -> Tuple[Optional[d
     if ruler.get("name"):
         facts.append(_fact(Text("Ruler"), f"{ruler['name']}" + (f" ({ruler['title']})" if ruler.get("title") else ""),
                            _status_of(ruler, "name")))
+    if not str(ruler.get("personality") or "").strip() and not str(ruler.get("secret_motive") or "").strip():
+        facts.append(_fact(Text("Author prompt:"),
+                           Text("What demeanor and private aim should this ruler carry?"), PROMPT))
     people = (names.get("peoples") or {}).get(realm_fid)
     demonym = (names.get("demonyms") or {}).get(realm_fid)
     if people:
@@ -4201,8 +4204,9 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
             facts.append(_fact(label, _clean_markdown_links(lore[key]), AUTHORED))
     ruler = lore.get("ruler") or {}
     for key, label in (("personality", Text("Ruler's character")), ("secret_motive", Text("Ruler's secret"))):
-        if str(ruler.get(key) or "").strip() and _status_of(ruler, key, "") == AUTHORED:
-            facts.append(_fact(label, _clean_markdown_links(ruler[key]), AUTHORED))
+        if str(ruler.get(key) or "").strip():
+            facts.append(_fact(label, _clean_markdown_links(ruler[key]),
+                               _status_of(ruler, key, SUGGESTION)))
     if lore.get("strategic_strength"):
         facts.append(_fact(Text("Strength"), _clean_markdown_links(lore["strategic_strength"]),
                            _status_of(lore, "strategic_strength", DERIVED)))
@@ -4315,6 +4319,13 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["pages"].append(handbook)
     if capital:
         dossier["figures"] = _figures_for(world, capital["id"], capital["name"])
+    flag = next((row for row in world.summary.get("flags") or []
+                 if isinstance(row, Mapping) and row.get("id") == (lore.get("id") or fid)), None)
+    if flag and os.path.isfile(os.path.join(world.dir, str(flag.get("path") or ""))):
+        figure = {"path": flag["path"], "label": Text("Flag of {name}", name=name), "kind": "flag"}
+        if flag.get("png") and os.path.isfile(os.path.join(world.dir, str(flag["png"]))):
+            figure["insert_path"] = flag["png"]
+        dossier["figures"].insert(0, figure)
     if arms and os.path.isfile(os.path.join(world.dir, str(arms.get("path") or ""))):
         figure = {"path": arms["path"], "label": Text("Arms of {name}", name=name), "kind": "arms"}
         # Manuscripts embed pictures, so the arms go in as their PNG.

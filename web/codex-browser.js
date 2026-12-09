@@ -439,6 +439,13 @@
         }
       }
       if (world) context.primeGazetteer?.();
+      // A route or saved view can still name the retired Realms & geopolitics
+      // page; it opens the gazetteer's realm shelf instead.
+      if (view === 'realms') {
+        state.activeCodexView = 'gazetteer';
+        context.browseGazetteerKind?.('realms');
+        return;
+      }
       if (view === 'timeline') { context.renderHistory(); return; }
       if (view === 'charts') { context.renderCharts?.(); return; }
       // Maps are read by era: the world as built, or the Chronicle's eras
@@ -541,8 +548,10 @@
       const byName = (rows, key = 'name') => (rows || []).find(row =>
         String(row?.[key] || '').toLowerCase() === normalized);
       if (byName(lore.realms)) {
-        selectView('realms');
-        renderActiveCodexView();
+        // A realm's long-form geopolitics section is retired: its own
+        // gazetteer page says more, so the name opens that page.
+        if (typeof context.openGazetteerName === 'function') context.openGazetteerName(title);
+        else searchCodex(title);
         return;
       }
       if (byName(lore.cultures)) {
@@ -569,14 +578,9 @@
         context.openGazetteer?.(gazetteerId);
         return;
       }
-      if (byName(lore.realms, 'capital')) {
-        selectView('realms');
-        renderActiveCodexView();
-        return;
-      }
-      if (byName(lore.cultures, 'primary_hearth')) {
-        selectView('cultures');
-        renderActiveCodexView();
+      if (byName(lore.realms, 'capital') || byName(lore.cultures, 'primary_hearth')) {
+        if (typeof context.openGazetteerName === 'function') context.openGazetteerName(title);
+        else searchCodex(title);
         return;
       }
       // Another name of an imported page opens that page, or the world's
@@ -604,6 +608,16 @@
     }
 
     function openCodexView(view) {
+      // Realms & geopolitics is retired into the gazetteer: any old link to
+      // it lands on the realm shelf, where each realm has its own page.
+      if (view === 'realms') {
+        selectView('gazetteer');
+        const shown = switchTab('dossier');
+        const browse = () => context.browseGazetteerKind?.('realms');
+        if (shown && typeof shown.then === 'function') return shown.then(browse);
+        browse();
+        return shown;
+      }
       selectView(view);
       // Links also appear outside Write. Route to the workspace before its tab
       // handler renders the selected page instead of updating hidden content.

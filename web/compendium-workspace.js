@@ -34,7 +34,7 @@
     };
     const desktop = () => win.matchMedia('(min-width: 900px)').matches;
     const sectionIcons = { overview: 'globe', questions: 'target', story_hooks: 'star',
-      lands: 'brief-land', gazetteer: 'atlas', maps: 'atlas', realms: 'wc-territory', cultures: 'brief-peoples',
+      lands: 'brief-land', gazetteer: 'atlas', maps: 'atlas', cultures: 'brief-peoples',
       charts: 'chronicle', timeline: 'rotate', religions: 'generate', trade: 'route',
       places_of_power: 'star', relations: 'disks', raw_dossier: 'library', lore: 'lore',
       companion: 'brief-story', impact: 'search', notes: 'library', names: 'wc-annotate',

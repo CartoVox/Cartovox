@@ -11,8 +11,6 @@
   if (root) root.AtlasCodexContent = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function codexContentModule() {
   'use strict';
-  // A figure from toFixed in the reader's decimal mark (web/formatting.js).
-  const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
   const Formatting = typeof module !== 'undefined' && module.exports
@@ -183,22 +181,6 @@ function tradeSection(trade, field) {
     uiText('Mapped connection evidence was not recorded with these descriptions; treat them as unverified until checked or authored.')];
 }
 
-function realmRelations(realm) {
-  if (realm.relations?.length) {
-    const grouped = new Map();
-    for (const row of realm.relations) {
-      if (row.stance === 'neutral' && !row.authored) continue;
-      const label = row.authored ? uiText('{stance} · your canon', {stance: uiText(row.stance)})
-        : uiText('{stance} · suggested', {stance: uiText(row.stance)});
-      grouped.set(label, [...(grouped.get(label) || []), `[[${row.name}]]`]);
-    }
-    return [...grouped].map(([label, names]) => [label, names.join(', ')]);
-  }
-  return ['allies', 'rivals'].filter(field => realm[field]?.length).map(field => [
-    `${field === 'allies' ? uiText('Allies') : uiText('Rivals')} · ${realm.field_status?.[field] === 'author' ? uiText('your canon') : uiText('suggested')}`,
-    realm[field].map(name => `[[${name}]]`).join(', ')]);
-}
-
 function authorPrompt(question) {
   return `> **${uiText('Author prompt:')}** ${uiText(question)}`;
 }
@@ -272,20 +254,6 @@ function politicalPresentation(lore) {
     detailed: realms.filter(realm => realm.presentation_tier !== 'secondary'),
     compact: realms.filter(realm => realm.presentation_tier === 'secondary'),
   };
-}
-
-function governmentAlternativesMarkdown(realm) {
-  const alternatives = (realm.government_alternatives || [])
-    .filter(option => option && typeof option === 'object' && option.type);
-  if (!alternatives.length) return '';
-  return `**${uiText('Government alternatives · suggestions, not destiny')}**
-
-${alternatives.map(option => {
-    const evidence = (option.evidence || [])
-      .filter(item => item && typeof item === 'object' && item.fact)
-      .map(item => item.fact).join('; ');
-    return `- **${uiText(option.type)}** — ${option.description || ''}${evidence ? `\n  - ${uiText('Evidence: {facts}', {facts: evidence})}` : ''}`;
-  }).join('\n')}`;
 }
 
 function authorQuestionActionLink(action, questionId, label) {
@@ -666,122 +634,6 @@ function generateNotesMarkdown(lore) {
   return `# ${uiText('Your canon')}\n\n` + back
     + `> ${uiText('Your decisions, kept with the world and included in the illustrated vault.')}\n\n`
     + pages.join('\n\n---\n\n');
-}
-
-/* The drawn plan of a realm's capital, when the world has one. Images only
-   ever point at this world's own files, which is what the Compendium allows. */
-function cityPlanFigure(world, capital, figures) {
-  const plans = world?.summary?.city_plans || world?.city_plans || [];
-  const worldId = world?.id || world?.world_id;
-  const wanted = String(capital || '').trim().toLowerCase();
-  const plan = Array.isArray(plans) && worldId && wanted
-    ? plans.find(row => String(row?.name || '').trim().toLowerCase() === wanted) : null;
-  if (!plan || !plan.path || !Array.isArray(figures)) return '';
-  // The inline figure is a 720-pixel preview; the full sheet lives in the
-  // CartoVox. The image itself is restored by the browser from this record, so
-  // no markdown -- imported or generated -- ever carries an image tag.
-  const index = figures.push({
-    src: `/api/worlds/${encodeURIComponent(worldId)}/plate-preview/${plan.path}?w=720`,
-    alt: uiText('City plan of {name}', {name: plan.name}),
-    caption: plan.why ? uiText('City plan of {name} — {why}. Open the Atlas tab for the full sheet.', {name: plan.name, why: plan.why})
-      : uiText('City plan of {name}. Open the Atlas tab for the full sheet.', {name: plan.name}),
-  }) - 1;
-  return `\n[${uiText('City plan of {name}', {name: plan.name})}](#atlas-figure-${index})\n`;
-}
-
-/* A realm's coat of arms (world/heraldry.py), from the world's own files. */
-function armsFigure(world, realm, figures) {
-  const rows = world?.summary?.arms || [];
-  const worldId = world?.id || world?.world_id;
-  const arms = Array.isArray(rows) && worldId ? rows.find(row => row?.id === realm?.id) : null;
-  if (!worldId || !Array.isArray(figures)) return '';
-  let flagFigure = '';
-  const flag = (world?.summary?.flags || []).find(row => row?.id === realm?.id);
-  if (flag?.path) {
-    const index = figures.push({src: `/api/worlds/${encodeURIComponent(worldId)}/file/${flag.path}`,
-      alt: uiText('Flag of {name}', {name: realm.name}), caption: uiText('Flag of {name}', {name: realm.name})}) - 1;
-    flagFigure = `\n[${uiText('Flag of {name}', {name: realm.name})}](#atlas-figure-${index})\n`;
-  }
-  if (!arms || !arms.path) return flagFigure;
-  const index = figures.push({
-    src: `/api/worlds/${encodeURIComponent(worldId)}/file/${arms.path}`,
-    alt: uiText('Arms of {name}', {name: realm.name}),
-    caption: arms.blazon
-      ? uiText('Arms of {name}: {blazon}', {name: realm.name, blazon: globalThis.AtlasInterfaceLanguage?.blazon?.(arms) ?? arms.blazon})
-      : uiText('Arms of {name}', {name: realm.name}),
-  }) - 1;
-  return flagFigure + `\n[${uiText('Arms of {name}', {name: realm.name})}](#atlas-figure-${index})\n`;
-}
-
-function generateRealmsMarkdown(lore, world) {
-  const presentation = politicalPresentation(lore);
-  const figures = [];
-  const markdown = realmsMarkdownBody(lore, world, presentation, figures);
-  return figures.length ? { markdown, actions: [], figures } : markdown;
-}
-
-function realmsMarkdownBody(lore, world, presentation, figures) {
-  return `
-# ${uiText('Realms and geopolitics')}
-
-${presentation.detailed.map(r => {
-    const motto = loreFieldValue(r, 'motto');
-    const ruler = r.ruler || {};
-    const rulerName = loreFieldValue(ruler, 'name');
-    const personality = loreFieldValue(ruler, 'personality');
-    const motive = loreFieldValue(ruler, 'secret_motive');
-    const rulerSummary = [rulerName, personality].filter(Boolean).join(' — ');
-    const rulerPrompt = personality === null && motive === null
-      ? authorPrompt('What demeanor and private aim should this ruler carry?') : '';
-    return `
-## [[${r.name}]]
-${armsFigure(world, r, figures)}
-${motto ? `*${motto}*` : ''}
-
-${historyMarkdown(r)}
-
-${kv([
-  [uiText('Government'), loreFieldValue(r, 'government_type') && governmentWord(r)],
-  [uiText('Capital'), `[[${r.capital}]]`],
-  [uiText('Culture'), `[[${r.culture_name}]]`],
-  [uiText('Ruler'), rulerSummary],
-  [uiText('Ambition'), motive ? `<em>${motive}</em>` : null],
-  [uiText('Strength'), r.strategic_strength],
-  [uiText('Weakness'), r.strategic_vulnerability],
-  [uiText('Mapped neighbours'), (r.neighbours || []).map(a => `[[${a}]]`).join(', ') || null],
-  ...realmRelations(r),
-])}
-${cityPlanFigure(world, r.capital, figures)}
-${rulerPrompt}
-
-${governmentDesignMarkdown(r)}
-
-${governmentAlternativesMarkdown(r)}
-
-${r.disputes && r.disputes.length ? `**${r.field_status?.disputes === 'author' ? uiText('Authored disputes') : uiText('Dispute suggestions · not established')}**\n` + r.disputes.map(d => `- ${d}`).join('\n') : ''}
-`;
-  }).join('\n')}
-
-${presentation.compact.length ? `## ${uiText('Other polities')}
-
-> ${uiText('Promote one in the Lore editor for a full section.')}
-
-${presentation.compact.map(r => `- **${r.name}** — ${uiText('capital [[{capital}]] · {government} · {share}% of land outside lakes', {
-    capital: r.capital, government: governmentWord(r) || uiText('Realm'), share: decimalText(Number(r.territory_share_pct || 0).toFixed(1))})}\n  - ${r.strategic_vulnerability || r.strategic_strength || uiText('Measured frontier')}`).join('\n')}` : ''}
-${authoredLoreMarkdown(['faction'], 'Your factions')}
-  `;
-}
-
-function governmentDesignMarkdown(realm) {
-  if (!realm?.government) return '';
-  const rows = (Array.isArray(realm.government_design?.display_rows)
-    ? realm.government_design.display_rows : [])
-    .filter(row => row && typeof row.label === 'string'
-      && typeof row.value === 'string' && row.value.trim());
-  if (!rows.length) return `> ${uiText('Government design: saved choices need review in the realm roster.')}`;
-  return `### ${uiText('Government design')}\n\n> ${uiText('Your chosen origin, values and institutions.')}\n\n${kv(
-    rows.map(row => [escapeHtml(row.label), escapeHtml(row.value)
-      .replace(/\n/g, '<br>')]))}`;
 }
 
 // A culture's prompt asks about the life its own hearth gives it, so seven
@@ -1804,7 +1656,6 @@ async function dateName(entityId) {
         overview: generateOverviewMarkdown,
         questions: generateAuthorQuestionsMarkdown,
         notes: generateNotesMarkdown,
-        realms: generateRealmsMarkdown,
         cultures: generateCulturesMarkdown,
         timeline: generateTimelineMarkdown,
         religions: generateReligionsMarkdown,
@@ -1834,7 +1685,6 @@ async function dateName(entityId) {
       previewQuestions,
       questions: generateAuthorQuestionsMarkdown,
       notes: generateNotesMarkdown,
-      realms: generateRealmsMarkdown,
       cultures: generateCulturesMarkdown,
       timeline: generateTimelineMarkdown,
       relatedHistory: () => authoredLoreMarkdown(['era', 'event'], 'Your eras and events'),

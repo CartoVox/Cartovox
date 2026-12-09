@@ -25,11 +25,11 @@
 
   /* The Compendium page, and the describe sheet's kind for the entries it heads. */
   const VIEW_BUCKETS = Object.freeze({
-    realms: 'realms', cultures: 'cultures', religions: 'religions',
+    cultures: 'cultures', religions: 'religions',
     places_of_power: 'places_of_power', timeline: 'eras',
   });
   const VIEW_LABELS = Object.freeze({
-    overview: 'the Overview', realms: 'Realms', cultures: 'Cultures', religions: 'Religions',
+    overview: 'the Overview', cultures: 'Cultures', religions: 'Religions',
     places_of_power: 'Places of power', timeline: 'History', trade: 'Trade', story_hooks: 'Story hooks',
     notes: 'Your canon', gazetteer: 'the Gazetteer',
   });
@@ -114,12 +114,6 @@
     // The world-scope writing action lives in the Overview's own lore section.
     overview: [['open-lore', 'Your lore']],
     notes: [['lore-new', 'Write a new entry'], ['open-lore', 'Your lore, by category']],
-    // Adding or removing a realm is a rebuild of the peoples, done in the
-    // World map's Nations tool; people looked for it here, where they read
-    // the realms, and found only their descriptions.
-    realms: [['describe-all', 'Describe every realm'],
-      ['open-nations', 'Add or remove nations',
-        'Opens Nations on the World map. Add a nation or remove one, then apply the rebuild it waits for.']],
     cultures: [['describe-all', 'Describe every culture']],
     religions: [['describe-all', 'Describe every faith']],
     places_of_power: [['describe-all', 'Describe every place of power']],
@@ -208,8 +202,8 @@
             'data-codex-power-map': found.id }));
         }
         heading.append(badge);
-        // Realms and faiths have one editor per entry.
-        if (view !== 'realms' && view !== 'religions') {
+        // Faiths have one editor per entry.
+        if (view !== 'religions') {
           for (let node = heading.nextElementSibling; node && node.tagName !== 'H2'; node = node.nextElementSibling) {
             if (node.tagName !== 'BLOCKQUOTE' || node.querySelector?.('[data-codex-edit]')) continue;
             if (!asks(node, DECIDES)) continue;
@@ -268,7 +262,6 @@
         if (action === 'add-hook') context.openLoreEditor?.('le-hook-title', page);
         else context.addFaith?.(page);
       }
-      else if (action === 'open-nations') context.openNations?.();
     }
 
     function init(host) {
