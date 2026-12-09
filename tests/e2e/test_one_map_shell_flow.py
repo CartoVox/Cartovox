@@ -180,10 +180,14 @@ def _shown_on_the_open_map(atlas_page, world_dir, number):
     from world import continents as cn
     from world.continent_features import frame_cell
     from world.lore_map import build_lore_overlay
+    from world.document_lock import DocumentBusy
+    from browser_helpers import wait_until
     page = atlas_page.page
     frame = next(row for row in cn.analyse(str(world_dir))["continents"]
                  if row["number"] == number)["frames"]["standard"].frame
-    towns = [f for f in build_lore_overlay(str(world_dir), prepare=False)["features"]
+    overlay = wait_until(lambda: build_lore_overlay(str(world_dir), prepare=False),
+                         'the saved places after the map opens', timeout=20, ignore=(DocumentBusy,))
+    towns = [f for f in overlay["features"]
              if f.get("category") in ("capitals", "cities", "settlements", "ports")
              and frame_cell(frame, float(f["lat"]), float(f["lon"])) is not None]
     if not towns:
