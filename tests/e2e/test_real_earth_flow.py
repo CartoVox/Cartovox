@@ -93,17 +93,25 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
 @pytest.mark.viewports('desktop', 'compact')
 def test_observed_world_sources_reach_the_build_record_and_dossier(atlas_page):
     from compendium_helpers import open_compendium_section
-    from world.real_earth import OBSERVED_DOSSIER, observed_sources, foundation, PLANET
+    from world.real_earth import OBSERVED_DOSSIER, observed_sources, foundation, planet_settings
+    from world.config import CONFIG
+    from world.earth_reference import PLANET_FIELDS
     from world.health import build_saved_simulation_health
     folder = atlas_page.server.world_dir
     config = folder/'world_config.json'
-    config.write_text(json.dumps({**json.loads(config.read_text()), **PLANET, 'real_earth':'observed'}))
+    # The legacy fixture deliberately uses a different annual rainfall target.
+    # Give it the complete planet settings used by the Observed Earth job.
+    planet = {key: getattr(CONFIG, key) for key in PLANET_FIELDS}
+    config.write_text(json.dumps({**json.loads(config.read_text()), **planet,
+                                  **planet_settings('observed'), 'real_earth':'observed'}))
     (folder/'WORLDBOOK.md').write_text(f'# Earth\n\n> **Observed Earth.** {OBSERVED_DOSSIER}\n\n## Sources\n\n' +
                                         '\n'.join('- '+credit for credit in observed_sources()))
     page = atlas_page.page
     recipe = foundation(True, 'observed')['preparation']['report']
     (folder/'terrain_import_recipe.json').write_text(json.dumps(recipe))
-    (folder/'simulation_health.json').write_text(json.dumps(build_saved_simulation_health(str(folder))))
+    health = build_saved_simulation_health(str(folder))
+    assert any(row['id'] == 'earth.land_fraction' for row in health['checks'])
+    (folder/'simulation_health.json').write_text(json.dumps(health))
     atlas_page.reload()
     card = page.locator('#archive-grid article.world-card').filter(
         has=page.locator(f'button.card-media-open[data-world-id="{folder.name}"]'))
