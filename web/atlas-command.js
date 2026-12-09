@@ -83,6 +83,8 @@
       'coast coastline shore sea waves wear erosion bays capes cliffs fjords estuary depth bathymetry sea level cross-section'],
     ['btn-cataclysm-lab', 'Cataclysm Lab', null,
       'disaster cataclysm volcano supervolcano eruption ash volcanic winter asteroid meteor impact crater earthquake quake megathrust tsunami flood sea level rise'],
+    ['btn-ruin-home', 'Ruined home', null,
+      'ruins scorched ash wasteland recovering home fall'],
     ['btn-report-map', 'Report this map', null],
     ['btn-open-sculptor', 'Sculpt terrain', 's'],
     ['btn-open-render', 'Render Studio', 'n', 'edit artwork oblique relief colours colors layered export psd photoshop your fonts'],

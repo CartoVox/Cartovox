@@ -330,6 +330,9 @@ WORLD = {
         # An eruption, impact, quake or rising sea played over the world
         # (cataclysm-lab.js); its controls and reading are drawn by script.
         "#cataclysm-lab-panel": "NESTED:btn-cataclysm-lab",
+        # A ruined or recovering home (home-fate.js). The coasts stay; the
+        # copy is a costed job, and the epoch slider is the recovering map.
+        "#home-fate-panel": "NESTED:btn-ruin-home",
         "#lore-overlay-panel": "NESTED:btn-lore-overlay",
         "#lore-feature-card": "NESTED:btn-lore-overlay",
         "#map-measure-panel": "NESTED:btn-map-measure",

@@ -282,7 +282,7 @@ def _natural_ground(source, path: str, season: str, palette=planet_palette.EARTH
         spec = {**spec, "optional_source_fields": [
             name for name in spec["optional_source_fields"] if name not in ("is_river", "lake")]}
         rgb = native_rgb(data, season, radius_km=saved_radius_km(source.world_dir), spec=spec,
-                         palette=palette)
+                         palette=palette, world_dir=source.world_dir)
         water = planet_palette.tint(open_water(np.asarray(data["elevation"], dtype=np.float32)),
                                     palette, "ocean")
     cell_land = source.coast_sign > 0

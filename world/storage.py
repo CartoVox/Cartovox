@@ -84,6 +84,8 @@ AUTHORED_FILES = frozenset({
     # Sections edited at the working grid and baked finer (world/detail_sections.py).
     # Absent unless the author has added a section.
     "detail_sections.json",
+    # A ruined or recovering home (world/home_fate.py). Absent on a living world.
+    "home_fate.json",
     # The author's choices for the maps of moons and planets (world/body_maps.py).
     "body_maps.json",
 })

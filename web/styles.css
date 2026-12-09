@@ -4088,7 +4088,7 @@ g.plate-mark * { vector-effect: none; }
 #tab-studio > .studio-layout #render-studio,
 .cell-inspector, .lore-overlay-panel, .lore-feature-card, .region-explorer,
 .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel,
-.cataclysm-lab-panel {
+.cataclysm-lab-panel, .home-fate-panel {
   --ink:    var(--dock-ink);
   --ink-2:  var(--dock-ink-2);
   --ink-3:  var(--dock-ink-3);

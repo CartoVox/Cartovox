@@ -189,6 +189,10 @@ def revision(world_dir: str, view: str | None = None) -> str:
               look["map_style"], look["shallows"], look["rivers"])
     if "planet_palette" in look:
         inputs += (look["planet_palette"],)
+    from .home_fate import stamp as fate_stamp
+    fate = fate_stamp(world_dir)
+    if fate is not None:
+        inputs += (("home_fate", fate),)
     base = hashlib.sha256(json.dumps(inputs).encode()).hexdigest()[:24]
     if view == "civilization":
         from .sheet_style import SUITABILITY_STOPS

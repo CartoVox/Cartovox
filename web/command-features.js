@@ -65,6 +65,7 @@
       'faith question', 'say it in a tongue'],
     'tool:btn-coast-lab': ['coastline lab', 'coastal erosion'],
     'tool:btn-cataclysm-lab': ['disaster', 'tsunami', 'asteroid impact', 'supervolcano'],
+    'tool:btn-ruin-home': ['ruins', 'wasteland', 'ash'],
     'tool:btn-day-night': ['day & night', 'daylight', 'sunrise and sunset', 'Maps of moons and planets', 'Moon maps', 'Planet maps'],
     'tool:btn-open-render': ['map art', 'artwork', 'map styles', 'decorate the seas', 'sea ornaments',
       'coast style', 'symbol packs'],

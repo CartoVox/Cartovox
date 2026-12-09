@@ -106,6 +106,10 @@ def stamp(world_dir: str) -> Tuple[str, str]:
     rows = [(name, stat_stamp(os.path.join(world_dir, name))) for name in sources(world_dir, shape)]
     if shape in ("region", "disc"):
         rows.append(_region_home(world_dir))
+    from .home_fate import stamp as fate_stamp
+    fate = fate_stamp(world_dir)
+    if fate is not None:
+        rows.append(("home_fate.json", fate))
     return shape, digest([VERSION, shape, rows], default=str)[:16]
 
 
@@ -220,7 +224,8 @@ def _fields_picture(world_dir: str, width: int, height: int, *, flat: bool):
         # Cards show the sea as open water: a cold world's saved ice cover
         # turned whole oceans white (an older world drew a frozen sea with a
         # warm rectangle in it), where its biome sheet showed blue sea.
-        rgb = native_rgb(data, radius_km=radius_km, spec=spec, sea_ice=False).astype(np.float32)
+        rgb = native_rgb(data, radius_km=radius_km, spec=spec, sea_ice=False,
+                         world_dir=world_dir).astype(np.float32)
         elevation = np.asarray(data["elevation"], dtype=np.float32)
         land = np.asarray(data["land"], dtype=bool)
         names = set(data.files)

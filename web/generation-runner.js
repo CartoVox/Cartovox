@@ -990,6 +990,7 @@
               ...(worldName ? { name: worldName } : {}),
               nation_brief: context.nationBriefPayload?.(),
               ...(candidate ? { candidate } : {}),
+              ...homeFateField(),
             }),
           });
           const data = await response.json();
@@ -1589,9 +1590,42 @@
         }
       }
 
+      const HOME_FATE_NOTES = Object.freeze({
+        '': 'A living world, as the climate grows it.',
+        ruined: 'Keep the shape. Strip the life.',
+        recovering: 'Recovery walks the same climate back, from wasteland to the world as it was.',
+      });
+
+      function homeFateField() {
+        const fate = node('home-fate-pills')?.querySelector?.('[data-home-fate][aria-pressed="true"]')?.dataset?.homeFate;
+        return fate ? { home_fate: fate } : {};
+      }
+
+      function bindHomeFate() {
+        const host = node('home-fate-pills');
+        if (!host || host.dataset.homeFateBound) return;
+        host.dataset.homeFateBound = '1';
+        host.addEventListener('click', (event) => {
+          const pill = event.target.closest?.('[data-home-fate]');
+          if (!pill || !host.contains(pill)) return;
+          for (const button of host.querySelectorAll('[data-home-fate]')) {
+            const on = button === pill;
+            button.classList.toggle('active', on);
+            button.setAttribute('aria-pressed', String(on));
+          }
+          const note = node('home-fate-note');
+          const key = HOME_FATE_NOTES[pill.dataset.homeFate] || HOME_FATE_NOTES[''];
+          if (note) {
+            note.setAttribute('data-i18n', key);
+            note.textContent = t(key);
+          }
+        });
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
+        bindHomeFate();
         win.addEventListener?.('beforeunload', abortPendingPoll);
         win.addEventListener?.('pagehide', abortPendingPoll);
         win.addEventListener?.('atlas:interface-language-changed', onLanguageChange);

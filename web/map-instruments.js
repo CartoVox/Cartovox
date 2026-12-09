@@ -35,6 +35,7 @@
     { id: 'erosion-lab-panel', label: 'Erosion Lab', control: 'btn-erosion-lab' },
     { id: 'coast-lab-panel', label: 'Coast Lab', control: 'btn-coast-lab' },
     { id: 'cataclysm-lab-panel', label: 'Cataclysm Lab', control: 'btn-cataclysm-lab' },
+    { id: 'home-fate-panel', label: 'Ruined home', control: 'btn-ruin-home' },
     { id: 'planet-advisor-panel', label: 'Advisor', control: 'btn-planet-advisor' },
     { id: 'nations-panel', label: 'Nations', control: 'btn-nations' },
     { id: 'regions-panel', label: 'Regions', control: 'btn-regions' },
@@ -264,10 +265,20 @@
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = createApi(document, window);
     api.instance = instance;
+    const bindRuin = () => {
+      document.getElementById('btn-ruin-home')?.addEventListener('click', () => {
+        import('./home-fate.js').then((mod) => {
+          // state is the app's classic-script binding; a module cannot see it.
+          mod.useWorld(() => (typeof state !== 'undefined' ? state : globalThis.state)?.activeWorldId || ''); // eslint-disable-line no-undef
+          return mod.toggle();
+        });
+      });
+    };
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', () => instance.init(), { once: true });
+      document.addEventListener('DOMContentLoaded', () => { instance.init(); bindRuin(); }, { once: true });
     } else {
       instance.init();
+      bindRuin();
     }
   }
   return Object.freeze(api);

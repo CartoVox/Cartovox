@@ -434,6 +434,7 @@
         node('map-realm-palette-select')?.addEventListener?.('change', handleRealmPaletteChange);
         node('btn-map-look-defaults')?.addEventListener?.('click', saveLookDefaults);
         doc.addEventListener?.('cartovox:own-map', refreshFocusOrder);
+        doc.addEventListener?.('cartovox:home-fate', () => { loadMapCatalog().catch(() => {}); });
         doc.addEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
         for (const id of ['map-dymaxion-edit', 'planet-dymaxion-edit']) node(id)?.addEventListener?.('click', openDymaxion);
         node('map-polyhedral-turn-select')?.addEventListener?.('change', handlePolyhedralTurnChange);

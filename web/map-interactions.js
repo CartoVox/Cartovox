@@ -33,6 +33,7 @@
       '.erosion-lab-panel',
       '.coast-lab-panel',
       '.cataclysm-lab-panel',
+      '.home-fate-panel',
       '.map-measure-panel',
       '.map-hud',
       '#keyboard-map-control',

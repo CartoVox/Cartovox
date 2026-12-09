@@ -105,6 +105,9 @@ AUTHORITATIVE_FILES = (
     "story_canvases.json",
     "regional_projects.json",
     "historical_map.json",
+    # A ruined or recovering home (world/home_fate.py). The saved ground stays
+    # in world_data.npz; this file is the fate the pictures read.
+    "home_fate.json",
     # The author's Living History pins (world/history_pins.py); the run itself
     # (history_run.json) is rebuildable and stays out.
     "history_pins.json",

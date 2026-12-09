@@ -191,6 +191,7 @@ def extract_server_routes(
 SERVICE_OWNER_RULES = (
     ('/tags', 'world.author_tags'),
     ('/detail-sections', 'world.detail_sections'),
+    ('/home-fate', 'world.home_fate'),
     ('/rules', 'world.custom_biomes'),
     ('/wildlife', 'world.author_species'),
     ('/food-web', 'world.food_web'),
@@ -508,6 +509,7 @@ JOB_CONTROL_SUFFIXES = (
     "/atlas/render-variants", "/erosion-lab/accept", "/climate-apply", "/rules-apply", "/coast-lab/apply", "/generated-lore", "/civilisation", "/naming-families", "/nation-tongues",
     "/render-studio/render", "/reseed", "/resimulate", "/restore", "/upgrade-resolution", "/rebuild-drafts",
     "/history/run", "/geologic-history/run", "/geologic-history/from-world",
+    "/home-fate",
 )
 
 

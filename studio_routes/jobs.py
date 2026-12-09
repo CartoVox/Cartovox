@@ -1676,7 +1676,9 @@ def post_generate(body: Body, context: Context,
         terrain_preparation=terrain["preparation"] if terrain else None,
         nation_brief=nation_brief, tectonic_intent=tectonic_intent,
         manifest_extras=dict(manifest_extras) if manifest_extras else None,
-        planet_profile=inputs["planet_profile"], discover_setup=discover_setup)
+        planet_profile=inputs["planet_profile"], discover_setup=discover_setup,
+        home_fate=(body.get("home_fate")
+                   if body.get("home_fate") in ("ruined", "recovering") else None))
     memory_bytes = memory_estimate_bytes or tier_estimate_bytes(tier, memory_profile)
     grid = ((terrain or {}).get("preparation") or {}).get("rebuild_grid")
     if grid:

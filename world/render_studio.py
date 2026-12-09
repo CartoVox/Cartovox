@@ -550,6 +550,7 @@ class Source:
             # land, so a lake's hollow below the datum is not drawn as sea.
             saved_land = field("land")
             self.land_elevation = land_signed_elevation(self.elevation, saved_land)
+            fate_land = saved_land
             # The ground as it is seen: the ice sheets' surface over the bed
             # (world/ice_sheets). Tints, shading, contours and the tilted
             # camera read it; coasts and water read the bed. The same array
@@ -626,6 +627,12 @@ class Source:
         saved_land = self.land_elevation > 0.0
         self.land_elevation = world_coast_heights(self.world_dir, self.land_elevation, saved_land)
         self.coast_ink = world_coast_heights(self.world_dir, self.coast_ink, saved_land)
+        # Coasts and walls already read the saved biomes. A ruined or
+        # recovering home changes only the picture drawn after that.
+        if fate_land is not None:
+            from .home_fate import shown
+            self.biome_id, self.canopy, _stage, _dead = shown(
+                self.world_dir, self.biome_id, self.canopy, fate_land, self.elevation)
 
         from .upsample import load_saved_config
         self.cfg, self.saved_config = load_saved_config(self.world_dir)

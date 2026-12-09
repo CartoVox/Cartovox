@@ -764,7 +764,7 @@ def read_view(view: str, result: Mapping[str, Any], world_dir: str,
         bundle["flat_inside"] = base["flat_inside"]
     return {**base, "natural_colour_rgb": native_rgb(_Bundle(bundle), season,
                                                      radius_km=saved_radius_km(world_dir),
-                                                     palette=palette)}
+                                                     palette=palette, world_dir=world_dir)}
 
 
 class _Bundle(dict):

@@ -133,7 +133,8 @@ def export(world_dir: str) -> str:
             from .species_ranges import saved_radius_km
             spec = source_spec(data)
             radius_km = saved_radius_km(str(root))
-            rgb = paint(native_rgb(data, season='annual', spec=spec, radius_km=radius_km),
+            rgb = paint(native_rgb(data, season='annual', spec=spec, radius_km=radius_km,
+                                    world_dir=str(root)),
                         elevation, land, radius_km=radius_km)
             assets['natural_colour.png'] = _png(rgb, 'Natural-colour presentation of saved fields; annual view, not measured imagery.')
             notes.append(spec['reading_note'])

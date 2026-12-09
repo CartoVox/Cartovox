@@ -57,7 +57,7 @@
         'btn-erosion-lab', 'btn-coast-lab'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-lab', 'btn-weather-year',
-        'btn-planet-advisor', 'btn-cataclysm-lab', 'btn-contagion-map'] },
+        'btn-planet-advisor', 'btn-cataclysm-lab', 'btn-ruin-home', 'btn-contagion-map'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
     /* Reporting a fault with the map is help, not a way of inspecting it:
        it stands in the menu's foot, under every group. */
@@ -96,6 +96,7 @@
       'erosion-lab-panel': 'tools',
       'coast-lab-panel': 'tools',
       'cataclysm-lab-panel': 'tools',
+      'home-fate-panel': 'tools',
       'planet-advisor-panel': 'tools',
       'nations-panel': 'tools',
       'regions-panel': 'tools',
@@ -133,6 +134,7 @@
       'coast-lab-panel': Object.freeze({ kind: 'view' }),
       // Plays an event; keeping it is the Chronicle's and Sculpt's edit.
       'cataclysm-lab-panel': Object.freeze({ kind: 'view' }),
+      'home-fate-panel': Object.freeze({ kind: 'view' }),
       'planet-advisor-panel': Object.freeze({ kind: 'view' }),
       // Its waiting edits are the Sculptor's pending list.
       'nations-panel': Object.freeze({ kind: 'world' }),

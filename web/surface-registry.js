@@ -129,6 +129,7 @@
       ['btn-coast-lab', 'Coast lab', { essentials: false }],
       ['btn-planet-advisor', 'Planet Advisor', { essentials: false }],
       ['btn-cataclysm-lab', 'Cataclysm lab', { essentials: false }],
+      ['btn-ruin-home', 'Ruined home', { essentials: false }],
     ];
     for (const [key, label, extra = {}] of tools) {
       add('tool', key, 'mode:tools', label, { element: key, ...extra });

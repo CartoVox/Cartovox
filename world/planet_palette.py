@@ -11,6 +11,7 @@ LABELS = {
     "violet": "Violet",
     "blue_grey": "Blue-grey",
     "ochre": "Ochre",
+    "ash": "Ash",
 }
 MATERIALS = ("vegetation", "soil", "rock", "ocean", "sky")
 COLOURS = {
@@ -18,6 +19,8 @@ COLOURS = {
     "violet": ("#9b5cce", "#b091a5", "#6e709e", "#28678a", "#b48aee"),
     "blue_grey": ("#518eab", "#9ba9b8", "#605d79", "#466295", "#a5c8bf"),
     "ochre": ("#bc942c", "#b47044", "#8a5457", "#386e58", "#f2c878"),
+    # A fallen world's ground: vegetation, soil, rock, ocean, sky.
+    "ash": ("#6e6a62", "#8a8178", "#4a4744", "#3a403c", "#9aa0a4"),
 }
 _RGB = {key: dict(zip(MATERIALS, map(ImageColor.getrgb, colours)))
         for key, colours in COLOURS.items()}

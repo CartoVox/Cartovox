@@ -1544,6 +1544,15 @@
                     <span class="field-label" data-i18n="Planet type">Planet type</span>
                     <div id="planet-pills" class="pill-group"></div>
                   </div>
+                  <div class="archetypes">
+                    <span class="field-label" data-i18n="After a fall">After a fall</span>
+                    <div id="home-fate-pills" class="pill-group" role="group" aria-label="After a fall" data-i18n-attrs="aria-label">
+                      <button type="button" class="pill-btn active" data-home-fate="" aria-pressed="true" data-i18n="Living world">Living world</button>
+                      <button type="button" class="pill-btn" data-home-fate="ruined" aria-pressed="false" data-i18n="Ruined home">Ruined home</button>
+                      <button type="button" class="pill-btn" data-home-fate="recovering" aria-pressed="false" data-i18n="Recovering home">Recovering home</button>
+                    </div>
+                    <p id="home-fate-note" class="side-note" data-i18n="A living world, as the climate grows it.">A living world, as the climate grows it.</p>
+                  </div>
                   <div id="planet-class-card" class="planet-class-card"></div>
                   <fieldset id="permanent-light" class="celestial-group permanent-light">
                     <legend data-i18n="Light &amp; dark sides">Light &amp; dark sides</legend>
@@ -3597,7 +3606,7 @@
                 <button id="btn-focus-map"
                         class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
                         type="button" aria-pressed="false"
-                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel cataclysm-lab-panel planet-advisor-panel nations-panel regions-panel world-facts-panel continents-panel map-measure-panel"
+                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel cataclysm-lab-panel home-fate-panel planet-advisor-panel nations-panel regions-panel world-facts-panel continents-panel map-measure-panel"
                         title="Temporarily put panels away without losing their state" data-i18n="Fullscreen" data-i18n-attrs="title">
                   Fullscreen
                 </button>
@@ -6258,6 +6267,51 @@
                   <p id="cataclysm-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
                 </div>
               </section>
+              <!-- A ruined or recovering home (home-fate.js): the saved
+                   coasts and mountains stay. Life is stripped, or walked
+                   back through the same climate. The original is kept
+                   unless the author chooses to replace it. -->
+              <section id="home-fate-panel" data-panel="floating" class="home-fate-panel hidden world-tool-drawer"
+                       aria-label="Ruined home" data-i18n-attrs="aria-label">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow" data-i18n="Ruined home">Ruined home</span>
+                    <strong data-i18n="Keep the shape. Strip the life.">Keep the shape. Strip the life.</strong></div>
+                  <button type="button" id="btn-close-home-fate" class="icon-btn" data-panel-close
+                          aria-label="Close Ruined home" data-i18n-attrs="aria-label">×</button>
+                </div>
+                <div class="world-drawer-body">
+                  <p id="home-fate-line" class="side-note" data-i18n="This world is still living.">This world is still living.</p>
+                  <div id="home-fate-epoch-row" hidden>
+                    <label><span data-i18n="Years since the fall">Years since the fall</span>
+                      <input id="home-fate-epoch" type="range" min="0" max="3" step="1" value="1"
+                             aria-label="Years since the fall" data-i18n-attrs="aria-label"></label>
+                    <p id="home-fate-epoch-name" class="side-note" data-i18n="Pioneer scrub">Pioneer scrub</p>
+                    <p class="side-note" data-i18n="The map shows this epoch of the same climate.">The map shows this epoch of the same climate.</p>
+                  </div>
+                  <fieldset>
+                    <legend data-i18n="What happens">What happens</legend>
+                    <label><input type="radio" name="home-fate-kind" value="ruined" checked>
+                      <span data-i18n="Ruined home">Ruined home</span></label>
+                    <label><input type="radio" name="home-fate-kind" value="recovering">
+                      <span data-i18n="Recovering home">Recovering home</span></label>
+                  </fieldset>
+                  <fieldset>
+                    <legend data-i18n="Where to write it">Where to write it</legend>
+                    <label><input type="radio" name="home-fate-destination" value="new" checked>
+                      <span data-i18n="A separate world">A separate world</span></label>
+                    <label><input type="radio" name="home-fate-destination" value="variant">
+                      <span data-i18n="A variant">A variant</span></label>
+                    <label><input type="radio" name="home-fate-destination" value="overwrite">
+                      <span data-i18n="Replace the original">Replace the original</span></label>
+                  </fieldset>
+                  <p class="side-note" data-i18n="The original stays as it is.">The original stays as it is.</p>
+                  <div class="brief-actions">
+                    <button type="button" id="btn-home-fate-quote" class="btn btn-ghost btn-sm" data-i18n="Quote the cost">Quote the cost</button>
+                    <button type="button" id="btn-home-fate-apply" class="btn btn-primary btn-sm" data-i18n="Ruin this world">Ruin this world</button>
+                  </div>
+                  <p id="home-fate-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
+                </div>
+              </section>
               <!-- Stage six: what the finished world made of the intent. -->
               <section id="director-audit-panel" data-panel="floating" class="director-audit-panel hidden world-tool-drawer"
                        aria-label="World tectonics" data-i18n-attrs="aria-label">
@@ -7510,6 +7564,9 @@
                   <button id="btn-cataclysm-lab" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="cataclysm-lab-panel"
                           title="Play an eruption, an asteroid, a great quake or a rising sea over this world" data-i18n="Cataclysm Lab" data-i18n-attrs="title">Cataclysm Lab</button>
+                  <button id="btn-ruin-home" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="home-fate-panel"
+                          title="Keep the shape. Strip the life." data-i18n="Ruined home" data-i18n-attrs="title">Ruined home</button>
                   <button id="btn-contagion-map" class="hud-action" type="button"
                           aria-haspopup="dialog" aria-controls="travel-contagion"
                           title="Let a plague, a heresy, the printing press, gunpowder or a rumour spread across this map’s towns" data-i18n="Contagion map" data-i18n-attrs="title">Contagion map</button>

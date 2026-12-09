@@ -161,7 +161,7 @@ def open_water(elevation):
 
 
 def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True,
-               palette=planet_palette.EARTH):
+               palette=planet_palette.EARTH, world_dir=None):
     """Unshaded native-grid RGB; source arrays are never changed. ``sea_ice``
     False leaves the sea open water (the Library card: a world read at a
     glance, where a frozen ocean drawn white read as a broken picture)."""
@@ -175,6 +175,14 @@ def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True,
     biomes = np.asarray(data["biome_id"], dtype=int)
     rgb = BIOME_COLORS[np.maximum(biomes, 0)].astype(float)
     canopy = np.asarray(data["canopy"], dtype=float) if "canopy" in usable else np.zeros(land.shape)
+    stage = None
+    dead_water = False
+    if world_dir:
+        # A ruined or recovering home remaps the picture. No sidecar, or a
+        # recovered epoch, hands back these same arrays.
+        from .home_fate import shown
+        biomes, canopy, stage, dead_water = shown(
+            world_dir, biomes, canopy, land, elevation)
     # A consistent brown/green continuum retains each biome's dry character.
     forest = (0.40 * canopy * land)[..., None]
     rgb = rgb * (1.0 - forest) + np.array((30., 70., 39.)) * forest
@@ -191,6 +199,9 @@ def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True,
     # Exposed rock is confined to elevated, sparsely vegetated saved land.
     rock = (np.clip((elevation - 1800.) / 3200., 0., 1.) * (1. - canopy) * land * .65)[..., None]
     rgb = rgb * (1. - rock) + np.array((141., 135., 123.)) * rock
+    if stage is not None:
+        from .home_fate import paint_stage
+        paint_stage(rgb, stage)
     water = open_water(elevation)
     rgb[~land] = water[~land]
     lake = np.asarray(data["lake"], bool) if "lake" in usable else np.zeros(land.shape, bool)
@@ -208,6 +219,9 @@ def native_rgb(data, season="annual", *, radius_km, spec=None, sea_ice=True,
         banks &= land & ~lake & ~river
         rgb[banks] = rgb[banks] * .88 + np.array((54., 111., 61.)) * .12
     planet_palette.paint_ground(rgb, palette, elevation, land, biome_id=biomes, water=lake | river)
+    if dead_water:
+        from .home_fate import paint_dead_water
+        paint_dead_water(rgb, land, lake, river)
     sea_ice = np.zeros(land.shape)
     if not sea_ice_wanted:
         pass
@@ -305,6 +319,6 @@ def render_native_png(world_dir, season="annual"):
     radius_km = saved_radius_km(world_dir)
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         return png_from_fields({"natural_colour_rgb": native_rgb(data, season, radius_km=radius_km,
-                                                                 palette=palette),
+                                                                 palette=palette, world_dir=world_dir),
                                 "elevation": np.asarray(data["elevation"], float),
                                 "land": np.asarray(data["land"], bool)}, radius_km=radius_km)

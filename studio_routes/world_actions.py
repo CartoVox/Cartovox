@@ -1299,6 +1299,74 @@ def post_feature_terrain_operation(_world_id: str, world_dir: str,
     ))
 
 
+def post_home_fate(world_id: str, world_dir: str, body: Body,
+                   context: Context) -> JsonResponse:
+    """Read a world's fate, move a recovering epoch, quote a copy, or ruin one.
+
+    ``read`` and ``epoch`` answer in the request. ``quote`` and
+    ``estimate_only`` price the copy and write nothing. ``apply`` starts a
+    costed job that writes a new world or a variant. The original is replaced
+    only when ``destination`` is ``overwrite`` and ``overwrite`` is true.
+    """
+    from studio_routes.job_costs import precheck
+    from world.home_fate import KINDS, forecast, load, public, run_job, set_epoch
+    from world.jobs import JobLaunch
+
+    body = body or {}
+    action = str(body.get("action") or "read")
+    try:
+        if action == "read":
+            return JsonResponse(public(load(world_dir)))
+        if action == "epoch":
+            return JsonResponse(set_epoch(world_dir, str(body.get("epoch") or "")))
+        if action not in ("quote", "apply"):
+            raise ValueError(Text("Ask to read, set the epoch, quote, or ruin this world."))
+        quoted = forecast(world_dir)
+        if action == "quote" or body.get("estimate_only") is True:
+            held = precheck({**dict(body), "estimate_only": True}, quoted)
+            return held if held is not None else JsonResponse({"cost": quoted})
+        kind = str(body.get("kind") or "")
+        if kind not in KINDS:
+            raise ValueError(Text("Ask for a ruined or a recovering home."))
+        destination = str(body.get("destination") or "new")
+        if destination not in ("new", "variant", "overwrite"):
+            raise ValueError(Text("Choose a separate world, a variant, or replace the original."))
+        if destination == "overwrite" and body.get("overwrite") is not True:
+            raise ValueError(Text("Overwrite only when you ask to replace the original."))
+        held = precheck(body, quoted)
+        if held is not None:
+            return held
+        worlds_root_fn = context.get("worlds_root") if context else None
+        worlds_root = (str(worlds_root_fn()) if worlds_root_fn
+                       else os.path.dirname(os.path.abspath(world_dir)))
+        launch = context.get("launch") if context else None
+        if launch is None:
+            raise RuntimeError("Job route lacks context launch")
+        name = body.get("name") if isinstance(body.get("name"), str) else None
+        payload, status = launch(JobLaunch(
+            world_id=world_id,
+            seed=None,
+            preset="ruined home",
+            first_line="Ruining a copy of this world",
+            first_step=Text("Writing the ruined world…"),
+            runner=lambda handle: run_job(
+                handle, world_dir, worlds_root, kind=kind,
+                destination=destination, name=name),
+            kind="home_fate",
+            cancellable=True,
+            world_dir=world_dir if destination == "overwrite" else None,
+            memory_estimate_bytes=int(quoted["peak_bytes"]),
+            started_response={"cost": quoted, "destination": destination, "kind": kind},
+        ))
+        return JsonResponse(payload, status)
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except OSError as exc:
+        return JsonResponse(error_body(exc), 503)
+
+
 def post_detail_sections(_world_id: str, world_dir: str, body: Body,
                          _context: Context) -> JsonResponse:
     """List, add, remove, note or bake a detail section.
@@ -1929,6 +1997,7 @@ WORLD_ACTION_ROUTES = (
                  post_continent_sculpt),
     _world_route("/api/worlds/{world_id}/region-sculpt", "region-sculpt",
                  post_region_sculpt),
+    _world_route("/api/worlds/{world_id}/home-fate", "home-fate", post_home_fate),
 )
 
 
