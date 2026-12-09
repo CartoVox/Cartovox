@@ -138,8 +138,13 @@ def feature_list(world_dir: str, rid: str, *, kind: Optional[str] = None,
                 continue
             rows.append(region_brief(row, shape))
     counts: Dict[str, int] = {"division": len(record["divisions"])}
+    for feature in record.get("earth_features", ()):
+        feature_kind = feature["kind"]
+        counts[feature_kind] = counts.get(feature_kind, 0) + 1
+        if (not kind or kind == feature_kind) and needle in feature["name"].casefold():
+            rows.append(feature)
     if natural:
-        counts["region"] = len(natural)
+        counts["region"] = counts.get("region", 0) + len(natural)
     if own:
         counts["author_region"] = len(own)
     for place in record["places"]:
@@ -254,6 +259,11 @@ def _on_disc(world_dir: str, rid: str, record: Mapping[str, Any], card: Dict[str
 def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") -> Dict[str, Any]:
     """One place's or division's card."""
     record = rp.read(world_dir, rid, level)
+    for feature in record.get("earth_features", ()):
+        if feature["id"] == feature_id:
+            return {**feature, "region": rid, "type": "feature",
+                    "naming": {"name": feature["name"], "named_by": "Natural Earth"},
+                    "data": {}, "holds": [], "nearest_places": []}
     place = rp.place_of(record, feature_id)
     if place is not None:
         return _on_disc(world_dir, rid, record, _place_dossier(world_dir, record, place),

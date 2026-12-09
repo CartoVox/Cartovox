@@ -2039,7 +2039,8 @@ def _world_reads(world_dir: str, rid: str, level: str, built: Mapping[str, Any]
     arrays = {f"world/{name}": np.asarray(value) for name, value in sorted(cut.items())}
     reads = {"key": _key(PEOPLES_ALGORITHM, local["crop"], scale, sorted(arrays)),
              "arrays": arrays, "statistics": statistics}
-    out = {"local": local, "reads": reads}
+    out = {"local": local, "reads": reads,
+           "earth_names": {k: sorted((names.get(k) or {}).values()) for k in ("rivers", "lakes", "deserts")}}
     with _LOCK:
         _WORLD_READS[stamp] = out
         while len(_WORLD_READS) > _KEPT:
@@ -2097,6 +2098,10 @@ def _inputs(world_dir: str, rid: str, level: str, *, keep: bool = False
         parts.append(polity)
     if polity == WILD:
         parts.append(WILD_ALGORITHM)
+    if (config or {}).get("real_earth") in ("named", "observed"):
+        from .earth_region_names import reference
+        parts.extend(("earth-landmarks-1", reference()[3],
+                      world["earth_names"]))
     parts.append("road-grown-seats-and-world-labels")
     return _key(*parts), built
 
@@ -2428,6 +2433,10 @@ def build(world_dir: str, rid: str, level: str, *,
         "world_edits": _world_edits(world_dir),
         "timings": timings,
     }
+    if config.get("real_earth") in ("named", "observed"):
+        from .earth_region_names import location_features
+        record["earth_features"] = location_features(ground, summary.get("names") or {},
+                                                     config["real_earth"])
     if wild:
         record["wild"] = True
     record["labels"] = _labels(record)
@@ -2579,6 +2588,9 @@ def _labels(record: Mapping[str, Any]) -> Dict[str, Any]:
         most = 2 ** max(0, 2 * (zooms[1] - 1 - base))
         rows.append({**p, "rank": min(int(p["rank"]), max(1, most))})
     out = candidates([], rows, shape)
+    if record.get("earth_features"):
+        from .earth_region_names import label_candidates as earth_labels
+        out.extend(earth_labels(record["earth_features"], shape))
     world_places = {p["id"] for p in record["places"] if p.get("from_world")}
     for candidate in out:
         # A region's towns are its major places: named from the first zooms.
