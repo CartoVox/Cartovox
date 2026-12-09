@@ -79,12 +79,41 @@ def get_manuscript_search(_world_id: str, world_dir: str, query: Query,
         return _manuscript_error(exc)
 
 
+def _author_gazetteer_index(world_dir: str) -> dict:
+    """Extend only the author's search index with pages on all its sheets."""
+    from world.gazetteer import build_gazetteer_index
+    from world.lore_scope import with_lore
+
+    index = build_gazetteer_index(world_dir)
+    if not index.get("ring_system"):
+        return with_lore(index, world_dir)
+
+    from world.ring_system import cross_ring_records
+    # Root-level written pages keep their original IDs. Sheets may reuse a
+    # slug, so their rows carry the same qualifier as the generated dossiers.
+    section = with_lore({}, world_dir)
+    rows = list(section.get("entries", ()))
+    for ring, directory in cross_ring_records(world_dir):
+        pages = with_lore({}, directory)
+        if pages.get("entries"):
+            section = pages
+            rid, name = str(ring["id"]), str(ring.get("name") or ring["id"])
+            for row in pages["entries"]:
+                rows.append({**row, "id": f"ring:{rid}:{row['id']}", "ring_id": rid,
+                             "ring_name": name, "search": f"{row['search']} {name.casefold()}"})
+    if not rows:
+        return index
+    return {**index, "entries": [*index["entries"], *rows],
+            "kinds": [*index["kinds"], {**section["kinds"][0], "count": len(rows)}],
+            "groups": [*index["groups"], *section["groups"]]}
+
+
 @document_snapshot_read
 def get_gazetteer(_world_id: str, world_dir: str, query: Query,
                   _params: Mapping[str, str]) -> JsonResponse:
     """Every named thing in the world, searchable; or the id a bare name means."""
     from world.gazetteer import (
-        build_gazetteer_index, find_gazetteer_id, search_gazetteer,
+        find_gazetteer_id, search_gazetteer,
     )
 
     try:
@@ -94,11 +123,10 @@ def get_gazetteer(_world_id: str, world_dir: str, query: Query,
                 "name": resolve, "id": find_gazetteer_id(world_dir, resolve)})
         # The author's own lore is searchable here too (world/lore_scope.py),
         # though never part of the index other readers share.
-        from world.lore_scope import with_lore
         from world.manifest import shared_reads
         # The summary is read by many of the index's readers; parse it once.
         with shared_reads():
-            index = with_lore(build_gazetteer_index(world_dir), world_dir, across_rings=True)
+            index = _author_gazetteer_index(world_dir)
         needle = query_value(query, "q", "")
         kind = query_value(query, "kind", "")
         group = query_value(query, "group", "")

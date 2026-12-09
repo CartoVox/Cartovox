@@ -775,7 +775,7 @@ def gazetteer_rows(world_dir: str) -> List[Dict[str, Any]]:
     return rows
 
 
-def with_lore(index: Mapping[str, Any], world_dir: str, *, across_rings: bool = False) -> Dict[str, Any]:
+def with_lore(index: Mapping[str, Any], world_dir: str) -> Dict[str, Any]:
     """A gazetteer index with the author's lore added to its entries.
 
     Only the gazetteer's own route shows it. The cached index every other
@@ -784,14 +784,6 @@ def with_lore(index: Mapping[str, Any], world_dir: str, *, across_rings: bool = 
     never reaches a player-safe export by way of it.
     """
     rows = gazetteer_rows(world_dir)
-    if across_rings and index.get("ring_system"):
-        from .ring_system import cross_ring_records
-        for ring, directory in cross_ring_records(world_dir):
-            rid = str(ring["id"])
-            name = str(ring.get("name") or rid)
-            for row in gazetteer_rows(directory):
-                rows.append({**row, "id": f"ring:{rid}:{row['id']}", "ring_id": rid,
-                             "ring_name": name, "search": f"{row['search']} {name.casefold()}"})
     if not rows:
         return dict(index)
     out = dict(index)
