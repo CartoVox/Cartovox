@@ -183,6 +183,9 @@ REGION_MEASUREMENTS = {
         "asia": RegionTiming(166.1, 4.22, 91.9, 6520.58),
         "north-america": RegionTiming(223.0, 4.52, 105.0, 8450.00),
         "south-america": RegionTiming(181.1, 5.58, 154.6, 4590.57),
+        "oceania": RegionTiming(165.2, 3.04, 140.0, 5805.51),
+        "antarctica": RegionTiming(98.2, 3.77, 52.4, 6225.44),
+        "mediterranean": RegionTiming(131.3, 3.95, 62.4, 6878.02),
     },
 }
 # Host measurements here used the fallback transport kernel. Native builds
