@@ -216,6 +216,8 @@ EXPECTED_EXPANSIONS = {
     "sand_arrays",
     # Saved only when coastal erosion wore the coasts.
     "coastal_arrays",
+    # Saved only where the author painted a biome (UF18).
+    "author_arrays",
     SIGNATURE_GROUND_EXPANSION,
     # Only a fixed-light build saves its illumination; the label pins both the
     # condition and the field list, so a field added there is seen by name.
@@ -272,6 +274,8 @@ def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
         fields.update(_assigned_dict_keys(tree, "sand_arrays"))
     if "coastal_arrays" in expansions:
         fields.update(_assigned_dict_keys(tree, "coastal_arrays"))
+    if "author_arrays" in expansions:
+        fields.update(_assigned_dict_keys(tree, "author_arrays"))
     if "moisture_export_fields(clim)" in expansions:
         fields.update(SOURCE_FIELD_NAMES)
         fields.add("moisture_provenance_schema")
@@ -354,6 +358,8 @@ DISCOVERED_PRODUCT_SURFACES = _discovered_product_surfaces()
 # in the product.  Keep every row explicit: these are product decisions, not a
 # prefix rule.  The tests below verify each claim against its reader.
 PRODUCT_SURFACES = {
+    # Painted or Simulated in the cell inspector's biome row (UF18).
+    "biome_author": ("cell inspector",),
     "farming_potential": (
         "cell inspector", "map:agricultural_calendar", "map:domestication"),
     "farming_origin": ("cell inspector", "map:domestication"),

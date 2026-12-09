@@ -1803,11 +1803,10 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "id": built_here["applied_edit_id"], "name": built_here["name"]}
         # Painted or simulated, and only when the author has painted
         # somewhere: an unpainted world does not grow this field.
-        if ("biome_author" in data.files
-                and np.asarray(data["biome_author"]).shape == shape):
+        painted = _cell(data, "biome_author", row, col, shape)
+        if painted is not None:
             result["ecology"]["biome_source"] = (
-                Text("Painted") if int(data["biome_author"][row, col])
-                else Text("Simulated"))
+                Text("Painted") if int(painted) else Text("Simulated"))
         # These arrays also describe the terrain under standing water. They
         # are not observations of soil or vegetation at the water surface.
         # Mask the query response only; preserve all canonical saved fields.

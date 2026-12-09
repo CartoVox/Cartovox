@@ -252,6 +252,9 @@ STATE_OWNERSHIP = {
         "geologic-history.js", RETAIN, "reconnection to an authored history generation job"),
     "cartovox.travelMapView": (
         "travel.js", RETAIN, "chosen map for an authored travel draft"),
+    "cartovox.compendiumMapsEra": (
+        "compendium-maps.js", CLEAR, "whether the Compendium maps show the present or a past era; "
+        "a view choice, not the author's work"),
     "cartovox.compendiumPins.v1": (
         "gazetteer.js", RETAIN, "pages the author pinned in each world's Compendium, "
         "their own bookmarks rather than how the app looks"),
