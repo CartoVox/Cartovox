@@ -632,6 +632,25 @@ def cut_names(rivers: dict, lakes: dict, regions: dict, marine: dict) -> dict:
     return {'masks': masks, 'names': labels}
 
 
+def lake_footprint(fraction, row_weights):
+    """Whole cells best representing a lake, with subcell water retained separately.
+
+    Adding cells in descending covered fraction finds the maximum area-weighted
+    intersection/union. A small lake filling less than a quarter of any cell is
+    represented only by its measured shoreline fraction.
+    """
+    eligible = np.flatnonzero(fraction >= .25)
+    if not eligible.size:
+        return np.zeros_like(fraction, bool)
+    ranked = eligible[np.argsort(-fraction.ravel()[eligible],kind='stable')]
+    area = np.broadcast_to(row_weights,fraction.shape)
+    wetted = fraction*area
+    common = np.cumsum(wetted.ravel()[ranked],dtype=float)
+    union = wetted.sum() + np.cumsum(area.ravel()[ranked],dtype=float) - common
+    best = np.argmax(common/union)
+    return fraction >= fraction.flat[ranked[best]]
+
+
 def observed_lakes(raw, names):
     """Rasterise surveyed shorelines and sample water levels supplied with those polygons."""
     import cv2
@@ -640,6 +659,8 @@ def observed_lakes(raw, names):
     masks = {h: np.zeros((h, 2*h), np.uint16) for h in (HEIGHT, HEIGHT//2)}
     shares = {h: np.zeros_like(mask, dtype=np.float32) for h, mask in masks.items()}
     shore_ids = {h: mask.copy() for h, mask in masks.items()}
+    subcells = {h:np.zeros((4,*mask.shape),dtype='<u8') for h,mask in masks.items()}
+    navigation_share = {h:np.zeros_like(mask,dtype=np.float32) for h,mask in masks.items()}
     ne_names = names['names']['lakes']
     ne_mask = names['masks']['lakes']
     labels, levels = [''], {}
@@ -649,19 +670,32 @@ def observed_lakes(raw, names):
         index = len(labels)
         placed = False
         for h, mask in masks.items():
+            scale=32
             xy = [np.column_stack(((r[:, 0] + 180)*h/180, (90 - r[:, 1])*h/180)) for r in rings]
             points = np.concatenate(xy)
             x, y = np.maximum(0, np.floor(points.min(axis=0)).astype(int))
             xmax, ymax = np.minimum((2*h, h), np.ceil(points.max(axis=0)).astype(int))
             if x >= xmax or y >= ymax:
                 continue
-            patch = np.zeros(((ymax-y)*4, (xmax-x)*4), np.uint8)
-            paths = [np.rint(((r - [x, y])*4 - .5)*256).astype(np.int32) for r in xy]
+            patch = np.zeros(((ymax-y)*scale, (xmax-x)*scale), np.uint8)
+            paths = [np.rint(((r - [x, y])*scale - .5)*256).astype(np.int32) for r in xy]
             cv2.fillPoly(patch, paths, 1, shift=8)
-            fraction = patch.reshape(ymax-y, 4, xmax-x, 4).mean(axis=(1, 3))
+            fraction = patch.reshape(ymax-y, scale, xmax-x, scale).mean(axis=(1, 3))
+            # The routing grid includes shoreline channels a boat can pass.
+            # Its conservative four-fold raster and the precise shoreline drawing
+            # are separate so a thin passage can carry water across a coarse cell.
+            navigation = np.zeros(((ymax-y)*4,(xmax-x)*4),np.uint8)
+            cv2.fillPoly(navigation,[np.rint(((r-[x,y])*4-.5)*256).astype(np.int32) for r in xy],1,shift=8)
+            samples=navigation.reshape(ymax-y,4,xmax-x,4).mean(axis=(1,3))
+            nav=navigation_share[h][y:ymax,x:xmax]
+            rows=np.cos(np.deg2rad(90-(np.arange(y,ymax)+.5)*180/h))[:,None]
+            keep_routing=lake_footprint(samples,rows)&(samples>nav)
+            mask[y:ymax,x:xmax][keep_routing]=index
+            nav[keep_routing]=samples[keep_routing]
             previous = shares[h][y:ymax, x:xmax]
             keep = (fraction > 0) & (fraction > previous)
             if not keep.any():
+                placed |= bool(keep_routing.any())
                 continue
             if not name and h == HEIGHT:
                 overlaps = np.bincount(ne_mask[y:ymax, x:xmax][keep], weights=fraction[keep])
@@ -669,12 +703,19 @@ def observed_lakes(raw, names):
                     name = ne_names[1 + overlaps[1:].argmax()]
             previous[keep] = fraction[keep]
             shore_ids[h][y:ymax, x:xmax][keep] = index
-            mask[y:ymax, x:xmax][keep & (fraction >= .45)] = index
+            # Four little-endian words store a north-to-south 16 × 16
+            # water mask for the lake occupying the largest share of this cell.
+            pixels=patch.reshape(ymax-y,16,2,xmax-x,16,2).sum(axis=(2,5))>=2
+            packed=np.packbits(pixels.transpose(0,2,1,3).reshape(ymax-y,xmax-x,256),
+                               axis=-1,bitorder='little').view('<u8')
+            for k in range(4):
+                subcells[h][k,y:ymax,x:xmax][keep]=packed[:,:,k][keep]
             placed = True
         if placed:
             labels.append(name)
             levels[index] = float(level)
     for h, prefix in ((HEIGHT, ''), (HEIGHT//2, 'quick_')):
+        names['masks'][prefix+'lake_subcells'] = subcells[h]
         names['masks'][prefix+'lake_shore_id'] = shore_ids[h]
         names['masks'][prefix+'lake_sixteenths'] = np.rint(shares[h]*16).astype(np.uint8)
     names['masks']['lakes'] = masks[HEIGHT]
@@ -736,7 +777,7 @@ def write_bundle(out: Path, assets: dict, sources: list) -> dict:
     }
     out.mkdir(parents=True, exist_ok=True)
     path = out / BUNDLE
-    np.savez_compressed(path, **arrays)
+    np.savez_compressed(path, **dict(sorted(arrays.items())))
     bundle_sha = _sha256(path)
     bundle_bytes = path.stat().st_size
     sizes = _asset_sizes(assets)

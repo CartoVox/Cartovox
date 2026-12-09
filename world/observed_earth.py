@@ -68,6 +68,29 @@ def _labels(values, shape):
     return values[np.ix_(rows, cols)]
 
 
+def subcell_grid(archive,prefix,shape):
+    name=prefix+"lake_subcells"
+    if name not in archive:
+        return None
+    source=archive[name]
+    if source.shape[1:]==shape:
+        return source
+    h,w=shape
+    sh,sw=source.shape[1:]
+    result=np.zeros((4,h,w),np.uint64)
+    ids=archive[prefix+"lake_shore_id"]
+    target=_labels(ids,shape)
+    for y in range(16):
+        sy=((np.arange(h)*16+y+.5)*sh/h).astype(int)
+        for x in range(16):
+            sx=((np.arange(w)*16+x+.5)*sw/w).astype(int)
+            bit=(sy[:,None]%16)*16+(sx[None,:]%16)
+            r,c=sy[:,None]//16,sx[None,:]//16
+            water=((source[bit//64,r,c]>>(bit%64).astype(np.uint64))&1)*(target==ids[r,c])
+            result[y//4]|=water<<np.uint64((y%4)*16+x)
+    return result
+
+
 def area_classes(values, shape, missing):
     """Choose the class occupying the greatest spherical area in a model cell."""
     if values.shape == shape:
@@ -105,6 +128,7 @@ class Observations:
     marine: np.ndarray | None = None
     edges: np.ndarray | None = None
     branches: tuple | None = None
+    lake_bits: np.ndarray | None = None
 
     @classmethod
     def load(cls, shape, read=_asset):
@@ -127,6 +151,7 @@ class Observations:
                        if shape in ((720,1440),(360,720)) else None,
                        _labels(archive[shore+"lake_shore_id"],shape) if shore+"lake_shore_id" in archive else None,
                        _labels(archive[shore+"lake_sixteenths"],shape)/16 if shore+"lake_sixteenths" in archive else None,
+                       lake_bits=subcell_grid(archive,shore,shape),
                        marine=archive.get(shore+"marine_channel") if shape in ((720,1440),(360,720)) else None,
                        edges=archive.get(shore+"sword_edges") if shape in ((720,1440),(360,720)) else None)
 

@@ -243,3 +243,16 @@ def test_outlet_name_survives_a_neighbouring_tributary_in_the_same_cell():
     ne=np.array([1,1,1,1,2,2,3,3,0])
     survey=np.array([1,1,1,1,2,2,2,2,2])
     assert outlet_name(path,ne,['','Xingu','Amazon','Jari'],survey,['','Rio Xingu','Amazon river'])=='Amazon'
+
+
+def test_inspector_distinguishes_two_points_in_a_single_lakeshore_cell():
+    from world.cell_inspector import _cell
+    from types import SimpleNamespace
+    class Archive(dict):
+        @property
+        def files(self):
+            return list(self)
+    a=Archive(bits=np.zeros((4,2,4),np.uint64))
+    a['bits'][3,1,2]=np.uint64(1)<<np.uint64(63)
+    assert _cell(a,'bits',1,2,(2,4),subcell=(15,15))
+    assert not _cell(a,'bits',1,2,(2,4),subcell=(15,14))

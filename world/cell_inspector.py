@@ -196,10 +196,14 @@ def _json_scalar(value: Any) -> Any:
 
 
 def _cell(data: np.lib.npyio.NpzFile, name: str, row: int, col: int,
-          shape: tuple[int, int], default: Any = None, *, months: bool = False) -> Any:
+          shape: tuple[int, int], default: Any = None, *, months: bool = False, subcell=None) -> Any:
     if name not in data.files:
         return default
     array = data[name]
+    if subcell is not None and array.shape == (4,*shape):
+        y,x=subcell
+        bit=16*y+x
+        return bool((int(array[bit//64,row,col])>>(bit%64))&1)
     if months and array.shape == (12, *shape):
         series = array[:, row, col]
         return [float(value) for value in series] if np.all(series != -9999.) else None
@@ -1509,10 +1513,15 @@ def inspect_world_cell(world_dir: str, latitude: float,
             sunk = float(bed_depression(ice_m))
             ground_m, ice_m = ground_m - sunk, ice_m + sunk
         surveyed_names = None
+        point_on_lake = None
+        if "observed_lake_subcells" in data.files:
+            subrow=min(16*shape[0]-1,int((90-latitude)*shape[0]*16/180))%16
+            subcol=int((180+longitude)*shape[1]*16/360)%16
+            point_on_lake=_cell(data,"observed_lake_subcells",row,col,shape,subcell=(subrow,subcol))
         if "observed_river_name_id" in data.files:
             from .observed_names import cell_names
             surveyed_names = cell_names(shape,row,col,_cell(data,"observed_river_name_id",row,col,shape),
-                _cell(data,"observed_shore_id",row,col,shape),land)
+                (_cell(data,"observed_shore_id",row,col,shape) if point_on_lake is not False else None),land)
         result = {
             **({"observed_feature_names":surveyed_names} if surveyed_names is not None else {}),
             "schema_version": CELL_RESPONSE_SCHEMA_VERSION,
@@ -1652,6 +1661,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                 "floodplain_width_km": _round(_cell(
                     data, "floodplain_width_km", row, col, shape), 2),
                 "lake": lake,
+                **({"observed_lake_at_point":point_on_lake} if point_on_lake is not None else {}),
                 **({"observed_lake_fraction": _cell(data, "observed_lake_fraction", row, col, shape),
                     "observed_shore_id": _cell(data, "observed_shore_id", row, col, shape)}
                    if "observed_lake_fraction" in data.files else {}),

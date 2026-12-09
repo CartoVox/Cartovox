@@ -149,6 +149,7 @@ def settle(water):
     water.observed_lake_fraction = (
         obs.coverage if obs.coverage is not None else wet.reshape(shape).astype(float)
     )
+    water.observed_lake_subcells = getattr(obs,"lake_bits",None)
     water.observed_named_rivers = obs.river_ids
     water.observed_shore_id = obs.shore_ids if obs.shore_ids is not None else obs.lakes
     water.lake = wet.reshape(shape)

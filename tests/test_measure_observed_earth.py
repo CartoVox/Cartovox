@@ -156,3 +156,16 @@ def test_failed_river_diagnosis_reports_distance_to_its_actual_outlet(monkeypatc
     assert got[0][2]==0
     assert notes['Reference']['nearest_qualifying_outlet_cells']==5
     assert notes['Reference']['unconstrained_percent']>99
+
+
+def test_equal_water_areas_on_opposite_banks_have_zero_spatial_overlap():
+    from tools.measure_earth_lakes import subcell_areas, subcell_overlap
+    ids=np.zeros((18,36),int)
+    ids[8,18]=1
+    bits=np.zeros((4,18,36),np.uint64)
+    western_half=sum(0xff << (16*i) for i in range(4))
+    bits[:,8,18]=western_half
+    shore=np.array([[5.5,.2],[9.8,.2],[9.8,9.8],[5.5,9.8],[5.5,.2]])
+    assert subcell_overlap(ids,bits,subcell_areas(ids,bits),[shore])==0
+    bits[:,8,18]=np.uint64(western_half)<<np.uint64(8)
+    assert subcell_overlap(ids,bits,subcell_areas(ids,bits),[shore])>.8
