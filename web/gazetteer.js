@@ -2478,15 +2478,18 @@
       renderResults();
     }
 
-    async function editPage(id, section = '') {
+    async function editPage(id, section = '', from = null) {
       const worldId = forWorld();
-      if (!worldId || !id) return;
+      const editor = globalThis.AtlasDossierEditor;
+      if (!worldId || !id || !editor?.open) return false;
       const index = await loadIndex();
-      if (worldId !== state.activeWorldId) return;
-      const realm = index?.entries.find(row => row.kind === 'realms' && row.lore_id === id);
-      const entry = realm?.id || id;
-      return globalThis.AtlasDossierEditor?.open({worldId, id: entry, index, section,
-        dossier: view.entryId === entry ? view.dossier : null});
+      if (worldId !== state.activeWorldId) return false;
+      const entryId = /^(cities|realms|tongues):/.test(id) ? id
+        : index?.entries.find(row => row.kind === 'realms' && row.lore_id === id)?.id;
+      if (!entryId) return false;
+      await editor.open({worldId, id: entryId, index, section, from,
+        dossier: view.entryId === entryId ? view.dossier : null});
+      return true;
     }
 
     async function refreshEditedPage({detail: {worldId, id}}) {

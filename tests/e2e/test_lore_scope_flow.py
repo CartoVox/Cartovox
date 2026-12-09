@@ -103,18 +103,14 @@ def test_a_generated_realms_history_is_written_from_its_page_and_kept_through_a_
     expect(heading.locator(".codex-provenance")).to_have_text("Suggested")
     heading.get_by_role("button", name="Edit Westreach", exact=True).click()
 
-    history = content.get_by_label("History for Westreach", exact=True)
+    editor = page.get_by_role("dialog", name="Edit Westreach")
+    history = editor.get_by_label("History", exact=True)
     expect(history).to_be_focused()
-    expect(content.get_by_role("heading", name="Edit Westreach")).to_be_visible()
     history.fill("The harbour council was founded by exiles from the drowned east.")
-    # Words save on their own a moment after typing stops, or at once on
-    # leaving the box; the button saves them now, and the bar says so.
-    content.get_by_role("button", name="Save 1 change now", exact=True).click()
-    expect(content.get_by_role("button", name="Saved", exact=True)).to_be_disabled()
-    expect(content.locator(".bulk-describe-count")).to_have_text("All changes saved")
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(editor).to_have_count(0, timeout=30000)
     # The save is a step the Lore editor's Undo takes back.
     expect(page.locator("#le-undo")).to_be_enabled()
-    content.get_by_role("button", name="Back to Realms", exact=True).click()
     heading = content.get_by_role("heading", name="Westreach")
     expect(heading.locator(".codex-provenance")).to_have_text("Suggested, partly your canon")
     expect(content).to_contain_text("The harbour council was founded by exiles from the drowned east.")

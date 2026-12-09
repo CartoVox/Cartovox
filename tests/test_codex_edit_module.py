@@ -221,6 +221,31 @@ def test_the_pages_are_wired_where_the_codex_renders_them():
                       'editorOpen': True, 'shared': True}
 
 
+def test_compendium_uses_the_realm_editor_and_preserves_other_describe_targets():
+    calls = run_app_sections({'editing': 'compendium-editing'}, """
+      const calls = [], from = {view:'realms', label:'Realms'};
+      services.gazetteerDomain = {editPage: async (id, section, origin) => {
+        calls.push(['page', id, section, origin]); return id === 'realm_0';
+      }};
+      services.codexBrowserDomain = {openView: view => calls.push(['view', view])};
+      services.codexBulkDescribeDomain = {init() {}, focus: target => calls.push(['sheet', target.bucket, target.id])};
+      await editing.openDescribeSheet({bucket:'realms', id:'realm_0', from});
+      await editing.openDescribeSheet({bucket:'realms', id:'unmapped', from});
+      await editing.openDescribeSheet({bucket:'places_of_power', id:'poi_7'});
+      await editing.openDescribeSheet({bucket:'trade', id:'trade'});
+      await editing.openDescribeSheet({bucket:'realms', from});
+      return calls;
+    """)
+    origin = {'view': 'realms', 'label': 'Realms'}
+    assert calls == [
+        ['page', 'realm_0', 'realm', origin], ['page', 'unmapped', 'realm', origin],
+        ['view', 'descriptions'], ['sheet', 'realms', 'unmapped'],
+        ['view', 'descriptions'], ['sheet', 'places_of_power', 'poi_7'],
+        ['view', 'descriptions'], ['sheet', 'trade', 'trade'],
+        ['view', 'descriptions'], ['sheet', 'realms', ''],
+    ]
+
+
 def test_the_realms_page_opens_the_nations_tool_to_add_or_remove_a_realm():
     """People looked for adding and removing realms on the Compendium's Realms
     page, which offered only descriptions; the page now leads to Nations."""

@@ -98,7 +98,7 @@
     return saved;
   }
 
-  async function open({worldId, id, dossier, index, section = '', sheet, onSave}) {
+  async function open({worldId, id, dossier, index, section = '', from, sheet, onSave}) {
     if (!worldId || !id || !/^(cities|realms|tongues):/.test(id)) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'society-dialog dossier-editor';
@@ -111,6 +111,14 @@
     const form = dialog.querySelector('form'), body = form.querySelector('.modal-body');
     const status = form.querySelector('[role=status]'), save = form.querySelector('[type=submit]');
     const close = form.querySelector('[data-close]');
+    if (from?.label) {
+      close.textContent = t('Back to {place}', {place: from.label});
+      // Once the draft changes, the two choices are Save and Cancel.
+      form.addEventListener('input', () => { close.textContent = t('Cancel'); }, {once: true});
+      form.addEventListener('click', event => {
+        if (event.target.closest('[data-add-link], [data-remove-row], [data-add-row]')) close.textContent = t('Cancel');
+      });
+    }
     close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => dialog.remove(), {once: true});
     dialog.showModal();
@@ -155,7 +163,8 @@
         + esc(group.title) + '</summary>' + group.rows.join('') + '</details>').join('');
       save.disabled = false;
       const start = body.querySelector('details[open]');
-      start?.querySelector('summary')?.focus();
+      const focus = from && start?.querySelector('[data-field]');
+      (focus || start?.querySelector('summary'))?.focus();
       const roster = body.querySelector('[data-roster]');
       const place = id.slice(id.indexOf(':') + 1);
       let rosterDirty = false;

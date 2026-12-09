@@ -268,10 +268,12 @@
         });
       }
 
-      function openDescribeSheet({ bucket, id = '', from = null } = {}) {
-        if (id && ['settlements', 'realms', 'tongues'].includes(bucket)) {
-          return services.gazetteerDomain.editPage(bucket === 'settlements' ? 'cities:' + id
-            : bucket === 'tongues' ? 'tongues:' + id : id);
+      async function openDescribeSheet({ bucket, id = '', from = null } = {}) {
+        if (id && ['settlements', 'realms', 'tongues'].includes(bucket) && services.gazetteerDomain?.editPage) {
+          const worldId = state.activeWorldId;
+          const entry = bucket === 'settlements' ? 'cities:' + id : bucket === 'tongues' ? 'tongues:' + id : id;
+          const opened = await services.gazetteerDomain.editPage(entry, bucket === 'realms' ? 'realm' : '', from);
+          if (opened || worldId !== state.activeWorldId) return;
         }
         services.codexBrowserDomain.openView('descriptions');
         services.codexBulkDescribeDomain.init();

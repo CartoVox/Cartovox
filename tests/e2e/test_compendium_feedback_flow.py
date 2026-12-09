@@ -72,11 +72,22 @@ def test_realm_has_one_edit_for_the_realm_and_its_questions(atlas_page):
     westreach = content.locator('[data-codex-edit-id="realm_0"]')
     expect(westreach).to_have_count(1)
     westreach.click()
-    expect(content.get_by_role('heading', name='Edit Westreach')).to_be_visible()
-    expect(content.locator('[data-describe-field$="ruler.secret_motive"]')).to_be_visible()
-    content.get_by_role('button', name='Back to Realms').click()
-    content.get_by_role('button', name='Edit Eastmark').click()
-    expect(content.get_by_role('heading', name='Edit Eastmark')).to_be_visible()
+    editor = page.get_by_role('dialog', name='Edit Westreach')
+    expect(editor.get_by_label('Ruler’s secret', exact=True)).to_be_visible()
+    expect(editor.locator('[data-edit-section="armies"] > summary')).to_be_visible()
+    editor.get_by_role('button', name='Back to Realms').click()
+    expect(westreach).to_be_focused()
+
+    eastmark = content.get_by_role('button', name='Edit Eastmark')
+    expect(eastmark).to_have_count(1)
+    eastmark.click()
+    editor = page.get_by_role('dialog', name='Edit Eastmark')
+    editor.get_by_label('Ruler’s secret', exact=True).fill('Keep the eastern road open.')
+    editor.get_by_role('button', name='Save', exact=True).click()
+    expect(editor).to_have_count(0)
+    expect(content).to_contain_text('Keep the eastern road open.', timeout=30000)
+    eastmark.click()
+    expect(editor.get_by_label('Ruler’s secret', exact=True)).to_have_value('Keep the eastern road open.')
 
 
 def test_faith_question_leads_to_an_answer_and_back(atlas_page):
