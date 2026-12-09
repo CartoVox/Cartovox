@@ -2902,7 +2902,7 @@
                   <span data-i18n="Map">Map</span>
                   <strong id="create-foundation-name"></strong>
                   <small id="create-foundation-state" role="status" aria-live="polite"></small>
-                  <button type="button" class="text-btn" id="btn-create-remove-map" data-i18n="Remove map">Remove map</button>
+                  <button type="button" class="text-btn" id="btn-create-remove-map" data-i18n-attrs="title" title="Review what will be removed from this build before clearing the map." data-i18n="Remove map">Remove map</button>
                 </div>
                 <!-- With a map attached, one summary of what is built from
                      what: the map and its guide layers, what the recipe still
@@ -3014,9 +3014,9 @@
               <p id="import-choices-summary" class="import-choices-summary" role="status"></p>
               <div class="import-choices-tools" role="group" aria-label="Find versions" data-i18n-attrs="aria-label">
                 <label id="import-choices-count-field" class="candidate-head-field" for="import-choices-count" data-depth="advanced"><span data-i18n="Cards">Cards</span>
-                  <select id="import-choices-count"><option value="6">6</option><option value="9">9</option><option value="12" selected>12</option></select>
+                  <select id="import-choices-count" data-i18n-attrs="title" title="Choose how many versions of your map to compare."><option value="6">6</option><option value="9">9</option><option value="12" selected>12</option></select>
                 </label>
-                <button type="button" id="btn-import-choices-stop" class="btn btn-ghost" hidden data-i18n="Stop">Stop</button>
+                <button type="button" id="btn-import-choices-stop" data-i18n-attrs="title" title="Stop searching for versions of this imported map." class="btn btn-ghost" hidden data-i18n="Stop">Stop</button>
                 <button type="button" id="btn-import-choices-find" class="btn btn-primary" data-create-autofocus disabled><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span id="import-choices-find-label" data-i18n="Find 12 versions">Find 12 versions</span><small id="import-choices-cost" hidden></small></button>
               </div>
               <button type="button" id="btn-import-choices-close" class="icon-btn import-choices-close"
@@ -3095,7 +3095,7 @@
             <div class="create-stage-foot">
               <button type="button" id="btn-create-back-choices" class="text-btn create-stage-back"
                       data-create-back data-i18n="← Back">← Back</button>
-              <button type="button" id="btn-import-choices-skip" class="text-btn import-choices-skip" data-create-go="build" data-i18n="Skip to Build →">Skip to Build →</button>
+              <button type="button" id="btn-import-choices-skip" data-i18n-attrs="title" title="Review the build using your current map and settings." class="text-btn import-choices-skip" data-create-go="build" data-i18n="Skip to Build →">Skip to Build →</button>
               <button type="button" id="btn-import-choices-build" class="btn btn-primary create-stage-next" data-create-go="build" disabled data-i18n="Next: Build →">Next: Build →</button>
             </div>
           </div>
@@ -12210,8 +12210,8 @@
             <option value="png" data-i18n="Heightmap PNG">Heightmap PNG</option><option value="geojson" data-i18n="Outlines GeoJSON">Outlines GeoJSON</option>
             <option value="stl" data-i18n="Terrain STL">Terrain STL</option><option value="obj" data-i18n="Terrain OBJ">Terrain OBJ</option>
           </select>
-          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-download" data-i18n="Save drawing">Save drawing</button>
-          <button type="button" class="btn btn-primary" id="world-canvas-apply" data-i18n="Use this drawing">Use this drawing</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="world-canvas-download" data-i18n-attrs="title" title="Download the selected format and keep an editable copy in Drawings &amp; drafts." data-i18n="Save drawing">Save drawing</button>
+          <button type="button" class="btn btn-primary" id="world-canvas-apply" data-i18n-attrs="title" title="Use the painted land and guides as the source for this world." data-i18n="Use this drawing">Use this drawing</button>
         </div>
           </div>
         </div>

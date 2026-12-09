@@ -183,7 +183,7 @@ def test_workshop_candidate_and_draw_controls_explain_their_effects(atlas_page):
     if purpose.is_visible():
         purpose.click()
     page.locator('#btn-draw-world').click()
-    for field in ('radius', 'strength', 'hardness', 'wrap', 'save-format'):
+    for field in ('radius', 'strength', 'hardness', 'wrap', 'save-format', 'download', 'apply'):
         explains(page.locator('#world-canvas-' + field))
 
 
