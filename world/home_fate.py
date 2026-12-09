@@ -148,7 +148,13 @@ def observed_home(world_id: str, world_dir: str) -> dict:
     home = sheet
     target = world_id
     ring = sheet.name if sheet.parent.name == "rings" else None
-    record = load(world_dir)
+    if ring:
+        from .ring_system import system_for_ring_dir, ring_dir
+        context = system_for_ring_dir(world_dir)
+        if context and context[1].get("system_mode") == "planet_ring":
+            ring = context[1]["planet"]["id"]
+            home = Path(ring_dir(context[0], ring))
+    record = load(str(home))
     if record is None:
         if not (sheet / "flat_world.json").is_file():
             return {}

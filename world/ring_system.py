@@ -49,7 +49,7 @@ from .ringworld import (
     properties as ring_properties,
     settings as ring_settings,
 )
-from .ui_text import Text
+from .ui_text import Text, language
 
 SCHEMA_VERSION = 1
 SYSTEM_FILE = "ring_system.json"
@@ -461,7 +461,7 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
         active_id = primary_id
 
     return {
-        **({"system_mode": "planet_ring", "habitat_mode": raw["habitat_mode"], "planet": planet} if paired else {}),
+        **({"system_mode": "planet_ring", "habitat_mode": raw["habitat_mode"], "planet": planet, "language": language(raw.get("lang", "en"))} if paired else {}),
         "schema_version": SCHEMA_VERSION,
         "name": system_name,
         "seed": system_seed,
@@ -599,6 +599,8 @@ def eclipse_context(system: Mapping[str, Any], ring_id: str) -> dict[str, Any] |
     """
     clock = system.get("clock") if isinstance(system.get("clock"), Mapping) else {}
     if not bool(clock.get("eclipses_enabled", True)):
+        return None
+    if system.get("system_mode") == "planet_ring":
         return None
     star = system.get("star") if isinstance(system.get("star"), Mapping) else {}
     light_source = str(star.get("light_source") or "central")
@@ -907,6 +909,8 @@ def orbital_season_context(system: Mapping[str, Any], ring_id: str) -> dict[str,
     inclination produces a yearly north-south seasonal swing shifted by its
     ascending node longitude.
     """
+    if system.get("system_mode") == "planet_ring":
+        return None
     star = system.get("star") if isinstance(system.get("star"), Mapping) else {}
     light_source = str(star.get("light_source") or "central")
     if light_source == "distributed":
@@ -1179,11 +1183,14 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
         return None
     rows = []
     biomes = set()
-    for ring in system["rings"]:
+    for ring in system_members(system):
         try:
             stats = _ring_card_stats(ring_dir(world_dir, ring["id"]))
         except (OSError, ValueError, KeyError, TypeError):
             stats = {}
+        built = bool(stats)
+        if system.get("planet") and ring["id"] != "planet":
+            stats.update({key: ring[key] for key in ("role", "radius_km", "width_km", "mapped_length_km", "plane", "spin")})
         biomes.update(stats.pop("biome_keys", ()))
         rows.append({
             "id": str(ring.get("id") or ""),
@@ -1194,7 +1201,7 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
             "mapped_length_km": ring.get("mapped_length_km"),
             "plane": dict(ring.get("plane") or {}),
             "spin": dict(ring.get("spin") or {}),
-            "built": bool(stats),
+            "built": built,
             **stats,
         })
     totals = None
@@ -1209,14 +1216,14 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
         "name": str(system.get("name") or ""),
         **({k: system[k] for k in ("system_mode", "habitat_mode", "planet")}
            if system.get("system_mode") == "planet_ring" else {}),
-        "ring_count": len(rows),
+        "ring_count": len(system["rings"]),
         "preset": str(system.get("preset") or "custom"),
         "primary_ring_id": str(system.get("primary_ring_id") or ""),
         "shared_story": bool(system.get("shared_story", False)),
         "star": dict(system.get("star") or {}),
         "clock": dict(system.get("clock") or {}),
         "ring_names": [row["name"] for row in rows],
-        "rings": rows,
+        "rings": [r for r in rows if not system.get("planet") or r["id"] != "planet"],
         "totals": totals,
     }
 
@@ -1250,6 +1257,11 @@ def system_dossier_markdown(world_dir: str) -> str:
         "| Ring | Role | Radius (km) | Width (km) | Tilt (°) | Precession k | Spin (h) | Land |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
+    if system.get("planet"):
+        planet = system["planet"]
+        lines = [f"# {system['name']}", "", f"## {planet['name']}", "",
+                 f"R = {planet['radius_km']:,.1f} km · {planet['gravity']:.2f} m/s²", "",
+                 *lines[-2:]]
     for row in rings_by_radius(system):
         plane = row.get("plane") or {}
         spin = row.get("spin") or {}

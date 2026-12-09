@@ -242,6 +242,9 @@ def weave_shared_story(world_dir: str, system: Mapping[str, Any], *,
 
     # 2. Inter-ring trade & travel routes (neighbouring rings by radius).
     by_radius = [snaps_by_id[row["id"]] for row in rings_by_radius(system) if row["id"] in snaps_by_id]
+    paired = system.get("system_mode") == "planet_ring"
+    if paired:
+        by_radius.insert(0, snaps_by_id[system["planet"]["id"]])
     route_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
     for i in range(len(by_radius) - 1):
         route_pairs.append((by_radius[i], by_radius[i + 1]))
@@ -281,6 +284,16 @@ def weave_shared_story(world_dir: str, system: Mapping[str, Any], *,
             ),
             "canon_status": "generated_suggestion",
         })
+
+        if paired:
+            from .ui_text import Text, say as translate
+            transport = "tether" if system["habitat_mode"] == "outside" else "shuttle"
+            service = Text("Tether elevator") if transport == "tether" else Text("Orbital shuttle")
+            description = translate(Text("{service} between {home} and {habitat} carries passengers and {goods}.",
+                                   service=service, home=a["name"], habitat=b["name"],
+                                   goods=inter_ring_routes[-1]["goods"]), system.get("language", "en"))
+            inter_ring_routes[-1].update(name=f"{a['name']} – {b['name']}", mode=transport,
+                                        window_days=None, description=description)
 
     # 3. Shared system timeline & Chronicle eras.
     first_span = spanning_peoples[0]
@@ -423,6 +436,19 @@ def weave_shared_story(world_dir: str, system: Mapping[str, Any], *,
             ],
         },
     ]
+
+    if paired:
+        # No syzygy among sibling rings. The first crossing is the event
+        # that joins these bodies, with endpoints shared by both dossiers.
+        shared_timeline = [{
+            "id": f"{_ERA_PREFIX}era-crossing", "era": first_route["name"], "year": str(-year_shift),
+            "summary": first_span["summary"], "shared_story": True,
+            "events": [{"id": f"{_ERA_PREFIX}ev-first-crossing", "year": str(-year_shift),
+                        "event": first_route["description"], "location": first_route["destination"],
+                        "participants": [first_span["name"]], "ring_id": primary["id"],
+                        "ring_name": primary["name"], "shared_story": True,
+                        "canon_status": "generated_suggestion"}],
+        }]
 
     story_doc: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,

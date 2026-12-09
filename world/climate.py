@@ -1276,6 +1276,13 @@ class Climate:
         read.
         """
         tilt = effective_obliquity(self.orbit.obliquity_deg)
+        if self.habitat_light is not None:
+            # Calibrate on the unobstructed globe. Renormalising on the shaded
+            # latitudes would warm the rest of the planet to compensate.
+            from .orbit import solar_declination
+            stack = [daily_mean_insolation(self.sun_lat2d, solar_declination(min(tilt, CALIBRATED_TILT_DEG), p),
+                                           float(stellar_flux_wm2(self.orbit, p))) for p in phases]
+            return np.tensordot(weights, np.stack(stack), axes=(0, 0))
         if self.cfg.illumination_mode == "fixed" or tilt <= CALIBRATED_TILT_DEG:
             return own
         from .orbit import solar_declination

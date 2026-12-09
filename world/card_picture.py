@@ -89,7 +89,9 @@ def sources(world_dir: str, shape: str) -> Tuple[str, ...]:
             # ground is one of its sources.
             found = [SYSTEM_FILE]
             for _ring, folder in cross_ring_records(world_dir):
-                for name in ("world_data.npz", "flat_world.json"):
+                names = (("world_data.npz", "home_fate.json") if _ring.get("role") == "planet"
+                         else ("world_data.npz", "flat_world.json"))
+                for name in names:
                     found.append(os.path.relpath(os.path.join(folder, name), world_dir))
             return tuple(found)
         return ("world_data.npz", "flat_world.json")
@@ -195,7 +197,8 @@ def _system_picture(world_dir: str, width: int, height: int):
     for index, folder in enumerate(folders):
         y = index * available // len(folders) + index * SYSTEM_GAP_PX
         strip_height = (index + 1) * available // len(folders) - index * available // len(folders)
-        strip = _fields_picture(folder, width, strip_height, flat=True,
+        strip = _fields_picture(folder, width, strip_height,
+                                flat=os.path.isfile(os.path.join(folder, "flat_world.json")),
                                 aspect=width / max(strip_height, 1))
         picture.paste(strip.convert("RGB"), (0, y))
     return picture

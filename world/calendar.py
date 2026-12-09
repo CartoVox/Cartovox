@@ -414,7 +414,7 @@ def world_calendar(world_dir: str, cfg) -> Dict[str, Any]:
         cal = build_calendar(cfg)
         from .ring_system import DEFAULT_SYZYGY_DAYS, syzygy_dates, system_for_ring_dir
         found = system_for_ring_dir(world_dir)
-        if found is not None:
+        if found is not None and found[1].get("system_mode") != "planet_ring":
             _root, system, ring = found
             clock = system.get("clock") or {}
             syz_period = float(clock.get("syzygy_days") or DEFAULT_SYZYGY_DAYS)

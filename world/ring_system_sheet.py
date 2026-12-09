@@ -146,11 +146,19 @@ def _draw_system_diagram(figure, system: Mapping[str, Any], rings: list[dict[str
         projected.append((idx + 1, ring, disp_r, colour, lw, u, v, depth))
         _draw_segmented(axes, u, v, depth < 0.0, color=colour, lw=lw, alpha=0.42, zorder=2)
 
-    # Central shared star with halo.
-    axes.plot(0.0, 0.0, marker="o", ms=18.0 * scale, color=STAR_HALO,
-              markeredgecolor="none", alpha=0.8, zorder=3)
-    axes.plot(0.0, 0.0, marker="o", ms=9.5 * scale, color=STAR_CORE,
-              markeredgecolor=INK, markeredgewidth=0.6 * scale, zorder=4)
+    planet = system.get("planet")
+    if planet:
+        from matplotlib.patches import Circle
+        globe_r = radii[0] * planet["radius_km"] / rings[0]["radius_km"]
+        axes.add_patch(Circle((0, 0), globe_r, facecolor="#548799", edgecolor=INK, zorder=4))
+        axes.text(0, 0, plain(textwrap.shorten(planet["name"], width=25, placeholder="…")),
+                  ha="center", va="center", color="white", fontsize=8 * scale, zorder=7)
+    else:
+        # Central shared star with halo.
+        axes.plot(0.0, 0.0, marker="o", ms=18.0 * scale, color=STAR_HALO,
+                  markeredgecolor="none", alpha=0.8, zorder=3)
+        axes.plot(0.0, 0.0, marker="o", ms=9.5 * scale, color=STAR_CORE,
+                  markeredgecolor=INK, markeredgewidth=0.6 * scale, zorder=4)
 
     # Front-half arcs drawn over the star.
     for _, _, _, colour, lw, u, v, depth in projected:
@@ -412,6 +420,8 @@ def draw(world_dir: str, *, fmt: str = "svg", paper: str = "a4", language: str =
         ),
         language,
     )
+    if planet := system.get("planet"):
+        subtitle = f"{say(Text('Planet + ring'), language)} · {planet['name']} · {planet['radius_km']:,.0f} km"
     figure.text(0.032, 0.900, plain(subtitle), va="top", fontsize=9.2 * scale, color=MUTED)
     figure.text(0.968, 0.950, plain(say(Text("Ring system sheet"), language)),
                 va="top", ha="right", fontsize=9.4 * scale, weight="bold", color=MUTED)
@@ -420,7 +430,8 @@ def draw(world_dir: str, *, fmt: str = "svg", paper: str = "a4", language: str =
     # Main schematic, insets, and ring catalogue table
     _draw_system_diagram(figure, system, rings, radii, scale, language)
     _draw_tilt_inset(figure, rings, radii, scale, language)
-    _draw_syzygy_inset(figure, system, rings, scale, language)
+    if not planet:
+        _draw_syzygy_inset(figure, system, rings, scale, language)
     _draw_ring_table(figure, system, rings, scale, language)
 
     # Footer
@@ -429,7 +440,7 @@ def draw(world_dir: str, *, fmt: str = "svg", paper: str = "a4", language: str =
     if story:
         peoples = len(story.get("spanning_peoples") or ())
         routes = len(story.get("inter_ring_routes") or ())
-        eras = len(story.get("chronicle") or ())
+        eras = len(story.get("timeline" if planet else "chronicle") or ())
         footer_left = say(
             Text(
                 "Shared story: {peoples} spanning peoples · {routes} inter-ring routes · {eras} chronicle entries",

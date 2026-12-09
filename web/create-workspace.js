@@ -60,6 +60,8 @@
         note: 'One flat, round world with an Edge' },
       { id: 'ringworld', segment: 'shapes', label: 'Ringworld', icon: 'i-disc', door: 'ringworld',
         note: 'The inside of a spinning band' },
+      { id: 'planet_ring', segment: 'shapes', label: 'Planet + ring', icon: 'i-globe', door: 'planet_ring',
+        note: 'A planet and its inhabited ring share one sky' },
       { id: 'torus', segment: 'shapes', label: 'Doughnut planet', icon: 'i-torus', door: 'torus',
         note: 'A torus that wraps both ways' },
       { id: 'flat', segment: 'shapes', label: 'Flat world', icon: 'i-map', door: 'btn-flat-world', depth: 'advanced',
@@ -382,6 +384,7 @@
          own sheet, as its card does, and the disc sets its route. */
       function openShape(row) {
         if (row.id === 'ringworld') globalThis.AtlasRingworldCreate?.open();
+        else if (row.id === 'planet_ring') globalThis.AtlasRingworldCreate?.open(null, 'planet_ring');
         else if (row.id === 'torus') globalThis.AtlasTorusCreate?.open();
         else if (row.door) node(row.door)?.click();
         else chooseSegment(row.id);

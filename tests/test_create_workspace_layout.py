@@ -797,7 +797,7 @@ def test_world_shapes_is_one_menu_and_each_shape_opens_its_own_start(page):
     its own segment did."""
     page.evaluate("""() => {
       window.opened = [];
-      window.AtlasRingworldCreate = { open: () => window.opened.push('ringworld') };
+      window.AtlasRingworldCreate = { open: (_, arrangement) => window.opened.push(arrangement || 'ringworld') };
       window.AtlasTorusCreate = { open: () => window.opened.push('torus') };
       document.getElementById('btn-flat-world').addEventListener('click', event => {
         event.stopImmediatePropagation();
@@ -816,13 +816,14 @@ def test_world_shapes_is_one_menu_and_each_shape_opens_its_own_start(page):
     assert _shapes_menu(page) == [
         ["disc", "Disc world", "One flat, round world with an Edge"],
         ["ringworld", "Ringworld", "The inside of a spinning band"],
+        ["planet_ring", "Planet + ring", "A planet and its inhabited ring share one sky"],
         ["torus", "Doughnut planet", "A torus that wraps both ways"],
         ["flat", "Flat world", "A whole world on a flat sheet"]]
     # The card opens under its segment and inside the window.
     button, card = _rect(page, '[data-create-segment="shapes"]'), _rect(page, "#create-shapes-menu")
     assert card["y"] >= button["y"] + button["height"]
     assert card["x"] >= 0 and card["x"] + card["width"] <= 1440
-    for shape, opened in (("ringworld", "ringworld"), ("torus", "torus"),
+    for shape, opened in (("ringworld", "ringworld"), ("planet_ring", "planet_ring"), ("torus", "torus"),
                           ("flat", "flat"), ("disc", "route:disc")):
         if not menu.is_visible():
             shapes.click()
@@ -870,7 +871,7 @@ def test_world_shapes_menu_by_keyboard_and_depth(page):
     page.evaluate("document.getElementById('app').dataset.surface = 'essentials'")
     page.keyboard.press("ArrowUp")
     assert page.evaluate(focused) == "torus"
-    assert [row[0] for row in _shapes_menu(page)] == ["disc", "ringworld", "torus"]
+    assert [row[0] for row in _shapes_menu(page)] == ["disc", "ringworld", "planet_ring", "torus"]
     page.keyboard.press("Escape")
 
 

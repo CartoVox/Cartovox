@@ -573,11 +573,12 @@ def places(world_dir: str) -> Dict[str, Any]:
             sub = catalog(sheet_dir)
             if base_meta is None:
                 base_meta = {k: v for k, v in sub.items() if k != "entries"}
-            grid = saved_grid(sheet_dir)
+            grid = None if entry.get("role") == "planet" else saved_grid(sheet_dir)
             for row in sub.get("entries") or ():
                 item = dict(row)
-                x_km, y_km = grid.frame_point(item["lat"], item["lon"])
-                item["x_km"], item["y_km"] = round(float(x_km), 1), round(float(y_km), 1)
+                if grid is not None:
+                    x_km, y_km = grid.frame_point(item["lat"], item["lon"])
+                    item["x_km"], item["y_km"] = round(float(x_km), 1), round(float(y_km), 1)
                 item["id"] = f"ring:{rid}:{item['id']}"
                 item["ring_id"] = rid
                 item["ring_name"] = rname

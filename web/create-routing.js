@@ -232,6 +232,7 @@
         for (const door of doors) {
           const row = door.id === 'ringworld' ? { ...door, name: 'Ringworld',
             summary: 'The inner belt wraps from east to west. Its two rims bound the map.', detail: '' }
+            : door.id === 'planet_ring' ? { ...door, name: door.label, summary: door.note, detail: '' }
             : door.id === 'torus' ? { ...door, name: 'Doughnut planet',
               summary: 'A torus-shaped planet: its map wraps round the hole and round the tube, with gravity, days and sunlight from its shape and spin.', detail: '' }
             : door.door ? { ...door, ...FLAT_CARD } : paths.find(path => path.id === door.id);
@@ -414,6 +415,10 @@
         if (!elements.start) return false;
         initialized = true;
         listen(elements.choices, 'click', async event => {
+          if (event.target.closest?.('[data-route-door="planet_ring"]')) {
+            globalThis.AtlasRingworldCreate?.open(null, 'planet_ring');
+            return;
+          }
           if (event.target.closest?.('[data-route-door="ringworld"]')) {
             globalThis.AtlasRingworldCreate?.open();
             return;

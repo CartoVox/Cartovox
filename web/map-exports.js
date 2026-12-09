@@ -1256,11 +1256,11 @@
       }
       function exportRingId() {
         const system = state.activeWorldData?.ring_system;
-        if (!system || !Array.isArray(system.rings) || system.rings.length < 2) return '';
+        if (!system || !Array.isArray(system.rings) || (system.rings.length < 2 && !system.planet)) return '';
         const row = node('import-export-ring-row');
         const pick = node('import-export-ring-select');
         const chosen = row && !row.hidden && pick ? String(pick.value || '') : '';
-        if (chosen && system.rings.some(r => r.id === chosen)) return chosen;
+        if (chosen && (system.planet?.id === chosen || system.rings.some(r => r.id === chosen))) return chosen;
         return String(system.active_ring_id || '');
       }
 

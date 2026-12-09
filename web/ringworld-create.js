@@ -210,13 +210,18 @@
     };
   }
 
-  function open(source = null) {
+  function open(source = null, requestedArrangement = null) {
     const dialogId = source?.edit ? 'ringworld-edit-dialog' : source ? 'ringworld-variant-dialog' : 'ringworld-dialog';
     const existing = document.getElementById(dialogId);
     if (existing) {
       if (!existing.open) {
         existing.showModal();
         existing.dispatchEvent(new Event('refresh-globes'));
+      }
+      if (requestedArrangement) {
+        const select = existing.querySelector('[name="ring_arrangement"]');
+        select.value = requestedArrangement;
+        select.dispatchEvent(new Event('input', {bubbles: true}));
       }
       return;
     }
@@ -349,7 +354,7 @@
       [orbitTilt, 'Tilt of the ring relative to the planet equator.']]) control.title = t(tip);
     // Edit world setup on an existing ring system: toggle Shared story, clock,
     // eclipses and the active ring's plane tilt without replacing the system.
-    const isSystemEdit = Boolean(source?.edit && source?.ring_system?.rings?.length >= 2);
+    const isSystemEdit = Boolean(source?.edit && (source?.ring_system?.planet || source?.ring_system?.rings?.length >= 2));
     let editSharedStory = null;
     let editSystemEclipses = null;
     let editSystemPrecession = null;
@@ -379,6 +384,11 @@
       editSyzygyDays = number('edit_syzygy_days', 'Syzygy cycle (days)', Number(sysClock.syzygy_days) || 360, 1, 100000, 'any');
       editPlaneTilt = number('edit_ring_plane_tilt_deg', 'Plane tilt (°)', Number(activePlane.tilt_deg) || 0, 0, 90, 'any');
       editPlaneNode = number('edit_ring_plane_node_deg', 'Plane node (°)', Number(activePlane.node_deg) || 0, -180, 180, 'any');
+      if (sysEdit.planet) {
+        for (const control of [editSystemEclipses, editSystemPrecession, editSyzygyDays, editPlaneTilt, editPlaneNode]) {
+          control.disabled = control.parentElement.hidden = true;
+        }
+      }
       const editNote = note();
       editNote.textContent = t('Toggling Shared story keeps every ring’s terrain and climate and rebuilds the system’s shared peoples, trade routes and Chronicle.');
     }
@@ -900,11 +910,18 @@
         circumference.value = String(Math.min(40000, 2 * Math.PI * orbitRadius.valueAsNumber));
         if (changed === arrangement) flux.value = String(DEFAULT_ORBIT_WM2);
       }
+      for (const input of [scale, physics, radiusInput, periodInput, rpm, speed]) {
+        input.disabled = paired();
+        if (paired()) input.parentElement.hidden = true;
+        else if (!advancedFields.includes(input)) input.parentElement.hidden = false;
+      }
       circumference.readOnly = paired();
+      circumference.parentElement.hidden = paired();
       light.disabled = paired();
       const localGravity = 9.80665 * (6371 / orbitRadius.valueAsNumber) ** 2;
       if (paired() && mode.value === 'outside') gravity.value = String(localGravity);
       gravity.readOnly = paired() && mode.value === 'outside';
+      orbitRadius.max = mode.value === 'outside' ? String(Math.floor(6371 * Math.sqrt(9.80665 / .5))) : '1000000';
       if (paired() && changed === mode && mode.value !== 'outside') gravity.value = '9.80665';
       for (const control of [systemPreset, systemCount, sharedStory, systemEclipses, systemPrecession,
         systemSyzygyDays, ringMemberName, ringMemberRole, ringPlaneTilt, ringPlaneNode]) {
@@ -1216,7 +1233,9 @@
         : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})];
       if (edge.value !== 'natural') terrain.push(said(edge));
       return {
-        size: [said(scale), physics.value === 'override'
+        size: paired() ? [t('Planet + ring'), home.value, said(homeLand), said(mode), said(fate),
+          distance(orbitRadius.valueAsNumber), t('Belt width {width}', {width: distance(width.valueAsNumber)}),
+          figure(orbitTilt.valueAsNumber) + '°', said(sharedStory)] : [said(scale), physics.value === 'override'
           ? mappedDimensions(radiusInput.valueAsNumber || 0)
           : t('{length} round, {width} across', {length: distance(circumference.valueAsNumber || 0),
             width: distance(width.valueAsNumber || 0)}),
@@ -1315,6 +1334,8 @@
       // Keep the saved values of disabled advanced controls. Inheritance only
       // applies while a globe is selected and its land biomes are requested.
       const variantSettings = {...saved, ...settings};
+      if (paired()) Object.assign(variantSettings, {ring_radius_km: orbitRadius.valueAsNumber,
+        ring_light_source: 'orbital', flat_width_km: circumference.valueAsNumber});
       if (!globe.value && chosen?.land_settings && landform.value === 'continental') {
         variantSettings.ring_sectors = Number(sectors.value);
         variantSettings.ring_pattern_strength = Number(strength.value);
@@ -1338,6 +1359,9 @@
             node_deg: Number(edit_ring_plane_node_deg) || 0,
           },
         };
+      }
+      if (isSystemEdit && source.ring_system.planet) {
+        out.ring_system_edits = {shared_story: edit_shared_story === 'yes'};
       }
       return out;
     }
@@ -1396,9 +1420,9 @@
     function payload() {
       if (paired()) {
         const ring = singleRingPayload();
-        const planetBrief = window.AtlasEditorBridge?.collectBrief?.() || {};
+        const planetBrief = source?.ring_system?.planet?.brief || window.AtlasEditorBridge?.collectBrief?.() || {};
         return {kind: 'ring_system', system_mode: 'planet_ring', habitat_mode: mode.value,
-          name: ring.name, seed: ring.seed, detail: ring.detail, shared_story: sharedStory.value === 'yes',
+          lang: document.documentElement.lang, name: ring.name, seed: ring.seed, detail: ring.detail, shared_story: sharedStory.value === 'yes',
           star: {light_source: 'orbital', stellar_irradiance_wm2: Number(flux.value)},
           planet: {name: home.value, home_fate: fate.value, radius_km: 6371, gravity: 9.80665,
             day_length_hours: 24, brief: {...planetBrief, thesis: homeBrief.value,
@@ -1570,8 +1594,22 @@
         }
       }
     }
+    if (requestedArrangement) arrangement.value = requestedArrangement;
+    if (source?.ring_system?.planet && !source.edit) {
+      const system = source.ring_system;
+      arrangement.value = 'planet_ring';
+      name.value = system.name;
+      mode.value = system.habitat_mode;
+      home.value = system.planet.name;
+      homeBrief.value = system.planet.brief.thesis;
+      homeLand.value = system.planet.brief.topology.archetype;
+      fate.value = system.planet.home_fate || '';
+      orbitRadius.value = system.rings[0].radius_km;
+      orbitTilt.value = system.rings[0].plane.tilt_deg;
+      sharedStory.value = system.shared_story ? 'yes' : 'no';
+    }
     steps.goTo('size', {focus: false});
-    refresh();
+    refresh(requestedArrangement ? arrangement : null);
     dialog.showModal();
     function refreshSources() {
       showCatchmentUnits();

@@ -926,9 +926,9 @@
             ? t('Disc world · {size} km across', { size: localeNumber(Number(w.region_world.disc.diameter_km || 0)) })
             : t('Region · {size}', { size: w.region_world.size }))}</span>` : '',
           // A flat world (experimental) says it is a sheet (world/flat_library.py).
-          ringSystem ? `<span class="card-region">${escapeHtml(t('Ring system · {count} rings', {
+          ringSystem ? `<span class="card-region">${escapeHtml((ringSystem.planet ? t('Planet + ring') : t('Ring system · {count} rings', {
             count: localeNumber(Number(ringSystem.ring_count || 0)),
-          }) + (ringNameList ? `: ${ringNameList}` : ''))}</span>`
+          })) + (ringNameList ? `: ${ringNameList}` : ''))}</span>`
             : w.flat_world?.sheet_km ? `<span class="card-region">${escapeHtml(t(w.flat_world.mapped_stretch
               ? 'Ringworld · mapped stretch {width} × {height} km'
               : w.flat_world.edge === 'ring' ? 'Ringworld · {width} × {height} km' : 'Flat world · {width} × {height} km', {

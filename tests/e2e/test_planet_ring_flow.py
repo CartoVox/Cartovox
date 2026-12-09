@@ -22,10 +22,15 @@ def test_planet_and_ring_round_trip(atlas_page, atlas_server, mode):
     dialog.locator("[name=home_land]").select_option("archipelago")
     dialog.locator("[name=orbit_radius]").fill("10000")
     dialog.locator("[name=orbit_tilt]").fill("12")
+    if mode == "outside":
+        dialog.locator("[name=shared_story]").select_option("yes")
     ring_step(dialog, "candidates")
     dialog.locator("[name=seed]").fill("72")
     ring_step(dialog, "build")
     dialog.locator("[name=name]").fill("Meridian " + mode)
+    invalid = dialog.locator("input:invalid,select:invalid,textarea:invalid").evaluate_all(
+        "(items) => items.map(i => [i.name, i.value, i.validationMessage])")
+    assert not invalid, invalid
     with page.expect_response(lambda r: r.url.endswith("/api/flat-world/build")
                               and not r.request.post_data_json.get("estimate_only")) as response:
         dialog.get_by_role("button", name="Build planet + ring").click()

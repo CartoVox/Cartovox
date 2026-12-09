@@ -52,7 +52,7 @@
     const ringSel = doc.getElementById('import-export-ring-select');
     const sheetRow = doc.getElementById('import-export-ring-sheet-row');
     const system = root.AtlasImportExportRingSystem?.() || null;
-    const rings = Array.isArray(system?.rings) ? system.rings : [];
+    const rings = system?.planet ? [system.planet, ...system.rings] : (system?.rings || []);
     const isSystem = rings.length >= 2;
     if (ringRow) ringRow.hidden = !isSystem;
     if (sheetRow) sheetRow.hidden = !isSystem;

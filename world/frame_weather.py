@@ -659,7 +659,7 @@ def night_png(world_dir: str, fm: FrameMap, season: str, hour: Any,
     from .planet_ring import light_for_sheet
     paired_light = light_for_sheet(world_dir)
     if paired_light:
-        phase = (moment[0] if moment else (season_day(world_dir, season) or 0)) / cfg.year_length_days
+        phase = .25 + (moment[0] if moment else (season_day(world_dir, season) or 0)) / cfg.year_length_days
     h, w = lat.shape
     out = np.zeros((h, w, 4), dtype=np.uint8)
     for top in range(0, h, BAND_ROWS):

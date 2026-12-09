@@ -1143,7 +1143,7 @@ def _ring_system_gazetteer_index(root: str, *, write_cache: bool = True) -> Dict
     entries: List[Dict[str, Any]] = [
         _entry(
             "world", "world", system_name,
-            Text("ring system · {count} rings", count=len(rings)),
+            Text("Planet + ring") if system.get("planet") else Text("ring system · {count} rings", count=len(rings)),
             aliases=[system.get("preset") or "", "ring system", *[str(r.get("name") or "") for r in rings]],
         )
     ]
@@ -1159,7 +1159,8 @@ def _ring_system_gazetteer_index(root: str, *, write_cache: bool = True) -> Dict
             if item["kind"] == "world":
                 item["name"] = rname
                 role = str(ring_entry.get("role") or "")
-                item["subtitle"] = Text("ring · {role}", role=role) if role else Text("ringworld")
+                item["subtitle"] = (Text("Planet") if role == "planet" else
+                                    Text("ring · {role}", role=role) if role else Text("ringworld"))
             item["search"] = f"{item.get('search') or ''} {rname}".strip()
             entries.append(item)
 
@@ -7230,6 +7231,11 @@ def _ring_system_dossier_section(system_root: str, system: Mapping[str, Any]) ->
         _fact(Text("Story"), Text("Shared across all rings") if shared else Text("Independent per ring"), AUTHORED),
     ]
     items = []
+    if system.get("system_mode") == "planet_ring":
+        planet = system["planet"]
+        facts = [facts[0], _fact(Text("Planet"), planet["name"], MEASURED), facts[-1]]
+        items.append({"kind": "world", "title": planet["name"],
+                      "text": f"R = {planet['radius_km']:,.1f} km", "status": MEASURED})
     for row in rings:
         rid = str(row["id"])
         plane = row.get("plane") or {}
@@ -7247,7 +7253,7 @@ def _ring_system_dossier_section(system_root: str, system: Mapping[str, Any]) ->
         role = str(row.get("role") or "")
         title = f"{row['name']} ({role})" if role else str(row["name"])
         items.append({"kind": "ring", "title": title, "text": " · ".join(bits), "status": MEASURED})
-    return _section("ring_system", Text("Ring system"), facts, items=items, status=MEASURED)
+    return _section("ring_system", Text("Planet + ring") if system.get("planet") else Text("Ring system"), facts, items=items, status=MEASURED)
 
 
 def _ring_system_shared_story_section(system_root: str) -> Optional[Dict[str, Any]]:
@@ -7315,7 +7321,7 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
     from one reading of the saved files instead of one reading each.
     """
     from .ring_system import (
-        cross_ring_records, is_ring_system, load_system, resolve_ring,
+        cross_ring_records, is_ring_system, load_system, resolve_ring, system_members,
         ring_dir as resolve_ring_dir,
     )
     if world is None and is_ring_system(world_dir):
@@ -7326,7 +7332,7 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
             sheet_dir = resolve_ring_dir(world_dir, str(primary["id"]))
             dossier = _world_dossier(_World(sheet_dir))
             dossier["name"] = str(system.get("name") or dossier["name"])
-            dossier["subtitle"] = Text("ring system · {count} rings", count=len(system.get("rings") or ()))
+            dossier["subtitle"] = Text("Planet + ring") if system.get("planet") else Text("ring system · {count} rings", count=len(system.get("rings") or ()))
             dossier["ring_system"] = {
                 "name": str(system.get("name") or ""),
                 "ring_count": len(system.get("rings") or ()),
@@ -7341,7 +7347,7 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
             ring_rel = [
                 {"id": f"ring:{r['id']}:world:world", "name": str(r.get("name") or r["id"]),
                  "kind": "world", "relation": str(r.get("role") or "ring")}
-                for r in system.get("rings") or ()
+                for r in system_members(system)
             ]
             dossier["related"] = ring_rel + [
                 dict(rel, id=f"ring:{primary['id']}:{rel['id']}")

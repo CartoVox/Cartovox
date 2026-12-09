@@ -177,7 +177,7 @@ def sun_day(setup, x_km: float, y_km: float, phase: float) -> Dict[str, Any]:
     rise and set under twin suns."""
     day_hours = setup["day_hours"]
     if light := setup.get("paired_light"):
-        fraction = phase / math.tau
+        fraction = .25 + phase / math.tau
         angle = float(light.eclipse_half_angle(fraction, y_km))
         shadow = day_hours * angle / math.pi
         daylight = day_hours / 2 - (0 if light.outside else shadow)
@@ -520,7 +520,7 @@ def light_at(setup, month: float, hour: float) -> np.ndarray:
             angle = math.tau * ((hour / setup["day_hours"] + phase) % 1 - .5)
             shadow_centre = math.pi if light.outside else 0
             separation = np.arccos(np.clip(np.cos(angle - shadow_centre), -1, 1))
-            eclipsed = separation < light.eclipse_half_angle((month + .5) / 12, grid.y2d_km)
+            eclipsed = separation < light.eclipse_half_angle(.25 + (month + .5) / 12, grid.y2d_km)
             return np.where((lit > 0) & ~eclipsed, 1.0, math.sqrt(light.planetshine))
         if setup.get("ring_system") is not None:
             _root, system, ring_entry = setup["ring_system"]

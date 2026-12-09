@@ -205,7 +205,10 @@
     const activeRing = system?.active_ring || null;
     return [
       ...(system && activeRing ? [
-        [t('Ring system'), system.name || ''],
+        [t(system.planet ? 'Planet + ring' : 'Ring system'), system.name || ''],
+        ...(system.planet ? [[t('Planet'), system.planet.name],
+          [t('Habitat mode'), t({inside: 'Inner surface · spin gravity', outside: 'Outer highway · planet gravity',
+            orbit: 'Orbiting habitat'}[system.habitat_mode])]] : []),
         [t('Ring'), activeRing.name || ''],
         ...(activeRing.role ? [[t('Ring role'), t(ROLE_WORDS[activeRing.role] || activeRing.role)]] : []),
         [t('Plane tilt (°)'), grouped(activeRing.plane?.tilt_deg || 0, 1)],
@@ -214,7 +217,7 @@
           peoples: grouped(system.shared_story_summary.spanning_peoples_count || 0),
           routes: grouped(system.shared_story_summary.inter_ring_routes_count || 0),
         })]] : []),
-        ...(system.clock?.syzygy_days ? [[t('System syzygy'), t('{days} days', { days: grouped(system.clock.syzygy_days, 0) })]] : []),
+        ...(!system.planet && system.clock?.syzygy_days ? [[t('System syzygy'), t('{days} days', { days: grouped(system.clock.syzygy_days, 0) })]] : []),
         ...(card.ring_system_lighting?.eclipses ? [[t('Eclipse bands'), t('{rings} (up to {peak}% dimmed)', {
           rings: (card.ring_system_lighting.eclipses.casters || []).join(', '),
           peak: grouped(card.ring_system_lighting.eclipses.peak_loss_percent || 0, 0),
@@ -513,7 +516,7 @@
         badge.hidden = Boolean(card.torus);
         if (system) {
           delete badge.dataset.i18n;
-          badge.textContent = t('{count} rings', { count: localeNumber(Number(system.ring_count || system.rings?.length || 0)) });
+          badge.textContent = system.planet ? t('Planet + ring') : t('{count} rings', { count: localeNumber(Number(system.ring_count || system.rings?.length || 0)) });
         } else {
           badge.dataset.i18n = 'Experimental';
           badge.textContent = t('Experimental');

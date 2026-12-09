@@ -347,7 +347,7 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
     paired_light = light_for_sheet(world_dir)
     if paired_light:
         for row in rows:
-            phase = (row["day"] - 1) / year_days
+            phase = .25 + (row["day"] - 1) / year_days
             _, shade = paired_light.planet_day(math.radians(lat), phase)
             row["shadow_hours"] = round(float(shade) * day_hours, 2)
         system_notes.append(Text("The ring shades this latitude as the seasons turn. Ringshine lights the night."))
