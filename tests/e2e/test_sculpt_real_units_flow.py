@@ -159,28 +159,32 @@ def test_continent_and_region_use_miles_and_sample_their_own_ground(atlas_page):
         panel.locator('[data-sculpt-tool="stamp"]').click()
         expect(panel.locator("#continent-sculpt-size-field")).to_contain_text("mi")
         panel.locator('[data-sculpt-tool="raise"]').click()
+        expect(panel.locator("#continent-sculpt-height-field")).to_contain_text("ft")
         mode = panel.locator("#continent-sculpt-height-mode")
         mode.select_option("relative")
+        page.locator("#btn-zoom-in").click()
         page.wait_for_function("AtlasContinentMaps.instance.sculpt().live()?.ready", timeout=60_000)
-        # Use a visible cell the terrain window holds, even on a coastline.
+        # Sample the exact pointer event the browser dispatched. Mouse clicks
+        # can round a fractional screen coordinate onto the next fine cell.
         point = page.evaluate("""() => {
           const viewer = AtlasContinentMaps.instance;
-              const canvas = document.querySelector('#continent-canvas');
-              const r = canvas.getBoundingClientRect();
-          const camera = viewer.camera();
-          for (let dy = -0.24; dy <= 0.25; dy += 0.03) {
-            for (let dx = -0.24; dx <= 0.25; dx += 0.03) {
-                  const x = Math.round(r.left + r.width * (0.5 + dx));
-                  const y = Math.round(r.top + r.height * (0.5 + dy));
-                  const cellX = camera.cx + (x - r.left - canvas.clientWidth / 2) / camera.scale;
-                  const cellY = camera.cy + (y - r.top - canvas.clientHeight / 2) / camera.scale;
-                  // Keep the pointer inside a cell, away from rounding at its edge.
-                  if (Math.abs(cellX - Math.round(cellX)) < 0.15 ||
-                      Math.abs(cellY - Math.round(cellY)) < 0.15) continue;
-                  const height = viewer.sculpt().liveHeight(cellX, cellY)?.now;
-                  if (document.elementFromPoint(x, y) === canvas && Number.isFinite(height)) {
-                    return {x, y, height};
-              }
+          const canvas = document.querySelector('#continent-canvas');
+          const r = canvas.getBoundingClientRect();
+          const sample = (x, y) => {
+            const {cx, cy, scale} = viewer.camera();
+            return viewer.sculpt().liveHeight(cx + (x - r.left - canvas.clientWidth / 2) / scale,
+              cy + (y - r.top - canvas.clientHeight / 2) / scale)?.now;
+          };
+          for (let dy = -.24; dy <= .25; dy += .025) {
+            for (let dx = -.24; dx <= .25; dx += .025) {
+              const x = Math.round(r.left + r.width * (.5 + dx));
+              const y = Math.round(r.top + r.height * (.5 + dy));
+              if (document.elementFromPoint(x, y)?.id !== 'continent-canvas' ||
+                  !Number.isFinite(sample(x, y))) continue;
+              canvas.addEventListener('pointerdown', event => {
+                window.expectedPickedHeight = sample(event.clientX, event.clientY);
+              }, {capture: true, once: true});
+              return {x, y};
             }
           }
         }""")
@@ -188,7 +192,9 @@ def test_continent_and_region_use_miles_and_sample_their_own_ground(atlas_page):
         alt_click(page, point["x"], point["y"])
         expect(mode).to_have_value("set")
         field = panel.locator("#continent-sculpt-target")
-        assert float(field.input_value()) == pytest.approx(point["height"] / .3048, abs=.04)
+        height = page.evaluate("window.expectedPickedHeight")
+        assert height is not None
+        assert float(field.input_value()) == pytest.approx(height / .3048, abs=.04)
         field.fill("10000")
         mode.select_option("raise-to")
         page.mouse.click(point["x"], point["y"])

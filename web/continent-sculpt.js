@@ -635,7 +635,7 @@
             <input type="number" id="continent-sculpt-river-depth"></label>
           <label class="continent-field" id="continent-sculpt-height-mode-field" hidden><span data-i18n="Height mode">${escapeHtml(t('Height mode'))}</span>
             <select id="continent-sculpt-height-mode">${win.AtlasSculptPreview.heightModeOptions(t)}</select></label>
-          <label class="continent-field" id="continent-sculpt-height-field"><span>${escapeHtml(t('Height (m)'))}</span>
+          <label class="continent-field" id="continent-sculpt-height-field"><span><span data-i18n="Height">${escapeHtml(t('Height'))}</span> (<span data-sculpt-unit>m</span>)</span>
             <input type="number" id="continent-sculpt-height" min="1" max="6000" step="0.001"></label>
           <label class="continent-field" id="continent-sculpt-target-field" hidden><span><span data-i18n="Target">${escapeHtml(t('Target'))}</span> (<span data-sculpt-unit>m</span>)</span>
             <input type="number" id="continent-sculpt-target"></label>
@@ -876,9 +876,8 @@
       el('continent-sculpt-height-mode').value = settings.heightMode;
       const heightInput = el('continent-sculpt-height');
       const builtHeight = tool === 'built_island';
-      heightInput.max = builtHeight ? '120' : '6000';
-      heightInput.step = builtHeight ? '1' : '10';
-      heightInput.value = String(builtHeight ? settings.builtHeight : settings.height);
+      preview.measureInput(heightInput, 'length-m', builtHeight ? settings.builtHeight : settings.height,
+        1, builtHeight ? 120 : 6000);
       preview.measureInput(el('continent-sculpt-target'), 'length-m', settings.target, -12000, 12000);
       el('continent-sculpt-strength').value = String(settings.strength);
       el('continent-sculpt-describe').hidden = !spec?.describe;
@@ -1133,8 +1132,8 @@
       if (id === 'continent-sculpt-size') settings.size = clamp(physical, minRadius(current()), MAX_RADIUS_KM);
       else if (id === 'continent-sculpt-river-width') settings.riverWidth = clamp(physical, 0, 1000);
       else if (id === 'continent-sculpt-river-depth') settings.riverDepth = clamp(physical, 0, 500);
-      else if (id === 'continent-sculpt-height' && tool === 'built_island') settings.builtHeight = clamp(value, 1, 120);
-      else if (id === 'continent-sculpt-height') settings.height = clamp(value, 1, 6000);
+      else if (id === 'continent-sculpt-height' && tool === 'built_island') settings.builtHeight = clamp(physical, 1, 120);
+      else if (id === 'continent-sculpt-height') settings.height = clamp(physical, 1, 6000);
       else if (id === 'continent-sculpt-target') settings.target = clamp(physical, -12000, 12000);
       else if (id === 'continent-sculpt-strength') settings.strength = clamp(value, 0.05, 1);
       viewer.draw();
