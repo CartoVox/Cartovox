@@ -79,7 +79,7 @@ def post_flat_generated_lore(world_id: str, world_dir: str, body: Mapping[str, A
         settings = {"generated_lore": job.started_response["mode"]}
         return context["launch"](dataclasses.replace(
             job, exclusive=True,
-            runner=lambda handle: _rebuild(handle, world_dir, kind="generated_lore", label=job.first_step,
+            runner=lambda handle: rebuild_flat_settings(handle, world_dir, kind="generated_lore", label=job.first_step,
                                            settings=settings, extra={"generated_lore_settings": settings})))
 
     return post_generated_lore(world_id, world_dir, body, {**context, "launch": launch})
@@ -120,7 +120,7 @@ def post_flat_nation_tongues(world_id: str, world_dir: str, body: Mapping[str, A
     def launch(job: JobLaunch) -> tuple[dict[str, Any], int]:
         return context["launch"](dataclasses.replace(
             job, exclusive=True,
-            runner=lambda handle: _rebuild(handle, world_dir, kind="naming", label=job.first_step,
+            runner=lambda handle: rebuild_flat_settings(handle, world_dir, kind="naming", label=job.first_step,
                                            extra={"realm_tongues": list(
                                                (job.started_response or {}).get("pending") or [])})))
 
@@ -128,7 +128,7 @@ def post_flat_nation_tongues(world_id: str, world_dir: str, body: Mapping[str, A
     return post_nation_tongues(world_id, world_dir, body, {**context, "launch": launch})
 
 
-def _rebuild(handle: JobHandle, world_dir: str, *, kind: str, label: str, settings: Mapping[str, Any] | None = None,
+def rebuild_flat_settings(handle: JobHandle, world_dir: str, *, kind: str, label: str, settings: Mapping[str, Any] | None = None,
              extra: Mapping[str, Any] | None = None) -> None:
     """Build the flat world again in its folder with ``settings`` laid over
     its config, record the revision and finish the job. A failure puts the
@@ -173,12 +173,12 @@ def run_flat_edits(handle: JobHandle, world_dir: str, incoming: Mapping[str, Any
                                            for bucket in FLAT_EDIT_BUCKETS})
     save_world_overrides(world_dir, merged)
     count = sum(len(incoming.get(bucket) or []) for bucket in FLAT_EDIT_BUCKETS)
-    _rebuild(handle, world_dir, kind="edit", label="Flat world peoples edited",
+    rebuild_flat_settings(handle, world_dir, kind="edit", label="Flat world peoples edited",
              extra={"flat_edits": count})
 
 
 def run_flat_settings(handle: JobHandle, world_dir: str, wanted: Mapping[str, Any], label: str) -> None:
     """The job: the Realms & settlements choices into the config, and the
     whole flat world built again with them."""
-    _rebuild(handle, world_dir, kind="civilisation", label=label, settings=wanted,
+    rebuild_flat_settings(handle, world_dir, kind="civilisation", label=label, settings=wanted,
              extra={"civilisation_settings": dict(wanted)})

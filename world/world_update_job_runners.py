@@ -185,6 +185,7 @@ class ErosionAcceptSpec:
     #: warm band moved: world/disc_worlds.py ring_changes), written into its
     #: manifest once the rebuild has finished.
     disc: Mapping[str, Any] | None = None
+    setup: Mapping[str, Any] | None = None
 
 
 def _measured(world_dir: str) -> Mapping[str, Any] | None:
@@ -257,6 +258,8 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
             cancel_callback=handle.cancel, commit_callback=_commit,
             name_continuity=True,
             repair_attempts=[spec.repair] if spec.repair else ())
+        if spec.setup:
+            _save_setup(world_dir, spec.setup, handle)
         if spec.brief_updates:
             _update_brief(world_dir, spec.brief_updates)
         if spec.disc:
@@ -295,6 +298,27 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
         unchanged = _left_as_it_was(world_dir, committed, _put_back_previous_settings)
         _set_project_status(world_dir, before_status if unchanged else "incomplete")
         _fail(handle, exc, committed and unchanged)
+
+
+def _save_setup(world_dir, setup, handle):
+    """Keep the edited Create inputs beside the result, including both disc faces."""
+    from . import disc_worlds, region_worlds, region_maps
+    save_world_brief(world_dir, setup["brief"])
+    if "region" not in setup:
+        update_manifest(world_dir, {"planet_profile": setup["planet_profile"], "preset": setup["preset"]})
+        return
+    manifest = load_manifest(world_dir)
+    current = manifest[region_worlds.MANIFEST_KEY]
+    record = {**current, **setup["region"], "stage": current["stage"]}
+    disc = record["disc"]
+    for face, key in (("front", "region"), ("back", "back_region")):
+        if face == "back" and not disc_worlds.two_sided(disc):
+            record.pop(key, None)
+        else:
+            made = region_maps.create_region(world_dir, disc_worlds.extent(disc, face), manifest.get("name"))
+            record[key] = made["id"]
+    update_manifest(world_dir, {region_worlds.MANIFEST_KEY: record})
+    region_worlds.rebuild_home(world_dir, log=handle.log, progress=handle.progress)
 
 
 def _update_disc(world_dir: str, disc: Mapping[str, Any]) -> None:

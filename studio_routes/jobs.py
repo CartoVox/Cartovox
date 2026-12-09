@@ -33,6 +33,7 @@ from studio_routes.large_maps import post_large_map_export
 from studio_routes.parsers import JsonResponse
 from studio_routes.request import resolve_world_directory
 from studio_routes.world_actions import render_studio_plan
+from studio_routes.world_setup import apply_setup
 from world import atlas_job_runners, render_job_runner, world_update_job_runners
 from world import job_runners
 from world.config import SETTING_CHOICES
@@ -3169,6 +3170,7 @@ WORLD_JOB_ROUTES = (
     _world_route("/api/worlds/{world_id}/duplicate", "duplicate", post_duplicate_world),
     # A flat world's Sculpt marks, and its whole rebuild with them
     # (studio_routes/flat_worlds.py).
+    _world_route("/api/worlds/{world_id}/world-setup", "world-setup", apply_setup),
     _world_route("/api/worlds/{world_id}/flat-sculpt", "flat-sculpt",
                  lambda world_id, world_dir, body, context: _flat_worlds().post_flat_sculpt(
                      world_id, world_dir, body, context)),

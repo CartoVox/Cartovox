@@ -478,7 +478,7 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
         "overrides": overrides,
         # The overrides are the Advanced changes alone: the planet type is
         # composed under the brief, so it travels as itself.
-        "planet_profile": _planet_profile(metadata.get("planet_profile"), []),
+        "planet_profile": _planet_profile(manifest.get("planet_profile", metadata.get("planet_profile")), []),
         "brief": dict(brief) if brief else None,
         "nation_brief": dict(nation_brief) if nation_brief else None,
         "tectonic_intent": dict(tectonic_intent) if tectonic_intent else None,

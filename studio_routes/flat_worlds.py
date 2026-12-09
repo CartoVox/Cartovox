@@ -568,7 +568,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
                                 "climate-compare", "sculpt-levels"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
     "world_tools": RENDER_TOOLS,
-    "jobs": frozenset({"flat-sculpt", "duplicate", "history/run", "render-studio/render"})
+    "jobs": frozenset({"world-setup", "flat-sculpt", "duplicate", "history/run", "render-studio/render"})
     | ATLAS_JOBS,
 }
 

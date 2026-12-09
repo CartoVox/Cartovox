@@ -1,0 +1,164 @@
+"""Read, review and apply Create choices on the saved world's own rebuild path."""
+from __future__ import annotations
+
+import math
+import os
+from dataclasses import fields
+
+from world.config import OPTIONAL_RING_DEFAULTS, load_saved_config
+from world.manifest import load_manifest, read_json
+from world.ui_text import Text, error_body
+
+from .parsers import JsonResponse
+
+# The settings used to lay out the planar grid and to raise its relief.
+PLANAR_TERRAIN = frozenset("""
+flat_outline flat_edge flat_width_km flat_height_km target_land_fraction craton_warp
+max_orogeny_m trench_depth_m ring_landform ring_sectors ring_pattern_strength
+ring_globe ring_globe_mode ring_globe_phase_deg ring_globe_land_mode ring_node_deg
+ring_inclination_deg ring_rim_height_m ring_rim_sea_percent ring_air_holder
+ring_spill_mountains ring_edge_treatment ring_wall_wear torus_major_km torus_minor_km
+torus_tube_scale torus_spin_hours torus_density_gcc torus_landform torus_pattern_strength
+""".split())
+
+
+def _same(left, right):
+    if type(left) in (float, int) and type(right) in (float, int):
+        return math.isclose(left, right, rel_tol=1e-12, abs_tol=1e-12)
+    return left == right
+
+
+def _source(world_dir, manifest, saved):
+    from world import flat_library, region_worlds
+    from world.brief import normalize_brief
+    from world.world_recipe import build_recipe
+    if flat_library.is_flat_world(world_dir):
+        card = flat_library.record(world_dir)
+        if not card.get("workshop"):
+            raise ValueError(Text("This world has no saved configuration to rebuild from"))
+        kind = {"ring": "ringworld", "torus": "torus"}.get(card.get("edge"), "flat")
+        return dict(card["workshop"], kind=kind)
+    region = manifest.get(region_worlds.MANIFEST_KEY) or {}
+    if region.get("disc"):
+        return {"kind": "disc", "seed": saved["seed"], "record": region}
+    recipe = build_recipe(world_dir, embed_terrain=False)
+    return {"kind": "planet", "seed": recipe["seed"], "preset": recipe["preset"],
+            "planet_profile": recipe["planet_profile"], "overrides": recipe["overrides"],
+            "brief": normalize_brief(recipe["brief"] or {"topology": {"archetype": recipe["preset"]}})}
+
+
+def _disc_composition(record):
+    from world import disc_worlds as dw, region_worlds as rw
+    from world.composition import compose
+    brief = rw.host_brief(record.get("brief"), record.get("choices"))
+    profile = rw.clean_planet(record.get("choices"))
+    advanced = {**(record.get("orbit") or {}), **dw.host_overrides(record["disc"])}
+    return compose(brief, profile, advanced)
+
+
+def _plan(source, body, saved):
+    """Change only settings the edited choices moved. Keep unrelated saved edits."""
+    from world import disc_worlds as dw, region_worlds as rw
+    from world.composition import compose
+    from world.planet_classes import planet_profile
+    from .flat_worlds import generate_body
+    cfg, _ = load_saved_config(saved)
+    kind = source["kind"]
+    metadata = {}
+    if kind == "planet":
+        brief = body["brief"]
+        if not isinstance(brief, dict):
+            raise ValueError(Text("A world recipe must be a JSON object."))
+        profile = body.get("planet_profile") or "earthlike"
+        planet_profile(profile)
+        before = compose(source["brief"], source["planet_profile"], source["overrides"])
+        after = compose(brief, profile, source["overrides"])
+        if before["brief"] != after["brief"] or before["planet_profile"] != after["planet_profile"]:
+            metadata = {"brief": after["brief"], "planet_profile": after["planet_profile"],
+                        "preset": after["archetype"]}
+    elif kind == "disc":
+        old = source["record"]
+        disc = dw.clean_disc(body)
+        record = rw.host_record(dw.region_size(disc), body.get("level", old["level"]),
+                                body.get("brief"), None, body.get("choices"), body.get("orbit"), disc)
+        before, after = _disc_composition(old), _disc_composition(record)
+        if any(old.get(key) != record.get(key) for key in ("disc", "level", "brief", "choices", "orbit")):
+            metadata = {"region": record, "brief": after["brief"]}
+    else:
+        if not isinstance(body.get("settings"), dict):
+            raise ValueError(Text("A world recipe must be a JSON object."))
+        requested = generate_body(dict(body, kind=kind))["overrides"]
+        if kind == "ringworld":
+            requested = {**OPTIONAL_RING_DEFAULTS, **requested}
+        changes = {key: value for key, value in requested.items() if not _same(getattr(cfg, key), value)}
+        return changes, metadata
+
+    changes = {}
+    for field in fields(cfg):
+        key = field.name
+        previous, wanted = getattr(before["config"], key), getattr(after["config"], key)
+        if not _same(previous, wanted) and not _same(getattr(cfg, key), wanted):
+            changes[key] = wanted
+    return changes, metadata
+
+
+def _terrain(world_dir, kind, changes):
+    if not changes:
+        return "keep"
+    if kind in {"flat", "ringworld", "torus"}:
+        ground = PLANAR_TERRAIN.intersection(changes)
+        if ground and ground <= {"ring_air_holder", "ring_wall_wear", "ring_rim_height_m",
+                                 "ring_spill_mountains", "ring_edge_treatment"}:
+            return "rim"
+        return "regenerate" if ground else "keep"
+    from world.override import get_world_overrides
+    from world.stage_checkpoint import would_resume_climate, would_resume_terrain
+    keeps = (would_resume_terrain(world_dir, get_world_overrides(world_dir), changes)[0]
+             or would_resume_climate(world_dir, changes)[0])
+    return "keep" if keeps else "regenerate"
+
+
+def apply_setup(world_id, world_dir, body, context):
+    from world.jobs import JobLaunch
+    from world.manager import saved_world_seed
+    from world.world_update_job_runners import ErosionAcceptSpec, run_erosion_accept
+    from .flat_world_edits import rebuild_flat_settings
+    from .jobs import NO_SEED_ERROR, _held_world_refusal, _launch, _project_conflict
+
+    manifest = load_manifest(world_dir) or {}
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {})
+    seed = saved_world_seed(world_dir)
+    if seed is None or not saved:
+        return JsonResponse(dict(NO_SEED_ERROR), 409)
+    held = _held_world_refusal(world_dir)
+    if held is not None:
+        return held
+    revision = manifest.get("active_revision") or "legacy"
+    try:
+        source = _source(world_dir, manifest, saved)
+        if body.get("read") is True:
+            return JsonResponse(dict(source, revision=revision, name=manifest.get("name") or world_id))
+        if body.get("revision") != revision or body.get("kind") != source["kind"]:
+            return JsonResponse(error_body(Text("This world changed after the edit list was loaded. Reload it before applying changes.")), 409)
+        changes, setup = _plan(source, body, saved)
+    except (ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    changed = bool(changes or setup)
+    if body.get("preview") is True or not changed:
+        return JsonResponse({"changed": changed, "terrain": _terrain(world_dir, source["kind"], changes)})
+    label = Text("Edit world setup")
+    preset = manifest.get("preset") or "balanced"
+
+    def run(handle):
+        if ((load_manifest(world_dir) or {}).get("active_revision") or "legacy") != revision:
+            handle.fail(ValueError(Text("This world changed after the edit list was loaded. Reload it before applying changes.")))
+        elif source["kind"] in {"flat", "torus", "ringworld"}:
+            rebuild_flat_settings(handle, world_dir, kind="edit", label=label, settings=changes)
+        else:
+            run_erosion_accept(handle, ErosionAcceptSpec(
+                world_id, world_dir, seed, preset, label, changes, {**saved, **changes},
+                revision_kind="edit", subject="world_setup", setup=setup))
+
+    return _launch(context, JobLaunch(world_id=world_id, seed=seed, preset=preset,
+        first_line=f"Rebuilding {world_id}", first_step=label, runner=run, kind="edit",
+        cancellable=False, exclusive=True, world_dir=world_dir, world_conflict=_project_conflict(world_id)))
