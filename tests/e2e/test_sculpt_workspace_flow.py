@@ -321,3 +321,20 @@ def test_sculpt_catalogue_and_picker_follow_the_interface_language(atlas_page):
         assert page.locator('#sculpt-tool-select optgroup').evaluate_all(
             'groups => groups.map(group => group.label)') == expected['groups']
         assert search.input_value() == 'nonexistent'
+
+
+@pytest.mark.viewports('compact', reason='German tool names must fit beside the settings at phone width')
+def test_translated_sculpt_choices_fit_the_picker_and_inspector(atlas_page):
+    from clipped_text import format_rows, scan
+
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    raise_sculptor(page)
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    page.wait_for_function("document.documentElement.lang === 'de'")
+    picker = page.locator('#sculpt-tool-select')
+    for tool in ('level', 'settlement'):
+        picker.select_option(tool)
+        clipped = [row for row in scan(page)
+                   if row['selector'] in ('#sculpt-tool-select', '#editor-settlement-tier')]
+        assert not clipped, format_rows(clipped)
