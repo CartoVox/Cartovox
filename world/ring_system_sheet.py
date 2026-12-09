@@ -148,7 +148,7 @@ def _draw_system_diagram(figure, system: Mapping[str, Any], rings: list[dict[str
         # In the oblique view (elev > 0), depth > 0 is the upper/far arc behind
         # the central planet, while depth < 0 is the lower/near arc in front.
         back_mask = (depth > 0.0) if planet else (depth < 0.0)
-        _draw_segmented(axes, u, v, back_mask, color=colour, lw=lw, alpha=0.45, zorder=2)
+        _draw_segmented(axes, u, v, back_mask, color=colour, lw=lw, alpha=0.45 if planet else 0.42, zorder=2)
 
     if planet:
         from matplotlib.patches import Circle
@@ -253,7 +253,7 @@ def _draw_tilt_inset(figure, rings: list[dict[str, Any]], radii: list[float],
     axes.plot([-1.02, 1.02], [0.0, 0.0], color=RULE, lw=0.65 * scale, ls="--", zorder=1)
     axes.plot(0.0, 0.0, marker="o", ms=(7.5 if has_planet else 5.5) * scale,
               color="#3f7387" if has_planet else STAR_CORE,
-              markeredgecolor=INK, markeredgewidth=0.5 * scale, zorder=5)
+              markeredgecolor=INK, markeredgewidth=(0.5 if has_planet else 0.45) * scale, zorder=5)
     for idx, (ring, disp_r) in enumerate(zip(rings, radii)):
         plane = ring.get("plane") or {}
         tilt = float(plane.get("tilt_deg") or 0.0)
@@ -577,7 +577,7 @@ def draw(world_dir: str, *, fmt: str = "svg", paper: str = "a4", language: str =
     if story:
         peoples = len(story.get("spanning_peoples") or ())
         routes = len(story.get("inter_ring_routes") or ())
-        eras = len(story.get("timeline") or story.get("chronicle") or ())
+        eras = len((story.get("timeline") if planet else None) or story.get("chronicle") or ())
         footer_left = say(
             Text(
                 "Shared story: {peoples} spanning peoples · {routes} routes · {eras} chronicle entries"
