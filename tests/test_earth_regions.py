@@ -161,3 +161,12 @@ def test_drawn_extent_and_disk_are_checked_before_the_host(tmp_path, monkeypatch
                                     {'worlds_root': lambda: str(tmp_path)})
     assert response.status == 409 and response.body['refused']
     assert 'disk' in response.body['error'] and response.body['i18n']['error']
+
+
+def test_foreign_mode_and_missing_observations_cannot_build_simulated_ground(monkeypatch):
+    import sys
+    monkeypatch.setitem(sys.modules, 'world.observed_earth', None)
+    body = {'tier': 'quick', 'region': 'europe'}
+    assert jobs.post_real_earth({**body, 'earth_mode': 'other'}, {}).status == 400
+    unavailable = jobs.post_real_earth({**body, 'earth_mode': 'observed'}, {})
+    assert unavailable.status == 409 and unavailable.body['i18n']['error']

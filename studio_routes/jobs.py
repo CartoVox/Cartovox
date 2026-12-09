@@ -1479,6 +1479,18 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
     names = body.get("physical_names", True)
     if tier not in ("quick", "full") or not isinstance(names, bool):
         return JsonResponse(error_body(Text("Choose Quick Earth or Full Earth.")), 400)
+    earth_options = {}
+    if mode == "observed":
+        # An observed build requires the packaged survey and its reader.
+        # A request must never silently substitute simulated geography.
+        try:
+            from world.observed_earth import MANIFEST
+            from world.real_earth import _asset
+            _asset(MANIFEST)
+        except (ImportError, FileNotFoundError):
+            return JsonResponse(error_body(Text("The Observed Earth data is unavailable in this installation.")), 409)
+        earth_options["earth_mode"] = mode
+        names = True
     try:
         profile = normalize(body.get("memory_profile"))
         validate_run(profile, tier=tier, atlas=False)
@@ -1487,20 +1499,22 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
     from world import earth_regions, region_worlds
     region = None
     extras = None
-    estimate = build_cost(tier, profile)
+    estimate = build_cost(tier, profile, **earth_options)
     host_cost = estimate
     if body.get("region") not in (None, "", "whole", "earth") or "box" in body:
         try:
             region = earth_regions.clean(body)
             from world.paths import worlds_root
             estimate = earth_regions.quote(region, tier, profile, host=host_cost,
-                                          earth_mode=body.get("earth_mode", "simulated"),
+                                          earth_mode=mode,
                                           worlds_root=context.get("worlds_root", worlds_root)())
         except earth_regions.EarthRegionError as exc:
             return JsonResponse(error_body(exc), 400)
         record = region_worlds.host_record(earth_regions.size(region), earth_regions.LEVEL,
                                           region["name"], None)
         record["real_earth"] = {"tier": tier, "physical_names": names}
+        if mode == "observed":
+            record["real_earth"]["earth_mode"] = mode
         record["earth_extent"] = earth_regions.extent(region)
         extras = {region_worlds.MANIFEST_KEY: record}
     checked = precheck(body, estimate)
@@ -1511,7 +1525,7 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
                "atlas_options": {"projection": "equirectangular"}}
     if region and not body.get("name"):
         request["name"] = earth_regions.description(region)
-    response = post_generate(request, context, terrain=foundation(names),
+    response = post_generate(request, context, terrain=foundation(names, **earth_options),
                              manifest_extras=extras, memory_estimate_bytes=host_cost["peak_bytes"])
     if region and response.status == 200:
         return JsonResponse({**response.body, "region": region}, response.status)
