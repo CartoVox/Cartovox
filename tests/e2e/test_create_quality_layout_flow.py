@@ -173,3 +173,18 @@ def test_workshop_candidate_and_draw_controls_explain_their_effects(atlas_page):
     page.locator('#btn-draw-world').click()
     for field in ('radius', 'strength', 'hardness', 'wrap', 'save-format'):
         explains(page.locator('#world-canvas-' + field))
+
+
+@pytest.mark.viewports("desktop", "compact", reason="the initial chooser shares the Earth card's space")
+def test_opening_earth_from_start_puts_away_the_route_choices_until_closed(atlas_page):
+    atlas_page.open_workspace('create', 'explorer')
+    page = atlas_page.page
+    chooser = page.locator('#create-start')
+    earth = page.locator('#btn-create-earth')
+    expect(chooser).to_be_visible()
+    earth.click()
+    expect(page.locator('#create-earth-card')).to_be_visible()
+    expect(chooser).to_be_hidden()
+    earth.click()
+    expect(chooser).to_be_visible()
+    expect(chooser.locator('[data-route-choice=generate]')).to_be_visible()
