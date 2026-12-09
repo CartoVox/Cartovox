@@ -1,0 +1,35 @@
+"""Benchmark whole watercourses and their outlets on the exported receiver graph."""
+import numpy as np
+
+from tools import measure_observed_earth as measure
+
+
+def test_river_requires_one_connected_course_reaching_the_real_mouth(monkeypatch):
+    shape = (20, 40)
+    row, columns = 8, np.arange(4, 35)
+    lon = -180 + (columns + .5) * 360 / shape[1]
+    lat = 90 - (row + .5) * 180 / shape[0]
+    points = np.column_stack((lon, np.full_like(lon, lat)))
+    parts = [("Survey river", points, measure.distances(points))]
+    monkeypatch.setattr(measure, "named_rivers", lambda raw: [(parts, [points[-1]])])
+    water = np.zeros(shape, bool)
+    water[row, columns] = True
+    down = np.full(shape, -1, dtype=np.int32)
+    down[row, columns[:-1]] = row * shape[1] + columns[1:]
+    saved = {"land": np.ones(shape, bool), "lake": np.zeros(shape, bool),
+             "is_river": water, "channel_receiver": down}
+    assert measure.river_scores(None, saved)[0][2] > 99
+    # All the same river pixels are visible, but the upstream reach now
+    # discharges to a sink well short of the recorded mouth.
+    down[row, 24] = -1
+    assert measure.river_scores(None, saved)[0][2] < 40
+
+
+def test_reference_closes_at_the_surveyed_outlet(tmp_path):
+    path = tmp_path / "tiny.npz"
+    outlets = np.array([(72, 98.)], dtype=[("reach", "i4"), ("discharge", "f8")])
+    np.savez(path, outlets=outlets, vertices=[[1., 3.], [2., 2.], [2., 2.], [4., 1.]],
+             offsets=[0, 2, 4], reach=[71, 72], basin=[72, 72])
+    ((parts, mouth),) = list(measure.atlas_rivers(path))
+    assert len(parts) == 2
+    np.testing.assert_array_equal(mouth, [[4., 1.]])

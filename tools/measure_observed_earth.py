@@ -1,7 +1,8 @@
 """Measure one saved Earth against the source vectors and packed climate normals.
 
 Run with --fetch-mouths once to cache independent river-mouth coordinates from Wikidata.
-Subsequent measurements run offline. Rivers are ranked by mapped named length.
+For the main discharge-ranked test, pass --river-atlas with the reference extracted
+by river_atlas_reference.py. The Natural Earth cross-check ranks mapped named length.
 """
 import argparse
 from collections import defaultdict
@@ -78,7 +79,32 @@ def cells(coords, shape):
     return np.clip(((90 - lat) * h / 180).astype(int), 0, h - 1), (((lon + 180) * w / 360).astype(int) % w)
 
 
-def river_scores(raw, saved):
+def atlas_rivers(reference):
+    """Raw full-resolution main-stem geometry and ocean/inland outlet for each system."""
+    with np.load(reference, allow_pickle=False) as atlas:
+        coordinates, offsets = atlas["vertices"], atlas["offsets"]
+        reach, basin = atlas["reach"], atlas["basin"]
+        for outlet in atlas["outlets"]:
+            identifier = int(outlet["reach"])
+            parts = []
+            mouth = None
+            for i in np.flatnonzero(basin == identifier):
+                points = coordinates[offsets[i]:offsets[i+1]]
+                parts.append((str(identifier), points, distances(points)))
+                if reach[i] == identifier:
+                    mouth = points[-1]
+            if mouth is None:
+                raise ValueError(f"Missing RiverATLAS outlet {identifier}")
+            yield parts, [mouth]
+
+
+def named_rivers(raw):
+    mouths = json.loads((raw / "benchmark-river-mouths.json").read_text())
+    for entity, parts in source_rivers(raw / "ne_10m_rivers_lake_centerlines.geojson"):
+        yield parts, mouths.get(entity, ())
+
+
+def river_scores(raw, saved, reference=None):
     land = saved["land"]
     stream = saved["is_river"]
     lake = saved["lake"]
@@ -95,10 +121,9 @@ def river_scores(raw, saved):
             break
         jump = next_jump
     rows = []
-    mouths = json.loads((raw / "benchmark-river-mouths.json").read_text())
-    for entity, parts in source_rivers(raw / "ne_10m_rivers_lake_centerlines.geojson"):
+    for parts, mouths in (atlas_rivers(reference) if reference else named_rivers(raw)):
         near = np.zeros_like(stream)
-        for point in mouths.get(entity, ()):
+        for point in mouths:
             r, c = cells(point, stream.shape)
             near[max(0, r-2):min(h, r+3), (c + np.arange(-2, 3)) % w] = True
         marked = (near & (stream | lake | ~land)).ravel()
@@ -110,19 +135,43 @@ def river_scores(raw, saved):
         near = cv2.dilate(near.astype(np.uint8), np.ones((3, 3), np.uint8))[:, 1:-1]
         covered = total = 0.
         for _, coords, lengths in parts:
-            for a, b, km in zip(coords, coords[1:], lengths):
-                n = max(1, int(np.ceil(km / 8)))
-                delta = b - a
-                delta[0] = (delta[0] + 180) % 360 - 180
-                samples = a + (np.arange(n)[:, None] + .5) / n * delta
-                covered += km * near[cells(samples, stream.shape)].mean()
-                total += km
+            counts = np.maximum(1, np.ceil(lengths / 8).astype(int))
+            segments = np.repeat(np.arange(len(lengths)), counts)
+            starts = np.cumsum(counts) - counts
+            along = (np.arange(segments.size) - starts[segments] + .5) / counts[segments]
+            delta = np.diff(coords, axis=0)
+            delta[:, 0] = (delta[:, 0] + 180) % 360 - 180
+            samples = coords[segments] + along[:, None] * delta[segments]
+            covered += np.sum((lengths / counts)[segments] * near[cells(samples, stream.shape)])
+            total += lengths.sum()
         name = max(parts, key=lambda p: p[2].sum())[0]
         rows.append((name, round(total), float(100 * covered / total)))
     return rows
 
 
-def measure(world, raw, bundle_dir=None):
+def largest_lakes(raw):
+    """Rank the actual named Natural Earth polygons by spherical area, before gridding."""
+    areas = defaultdict(float)
+    for feature in json.loads((raw / "ne_10m_lakes.geojson").read_text())["features"]:
+        props = feature["properties"]
+        name = (props.get("name_en") or props.get("name") or "").strip()
+        if not name:
+            continue
+        geometry = feature["geometry"]
+        polygons = geometry["coordinates"]
+        if geometry["type"] == "Polygon":
+            polygons = [polygons]
+        for polygon in polygons:
+            for i, ring in enumerate(polygon):
+                coords = np.radians(np.asarray(ring)[:, :2])
+                lon, lat = coords.T
+                dlon = (np.diff(lon) + np.pi) % (2*np.pi) - np.pi
+                area = abs((dlon * (np.sin(lat[:-1]) + np.sin(lat[1:]))).sum())
+                areas[name] += area if i == 0 else -area
+    return sorted(areas, key=areas.get, reverse=True)[:50]
+
+
+def measure(world, raw, bundle_dir=None, river_reference=None):
     with np.load(world / "world_data.npz", allow_pickle=False) as saved:
         land, lake = saved["land"], saved["lake"]
         observed = (Observations.load(land.shape) if bundle_dir is None else
@@ -148,13 +197,19 @@ def measure(world, raw, bundle_dir=None):
         ids = observed.lakes.ravel()
         sizes = np.bincount(ids, weights=area.ravel())
         wet = np.bincount(ids, weights=(area * lake).ravel(), minlength=sizes.size)
-        top = np.argsort(sizes[1:])[-50:] + 1
-        rivers = river_scores(raw, saved)
+        from world.observed_earth import open_bundle
+        with (open_bundle() if bundle_dir is None else open_bundle(lambda name: (bundle_dir / name).read_bytes())) as bundle:
+            labels = json.loads(str(bundle["lake_names"]))
+        top = [labels.index(name) for name in largest_lakes(raw)]
+        lakes_passing = sum(i < sizes.size and sizes[i] > 0 and wet[i] >= .8 * sizes[i] for i in top)
+        rivers = river_scores(raw, saved, river_reference)
         return dict(shape=list(land.shape), observed_koppen_percent=float(100 * (koppen[valid] == expected[valid]).mean()),
+                    koppen_coverage_percent=float(100 * valid.sum() / land.sum()),
+                    biome_coverage_percent=float(100 * (cover >= 0).sum() / (land & ~lake).sum()),
                     biome_percent=float(100 * (cover[cover >= 0] == saved["biome_id"][cover >= 0]).mean()),
                     temperature_rmse_c=rmse("temp_annual", temp), precipitation_rmse_mm_year=rmse("precip_annual", rain),
                     rivers_passing=sum(row[2] >= 80 for row in rivers),
-                    lakes_at_least_80_percent=int(np.sum(wet[top] >= .8 * sizes[top])), rivers=rivers)
+                    lakes_at_least_80_percent=int(lakes_passing), rivers=rivers)
 
 
 if __name__ == "__main__":
@@ -162,8 +217,9 @@ if __name__ == "__main__":
     parser.add_argument("world", type=Path)
     parser.add_argument("--raw", type=Path, default=Path.home() / ".cache/cartovox/observed-earth/raw")
     parser.add_argument("--bundle-dir", type=Path)
+    parser.add_argument("--river-atlas", type=Path, help="Use the 50 greatest outlet discharges in RiverATLAS")
     parser.add_argument("--fetch-mouths", action="store_true", help="Update the development reference from Wikidata")
     args = parser.parse_args()
     if args.fetch_mouths:
         fetch_mouths(args.raw)
-    print(json.dumps(measure(args.world, args.raw, args.bundle_dir), indent=2))
+    print(json.dumps(measure(args.world, args.raw, args.bundle_dir, args.river_atlas), indent=2))
