@@ -2,7 +2,7 @@
 
 The name archive holds, for each bucket, a 1440x720 equirectangular label
 image, the label->name list, and the label->Natural Earth class list. Rivers
-also get a mouth mask (their endpoints that fall near water), peaks their
+also get a mouth mask (their nearest reach to sea or lake), peaks their
 elevations, and peaks the range label they stand in, so a summit can take its
 own range's principal peak.
 
@@ -220,7 +220,9 @@ def main():
             index = names['peaks'].index(name)
             lon, lat = feature['geometry']['coordinates'][:2]
             x, y = pixel(lon, lat)
-            ranges_by_peak[index] = int(ranges[int(y), int(x)])
+            row = min(max(int(y), 0), HEIGHT - 1)
+            col = min(max(int(x), 0), WIDTH - 1)
+            ranges_by_peak[index] = int(ranges[row, col])
         peak_ranges = ranges_by_peak
     if len(peak_elevations) < len(names.get('peaks', [''])):
         peak_elevations.extend([0] * (len(names['peaks']) - len(peak_elevations)))
