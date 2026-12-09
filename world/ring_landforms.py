@@ -37,7 +37,10 @@ def _island(grid, province, coast_noise, rng, centre, length, width, heading, ag
     # island. The same bent coordinates carry the ridge and coastal shelf.
     shore = (1 + .18 * np.sin(3 * angle + phase) + .11 * np.cos(5 * angle - phase)
              + .19 * warp - .26 * np.maximum(0, np.cos(angle - phase)) ** 6)
-    r = np.hypot(u, v) / shore
+    if not reef:
+        # Narrow inlets cut across the main headlands on exposed shores.
+        shore -= .28 * np.maximum(0, np.cos(3 * angle - 2 * phase)) ** 8
+    r = np.hypot(u, v) / np.maximum(.20, shore)
     crust = 1 - r
     if reef:
         # Subsidence drowns the volcanic centre and leaves a broken reef rim.

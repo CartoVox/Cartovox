@@ -85,11 +85,21 @@ def test_pattern_changes_are_periodic_and_classic_preserves_old_terrain():
     noise = np.zeros((12, 72))
     cfg = PlanetConfig(**ringworld.settings({}))
     assert ringworld.shape_continents(noise, grid, cfg, noise) is noise
+    from copy import copy
+    from world.ring_landforms import LAYOUTS
+    shifted = copy(grid)
+    shifted.x_km = grid.x_km + grid.width_km + grid.cell_km
+    shifted.x2d_km = grid.x2d_km + grid.width_km + grid.cell_km
     patterns = []
     for landform in ringworld.LANDFORMS[1:]:
         cfg.ring_landform = landform
         field = ringworld.shape_continents(noise, grid, cfg, noise)
-        assert np.allclose(field, np.roll(field, 18, axis=1))
+        if landform in LAYOUTS:
+            assert not np.allclose(field, np.roll(field, 18, axis=1))
+            wrapped = ringworld.shape_continents(noise, shifted, cfg, noise)
+            assert np.allclose(wrapped, np.roll(field, -1, axis=1))
+        else:
+            assert np.allclose(field, np.roll(field, 18, axis=1))
         assert all(not np.allclose(field, other) for other in patterns)
         patterns.append(field)
     cfg.ring_pattern_strength = 0
@@ -579,13 +589,56 @@ def test_ring_landmasses_on_a_fixed_seed_stay_where_they_were():
     from world.config import PlanetConfig
     from world.planar_grid import PlanarGrid
     grid = PlanarGrid(300, 20, 100, edge="ring")
-    expected = {"continental": 9, "archipelago": 6, "spine": 8,
+    expected = {"continental": 9, "archipelago": 8, "spine": 8, "isles": 9, "belt": 7,
                 "strait": 12, "braided": 9, "engineered": 8}
     for landform, count in expected.items():
         cfg = PlanetConfig(seed=7, **ringworld.settings({"ring_landform": landform}))
         _land, share = _ring_land(grid, cfg, 7)
-        assert sum(value > 0.01 for value in share) == count
+        assert sum(value > 0.01 for value in share) == count, landform
         assert max(share) < 0.5
+
+
+def test_island_metrics_wrap_the_cut_and_measure_individual_shores():
+    from tools.ring_land_variety import coastline_geometry
+    from world.analysis import label_components
+    grid = PlanarGrid(64, 12, 10., edge="ring")
+    floor = np.zeros((12, 64), dtype=bool)
+    for x in (0, 12, 32):
+        floor[4:8, x:x + 4] = True
+    for shift in (0, -2):
+        mask = np.roll(floor, shift, axis=1)
+        _, pieces = label_components(grid, mask, 0., describe=False)
+        result = coastline_geometry(grid, mask, pieces)
+        assert result["island_area_ratio"] == 1
+        assert result["island_outline_p2_area"] == result["outline_p2_area"] == 16
+        nearest = np.array([120., 120., 200.])
+        assert result["spacing_variance_km2"] == round(nearest.var(), 2)
+        assert result["spacing_cv2"] == round(nearest.var() / nearest.mean() ** 2, 4)
+
+
+def test_volcanic_island_ages_into_a_low_reef_on_its_submerged_bank():
+    from world.ring_landforms import Province, _island
+    grid = PlanarGrid(100, 60, 1., edge="ring")
+    noise = np.zeros(grid.inside.shape)
+
+    def feature(age, reef=False):
+        fields = Province(np.full_like(noise, -3.), noise.copy(), noise.copy(), noise.copy())
+        _island(grid, fields, noise, np.random.default_rng(1), (0., 0.), 12., 6., .6, age, reef)
+        return fields
+
+    young, old, reef = feature(0.), feature(1.), feature(1., True)
+    assert young.uplift.max() > 2 * old.uplift.max() > 10 * reef.uplift.max()
+    assert reef.crust[30, 50] < 0 < reef.crust.max()
+    assert np.count_nonzero((reef.shelf == 1) & (reef.crust < 0)) > 20
+
+
+@pytest.mark.parametrize("form", ["archipelago", "isles"])
+def test_archipelagos_have_large_islands_among_small_islets(form):
+    from tools.ring_land_variety import measure
+    ratios = [measure((form, 12000, 2000, seed, 120))["island_area_ratio"]
+              for seed in range(1, 7)]
+    assert statistics.median(r for r in ratios if r is not None) > 4
+
 
 @pytest.mark.parametrize("landform", ["continental", "many"])
 def test_long_continental_belts_have_several_major_mainlands_clear_of_the_walls(landform):

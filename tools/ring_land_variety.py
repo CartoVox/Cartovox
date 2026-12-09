@@ -64,14 +64,18 @@ def coastline_geometry(grid, floor, components):
     edges = ((~padded[:-2]).astype(int) + ~padded[2:] +
              ~np.roll(floor, 1, axis=1) + ~np.roll(floor, -1, axis=1))
     areas, centres = [], []
-    perimeter_sq = outlined_cells = 0
+    perimeter_sq = outlined_cells = island_perimeter_sq = outlined_island_cells = 0
     for row in components:
         y, x = row["cells"].T
         if len(x) < 4:
             continue
         if len(x) >= 16:
-            perimeter_sq += int(edges[y, x].sum()) ** 2
+            p2 = int(edges[y, x].sum()) ** 2
+            perimeter_sq += p2
             outlined_cells += len(x)
+            if row["area_km2"] < CONTINENT_MIN_AREA_KM2:
+                island_perimeter_sq += p2
+                outlined_island_cells += len(x)
         if row["area_km2"] < CONTINENT_MIN_AREA_KM2:
             areas.append(row["area_km2"])
             angle = np.angle(np.mean(np.exp(2j * np.pi * x / grid.w)))
@@ -89,6 +93,8 @@ def coastline_geometry(grid, floor, components):
             relative_variance = round(variance / float(nearest.mean()) ** 2, 4)
     return {"island_area_ratio": round(max(areas) / statistics.median(areas), 3) if len(areas) >= 2 else None,
             "outline_p2_area": round(perimeter_sq / outlined_cells, 3) if outlined_cells else None,
+            "island_outline_p2_area": (round(island_perimeter_sq / outlined_island_cells, 3)
+                                       if outlined_island_cells else None),
             "spacing_variance_km2": spacing_variance, "spacing_cv2": relative_variance}
 
 
@@ -171,6 +177,7 @@ def summarise(rows):
             "continents": median("continents"),
             "island_area_ratio": median("island_area_ratio"),
             "outline_p2_area": median("outline_p2_area"),
+            "island_outline_p2_area": median("island_outline_p2_area"),
             "spacing_variance_km2": median("spacing_variance_km2"),
             "spacing_cv2": median("spacing_cv2"),
         }
