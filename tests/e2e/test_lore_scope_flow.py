@@ -9,7 +9,7 @@ its category and on the Overview; and a realm's history written from the
 realm's own page, kept through a rebuild.
 """
 
-from compendium_helpers import open_compendium_section
+from compendium_helpers import open_compendium_section, open_gazetteer_entry
 import json
 
 import pytest
@@ -96,24 +96,23 @@ def test_a_generated_realms_history_is_written_from_its_page_and_kept_through_a_
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    codex_view(page, "realms")
+    land = open_gazetteer_entry(page, "realms:C1", "Westreach")
     content = page.locator("#dossier-content")
-    heading = content.get_by_role("heading", name="Westreach")
-    # The shared provenance words (Delta V5): Suggested, Your canon.
-    expect(heading.locator(".codex-provenance")).to_have_text("Suggested")
-    heading.get_by_role("button", name="Edit Westreach", exact=True).click()
+    land.locator('header [data-dossier-edit="realms:C1"]').first.click()
 
     editor = page.get_by_role("dialog", name="Edit Westreach")
+    realm_group = editor.locator('[data-edit-section="realm"]')
+    if realm_group.get_attribute("open") is None:
+        realm_group.locator(":scope > summary").click()
     history = editor.get_by_label("History", exact=True)
-    expect(history).to_be_focused()
     history.fill("The harbour council was founded by exiles from the drowned east.")
     editor.get_by_role("button", name="Save", exact=True).click()
     expect(editor).to_have_count(0, timeout=30000)
     # The save is a step the Lore editor's Undo takes back.
     expect(page.locator("#le-undo")).to_be_enabled()
-    heading = content.get_by_role("heading", name="Westreach")
-    expect(heading.locator(".codex-provenance")).to_have_text("Suggested, partly your canon")
-    expect(content).to_contain_text("The harbour council was founded by exiles from the drowned east.")
+    realm_section = content.locator('[data-ms-section="realm"]')
+    expect(realm_section).to_contain_text("The harbour council was founded by exiles from the drowned east.")
+    expect(realm_section.locator('.ms-badge-authored').first).to_be_visible()
     content.screenshot(path=str(tmp_path / "realm-history.png"))
 
     # A rebuild: the forge writes the lore afresh, and the author's edits are
@@ -133,7 +132,7 @@ def test_a_generated_realms_history_is_written_from_its_page_and_kept_through_a_
     page.wait_for_function("document.getElementById('active-world-title')?.textContent?.includes('Meridian Test World')")
     page.locator("#active-world-badge").wait_for(state="hidden")
     atlas_page.open_workspace("write", "dossier")
-    codex_view(page, "realms")
+    open_gazetteer_entry(page, "realms:C1", "Westreach")
     expect(content).to_contain_text("The harbour council was founded by exiles from the drowned east.")
     expect(content).to_contain_text("Controls the western harbor, rebuilt from the seed.")
     # The realm's dossier says whose words they are.

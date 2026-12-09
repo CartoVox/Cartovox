@@ -90,13 +90,16 @@ def test_a_codex_page_heads_the_entries_the_describe_sheet_can_open():
         actions: Object.keys(edit.PAGE_ACTIONS),
       };
     """)
-    assert result["realms"] == [["realms", "realm_0", "Westreach"], ["realms", "realm_1", "Eastmark"]]
+    # Realms & geopolitics is retired into the gazetteer; no heading page
+    # decorates realms any more.
+    assert result["realms"] == []
     assert result["eras"] == [["eras", "I. Before the hearths"]]
     assert result["none"] == 0
     # Every page built from generated lore has a way to change it.
-    for view in ("overview", "notes", "realms", "cultures", "religions", "places_of_power",
+    for view in ("overview", "notes", "cultures", "religions", "places_of_power",
                  "story_hooks", "trade"):
         assert view in result["actions"]
+    assert "realms" not in result["actions"]
     assert "timeline" not in result["actions"]  # History uses the Chronicle editor commands.
 
 
@@ -223,7 +226,7 @@ def test_the_pages_are_wired_where_the_codex_renders_them():
 
 def test_compendium_uses_the_realm_editor_and_preserves_other_describe_targets():
     calls = run_app_sections({'editing': 'compendium-editing'}, """
-      const calls = [], from = {view:'realms', label:'Realms'};
+      const calls = [], from = {view:'gazetteer', label:'the Gazetteer'};
       services.gazetteerDomain = {editPage: async (id, section, origin) => {
         calls.push(['page', id, section, origin]); return id === 'realm_0';
       }};
@@ -236,7 +239,7 @@ def test_compendium_uses_the_realm_editor_and_preserves_other_describe_targets()
       await editing.openDescribeSheet({bucket:'realms', from});
       return calls;
     """)
-    origin = {'view': 'realms', 'label': 'Realms'}
+    origin = {'view': 'gazetteer', 'label': 'the Gazetteer'}
     assert calls == [
         ['page', 'realm_0', 'realm', origin], ['page', 'unmapped', 'realm', origin],
         ['view', 'descriptions'], ['sheet', 'realms', 'unmapped'],
@@ -244,38 +247,3 @@ def test_compendium_uses_the_realm_editor_and_preserves_other_describe_targets()
         ['view', 'descriptions'], ['sheet', 'trade', 'trade'],
         ['view', 'descriptions'], ['sheet', 'realms', ''],
     ]
-
-
-def test_the_realms_page_opens_the_nations_tool_to_add_or_remove_a_realm():
-    """People looked for adding and removing realms on the Compendium's Realms
-    page, which offered only descriptions; the page now leads to Nations."""
-    result = _run("""
-      function element(tag) {
-        const node = {tagName: tag.toUpperCase(), attributes: {}, children: [], textContent: '',
-          setAttribute(name, value) { this.attributes[name] = String(value); },
-          getAttribute(name) { return this.attributes[name] ?? null; },
-          append(...items) { this.children.push(...items); },
-          closest(selector) {
-            const name = selector.slice(1, -1);
-            return name in this.attributes ? this : null;
-          }};
-        return node;
-      }
-      const title = element('h1');
-      let bar = null;
-      title.after = node => { bar = node; };
-      const host = {querySelector: selector => selector === 'h1' ? title : null,
-        querySelectorAll: () => [], addEventListener(type, handler) { this.handler = handler; }};
-      const calls = [];
-      const controller = edit.create({document: {createElement: element},
-        state: {activeWorldId: 'w', activeCodexView: 'realms', activeWorldData: {lore}},
-        describe: sheet, openNations: () => calls.push('nations')});
-      controller.init(host);
-      controller.decorate(host, 'realms');
-      const nations = bar.children.find(node => node.getAttribute('data-codex-page-action') === 'open-nations');
-      host.handler({target: nations, preventDefault() {}});
-      return {labels: bar.children.map(node => node.textContent), tip: nations.getAttribute('data-tip'), calls};
-    """)
-    assert result["labels"] == ["Describe every realm", "Add or remove nations"]
-    assert "apply the rebuild" in result["tip"]
-    assert result["calls"] == ["nations"]

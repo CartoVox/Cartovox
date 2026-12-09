@@ -75,21 +75,6 @@ def test_religions_is_a_linked_page_and_cultures_no_longer_hold_creatures():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_realms_page_reads_authored_government_choices_and_escapes_origin_text():
-    result = _run(r"""
-      const controller = content.create({document:{}});
-      const realm = {id:'realm_1',name:'Refuge',capital:'Haven',culture_name:'Islanders',
-        government_type:'Fishing Guild Council',government:{origin:'custom'},
-        government_design:{display_rows:[{label:'Origin story',value:'Exiles <img src=x onerror=alert(1)>\nA new home.'},
-          {label:'Values',value:'Openness, Collective duty'}]}};
-      return controller.realms({realms:[realm]}, {});
-    """)
-    assert "Government design" in result and "Openness, Collective duty" in result
-    assert "&lt;img src=x onerror=alert(1)&gt;<br>A new home." in result
-    assert "<img src=x" not in result
-
-
-@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_codex_content_lifecycle_is_idempotent_and_explicit():
     result = _run("""
       const controller = content.create({document:{}});
@@ -583,25 +568,3 @@ def test_an_era_without_a_summary_shows_no_undefined_line():
     assert "*The plates, the rain.*" in page
     assert "## II. Unwritten\n\n- **12** — A ford is found." in page
     assert "## Untitled era" in page
-
-
-@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_realm_arms_caption_follows_the_reader_language_and_handles_old_summaries():
-    result = _run("""
-      require('./web/interface-language.js');
-      let language = 'fr';
-      globalThis.__atlasInterfaceLanguage = {
-        language: () => language,
-        t: (key, values) => key.replace(/\u007b(\\w+)\u007d/g, (_, k) => values[k]),
-      };
-      const controller = content.create({document:{}});
-      const realm = {id:'realm_1', name:'Refuge'};
-      const arms = {id:realm.id, path:'arms/realm_1.svg', blazon:'Azure.', blazons:{fr:'D’azur.'}};
-      const caption = () => controller.realms({realms:[realm]}, {id:'w', summary:{arms:[arms]}}).figures[0].caption;
-      const french = caption();
-      language = 'en';
-      const english = caption();
-      language = 'fr'; delete arms.blazons;
-      return [french, english, caption()];
-    """)
-    assert result == ["Arms of Refuge: D’azur.", "Arms of Refuge: Azure.", "Arms of Refuge: Azure."]

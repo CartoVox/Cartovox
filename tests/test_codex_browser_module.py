@@ -262,6 +262,7 @@ def test_gazetteer_view_and_names_without_a_lore_page_route_to_the_gazetteer():
         primeGazetteer: () => events.push(['prime']),
         resolveGazetteer: title => known[String(title).toLowerCase()] || null,
         openGazetteer: id => events.push(['open', id]),
+        openGazetteerName: title => events.push(['open-name', title]),
       });
       controller.openArticle('Old Kingdom');
       const realmView = state.activeCodexView;
@@ -274,12 +275,30 @@ def test_gazetteer_view_and_names_without_a_lore_page_route_to_the_gazetteer():
       controller.render();
       return { realmView, powerView, events, searched: state.codexSearchQuery, content: content.innerHTML };
     """)
-    assert result["realmView"] == "realms" and result["powerView"] == "places_of_power"
+    assert result["realmView"] == "overview" and result["powerView"] == "places_of_power"
     assert result["events"] == [
-        ["prime"], ["open", "cities:C1"], ["open", "rivers:R1"], ["prime"], ["prime"], ["prime"], ["render-gazetteer"],
+        ["open-name", "Old Kingdom"], ["open", "cities:C1"], ["open", "rivers:R1"],
+        ["prime"], ["prime"], ["prime"], ["render-gazetteer"],
     ]
     assert result["searched"] == "nowhere named"
     assert result["content"] == ""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_retired_realms_view_opens_the_gazetteers_realm_shelf():
+    result = _run("""
+      const events = [];
+      const state = { activeCodexView: 'overview', activeWorldData: { lore: { realms: [] } } };
+      const controller = codex.create({
+        document: { querySelectorAll() { return []; } }, state,
+        elements: { dossierContent: { replaceChildren() {}, addEventListener() {}, contains() { return true; } } },
+        switchTab: tab => events.push(['tab', tab]),
+        browseGazetteerKind: kind => events.push(['browse', kind]),
+      });
+      controller.openView('realms');
+      return { view: state.activeCodexView, events };
+    """)
+    assert result == {"view": "gazetteer", "events": [["tab", "dossier"], ["browse", "realms"]]}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

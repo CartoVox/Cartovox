@@ -5,7 +5,7 @@ locked with that meaning."""
 import json
 import re
 
-from compendium_helpers import open_compendium_section
+from compendium_helpers import open_compendium_section, open_gazetteer_entry
 from test_write_flow import _open_lore_section
 import pytest
 from playwright.sync_api import expect
@@ -163,7 +163,7 @@ def test_inline_rename_saves_the_suggestion_meaning_on_the_same_page(atlas_page)
     _seed_vahlen_name(world)
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
-    open_compendium_section(page, "realms")
+    land = open_gazetteer_entry(page, "realms:C1", "Westreach")
     page.get_by_role("button", name="Rename the realm Westreach", exact=True).click()
     form = page.locator(".codex-rename-form")
     form.get_by_role("button", name="Suggest names", exact=True).click()
@@ -172,10 +172,10 @@ def test_inline_rename_saves_the_suggestion_meaning_on_the_same_page(atlas_page)
     chosen = first.locator("h3").inner_text()
     first.get_by_role("button", name="Put in name field").click()
     expect(form.get_by_role("textbox", name="New name", exact=True)).to_have_value(chosen)
-    expect(page.get_by_role("heading", name="Realms and geopolitics", exact=True)).to_be_visible()
+    expect(land.locator("header h3")).to_contain_text("Westreach")
     form.get_by_role("button", name="Save", exact=True).click()
     expect(page.get_by_role("button", name=f"Rename the realm {chosen}", exact=True)).to_be_visible()
-    expect(page.get_by_role("heading", name="Realms and geopolitics", exact=True)).to_be_visible()
+    expect(land.locator("header h3")).to_contain_text(chosen)
     kept = json.loads((world / "name_choices.json").read_text())["entities"]["realms:C1"]
     assert kept["selected"] == chosen and kept["meaning"]
     atlas_page.finish_label_refresh()
@@ -287,9 +287,9 @@ def test_lore_description_name_insertion_keeps_other_draft_edits(atlas_page):
     active_map = page.locator("#active-map-img")
     initial_map = active_map.get_attribute("src")
     atlas_page.open_workspace("write", "dossier")
-    open_compendium_section(page, "realms")
-    page.get_by_role("button", name="Edit Westreach", exact=True).click()
+    open_compendium_section(page, "descriptions")
     content = page.locator("#dossier-content")
+    content.get_by_label("Find", exact=True).fill("Westreach")
     history = content.get_by_label("History for Westreach", exact=True)
     history.fill("The keeper UNKNOWN returns.")
     history.evaluate("node => node.setSelectionRange(11, 18)")

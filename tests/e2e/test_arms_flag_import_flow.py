@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
-from compendium_helpers import open_compendium_section
+from compendium_helpers import open_gazetteer_entry
 from test_write_flow import _open_lore_section
 
 pytestmark = pytest.mark.e2e
@@ -62,8 +62,8 @@ def test_a_realm_imports_arms_shows_them_and_goes_back(atlas_page, tmp_path):
     facts = [fact for section in dossier['sections'] for fact in section.get('facts') or []]
     assert not any(fact.get('label') == 'Arms' for fact in facts)
     # The Compendium's realm page shows it too.
-    open_compendium_section(page, 'realms')
-    picture = page.locator('#dossier-content img[alt="Arms of Westreach"]')
+    open_gazetteer_entry(page, 'realms:C1', 'Westreach')
+    picture = page.locator('#dossier-content img[alt="Arms of Westreach"]').first
     expect(picture).to_be_visible()
     assert picture.evaluate('async image => { await image.decode(); return image.naturalWidth > 0; }')
 
@@ -112,8 +112,8 @@ def test_a_realm_imports_a_flag_exports_it_and_returns_to_the_design(atlas_page,
     assert b'fill="#1f4f8f"' in (tmp_path / 'imported-flag.svg').read_bytes()
     with Image.open(tmp_path / 'imported-flag.png') as picture:
         assert picture.size == (90, 60)
-    open_compendium_section(page, 'realms')
-    flag = page.locator('#dossier-content img[alt="Flag of Westreach"]')
+    open_gazetteer_entry(page, 'realms:C1', 'Westreach')
+    flag = page.locator('#dossier-content img[alt="Flag of Westreach"]').first
     expect(flag).to_be_visible()
     assert flag.evaluate('async image => { await image.decode(); return image.naturalWidth > 0; }')
 

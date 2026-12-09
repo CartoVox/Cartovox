@@ -617,6 +617,25 @@ def test_realm_dossier_lists_its_settlements_geography_and_alternatives(world: P
     assert not stories.get("story", set()) & stories["story-capital"]
 
 
+def test_a_realm_page_carries_its_flag_and_asks_about_an_unwritten_ruler(world: Path):
+    path = world / "world_summary.json"
+    summary = json.loads(path.read_text())
+    summary["flags"] = [{"id": "realm_1", "name": "Kingdom of the Vale",
+                         "path": "flags/realm_1.svg", "png": "flags/realm_1.png"}]
+    path.write_text(json.dumps(summary))
+    (world / "flags").mkdir()
+    (world / "flags" / "realm_1.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    (world / "flags" / "realm_1.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    dossier = build_gazetteer_entry(str(world), "realms:C1")
+    flag = next(row for row in dossier["figures"] if row["kind"] == "flag")
+    assert flag["path"] == "flags/realm_1.svg"
+    assert flag["insert_path"] == "flags/realm_1.png"
+    assert str(flag["label"]) == "Flag of Kingdom of the Vale"
+    people = _facts(dossier, "people")
+    assert people["Author prompt:"]["status"] == "prompt"
+    assert people["Author prompt:"]["value"] == "What demeanor and private aim should this ruler carry?"
+
+
 def test_realm_lake_area_is_saved_area_and_legacy_counts_are_not_guessed(world: Path):
     legacy = _facts(build_gazetteer_entry(str(world), "realms:C1"), "geography")
     assert legacy["Lakes"]["value"] == "12 mapped cells of standing water (area not recorded)"

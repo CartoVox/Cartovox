@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 from playwright.sync_api import expect
 
-from compendium_helpers import open_compendium_section
+from compendium_helpers import open_gazetteer_entry
 
 pytestmark = pytest.mark.e2e
 WORLD_ID = 'world_professionalization'
@@ -127,8 +127,8 @@ def test_flag_preview_save_reopen_download_remove_and_undo(atlas_page, tmp_path)
     assert ET.parse(tmp_path / 'flag.svg').getroot().get('viewBox') == '0 0 400 200'
     with Image.open(tmp_path / 'flag.png') as image:
         assert image.size == (1200, 600)
-    open_compendium_section(page, 'realms')
-    picture = page.locator('#dossier-content img[alt="Flag of Westreach"]')
+    open_gazetteer_entry(page, 'realms:C1', 'Westreach')
+    picture = page.locator('#dossier-content img[alt="Flag of Westreach"]').first
     expect(picture).to_be_visible()
     assert picture.evaluate('async image => { await image.decode(); return image.naturalWidth > 0; }')
     hidden_arms = []

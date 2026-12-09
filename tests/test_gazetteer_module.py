@@ -493,7 +493,23 @@ def test_crumbs_pager_kinds_and_a_to_z_render_their_links():
     assert 'data-gazetteer-kind="realms">Realm<small>4</small>' in result["kinds"]
     assert 'data-gazetteer-kind="world"' not in result["kinds"]
     assert result["az"].count('data-gazetteer-letter=') == 4 and 'Realm, A to Z' in result["az"]
+    assert 'data-gazetteer-az-filter' in result["az"]
+    assert '<details class="gazetteer-az-letter"' in result["az"]
     assert 'data-gazetteer-id="realms:C1"' in result["history"]
+
+
+def test_realm_flags_and_arms_are_the_only_decorations_a_page_may_load():
+    result = _run("""
+        return {
+          flag: gazetteer.figureUrl('w1', 'flags/realm_0.svg'),
+          arms: gazetteer.figureUrl('w1', 'arms/realm_0.svg'),
+          elsewhere: gazetteer.figureUrl('w1', 'flags/../secret.svg'),
+          import: gazetteer.figureUrl('w1', 'flags/imported/realm_0.svg'),
+        };
+    """)
+    assert result["flag"] == "/api/worlds/w1/file/flags/realm_0.svg"
+    assert result["arms"] == "/api/worlds/w1/file/arms/realm_0.svg"
+    assert result["elsewhere"] is None and result["import"] is None
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

@@ -5,7 +5,7 @@ import pytest
 from playwright.sync_api import expect
 
 from clipped_text import CANDIDATES, SCAN, format_rows
-from compendium_helpers import open_compendium_section
+from compendium_helpers import open_compendium_section, open_gazetteer_entry
 
 pytestmark = pytest.mark.e2e
 
@@ -67,26 +67,33 @@ def test_lands_map_and_area_preview_have_distinct_destinations(atlas_page):
 def test_realm_has_one_edit_for_the_realm_and_its_questions(atlas_page):
     page = _open(atlas_page)
     content = page.locator('#dossier-content')
-    open_compendium_section(page, 'realms')
+    land = open_gazetteer_entry(page, 'realms:C1', 'Westreach')
     expect(content.get_by_text('What demeanor and private aim', exact=False).first).to_be_visible()
-    westreach = content.locator('[data-codex-edit-id="realm_0"]')
+    westreach = land.locator('header [data-dossier-edit="realms:C1"]').first
     expect(westreach).to_have_count(1)
     westreach.click()
     editor = page.get_by_role('dialog', name='Edit Westreach')
+    realm_group = editor.locator('[data-edit-section="realm"]')
+    if realm_group.get_attribute('open') is None:
+        realm_group.locator(':scope > summary').click()
     expect(editor.get_by_label('Ruler’s secret', exact=True)).to_be_visible()
     expect(editor.locator('[data-edit-section="armies"] > summary')).to_be_visible()
-    editor.get_by_role('button', name='Back to Realms').click()
+    editor.get_by_role('button', name='Back to Westreach').click()
     expect(westreach).to_be_focused()
 
-    eastmark = content.get_by_role('button', name='Edit Eastmark')
+    land = open_gazetteer_entry(page, 'realms:C2', 'Eastmark')
+    eastmark = land.locator('header [data-dossier-edit="realms:C2"]').first
     expect(eastmark).to_have_count(1)
     eastmark.click()
     editor = page.get_by_role('dialog', name='Edit Eastmark')
+    realm_group = editor.locator('[data-edit-section="realm"]')
+    if realm_group.get_attribute('open') is None:
+        realm_group.locator(':scope > summary').click()
     editor.get_by_label('Ruler’s secret', exact=True).fill('Keep the eastern road open.')
     editor.get_by_role('button', name='Save', exact=True).click()
     expect(editor).to_have_count(0)
     expect(content).to_contain_text('Keep the eastern road open.', timeout=30000)
-    eastmark.click()
+    land.locator('header [data-dossier-edit="realms:C2"]').first.click()
     expect(editor.get_by_label('Ruler’s secret', exact=True)).to_have_value('Keep the eastern road open.')
 
 

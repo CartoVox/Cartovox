@@ -1,7 +1,7 @@
 """The desktop Compendium keeps its real navigation and editing workflows."""
 import json
 import pytest
-from compendium_helpers import open_compendium_section, open_compendium_transfers
+from compendium_helpers import open_compendium_section, open_compendium_transfers, open_gazetteer_entry
 
 pytestmark = pytest.mark.e2e
 
@@ -16,9 +16,9 @@ def open_desk(atlas_page):
 
 def test_section_finder_preserves_all_routes_and_the_original_text_search(atlas_page):
     page = open_desk(atlas_page)
-    assert page.locator('.codex-nav-link').count() == 26
+    assert page.locator('.codex-nav-link').count() == 25
     original = page.locator('.codex-nav-link').evaluate_all('(links) => links.map(link => link.dataset.view)')
-    assert len(set(original)) == 26 and 'charts' in original and 'maps' in original
+    assert len(set(original)) == 25 and 'charts' in original and 'maps' in original and 'realms' not in original
     finder = page.locator('#compendium-section-search')
     finder.fill('Lexicon')
     assert page.locator('.compendium-section-status').inner_text() == '1 section found'
@@ -88,18 +88,18 @@ def test_section_navigation_starts_at_the_top(atlas_page):
     page = open_desk(atlas_page)
     page.set_viewport_size({'width': page.viewport_size['width'], 'height': 600})
     content = page.locator('#dossier-content')
-    # A short window makes the fixture's real Realms page overflow.
-    open_compendium_section(page, 'realms')
-    content.locator('h1').wait_for(state='visible')
+    # A short window makes the fixture's real realm page overflow.
+    open_gazetteer_entry(page, 'realms:C1', 'Westreach')
+    content.locator('.gazetteer-article h3').wait_for(state='visible')
     content.evaluate('el => { el.scrollTop = 250; }')
     assert content.evaluate('el => el.scrollTop') > 100
     open_compendium_section(page, 'lands')
     page.wait_for_function("document.querySelector('#dossier-content').scrollTop === 0")
-    open_compendium_section(page, 'realms')
+    open_compendium_section(page, 'gazetteer')
     content.evaluate('el => { el.scrollTop = 250; }')
     assert content.evaluate('el => el.scrollTop') > 100
     # Reselecting the same page should also return to its heading.
-    open_compendium_section(page, 'realms')
+    open_compendium_section(page, 'gazetteer')
     page.wait_for_function("document.querySelector('#dossier-content').scrollTop === 0")
 
 

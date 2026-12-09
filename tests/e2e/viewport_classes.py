@@ -510,6 +510,7 @@ LOGIC = frozenset({
     "test_reader_packet_flow.py",
     "test_realm_arms_flow.py",
     "test_realms_you_choose_flow.py",
+    "test_realm_lists_flow.py",
     "test_rebuild_drafts_flow.py",
     "test_rebuild_follow_flow.py",
     "test_rebuild_mentions_flow.py",
