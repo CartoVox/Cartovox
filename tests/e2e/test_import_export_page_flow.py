@@ -168,7 +168,6 @@ def test_body_picker_localizes_and_exports_the_submitted_ring(atlas_page):
     from urllib.parse import parse_qs, urlsplit
 
     page = _page(atlas_page)
-    atlas_page.open_workspace("world", "atlas")
     # The fixture supplies the saved terrain. Give the picker a planet and a ring
     # and inspect the request before it reaches that single-body fixture.
     page.evaluate("""() => {
@@ -180,17 +179,40 @@ def test_body_picker_localizes_and_exports_the_submitted_ring(atlas_page):
     }""")
     page.route("**/export/heightmap?*", lambda route: route.fulfill(
         status=200, content_type="image/png", body=b""))
-    page.locator("#btn-open-import-export-atlas").click()
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#export-intent-engine").click()
+    page.locator('[data-export-format="btn-dl-layer-zip"]').click()
     dialog = page.locator("#import-export-page")
     picker = dialog.get_by_role("combobox", name="Zu exportierender Himmelskörper")
     expect(picker).to_have_value("planet")
     expect(picker).to_have_attribute("data-tip", re.compile("Habitatring"))
     picker.select_option("halo")
-    for kind in dialog.locator("input[data-kind]:checked").all():
-        kind.uncheck()
+    for layer in dialog.locator('input[name="layer"]:checked').all():
+        layer.uncheck()
     dialog.locator('[data-kind="heightmap"]').check()
     with page.expect_request("**/export/heightmap?*") as request:
         dialog.locator("#export-layers-download").click()
     assert parse_qs(urlsplit(request.value.url).query)["ring"] == ["halo"]
     expect(dialog).to_be_hidden()
     assert not page.evaluate("AtlasImportExport.selectedBody()")
+
+
+@pytest.mark.viewports("desktop", reason="World and the original file forms are different workspaces")
+def test_file_imports_show_their_status_and_retry_controls_from_world(atlas_page):
+    page = _page(atlas_page)
+    for kind, status in (("scrivener", "#writing-import-status"), ("ellipsus", "#writing-import-status"),
+                         ("obsidian", "#vault-sync-status"), ("recipe", "#settings-recipe-status")):
+        atlas_page.open_workspace("world", "atlas")
+        page.locator("#btn-open-import-export-atlas").click()
+        dialog = page.locator("#import-export-page")
+        row = dialog.locator(".import-export-kind").filter(has=page.locator(f'[data-kind="{kind}"]'))
+        with page.expect_file_chooser() as chooser:
+            row.get_by_role("button").click()
+        if kind == "recipe":
+            chooser.value.set_files({"name": "draft.json", "mimeType": "application/json", "buffer": b"{"})
+            expect(page.locator(status)).to_have_text("That file is not valid JSON.")
+        else:
+            chooser.value.set_files([])
+            if kind in ("scrivener", "ellipsus"):
+                expect(page.locator("#writing-import-source")).to_have_value(kind)
+        expect(page.locator(status)).to_be_visible()

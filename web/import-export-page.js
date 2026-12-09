@@ -36,7 +36,7 @@
         continue;
       }
       if (box.dataset.exportFocus === 'manuscript-export') {
-        root.AtlasImportExportWriting('chapter-export');
+        root.AtlasImportExportDestination('chapter-export');
         continue;
       }
       if (box.dataset.exportUrl) {
@@ -140,9 +140,15 @@
     host?.close();
     queueMicrotask(() => {
       const kind = button.closest('.import-export-kind')?.querySelector('[data-kind]')?.dataset.kind;
-      if (kind === 'lexicon' || kind === 'manuscript') root.AtlasImportExportWriting(kind === 'lexicon' ? kind : 'chapter-import');
-      else if (button.dataset.importTarget) doc.getElementById(button.dataset.importTarget)?.click();
-      else doc.querySelector(button.dataset.importSelector)?.click();
+      if (kind === 'lexicon' || kind === 'manuscript') root.AtlasImportExportDestination(kind === 'lexicon' ? kind : 'chapter-import');
+      else {
+        // Open the native file chooser while this click still has user
+        // activation. Its result and any retry instructions belong on the
+        // original import form, even when the author started on the map.
+        if (button.dataset.importTarget) doc.getElementById(button.dataset.importTarget)?.click();
+        else doc.querySelector(button.dataset.importSelector)?.click();
+        if (button.dataset.importSurface) root.AtlasImportExportDestination(button.dataset.importSurface);
+      }
     });
   });
 

@@ -523,7 +523,7 @@
             ticks, clearLayers: true, returnFocus: opener.id || '',
           });
         });
-        globalThis.AtlasImportExportWriting = openWritingTransfer;
+        globalThis.AtlasImportExportDestination = openTransferDestination;
         globalThis.AtlasImportExportWorld = () => state.activeWorldId || '';
         globalThis.AtlasImportExportRingSystem = () => state.activeWorldData?.ring_system || null;
         listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
@@ -1054,9 +1054,9 @@
           && !kindChoices().some(input => input.checked);
       }
 
-      async function openWritingTransfer(destination) {
+      async function openTransferDestination(destination) {
         try {
-          await context.openWritingTransfer(destination);
+          await context.openTransferDestination(destination);
         } catch (error) {
           if (error.name !== 'AbortError') announce('unavailable', t('Import and export'), error.message);
         }

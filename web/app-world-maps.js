@@ -180,9 +180,19 @@
           exportWorld: () => services.mapExportsDomain.saveOnScreenIfAvailable(),
         });
         return window.AtlasMapExports.create({
-          openWritingTransfer: destination => destination === 'lexicon'
-            ? actions.openCodexView('lexicon')
-            : services.makeGuidesDomain.openBookTransfer(destination),
+          async openTransferDestination(destination) {
+            if (destination === 'recipes') {
+              await actions.openAdvancedSettings({ group: 'recipes' });
+            } else if (destination === 'compendium') {
+              await actions.switchTab('dossier');
+              const transfers = document.getElementById('compendium-transfers');
+              if (transfers) transfers.open = true;
+            } else if (destination === 'lexicon') {
+              await actions.openCodexView('lexicon');
+            } else {
+              await services.makeGuidesDomain.openBookTransfer(destination);
+            }
+          },
           requestConfirmation: actions.requestConfirmation,
           holdWorldDrawing: worldId => services.generationRunnerDomain.holdDrawing(worldId),
           followJob: worldId => actions.pollGenerationLogs(worldId, { kind: 'resimulate' }),
