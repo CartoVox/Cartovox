@@ -67,8 +67,10 @@
     return cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] >= 0 ? [a, b, c] : [a, c, b];
   }
 
-  /* Interleaved mesh for one concentric ring at radius R and axial width W. */
-  function buildRingMesh(radius, width, hullRadius, wallInset, segments = DEFAULT_SEGMENTS) {
+  /* Interleaved mesh for one concentric ring at radius R and axial width W.
+     In 'outside' orbital-ring mode (outerGround=true), the outer deck wears
+     the inhabited map (PART.ground) and the inner face is the dark underside. */
+  function buildRingMesh(radius, width, hullRadius, wallInset, segments = DEFAULT_SEGMENTS, outerGround = false) {
     const points = [];
     const triangles = [];
     const half = width * 0.5;
@@ -94,8 +96,10 @@
     const outward = (x, z) => [x, 0, z];
     const up = () => [0, 1, 0];
     const down = () => [0, -1, 0];
-    join(pushLoop(radius, half, inward, 0, PART.ground), pushLoop(radius, -half, inward, 1, PART.ground), inward);
-    join(pushLoop(hullRadius, half, outward, 0, PART.hull), pushLoop(hullRadius, -half, outward, 1, PART.hull), outward);
+    const innerPart = outerGround ? PART.hull : PART.ground;
+    const outerPart = outerGround ? PART.ground : PART.hull;
+    join(pushLoop(radius, half, inward, 0, innerPart), pushLoop(radius, -half, inward, 1, innerPart), inward);
+    join(pushLoop(hullRadius, half, outward, 0, outerPart), pushLoop(hullRadius, -half, outward, 1, outerPart), outward);
     join(pushLoop(wallInset, half, up, 0, PART.wall), pushLoop(hullRadius, half, up, 0, PART.wall), up);
     join(pushLoop(wallInset, -half, down, 1, PART.wall), pushLoop(hullRadius, -half, down, 1, PART.wall), down);
     return { points: new Float32Array(points), triangles: new Uint16Array(triangles) };
@@ -140,6 +144,7 @@
     uniform vec3 uAir;
     uniform vec3 uAccent;
     uniform float uHighlight;
+    uniform float uCloseBlend;
     uniform int uEclipsesEnabled;
     uniform int uCasterCount;
     uniform vec3 uCasterNormal[4];
@@ -243,14 +248,15 @@
         } else {
           starLit = 0.96;
         }
-        vec3 starTint = mix(vec3(1.0), uStarColour, 0.28);
-        vec3 lit = texCol * starTint * (0.82 + 0.18 * facing) * starLit;
-        float eclipse = evalEclipse();
+        vec3 starTint = mix(vec3(1.0), uStarColour, 0.28 * (1.0 - uCloseBlend * 0.7));
+        float dayLift = mix(starLit, 0.96, uCloseBlend * 0.85);
+        vec3 lit = texCol * starTint * mix(0.82 + 0.18 * facing, 1.0, uCloseBlend * 0.7) * dayLift;
+        float eclipse = evalEclipse() * (1.0 - uCloseBlend * 0.85);
         if (eclipse > 0.002) {
           vec3 dusk = mix(lit * vec3(0.18, 0.24, 0.40), vec3(0.03, 0.05, 0.12), 0.35 * eclipse);
           lit = mix(lit, dusk, eclipse);
         }
-        vec3 outCol = mix(lit, uAir * (1.0 - 0.5 * eclipse), graze * 0.30);
+        vec3 outCol = mix(lit, uAir * (1.0 - 0.5 * eclipse), graze * 0.30 * (1.0 - uCloseBlend * 0.7));
         if (uHighlight > 0.01) {
           float rimEdge = smoothstep(0.38, 0.50, abs(vUv.y - 0.5));
           outCol = mix(outCol, uAccent, (0.14 + 0.36 * rimEdge) * uHighlight);
@@ -356,6 +362,10 @@
     precision highp float;
     uniform sampler2D uMap;
     uniform int uHasMap;
+    uniform sampler2D uTile;
+    uniform vec4 uTileRect;
+    uniform float uTileMix;
+    uniform float uCloseBlend;
     uniform vec3 uEye;
     uniform vec3 uStarDir;
     uniform vec3 uStarColour;
@@ -365,18 +375,36 @@
     in vec3 vWorld;
     in vec2 vUv;
     out vec4 colour;
+    vec3 samplePlanet(vec2 uv) {
+      vec2 wrapped = vec2(fract(uv.x), clamp(uv.y, 0.0, 1.0));
+      vec3 base = uHasMap == 1
+        ? texture(uMap, wrapped).rgb
+        : vec3(0.22, 0.44, 0.58);
+      if (uTileMix > 0.001) {
+        float uSpan = max(uTileRect.z - uTileRect.x, 1e-5);
+        float vSpan = max(uTileRect.w - uTileRect.y, 1e-5);
+        float u = wrapped.x;
+        if (u < uTileRect.x && u + 1.0 <= uTileRect.z) u += 1.0;
+        if (u >= uTileRect.x && u <= uTileRect.z && wrapped.y >= uTileRect.y && wrapped.y <= uTileRect.w) {
+          vec2 tUv = vec2((u - uTileRect.x) / uSpan, (wrapped.y - uTileRect.y) / vSpan);
+          float edge = min(min(tUv.x, 1.0 - tUv.x), min(tUv.y, 1.0 - tUv.y));
+          float feather = smoothstep(0.0, 0.04, edge) * uTileMix;
+          base = mix(base, texture(uTile, tUv).rgb, feather);
+        }
+      }
+      return base;
+    }
     void main() {
       vec3 n = normalize(vNormal);
       vec3 viewDir = normalize(uEye - vWorld);
       float facing = clamp(dot(n, viewDir), 0.0, 1.0);
       float sunLit = clamp(dot(n, normalize(uStarDir)), 0.0, 1.0);
-      vec3 base = uHasMap == 1
-        ? texture(uMap, vec2(fract(vUv.x), clamp(vUv.y, 0.0, 1.0))).rgb
-        : vec3(0.22, 0.44, 0.58);
-      vec3 tint = mix(vec3(1.0), uStarColour, 0.24);
-      vec3 lit = base * tint * (0.20 + 0.90 * sunLit);
+      vec3 base = samplePlanet(vUv);
+      vec3 tint = mix(vec3(1.0), uStarColour, 0.24 * (1.0 - uCloseBlend * 0.75));
+      float light = mix(0.20 + 0.90 * sunLit, 0.96, uCloseBlend * 0.85);
+      vec3 lit = base * tint * light;
       float limb = pow(1.0 - facing, 2.8);
-      lit = mix(lit, uAirColour, limb * (0.28 + 0.34 * sunLit));
+      lit = mix(lit, uAirColour, limb * (0.28 + 0.34 * sunLit) * (1.0 - uCloseBlend * 0.72));
       if (uHighlight > 0.01) {
         lit = mix(lit, vec3(1.0, 0.92, 0.70), uHighlight * (0.14 + 0.24 * limb));
       }
@@ -514,8 +542,9 @@
     const prepared = options.prepared;
     const segments = Math.max(48, Math.min(256, Number(options.segments) || DEFAULT_SEGMENTS));
     const placeholderTex = makePlaceholderTexture(gl);
+    const outerGround = Boolean(prepared.planet && prepared.habitat_mode === 'outside');
     const ringGpu = prepared.rings.map(ring => {
-      const mesh = buildRingMesh(ring.unitRadius, ring.unitWidth, ring.hullRadius, ring.wallInset, segments);
+      const mesh = buildRingMesh(ring.unitRadius, ring.unitWidth, ring.hullRadius, ring.wallInset, segments, outerGround);
       const vao = gl.createVertexArray();
       const vbo = gl.createBuffer();
       const ibo = gl.createBuffer();
@@ -569,7 +598,7 @@
     // Central planet sphere VAO when prepared.planet is present (Planet + ring).
     let planetGpu = null;
     if (prepared.planet && planetProg) {
-      const sp = buildSphereMesh(prepared.planet.unitRadius, 48, 24);
+      const sp = buildSphereMesh(prepared.planet.unitRadius, 64, 32);
       const pVao = gl.createVertexArray();
       const pVbo = gl.createBuffer();
       const pIbo = gl.createBuffer();
@@ -591,11 +620,18 @@
         ibo: pIbo,
         indexCount: sp.triangles.length,
         texture: null,
+        tileTexture: null,
+        tileRect: [0, 0, 1, 1],
+        tileMix: 0,
         u: {
           uViewProj: pLoc('uViewProj'),
           uSpin: pLoc('uSpin'),
           uMap: pLoc('uMap'),
           uHasMap: pLoc('uHasMap'),
+          uTile: pLoc('uTile'),
+          uTileRect: pLoc('uTileRect'),
+          uTileMix: pLoc('uTileMix'),
+          uCloseBlend: pLoc('uCloseBlend'),
           uEye: pLoc('uEye'),
           uStarDir: pLoc('uStarDir'),
           uStarColour: pLoc('uStarColour'),
@@ -627,6 +663,7 @@
       uAir: rLoc('uAir'),
       uAccent: rLoc('uAccent'),
       uHighlight: rLoc('uHighlight'),
+      uCloseBlend: rLoc('uCloseBlend'),
       uEclipsesEnabled: rLoc('uEclipsesEnabled'),
       uCasterCount: rLoc('uCasterCount'),
       uCasterNormal: rLoc('uCasterNormal'),
@@ -725,7 +762,9 @@
 
       const view = M.mat4LookAt(eye, target, up);
       const effFov = aspect >= 1 ? fov : 2 * Math.atan(Math.tan(fov * 0.5) / Math.max(aspect, 0.25));
-      const near = Math.max(0.005, Math.min(0.15, M.length(M.sub(eye, target)) * 0.02));
+      const near = Number(params.near) > 0
+        ? Math.max(0.001, Number(params.near))
+        : Math.max(0.004, Math.min(0.15, M.length(M.sub(eye, target)) * 0.02));
       const far = Math.max(24, M.length(M.sub(eye, target)) * 12);
       const proj = M.mat4Perspective(effFov, aspect, near, far);
       const viewProj = M.mat4Multiply(proj, view);
@@ -752,6 +791,7 @@
       gl.uniform3fv(ru.uAir, theme.air);
       gl.uniform3fv(ru.uAccent, theme.accent);
       gl.uniform1i(ru.uEclipsesEnabled, eclipsesEnabled ? 1 : 0);
+      gl.uniform1f(ru.uCloseBlend, M.clamp(Number(params.ringCloseBlend) || 0, 0, 1));
       gl.uniform1i(ru.uMap, 0);
       gl.uniform1i(ru.uTile, 1);
 
@@ -814,6 +854,12 @@
         gl.bindTexture(gl.TEXTURE_2D, planetGpu.texture || placeholderTex);
         gl.uniform1i(pu.uMap, 0);
         gl.uniform1i(pu.uHasMap, planetGpu.texture ? 1 : 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, planetGpu.tileTexture || placeholderTex);
+        gl.uniform1i(pu.uTile, 1);
+        gl.uniform4fv(pu.uTileRect, planetGpu.tileRect);
+        gl.uniform1f(pu.uTileMix, planetGpu.tileTexture ? planetGpu.tileMix : 0);
+        gl.uniform1f(pu.uCloseBlend, M.clamp(Number(params.planetCloseBlend) || 0, 0, 1));
         gl.depthMask(true);
         gl.disable(gl.BLEND);
         gl.enable(gl.CULL_FACE);
@@ -907,6 +953,18 @@
         if (planetGpu.texture) gl.deleteTexture(planetGpu.texture);
         planetGpu.texture = makeTexture(gl, image);
       },
+      setPlanetTile(image, rect, mix = 1) {
+        if (disposed || !planetGpu) return;
+        if (!image) {
+          if (planetGpu.tileTexture) { gl.deleteTexture(planetGpu.tileTexture); planetGpu.tileTexture = null; }
+          planetGpu.tileMix = 0;
+          return;
+        }
+        if (planetGpu.tileTexture) gl.deleteTexture(planetGpu.tileTexture);
+        planetGpu.tileTexture = makeTexture(gl, image);
+        planetGpu.tileRect = [rect.u0, rect.v0, rect.u1, rect.v1];
+        planetGpu.tileMix = M.clamp(mix, 0, 1);
+      },
       setRingTile(ringIndex, image, rect, mix = 1) {
         if (disposed || !ringGpu[ringIndex]) return;
         const entry = ringGpu[ringIndex];
@@ -953,6 +1011,7 @@
         }
         if (planetGpu) {
           if (planetGpu.texture) gl.deleteTexture(planetGpu.texture);
+          if (planetGpu.tileTexture) gl.deleteTexture(planetGpu.tileTexture);
           gl.deleteBuffer(planetGpu.vbo);
           gl.deleteBuffer(planetGpu.ibo);
           gl.deleteVertexArray(planetGpu.vao);
@@ -1111,6 +1170,7 @@
       maxFps: 30,
       setRingTexture() {},
       setPlanetTexture() {},
+      setPlanetTile() {},
       setRingTile() {},
       refreshTheme() {},
       render,

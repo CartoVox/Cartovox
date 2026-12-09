@@ -692,7 +692,7 @@
           ...flat.ring_system,
           planet: flat.ring_system.planet ? {
             ...flat.ring_system.planet,
-            sheet: `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=1024&ring=planet`,
+            sheet: `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=1600&ring=planet`,
             sheetFallback: file('01_relief.png?globe=1&ring=planet'),
           } : null,
           rings: flat.ring_system.rings.map(r => ({

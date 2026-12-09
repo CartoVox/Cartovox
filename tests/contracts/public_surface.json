@@ -2896,6 +2896,8 @@
     "id:text-input-submit": "button",
     "id:text-input-textarea": "textarea",
     "id:text-input-value": "input",
+    "id:title-dive-planet": "button",
+    "id:title-dive-ring": "button",
     "id:title-postcard": "button",
     "id:title-screen-start": "input",
     "id:title-tip-hide": "button",

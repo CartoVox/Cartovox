@@ -346,6 +346,7 @@
     let playing = null;
     let nightExport = null;
     let switchingRing = false;
+    let switchTicket = 0;
 
     function status(text, tone = '') {
       const line = el('flat-sculpt-status');
@@ -403,8 +404,8 @@
       if (putAway) el('btn-toggle-flat-world')?.focus?.({ preventScroll: true });
     }
 
-    async function selectRing(ringId, { worldId: expectedWorld = systemWorld?.id, restoreTab = true, keepSystemClosed = false } = {}) {
-      if (!systemWorld?.id || systemWorld.id !== expectedWorld || switchingRing) return false;
+    async function selectRing(ringId, { worldId: expectedWorld = systemWorld?.id, restoreTab = true, keepSystemClosed = false, force = false } = {}) {
+      if (!systemWorld?.id || systemWorld.id !== expectedWorld || (switchingRing && !force)) return false;
       const system = card?.ring_system || systemWorld?.ring_system;
       if (!system) return false;
       const sysView = win.AtlasRingSystemView?.instance;
@@ -412,19 +413,22 @@
         if (!keepSystemClosed && sysView?.isOpen?.()) sysView.close({ revealCard: true });
         return true;
       }
+      const ticket = ++switchTicket;
       switchingRing = true;
       renderRingPicker();
       const targetWorldId = systemWorld.id;
       try {
+        bridge()?.abortPendingOpen?.();
         const response = await win.fetch(`/api/worlds/${encodeURIComponent(targetWorldId)}/ring-system`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ active_ring_id: ringId }),
         });
         const body = await response.json().catch(() => ({}));
+        if (ticket !== switchTicket) return false;
         if (!response.ok) {
           status(say(body.i18n?.error, body.error) || t('Could not switch to that ring.'), 'error');
-          return;
+          return false;
         }
         if (systemWorld?.id !== targetWorldId) return false;
         if (!keepSystemClosed && sysView?.isOpen?.()) {
@@ -433,10 +437,12 @@
         await bridge()?.reloadWorld?.(targetWorldId, { restoreTab });
         return systemWorld?.id === targetWorldId && (card?.ring_system || systemWorld?.ring_system)?.active_ring_id === ringId;
       } catch (_error) {
-        status(t('Could not switch to that ring.'), 'error');
+        if (ticket === switchTicket) status(t('Could not switch to that ring.'), 'error');
       } finally {
-        switchingRing = false;
-        renderRingPicker();
+        if (ticket === switchTicket) {
+          switchingRing = false;
+          renderRingPicker();
+        }
       }
     }
 

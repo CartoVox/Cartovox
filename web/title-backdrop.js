@@ -158,6 +158,136 @@
     let disposing = 0;
     let audio = null;
     let zoomFor = '';
+    let diveTarget = 'ring';
+    let diveWorldId = '';
+    let pointerAim = null;
+    const diveGroup = doc.getElementById?.('title-dive-target') || null;
+    const divePlanetBtn = doc.getElementById?.('title-dive-planet') || null;
+    const diveRingBtn = doc.getElementById?.('title-dive-ring') || null;
+
+    function isPlanetRing(world) {
+      return Boolean(
+        world?.ring
+        && !world?.torus
+        && world?.ringSystem?.planet
+        && Array.isArray(world?.ringSystem?.rings)
+        && world.ringSystem.rings.length >= 1,
+      );
+    }
+
+    function defaultPlanetRingSpot(world, target = diveTarget) {
+      if (target === 'planet') return { lat: 0, lon: -90, ringId: 'planet', isPlanet: true };
+      const ringId = world?.ringSystem?.primary_ring_id || world?.ringSystem?.rings?.[0]?.id || 'ring-1';
+      return { fx: 0.5, fy: 0.5, ringId, isPlanet: false };
+    }
+
+    function pickRestingPlanetRing(world, event) {
+      const M = win.CartoVoxRingSystemMath;
+      const Ring = win.CartoVoxTitleRing;
+      if (!isPlanetRing(world) || !M || !event) return null;
+      const rect = preview.getBoundingClientRect?.();
+      if (!rect?.width || !rect?.height) return null;
+      const ndcX = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      const ndcY = -(((event.clientY - rect.top) / rect.height) * 2 - 1);
+      const prepared = M.prepareSystem(world.ringSystem);
+      if (!prepared?.planet) return null;
+      const day = ring?.day?.() ?? 0;
+      const yaw = ring?.angle?.() ?? angle;
+      const dist = Ring?.SYSTEM_DISTANCE || 3.85;
+      const pitch = Ring?.SYSTEM_PITCH || 0.56;
+      const eye = [
+        dist * Math.cos(pitch) * Math.sin(yaw),
+        dist * Math.sin(pitch),
+        dist * Math.cos(pitch) * Math.cos(yaw),
+      ];
+      const fov = Ring?.FOV || 0.56;
+      const aspect = rect.width / rect.height;
+      const effFov = aspect >= 1 ? fov : 2 * Math.atan(Math.tan(fov * 0.5) / Math.max(aspect, 0.25));
+      const ray = M.cameraRay(eye, [0, 0, 0], [0, 1, 0], effFov, aspect, ndcX, ndcY);
+      const states = M.evaluateSystem(prepared, day, { includeSpin: true });
+      const pHit = M.pickPlanet(ray.origin, ray.direction, prepared.planet.unitRadius);
+      const rHit = M.pickRing(ray.origin, ray.direction, prepared, states);
+      if (pHit && (!rHit || pHit.t < rHit.distance)) {
+        const pDay = Number(prepared.planet.day_length_hours) || 24;
+        const spin = (day * 24 / Math.max(pDay, 0.5)) * (Math.PI * 2) * 0.08;
+        const n = M.normalize(pHit.point);
+        const lat = Math.asin(Math.max(-1, Math.min(1, n[1]))) * 180 / Math.PI;
+        const lon = (((Math.atan2(n[0], n[2]) - spin) * 180 / Math.PI + 180) % 360 + 360) % 360 - 180;
+        return { targetBody: 'planet', ringId: 'planet', isPlanet: true, lat, lon };
+      }
+      if (rHit) {
+        return { targetBody: 'ring', ringId: rHit.id, isPlanet: false, fx: rHit.fx, fy: rHit.fy };
+      }
+      return null;
+    }
+
+    function applyRestingHighlight(hovered = null) {
+      if (!ring?.setHighlight || !isPlanetRing(title.world())) return;
+      if (hovered) {
+        ring.setHighlight({
+          planetHovered: hovered.targetBody === 'planet',
+          hoveredIndex: hovered.targetBody === 'ring' ? 0 : -1,
+          selectedIndex: diveTarget === 'ring' ? 0 : -1,
+        });
+      } else {
+        ring.setHighlight({
+          planetHovered: diveTarget === 'planet',
+          hoveredIndex: -1,
+          selectedIndex: diveTarget === 'ring' ? 0 : -1,
+        });
+      }
+    }
+
+    function setDiveTarget(next, { announce = false } = {}) {
+      diveTarget = next === 'planet' ? 'planet' : 'ring';
+      const world = title.world();
+      if (!isPlanetRing(world)) return;
+      screen.dataset.titleDiveTarget = diveTarget;
+      divePlanetBtn?.setAttribute?.('aria-pressed', String(diveTarget === 'planet'));
+      diveRingBtn?.setAttribute?.('aria-pressed', String(diveTarget === 'ring'));
+      applyRestingHighlight();
+      if (announce) {
+        const name = diveTarget === 'planet'
+          ? (world.ringSystem.planet.name || t('Planet'))
+          : (world.ringSystem.rings[0]?.name || t('Ring'));
+        const status = doc.getElementById?.('title-zoom-status');
+        if (status) status.textContent = t('Dive target: {name}', { name });
+      }
+    }
+
+    function syncDiveTarget(world = title.world()) {
+      const paired = isPlanetRing(world);
+      screen.classList.toggle('has-dive-target', paired);
+      if (!diveGroup) return;
+      diveGroup.hidden = !paired;
+      if (!paired) {
+        delete screen.dataset.titleDiveTarget;
+        diveWorldId = '';
+        pointerAim = null;
+        return;
+      }
+      if (diveWorldId !== world.id) {
+        diveWorldId = world.id;
+        diveTarget = world.ringSystem.active_ring_id === 'planet' ? 'planet' : 'ring';
+      }
+      const pName = String(world.ringSystem.planet?.name || '').trim() || t('Planet');
+      const rName = String(world.ringSystem.rings?.[0]?.name || '').trim() || t('Ring');
+      if (divePlanetBtn) {
+        divePlanetBtn.removeAttribute?.('data-i18n');
+        divePlanetBtn.setAttribute?.('data-i18n-live', '');
+        divePlanetBtn.textContent = pName;
+        divePlanetBtn.dataset.tip = t('Aim the title dive and map opening at the central planet {name}.', { name: pName });
+        divePlanetBtn.removeAttribute?.('title');
+      }
+      if (diveRingBtn) {
+        diveRingBtn.removeAttribute?.('data-i18n');
+        diveRingBtn.setAttribute?.('data-i18n-live', '');
+        diveRingBtn.textContent = rName;
+        diveRingBtn.dataset.tip = t('Aim the title dive and map opening at the habitat ring {name}.', { name: rName });
+        diveRingBtn.removeAttribute?.('title');
+      }
+      setDiveTarget(diveTarget);
+    }
 
     /* --- the planet: the last world ---------------------------------------- */
     /* Only a globe world is wrapped round the planet, in its own texture;
@@ -218,6 +348,7 @@
       else if (globe) wrap(texture(world), world);
       else planet().catch(() => {});
       describePreview();
+      syncDiveTarget(world);
       showRing(world).catch(() => dropRing());
     }
 
@@ -467,6 +598,7 @@
             screen.classList.add('has-ring');
             screen.dataset.titleRingCount = String(world.ringSystem.rings.length);
             settleRing('band');
+            applyRestingHighlight();
           },
           onLost: () => { if (ring === made) { dropRing(); settleRing('sheet'); } },
         });
@@ -540,7 +672,10 @@
       const ringPart = chosen ? `&ring=${encodeURIComponent(chosen)}` : '';
       return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}${ringPart}` : '';
     }
-    win.addEventListener?.('atlas:interface-language-changed', describePreview);
+    win.addEventListener?.('atlas:interface-language-changed', () => {
+      describePreview();
+      syncDiveTarget();
+    });
     win.addEventListener?.('atlas:preferences-changed', () => {
       describePreview();
       // Motion turned down while it turns: the still sheet; turned up: the band.
@@ -783,8 +918,20 @@
         adapter: Zoom.adapterFor(world), document: doc, window: win, planet: preview, screen, world,
         facing() {
           const north = globe?.sphere && new win.THREE.Vector3(0, 1, 0).applyQuaternion(globe.sphere.quaternion);
-          return { ...globe?._sphereCentre?.(), roll: north ? Math.atan2(-north.x, north.y) : 0,
+          const hit = pointerAim;
+          pointerAim = null;
+          const base = { ...globe?._sphereCentre?.(), roll: north ? Math.atan2(-north.x, north.y) : 0,
             angle: ring?.angle?.() ?? angle, day: ring?.day?.() ?? 0 };
+          if (!isPlanetRing(world)) return base;
+          const targetBody = hit?.targetBody || diveTarget;
+          const ringId = hit?.ringId || (targetBody === 'planet' ? 'planet' : (world.ringSystem.rings[0]?.id || 'ring-1'));
+          return {
+            ...base,
+            targetBody,
+            ringId,
+            ...(hit?.isPlanet ? { lat: hit.lat, lon: hit.lon } : {}),
+            ...(hit && !hit.isPlanet ? { share: { fx: hit.fx, fy: hit.fy } } : {}),
+          };
         },
         software: softwareRenderer,
         onContextLost() { dropZoom(); heldStill = true; holdArtwork(); },
@@ -822,14 +969,28 @@
         zoomSession[action](value);
       }
       else if (action === 'openAt' && !value) {
-        title.openAt(world, world.shape === 'globe' ? globe?._sphereCentre?.() || { lat: 0, lon: -90 } : { fx: 0.5, fy: 0.5 });
+        if (isPlanetRing(world)) {
+          title.openAt(world, defaultPlanetRingSpot(world));
+        } else {
+          title.openAt(world, world.shape === 'globe' ? globe?._sphereCentre?.() || { lat: 0, lon: -90 } : { fx: 0.5, fy: 0.5 });
+        }
       }
     }
 
     const overWorld = event => preview.contains(event.target) || zoomSession?.overGround(event);
     screen.addEventListener('wheel', event => {
-      if (!overWorld(event) || !title.world()?.id || reduced() || heldStill || !event.deltaY) return;
+      const world = title.world();
+      if (!overWorld(event) || !world?.id || reduced() || heldStill || !event.deltaY) return;
       event.preventDefault();
+      if (isPlanetRing(world) && event.deltaY < 0 && (!zoomSession || zoomSession.progress() <= 0.001)) {
+        const hit = pickRestingPlanetRing(world, event);
+        if (hit) {
+          setDiveTarget(hit.targetBody);
+          pointerAim = hit;
+        } else {
+          pointerAim = null;
+        }
+      }
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? preview.clientHeight : 1;
       input('wheel', event.deltaY * unit);
     }, { passive: false });
@@ -844,7 +1005,11 @@
     };
     function stillSpot(event) {
       const world = title.world();
-      if (!world || zoomSession?.progress() || screen.classList.contains('has-ring')) return null;
+      if (!world || zoomSession?.progress()) return null;
+      if (screen.classList.contains('has-ring')) {
+        if (isPlanetRing(world)) return pickRestingPlanetRing(world, event) || defaultPlanetRingSpot(world);
+        return null;
+      }
       if (globe?.sphere && screen.classList.contains('has-globe')) {
         const rect = globe.renderer.domElement.getBoundingClientRect();
         const ray = new win.THREE.Raycaster();
@@ -855,6 +1020,15 @@
       }
       const face = event.target.closest?.('.title-sheet-face');
       if (face && face.clientWidth && face.clientHeight) {
+        if (isPlanetRing(world)) {
+          if (diveTarget === 'planet') {
+            const u = event.offsetX / face.clientWidth;
+            const v = event.offsetY / face.clientHeight;
+            return { lat: Math.max(-75, Math.min(75, 90 - 180 * v)), lon: 360 * u - 180, ringId: 'planet', isPlanet: true };
+          }
+          const ringId = world.ringSystem.primary_ring_id || world.ringSystem.rings[0]?.id || 'ring-1';
+          return { fx: event.offsetX / face.clientWidth, fy: event.offsetY / face.clientHeight, ringId, isPlanet: false };
+        }
         // offsetX/Y are in the face's own CSS coordinates, before the
         // sheet's tilt, turn and perspective. A disc card extends past its rim.
         const rim = world.shape === 'disc' ? world.discRim || 1 : 1;
@@ -910,9 +1084,39 @@
         event.stopPropagation();
       }
     }, true);
+    preview.addEventListener('pointermove', event => {
+      if (drag || screen.classList.contains('is-zooming') || !isPlanetRing(title.world()) || !ring?.setHighlight) return;
+      applyRestingHighlight(pickRestingPlanetRing(title.world(), event));
+    });
+    preview.addEventListener('pointerleave', () => { applyRestingHighlight(); });
+    [divePlanetBtn, diveRingBtn].filter(Boolean).forEach(btn => {
+      btn.addEventListener('click', () => {
+        setDiveTarget(btn.dataset.diveTarget, { announce: true });
+      });
+      btn.addEventListener('keydown', event => {
+        if (event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+          const next = btn === divePlanetBtn ? diveRingBtn : divePlanetBtn;
+          if (!next) return;
+          setDiveTarget(next.dataset.diveTarget, { announce: true });
+          next.focus?.({ preventScroll: true });
+          event.preventDefault();
+          event.stopPropagation();
+        } else if (['+', '='].includes(event.key)) {
+          setDiveTarget(btn.dataset.diveTarget);
+          input('wheel', -150);
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      });
+    });
     preview.addEventListener('keydown', event => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (['+', '=', '-', '−'].includes(event.key)) input('wheel', ['-', '−'].includes(event.key) ? 150 : -150);
+      if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+          && isPlanetRing(title.world()) && !screen.classList.contains('is-zooming')) {
+        setDiveTarget(diveTarget === 'planet' ? 'ring' : 'planet', { announce: true });
+      }
+      else if (['+', '=', '-', '−'].includes(event.key)) input('wheel', ['-', '−'].includes(event.key) ? 150 : -150);
       else if (event.key === 'Enter' || event.key === ' ') input('openAt', null);
       else return;
       event.preventDefault();

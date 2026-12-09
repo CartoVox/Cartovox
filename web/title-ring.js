@@ -40,6 +40,8 @@
   const ROLL = -0.2;
   const DISTANCE = 4.3;
   const FOV = 0.56;
+  const SYSTEM_DISTANCE = 3.85;
+  const SYSTEM_PITCH = 0.56;
   /* Per point: position (3), normal (3), uv (2), part (1). */
   const STRIDE = 9;
   const PART = Object.freeze({ ground: 0, hull: 1, wall: 2 });
@@ -438,6 +440,7 @@
     let turned = 0;
     let day = 0;
     let texturedCount = 0;
+    let highlight = { planetHovered: false, hoveredIndex: -1, selectedIndex: -1 };
     const fps = Math.max(1, Number(options.fps) || 60);
     const syz = prepared.clock.syzygy_days || 360;
     // Gentle orbital precession speed on the title screen (~0.45 day/s -> majestic).
@@ -454,8 +457,8 @@
       day = (day + (step / 1000) * TITLE_DAYS_PER_SEC * ease) % syz;
       const states = M.evaluateSystem(prepared, day, { includeSpin: true });
       const yaw = turned + (options.handAngle?.() || 0);
-      const dist = 3.85;
-      const pitch = 0.56;
+      const dist = SYSTEM_DISTANCE;
+      const pitch = SYSTEM_PITCH;
       const eyePos = [
         dist * Math.cos(pitch) * Math.sin(yaw),
         dist * Math.sin(pitch),
@@ -468,6 +471,9 @@
         up: [0, 1, 0],
         fov: FOV,
         day,
+        planetHovered: highlight.planetHovered,
+        hoveredIndex: highlight.hoveredIndex,
+        selectedIndex: highlight.selectedIndex,
         eclipsesEnabled: Boolean(prepared.clock.eclipses_enabled),
         showGuides: false,
       });
@@ -515,6 +521,13 @@
       setTexture(image) {
         api.setRingTexture(0, image);
       },
+      setHighlight(next = {}) {
+        highlight = {
+          planetHovered: Boolean(next.planetHovered),
+          hoveredIndex: Number.isInteger(next.hoveredIndex) ? next.hoveredIndex : -1,
+          selectedIndex: Number.isInteger(next.selectedIndex) ? next.selectedIndex : -1,
+        };
+      },
       resume,
       angle: () => turned + (options.handAngle?.() || 0),
       day: () => day,
@@ -536,5 +549,5 @@
     return api;
   }
 
-  return { create, createSystem, torusMesh, bandMesh, bandHeight, HEIGHT, SEGMENTS, STRIDE, PART, PITCH, ROLL, DISTANCE, FOV };
+  return { create, createSystem, torusMesh, bandMesh, bandHeight, HEIGHT, SEGMENTS, STRIDE, PART, PITCH, ROLL, DISTANCE, FOV, SYSTEM_DISTANCE, SYSTEM_PITCH };
 }));

@@ -175,8 +175,17 @@
         return true;
       }
 
+      function abortPendingOpen() {
+        quietReady = null;
+        if (pendingOpen) {
+          pendingOpen.controller.abort(new DOMException('World open superseded', 'AbortError'));
+          pendingOpen = null;
+          state.openingWorldId = null;
+        }
+      }
+
       function loadWorldIntoStudio(worldId, options = {}) {
-        if (pendingOpen && pendingOpen.worldId === worldId) {
+        if (pendingOpen && pendingOpen.worldId === worldId && !options.supersede) {
           const joined = pendingOpen;
           joined.quiet?.reveal();
           state.quietWorldId = null;
@@ -201,7 +210,7 @@
         // Any open asked for now is the author's: the world chip names it.
         if (!options.quiet) state.quietWorldId = null;
         if (ready && ready.worldId === worldId && options.fresh === true && !options.quiet
-            && state.activeWorldId === worldId) {
+            && !options.supersede && state.activeWorldId === worldId) {
           quietFailure = null;
           return options.restoreTab === false ? Promise.resolve() : Promise.resolve(actions.switchTab('studio'));
         }
@@ -766,6 +775,7 @@
         setupTrash,
         renderArchiveGrid,
         loadWorldIntoStudio,
+        abortPendingOpen,
         revealQuietOpen,
         updateActiveWorldBadge,
         toggleFavorite,

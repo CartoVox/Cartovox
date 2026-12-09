@@ -915,7 +915,8 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
                     ring_id = str(chosen["id"])
                     sheet_dir = resolve_ring_dir(world_dir, ring_id)
                     if chosen.get("role") == "planet":
-                        return ScopedSheet(world_id, sheet_dir)
+                        tag_ring = ring_id if family == "world_read" and tail == "maps" else None
+                        return ScopedSheet(world_id, sheet_dir, tag_ring_id=tag_ring)
                 except KeyError as exc:
                     return JsonResponse(error_body(exc.args[0] if exc.args else Text("Ring not found in this ring system.")), 404)
                 except ValueError as exc:
@@ -965,19 +966,51 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
     }, 409)
 
 
+def _tag_ring_urls(payload: Any, world_id: str, ring_id: str) -> Any:
+    """Append ``ring=<ring_id>`` to world-relative API URLs in a planet's
+    map catalogue so in-flight thumbnails stay scoped if the user switches bodies."""
+    from urllib.parse import quote
+    encoded_prefix = f"/api/worlds/{quote(world_id, safe='')}/"
+    raw_prefix = f"/api/worlds/{world_id}/"
+    param = f"ring={quote(ring_id, safe='')}"
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, str) and (node.startswith(encoded_prefix) or node.startswith(raw_prefix)):
+            if "ring=" in node:
+                return node
+            return f"{node}{'&' if '?' in node else '?'}{param}"
+        if isinstance(node, list):
+            return [walk(item) for item in node]
+        if isinstance(node, dict):
+            return {key: walk(value) for key, value in node.items()}
+        return node
+
+    return walk(payload)
+
+
 class ScopedSheet:
     """Scope a pass-through route dispatcher to one ring's sheet folder."""
 
-    __slots__ = ("world_id", "sheet_dir")
+    __slots__ = ("world_id", "sheet_dir", "tag_ring_id")
 
-    def __init__(self, world_id: str, sheet_dir: str) -> None:
+    def __init__(self, world_id: str, sheet_dir: str, *, tag_ring_id: str | None = None) -> None:
         self.world_id = world_id
         self.sheet_dir = sheet_dir
+        self.tag_ring_id = tag_ring_id
 
     def run(self, dispatcher: Callable[..., Any], args: tuple, kwargs: dict) -> Any:
         from .request import scoped_sheet_directory
         with scoped_sheet_directory(self.world_id, self.sheet_dir):
-            return dispatcher(*args, **kwargs)
+            response = dispatcher(*args, **kwargs)
+        if self.tag_ring_id and isinstance(response, JsonResponse) and isinstance(response.body, Mapping):
+            return JsonResponse(
+                _tag_ring_urls(response.body, self.world_id, self.tag_ring_id),
+                response.status,
+                body_etag=response.body_etag,
+                cache_control=response.cache_control,
+                headers=response.headers,
+            )
+        return response
 
 
 class Measured:

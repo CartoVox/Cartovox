@@ -190,7 +190,8 @@
       const device = win.screen || {};
       const size = pictureSize(Math.max(device.width || 0, win.innerWidth || 0),
         Math.max(device.height || 0, win.innerHeight || 0), win.devicePixelRatio);
-      const primary = world?.ringSystem?.primary_ring_id;
+      const isSystem = Boolean(world?.ringSystem && (world.ringSystem.rings?.length >= 2 || world.ringSystem.planet));
+      const primary = isSystem ? '' : world?.ringSystem?.primary_ring_id;
       const ring = primary ? `&ring=${encodeURIComponent(primary)}` : '';
       return size && world?.id ? `/api/worlds/${encodeURIComponent(world.id)}/title-picture?size=${size}${ring}` : '';
     }

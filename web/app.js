@@ -766,10 +766,11 @@ const titleScreenDomain = window.CartoVoxTitleScreen.create({
       maps?.frameRegionPoint(spot.fx, spot.fy, 3);
     } else if (Number.isFinite(spot.fx)) {
       const ringId = spot.ringId || world.ringSystem?.primary_ring_id;
-      if (ringId) await window.AtlasFlatWorldMap?.instance?.selectRing(ringId);
+      if (ringId) await window.AtlasFlatWorldMap?.instance?.selectRing(ringId, { force: true });
       if (state.activeWorldId === world.id) window.AtlasFlatWorld3d?.instance?.frame(spot, 3, { clamp: false });
     } else if (Number.isFinite(spot.lat)) {
-      focusWorldMapCoordinate(spot.lat, spot.lon, 'relief', true);
+      if (spot.ringId) await window.AtlasFlatWorldMap?.instance?.selectRing(spot.ringId, { force: true });
+      if (state.activeWorldId === world.id) focusWorldMapCoordinate(spot.lat, spot.lon, 'relief', true);
     }
   },
   preferences: () => window.atlasAppSettings,
@@ -994,7 +995,8 @@ window.AtlasEditorBridge = Object.freeze({
   pauseMapDrawing: () => mapDetailDomain.pause(),
   changeMapPresentation: u => mapCatalogDomain.changePresentation(u),
   holdWorldDrawing: worldId => generationRunnerDomain.holdDrawing(worldId),
-  reloadWorld: (worldId, options) => loadWorldIntoStudio(worldId, options),
+  reloadWorld: (worldId, options) => loadWorldIntoStudio(worldId, { supersede: true, ...options }),
+  abortPendingOpen: () => appActions.abortPendingOpen(),
   // A shape finer than the world's cells is sculpted on a refined child
   // map of its spot (regional-projects.js).
   refineChildMapAt: place => regionalProjectsDomain.createAt(place),
