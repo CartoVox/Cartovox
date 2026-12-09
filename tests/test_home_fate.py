@@ -380,3 +380,24 @@ def test_the_saved_climate_bounds_canopy_at_every_epoch(tmp_path):
         assert np.all(shown_cover[land] <= cover[land])
         assert shown_cover[1, 2] == 0
         previous = shown_cover
+
+
+def test_cancelled_copy_leaves_only_the_living_source(tmp_path):
+    from world.home_fate import run_job
+    from world.jobs import GenerationCancelled
+    source = _world(tmp_path)
+
+    class CancellingHandle:
+        stopped = False
+
+        def cancel(self):
+            raise GenerationCancelled("stop")
+
+        def cancelled(self, error, current_step, log_line):
+            self.stopped = True
+
+    handle = CancellingHandle()
+    run_job(handle, str(source), str(tmp_path), kind="recovering", destination="new")
+    assert handle.stopped
+    assert sorted(tmp_path.iterdir()) == [source]
+    assert not (source / FILE).exists()

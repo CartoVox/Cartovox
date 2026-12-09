@@ -1193,9 +1193,11 @@ class StudioHandler(BaseHTTPRequestHandler):
             if path.endswith(RENDER_PREVIEW_READ_SUFFIXES):
                 return self._with_world_read(path.split("/", 4)[3], callback)
             if path.endswith(READ_COMPUTE_SUFFIXES): return callback()
-            if path.endswith('/home-fate') and (body.get('action', 'read') in ('read', 'quote')
-                                                or body.get('estimate_only') is True):
-                return self._with_world_read(path.split("/", 4)[3], callback)
+            if path.endswith('/home-fate'):
+                applying_to_original = (body.get('action') == 'apply'
+                                        and body.get('destination') == 'overwrite')
+                if body.get('estimate_only') or (body.get('action') != 'epoch' and not applying_to_original):
+                    return self._with_world_read(path.split("/", 4)[3], callback)
             if path.endswith('/lore-import') and body.get('action') in reads: return callback()
             if path.endswith('/cave-scene') and body.get('action') == 'preview': return callback()
             if path.endswith('/codex/vault-sync') and body.get('action') in ('preview', 'status', 'inbox-status', 'inbox-preview'): return callback()

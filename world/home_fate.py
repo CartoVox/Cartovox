@@ -378,14 +378,22 @@ def _ruins(world_dir: str, code: str) -> None:
     if not isinstance(rows, dict):
         rows = {}
         data["settlements"] = rows
+    lore_path = os.path.join(world_dir, "world_lore.json")
+    lore = read_json(lore_path, {}) or {}
+    published_places = {row.get("id"): row for row in lore.get("settlements") or []
+                        if isinstance(row, dict)}
     tiers = (Text("Capital"), Text("City"), Text("Town"))
     for place in places:
         entry = rows.get(place["id"])
         if not isinstance(entry, dict):
             entry = {}
+        published = published_places.get(place["id"], {})
+        for field in ("history", "summary", "known_for"):
+            if field not in entry and published.get(field):
+                entry[field] = published[field]
         history = str(entry.get("history") or "").strip()
         if not history:
-            tier = tiers[place["tier"]] if 0 <= int(place["tier"]) < len(tiers) else "town"
+            tier = tiers[place["tier"]] if 0 <= int(place["tier"]) < len(tiers) else Text("Town")
             history = say(Text("Before the fall, {name} was a {tier}.", name=place["name"], tier=tier), code)
         entry["history"] = history
         ruin = say(Text("The ruins of {name}", name=place["name"]), code)
@@ -403,8 +411,6 @@ def _ruins(world_dir: str, code: str) -> None:
     # search and the Write vault consume the published lore, not its overrides.
     from .codex import refresh_settlement_pages
     from .manifest import atomic_write_json
-    lore_path = os.path.join(world_dir, "world_lore.json")
-    lore = read_json(lore_path, {}) or {}
     names = summary.get("names") or {}
     authored = _authored_settlements(rows, names)
     by_id = {r["id"]: r for r in authored}
@@ -613,7 +619,8 @@ def copy_and_apply(source_dir: str, worlds_root: str, *, kind: str,
     target_id = new_world_id(label)
     target = os.path.join(worlds_root, target_id)
     from .document_lock import document_lock
-    with document_lock(source_dir, shared=True):
+    from .folder_access import reading
+    with reading(source_dir), document_lock(source_dir, shared=True):
         copy_world_folder(source_dir, target, cancel=cancel)
     try:
         from .manager import set_duplicate_identity
@@ -625,6 +632,7 @@ def copy_and_apply(source_dir: str, worlds_root: str, *, kind: str,
             epoch="wasteland" if kind == "ruined" else "pioneer",
             source={"world_id": source_id, "name": source_name},
             destination=destination, variant_of=variant_of, code=code)
+        cancel()
         record_revision(target, kind="duplicate", label=Text("Duplicated from {name}", name=source_name),
                         resolved_config=read_json(os.path.join(target, "world_config.json"), {}))
     except BaseException:
@@ -659,9 +667,14 @@ def run_job(handle, source_dir: str, worlds_root: str, *, kind: str,
         label = str(manifest.get("name") or target_id)
         _refresh_library(worlds_root)
     else:
-        made = copy_and_apply(source_dir, worlds_root, kind=kind,
-                              destination=destination, name=name, ring=ring, code=code,
-                              cancel=getattr(handle, "cancel", lambda: None))
+        from .jobs import GenerationCancelled
+        try:
+            made = copy_and_apply(source_dir, worlds_root, kind=kind,
+                                  destination=destination, name=name, ring=ring, code=code,
+                                  cancel=getattr(handle, "cancel", lambda: None))
+        except GenerationCancelled as exc:
+            handle.cancelled(exc, Text("Cancelled."), Text("Cancelled."))
+            return
         applied = made["fate"]
         target_id = made["world_id"]
         label = made["name"]
