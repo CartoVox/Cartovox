@@ -287,9 +287,13 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None, globe_source
     score += 0.35 * grid.fbm(noise, 4, float(cfg.craton_gulf_scale), 2.0, 0.5, offset=77.0)
     if sinks:
         score -= 2.0 * np.clip(1.0 - edge_km / (2.0 * sink_km), 0.0, 1.0)
+    province = None
     if grid.edge == "ring":
+        from . import ring_landforms
         from .ringworld import shape_continents
-        score = shape_continents(score, grid, cfg, cy)
+        if cfg.ring_pattern_strength and cfg.ring_landform in ring_landforms.LAYOUTS:
+            province = ring_landforms.province_for(grid, cfg, cy)
+        score = shape_continents(score, grid, cfg, cy, province)
     elif grid.edge == "torus":
         from .torus_world import shape_continents
         score = shape_continents(score, grid, cfg, cy)
@@ -322,6 +326,12 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None, globe_source
     rift = -700.0 * _bump(d_div, 70.0)
     continental = shield + basins + (collision + coastal) * fabric + rift \
         + 120.0 * _bump(d_tr, 60.0) * fabric
+    if province is not None:
+        # The high ground on these chains belongs to each edifice. Preserve
+        # plate relief as pattern strength fades back to the underlying crust.
+        weight = 1 - (1 - cfg.ring_pattern_strength) ** 2
+        volcanic = shield + basins + max_m * province.uplift * fabric
+        continental = (1 - weight) * continental + weight * volcanic
     age = np.clip(d_div / 2500.0, 0.0, 1.0)
     ocean = -2600.0 - 2300.0 * np.sqrt(age) + ridge_m * 0.45 * _bump(d_div, float(cfg.ridge_reach_km))
     arc = (conv_kind == OCEAN_OCEAN) * 3800.0 * (0.4 + 0.6 * rate) \
@@ -351,6 +361,14 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None, globe_source
         elev = np.where(always_sea, np.minimum(elev, level - 150.0), elev)
     elev = np.where(inside, elev, level - 4000.0)
     elevation = np.maximum(elev - level, trench_m).astype(np.float64)
+    if province is not None:
+        # Shallow aprons can connect neighbours under water even where the
+        # sea level leaves separate islands. Keep the solved shoreline.
+        water = np.minimum(elevation, 0)
+        bank = (1 - (1 - cfg.ring_pattern_strength) ** 3) * province.shelf
+        elevation += bank * (np.maximum(water, -100.) - water)
+        elevation += cfg.ring_pattern_strength * province.trench * np.maximum(-1800, water)
+        np.maximum(elevation, trench_m, out=elevation)
     top = float(elevation.max())
     if top > 0.0:
         above = elevation > 0.0

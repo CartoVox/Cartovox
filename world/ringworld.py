@@ -240,10 +240,16 @@ def continent_floor(grid, cfg, land):
     return land
 
 
-def shape_continents(score, grid, cfg, coast_noise):
+def shape_continents(score, grid, cfg, coast_noise, province=None):
     """Bias continental crust before sea-level selection, periodic at the seam."""
     if cfg.ring_landform == "continental" or not cfg.ring_pattern_strength:
         return score
+    from . import ring_landforms
+    if cfg.ring_landform in ring_landforms.LAYOUTS:
+        if province is None:
+            province = ring_landforms.province_for(grid, cfg, coast_noise)
+        strength = cfg.ring_pattern_strength
+        return (1 - strength) * score + strength * (province.crust + .20 * coast_noise)
     seed = int(cfg.seed)
     phase = math.tau * ((cfg.seed * 0.618033988749895) % 1)
     angle = math.tau * grid.x2d_km / grid.width_km
@@ -255,9 +261,7 @@ def shape_continents(score, grid, cfg, coast_noise):
     centre = (0.20 + 0.06 * (seed % 5)) * wave + 0.20 * coast_noise
     peak = np.clip(np.cos(section), 0.0, 1.0)
     break_power = 5 + (seed * 3) % 4
-    if cfg.ring_landform == "archipelago":
-        pattern = 0.9 * np.cos(section) - 2 * (across - centre) ** 2
-    elif cfg.ring_landform == "braided":
+    if cfg.ring_landform == "braided":
         ridges = np.minimum(abs(across - 0.62 * wave), abs(across + 0.62 * wave))
         # The two braids break into strands where the pattern peaks.
         pattern = -3 * ridges - 2.6 * peak ** break_power
@@ -269,22 +273,12 @@ def shape_continents(score, grid, cfg, coast_noise):
         # Narrow sounds at sector boundaries without cutting every mainland
         # in half when the author asks for more sectors than there are shelves.
         return score + cfg.ring_pattern_strength * (0.12 * wave - 0.35 * peak ** 5)
-    elif cfg.ring_landform == "isles":
-        # Stagger two chains so sea passes between their island groups.
-        north = np.cos(2 * section + coast_noise) - 8 * (across - 0.37 - 0.20 * wave) ** 2
-        south = np.cos(3 * section + phase - coast_noise) - 10 * (across + 0.40 - 0.15 * wave) ** 2
-        pattern = np.maximum(north, south)
-    elif cfg.ring_landform == "belt":
-        # A near-continuous land belt with a sea strait cut
-        # through it once per sector.
-        band = -2.2 * abs(across - centre)
-        pattern = band - 3.2 * peak ** 6 * np.exp(-(across / 0.8) ** 2)
     elif cfg.ring_landform == "inland":
         # Raise the shore around each basin; its outer slopes meet
         # the open ocean. Shift basin centres with the underlying coast.
         basin = np.hypot(1.35 * np.sin(section / 2), (across - centre * 0.6) / 0.72)
         pattern = 1.4 - 4.5 * abs(basin - 0.68)
-    elif cfg.ring_landform == "engineered":
+    else:  # engineered
         # Land laid out by its builders, not raised by plates: one broad,
         # square-shouldered plate per sector, kept off the rims, with a
         # straight sea lane across the whole belt between neighbours. The
@@ -294,8 +288,6 @@ def shape_continents(score, grid, cfg, coast_noise):
         # A superellipse: flat in the middle, falling steeply at its sides.
         reach = (along ** 8 + np.abs(across / 0.85) ** 8) ** (1 / 8)
         pattern = 2.4 * (0.8 - reach)
-    else:  # a meandering continental spine, broken into stretches
-        pattern = -2.4 * abs(across - centre) - 2.6 * peak ** break_power
     return (1 - 0.8 * cfg.ring_pattern_strength) * score + cfg.ring_pattern_strength * pattern
 
 

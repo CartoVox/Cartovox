@@ -11,7 +11,9 @@ report, per build:
 * coastline kilometres per 1,000 km of belt,
 * inland seas and lakes: enclosed water bodies at least 0.1 % of the floor,
   the largest water body (the surrounding sea) left out,
-* islands (40,000 km² to 2 million km²) and continents (2 million km² up).
+* islands (40,000 km² to 2 million km²) and continents (2 million km² up),
+* largest/median resolved island area, area-weighted perimeter²/area, and
+  absolute and mean-normalized variance in nearest-island spacing.
 
 Run it on a branch and on origin/main to compare before and after::
 
@@ -47,6 +49,47 @@ PRESET_SIZES = (
 LANDFORMS = ("continental", "archipelago", "spine", "strait", "braided", "engineered",
              "many", "isles", "belt", "inland")
 TARGET_LENGTH_KM = 20000
+
+
+def coastline_geometry(grid, floor, components):
+    """Island areas and nearest-centre spacing, and the outlines of visible land.
+
+    Four cells resolve an islet. Continents enter only the outline statistic,
+    which weights P²/A by area so specks cannot dominate the coast an author sees.
+    """
+    import numpy as np
+    from world.analysis import CONTINENT_MIN_AREA_KM2
+
+    padded = np.pad(floor, ((1, 1), (0, 0)))
+    edges = ((~padded[:-2]).astype(int) + ~padded[2:] +
+             ~np.roll(floor, 1, axis=1) + ~np.roll(floor, -1, axis=1))
+    areas, centres = [], []
+    perimeter_sq = outlined_cells = 0
+    for row in components:
+        y, x = row["cells"].T
+        if len(x) < 4:
+            continue
+        if len(x) >= 16:
+            perimeter_sq += int(edges[y, x].sum()) ** 2
+            outlined_cells += len(x)
+        if row["area_km2"] < CONTINENT_MIN_AREA_KM2:
+            areas.append(row["area_km2"])
+            angle = np.angle(np.mean(np.exp(2j * np.pi * x / grid.w)))
+            centres.append((angle * grid.width_km / (2 * np.pi), y.mean() * grid.cell_km))
+    spacing_variance = relative_variance = None
+    if len(centres) >= 3:
+        x, y = np.asarray(centres).T
+        dx = np.abs(x[:, None] - x)
+        distances = np.hypot(np.minimum(dx, grid.width_km - dx), y[:, None] - y)
+        np.fill_diagonal(distances, np.inf)
+        nearest = distances.min(axis=1)
+        variance = float(nearest.var())
+        spacing_variance = round(variance, 2)
+        if nearest.mean() > 0:
+            relative_variance = round(variance / float(nearest.mean()) ** 2, 4)
+    return {"island_area_ratio": round(max(areas) / statistics.median(areas), 3) if len(areas) >= 2 else None,
+            "outline_p2_area": round(perimeter_sq / outlined_cells, 3) if outlined_cells else None,
+            "spacing_variance_km2": spacing_variance, "spacing_cv2": relative_variance}
 
 
 def measure(task):
@@ -103,6 +146,7 @@ def measure(task):
         "coast_per_1000km": round(coast / (length_km / 1000.0), 1),
         "inland_seas": inland,
         "islands": islands, "continents": continents,
+        **coastline_geometry(grid, floor, components),
         "grid_w": grid.w, "grid_h": grid.h,
         "world_area_km2": round(grid.world_area_km2),
         "ocean_share": round(water[ocean]["area_km2"] / grid.world_area_km2, 4)
@@ -114,7 +158,8 @@ def summarise(rows):
     """Medians per landform, and over every build on belts 20,000 km up."""
     def medians(selected):
         def median(key):
-            return round(statistics.median(row[key] for row in selected), 3)
+            values = [row[key] for row in selected if row.get(key) is not None]
+            return round(statistics.median(values), 3) if values else None
         return {
             "builds": len(selected),
             "landmasses_1pct": median("landmasses_1pct"),
@@ -124,6 +169,10 @@ def summarise(rows):
             "inland_seas": median("inland_seas"),
             "islands": median("islands"),
             "continents": median("continents"),
+            "island_area_ratio": median("island_area_ratio"),
+            "outline_p2_area": median("outline_p2_area"),
+            "spacing_variance_km2": median("spacing_variance_km2"),
+            "spacing_cv2": median("spacing_cv2"),
         }
 
     landforms = {}
