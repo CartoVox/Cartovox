@@ -263,7 +263,8 @@ def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") 
         if feature["id"] == feature_id:
             return {**feature, "region": rid, "type": "feature",
                     "naming": {"name": feature["name"], "named_by": feature["source"]},
-                    "data": {}, "holds": [], "nearest_places": []}
+                    "data": {k: feature[k] for k in ("height_m",) if k in feature},
+                    "holds": [], "nearest_places": []}
     place = rp.place_of(record, feature_id)
     if place is not None:
         return _on_disc(world_dir, rid, record, _place_dossier(world_dir, record, place),

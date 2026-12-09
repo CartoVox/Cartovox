@@ -68,3 +68,44 @@ def test_earth_uses_the_survey_and_keeps_explicit_author_choices(tmp_path):
     assert [row["name"] for row in natural_names(str(tmp_path), author_only=True).values()] == [
         "My valley", "My coast"]
     assert len(natural_names(str(tmp_path))) == 3
+
+
+def test_observed_survey_supplements_reaches_shores_and_summit_heights(monkeypatch):
+    import io
+    import json
+    import sys
+    from world import earth_region_names as earth
+
+    def archive(**values):
+        blob = io.BytesIO()
+        np.savez(blob, **values)
+        return blob.getvalue()
+
+    labels = {"ranges": ["", "Alps"], "rivers": ["", "Rhine"], "lakes": ["", "Alpine lake"],
+              "geography": ["", "Alps", "Plateau"]}
+    fields = {key: np.zeros((2, 4), int) for key in labels}
+    fields["ranges"][0, 0] = fields["rivers"][0, 1] = 1
+    fields["geography"][0, :2] = [1, 2]
+    sources = archive(names=json.dumps({}))
+    survey = archive(feature_names=json.dumps(labels), **fields,
+                     lake_shore_id=[[0, 1, 0, 0], [0, 0, 0, 1]], lake_sixteenths=[[0, 4, 0, 0], [0]*4],
+                     sword_names=json.dumps(["", "Rhine", "Tributary"]), sword_labels=[[0, 1, 2, 0], [0]*4],
+                     summits=json.dumps([[0, 45, "Summit", 4810, 1], [0, -45, "Legacy summit"]]))
+    module = SimpleNamespace(MANIFEST="manifest", open_bundle=lambda: np.load(io.BytesIO(survey)))
+    monkeypatch.setitem(sys.modules, "world.observed_earth", module)
+    monkeypatch.setattr(earth, "_asset", lambda key: json.dumps({"bundle": {"sha256": "test"}})
+                        if key == "manifest" else sources)
+    source = earth.reference.__wrapped__("observed")
+    lat, lon = np.meshgrid([45., -45.], [-135., -45., 45., 135.], indexing="ij")
+    ground = SimpleNamespace(lat=lat, lon=lon, inside=np.ones((2, 4), bool),
+                             fraction=lambda r,c: [c/4, r/2], finest_cell=lambda r,c: [r,c],
+                             latlon=lambda r,c: [lat[r,c], lon[r,c]], cell_of=lambda y,x: (int(y < 0), 2))
+    rows = earth.location_features(ground, {}, "observed", source)
+    assert sorted(r["name"] for r in rows) == sorted(["Alps", "Rhine", "Plateau", "Tributary", "Alpine lake",
+                                                       "Summit", "Legacy summit"])
+    by_name = {r["name"]: r for r in rows}
+    assert by_name["Tributary"]["source"] == "SWOT River Database (SWORD)"
+    assert by_name["Alpine lake"]["size_cells"] == 1
+    monkeypatch.setattr(region_gazetteer.rp, "read", lambda *_: {"earth_features": rows})
+    card = region_gazetteer.dossier("host", "region", by_name["Summit"]["id"])
+    assert card["latlon"] == [45, 0] and card["data"]["height_m"] == 4810

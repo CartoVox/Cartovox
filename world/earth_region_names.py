@@ -15,8 +15,9 @@ from .real_earth import _asset
 # grid. RD30 adds kinds and more layers to the original six-layer bundle.
 KINDS = {"ranges": "range", "deserts": "desert", "waters": "sea", "oceans": "ocean",
          "lakes": "lake", "rivers": "river", "continents": "continent", "islands": "island",
-         "regions": "region", "peaks": "peak", "capes": "cape", "glaciers": "glacier"}
-WATER = {"waters", "oceans", "lakes", "rivers"}
+         "regions": "region", "peaks": "peak", "capes": "cape", "glaciers": "glacier",
+         "geography": "region", "sword": "river"}
+WATER = {"waters", "oceans", "lakes", "rivers", "sword"}
 
 
 class Reference(NamedTuple):
@@ -50,6 +51,13 @@ def reference(mode="named"):
                 by_name = dict(zip(names.get(key, ()), kinds.get(key, ())))
                 kinds[key] = [by_name.get(label) for label in labels]
                 names[key] = labels
+        if "lake_shore_id" in data and "lake_sixteenths" in data:
+            shore = data["lake_shore_id"]
+            masks["lakes"] = np.where((masks["lakes"] == 0) & (data["lake_sixteenths"] > 0),
+                                      shore, masks["lakes"])
+        if "sword_labels" in data and "sword_names" in data:
+            masks["sword"] = data["sword_labels"]
+            names["sword"] = json.loads(str(data["sword_names"]))
         summits = tuple(json.loads(str(data["summits"]))) if "summits" in data else ()
         if summits:
             masks.pop("peaks", None)
@@ -75,36 +83,46 @@ def location_features(ground, host_names, mode, source=None):
         evidence = {"rivers": ground.river, "lakes": ground.lake,
                     "deserts": host_desert & ground.dry & (ground.fields["aridity"] < 0.5)}
     features = []
-    for bucket, mask in masks.items():
+    land_names, river_names = set(), set()
+    # Prefer the specific survey over its general geographical polygon or
+    # an additional river-reach label for the same name in this window.
+    for bucket in sorted(masks, key=lambda key: key in ("geography", "sword")):
+        mask = masks[bucket]
         h, w = mask.shape
         rr = np.clip(((90 - ground.lat) * h / 180).astype(int), 0, h - 1)
         cc = (((ground.lon + 180) % 360) * w / 360).astype(int) % w
         ids = np.where(ground.inside, mask[rr, cc], 0)
         simulated = bucket in evidence
         matched = set((host_names.get(bucket) or {}).values()) if simulated else set()
-        values, counts = np.unique(ids, return_counts=True)
-        for label, count in zip(values, counts):
-            if not label:
-                continue
+        nonzero = np.flatnonzero(ids)
+        if not nonzero.size:
+            continue
+        labeled = nonzero[np.argsort(ids.flat[nonzero], kind="stable")]
+        boundaries = np.flatnonzero(np.diff(ids.flat[labeled])) + 1
+        for cells in np.split(labeled, boundaries):
+            label = int(ids.flat[cells[0]])
             name = names[bucket][label]
             if not name or simulated and name not in matched:
                 continue
-            inside = ids == label
+            if (bucket == "geography" and name in land_names) or (bucket == "sword" and name in river_names):
+                continue
             if simulated:
-                local = inside & evidence[bucket]
+                local = cells[evidence[bucket].flat[cells]]
                 if bucket == "rivers":
-                    # A line in the reference spans several source pixels.
-                    # Check its visible course in source pixels instead of
-                    # requiring half a wide valley to be water at fine scale.
-                    pixels = rr[inside] * w + cc[inside]
-                    wet = rr[local] * w + cc[local]
+                    # Compare the visible course in source pixels; only the
+                    # channel, not the whole coarse valley, needs to be wet.
+                    pixels = rr.flat[cells] * w + cc.flat[cells]
+                    wet = rr.flat[local] * w + cc.flat[local]
                     if len(np.unique(wet)) < max(2, len(np.unique(pixels)) * .6):
                         continue
-                elif local.sum() < count * .6:
+                elif len(local) < len(cells) * .6:
                     continue
-                inside = local
-            cells = np.flatnonzero(inside)
-            r, c = interior_cell(cells, inside.shape)
+                cells = local
+            r, c = interior_cell(cells, ids.shape)
+            if bucket not in WATER:
+                land_names.add(name)
+            elif KINDS[bucket] == "river":
+                river_names.add(name)
             kind = KINDS[bucket]
             if bucket in kinds:
                 category = kinds[bucket][label]
@@ -112,17 +130,18 @@ def location_features(ground, host_names, mode, source=None):
                     kind = category
             features.append({"id": f"earth-{bucket}-{label}", "kind": kind, "name": name,
                              "source": ("HydroLAKES / Natural Earth" if mode == "observed" and bucket == "lakes"
-                                        else "Natural Earth"),
+                                        else "SWOT River Database (SWORD)" if bucket == "sword" else "Natural Earth"),
                              "group": "water" if bucket in WATER else "land",
                              "at": ground.fraction(r, c), "latlon": list(ground.latlon(r, c)),
                              "cell": ground.finest_cell(r, c), "size_cells": len(cells)})
-    for index, (lon, lat, name) in enumerate(source.summits):
+    for index, (lon, lat, name, *metadata) in enumerate(source.summits):
         cell = ground.cell_of(lat, lon)
         if cell is None or not ground.inside[cell] or not name:
             continue
         features.append({"id": f"earth-summit-{index}", "kind": "peak", "name": name,
                          "group": "land", "source": "Natural Earth", "at": ground.fraction(*cell),
-                         "latlon": [lat, lon], "cell": ground.finest_cell(*cell), "size_cells": 1})
+                         "latlon": [lat, lon], "cell": ground.finest_cell(*cell), "size_cells": 1,
+                         **({"height_m": metadata[0]} if metadata and metadata[0] is not None else {})})
     features.sort(key=lambda row: (-row["size_cells"], row["id"]))
     for rank, row in enumerate(features, 1):
         row["rank"] = rank
