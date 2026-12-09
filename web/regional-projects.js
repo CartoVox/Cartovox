@@ -1005,7 +1005,7 @@ function renderProjectConnections(project, force = false) {
   if (!children || !scenes) return;
   const projects = state.regionalProjectData?.worldId === state.activeWorldId ? state.regionalProjectData.projects || [] : [];
   const nested = project ? projects.filter(row => row.parent_project_id === project.id) : [];
-  children.innerHTML = nested.length ? nested.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-open-child-map="${escapeHtml(row.id)}">${escapeHtml(row.title)}<span>${escapeHtml(t('{radius} radius', { radius: formatKm(row.radius_km) }))}</span></button>`).join('')
+  children.innerHTML = nested.length ? nested.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-tip="Open a saved working map cut from this world." data-open-child-map="${escapeHtml(row.id)}">${escapeHtml(row.title)}<span>${escapeHtml(t('{radius} radius', { radius: formatKm(row.radius_km) }))}</span></button>`).join('')
     : '<p class="side-note" data-i18n="Smaller maps created with County lens appear here. All saved maps remain available in the directory above.">Smaller maps created with County lens appear here. All saved maps remain available in the directory above.</p>';
   if (!project) { sceneReadEpoch += 1; sceneContextKey = ''; scenes.textContent = t('Choose a working map first.'); return; }
   if (document.getElementById('region-project-section-connections')?.getAttribute('aria-selected') !== 'true') return;
@@ -1045,7 +1045,7 @@ function renderProjectLibrary(project) {
   if (!list) return;
   const projects = state.regionalProjectData?.worldId === state.activeWorldId ? state.regionalProjectData.projects || [] : [];
   document.getElementById('region-project-library-count').textContent = `(${projects.length})`;
-  const link = (row, current = false) => `<button type="button" class="btn btn-ghost btn-sm" data-open-child-map="${escapeHtml(row.id)}"${current ? ' aria-current="page"' : ''}>${escapeHtml(row.title)}</button>`;
+  const link = (row, current = false) => `<button type="button" class="btn btn-ghost btn-sm" data-tip="Open a saved working map cut from this world." data-open-child-map="${escapeHtml(row.id)}"${current ? ' aria-current="page"' : ''}>${escapeHtml(row.title)}</button>`;
   list.innerHTML = projects.length ? projectTree(projects).map(({project: row, depth, orphan}) =>
     `<div class="regional-project-library-row" style="--map-depth:${Math.min(depth, 4)}">${link(row, row.id === project?.id)}<span>${escapeHtml(t('{radius} radius', { radius: formatKm(row.radius_km) }))}${orphan ? ` · ${escapeHtml(t('Parent map unavailable'))}` : ''}</span></div>`).join('')
     : '<p class="side-note" data-i18n="No working maps saved in this world yet. Choose a region on the World map to create one.">No working maps saved in this world yet. Choose a region on the World map to create one.</p>';
@@ -1055,7 +1055,7 @@ function renderProjectLibrary(project) {
     seen.add(parent.id); ancestors.unshift(parent);
     parent = projects.find(row => row.id === parent.parent_project_id);
   }
-  document.getElementById('region-project-breadcrumbs').innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-child-map-world data-i18n="World">World</button>'
+  document.getElementById('region-project-breadcrumbs').innerHTML = '<button type="button" class="btn btn-ghost btn-sm" data-tip="Return to the world map." data-child-map-world data-i18n="World">World</button>'
     + ancestors.map(row => link(row)).join('') + (project ? link(project, true) : '<span data-i18n="Working maps">Working maps</span>');
 }
 

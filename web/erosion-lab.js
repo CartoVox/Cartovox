@@ -457,6 +457,7 @@
         off.type = 'button';
         off.className = 'erosion-overlay-btn';
         off.textContent = t('None');
+        off.dataset.tip = 'Remove the erosion overlay to see the underlying map.';
         off.dataset.erosionOverlay = '';
         host.appendChild(off);
       }

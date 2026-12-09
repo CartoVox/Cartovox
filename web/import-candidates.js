@@ -650,7 +650,7 @@
         const next = picks[(at + step + picks.length) % picks.length];
         choose(next.dataset.importChoice);
         node('import-choices-grid')?.querySelector?.(
-          `.candidate-pick[data-tip="Choose this version of the imported map for the build." data-import-choice="${next.dataset.importChoice}"]`)?.focus?.();
+          `.candidate-pick[data-import-choice="${next.dataset.importChoice}"]`)?.focus?.();
       }
 
       function init() {

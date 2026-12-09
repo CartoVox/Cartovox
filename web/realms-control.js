@@ -472,7 +472,7 @@
         render();
         if (state.open) {
           refreshPrice();
-          doc.querySelector?.('[data-realms-host="row"] [data-tip="Choose which realms are generated or supplied by you when the peoples are rebuilt." data-realms-field="realms"]')?.focus?.();
+          doc.querySelector?.('[data-realms-host="row"] [data-realms-field="realms"]')?.focus?.();
         }
       }
 

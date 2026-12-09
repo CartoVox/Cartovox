@@ -112,13 +112,13 @@
   /* A page's own actions, above its first heading. */
   const PAGE_ACTIONS = Object.freeze({
     // The world-scope writing action lives in the Overview's own lore section.
-    overview: [['open-lore', 'Your lore']],
-    notes: [['lore-new', 'Write a new entry'], ['open-lore', 'Your lore, by category']],
-    cultures: [['describe-all', 'Describe every culture']],
-    religions: [['describe-all', 'Describe every faith']],
-    places_of_power: [['describe-all', 'Describe every place of power']],
-    story_hooks: [['add-hook', 'Add a story hook']],
-    trade: [['edit-trade', 'Edit currency lore'], ['trade-routes', 'Trade routes']],
+    overview: [['open-lore', 'Your lore', 'Browse the lore you have written for this world, grouped by category.']],
+    notes: [['lore-new', 'Write a new entry', 'Open a blank entry to write more lore for this world.'], ['open-lore', 'Your lore, by category', 'Browse the lore you have written for this world, grouped by category.']],
+    cultures: [['describe-all', 'Describe every culture', 'Open the editor for the descriptions of all entries on this page.']],
+    religions: [['describe-all', 'Describe every faith', 'Open the editor for the descriptions of all entries on this page.']],
+    places_of_power: [['describe-all', 'Describe every place of power', 'Open the editor for the descriptions of all entries on this page.']],
+    story_hooks: [['add-hook', 'Add a story hook', 'Open the story hook form to write a new lead for your world.']],
+    trade: [['edit-trade', 'Edit currency lore', 'Open the editor for the world’s currencies and their lore.'], ['trade-routes', 'Trade routes', 'Show the trade routes connecting places in this world.']],
   });
 
   function create(context = {}) {
@@ -159,7 +159,7 @@
       const lore = state.activeWorldData?.lore || null;
       const entries = entriesFor(view, lore, describe.rowsFor);
       const actions = view === 'religions'
-        ? (entries.size ? (entries.size > 1 ? PAGE_ACTIONS.religions : null) : [['add-faith', 'Add a faith']])
+        ? (entries.size ? (entries.size > 1 ? PAGE_ACTIONS.religions : null) : [['add-faith', 'Add a faith', 'Open the lore editor to add a faith to this world.']])
         : PAGE_ACTIONS[view];
       if (actions && !state.codexSearchQuery && !host.querySelector?.('[data-codex-page-actions]')) {
         const bar = doc.createElement('div');

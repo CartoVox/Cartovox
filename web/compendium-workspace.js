@@ -261,6 +261,7 @@
       const label = make('label', 'lore-desk-jump');
       const caption = make('span');
       const jump = make('select'); jump.dataset.lorePresentation = '';
+      jump.dataset.tip = 'Go directly to the selected section of the lore editor.';
       say(() => { caption.textContent = t('Section'); jump.setAttribute('aria-label', t('Jump to a Lore editor section')); });
       label.append(caption, jump); commands.append(label);
       /* Arms, diplomacy, armies and markets edit "the chosen realm", and the

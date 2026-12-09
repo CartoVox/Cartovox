@@ -933,7 +933,7 @@
       if (listing?.needsUpdate) {
         host.innerHTML = `<div class="continents-update">
             <p>${escapeHtml(t('This world was made before continent maps. Update it to this version to frame its continents.'))}</p>
-            <button type="button" class="btn btn-primary btn-sm" data-ui-action="update-world-version">${escapeHtml(t('Update to this version'))}</button>
+            <button type="button" class="btn btn-primary btn-sm" data-tip="Review the update plan before rebuilding this world with the current version." data-ui-action="update-world-version">${escapeHtml(t('Update to this version'))}</button>
           </div>`;
         return;
       }
