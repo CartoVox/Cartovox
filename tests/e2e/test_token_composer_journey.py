@@ -50,8 +50,8 @@ def test_dossier_bestiary_and_prop_open_their_subject_in_one_composer(atlas_page
     world = atlas_page.server.world_dir
     _seed_species(world)
     character = create_character(str(world), "Nerea")
-    bindings = [("realm", "Westreach", "The royal seal"), ("character", "Nerea", "Captain’s token"),
-                ("creature", "Fen hound", "The reed hunter")]
+    bindings = [("realm", "Westreach", "The royal seal"), ("character", character["id"], "Captain’s token"),
+                ("creature", "fenhound1", "The reed hunter")]
     for kind, key, title in bindings:
         save_token(str(world), {"subject_kind": kind, "subject_key": key, "name": title})
     saved = (world / "tokens.json").read_bytes()

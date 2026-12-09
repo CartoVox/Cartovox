@@ -187,10 +187,11 @@
           subjectKey: id.join(':'), subjectName: subject.selectedOptions[0].textContent });
         return;
       }
-      const realm = state.data?.realms?.find(row => row.id === chosen.get('realm'));
       const town = state.data?.places?.find(row => row.id === chosen.get('place'));
+      const realms = state.data?.realms || [];
+      const realm = realms.find(row => row.id === chosen.get('realm')) || realms.find(row => row.name === town?.realm);
       globalThis.AtlasTokenComposer.open({ worldId: state.worldId, subjectKind: 'realm',
-        subjectName: realm?.name || town?.realm || '' });
+        subjectKey: realm?.id, subjectName: realm?.name || town?.realm || '' });
     });
     download.addEventListener('click', () => run(false));
     host.addEventListener('close', () => {

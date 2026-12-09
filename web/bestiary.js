@@ -83,7 +83,7 @@
             subject: `creature:${current().id}`});
         } else if (button.dataset.bestiaryToken && current()) {
           globalThis.AtlasTokenComposer?.open({worldId: world, subjectKind: 'creature',
-            subjectName: current().name, contentKind: 'creature'});
+            subjectKey: current().id, subjectName: current().name, contentKind: 'creature'});
         }
       });
       render();

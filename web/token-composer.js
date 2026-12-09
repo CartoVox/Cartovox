@@ -251,7 +251,7 @@
         // its id. Prefer a binding to either over an unbound display name.
         const keys = [opts.subjectKey, opts.subjectName].filter(Boolean).map(value => value.toLowerCase());
         const tokens = (body.tokens || []).filter(tok => tok.subject_kind === kind);
-        const existing = tokens.find(tok => keys.includes(tok.subject_key.toLowerCase()))
+        const existing = keys.map(key => tokens.find(tok => tok.subject_key.toLowerCase() === key)).find(Boolean)
           || tokens.find(tok => !tok.subject_key && keys.includes(tok.name.toLowerCase()));
         if (existing) {
           applySpecToForm(existing);

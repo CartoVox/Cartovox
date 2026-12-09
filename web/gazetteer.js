@@ -2178,6 +2178,7 @@
           globalThis.AtlasTokenComposer?.open({
             worldId: view.worldId,
             subjectKind: isRealm ? 'realm' : 'character',
+            subjectKey: (isRealm && view.dossier.edit?.id) || view.dossier.id.slice(view.dossier.id.indexOf(':') + 1),
             subjectName: view.dossier.name || '',
             contentKind: isRealm ? 'realm_arms' : 'monogram',
           });
