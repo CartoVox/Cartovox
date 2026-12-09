@@ -74,7 +74,7 @@ def test_ring_au_and_advanced_inputs_reach_candidates_and_build(atlas_page, atla
     ring_step(dialog, 'light')
     expect(dialog.locator('[name=atmospheric_greenhouse_c]')).to_have_value('0')
     light_readout = dialog.locator('fieldset[data-step=light] .field-note[data-warning]')
-    expect(light_readout).to_contain_text('Greenhouse offset 0 °C')
+    expect(light_readout).not_to_contain_text('Greenhouse offset')
     dialog.locator('[name=atmospheric_greenhouse_c]').fill('12.5')
     expect(light_readout).to_contain_text('Greenhouse offset +12.5 °C')
 

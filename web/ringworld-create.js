@@ -1010,7 +1010,7 @@
         : frozen ? t('The floor gets {floor} W/m² of light, averaged over day and night: under the {line} W/m² a belt needs to stay above freezing, so this ring freezes over.', lightWords)
           : near ? t('The floor gets {floor} W/m² of light, averaged over day and night: only {percent}% above the {line} W/m² under which the whole belt freezes over at once.', lightWords)
             : t('The floor gets {floor} W/m² of light, averaged over day and night; Earth averages 340.', lightWords);
-      if (advanced || offset) lightNote.textContent += ' ' + t('Greenhouse offset {offset}', {
+      if (offset) lightNote.textContent += ' ' + t('Greenhouse offset {offset}', {
         offset: units.format('temperature-delta-c', offset, {sign: true}),
       });
       lightNote.dataset.warning = frozen ? 'frozen' : near ? 'near' : '';
