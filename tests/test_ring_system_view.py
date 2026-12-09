@@ -25,6 +25,32 @@ def _run_node(code: str):
     return json.loads(res.stdout)
 
 
+@pytest.mark.skipif(not NODE, reason="Node loads the title renderer")
+def test_title_keeps_the_saved_system_picture_until_every_body_has_a_texture():
+    schedules = _run_node("""
+      const {createSystem} = require('./web/title-ring.js');
+      function scheduled(withPlanet) {
+        let count = 0;
+        const system = {rings:[{id:'inner'}, {id:'outer'}], clock:{},
+                        planet:withPlanet ? {name:'Home'} : null};
+        const win = {performance:{now:()=>10}, requestAnimationFrame:()=>++count,
+          CartoVoxRingSystemMath:{prepareSystem:value=>value},
+          CartoVoxRingSystemGL:{createWebGL:()=>({setRingTexture(){},setPlanetTexture(){}})}};
+        const doc = {defaultView:win,addEventListener(){}};
+        const title = createSystem({ownerDocument:doc}, {ringSystem:system});
+        title.setRingTexture('inner',{});
+        title.setRingTexture('inner',{}); // The sharper copy of the same body can finish next.
+        const first = count;
+        title.setRingTexture('outer',{});
+        const rings = count;
+        if (withPlanet) title.setPlanetTexture({});
+        return [first,rings,count];
+      }
+      console.log(JSON.stringify([scheduled(false),scheduled(true)]));
+    """)
+    assert schedules == [[0, 1, 1], [0, 0, 1]]
+
+
 @pytest.mark.skipif(not NODE, reason="Node loads the title zoom adapters")
 def test_system_and_title_use_the_chosen_rings_saved_tile_grid(tmp_path):
     from world.flat_relief_tiles import level_offsets

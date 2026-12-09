@@ -224,10 +224,10 @@
         return;
       }
       setShape(world.shape === 'disc' ? 'disc' : 'plate');
-      // Owner 9 Dec: a ring that will turn as a band (title-backdrop.js) must not
-      // flash its flat strip first. Hold the sheet back until the band settles
-      // ("band" or "sheet"); a backdrop that never answers lets it show anyway.
-      const band = (world.ring || world.torus) && !reduced() && typeof win.WebGL2RenderingContext === 'function';
+      // Hide a single unrolled strip while its 3D band starts. A system
+      // already has a portrait to show while its body textures load.
+      const systemPortrait = world.ringSystem?.planet || world.ringSystem?.rings?.length >= 2;
+      const band = !systemPortrait && (world.ring || world.torus) && !reduced() && typeof win.WebGL2RenderingContext === 'function';
       screen?.classList?.[band ? 'add' : 'remove']?.('is-ring-pending');
       if (band) win.setTimeout?.(() => screen?.classList?.remove?.('is-ring-pending'), RING_WAIT_MS);
       const sharp = sharpSheet(world);

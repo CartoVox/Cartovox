@@ -435,11 +435,13 @@
     let paused = false;
     let frame = 0;
     let drawnAt = -Infinity;
-    let startedAt = win.performance.now();
+    let startedAt = null;
     let lastTime = 0;
     let turned = 0;
     let day = 0;
-    let texturedCount = 0;
+    const textured = new Set();
+    let planetReady = !prepared.planet;
+    const ready = () => planetReady && textured.size === prepared.rings.length;
     let highlight = { planetHovered: false, hoveredIndex: -1, selectedIndex: -1 };
     const fps = Math.max(1, Number(options.fps) || 60);
     const syz = prepared.clock.syzygy_days || 360;
@@ -481,7 +483,7 @@
 
     function tick(now) {
       frame = 0;
-      if (disposed || paused || !texturedCount) return;
+      if (disposed || paused || !ready()) return;
       if (!visible()) return;
       frame = win.requestAnimationFrame(tick);
       if (now - drawnAt < 1000 / fps - 2) return;
@@ -490,7 +492,8 @@
     }
 
     function resume() {
-      if (disposed || paused || frame || !texturedCount) return;
+      if (disposed || paused || frame || !ready()) return;
+      if (startedAt === null) startedAt = win.performance.now();
       lastTime = 0;
       frame = win.requestAnimationFrame(tick);
     }
@@ -505,16 +508,16 @@
         const idx = typeof ringIdOrIndex === 'number'
           ? ringIdOrIndex
           : prepared.rings.findIndex(r => r.id === ringIdOrIndex);
-        if (idx < 0) return;
+        if (idx < 0 || idx >= prepared.rings.length) return;
         glView.setRingTexture(idx, image);
-        if (!texturedCount) startedAt = win.performance.now();
-        texturedCount += 1;
+        textured.add(idx);
         drawnAt = -Infinity;
         resume();
       },
       setPlanetTexture(image) {
         if (disposed || !image || typeof glView.setPlanetTexture !== 'function') return;
         glView.setPlanetTexture(image);
+        planetReady = true;
         drawnAt = -Infinity;
         resume();
       },
