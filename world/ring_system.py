@@ -301,7 +301,10 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError(Text("A ring system request must be an object."))
 
     raw_rings = raw.get("rings")
-    if not isinstance(raw_rings, list) or not MIN_RINGS <= len(raw_rings) <= MAX_RINGS:
+    paired = raw.get("system_mode") == "planet_ring"
+    if paired and (not isinstance(raw_rings, list) or len(raw_rings) != 1):
+        raise ValueError(Text("Choose one habitat ring for the planet."))
+    if not paired and (not isinstance(raw_rings, list) or not MIN_RINGS <= len(raw_rings) <= MAX_RINGS):
         raise ValueError(Text("A ring system must have between 2 and 5 rings."))
 
     default_seed = int(time.time()) % 100000
@@ -312,12 +315,19 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
     if detail not in DETAILS:
         detail = "sketch"
 
+    planet = None
+    if paired:
+        from .planet_ring import planet_record
+        planet = planet_record(raw.get("planet"), raw.get("habitat_mode"), system_seed, detail)
+
     preset = str(raw.get("preset") or "custom").strip().lower()
     if preset not in (*PRESETS, "custom"):
         raise ValueError(Text("Unknown ring system preset."))
 
     raw_star = raw.get("star") if isinstance(raw.get("star"), Mapping) else {}
     light_source = str(raw_star.get("light_source") or raw.get("ring_light_source") or "central")
+    if paired:
+        light_source = "orbital"
     if light_source not in _LIGHT_SOURCES:
         raise ValueError(Text("A ring system setting is outside its allowed range."))
     default_flux = DEFAULT_ORBIT_WM2 if light_source == "orbital" else DEFAULT_LAMP_WM2
@@ -359,7 +369,7 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
         if not isinstance(item, Mapping):
             raise ValueError(Text("Each ring in a ring system must be an object."))
         ring_id = _clean_ring_id(item.get("id"), index)
-        if ring_id in seen_ids:
+        if ring_id in seen_ids or (paired and ring_id == "planet"):
             raise ValueError(Text("Each ring in a ring system must have a unique identifier."))
         seen_ids.add(ring_id)
 
@@ -415,6 +425,9 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
             if "direction" in spin_in and "rotation_direction" not in options:
                 options["rotation_direction"] = spin_in["direction"]
 
+        if paired:
+            from .planet_ring import habitat_settings
+            options = habitat_settings(planet, raw["habitat_mode"], item, options)
         norm_settings = ring_settings(options)
         radius_km, width_km, mapped_length_km, spin = _ring_geometry(norm_settings)
 
@@ -442,12 +455,13 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
 
     active_id = str(raw.get("active_ring_id") or "").strip().lower()
     if active_id:
-        if active_id not in seen_ids:
+        if active_id not in seen_ids and not (paired and active_id == "planet"):
             raise ValueError(Text("The active ring must belong to this ring system."))
     else:
         active_id = primary_id
 
     return {
+        **({"system_mode": "planet_ring", "habitat_mode": raw["habitat_mode"], "planet": planet} if paired else {}),
         "schema_version": SCHEMA_VERSION,
         "name": system_name,
         "seed": system_seed,
@@ -460,6 +474,12 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
         "active_ring_id": active_id,
         "rings": rings,
     }
+
+
+def system_members(system):
+    """Map/search/export members; only physical rings participate in ring geometry."""
+    rings = system.get("rings") or []
+    return [system["planet"], *rings] if system.get("system_mode") == "planet_ring" else rings
 
 
 def rings_by_radius(system: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -539,7 +559,7 @@ def system_for_ring_dir(sheet_dir: str | None) -> tuple[str, dict[str, Any], dic
     if system is None:
         return None
     rid = os.path.basename(norm)
-    for row in system.get("rings") or ():
+    for row in system_members(system):
         if str(row.get("id") or "") == rid:
             return root, system, row
     return None
@@ -974,7 +994,7 @@ def cross_ring_records(world_dir: str) -> Iterator[tuple[dict[str, Any], str]]:
     system = load_system(world_dir)
     if not system:
         return
-    for entry in system.get("rings") or ():
+    for entry in system_members(system):
         folder = ring_dir(world_dir, entry["id"])
         if os.path.isdir(folder):
             yield entry, folder
@@ -1008,7 +1028,7 @@ def save_system(world_dir: str, system: Mapping[str, Any]) -> dict[str, Any]:
 
 def resolve_ring(system: Mapping[str, Any], ring_id: str | None = None) -> dict[str, Any]:
     """Look up ``ring_id`` (or the active/primary ring when omitted)."""
-    rings = list(system.get("rings") or ())
+    rings = system_members(system)
     if not rings:
         raise KeyError(Text("This ring system has no rings."))
     target = str(ring_id or "").strip().lower()
@@ -1114,6 +1134,8 @@ def public_record(world_dir: str, system: Mapping[str, Any] | None = None,
         },
         "rings": rings_out,
     }
+    if data.get("system_mode") == "planet_ring":
+        out.update(system_mode="planet_ring", habitat_mode=data["habitat_mode"], planet=dict(data["planet"]))
     if story is not None:
         out["shared_story_summary"] = story
     return out
@@ -1183,6 +1205,8 @@ def library_summary(world_dir: str) -> dict[str, Any] | None:
         totals["highest_peak_m"] = max(row["highest_peak_m"] for row in rows)
     return {
         "name": str(system.get("name") or ""),
+        **({k: system[k] for k in ("system_mode", "habitat_mode", "planet")}
+           if system.get("system_mode") == "planet_ring" else {}),
         "ring_count": len(rows),
         "preset": str(system.get("preset") or "custom"),
         "primary_ring_id": str(system.get("primary_ring_id") or ""),
@@ -1379,12 +1403,18 @@ def build_system(system: Mapping[str, Any], out_dir: str, *,
     save_system(out_dir, persisted)
 
     rings = persisted["rings"]
-    total = len(rings)
+    planet = persisted.get("planet") if persisted.get("system_mode") == "planet_ring" else None
+    total = len(rings) + int(bool(planet))
+    if planet:
+        from .planet_ring import build_planet
+        build_planet(planet, ring_dir(out_dir, planet["id"]), memory_profile, log_callback,
+                     (lambda frac, stage: progress_callback(frac / total, stage)) if progress_callback else None,
+                     cancel_callback)
     say(f"ring system '{persisted['name']}': {total} rings around one {persisted['star']['light_source']} star")
 
     primary_id = str(persisted["primary_ring_id"])
     primary_cfg = None
-    for index, ring in enumerate(rings):
+    for index, ring in enumerate(rings, start=int(bool(planet))):
         if cancel_callback is not None:
             cancel_callback()
         rid = ring["id"]
