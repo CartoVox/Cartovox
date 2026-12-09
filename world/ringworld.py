@@ -662,26 +662,49 @@ def spill_mountains(grid, cfg, coast_noise, elevation):
     return field
 
 
-def sunlight(grid, cfg):
+def sunlight(grid, cfg, *, eclipse=None, orbital_season=None):
     from .flat_sun import FlatSunlight, MONTHS
     habitat = properties(cfg)
     radius = habitat["radius_km"]
+    if eclipse is None and orbital_season is None:
+        if cfg.ring_light_source == "orbital":
+            gain = ORBITAL_GAIN
+        elif cfg.ring_light_source == "distributed":
+            gain = cfg.ring_daylight
+        elif lamp_moves(cfg):
+            # The lamp off the ring's plane, by month: the same law with the
+            # floor measured from the point beneath it.
+            north_km = np.array([lamp_north_km(cfg, radius, math.tau * (month + 0.5) / MONTHS)
+                                 for month in range(MONTHS)])
+            gain = (radius / np.hypot(radius, grid.y2d_km[None] - north_km[:, None, None])) ** 3 * cfg.ring_daylight
+        else:
+            gain = (radius / np.hypot(radius, grid.y2d_km)) ** 3 * cfg.ring_daylight
+        flux = cfg.stellar_irradiance_wm2 * gain
+        shape = (MONTHS, grid.h, grid.w)
+        return FlatSunlight(np.broadcast_to(flux, shape), np.full(shape, habitat["daylight_fraction"]),
+                            cfg.ring_light_source, (0.0,) * MONTHS)
+
+    shape = (MONTHS, grid.h, grid.w)
     if cfg.ring_light_source == "orbital":
-        gain = ORBITAL_GAIN
+        gain = np.full(shape, ORBITAL_GAIN, dtype=np.float64)
     elif cfg.ring_light_source == "distributed":
-        gain = cfg.ring_daylight
+        gain = np.full(shape, cfg.ring_daylight, dtype=np.float64)
     elif lamp_moves(cfg):
-        # The lamp off the ring's plane, by month: the same law with the
-        # floor measured from the point beneath it.
         north_km = np.array([lamp_north_km(cfg, radius, math.tau * (month + 0.5) / MONTHS)
                              for month in range(MONTHS)])
         gain = (radius / np.hypot(radius, grid.y2d_km[None] - north_km[:, None, None])) ** 3 * cfg.ring_daylight
     else:
-        gain = (radius / np.hypot(radius, grid.y2d_km)) ** 3 * cfg.ring_daylight
-    flux = cfg.stellar_irradiance_wm2 * gain
-    shape = (MONTHS, grid.h, grid.w)
-    return FlatSunlight(np.broadcast_to(flux, shape), np.full(shape, habitat["daylight_fraction"]),
-                        cfg.ring_light_source, (0.0,) * MONTHS)
+        gain = np.broadcast_to((radius / np.hypot(radius, grid.y2d_km)) ** 3 * cfg.ring_daylight, shape).copy()
+
+    flux = cfg.stellar_irradiance_wm2 * np.asarray(gain, dtype=np.float64)
+    daylight = np.full(shape, habitat["daylight_fraction"], dtype=np.float64)
+    if eclipse is not None:
+        from .ring_system import eclipse_monthly_transmission
+        year_days = float(getattr(cfg, "year_length_days", 365.25) or 365.25)
+        trans = eclipse_monthly_transmission(grid, eclipse, months=MONTHS, year_days=year_days)
+        flux = flux * trans
+        daylight = daylight * np.clip(0.35 + 0.65 * trans, 0.0, 1.0)
+    return FlatSunlight(flux, daylight, cfg.ring_light_source, (0.0,) * MONTHS)
 
 
 def lamp_moves(cfg):

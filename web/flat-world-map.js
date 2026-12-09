@@ -209,6 +209,11 @@
         [t('Ring'), activeRing.name || ''],
         ...(activeRing.role ? [[t('Ring role'), t(ROLE_WORDS[activeRing.role] || activeRing.role)]] : []),
         [t('Plane tilt (°)'), grouped(activeRing.plane?.tilt_deg || 0, 1)],
+        ...(system.clock?.syzygy_days ? [[t('System syzygy'), t('{days} days', { days: grouped(system.clock.syzygy_days, 0) })]] : []),
+        ...(card.ring_system_lighting?.eclipses ? [[t('Eclipse bands'), t('{rings} (up to {peak}% dimmed)', {
+          rings: (card.ring_system_lighting.eclipses.casters || []).join(', '),
+          peak: grouped(card.ring_system_lighting.eclipses.peak_loss_percent || 0, 0),
+        })]] : []),
       ] : []),
       [t('Sheet'), t('{width} × {height}', { width: Units.format('distance-km', sheet[0]), height: Units.format('distance-km', sheet[1]) })],
       ...(card.moon_count ? [[t('Moons in Sky setup'), grouped(card.moon_count)]] : []),

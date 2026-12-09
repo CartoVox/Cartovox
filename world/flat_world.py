@@ -216,7 +216,11 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     say(f"  {len(tec.plates)} plates; land {tec.land[grid.inside].mean():.1%}, "
         f"relief {tec.elevation[grid.inside].min():.0f} m to {tec.elevation.max():.0f} m")
     progress(0.35, "sunlight")
-    sun = flat_sun.sunlight(grid, cfg)
+    ring_system_lighting = None
+    if grid.edge == "ring":
+        from .ring_system import lighting_context_for_ring_dir
+        ring_system_lighting = lighting_context_for_ring_dir(out_dir)
+    sun = flat_sun.sunlight(grid, cfg, ring_system_lighting=ring_system_lighting)
     t = lap("sunlight", t)
     progress(0.45, "climate")
     climate_timings: Dict[str, float] = {}
@@ -324,6 +328,33 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     if grid.edge == "ring":
         from .ringworld import properties
         summary["ringworld"] = properties(cfg)
+        if ring_system_lighting:
+            ecl_ctx = ring_system_lighting.get("eclipse")
+            seas_ctx = ring_system_lighting.get("orbital_season")
+            lighting_info: Dict[str, Any] = {
+                "syzygy_days": ring_system_lighting["syzygy_days"],
+                "precession_enabled": ring_system_lighting["precession_enabled"],
+            }
+            if ecl_ctx:
+                from .ring_system import eclipse_monthly_transmission
+                trans = eclipse_monthly_transmission(
+                    grid, ecl_ctx, months=sun.monthly.shape[0],
+                    year_days=float(getattr(cfg, "year_length_days", 365.25) or 365.25),
+                )
+                loss = 1.0 - trans
+                lighting_info["eclipses"] = {
+                    "casters": [c["name"] for c in ecl_ctx["casters"]],
+                    "caster_ids": [c["id"] for c in ecl_ctx["casters"]],
+                    "mean_loss_percent": round(float(loss[:, grid.inside].mean()) * 100.0, 2),
+                    "peak_loss_percent": round(float(loss[:, grid.inside].max()) * 100.0, 2),
+                }
+            if seas_ctx:
+                lighting_info["orbital_seasons"] = {
+                    "tilt_deg": seas_ctx["tilt_deg"],
+                    "node_deg": seas_ctx["node_deg"],
+                    "seasonal_swing_deg": seas_ctx["seasonal_swing_deg"],
+                }
+            summary["ring_system_lighting"] = lighting_info
     if grid.edge == "torus":
         from .torus_world import properties as torus_properties
         summary["torus"] = torus_properties(cfg)

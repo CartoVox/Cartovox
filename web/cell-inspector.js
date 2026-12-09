@@ -345,10 +345,11 @@
         }
         const placeYear = event.target?.closest?.('#cell-inspector [data-place-climate]');
         if (placeYear && activeCoordinates?.worldId === state.activeWorldId) {
+          const activeRingId = state.activeWorldData?.ring_system?.active_ring_id || '';
           globalThis.AtlasPlaceClimate?.open({
             document: doc, fetch: fetchRequest, worldId: activeCoordinates.worldId,
             lat: activeCoordinates.latitude, lon: activeCoordinates.longitude,
-            name: activeCoordinates.name || '', units: currentUnits(),
+            name: activeCoordinates.name || '', ringId: activeRingId, units: currentUnits(),
             view: placeYear.dataset.placeClimate,
           });
           return;

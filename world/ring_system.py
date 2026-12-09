@@ -39,6 +39,8 @@ import time
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
+import numpy as np
+
 from .config import LIMITS
 from .ringworld import (
     DEFAULT_LAMP_WM2,
@@ -203,7 +205,8 @@ def preset_spec(preset: str, count: int | None = None) -> dict[str, Any]:
         },
         "clock": {
             "syzygy_days": DEFAULT_SYZYGY_DAYS,
-            "precession_enabled": False,
+            "precession_enabled": preset == "crossed",
+            "eclipses_enabled": True,
         },
         "shared_story": False,
         "rings": base,
@@ -333,12 +336,17 @@ def validate_system(raw: Mapping[str, Any]) -> dict[str, Any]:
 
     raw_clock = raw.get("clock") if isinstance(raw.get("clock"), Mapping) else {}
     syzygy_days = _clean_number(raw_clock.get("syzygy_days", DEFAULT_SYZYGY_DAYS), 1.0, 100000.0)
-    precession_enabled = raw_clock.get("precession_enabled", False)
+    default_precession = preset == "crossed"
+    precession_enabled = raw_clock.get("precession_enabled", default_precession)
     if not isinstance(precession_enabled, bool):
+        raise ValueError(Text("A ring system setting is outside its allowed range."))
+    eclipses_enabled = raw_clock.get("eclipses_enabled", True)
+    if not isinstance(eclipses_enabled, bool):
         raise ValueError(Text("A ring system setting is outside its allowed range."))
     clock = {
         "syzygy_days": syzygy_days,
         "precession_enabled": precession_enabled,
+        "eclipses_enabled": eclipses_enabled,
     }
 
     shared_story = raw.get("shared_story", False)
@@ -467,8 +475,76 @@ def rings_by_radius(system: Mapping[str, Any]) -> list[dict[str, Any]]:
 
 
 # ---------------------------------------------------------------------------
-# Phase 2 seams (documented hooks; inert in Phase 1)
+# Phase 2 living-system physics: gimbal geometry, eclipses, syzygy & seams
 # ---------------------------------------------------------------------------
+
+#: Peak shadow dimming inside an inclined inner ring's umbra (allows faint
+#: ringshine/corona light rather than zero flux).
+ECLIPSE_UMBRA_DEPTH = 0.78
+#: Peak shadow dimming along a coplanar outer ring's equatorial belt, bounded
+#: by the central star's finite angular diameter so nested coplanar rings keep
+#: a cool shadow belt without freezing solid.
+COPLANAR_PEAK_DEPTH = 0.28
+#: Minimum angular penumbra half-width (degrees) from the finite star disc.
+PENUMBRA_MIN_DEG = 1.5
+#: Maximum combined attenuation from multiple overlapping inner rings.
+MAX_ECLIPSE_DEPTH = 0.90
+
+
+def _smoothstep(edge0: float, edge1: float, x: Any) -> Any:
+    span = max(edge1 - edge0, 1e-12)
+    t = np.clip((x - edge0) / span, 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def plane_basis(tilt_deg: float, node_deg: float, precession_k: int = 0, *,
+                day: float = 0.0, syzygy_days: float = DEFAULT_SYZYGY_DAYS,
+                precession_enabled: bool = False) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Orthonormal basis ``(u, v, n)`` of a ring's plane at ``day``.
+
+    ``u`` points along the instantaneous ascending node, ``v`` lies 90° past
+    ``u`` inside the ring plane, and ``n = u × v`` is the ring's spin axis.
+    When ``precession_enabled`` is True and ``precession_k`` is non-zero, the
+    ascending node advances by ``precession_k`` full revolutions every
+    ``syzygy_days`` days, so all rings realign simultaneously at syzygy.
+    """
+    tilt = math.radians(float(tilt_deg))
+    omega = math.radians(float(node_deg))
+    if precession_enabled and precession_k and syzygy_days > 0.0:
+        omega += math.tau * int(precession_k) * (float(day) / float(syzygy_days))
+    ci, si = math.cos(tilt), math.sin(tilt)
+    co, so = math.cos(omega), math.sin(omega)
+    u = np.array([co, so, 0.0], dtype=np.float64)
+    v = np.array([-so * ci, co * ci, si], dtype=np.float64)
+    n = np.array([so * si, -co * si, ci], dtype=np.float64)
+    return u, v, n
+
+
+def mutual_tilt_deg(n_a: np.ndarray, n_b: np.ndarray) -> float:
+    """Acute angle (degrees, 0..90) between two ring planes."""
+    cos_a = min(1.0, abs(float(np.dot(n_a, n_b))))
+    return math.degrees(math.acos(cos_a))
+
+
+def system_for_ring_dir(sheet_dir: str | None) -> tuple[str, dict[str, Any], dict[str, Any]] | None:
+    """Resolve ``(system_root, system, ring_entry)`` when ``sheet_dir`` is a
+    ring sheet inside a ring system, or None for any single-ring world / globe."""
+    if not sheet_dir:
+        return None
+    norm = os.path.normpath(os.path.abspath(sheet_dir))
+    parent = os.path.dirname(norm)
+    if os.path.basename(parent) != RINGS_DIR:
+        return None
+    root = os.path.dirname(parent)
+    system = load_system(root)
+    if system is None:
+        return None
+    rid = os.path.basename(norm)
+    for row in system.get("rings") or ():
+        if str(row.get("id") or "") == rid:
+            return root, system, row
+    return None
+
 
 def shared_story_context(system: Mapping[str, Any]) -> dict[str, Any]:
     """Phase 2 seam: shared history / cross-ring peoples toggle (owner [2])."""
@@ -476,15 +552,335 @@ def shared_story_context(system: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def eclipse_context(system: Mapping[str, Any], ring_id: str) -> dict[str, Any] | None:
-    """Phase 2 seam: sibling-ring shadow geometry entering ``ringworld.sunlight``."""
-    _ = (system, ring_id)
-    return None
+    """Sibling-ring shadow geometry entering ``ringworld.sunlight`` and the almanac.
+
+    Every ring strictly inside ``ring_id`` (smaller physical radius) casts a
+    moving eclipse band onto ``ring_id`` according to the gimbal planes and
+    system clock. Returns None when eclipses are disabled, when the star model
+    is distributed floor lighting, or when ``ring_id`` is the innermost ring.
+    """
+    clock = system.get("clock") if isinstance(system.get("clock"), Mapping) else {}
+    if not bool(clock.get("eclipses_enabled", True)):
+        return None
+    star = system.get("star") if isinstance(system.get("star"), Mapping) else {}
+    light_source = str(star.get("light_source") or "central")
+    if light_source == "distributed":
+        return None
+    try:
+        target = resolve_ring(system, ring_id)
+    except KeyError:
+        return None
+    target_r = float(target.get("radius_km") or 0.0)
+    target_w = float(target.get("width_km") or 0.0)
+    if target_r <= 0.0 or target_w <= 0.0:
+        return None
+    syzygy_days = float(clock.get("syzygy_days") or DEFAULT_SYZYGY_DAYS)
+    precession_enabled = bool(clock.get("precession_enabled", False))
+    target_plane = dict(target.get("plane") or {})
+    t_tilt = float(target_plane.get("tilt_deg", 0.0))
+    t_node = float(target_plane.get("node_deg", 0.0))
+    t_k = int(target_plane.get("precession_k", 0))
+    _, _, n_target_0 = plane_basis(t_tilt, t_node, t_k, day=0.0,
+                                   syzygy_days=syzygy_days, precession_enabled=precession_enabled)
+
+    casters: list[dict[str, Any]] = []
+    for row in rings_by_radius(system):
+        if row.get("id") == target.get("id"):
+            continue
+        r_j = float(row.get("radius_km") or 0.0)
+        w_j = float(row.get("width_km") or 0.0)
+        if r_j <= 0.0 or w_j <= 0.0 or r_j >= target_r - 1e-3:
+            continue
+        c_plane = dict(row.get("plane") or {})
+        c_tilt = float(c_plane.get("tilt_deg", 0.0))
+        c_node = float(c_plane.get("node_deg", 0.0))
+        c_k = int(c_plane.get("precession_k", 0))
+        _, _, n_caster_0 = plane_basis(c_tilt, c_node, c_k, day=0.0,
+                                       syzygy_days=syzygy_days, precession_enabled=precession_enabled)
+        rel_k = abs(c_k - t_k) if precession_enabled else 0
+        syz_tilt = mutual_tilt_deg(n_target_0, n_caster_0)
+        max_tilt = min(90.0, t_tilt + c_tilt) if rel_k > 0 else syz_tilt
+        casters.append({
+            "id": str(row["id"]),
+            "name": str(row.get("name") or row["id"]),
+            "radius_km": r_j,
+            "width_km": w_j,
+            "plane": {
+                "tilt_deg": c_tilt,
+                "node_deg": c_node,
+                "precession_k": c_k,
+            },
+            "relative_k": rel_k,
+            "cycle_days": round(syzygy_days / rel_k, 3) if rel_k > 0 else round(syzygy_days, 3),
+            "mutual_tilt_syzygy_deg": round(syz_tilt, 2),
+            "mutual_tilt_max_deg": round(max_tilt, 2),
+        })
+    if not casters:
+        return None
+    return {
+        "enabled": True,
+        "ring_id": str(target["id"]),
+        "ring_name": str(target.get("name") or target["id"]),
+        "radius_km": target_r,
+        "width_km": target_w,
+        "mapped_length_km": float(target.get("mapped_length_km") or (math.tau * target_r)),
+        "plane": {"tilt_deg": t_tilt, "node_deg": t_node, "precession_k": t_k},
+        "light_source": light_source,
+        "syzygy_days": syzygy_days,
+        "precession_enabled": precession_enabled,
+        "casters": casters,
+    }
+
+
+def _single_caster_attenuation(x_km: np.ndarray, y_km: np.ndarray, mapped_length_km: float,
+                               ctx: Mapping[str, Any], caster: Mapping[str, Any],
+                               day: float) -> np.ndarray:
+    """Instantaneous shadow fraction (0..1) cast by one inner ring onto ``(x_km, y_km)``."""
+    syz = float(ctx.get("syzygy_days") or DEFAULT_SYZYGY_DAYS)
+    prec = bool(ctx.get("precession_enabled", False))
+    r_i = float(ctx["radius_km"])
+    h_i = 0.5 * float(ctx["width_km"])
+    t_plane = ctx["plane"]
+    u_i, v_i, n_i = plane_basis(t_plane["tilt_deg"], t_plane["node_deg"], t_plane["precession_k"],
+                                day=day, syzygy_days=syz, precession_enabled=prec)
+
+    r_j = float(caster["radius_km"])
+    h_j = 0.5 * float(caster["width_km"])
+    c_plane = caster["plane"]
+    _, _, n_j = plane_basis(c_plane["tilt_deg"], c_plane["node_deg"], c_plane["precession_k"],
+                            day=day, syzygy_days=syz, precession_enabled=prec)
+
+    phi = math.tau * (x_km / max(float(mapped_length_km), 1e-6))
+    cphi = np.cos(phi)
+    sphi = np.sin(phi)
+    # 3D floor coordinates on the target cylinder.
+    px = r_i * (cphi * u_i[0] + sphi * v_i[0]) + y_km * n_i[0]
+    py = r_i * (cphi * u_i[1] + sphi * v_i[1]) + y_km * n_i[1]
+    pz = r_i * (cphi * u_i[2] + sphi * v_i[2]) + y_km * n_i[2]
+
+    if ctx.get("light_source") == "orbital":
+        # Parallel rays from the orbiting distant star (45 deg above system plane).
+        star_angle = math.tau * (float(day) / max(syz, 1.0))
+        c45 = math.cos(math.pi / 4.0)
+        s45 = math.sin(math.pi / 4.0)
+        sx, sy, sz = c45 * math.cos(star_angle), c45 * math.sin(star_angle), s45
+        # Project P and star direction S perpendicular to caster axis n_j.
+        p_par = px * n_j[0] + py * n_j[1] + pz * n_j[2]
+        s_par = sx * n_j[0] + sy * n_j[1] + sz * n_j[2]
+        rx, ry, rz = px - p_par * n_j[0], py - p_par * n_j[1], pz - p_par * n_j[2]
+        dx, dy, dz = sx - s_par * n_j[0], sy - s_par * n_j[1], sz - s_par * n_j[2]
+        a = dx * dx + dy * dy + dz * dz
+        if a < 1e-12:
+            return np.zeros_like(px, dtype=np.float64)
+        b = 2.0 * (rx * dx + ry * dy + rz * dz)
+        c = (rx * rx + ry * ry + rz * rz) - r_j * r_j
+        disc = b * b - 4.0 * a * c
+        hit = disc >= 0.0
+        sqrt_disc = np.sqrt(np.maximum(disc, 0.0))
+        s1 = (-b - sqrt_disc) / (2.0 * a)
+        s2 = (-b + sqrt_disc) / (2.0 * a)
+        # Keep the nearest positive ray intersection toward the star.
+        s_hit = np.where(s1 > 0.0, s1, np.where(s2 > 0.0, s2, -1.0))
+        hit &= s_hit > 0.0
+        z_j = np.where(hit, p_par + s_hit * s_par, 1e12)
+        delta_j = max(0.15 * h_j, r_j * math.tan(math.radians(PENUMBRA_MIN_DEG)))
+        geom = np.where(hit, _smoothstep(h_j + delta_j, h_j - delta_j, np.abs(z_j)), 0.0)
+        # Orbital rays only strike the sunlit half facing the star; average
+        # effect over the ring's spin scales by geometric overlap.
+        return np.clip(0.55 * ECLIPSE_UMBRA_DEPTH * geom, 0.0, ECLIPSE_UMBRA_DEPTH)
+
+    # Central star at origin: ray from origin to floor point P crosses inner
+    # cylinder R_j at axial height z_j = R_j * (d . n_j) / sqrt(1 - (d . n_j)^2).
+    dist = np.sqrt(np.maximum(px * px + py * py + pz * pz, 1e-12))
+    d_par = (px * n_j[0] + py * n_j[1] + pz * n_j[2]) / dist
+    d_perp = np.sqrt(np.maximum(1.0 - d_par * d_par, 1e-12))
+    z_j = r_j * (d_par / d_perp)
+    delta_j = max(0.15 * h_j, r_j * math.tan(math.radians(PENUMBRA_MIN_DEG)))
+    geom = _smoothstep(h_j + delta_j, h_j - delta_j, np.abs(z_j))
+
+    alpha = math.acos(min(1.0, abs(float(np.dot(n_i, n_j)))))
+    theta_j = math.atan2(h_j, r_j)
+    coplanar_weight = float(1.0 - _smoothstep(0.0, max(theta_j, math.radians(1.0)), alpha))
+    if coplanar_weight > 1e-6:
+        mid_sigma = max(0.32 * h_i, 1.0)
+        core = np.exp(-0.5 * (y_km / mid_sigma) ** 2)
+        coplanar_atten = COPLANAR_PEAK_DEPTH * geom * (0.35 + 0.65 * core)
+        inclined_atten = ECLIPSE_UMBRA_DEPTH * geom
+        return (1.0 - coplanar_weight) * inclined_atten + coplanar_weight * coplanar_atten
+    return ECLIPSE_UMBRA_DEPTH * geom
+
+
+def eclipse_attenuation_at_day(x_km: Any, y_km: Any, mapped_length_km: float,
+                               ctx: Mapping[str, Any] | None, day: float) -> np.ndarray:
+    """Combined instantaneous eclipse fraction (0..MAX_ECLIPSE_DEPTH) at ``day``."""
+    x_arr, y_arr = np.broadcast_arrays(np.asarray(x_km, dtype=np.float64),
+                                       np.asarray(y_km, dtype=np.float64))
+    if not ctx or not ctx.get("casters"):
+        return np.zeros(x_arr.shape, dtype=np.float64)
+    transmission = np.ones(x_arr.shape, dtype=np.float64)
+    for caster in ctx["casters"]:
+        atten = _single_caster_attenuation(x_arr, y_arr, mapped_length_km, ctx, caster, day)
+        transmission *= (1.0 - np.clip(atten, 0.0, ECLIPSE_UMBRA_DEPTH))
+    return np.clip(1.0 - transmission, 0.0, MAX_ECLIPSE_DEPTH)
+
+
+def eclipse_monthly_transmission(grid: Any, ctx: Mapping[str, Any] | None, *,
+                                 months: int = 12, year_days: float = 365.25) -> np.ndarray:
+    """Monthly sunlight transmission factor ``(months, h, w)`` in ``(0, 1]``."""
+    shape = (months, grid.h, grid.w)
+    if not ctx or not ctx.get("casters"):
+        return np.ones(shape, dtype=np.float64)
+    out = np.ones(shape, dtype=np.float64)
+    prec = bool(ctx.get("precession_enabled", False))
+    orbital = ctx.get("light_source") == "orbital"
+    month_days = float(year_days) / float(months)
+    if not prec and not orbital:
+        # Stationary tilted crossing bands or steady coplanar equatorial band.
+        atten = eclipse_attenuation_at_day(grid.x2d_km, grid.y2d_km, grid.width_km, ctx, 0.0)
+        out[:] = 1.0 - atten
+        return out
+    max_rel_k = max((int(c.get("relative_k") or 0) for c in ctx["casters"]), default=0)
+    # Sample each month finely enough to integrate precessing bands cleanly.
+    subsamples = 8 if max_rel_k <= 12 else 12
+    for month in range(months):
+        acc = np.zeros((grid.h, grid.w), dtype=np.float64)
+        for s in range(subsamples):
+            day = (month + (s + 0.5) / subsamples) * month_days
+            acc += 1.0 - eclipse_attenuation_at_day(grid.x2d_km, grid.y2d_km, grid.width_km, ctx, day)
+        out[month] = acc / subsamples
+    return out
+
+
+def syzygy_dates(year_days: float, syzygy_days: float) -> list[dict[str, Any]]:
+    """Syzygy realignment dates (1-based days) falling within one year."""
+    year = max(1.0, float(year_days))
+    period = max(1.0, float(syzygy_days))
+    events: list[dict[str, Any]] = []
+    cycle = 0
+    while cycle * period < year - 1e-6:
+        day = cycle * period + 1.0
+        events.append({
+            "day": round(day, 2),
+            "cycle": cycle,
+            "period_days": round(period, 2),
+            "label": Text("System syzygy · all rings realign"),
+        })
+        cycle += 1
+    return events
+
+
+def place_eclipse_events(x_km: float, y_km: float, mapped_length_km: float,
+                         ctx: Mapping[str, Any] | None, year_days: float = 365.25) -> dict[str, Any]:
+    """Sample a place's year for sibling-ring eclipse band passages."""
+    if not ctx or not ctx.get("casters"):
+        return {"events": [], "casters": [], "max_loss_percent": 0.0, "annual_loss_percent": 0.0}
+    year = max(1.0, float(year_days))
+    steps = max(180, min(720, int(round(year))))
+    days = np.linspace(0.0, year, steps, endpoint=False)
+    x_pt = np.array([float(x_km)], dtype=np.float64)
+    y_pt = np.array([float(y_km)], dtype=np.float64)
+    total_trans = np.ones(steps, dtype=np.float64)
+    caster_summaries: list[dict[str, Any]] = []
+    raw_events: list[dict[str, Any]] = []
+
+    for caster in ctx["casters"]:
+        series = np.array([
+            float(_single_caster_attenuation(x_pt, y_pt, mapped_length_km, ctx, caster, float(d))[0])
+            for d in days
+        ], dtype=np.float64)
+        total_trans *= (1.0 - np.clip(series, 0.0, ECLIPSE_UMBRA_DEPTH))
+        peak = float(series.max()) if series.size else 0.0
+        mean = float(series.mean()) if series.size else 0.0
+        persistent = bool(series.min() >= 0.04) if series.size else False
+        caster_summaries.append({
+            "id": caster["id"],
+            "name": caster["name"],
+            "max_loss_percent": round(peak * 100.0, 1),
+            "mean_loss_percent": round(mean * 100.0, 1),
+            "cycle_days": caster["cycle_days"],
+            "persistent": persistent,
+        })
+        if peak < 0.04:
+            continue
+        if persistent:
+            raw_events.append({
+                "day": 1.0,
+                "kind": "ring_eclipse_band",
+                "caster_id": caster["id"],
+                "caster_name": caster["name"],
+                "loss_percent": round(peak * 100.0, 1),
+                "persistent": True,
+                "label": Text("Steady eclipse band from {ring} ({loss}% dimmed)",
+                              ring=caster["name"], loss=round(peak * 100.0)),
+            })
+            continue
+        # Local peak passages of this moving eclipse band across (x_km, y_km).
+        peaks_for_caster: list[tuple[float, float]] = []
+        for idx in range(steps):
+            val = series[idx]
+            if val < 0.05:
+                continue
+            prev_v = series[(idx - 1) % steps]
+            next_v = series[(idx + 1) % steps]
+            if val >= prev_v and val > next_v:
+                peaks_for_caster.append((float(days[idx]) + 1.0, float(val)))
+        if not peaks_for_caster and peak >= 0.05:
+            best_idx = int(np.argmax(series))
+            peaks_for_caster.append((float(days[best_idx]) + 1.0, peak))
+        # Keep up to 8 evenly spaced / strongest passages per caster so fast
+        # prime precession ladders stay legible in the almanac.
+        if len(peaks_for_caster) > 8:
+            stride = len(peaks_for_caster) / 8.0
+            peaks_for_caster = [peaks_for_caster[int(i * stride)] for i in range(8)]
+        for day_val, loss in peaks_for_caster:
+            raw_events.append({
+                "day": round(day_val, 1),
+                "kind": "ring_eclipse",
+                "caster_id": caster["id"],
+                "caster_name": caster["name"],
+                "loss_percent": round(loss * 100.0, 1),
+                "label": Text("Eclipse band from {ring} ({loss}% dimmed)",
+                              ring=caster["name"], loss=round(loss * 100.0)),
+            })
+
+    total_loss = np.clip(1.0 - total_trans, 0.0, MAX_ECLIPSE_DEPTH)
+    raw_events.sort(key=lambda row: (row["day"], -row["loss_percent"]))
+    return {
+        "events": raw_events[:18],
+        "casters": caster_summaries,
+        "max_loss_percent": round(float(total_loss.max()) * 100.0, 1),
+        "annual_loss_percent": round(float(total_loss.mean()) * 100.0, 1),
+    }
 
 
 def orbital_season_context(system: Mapping[str, Any], ring_id: str) -> dict[str, Any] | None:
     """Phase 2 seam: orbital seasons from ring plane tilt and shared star clock."""
     _ = (system, ring_id)
     return None
+
+
+def lighting_context_for_ring_dir(sheet_dir: str | None) -> dict[str, Any] | None:
+    """System lighting contexts (eclipses + orbital seasons) for a ring sheet,
+    or None for single-ring worlds, planets, or rings with neither active."""
+    found = system_for_ring_dir(sheet_dir)
+    if found is None:
+        return None
+    _root, system, ring = found
+    rid = str(ring["id"])
+    ecl = eclipse_context(system, rid)
+    seas = orbital_season_context(system, rid)
+    if ecl is None and seas is None:
+        return None
+    clock = system.get("clock") if isinstance(system.get("clock"), Mapping) else {}
+    return {
+        "system_name": str(system.get("name") or ""),
+        "ring_id": rid,
+        "ring_name": str(ring.get("name") or rid),
+        "syzygy_days": float(clock.get("syzygy_days") or DEFAULT_SYZYGY_DAYS),
+        "precession_enabled": bool(clock.get("precession_enabled", False)),
+        "eclipse": ecl,
+        "orbital_season": seas,
+    }
 
 
 def cross_ring_records(world_dir: str) -> Iterator[tuple[dict[str, Any], str]]:

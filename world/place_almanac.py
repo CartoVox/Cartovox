@@ -576,6 +576,10 @@ def draw(book: Mapping[str, Any], fmt: str = "svg", *, language: str = "en",
             axes.plot(days, values, color="#6a8fc9", linewidth=1.0, linestyle=(0, (4, 2)), zorder=2.5)
     for mark in book["seasons"]:
         axes.axvline(mark["day"], color="#8a8a8a", linewidth=0.6, linestyle=(0, (3, 3)), zorder=2)
+    ring_sys = book.get("ring_system") or {}
+    syzygy_days = list(ring_sys.get("syzygy_dates") or [])
+    for syz_day in syzygy_days:
+        axes.axvline(syz_day, color="#d49b27", linewidth=1.1, linestyle=(0, (4, 2)), zorder=2.6)
     for moon in book["moon"]:
         if moon["phase"] in ("new", "full"):
             axes.scatter([moon["day"]], [day_hours * 0.97], s=14, zorder=3,
@@ -605,6 +609,8 @@ def draw(book: Mapping[str, Any], fmt: str = "svg", *, language: str = "en",
     extra = []
     if shaded:
         extra.append(say(Text("Grey: the sun hidden behind the rings."), language))
+    if syzygy_days:
+        extra.append(say(Text("Gold dashed: system syzygy."), language))
     if any("rise_hours" in row for row in second):
         extra.append(say(Text("Dashed blue: the second sun's rising and setting."), language))
     if extra:

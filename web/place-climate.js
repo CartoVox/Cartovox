@@ -33,7 +33,12 @@
   let version = 0;
 
   function query(place, extra = {}) {
-    const values = { lat: place.lat, lon: place.lon, ...(place.name ? { name: place.name } : {}), ...extra };
+    const values = {
+      lat: place.lat, lon: place.lon,
+      ...(place.name ? { name: place.name } : {}),
+      ...(place.ringId ? { ring: place.ringId } : {}),
+      ...extra,
+    };
     return Object.entries(values).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&');
   }
 
@@ -156,7 +161,19 @@
       ...(said.sky_events || []).map(e => ({ day: e.day, label: e.label, when: '' })),
     ].sort((a, b) => a.day - b.day);
     const tides = said.tides;
+    const ringSys = book.ring_system || null;
+    const ringSysHtml = ringSys ? `<div class="place-climate-system">
+      <h3>${escape(t('Ring system cycle'))}</h3>
+      <p>${escape(t('Syzygy every {days} days ({system} · {ring}).', {
+        days: number(ringSys.syzygy_days, 0),
+        system: ringSys.name || '',
+        ring: ringSys.ring_name || '',
+      }))}${ringSys.eclipse_casters?.length
+        ? ` ${escape(t('Eclipse bands from {rings}.', { rings: ringSys.eclipse_casters.join(', ') }))}`
+        : ''}</p>
+    </div>` : '';
     return `<figure class="place-climate-figure"><img alt="${escape(t('Daylight through the year at {place}', { place: book.place.name }))}" src="${escape(fileUrl(current, 'almanac', 'svg'))}"></figure>
+      ${ringSysHtml}
       <div class="place-climate-box" tabindex="0" role="region" aria-label="${escape(t('The sun through the year'))}"><table>
       <thead><tr><th scope="col">${escape(t('Month'))}</th><th scope="col">${escape(t('From day'))}</th><th scope="col">${escape(t('Sunrise'))}</th><th scope="col">${escape(t('Sunset'))}</th><th scope="col">${escape(t('Daylight hours'))}</th><th scope="col">${escape(t('Noon sun'))}</th>${twin ? `<th scope="col">${escape(t('Second sun'))}</th>` : ''}${ringed ? `<th scope="col">${escape(t('Behind the rings'))}</th>` : ''}${doughnut ? `<th scope="col">${escape(t('Behind the ring'))}</th>` : ''}</tr></thead>
       <tbody>${rows}</tbody></table></div>
@@ -247,7 +264,7 @@
     build(doc);
     current = {
       worldId: options.worldId, lat: Number(options.lat), lon: Number(options.lon),
-      name: options.name || '', units: options.units || Units.current(),
+      name: options.name || '', ringId: options.ringId || '', units: options.units || Units.current(),
       fetch: options.fetch || ((...args) => globalThis.fetch(...args)), view: 'chart',
     };
     const title = current.name || `${decimalText(Math.abs(current.lat).toFixed(2))}°${current.lat >= 0 ? 'N' : 'S'} · ${decimalText(Math.abs(current.lon).toFixed(2))}°${current.lon >= 0 ? 'E' : 'W'}`;

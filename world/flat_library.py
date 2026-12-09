@@ -122,7 +122,8 @@ def record(world_dir: str, *, system_root: Optional[str] = None,
     keys = ("schema_version", "experimental", "seed", "grid", "sheet_km", "outline", "edge",
             "sun", "sun_path_km", "world_area_km2", "land_share", "land_area_km2", "plates",
             "elevation_m", "insolation_wm2", "temperature_c", "rain_mm", "wind_ms",
-            "river_cells", "lake_cells", "largest_discharge_m3s", "sculpt_marks")
+            "river_cells", "lake_cells", "largest_discharge_m3s", "sculpt_marks",
+            "ring_system_lighting")
     card = {key: flat.get(key) for key in keys if key in flat}
     config = _config(world_dir)
     if "ringworld" in flat:

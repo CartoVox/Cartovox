@@ -100,9 +100,12 @@ def test_system_and_rings_keep_distinct_names_and_shared_star():
     assert [r["detail"] for r in validated["rings"]] == ["sketch", "quick"]
     assert all(r["settings"]["ring_light_source"] == "orbital" for r in validated["rings"])
     assert validated["rings"][0]["seed"] != validated["rings"][1]["seed"]
-    # Phase 2 seams exist and are inert in Phase 1.
+    # Phase 2 seams: shared_story is off by default; innermost ring has no inner
+    # eclipsing ring; outer ring receives an active eclipse_context.
     assert ring_system.shared_story_context(validated)["enabled"] is False
     assert ring_system.eclipse_context(validated, "alpha") is None
+    beta_ecl = ring_system.eclipse_context(validated, "beta")
+    assert beta_ecl is not None and beta_ecl["casters"][0]["id"] == "alpha"
     assert ring_system.orbital_season_context(validated, "alpha") is None
 
 
@@ -346,3 +349,103 @@ def test_ring_system_build_layout_and_ring_switching_routes(tmp_path, monkeypatc
                                         body={"is_favorite": True}, worlds_root=str(worlds_root))
     assert fav.status == 200
     assert json.loads((world_dir / "world.json").read_text())["is_favorite"] is True
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 Step 1: Eclipses and syzygy calendar cycle
+# ---------------------------------------------------------------------------
+
+def test_eclipse_geometry_enters_sunlight_climate_and_almanac(tmp_path):
+    from world import calendar, flat_almanac, place_almanac, ringworld
+    from world.planar_grid import planar_grid_for
+
+    raw = {
+        "name": "Helios Eclipse Pair",
+        "seed": 313,
+        "preset": "crossed",
+        "clock": {"syzygy_days": 360, "precession_enabled": True, "eclipses_enabled": True},
+        "rings": [
+            {
+                "id": "ring-1",
+                "name": "Inner Veil",
+                "role": "inner",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 28.0, "node_deg": 0.0, "precession_k": 11},
+                "settings": {"flat_width_km": 14000, "flat_height_km": 1600, "generated_lore": "none"},
+            },
+            {
+                "id": "ring-2",
+                "name": "Outer Crown",
+                "role": "primary",
+                "detail": "sketch",
+                "plane": {"tilt_deg": 0.0, "node_deg": 0.0, "precession_k": 0},
+                "settings": {"flat_width_km": 24000, "flat_height_km": 2000, "generated_lore": "none"},
+            },
+        ],
+    }
+    sys_on = ring_system.validate_system(raw)
+    sys_off = ring_system.validate_system({
+        **raw,
+        "clock": {"syzygy_days": 360, "precession_enabled": True, "eclipses_enabled": False},
+    })
+
+    # Innermost ring has no caster inside it; outer ring is eclipsed by ring-1.
+    assert ring_system.eclipse_context(sys_on, "ring-1") is None
+    ecl = ring_system.eclipse_context(sys_on, "ring-2")
+    assert ecl is not None
+    assert [c["id"] for c in ecl["casters"]] == ["ring-1"]
+    assert ecl["casters"][0]["relative_k"] == 11
+    assert ring_system.eclipse_context(sys_off, "ring-2") is None
+
+    # Sunlight on ring-2 feels moving eclipse bands; single-ring sunlight stays untouched.
+    cfg_r2, _ = _small_ring_cfg(sys_on["rings"][1], str(tmp_path / "probe"))
+    grid = planar_grid_for(cfg_r2)
+    sun_plain = ringworld.sunlight(grid, cfg_r2)
+    sun_ecl = ringworld.sunlight(grid, cfg_r2, eclipse=ecl)
+    assert float(sun_ecl.annual.mean()) < float(sun_plain.annual.mean())
+    assert float(sun_ecl.monthly.min()) < float(sun_plain.monthly.min())
+    # Precession makes the eclipse pattern vary across the 12 months.
+    assert float(sun_ecl.monthly.std(axis=0).max()) > 1.0
+    # At syzygy (day 0 and day 360) the gimbal returns to identical alignment.
+    a0 = ring_system.eclipse_attenuation_at_day(grid.x2d_km, grid.y2d_km, grid.width_km, ecl, 0.0)
+    a360 = ring_system.eclipse_attenuation_at_day(grid.x2d_km, grid.y2d_km, grid.width_km, ecl, 360.0)
+    assert np.allclose(a0, a360, atol=1e-9)
+
+    # Full builds: eclipses off vs on change outer ring temperature & insolation,
+    # while inner ring-1 (with no inner caster) stays identical.
+    dir_on = tmp_path / "sys_on"
+    dir_off = tmp_path / "sys_off"
+    with patch.object(ring_system, "build_ring_config", side_effect=_small_ring_cfg):
+        ring_system.build_system(sys_on, str(dir_on))
+        ring_system.build_system(sys_off, str(dir_off))
+
+    with np.load(dir_on / "rings" / "ring-2" / "world_data.npz") as d_on, \
+            np.load(dir_off / "rings" / "ring-2" / "world_data.npz") as d_off:
+        assert float(d_on["flat_insolation_wm2"].mean()) < float(d_off["flat_insolation_wm2"].mean())
+        assert float(d_on["temp_annual"].mean()) < float(d_off["temp_annual"].mean())
+    with np.load(dir_on / "rings" / "ring-1" / "world_data.npz") as d1_on, \
+            np.load(dir_off / "rings" / "ring-1" / "world_data.npz") as d1_off:
+        assert np.array_equal(d1_on["flat_insolation_wm2"], d1_off["flat_insolation_wm2"])
+        assert np.array_equal(d1_on["temp_annual"], d1_off["temp_annual"])
+
+    # Almanac on ring-2 carries eclipse band events, ring_shadow rows, and syzygy cycle.
+    r2_dir = str(dir_on / "rings" / "ring-2")
+    book = flat_almanac.almanac(r2_dir, 0.0, 0.0)
+    assert book["ring_system"]["syzygy_days"] == 360.0
+    assert book["ring_system"]["eclipse_casters"] == ["Inner Veil"]
+    assert any(ev.get("kind") == "syzygy" for ev in book["sky_events"])
+    assert book["eclipses"]["available"] is True
+    assert len(book["eclipses"]["events"]) >= 1
+    assert any("ring_shadow" in row for row in book["rows"])
+    # Printable SVG and CSV render cleanly with syzygy & eclipse markers.
+    svg = place_almanac.draw(book, "svg")
+    assert b"<svg" in svg
+    csv_text = place_almanac.table_csv(book).decode("utf-8")
+    assert "syzygy" in csv_text.lower()
+    assert "Inner Veil" in csv_text
+    # Calendar exposes syzygy realignment period.
+    cal = calendar.world_calendar(r2_dir, json.loads((dir_on / "rings" / "ring-2" / "world_config.json").read_text()))
+    assert cal["syzygy"]["period_days"] == 360.0
+    assert any("syzygy" in line.lower() for line in calendar.describe(cal))
+    # Day & night PNG overlay renders with eclipse band.
+    assert flat_almanac.night_png(r2_dir, month=0, hour=12)[:4] == b"\x89PNG"

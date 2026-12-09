@@ -87,10 +87,16 @@ def _flux(grid, sun_x: float, sun_y: float, height_km: float, reach_km: float):
     return flux, lit
 
 
-def sunlight(grid, cfg) -> FlatSunlight:
+def sunlight(grid, cfg, *, ring_system_lighting=None) -> FlatSunlight:
     """The flat world's sunlight for its sun model, month by month."""
     if grid.edge == "ring":
         from . import ringworld
+        if ring_system_lighting:
+            return ringworld.sunlight(
+                grid, cfg,
+                eclipse=ring_system_lighting.get("eclipse"),
+                orbital_season=ring_system_lighting.get("orbital_season"),
+            )
         return ringworld.sunlight(grid, cfg)
     if grid.edge == "torus":
         from . import torus_world

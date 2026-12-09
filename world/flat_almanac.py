@@ -77,6 +77,10 @@ def _setup(world_dir: str):
     grid = saved_grid(world_dir)
     from .ringworld import properties
     ring = properties(cfg) if grid.edge == "ring" else None
+    ring_sys = None
+    if grid.edge == "ring":
+        from .ring_system import system_for_ring_dir
+        ring_sys = system_for_ring_dir(world_dir)
     half_diagonal = 0.5 * math.hypot(grid.width_km, grid.height_km)
     if grid.edge == "torus":
         from .torus_world import spin_hours
@@ -91,6 +95,7 @@ def _setup(world_dir: str):
         "mean_radius_km": PATH_SHARE * half_diagonal,
         "day_hours": ring["cycle_hours"] if ring else float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
         "year_days": float(getattr(cfg, "year_length_days", 365.25) or 365.25),
+        "ring_system": ring_sys,
     }
 
 
@@ -345,6 +350,86 @@ def almanac(world_dir: str, lat: float, lon: float, *, step: str = "month",
         notes.append(Text("The light gives {flux} W/m² at its brightest and lights {share}% of each "
                           "{cycle} cycle.", flux=f"{ring['lamp_wm2']:,.0f}",
                           share=f"{ring['daylight_percent']:.0f}", cycle=_hours(ring["cycle_hours"])))
+        if setup.get("ring_system") is not None:
+            _root, system, ring_entry = setup["ring_system"]
+            from .ring_system import (
+                DEFAULT_SYZYGY_DAYS, eclipse_attenuation_at_day, eclipse_context,
+                place_eclipse_events, syzygy_dates,
+            )
+            clock_cfg = system.get("clock") or {}
+            syzygy_days = float(clock_cfg.get("syzygy_days") or DEFAULT_SYZYGY_DAYS)
+            precession_on = bool(clock_cfg.get("precession_enabled", False))
+            syz_list = syzygy_dates(year_days, syzygy_days)
+            out["sky_events"] = [
+                {"day": ev["day"], "kind": "syzygy", "label": ev["label"]}
+                for ev in syz_list
+            ]
+            ecl_ctx = eclipse_context(system, str(ring_entry["id"]))
+            ecl_summary = place_eclipse_events(x_km, y_km, grid.width_km, ecl_ctx, year_days) if ecl_ctx else None
+            if ecl_ctx and ecl_summary:
+                noon = day_hours / 2.0
+                for row in rows:
+                    row_start = float(row["first_day"]) - 1.0
+                    samples = [row_start + (k + 0.5) * length / 5.0 for k in range(5)]
+                    losses = [
+                        float(eclipse_attenuation_at_day(x_km, y_km, grid.width_km, ecl_ctx, d))
+                        for d in samples
+                    ]
+                    mean_loss = sum(losses) / len(losses)
+                    peak_loss = max(losses)
+                    if peak_loss >= 0.03:
+                        span_h = round(max(0.25, row["daylight_hours"] * min(mean_loss, 0.85)), 2)
+                        a = max(0.0, noon - span_h / 2.0)
+                        b = min(day_hours, noon + span_h / 2.0)
+                        row["ring_shadow"] = {
+                            "spans": [[clock(a), clock(b)]],
+                            "spans_hours": [[round(a, 2), round(b, 2)]],
+                            "sunlight_lost": round(mean_loss, 3),
+                            "peak_loss": round(peak_loss, 3),
+                        }
+                caster_names = ", ".join(c["name"] for c in ecl_ctx["casters"])
+                if ecl_summary["max_loss_percent"] >= 4.0:
+                    ecl_note = Text(
+                        "Inner rings ({rings}) cast moving eclipse bands across this belt, dimming this place by up to {peak}% ({annual}% across the year).",
+                        rings=caster_names,
+                        peak=f"{ecl_summary['max_loss_percent']:.0f}",
+                        annual=f"{ecl_summary['annual_loss_percent']:.1f}",
+                    )
+                else:
+                    ecl_note = Text(
+                        "Inner rings ({rings}) cast eclipse bands on this ring, though their shadow misses this belt latitude.",
+                        rings=caster_names,
+                    )
+                out["eclipses"] = {
+                    "available": True,
+                    "events": ecl_summary["events"],
+                    "casters": ecl_summary["casters"],
+                    "max_loss_percent": ecl_summary["max_loss_percent"],
+                    "annual_loss_percent": ecl_summary["annual_loss_percent"],
+                    "note": ecl_note,
+                }
+                notes.append(ecl_note)
+            else:
+                out["eclipses"] = {
+                    "available": True,
+                    "events": [],
+                    "note": Text("No inner ring lies between this ring and the shared star, so sibling rings cast no eclipse bands here."),
+                }
+            notes.append(Text(
+                "This ring belongs to the {system} system; all ring planes realign at syzygy every {days} days.",
+                system=str(system.get("name") or ""),
+                days=f"{syzygy_days:g}",
+            ))
+            out["ring_system"] = {
+                "name": str(system.get("name") or ""),
+                "ring_id": str(ring_entry["id"]),
+                "ring_name": str(ring_entry.get("name") or ring_entry["id"]),
+                "syzygy_days": round(syzygy_days, 2),
+                "precession_enabled": precession_on,
+                "eclipses_enabled": bool(ecl_ctx),
+                "syzygy_dates": [ev["day"] for ev in syz_list],
+                "eclipse_casters": [c["name"] for c in (ecl_ctx["casters"] if ecl_ctx else ())],
+            }
     if setup["model"] == "twin":
         notes.append(Text("The second sun rides half a day behind the first: it rises and sets "
                           "about local midnight."))
@@ -375,8 +460,17 @@ def light_at(setup, month: float, hour: float) -> np.ndarray:
     if setup["model"] in ("central", "orbital", "distributed"):
         from .ringworld import clock_offset, lit_at
         phase = clock_offset(setup["cfg"], grid.x2d_km / grid.width_km)
-        return lit_at(phase, hour / setup["day_hours"],
-                      0.5 if setup["model"] == "orbital" else setup["cfg"].ring_daylight).astype(float)
+        lit = lit_at(phase, hour / setup["day_hours"],
+                     0.5 if setup["model"] == "orbital" else setup["cfg"].ring_daylight).astype(float)
+        if setup.get("ring_system") is not None:
+            _root, system, ring_entry = setup["ring_system"]
+            from .ring_system import eclipse_attenuation_at_day, eclipse_context
+            ecl_ctx = eclipse_context(system, str(ring_entry["id"]))
+            if ecl_ctx is not None:
+                day = ((float(month) % 12.0) + 0.5) / 12.0 * float(setup["year_days"])
+                atten = eclipse_attenuation_at_day(grid.x2d_km, grid.y2d_km, grid.width_km, ecl_ctx, day)
+                lit = lit * (1.0 - atten)
+        return lit
     phase = 2.0 * math.pi * (float(month) % 12.0 + 0.5) / 12.0
     # Noon on the north edge's clock: the sun due north of the middle.
     turn = math.pi / 2.0 + 2.0 * math.pi * (float(hour) / setup["day_hours"] - 0.5)

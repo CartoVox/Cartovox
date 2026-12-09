@@ -411,7 +411,29 @@ def world_calendar(world_dir: str, cfg) -> Dict[str, Any]:
     """A saved world's equinox-based calendar on its solved climate orbit."""
     shape = cfg.get("world_shape") if isinstance(cfg, Mapping) else getattr(cfg, "world_shape", None)
     if shape == "flat":
-        return build_calendar(cfg)
+        cal = build_calendar(cfg)
+        from .ring_system import DEFAULT_SYZYGY_DAYS, syzygy_dates, system_for_ring_dir
+        found = system_for_ring_dir(world_dir)
+        if found is not None:
+            _root, system, ring = found
+            clock = system.get("clock") or {}
+            syz_period = float(clock.get("syzygy_days") or DEFAULT_SYZYGY_DAYS)
+            year_days = float(cal["year"]["days"])
+            dates = syzygy_dates(year_days, syz_period)
+            cal["syzygy"] = {
+                "system_name": str(system.get("name") or ""),
+                "ring_id": str(ring["id"]),
+                "ring_name": str(ring.get("name") or ring["id"]),
+                "period_days": round(syz_period, 3),
+                "cycles_per_year": round(year_days / syz_period, 3),
+                "precession_enabled": bool(clock.get("precession_enabled", False)),
+                "dates": [d["day"] for d in dates],
+            }
+            cal["marks"] = list(cal.get("marks") or []) + [
+                {"id": f"syzygy_{d['cycle']}", "label": "System syzygy", "day_of_year": round(d["day"] - 1.0, 3)}
+                for d in dates
+            ]
+        return cal
     override = saved_climate_orbit(world_dir)
     if isinstance(cfg, Mapping):
         # Fixed-state fallback uses the same authored config as the solver.
@@ -520,6 +542,11 @@ def describe(calendar: Mapping[str, Any]) -> List[str]:
             f"The seasons precess once every {cycle['period_years']:,.0f} "
             f"years: in about {upcoming['years_from_simulated_year']:,.0f} "
             f"years the closest approach falls at {upcoming['label']}.")
+    syz = calendar.get("syzygy")
+    if syz:
+        lines.append(
+            f"The {syz['system_name']} ring planes realign at syzygy every "
+            f"{syz['period_days']:g} days ({syz['cycles_per_year']:g} cycles a year).")
     inequality = calendar.get("season_inequality_days", 0.0)
     if inequality > 1.0:
         lines.append(
