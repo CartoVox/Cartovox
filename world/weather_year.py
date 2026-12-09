@@ -636,21 +636,29 @@ def season_blend(season_count: int, phase: float
     return low, high, weight
 
 
-def blended_field(year: YearData, field: str, phase: float) -> np.ndarray:
+def blended_field(year: YearData, field: str, phase: float, *, cell=None):
     low, high, weight = season_blend(len(year.seasons), phase)
     a = year.frames[year.seasons[low]][field]
     b = year.frames[year.seasons[high]][field]
-    seasonal = a.copy() if weight <= 1e-9 else (1.0 - weight) * a + weight * b
+    if cell is not None:
+        a, b = float(a[cell]), float(b[cell])
+        seasonal = a if weight <= 1e-9 else (1.0 - weight) * a + weight * b
+    else:
+        seasonal = a.copy() if weight <= 1e-9 else (1.0 - weight) * a + weight * b
     monthly = year.observed_months.get(field)
     if monthly is None:
         return seasonal
     from .observed_earth import month_blend
     left, right, fraction = month_blend(phase, year.orbit["orbital_eccentricity"], year.orbit["periapsis_phase_deg"])
+    if cell is not None:
+        monthly = monthly[:, cell[0], cell[1]]
     values = (1.0 - fraction) * monthly[left] + fraction * monthly[right]
     if field == "precip_raw":
         if not year.rain_mm_day:
             return seasonal
         values /= year.rain_mm_day
+    if cell is not None:
+        return float(values) if year.land[cell] and np.isfinite(values) else seasonal
     return np.where(year.land & np.isfinite(values), values, seasonal).astype(seasonal.dtype)
 
 

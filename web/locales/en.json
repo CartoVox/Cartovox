@@ -15382,6 +15382,7 @@
     "Monthly flow below dam (m³/s)": "Monthly flow below dam (m³/s)",
     "Monthly river flow": "Monthly river flow",
     "Monthly river flow before and after the dam": "Monthly river flow before and after the dam",
+    "Monthly temperatures and rainfall come from Earth observations. Daily extremes are estimates.": "Monthly temperatures and rainfall come from Earth observations. Daily extremes are estimates.",
     "Months": "Months",
     "Months are interpolated between four solved seasons.": "Months are interpolated between four solved seasons.",
     "Months between the four solved seasons blend two real solved moments; the daily range, the warmest day and the coldest night are estimates from the seasons' spread, plausible and never records.": "Months between the four solved seasons blend two real solved moments; the daily range, the warmest day and the coldest night are estimates from the seasons' spread, plausible and never records.",

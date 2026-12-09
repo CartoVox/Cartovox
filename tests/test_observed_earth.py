@@ -117,6 +117,9 @@ def test_weather_year_uses_the_monthly_monsoon_on_source_covered_land():
     july = ((observed.DAYS[:6].sum() + observed.DAYS[6] / 2 - observed.DAYS[:2].sum() - 19)
             / observed.DAYS.sum() + .25)
     np.testing.assert_allclose(blended_field(year, "precip_raw", july), [[25, 2]], atol=1e-5)
+    from world.weather_route import _blend_at
+    assert _blend_at(year, "precip_raw", july, 0, 0) == pytest.approx(25.)
+    assert _blend_at(year, "precip_raw", july, 0, 1) == 2.
 
 def test_observed_build_times_are_distinct_from_simulated_earth():
     from types import SimpleNamespace

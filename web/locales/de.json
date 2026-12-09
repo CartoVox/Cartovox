@@ -15382,6 +15382,7 @@
     "Monthly flow below dam (m³/s)": "Monatlicher Abfluss unterhalb des Damms (m³/s)",
     "Monthly river flow": "Monatlicher Flussabfluss",
     "Monthly river flow before and after the dam": "Monatlicher Flussabfluss vor und nach dem Damm",
+    "Monthly temperatures and rainfall come from Earth observations. Daily extremes are estimates.": "Die monatlichen Temperaturen und Niederschläge stammen aus Beobachtungen auf der Erde. Die täglichen Extremwerte sind geschätzt.",
     "Months": "Monate",
     "Months are interpolated between four solved seasons.": "Die Monate werden zwischen vier berechneten Jahreszeiten interpoliert.",
     "Months between the four solved seasons blend two real solved moments; the daily range, the warmest day and the coldest night are estimates from the seasons' spread, plausible and never records.": "Monate zwischen den vier berechneten Jahreszeiten mischen zwei echte berechnete Zeitpunkte; Tagesspanne, wärmster Tag und kälteste Nacht sind Schätzungen aus der Streuung der Jahreszeiten, plausibel und nie Rekorde.",

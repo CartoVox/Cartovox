@@ -188,7 +188,7 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
     from .hover_reading import read_point
     from .weather_events import DayClock
     from .weather_extremes import climatology
-    from .weather_route import _cell
+    from .weather_route import _blend_at, _cell
     from .weather_year import load_year
 
     lat, lon = float(lat), float(lon)
@@ -221,6 +221,11 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
     offset = (float(annual_t) - sum(frame_t) / len(frame_t)) if annual_t is not None else 0.0
 
     row, col = _cell(year, lat, lon)
+    import numpy as np
+    measured = (year.land[row, col] and year.observed_months
+                and all(np.isfinite(series[:, row, col]).all() for series in year.observed_months.values()))
+    if measured:
+        offset = 0.
     clim = climatology(year)
     diurnal = float(clim["diurnal"][row, col])
     spread = [float(values[row, col]) for values in clim["spread"]]
@@ -236,8 +241,12 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
         for k in range(SAMPLES_PER_MONTH):
             phase = clock.phase_for_day(start + (k + 0.5) * spans["days"] / SAMPLES_PER_MONTH)
             value = _month_value if flat is not None else _season_value
-            t_sum += value(frame_t, phase)
-            rain_sum += value(rain_rate, phase)
+            if measured:
+                t_sum += _blend_at(year, "temperature", phase, row, col)
+                rain_sum += _blend_at(year, "precip_raw", phase, row, col) * (year.rain_mm_day or 0.) * year_days
+            else:
+                t_sum += value(frame_t, phase)
+                rain_sum += value(rain_rate, phase)
             spread_sum += _season_value(spread, phase)
         mean_t = t_sum / SAMPLES_PER_MONTH + offset
         sigma = spread_sum / SAMPLES_PER_MONTH
@@ -282,6 +291,7 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
     }
     note = Joined([
         spans["note"],
+        Text("Monthly temperatures and rainfall come from Earth observations. Daily extremes are estimates.") if measured else
         Text("Months between the four solved seasons blend two real solved moments; "
              "the daily range, the warmest day and the coldest night are estimates from the "
              "seasons' spread, plausible and never records.") if flat is None else

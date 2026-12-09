@@ -130,13 +130,8 @@ def _cell(year: YearData, lat: float, lon: float) -> Tuple[int, int]:
 
 
 def _blend_at(year: YearData, field: str, phase: float, row: int, col: int) -> float:
-    from .weather_year import season_blend
-    low, high, weight = season_blend(len(year.seasons), phase)
-    a = float(year.frames[year.seasons[low]][field][row, col])
-    if weight <= 1e-9:
-        return a
-    b = float(year.frames[year.seasons[high]][field][row, col])
-    return (1.0 - weight) * a + weight * b
+    from .weather_year import blended_field
+    return blended_field(year, field, phase, cell=(row, col))
 
 
 def _compass(u: float, v: float) -> str:

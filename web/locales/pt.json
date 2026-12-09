@@ -15382,6 +15382,7 @@
     "Monthly flow below dam (m³/s)": "Vazão mensal abaixo da barragem (m³/s)",
     "Monthly river flow": "Vazão mensal do rio",
     "Monthly river flow before and after the dam": "Vazão mensal do rio antes e depois da barragem",
+    "Monthly temperatures and rainfall come from Earth observations. Daily extremes are estimates.": "As temperaturas e a precipitação mensais provêm de observações da Terra. Os extremos diários são estimativas.",
     "Months": "Meses",
     "Months are interpolated between four solved seasons.": "Os meses são interpolados entre quatro estações calculadas.",
     "Months between the four solved seasons blend two real solved moments; the daily range, the warmest day and the coldest night are estimates from the seasons' spread, plausible and never records.": "Os meses entre as quatro estações calculadas misturam dois momentos realmente calculados; a amplitude diária, o dia mais quente e a noite mais fria são estimativas a partir da dispersão das estações, plausíveis e nunca recordes.",
