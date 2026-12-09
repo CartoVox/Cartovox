@@ -657,7 +657,9 @@ def draw(book: Mapping[str, Any], fmt: str = "svg", *, language: str = "en",
                 fontsize=6.5, color="#666666")
     extra = []
     if shaded:
-        extra.append(say(Text("Grey: the sun hidden behind the rings."), language))
+        is_ring_eclipse = (book.get("planet_ring") or {}).get("body") == "ring"
+        extra.append(say(Text("Grey: the sun eclipsed by the planet." if is_ring_eclipse
+                              else "Grey: the sun hidden behind the rings."), language))
     if syzygy_days:
         extra.append(say(Text("Gold dashed: system syzygy."), language))
     if any("rise_hours" in row for row in second):

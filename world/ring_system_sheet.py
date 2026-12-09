@@ -134,6 +134,7 @@ def _draw_system_diagram(figure, system: Mapping[str, Any], rings: list[dict[str
     axes.plot([0.0, 0.0], [-0.52, 0.52], color=RULE, lw=0.45 * scale, ls=":", zorder=1)
     axes.text(0.99, -0.06, "0°", fontsize=7.0 * scale, color=MUTED, ha="right", va="top", zorder=2)
 
+    planet = system.get("planet")
     max_width = max((float(r.get("width_km") or 1000.0) for r in rings), default=1000.0)
     projected = []
     for idx, (ring, disp_r) in enumerate(zip(rings, radii)):
@@ -144,31 +145,39 @@ def _draw_system_diagram(figure, system: Mapping[str, Any], rings: list[dict[str
         lw = (1.9 + 2.1 * (float(ring.get("width_km") or 1000.0) / max(max_width, 1.0))) * scale
         u, v, depth = _project_ring(disp_r, tilt, node)
         projected.append((idx + 1, ring, disp_r, colour, lw, u, v, depth))
-        _draw_segmented(axes, u, v, depth < 0.0, color=colour, lw=lw, alpha=0.42, zorder=2)
+        # In the oblique view (elev > 0), depth > 0 is the upper/far arc behind
+        # the central planet, while depth < 0 is the lower/near arc in front.
+        back_mask = (depth > 0.0) if planet else (depth < 0.0)
+        _draw_segmented(axes, u, v, back_mask, color=colour, lw=lw, alpha=0.45, zorder=2)
 
-    planet = system.get("planet")
     if planet:
         from matplotlib.patches import Circle
-        raw_globe_r = radii[0] * float(planet["radius_km"]) / max(float(rings[0]["radius_km"]), 1.0)
-        globe_r = max(0.14, min(radii[0] * 0.88, raw_globe_r))
-        # Draw radial tether lines for outside orbital rings.
+        ratio = float(planet["radius_km"]) / max(float(rings[0]["radius_km"]), 1.0)
+        # Keep the schematic globe proportional to R_p/R yet compact enough
+        # inside the foreshortened ellipse so the ring and any tethers read cleanly.
+        globe_r = max(0.15, min(radii[0] * 0.34, radii[0] * ratio * 0.38))
+        # Draw radial tether lines for outside orbital rings (back tethers behind globe, front in front).
         if system.get("habitat_mode") == "outside":
             plane = rings[0].get("plane") or {}
             tilt_r = float(plane.get("tilt_deg") or 0.0)
             node_r = float(plane.get("node_deg") or 0.0)
             tether_angles = (0.0, math.pi) if abs(tilt_r) >= 1.0 else (0.0, math.pi / 2, math.pi, 1.5 * math.pi)
-            tu_in, tv_in, _ = _project_ring(globe_r, tilt_r, node_r, samples=361)
-            tu_out, tv_out, _ = _project_ring(radii[0], tilt_r, node_r, samples=361)
+            tu_in, tv_in, td_in = _project_ring(globe_r, tilt_r, node_r, samples=361)
+            tu_out, tv_out, td_out = _project_ring(radii[0], tilt_r, node_r, samples=361)
             for ang in tether_angles:
                 idx_pt = int(round(ang / math.tau * 360)) % 360
+                is_front = td_out[idx_pt] <= 0.0
+                tz = 5.5 if is_front else 2.5
                 axes.plot([tu_in[idx_pt], tu_out[idx_pt]], [tv_in[idx_pt], tv_out[idx_pt]],
-                          color=INK, lw=1.0 * scale, ls="--", alpha=0.8, zorder=5)
-        axes.add_patch(Circle((0, 0), globe_r * 1.08, facecolor="#9bc2cf", edgecolor="none", alpha=0.35, zorder=3))
+                          color=INK, lw=1.25 * scale, ls="--", alpha=0.85 if is_front else 0.5, zorder=tz)
+                axes.plot(tu_out[idx_pt], tv_out[idx_pt], marker="o", ms=3.2 * scale,
+                          color=INK, markeredgecolor="white", markeredgewidth=0.5 * scale, zorder=6.5)
+        axes.add_patch(Circle((0, 0), globe_r * 1.12, facecolor="#9bc2cf", edgecolor="none", alpha=0.35, zorder=3))
         axes.add_patch(Circle((0, 0), globe_r, facecolor="#3f7387", edgecolor=INK, lw=0.9 * scale, zorder=4))
         p_label = plain(textwrap.shorten(str(planet["name"]), width=22, placeholder="…"))
-        if globe_r >= 0.24:
+        if globe_r >= 0.14 and len(p_label) <= 14:
             axes.text(0, 0, p_label, ha="center", va="center", color="white",
-                      fontsize=8.2 * scale, weight="bold", zorder=7)
+                      fontsize=(7.2 if globe_r < 0.20 else 7.8) * scale, weight="bold", zorder=5)
         else:
             axes.annotate(
                 p_label, xy=(0, -globe_r), xytext=(0, -globe_r - 0.16),
@@ -183,16 +192,17 @@ def _draw_system_diagram(figure, system: Mapping[str, Any], rings: list[dict[str
         axes.plot(0.0, 0.0, marker="o", ms=9.5 * scale, color=STAR_CORE,
                   markeredgecolor=INK, markeredgewidth=0.6 * scale, zorder=4)
 
-    # Front-half arcs drawn over the star.
+    # Front-half arcs drawn over the central body.
     for _, _, _, colour, lw, u, v, depth in projected:
-        _draw_segmented(axes, u, v, depth >= 0.0, color=colour, lw=lw, alpha=0.95, zorder=6)
+        front_mask = (depth <= 0.0) if planet else (depth >= 0.0)
+        _draw_segmented(axes, u, v, front_mask, color=colour, lw=lw, alpha=0.95, zorder=6)
 
     # Numbered callout badges spaced cleanly around the front perimeter.
     used_points: list[tuple[float, float]] = [(0.0, 0.0)]
     count = max(len(projected), 1)
     for idx, (num, ring, _, colour, _, u, v, depth) in enumerate(projected):
         # Spread preferred anchor angles across the front arc so tags never collide.
-        front = np.flatnonzero(depth >= 0.0)
+        front = np.flatnonzero(depth <= 0.0) if planet else np.flatnonzero(depth >= 0.0)
         if front.size == 0:
             front = np.arange(len(u))
         pick = front[int((idx + 0.5) / count * len(front)) % len(front)]
@@ -337,8 +347,11 @@ def _draw_coupled_inset(figure, system: Mapping[str, Any], scale: float, languag
     axes.set_title(plain(say(Text("Coupled light"), language)),
                    fontsize=8.8 * scale, weight="bold", color=INK, pad=4 * scale)
 
+    mode_title = plain(say(Text(mode_key), language))
+    if " · " in mode_title and len(mode_title) > 22:
+        mode_title = mode_title.replace(" · ", "\n", 1)
     lines = [
-        plain(textwrap.shorten(say(Text(mode_key), language), width=28, placeholder="…")),
+        mode_title,
         plain(say(Text("Gravity {g} m/s² · Day {h} h",
                        g=Figure(phys["floor_gravity_ms2"], ".2f"),
                        h=Figure(phys["ring_day_hours"], ".2f")), language)),
@@ -355,12 +368,13 @@ def _draw_coupled_inset(figure, system: Mapping[str, Any], scale: float, languag
         lines.append(plain(say(Text("Planetshine {p} · Ringshine {r} W/m²",
                                     p=Figure(phys["planetshine_wm2"], ".1f"),
                                     r=Figure(phys["ringshine_wm2"], ".1f")), language)))
-    ys = (0.80, 0.58, 0.36, 0.15)
+    ys = (0.80, 0.53, 0.33, 0.14) if "\n" in mode_title else (0.80, 0.58, 0.36, 0.15)
     for idx, (y_pos, text) in enumerate(zip(ys, lines)):
         axes.text(0.5, y_pos, text, ha="center", va="center",
-                  fontsize=(7.4 if idx == 0 else 6.8) * scale,
+                  fontsize=(7.0 if idx == 0 else 6.6) * scale,
                   weight="bold" if idx == 0 else "normal",
-                  color=INK if idx < 2 else MUTED)
+                  color=INK if idx < 2 else MUTED,
+                  linespacing=1.18)
 
 
 def _draw_ring_table(figure, system: Mapping[str, Any], rings: list[dict[str, Any]],
