@@ -122,3 +122,41 @@ def test_tag_picker_has_one_remove_action_per_choice_and_respects_disabled(atlas
         else:
             remove.click()
             expect(choice).to_have_count(0)
+
+
+@pytest.mark.viewports('desktop', reason='a delayed tag save can finish after the author opens another section')
+def test_tag_save_finishing_in_the_background_leaves_the_reading_page_open(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    open_compendium_section(page, 'tags')
+    page.locator('#author-tag-new').click()
+    page.locator('#author-tag-name').fill('Harbour watch')
+    page.evaluate("""() => {
+      const fetch = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await fetch(...args);
+        if (String(args[0]).endsWith('/tags') && args[1]?.method === 'PATCH') {
+          await new Promise(resolve => { window.resumeTagSave = resolve; });
+        }
+        return response;
+      };
+    }""")
+    page.locator('#author-tag-form button[type=submit]').click()
+    page.wait_for_function('typeof window.resumeTagSave === "function"')
+    open_compendium_section(page, 'gazetteer')
+    search = page.locator('#gazetteer-search')
+    search.fill('Westhaven')
+    page.evaluate("""() => {
+      document.addEventListener('cartovox:tags-saved', () => { window.tagSaved = true; }, {once:true});
+      window.resumeTagSave();
+    }""")
+    page.wait_for_function('window.tagSaved')
+    expect(search).to_be_visible()
+    expect(search).to_have_value('Westhaven')
+    open_compendium_section(page, 'tags')
+    page.locator('[data-author-tag-open]').filter(has_text='Harbour watch').click()
+    detail = page.locator('.author-tag-detail')
+    expect(detail.get_by_text('Nothing carries this tag yet.', exact=False)).to_be_visible()
+    back = detail.locator('[data-author-tag-all]').bounding_box()
+    assert back['width'] < detail.bounding_box()['width'] / 2

@@ -148,9 +148,18 @@
     let query = '';
     let activeId = '';
     let editing = null;
+    let shownWorld = null;
 
     function activeWorld() {
       return String(state.activeWorldId || '');
+    }
+
+    function enterWorld() {
+      const world = activeWorld();
+      if (shownWorld !== world) {
+        shownWorld = world;
+        activeId = ''; query = ''; editing = null; error = ''; message = '';
+      }
     }
 
     function cached() {
@@ -166,7 +175,7 @@
     async function load({ force = false } = {}) {
       const world = activeWorld();
       if (!world) { cache = { world: null, revision: null, tags: [], pending: null }; return cache; }
-      if (!force && cache.world === world && cache.tags.length) return cache;
+      if (!force && cache.world === world && cache.revision !== null) return cache;
       if (!force && cache.pending && cache.world === world) return cache.pending;
       const ticket = { world, revision: null, tags: [], pending: null };
       cache = ticket;
@@ -174,7 +183,7 @@
         .then(response => (response.ok ? response.json() : Promise.reject(new Error(
           t('The tags could not be read.')))))
         .then(answer => {
-          if (state.activeWorldId !== world) return cache;
+          if (state.activeWorldId !== world || cache !== ticket) return cache;
           return apply(answer);
         })
         .catch(cause => {
@@ -190,7 +199,7 @@
     async function save(body, done) {
       const world = activeWorld();
       const held = await load();
-      if (!world) return null;
+      if (!world || activeWorld() !== world) return null;
       const response = await request(`/api/worlds/${encodeURIComponent(world)}/tags`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...body, revision: held?.revision ?? 0 }),
@@ -200,7 +209,9 @@
         if (response.status === 409) await load({ force: true });
         throw new Error(answer.error || t('The tag change could not be saved.'));
       }
+      if (activeWorld() !== world) return answer;
       await load({ force: true });
+      if (activeWorld() !== world) return answer;
       message = done || t('Tags saved.');
       announce('completed', message, '');
       // The Gazetteer index and the web of relations hold their own copy of
@@ -220,6 +231,7 @@
     }
 
     function openTag(id) {
+      enterWorld();
       activeId = String(id || '');
       editing = null;
       query = '';
@@ -228,13 +240,16 @@
     }
 
     function newTag() {
+      enterWorld();
       activeId = '';
       editing = { name: '', colour: '#c8743a', explanation: '' };
+      error = '';
       message = '';
       render();
     }
 
     function openTags() {
+      enterWorld();
       activeId = '';
       editing = null;
       query = '';
@@ -315,11 +330,13 @@
         ${groups.length ? groups.map(group => `<div class="author-tag-group">
           <h4>${escapeHtml(group.label)}</h4>
           <div class="ms-chips">${group.rows.map(itemHtml).join('')}</div>
-        </div>`).join('') : `<p class="side-note">${escapeHtml(t('Nothing carries this tag yet. Put it on a place, a culture, a faith, a magic system or a scene.'))}</p>`}
+        </div>`).join('') : `<p class="side-note" data-keep-note>${escapeHtml(t('Nothing carries this tag yet. Put it on a place, a culture, a faith, a magic system or a scene.'))}</p>`}
       </section>`;
     }
 
     function render() {
+      if (state.activeCodexView && state.activeCodexView !== 'tags') return;
+      enterWorld();
       const target = host();
       if (!target) return;
       const world = activeWorld();
@@ -331,7 +348,7 @@
         target.innerHTML = `<p class="side-note" role="status">${escapeHtml(t('Reading the tags…'))}</p>`;
         return;
       }
-      if (!cached() || cache.world !== world) {
+      if (!cached() || cache.pending) {
         target.innerHTML = `<p class="side-note" role="status">${escapeHtml(t('Reading the tags…'))}</p>`;
         loading = true;
         load().catch(() => {}).finally(() => { loading = false; render(); });
@@ -377,9 +394,12 @@
           const body = editing.id
             ? { action: 'edit', id: editing.id, colour, explanation }
             : { action: 'create', name, colour, explanation };
+          const draft = editing;
           save(body, editing.id ? t('Tag saved.') : t('Tag made.')).then(() => {
-            editing = null; error = ''; render();
-          }).catch(cause => { error = cause.message; render(); });
+            if (activeWorld() === world && editing === draft) { editing = null; error = ''; render(); }
+          }).catch(cause => {
+            if (activeWorld() === world && editing === draft) { error = cause.message; render(); }
+          });
         });
         target.querySelector('#author-tag-cancel')?.addEventListener('click', () => { editing = null; error = ''; render(); });
         target.querySelector(editing.id ? '#author-tag-explanation' : '#author-tag-name')?.focus?.();
