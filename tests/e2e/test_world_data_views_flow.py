@@ -11,7 +11,7 @@ WORLD_ID = 'world_professionalization'
 
 def test_dated_views_open_the_event_editor_and_keep_the_saved_day(atlas_page, tmp_path):
     folder = atlas_page.server.world_dir
-    historical = {'schema_version':1,'active_era_id':'early','eras':[{'id':'early','title':'Early','start_year':0,'end_year':40,'events':[
+    historical = {'schema_version':1,'active_era_id':'early','lore_timeline_joined':True,'eras':[{'id':'early','title':'Early','start_year':0,'end_year':40,'events':[
         {'id':'fair','title':'First Fair','year':0,'day_of_year':2,'type':'politics','geometry':{'type':'point','coordinates':[0,0]}},
         {'id':'war','title':'Salt War','year':10,'end_year':20,'type':'war','geometry':{'type':'area','coordinates':[[0,0],[1,0],[0,1]]}},
     ]}]}
