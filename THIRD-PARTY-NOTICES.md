@@ -21,6 +21,41 @@ The adjacent JSON records the exact sampling request, orientation, checksum
 and limitations. `tools/build_earth_example.py` reproduces the 1° example; pass
 `--resolution 025deg` to reproduce the Real Earth foundation.
 
+## Observed Earth reference data
+
+The Observed Earth data tool adapts the following sources. The shared
+ETOPO elevation credit is given above. The companion manifest identifies
+the source versions and the transformations applied to each dataset.
+
+- TerraClimate v1.1, Abatzoglou, Dobrowski, Parks and Hegewisch (2018).
+  CartoVox averages the 1991–2020 monthly minimum temperatures, maximum
+  temperatures and precipitation and resamples the results. CC BY 4.0.
+  [TerraClimate](https://www.climatologylab.org/terraclimate.html) ·
+  [Publication](https://doi.org/10.1038/sdata.2017.191)
+- Beck et al. (2023), *High-resolution (1 km) Köppen-Geiger maps for
+  1901–2099 based on constrained CMIP6 projections*. CartoVox adapts the
+  1991–2020 categorical map to its Earth grid. CC BY 4.0.
+  [Dataset](https://doi.org/10.6084/m9.figshare.21789069)
+- M. Friedl and D. Sulla-Menashe, MODIS MCD12Q1 Collection 6.1, NASA
+  Land Processes Distributed Active Archive Center. CartoVox aggregates
+  the 2020 IGBP land-cover classes supplied through NASA GIBS.
+  [Dataset](https://doi.org/10.5067/MODIS/MCD12Q1.061)
+- M. L. Messager, B. Lehner, G. Grill, I. Nedeva and O. Schmitt (2016),
+  HydroLAKES v1.0. CartoVox adapts the shorelines, surface elevations
+  and names to the Quick and Full grids. CC BY 4.0.
+  [Dataset and licence](https://www.hydrosheds.org/products/hydrolakes) ·
+  [Publication](https://doi.org/10.1038/ncomms13603)
+- Natural Earth 1:10m physical vectors. CartoVox resamples the river
+  courses and geographical names. Public domain.
+  [Natural Earth terms](https://www.naturalearthdata.com/about/terms-of-use/)
+
+The applicable [Creative Commons Attribution 4.0 International licence](https://creativecommons.org/licenses/by/4.0/)
+permits redistribution and adaptation with attribution. The WorldClim
+2.1 normals used for development have separate terms. Fick and Hijmans
+(2017) provide the 1970–2000 normals. Redistribution requires permission.
+[WorldClim publication](https://doi.org/10.1002/joc.5086) ·
+[WorldClim terms](https://www.worldclim.org/about.html)
+
 ## Measured landforms
 
 Sculpt’s Landform tool places small heightfields cut from NOAA ETOPO 2022 v1
