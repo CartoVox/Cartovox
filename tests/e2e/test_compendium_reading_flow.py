@@ -118,3 +118,18 @@ def test_compact_chart_and_tag_selects_fit_the_selected_german_text(atlas_page):
     select.scroll_into_view_if_needed()
     assert not [problem for row in scan(page) if 'author-tag-add' in row['selector']
                 for problem in row['problems'] if problem.startswith('shows ')]
+
+
+@pytest.mark.viewports('compact', reason='the translated rename button shares a row with each land name')
+def test_compact_lands_gives_each_name_and_rename_action_a_full_row(atlas_page):
+    page = atlas_page.page
+    page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'dossier')
+    open_compendium_section(page, 'lands')
+    regions = page.locator('.land-region-list').first
+    regions.scroll_into_view_if_needed()
+    assert regions.evaluate("e => getComputedStyle(e).gridTemplateColumns.split(' ').length") == 1
+    for button in regions.locator('.land-region-button').all():
+        expect(button).to_be_visible()
+        assert button.evaluate("e => e.scrollWidth <= e.clientWidth + 1")

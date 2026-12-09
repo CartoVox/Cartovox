@@ -4915,6 +4915,10 @@ g.plate-mark * { vector-effect: none; }
   padding: 0;
   list-style: none;
 }
+@media (max-width: 760px) {
+  .land-region-list { grid-template-columns: minmax(0, 1fr); }
+}
+
 }
 
 @layer components {
@@ -8290,7 +8294,7 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   .setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding-block: var(--space-3); }
   .dossier-content { padding: var(--space-5) var(--space-4) 72px; }
   .dossier-content p, .dossier-content li { font-size: var(--text-lg); }
-  .land-region-list, .land-fact-grid { grid-template-columns: minmax(0, 1fr); }
+  .land-fact-grid { grid-template-columns: minmax(0, 1fr); }
   .kv { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .name-studio-grid { grid-template-columns: minmax(0, 1fr); }
   .btn, .icon-btn, .select { min-height: 40px; }
