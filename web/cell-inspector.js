@@ -313,9 +313,10 @@
         if (!globalThis.AtlasPlaceClimate) return '';
         // The night sky over the place, in Sky & planet (sky-observatory.js).
         const sky = globalThis.AtlasSkyObservatory
-          ? `<button type="button" class="btn btn-ghost btn-sm" data-sky-here data-i18n="Night sky here">${escapeHtml(t('Night sky here'))}</button>` : '';
-        return `<div class="cell-place-year">${[['chart', 'Climate chart'], ['almanac', 'Almanac']].map(([view, label]) =>
-          `<button type="button" class="btn btn-ghost btn-sm" data-place-climate="${view}" data-i18n="${label}">${escapeHtml(t(label))}</button>`).join('')}${sky}</div>`;
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Inspect the night sky as seen from this cell." data-sky-here data-i18n="Night sky here">${escapeHtml(t('Night sky here'))}</button>` : '';
+        return `<div class="cell-place-year">${[['chart', 'Climate chart', 'Compare monthly rainfall and temperature at this place.'],
+          ['almanac', 'Almanac', 'Read the seasonal calendar for this place.']].map(([view, label, help]) =>
+          `<button type="button" class="btn btn-ghost btn-sm" data-tip="${escapeHtml(t(help))}" data-place-climate="${view}" data-i18n="${label}">${escapeHtml(t(label))}</button>`).join('')}${sky}</div>`;
       }
 
       function cellRows(rows) {
@@ -463,11 +464,11 @@
             <p>${escapeHtml(factor.note || '')}</p>
             <div class="cell-causal-links">
               <button type="button" class="btn btn-ghost btn-sm"
-                data-why-source-map="${escapeHtml(factor.source_map)}">
+                data-tip="Open the map layer this measurement comes from." data-why-source-map="${escapeHtml(factor.source_map)}">
                 ${escapeHtml(t('{map} map', { map: factor.source_map_label }))}
               </button>
               <button type="button" class="btn btn-ghost btn-sm"
-                data-why-inspector-section="${escapeHtml(factor.inspector_section)}">
+                data-tip="Inspect the underlying reading for this part of the explanation." data-why-inspector-section="${escapeHtml(factor.inspector_section)}">
                 ${escapeHtml(t('{section} reading', { section: factor.inspector_label }))}
               </button>
             </div>
@@ -481,15 +482,15 @@
           <p class="cell-grid-note"><strong data-i18n="What this cannot tell you:">What this cannot tell you:</strong> ${escapeHtml(target.limitation)}</p>
           <div class="cell-why-actions" aria-label="Why-here author actions" data-i18n-attrs="aria-label">
             <button type="button" class="btn btn-ghost btn-sm"
-              data-why-action="accept" data-why-target="${escapeHtml(target.id)}" data-i18n="Accept evidence">
+              data-tip="Keep the measured explanation as the accepted evidence for this cell." data-why-action="accept" data-why-target="${escapeHtml(target.id)}" data-i18n="Accept evidence">
               Accept evidence
             </button>
             <button type="button" class="btn btn-primary btn-sm"
-              data-why-action="canon" data-why-target="${escapeHtml(target.id)}" data-i18n="Add to Compendium">
+              data-tip="Add your interpretation. CartoVox will keep the measured evidence beneath it." data-why-action="canon" data-why-target="${escapeHtml(target.id)}" data-i18n="Add to Compendium">
               Add to Compendium
             </button>
             <button type="button" class="btn btn-ghost btn-sm"
-              data-why-action="override" data-why-target="${escapeHtml(target.id)}" data-i18n="Override wording">
+              data-tip="Write the author-facing explanation. The measured evidence remains attached and simulation data is unchanged." data-why-action="override" data-why-target="${escapeHtml(target.id)}" data-i18n="Override wording">
               Override wording
             </button>
           </div>`;
@@ -521,7 +522,7 @@
             <label class="cell-why-target-label" for="cell-why-target" data-i18n="Explain">
               Explain
             </label>
-            <select id="cell-why-target" class="input">${options}</select>
+            <select data-tip="Choose which reading from this cell to explain." id="cell-why-target" class="input">${options}</select>
             <div id="cell-why-here-content">${whyHereDetail(preferred)}</div>
             <p id="cell-why-here-status" class="cell-grid-note" role="status"></p>
             <div id="cell-why-canon-link">${state.loreOverrides?.notes?.[preferred.canon_slug]
@@ -717,7 +718,7 @@
         }
         // The author adds one of their own here (deposit-editor.js).
         const add = typeof context.addDepositAt === 'function'
-          ? `<button type="button" class="btn btn-ghost btn-sm" data-cell-add-deposit data-lat="${Number(lat)}" data-lon="${Number(lon)}">${escapeHtml(t('Add a deposit here'))}</button>` : '';
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Place a mineral deposit at the inspected coordinates." data-cell-add-deposit data-lat="${Number(lat)}" data-lon="${Number(lon)}">${escapeHtml(t('Add a deposit here'))}</button>` : '';
         box.innerHTML = (rows.length
           ? `<h5 data-i18n="Deposits nearby">Deposits nearby</h5><ul class="cell-deposit-list">${rows.map(row => `<li>
               <button type="button" class="cell-deposit" data-cell-deposit="${escapeHtml(row.id)}">
@@ -743,7 +744,7 @@
         const named = (rows || []).filter(row => row.gazetteer_id);
         box.innerHTML = named.length
           ? `<h5 data-i18n="Landforms nearby">Landforms nearby</h5><ul class="cell-deposit-list">${named.map(row => `<li>
-              <button type="button" class="cell-deposit" data-cell-gazetteer="${escapeHtml(row.gazetteer_id)}">
+              <button type="button" class="cell-deposit" data-cell-gazetteer="${escapeHtml(row.gazetteer_id)}" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: row.name}))}">
                 <strong>${escapeHtml(row.name)}</strong>
                 <span>${escapeHtml([row.kind_label, row.status, displayUnit('distance-km', row.distance_km, 0)].filter(Boolean).join(' · '))}</span>
               </button></li>`).join('')}</ul>`
@@ -786,7 +787,7 @@
           [nr.id ? `lands:${nr.id}` : null, nr.name],
           [e.biome_id != null && !isWater ? `biomes:${e.biome_id}` : null, e.biome],
         ].filter(([id, name]) => id && name).map(([id, name]) =>
-          `<button type="button" class="cell-name-button" data-cell-gazetteer="${escapeHtml(id)}">${escapeHtml(name)}</button>`) : [];
+          `<button type="button" class="cell-name-button" data-cell-gazetteer="${escapeHtml(id)}" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: name}))}">${escapeHtml(name)}</button>`) : [];
         const renameControl = (name, entityId) => {
           if (!name || !entityId) return cellValue(name);
           return `<button type="button" class="cell-name-button"
@@ -827,7 +828,7 @@
           ? null : displayUnit(kind, value, digits, { fixed: digits != null }));
         const climateExplanation = `<section id="cell-why" class="cell-why" tabindex="-1">
             <h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>
-            <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm" data-i18n="Explain this cell">Explain this cell</button>
+            <button type="button" data-tip="Trace the selected reading back to the measurements that explain it." id="cell-why-run" class="btn btn-ghost btn-sm" data-i18n="Explain this cell">Explain this cell</button>
           </section>`;
         const annualTemperature = unitText('temperature-c', c.temperature_annual_c, 1);
         const climateBrief = [
@@ -853,7 +854,7 @@
         const wall = (data.editable_features || []).find(row => row.type === 'wall');
         const wallValue = wall && wall.applied_edit_id && typeof context.openGazetteer === 'function'
           ? `<button type="button" class="cell-name-button" data-cell-wall
-                     data-cell-gazetteer="walls:${escapeHtml(wall.applied_edit_id)}">${escapeHtml(wall.name)}</button>`
+                     data-cell-gazetteer="walls:${escapeHtml(wall.applied_edit_id)}" data-tip="${escapeHtml(t('Read the Compendium page for {name}.', {name: wall.name}))}">${escapeHtml(wall.name)}</button>`
           : cellValue(wall?.name);
         const summaryHtml = `<section id="cell-section-summary" class="cell-summary" tabindex="-1">
             <h4 data-i18n="This place">This place</h4>${cellRows([

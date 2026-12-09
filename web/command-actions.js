@@ -366,6 +366,7 @@
       const current = now?.[section]?.[field] === value;
       return {
         id: `pref:${section}.${field}=${value}`, group: 'Settings', label,
+        tip: uiText('Set {setting} to {option} on this computer.', {setting: uiText(legend), option: uiText(caption)}),
         hint: current ? uiText('In use') : uiText('App settings'),
         keywords: `${legend} ${caption} preference app settings ${field === 'focus' ? value.split('+').map(id => FOCUS_WORDS[id] || '').join(' ') : ''}`,
         run: () => {
@@ -385,6 +386,7 @@
       .map((heading, index) => ({
         id: `manual:${index}`, group: 'Manual',
         label: plainCaption(heading),
+        tip: uiText('Read the manual section on {name}.', {name: plainCaption(heading)}),
         hint: uiText('In the manual'),
         keywords: plainCaption(heading.parentElement).slice(0, 600),
         run: () => {
@@ -413,6 +415,7 @@
       if (!control.id || EXPORTS_AS_ACTIONS.includes(control.id) || control.classList.contains('hidden')) return;
       out.push({
         id: `export:${control.id}`, group: 'Export', label: title,
+        tip: context.purposeOf?.(control) || plainCaption(control.closest('.export-item')?.querySelector('.export-item-desc')),
         hint: [uiText('World · Map'), uiText('Export'), formats].filter(Boolean).join(' · '),
         keywords: `export download save ${formats.replace(/·/g, ' ')}`,
         aliases: [`${title} ${formats.replace(/·/g, ' ')}`, ...(context.aliases?.(`export:${control.id}`) || [])],
@@ -443,6 +446,7 @@
         out.push({
           id: `export:${item.dataset.commandFold}`, group: 'Export',
           label: uiText('Current map in another projection…'),
+          tip: uiText('Choose the projection for the map image you want to export.'),
           hint: [uiText('World · Map'), uiText('Export'), formats].filter(Boolean).join(' · '),
           keywords: `export download save projection ${formats.replace(/·/g, ' ')} ${names.join(' ')}`,
           aliases: [uiText('Export in a projection'), title],
@@ -473,7 +477,7 @@
         const title = plainCaption(button);
         if (kind === 'world' || button.hidden || !title) return;
         out.push({
-          id: `export:continent-${kind}`, group: 'Export', label: title,
+          id: `export:continent-${kind}`, group: 'Export', label: title, tip: context.purposeOf?.(button),
           hint: [uiText('Export this map')].join(' · '),
           keywords: `export download save ${title}`, needsWorld: true,
           // The menu listens on itself, so the item's own click is enough.

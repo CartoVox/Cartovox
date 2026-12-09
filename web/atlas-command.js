@@ -446,7 +446,7 @@
           id: `place:${row.id}`, group: row.kind === 'species' ? 'Species' : 'Place', label: row.name,
           // A species' name is the catalogue's ("Wolves"), a place's its own.
           ...(row.kind === 'species' ? { said: uiText(row.name) } : {}),
-          purpose,
+          purpose, tip: located ? uiText('Centre the map on this place.') : uiText('Read the Compendium page for {name}.', {name: uiText(row.name)}),
           hint: row.kind_label || '',
           keywords: [row.search || '', row.ring_name || ''].filter(Boolean).join(' '),
           needsWorld: true,
@@ -544,6 +544,7 @@
         const place = target.type === 'gazetteer' && located;
         return {
           id: `find:${row.id}`, group: FOUND_GROUPS[row.group] || 'Your lore', label: row.title,
+          tip: uiText(place ? 'Centre the map on this place.' : 'Open this result where it is kept in your world.'),
           purpose, hint: row.kind_label || '',
           found: Number(row.quality) || 1, needsWorld: true,
           gazetteerId: target.type === 'gazetteer' ? target.id : '',
@@ -599,7 +600,7 @@
        (command-actions.js), each made from these helpers. */
     function listed(name) {
       return lists()?.[name]?.({ doc, win, go, after, click, advanced, revealBrief, showCheat, showMessages,
-        uiText, plainCaption, g, aliases: aliasesOf, WORKSPACES, TAB_LABELS, TAB_OF_SECTION,
+        uiText, plainCaption, purposeOf, g, aliases: aliasesOf, WORKSPACES, TAB_LABELS, TAB_OF_SECTION,
         MAP_TOOL_IDS: MAP_TOOLS.map(row => row[0]) }) || [];
     }
 
@@ -902,7 +903,7 @@
         row.setAttribute('role', 'option');
         if (cmd.group === 'Open world') row.dataset.tip = uiText('Reopen {name}', {name: cmd.label});
         else if (cmd.group === 'Go to') row.dataset.tip = uiText('Open {name}', {name: cmd.said || cmd.label});
-        else if (cmd.purpose || cmd.hint) row.dataset.tip = uiText(cmd.purpose || cmd.hint);
+        else if (cmd.tip || cmd.purpose || cmd.hint) row.dataset.tip = uiText(cmd.tip || cmd.purpose || cmd.hint);
         // A map shows itself: this world's own picture of it, or, for a map
         // without one, its key's colours in the same frame. A row with no
         // frame at all started its name a column early and broke the list.

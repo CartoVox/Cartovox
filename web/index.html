@@ -3760,9 +3760,9 @@
                 <input id="map-layer-search" type="search" aria-label="Search map layers"
                        placeholder="Search all map layers" autocomplete="off" data-i18n-attrs="aria-label placeholder">
                 <div class="map-discovery-actions" role="group" aria-label="Map layer lists" data-i18n-attrs="aria-label">
-                  <button id="map-list-all" type="button" class="btn btn-ghost btn-sm" data-map-list="all" aria-pressed="true" data-i18n="All">All</button>
-                  <button id="map-list-favourites" type="button" class="btn btn-ghost btn-sm" data-map-list="favourites" aria-pressed="false" data-i18n="Favourites">Favourites</button>
-                  <button id="map-list-recent" type="button" class="btn btn-ghost btn-sm" data-map-list="recent" aria-pressed="false" data-i18n="Recent">Recent</button>
+                  <button id="map-list-all" type="button" class="btn btn-ghost btn-sm" data-map-list="all" aria-pressed="true" data-i18n="All" data-i18n-attrs="title" title="Browse every available map of this world.">All</button>
+                  <button id="map-list-favourites" type="button" class="btn btn-ghost btn-sm" data-map-list="favourites" aria-pressed="false" data-i18n="Favourites" data-i18n-attrs="title" title="Show the maps you marked as favourites.">Favourites</button>
+                  <button id="map-list-recent" type="button" class="btn btn-ghost btn-sm" data-map-list="recent" aria-pressed="false" data-i18n="Recent" data-i18n-attrs="title" title="Return to maps you have opened recently.">Recent</button>
                   <button id="map-discovery-reset" type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Reset filters">Reset filters</button>
                 </div>
                 <p id="map-discovery-status" role="status" hidden></p>
@@ -3829,7 +3829,7 @@
               <div id="map-compare-row" class="map-related map-compare-row" hidden>
                 <label class="map-compare-pick">
                   <span class="map-related-kicker" data-i18n="Compare with">Compare with</span>
-                  <select id="map-compare-select" aria-label="Compare with another map" data-i18n-attrs="aria-label"></select>
+                  <select id="map-compare-select" aria-label="Compare with another map" data-i18n-attrs="title aria-label" title="Choose a second map to compare with the current view."></select>
                 </label>
               </div>
               <div id="map-category-bar" class="map-category-bar" role="tablist"
@@ -3866,7 +3866,7 @@
                 <span data-i18n="Sculpt terrain">Sculpt terrain</span>
                 <span id="pending-edits-count" class="badge badge-accent" style="display:none;"></span>
                 <button id="btn-minimize-sculptor" type="button" class="btn btn-ghost btn-sm"
-                        aria-pressed="false" aria-controls="editor-toolbar"><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg><span class="sculpt-fold-label" data-i18n="Hide controls">Hide controls</span></button>
+                        aria-pressed="false" aria-controls="editor-toolbar" data-i18n-attrs="title" title="Fold away the editing controls to leave more of the map visible."><svg class="icon" aria-hidden="true"><use href="#i-panel"/></svg><span class="sculpt-fold-label" data-i18n="Hide controls">Hide controls</span></button>
                 <button id="btn-close-sculptor" class="icon-btn workbench-close" type="button"
                         data-panel-close aria-label="Close sculpt terrain" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
               </summary>
@@ -3885,16 +3885,16 @@
                 </details>
                 <div class="sculpt-tool-picker">
                   <label for="sculpt-tool-select" data-i18n="Tool">Tool</label>
-                  <select id="sculpt-tool-select" aria-label="Sculpt tool" data-i18n-attrs="aria-label"></select>
+                  <select id="sculpt-tool-select" aria-label="Sculpt tool" data-i18n-attrs="title aria-label" title="Choose the tool that acts on your next map stroke."></select>
                   <button id="sculpt-browse-tools" type="button" class="btn btn-ghost btn-sm"
                           aria-controls="sculpt-tool-catalogue" aria-expanded="false" data-i18n="Browse tools">Browse tools</button>
                 </div>
                 <nav class="sculpt-task-nav" aria-label="Sculpt tasks" data-i18n-attrs="aria-label">
-                  <button id="sculpt-open-settings" type="button" class="btn btn-ghost btn-sm" data-i18n="Shape">Shape</button>
-                  <button id="sculpt-open-preview" type="button" class="btn btn-ghost btn-sm" data-i18n="Preview">Preview</button>
-                  <button id="sculpt-open-edits" type="button" class="btn btn-ghost btn-sm" data-i18n="Edits">Edits</button>
-                  <button id="sculpt-open-compare" type="button" class="btn btn-ghost btn-sm" data-i18n="Compare">Compare</button>
-                  <button id="sculpt-open-help" type="button" class="btn btn-ghost btn-sm" data-i18n="Help">Help</button>
+                  <button id="sculpt-open-settings" type="button" class="btn btn-ghost btn-sm" data-i18n="Shape" data-i18n-attrs="title" title="Adjust the shape, size and strength of the active brush.">Shape</button>
+                  <button id="sculpt-open-preview" type="button" class="btn btn-ghost btn-sm" data-i18n="Preview" data-i18n-attrs="title" title="Inspect how the staged strokes will change the terrain.">Preview</button>
+                  <button id="sculpt-open-edits" type="button" class="btn btn-ghost btn-sm" data-i18n="Edits" data-i18n-attrs="title" title="Inspect the edits that are waiting to be applied to the world.">Edits</button>
+                  <button id="sculpt-open-compare" type="button" class="btn btn-ghost btn-sm" data-i18n="Compare" data-i18n-attrs="title" title="Compare the pending terrain edits with the saved map.">Compare</button>
+                  <button id="sculpt-open-help" type="button" class="btn btn-ghost btn-sm" data-i18n="Help" data-i18n-attrs="title" title="Read how the Sculptor’s tools and brushes work.">Help</button>
                 </nav>
                 <p id="sculpt-status" class="sculpt-status" role="status" hidden></p>
                 <div class="sculpt-workbench">
@@ -3976,7 +3976,7 @@
                         <button class="editor-tool-btn" data-tool="road" title="Road, railway or sea lane (W): ends beside a town join it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-road"/></svg><span data-i18n="Road">Road</span></button>
                         <button class="editor-tool-btn" data-tool="wall" title="A built wall drawn as a line, over land or sea" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-wall"/></svg><span data-i18n="Wall">Wall</span></button>
                         <button class="editor-tool-btn" data-tool="river-line" title="Lay a river along a line you draw: every rebuild keeps it a river wherever the water can follow it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-river-line"/></svg><span data-i18n="River line">River line</span></button>
-                        <button class="editor-tool-btn" data-tool="lake-suggestions"><svg class="icon"><use href="#i-sc-basin"/></svg><span data-i18n="Lake suggestions">Lake suggestions</span></button>
+                        <button class="editor-tool-btn" data-tool="lake-suggestions" data-i18n-attrs="title" title="Inspect potential lake sites before adding them to the terrain."><svg class="icon"><use href="#i-sc-basin"/></svg><span data-i18n="Lake suggestions">Lake suggestions</span></button>
                       </div>
                     </div>
                   </section>
@@ -4695,12 +4695,12 @@
                       <input id="detail-section-east" type="text" inputmode="decimal" autocomplete="off">
                     </div>
                     <label for="detail-section-factor" data-i18n="Detail">Detail</label>
-                    <select id="detail-section-factor">
+                    <select id="detail-section-factor" data-i18n-attrs="title" title="Choose how much finer to draw the selected section.">
                       <option value="2" data-i18n="2×">2×</option>
                       <option value="4" selected data-i18n="4×">4×</option>
                       <option value="8" data-i18n="8×">8×</option>
                     </select>
-                    <button type="submit" id="detail-section-add" class="btn btn-secondary btn-sm" data-i18n="Add section">Add section</button>
+                    <button type="submit" id="detail-section-add" class="btn btn-secondary btn-sm" data-i18n="Add section" data-i18n-attrs="title" title="Choose a part of the map to draw at finer detail.">Add section</button>
                   </form>
                   <p id="detail-sections-status" aria-live="polite"></p>
                   <ul id="detail-sections-list"></ul>
@@ -4751,9 +4751,9 @@
                   <div id="sculpt-health-repair" class="sculpt-health-repair" role="group"
                        aria-label="Repair preview" data-i18n-attrs="aria-label"
                        aria-live="polite" hidden></div>
-                  <button id="btn-undo-edit" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
-                  <button id="btn-redo-edit" class="btn btn-ghost btn-sm" disabled data-i18n="Redo">Redo</button>
-                  <button id="btn-apply-resimulate" class="btn btn-primary btn-sm" data-i18n="Review &amp; re-simulate">Review &amp; re-simulate</button>
+                  <button id="btn-undo-edit" class="btn btn-ghost btn-sm" disabled data-i18n="Undo" data-i18n-attrs="title" title="Take back the most recent terrain edit.">Undo</button>
+                  <button id="btn-redo-edit" class="btn btn-ghost btn-sm" disabled data-i18n="Redo" data-i18n-attrs="title" title="Restore the terrain edit you last undid.">Redo</button>
+                  <button id="btn-apply-resimulate" class="btn btn-primary btn-sm" data-i18n="Review &amp; re-simulate" data-i18n-attrs="title" title="Review the waiting map edits and their effect before applying the new simulation.">Review &amp; re-simulate</button>
                   <button id="btn-clear-edits" class="icon-btn" type="button"
                           title="Discard edits" aria-label="Discard terrain edits" data-i18n-attrs="title aria-label">
                     <svg class="icon"><use href="#i-trash"/></svg>
@@ -7552,7 +7552,7 @@
                           title="Click borders, coasts, rivers, roads or sea lanes to drag Bezier nodes" data-i18n="Edit vectors" data-i18n-attrs="title">Edit vectors</button>
                   <button id="btn-map-lettering" class="hud-action" type="button"
                           aria-expanded="false" aria-controls="map-lettering-controls"
-                          aria-label="Text and symbols" data-tip-name="Text and symbols" data-i18n="Text and symbols" data-i18n-attrs="aria-label">Text and symbols</button>
+                          aria-label="Text and symbols" data-tip-name="Text and symbols" data-i18n="Text and symbols" data-i18n-attrs="title aria-label" title="Choose how names and symbols appear on the world map.">Text and symbols</button>
                   <button id="btn-map-measure" class="hud-action" type="button"
                           aria-pressed="false" title="Measure great-circle distances" data-i18n="Measure" data-i18n-attrs="title">Measure</button>
                   <button id="btn-lore-overlay" class="hud-action" type="button"
@@ -12289,8 +12289,8 @@
           <p id="report-status" class="report-status" aria-live="polite"></p>
         </div>
         <div class="modal-foot">
-          <button type="button" id="btn-report-preview" class="btn btn-ghost" data-i18n="Show me what it collected">Show me what it collected</button>
-          <button type="button" id="btn-report-write" class="btn btn-primary" data-i18n="Save this report">Save this report</button>
+          <button type="button" id="btn-report-preview" class="btn btn-ghost" data-i18n="Show me what it collected" data-i18n-attrs="title" title="Inspect the map and diagnostic details before saving the report.">Show me what it collected</button>
+          <button type="button" id="btn-report-write" class="btn btn-primary" data-i18n="Save this report" data-i18n-attrs="title" title="Save the collected map diagnostics in a report on this computer.">Save this report</button>
         </div>
       </div>
     </div>
