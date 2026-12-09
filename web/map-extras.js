@@ -226,7 +226,15 @@
         return [f.x * 1000, f.y * 500];
       }
       : (lon, lat) => [(lon + 180) / 360 * 1000, (90 - lat) / 180 * 500];
+    const atlas = active && projection.isAtlasProjection?.(projection.activeId?.());
     const trace = samples => {
+      if (atlas) {
+        const runs = projection.activeLineRuns(samples.map(([, , lon, lat]) => [lon, lat]), 1);
+        return runs.map(run => run.map(({ lon, lat }, i) => {
+          const [x, y] = point(lon, lat);
+          return ` ${i ? 'L' : 'M'} ${x.toFixed(3)} ${y.toFixed(3)}`;
+        }).join('')).join('');
+      }
       let d = '';
       let previous = null;
       for (const sample of samples) {
@@ -1366,6 +1374,7 @@
           if (type === 'point') {
             const pair = Array.isArray(coords[0]) ? coords[0] : coords;
             const point = lonLatToPlate(pair[0], pair[1]);
+            if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
             const ring = doc.createElementNS(svgNS, 'circle');
             ring.setAttribute('cx', point.x.toFixed(2)); ring.setAttribute('cy', point.y.toFixed(2));
             ring.setAttribute('r', current ? '7' : '4');

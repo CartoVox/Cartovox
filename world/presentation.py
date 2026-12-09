@@ -1233,7 +1233,8 @@ def project_band(image: Image.Image, projection: str, lat_south: float,
     top = int(round((90.0 - lat_north) / 180.0 * full_height))
     canvas.paste(image.convert("RGB"), (0, top))
     projected = project_image(canvas, projection, background=background)
-    if projection_base(projection) in ("gott", "icosahedron"):
+    base = projection_base(projection)
+    if base in atlas_projections.EXTENTS or base in ("gott", "icosahedron"):
         # A latitude band is a ring on each disk (or a zigzag across the
         # icosahedron's triangles), not a run of rows, so the whole sheet
         # is fitted into the plate instead of cropped.

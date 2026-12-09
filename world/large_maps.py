@@ -1482,6 +1482,18 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
     name_scale = typography["scale"] / 100
     family = {"look": None, "display": "caps", "serif": "serif",
               "italic": "italic", "sans": "sans"}[typography["font"]]
+    from .atlas_projections import EXTENTS, fraction_box_on_sheet
+    from .presentation import projection_base
+    projection = getattr(layout.frame, "projection", None)
+    atlas = geographic and isinstance(projection, str) and projection_base(projection) in EXTENTS
+
+    def box_on_sheet(box, pad):
+        width, height = layout.frame.w * layout.scale, layout.frame.h * layout.scale
+        x0, y0, x1, y1 = box
+        return fraction_box_on_sheet(projection_base(projection),
+                                     ((x0 - pad) / width, (y0 - pad) / height,
+                                      (x1 + pad) / width, (y1 + pad) / height))
+
     out = []
     for label in placed["labels"]:
         if not (label["min_zoom"] <= zoom <= label["max_zoom"]):
@@ -1541,6 +1553,8 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
                 continue
             if any(_overlaps(b, k) for b in boxes for k in keep_out):
                 continue
+            if atlas and not all(box_on_sheet(box, size * 0.22) for box in boxes):
+                continue
         mark = None
         if label.get("mark") and "offset_px" in geometry:
             ar, ac = label["anchor"]
@@ -1553,6 +1567,10 @@ def export_labels(placed: Mapping[str, Any], shape: Tuple[int, int], layout: Lay
                 lat = 90.0 - (ar + 0.5) / shape[0] * 180.0
                 at = layout.px(_plane(layout.frame, np.array([lat]), np.array([lon])))[0]
                 mark = (float(at[0]), float(at[1]), mark[2])
+                if atlas:
+                    x, y, radius = mark
+                    if not box_on_sheet((x - radius, y - radius, x + radius, y + radius), 1.0):
+                        continue
         out.append({"id": label["id"], "kind": label["kind"], "class": label["class"],
                     "text": label["text"], "boxes": boxes, "glyphs": glyphs, "size": size,
                     "face": family or _face(label, satellite), "bold": bool(label.get("bold")),

@@ -532,6 +532,9 @@
     if (!Array.isArray(points) || !points.length) return [];
     // A flat sheet about another meridian is parted at its own seam.
     const lens = activeProjection();
+    if (lens?.isAtlasProjection?.(lens.activeId?.())) {
+      return lens.activeLineRuns(points.map(point => [point.lon, point.lat]));
+    }
     if (lens?.activeMeridian?.()) {
       return lens.activeLineRuns(points.map(point => [point.lon, point.lat]), 360);
     }

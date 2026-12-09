@@ -221,7 +221,8 @@
      Null on every other sheet. */
   function partedOn(lens, ground) {
     const faceted = Boolean(lens?.activeTears && lens.isActive?.())
-      && ['cahill', 'waterman', 'icosahedron'].includes(lens.base?.(lens.activeId?.()));
+      && (lens.isAtlasProjection?.(lens.activeId?.())
+        || ['cahill', 'waterman', 'icosahedron'].includes(lens.base?.(lens.activeId?.())));
     if (!faceted) return null;
     return (a, b) => {
       const from = ground(a.x, a.y);
@@ -562,6 +563,8 @@
         ? partedOn(globalThis.AtlasMapProjection, (x, y) => geometry.pointToLatLon(plateRect, x, y))
         : null;
       // Lowest priority first, so the most important names are drawn on top.
+      const lens = globalThis.AtlasMapProjection;
+      const atlas = lens?.isAtlasProjection?.(lens.activeId?.());
       const labels = [...(body.labels || [])]
         .filter(label => (regions || !REGION_KINDS.has(label.kind)) && (towns || label.kind !== 'place'))
         .sort((a, b) => (a.priority - b.priority)
@@ -574,7 +577,7 @@
         const label = { ...raw, set_zoom: setZoom,
           style: { ...(raw.style || {}), size_px: (close ? Math.max(13, size) : size) * textScale } };
         let shape = lettering.geometry?.(label, { ...view, nameScale: (choice?.scale ?? 100) / 100 });
-        if (!shape || !shape.glyphs.length) continue;
+        if (!shape || !shape.glyphs.length || shape.glyphs.some(glyph => !Number.isFinite(glyph.x + glyph.y))) continue;
         const lines = Array.isArray(label.lines) && label.lines.length > 1;
         if (!lines && broken(shape, parted)) {
           // Over a cut of the sheet: a straight name steps onto one piece of
@@ -583,7 +586,11 @@
           if (!shape) continue;
         }
         const bow = ARCHED.has(label.kind) ? shape.size * 0.6 : 0;
-        if (!insideCloseView(shape, screen, visible, sheet ? SHEET_HALO_PX[1] : HALO_PX[1], bow)) continue;
+        const halo = sheet ? SHEET_HALO_PX[1] : HALO_PX[1];
+        if (atlas && !shape.boxes.every(([x0, y0, x1, y1]) => lens.atlasBoxOnSheet(lens.activeId(),
+          (x0 - halo) / screenWidth, (y0 - halo - bow) / screenHeight,
+          (x1 + halo) / screenWidth, (y1 + halo) / screenHeight))) continue;
+        if (!insideCloseView(shape, screen, visible, halo, bow)) continue;
         entries.push({ label, shape, boxes: shape.boxes || [] });
       }
       const fragment = doc.createDocumentFragment();

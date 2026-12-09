@@ -21,6 +21,7 @@ from .ui_text import Figure, Joined, Text, sidecars
 from . import sheet_density
 from world.dynamic_map_controls import dynamic_map_spec
 from .allocator import release_freed_blocks
+from .atlas_projections import ATLAS_PROJECTIONS
 from .manifest import read_json, saved_archive
 from .map_frame import plate_frame
 from .plates import WORLD_PLATE_FILENAME, WORLD_UNLABELLED_FILENAME
@@ -2236,6 +2237,10 @@ PROJECTION_PRESENTATIONS = {
         "property": "perspective", "coverage": "four overlapping hemispheric views",
         "distortion": "Looks globe-like; scale and shape compress toward each visible horizon.",
     },
+    **{
+        key: {"id": key, "label": name, "coverage": coverage, "property": kind, "distortion": distortion}
+        for key, (name, coverage, kind, distortion) in ATLAS_PROJECTIONS.items() if key != "orthographic"
+    },
     "local-atlas-frame": {
         "id": "local-atlas-frame", "label": "Local atlas frame",
         "property": "regional presentation", "coverage": "one continent or region",
@@ -2259,6 +2264,9 @@ def _projection_contract(view: dict) -> dict:
     row = dict(PROJECTION_PRESENTATIONS.get(
         "icosahedron" if is_turn_id(projection_id) else sheet,
         PROJECTION_PRESENTATIONS["equirectangular"]))
+    if sheet == "orthographic" and str(view.get("id")) != "globes":
+        name, coverage, kind, distortion = ATLAS_PROJECTIONS[sheet]
+        row.update(label=name, coverage=coverage, property=kind, distortion=distortion)
     if is_turn_id(projection_id):
         # The icosahedron turned to keep this world's land whole: the id
         # carries the turn, so the viewer draws every overlay through it.

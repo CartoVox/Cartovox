@@ -30,11 +30,148 @@
   const MERCATOR_MAX_LAT = Math.atan(Math.sinh(MERCATOR_Y)) * 180 / Math.PI;
   const WEB_MERCATOR_MAX_LAT = Math.atan(Math.sinh(Math.PI)) * 180 / Math.PI;
 
+  // The unit sphere, with north positive. Keep in step with world/atlas_projections.py.
+  const HALF_PI = Math.PI / 2;
+  const WINKEL_X = (Math.PI + 2) / 2;
+  const GOODE_JOIN = (40 + 44 / 60 + 11.8 / 3600) * Math.PI / 180;
+  const GOODE_OFFSET = 0.0528035274542;
+  const GOODE_LOBES = [
+    [-180, -40, 0, 90, -100], [-40, 180, 0, 90, 30],
+    [-180, -100, -90, 0, -160], [-100, -20, -90, 0, -60],
+    [-20, 80, -90, 0, 20], [80, 180, -90, 0, 140],
+  ];
+  const ORTHOGRAPHIC_BOX = [[-90, 90, -90, 90, 0]];
+  const ATLAS_WORLD_BOX = [[-180, 180, -90, 90, 0]];
+  const ATLAS_EXTENTS = {
+    orthographic: { x: 1, y: 1 },
+    'winkel-tripel': { x: WINKEL_X, y: HALF_PI },
+    sinusoidal: { x: Math.PI, y: HALF_PI },
+    'goode-homolosine': { x: Math.PI, y: SQRT2 - GOODE_OFFSET },
+  };
+  const radians = degrees => degrees * Math.PI / 180;
+  const asin = value => Math.asin(Math.max(-1, Math.min(1, value)));
+  const lobeIndex = (lon, lat) => lat >= 0 ? (lon < -40 ? 0 : 1)
+    : 2 + Number(lon >= -100) + Number(lon >= -20) + Number(lon >= 80);
+
+  function goodeProfile(lat) {
+    if (Math.abs(lat) <= GOODE_JOIN) return [Math.cos(lat), lat];
+    if (Math.abs(lat) >= HALF_PI) return [0, Math.sign(lat) * (SQRT2 - GOODE_OFFSET)];
+    let low = 0;
+    let high = HALF_PI;
+    const target = Math.PI * Math.sin(Math.abs(lat));
+    for (let i = 0; i < 40; i += 1) {
+      const mid = (low + high) / 2;
+      if (2 * mid + Math.sin(2 * mid) < target) low = mid;
+      else high = mid;
+    }
+    const theta = (low + high) / 2;
+    return [2 * SQRT2 / Math.PI * Math.cos(theta),
+      Math.sign(lat) * (SQRT2 * Math.sin(theta) - GOODE_OFFSET)];
+  }
+
+  function goodeInverseProfile(y) {
+    if (Math.abs(y) <= GOODE_JOIN) return [Math.cos(y), y];
+    if (Math.abs(y) >= ATLAS_EXTENTS['goode-homolosine'].y - 1e-14) return [0, Math.sign(y) * HALF_PI];
+    const theta = asin((Math.abs(y) + GOODE_OFFSET) / SQRT2);
+    return [2 * SQRT2 / Math.PI * Math.cos(theta),
+      Math.sign(y) * asin((2 * theta + Math.sin(2 * theta)) / Math.PI)];
+  }
+
+  function winkel(lon, lat, jacobian = false) {
+    const c = Math.cos(lat);
+    const s = Math.sin(lat);
+    const ch = Math.cos(lon / 2);
+    const sh = Math.sin(lon / 2);
+    const q = Math.max(-1, Math.min(1, c * ch));
+    const alpha = Math.acos(q);
+    const sinAlpha = Math.sin(alpha);
+    const small = alpha < 1e-4;
+    const scale = small ? 1 + alpha ** 2 / 6 : alpha / sinAlpha;
+    const x = c * sh * scale + lon / Math.PI;
+    const y = (s * scale + lat) / 2;
+    if (!jacobian) return [x, y];
+    const ds = small ? -1 / 3 : (alpha * q - sinAlpha) / sinAlpha ** 3;
+    const dl = -ds * c * sh / 2;
+    const dp = -ds * s * ch;
+    return [x, y, (c * ch * scale + 2 / Math.PI) / 2 + c * sh * dl,
+      sh * (c * dp - s * scale), s * dl / 2, (c * scale + s * dp + 1) / 2];
+  }
+
+  function atlasForward(id, lon, lat, lobe = null) {
+    if (id === 'orthographic') {
+      return Math.abs(lon) <= HALF_PI + 1e-12 ? [Math.cos(lat) * Math.sin(lon), Math.sin(lat)] : [NaN, NaN];
+    }
+    if (id === 'winkel-tripel') return winkel(lon, lat);
+    if (id === 'sinusoidal') return [lon * Math.cos(lat), lat];
+    const centre = radians((lobe || GOODE_LOBES[lobeIndex(lon * 180 / Math.PI, lat)])[4]);
+    const [scale, y] = goodeProfile(lat);
+    return [centre + (lon - centre) * scale, y];
+  }
+
+  function atlasInverse(id, x, y) {
+    if (id === 'orthographic') {
+      const r2 = x * x + y * y;
+      return r2 <= 1 + 1e-12 ? [Math.atan2(x, Math.sqrt(Math.max(0, 1 - r2))), asin(y)] : null;
+    }
+    if (id === 'sinusoidal') {
+      const scale = Math.cos(y);
+      return Math.abs(y) <= HALF_PI && Math.abs(x) <= Math.PI * scale + 1e-12
+        ? [Math.max(-Math.PI, Math.min(Math.PI, x / Math.max(scale, 1e-15))), y] : null;
+    }
+    if (id === 'goode-homolosine') {
+      if (Math.abs(y) > ATLAS_EXTENTS[id].y) return null;
+      const [scale, lat] = goodeInverseProfile(y);
+      let lon = null;
+      for (const [west, east, south, , centre] of GOODE_LOBES) {
+        if ((y >= 0) !== (south === 0)) continue;
+        const dx = x - radians(centre);
+        if (dx >= radians(west - centre) * scale - 1e-12 && dx <= radians(east - centre) * scale + 1e-12) {
+          lon = Math.max(-Math.PI, Math.min(Math.PI, radians(centre) + dx / Math.max(scale, 1e-15)));
+        }
+      }
+      return lon === null ? null : [lon, lat];
+    }
+    let lon = Math.max(-Math.PI, Math.min(Math.PI, x * Math.PI / WINKEL_X));
+    let lat = Math.max(-HALF_PI, Math.min(HALF_PI, y));
+    for (let i = 0; i < 10; i += 1) {
+      const [px, py, a, b, c, d] = winkel(lon, lat, true);
+      const dx = px - x;
+      const dy = py - y;
+      if (Math.abs(dx) < 1e-14 && Math.abs(dy) < 1e-14) return [lon, lat];
+      const det = a * d - b * c;
+      lon = Math.max(-Math.PI, Math.min(Math.PI, lon - (d * dx - b * dy) / det));
+      lat = Math.max(-HALF_PI, Math.min(HALF_PI, lat - (a * dy - c * dx) / det));
+    }
+    const [px, py] = winkel(lon, lat);
+    return Math.abs(px - x) < 1e-9 && Math.abs(py - y) < 1e-9 ? [lon, lat] : null;
+  }
+
+  function atlasBoxOnSheet(id, x0, y0, x1, y1) {
+    const projection = base(id);
+    if (!ATLAS_EXTENTS[projection]) return true;
+    if (!(0 <= x0 && x0 <= x1 && x1 <= 1 && 0 <= y0 && y0 <= y1 && y1 <= 1)) return false;
+    if (projection === 'goode-homolosine') {
+      return [y0, y1].every(fy => {
+        const y = (1 - 2 * fy) * ATLAS_EXTENTS[projection].y;
+        const [scale] = goodeInverseProfile(y);
+        return GOODE_LOBES.some(([west, east, south, , centre]) => (south === 0) === (y >= 0)
+          && (centre + (west - centre) * scale + 180) / 360 <= x0
+          && x1 <= (centre + (east - centre) * scale + 180) / 360);
+      });
+    }
+    return [x0, x1].every(x => fromFraction(projection, x, y0) && fromFraction(projection, x, y1));
+  }
+
   const PROJECTIONS = Object.freeze({
     equirectangular: { label: 'Stretched grid (equirectangular)', short: 'Equirectangular', aspect: 2 },
     'equal-earth': { label: 'Equal Earth (natural, areas true)', short: 'Equal Earth', aspect: 2.05458 },
     robinson: { label: 'Robinson (classic atlas look)', short: 'Robinson', aspect: 1.97166 },
     mollweide: { label: 'Mollweide (ellipse, areas true)', short: 'Mollweide', aspect: 2 },
+    orthographic: { label: 'Orthographic', short: 'Orthographic', aspect: 1 },
+    'winkel-tripel': { label: 'Winkel tripel', short: 'Winkel tripel', aspect: WINKEL_X / HALF_PI },
+    sinusoidal: { label: 'Sinusoidal', short: 'Sinusoidal', aspect: 2 },
+    'goode-homolosine': { label: 'Interrupted Goode homolosine', short: 'Interrupted Goode homolosine',
+      aspect: ATLAS_EXTENTS['goode-homolosine'].x / ATLAS_EXTENTS['goode-homolosine'].y },
     /* Spherical Mercator on a 3:2 sheet: bearings are straight, the polar
        caps past 76° are off the sheet. */
     mercator: { label: 'Mercator (bearings true, poles cut at 76°)', short: 'Mercator', aspect: 1.5 },
@@ -64,8 +201,8 @@
 
   /* Flat sheets an author can open about another meridian; the id carries
      it in hundredths, signed p or m (world/presentation.py meridian_id). */
-  const MERIDIAN_BASES = Object.freeze(['equirectangular', 'equal-earth', 'robinson', 'mollweide', 'mercator']);
-  const MERIDIAN_ID = /^(equirectangular|equal-earth|robinson|mollweide|mercator)-meridian-([pm])(\d{5})$/;
+  const MERIDIAN_BASES = Object.freeze(['equirectangular', 'equal-earth', 'robinson', 'mollweide', 'mercator', ...Object.keys(ATLAS_EXTENTS)]);
+  const MERIDIAN_ID = new RegExp(`^(${MERIDIAN_BASES.join('|')})-meridian-([pm])(\\d{5})$`);
   const foldLongitude = lon => ((lon + 180) % 360 + 360) % 360 - 180;
 
   function normaliseMeridian(value) {
@@ -500,9 +637,176 @@
     const inside = edge - Math.sign(edge) * SEAM_INSET;
     return [[{ lon: foldLongitude(inside + meridian), lat }, { lon: foldLongitude(-inside + meridian), lat }]];
   }
+  /* Geographic rectangles are enough for the Goode lobes and an
+     equatorial orthographic hemisphere. Clip before applying the warp. */
+  function atlasBoxes(id) {
+    if (id === 'goode-homolosine') return GOODE_LOBES;
+    if (id === 'orthographic') return ORTHOGRAPHIC_BOX;
+    return ATLAS_WORLD_BOX;
+  }
+
+  function atlasPoint(id, lon, lat, box) {
+    const { x, y } = ATLAS_EXTENTS[id];
+    const [px, py] = atlasForward(id, radians(lon), radians(lat), box);
+    return [(px / x + 1) / 2, (1 - py / y) / 2];
+  }
+
+  function pointAlong(a, b, t) {
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  }
+
+  function atlasEdges(box) {
+    return [[0, box[0], 1], [0, box[1], -1], [1, box[2], 1], [1, box[3], -1]];
+  }
+
+  function clipAtlasStep(a, b, box) {
+    let start = 0;
+    let end = 1;
+    for (const [axis, edge, sign] of atlasEdges(box)) {
+      const da = (a[axis] - edge) * sign;
+      const db = (b[axis] - edge) * sign;
+      if (da < 0 && db < 0) return null;
+      if (da < 0) start = Math.max(start, da / (da - db));
+      if (db < 0) end = Math.min(end, da / (da - db));
+    }
+    return start < end ? [start, end] : null;
+  }
+
+  function atlasStepWindows(id, a, b) {
+    const pieces = [];
+    const first = Math.floor((Math.min(a[0], b[0]) + 180) / 360);
+    const last = Math.floor((Math.max(a[0], b[0]) + 180) / 360);
+    for (let k = first; k <= last; k += 1) {
+      for (const box of atlasBoxes(id)) {
+        if (box[3] === 0 && a[1] >= 0 && b[1] >= 0) continue;
+        const local = ([lon, lat]) => [lon - 360 * k, lat];
+        const span = clipAtlasStep(local(a), local(b), box);
+        if (span) pieces.push({ span, box, k });
+      }
+    }
+    return pieces.sort((a, b) => a.span[0] - b.span[0]);
+  }
+
+  /* Geographic run endpoints remain just inside the clipped lobe, so the
+     ordinary point projector can draw either copy of an interrupted edge. */
+  function atlasRunPoint(a, b, t, { box, k }, meridian) {
+    const [lon, lat] = pointAlong(a, b, t);
+    const [west, east, , north] = box;
+    const inset = east === 90 ? 0 : SEAM_INSET;
+    const local = Math.max(west + inset, Math.min(east - inset, lon - 360 * k));
+    return { lon: foldLongitude(local + meridian), lat: north === 0 ? Math.min(lat, -1e-10) : lat };
+  }
+
+  function atlasLineRuns(id, points, step, meridian) {
+    const runs = [];
+    let previous = null;
+    let run = [];
+    let lastPiece = null;
+    const close = () => {
+      if (run.length > 1) runs.push(run);
+      run = [];
+      lastPiece = null;
+    };
+    for (const point of points || []) {
+      const lon = Number(point?.[0]);
+      const lat = Number(point?.[1]);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+        close();
+        previous = null;
+        continue;
+      }
+      const local = foldLongitude(lon - meridian);
+      if (previous) {
+        const next = [previous[0] + foldLongitude(local - previous[0]), lat];
+        const pieces = atlasStepWindows(id, previous, next);
+        for (const piece of pieces) {
+          const [start, end] = piece.span;
+          if (!lastPiece || start > 0 || lastPiece.box !== piece.box || lastPiece.k !== piece.k) {
+            close();
+            run.push(atlasRunPoint(previous, next, start, piece, meridian));
+          }
+          const a = pointAlong(previous, next, start);
+          const b = pointAlong(previous, next, end);
+          const count = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / step));
+          for (let i = 1; i <= count; i += 1) {
+            run.push(atlasRunPoint(previous, next, start + (end - start) * i / count, piece, meridian));
+          }
+          lastPiece = piece;
+          if (end < 1) close();
+        }
+        if (!pieces.length) close();
+        previous = next;
+      } else {
+        previous = [local, lat];
+      }
+    }
+    close();
+    return runs;
+  }
+
+  function atlasRing(id, ring, step, meridian) {
+    const points = [];
+    for (const point of ring || []) {
+      const lon = Number(point?.[0]);
+      const lat = Number(point?.[1]);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+      const prev = points.at(-1)?.[0] ?? 0;
+      points.push([prev + foldLongitude(lon - meridian - prev), lat]);
+    }
+    if (points.length < 3) return [];
+    const longs = points.map(point => point[0]);
+    const first = Math.floor((Math.min(...longs) + 180) / 360);
+    const last = Math.floor((Math.max(...longs) + 180) / 360);
+    const pieces = [];
+    for (let k = first; k <= last; k += 1) {
+      for (const box of atlasBoxes(id)) {
+        let kept = points.map(([lon, lat]) => [lon - 360 * k, lat]);
+        for (const [axis, edge, sign] of atlasEdges(box)) {
+          const input = kept;
+          kept = [];
+          for (let i = 0; i < input.length; i += 1) {
+            const a = input[i];
+            const b = input[(i + 1) % input.length];
+            const da = (a[axis] - edge) * sign;
+            const db = (b[axis] - edge) * sign;
+            if (da >= 0) kept.push(a);
+            if ((da >= 0) !== (db >= 0)) kept.push(pointAlong(a, b, da / (da - db)));
+          }
+          if (kept.length < 3) break;
+        }
+        if (kept.length >= 3) pieces.push(atlasRingPoints(id, kept, step, box));
+      }
+    }
+    return pieces;
+  }
+
+  function atlasRingPoints(id, ring, step, box) {
+    return ring.flatMap((a, index) => {
+      const b = ring[(index + 1) % ring.length];
+      const count = Math.max(1, Math.ceil(Math.hypot(a[0] - b[0], a[1] - b[1]) / step));
+      return Array.from({ length: count }, (_, i) => {
+        const [lon, lat] = pointAlong(a, b, i / count);
+        return atlasPoint(id, lon, lat, box);
+      });
+    });
+  }
+
+  function atlasTears(id, meridian, lonA, latA, lonB, latB) {
+    const a = foldLongitude(lonA - meridian);
+    const b = foldLongitude(lonB - meridian);
+    if (id === 'orthographic') return Math.abs(a) > 90 || Math.abs(b) > 90;
+    if (Math.abs(a - b) > 180) return true;
+    if (id !== 'goode-homolosine') return false;
+    if ((latA >= 0) === (latB >= 0)) return lobeIndex(a, latA) !== lobeIndex(b, latB);
+    const equator = a + (b - a) * latA / (latA - latB);
+    return lobeIndex(a, latA) !== lobeIndex(equator, latA)
+      || lobeIndex(b, latB) !== lobeIndex(equator, latB);
+  }
+
   function tears(id, lonA, latA, lonB, latB) {
     const projection = base(normalise(id));
     const meridian = meridianOf(id);
+    if (ATLAS_EXTENTS[projection]) return atlasTears(projection, meridian, lonA, latA, lonB, latB);
     if (meridian) return crossesSeam(meridian, lonA, lonB);
     if (!POLYHEDRAL.has(projection)) return false;
     const a = faceOf(id, lonA, latA);
@@ -519,6 +823,16 @@
   function splitStep(id, lonA, latA, lonB, latB) {
     const out = [];
     const meridian = meridianOf(id);
+    const projection = base(id);
+    if (ATLAS_EXTENTS[projection]) {
+      const a = [foldLongitude(lonA - meridian), latA];
+      const b = [a[0] + foldLongitude(lonB - lonA), latB];
+      const pieces = atlasStepWindows(projection, a, b);
+      return pieces.slice(1).map((piece, i) => [
+        atlasRunPoint(a, b, pieces[i].span[1], pieces[i], meridian),
+        atlasRunPoint(a, b, piece.span[0], piece, meridian),
+      ]);
+    }
     if (meridian) return seamSplit(meridian, lonA, latA, lonB, latB);
     if (!POLYHEDRAL.has(base(normalise(id)))) return out;
     const span = ((Number(lonB) - Number(lonA) + 540) % 360) - 180;
@@ -562,6 +876,7 @@
   function lineRuns(id, points, step = 2, seam = null) {
     const flat = MERIDIAN_BASES.includes(base(id));
     const meridian = flat ? (seam === null ? meridianOf(id) : foldLongitude(Number(seam) || 0)) : 0;
+    if (ATLAS_EXTENTS[base(id)]) return atlasLineRuns(base(id), points, step, meridian);
     if (meridian) id = base(id);
     const cut = (a, b) => (meridian ? crossesSeam(meridian, a.lon, b.lon) : tears(id, a.lon, a.lat, b.lon, b.lat));
     const split = (a, b) => (meridian ? seamSplit(meridian, a.lon, a.lat, b.lon, b.lat)
@@ -666,6 +981,7 @@
      the ring as it is. */
   function ringPieces(id, ring, step = 1) {
     const projection = base(normalise(id));
+    if (ATLAS_EXTENTS[projection]) return atlasRing(projection, ring, step, meridianOf(id));
     const faces = solidFaces(projection);
     if (!faces) return null;
     const rotation = isTurned(id) ? rotationOf(id) : null;
@@ -711,6 +1027,16 @@
   /* A polyhedral sheet's faces, in sheet fractions, for clipping. */
   function outlines(id) {
     const projection = base(id);
+    if (projection === 'orthographic') {
+      return [Array.from({ length: 360 }, (_, i) => [(1 + Math.cos(radians(i))) / 2,
+        (1 + Math.sin(radians(i))) / 2])];
+    }
+    if (ATLAS_EXTENTS[projection]) {
+      return atlasBoxes(projection).map(box => {
+        const [west, east, south, north] = box;
+        return atlasRingPoints(projection, [[west, south], [west, north], [east, north], [east, south]], 1, box);
+      });
+    }
     if (projection === 'icosahedron') {
       return icosahedron().faces.map(face => face.net.map(([x, y]) => [
         (x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), (ICO_TOP - y) / ICO_TOP]));
@@ -722,6 +1048,7 @@
   }
 
   function extent(id) {
+    if (ATLAS_EXTENTS[id]) return ATLAS_EXTENTS[id];
     if (id === 'equal-earth') return equalEarthExtent();
     if (id === 'mollweide') return { x: 2 * SQRT2, y: SQRT2 };
     if (id === 'gott') return { x: 2, y: 1 };
@@ -752,7 +1079,9 @@
     const latR = lat * Math.PI / 180;
     let x;
     let y;
-    if (projection === 'equal-earth') {
+    if (ATLAS_EXTENTS[projection]) {
+      [x, y] = atlasForward(projection, lonR, latR);
+    } else if (projection === 'equal-earth') {
       const [a1, a2, a3, a4] = EQUAL_EARTH;
       const theta = Math.asin(SQRT3 / 2 * Math.sin(latR));
       const t2 = theta * theta;
@@ -813,6 +1142,10 @@
     const bounds = extent(projection);
     const x = (px * 2 - 1) * bounds.x;
     const y = (1 - py * 2) * bounds.y;
+    if (ATLAS_EXTENTS[projection]) {
+      const point = atlasInverse(projection, x, y);
+      return point ? { lon: point[0] * 180 / Math.PI, lat: point[1] * 180 / Math.PI } : null;
+    }
     let lon;
     let lat;
     if (projection === 'equal-earth') {
@@ -955,12 +1288,14 @@
   function activeTears(lonA, latA, lonB, latB) {
     if (crossesRow(latA, latB)) return true;
     const seam = activeMeridian();
+    if (ATLAS_EXTENTS[base(active)]) return atlasTears(base(active), seam, lonA, latA, lonB, latB);
     if (seam) return crossesSeam(seam, lonA, lonB);
     return tears(active, Number(lonA) - centre, latA, Number(lonB) - centre, latB);
   }
   function activeSplitStep(lonA, latA, lonB, latB) {
     if (crossesRow(latA, latB)) return rowSplit(lonA, latA, lonB, latB);
     const seam = activeMeridian();
+    if (ATLAS_EXTENTS[base(active)]) return splitStep(meridianId(active, seam), lonA, latA, lonB, latB);
     if (seam) {
       return seamSplit(seam, lonA, latA, lonB, latB)
         .map(pair => pair.map(point => ({ lon: wrapLongitude(point.lon), lat: point.lat })));
@@ -990,7 +1325,7 @@
   }
   function shiftedLineRuns(points, step) {
     const seam = activeMeridian();
-    if (seam) return lineRuns(base(active), points, step, seam);
+    if (seam || ATLAS_EXTENTS[base(active)]) return lineRuns(base(active), points, step, seam);
     const shifted = (points || []).map(point => [Number(point?.[0]) - centre, Number(point?.[1])]);
     return lineRuns(active, shifted, step)
       .map(run => run.map(point => ({ lon: wrapLongitude(point.lon + centre), lat: point.lat })));
@@ -1039,8 +1374,9 @@
     setActive, activeId, isActive, activeToFraction, activeFromFraction,
     setCentre, centreLongitude, canTurn, wrapLongitude, turnHint,
     setCentreLatitude, centreLatitude, wrapLatitude,
-    outlines, activeOutlines, paintEqualEarthPreview,
+    outlines, activeOutlines, paintEqualEarthPreview, atlasBoxOnSheet,
     faceOf, tears, splitStep, activeTears, activeSplitStep,
     lineRuns, ringPieces, activeLineRuns, activeRingPieces,
+    isAtlasProjection: id => Boolean(ATLAS_EXTENTS[base(id)]),
   };
 }));

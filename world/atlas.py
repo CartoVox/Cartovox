@@ -1961,6 +1961,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                           if look.shows("magic") else [])
     plate_projection = "equirectangular"
     label_xy, cell_lookup, label_ppc = None, None, None
+    label_box_on_sheet = None
+    atlas_projection_frame = None
     if turned is not None:
         plate_projection = "turned"
         label_xy, cell_lookup, label_ppc = turned.label_frame(
@@ -1983,6 +1985,20 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             # their letter shapes or their collision checks.
             base_img = project_band(base_img, plate_projection, band_south, band_north,
                                     background=LETTERING["margin"])
+            from .atlas_projections import EXTENTS, fraction_box_on_sheet
+            from .presentation import projection_base
+            base = projection_base(plate_projection)
+            if base in EXTENTS:
+                to_sheet, from_sheet = projected_sheet(plate_projection, W, H, band_south, band_north)
+                left, top = to_sheet(0, 0)
+                right, bottom = to_sheet(1, 1)
+                atlas_projection_frame = (left, top, right - left, bottom - top)
+
+                def label_box_on_sheet(box):
+                    x0, y0 = from_sheet(*box[:2])
+                    x1, y1 = from_sheet(*box[2:])
+                    return fraction_box_on_sheet(base, (x0, y0, x1, y1))
+
             label_xy, cell_lookup, label_ppc = _projected_label_frame(
                 grid, plate_projection, W, H, r0, r1, c0, c1,
                 band_south, band_north)
@@ -2029,6 +2045,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             # A flat world has no meridians: a grid of round km from the
             # sheet's middle, on the world sheet too (it is not projected).
             _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=frame_pad * 1.7)
+        elif atlas_projection_frame is not None and look.shows("grid"):
+            _projected_graticule(img, plate_projection, atlas_projection_frame)
         elif mode != "world" and warp is None and turned is None and look.shows("grid"):
             _graticule(img, grid, W, H, r0, r1, c0, c1,
                        inset=frame_pad * 1.7)
@@ -2059,7 +2077,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                 projected_xy=label_xy, cell_lookup=cell_lookup,
                 label_ppc=label_ppc, label_edits=plate_edits,
                 river_course=None if ground is None else ground.snap_course,
-                own_regions=look.shows("own_regions"))
+                own_regions=look.shows("own_regions"), box_on_sheet=label_box_on_sheet)
             audit["label_mode"] = "full"
             audit["lettering_faces"] = lettering_faces()
             PLATE_AUDITS[str(target_path)] = audit
@@ -2257,6 +2275,19 @@ def _graticule_step(span_deg, want=6):
         if span_deg / step <= want:
             return step
     return 30.0
+
+
+def _projected_graticule(img, projection, box):
+    """Lines on the projected plate, cut by the same lens as vector maps."""
+    from .vector_map import Lens
+    lens = Lens(projection, 0, box, 0.2)
+    parallels = [np.column_stack([np.linspace(-180, 180, 361), np.full(361, lat)])
+                 for lat in range(-60, 90, 30)]
+    meridians = [np.array([[lon, -90], [lon, 90]]) for lon in range(-180, 180, 30)]
+    draw = ImageDraw.Draw(img, "RGBA")
+    for line in lens.lines(parallels + meridians):
+        draw.line([tuple(point) for point in line], fill=(*INK[:3], 54),
+                  width=max(1, round(box[2] / 1900)))
 
 
 def _graticule(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
@@ -2520,7 +2551,9 @@ def projected_sheet(projection, W, H, lat_south, lat_north):
     import math
     from .presentation import forward_fraction, plate_map_box, projection_base, sheet_aspect
     projected_h = max(1, int(round(W / sheet_aspect(projection))))
-    if projection_base(projection) in ("gott", "icosahedron"):
+    from .atlas_projections import EXTENTS
+    base = projection_base(projection)
+    if base in EXTENTS or base in ("gott", "icosahedron"):
         # The whole sheet fitted into the plate, as project_band draws it.
         aspect = W / projected_h
         fw = min(W, int(round(aspect * H)))
@@ -2596,7 +2629,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                  biome_id, km_per_px, title=None, margin=0.0, plate="",
                  ridge_skeleton=None, projected_xy=None, cell_lookup=None,
                  label_ppc=None, label_edits=None, river_course=None,
-                 own_regions=True):
+                 own_regions=True, box_on_sheet=None):
     """
     Set every name on the plate, strongest first.
 
@@ -2663,7 +2696,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         return None
 
     def inside(row, col):
-        return window.contains(row, col)
+        return window.contains(row, col) and (box_on_sheet is None or np.isfinite(xy(row, col)).all())
 
     crop = window.crop
 
@@ -2674,7 +2707,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     WET = (~LANDC) | crop(hydro.lake) | crop(hydro.salt_pan)
 
     lp = LabelPlacer(img, margin=margin, water=WET,
-                     ppc=label_ppc or ppc, cell_lookup=cell_lookup)
+                     ppc=label_ppc or ppc, cell_lookup=cell_lookup, box_on_sheet=box_on_sheet)
     budget = label_budget_contract(
         mode,
         _look_profile(getattr(cfg, "atlas_label_profile", "balanced")),
@@ -3191,6 +3224,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                 continue
             key = {"capital": "capital ", "city": "city "}.get(label_class, "village ") + str(name)
             sx, sy = site_xy(c)
+            if box_on_sheet is not None and not np.isfinite([sx, sy]).all():
+                continue
             across = coast_name(c, sx, sy, name, spec, radius, key, fill)
             if across is not None:
                 set_label(label_class, key, across,

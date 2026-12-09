@@ -859,6 +859,13 @@ def _project_run(points, projection, bounds, source):
     p = np.concatenate([*pieces, points[-1:]])
     lon = p[:, 0] / source.columns * 360 - 180
     lat = 90 - p[:, 1] / source.rows * 180
+    from .presentation import projection_base
+    if projection_base(projection) in ("orthographic", "goode-homolosine"):
+        from .vector_map import Lens
+        lens = Lens(projection, 0, (-bounds["x"], -bounds["y"], bounds["width"], bounds["height"]), 0)
+        return [part for part in lens.sheet_lines(np.column_stack((lon, lat)))
+                if not (part[:, 0].max() < -8 or part[:, 0].min() > bounds.get("clip_width", TILE_SIZE) + 8
+                        or part[:, 1].max() < -8 or part[:, 1].min() > bounds.get("clip_height", TILE_SIZE) + 8)]
     fx, fy = forward_fraction(projection, lon, lat)
     cuts = np.flatnonzero((np.abs(np.diff(fx)) > .1) | (np.abs(np.diff(fy)) > .1)
                           | seam_breaks(projection, lon, lat)) + 1
@@ -899,6 +906,8 @@ def _settlement_vectors(source, projection, bounds):
             places = []
             for site in sites:
                 x, y = forward_fraction(projection, site["lon"], site["lat"])
+                if not (np.isfinite(x) and np.isfinite(y)):
+                    continue
                 if np.isfinite(x) and np.isfinite(y):
                     places.append((float(x), float(y), site))
             layout = made["projections"][projection] = projected, places

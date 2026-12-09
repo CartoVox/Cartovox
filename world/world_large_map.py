@@ -80,7 +80,7 @@ class SheetFrame:
     lon0 = 0.0
 
     def __init__(self, projection: str, columns: int, radius_km: float, sheet=None):
-        from .presentation import forward_fraction, sheet_aspect
+        from .presentation import forward_fraction, projection_base, sheet_aspect
         self.projection = projection
         self.radius_km = float(radius_km)
         self.w = int(columns)
@@ -102,7 +102,9 @@ class SheetFrame:
         fx, fy = forward_fraction(projection, lon, np.zeros_like(lon))
         steps = np.hypot(np.diff(fx) * self.w, np.diff(fy) * self.h)
         length = float(steps[steps < JUMP_SHARE * self.w].sum()) * 360.0 / 359.0
-        self.cell_km = 2.0 * math.pi * self.radius_km / max(length, 1.0)
+        self.cell_km = (math.pi * self.radius_km / self.w
+                        if projection_base(projection) == "orthographic"
+                        else 2.0 * math.pi * self.radius_km / max(length, 1.0))
         self.x_min_km = 0.0
         self.y_max_km = self.h * self.cell_km
         self.shape = (int(round(self.h)), self.w)

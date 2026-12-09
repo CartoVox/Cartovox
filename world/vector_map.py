@@ -41,6 +41,7 @@ from .route_kinds import (RAIL_INK, RAIL_KIND_LABELS, RAIL_KINDS, RAIL_SYMBOL, R
                           WALL_KIND_LABELS, WALL_KINDS, rail_kind, wall_kind, wall_symbol,
                           wall_ticks)
 from .sea_basins import land_heights
+from .atlas_projections import EXTENTS as ATLAS_EXTENTS, GOODE_LOBES, fraction_box_on_sheet
 from .presentation import (BUTTERFLY_IDS, POLYHEDRAL_IDS, PROJECTIONS, forward_fraction,
                            inverse_fraction, projection_base, load_presentation,
                            normalise_projection, seam_breaks, sheet_aspect)
@@ -761,15 +762,48 @@ class Lens:
                            for face, piece in clip_ring_to_faces(self.solid, turned))
         return out
 
+    def _atlas_pieces(self, points: np.ndarray, closed: bool) -> List[np.ndarray]:
+        """Clip in geographic space, then draw each boundary in its own lobe."""
+        from .atlas_projections import forward
+        points = np.array(points, dtype=np.float64, copy=True) if closed else unwrap_longitudes(points)
+        if len(points) < (3 if closed else 2):
+            return []
+        points[:, 0] -= self.centre
+        boxes = GOODE_LOBES if self.projection == "goode-homolosine" else ((-90, 90, -90, 90, 0),)
+        xmax, ymax = ATLAS_EXTENTS[self.projection]
+        out = []
+        for k, _, _ in self._windows(points[:, 0].min(), points[:, 0].max()):
+            relative = points - [360 * k, 0]
+            for index, (west, east, south, north, _) in enumerate(boxes):
+                if not closed and north == 0 and np.all(relative[:, 1] >= 0):
+                    continue  # The equator belongs to the northern lobes.
+                if closed:
+                    clipped = _band_ring(relative, 0, west, east)
+                    if clipped is not None:
+                        clipped = _band_ring(clipped, 1, south, north)
+                    pieces = [] if clipped is None else [clipped]
+                else:
+                    pieces = [part for column in _band_line(relative, 0, west, east)
+                              for part in _band_line(column, 1, south, north)]
+                for piece in pieces:
+                    lon, lat = np.radians(densify(piece, 1.0, closed=closed)).T
+                    x, y = forward(self.projection, lon, lat, lobe=index)
+                    out.append(self._fraction_to_sheet((x / xmax + 1) / 2, (1 - y / ymax) / 2))
+        return out
+
     def sheet_lines(self, line: np.ndarray) -> List[np.ndarray]:
         """A line in degrees as the unsimplified sheet paths it is drawn as."""
         if self.solid is not None:
             return self._faceted(line, closed=False)
+        if self.projection in ("orthographic", "goode-homolosine"):
+            return self._atlas_pieces(line, closed=False)
         return [self.to_sheet(piece) for piece in self.cut_line(line)]
 
     def sheet_rings(self, ring: np.ndarray) -> List[np.ndarray]:
         if self.solid is not None:
             return self._faceted(ring, closed=True)
+        if self.projection in ("orthographic", "goode-homolosine"):
+            return self._atlas_pieces(ring, closed=True)
         return [self.to_sheet(piece, closed=True) for piece in self.cut_ring(ring)]
 
     def point(self, lon: float, lat: float) -> Tuple[float, float]:
@@ -798,7 +832,9 @@ class Lens:
         valid = np.asarray(valid, bool) & (np.abs(lat) <= self.lat_limit + 1e-9)
         return lon, lat, valid
 
-    def visible(self, lat: float) -> bool:
+    def visible(self, lat: float, lon: Optional[float] = None) -> bool:
+        if lon is not None and self.projection == "orthographic" and abs(_wrap_lon(lon - self.centre)) > 90:
+            return False
         return abs(float(lat)) <= self.lat_limit + 1e-9
 
     def whole(self, box: Tuple[float, float, float, float]) -> bool:
@@ -806,10 +842,13 @@ class Lens:
         icosahedron's sheet: read along its top, middle and bottom, no point
         lies in the gap between two lobes and no two neighbours lie on faces
         the sheet has parted, however narrow the gap. Always on other sheets."""
-        if projection_base(self.projection) not in POLYHEDRAL_IDS:
-            return True
         left, top, width, height = self.box
         x0, y0, x1, y1 = box
+        if self.projection in ATLAS_EXTENTS:
+            return fraction_box_on_sheet(self.projection, ((x0 - left) / width, (y0 - top) / height,
+                                                           (x1 - left) / width, (y1 - top) / height))
+        if projection_base(self.projection) not in POLYHEDRAL_IDS:
+            return True
         xs = np.linspace(x0, x1, max(3, int(math.ceil((x1 - x0) / width * 600.0)) + 1))
         for y in (y0, (y0 + y1) / 2.0, y1):
             fx = (xs - left) / width
@@ -866,6 +905,12 @@ class Lens:
         if self.solid is not None:
             return [self._net_to_sheet(face.outline if self.butterfly else face.net)
                     for face in self.solid.faces]
+        if self.projection == "orthographic":
+            angle = np.radians(np.arange(360))
+            return [self._fraction_to_sheet((1 + np.cos(angle)) / 2, (1 + np.sin(angle)) / 2)]
+        if self.projection == "goode-homolosine":
+            ring = np.array([[-180, -90], [-180, 90], [180, 90], [180, -90]])
+            return self._atlas_pieces(ring + [self.centre, 0], closed=True)
         if self.projection == "gott":
             angles = np.linspace(0.0, 360.0, 361)[:-1]
             return [self.to_sheet(np.column_stack([angles - 180.0, np.full_like(angles, lat)]))
@@ -1952,6 +1997,16 @@ class _Builder:
             layer.items.append(Lines(self.ids(f"marked {title}"), title, sheet, row["ink"],
                                      self.width_of(0.6), opacity=0.9, dash=(3.0, 2.0)))
             start = sheet[0][0]
+            if self.lens.projection in ATLAS_EXTENTS:
+                size = self.size(4.5)
+                for part in sheet:
+                    middle = part[len(part) // 2]
+                    spot = self._place(title, *middle, size, 2.0)
+                    if spot:
+                        layer.items.append(Label(self.ids(f"marked name {title}"), title,
+                                                 spot[0], spot[1], size, row["ink"], anchor=spot[2]))
+                        break
+                continue
             layer.items.append(Label(self.ids(f"marked name {title}"), title, float(start[0]) + 2.0,
                                      float(start[1]) - 1.5, self.size(4.5), row["ink"]))
         if self.wall:
@@ -1969,7 +2024,7 @@ class _Builder:
         from .presentation import MERIDIAN_PROJECTIONS
         layer = Layer(self.ids("Graticule-labels"), "Graticule labels")
         base = projection_base(self.projection)
-        if base not in MERIDIAN_PROJECTIONS or self.solid_sheet():
+        if base not in MERIDIAN_PROJECTIONS or self.solid_sheet() or base in ("orthographic", "goode-homolosine"):
             return layer
         left, top, width, height = self.box
         size = self.size(5.2)
@@ -1982,7 +2037,7 @@ class _Builder:
                 return f"{abs(value):g}°"
             return f"{abs(value):g}°{positive if value > 0 else negative}"
 
-        pointed = base == "mollweide"
+        pointed = base in ("mollweide", "sinusoidal")
         limit = self.lens.lat_limit
         for lon in np.arange(-180.0, 180.0, step):
             # The world's meridian, where the turned sheet draws it.
@@ -2148,7 +2203,7 @@ class _Builder:
             for record in records:
                 river = str(rivers.get(str(record.get("river_id"))) or record.get("river") or "").strip()
                 where = self._place_degrees(record)
-                if not river or where is None or not self.lens.visible(where[1]):
+                if not river or where is None or not self.lens.visible(where[1], where[0]):
                     continue
                 text = delta_name(river)
                 x, y = self.lens.point(*where)
@@ -2201,7 +2256,7 @@ class _Builder:
         nudge = 0.25
         out: List[np.ndarray] = []
         for (lon, lat, east, north), speed in zip(samples, speeds):
-            if speed < 0.15 * reference:
+            if not self.lens.visible(lat, lon) or speed < 0.15 * reference:
                 continue
             target_lat = lat + north / speed * nudge
             target_lon = lon + east / speed * nudge / max(math.cos(math.radians(lat)), 0.05)
@@ -2209,7 +2264,7 @@ class _Builder:
             x1, y1 = self.lens.point(target_lon, target_lat)
             dx, dy = x1 - x0, y1 - y0
             reach = math.hypot(dx, dy)
-            if reach <= 1e-9 or reach > nudge * per_degree * 12.0:
+            if not 1e-9 < reach <= nudge * per_degree * 12.0:
                 continue        # across the seam or a cut
             dx, dy = dx / reach, dy / reach
             length = spacing * 0.85 * float(np.clip(speed / reference, 0.3, 1.0))
@@ -2218,6 +2273,10 @@ class _Builder:
             head = min(length * 0.4, spacing * 0.22)
             back = tip - np.array([dx, dy]) * head
             side = np.array([-dy, dx]) * head * 0.5
+            if self.lens.projection in ATLAS_EXTENTS:
+                bounds = np.vstack([tail, tip, back + side, back - side])
+                if not self.lens.whole((*bounds.min(axis=0), *bounds.max(axis=0))):
+                    continue
             out.append(np.vstack([tail, tip]))
             out.append(np.vstack([back + side, tip, back - side]))
         return out
@@ -2269,7 +2328,7 @@ class _Builder:
                 lon, lat = float(record["lon"]), float(record["lat"])
             except (KeyError, TypeError, ValueError):
                 continue
-            if not self.lens.visible(lat):
+            if not self.lens.visible(lat, lon):
                 continue
             x, y = self.lens.point(lon, lat)
             rows.append({"x": x, "y": y, "mineral": str(record.get("mineral") or ""),
@@ -2335,7 +2394,7 @@ class _Builder:
                 if not isinstance(entry, Mapping):
                     continue
                 where = self._place_degrees(entry)
-                if where is None or not self.lens.visible(where[1]):
+                if where is None or not self.lens.visible(where[1], where[0]):
                     continue
                 identifier = f"{prefix}{index}"
                 name = cities.get(identifier) or entry.get("name") or ""
@@ -2414,7 +2473,7 @@ class _Builder:
             if not isinstance(entry, Mapping):
                 continue
             where = self._place_degrees(entry)
-            if where is None or not self.lens.visible(where[1]):
+            if where is None or not self.lens.visible(where[1], where[0]):
                 continue
             x, y = self.lens.point(*where)
             rows.append({"id": f"P{index}", "x": x, "y": y,
@@ -2445,7 +2504,7 @@ class _Builder:
                 lon, lat = float(item["lon"]), float(item["lat"])
             except (KeyError, TypeError, ValueError):
                 continue
-            if not (math.isfinite(lon) and math.isfinite(lat)) or not self.lens.visible(lat):
+            if not (math.isfinite(lon) and math.isfinite(lat)) or not self.lens.visible(lat, lon):
                 continue
             x, y = self.lens.point(lon, lat)
             rows.append({"id": str(item.get("id") or f"author_pin_{index}"),
@@ -2599,7 +2658,7 @@ class _Builder:
                 if not isinstance(row, Mapping) or not (row.get("port") or identifier in route_ends):
                     continue
                 where = self._place_degrees(row)
-                if where is None or not self.lens.visible(where[1]):
+                if where is None or not self.lens.visible(where[1], where[0]):
                     continue
                 x, y = self.lens.point(*where)
                 name = str(cities.get(identifier) or row.get("name") or "")
@@ -2718,7 +2777,7 @@ class _Builder:
             built = Layer(self.ids("Built-island-names"), "Built island names")
             for row in built_rows:
                 where = self._place_degrees(row)
-                if where is None or not self.lens.visible(where[1]):
+                if where is None or not self.lens.visible(where[1], where[0]):
                     continue
                 x, y = self.lens.point(*where)
                 size = self.name_size(5.5)
@@ -2829,7 +2888,7 @@ class _Builder:
             if not height:
                 height = float(self.source.surface[row, col])
             lon, lat = cell_degrees(np.array([col]), np.array([row]), self.shape)[0]
-            if not self.lens.visible(lat):
+            if not self.lens.visible(lat, lon):
                 continue
             x, y = self.lens.point(float(lon), float(lat))
             rows.append({"x": x, "y": y, "name": name, "height": height})
@@ -2881,7 +2940,7 @@ class _Builder:
             rows.append((count, str(row.get("name") or row.get("id")), float(lon), float(lat)))
         total = float(grid.size)
         for count, name, lon, lat in sorted(rows, reverse=True):
-            if not self.lens.visible(lat):
+            if not self.lens.visible(lat, lon):
                 continue
             x, y = self.lens.point(lon, lat)
             if self.wall:
@@ -2910,7 +2969,7 @@ class _Builder:
                 if not isinstance(entry, Mapping) or not entry.get("name"):
                     continue
                 where = self._place_degrees(entry)
-                if where is None or not self.lens.visible(where[1]):
+                if where is None or not self.lens.visible(where[1], where[0]):
                     continue
                 x, y = self.lens.point(*where)
                 area = float(entry.get("area_km2") or 0.0)

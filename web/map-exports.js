@@ -418,6 +418,9 @@
           exportProjection(event, 'mollweide'));
         listen(node('btn-dl-robinson'), 'click', event =>
           exportProjection(event, 'robinson'));
+        for (const id of ['orthographic', 'winkel-tripel', 'sinusoidal', 'goode-homolosine']) {
+          listen(node(`btn-dl-${id}`), 'click', event => exportProjection(event, id));
+        }
         listen(node('btn-dl-gott'), 'click', event =>
           exportProjection(event, 'gott'));
         listen(node('btn-dl-cahill'), 'click', event =>
@@ -792,7 +795,9 @@
          is a whole-world sheet; null otherwise. */
       function onScreen(projection) {
         const described = context.viewPicture?.describe?.() || null;
-        return described && (!projection || described.projection === projection) ? described : null;
+        return described && (!projection || described.projection === projection
+          || (win.AtlasMapProjection?.isAtlasProjection?.(projection)
+            && win.AtlasMapProjection.base(described.projection) === projection)) ? described : null;
       }
 
       /* The chip for the projection on screen saves the map as shown: the
@@ -831,7 +836,6 @@
          3:2 sheet, offered as its own chip beside the square Web Mercator. */
       function markCurrentProjection() {
         const current = state.mapPresentation?.projection || '';
-        const described = onScreen();
         const shown = node('btn-dl-mercator-shown');
         shown?.classList?.toggle?.('hidden', !(current === 'mercator' && described?.projection === 'mercator'));
         for (const chip of doc.querySelectorAll?.('#export-dropdown-menu [data-projection]') || []) {
@@ -845,7 +849,7 @@
             dataset.plainLabel = chip.getAttribute('aria-label') || '';
             dataset.plainTip = chip.getAttribute('data-tip') || '';
           }
-          const asShown = on && described?.projection === current ? described.label : '';
+          const asShown = on ? onScreen(current)?.label || '' : '';
           const restore = (name, plain) => (plain ? chip.setAttribute(name, plain) : chip.removeAttribute?.(name));
           if (asShown) {
             chip.setAttribute('aria-label', asShown);
@@ -863,6 +867,8 @@
         const labels = {
           equirectangular:'Stretched',
           'equal-earth':'Equal Earth', mollweide:'Mollweide', robinson:'Robinson',
+          orthographic:'Orthographic', 'winkel-tripel':'Winkel tripel',
+          sinusoidal:'Sinusoidal', 'goode-homolosine':'Interrupted Goode homolosine',
           gott:'Gott double disk', cahill:'Cahill butterfly', waterman:'Waterman butterfly',
           icosahedron:'Polyhedral',
         };

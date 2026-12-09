@@ -273,7 +273,47 @@
     return 1;
   }
 
+  /* Use the SVG's own glyph positions and rotation for curved map names. */
+  function paintAlongPath(ctx, element, style, matrix, alpha) {
+    const text = element.textContent || '';
+    const size = parseNumber(style.fontSize, 12);
+    const fill = fillOf(style);
+    const stroke = strokeOf(style, 1);
+    ctx.save();
+    ctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
+    ctx.font = `${style.fontStyle || 'normal'} ${style.fontWeight || 400} ${size}px ${style.fontFamily || 'sans-serif'}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = style.dominantBaseline === 'central' ? 'middle' : 'alphabetic';
+    let index = 0;
+    for (const glyph of text) {
+      if (index >= element.getNumberOfChars()) break;
+      const start = element.getStartPositionOfChar(index);
+      const angle = element.getRotationOfChar(index);
+      index += glyph.length;
+      if (!glyph.trim()) continue;
+      ctx.save();
+      ctx.translate(start.x, start.y);
+      ctx.rotate(angle * Math.PI / 180);
+      if (stroke) {
+        ctx.globalAlpha = alpha * stroke.opacity;
+        ctx.strokeStyle = stroke.colour;
+        ctx.lineWidth = stroke.width;
+        ctx.lineJoin = 'round';
+        ctx.strokeText(glyph, 0, 0);
+      }
+      if (fill) {
+        ctx.globalAlpha = alpha * fill.opacity;
+        ctx.fillStyle = fill.colour;
+        ctx.fillText(glyph, 0, 0);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+    return 1;
+  }
+
   function paintText(ctx, element, style, matrix, alpha, scale, strokeScale) {
+    if (element.querySelector?.('textPath')) return paintAlongPath(ctx, element, style, matrix, alpha);
     let text = String(element.textContent || '').replace(/\s+/g, ' ').trim();
     if (!text) return 0;
     if (style.textTransform === 'uppercase') text = text.toUpperCase();
@@ -476,6 +516,13 @@
       const { url } = pictureAddress(view);
       const grid = extras()?.gridDrawing?.() || null;
       const overlays = shownOverlays();
+      if (projection()?.isAtlasProjection?.(described.projection)) {
+        const names = node('map-name-layer');
+        if (names && !names.classList.contains('hidden')) {
+          const lettering = names.querySelector('svg');
+          if (lettering?.querySelector('.map-name')) overlays.push(lettering);
+        }
+      }
       const sketches = context.sketches?.();
       if (overlays.length) await doc.fonts?.ready;
       const base = await picture(url);

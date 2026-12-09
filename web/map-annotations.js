@@ -56,7 +56,8 @@
     const projection = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
     if (projection?.isActive?.()) {
       const fraction = projection.activeToFraction(lon, lat);
-      return { x: fraction.x * PLATE_WIDTH, y: fraction.y * PLATE_HEIGHT };
+      return Number.isFinite(fraction.x) && Number.isFinite(fraction.y)
+        ? { x: fraction.x * PLATE_WIDTH, y: fraction.y * PLATE_HEIGHT } : null;
     }
     return {
       x: (Number(lon) + 180) / 360 * PLATE_WIDTH,
@@ -72,8 +73,9 @@
     }
     const project = (lon, lat) => {
       const {x, y} = lens.toFraction(id, lon, lat);
-      return {x: x * PLATE_WIDTH, y: y * PLATE_HEIGHT};
+      return Number.isFinite(x) && Number.isFinite(y) ? {x: x * PLATE_WIDTH, y: y * PLATE_HEIGHT} : null;
     };
+    if (lens.isAtlasProjection?.(id)) project.lineRuns = points => lens.lineRuns(id, points);
     project.splitStep = (...points) => lens.splitStep(id, ...points);
     project.ringPieces = points => lens.ringPieces(id, points);
     return project;
@@ -109,6 +111,9 @@
     // the jump looks: the run is drawn up to the lobe's edge and on from
     // the next one's, never across the sky between them.
     const lens = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+    const lineRuns = project.lineRuns || (project === projectWorld
+      && lens?.isActive?.() && lens.isAtlasProjection?.(lens.activeId?.()) ? lens.activeLineRuns : null);
+    if (lineRuns) return lineRuns(coordinates).map(run => run.map(({ lon, lat }) => ({ ...project(lon, lat), lon, lat })));
     const splitStep = project.splitStep
       || (project === projectWorld && lens?.isActive?.() ? lens.activeSplitStep : null);
     (coordinates || []).forEach((point, index) => {

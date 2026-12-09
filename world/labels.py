@@ -642,7 +642,7 @@ class LabelPlacer:
     _GLYPH_CACHE = {}
 
     def __init__(self, img, margin=0.0, water=None, ppc=1.0, cell_origin=(0, 0),
-                 cell_lookup=None):
+                 cell_lookup=None, box_on_sheet=None):
         self.img = img
         self.d = ImageDraw.Draw(img, "RGBA")
         self.W, self.H = img.size
@@ -654,6 +654,7 @@ class LabelPlacer:
         # lookup. Type remains crisp while all subject/shore checks still use
         # the saved cells; the validity mask excludes paper outside the world.
         self.cell_lookup = cell_lookup
+        self.box_on_sheet = box_on_sheet
         self.boxes = []          # (box, group) for every committed rectangle
         self.placed = []
         self.dropped = []
@@ -670,7 +671,9 @@ class LabelPlacer:
     def _in_frame(self, box, pad=0.0):
         m = self.margin + pad
         return (box[0] >= m and box[1] >= m
-                and box[2] <= self.W - m and box[3] <= self.H - m)
+                and box[2] <= self.W - m and box[3] <= self.H - m
+                and (self.box_on_sheet is None or self.box_on_sheet(
+                    (box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad))))
 
     def _clear(self, boxes, pad):
         for x0, y0, x1, y1 in boxes:

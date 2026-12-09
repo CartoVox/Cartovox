@@ -64,10 +64,11 @@ def _goode_profile(lat):
 
 def _goode_inverse_profile(y):
     polar = np.abs(y) > _GOODE_JOIN
+    pole = np.abs(y) >= EXTENTS["goode-homolosine"][1] - 1e-14
     theta = np.arcsin(np.clip((np.abs(y) + _GOODE_OFFSET) / math.sqrt(2), 0, 1))
     lat = np.arcsin(np.clip((2 * theta + np.sin(2 * theta)) / math.pi, 0, 1))
-    return (np.where(polar, 2 * math.sqrt(2) / math.pi * np.cos(theta), np.cos(y)),
-            np.where(polar, np.copysign(lat, y), y))
+    return (np.where(pole, 0, np.where(polar, 2 * math.sqrt(2) / math.pi * np.cos(theta), np.cos(y))),
+            np.where(polar, np.copysign(np.where(pole, _HALF_PI, lat), y), y))
 
 
 def _winkel(lon, lat, *, jacobian=False):

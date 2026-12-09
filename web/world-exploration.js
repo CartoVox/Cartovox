@@ -537,6 +537,11 @@
         && projection.activeOutlines?.() && projection.activeTears);
       const whole = box => {
         if (!faceted) return true;
+        if (projection.isAtlasProjection?.(projection.activeId?.())) {
+          return projection.atlasBoxOnSheet(projection.activeId?.(),
+            (box.left - plate.left) / plate.width, (box.top - plate.top) / plate.height,
+            (box.right - plate.left) / plate.width, (box.bottom - plate.top) / plate.height);
+        }
         const across = Math.max(2, Math.ceil((box.right - box.left) / 6));
         for (const y of [box.top, (box.top + box.bottom) / 2, box.bottom]) {
           let previous = null;

@@ -143,6 +143,8 @@
       ['projections', [['btn-dl-stretched', 'Stretched'], ['btn-dl-mercator', 'Web Mercator'],
         ['btn-dl-mercator-shown', 'Mercator as shown'], ['btn-dl-equal-earth', 'Equal Earth'],
         ['btn-dl-mollweide', 'Mollweide'], ['btn-dl-robinson', 'Robinson'],
+        ['btn-dl-orthographic', 'Orthographic'], ['btn-dl-winkel-tripel', 'Winkel tripel'],
+        ['btn-dl-sinusoidal', 'Sinusoidal'], ['btn-dl-goode-homolosine', 'Interrupted Goode homolosine'],
         ['btn-dl-gott', 'Gott double disk'], ['btn-dl-cahill', 'Cahill butterfly'],
         ['btn-dl-waterman', 'Waterman butterfly'], ['btn-dl-icosahedron', 'Icosahedron'],
         ['btn-dl-polyhedral-map', 'Polyhedral world map'], ['btn-dl-globe-gores', 'Paper globe gores']]],
