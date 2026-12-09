@@ -369,7 +369,6 @@
       ['no', 'Independent per ring'],
       ['yes', 'Shared story across all rings'],
     ]);
-    sharedStory.title = t('One history across the system: peoples can span rings, with inter-ring trade, travel routes, shared lore and Chronicle.');
     const sharedStoryNote = note();
     sharedStoryNote.textContent = t('One history across the system: peoples can span rings, with inter-ring trade, travel routes, shared lore and Chronicle.');
     if (source?.edit || (source && !source.ring_system)) systemSetupGroup.hidden = true;
@@ -404,17 +403,6 @@
     const homeRadius = number('home_radius_km', 'Planet radius (km)', 6371, 800, 40000, 'any');
     const homeTilt = number('home_axial_tilt_deg', 'Planet axial tilt (°)', 23.4, 0, 90, 'any');
     let pairedRadiusEdited = false;
-    for (const [control, tip] of [[mode, 'Choose how the habitat is supported.'],
-      [home, 'Name the planet at the centre of the ring.'],
-      [pairRingName, 'Name the inhabited ring around the planet.'],
-      [homeBrief, 'Describe the planet beneath the habitat.'],
-      [homeLand, 'Choose the land shape of the central planet.'],
-      [homeClimate, 'Choose the climate bias of the central planet.'],
-      [fate, 'Choose the history of the home world.'],
-      [orbitRadius, 'Distance from the planet centre to the habitat floor.'],
-      [orbitTilt, 'Tilt of the ring relative to the planet equator.'],
-      [homeRadius, 'Radius of the central planet in kilometres.'],
-      [homeTilt, 'Axial tilt of the central planet, setting its seasons and shadow swing.']]) control.title = t(tip);
     // Edit world setup on an existing ring system: toggle Shared story, clock,
     // eclipses and the active ring's plane tilt without replacing the system.
     const isSystemEdit = Boolean(source?.edit && (source?.ring_system?.planet || source?.ring_system?.rings?.length >= 2));
@@ -434,7 +422,6 @@
         ['no', 'Independent per ring'],
         ['yes', 'Shared story across all rings'],
       ]);
-      editSharedStory.title = t('Toggling Shared story keeps every ring’s terrain and climate and rebuilds the system’s shared peoples, trade routes and Chronicle.');
       editSharedStory.value = sysEdit.shared_story ? 'yes' : 'no';
       editSystemEclipses = choice('edit_system_eclipses', 'Eclipses from inner rings', [
         ['yes', 'On'], ['no', 'Off'],

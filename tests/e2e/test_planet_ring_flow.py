@@ -45,6 +45,12 @@ def test_planet_ring_create_modes_tooltips_presets_and_german(atlas_page):
         if not _hover_tip(dialog.locator(f"[name={name}]"))
     ]
     assert not missing_tips, f"Controls missing hover tip: {missing_tips}"
+    for name in new_controls:
+        field = dialog.locator(f"[name={name}]")
+        description = field.get_attribute("aria-description")
+        assert description, name
+        expect(field.locator("..").locator(".planar-hint")).to_have_text(description)
+
 
     # Cycling all 3 modes updates default radii, live reading copy, and stage SVG.
     dialog.locator("[name=habitat_mode]").select_option("inside")

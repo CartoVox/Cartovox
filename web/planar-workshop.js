@@ -29,6 +29,19 @@
     rpm: "Full rotations per minute. Editing this also changes the spin period.",
     speed: "Speed of the floor around the spin axis in kilometres per second.",
     ring_physics_note: "Describe what supplies the extra gravity, or leave this blank.",
+    habitat_mode: "Choose how the habitat is supported.",
+    home_name: "Name the planet at the centre of the ring.",
+    ring_pair_name: "Name the inhabited ring around the planet.",
+    home_thesis: "Describe the planet beneath the habitat.",
+    home_land: "Choose the land shape of the central planet.",
+    home_climate: "Choose the climate bias of the central planet.",
+    home_fate: "Choose the history of the home world.",
+    orbit_radius: "Distance from the planet centre to the habitat floor.",
+    orbit_tilt: "Tilt of the ring relative to the planet equator.",
+    home_radius_km: "Radius of the central planet in kilometres.",
+    home_axial_tilt_deg: "Axial tilt of the central planet, setting its seasons and shadow swing.",
+    shared_story: "One history across the system: peoples can span rings, with inter-ring trade, travel routes, shared lore and Chronicle.",
+    edit_shared_story: "Toggling Shared story keeps every ring’s terrain and climate and rebuilds the system’s shared peoples, trade routes and Chronicle.",
     ring_arrangement: "Build one ringworld or a named system of 2–5 rings orbiting one shared star.",
     system_preset: "Start with coplanar nested rings, a Helios-like crossed gimbal, or role-based rings.",
     system_eclipses: "Let the inner rings cast moving shadows on the outer rings.",
@@ -161,6 +174,8 @@
     const once = Boolean(ring || torus);
     for (const control of brief.querySelectorAll('[name]')) {
       let key = control.name;
+      if (!fieldHelp[key] && key.startsWith('edit_')) key = key.slice(5);
+      if (key === 'syzygy_days') key = 'system_syzygy_days';
       if (ring && key === 'flat_width_km') key = 'circumference';
       if (ring && key === 'flat_height_km') key = 'beltWidth';
       explain(control, key, ring || key !== 'controls');
