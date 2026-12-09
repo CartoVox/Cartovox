@@ -265,6 +265,7 @@
         link.setAttribute('href', '#');
         link.classList.add('wikilink');
         link.setAttribute('data-wikilink', title);
+        link.setAttribute('data-tip', t('Look up {name} in this world’s lore and places.', {name: title}));
       });
     }
 

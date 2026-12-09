@@ -49,6 +49,9 @@
         caption.setAttribute('data-i18n', link.getAttribute('data-i18n'));
         link.removeAttribute('data-i18n');
       }
+      if (link.dataset.view && !link.title && !link.dataset.tip) {
+        link.dataset.tip = t('Read the {name} section of this world’s Compendium.', {name: caption.textContent.trim()});
+      }
       link.append(icon(authoringIcons[link.id] || sectionIcons[link.dataset.view] || 'lore'), caption);
     }
     const groups = [];

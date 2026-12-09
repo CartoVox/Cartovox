@@ -301,6 +301,18 @@
         const text = notes.map(noteText).filter(Boolean).join(' ');
         if (text) return text;
       }
+      if (element.matches('a[download]')) return t('Save a local copy of the linked file.');
+      if (element.matches('a[href]')) {
+        const href = element.getAttribute('href');
+        const name = element.textContent.trim() || element.getAttribute('aria-label');
+        if (name && href.startsWith('#') && doc.getElementById(href.slice(1))) {
+          return t('Scroll to {name} on this page.', {name});
+        }
+        if (element.target === '_blank' && element.host && element.host !== win.location.host
+            && ['https:', 'http:'].includes(element.protocol)) {
+          return t('Open {site} in a separate tab.', {site: element.host});
+        }
+      }
       if (element.matches('details > summary')) {
         return element.parentElement.open ? t('Fold this section to put its contents away.')
           : t('Expand this section to see its contents.');
