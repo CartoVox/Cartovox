@@ -367,7 +367,7 @@
     <h1 id="atlas-startup-error-title" data-i18n="CartoVox could not finish loading">CartoVox could not finish loading</h1>
     <p id="atlas-startup-error-detail" data-i18n="Reload to try again.">Reload to try again.</p>
     <p data-i18n="Reloading does not delete your saved worlds.">Reloading does not delete your saved worlds.</p>
-    <button id="atlas-startup-reload" type="button" autofocus data-i18n="Reload CartoVox">Reload CartoVox</button>
+    <button id="atlas-startup-reload" type="button" autofocus data-i18n="Reload CartoVox" data-i18n-attrs="title" title="Reload the app to retry the interrupted startup.">Reload CartoVox</button>
   </dialog>
 
   <div id="scene-return-loading" role="status" aria-live="polite" data-i18n="Opening world…">Opening world…</div>
@@ -632,9 +632,9 @@
              Everything. -->
         <fieldset id="tour-tools-shown" class="tour-tools-shown title-welcome-tools hidden">
           <legend data-i18n="Tools shown">Tools shown</legend>
-          <label data-tools-shown="essentials" data-i18n="Essentials"><input type="radio"
+          <label data-tools-shown="essentials" data-i18n="Essentials" data-i18n-attrs="title" title="Essentials: specialist labs and analytical maps wait behind More."><input type="radio"
                  name="tour-tools-shown" value="essentials"> Essentials</label>
-          <label data-tools-shown="everything" data-i18n="Everything"><input type="radio"
+          <label data-tools-shown="everything" data-i18n="Everything" data-i18n-attrs="title" title="Everything: every tool is shown."><input type="radio"
                  name="tour-tools-shown" value="everything"> Everything</label>
           <small data-i18n="You can change this later in App settings.">You can change this later in App settings.</small>
         </fieldset>
@@ -683,8 +683,8 @@
           <p class="title-tip-line" id="title-tip-line" hidden>
             <span class="title-tip-kind" id="title-tip-kind"></span>
             <span class="title-tip-text" id="title-tip-text" aria-live="polite"></span>
-            <button type="button" class="title-tip-next" id="title-tip-next" aria-label="Next tip" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
-            <button type="button" class="title-tip-hide" id="title-tip-hide" aria-label="Close tips" data-i18n-attrs="aria-label"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            <button type="button" class="title-tip-next" id="title-tip-next" aria-label="Next tip" data-i18n-attrs="title aria-label" title="Read another tip about using CartoVox on the title screen."><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+            <button type="button" class="title-tip-hide" id="title-tip-hide" aria-label="Close tips" data-i18n-attrs="title aria-label" title="Close the tip and remember this choice for the next visit."><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
           </p>
         </div>
       </div>
@@ -837,7 +837,7 @@
     <aside id="capability-tour" class="capability-tour hidden"
            aria-labelledby="capability-tour-title" aria-hidden="true">
       <button type="button" id="capability-tour-dismiss"
-              class="capability-tour-dismiss" aria-label="Dismiss capability tour" data-i18n-attrs="aria-label">&times;</button>
+              class="capability-tour-dismiss" aria-label="Dismiss capability tour" data-i18n-attrs="title aria-label" title="Close the guide to keep working in this tool.">&times;</button>
       <span class="eyebrow" data-i18n="Useful tasks">Useful tasks</span>
       <strong id="capability-tour-title" data-i18n="Find the tool by what you want to do">Find the tool by what you want to do</strong>
       <span id="capability-tour-progress" class="capability-tour-progress"></span>
@@ -845,11 +845,11 @@
       <p id="capability-tour-summary"></p>
       <div class="capability-tour-actions">
         <button type="button" id="capability-tour-back"
-                class="btn btn-ghost btn-sm" data-i18n="Back">Back</button>
+                class="btn btn-ghost btn-sm" data-i18n="Back" data-i18n-attrs="title" title="Return to the previous step with your choices intact.">Back</button>
         <button type="button" id="capability-tour-go"
-                class="btn btn-primary btn-sm" data-i18n="Show me">Show me</button>
+                class="btn btn-primary btn-sm" data-i18n="Show me" data-i18n-attrs="title" title="Take me to the control or workspace used in this step.">Show me</button>
         <button type="button" id="capability-tour-next"
-                class="btn btn-ghost btn-sm" data-i18n="Next">Next</button>
+                class="btn btn-ghost btn-sm" data-i18n="Next" data-i18n-attrs="title" title="Advance to the next task or finish the guide after its last task.">Next</button>
       </div>
     </aside>
 
@@ -863,7 +863,7 @@
       <div class="guided-tutorial-head">
         <span class="eyebrow" id="guided-tutorial-name" data-i18n="Your first world in ten minutes">Your first world in ten minutes</span>
         <button type="button" id="guided-tutorial-close" class="guided-tutorial-close" data-panel-close
-                aria-label="Close tutorial" data-i18n-attrs="aria-label">&times;</button>
+                aria-label="Close tutorial" data-i18n-attrs="title aria-label" title="Close at any time. Help and the command palette resume where you left off.">&times;</button>
       </div>
       <span id="guided-tutorial-progress" class="guided-tutorial-progress"></span>
       <!-- Read out as each step comes: a step hands focus to its control,
@@ -872,19 +872,19 @@
       <p id="guided-tutorial-text" aria-live="polite"></p>
       <div id="guided-tutorial-paths" class="guided-tutorial-paths hidden" role="group"
            aria-label="Next steps" data-i18n-attrs="aria-label">
-        <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="game-master" data-i18n="For game masters">For game masters</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="novelist" data-i18n="For novelists">For novelists</button>
-        <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="map-maker" data-i18n="For map-makers">For map-makers</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="game-master" data-i18n="For game masters" data-i18n-attrs="title" title="Start the tutorial for running a game in your world.">For game masters</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="novelist" data-i18n="For novelists" data-i18n-attrs="title" title="Start the tutorial for writing a story set in your world.">For novelists</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="map-maker" data-i18n="For map-makers" data-i18n-attrs="title" title="Start the tutorial for making a map of your world.">For map-makers</button>
       </div>
       <div class="guided-tutorial-actions">
-        <button type="button" id="guided-tutorial-back" class="btn btn-ghost btn-sm" data-i18n="Back">Back</button>
-        <button type="button" id="guided-tutorial-show" class="btn btn-primary btn-sm" data-i18n="Show me">Show me</button>
-        <button type="button" id="guided-tutorial-skip" class="btn btn-ghost btn-sm" data-i18n="Skip step">Skip step</button>
+        <button type="button" id="guided-tutorial-back" class="btn btn-ghost btn-sm" data-i18n="Back" data-i18n-attrs="title" title="Return to the previous step with your choices intact.">Back</button>
+        <button type="button" id="guided-tutorial-show" class="btn btn-primary btn-sm" data-i18n="Show me" data-i18n-attrs="title" title="Take me to the control or workspace used in this step.">Show me</button>
+        <button type="button" id="guided-tutorial-skip" class="btn btn-ghost btn-sm" data-i18n="Skip step" data-i18n-attrs="title" title="Continue to the next step without completing this one.">Skip step</button>
         <!-- A focus tour's own steps: it shows each place itself, so Next
              goes on and Skip leaves the tour. -->
-        <button type="button" id="guided-tutorial-next" class="btn btn-primary btn-sm hidden" data-i18n="Next">Next</button>
-        <button type="button" id="guided-tutorial-end" class="btn btn-ghost btn-sm hidden" data-i18n="Skip">Skip</button>
-        <button type="button" id="guided-tutorial-done" class="btn btn-primary btn-sm hidden" data-i18n="Close">Close</button>
+        <button type="button" id="guided-tutorial-next" class="btn btn-primary btn-sm hidden" data-i18n="Next" data-i18n-attrs="title" title="Visit the next stop on this guided tour.">Next</button>
+        <button type="button" id="guided-tutorial-end" class="btn btn-ghost btn-sm hidden" data-i18n="Skip" data-i18n-attrs="title" title="Close at any time. Help and the command palette resume where you left off.">Skip</button>
+        <button type="button" id="guided-tutorial-done" class="btn btn-primary btn-sm hidden" data-i18n="Close" data-i18n-attrs="title" title="Close the guide to keep working in this tool.">Close</button>
       </div>
       <!-- A step that needs a world, with none open: build the example here
            (example-world.js owns this button's label and click). -->
@@ -905,8 +905,8 @@
       <ul id="profile-changes"></ul>
       <p id="profile-confirm-status" class="settings-hint" aria-live="polite"></p>
       <div class="customise-actions">
-        <button type="button" class="btn btn-ghost btn-sm" data-profile-cancel data-i18n="Cancel">Cancel</button>
-        <button type="button" id="profile-apply" class="btn btn-primary btn-sm" data-i18n="Apply profile">Apply profile</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-profile-cancel data-i18n="Cancel" data-i18n-attrs="title" title="Close this preview and keep your current workspace settings.">Cancel</button>
+        <button type="button" id="profile-apply" class="btn btn-primary btn-sm" data-i18n="Apply profile" data-i18n-attrs="title" title="Apply the workspace changes listed in this profile preview.">Apply profile</button>
       </div>
     </dialog>
 
