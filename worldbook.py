@@ -217,7 +217,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
     from world.sphere import jump_flood_distance
     d_shore, _ = jump_flood_distance(grid, land)
     sea = ~land
-    if getattr(cfg, "real_earth", "") == "named":
+    if getattr(cfg, "real_earth", "") in ("named", "observed"):
         from world.real_earth import ocean_sites
         out["ocean_sites"] = ocean_sites(d_shore, sea)
     else:
@@ -341,7 +341,14 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     s.append(f"# {world_name}\n" if world_name else "# World Dossier\n")
     if getattr(cfg, "real_earth", ""):
         from world.real_earth import DOSSIER, NAME_CREDIT
-        s.append(f"> **Real Earth.** {DOSSIER}\n")
+        if cfg.real_earth == "observed":
+            from world.real_earth import OBSERVED_DOSSIER, observed_sources
+            s.append(f"> **Observed Earth.** {OBSERVED_DOSSIER}\n")
+            s.append("## Sources\n")
+            s.extend("- " + credit for credit in observed_sources())
+            s.append("")
+        else:
+            s.append(f"> **Simulated Earth.** {DOSSIER}\n")
         if cfg.real_earth == "named":
             s.append(f"> {NAME_CREDIT}\n")
     else:

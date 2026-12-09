@@ -367,6 +367,10 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     # A flat world's card says "Flat world · 6,000 × 4,000 km" (world/flat_library.py).
     from .flat_library import library_card
     entry["flat_world"] = library_card(world_dir)
+    if os.path.isfile(os.path.join(world_dir, "terrain_import_recipe.json")):
+        config = read_shared_json(os.path.join(world_dir, "world_config.json")) or {}
+        if config.get("real_earth"):
+            entry["real_earth"] = config["real_earth"]
     if ready and not region and not entry["flat_world"] and os.path.isfile(
             os.path.join(world_dir, "01_relief.png")):
         from urllib.parse import quote

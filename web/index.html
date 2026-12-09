@@ -14314,11 +14314,13 @@
   <script src="app-formatting.js" defer></script>
   <template id="real-earth-choices">
     <h3 data-i18n="Real Earth">Real Earth</h3>
-    <p data-i18n="Simulate a new climate and history on Earth’s real terrain.">Simulate a new climate and history on Earth’s real terrain.</p>
-    <label><input type="checkbox" data-earth-names checked> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
+    <label title="Generate climate and rivers on Earth’s real terrain." data-i18n-attrs="title"><input type="radio" name="earth-mode" data-earth-mode value="simulated" checked> <strong data-i18n="Simulated Earth">Simulated Earth</strong><br><span data-i18n="Generate climate and rivers on Earth’s real terrain.">Generate climate and rivers on Earth’s real terrain.</span></label>
+    <label title="Use mapped rivers, lakes and land cover with measured climate." data-i18n-attrs="title"><input type="radio" name="earth-mode" data-earth-mode value="observed"> <strong data-i18n="Observed Earth">Observed Earth</strong><br><span data-i18n="Use mapped rivers, lakes and land cover with measured climate.">Use mapped rivers, lakes and land cover with measured climate.</span></label>
+    <p data-i18n="Peoples, settlements and history are generated in both worlds.">Peoples, settlements and history are generated in both worlds.</p>
+    <label title="Use real physical feature names" data-i18n-attrs="title"><input type="checkbox" data-earth-names checked> <span data-i18n="Use real physical feature names">Use real physical feature names</span></label>
     <div class="real-earth-tiers">
-      <button type="button" class="btn btn-ghost" data-earth-tier="quick"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
-      <button type="button" class="btn btn-ghost" data-earth-tier="full"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
+      <button type="button" class="btn btn-ghost" data-earth-tier="quick" title="Build with half-degree cells." data-i18n-attrs="title"><strong data-i18n="Quick Earth">Quick Earth</strong><small>720 × 360</small></button>
+      <button type="button" class="btn btn-ghost" data-earth-tier="full" title="Build with quarter-degree cells." data-i18n-attrs="title"><strong data-i18n="Full Earth">Full Earth</strong><small>1440 × 720</small></button>
     </div>
     <p role="status" data-earth-status hidden></p>
   </template>

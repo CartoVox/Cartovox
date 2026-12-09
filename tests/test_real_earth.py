@@ -43,7 +43,7 @@ def test_offline_pack_contains_attributed_quarter_degree_metres(tmp_path, monkey
         assert set(json.loads(str(archive['names']))) == {'ranges', 'deserts', 'waters', 'oceans', 'rivers', 'lakes'}
 
 
-@pytest.mark.parametrize(('tier', 'mode', 'width'), [('quick', 'named', 720), ('full', 'generated', 1440)])
+@pytest.mark.parametrize(('tier', 'mode', 'width'), [('quick', 'named', 720), ('full', 'generated', 1440), ('full', 'observed', 1440)])
 def test_routes_build_on_the_same_ground_and_real_planet(tmp_path, monkeypatch, tier, mode, width):
     captured = []
     monkeypatch.setattr(job_runners, 'run_generation', lambda _handle, spec: captured.append(spec))
@@ -55,6 +55,8 @@ def test_routes_build_on_the_same_ground_and_real_planet(tmp_path, monkeypatch, 
         return {'world_id': job.world_id}, 200
 
     request = {'tier': tier, 'seed': 42}
+    if mode == 'observed':
+        request.update(earth_mode='observed', physical_names=False)
     if mode == 'generated':
         request['physical_names'] = False
     response = jobs.post_real_earth(request, {'worlds_root': lambda: str(tmp_path), 'launch': launch})

@@ -163,6 +163,7 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         and revision["metadata"].get("geologic_history_id")), None)
     foundation = read_json(
         os.path.join(world_dir, "geologic_foundation.json"), None)
+    from world.real_earth import observed_sources
     foundation_age = (foundation.get("selected_age_myr")
                       if isinstance(foundation, dict) else None)
     interview = (import_report.get("interview")
@@ -183,6 +184,7 @@ def get_build_record(world_id: str | None, world_dir: str | None,
         # What the imported terrain was: a coastline mask with generated
         # relief, or elevations from the file, and its guide layers.
         **({"real_earth": saved_raw["real_earth"]} if saved_raw.get("real_earth") else {}),
+        **({"earth_sources": observed_sources()} if saved_raw.get("real_earth") == "observed" else {}),
         "terrain_source": (terrain_provenance(import_report)
                            if saved_raw.get("terrain_heightmap_path") else None),
         "sources": {

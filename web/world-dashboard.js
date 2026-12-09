@@ -1001,8 +1001,9 @@
             }[name] || name]));
 
         return `
-          ${data.real_earth ? `<section><h3>${escapeHtml(t('Real Earth'))}</h3>
-            <p>${escapeHtml(t('Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.'))}</p>
+          ${data.real_earth ? `<section><h3>${escapeHtml(data.real_earth === 'observed' ? t('Observed Earth') : t('Simulated Earth'))}</h3>
+            <p>${escapeHtml(data.real_earth === 'observed' ? t('Terrain, climate, rivers, lakes and land cover come from Earth data. Peoples, settlements and history are generated.') : t('Ground elevations come from NOAA ETOPO 2022 v1 (CC0). Climate is simulated rather than observed. Peoples, nations and settlements are generated.'))}</p>
+            ${data.earth_sources?.length ? `<h4>${escapeHtml(t('Sources'))}</h4><ul>${data.earth_sources.map(line => `<li>${escapeHtml(line)}</li>`).join('')}</ul>` : ''}
             ${data.real_earth === 'named' ? `<p>${escapeHtml(t('Matched physical features use names from Natural Earth (public domain).'))}</p>` : ''}</section>` : ''}
           <dl class="build-record">
             <dt data-i18n="Seed">Seed</dt><dd>${escapeHtml(String(data.seed ?? t('not recorded')))}</dd>

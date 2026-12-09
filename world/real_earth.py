@@ -22,7 +22,7 @@ def _asset(filename):
     return found[0]
 
 
-def foundation(physical_names):
+def foundation(physical_names, earth_mode="simulated"):
     """The same portable numeric foundation at both tiers, read in metres."""
     return {
         "bytes": _asset(BUNDLE), "filename": "source_heightfield.npz",
@@ -30,12 +30,25 @@ def foundation(physical_names):
         "preparation": {"terrain_image_mode": "auto", "terrain_sea_level_fraction": 0.5,
                         "report": {"source_filename": BUNDLE, "world_completion": {"enabled": False},
                                    "outcome": {"ground": "as_supplied"},
-                                   "real_earth": "named" if physical_names else "generated"}},
+                                   "real_earth": ("observed" if earth_mode == "observed" else
+                                                  "named" if physical_names else "generated")}},
     }
 
 DOSSIER = ("Ground elevations come from NOAA ETOPO 2022 v1 (CC0). "
            "Climate is simulated rather than observed. Peoples, nations and settlements are generated.")
 NAME_CREDIT = "Matched physical features use names from Natural Earth (public domain)."
+
+
+OBSERVED_DOSSIER = "Terrain, climate, rivers, lakes and land cover come from Earth data. Peoples, settlements and history are generated."
+
+
+def observed_sources():
+    """Preserve providers' credit lines from the release that supplied the fields."""
+    import json
+    from .observed_earth import MANIFEST
+    etopo = json.loads(_asset(BUNDLE.replace(".npz", ".json")))
+    records = json.loads(_asset(MANIFEST))["sources"]
+    return [etopo["citation"] + " (CC0).", *(record["credit"] for record in records)]
 
 
 def ocean_sites(distance, sea):
@@ -124,7 +137,7 @@ def _peak_bytes(tier, profile):
     return max(floor, tier_estimate_bytes(tier, profile))
 
 
-def build_cost(tier, profile):
+def build_cost(tier, profile, earth_mode="simulated"):
     from .build_estimate import REFERENCE_SECONDS, reference_seconds
     from .build_history import load, timing_machine
     from .build_stamp import current_stamp
@@ -136,10 +149,14 @@ def build_cost(tier, profile):
     # Native, end-to-end on the Linux reference laptop under varying load: Quick 95–112 s,
     # Full 425–506 s. Leave headroom before applying the solver adjustment.
     seconds = {'quick': 135, 'full': 600}[tier] * kernel_factor
+    observed = earth_mode == "observed"
+    if observed:
+        seconds = {"quick": 260, "full": 1100}[tier] * kernel_factor
+    kind = "observed_earth" if observed else "real_earth"
     machine, stamp = timing_machine(), current_stamp()
     for run in reversed(load()):
         work = run.get('workload') or {}
-        if (isinstance(work, dict) and run.get('tier') == tier and work.get('source_kind') == 'real_earth'
+        if (isinstance(work, dict) and run.get('tier') == tier and work.get('source_kind') == kind
                 and work.get('machine') == machine and work.get('generator') == stamp
                 and work.get('memory_profile') == profile and work.get('build_kind') == 'generation'):
             seconds = max(seconds, run['seconds'] * 1.2)

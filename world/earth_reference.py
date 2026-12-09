@@ -223,8 +223,8 @@ def report_rows(report: Any, grid: Any, arrays: Mapping[str, np.ndarray],
     caveat = Text("Reference figures are rounded from global datasets; a fantasy "
                   "world is free to differ, so this is never counted against it.")
     if getattr(cfg, "real_earth", ""):
-        from .real_earth import DOSSIER
-        caveat = Text(DOSSIER)
+        from .real_earth import DOSSIER, OBSERVED_DOSSIER
+        caveat = Text(OBSERVED_DOSSIER if cfg.real_earth == "observed" else DOSSIER)
     world_land = numbers["land_fraction"]
     report.add(
         "earth.land_fraction", SYSTEM, "info", Text("Land share of the surface"),

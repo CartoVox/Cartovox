@@ -882,6 +882,7 @@
         const diskDetails = [sortedBySize ? '' : totalDisk, ...mapDisk(w)].filter(Boolean);
         const build = pending ? '' : cardBuild(w);
         const details = [
+          w.real_earth ? `<span>${escapeHtml(w.real_earth === 'observed' ? t('Observed Earth') : t('Simulated Earth'))}</span>` : '',
           // A disc world says it is a disc (world/disc_worlds.py), not a region.
           w.region_world ? `<span class="card-region">${escapeHtml(w.region_world.disc
             ? t('Disc world · {size} km across', { size: localeNumber(Number(w.region_world.disc.diameter_km || 0)) })

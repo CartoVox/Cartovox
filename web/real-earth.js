@@ -2,7 +2,9 @@
 let starting = false;
 
 function payload(card, button) {
-  return {tier: button.dataset.earthTier, physical_names: card.querySelector('[data-earth-names]').checked,
+  const earth_mode = card.querySelector('[data-earth-mode]:checked').value;
+  return {tier: button.dataset.earthTier, earth_mode,
+    physical_names: earth_mode === 'observed' || card.querySelector('[data-earth-names]').checked,
     name: window.AtlasInterfaceLanguage.t('Earth'),
     memory_profile: document.getElementById('header-memory-profile')?.value || 'standard'};
 }
@@ -15,9 +17,10 @@ async function send(body) {
 }
 
 export async function preview(card, button) {
-  const tier = button.dataset.earthTier;
+  const body = payload(card, button);
+  const tier = body.earth_mode + '/' + body.tier;
   card.dataset.previewTier = tier;
-  const result = await send({...payload(card, button), estimate_only: true});
+  const result = await send({...body, estimate_only: true});
   if (!starting && card.dataset.previewTier === tier) {
     const message = result.body.cost ? window.AtlasJobCosts.text(result.body.cost, result.ok ? 'text' : 'error')
       : window.AtlasInterfaceLanguage.say(result.body.i18n?.error, result.body.error);

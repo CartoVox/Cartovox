@@ -11,8 +11,9 @@ pytestmark = pytest.mark.e2e
 
 
 @pytest.mark.viewports('desktop', 'laptop', 'compact', 'wide')
-@pytest.mark.parametrize(('tier', 'real_names'), [('quick', True), ('full', False)])
-def test_one_click_earth(atlas_page, monkeypatch, tier, real_names):
+@pytest.mark.parametrize(('tier', 'real_names', 'mode'), [('quick', True, 'simulated'), ('full', False, 'simulated'),
+                                                ('quick', True, 'observed'), ('full', True, 'observed')])
+def test_one_click_earth(atlas_page, monkeypatch, tier, real_names, mode):
     page = atlas_page.page
     started = []
 
@@ -51,6 +52,9 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names):
     opener.click()
     names = card.locator('[data-earth-names]')
     expect(names).to_be_checked()
+    card.locator(f'[data-earth-mode][value="{mode}"]').check()
+    if mode == 'observed':
+        expect(names).to_be_hidden()
     if not real_names:
         names.uncheck()
     for language in ('de', 'es', 'fr', 'pl', 'pt', 'en'):
@@ -74,6 +78,7 @@ def test_one_click_earth(atlas_page, monkeypatch, tier, real_names):
         card.locator(f'[data-earth-tier="{tier}"]').click()
     assert reply.value.ok and len(started) == 1
     payload = json.loads(reply.value.request.post_data)
+    assert payload['earth_mode'] == mode
     assert payload['tier'] == tier and payload['physical_names'] == real_names
     expect(page.locator('#generation-modal')).to_be_visible()
     assert not any('/api/import-workshop/' in url for url in requests)

@@ -1459,6 +1459,9 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
     from world.low_memory import normalize, validate_run
     from world.real_earth import PLANET, build_cost, foundation
     tier = body.get("tier")
+    mode = body.get("earth_mode", "simulated")
+    if mode not in ("simulated", "observed"):
+        return JsonResponse(error_body(Text("Choose Simulated Earth or Observed Earth.")), 400)
     names = body.get("physical_names", True)
     if tier not in ("quick", "full") or not isinstance(names, bool):
         return JsonResponse(error_body(Text("Choose Quick Earth or Full Earth.")), 400)
@@ -1467,14 +1470,14 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
         validate_run(profile, tier=tier, atlas=False)
     except ValueError as exc:
         return JsonResponse(error_body(exc), 400)
-    estimate = build_cost(tier, profile)
+    estimate = build_cost(tier, profile, mode)
     checked = precheck(body, estimate)
     if checked is not None:
         return checked
     request = {"tier": tier, "atlas": False, "overrides": PLANET, "memory_profile": profile,
                "seed": body.get("seed", secrets.randbelow(2**31)), "name": body.get("name", "Earth"),
                "atlas_options": {"projection": "equirectangular"}}
-    return post_generate(request, context, terrain=foundation(names),
+    return post_generate(request, context, terrain=foundation(names, mode),
                          memory_estimate_bytes=estimate["peak_bytes"])
 
 
