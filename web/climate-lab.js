@@ -514,6 +514,16 @@
         showApply(false);
       }
 
+      function comparisonInputChanged() {
+        // An outstanding solve belongs to the inputs that started it.
+        comparisonVersion += 1;
+        forgetComparison();
+        const reading = doc.getElementById?.('climate-lab-compare');
+        if (reading) reading.innerHTML = '';
+        const status = doc.getElementById?.('climate-lab-apply-status');
+        if (status) status.textContent = '';
+      }
+
       // A reload can replace this world's saved climate without changing its
       // id. Invalidate in-flight readings as well as the visible old baseline.
       async function worldChanged(worldId) {
@@ -568,7 +578,7 @@
             return { response: answer, data: await answer.json() };
           }, { control: button, working: t('Checking…'), notice: false });
           if (!response.ok) throw new Error(data.error || t('the rebuild could not be planned'));
-          if (!currentWorld(version, applyVersion, worldId)) return;
+          if (!currentWorld(version, applyVersion, worldId) || climate.compared !== compared) return;
           const description = [
             `${changeName(data)}.`,
             t('The whole world is simulated again with this setting. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
@@ -695,8 +705,8 @@
         listen(doc.getElementById?.('climate-lab-season'), 'input', renderSeason);
         listen(doc.getElementById?.('btn-climate-compare'), 'click', runComparison);
         listen(doc.getElementById?.('btn-climate-apply'), 'click', applyComparison);
-        listen(parameterSelect, 'change', () => { forgetComparison(); syncValueHint({ prefill: true }); });
-        listen(doc.getElementById?.('climate-lab-value'), 'input', forgetComparison);
+        listen(parameterSelect, 'change', () => { comparisonInputChanged(); syncValueHint({ prefill: true }); });
+        listen(doc.getElementById?.('climate-lab-value'), 'input', comparisonInputChanged);
         listen(doc.getElementById?.('btn-climate-review'), 'click', writeReview);
         // Every control in the place updates the footer's count: the two
         // sliders, a disc's rings, and the rules' fields and biome editor.

@@ -348,6 +348,24 @@ def test_a_declined_or_edited_comparison_never_starts_a_rebuild():
     assert result["hidden"] is True
 
 
+@pytest.mark.parametrize("field,event", [("value", "input"), ("parameter", "change")])
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_editing_during_a_comparison_discards_its_reading_and_rebuild(field, event):
+    result = _run("const CONFIRM = true;" + APPLY_HARNESS + """
+      return (async () => {
+        const pending = controller.compare();
+        const field = controls['climate-lab-' + FIELD];
+        field.value = FIELD === 'value' ? '8' : 'axial_tilt_deg';
+        field.handlers[EVENT]();
+        await pending;
+        await controller.apply();
+        return {compared: controller.compared(), hidden: controls['btn-climate-apply'].hidden,
+          reading: controls['climate-lab-compare'].innerHTML, calls: calls.length};
+      })();
+    """.replace("FIELD", json.dumps(field)).replace("EVENT", json.dumps(event)))
+    assert result == {"compared": None, "hidden": True, "reading": "", "calls": 1}
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_each_field_starts_from_the_worlds_value_and_temperature_is_a_change():
     result = _run("""
