@@ -961,6 +961,31 @@
         const { from, to } = event?.detail || {};
         renameDefaultOpen(from, to, storage);
       });
+      // Scroll-out at minimum 2D map zoom returns to the System view.
+      let scrollOutAccum = 0;
+      let scrollOutStamp = 0;
+      el('map-viewport')?.addEventListener('wheel', event => {
+        if (!prepared || visible || !isTabActive()) { scrollOutAccum = 0; return; }
+        if (doc.documentElement?.getAttribute?.('data-title-screen') === 'shown') return;
+        if (doc.querySelector('dialog[open], .flythrough-overlay:not([hidden])')) return;
+        if (event.target?.closest?.('#flat-world-card, #ring-system-picker, #ring-system-view, .map-floating-panel')) return;
+        const unit = event.deltaMode === 1 ? 16 : (event.deltaMode === 2 ? 400 : 1);
+        const dy = event.deltaY * unit;
+        const zoom = Number(win.AtlasEditorBridge?.state?.mapZoom ?? 1);
+        if (dy <= 0 || zoom > 1.02) {
+          scrollOutAccum = 0;
+          return;
+        }
+        const now = win.performance?.now?.() ?? Date.now();
+        if (now - scrollOutStamp > 500) scrollOutAccum = 0;
+        scrollOutStamp = now;
+        scrollOutAccum += Math.min(dy, 240);
+        if (scrollOutAccum >= 180) {
+          scrollOutAccum = 0;
+          open();
+        }
+      }, { passive: true });
+
       win.addEventListener?.('atlas:preferences-changed', () => {
         if (reduced() && playing) setPlaying(false);
         renderer?.refreshTheme?.();
@@ -1016,6 +1041,12 @@
         playing,
         speed: speedKey,
         eclipsesEnabled,
+        camera: {
+          yaw: camera.yaw,
+          pitch: camera.pitch,
+          distance: camera.distance,
+          target: [...camera.target],
+        },
         renderer: renderer ? renderer.stats() : null,
       }),
     });
