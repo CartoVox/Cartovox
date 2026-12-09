@@ -121,3 +121,45 @@ def auto_mask(land, rotation):
             groups = [dst if g == src else g for g in groups]
             mask |= 1 << i
     return mask
+
+
+def editor_data(world_dir, mode="editor", projection="dymaxion"):
+    """A bounded equirectangular terrain preview, or an improved unfolding."""
+    import base64
+    from pathlib import Path
+    from PIL import Image
+    from .manifest import read_json
+    from .presentation import load_presentation
+
+    root = Path(world_dir)
+    with np.load(root / "world_data.npz", allow_pickle=False) as fields:
+        land = fields["land"].astype(bool)
+        if mode in ("auto", "rotate"):
+            current = solid(projection)
+            mask = FULLER if projection == "dymaxion" else decode(projection)[0]
+            if mode == "auto":
+                mask = auto_mask(land, current.rotation)
+                current = ico.Icosahedron(current.rotation, layout=unfold(mask))
+            rotation = ico.fewest_cuts_rotation(land, solid=current, poles=64, spins=6, samples=96)
+            if mode == "auto":
+                mask = auto_mask(land, rotation)
+            return {"projection": token(mask, rotation)}
+        if mode != "editor":
+            raise ValueError("Invalid Dymaxion net")
+        height, width = land.shape
+        w, h = min(width, 720), min(height, 360)
+        cols = ((np.arange(w) + .5) * width / w).astype(int)
+        rows = ((np.arange(h) + .5) * height / h).astype(int)
+        sample = land[np.ix_(rows, cols)]
+        # The actual planet's relief look; older fixtures may have fields only.
+        image_path = root / "01_relief.png"
+        if image_path.is_file():
+            with Image.open(image_path) as image:
+                rgb = np.asarray(image.convert("RGB").resize((w, h), Image.Resampling.BILINEAR))
+        else:
+            rgb = np.where(sample[..., None], [153, 157, 94], [49, 101, 135]).astype("uint8")
+    config = read_json(str(root / "world_config.json"), {}) or {}
+    return {"width": w, "height": h, "radius": float(config.get("radius_km") or 6371),
+            "land": base64.b64encode(np.packbits(sample)).decode("ascii"),
+            "rgb": base64.b64encode(rgb.tobytes()).decode("ascii"),
+            "projection": load_presentation(world_dir).get("dymaxion_net", token(FULLER, fuller_rotation()))}

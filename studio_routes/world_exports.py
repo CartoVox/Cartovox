@@ -328,7 +328,8 @@ def get_polyhedral_map(world_id: str, world_dir: str, query: Query,
             bands=_query_value(query, "bands", "1"),
             names=_query_value(query, "names", "1"),
             tabs=_query_value(query, "tabs", "0"),
-            orientation=_query_value(query, "orientation") or None)
+            orientation=_query_value(query, "orientation") or None,
+            folds=_query_value(query, "folds", "1"))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:

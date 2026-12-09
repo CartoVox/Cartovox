@@ -1716,7 +1716,7 @@
       const POLYHEDRAL_CHOICES_KEY = 'cartovox.polyhedralMapChoices.v1';
       const POLYHEDRAL_CHOICE_IDS = ['polyhedral-map-format', 'polyhedral-map-pixels', 'polyhedral-map-paper',
         'polyhedral-map-land', 'polyhedral-map-hexes', 'polyhedral-map-orientation', 'polyhedral-map-hex-numbers',
-        'polyhedral-map-bands', 'polyhedral-map-names', 'polyhedral-map-tabs'];
+        'polyhedral-map-bands', 'polyhedral-map-names', 'polyhedral-map-tabs', 'polyhedral-map-folds'];
       const HEX_CHOICES_KEY = 'cartovox.hexcrawlChoices.v1';
       const HEX_CHOICE_IDS = ['hexcrawl-size', 'hexcrawl-format', 'hexcrawl-poster-paper',
         'hexcrawl-poster-orientation', 'hexcrawl-poster-scale', 'hexcrawl-poster-across', 'hexcrawl-poster-down',
@@ -1852,6 +1852,7 @@
           bands: ticked('polyhedral-map-bands'),
           names: ticked('polyhedral-map-names'),
           tabs: ticked('polyhedral-map-tabs'),
+          folds: ticked('polyhedral-map-folds'),
         };
       }
 
@@ -1863,6 +1864,7 @@
         };
         show('polyhedral-map-pixels', choices.format === 'png');
         show('polyhedral-map-paper', choices.format !== 'png');
+        show('polyhedral-map-folds', choices.orientation === 'dymaxion');
         const numbers = node('polyhedral-map-hex-numbers');
         if (numbers) numbers.disabled = choices.hexes === '0';
         const source = choices.land === 'picture' ? exportSource() : { selected: '' };
@@ -2000,7 +2002,8 @@
         let query = `format=${choices.format}&size=${encodeURIComponent(choices.size)}`
           + `&land=${encodeURIComponent(choices.land)}&hexes=${encodeURIComponent(choices.hexes)}`
           + `&orientation=${choices.orientation}&hex_numbers=${flag(choices.hexNumbers)}`
-          + `&bands=${flag(choices.bands)}&names=${flag(choices.names)}&tabs=${flag(choices.tabs)}`;
+          + `&bands=${flag(choices.bands)}&names=${flag(choices.names)}&tabs=${flag(choices.tabs)}`
+          + (choices.orientation === 'dymaxion' ? `&folds=${flag(choices.folds)}` : '');
         if (choices.land === 'picture' && choices.source) {
           query += `&source=${encodeURIComponent(choices.source.selected)}${choices.source.choices}`;
         }

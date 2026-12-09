@@ -303,6 +303,7 @@
       }
     }, { once: true });
   </script>
+  <link rel="stylesheet" href="/dymaxion.css">
   <link rel="stylesheet" href="/map-appearance.css">
   <link rel="stylesheet" href="/place-climate.css">
   <link rel="stylesheet" href="/food-web.css">
@@ -5674,6 +5675,7 @@
                           title="Toggle rotation" aria-label="Toggle planet rotation" data-i18n-attrs="title aria-label">
                     <svg class="icon"><use href="#i-rotate"/></svg>
                   </button>
+                  <button id="planet-dymaxion-edit" type="button" class="icon-btn" title="Edit Dymaxion seams" aria-label="Edit Dymaxion seams" data-i18n-attrs="title aria-label"><svg class="icon"><use href="#i-disks"/></svg></button>
                   <button id="btn-globe-mode" class="icon-btn" type="button"
                           title="Show the planet as two disks (Gott double-sided map)"
                           aria-label="Switch between sphere and two-disk map"
@@ -7258,6 +7260,7 @@
                       <option value="icosahedron" data-i18n="Polyhedral (icosahedron)">Polyhedral (icosahedron)</option>
                     </select>
                   </label>
+                  <button id="map-dymaxion-edit" type="button" hidden class="btn btn-ghost" data-i18n="Edit Dymaxion seams">Edit Dymaxion seams</button>
                   <!-- How the polyhedral sheet is turned (map-catalog.js): shown only in that projection. -->
                   <label id="map-polyhedral-turn-control" class="map-detail-control map-projection-control" hidden
                          title="Pole up puts a corner on each pole; Fewest cuts turns the icosahedron so its cut edges cross as little of this world's land as they can" data-i18n-attrs="title">
@@ -10568,6 +10571,37 @@
     </template>
       </div>
 
+    <dialog id="dymaxion-editor" aria-labelledby="dymaxion-heading">
+      <h2 id="dymaxion-heading" data-i18n="Dymaxion (Fuller)">Dymaxion (Fuller)</h2>
+      <p data-i18n="Drag the glass globe to move the seams. Shift-drag to twist. Alt-drag to turn the view.">Drag the glass globe to move the seams. Shift-drag to twist. Alt-drag to turn the view.</p>
+      <div class="dymaxion-pictures">
+        <canvas id="dymaxion-globe" width="300" height="300" tabindex="0" aria-label="Seam globe. Use the arrow keys to rotate, or Shift and arrows to twist." data-i18n-attrs="aria-label"></canvas>
+        <canvas id="dymaxion-net" width="540" height="300" aria-label="Unfolded net" data-i18n-attrs="aria-label"></canvas>
+      </div>
+      <output id="dymaxion-readout"></output>
+      <fieldset id="dymaxion-tools">
+        <div class="dymaxion-controls">
+          <button type="button" class="btn btn-ghost" id="dymaxion-fuller" data-i18n="Fuller’s layout">Fuller’s layout</button>
+          <button type="button" class="btn btn-ghost" id="dymaxion-strip" data-i18n="Strip">Strip</button>
+          <button type="button" class="btn btn-ghost" id="dymaxion-auto" data-i18n="Auto · keep land whole">Auto · keep land whole</button>
+          <button type="button" class="btn btn-ghost" id="dymaxion-rotate" data-i18n="Improve this rotation">Improve this rotation</button>
+          <label><input type="checkbox" id="dymaxion-snap"> <span data-i18n="Gently snap toward water">Gently snap toward water</span></label>
+        </div>
+        <p data-i18n="Drag a numbered triangle onto a cut neighbour to hinge them together, or choose the edges below.">Drag a numbered triangle onto a cut neighbour to hinge them together, or choose the edges below.</p>
+        <div class="dymaxion-controls">
+          <label><span data-i18n="Move face">Move face</span> <select id="dymaxion-face"></select></label>
+          <label><span data-i18n="Hinge to face">Hinge to face</span> <select id="dymaxion-target"></select></label>
+          <label><span data-i18n="Edge to cut">Edge to cut</span> <select id="dymaxion-cut"></select></label>
+          <button type="button" id="dymaxion-hinge" class="btn btn-ghost" data-i18n="Move triangle">Move triangle</button>
+        </div>
+      </fieldset>
+      <p role="status" id="dymaxion-status"></p>
+      <div class="dymaxion-controls dymaxion-footer">
+        <button type="button" class="btn btn-ghost" id="dymaxion-close" data-i18n="Close">Close</button>
+        <button type="button" class="btn btn-primary" id="dymaxion-save" data-i18n="Save world map">Save world map</button>
+      </div>
+    </dialog>
+
     <div id="polyhedral-map-modal" class="modal hidden" role="dialog" aria-modal="true"
          aria-labelledby="polyhedral-map-title">
         <template data-panel-markup="map-printing">
@@ -10637,6 +10671,7 @@
               <label data-i18n="Hex numbers"><input type="checkbox" id="polyhedral-map-hex-numbers"> Hex numbers</label>
               <label data-i18n="Climate bands"><input type="checkbox" id="polyhedral-map-bands" checked> Climate bands</label>
               <label data-i18n="Names"><input type="checkbox" id="polyhedral-map-names" checked> Names</label>
+              <label id="polyhedral-fold-control" hidden><input type="checkbox" id="polyhedral-map-folds" checked> <span data-i18n="Fold lines">Fold lines</span></label>
               <label data-i18n="Glue tabs for folding"><input type="checkbox" id="polyhedral-map-tabs"> Glue tabs for folding</label>
           </fieldset>
           <p id="polyhedral-map-note" class="side-note" data-keep-note></p>
@@ -13543,6 +13578,7 @@
   <script src="job-presentation.js" defer></script>
   <script src="generation-jobs.js" defer></script>
   <script src="map-projection.js" defer></script>
+  <script src="dymaxion-editor.js" defer></script>
   <script src="map-annotations.js" defer></script>
   <script src="tile-picture.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="travel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

@@ -49,7 +49,7 @@ TAB_DEPTH = 0.12
 
 def clean_options(*, fmt: Any = "png", size: Any = None, land: Any = None, hexes: Any = None,
                   hex_numbers: Any = False, bands: Any = True, names: Any = True,
-                  tabs: Any = False, orientation: Any = None) -> Dict[str, Any]:
+                  tabs: Any = False, orientation: Any = None, folds: Any = True) -> Dict[str, Any]:
     """Validated choices; raises ValueError with an author-facing reason."""
     fmt = str(fmt or "png").strip().lower()
     if fmt not in FORMATS:
@@ -79,7 +79,7 @@ def clean_options(*, fmt: Any = "png", size: Any = None, land: Any = None, hexes
                          "so that the fewest cuts cross land.")
     return {"format": fmt, "size": size, "land": land, "hexes": count,
             "hex_numbers": _flag(hex_numbers) and bool(count), "bands": _flag(bands),
-            "names": _flag(names), "tabs": _flag(tabs), "orientation": orientation}
+            "names": _flag(names), "tabs": _flag(tabs), "folds": _flag(folds), "orientation": orientation}
 
 
 def _flag(value: Any) -> bool:
@@ -275,11 +275,20 @@ class _Builder(vm._Builder):
     def faces_layer(self) -> vm.Layer:
         layer = vm.Layer(self.ids("Faces"), "Faces")
         edges = []
+        folds = []
         for row in self.solid.edges():
+            if self.poly["orientation"] == "dymaxion" and row["joined"]:
+                if self.poly["folds"]:
+                    _, p, q = row["sides"][0]
+                    folds.append(self.net_to_sheet(np.array([p, q])))
+                continue
             for _face, p, q in row["sides"][: 1 if row["joined"] else 2]:
                 edges.append(self.net_to_sheet(np.array([p, q])))
         layer.items.append(vm.Lines(self.ids("face edges"), "Face edges", edges, vm.INK,
                                     self.width_of(0.7)))
+        if folds:
+            layer.items.append(vm.Lines(self.ids("fold lines"), self.t("Fold lines"), folds, vm.INK,
+                                        self.width_of(0.5), dash=(3.0, 2.0), exact_dash=True))
         return layer
 
     def continent_labels(self, target: vm.Layer) -> None:
@@ -306,6 +315,8 @@ class _Builder(vm._Builder):
         layer = vm.Layer(self.ids("Title"), "Title")
         middle = self.width / 2.0
         size = self.size(20.0)
+        if self.poly["orientation"] == "dymaxion":
+            size = min(size, .94 * self.width / max(1, vm._measured_width(world, bold=True)))
         layer.items.append(vm.Label(self.ids("title"), world, middle, self.width * 0.042, size,
                                     vm.INK, anchor="middle", bold=True, italic=True))
         layer.items.append(vm.Label(self.ids("subtitle"), self.t("Dymaxion (Fuller)") if self.poly["orientation"] == "dymaxion" else "Polyhedral world map", middle,

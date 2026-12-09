@@ -2581,7 +2581,9 @@ class _Builder:
         touch); the standard sheet keeps its guess."""
         # A builder made for measuring alone has no world's name style.
         face = getattr(self, "name_style", {}).get("font", "look")
-        if self.wall or face != "look":
+        if self.wall or face != "look" or str(getattr(self, "projection", "")).startswith("dymaxion"):
+            if str(getattr(self, "projection", "")).startswith("dymaxion"):
+                bold = True  # allow the widest face for settlement and realm lettering
             return (_measured_width(text, bold, face) * size * 1.03
                     + max(0, len(text) - 1) * spacing)
         return len(text) * size * (0.62 if caps else 0.5) + max(0, len(text) - 1) * spacing
@@ -2609,7 +2611,7 @@ class _Builder:
             if self._fits(box):
                 self.occupied.append(box)
                 return tx, ty, anchor
-        if force:
+        if force and not self.projection.startswith("dymaxion"):
             tx, ty, anchor = options[0]
             self.occupied.append((tx, ty - ascent, tx + width, ty + descent))
             return options[0]
@@ -3043,6 +3045,11 @@ class _Builder:
         if self.wall:
             sheet = self._clear_stretch(sheet, need, size)
             if sheet is None:
+                return None
+        if self.projection.startswith("dymaxion"):
+            low = sheet.min(axis=0) - size
+            high = sheet.max(axis=0) + size
+            if not self.lens.whole((*low, *high)):
                 return None
         where = (float(sheet[len(sheet) // 2, 0]), float(sheet[len(sheet) // 2, 1]))
         target.items.append(Label(self.ids(f"{'range' if caps else 'river'} name {name}"), text,

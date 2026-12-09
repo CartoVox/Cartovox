@@ -1394,6 +1394,16 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
     return response
 
 
+def get_dymaxion(_world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    from world.dymaxion import editor_data
+    try:
+        return JsonResponse(editor_data(world_dir, query_value(query, "mode", "editor"),
+                                        query_value(query, "projection", "dymaxion")))
+    except (OSError, ValueError, KeyError):
+        return JsonResponse(error_body(Text("Could not read the Dymaxion net or terrain.")), 400)
+
+
 def get_presentation(_world_id: str, world_dir: str, _query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
     from world.colour_ramps import realm_palettes

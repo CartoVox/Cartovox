@@ -435,6 +435,7 @@
         node('btn-map-look-defaults')?.addEventListener?.('click', saveLookDefaults);
         doc.addEventListener?.('cartovox:own-map', refreshFocusOrder);
         doc.addEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
+        for (const id of ['map-dymaxion-edit', 'planet-dymaxion-edit']) node(id)?.addEventListener?.('click', openDymaxion);
         node('map-polyhedral-turn-select')?.addEventListener?.('change', handlePolyhedralTurnChange);
         node('map-meridian-range')?.addEventListener?.('input', handleMeridianInput);
         node('map-meridian-range')?.addEventListener?.('change', handleMeridianChange);
@@ -487,6 +488,7 @@
         node('btn-map-look-defaults')?.removeEventListener?.('click', saveLookDefaults);
         doc.removeEventListener?.('cartovox:own-map', refreshFocusOrder);
         doc.removeEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
+        for (const id of ['map-dymaxion-edit', 'planet-dymaxion-edit']) node(id)?.removeEventListener?.('click', openDymaxion);
         node('map-polyhedral-turn-select')?.removeEventListener?.('change', handlePolyhedralTurnChange);
         node('map-meridian-range')?.removeEventListener?.('input', handleMeridianInput);
         node('map-meridian-range')?.removeEventListener?.('change', handleMeridianChange);
@@ -2105,7 +2107,20 @@
          whose cut edges cross the least of this world's land (found once on
          the server, kept with the world and found again when the land
          changes). Shown only while the World map is polyhedral. */
+      function openDymaxion() {
+        const world = state.activeWorldId;
+        if (world) win.AtlasDymaxionEditor?.open(world, async projection => state.activeWorldId === world
+          && changePresentation({projection: 'dymaxion', dymaxion_net: projection}));
+      }
+
       function syncPolyhedralTurnControl(disabled) {
+        const edit = node('map-dymaxion-edit');
+        if (edit) {
+          edit.hidden = state.mapPresentation?.projection !== 'dymaxion';
+          edit.disabled = Boolean(disabled);
+        }
+        const planet = node('planet-dymaxion-edit');
+        if (planet) planet.disabled = Boolean(disabled);
         const presentation = state.mapPresentation;
         const control = node('map-polyhedral-turn-control');
         const select = node('map-polyhedral-turn-select');
