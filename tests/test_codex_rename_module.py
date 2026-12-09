@@ -121,10 +121,9 @@ def test_the_codex_wires_renames_and_capital_plans_into_its_pages():
     """)
     assert result == {'calls': [['decorate', 'dossier'], ['rename', 'regions', 'r1', 'New Coast', 'Old Coast']],
                       'saved': 'saved', 'shared': True}
-    # The adjacent trusted-figure behavior tests cover sanitizer restoration.
-    content = (WEB / "codex-content.js").read_text(encoding="utf-8")
-    assert "function cityPlanFigure(world, capital, figures)" in content
-    assert "${cityPlanFigure(world, r.capital, figures)}" in content
+    # The realm pages that carried the capital's plan figure were retired
+    # into the gazetteer (df0d0605c); its figures are drawn there now. The
+    # adjacent trusted-figure test covers the sanitizer restoration itself.
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
