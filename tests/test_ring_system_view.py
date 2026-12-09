@@ -52,6 +52,31 @@ def test_title_keeps_the_saved_system_picture_until_every_body_has_a_texture():
 
 
 @pytest.mark.skipif(not NODE, reason="Node loads the title zoom adapters")
+@pytest.mark.skipif(not NODE, reason="Node loads the title camera")
+def test_first_zoom_step_waits_for_the_planet_texture():
+    result = _run_node("""
+      const {adapter} = require('./web/title-zoom-ring-system.js');
+      const world = {id:'home',ringSystem:{rings:[{id:'belt',sheet:'belt.png'}],
+        planet:{id:'planet',sheet:'planet.png'}}};
+      const aim = {prepared:{rings:world.ringSystem.rings},ringIndex:0};
+      const sources = [], ready = [];
+      let loadPlanet;
+      adapter.loadPictures(world,aim,{
+        loadImage:url=>url==='belt.png' ? Promise.resolve(url)
+          : new Promise(resolve=>{loadPlanet=()=>resolve(url);}),
+        view:{isSystemGL:true,isPairedGL:true,
+          setRingTexture:(_index,image)=>sources.push(image),setPlanetTexture:image=>sources.push(image)},
+        onReady:image=>ready.push(image),
+      });
+      setImmediate(()=>{
+        const first = ready.slice();
+        loadPlanet();
+        setImmediate(()=>console.log(JSON.stringify({first,ready,sources})));
+      });
+    """)
+    assert result == {'first': [], 'ready': ['belt.png'], 'sources': ['belt.png', 'planet.png']}
+
+
 def test_system_and_title_use_the_chosen_rings_saved_tile_grid(tmp_path):
     from world.flat_relief_tiles import level_offsets
     from world.map_tiles import tile_bounds
