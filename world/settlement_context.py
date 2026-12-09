@@ -84,7 +84,7 @@ def _records(folder, features=None):
         known.add(identity)
         key = 'point_' + hashlib.sha256(repr(identity).encode()).hexdigest()[:16]
         rows.append({**props, 'id': key, 'name': name, 'lat': coords[1], 'lon': coords[0], 'tier': 'Village' if 'village' in kind else 'Settlement', 'source_group': 'world_features'})
-    for pin in _json(folder, 'overrides.json', {}).get('custom_pois', []):
+    for pin in (_json(folder, 'overrides.json', {}) or {}).get('custom_pois') or []:
         if isinstance(pin, dict) and pin.get('town_site') and pin.get('enabled', True):
             rows.append({**pin, 'tier': 'Town', 'source_group': 'author_sites'})
     return summary, rows

@@ -34,7 +34,7 @@
       + '[data-region-go],.ring-step,.codex-link,#continent-stage,#continent-dossier,#title-screen,'
       + [...shelves, ...panelIds].map(id => '#' + id).join(',');
     let busy = false, scheduled = false, armed = false;
-    const dirty = new Set();
+    const editedFields = new Set();
 
     function topDialog() {
       const open = [...doc.querySelectorAll(modalSelector)].filter(node =>
@@ -103,8 +103,9 @@
     function record() {
       if (busy) return;
       const route = capture();
-      for (const scope of dirty) {
-        if (!scope.isConnected || (scope.matches('dialog,[role="dialog"]') && !visible(scope))) dirty.delete(scope);
+      for (const field of editedFields) {
+        const dialog = field.closest('dialog,[role="dialog"]');
+        if (!field.isConnected || (dialog && !visible(dialog))) editedFields.delete(field);
       }
       stack.visit(route, id => visible(byId(id)));
       paint(route);
@@ -123,7 +124,7 @@
     function owner(node) { return node?.closest('dialog,[role="dialog"],.tab-view'); }
     doc.addEventListener('input', event => {
       const scope = owner(event.target);
-      if (scope && event.isTrusted && event.target.matches('textarea,input:not([type="search"]),select,[contenteditable]')) dirty.add(scope);
+      if (scope && event.isTrusted && event.target.matches('textarea,input:not([type="search"]),select,[contenteditable]')) editedFields.add(event.target);
     }, true);
 
     async function restore(route, from) {
@@ -220,10 +221,12 @@
         try { saved = await flush(); } catch { /* ask before leaving */ }
         const leavingForm = from.dialog !== route.dialog || !from.dialog;
         const changingWorld = route.world && route.world !== state.activeWorldId;
-        if ((!saved || (leavingForm && dirty.has(scope)) || (changingWorld && dirty.size)) && !await confirmLeave()) return;
+        const leavingEdits = [...editedFields].some(field => changingWorld || (leavingForm && scope?.contains(field)));
+        if ((!saved || leavingEdits) && !await confirmLeave()) return;
         if (await restore(route, from)) {
-          if (changingWorld) dirty.clear();
-          else if (leavingForm) dirty.delete(scope);
+          // Changing tabs can leave a live form hidden. Its fields still
+          // need protection if a later Back replaces the open world.
+          if (changingWorld) editedFields.clear();
           stack.arrive(capture());
         }
       } finally {
