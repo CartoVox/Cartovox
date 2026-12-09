@@ -2580,7 +2580,7 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                                  allow_pickle=False) as data:
                         if "biome_id" in data.files:
                             has_landcover = (map_style == "graphical"
-                                             or (map_style == "satellite" and palette != EARTH) or bool(np.any(
+                                             or palette != EARTH or bool(np.any(
                                 data["biome_id"] == BIOME_INDEX["built_ground"])))
                 grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
                     world_dir, scale,

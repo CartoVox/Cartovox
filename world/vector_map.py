@@ -1544,7 +1544,8 @@ class _Builder:
         return [Area(self.ids(name), name, rings, _hex(below_sea_land_colour(self.land_stops)))]
 
     def biomes(self) -> Layer:
-        from .biomes import BIOME_COLORS, BIOME_NAMES
+        from .biomes import BIOME_COLORS, BIOME_NAMES, BIOMES
+        from .planet_palette import class_colour
         layer = Layer(self.ids("Biomes"), "Biomes")
         biome = np.asarray(self.source.biome_id, dtype=np.int64)
         land = (land_heights(self.source) > 0.0) & ~np.asarray(self.source.lake, dtype=bool)
@@ -1556,7 +1557,9 @@ class _Builder:
             rings = self.polygon_rings(self.mask_polygons((biome == value) & land))
             if rings:
                 name = str(BIOME_NAMES[value])
-                layer.items.append(Area(self.ids(name), name, rings, _hex(BIOME_COLORS[value])))
+                row = {"key": BIOMES[value][0], "value": value, "color": _hex(BIOME_COLORS[value])}
+                colour = class_colour("biomes", row, self.planet_palette)
+                layer.items.append(Area(self.ids(name), name, rings, colour))
         return layer
 
     def lakes(self) -> Layer:

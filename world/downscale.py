@@ -2913,7 +2913,8 @@ def _sea_light(rgb, land, gradient_x, gradient_y, metres_per_cell: float, shallo
 def render_window(result: Mapping[str, Any], out_path: str,
                   max_width: int = 1600, style: str = "relief",
                   pixels=None, include=None, lakes: bool = True,
-                  look=("natural", "glow"), *, vector_water=False, relief_config=None) -> str:
+                  look=("natural", "glow"), *, vector_water=False, relief_config=None,
+                  palette="earth") -> str:
     """A shaded plate of a re-simulated window, with its own rivers.
 
     `style` picks what the shading carries: the ground's own height,
@@ -2925,6 +2926,7 @@ def render_window(result: Mapping[str, Any], out_path: str,
     and shallows) are the biome view's choices.
     """
     from PIL import Image
+    from . import planet_palette
 
     if style not in WINDOW_STYLES:
         raise ValueError(
@@ -2957,7 +2959,7 @@ def render_window(result: Mapping[str, Any], out_path: str,
         cfg = replace(relief_config, draw_graticule=False)
         render_relief(grid, cfg, elevation, land, hydro, out_path, map_style=look[0],
                       shallows=look[1], biome_id=drawn["biome_id"], draw_geography=False,
-                      draw_rivers=False)
+                      draw_rivers=False, palette=palette)
         return out_path
 
     # The same lighting as the world's relief sheet (render.hillshade),
@@ -3058,6 +3060,12 @@ def render_window(result: Mapping[str, Any], out_path: str,
                            LAKE_RGB * (0.86 + 0.18 * shade)[..., None], rgb)
     if rivers is not None and not vector_water and style in ("relief", "drainage", "biomes"):
         rgb[np.asarray(rivers, dtype=bool)] = np.array([64.0, 118.0, 176.0])
+    if palette != planet_palette.EARTH and style in {"relief", "biomes"}:
+        wet = drawn.get("lake") if lakes else None
+        if rivers is not None and not vector_water:
+            wet = np.asarray(rivers, dtype=bool) if wet is None else wet | rivers
+        planet_palette.paint_ground(rgb, palette, elevation, land,
+                                    biome_id=drawn["biome_id"], water=wet)
 
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     if factor == 1 and image.width > max_width:
@@ -3140,7 +3148,8 @@ def part_crop(result: Mapping[str, Any], part: Tuple[int, int, int], factor: int
 
 def render_part(result: Mapping[str, Any], out_path: str, part: Tuple[int, int, int],
                 pixels: int, style: str = "relief", include=None, lakes: bool = True,
-                look=("natural", "glow"), *, vector_water=False, relief_config=None) -> str:
+                look=("natural", "glow"), *, vector_water=False, relief_config=None,
+                palette="earth") -> str:
     """Part ``(column, row, count)`` of the plate a window is drawn as at
     ``pixels`` wide or wider, up to MAX_PARTED_WIDTH (window_geography with
     the same ``pixels`` and width lays its lines on that whole plate): the
@@ -3161,7 +3170,7 @@ def render_part(result: Mapping[str, Any], out_path: str, part: Tuple[int, int, 
     drawn_width = factor * int(np.shape(piece["land"])[1])
     render_window(piece, out_path, max_width=drawn_width, style=style, pixels=drawn_width,
                   include=include, lakes=lakes, look=look,
-                  vector_water=vector_water, relief_config=relief_config)
+                  vector_water=vector_water, relief_config=relief_config, palette=palette)
     with Image.open(out_path) as image:
         cut = image.crop(box)
         cut.load()

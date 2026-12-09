@@ -1887,10 +1887,11 @@ def _relief_scale(world_dir: str) -> dict | None:
         return None
     from .presentation import load_presentation
     look = load_presentation(world_dir)
-    return relief_scale_for(elevation, land, look["map_style"], look["shallows"])
+    return relief_scale_for(elevation, land, look["map_style"], look["shallows"],
+                            palette=look.get("planet_palette", "earth"))
 
 
-def _satellite_scale(low: float) -> dict:
+def _satellite_scale(low: float, palette="earth") -> dict:
     """The Satellite look's key: its colours are ground cover and sea depth.
 
     world/satellite.py paints the land from biomes, canopy, snow and ice,
@@ -1898,6 +1899,7 @@ def _satellite_scale(low: float) -> dict:
     does not use. The key is the sea's depth ramp, from this world's
     deepest water to the shore, and a swatch for each kind of ground."""
     from . import satellite
+    from .planet_palette import tint
 
     def hex_of(colour):
         return "#%02x%02x%02x" % tuple(int(round(float(v))) for v in colour[:3])
@@ -1905,6 +1907,7 @@ def _satellite_scale(low: float) -> dict:
     deepest = min(low, -1.0)
     stops = []
     for depth, colour in satellite.DEEP_SEA:
+        colour = tint(colour, palette, "ocean")
         # The ramp's step just deeper than this world's floor opens the key.
         position = max(0.0, (depth - deepest) / -deepest * 100.0)
         if stops and position == 0.0:
@@ -1913,29 +1916,33 @@ def _satellite_scale(low: float) -> dict:
             stops.append("%s %.1f%%" % (hex_of(colour), position))
     return {"label": "Sea depth, deepest to the shore", "unit": "m",
             "minimum": deepest, "maximum": 0.0, "gradient": stops, "log": False,
-            "swatches": [{"label": label, "colour": colour} for label, colour in satellite_ground_swatches()]}
+            "swatches": [{"label": label, "colour": colour}
+                         for label, colour in satellite_ground_swatches(palette)]}
 
 
-def satellite_ground_swatches() -> list:
+def satellite_ground_swatches(palette="earth") -> list:
     """The Satellite look's kinds of ground and its lakes, as (label, hex):
     the swatches the World map's key and a continent's key both list."""
     from . import satellite
+    from .planet_palette import tint
 
     def hex_of(colour):
         return "#%02x%02x%02x" % tuple(int(round(float(v))) for v in colour[:3])
 
     tones = satellite.BIOME_TONES
     swatches = [
-        ("Forest", satellite.FOREST), ("Grassland and savanna", tones[18]),
-        ("Desert sand", tones[26]), ("Rocky desert", satellite.ROCKY_DESERT),
-        ("Tundra and bare rock", satellite.ROCK), ("Snow and ice", satellite.SNOW),
-        ("Lakes", satellite.LAKE),
+        ("Forest", satellite.FOREST, "vegetation"),
+        ("Grassland and savanna", tones[18], "vegetation"),
+        ("Desert sand", tones[26], "soil"), ("Rocky desert", satellite.ROCKY_DESERT, "rock"),
+        ("Tundra and bare rock", satellite.ROCK, "rock"), ("Snow and ice", satellite.SNOW, None),
+        ("Lakes", satellite.LAKE, "ocean"),
     ]
-    return [(label, hex_of(colour)) for label, colour in swatches]
+    return [(label, hex_of(tint(colour, palette, material) if material else colour))
+            for label, colour, material in swatches]
 
 
 def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,
-                     shallows: str = "glow") -> dict | None:
+                     shallows: str = "glow", *, palette="earth") -> dict | None:
     """The hypsometric key for heights ``elevation`` in the map style
     ``style``: the World map's relief sheet's (``_relief_scale``), and a
     continent's or a region's over its own range. Its sea is coloured as
@@ -1952,10 +1959,11 @@ def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,
         return None
 
     if style == "satellite":
-        return _satellite_scale(low)
+        return _satellite_scale(low, palette)
 
     from .map_appearance import (band_ramp_stops, band_table, below_sea_land_colour,
                                  ramp, ramp_stops, sea_colour_depth, tint_steps)
+    from .planet_palette import height_material, tint
     land_stops, sea_stops = ramp_stops(style)
     # Dry ground below the sea's level has a band of its own on the sheet
     # (map_appearance.land_ramp), which a sea-to-summit gradient cannot
@@ -1963,9 +1971,10 @@ def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,
     swatches = []
     if land is not None and land.shape == elevation.shape and np.any(land & (elevation < 0.0)):
         stops_for_land = band_ramp_stops(style)[0] if tint_steps(style) else land_stops
+        hollow = tint(below_sea_land_colour(stops_for_land), palette, "soil")
         swatches.append({"label": "Land below sea level",
                          "colour": "#%02x%02x%02x" % tuple(
-                             int(round(float(v))) for v in below_sea_land_colour(stops_for_land))})
+                             int(round(float(v))) for v in hollow)})
     if tint_steps(style):
         # A layer-tint sheet is stepped, so its key is: one flat block per band.
         land_bands, sea_bands = band_ramp_stops(style)
@@ -1979,6 +1988,8 @@ def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,
                     continue
                 left = (start - low) / (high - low) * 100.0
                 right = (end - low) / (high - low) * 100.0
+                material = "ocean" if ceiling == 0.0 else height_material((start + end) / 2.0)
+                colour = tuple(np.rint(tint(colour, palette, material)).astype(int))
                 blocks.append("#%02x%02x%02x %.1f%% %.1f%%" % (*colour, left, right))
         return {"label": "Elevation, sea floor to summit", "unit": "m",
                 "minimum": low, "maximum": high, "gradient": blocks, "log": False,
@@ -1999,6 +2010,7 @@ def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,
         value = np.array([[float(position)]])
         colour = (ramp(np.maximum(value, 0.0), land_stops) if position >= 0
                   else ramp(sea_colour_depth(value, shallows), sea_stops))
+        colour = tint(colour, palette, height_material(position) if position >= 0 else "ocean")
         red, green, blue = np.asarray(colour, dtype=float).reshape(3)[:3]
         percent = (position - low) / (high - low) * 100.0
         stops.append("#%02x%02x%02x %.1f%%" % (
@@ -3120,6 +3132,9 @@ def _catalogue_record(world_id: str, world_dir: str, views: list[dict], presenta
         # A dynamic view is painted as a bare plate whatever the static
         # sheet behind it looked like, so only a static framed figure is left alone.
         framed = bool(view.get("_framed")) and not view.get("dynamic")
+        if view["id"] == "globes" and sky and view.get("available"):
+            view["url"] = (f"/api/worlds/{quote(world_id, safe='')}/scaled-map?view=globes&scale=1"
+                           f"&appearance_revision={presentation['appearance_revision']}")
         if (view.get("layout", "world-map") != "world-map" or framed
                 or view.get("id") == "vector_sheet" or view.get("_projection_id")):
             continue

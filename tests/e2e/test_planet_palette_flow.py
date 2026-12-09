@@ -38,6 +38,7 @@ def _pixels(atlas_page, href):
     return Image.open(io.BytesIO(response.body())).convert("RGB").tobytes()
 
 
+@pytest.mark.viewports("desktop", "compact")
 def test_planet_palette_follows_look_and_reopens_in_all_languages(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
@@ -54,13 +55,13 @@ def test_planet_palette_follows_look_and_reopens_in_all_languages(atlas_page):
 
     for language, text in (("de", "Rotes Laub"), ("fr", "Feuillage rouge"), ("es", "Follaje rojo"),
                            ("pt", "Folhagem vermelha"), ("pl", "Czerwone liście"), ("en", "Red leaf")):
-        page.evaluate("lang => __atlasInterfaceLanguage.set(lang)", language)
+        page.evaluate("lang => { void __atlasInterfaceLanguage.set(lang); }", language)
         expect(choice.locator("option:checked")).to_have_text(text)
         clipped = [row for row in scan(page, "#map-planet-palette-select, label[for='map-planet-palette-select'] > span")
                    if "map-planet-palette" in row["selector"]]
         assert not clipped, format_rows(clipped)
 
-    page.reload()
+    atlas_page.reload()
     atlas_page.open_fixture_world()
     expect(_settings(page)).to_have_value("red_leaf")
     expect(page.locator("#map-style-select")).to_have_value("graphical")
@@ -68,6 +69,7 @@ def test_planet_palette_follows_look_and_reopens_in_all_languages(atlas_page):
     assert _pixels(atlas_page, image.get_attribute("src")) == earth
 
 
+@pytest.mark.viewports("desktop")
 def test_planet_palette_reaches_globe_ground_and_atmosphere(atlas_page):
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
@@ -87,13 +89,17 @@ def test_planet_palette_reaches_globe_ground_and_atmosphere(atlas_page):
     assert _pixels(atlas_page, page.evaluate(texture)) != earth
 
 
+@pytest.mark.viewports("desktop")
 def test_planet_palette_reaches_current_map_download(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    image = page.locator("#active-map-img")
-    earth = _pixels(atlas_page, image.get_attribute("src"))
     archive = atlas_page.server.world_dir / "world_data.npz"
     before = archive.read_bytes()
+    atlas_page.open_map_library()
+    page.locator("#map-download-menu > summary").click()
+    link = page.locator("#btn-download-current-map")
+    earth = _pixels(atlas_page, link.get_attribute("href"))
+    page.locator("#map-download-menu > summary").click()
     _choose(atlas_page, "ochre")
     page.locator("#map-view-menu > summary").click()
     atlas_page.open_map_library()

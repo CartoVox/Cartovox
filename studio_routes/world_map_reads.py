@@ -278,11 +278,12 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
         # map's look its plain ground is drawn in.
         include, lakes, look = None, True, ("natural", "glow")
         relief_config = None
+        from world.presentation import load_presentation
+        presented = load_presentation(world_dir)
+        palette = presented.get("planet_palette", "earth")
         if sharpen and style == "relief":
             from world.config import load_saved_config
             from world.manifest import read_json
-            from world.presentation import load_presentation
-            presented = load_presentation(world_dir)
             look = (presented["map_style"], presented["shallows"])
             relief_config, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
             lakes = query_flag(query, "lakes", True)
@@ -290,17 +291,17 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
         if style == "biomes":
             import hashlib
 
-            from world.presentation import load_presentation
             raw_include = query_value(query, "include")
             include = None if raw_include is None else (
                 [] if raw_include == "_none" else sorted(raw_include.split(",")))
             lakes = query_flag(query, "lakes", True)
-            presented = load_presentation(world_dir)
             look = (presented["map_style"], presented["shallows"])
             choice = json.dumps([include, lakes, look])
             suffix += "_" + hashlib.sha256(choice.encode("utf-8")).hexdigest()[:10]
         if sharpen and style == "relief" and not lakes:
             suffix += "_no-lakes"
+        if palette != "earth" and style in {"relief", "biomes"}:
+            suffix += f"_{palette}"
         if part is not None:
             if pixels is None:
                 raise ValueError("A part of a plate needs px")
@@ -312,12 +313,12 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
                 if part is not None:
                     render_part(_downscale(world_dir, query), image, part, pixels, style=style,
                                 include=include, lakes=lakes, look=look,
-                                vector_water=sharpen, relief_config=relief_config)
+                                vector_water=sharpen, relief_config=relief_config, palette=palette)
                 else:
                     render_window(_downscale(world_dir, query), image,
                                   max_width=2400, style=style, pixels=pixels,
                                   include=include, lakes=lakes, look=look,
-                                  vector_water=sharpen, relief_config=relief_config)
+                                  vector_water=sharpen, relief_config=relief_config, palette=palette)
                 _store(target, Path(image).read_bytes())
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
@@ -722,10 +723,11 @@ def _sharpened_land_view(world_id: str, world_dir: str, query: Query,
         paths = [path for path in body["paths"] if chosen["rivers"] or path["kind"] != "rivers"]
         body["paths"] = _natural_coastline(paths) if view == "natural_colour" else paths
         return JsonResponse(body)
-    named = json.dumps([view, chosen["variant"], chosen["season"], chosen["palette"],
-                        chosen["lakes"], list(chosen["selected"]), list(chosen["look"]),
-                        sharpen_views.VERSION])
-    digest = hashlib.sha256(named.encode("utf-8")).hexdigest()[:10]
+    named = [view, chosen["variant"], chosen["season"], chosen["palette"], chosen["lakes"],
+             list(chosen["selected"]), list(chosen["look"]), sharpen_views.VERSION]
+    if "planet_palette" in chosen["spec"]:
+        named.append(chosen["spec"]["planet_palette"])
+    digest = hashlib.sha256(json.dumps(named).encode("utf-8")).hexdigest()[:10]
     pixels, part, drawn = _view_pixels(query)
     target = _downscale_cache(world_dir, query, f"_{view}_{digest}_{drawn}.png")
     if not target.is_file():

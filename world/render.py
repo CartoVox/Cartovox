@@ -953,9 +953,7 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
         coast = land & (nb.min(axis=0) == 0)
         del nb
 
-    planet_palette.paint_ground(rgb, palette, elev, land,
-                                biome_id=biome_id if map_style == "graphical" else None,
-                                water=lake)
+    planet_palette.paint_ground(rgb, palette, elev, land, biome_id=biome_id, water=lake)
 
     # Coastline
     coast_ink = (.42 if map_style == "classic"
@@ -1246,7 +1244,7 @@ def _caption(img, text):
 # ---------------------------------------------------------------------------
 
 def render_globes(grid, base_img, out_path, size=520, views=((0, 20), (90, 20), (180, 20), (270, 20)),
-                  background=(14, 16, 22), pad=16):
+                  background=(14, 16, 22), pad=16, palette=planet_palette.EARTH):
     """Reproject the finished equirectangular sheet onto globes."""
     src = np.asarray(base_img).astype(np.float64)
     h, w = src.shape[:2]
@@ -1272,6 +1270,11 @@ def render_globes(grid, base_img, out_path, size=520, views=((0, 20), (90, 20), 
         # soft limb
         limb = np.clip((1.0 - rho) * 26.0, 0, 1)[..., None]
         tile = tile * (0.35 + 0.65 * limb) + np.array(background) * (1 - limb) * 0.0
+        if palette != planet_palette.EARTH:
+            from PIL import ImageColor
+            sky = ImageColor.getrgb(planet_palette.sky_colour(palette))
+            glow = (np.clip(1.0 - abs(rho - 1.0) * 26.0, 0, 1) ** 2 * .52)[..., None]
+            tile = tile * (1.0 - glow) + np.array(sky) * glow
         tiles.append(np.clip(tile, 0, 255).astype(np.uint8))
 
     cols = 2

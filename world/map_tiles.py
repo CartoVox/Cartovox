@@ -1693,7 +1693,7 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         # read nearest, every cell was a square of colour at 4x.
         biome_px = categorical(source.biome_id)
         if scale >= SMOOTH_CLASSES_FROM:
-            if style in BIOME_LOOKS:
+            if style in BIOME_LOOKS or palette != planet_palette.EARTH:
                 biome_px = _edge_smoothed(source, "biome_id", source.biome_id, coast > 0, biome_px,
                                           land, sx, sy, categorical)
             if ground is not None:

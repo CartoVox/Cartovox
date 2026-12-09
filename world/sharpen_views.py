@@ -688,7 +688,7 @@ def _flat_koppen(result, world_dir, sheet):
 
 
 def read_view(view: str, result: Mapping[str, Any], world_dir: str,
-              season: str = "annual") -> Dict[str, np.ndarray]:
+              season: str = "annual", *, palette="earth") -> Dict[str, np.ndarray]:
     """The view's field on the window's fine cells, by name: its class
     (``soil_id``, ``koppen_class``, ...), its measures, or for the natural
     colour ``natural_colour_rgb``; with ``elevation``, ``land`` and ``lake``."""
@@ -763,7 +763,8 @@ def read_view(view: str, result: Mapping[str, Any], world_dir: str,
     if "flat_inside" in base:
         bundle["flat_inside"] = base["flat_inside"]
     return {**base, "natural_colour_rgb": native_rgb(_Bundle(bundle), season,
-                                                     radius_km=saved_radius_km(world_dir))}
+                                                     radius_km=saved_radius_km(world_dir),
+                                                     palette=palette)}
 
 
 class _Bundle(dict):
@@ -844,6 +845,7 @@ def _part_of(result: Mapping[str, Any], fields: Mapping[str, Any], lat: np.ndarr
     ``part`` of its plate and a few fine cells beyond (downscale
     ``part_crop``), with the box that is the part's own plate."""
     from . import downscale as ds
+    from . import planet_palette
 
     piece, (rows, columns), box = ds.part_crop(result, part, factor)
     shape = tuple(np.shape(result["land"]))
@@ -873,7 +875,8 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
     from .dynamic_maps import paint_view
     from .map_tiles import _extend
 
-    read = read_view(view, result, world_dir, chosen.get("season", "annual"))
+    palette = chosen["spec"].get("planet_palette", planet_palette.EARTH)
+    read = read_view(view, result, world_dir, chosen.get("season", "annual"), palette=palette)
     cells = WindowCells(result, _world_shape(world_dir))
     lat = cells.fine_lat()
     widest = ds.MAX_PARTED_WIDTH if part else ds.MAX_DRAWN_WIDTH
@@ -940,7 +943,8 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
         # The open water over the floor the plate draws, whitened where the
         # sea's own colour is its ice: read from the fine cells' colours, its
         # depth tint stepped from cell to cell in rings round every basin.
-        fine_water = open_water(np.asarray(result["elevation"], dtype=float))
+        fine_water = planet_palette.tint(open_water(np.asarray(result["elevation"], dtype=float)),
+                                        palette, "ocean")
         reach = np.asarray(ICE_RGB) - fine_water
         ice = np.sum((fine_rgb - fine_water) * reach, axis=-1) / np.maximum(
             np.sum(reach * reach, axis=-1), 1e-6)
@@ -950,7 +954,7 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
         # hills finer than that show in the light, not as spikes of tint.
         softened = cv2.GaussianBlur(elevation.astype(np.float32), (0, 0), max(1.0, float(factor)),
                                     borderType=cv2.BORDER_REPLICATE)
-        water = open_water(softened) * (1.0 - frozen) + np.asarray(ICE_RGB) * frozen
+        water = planet_palette.tint(open_water(softened), palette, "ocean") * (1.0 - frozen) +            + np.asarray(ICE_RGB) * frozen
         colour = np.where(drawn_land[..., None], np.nan_to_num(colour), water)
         rgb = colour * np.where(drawn_land, 0.78 + 0.30 * shade, 1.0)[..., None]
     else:
@@ -970,6 +974,8 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
         tone = _sea_tone(elevation, floor, chosen["look"][1], quiet=True)
         rgb = neutral_colours(elevation if tone is None else np.where(drawn_land, elevation, tone),
                               drawn_land, shade, *chosen["look"])
+        if palette != planet_palette.EARTH:
+            rgb[~drawn_land] = planet_palette.tint(rgb[~drawn_land], palette, "ocean")
         sea = rgb.copy()
         rgb = paint_view(view, rgb, shade, _FieldBundle(bundle), chosen["spec"],
                          set(chosen["selected"]), drawn_land, frame=None, world_dir=world_dir,
@@ -977,7 +983,7 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
                          palette_key=chosen.get("palette") or "default")
         if view == "precipitation":
             rgb = np.where(drawn_land[..., None], rgb, sea)
-        rgb = _paint_lakes(rgb, _FieldBundle(bundle), bool(chosen.get("lakes")))
+        rgb = _paint_lakes(rgb, _FieldBundle(bundle), bool(chosen.get("lakes")), palette=palette)
     if "flat_inside" in read:
         from .flat_world import VOID_RGB
         rgb[nearest(read["flat_inside"]) < 0.5] = VOID_RGB

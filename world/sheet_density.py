@@ -443,7 +443,9 @@ def draw(world_dir: str, view_id: str, scale: int, path: str) -> None:
         image.save(path, pnginfo=style_png_info(image))
     elif kind == "globes":
         from .upsample import render_scaled_source
-        if scale == 1:
+        from .presentation import load_presentation
+        palette = load_presentation(world_dir).get("planet_palette")
+        if scale == 1 and not palette:
             relief_path = os.path.join(world_dir, "projection_sources",
                                        "01_relief.png")
             if not os.path.isfile(relief_path):
@@ -453,7 +455,7 @@ def draw(world_dir: str, view_id: str, scale: int, path: str) -> None:
         with Image.open(relief_path) as relief:
             base = relief.convert("RGB")
         render.render_globes(None, base, path, size=520 * scale,
-                             pad=16 * scale)
+                             pad=16 * scale, palette=palette or "earth")
     else:  # pragma: no cover
         raise ValueError(f"unknown sheet kind {kind}")
 
@@ -499,8 +501,10 @@ def render_sheet(world_dir: str, view_id: str, scale: int) -> str:
         raise FileNotFoundError(
             "This world did not save what the sheet is drawn from: "
             + ", ".join(missing))
-    if scale == 1 and _spec(view_id)["kind"] != "sailing_chart":
-        spec = _spec(view_id)
+    spec = _spec(view_id)
+    from .presentation import load_presentation
+    recolour_globes = spec["kind"] == "globes" and "planet_palette" in load_presentation(world_dir)
+    if scale == 1 and spec["kind"] != "sailing_chart" and not recolour_globes:
         if spec["kind"] == "style":
             # The same refresh the style route makes, so Original here is
             # the sheet the dashboard shows as Original.

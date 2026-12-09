@@ -87,14 +87,24 @@ def _sheet(world_dir: str, source: str,
         raise ValueError(f"Choose a map for the page: {', '.join(SOURCES)}")
     stem, ext = os.path.splitext(SOURCES[source][1])
     folder = os.path.join(world_dir, "projection_sources")
+    from .presentation import load_presentation
+    redrawable = source in {"relief", "biomes"}
+    follow_look = redrawable and "planet_palette" in load_presentation(world_dir)
     for scale in ("@4x", "@3x", "@2x", "@1x", ""):
         path = os.path.join(folder, f"{stem}{scale}{ext}")
         if os.path.isfile(path):
             break
     else:
-        raise FileNotFoundError(
-            "This world has no clean copy of that map to build a page on. "
-            "Redraw its maps from saved fields first.")
+        if not follow_look:
+            raise FileNotFoundError(
+                "This world has no clean copy of that map to build a page on. "
+                "Redraw its maps from saved fields first.")
+    if redrawable:
+        from .upsample import _read_scaled_metadata, render_scaled_source
+        records = _read_scaled_metadata(path).get("dependencies", []) if scale else []
+        follow_look |= any("planet_palette" in record for record in records)
+    if follow_look:
+        path = render_scaled_source(world_dir, source, int(scale[1]) if scale else 1)
     with Image.open(path) as image:
         image.load()
         sheet = image.convert("RGB")
