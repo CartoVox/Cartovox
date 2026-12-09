@@ -338,6 +338,11 @@ def test_ring_system_shared_story_eclipses_search_and_sheet(atlas_page, atlas_se
         open_world = page.locator('#generation-modal.is-revealed #btn-view-generated-world')
         open_world.wait_for(timeout=300_000)
         assert (world_dir / 'ring_system_story.json').is_file()
+        from tests.test_structured_lore_editors import _save_structured
+        for rid, title in [('ring-1', 'Ember Court'), ('ring-2', 'Azure Court')]:
+            _save_structured(str(world_dir / 'rings' / rid), 'court', title,
+                             {'kind': 'pantheon', 'deities': []})
+
 
         # 2. Open on World map, verify Shared story card facts & system sheet export.
         open_world.click()
@@ -426,6 +431,28 @@ def test_ring_system_shared_story_eclipses_search_and_sheet(atlas_page, atlas_se
         clipped_almanac = scan(page)
         assert not clipped_almanac, format_rows(clipped_almanac)
         almanac.locator('[data-panel-close]').click()
+
+        # Browsing another ring's dossier does not move the map. Editing its
+        # chart selects that ring even when the neighbour owns the same slug.
+        from compendium_helpers import open_gazetteer_entry
+        system_path = world_dir / 'ring_system.json'
+        first = json.loads(system_path.read_bytes())['active_ring_id']
+        other, title = ('ring-1', 'Ember Court') if first == 'ring-2' else ('ring-2', 'Azure Court')
+        untouched = world_dir / 'rings' / first / 'lore_overrides.json'
+        before = untouched.read_bytes()
+        open_gazetteer_entry(page, f'ring:{other}:lore:note:court', title)
+        expect(page.locator('.gazetteer-article header')).to_contain_text(title)
+        assert json.loads(system_path.read_bytes())['active_ring_id'] == first
+        page.locator('#gazetteer-more-button').click()
+        page.locator('[data-gazetteer-action="edit"]').click()
+        expect(page.locator('#ls-title')).to_have_value(title, timeout=60000)
+        assert json.loads(system_path.read_bytes())['active_ring_id'] == other
+        page.locator('#ls-summary').fill('At the dusk court.')
+        page.locator('#ls-save').click()
+        expect(page.locator('#lore-structured-editor')).to_be_hidden(timeout=30000)
+        saved = json.loads((world_dir / 'rings' / other / 'lore_overrides.json').read_bytes())
+        assert saved['note_meta']['court']['structured']['summary'] == 'At the dusk court.'
+        assert untouched.read_bytes() == before
     finally:
         atlas_page.leave()
         if world_dir.exists():

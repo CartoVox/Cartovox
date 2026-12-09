@@ -485,7 +485,7 @@
 
     /* A tongue's pictures: its script, folded away until wanted, and the
        family of tongues it belongs to. Each downloads as SVG for a handout. */
-    function tongueFiguresHtml(rows) {
+    function tongueFiguresHtml(rows, ringId) {
       const items = (rows || []).map(row => ({ ...row, src: tongueFigureSrc(row.kind, row.tongue) }))
         .filter(row => row.src);
       // The script opens the tongue's studio (tongue-studio.js): its font,
@@ -493,7 +493,7 @@
       const studio = row => {
         const world = /\/api\/worlds\/([^/]+)\/tongues\//.exec(row.src || '')?.[1];
         if (row.kind !== 'script' || !world) return '';
-        return ` <button type="button" class="btn btn-ghost btn-sm" data-tongue-studio="${esc(row.tongue)}" data-tongue-studio-world="${esc(decodeURIComponent(world))}" data-tongue-studio-label="${esc(row.label || '')}" data-i18n="Font, signs and grammar">Font, signs and grammar</button>`;
+        return ` <button type="button" class="btn btn-ghost btn-sm" data-tongue-studio="${esc(row.tongue)}"${ringId ? ` data-tongue-studio-ring="${esc(ringId)}"` : ''} data-tongue-studio-world="${esc(decodeURIComponent(world))}" data-tongue-studio-label="${esc(row.label || '')}" data-i18n="Font, signs and grammar">Font, signs and grammar</button>`;
       };
       return items.map(row => `<details class="ms-section" data-ms-section="tongue-${esc(row.kind)}"${row.kind === 'tree' ? ' open' : ''}><summary>${esc(row.title)}</summary><figure class="ms-figure ms-tongue-figure"><img src="${esc(row.src)}" alt="${esc(row.title)}" loading="lazy"><figcaption>${esc(row.note || '')} <a class="btn btn-ghost btn-sm" href="${esc(row.src)}" download="${esc(row.file || 'tongue.svg')}" data-i18n="Download SVG">Download SVG</a>${studio(row)}</figcaption></figure></details>`).join('');
     }
@@ -683,7 +683,7 @@
       parts.push(lexiconHtml(dossier.lexicon));
       parts.push(personNamesHtml(dossier));
       parts.push(sayHtml(dossier));
-      parts.push(tongueFiguresHtml(dossier.tongue_figures));
+      parts.push(tongueFiguresHtml(dossier.tongue_figures, dossier.ring_id));
       parts.push(figuresHtml(dossier.figures));
       parts.push(pagesHtml(dossier.pages));
       parts.push(attachmentsHtml(dossier.attachments));
@@ -1523,6 +1523,21 @@
        the keyboard opens with Enter, Space or the down arrow and walks with
        the arrows (moreKeys). Each item keeps its data-gazetteer-action, so
        onClick handles it wherever it sits. */
+    function sheetEntryId(id) {
+      return String(id || '').replace(/^ring:[^:]+:/, '');
+    }
+
+    // Looking at a cross-ring dossier is read-only. Select its sheet when an
+    // author actually opens a tool that works with the active ring's files.
+    async function editOnSheet(dossier, action) {
+      const worldId = view.worldId;
+      if (dossier.ring_id && !await globalThis.AtlasFlatWorldMap?.instance?.switchRing(dossier.ring_id, worldId)) {
+        announce('error', t('Could not switch to that ring.'));
+        return;
+      }
+      if (state.activeWorldId === worldId) action(worldId, sheetEntryId(dossier.id));
+    }
+
     function pageActionsHtml(dossier) {
       // Out of the Tab order: the arrows walk the menu (moreKeys).
       const item = 'role="menuitem" tabindex="-1" class="gazetteer-more-item"';
@@ -1550,8 +1565,8 @@
         /^realms:/.test(dossier.id || '') && view.worldId && globalThis.AtlasRealmDashboard ? `<button type="button" ${item} data-gazetteer-action="realm-dashboard" title="${escapeHtml(t('Its people, harvest and army, trade, and how its speech shifts from town to town'))}">${escapeHtml(t('Realm dashboard'))}</button>` : '',
         /^(realms|cities):/.test(dossier.id || '') && view.worldId ? `<button type="button" ${item} data-gazetteer-action="foodways" data-format="md" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (Markdown)'))}</button>
           <button type="button" ${item} data-gazetteer-action="foodways" data-format="pdf" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (PDF)'))}</button>` : '',
-        /^(characters|cities):/.test(dossier.id || '') && view.worldId && globalThis.AtlasPropsStudio ? `<button type="button" ${item} data-gazetteer-action="props" title="${escapeHtml(dossier.id.startsWith('characters:') ? t('A wanted poster or a warrant for this character, printed from the world') : t('A broadsheet, charter or GM screen for this town, printed from the world'))}">${escapeHtml(t('Make a prop'))}</button>` : '',
-        /^(characters|realms):/.test(dossier.id || '') && view.worldId && globalThis.AtlasTokenComposer ? `<button type="button" ${item} data-gazetteer-action="token-composer" title="${escapeHtml(t('Compose a round token or wax-seal medallion for this page'))}">${escapeHtml(t('Token & medallion'))}</button>` : '',
+        ['characters', 'cities'].includes(dossier.kind) && view.worldId && globalThis.AtlasPropsStudio ? `<button type="button" ${item} data-gazetteer-action="props" title="${escapeHtml(dossier.kind === 'characters' ? t('A wanted poster or a warrant for this character, printed from the world') : t('A broadsheet, charter or GM screen for this town, printed from the world'))}">${escapeHtml(t('Make a prop'))}</button>` : '',
+        ['characters', 'realms'].includes(dossier.kind) && view.worldId && globalThis.AtlasTokenComposer ? `<button type="button" ${item} data-gazetteer-action="token-composer" title="${escapeHtml(t('Compose a round token or wax-seal medallion for this page'))}">${escapeHtml(t('Token & medallion'))}</button>` : '',
         RULE,
         `<button type="button" ${item} data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>`,
       ].filter(Boolean)
@@ -2135,13 +2150,15 @@
         } else if (kind === 'child-map' && view.dossier?.child_map && typeof openChildMap === 'function') {
           openChildMap(view.dossier.child_map.region_id, view.dossier.child_map.name, action);
         } else if (kind === 'edit' && view.dossier?.edit && typeof editEntry === 'function') {
-          editEntry(view.dossier.edit, view.dossier);
+          const dossier = view.dossier;
+          editOnSheet(dossier, () => editEntry(dossier.edit, dossier));
         } else if (kind === 'describe-realms' && typeof openDescribeAll === 'function') {
           openDescribeAll('realms');
         } else if (kind === 'nations' && typeof openNations === 'function') {
           openNations();
         } else if (kind === 'write-lore' && loreTarget(view.dossier)) {
-          writeLore({ id: view.dossier.id, name: view.dossier.name || view.dossier.id });
+          const dossier = view.dossier;
+          editOnSheet(dossier, (_world, id) => writeLore({ id, name: dossier.name || id }));
         } else if (kind === 'manuscript' && view.dossier && typeof openInManuscript === 'function') {
           openInManuscript(view.dossier.id);
         } else if ((kind === 'climate-chart' || kind === 'almanac') && view.dossier?.location) {
@@ -2166,21 +2183,24 @@
         } else if (kind === 'foodways' && view.dossier && view.worldId) {
           downloadFoodways(action.dataset.format === 'md' ? 'md' : 'pdf');
         } else if (kind === 'props' && view.dossier && view.worldId) {
-          const character = String(view.dossier.id).startsWith('characters:');
-          globalThis.AtlasPropsStudio?.open({
-            document: doc, fetch: request, worldId: view.worldId,
-            kind: character ? 'wanted' : 'broadsheet',
-            ...(character ? { subject: `character:${String(view.dossier.id).slice(11)}` }
-              : { place: String(view.dossier.id).replace(/^cities:/, '') }),
+          const dossier = view.dossier;
+          editOnSheet(dossier, (worldId, id) => {
+            const key = id.slice(id.indexOf(':') + 1);
+            const character = dossier.kind === 'characters';
+            globalThis.AtlasPropsStudio?.open({
+              document: doc, fetch: request, worldId, kind: character ? 'wanted' : 'broadsheet',
+              ...(character ? { subject: `character:${key}` } : { place: key }),
+            });
           });
         } else if (kind === 'token-composer' && view.dossier && view.worldId) {
-          const isRealm = String(view.dossier.id).startsWith('realms:');
-          globalThis.AtlasTokenComposer?.open({
-            worldId: view.worldId,
-            subjectKind: isRealm ? 'realm' : 'character',
-            subjectKey: (isRealm && view.dossier.edit?.id) || view.dossier.id.slice(view.dossier.id.indexOf(':') + 1),
-            subjectName: view.dossier.name || '',
-            contentKind: isRealm ? 'realm_arms' : 'monogram',
+          const dossier = view.dossier;
+          editOnSheet(dossier, (worldId, id) => {
+            const isRealm = dossier.kind === 'realms';
+            globalThis.AtlasTokenComposer?.open({
+              worldId, subjectKind: isRealm ? 'realm' : 'character',
+              subjectKey: (isRealm && dossier.edit?.id) || id.slice(id.indexOf(':') + 1),
+              subjectName: dossier.name || '', contentKind: isRealm ? 'realm_arms' : 'monogram',
+            });
           });
         } else if (kind === 'make-capital') {
           makeCapital(action);
@@ -2646,11 +2666,19 @@
       if (!worldId || !id || !editor?.open) return false;
       const index = await loadIndex();
       if (worldId !== state.activeWorldId) return false;
-      const entryId = /^(cities|realms|tongues):/.test(id) ? id
-        : index?.entries.find(row => row.kind === 'realms' && row.lore_id === id)?.id;
-      if (!entryId) return false;
-      await editor.open({worldId, id: entryId, index, section, from,
-        dossier: view.entryId === entryId ? view.dossier : null});
+      const activeRing = state.activeWorldData?.ring_system?.active_ring_id;
+      const resolved = /^(ring:|cities:|realms:|tongues:)/.test(id) ? id
+        : index?.entries.find(row => row.kind === 'realms' && row.lore_id === id
+          && (!row.ring_id || row.ring_id === activeRing))?.id;
+      if (!resolved) return false;
+      const ringId = /^ring:([^:]+):/.exec(resolved)?.[1] || activeRing;
+      if (ringId && !await globalThis.AtlasFlatWorldMap?.instance?.switchRing(ringId, worldId)) {
+        announce('error', t('Could not switch to that ring.'));
+        return false;
+      }
+      if (worldId !== state.activeWorldId) return false;
+      await editor.open({worldId, id: sheetEntryId(resolved), ringId, index: ringId ? null : index, section, from,
+        dossier: !ringId && view.entryId === resolved ? view.dossier : null});
       return true;
     }
 

@@ -752,11 +752,13 @@
      panel) opens the studio: the button names the tongue, the world and
      the tongue's name. */
   if (typeof document !== 'undefined' && document.addEventListener) {
-    document.addEventListener('click', event => {
+    document.addEventListener('click', async event => {
       const button = event.target?.closest?.('[data-tongue-studio]');
       if (!button) return;
       event.preventDefault();
-      open({ worldId: button.dataset.tongueStudioWorld, tongue: button.dataset.tongueStudio,
+      const { tongueStudioRing: ring, tongueStudioWorld: worldId } = button.dataset;
+      if (ring && !await globalThis.AtlasFlatWorldMap?.instance?.switchRing(ring, worldId)) return;
+      open({ worldId, tongue: button.dataset.tongueStudio,
         label: button.dataset.tongueStudioLabel || '' });
     });
   }

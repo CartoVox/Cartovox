@@ -379,10 +379,11 @@
       if (putAway) el('btn-toggle-flat-world')?.focus?.({ preventScroll: true });
     }
 
-    async function selectRing(ringId) {
-      if (!open() || !world?.id || switchingRing) return;
+    async function selectRing(ringId, expectedWorld = world?.id) {
+      if (!open() || !world?.id || world.id !== expectedWorld || switchingRing) return false;
       const system = card?.ring_system || world?.ring_system;
-      if (!system || system.active_ring_id === ringId) return;
+      if (!system) return false;
+      if (system.active_ring_id === ringId) return true;
       switchingRing = true;
       renderRingPicker();
       const targetWorldId = world.id;
@@ -397,8 +398,9 @@
           status(say(body.i18n?.error, body.error) || t('Could not switch to that ring.'), 'error');
           return;
         }
-        if (world?.id !== targetWorldId) return;
+        if (world?.id !== targetWorldId) return false;
         await bridge()?.reloadWorld?.(targetWorldId);
+        return world?.id === targetWorldId && (card?.ring_system || world?.ring_system)?.active_ring_id === ringId;
       } catch (_error) {
         status(t('Could not switch to that ring.'), 'error');
       } finally {

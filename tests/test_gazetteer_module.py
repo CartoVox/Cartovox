@@ -521,3 +521,33 @@ def test_dossier_arms_fact_uses_the_readers_blazon():
         return gazetteer.renderers({}).infoboxHtml(dossier);
     """)
     assert "W polu błękitnym." in result and "Azure." not in result
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_cross_ring_token_door_uses_the_entrys_ring_and_local_key():
+    result = _run(DOSSIER + HARNESS + """
+        Object.assign(dossier, {id:'ring:outer:characters:writer-7', kind:'characters',
+                                ring_id:'outer', name:'Twins', pages:[]});
+        state.activeWorldData = {ring_system:{active_ring_id:'inner'}};
+        const opened = [];
+        let allowSwitch = false;
+        global.AtlasFlatWorldMap = {instance: {switchRing: async id => {
+          if (allowSwitch) state.activeWorldData.ring_system.active_ring_id = id;
+          return allowSwitch;
+        }}};
+        global.AtlasTokenComposer = {open: ({subjectKey, subjectName}) =>
+          opened.push([state.activeWorldData.ring_system.active_ring_id, subjectKey, subjectName])};
+        controller.init();
+        await controller.show('cities:C1');
+        const available = content.innerHTML.includes('data-gazetteer-action="token-composer"');
+        const action = {dataset:{gazetteerAction:'token-composer'}};
+        function click() {
+          content.onclick({target:{closest: sel => sel === '[data-gazetteer-action]' ? action : null}});
+        }
+        click(); await new Promise(r => setImmediate(r));
+        const afterFailure = opened.length;
+        allowSwitch = true;
+        click(); await new Promise(r => setImmediate(r));
+        return {available, afterFailure, opened};
+    """)
+    assert result == {"available": True, "afterFailure": 0, "opened": [["outer", "writer-7", "Twins"]]}

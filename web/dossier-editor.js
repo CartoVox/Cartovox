@@ -98,7 +98,7 @@
     return saved;
   }
 
-  async function open({worldId, id, dossier, index, section = '', from, sheet, onSave}) {
+  async function open({worldId, id, ringId = '', dossier, index, section = '', from, sheet, onSave}) {
     if (!worldId || !id || !/^(cities|realms|tongues):/.test(id)) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'society-dialog dossier-editor';
@@ -125,9 +125,10 @@
     const api = '/api/worlds/' + encodeURIComponent(worldId);
     status.textContent = t('Reading the world…');
     try {
+      const ring = ringId ? 'ring=' + encodeURIComponent(ringId) : '';
       const [page, catalog, baseline] = await Promise.all([
-        dossier?.page_fields ? dossier : read(api + '/gazetteer/entry?id=' + encodeURIComponent(id) + '&edit=1'),
-        index || read(api + '/gazetteer'), read(api + '/lore_overrides'),
+        dossier?.page_fields ? dossier : read(api + '/gazetteer/entry?id=' + encodeURIComponent(id) + '&edit=1' + (ring ? '&' + ring : '')),
+        index || read(api + '/gazetteer' + (ring ? '?' + ring : '')), read(api + '/lore_overrides'),
       ]);
       if (!dialog.open) return;
       const fields = say(page).page_fields;
