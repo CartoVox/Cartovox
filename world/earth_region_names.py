@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 from functools import lru_cache
+from typing import NamedTuple
 
 import numpy as np
 
@@ -18,14 +19,40 @@ KINDS = {"ranges": "range", "deserts": "desert", "waters": "sea", "oceans": "oce
 WATER = {"waters", "oceans", "lakes", "rivers"}
 
 
-@lru_cache(maxsize=1)
-def reference():
+class Reference(NamedTuple):
+    names: dict
+    kinds: dict
+    masks: dict
+    digest: str
+    summits: tuple = ()
+
+
+@lru_cache(maxsize=2)
+def reference(mode="named"):
     source = _asset("earth-physical-names.npz")
     with np.load(io.BytesIO(source), allow_pickle=False) as data:
         names = json.loads(str(data["names"]))
         kinds = json.loads(str(data["kinds"])) if "kinds" in data else {}
         masks = {key: data[key] for key in names if key in KINDS and key in data.files}
-    return names, kinds, masks, hashlib.sha256(source).hexdigest()
+    digest = hashlib.sha256(source).hexdigest()
+    if mode != "observed":
+        return Reference(names, kinds, masks, digest)
+    # K5c's verified archive carries the surveyed lakes and named rivers
+    # used for Observed Earth. Keep additional RD30 terrain layers.
+    from .observed_earth import MANIFEST, open_bundle
+    manifest = json.loads(_asset(MANIFEST))
+    with open_bundle() as data:
+        surveyed = json.loads(str(data["feature_names"]))
+        for key, labels in surveyed.items():
+            if key in KINDS and key in data:
+                masks[key] = data[key]
+                # The two bundles number the same names independently.
+                by_name = dict(zip(names.get(key, ()), kinds.get(key, ())))
+                kinds[key] = [by_name.get(label) for label in labels]
+                names[key] = labels
+        summits = tuple(json.loads(str(data["summits"])))
+        masks.pop("peaks", None)
+    return Reference(names, kinds, masks, digest + manifest["bundle"]["sha256"], summits)
 
 
 def location_features(ground, host_names, mode, source=None):
@@ -37,7 +64,8 @@ def location_features(ground, host_names, mode, source=None):
     from .biomes import BIOME_INDEX, DESERT_CLASSES
     from .continent_features import interior_cell
 
-    names, kinds, masks, _digest = source or reference()
+    source = source or reference(mode)
+    names, kinds, masks = source.names, source.kinds, source.masks
     dry = np.isin(ground.world.get("biome_id"), [BIOME_INDEX[k] for k in DESERT_CLASSES])
     evidence = {"rivers": ground.river, "lakes": ground.lake, "deserts": dry & ground.dry}
     features = []
@@ -53,7 +81,7 @@ def location_features(ground, host_names, mode, source=None):
             if not label:
                 continue
             name = names[bucket][label]
-            if simulated and name not in matched:
+            if not name or simulated and name not in matched:
                 continue
             inside = ids == label
             if simulated:
@@ -77,9 +105,18 @@ def location_features(ground, host_names, mode, source=None):
                 if category in ("bay", "strait", "sound", "plateau", "peninsula", "gorge", "valley"):
                     kind = category
             features.append({"id": f"earth-{bucket}-{label}", "kind": kind, "name": name,
+                             "source": ("HydroLAKES / Natural Earth" if mode == "observed" and bucket == "lakes"
+                                        else "Natural Earth"),
                              "group": "water" if bucket in WATER else "land",
                              "at": ground.fraction(r, c), "latlon": list(ground.latlon(r, c)),
                              "cell": ground.finest_cell(r, c), "size_cells": len(cells)})
+    for index, (lon, lat, name) in enumerate(source.summits):
+        cell = ground.cell_of(lat, lon)
+        if cell is None or not ground.inside[cell] or not name:
+            continue
+        features.append({"id": f"earth-summit-{index}", "kind": "peak", "name": name,
+                         "group": "land", "source": "Natural Earth", "at": ground.fraction(*cell),
+                         "latlon": [lat, lon], "cell": ground.finest_cell(*cell), "size_cells": 1})
     features.sort(key=lambda row: (-row["size_cells"], row["id"]))
     for rank, row in enumerate(features, 1):
         row["rank"] = rank

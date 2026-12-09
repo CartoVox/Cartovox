@@ -8,7 +8,7 @@ from world import region_gazetteer
 
 def test_real_landmark_is_searchable_and_opens_its_region_card(monkeypatch):
     feature = {"id": "earth-ranges-1", "name": "Alps", "kind": "range", "rank": 1,
-               "group": "land", "at": [.5, .25], "latlon": [46.5, 10.]}
+               "source": "Natural Earth", "group": "land", "at": [.5, .25], "latlon": [46.5, 10.]}
     record = {"earth_features": [feature], "places": [], "divisions": [],
               "frame": {"height": 20, "width": 40}}
     monkeypatch.setattr(region_gazetteer.rp, "read", lambda *_: record)
@@ -21,7 +21,7 @@ def test_real_landmark_is_searchable_and_opens_its_region_card(monkeypatch):
 
 
 def test_clipped_reference_and_simulated_coincidence():
-    from world.earth_region_names import location_features
+    from world.earth_region_names import Reference, location_features
     from world.biomes import BIOME_INDEX
     h, w = 6, 12
     lat, lon = np.meshgrid(90 - (np.arange(h) + .5) * 180 / h,
@@ -37,7 +37,7 @@ def test_clipped_reference_and_simulated_coincidence():
                              world={"biome_id": np.full((h, w), BIOME_INDEX["hot_desert"])},
                              fraction=lambda r,c: [c/w,r/h], finest_cell=lambda r,c:[r,c],
                              latlon=lambda r,c:(lat[r,c],lon[r,c]))
-    source = ({b: ["", n] for b,n in (("rivers","Nile"),("ranges","Alps"),("lakes","Victoria"),
+    source = Reference({b: ["", n] for b,n in (("rivers","Nile"),("ranges","Alps"),("lakes","Victoria"),
                                         ("deserts","Sahara"))}, {},
               {b: mask for b in ("rivers","ranges","lakes","deserts")}, "test")
     host = {"rivers": {"R1":"Nile"}, "lakes": {"L1":"Victoria"}, "deserts": {"D1":"Sahara"}}

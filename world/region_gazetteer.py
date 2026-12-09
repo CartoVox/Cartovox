@@ -262,7 +262,7 @@ def dossier(world_dir: str, rid: str, feature_id: str, level: str = "standard") 
     for feature in record.get("earth_features", ()):
         if feature["id"] == feature_id:
             return {**feature, "region": rid, "type": "feature",
-                    "naming": {"name": feature["name"], "named_by": "Natural Earth"},
+                    "naming": {"name": feature["name"], "named_by": feature["source"]},
                     "data": {}, "holds": [], "nearest_places": []}
     place = rp.place_of(record, feature_id)
     if place is not None:

@@ -89,7 +89,11 @@ def test_real_earth_europe_from_create(atlas_page, monkeypatch):
     expect(card.locator('[data-earth-box]')).to_be_hidden()
 
     # Every language keeps the region menu and both tiers whole, not clipped.
-    for language in ('de', 'es', 'fr', 'pl', 'pt', 'en'):
+    for index, language in enumerate(('de', 'es', 'fr', 'pl', 'pt', 'en')):
+        atlas_page.set_theme('dark' if index % 2 else 'light')
+        page.emulate_media(reduced_motion='reduce' if index % 2 else 'no-preference')
+        page.evaluate("surface => atlasAppSettings.set({workspace:{surface}})",
+                      'everything' if index % 2 else 'essentials')
         page.evaluate("lang => atlasAppSettings.set({appearance:{language:lang}})", language)
         expect(page.locator('html')).to_have_attribute('lang', language)
         europe = select.locator('option[value="europe"]')
