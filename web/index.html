@@ -5277,7 +5277,7 @@
                       <button id="btn-lighting-preset" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply mood" data-i18n-attrs="title" title="Set the scene lighting to match the chosen mood.">Apply mood</button>
                       <label data-i18n="Use lighting layer"><input id="render-lighting-enabled" type="checkbox"> Use lighting layer</label>
                     </div>
-                    <details id="render-lighting-atmosphere"><summary data-i18n="Fine-tune overall darkness">Fine-tune overall darkness</summary>
+                    <details id="render-lighting-atmosphere" data-field-tip="Set {field} for the shadows across the entire scene."><summary data-i18n="Fine-tune overall darkness">Fine-tune overall darkness</summary>
                       <div class="render-row">
                         <label data-i18n="Darkness (0–0.95)">Darkness (0–0.95) <input id="render-lighting-darkness" type="number" min="0" max="0.95" step="0.001" value="0.45"></label>
                         <label data-i18n="Shadow colour">Shadow colour <input id="render-lighting-shade" type="color" value="#172033"></label>
@@ -5291,7 +5291,7 @@
                       <button id="btn-light-duplicate" type="button" class="btn btn-ghost btn-sm" data-i18n="Duplicate selected light" data-i18n-attrs="title" title="Add another light with the selected light’s settings.">Duplicate selected light</button>
                       <button id="btn-light-remove" type="button" class="text-btn" data-i18n="Remove selected light" data-i18n-attrs="title" title="Remove the selected light source from the scene.">Remove selected light</button>
                     </div>
-                    <details id="render-light-details"><summary data-i18n="Selected light position and look">Selected light position and look</summary>
+                    <details id="render-light-details" data-field-tip="Set {field} for the selected light in the scene’s lighting layer."><summary data-i18n="Selected light position and look">Selected light position and look</summary>
                       <div class="render-row">
                         <label data-i18n="Light name">Light name <input id="render-light-name" maxlength="80" value="Light"></label>
                         <label data-i18n="Light colour">Light colour <input id="render-light-color" type="color" value="#ffd58a"></label>
@@ -5305,7 +5305,7 @@
                     </details>
                     <p id="render-lighting-status" class="side-note" role="status"></p>
                   </details>
-                  <details id="render-reference-controls" data-disabled-hint="Import a reference map image first."><summary data-i18n="Reference map image">Reference map image</summary>
+                  <details id="render-reference-controls" data-field-tip="Set {field} for the selected reference image before applying its placement." data-disabled-hint="Import a reference map image first."><summary data-i18n="Reference map image">Reference map image</summary>
                     <p class="side-note" data-i18n="A full-detail image to trace, saved with the map.">A full-detail image to trace, saved with the map.</p>
                     <label data-i18n="Import reference map">Import reference map <input id="render-reference-import" type="file" accept="image/png,image/jpeg"></label>
                     <label data-i18n="Add another reference map">Add another reference map <input id="render-reference-add" type="file" accept="image/png,image/jpeg" disabled></label>
@@ -5344,7 +5344,7 @@
                     <p class="side-note" data-i18n="Up to six images, 8 MiB and 8,192 px per side each.">Up to six images, 8 MiB and 8,192 px per side each.</p>
                   </details>
                   <div id="render-object-viewport"><svg id="render-object-canvas" viewBox="0 0 1000 500" tabindex="0" role="application" aria-label="Map decoration canvas. Arrow keys nudge the selected objects, Shift for larger steps, Delete removes them, Enter finishes a drawing and Escape cancels it." aria-describedby="render-drawing-status render-transform-help render-transform-status" data-i18n-attrs="aria-label"></svg></div>
-                  <div id="render-reference-alignment" hidden>
+                  <div id="render-reference-alignment" data-field-tip="Set {field} when matching landmarks in the reference image to the world map." hidden>
                     <div id="render-reference-geographic-inputs" hidden>
                       <div class="render-row">
                         <label data-i18n="Destination latitude">Destination latitude <input id="render-reference-latitude" type="number" min="-90" max="90" step="0.001" value="0"></label>
@@ -5464,7 +5464,7 @@
                       <p class="side-note" data-i18n="A copy stays linked to its saved structure and can follow its changes.">A copy stays linked to its saved structure and can follow its changes.</p>
                       <label data-i18n="Linked copy">Linked copy <select id="structure-links-list" size="4"></select></label>
                       <p id="structure-links-info"></p>
-                      <div class="render-row">
+                      <div class="render-row" data-field-tip="Set {field} for this linked copy before applying the changes to it.">
                         <label data-i18n="Across (%)">Across (%) <input id="structure-link-x" type="number" min="0" max="100" step="0.001"></label>
                         <label data-i18n="Down (%)">Down (%) <input id="structure-link-y" type="number" min="0" max="100" step="0.001"></label>
                         <label data-i18n="Copy size (%)">Copy size (%) <input id="structure-link-scale" type="number" min="10" max="400" step="0.001"></label>
@@ -5523,7 +5523,7 @@
                     <p class="side-note" data-i18n="Copy the active object’s style, then select what to restyle.">Copy the active object’s style, then select what to restyle.</p>
                     <div class="render-row"><button id="btn-style-copy" type="button" class="btn btn-ghost btn-sm" data-i18n="Copy active object style" data-i18n-attrs="title" title="Copy the active object’s style, then select what to restyle.">Copy active object style</button><button id="btn-style-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear copied style" data-i18n-attrs="title" title="Discard the style you copied for reuse on other objects.">Clear copied style</button></div>
                     <p id="render-style-source" role="status"></p>
-                    <fieldset><legend data-i18n="Style properties to paste">Style properties to paste</legend>
+                    <fieldset data-field-tip="Include {field} when previewing and applying the copied style to the selection."><legend data-i18n="Style properties to paste">Style properties to paste</legend>
                       <label data-i18n="Colours (ink and fill)"><input id="render-style-colors" type="checkbox" checked> Colours (ink and fill)</label>
                       <label data-i18n="Line width, pattern, ends and corners"><input id="render-style-lines" type="checkbox" checked> Line width, pattern, ends and corners</label>
                       <label data-i18n="Object opacity"><input id="render-style-opacity" type="checkbox" checked> Object opacity</label>
