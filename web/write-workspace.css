@@ -247,6 +247,10 @@ body.write-workspace-ready {
   box-shadow: 0 14px 34px color-mix(in srgb, var(--shadow-ink) 34%, transparent);
 }
 
+:where(body.write-workspace-ready) #tab-manuscript .write-menu .write-sheet-close {
+  display: none;
+}
+
 :where(body.write-workspace-ready) #tab-manuscript .write-more .write-menu-body {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -786,6 +790,12 @@ body.write-workspace-ready {
 
   :where(body.write-workspace-ready) #tab-manuscript .write-strip-identity {
     flex: 0 0 auto;
+  }
+
+  :where(body.write-workspace-ready) #tab-manuscript .write-menu:not(.is-inline) .write-sheet-close {
+    display: block;
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 
   /* A menu anchored to its trigger runs off a phone's edge; here it is a

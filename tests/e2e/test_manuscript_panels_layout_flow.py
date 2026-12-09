@@ -115,3 +115,22 @@ def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, a
     expect(page.locator('#manuscript-plan-pov')).to_have_value('Mara')
     expect(page.locator('#write-chapters-toggle')).to_have_attribute(
         'aria-expanded', 'false' if atlas_page.viewport['name'] == 'compact' else 'true')
+
+
+@pytest.mark.viewports('compact', reason='bottom sheets can cover their own triggers on a phone')
+def test_can_dismiss_compact_book_tools_without_choosing_an_action(atlas_page):
+    page = atlas_page.page
+    book = "Pocket notebook"
+    _book(atlas_page, book)
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option(book)
+    menu = page.locator('#write-book-menu')
+    trigger = menu.locator(':scope > summary')
+    trigger.click()
+    close = menu.get_by_role('button', name='Close', exact=True)
+    expect(close).to_be_in_viewport()
+    close.click()
+    expect(trigger).to_be_focused()
+    expect(menu.locator('.write-menu-body')).to_be_hidden()
+    expect(page.locator('#manuscript-editor-pane .manuscript-prose')).to_contain_text('The lantern swung.')

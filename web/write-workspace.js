@@ -133,6 +133,16 @@
         if (hint) summary.title = t(hint);
         if (body) body.classList.add('write-menu-body');
         else body = element('div', 'write-menu-body');
+        const close = element('button', 'btn btn-ghost btn-sm write-sheet-close', t('Close'));
+        close.type = 'button';
+        close.dataset.i18n = 'Close';
+        close.dataset.tip = 'Dismiss this menu and return to its button.';
+        close.dataset.i18nAttrs = 'data-tip';
+        body.prepend(close);
+        listen(close, 'click', () => {
+          details.open = false;
+          summary.focus();
+        });
         details.append(summary, body);
         // A menu closes when it is used: the control the author just chose
         // often puts something else on screen, and a popover left open sits
