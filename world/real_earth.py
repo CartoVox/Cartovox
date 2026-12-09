@@ -1,4 +1,4 @@
-"""The offline Earth foundation for Create and Discover."""
+"""The offline Earth foundation for the two choices on Create."""
 import io
 
 from .planet_comparison import EARTH
@@ -12,6 +12,11 @@ PLANET = {
     "surface_pressure_bar": EARTH["surface_pressure_bar"], "star_luminosity_solar": 1.0,
     "star_mass_solar": 1.0, "orbital_distance_au": 1.0, "glacial_history_strength": 1.0,
 }
+
+
+def planet_settings(mode):
+    """Measured geography has no generated skylands or magical anomalies."""
+    return {**PLANET, "fantasy_enabled": False} if mode == "observed" else dict(PLANET)
 
 
 def _asset(filename):

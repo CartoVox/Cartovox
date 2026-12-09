@@ -1457,7 +1457,7 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
     """Build the packaged Earth ground with the ordinary saved-world job."""
     import secrets
     from world.low_memory import normalize, validate_run
-    from world.real_earth import PLANET, build_cost, foundation
+    from world.real_earth import build_cost, foundation, planet_settings
     tier = body.get("tier")
     mode = body.get("earth_mode", "simulated")
     if mode not in ("simulated", "observed"):
@@ -1474,7 +1474,7 @@ def post_real_earth(body: Body, context: Context) -> JsonResponse:
     checked = precheck(body, estimate)
     if checked is not None:
         return checked
-    request = {"tier": tier, "atlas": False, "overrides": PLANET, "memory_profile": profile,
+    request = {"tier": tier, "atlas": False, "overrides": planet_settings(mode), "memory_profile": profile,
                "seed": body.get("seed", secrets.randbelow(2**31)), "name": body.get("name", "Earth"),
                "atlas_options": {"projection": "equirectangular"}}
     return post_generate(request, context, terrain=foundation(names, mode),

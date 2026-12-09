@@ -70,6 +70,7 @@ def test_routes_build_on_the_same_ground_and_real_planet(tmp_path, monkeypatch, 
     assert cfg.terrain_ground == 'as_supplied' and cfg.terrain_source_sea_level_m == cfg.sea_level_m == 0
     assert (cfg.radius_km, cfg.axial_tilt_deg, cfg.day_length_hours) == (6371, 23.44, 24)
     assert cfg.civilisation == 'full' and cfg.glaciation_enabled and cfg.glacial_history_strength == 1
+    assert cfg.fantasy_enabled == (mode != "observed")
     assert earth_reference.is_earthlike(cfg)
     assert spec.world_brief is None and spec.nation_brief is None
 
