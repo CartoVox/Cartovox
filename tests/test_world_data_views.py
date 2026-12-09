@@ -13,13 +13,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_compendium_chart_callback_reaches_the_real_chart_controller():
+    # UF20: the World reference page mounts the chart controller itself; the
+    # composition still reaches the real module, which says a world is needed.
     result = run_app_section('compendium-content', """
       window.AtlasWorldCharts=webModule('world-charts.js');
-      let config;services.codexContentDomain={};elements.dossierContent={};
-      window.AtlasCodexBrowser={create:options=>{config=options;return {};}};
-      section.composeCodexBrowserDomain();await config.renderCharts();
-      return {html:elements.dossierContent.innerHTML};
+      window.AtlasWorldFacts={instance:{renderCompendium:()=>null}};
+      const host={innerHTML:''};let section_rendered=null;
+      window.AtlasWorldReference={create:options=>({render:(chosen)=>{
+        section_rendered=chosen;options.renderCharts(host);return null;}})};
+      services.codexBrowserDomain={renderMarkdown:()=>{},};
+      services.codexRenameDomain={decorate:()=>0};
+      elements.dossierContent={};
+      section.renderWorldReference({dossierMarkdown:'# World'});
+      return {section:section_rendered,html:host.innerHTML};
     """)
+    assert result['section'] == 'charts'
     assert result['html'] == '<p data-i18n="Open a world to see its data.">Open a world to see its data.</p>'
 
 

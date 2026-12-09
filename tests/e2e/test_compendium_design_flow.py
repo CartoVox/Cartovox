@@ -16,9 +16,12 @@ def open_desk(atlas_page):
 
 def test_section_finder_preserves_all_routes_and_the_original_text_search(atlas_page):
     page = open_desk(atlas_page)
-    assert page.locator('.codex-nav-link').count() == 25
+    # UF20 merged World charts, World facts and the Physical dossier into
+    # one World reference page: 25 sections became 23.
+    assert page.locator('.codex-nav-link').count() == 23
     original = page.locator('.codex-nav-link').evaluate_all('(links) => links.map(link => link.dataset.view)')
-    assert len(set(original)) == 25 and 'charts' in original and 'maps' in original and 'realms' not in original
+    assert len(set(original)) == 23 and 'world' in original and 'maps' in original and 'realms' not in original
+    assert not {'charts', 'world_facts', 'raw_dossier'} & set(original)
     finder = page.locator('#compendium-section-search')
     finder.fill('Lexicon')
     assert page.locator('.compendium-section-status').inner_text() == '1 section found'

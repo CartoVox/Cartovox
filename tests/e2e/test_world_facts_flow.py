@@ -12,7 +12,6 @@ import pytest
 from playwright.sync_api import expect
 
 from clipped_text import CANDIDATES, SCAN, format_rows
-from compendium_helpers import open_compendium_section
 
 pytestmark = pytest.mark.e2e
 
@@ -134,10 +133,17 @@ def test_world_facts_open_from_the_compendium(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace('write', 'dossier')
-    open_compendium_section(page, 'world_facts')
+    # UF20: the section finder still answers to the old page's name; the
+    # World reference page opens at its facts section, in place.
+    finder = page.locator('#compendium-section-search')
+    finder.fill('World facts')
+    expect(page.locator('.compendium-section-status')).to_have_text('1 section found')
+    page.locator('.codex-nav-link[data-view="world"]').click()
+    page.wait_for_function("state.activeCodexView === 'world' && state.codexWorldSection === 'facts'")
     facts = page.locator('#compendium-world-facts')
     expect(facts.get_by_role('heading', name='World facts')).to_be_visible()
     expect(facts.get_by_role('tab')).to_have_count(5, timeout=30000)
+    expect(page.locator('#world-reference-facts')).to_be_in_viewport()
     expect(page.locator('#tab-dossier.active')).to_be_visible()
     expect(page.locator('#world-facts-panel')).to_be_hidden()
     facts.get_by_role('tab', name='Peoples').click()

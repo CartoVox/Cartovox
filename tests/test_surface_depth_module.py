@@ -106,13 +106,16 @@ def test_what_an_author_writes_with_survives_essentials():
       return {
         kept: ['overview', 'realms', 'cultures', 'timeline', 'lands',
                'gazetteer', 'places_of_power', 'religions', 'story_hooks',
-               'renames', 'descriptions'].map(ask),
+               'renames', 'descriptions', 'world'].map(ask),
         held: depth.ADVANCED_CODEX_VIEWS.slice(),
       };
     """)
-    assert result["kept"] == [False] * 11
+    assert result["kept"] == [False] * 12
     assert "renames" not in result["held"] and "descriptions" not in result["held"]
-    assert "raw_dossier" in result["held"]
+    # UF20: the World reference page (charts, facts and the physical
+    # dossier) is reference work an Essentials author still writes with.
+    assert "world" not in result["held"]
+    assert "charts" not in result["held"] and "raw_dossier" not in result["held"]
 
 
 def test_the_planet_panel_and_its_toggle_go_together():

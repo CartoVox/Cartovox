@@ -65,8 +65,10 @@ def test_charts_read_every_catalog_page_and_expose_missing_population(atlas_page
     atlas_page.open_fixture_world()
     atlas_page.open_workspace('write','dossier')
     page=atlas_page.page
-    open_compendium_section(page,'charts')
-    expect(page.locator('#world-chart-status')).to_contain_text('Charts read the saved world')
+    # UF20: World charts is the first section of the one World reference
+    # page; the chart controls and its status line are unchanged.
+    open_compendium_section(page,'world')
+    expect(page.locator('#world-reference-charts #world-chart-status')).to_contain_text('Charts read the saved world')
     expect(page.locator('#world-chart-output')).to_contain_text('saved total 5,460')
     expect(page.locator('#world-chart-output')).to_contain_text('missing')
     page.locator('#world-chart-type').select_option('pie')

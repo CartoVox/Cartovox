@@ -81,16 +81,20 @@ def test_every_place_essentials_holds_back_ends_in_a_more_entry(page):
     assert sorted(entries) == sorted([
         # Tools: six from the audit, plus the Coast Lab (db802710) and the
         # Cataclysm Lab (1.0.2), less the Climate Lab, merged into the one
-        # Climate place in Essentials (UF21). Compendium: six from the audit,
-        # plus World facts, a reference page held back beside the Physical
-        # dossier (c45ef0c67).
+        # Climate place in Essentials (UF21). Compendium: five from the audit;
+        # UF20 merged World charts, World facts and the Physical dossier into
+        # one essential World reference page, so the two held-back reference
+        # sections left this list and the page itself is not held back.
         ["tools", "More tools · 7", True],
         ["view", "More view controls · 1", True],
-        ["codex", "More sections · 7", True],
+        ["codex", "More sections · 5", True],
     ])
     assert _visible(page, "#btn-climate-lab")
     assert not _visible(page, "#btn-erosion-lab")
-    assert not _visible(page, ".codex-nav-link[data-view='raw_dossier']")
+    assert _visible(page, ".codex-nav-link[data-view='world']")
+    assert page.locator(".codex-nav-link").evaluate_all(
+        "(links) => links.filter(link => ['charts', 'world_facts', 'raw_dossier']"
+        ".includes(link.dataset.view)).length") == 0
     assert _visible(page, "#btn-map-measure"), "reading the map is not held back"
 
 
@@ -99,8 +103,8 @@ def test_more_shows_them_there_and_never_changes_tools_shown(page):
     assert _visible(page, "#btn-erosion-lab")
     assert page.text_content("[data-depth-more='tools']") == "Fewer tools"
     assert page.get_attribute("[data-depth-more='tools']", "aria-expanded") == "true"
-    # Only that place: the Compendium still holds its sections back.
-    assert not _visible(page, ".codex-nav-link[data-view='raw_dossier']")
+    # Only that place: the Compendium still holds its other sections back.
+    assert not _visible(page, ".codex-nav-link[data-view='trade']")
     assert page.evaluate("() => depth.current()") == "essentials"
     assert page.evaluate("() => window.writes") == []
     # And the entry is still the last thing in its place.

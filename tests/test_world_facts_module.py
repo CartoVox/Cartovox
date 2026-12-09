@@ -101,8 +101,11 @@ def test_every_door_to_the_panel_is_placed():
     assert ('<script src="world-facts.js" defer type="application/x-cartovox-workspace" '
             'data-workspace-asset="world"></script>') in index
     assert '<link rel="stylesheet" href="/world-facts.css">' in index
-    # The Compendium's World reference lists it beside the charts.
-    assert re.search(r'id="btn-open-world-facts" data-view="world_facts"[^>]*>World facts<', index)
+    # The Compendium's one World reference page holds the facts section; the
+    # door keeps its id for the palette, the tour and saved Back entries.
+    assert re.search(r'data-view="world"[^>]*id="btn-open-world-facts"[^>]*>World<', index)
+    assert 'data-view="world_facts"' not in index
+    assert 'data-view="charts"' not in index and 'data-view="raw_dossier"' not in index
     focus = re.search(r'id="btn-focus-map"[^>]*aria-controls="([^"]+)"', index, re.S)
     assert focus and "world-facts-panel" in focus.group(1).split()
     manager = (WEB / "world-panel-manager.js").read_text(encoding="utf-8")
