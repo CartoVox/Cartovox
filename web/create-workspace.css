@@ -6259,7 +6259,12 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     max-width: 100%;
   }
   :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-strip {
-    grid-auto-columns: max(8rem, calc((100% - 3 * var(--space-3)) / 4));
+    grid-auto-columns: calc((100% - 3 * var(--space-3)) / 4);
+  }
+  @media (max-width: 1099px) {
+    :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-strip {
+      grid-auto-columns: calc((100% - var(--space-3)) / 2);
+    }
   }
   :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-neighbour {
     grid-template-columns: clamp(26px, 3.5vw, 54px) minmax(0, 1fr);
