@@ -129,6 +129,11 @@ def test_resizing_the_system_preserves_the_surviving_rings_candidates(atlas_page
     ring_step(dialog, 'candidates')
     expect(cards).to_have_count(3)
     expect(cards.nth(1).get_by_role('button', name='Selected', exact=True)).to_have_attribute('aria-pressed', 'true')
+    page.set_viewport_size({'width': 1280, 'height': 800})
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    button = dialog.get_by_role('button', name='Diesen Detailgrad für alle Ringe übernehmen')
+    button.scroll_into_view_if_needed()
+    assert not [row for row in scan(page) if row['text'] == button.inner_text()]
 
 
 @pytest.mark.viewports("desktop", reason="the docked brief shares width with its live reading")

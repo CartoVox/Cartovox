@@ -691,6 +691,7 @@
       updateSystemCost();
     });
     applyDetailAllBtn.dataset.tip = 'Use this ring’s build detail for all rings in the system.';
+    applyDetailAllBtn.classList.add('ring-wide');
     applyDetailAllBtn.hidden = true;
     group.append(applyDetailAllBtn);
 

@@ -6958,6 +6958,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .workshop-story > * + * { margin-top: var(--space-2); }
   .workshop-story p:empty { margin: 0; }
   .ring-depth, .ring-steps .ring-wide { grid-column: 1 / -1; }
+  .ring-steps button.ring-wide { justify-self: start; max-width: 100%; white-space: normal; }
   /* A saved globe as the source: its fields down one side, the globe the
      belt is picked on down the other. */
   .ring-steps .ring-source:has(> .ring-picker:not([hidden])) {
