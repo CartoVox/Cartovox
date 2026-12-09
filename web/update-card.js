@@ -36,6 +36,7 @@
        planet makes room for it (title-screen.css). */
     const ATTRIBUTE = 'data-title-updated';
     const MAX_HIGHLIGHTS = 5;
+    const MAX_HEADLINE_LENGTH = 80;
     const VERSION = /^\d+\.\d+(?:\.\d+)?$/;
 
     /* -1, 0 or 1, by number: "1.0.10" comes after "1.0.9". */
@@ -64,7 +65,16 @@
        newest skipped one's. */
     function highlightsFor(notes) {
       const source = notes.find(note => Array.isArray(note.highlights) && note.highlights.length);
-      return source ? source.highlights.slice(0, MAX_HIGHLIGHTS) : [];
+      // Full notes stay in the reader. A long bullet can supply its own
+      // short heading before a colon, including while a release is in draft.
+      const headlines = [];
+      for (const line of source?.highlights || []) {
+        if (typeof line !== 'string') continue;
+        const heading = line.length <= MAX_HEADLINE_LENGTH ? line : line.match(/^([^:]+):\s/)?.[1];
+        if (heading?.trim() && heading.length <= MAX_HEADLINE_LENGTH) headlines.push(heading.trim());
+        if (headlines.length === MAX_HIGHLIGHTS) break;
+      }
+      return headlines;
     }
 
     function escapeText(value) {

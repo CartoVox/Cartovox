@@ -160,6 +160,16 @@ def test_highlights_come_from_the_newest_version_that_has_them():
     assert result == {"borrowed": ["a", "b", "c", "d", "e"], "none": []}
 
 
+@needs_node
+def test_card_keeps_short_headlines_and_leaves_long_details_in_the_reader():
+    result = _node("""
+      const detail = 'This is a full release note. '.repeat(8);
+      const highlights = ['Planet and ring: ' + detail, detail, 'Import: keep your maps', 'New maps.'];
+      process.stdout.write(JSON.stringify({shown:card.highlightsFor([{highlights}]), source:highlights.length}));
+    """)
+    assert result == {"shown": ["Planet and ring", "Import: keep your maps", "New maps."], "source": 4}
+
+
 def test_the_highlights_are_read_from_their_section_of_the_notes():
     body = textwrap.dedent("""\
         Intro.
