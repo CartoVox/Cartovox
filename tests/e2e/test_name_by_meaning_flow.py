@@ -138,7 +138,9 @@ def test_suggestions_fill_bulk_edits_without_saving_other_rows(atlas_page):
     atlas_page.open_workspace("write", "dossier")
     open_compendium_section(page, "renames")
     page.locator('[data-rename-entity="cities:s1"]').fill("Author Town")
-    page.locator('[data-rename-suggest="cities:C1"]').click()
+    suggest = page.locator('[data-rename-suggest="cities:C1"]')
+    expect(suggest).to_have_attribute('data-tip', 'Suggest a name and meaning for this entry to review before saving.')
+    suggest.click()
     dialog = page.locator("#name-meaning-modal")
     first = dialog.locator("article.name-meaning-card").first
     expect(first).to_be_visible()
