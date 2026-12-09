@@ -283,3 +283,15 @@ def test_native_picker_keeps_value_specific_help_and_explains_its_other_options(
     }""")
     assert options.nth(0).get_attribute("title") == "Choose Natural. Choose the printed map colours."
     assert options.nth(1).get_attribute("title") == "Shade hills according to their elevation."
+    page.eval_on_selector("#look", """select => {
+        window.AtlasInterfaceLanguage = {t: (key, values) =>
+          key === 'Shade hills according to their elevation.' ? 'Schattiert Hügel nach ihrer Höhe.'
+            : key.replace(/\\{(\\w+)\\}/g, (_, name) => values[name])};
+        select.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+    }""")
+    assert options.nth(1).get_attribute("title") == "Schattiert Hügel nach ihrer Höhe."
+    page.eval_on_selector("#look", """select => {
+        delete window.AtlasInterfaceLanguage;
+        select.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+    }""")
+    assert options.nth(1).get_attribute("title") == "Shade hills according to their elevation."

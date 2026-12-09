@@ -273,8 +273,8 @@
     // A native picker is outside the document. Give its options native
     // titles before it opens, retaining any explanation of the actual value.
     function optionText(option, help) {
-      const own = option.title;
-      if (own && own !== option.hintPickerTitle && own !== option.label) return said(option, own);
+      const own = option.title === option.hintPickerTitle ? option.hintPickerSource : option.title;
+      if (own && own !== option.label) return said(option, own);
       return help ? t('Choose {choice}. {help}', {choice: option.label, help}) : '';
     }
 
@@ -282,7 +282,7 @@
       if (!select?.matches?.('select')) return;
       const help = tipTextFor(select);
       for (const option of select.options) {
-        if (option.title && option.title !== option.hintPickerTitle && option.title !== option.label) continue;
+        if (option.title !== option.hintPickerTitle) option.hintPickerSource = option.title;
         const text = optionText(option, help);
         if (option.title !== text) option.title = text;
         option.hintPickerTitle = text;
