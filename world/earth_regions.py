@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Mapping, NamedTuple, Optional
 
 from .ui_text import Joined, Text, sidecars
 
@@ -157,19 +157,34 @@ def extent(row: Mapping[str, Any]) -> dict:
     return {"kind": "centre", **{key: row[key] for key in ("lat", "lon", "width", "height", "unit")}}
 
 
+class RegionTiming(NamedTuple):
+    seconds: float
+    peak_gib: float
+    planned_tile_seconds: float
+    planned_peak_mib: float
+
+
 # Standard region stage on the Linux reference laptop, wall seconds and peak process-tree GiB.
 # The globe and region run in sequence. A box uses its own tile/worker plan.
 REGION_MEASUREMENTS = {
     "quick": {
-        "europe": (174.5, 6.53), "africa": (272.8, 7.57), "asia": (246.5, 6.61),
-        "north-america": (307.3, 6.39), "south-america": (237.4, 5.08),
-        "oceania": (210.7, 5.52), "antarctica": (140.2, 3.30),
-        "mediterranean": (151.0, 3.02),
+        "europe": RegionTiming(174.5, 6.53, 75.4, 9980.00),
+        "africa": RegionTiming(272.8, 7.57, 75.4, 13040.00),
+        "asia": RegionTiming(246.5, 6.61, 62.5, 13040.00),
+        "north-america": RegionTiming(307.3, 6.39, 70.5, 13040.00),
+        "south-america": RegionTiming(237.4, 5.08, 68.3, 9980.00),
+        "oceania": RegionTiming(210.7, 5.52, 62.5, 13040.00),
+        "antarctica": RegionTiming(140.2, 3.30, 58.9, 6668.15),
+        "mediterranean": RegionTiming(151.0, 3.02, 53.4, 5703.24),
+    },
+    "full": {
+        "europe": RegionTiming(191.1, 7.04, 112.6, 8450.00),
+        "africa": RegionTiming(159.3, 5.74, 112.6, 9980.00),
     },
 }
 # Host measurements here used the fallback transport kernel. Native builds
 # have their own end-to-end reference and machine-local history in real_earth.
-FALLBACK_HOST = {"quick": (343.6, 3.10)}
+FALLBACK_HOST = {"quick": (343.6, 3.10), "full": (1825.8, 8.24)}
 
 
 def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=None, worlds_root=None,
@@ -203,31 +218,32 @@ def quote(row: Mapping[str, Any], tier: str, profile: str, room=None, *, host=No
     cell = math.pi * EARTH_RADIUS_KM / TIER_MINIMUMS[tier]["height"]
     steps = region_maps.frame_steps(shape, region_maps.level_chain(cell, shape.side_km, LEVEL))
     estimate = region_maps.estimate(steps, machine)
-    region_seconds, region_gib = REGION_MEASUREMENTS.get(tier, {}).get(row["id"], (0, 0))
+    sample = REGION_MEASUREMENTS[tier].get(row["id"])
     fallback_run = earth_mode == "simulated" and profile == "standard" and not available()
     host_seconds, host_gib = FALLBACK_HOST.get(tier, (0, 0)) if fallback_run else (0, 0)
     globe_time = max(host["seconds"], host_seconds)
     region_time = estimate["seconds"] + PEOPLES_SECONDS
-    if region_seconds:
-        # Calibrate the tile model on the measured reference, then use its
-        # worker scaling on a machine with a different core or memory budget.
-        reference_room = {**machine, "cpus": 24, "memory_available_bytes": 24 << 30,
-                          "memory_total_bytes": 32 << 30}
-        reference = region_maps.estimate(steps, reference_room)
-        region_time = region_seconds * region_time / (reference["seconds"] + PEOPLES_SECONDS)
-        region_gib *= estimate["peak_bytes"] / reference["peak_bytes"]
+    region_peak = estimate["peak_bytes"]
+    if sample:
+        # Scale the observed build by the change in the planner's worker
+        # count and tile cost since that particular run.
+        region_time *= sample.seconds / (sample.planned_tile_seconds + PEOPLES_SECONDS)
+        region_peak = round(sample.peak_gib * 1024**3 * region_peak / (sample.planned_peak_mib * 1024**2))
     seconds = globe_time + region_time
-    peak = max(host["peak_bytes"], estimate["peak_bytes"], int(max(host_gib, region_gib) * 1024**3))
-    peak += 256 * 1024**2
+    globe_peak = max(host["peak_bytes"], round(host_gib * 1024**3))
+    peak = max(globe_peak, region_peak) + 256 * 1024**2
     fallback = (Text("Choose Quick Earth or a smaller region, or free some memory.") if tier == "full"
                 else Text("Choose a smaller region or free some memory."))
-    forecast = cost(peak, seconds, room=room, fallback=fallback,
-                    reserve=max(0, estimate["peak_bytes_per_worker"] + RESERVE_BYTES - peak))
+    refusal = estimate.get("refusal") or {}
+    required = estimate["peak_bytes_per_worker"] + RESERVE_BYTES
+    if refusal.get("reason") == "memory":
+        required = max(required, refusal["needed_bytes"])
+    forecast = cost(peak, seconds, room=room, fallback=fallback, reserve=max(0, required - peak))
     forecast["text"] = Joined([forecast["text"], Text("Globe {globe}, then region {region}.",
                                                        globe=_duration(globe_time), region=_duration(region_time))])
     forecast["stages"] = {"host_seconds": round(globe_time, 1), "region_seconds": round(region_time, 1),
+                          "host_peak_bytes": globe_peak, "region_peak_bytes": region_peak,
                           "region_workers": estimate["workers"], "region_disk_bytes": estimate["disk_bytes"]}
-    refusal = estimate.get("refusal") or {}
     if refusal.get("reason") == "disk":
         error = Text("Free disk space before building this Earth region. It needs {size} for the region tiles.",
                      size=region_maps._gb(refusal["needed_bytes"]))
