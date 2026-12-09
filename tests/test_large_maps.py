@@ -543,7 +543,7 @@ def test_a_place_name_on_two_lines_is_lettered_line_by_line():
     from types import SimpleNamespace
     from test_continent_labels import _crowded_town
     placed, shape = _crowded_town("Saint Aldric upon Wendmere")
-    layout = SimpleNamespace(scale=1.0, width=10_000, height=10_000,
+    layout = SimpleNamespace(scale=1.0, width=10_000, height=10_000, frame=None,
                              label_zoom=lambda zooms, long_px=None: (0, 2.0),
                              labels_long_px=lambda shape, origin: None)
     names, _zoom = lm.export_labels(placed, shape, layout)
