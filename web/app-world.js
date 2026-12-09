@@ -235,7 +235,6 @@
         elements.loreOverlayPanel?.classList.add('hidden');
         services.depositsDomain.reset();
         document.getElementById('climate-lab-panel')?.classList.add('hidden');
-        document.getElementById('climate-adjust-panel')?.classList.add('hidden');
         services.weatherYearDomain.close();
         document.getElementById('director-audit-panel')?.classList.add('hidden');
         document.getElementById('erosion-lab-panel')?.classList.add('hidden');

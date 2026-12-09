@@ -56,7 +56,7 @@
       { title: 'Geography', ids: ['btn-regions', 'btn-vector-editor', 'btn-director-audit',
         'btn-erosion-lab', 'btn-coast-lab'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
-      { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
+      { title: 'Simulation', ids: ['btn-climate-lab', 'btn-weather-year',
         'btn-planet-advisor', 'btn-cataclysm-lab', 'btn-contagion-map'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
     /* Reporting a fault with the map is help, not a way of inspecting it:
@@ -90,7 +90,6 @@
       'deposits-panel': 'tools',
       'region-explorer': 'tools',
       'map-measure-panel': 'tools',
-      'climate-adjust-panel': 'tools',
       'climate-lab-panel': 'tools',
       'weather-year-panel': 'tools',
       'director-audit-panel': 'tools',
@@ -125,9 +124,9 @@
       'lore-feature-card': Object.freeze({ kind: 'view' }),
       'deposits-panel': Object.freeze({ kind: 'view' }),
       'region-explorer': Object.freeze({ kind: 'view' }),
-      // Applying rebuilds the world with the new climate at once.
-      'climate-adjust-panel': Object.freeze({ kind: 'world' }),
-      'climate-lab-panel': Object.freeze({ kind: 'view' }),
+      // The Climate place reads the model and can apply a change, which
+      // rebuilds the world at once (UF21 merged the old Rain and warmth panel).
+      'climate-lab-panel': Object.freeze({ kind: 'world' }),
       'weather-year-panel': Object.freeze({ kind: 'view' }),
       'director-audit-panel': Object.freeze({ kind: 'view' }),
       'erosion-lab-panel': Object.freeze({ kind: 'view' }),
@@ -1405,7 +1404,7 @@
           const shortcut = event.target.closest?.('[data-terrain-workshop]');
           if (!shortcut) return;
           const id = {erosion: 'erosion-lab-panel', coasts: 'coast-lab-panel',
-                      climate: 'climate-adjust-panel',
+                      climate: 'climate-lab-panel',
                       sculpt: 'editor-toolbar'}[shortcut.dataset.terrainWorkshop];
           if (!id || !active) return;
           event.preventDefault();

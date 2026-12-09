@@ -52,7 +52,6 @@
     'btn-open-sculptor': 'sculpt',
     'btn-erosion-lab': 'sculpt',
     'btn-coast-lab': 'sculpt',
-    'btn-climate-adjust': 'climate',
     'btn-climate-lab': 'climate',
     'btn-weather-year': 'climate',
     'btn-cataclysm-lab': 'climate',

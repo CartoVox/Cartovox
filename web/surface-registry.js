@@ -118,10 +118,9 @@
       ['btn-map-true-size', 'True size'], ['btn-map-hd', 'Detail preview'],
       ['btn-flat-explore3d', 'Fly over in 3D'], ['btn-day-night', 'Day and night'],
       ['btn-ringworld-arch', 'Look up at the Arch', { needs: ['ringworld'] }],
-      ['btn-climate-adjust', 'Adjust climate'],
       // The laboratories that interrogate the planet behind the map.
       ['btn-climate-explain', 'Climate explainer', { essentials: false }],
-      ['btn-climate-lab', 'Climate lab', { essentials: false }],
+      ['btn-climate-lab', 'Climate'],
       ['btn-weather-year', 'Weather year', { essentials: false }],
       ['btn-director-audit', 'Plates and boundaries', { essentials: false }],
       ['btn-erosion-lab', 'Erosion lab', { essentials: false }],

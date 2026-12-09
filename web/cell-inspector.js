@@ -1078,7 +1078,7 @@
         ['wetter', 'Wetter'], ['drier', 'Drier'], ['warmer', 'Warmer'], ['colder', 'Colder'],
       ]);
       const LEVER_TOOLS = Object.freeze({
-        climate: ['btn-climate-adjust', 'Open the Climate panel'],
+        climate: ['btn-climate-lab', 'Open the Climate panel'],
         sculpt: ['btn-open-sculptor', 'Open Sculpt'],
       });
 

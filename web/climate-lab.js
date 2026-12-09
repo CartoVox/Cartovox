@@ -476,7 +476,7 @@
             data.generator?.title ? generatorLine(data.generator) : '',
           ].filter(Boolean).join(' ');
           if (!await requestConfirmation({
-            eyebrow: t('Climate Lab'),
+            eyebrow: t('Climate'),
             title: t('Apply this change and rebuild the world?'),
             description,
             confirmLabel: t('Apply and rebuild'),
@@ -489,7 +489,7 @@
           forgetComparison();
           if (status) status.textContent = t('Rebuilding: {label}.', { label: changeName(result) });
           startJob(worldId, { kind: 'climate', startText: changeName(result),
-            subtitle: t('Climate Lab · whole rebuild'),
+            subtitle: t('Climate · whole rebuild'),
             doneText: t('{label}. A restore point is in this world’s history.', { label: changeName(result) }),
             onFailure: data => {
               if (currentWorld(version, applyVersion, worldId) && status) {
@@ -581,6 +581,8 @@
           toggle.setAttribute('aria-pressed', String(opening));
           if (opening) {
             fillParameters();
+            syncValueHint();
+            adjust?.open();
             loadSeasons();
           }
         });

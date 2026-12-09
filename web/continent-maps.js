@@ -662,7 +662,7 @@
     'world-sketch-toggle': 'Open Render Studio to draw on this map, or return to the World map to sketch there.',
     'btn-director-audit': 'Open the World map to inspect the planet’s plates.',
     'btn-political-hierarchy': 'Open the Compendium to edit the world’s political tiers.',
-    'btn-climate-adjust': 'Open the World map to adjust the whole planet’s climate.',
+    'btn-climate-lab': 'Open the World map to adjust the whole planet’s climate.',
   });
   const DISC_VOID = [13, 16, 24];
 

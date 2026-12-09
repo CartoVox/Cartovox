@@ -62,7 +62,7 @@
       worldbuilder: {
         heading: 'For worldbuilding',
         tools: ['btn-climate-explain', 'btn-world-facts', 'btn-regions', 'btn-nations',
-          'btn-political-hierarchy', 'btn-trade-flows', 'btn-climate-adjust', 'btn-cataclysm-lab',
+          'btn-political-hierarchy', 'btn-trade-flows', 'btn-climate-lab', 'btn-cataclysm-lab',
           'btn-contagion-map'],
         exports: ['btn-dl-world-bible', 'btn-dl-world-website', 'btn-dl-gpkg', 'btn-dl-engine-pack',
           'btn-dl-project-backup'],

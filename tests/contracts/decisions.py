@@ -321,8 +321,6 @@ WORLD = {
         "#render-preview-stage": "NESTED:btn-render-preview-large",
         # --- docked tools, each opened by its button in the Tools menu -------
         "#climate-lab-panel": "NESTED:btn-climate-lab",
-        # The whole planet's rain and warmth on a built world (climate-adjust.js).
-        "#climate-adjust-panel": "NESTED:btn-climate-adjust",
         "#deposits-panel": "NESTED:btn-deposits",
         "#director-audit-panel": "NESTED:btn-director-audit",
         "#erosion-lab-panel": "NESTED:btn-erosion-lab",
@@ -1106,6 +1104,15 @@ RETIRED: dict[str, str] = {
         "Always show. The third radio (\"until you have used the control\") "
         "went with the familiarity scheme: a user asked for explanations on "
         "hover rather than standing text."),
+    "id:btn-climate-adjust": (
+        "UF21 (2026-12-09): the tester could not see why Tools had both "
+        "Climate and Climate Lab. The whole-planet rain and warmth sliders, "
+        "the disc rings and the region button now sit in the one Climate "
+        "place, opened by #btn-climate-lab (relabelled Climate), so their "
+        "old Tools tile is gone."),
+    "id:btn-close-climate-adjust": (
+        "UF21 (2026-12-09): the merged Climate place has one close button, "
+        "#btn-close-climate-lab; the old panel's close went with its panel."),
 }
 
 

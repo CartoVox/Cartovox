@@ -68,7 +68,6 @@
   const MAP_TOOL_PANELS = Object.freeze({
     'btn-lore-overlay': 'lore-overlay-panel',
     'btn-region-lens': 'region-explorer',
-    'btn-climate-adjust': 'climate-adjust-panel',
     'btn-climate-lab': 'climate-lab-panel',
     'btn-weather-year': 'weather-year-panel',
     'btn-director-audit': 'director-audit-panel',

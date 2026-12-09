@@ -1,5 +1,5 @@
-/* The Climate panel: more or less rain and warmth over the whole planet of a
-   built world.
+/* The Climate place's Rain and warmth section: more or less rain and warmth
+   over the whole planet of a built world.
 
    A tester asked for a way "to adjust climate post-build, like add in
    rainfall onto the entire globe". Two sliders ask for a change from the
@@ -11,8 +11,8 @@
    The finished job brings a review of what changed, before and after.
    On a disc world the panel also moves its warmest ring and widens or
    narrows its warm band (world/disc_worlds.py ring_changes), the same
-   rebuild on the same terrain. Created by the Climate Lab's controller,
-   which shares its plumbing. */
+   rebuild on the same terrain. Created by the Climate controller
+   (web/climate-lab.js), which shares its plumbing. */
 (function attachAtlasClimateAdjust(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -321,14 +321,20 @@
         doc.querySelector?.('.editor-tool-btn[data-tool="region"]')?.click();
       }
 
+      /* The merged Climate panel is open (web/climate-lab.js owns its
+         toggle; this section needs to know whether to read its figures). */
       function isOpen() {
-        const panel = el('climate-adjust-panel');
+        const panel = el('climate-lab-panel');
         return Boolean(panel) && !panel.classList.contains('hidden');
       }
 
-      function close() {
-        el('climate-adjust-panel')?.classList.add('hidden');
-        el('btn-climate-adjust')?.setAttribute('aria-pressed', 'false');
+      /* Opened with the rest of the Climate place: the sliders start from
+         the world as it now is and a review stays only on its own world. */
+      function open() {
+        syncDisc({ fromWorld: true });
+        sync();
+        renderReview();
+        return load();
       }
 
       /* Another world, or this one rebuilt: the sliders start again from the
@@ -345,22 +351,9 @@
 
       function init() {
         if (initialized) return controller;
-        const panel = el('climate-adjust-panel');
-        const toggle = el('btn-climate-adjust');
-        if (!panel || !toggle) return controller;
+        const panel = el('climate-lab-panel');
+        if (!panel) return controller;
         initialized = true;
-        listen(toggle, 'click', () => {
-          const opening = panel.classList.contains('hidden');
-          panel.classList.toggle('hidden', !opening);
-          toggle.setAttribute('aria-pressed', String(opening));
-          if (opening) {
-            syncDisc({ fromWorld: true });
-            sync();
-            renderReview();
-            load();
-          }
-        });
-        listen(el('btn-close-climate-adjust'), 'click', close);
         listen(el('climate-adjust-rain'), 'input', sync);
         listen(el('climate-adjust-temperature'), 'input', sync);
         listen(el('climate-adjust-disc-warm'), 'change', sync);
@@ -386,7 +379,7 @@
       }
 
       const controller = Object.freeze({
-        init, dispose, load, apply, reset, close, worldChanged,
+        init, dispose, open, load, apply, reset, worldChanged,
         changes, review: () => (review ? { ...review } : null),
         isInitialized: () => initialized,
       });
