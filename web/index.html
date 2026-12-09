@@ -8556,7 +8556,7 @@
                   <h2 id="campaign-board-heading" tabindex="-1" data-i18n="Plan sessions and arcs">Plan sessions and arcs</h2>
                 </div>
                 <div class="btn-row campaign-board-actions">
-                  <button type="button" id="campaign-board-add-lane" data-disabled-hint="Open or create a campaign first." class="btn btn-ghost btn-sm" data-i18n="Add a lane">Add a lane</button>
+                  <button type="button" id="campaign-board-add-lane" data-tip="Add a column for another stage of your campaign." data-i18n-attrs="data-tip" data-disabled-hint="Open or create a campaign first." class="btn btn-ghost btn-sm" data-i18n="Add a lane">Add a lane</button>
                   <button type="button" id="campaign-board-download" class="btn btn-ghost btn-sm"
                           title="Every card, including the ones kept from the players" data-i18n-attrs="title"><span data-i18n="Download board (Markdown)">Download board (Markdown)</span></button>
                   <button type="button" id="campaign-board-close" class="icon-btn" data-panel-close
@@ -8586,7 +8586,7 @@
               <div class="campaign-battle-body">
                 <section id="campaign-battle-setup" class="campaign-battle-setup" aria-label="Battle setup" data-i18n-attrs="aria-label">
                   <div id="campaign-battle-sides" class="campaign-battle-sides"></div>
-                  <button type="button" id="campaign-battle-add-side" class="btn btn-ghost btn-sm" data-i18n="Add a side">Add a side</button>
+                  <button type="button" id="campaign-battle-add-side" data-tip="Add another side to this encounter." data-i18n-attrs="data-tip" class="btn btn-ghost btn-sm" data-i18n="Add a side">Add a side</button>
                   <fieldset class="campaign-battle-fields">
                     <legend data-i18n="Where and when">Where and when</legend>
                     <div class="campaign-battle-row">
@@ -8595,7 +8595,7 @@
                       <label class="travel-field"><span data-i18n="Campaign day">Campaign day</span><input id="campaign-battle-day" type="number" min="1" step="1" inputmode="numeric"></label>
                     </div>
                     <div class="campaign-battle-row">
-                      <button type="button" id="campaign-battle-pick" class="btn btn-ghost btn-sm" data-i18n="Pick on the map">Pick on the map</button>
+                      <button type="button" id="campaign-battle-pick" data-tip="Choose the encounter location on the campaign map." data-i18n-attrs="data-tip" class="btn btn-ghost btn-sm" data-i18n="Pick on the map">Pick on the map</button>
                       <select id="campaign-battle-token" aria-label="Fight where a token stands" data-i18n-attrs="aria-label"></select>
                     </div>
                     <p id="campaign-battle-place" class="side-note" role="status"></p>
@@ -8627,7 +8627,7 @@
                       <label class="travel-field"><span data-i18n="Ambush">Ambush</span><select id="campaign-battle-ambush"></select></label>
                     </div>
                   </fieldset>
-                  <button type="button" id="campaign-battle-fight" class="btn btn-primary" data-i18n="Fight">Fight</button>
+                  <button type="button" id="campaign-battle-fight" data-tip="Resolve a clash between saved forces" data-i18n-attrs="data-tip" class="btn btn-primary" data-i18n="Fight">Fight</button>
                 </section>
                 <section id="campaign-battle-result" class="campaign-battle-result hidden" aria-label="Battle result" data-i18n-attrs="aria-label"></section>
               </div>

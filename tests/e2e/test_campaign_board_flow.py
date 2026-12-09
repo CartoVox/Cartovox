@@ -51,6 +51,9 @@ def test_a_game_master_plans_on_the_board_and_players_see_only_shown_cards(atlas
     expect(page.locator('#campaign-map')).to_be_hidden()
     expect(page.locator('#campaign-board-lanes [data-lane]')).to_have_count(4)
 
+    assert page.locator('#campaign-board-add-lane, [data-card-add]').evaluate_all(
+        'controls => controls.every(el => AtlasUiHints.instance.explanationFor(el))')
+
     # A lane of the game master's own, named in its heading.
     page.get_by_role('button', name='Add a lane', exact=True).click()
     status(page, 'Lane added.')

@@ -251,7 +251,7 @@
         </header>
         <ol class="campaign-board-cards" data-lane-cards="${escapeHtml(lane.id)}">${cards.map(card => cardMarkup(card, author)).join('')}</ol>
         ${author ? `<div class="campaign-board-lane-foot">
-          <button type="button" class="btn btn-ghost btn-sm" data-card-add="${escapeHtml(lane.id)}" data-ui-action="board-add-card" data-i18n="Add a card">Add a card</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tip="Create a planning card in this column." data-card-add="${escapeHtml(lane.id)}" data-ui-action="board-add-card" data-i18n="Add a card">Add a card</button>
           <details class="campaign-board-lane-menu"><summary class="btn btn-ghost btn-sm" data-i18n="Lane">Lane</summary>
             <div class="campaign-board-lane-options">
               <button type="button" class="btn btn-ghost btn-sm" data-ui-action="board-lane-left" data-lane-move="-1" data-lane-id="${escapeHtml(lane.id)}"${index === 0 ? ' disabled' : ''} data-i18n="Move lane left">Move lane left</button>
