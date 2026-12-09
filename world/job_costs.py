@@ -115,3 +115,33 @@ def continent_cost(solved_cells: int, tiles: int, *, room: tuple[int, int]) -> d
     seconds = SECONDS_TO_READ_WORLD + solved_cells * SECONDS_PER_CELL * math.ceil(tiles / workers) / tiles
     return cost(WORKER_BYTES * workers, seconds, room=room,
                 fallback=Text("Choose a smaller map area or free some memory."))
+
+
+def seasonal_plates_cost(width: int, height: int, source_cells: int, *,
+                         months: int = 12,
+                         widths: Iterable[tuple[int, int]] = (),
+                         room: tuple[int, int] | None = None) -> dict:
+    """Price twelve monthly satellite-look plates plus a looping GIF.
+
+    Twelve monthly scalar grids live on the native simulation grid while
+    each plate is painted, projected and streamed into the ZIP and GIF one
+    month at a time (no whole-year RGBA stack is kept in memory).
+    """
+    source_bytes = max(int(source_cells), 1) * 260
+
+    def peak(w: int, h: int) -> int:
+        # Output frame buffers: RGB/RGBA plate, optional projection warp,
+        # palette quantization for the GIF frame, and Python/Pillow overhead.
+        return int(160 * MIB + source_bytes + 28 * int(w) * int(h))
+
+    megapixels = max(int(width) * int(height), 1) / 1e6
+    seconds = 2.0 + max(int(source_cells), 1) * 4.5e-6 + max(int(months), 1) * (0.18 + 0.55 * megapixels)
+    candidates = (
+        (Text("Choose plates {width} px wide.", width=w), peak(w, h))
+        for w, h in sorted(widths, key=lambda pair: pair[0], reverse=True)
+        if w < width
+    )
+    return cost(peak(width, height), seconds,
+                room=room if room is not None else machine_room(),
+                smaller=candidates,
+                fallback=Text("Choose a smaller plate width or free some memory."))

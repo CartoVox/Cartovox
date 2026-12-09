@@ -347,6 +347,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "weather_events": "climate_lab",
     "weather_route": "climate_lab",
     "weather_sheet": "climate_lab",
+    # Twelve monthly satellite-look plates and a looping GIF from saved seasons.
+    "seasonal_plates": "climate_lab",
     # Sky & planet, opened from the Weather drawer: the saved star, orbit
     # and moon drawn as a sky; it saves nothing.
     "sky_observatory": "climate_lab",
