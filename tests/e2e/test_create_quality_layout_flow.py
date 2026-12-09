@@ -185,6 +185,7 @@ def test_opening_earth_from_start_puts_away_the_route_choices_until_closed(atlas
     earth.click()
     expect(page.locator('#create-earth-card')).to_be_visible()
     expect(chooser).to_be_hidden()
+    expect(page.locator('#brief-tab-planet')).to_be_hidden()
     earth.click()
     expect(chooser).to_be_visible()
     expect(chooser.locator('[data-route-choice=generate]')).to_be_visible()

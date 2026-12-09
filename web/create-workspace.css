@@ -7287,8 +7287,6 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
       display: grid;
       grid-template-rows: auto minmax(0, 1fr);
     }
-    #tab-explorer #create-stage-describe:has(> #create-earth-card:not([hidden]))
-      > :not(.create-stage-head, #create-earth-card) { display: none; }
     #tab-explorer #create-earth-card {
       min-height: 0;
       overflow-y: auto;
@@ -7300,6 +7298,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 
 @layer overrides {
   /* Start is a sibling of the Describe stage and floats over it on laptops. */
+  #create-stage-describe:has(> #create-earth-card:not([hidden])) > :not(.create-stage-head, #create-earth-card),
   #tab-explorer:has(#create-earth-card:not([hidden])) > #create-start,
   #create-stage-describe:has(> #create-earth-card:not([hidden])) .create-asking-hint { display: none; }
 }
