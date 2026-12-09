@@ -786,9 +786,9 @@
       /* What a check measured, in the units its target is written in: "34%",
          "0.52M km²", "5 major continents". Empty before measuring. */
       const COUNT_NOUNS = Object.freeze({
-        major_continent_count: ['major continent', 'major continents'],
-        island_count: ['island', 'islands'],
-        land_component_count: ['landmass', 'landmasses'],
+        major_continent_count: ['{count} major continent', '{count} major continents'],
+        island_count: ['{count} island', '{count} islands'],
+        land_component_count: ['{count} landmass', '{count} landmasses'],
       });
       function measured(check) {
         const raw = check?.value;
@@ -796,7 +796,7 @@
             || !Number.isFinite(Number(raw))) return '';
         const number = Number(raw);
         const nouns = COUNT_NOUNS[check.metric];
-        if (nouns) return `${number} ${number === 1 ? nouns[0] : nouns[1]}`;
+        if (nouns) return t(number === 1 ? nouns[0] : nouns[1], {count: number});
         const digits = Math.abs(number) >= 100 ? 0 : Math.abs(number) >= 10 ? 1 : 2;
         return `${Number(number.toFixed(digits))}${check.unit || ''}`;
       }
@@ -806,7 +806,7 @@
          label, since that label is all they have; it is not said twice. */
       const MODE_WORDS = Object.freeze({ must: 'Must', prefer: 'Prefer', avoid: 'Avoid' });
       function modeWord(check) {
-        return MODE_WORDS[check?.mode] || '';
+        return MODE_WORDS[check?.mode] ? t(MODE_WORDS[check.mode]) : '';
       }
       function checkLabel(check) {
         const label = String(check?.label ?? '');
@@ -827,15 +827,17 @@
         const parts = [];
         if (miss) {
           const found = measured(miss);
-          parts.push(`${miss.mode === 'avoid' ? 'Avoid not met' : 'Must-have missed'}: ${
-            checkLabel(miss)}${found ? ` measured ${found}` : ''}; wanted ${miss.target}`);
+          const reason = miss.mode === 'avoid' ? t('Avoid not met') : t('Must-have missed');
+          const target = found ? t('measured {measured}; wanted {target}', {measured: found, target: miss.target})
+            : t('wanted {target}', {target: miss.target});
+          parts.push(`${reason}: ${checkLabel(miss)}${found ? ' ' : '; '}${target}`);
         } else if (!contract?.passed && contract?.passed !== undefined) {
-          parts.push('Meets some of what it can measure');
+          parts.push(t('Meets some of what it can measure'));
         }
         const reviews = reviewCount(contract);
         if (reviews > 0 || contract?.fully_evaluated === false) {
           const count = reviews || 1;
-          parts.push(`${count} left for you to judge`);
+          parts.push(t('{count} left for you to judge', {count}));
         }
         return parts.join(' · ');
       }

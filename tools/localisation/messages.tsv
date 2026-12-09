@@ -39478,3 +39478,12 @@ Major continent variety	Vielfalt der Großkontinente	Diversité des grands conti
 No overwhelming landmass	Keine übermächtige Landmasse	Aucune masse terrestre prépondérante	Ninguna masa terrestre abrumadoramente dominante	Nenhuma massa terrestre excessivamente dominante	Brak przytłaczająco dominującego lądu
 High-latitude land for ice sheets	Land für Eisschilde in hohen Breiten	Terres de hautes latitudes propices aux calottes glaciaires	Tierras de latitudes altas para los mantos de hielo	Terras de altas latitudes para mantos de gelo	Ląd w wysokich szerokościach geograficznych pod lądolody
 {lower} and {upper}	{lower} und {upper}	{lower} et {upper}	{lower} y {upper}	{lower} e {upper}	{lower} i {upper}
+{count} major continent	{count} Großkontinent	{count} grand continent	{count} continente principal	{count} continente principal	{count} duży kontynent
+{count} major continents	{count} Großkontinente	{count} grands continents	{count} continentes principales	{count} continentes principais	{count} {count|few:duże kontynenty|many:dużych kontynentów|other:dużego kontynentu}
+{count} landmass	{count} Landmasse	{count} masse terrestre	{count} masa terrestre	{count} massa de terra	{count} ląd
+{count} landmasses	{count} Landmassen	{count} masses terrestres	{count} masas terrestres	{count} massas de terra	{count} {count|few:lądy|many:lądów|other:lądu}
+Must	Muss	Obligatoire	Obligatorio	Obrigatório	Wymagane
+Avoid not met	Ausschluss missachtet	Exclusion non respectée	No se respetó la exclusión	Exclusão não respeitada	Nie spełniono warunku wykluczenia
+Must-have missed	Pflichtkriterium verfehlt	Exigence non satisfaite	Requisito incumplido	Requisito não cumprido	Niespełnione wymaganie
+Meets some of what it can measure	Erfüllt einen Teil der messbaren Kriterien	Satisfait une partie des critères mesurables	Cumple parte de los criterios medibles	Cumpre parte dos critérios mensuráveis	Spełnia część mierzalnych kryteriów
+{count} left for you to judge	Noch selbst zu beurteilen: {count}	À évaluer vous-même : {count}	Te queda por evaluar: {count}	Falta você avaliar: {count}	Do samodzielnej oceny: {count}

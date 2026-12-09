@@ -899,3 +899,23 @@ def test_after_three_searches_the_step_offers_drawing_or_importing_until_not_now
     assert result['inCompare'] is False
     assert result['opened'] == ['draw']
     assert result['afterDraw'] is False and result['later'] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_german_candidate_fit_explains_its_counts_without_translating_the_authors_label():
+    result = _run(f"""
+      const language = require({json.dumps(str(WEB / 'interface-language.js'))});
+      const messages = language.catalog(require({json.dumps(str(WEB / 'locales' / 'de.json'))}), 'de');
+      globalThis.AtlasInterfaceLanguage = {{t:(key, values) => language.message(messages, key, values)}};
+      const controller = candidateResults.create({{document, state:{{}}, elements, escapeHtml}});
+      const check = {{kind:'count', mode:'must', hard:true, scored:true, passed:false,
+        label:'My three shores', target:'≥ 3', metric:'major_continent_count', value:2}};
+      const contract = {{passed:false, checks:[check], review_required_count:1}};
+      process.stdout.write(JSON.stringify({{row:controller.checkRow(check),
+        detail:controller.fitSummary(contract).detail}}));
+    """)
+    assert '2 Großkontinente' in result['row']
+    assert 'My three shores' in result['detail']
+    assert '2 Großkontinente' in result['detail']
+    for fragment in ('Must-have missed', 'measured ', 'wanted ', 'left for you to judge', 'Must:'):
+        assert fragment not in result['detail']
