@@ -278,3 +278,69 @@ def test_docked_candidate_cards_show_their_numbers_and_build_labels(atlas_page):
             page.locator(selector).first.scroll_into_view_if_needed()
             clipped = [r for r in scan(page) if selector in r['selector']]
             assert not clipped, format_rows(clipped)
+
+
+@pytest.mark.viewports("desktop", reason="uses the Advanced sheet, then follows a real search into Build")
+def test_question_filters_and_build_shortlist_explain_their_actions(atlas_page):
+    page = _describe(atlas_page)
+    page.locator('#brief-tab-advanced').click()
+    chip = page.locator('[data-settings-question]').first
+    if not chip.is_visible():
+        page.locator('#btn-settings-questions').click()
+    expect(chip).to_be_visible()
+    assert 'Filter the settings' in chip.evaluate("e=>AtlasUiHints.instance.explanationFor(e)")
+    chip.click()
+    assert 'Clear this question' in chip.evaluate("e=>AtlasUiHints.instance.explanationFor(e)")
+    page.locator('#create-step-candidates').click()
+    page.locator('#candidate-search-depth').select_option('24')
+    page.locator('#btn-roll-batch').click()
+    page.locator('#seed-grid .candidate-pick').first.click(timeout=120000)
+    page.locator('#btn-create-to-choose').click()
+    neighbour = page.locator('#create-choose-strip button').first
+    expect(neighbour).to_be_visible()
+    assert 'map and build options' in neighbour.evaluate("e=>AtlasUiHints.instance.explanationFor(e)")
+
+
+@pytest.mark.viewports("desktop", reason="the native placement and shortlist choices follow live language changes")
+def test_import_placement_and_each_shortlist_length_explain_the_consequence(atlas_page):
+    from test_import_candidates_flow import _coastline, _import
+    page = _describe(atlas_page)
+    _import(page, 'qa-islands.png', _coastline())
+    page.locator('[data-confirm-import]').click()
+    page.locator('[data-import-extent][value=region]').check()
+    menu = page.locator('[data-import-fill]')
+    expect(menu).to_be_visible()
+    for lang in ('en', 'de', 'fr', 'es', 'pt', 'pl'):
+        page.evaluate("lang=>atlasAppSettings.set({appearance:{language:lang}})", lang)
+        expect(page.locator('html')).to_have_attribute('lang',lang)
+        expected = page.evaluate("AtlasInterfaceLanguage.t('Fill the area beyond your map with ocean.')")
+        expect(menu.locator('option[value=ocean]')).to_have_attribute('title',expected)
+        assert menu.locator('option[value=generated]').get_attribute('title')
+        for option in page.locator('#import-choices-count option').all():
+            count = option.get_attribute('value')
+            expected = page.evaluate("key=>AtlasInterfaceLanguage.t(key)",
+                                     f'Compare up to {count} versions when you next search for candidates.')
+            expect(option).to_have_attribute('title',expected)
+
+
+@pytest.mark.viewports("desktop", reason="tests drawing, playback and regional controls in the real application")
+def test_regional_navigation_and_deep_time_actions_have_explanations(atlas_page):
+    from test_deep_time_jobs_flow import _editor
+    page = _editor(atlas_page)
+    brush = page.locator('#history-brush')
+    assert 'start of the cycle' in brush.evaluate("e=>AtlasUiHints.instance.explanationFor(e)")
+    # Disabled actions have a separate explanation of what they are waiting for.
+    # Their action text must remain available once enabled.
+    controls = (
+        'btn-region-back-to-describe','btn-region-back-to-candidates','btn-region-build','btn-disc-another',
+        'btn-close-history-editor','history-brush-size','history-eraser','history-clear','history-clear-all',
+        'history-undo','history-redo','history-generated','history-adopt-plates','history-saved',
+        'history-timeline','history-play-toggle','history-play-speed','history-play-loop',
+        'btn-select-era','btn-promote-era','btn-continue-history','btn-continue-history-200','btn-continue-history-400',
+    )
+    for control_id in controls:
+        action = page.locator('#' + control_id).get_attribute('data-tip')
+        assert action, control_id
+    for option in page.locator('#history-play-speed option').all():
+        assert option.get_attribute('title'), option.text_content()
+    assert all(button.get_attribute('data-tip') for button in page.locator('[data-history-event-filter]').all())
