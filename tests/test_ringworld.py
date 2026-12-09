@@ -587,14 +587,15 @@ def test_ring_landmasses_on_a_fixed_seed_stay_where_they_were():
         assert sum(value > 0.01 for value in share) == count
         assert max(share) < 0.5
 
-def test_long_continental_belts_have_several_major_mainlands_clear_of_the_walls():
+@pytest.mark.parametrize("landform", ["continental", "many"])
+def test_long_continental_belts_have_several_major_mainlands_clear_of_the_walls(landform):
     from world.analysis import CONTINENT_MIN_AREA_KM2, label_components
     from world.flat_tectonics import build
     # The coplanar preset's primary ring. Do not count the two dry rim walls.
     grid = PlanarGrid(220, 24, 100, edge="ring")
     counts = []
     for seed in range(1, 7):
-        cfg = PlanetConfig(seed=seed, **ringworld.settings({}))
+        cfg = PlanetConfig(seed=seed, **ringworld.settings({"ring_landform": landform}))
         land = build(grid, cfg, np.random.default_rng(seed)).land
         floor = land & (ringworld.wall_profile(grid) == 0)
         _, rows = label_components(grid, floor, CONTINENT_MIN_AREA_KM2, describe=False)

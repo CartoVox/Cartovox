@@ -202,11 +202,14 @@ def continental_shelves(grid, cfg, coast_noise):
     """Distribute unequal shelves along one lap, with an island arc off each tip."""
     # At default land share a very narrow belt cannot support a major
     # continent every 4,500 km. Give its continents more length to grow.
-    area_per_shelf = 2.0e6 if cfg.ring_landform == "many" else 3.2e6
+    many = cfg.ring_landform == "many"
+    # Only a shelf's dry, connected interior qualifies as a continent.
+    # Allow room for bays and coastal islands above the 2M km² threshold.
+    area_per_shelf = 3.4e6 if many else 3.2e6
     count = min(continent_count(grid, cfg), max(3, round(
         grid.world_area_km2 * cfg.target_land_fraction / area_per_shelf)))
     rng = np.random.default_rng(int(cfg.seed) + 2701)
-    lengths = rng.uniform(0.65, 1.35, count)
+    lengths = rng.uniform(0.85, 1.15, count) if many else rng.uniform(0.65, 1.35, count)
     lengths *= grid.width_km / lengths.sum()
     start = rng.uniform(0, grid.width_km)
     score = np.full(grid.inside.shape, -np.inf)
@@ -263,8 +266,9 @@ def shape_continents(score, grid, cfg, coast_noise):
         # of sound-crossed lands, not one band down each side.
         pattern = 1.6 * abs(across - centre) - 2.8 * peak ** break_power
     elif cfg.ring_landform == "many":
-        # Keep irregular shelves apart with a channel in each sector.
-        return score + cfg.ring_pattern_strength * (0.25 * wave - 1.2 * peak ** 5)
+        # Narrow sounds at sector boundaries without cutting every mainland
+        # in half when the author asks for more sectors than there are shelves.
+        return score + cfg.ring_pattern_strength * (0.12 * wave - 0.35 * peak ** 5)
     elif cfg.ring_landform == "isles":
         # Stagger two chains so sea passes between their island groups.
         north = np.cos(2 * section + coast_noise) - 8 * (across - 0.37 - 0.20 * wave) ** 2
