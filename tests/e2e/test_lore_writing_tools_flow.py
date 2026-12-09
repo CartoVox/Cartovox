@@ -93,7 +93,9 @@ def test_reviewed_links_are_draft_only_can_be_undone_and_open_the_world_entry(at
     page.get_by_role("button", name="Read Road report", exact=True).click()
     content = page.locator("#dossier-content")
     content.locator('.wikilink[data-wikilink="Westreach"]').first.click()
-    expect(content.get_by_role("heading", name=re.compile(r"^Westreach Edit Westreach"))).to_be_visible()
+    realm = content.locator(".gazetteer-article header")
+    expect(realm.get_by_role("heading", name=re.compile(r"^Westreach\b"))).to_be_visible()
+    expect(realm.locator('[data-dossier-edit="realms:C1"]')).to_be_visible()
 
 
 def test_imported_page_links_keep_sources_ambiguity_and_saved_page_history(atlas_page, tmp_path):
