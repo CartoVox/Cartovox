@@ -178,6 +178,9 @@
     let initialized = false, regionRequest = 0;
     let regionReturn = null;
     let loadVersion = 0;
+    let powerDrag = null;
+    let powerSaving = false;
+    let draggedPower = false;
 
     function listen(target, type, handler, options) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -929,6 +932,7 @@
                    data-rank="${rank}"
                    aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                    data-lore-category="${escapeHtml(feature.category || '')}"
+                   ${feature.power_id ? `data-power-id="${escapeHtml(feature.power_id)}"` : ''}
                    data-lat="${Number(centre ? centre[1] : feature.lat)}" data-lon="${Number(centre ? centre[0] : feature.lon)}"
                   style="--marker-colour:${escapeHtml(feature.colour || colour.get(feature.category) || '#e4b85f')}">
                   <g class="lore-marker-body">
@@ -1248,7 +1252,7 @@
       const placeRow = globalThis.AtlasPlaceActions?.rowHtml(
         { id: feature.id, name: feature.name, lat: feature.lat, lon: feature.lon },
         { worldId: state.activeWorldId,
-          can: { write: Boolean(context.canWriteAbout?.(feature)),
+          can: { write: !feature.power_id && Boolean(context.canWriteAbout?.(feature)),
             ...(settlement ? {} : { plan: false, 'journey-from': false, 'journey-to': false }) } }) || '';
       // A town with a plan (map-town-plans.js) is one click from seeing it
       // at its true size.
@@ -1265,7 +1269,11 @@
         ${hooks}
         ${settlement ? '<section class="living-world-heard" data-living-heard aria-live="polite"></section>' : ''}
         ${placeRow}
+        ${feature.power_id ? `<p class="side-note" id="power-move-status" role="status">${escapeHtml(ownMap()
+          ? '' : t('Drag the marker to move this place.'))}</p>` : ''}
         <div class="lore-feature-actions">
+          ${feature.power_id ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="power-edit">${escapeHtml(t('Edit'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-lore-action="power-undo"${context.canUndoPower?.(feature) ? '' : ' hidden'}>${escapeHtml(t('Undo move'))}</button>` : ''}
           ${townPlan}
           <a class="btn btn-ghost btn-sm" href="/scene-studio.html?world_id=${encodeURIComponent(state.activeWorldId)}&amp;feature_id=${encodeURIComponent(feature.id)}" data-i18n="Linked scenes">Linked scenes</a>
           <button type="button" class="btn btn-ghost btn-sm" data-lore-action="region" data-i18n="Explore region">Explore region</button>
@@ -1282,6 +1290,61 @@
       claimWorldPanel('lore-feature-card');
       elements.cellInspector?.classList.add('hidden');
       elements.loreFeatureCard.classList.remove('hidden');
+    }
+
+    function powerMoveStatus(text) {
+      const el = doc.getElementById('power-move-status');
+      if (el) el.textContent = text;
+    }
+
+    function beginPowerDrag(event) {
+      event.stopPropagation();
+      draggedPower = false;
+      if (event.button !== 0 || powerSaving || sculpting() || state.mapPickHandler
+          || state.mapMeasureEnabled || state.regionLensArmed || state.climateExplainArmed) return;
+      const marker = event.target.closest?.('.lore-marker[data-power-id]');
+      if (!marker) return;
+      const feature = state.loreMapData?.features?.find(row => row.id === marker.dataset.loreFeature);
+      if (!feature) return;
+      powerDrag = { marker, feature, worldId: state.activeWorldId, pointer: event.pointerId,
+        x: event.clientX, y: event.clientY, point: null };
+      marker.setPointerCapture?.(event.pointerId);
+    }
+
+    function previewPowerDrag(event) {
+      const held = powerDrag;
+      if (!held || held.pointer !== event.pointerId) return;
+      if (!draggedPower && Math.hypot(held.x - event.clientX, held.y - event.clientY) < 5) return;
+      draggedPower = true;
+      const rect = mapGeometry.geoRectForImage?.(elements.activeMapImg, currentGeoFrame(), event);
+      held.point = mapGeometry.pointToLatLon?.(rect, event.clientX, event.clientY) || null;
+      if (!held.point) return;
+      const fraction = mapGeometry.latLonToFraction?.(held.point.lat, held.point.lon);
+      const box = elements.loreMapOverlay?.viewBox?.baseVal;
+      if (fraction && box) held.marker.setAttribute('transform', `translate(${fraction.x * box.width} ${fraction.y * box.height})`);
+    }
+
+    async function finishPowerDrag(event) {
+      const held = powerDrag;
+      if (!held || held.pointer !== event.pointerId) return;
+      powerDrag = null;
+      if (!draggedPower) return;
+      syncLoreOverlay();
+      if (event.type !== 'pointerup' || !held.point || state.activeWorldId !== held.worldId) return;
+      openLoreFeature(held.feature.id);
+      powerSaving = true;
+      powerMoveStatus(t('Saving…'));
+      try {
+        await context.movePower?.(held.feature, held.point, held.worldId);
+        if (state.activeWorldId === held.worldId) {
+          openLoreFeature(held.feature.id);
+          powerMoveStatus(t('Place moved.'));
+        }
+      } catch (error) {
+        powerMoveStatus(error.message);
+      } finally {
+        powerSaving = false;
+      }
     }
 
     function setLoreOverlayEnabled(enabled) {
@@ -1708,8 +1771,10 @@
         if (!input) return;
         setOverlayCategory(input.dataset.loreCategory, input.checked);
       });
-      listen(elements.loreMapOverlay, 'pointerdown',
-        event => event.stopPropagation());
+      listen(elements.loreMapOverlay, 'pointerdown', beginPowerDrag);
+      listen(elements.loreMapOverlay, 'pointermove', previewPowerDrag);
+      listen(elements.loreMapOverlay, 'pointerup', finishPowerDrag);
+      listen(elements.loreMapOverlay, 'pointercancel', finishPowerDrag);
       listen(elements.loreMapOverlay, 'pointerover', event => {
         if (sculpting() || state.mapMeasureEnabled || state.regionLensArmed || state.mapPickHandler) return;
         const id = event.target.closest?.('[data-lore-feature]')?.dataset.loreFeature;
@@ -1797,6 +1862,7 @@
       }
 
       const activateMarker = event => {
+        if (event.type === 'click' && draggedPower) { draggedPower = false; return; }
         const marker = event.target.closest('[data-lore-feature]');
         if (marker) {
           // In Sculpt a marker is chosen for editing, not opened as lore.
@@ -1878,6 +1944,17 @@
         const feature = state.loreMapData?.features?.find(
           row => row.id === state.activeLoreFeatureId);
         if (!feature) return;
+        if (action === 'power-edit') { context.editPower?.(feature); return; }
+        if (action === 'power-undo' && !powerSaving) {
+          powerSaving = true;
+          try {
+            if (await context.undoPower?.(feature)) {
+              openLoreFeature(feature.id);
+              powerMoveStatus(t('Undone.'));
+            }
+          } finally { powerSaving = false; }
+          return;
+        }
         if (action === 'hotspot-open') { context.openHotspot?.(feature.target, feature.available !== false); return; }
         if (action === 'hotspot-edit') { context.editHotspot?.(feature.hotspot_id); return; }
         if (action === 'write') { context.writeAbout?.(feature); return; }

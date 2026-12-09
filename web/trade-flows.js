@@ -29,6 +29,8 @@
   let panel = null;
   let overlay = null;
   let view = null;
+  let routeEditor = null;
+  let activeTab = 'flows';
   let version = 0;
   let bound = false;
 
@@ -83,20 +85,25 @@
     panel.innerHTML = `<div class="modal-head"><div><span class="eyebrow" data-i18n="Peoples">${escape(t('Peoples'))}</span>
       <h2 id="trade-flows-title" data-i18n="Trade flows">${escape(t('Trade flows'))}</h2></div>
       <button type="button" class="close-modal" data-panel-close aria-label="${escape(t('Close trade flows'))}" data-i18n-attrs="aria-label">&times;</button></div>
-      <div class="modal-body society-body">
+      <div class="trade-flow-tabs" role="tablist" aria-label="${escape(t('Trade'))}">
+        <button type="button" id="trade-tab-flows" role="tab" aria-controls="trade-flow-content" aria-selected="true" data-trade-tab="flows" class="btn btn-ghost btn-sm" data-i18n="Trade flows">${escape(t('Trade flows'))}</button>
+        <button type="button" id="trade-tab-routes" role="tab" aria-controls="trade-route-content" aria-selected="false" tabindex="-1" data-trade-tab="routes" class="btn btn-ghost btn-sm" data-i18n="Trade routes">${escape(t('Trade routes'))}</button>
+      </div>
+      <div class="modal-body society-body" role="tabpanel" id="trade-flow-content" aria-labelledby="trade-tab-flows">
         <div class="society-controls"><label><span data-i18n="Good">${escape(t('Good'))}</span><select id="trade-flows-good"></select></label></div>
         <p class="side-note" id="trade-flows-summary"></p>
         <div id="trade-flows-detail"></div>
         <details id="trade-flows-sheet-box"><summary data-i18n="Every good: where it is made and where it is dear">${escape(t('Every good: where it is made and where it is dear'))}</summary>
           <div class="society-table" id="trade-flows-sheet"></div></details>
       </div>
-      <div class="modal-foot society-actions">
+      <div class="modal-body society-body" role="tabpanel" id="trade-route-content" aria-labelledby="trade-tab-routes" hidden></div>
+      <div class="modal-foot society-actions" id="trade-flow-actions">
         <button type="button" class="btn btn-ghost btn-sm" data-trade-file="png" data-i18n="Map as PNG">${escape(t('Map as PNG'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-trade-file="csv" data-i18n="Commodity sheet as CSV">${escape(t('Commodity sheet as CSV'))}</button>
         <p id="trade-flows-status" role="status" aria-live="polite"></p></div>`;
     (doc.getElementById('app') || doc.body).append(panel);
     panel.querySelector('[data-panel-close]').addEventListener('click', close);
-    panel.addEventListener('close', () => hideOverlay());
+    panel.addEventListener('close', () => { routeEditor?.close(); hideOverlay(); });
     /* Shown beside the map, not as a modal, so the browser gives Escape no
        meaning here; it closed every other tool panel but not this one
        (fresh-eyes walk, Delta V16). Focus goes back to its button. */
@@ -110,10 +117,19 @@
     });
     node('trade-flows-good').addEventListener('change', event => show(event.target.value));
     panel.addEventListener('click', event => {
+      const tab = event.target.closest?.('[data-trade-tab]');
+      if (tab && activeTab !== tab.dataset.tradeTab) void showTab(tab.dataset.tradeTab);
       const file = event.target.closest?.('[data-trade-file]');
       if (file) download(file.dataset.tradeFile);
       const pick = event.target.closest?.('[data-trade-good]');
       if (pick) { node('trade-flows-good').value = pick.dataset.tradeGood; show(pick.dataset.tradeGood); }
+    });
+    panel.addEventListener('keydown', event => {
+      if (!event.target.matches('[data-trade-tab]') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 'flows' : event.key === 'End' ? 'routes' : activeTab === 'flows' ? 'routes' : 'flows';
+      node(`trade-tab-${next}`).focus();
+      if (next !== activeTab) void showTab(next);
     });
     return panel;
   }
@@ -129,6 +145,13 @@
     overlay.setAttribute('aria-label', t('Trade flows'));
     overlay.setAttribute('preserveAspectRatio', 'none');
     beside.parentNode.insertBefore(overlay, beside);
+    overlay.addEventListener('pointerdown', event => {
+      if (event.target.closest('[data-trade-waypoint]')) event.stopPropagation();
+    });
+    overlay.addEventListener('click', event => {
+      const point = event.target.closest('[data-trade-waypoint]');
+      if (point) routeEditor?.choose(Number(point.dataset.tradeWaypoint));
+    });
     return overlay;
   }
 
@@ -141,6 +164,41 @@
   function hideOverlay() {
     overlay?.classList.add('hidden');
     globalThis.AtlasContinentMaps?.instance?.setToolLayer('trade-flows', null);
+  }
+
+  function syncRoutes() {
+    const svg = buildOverlay();
+    const {lines, editing, selected} = routeEditor?.layer() || {lines: []};
+    const maps = globalThis.AtlasContinentMaps?.instance;
+    if (maps?.isOpen?.()) {
+      svg?.classList.add('hidden');
+      maps.setToolLayer('trade-flows', {
+        lines: lines.map(row => ({points: row.coordinates, colour: '#e7ab61', width: 2, clipToFrame: true})),
+        points: (editing?.coordinates || []).map(([lon, lat], index) => ({ id: String(index), lat, lon,
+          colour: index === selected ? '#fef2cb' : '#e7ab61', radius: 6 })),
+        onPick: id => routeEditor.choose(Number(id)),
+        ...(routeEditor?.isDrawing() ? {onPlace: (lat, lon) => routeEditor.pick({lat, lon})} : {}),
+      });
+      return;
+    }
+    const geometry = globalThis.AtlasMapGeometry;
+    const plate = geometry?.geoRectInLayout?.(doc.getElementById('active-map-img'), geoFrame());
+    if (!svg || !plate?.width || !plate.height) { hideOverlay(); return; }
+    geometry.fitPlateOverlay(svg, plate, appState().mapZoom || 1);
+    svg.setAttribute('viewBox', `0 0 ${plate.width} ${plate.height}`);
+    const toFraction = (lat, lon) => geometry.latLonToFraction(lat, lon);
+    const lineRuns = globalThis.AtlasWorldExploration?.linePlateRuns;
+    const paths = lines.map(route => (lineRuns?.(route.coordinates, plate.width, plate.height, toFraction) || [])
+      .map(run => `<polyline class="trade-route-line${route === editing ? ' is-draft' : ''}" points="${run.map(at => `${at.x.toFixed(1)},${at.y.toFixed(1)}`).join(' ')}">
+        <title>${escape(route.title)}</title></polyline>`).join('')).join('');
+    const points = (editing?.coordinates || []).map(([lon, lat], index) => {
+      const at = toFraction(lat, lon);
+      if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return '';
+      return `<circle class="trade-waypoint${index === selected ? ' is-selected' : ''}" data-trade-waypoint="${index}"
+        cx="${at.x * plate.width}" cy="${at.y * plate.height}" r="7"><title>${escape(t('Point {number}', { number: index + 1 }))}</title></circle>`;
+    }).join('');
+    svg.innerHTML = paths + points;
+    svg.classList.remove('hidden');
   }
 
   function drawCloser(maps, data) {
@@ -163,6 +221,8 @@
 
   /* Lay the flows over the map at its present projection, zoom and frame. */
   function sync() {
+    if (!panel?.open || view?.worldId !== appState().activeWorldId) { hideOverlay(); return; }
+    if (activeTab === 'routes') { syncRoutes(); return; }
     const maps = globalThis.AtlasContinentMaps?.instance;
     if (maps?.isOpen() && view?.flows && panel?.open) {
       drawCloser(maps, view.flows);
@@ -244,10 +304,12 @@
   }
 
   async function loadSheet() {
-    const response = await view.fetch(url(view.worldId));
+    const held = view;
+    const response = await held.fetch(url(held.worldId));
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || t('The trade could not be read'));
-    view.sheet = body;
+    if (view !== held) return body;
+    held.sheet = body;
     const select = node('trade-flows-good');
     const groups = new Map();
     for (const row of body.goods || []) {
@@ -284,7 +346,51 @@
     for (const name of ['cartovox:projection-changed', 'cartovox:map-turned', 'cartovox:map-moved', 'cartovox:own-map']) {
       doc.addEventListener(name, () => { if (panel?.open) sync(); });
     }
+    doc.defaultView?.addEventListener('cartovox:world-opened', () => {
+      if (panel?.open && view?.worldId !== appState().activeWorldId) close();
+    });
+    doc.defaultView?.addEventListener('atlas:interface-language-changed', () => {
+      if (panel?.open && activeTab === 'routes') routeEditor?.render();
+    });
     doc.getElementById('active-map-img')?.addEventListener('load', () => { if (panel?.open) sync(); });
+  }
+
+  async function showTab(tab, chosenGood = '') {
+    activeTab = tab;
+    const routes = tab === 'routes';
+    const token = ++version;
+    for (const button of panel.querySelectorAll('[data-trade-tab]')) {
+      const selected = button.dataset.tradeTab === tab;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+    node('trade-flow-content').hidden = routes;
+    node('trade-flow-actions').hidden = routes;
+    node('trade-route-content').hidden = !routes;
+    if (routes) {
+      routeEditor ||= globalThis.AtlasTradeRoutes.create({host: node('trade-route-content'), state: appState(),
+        fetch: (...args) => view.fetch(...args), escape, redraw: sync,
+        confirm: options => requestConfirmation(options)});
+      return routeEditor.open(view.worldId);
+    }
+    routeEditor?.pause();
+    try {
+      if (!view.sheet) await loadSheet();
+      if (token !== version || !panel.open) return;
+      const good = chosenGood || view.good || view.sheet?.goods?.[0]?.id || '';
+      panel.classList.toggle('is-empty', !good);
+      if (!good) {
+        node('trade-flows-summary').textContent = `${t('No market in this world trades anything yet.')} ${t('Trade flows show where each good is made and where it sells once the world has towns with markets.')}`;
+        node('trade-flows-detail').innerHTML = '';
+        status('');
+        hideOverlay();
+        return;
+      }
+      node('trade-flows-good').value = good;
+      await show(good);
+    } catch (error) {
+      if (token === version) status(error.message);
+    }
   }
 
   /* Opens the panel: { document, fetch, worldId, good? }. */
@@ -297,29 +403,13 @@
     const fresh = !view || view.worldId !== worldId;
     if (fresh) view = { worldId, fetch: options.fetch || ((...args) => globalThis.fetch(...args)), flows: null, sheet: null, good: '' };
     if (!panel.open) panel.show?.();
-    try {
-      if (fresh || !view.sheet) await loadSheet();
-      const good = options.good || view.good || view.sheet?.goods?.[0]?.id || '';
-      // With nothing traded there is no good to choose, no sheet and no
-      // file to save: the panel says so in its body instead of offering
-      // an empty picker over two downloads that cannot be made.
-      panel.classList.toggle('is-empty', !good);
-      if (!good) {
-        node('trade-flows-summary').textContent = `${t('No market in this world trades anything yet.')} ${t('Trade flows show where each good is made and where it sells once the world has towns with markets.')}`;
-        node('trade-flows-detail').innerHTML = '';
-        status('');
-        return panel;
-      }
-      node('trade-flows-good').value = good;
-      await show(good);
-    } catch (error) {
-      status(error.message);
-    }
+    await showTab(options.tab === 'routes' ? 'routes' : 'flows', options.good);
     return panel;
   }
 
   function close() {
     version++;
+    routeEditor?.close();
     hideOverlay();
     if (panel?.open) panel.close();
   }

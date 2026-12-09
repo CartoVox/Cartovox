@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.clipped_text import SCAN
 from world import deposits
 from tests.e2e.map_shell import choose
 
@@ -309,6 +310,8 @@ def test_rename_kind_and_bulk_edit_filtered_deposits(atlas_page):
     expect(page.locator("#deposits-minerals")).to_contain_text("Jsask")
     page.locator("#deposits-search").fill("Jsask")
     panel.get_by_role("button", name="Bulk edit deposits").click()
+    assert not page.evaluate(SCAN, {"candidates": "[data-deposit-batch-form] button, [data-deposit-batch-form] select",
+                                    "userText": []})
     form.locator('select[name="grade"]').select_option("legendary")
     form.locator('select[name="secret"]').select_option("hide")
     form.get_by_role("button", name="Save", exact=True).click()

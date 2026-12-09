@@ -94,6 +94,7 @@
         { key: 'history', label: 'Its history', lines: 4, extra: true },
       ]),
       places_of_power: Object.freeze([
+        { key: 'name', label: 'Name', lines: 1, rename: true },
         { key: 'origin_legend', label: 'How it came to be', lines: 4 },
         { key: 'supernatural_phenomenon', label: 'What happens there', lines: 4 },
         { key: 'rumored_relic', label: 'What is said to lie there', lines: 3 },
@@ -417,7 +418,8 @@
           const name = String(value ?? '').trim();
           if (!name) continue;
           const renames = patch.renames || (patch.renames = {});
-          (renames[parsed.bucket] || (renames[parsed.bucket] = {}))[parsed.id] = name;
+          const bucket = parsed.bucket === 'places_of_power' ? 'powers' : parsed.bucket;
+          (renames[bucket] || (renames[bucket] = {}))[parsed.id] = name;
           continue;
         }
         const bucket = patch[parsed.bucket] || (patch[parsed.bucket] = {});
@@ -655,7 +657,7 @@
         const changed = isEdit(field.value, pending);
         const status = say(STATUS_LABELS[field.status] || field.status);
         const single = field.lines <= 1;
-        const label = field.labelValues ? say(field.label, field.labelValues) : field.label;
+        const label = say(field.label, field.labelValues || {});
         const chosen = new Set(String(pending || '').split(',').filter(Boolean));
         const control = field.choices
           ? `<select data-describe-field="${escapeHtml(field.id)}"${field.multiple ? ' multiple size="4"' : ''}
@@ -671,10 +673,10 @@
           ? `<input type="text" value="${escapeHtml(pending)}"
                     data-describe-field="${escapeHtml(field.id)}"${field.placeholder
                       ? ` placeholder="${escapeHtml(field.placeholder)}" data-i18n-attrs="placeholder"` : ''}
-                    aria-label="${escapeHtml(say('{field} for {name}', { field: field.label, name: entry.name }))}">`
+                    aria-label="${escapeHtml(say('{field} for {name}', { field: label, name: entry.name }))}">`
           : `<textarea rows="${field.lines}"
                        data-describe-field="${escapeHtml(field.id)}"
-                       aria-label="${escapeHtml(say('{field} for {name}', { field: field.label, name: entry.name }))}"
+                       aria-label="${escapeHtml(say('{field} for {name}', { field: label, name: entry.name }))}"
                        >${escapeHtml(pending)}</textarea>`;
         return `<div class="bulk-describe-field${changed ? ' is-changed' : ''}${
           field.value ? '' : ' is-blank'}" data-describe-row="${escapeHtml(field.id)}">

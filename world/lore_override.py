@@ -174,6 +174,18 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
                 del settlements[place_id]
         elif type(value) not in (int, float) or not 0 < value <= sys.float_info.max:
             raise ValueError(Text("Enter an area greater than zero."))
+    from .power_places import clean_position
+    for fields in (data.get("places_of_power") or {}).values():
+        if not isinstance(fields, dict):
+            continue
+        if "map_position" in fields:
+            fields["map_position"] = clean_position(fields["map_position"])
+    trade = data.get("trade")
+    if isinstance(trade, dict) and "drawn_routes" in trade:
+        from .trade_routes import clean_routes
+        routes = clean_routes(trade.pop("drawn_routes"))
+        if routes:
+            trade["drawn_routes"] = routes
     from .markets import clean_currency, clean_town_specialties
     market_edits = data.get("markets")
     if isinstance(market_edits, dict) and "currency" in market_edits:
@@ -1000,11 +1012,20 @@ def _rewrite_exports(world_dir: str, subs: Dict[str, str], names: Optional[Dict[
                 archive.write(geojson_path, os.path.basename(geojson_path))
 
 
+def power_sheet_for(source, overrides):
+    if any(isinstance(fields, dict) and "map_position" in fields
+           for fields in (overrides.get("places_of_power") or {}).values()):
+        from .planar_grid import sheet_of
+        return sheet_of(source)
+    return None
+
+
 def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any]],
                          names: Optional[Dict[str, Any]] = None,
                          rename_source_names: Optional[Dict[str, Any]] = None,
                          regiment_context: Optional[Dict[str, Any]] = None,
                          copy_lore: bool = True,
+                         power_sheet=None,
                          ) -> Dict[str, Any]:
     """Return a copy of the lore with the author's overrides applied.
 
@@ -1118,7 +1139,10 @@ def apply_lore_overrides(lore: Dict[str, Any], overrides: Optional[Dict[str, Any
         for field, value in fields.items():
             if field == FIELD_STATUS_KEY:
                 continue
-            if field == "system" and isinstance(value, dict) \
+            if field == "map_position":
+                from .power_places import apply_position
+                apply_position(place, value, power_sheet)
+            elif field == "system" and isinstance(value, dict) \
                     and isinstance(place.get("system"), dict):
                 for system_field, system_value in value.items():
                     if system_field == FIELD_STATUS_KEY:
@@ -1560,7 +1584,7 @@ def _reapply_to_world(world_dir: str, *, strict: bool, refresh_city_plans: bool,
         regiment_context={'summary': summary, 'realms': division.get('realms') or {},
                           'population': population,
                           'previous': (summary.get('lore') or {}).get('regiments') or []},
-        copy_lore=False)
+        copy_lore=False, power_sheet=power_sheet_for(world_dir, ov))
     # Natural regions live in the physiography report, which the Compendium
     # Lands pages and the region labels read directly.
     region_renames = apply_region_renames(

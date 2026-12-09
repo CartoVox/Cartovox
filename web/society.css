@@ -65,6 +65,19 @@
 .trade-flow-overlay {
   position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 3;
 }
+.trade-flow-tabs, .trade-route-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.trade-flow-tabs { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
+.trade-flow-tabs [aria-selected="true"], .trade-route-actions [aria-pressed="true"] { border-color: var(--accent); }
+.trade-flows-panel [hidden] { display: none; }
+#trade-route-content :is(fieldset, label, .trade-route-list) { display: grid; gap: var(--space-2); min-width: 0; }
+#trade-route-content fieldset { border: 0; padding: 0; margin: var(--space-2) 0; }
+#trade-route-content :is(input, select, textarea) { width: 100%; min-width: 0; }
+.trade-route-list { padding: 0; list-style: none; overflow-wrap: anywhere; }
+.trade-route-list li { border-bottom: 1px solid var(--line); padding-block: var(--space-2); }
+.trade-route-line { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.trade-route-line.is-draft { stroke-dasharray: 6 4; }
+.trade-waypoint { fill: var(--accent); stroke: var(--bg-raised); stroke-width: 1.5; pointer-events: all; cursor: pointer; }
+.trade-waypoint.is-selected { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 2; }
 .trade-flow-line {
   fill: none; stroke: var(--accent); stroke-width: var(--flow-weight, 2);
   stroke-linecap: round; stroke-linejoin: round; opacity: .85; pointer-events: stroke;

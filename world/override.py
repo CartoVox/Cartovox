@@ -3195,7 +3195,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         # What the author keyed by id follows its place; what was written for
         # a place the rebuild did not find goes to the released-names review.
         author_carry = _continuity.carry_author_data(out_dir, kept["pairs"], names_before,
-                                                     hold=precommit_hold)
+                                                     hold=precommit_hold, power_rows=(
+                                                         previous_summary.get("places_of_power") or [],
+                                                         getattr(fant, "regions", None) or []))
         if author_carry["moved"]:
             step(f"  {len(author_carry['moved'])} of your names or notes followed their place "
                  f"to its new number: {', '.join(author_carry['moved'][:12])}"
@@ -3481,7 +3483,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         step(f"  {imported_peoples} culture{'' if imported_peoples == 1 else 's'} "
              "from the imported map")
     # The author's lore edits survive re-simulation too.
-    from .lore_override import (get_lore_overrides, apply_lore_overrides,
+    from .lore_override import (get_lore_overrides, apply_lore_overrides, power_sheet_for,
                                 save_generated_lore)
     save_generated_lore(out_dir, lore_data, generated_names=generated_names,
                         names_used=named)
@@ -3519,7 +3521,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     lore_data["market_counts"] = _held_market_counts(ctx)
     lore_data["markets"] = generated_markets(lore_data, stats, province_geometry["realms"], named,
                                              float(cfg.radius_km), transport=transport_records(settle, named, grid=grid))
-    lore_data = apply_lore_overrides(lore_data, author_lore, names=named,
+    lore_data = apply_lore_overrides(lore_data, author_lore, names=named, power_sheet=power_sheet_for(grid, author_lore),
         regiment_context={'summary': stats, 'realms': province_geometry['realms'],
                           'population': stats['population_reference'],
                           'previous': ((previous_summary or {}).get('lore') or {}).get('regiments') or []})

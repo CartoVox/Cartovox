@@ -235,6 +235,24 @@
           state,
           describe: window.AtlasCodexBulkDescribe,
           openDescribe: target => openDescribeSheet(target),
+          openTradeRoutes: async () => {
+            await actions.switchTab('studio');
+            window.AtlasTradeFlows?.open({ tab: 'routes' });
+          },
+          showPower: async entry => {
+            const worldId = state.activeWorldId;
+            await actions.switchTab('studio');
+            if (state.activeWorldId !== worldId) return;
+            actions.selectMapView('relief');
+            await services.worldExplorationDomain.load();
+            if (state.activeWorldId !== worldId) return;
+            services.worldExplorationDomain.setCategory('wonders', true);
+            const id = entry.id.replace(/^poi_/, 'P');
+            const marker = state.loreMapData?.features?.find(row => row.power_id === id);
+            if (!marker) return;
+            actions.focusWorldMapCoordinate(marker.lat, marker.lon, 'relief', false);
+            actions.openLoreFeature(marker.id);
+          },
           openLore: options => services.loreCatalogDomain.show(options),
           openLoreEditor: openLoreEditorAt,
           openMarketPriceInput,

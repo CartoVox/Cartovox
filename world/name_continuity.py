@@ -720,7 +720,8 @@ def _follow_campaign_table(campaign: Dict[str, Any], fates: Fates,
 
 
 def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
-                      before: Optional[Mapping[str, Any]], *, hold: Any = None) -> Dict[str, Any]:
+                      before: Optional[Mapping[str, Any]], *, hold: Any = None,
+                      power_rows=None) -> Dict[str, Any]:
     """Re-key what the author keyed by id to the number its place has now.
 
     Chosen names, renames and written canon (``name_choices.json``,
@@ -786,23 +787,29 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
     # Lore overrides: renames by id, and the canon sections keyed by id.
     overrides = _read(os.path.join(world_dir, "lore_overrides.json"))
     if isinstance(overrides, dict):
+        from .power_places import authored_pairs, power_id
         changed = False
         renames = overrides.get("renames")
+        if power_rows and (overrides.get("places_of_power") or (renames or {}).get("powers")):
+            known, authored = authored_pairs(*power_rows)
+            fates.known["powers"].update(known)
+            fates.now.setdefault("powers", {}).update({old: new for new, old in authored.items()})
         if isinstance(renames, dict):
             for bucket, rows in list(renames.items()):
                 if not isinstance(rows, dict):
                     continue
                 kept, moving = {}, {}
                 for key, value in rows.items():
-                    fate, new = fates.of(bucket, key)
+                    ident = (power_id(key) or key) if bucket == "powers" else key
+                    fate, new = fates.of(bucket, ident)
                     if fate == "keep":
                         kept[key] = value
                     elif fate == "move":
                         moving[new] = value
-                        moved(bucket, str(key), new)
+                        moved(bucket, str(ident), new)
                         changed = True
                     else:
-                        released_name(bucket, str(key), rename=value)
+                        released_name(bucket, str(ident), rename=value)
                         changed = True
                 renames[bucket] = {**kept, **moving}
         for section, bucket in OVERRIDE_SECTIONS:
@@ -813,6 +820,8 @@ def carry_author_data(world_dir: str, pairs: Mapping[str, Mapping[str, str]],
             for key, entry in rows.items():
                 prefix = f"{bucket}:" if str(key).startswith(f"{bucket}:") else ""
                 ident = str(key)[len(prefix):]
+                if bucket == "powers":
+                    ident = power_id(ident) or ident
                 fate, new = fates.of(bucket, ident)
                 if fate == "keep":
                     kept[key] = entry

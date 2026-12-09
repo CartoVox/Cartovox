@@ -10,6 +10,8 @@
       const { actions, elements, services, state } = environment;
 
       function composeWorldExplorationDomain() {
+        const moveLabel = feature => window.AtlasInterfaceLanguage.t('Move {name}', { name: feature.name });
+        const canUndoPower = feature => services.loreEditorDomain.history().undo.at(-1) === moveLabel(feature);
         return window.AtlasWorldExploration.create({
           // A realm's or division's own child map, from its name on the map.
           openRegionChildMap: (id, name, control) => services.regionalProjectsDomain.openRegion(id, name, control),
@@ -19,6 +21,30 @@
           // A town or place of power written about in the drawer on the map.
           canWriteAbout: feature => Boolean(window.AtlasPlaceCanon.target(feature, state.activeWorldData?.lore)),
           writeAbout: feature => services.placeCanonDomain.show(feature),
+          editPower: async feature => {
+            await actions.switchTab('dossier');
+            actions.openDescribeSheet({ bucket: 'places_of_power', id: feature.power_id.replace(/^P/, 'poi_'),
+              from: { view: 'places_of_power', label: window.AtlasInterfaceLanguage.t('Places of power') } });
+          },
+          movePower: async (feature, point, worldId) => {
+            const Helpers = window.AtlasHelpers;
+            const result = await Helpers.updateLoreOverrides({ fetch: (...args) => window.fetch(...args),
+              label: moveLabel(feature) }, worldId, overrides => {
+              const places = overrides.places_of_power || (overrides.places_of_power = {});
+              const key = places[feature.power_id] ? feature.power_id : feature.power_id.replace(/^P/, 'poi_');
+              places[key] = { ...places[key], map_position: [point.lon, point.lat] };
+            });
+            if (state.activeWorldId !== worldId || !result) return;
+            Helpers.adoptLoreOverrides(state, worldId, result);
+            Helpers.adoptWorldLore(state.activeWorldData, result);
+            await services.worldExplorationDomain.load({ force: true });
+          },
+          canUndoPower,
+          undoPower: async feature => {
+            if (!canUndoPower(feature) || !await services.loreEditorDomain.undo()) return false;
+            await services.worldExplorationDomain.load({ force: true });
+            return true;
+          },
           openHotspot: (target, available) => services.worldHotspotsDomain.open(target, available),
           editHotspot: id => services.worldHotspotsDomain.edit(id),
           hotspotPlacing: () => services.worldHotspotsDomain.isArmed() && services.worldHotspotsDomain.armedFor() === null,

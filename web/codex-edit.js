@@ -124,7 +124,7 @@
     religions: [['describe-all', 'Describe every faith']],
     places_of_power: [['describe-all', 'Describe every place of power']],
     story_hooks: [['add-hook', 'Add a story hook']],
-    trade: [['edit-trade', 'Edit currency lore']],
+    trade: [['edit-trade', 'Edit currency lore'], ['trade-routes', 'Trade routes']],
   });
 
   function create(context = {}) {
@@ -203,6 +203,10 @@
         });
         const rename = heading.querySelector?.('[data-codex-rename]');
         if (rename) heading.insertBefore(edit, rename); else heading.append(edit);
+        if (view === 'places_of_power' && Number.isFinite(found.entry.lat) && Number.isFinite(found.entry.lon)) {
+          heading.append(button(t('Show on map'), { class: 'land-rename-button codex-edit-button',
+            'data-codex-power-map': found.id }));
+        }
         heading.append(badge);
         // Realms and faiths have one editor per entry.
         if (view !== 'realms' && view !== 'religions') {
@@ -226,6 +230,13 @@
     }
 
     function onClick(event) {
+      const map = event.target?.closest?.('[data-codex-power-map]');
+      if (map) {
+        const id = map.getAttribute('data-codex-power-map');
+        const entry = (state.activeWorldData?.lore?.places_of_power || []).find(row => row.id === id);
+        if (entry) context.showPower?.(entry);
+        return;
+      }
       const priceInput = event.target?.closest?.('[data-ui-action="open-market-price-input"]');
       if (priceInput) {
         event.stopPropagation();
@@ -250,6 +261,7 @@
       else if (action === 'open-lore') context.openLore?.({});
       else if (action === 'describe-all') context.openDescribe?.({ bucket: VIEW_BUCKETS[view], from: from(view) });
       else if (action === 'edit-trade') context.openDescribe?.({ bucket: 'trade', id: 'trade', from: from(view) });
+      else if (action === 'trade-routes') context.openTradeRoutes?.();
       else if (action === 'add-hook' || action === 'add-faith') {
         // This click opens the Lore editor. Its outside click handler would close it.
         event.stopPropagation();

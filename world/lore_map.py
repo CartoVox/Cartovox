@@ -62,6 +62,8 @@ CATEGORIES = (
      "default": True, "geometry": "point"},
     {"id": "wonders", "label": "Places of power", "colour": "#c678d8",
      "default": True, "geometry": "point"},
+    {"id": "drawn_trade", "label": "Drawn trade routes", "colour": "#e7ab61",
+     "default": False, "geometry": "line"},
     {"id": "story_pins", "label": "Author landmarks", "colour": "#e57b6f",
      "default": True, "geometry": "point"},
     # Manmade stone islands the author built (world/built_islands.py).
@@ -350,11 +352,17 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         raise FileNotFoundError("This world has no saved summary")
     lore = held_lore(world_dir, _json(os.path.join(world_dir, "world_lore.json"), {}))
     lore_index = _lore_indexes(lore if isinstance(lore, Mapping) else {})
+    from .power_places import power_id
+    powers = {power_id(row.get("id")): row for row in _summary_rows(lore or {}, "places_of_power")}
+    mapped_powers = set()
     from .provinces import capitals
     capital_ids = capitals(lore if isinstance(lore, Mapping) else {}, summary)
     geojson = _json(os.path.join(world_dir, "world_features.geojson"), {})
     features = []
     routes = []
+    for row in ((lore or {}).get("trade") or {}).get("drawn_routes") or []:
+        routes.append({"id": row["id"], "name": row["title"], "category": "drawn_trade",
+                       "kind": "trade", "segments": [row["coordinates"]], "source": "author"})
     areas: list[dict] = []
     seen: set[tuple[str, int, int]] = set()
 
@@ -396,6 +404,20 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         seen.add(marker)
         features.append(row)
 
+    def add_power(feature_id, ident, properties, source, fallback=None):
+        place = powers.get(ident)
+        point = _point(place or {}) or fallback
+        if not point or ident in mapped_powers:
+            return
+        mapped_powers.add(ident)
+        shown = {**properties, **(place or {})}
+        name = shown.get("name") or shown.get("kind") or feature_id
+        feature = _feature(feature_id, name, "wonders", *point, source=source,
+                           properties=shown, lore=lore_index.get(str(name).lower()))
+        if place is not None:
+            feature["power_id"] = ident
+        add(feature)
+
     from .transport_facts import saved_transport_features, is_transport_feature, transport_kind
     mapped = [item for item in (geojson or {}).get("features") or [] if not is_transport_feature(item)]
     mapped.extend(saved_transport_features(world_dir))
@@ -435,6 +457,10 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             continue
         name = str(properties.get("name") or properties.get("id") or f"Feature {index}")
         feature_id = str(properties.get("id") or f"geo_{index}")
+        ident = power_id(feature_id)
+        if ident and (ident in powers or properties.get("type") == "Place of Power"):
+            add_power(feature_id, ident, properties, "world_features", (lat, lon))
+            continue
         category = "capitals" if feature_id in capital_ids else _category(properties)
         add(_feature(
             feature_id, name, category, lat, lon, source="world_features",
@@ -486,13 +512,10 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
     # These summaries let old worlds participate even when their GeoJSON was
     # created before passes and supernatural sites were exported.
     for index, item in enumerate(_summary_rows(summary, "places_of_power"), 1):
-        point = _point(item)
-        if point:
-            name = str(item.get("name") or item.get("kind") or f"Place of power {index}")
-            add(_feature(
-                item.get("id") or f"power_{index}", name, "wonders", *point,
-                source="world_summary", properties=item,
-                lore=lore_index.get(name.lower())))
+        add_power(item.get("id") or f"power_{index}", f"P{index}", item, "world_summary", _point(item))
+    for ident in powers:
+        if ident:
+            add_power(ident, ident, {}, "world_summary")
     for item in _summary_rows(summary, "built_islands"):
         point = _point(item)
         if point and item.get("name"):
@@ -1007,7 +1030,7 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
     # Railways, built islands, walls and scripts are offered only by a world that has one.
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES
                   if row["id"] not in ("railways", "built_islands", "walls", "canals", "dams",
-                                       "script_names") or counts.get(row["id"])]
+                                       "script_names", "drawn_trade") or counts.get(row["id"])]
     from .provinces import hierarchy_names
     from .divisions import level_label, said_label
     from .ui_text import Text

@@ -12921,6 +12921,8 @@ body.has-beside-build #map-build-preview { display: none; }
    bar, Removed and the edits a rebuild left without a deposit. */
 .deposit-card-notes { margin: 0; color: var(--ink-2); font-size: var(--text-sm); white-space: pre-wrap; }
 .deposit-edit-form { display: grid; gap: var(--space-2); }
+.lore-marker[data-power-id] { cursor: grab; touch-action: none; }
+.lore-marker[data-power-id]:active { cursor: grabbing; }
 /* The form's head has no swatch: its close button stands at the right. */
 .deposit-edit-form .deposit-card-head { grid-template-columns: 1fr auto; }
 .deposit-edit-field { display: grid; gap: 2px; font-size: var(--text-sm); }

@@ -1000,6 +1000,7 @@ function generateTradeMarkdown(lore, actionTargets = []) {
   const currency = loreFieldValue(t, 'currency_system');
   const resources = t.resources || [];
   const routes = t.routes || [];
+  const drawn = t.drawn_routes || [];
   return `
 # ${uiText('Trade and economy')}
 
@@ -1026,6 +1027,10 @@ ${tradeSection(t, 'routes')[1]}
 | ${uiText('Route')} | ${uiText('From')} | ${uiText('To')} | ${uiText('Cargo')} | ${uiText('Hazard')} |
 |---|---|---|---|---|
 ${routes.map(rt => `| **${rt.name}** | [[${rt.origin}]] | [[${rt.destination}]] | ${loreFieldValue(rt, 'goods_traded') || uiText('Not recorded')} | ${loreFieldValue(rt, 'major_hazard') || uiText('Not assessed')} |`).join('\n')}` : ''}
+
+${drawn.length ? `## ${uiText('Drawn trade routes')}
+
+<ul>${drawn.map(route => `<li><strong>${escapeHtml(route.title)}</strong>${route.notes ? `<p>${escapeHtml(route.notes)}</p>` : ''}</li>`).join('')}</ul>` : ''}
   `;
 }
 
