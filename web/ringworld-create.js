@@ -557,7 +557,8 @@
       pickerHost.hidden = !globe.value || !picker;
       // A wrapped globe's saved node also shifts its seam.
       picker?.update({globe: globe.value, mode: globeMode.value, inclination: inclination.valueAsNumber,
-        node: node.valueAsNumber, phase: phase.valueAsNumber + (wrapped ? saved.ring_node_deg || 0 : 0)});
+        node: node.valueAsNumber, phase: phase.valueAsNumber + (wrapped ? saved.ring_node_deg || 0 : 0),
+        width: width.valueAsNumber, length: circumference.valueAsNumber});
       landform.disabled = Boolean(globe.value);
       landform.parentElement.hidden = Boolean(globe.value);
       for (const input of [sectors, strength]) {

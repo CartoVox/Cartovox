@@ -37,6 +37,26 @@
     return {lat: Math.asin(Math.max(-1, Math.min(1, z))) / RAD, lon: Math.atan2(y, x) / RAD};
   }
 
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  function beltNormal(inclination, node) {
+    const i = inclination * RAD;
+    const o = node * RAD;
+    return [Math.sin(i) * Math.sin(o), -Math.sin(i) * Math.cos(o), Math.cos(i)];
+  }
+
+  /* The sampler uses y * 2π / mapped length across the great circle.
+     In view space, a point's dot product with the normal is sin(across). */
+  function beltFootprint(inclination, node, width, length, lat, lon) {
+    const normal = beltNormal(inclination, node);
+    const halfTurn = width > 0 && length > 0 ? Math.min(0.5, width / length) : 0;
+    return {
+      normal: [vector({lat: 0, lon: lon + 90}), vector({lat: lat + 90, lon}), vector({lat, lon})]
+        .map(axis => dot(normal, axis)),
+      edge: Math.sin(Math.PI * halfTurn),
+    };
+  }
+
   /* The great circle from point a through point b, as world/ringworld.py
      globe_coordinates reads it: the belt's centreline leaves the ascending
      node (longitude ``node_deg``) heading north at ``inclination_deg`` to
@@ -68,11 +88,8 @@
 
   /* How far from the circle a point lies, degrees. */
   function offCircle(inclination, node, point) {
-    const i = inclination * RAD;
-    const o = node * RAD;
-    const normal = [Math.sin(i) * Math.sin(o), -Math.sin(i) * Math.cos(o), Math.cos(i)];
-    const [x, y, z] = vector(point);
-    return Math.abs(Math.asin(Math.max(-1, Math.min(1, normal[0] * x + normal[1] * y + normal[2] * z)))) / RAD;
+    const across = dot(beltNormal(inclination, node), vector(point));
+    return Math.abs(Math.asin(Math.max(-1, Math.min(1, across)))) / RAD;
   }
 
   /* The whole globe stretched onto the belt puts the map's east-west seam
@@ -513,7 +530,6 @@ void main() {
     const xl = Math.hypot(...x) || 1;
     x = x.map(value => value / xl);
     const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
-    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     const view = [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, eye), -dot(y, eye), -dot(z, eye), 1];
     return multiply(projection, view);
   }
@@ -825,6 +841,36 @@ void main() {
 
   /* -- The small globe the great circle is picked on ---------------------- */
 
+  function drawPickerLabels(context, labels, size, scale, halo, ink) {
+    context.font = `600 ${13 * scale}px sans-serif`;
+    context.lineWidth = 3 * scale;
+    context.strokeStyle = halo;
+    context.fillStyle = ink;
+    const gap = 9 * scale;
+    const padding = 3 * scale;
+    const clamp = (value, low, high) => Math.max(low, Math.min(value, high));
+    const drawn = [];
+    for (const {point, label} of labels) {
+      const bounds = context.measureText(label);
+      const left = bounds.actualBoundingBoxLeft;
+      const right = bounds.actualBoundingBoxRight;
+      const ascent = bounds.actualBoundingBoxAscent;
+      const descent = bounds.actualBoundingBoxDescent;
+      const positions = [point.y - gap - descent, point.y + gap + ascent].flatMap(baseline =>
+        [point.x + gap + left, point.x - gap - right].map(start => {
+          const x = clamp(start, padding + left, size - padding - right);
+          const y = clamp(baseline, padding + ascent, size - padding - descent);
+          return {x, y, left: x - left, right: x + right, top: y - ascent, bottom: y + descent};
+        }));
+      const position = positions.find(box => drawn.every(used =>
+        box.left >= used.right + padding || box.right <= used.left - padding ||
+        box.top >= used.bottom + padding || box.bottom <= used.top - padding)) || positions[0];
+      context.strokeText(label, position.x, position.y);
+      context.fillText(label, position.x, position.y);
+      drawn.push(position);
+    }
+  }
+
   /* A saved globe drawn as a ball the author turns by dragging; a click
      places the next point, or the seam when the whole globe is wrapped.
      ``onCircle`` hears a new great circle, ``onSeam`` a seam longitude. */
@@ -859,7 +905,7 @@ void main() {
     let lat0 = 15;
     let next = 'A';
     let points = {A: {lat: 0, lon: 0}, B: {lat: 0, lon: 90}};
-    let circle = {mode: 'great_circle', inclination: 0, node: 0, phase: 0};
+    let circle = {mode: 'great_circle', inclination: 0, node: 0, phase: 0, width: 0, length: 0};
     let pending = 0;
     let problem = '';
 
@@ -920,6 +966,11 @@ void main() {
       const image = context.createImageData(size, size);
       const data = image.data;
       const p0 = lat0 * RAD;
+      const sinTilt = Math.sin(p0);
+      const cosTilt = Math.cos(p0);
+      const belt = beltFootprint(circle.inclination, circle.node, circle.width, circle.length, lat0, lon0);
+      const [nx, ny, nz] = belt.normal;
+      const beltEdge = circle.mode === 'great_circle' ? belt.edge : 0;
       for (let row = 0; row < size; row++) {
         const y = (centre - row - 0.5) / radius;
         for (let column = 0; column < size; column++) {
@@ -928,8 +979,8 @@ void main() {
           if (rho2 > 1) continue;
           // The view ray's point on the ball, turned back to the globe.
           const z = Math.sqrt(1 - rho2);
-          const wy = y * Math.cos(p0) + z * Math.sin(p0);
-          const wz = -y * Math.sin(p0) + z * Math.cos(p0);
+          const wy = y * cosTilt + z * sinTilt;
+          const wz = -y * sinTilt + z * cosTilt;
           const lat = Math.asin(Math.max(-1, Math.min(1, wy)));
           const lon = lon0 * RAD + Math.atan2(x, wz);
           const at = (row * size + column) * 4;
@@ -945,6 +996,11 @@ void main() {
             data[at] = 70 * shade;
             data[at + 1] = 98 * shade;
             data[at + 2] = 122 * shade;
+          }
+          if (beltEdge && Math.abs(nx * x + ny * y + nz * z) <= beltEdge) {
+            data[at] = data[at] * 0.66 + 243 * 0.34;
+            data[at + 1] = data[at + 1] * 0.66 + 151 * 0.34;
+            data[at + 2] = data[at + 2] * 0.66 + 62 * 0.34;
           }
           data[at + 3] = 255;
         }
@@ -971,11 +1027,13 @@ void main() {
         drawing = true;
       }
       context.lineJoin = 'round';
-      for (const [colour, wide] of [[halo, 5], [line, 2.5]]) {
+      const widths = circle.mode === 'full_wrap' ? [5, 2.5] : [3, 1.5];
+      for (const [colour, wide] of [[halo, widths[0]], [line, widths[1]]]) {
         context.lineWidth = wide * scale;
         context.strokeStyle = colour;
         context.stroke();
       }
+      const labels = [];
       const mark = (point, label, filled) => {
         const p = toCanvas(point);
         if (!p.visible) return;
@@ -986,20 +1044,16 @@ void main() {
         context.lineWidth = 2 * scale;
         context.strokeStyle = filled ? halo : line;
         context.stroke();
-        context.font = `600 ${13 * scale}px sans-serif`;
-        context.lineWidth = 3 * scale;
-        context.strokeStyle = halo;
-        context.strokeText(label, p.x + 9 * scale, p.y - 8 * scale);
-        context.fillStyle = ink;
-        context.fillText(label, p.x + 9 * scale, p.y - 8 * scale);
+        labels.push({point: p, label});
       };
       if (circle.mode === 'full_wrap') {
         mark({lat: 0, lon: wrap180(circle.phase + 180)}, t('Seam'), true);
       } else {
         mark(circlePoint(circle.inclination, circle.node, circle.phase + 180), t('Seam'), false);
-        mark(points.A, 'A', next === 'A');
-        mark(points.B, 'B', next === 'B');
+        mark(points.A, t('A|belt-point'), next === 'A');
+        mark(points.B, t('B|belt-point'), next === 'B');
       }
+      drawPickerLabels(context, labels, size, scale, halo, ink);
       for (const [which, button] of Object.entries(pointButtons)) {
         button.setAttribute('aria-pressed', String(next === which));
         button.hidden = circle.mode === 'full_wrap';
@@ -1010,7 +1064,9 @@ void main() {
         ? t('Click the globe where the map’s east–west seam should fall. Seam at {lon}° longitude.', {lon: figure(round(wrap180(circle.phase + 180), 1))})
         : t('The belt runs from A ({a}) toward B ({b}). Click the globe to move point {next}.', {
           a: where(points.A), b: where(points.B), next}));
-      canvas.setAttribute('aria-label', t('A saved globe with the belt’s line drawn on it. Drag or use the arrow keys to turn it; the number fields beside it set the same line.'));
+      canvas.setAttribute('aria-label', circle.mode === 'full_wrap'
+        ? t('A saved globe with the map seam. Drag or use the arrow keys to turn the globe.')
+        : t('A saved globe with the selected belt. Drag or use the arrow keys to turn the globe.'));
       canvas.dataset.draws = String(Number(canvas.dataset.draws) + 1);
     }
 
@@ -1077,9 +1133,10 @@ void main() {
 
     /* The fields' line: the globe, the placement and its numbers. Points the
        author placed stay while they still lie on it. */
-    function update({globe, mode, inclination, node, phase}) {
+    function update({globe, mode, inclination, node, phase, width, length}) {
       load(globe || '');
-      const nextCircle = {mode, inclination: inclination || 0, node: node || 0, phase: phase || 0};
+      const nextCircle = {mode, inclination: inclination || 0, node: node || 0, phase: phase || 0,
+        width: width || 0, length: length || 0};
       if (JSON.stringify(nextCircle) === JSON.stringify(circle) && globe === loadedFor) return;
       if (mode !== 'full_wrap' && [points.A, points.B].some(point => offCircle(nextCircle.inclination, nextCircle.node, point) > 0.05)) {
         points = {A: circlePoint(nextCircle.inclination, nextCircle.node, nextCircle.phase),
@@ -1094,7 +1151,8 @@ void main() {
   }
 
   root.AtlasRingworldStage = Object.freeze({
-    greatCircle, circlePoint, seamPhase, rimProfile, rimInset, sectionGeometry, cutawayMesh, drawSection, createStage, createPicker,
+    greatCircle, circlePoint, seamPhase, beltFootprint, rimProfile, rimInset, sectionGeometry, cutawayMesh,
+    drawSection, createStage, createPicker,
     reducedMotion, REASONS,
   });
 })();

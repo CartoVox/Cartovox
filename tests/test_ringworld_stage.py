@@ -80,6 +80,29 @@ def test_the_picker_draws_the_line_the_fields_set():
         assert _turn((index + 0.5) / lons.size * 360 - 180 - along) == pytest.approx(0, abs=0.1)
 
 
+def test_the_picker_belt_edges_match_the_globe_sampler():
+    cases = [(0, 0, 12000, 2000, 15, 0), (37, -61, 40000, 17500, -40, 130),
+             (130, 175, 40000, 5, 74, -160), (90, 0, 12000, 6000, 0, -90)]
+    footprints = _stage(f"api => {json.dumps(cases)}.map(([i, n, l, w, lat, lon]) => "
+                        "api.beltFootprint(i, n, w, l, lat, lon))")
+    for (inclination, node, length, width, view_lat, view_lon), footprint in zip(cases, footprints):
+        across = np.array([1, 0.65, 0, -0.65, -1])[:, None] * width / 2
+        along = np.array([-0.5, -0.24, 0, 0.19, 0.5])[None, :] * length
+        grid = SimpleNamespace(x2d_km=along, y2d_km=across, width_km=length, height_km=width)
+        cfg = SimpleNamespace(ring_globe_mode="great_circle", ring_globe_phase_deg=93,
+                              ring_inclination_deg=inclination, ring_node_deg=node)
+        lon, lat = ringworld.globe_coordinates(grid, cfg)
+        lat0, lon0 = np.radians([view_lat, view_lon])
+        west_east = np.cos(lat) * np.sin(lon - lon0)
+        meridian = np.cos(lat) * np.cos(lon - lon0)
+        north = np.cos(lat0) * np.sin(lat) - np.sin(lat0) * meridian
+        depth = np.sin(lat0) * np.sin(lat) + np.cos(lat0) * meridian
+        signed = np.stack([west_east, north, depth], axis=-1) @ footprint["normal"]
+        assert signed == pytest.approx(np.broadcast_to(np.sin(across * math.tau / length), signed.shape))
+        assert abs(signed[[0, -1]]) == pytest.approx(np.full((2, 5), footprint["edge"]))
+        assert np.all(abs(signed[1:-1]) < footprint["edge"])
+
+
 def test_a_seam_click_puts_the_map_edge_on_that_longitude():
     clicks = [0, 75.5, -179, 180, -32.25]
     phases = _stage(f"api => {json.dumps(clicks)}.map(api.seamPhase)")

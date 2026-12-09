@@ -6945,7 +6945,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .workshop-story p:empty { margin: 0; }
   .ring-depth, .ring-steps .ring-wide { grid-column: 1 / -1; }
   /* A saved globe as the source: its fields down one side, the globe the
-     belt's line is picked on down the other. */
+     belt is picked on down the other. */
   .ring-steps .ring-source:has(> .ring-picker:not([hidden])) {
     grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: start;
   }
@@ -7020,10 +7020,10 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-section-air-stop { stop-color: var(--info); stop-opacity: .45; }
   .ring-section-lamp { fill: var(--accent); }
   .ring-section-swing { stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-width: 4; stroke-linecap: round; }
-  /* The globe the belt's line is picked on. */
+  /* The globe is drawn inside the canvas so its labels can extend past the limb. */
   .ring-picker { display: grid; gap: var(--space-2); align-content: start; }
   .ring-picker-canvas {
-    display: block; width: 100%; aspect-ratio: 1; border-radius: 50%; cursor: crosshair; touch-action: none;
+    display: block; width: 100%; aspect-ratio: 1; cursor: crosshair; touch-action: none;
   }
   .ring-globe-strip { margin: 0; }
   .ring-globe-strip img { width: 100%; height: auto; }
