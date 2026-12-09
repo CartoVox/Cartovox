@@ -139,3 +139,20 @@ def test_fork_cannot_combine_coverage_from_two_disjoint_arms():
     mouth=np.zeros_like(wet)
     mouth[5,18]=True
     assert measure.longest_course(weights.ravel(),wet,mouth,down,{branch:(index(4,2),)})==11
+
+
+def test_failed_river_diagnosis_reports_distance_to_its_actual_outlet(monkeypatch):
+    shape=(10,20)
+    wet=np.zeros(shape,bool)
+    wet[4,2:16]=True
+    down=np.full(shape,-1,int)
+    down[4,2:15]=4*20+np.arange(3,16)
+    points=np.array([[-180+(c+.5)*18,9.] for c in range(2,11)])
+    parts=[('Reference',points,measure.distances(points))]
+    monkeypatch.setattr(measure,'atlas_rivers',lambda _:[(parts,[points[-1]])])
+    notes={}
+    got=measure.river_scores(None,dict(land=np.ones(shape,bool),lake=wet&False,is_river=wet,
+                                      channel_receiver=down),'atlas',diagnostics=notes)
+    assert got[0][2]==0
+    assert notes['Reference']['nearest_qualifying_outlet_cells']==5
+    assert notes['Reference']['unconstrained_percent']>99

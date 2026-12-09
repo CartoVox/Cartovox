@@ -200,7 +200,7 @@ def covered_km(candidates,values):
     return best
 
 
-def river_scores(raw, saved, reference=None, arms=None):
+def river_scores(raw, saved, reference=None, arms=None, diagnostics=None):
     land = saved["land"]
     wet = saved["is_river"] | saved["lake"]
     receiver = saved["channel_receiver"].ravel()
@@ -226,6 +226,25 @@ def river_scores(raw, saved, reference=None, arms=None):
         total = weights.sum()
         name = max(parts, key=lambda p: p[2].sum())[0]
         rows.append((name, round(total), float(100 * covered / total)))
+        if diagnostics is not None and covered < .8*total:
+            # Separate a wrong receiving outlet from a disconnected course.
+            # The benchmark above always keeps its fixed two-cell tolerance.
+            anywhere=longest_course(weights,wet,outlet,receiver,arms)
+            radius=None
+            if anywhere>=.8*total:
+                y,x=cells(mouths[0],land.shape)
+                yy,xx=np.ogrid[:h,:w]
+                distance=np.maximum(abs(yy-y),abs((xx-x+w//2)%w-w//2))
+                lo,hi=2,max(h,w//2)
+                while hi-lo>1:
+                    mid=(lo+hi)//2
+                    if longest_course(weights,wet,outlet&(distance<=mid),receiver,arms)>=.8*total:
+                        hi=mid
+                    else:
+                        lo=mid
+                radius=int(hi)
+            diagnostics[name]=dict(unconstrained_percent=100*anywhere/total,
+                                   nearest_qualifying_outlet_cells=radius)
     return rows
 
 
@@ -257,7 +276,8 @@ def measure(world, raw, bundle_dir=None, river_reference=None):
         graph=json.loads((world/'hydrology_graph.json').read_text())
         splits=graph.get('lake_routing',{}).get('distributary_splits',[])
         arms={int(r['cell']):(int(r['arm']),) for r in splits if 0<r['share']<1}
-        rivers = river_scores(raw, saved, river_reference, arms)
+        diagnostics={}
+        rivers = river_scores(raw, saved, river_reference, arms, diagnostics)
         return dict(shape=list(land.shape), observed_koppen_percent=float(100 * (koppen[valid] == expected[valid]).mean()),
                     koppen_coverage_percent=float(100 * valid.sum() / land.sum()),
                     igbp_class_match_percent=cover_agreement,
@@ -266,7 +286,7 @@ def measure(world, raw, bundle_dir=None, river_reference=None):
                     temperature_rmse_c=rmse("temp_annual", temp), precipitation_rmse_mm_year=rmse("precip_annual", rain),
                     rivers_passing=sum(row[2] >= 80 for row in rivers),
                     lakes_at_least_80_percent=lakes["passing"],
-                    lakes_iou_at_least_80_percent=lakes["iou_passing"], rivers=rivers)
+                    lakes_iou_at_least_80_percent=lakes["iou_passing"], rivers=rivers, river_failures=diagnostics)
 
 
 if __name__ == "__main__":
