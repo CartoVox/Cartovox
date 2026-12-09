@@ -433,12 +433,17 @@
       else load();
     }
 
-    function renderCompendium(host) {
+    /* The Compendium's World reference page stacks this with the charts and
+       the physical dossier, so its heading is a section heading (h2); the
+       map drawer keeps its own title. The read it starts is returned so the
+       page can reveal a chosen section once the tables have settled. */
+    function renderCompendium(host, options = {}) {
       if (!compendium) {
+        const level = Math.min(6, Math.max(1, Number(options.headingLevel) || 1));
         const article = doc.createElement('article');
         article.id = 'compendium-world-facts';
         article.innerHTML = `
-          <h1 data-i18n="World facts">World facts</h1>
+          <h${level} data-i18n="World facts">World facts</h${level}>
           <p id="compendium-world-facts-status" class="side-note" role="status"></p>
           <div id="compendium-world-facts-body" class="world-facts-body"></div>`;
         compendium = {article, view: createApi(doc, win, article), world: null};
@@ -449,8 +454,9 @@
       if (article.parentElement !== host || compendium.world !== world) {
         host.replaceChildren(article);
         compendium.world = world;
-        view.load();
+        return view.load();
       }
+      return null;
     }
 
     function tableByKey(key) {

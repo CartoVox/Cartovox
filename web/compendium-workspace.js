@@ -35,11 +35,11 @@
     const desktop = () => win.matchMedia('(min-width: 900px)').matches;
     const sectionIcons = { overview: 'globe', questions: 'target', story_hooks: 'star',
       lands: 'brief-land', gazetteer: 'atlas', maps: 'atlas', cultures: 'brief-peoples',
-      charts: 'chronicle', timeline: 'rotate', religions: 'generate', trade: 'route',
-      places_of_power: 'star', relations: 'disks', raw_dossier: 'library', lore: 'lore',
+      world: 'library', timeline: 'rotate', religions: 'generate', trade: 'route',
+      places_of_power: 'star', relations: 'disks', lore: 'lore',
       companion: 'brief-story', impact: 'search', notes: 'library', names: 'wc-annotate',
       lexicon: 'brief-tongues', renames: 'shuffle', descriptions: 'lore', lore_import: 'download' };
-    const authoringIcons = { 'btn-open-world-facts': 'library', 'btn-open-lineages': 'disks', 'btn-open-flags': 'wc-territory',
+    const authoringIcons = { 'btn-open-lineages': 'disks', 'btn-open-flags': 'wc-territory',
       'btn-open-arms': 'sc-realm', 'btn-open-dynasty': 'brief-peoples', 'btn-open-token-composer': 'target', 'btn-open-tongue-studio': 'brief-tongues',
       'btn-open-magic': 'generate', 'btn-open-pantheon': 'star', 'btn-open-factions': 'disks' };
     for (const link of nav.querySelectorAll('.codex-nav-link, .codex-authoring-link')) {
@@ -65,6 +65,25 @@
       details.open = !desktop() || Boolean(group.querySelector('.active'));
       groups.push({ group, details, heading, count, links: [...list.querySelectorAll('.codex-nav-link, .codex-authoring-link')] });
     }
+
+    /* The one World reference page (UF20) merged World charts, World facts
+       and the Physical dossier. The finder still answers to the old names:
+       typing one finds the page, and the click opens that section. The same
+       names are the command palette's words for the page. */
+    const WORLD_SECTIONS = Object.freeze([
+      ['charts', 'World charts'], ['facts', 'World facts'], ['dossier', 'Physical dossier'],
+    ]);
+    const worldLink = nav.querySelector('.codex-nav-link[data-view="world"]');
+    function worldSectionFor(query) {
+      if (!query) return '';
+      const found = WORLD_SECTIONS.find(([, label]) =>
+        t(label).toLocaleLowerCase().includes(query));
+      return found ? found[0] : '';
+    }
+    say(() => {
+      if (!worldLink) return;
+      worldLink.dataset.search = WORLD_SECTIONS.map(([, label]) => t(label)).join(' ');
+    });
 
     // A section finder does not overwrite the original page-text query.
     const finder = make('div', 'search-field compendium-section-finder');
@@ -118,7 +137,13 @@
         const groupMatches = row.heading.textContent.toLocaleLowerCase().includes(query);
         let matches = 0;
         for (const link of row.links) {
-          const matchesText = !query || groupMatches || link.textContent.toLocaleLowerCase().includes(query);
+          const section = link === worldLink ? worldSectionFor(query) : '';
+          if (link === worldLink) {
+            if (query && section) link.dataset.section = section;
+            else delete link.dataset.section;
+          }
+          const matchesText = !query || groupMatches || Boolean(section)
+            || link.textContent.toLocaleLowerCase().includes(query);
           link.closest('li').hidden = !matchesText;
           if (matchesText && available(link)) matches++;
         }

@@ -122,6 +122,7 @@
       // Compendium State
       activeCodexView: 'overview',
       codexSearchQuery: '',
+      codexWorldSection: '',
       landGazetteer: null,
       landGazetteerLoadingWorldId: null,
       activeLandRegionId: null,

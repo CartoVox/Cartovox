@@ -55,7 +55,8 @@
     {id:'faiths',label:'Religion believers',field:'believers',source:'religions',note:'Saved believer counts only. Missing counts stay unknown.'},
     {id:'landmasses',label:'Landmass area (km²)',field:'area_km2',source:'landmasses',note:'Areas of saved landmasses, including islands.'},
   ];
-  function create({document:doc,state,fetch:request,host:hostOf}) {
+  function create({document:doc,state,fetch:request,host:hostOf,headingLevel=1}) {
+    const level=Math.min(6,Math.max(1,Number(headingLevel)||1)),heading='h'+level;
     let generation=0;
     async function render() {
       const host=hostOf();if(!host)return;
@@ -63,7 +64,7 @@
       if(!id){host.innerHTML='<p data-i18n="Open a world to see its data.">Open a world to see its data.</p>';return;}
       const world=state.activeWorldData || {};
       const records={settlements:[],realms:world.lore?.realms || [],religions:world.lore?.religions || [],landmasses:world.summary?.landmasses || world.summary?.stats?.landmasses || []};
-      host.innerHTML='<section class="world-data-views world-chart-page"><h1 data-i18n="World charts">World charts</h1><div class="data-view-controls"><label data-i18n="Data">Data <select id="world-chart-metric">'+metrics.map(row=>`<option value="${row.id}">${esc(t(row.label))}</option>`).join('')+'</select></label><label data-i18n="Chart">Chart <select id="world-chart-type"><option value="bar" data-i18n="Bars">Bars</option><option value="pie" data-i18n="Pie">Pie</option></select></label></div><div id="world-chart-output" role="region" aria-label="World chart" data-i18n-attrs="aria-label"></div><p id="world-chart-status" role="status" data-i18n="Reading saved settlements…">Reading saved settlements…</p></section>';
+      host.innerHTML='<section class="world-data-views world-chart-page"><'+heading+' data-i18n="World charts">World charts</'+heading+'><div class="data-view-controls"><label data-i18n="Data">Data <select id="world-chart-metric">'+metrics.map(row=>`<option value="${row.id}">${esc(t(row.label))}</option>`).join('')+'</select></label><label data-i18n="Chart">Chart <select id="world-chart-type"><option value="bar" data-i18n="Bars">Bars</option><option value="pie" data-i18n="Pie">Pie</option></select></label></div><div id="world-chart-output" role="region" aria-label="World chart" data-i18n-attrs="aria-label"></div><p id="world-chart-status" role="status" data-i18n="Reading saved settlements…">Reading saved settlements…</p></section>';
       const shell=host.firstElementChild,output=shell.querySelector('#world-chart-output'),status=shell.querySelector('#world-chart-status');
       const valid=()=>token===generation && state.activeWorldId===id && host.firstElementChild===shell;
       let reading=true,failed=false;

@@ -61,6 +61,15 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
             "geopolitics is retired into the gazetteer's realm pages; the "
             "Compendium's Gazetteer holds the realm shelf and every realm's "
             "page."),
+        # 1.1.6 (9 December 2026, UF20): World charts, World facts and the
+        # Physical dossier are one World reference page in Write. The
+        # separate Physical dossier entry is gone; the page keeps its
+        # contents list and its Markdown, links and print unchanged.
+        "data:a:data-view=raw_dossier": (
+            "1.1.6 navigation consolidation (UF20, 2026-12-09): the "
+            "Physical dossier is a section of the one World reference page "
+            "in Write, beside World charts and World facts; its Markdown, "
+            "wiki links and print are unchanged."),
         # 1.0 polish 5C (19 November 2026): Layout is folded into App
         # settings' Workspace & layout section (dashboard-shell.js moves the
         # Layout panel in there), so Settings no longer opens a separate

@@ -197,15 +197,16 @@
     add('maps', 'catalogue', 'mode:library', 'Maps');
 
     // Compendium sections, in the order of its contents list.
+    /* UF20 merged World charts, World facts and the Physical dossier into
+       one World reference page; its reference work is not held back. */
     const codex = [
       ['overview', 'Overview'], ['questions', 'Questions this world raises', false],
       ['story_hooks', 'Story hooks'], ['lands', 'Lands'], ['gazetteer', 'Gazetteer'],
       ['maps', 'Maps'],
-      ['cultures', 'Cultures'], ['charts', 'World charts'],
-      ['world_facts', 'World facts', false],
+      ['cultures', 'Cultures'], ['world', 'World'],
       ['timeline', 'History'],
       ['trade', 'Trade & economy', false], ['places_of_power', 'Places of power'],
-      ['relations', 'Web of relations'], ['raw_dossier', 'Physical dossier', false],
+      ['relations', 'Web of relations'],
       ['lore', 'Your lore'], ['species', 'Species & creatures'],
       ['religions', 'Religions'], ['companion', 'Reader’s companion'],
       ['impact', 'Old names in your books'], ['notes', 'Your canon', false],

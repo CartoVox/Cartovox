@@ -808,6 +808,7 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    "data:a:data-view=charts": "1.1.6 navigation consolidation (UF20, 2026-12-09): World charts, World facts and the Physical dossier are one World reference page in Write, with a contents list to each section; the separate charts page is gone and the merged page is essential.",
     "geojson-features": "The select became a named group with direct All, Just rivers and Just outline export actions.",
     'GET /api/worlds/{world_id}/file/02_biomes.png': "1.0.2: the Library cards, the Continue band and the world menu show the world's one card picture (GET /api/worlds/{world_id}/card-picture); the biomes sheet is only the stand-in while it is first drawn.",
     'id:discover-shelf': "1.0.2 Discover polish: the Browse menu became a row of shelf tabs (data-discover-shelf), all in sight.",

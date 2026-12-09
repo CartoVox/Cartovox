@@ -538,7 +538,8 @@
           id: `compendium:${key}`, group: 'Compendium', label,
           hint: [uiText('Write'), uiText('Compendium'), heading(link.closest('.codex-nav-group'))]
             .filter(Boolean).join(' · '),
-          purpose: purpose(link), feature: true, needsWorld: true,
+          purpose: purpose(link), keywords: link.getAttribute('data-search') || '',
+          feature: true, needsWorld: true,
           run: () => {
             go('dossier');
             after(() => {

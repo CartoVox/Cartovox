@@ -4,7 +4,6 @@
   "controls": {
     "data:a:data-skip-link=": "a",
     "data:a:data-title-action=discord": "a",
-    "data:a:data-view=charts": "a",
     "data:a:data-view=companion": "a",
     "data:a:data-view=cultures": "a",
     "data:a:data-view=descriptions": "a",
@@ -20,7 +19,6 @@
     "data:a:data-view=overview": "a",
     "data:a:data-view=places_of_power": "a",
     "data:a:data-view=questions": "a",
-    "data:a:data-view=raw_dossier": "a",
     "data:a:data-view=relations": "a",
     "data:a:data-view=religions": "a",
     "data:a:data-view=renames": "a",

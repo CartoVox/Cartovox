@@ -177,9 +177,6 @@
       }
 
       function composeCodexBrowserDomain() {
-        // The charts page loads with the World workspace, so it is made on
-        // its first drawing rather than with the Library.
-        let charts = null;
         let history;
         let maps = null;
         const renderHistory = () => {
@@ -188,8 +185,6 @@
             related: target => services.codexBrowserDomain.renderMarkdown(target, services.codexContentDomain.relatedHistory())});
           history.render();
         };
-        const worldCharts = () => (charts ||= window.AtlasWorldCharts.create({document, state,
-          fetch: (...args) => window.fetch(...args), host: () => elements.dossierContent}));
         // The maps page reads the saved map catalogue and the Chronicle, and
         // keeps its era choice in this browser, by world (web/compendium-maps.js).
         const compendiumMaps = () => (maps ||= window.AtlasCompendiumMaps.create({
@@ -253,9 +248,8 @@
             names: (_lore, world) => services.codexContentDomain.namesDocument(world),
           },
           renderHistory,
-          renderCharts: () => worldCharts().render(),
           renderMaps: () => compendiumMaps().render(),
-          renderWorldFacts: () => window.AtlasWorldFacts.instance.renderCompendium(elements.dossierContent),
+          renderWorldReference: options => renderWorldReference(options),
           renderLoreImport: () => services.loreImportDomain.render(),
           renderBulkRename: () => { services.codexBulkRenameDomain.init(); services.codexBulkRenameDomain.render(); },
           renderLexicon: () => { services.lexiconDomain.init(); services.lexiconDomain.render(); },
@@ -401,12 +395,40 @@
         return services.codexBrowserDomain.render();
       }
 
+      /* One World reference page (UF20): the charts, the facts and the
+         physical dossier each keep their own controller, mounted in their
+         own section. The selected section travels with the state so an old
+         door, a Back entry or the section finder lands where it names. */
+      function renderWorldReference(options = {}) {
+        const host = elements.dossierContent;
+        const Reference = window.AtlasWorldReference;
+        if (!host || !Reference) return null;
+        const page = Reference.create({
+          document,
+          state,
+          host,
+          renderCharts: sectionHost => window.AtlasWorldCharts
+            ?.create({document, state, fetch: (...args) => window.fetch(...args),
+                      host: () => sectionHost, headingLevel: 2})
+            .render(),
+          renderFacts: sectionHost => window.AtlasWorldFacts?.instance
+            ?.renderCompendium(sectionHost, {headingLevel: 2}),
+          renderDossier: (sectionHost, markdown) => {
+            services.codexBrowserDomain.renderMarkdown(sectionHost, markdown || '');
+            services.codexRenameDomain.decorate(sectionHost);
+          },
+        });
+        return page.render(options.section || state.codexWorldSection || 'charts', options);
+      }
+
       function openCodexArticle(title) {
         return services.codexBrowserDomain.openArticle(title);
       }
 
-      function openCodexView(view) {
-        return services.codexBrowserDomain.openView(view);
+      function openCodexView(view, options) {
+        return options
+          ? services.codexBrowserDomain.openView(view, options)
+          : services.codexBrowserDomain.openView(view);
       }
 
       function setupLandsBrowser() {
@@ -520,6 +542,7 @@
         openSearchResult,
         setupCodexBrowser,
         renderActiveCodexView,
+        renderWorldReference,
         openCodexArticle,
         openCodexView,
         setupLandsBrowser,

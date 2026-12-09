@@ -66,6 +66,7 @@
       if (tab === 'explorer') route.path = area.dataset.createPath || null;
       if (tab === 'dossier') {
         route.view = state.activeCodexView;
+        if (route.view === 'world') route.section = state.codexWorldSection || '';
         if (route.view === 'gazetteer') route.entry = gazetteer.view?.entryId || null;
         if (route.view === 'lands') route.land = state.activeLandRegionId || null;
       }
@@ -180,7 +181,11 @@
         }
       }
       if (route.tab === 'dossier') {
-        if (state.activeCodexView !== route.view) actions.openCodexView(route.view);
+        if (state.activeCodexView !== route.view) {
+          actions.openCodexView(route.view, {section: route.section || ''});
+        } else if (route.view === 'world' && state.codexWorldSection !== route.section) {
+          actions.openCodexView('world', {section: route.section || ''});
+        }
         if (route.view === 'gazetteer' && route.entry !== gazetteer.view?.entryId) {
           if (route.entry) await gazetteer.open(route.entry);
           else gazetteer.back();

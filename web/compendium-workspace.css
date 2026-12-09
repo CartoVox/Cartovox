@@ -802,3 +802,27 @@
   .compendium-era-events li { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
   .compendium-era-event-line { color: var(--ink-3); font-size: var(--text-sm); }
 }
+
+/* One World reference page (web/world-reference.js, UF20): the charts, the
+   facts and the physical dossier in place, each in its own section, with a
+   short contents list above them. */
+@layer workspaces {
+  .world-reference { display: grid; gap: var(--space-4); min-width: 0; }
+  .world-reference > h1 { margin: 0; }
+  .world-reference-contents {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+    padding: 0 0 var(--space-3); border-bottom: 1px solid var(--rule);
+  }
+  .world-reference-contents .side-label { flex: 0 0 auto; margin: 0; }
+  .world-reference-jump { min-width: 0; overflow-wrap: anywhere; }
+  .world-reference-jump[aria-current="true"] {
+    border-color: var(--accent-line); background: var(--control-bg-selected); color: var(--ink);
+  }
+  .world-reference-section {
+    min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--rule);
+    scroll-margin-top: var(--space-4);
+  }
+  .world-reference-section:first-of-type { padding-top: 0; border-top: 0; }
+  .world-reference-body { display: grid; gap: var(--space-3); min-width: 0; }
+  .world-reference-dossier-title { margin: 0; }
+}

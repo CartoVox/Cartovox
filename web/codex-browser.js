@@ -172,7 +172,26 @@
         ? doc.querySelectorAll('.codex-nav-link') : [];
     }
 
-    function selectView(view) {
+    /* The one World reference page (UF20) merged World charts, World facts
+       and the Physical dossier into three sections of a single page. The old
+       names still arrive from links written before the merge, from the tour,
+       from a saved Back entry and from search results; each opens the merged
+       page at the section it meant. */
+    const WORLD_REFERENCE_VIEWS = Object.freeze({
+      charts: 'charts', world_facts: 'facts', raw_dossier: 'dossier',
+    });
+    function worldReferenceSection(view) {
+      return WORLD_REFERENCE_VIEWS[String(view)] || '';
+    }
+
+    function selectView(view, section = '') {
+      const merged = worldReferenceSection(view);
+      if (merged) {
+        state.codexWorldSection = merged;
+        view = 'world';
+      } else if (view === 'world') {
+        state.codexWorldSection = section || '';
+      }
       state.activeCodexView = view;
       // Navigation starts a new page. Content refreshes (searches, edits,
       // lazy data) do not pass here, so they retain the reader's position.
@@ -402,7 +421,13 @@
     }
 
     function drawActiveCodexView() {
-      const view = state.activeCodexView;
+      let view = state.activeCodexView;
+      // A page restored or reached from outside may still name a separate
+      // reference page; the merged page answers for it.
+      if (worldReferenceSection(view)) {
+        selectView(view);
+        view = state.activeCodexView;
+      }
       const world = state.activeWorldData;
       const lore = world?.lore || null;
       const dossier = world?.dossier_markdown || null;
@@ -447,11 +472,29 @@
         return;
       }
       if (view === 'timeline') { context.renderHistory(); return; }
-      if (view === 'charts') { context.renderCharts?.(); return; }
+      // The World reference page: charts, facts and the physical dossier in
+      // place, the section an old door named at the top (web/world-reference.js).
+      if (view === 'world') {
+        if (!state.activeWorldId) {
+          elements.dossierContent.innerHTML = `
+            <div class="empty-state">
+              <p data-i18n="Open a world to write its Compendium.">Open a world to write its Compendium.</p>
+            </div>
+          `;
+          return;
+        }
+        let markdown = dossier
+          || '# World Physical Dossier\n\nNo physical dossier available.';
+        if (state.codexSearchQuery) {
+          markdown = `# Search results for "${state.codexSearchQuery}"\n\n`
+            + searchMarkdownSnippets(markdown, state.codexSearchQuery);
+        }
+        context.renderWorldReference?.({ dossierMarkdown: markdown });
+        return;
+      }
       // Maps are read by era: the world as built, or the Chronicle's eras
       // with the map each is read on and its own events.
       if (view === 'maps') { context.renderMaps?.(); return; }
-      if (view === 'world_facts') { context.renderWorldFacts?.(); return; }
       if (view === 'lore_import') { context.renderLoreImport?.(); return; }
       // The author's lore by category and scope renders itself: it is a set
       // of forms as much as a page (web/lore-catalog.js).
@@ -513,7 +556,7 @@
       let markdown = '';
       let trustedActions = [];
       let trustedFigures = [];
-      if (view === 'raw_dossier' || (!lore && view !== 'names')) {
+      if (!lore && view !== 'names') {
         markdown = dossier
           || '# World Physical Dossier\n\nNo physical dossier available.';
       } else {
@@ -536,7 +579,7 @@
         trustedFigures);
       // Every heading that names a renameable thing gets its rename chip.
       decorateRenames(elements.dossierContent);
-      if (view !== 'raw_dossier') decorateEdits(elements.dossierContent, view);
+      decorateEdits(elements.dossierContent, view);
       // The Overview's front page: the map, a featured realm, recent changes.
       context.decoratePage?.(elements.dossierContent, view);
     }
@@ -607,7 +650,7 @@
       }
     }
 
-    function openCodexView(view) {
+    function openCodexView(view, options = {}) {
       // Realms & geopolitics is retired into the gazetteer: any old link to
       // it lands on the realm shelf, where each realm has its own page.
       if (view === 'realms') {
@@ -618,7 +661,7 @@
         browse();
         return shown;
       }
-      selectView(view);
+      selectView(view, options.section || '');
       // Links also appear outside Write. Route to the workspace before its tab
       // handler renders the selected page instead of updating hidden content.
       return switchTab('dossier');
@@ -698,7 +741,7 @@
           // A section chosen from the list opens whole, not on whatever one
           // entry an Edit button last narrowed it to.
           context.navigated?.(link.dataset.view);
-          selectView(link.dataset.view);
+          selectView(link.dataset.view, link.dataset.section || '');
           renderActiveCodexView();
         });
       });
@@ -822,6 +865,7 @@
       openView: openCodexView,
       aliasesChanged: forgetAliases,
       renderMarkdown: renderMarkdownInto,
+      worldSectionFor: worldReferenceSection,
       parseWikiLinks,
       restoreActions: restoreTrustedActions,
       restoreFigures: restoreTrustedFigures,
