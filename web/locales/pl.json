@@ -1769,6 +1769,8 @@
     "Add a card": "Dodaj kartę",
     "Add a chapter": "Dodaj rozdział",
     "Add a chapter to the book first.": "Najpierw dodaj rozdział do książki.",
+    "Add a check that counts one kind of feature, such as rivers or islands; candidates outside your limits are set aside.": "Dodaje sprawdzenie liczące jeden rodzaj obiektów, np. rzeki lub wyspy; kandydaci poza Twoimi limitami są odkładani.",
+    "Add a check that keeps a measured value, such as land share or highest peak, inside the range you set; candidates outside it are set aside.": "Dodaje sprawdzenie utrzymujące zmierzoną wartość, np. udział lądu lub najwyższy szczyt, w ustalonym zakresie; kandydaci poza nim są odkładani.",
     "Add a colour": "Dodaj kolor",
     "Add a conjugation": "Dodaj koniugację",
     "Add a copy of the current chapter to this book.": "Dodaje kopię bieżącego rozdziału do książki.",
