@@ -266,7 +266,7 @@ class LibraryThumbnailTests(unittest.TestCase):
         # The whole handler: the picture's own load handler sits before it.
         block = app.split("img[data-thumb-fallback]")[1].split("\n        });\n")[0]
         self.assertIn("removeAttribute('data-thumb-fallback')", block)
-        self.assertIn("card-media-missing", block)
+        self.assertIn("img.outerHTML = missingCover()", block)
 
 
 class LibraryTrashFeedbackTests(unittest.TestCase):

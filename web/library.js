@@ -422,7 +422,12 @@
       };
     }
 
+    function missingCover() {
+      return `<span class="card-media-missing">${escapeHtml(t('No picture'))}</span>`;
+    }
+
     function coverImage(cover) {
+      if (!cover.thumb) return missingCover();
       const shape = cover.shape ? ` data-world-shape="${escapeHtml(cover.shape)}"` : '';
       const placeholder = cover.placeholder && cover.placeholder !== cover.thumb
         ? ` data-placeholder="true" style="background-image: url('${escapeHtml(encodeURI(cover.placeholder))}')"` : '';
@@ -466,8 +471,7 @@
               img.src = fallback;
               return;
             }
-            img.removeAttribute('src');
-            img.closest('.card-media, .library-continue-media')?.classList.add('card-media-missing');
+            img.outerHTML = missingCover();
           }, { once: false });
         });
     }

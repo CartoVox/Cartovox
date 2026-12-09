@@ -8410,15 +8410,13 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .card-media-missing {
   display: grid;
   place-items: center;
-  min-height: 120px;
+  width: 100%;
+  height: 100%;
+  font-size: var(--text-sm);
+  color: var(--ink-3);
   background: repeating-linear-gradient(
     45deg, transparent, transparent 8px,
     color-mix(in srgb, var(--ink) 2%, transparent) 8px, color-mix(in srgb, var(--ink) 2%, transparent) 16px);
-}
-.card-media-missing::after {
-  content: "No preview rendered";
-  font-size: var(--text-sm);
-  color: var(--ink-3);
 }
 
 /* ---- Campaign: the player view could not be rebuilt --------------------

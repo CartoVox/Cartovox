@@ -84,7 +84,7 @@
 }
 /* A drawn picture (or a book's cover) stands on the panel's own surface;
    while a picture is read, or when it is missing, the frame is the well. */
-#app .library-continue-media:not(.card-media-missing):is(.has-book-cover, :has(img[data-picture-sized="true"])) {
+#app .library-continue-media:is(.has-book-cover, :has(img[data-picture-sized="true"])) {
   background: transparent;
 }
 #app .library-continue-media.has-book-cover {

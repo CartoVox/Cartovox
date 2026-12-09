@@ -1222,6 +1222,8 @@ def test_every_world_shows_its_one_card_picture_on_its_card_and_band():
           doughnut: shown({id: 't', name: 'T', ready: true, stats: {},
                           flat_world: {sheet_km: [6000, 4000], edge: 'torus'}}),
           bare: shown({id: 'b', name: 'B', ready: true, stats: {}}),
+          unpublished: shown({id: 'u', name: 'U', ready: true, stats: {},
+            region_world: {shape: 'disc'}}),
         };
     """)
     assert 'Doughnut planet · ' in result['doughnut']['card']
@@ -1244,6 +1246,9 @@ def test_every_world_shows_its_one_card_picture_on_its_card_and_band():
     assert "background-image: url('/api/worlds/f/file/02_biomes.png?caption=0')" in result["flat"]["card"]
     # A world listed without one (an unchosen region) keeps its sheet.
     assert 'src="/api/worlds/b/file/02_biomes.png?caption=0"' in result["bare"]["card"]
+    assert 'src=""' not in result["unpublished"]["card"]
+    assert 'class="card-media-missing">No picture</span>' in result["unpublished"]["card"]
+    assert not result["unpublished"]["band"]
 
 
 def test_library_counts_are_grouped_like_the_area_beside_them():
