@@ -41,6 +41,14 @@
       regenerate: 'These changes regenerate the terrain. Coasts, rivers and settlements may move.',
     };
     dialog.append(node('p', t(preview.changed ? impact[preview.terrain] : 'No settings have changed.')));
+    const guide = {
+      ringworld: 'Walls reshape the rim. Belt size, terrain source and landform regenerate the belt. Lighting and story choices keep its coastline.',
+      torus: 'Changes to the shape of the doughnut or its terrain regenerate the land. Lighting and story choices keep its coastline.',
+      flat: 'Sheet size, outline, edge and relief regenerate the land. Sun, climate and story choices keep its coastline.',
+      planet: 'Land shape and relief changes regenerate the ground. Climate and peoples can reuse saved ground when it is available.',
+      disc: 'Size, climate span and land share can regenerate the ground. The rim appearance alone keeps the land.',
+    };
+    if (preview.changed) dialog.append(node('p', t(guide[source.kind])));
     if (preview.changed) dialog.append(node('p', t('This rebuilds the same world. Names and notes follow surviving places. Names and notes for lost places go to the name review.')));
     const footer = node('footer');
     const back = button('Back');
@@ -93,6 +101,47 @@
     return menu;
   }
 
+  function advancedForm(form, groups) {
+    const section = node('details');
+    section.append(node('summary', t('Advanced settings')));
+    const changes = {};
+    for (const group of groups) {
+      const panel = node('details');
+      panel.append(node('summary', t(group.name)));
+      panel.addEventListener('toggle', () => {
+        if (!panel.open || panel.children.length > 1) return;
+        for (const field of group.fields) {
+          const label = node('label', t(field.label) + (field.unit ? ' (' + t(field.unit) + ')' : ''));
+          const input = node(field.choices.length ? 'select' : 'input');
+          if (field.choices.length) {
+            for (const option of field.choices) input.add(new Option(t(option.label), option.value));
+          } else {
+            input.type = ({bool: 'checkbox', int: 'number', float: 'number', colour: 'color'})[field.type] || 'text';
+            if (input.type === 'number') {
+              input.step = field.type === 'float' ? 'any' : '1';
+              if (field.min != null) input.min = field.min;
+              if (field.max != null) input.max = field.max;
+              input.required = true;
+            }
+          }
+          input.dataset.setupSetting = field.name;
+          input.value = field.value;
+          if (field.type === 'bool') input.checked = field.value;
+          input.addEventListener('input', () => {
+            const value = field.type === 'bool' ? input.checked : input.value;
+            if (String(value) === String(field.value)) delete changes[field.name];
+            else changes[field.name] = value;
+          });
+          label.append(input);
+          panel.append(label);
+        }
+      });
+      section.append(panel);
+    }
+    form.append(section);
+    return changes;
+  }
+
   function planetForm(form, source) {
     const api = window.AtlasWorldBrief;
     const profile = choice(form, 'Planet type', source.planets, source.planet_profile || 'earthlike');
@@ -114,6 +163,7 @@
       }
       if (group.children.length > 1) form.append(group);
     }
+    const advanced = advancedForm(form, source.advanced);
     const doc = localControls(form);
     const state = {activeBrief: structuredClone(source.brief), activePreset: land.value};
     const brief = api.create({document: doc, state});
@@ -137,7 +187,7 @@
           else kept[group] = edited[group];
         }
       }
-      return {brief: kept, planet_profile: profile.value};
+      return {brief: kept, planet_profile: profile.value, advanced};
     };
   }
 
@@ -146,17 +196,16 @@
     const panel = document.querySelector('#create-region .create-region-columns').cloneNode(true);
     panel.id = 'create-region';
     panel.dataset.regionShape = 'disc';
-    const words = panel.querySelector('.region-brief');
     for (const el of panel.querySelectorAll('.region-only, button, .disc-preview, .region-level-note, #disc-climate-note')) el.remove();
     const main = panel.querySelector('.create-region-main');
-    if (words && !main.contains(words)) main.append(words);
+    for (const section of panel.querySelectorAll('#disc-settings, #region-choices, #region-words, #region-orbit')) main.append(section);
     panel.replaceChildren(main);
     // A cloned select may have been used in a new-world draft. Start the
     // saved sheet from its markup defaults, then fill it from the record.
     form.append(panel);
     form.reset();
     const doc = localControls(form);
-    const region = window.AtlasRegionCreate.create(doc, window);
+    const region = window.AtlasRegionCreate.create(doc, window, {rememberDraft: false});
     region.fillSetup({...record, disc: {...record.disc, size: record.disc.preset}});
     const seed = doc.getElementById('disc-seed');
     seed.value = source.seed;
@@ -207,16 +256,17 @@
     const foot = node('footer');
     foot.append(close, submit);
     form.append(status, foot);
+    dialog.addEventListener('cancel', event => { if (submit.disabled) event.preventDefault(); });
     form.onsubmit = async event => {
       event.preventDefault();
       if (submit.disabled) return;
-      submit.disabled = true;
+      close.disabled = submit.disabled = true;
       try {
         if (await apply(read())) dialog.close();
       } catch (error) {
         status.textContent = error.message;
       } finally {
-        submit.disabled = false;
+        close.disabled = submit.disabled = false;
       }
     };
     dialog.showModal();

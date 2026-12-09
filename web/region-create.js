@@ -253,7 +253,7 @@
     return out;
   }
 
-  function create(doc, win) {
+  function create(doc, win, {rememberDraft = true} = {}) {
     const el = id => doc.getElementById(id);
     const bridge = () => win.AtlasEditorBridge || {};
     const section = () => el('create-region');
@@ -501,6 +501,7 @@
     }
 
     function remember() {
+      if (!rememberDraft) return;
       const picked = section()?.querySelector('input[name="region-size"]:checked')?.value || '50mi';
       const kept = {
         size: picked, level: level(), choices: choices(),

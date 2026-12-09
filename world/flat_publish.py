@@ -57,7 +57,9 @@ def before(out_dir: str) -> Optional[Dict[str, Any]]:
                     realm = np.asarray(data["realm"])
         except (OSError, ValueError):
             realm = None
-    return {"names": names, "realm": realm}
+    from . import rebuild_follow
+    places = rebuild_follow.place_index(out_dir) if rebuild_follow.has_links(out_dir) else None
+    return {"names": names, "realm": realm, "places": places}
 
 
 def archive_fields(result) -> Dict[str, np.ndarray]:
@@ -177,6 +179,14 @@ def publish(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any], *,
     if carried is not None:
         continuity.write_released(out_dir, carried, generated)
         continuity.remap_scene_links(carried["scenes"])
+        from .city_world import apply_moves
+        from .manifest import atomic_write_json
+        from .planar_grid import sheet_of
+        from .rebuild_follow import Anchors, follow_marks
+        apply_moves(out_dir, carried.get("cities") or [], named.get("cities") or {})
+        anchors = Anchors(result.kept["pairs"], before["names"]["sites"], result.sites,
+                          radius_km=grid.radius_km, cell_km=grid.cell_km, sheet=sheet_of(grid))
+        follow_marks(out_dir, anchors, write=lambda name, data: atomic_write_json(os.path.join(out_dir, name), data))
     return named
 
 

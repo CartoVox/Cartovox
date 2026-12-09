@@ -251,15 +251,19 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
 
     before = _measured(world_dir) if spec.review else None
     try:
-        atomic_write_json(config_path, dict(spec.updated_config))
-        stats = resimulate_with_overrides(
-            spec.world_id, spec.seed, spec.preset, {},
-            log_callback=handle.log, progress_callback=handle.progress,
-            cancel_callback=handle.cancel, commit_callback=_commit,
-            name_continuity=True,
-            repair_attempts=[spec.repair] if spec.repair else ())
+        stats = {}
+        # An edit to the disc's frame or a brief's words alone leaves the
+        # numerical world intact, even when it has no simulation checkpoint.
+        if not spec.setup or spec.settings:
+            atomic_write_json(config_path, dict(spec.updated_config))
+            stats = resimulate_with_overrides(
+                spec.world_id, spec.seed, spec.preset, {},
+                log_callback=handle.log, progress_callback=handle.progress,
+                cancel_callback=handle.cancel, commit_callback=_commit,
+                name_continuity=True,
+                repair_attempts=[spec.repair] if spec.repair else ())
         if spec.setup:
-            _save_setup(world_dir, spec.setup, handle)
+            _save_setup(world_dir, spec.setup, handle, rebuilt=bool(spec.settings))
         if spec.brief_updates:
             _update_brief(world_dir, spec.brief_updates)
         if spec.disc:
@@ -300,17 +304,25 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
         _fail(handle, exc, committed and unchanged)
 
 
-def _save_setup(world_dir, setup, handle):
+def _save_setup(world_dir, setup, handle, *, rebuilt):
     """Keep the edited Create inputs beside the result, including both disc faces."""
     from . import disc_worlds, region_worlds, region_maps
     save_world_brief(world_dir, setup["brief"])
     if "region" not in setup:
-        update_manifest(world_dir, {"planet_profile": setup["planet_profile"], "preset": setup["preset"]})
+        update_manifest(world_dir, {"planet_profile": setup["planet_profile"], "preset": setup["preset"],
+                                    "setup_advanced": setup["advanced"]})
         return
     manifest = load_manifest(world_dir)
     current = manifest[region_worlds.MANIFEST_KEY]
     record = {**current, **setup["region"], "stage": current["stage"]}
+    if "orbit" not in setup["region"]:
+        record.pop("orbit", None)
     disc = record["disc"]
+    if not rebuilt and current.get("region") and record["level"] == current["level"]:
+        # The rim is painted when viewed. Existing tiles and place records stay valid.
+        record["region"] = current["region"]
+        update_manifest(world_dir, {region_worlds.MANIFEST_KEY: record})
+        return
     for face, key in (("front", "region"), ("back", "back_region")):
         if face == "back" and not disc_worlds.two_sided(disc):
             record.pop(key, None)

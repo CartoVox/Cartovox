@@ -350,6 +350,9 @@ def _build(cfg, log_callback, progress_callback, preview_callback, globe_source)
     progress(0.96, "atlas plan")
     world_summary.update(flat_atlas.plan(out_dir, previous_summary))
     atomic_write_json(os.path.join(out_dir, "world_summary.json"), world_summary)
+    if previous and previous["places"] is not None and peoples.kept:
+        from .rebuild_follow import publish_links
+        publish_links(out_dir, previous["places"], peoples.kept["pairs"], world_summary["names"], log=say)
     progress(1.0, "done")
     say(f"  done in {summary['timings_s']['total']:.1f} s")
     return world_summary

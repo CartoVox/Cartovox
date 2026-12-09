@@ -154,7 +154,9 @@
       explain(control, key, ring || key !== 'controls');
     }
     if (edit) {
-      dialog.querySelector('h2').textContent = t('Edit world setup') + ' · ' + edit.name;
+      const title = dialog.querySelector('header h2, header h3');
+      title.removeAttribute('data-i18n');
+      title.textContent = t('Edit world setup') + ' · ' + edit.name;
       submit.removeAttribute('data-i18n');
       submit.textContent = t('Review changes');
       for (const key of ['name', 'detail', 'seed']) {

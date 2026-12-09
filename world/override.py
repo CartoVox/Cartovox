@@ -4012,7 +4012,8 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     if cfg.save_npz:
         _report_deposit_edits(ctx)
     if places_before is not None and follow_pairs is not None:
-        _follow_prose_links(ctx, places_before, follow_pairs, named)
+        from .rebuild_follow import publish_links
+        publish_links(ctx.out_dir, places_before, follow_pairs, named, log=ctx.step)
     if follow_pairs is not None:
         _list_plain_mentions(ctx)
     _note_lore_changes(ctx, lore_watch_before, follow_pairs)
@@ -4601,35 +4602,6 @@ def _follow_marks_and_regions(ctx: SimpleNamespace, sim: SimpleNamespace,
             step(f"  regional project {note['project']}: {' '.join(note['lines'])}")
     except (OSError, ValueError, TypeError, KeyError) as exc:
         step(f"  marks and regional projects were not followed: {type(exc).__name__}: {exc}")
-
-
-def _follow_prose_links(ctx: SimpleNamespace, places_before: Mapping[str, Any],
-                        pairs: Mapping[str, Mapping[str, str]], named: Mapping[str, Any]) -> None:
-    """Prose links follow a renamed or renumbered place; links to a vanished one are listed.
-
-    After the rebuilt world's summary, lore and Compendium are written, since a
-    link resolves against them. The world is committed by now, so a failure
-    here is said and stepped over.
-    """
-    from . import name_continuity as continuity, rebuild_follow as follow
-    out_dir, step = ctx.out_dir, ctx.step
-    try:
-        result = follow.follow_links(out_dir, places_before, pairs)
-    except (OSError, ValueError, TypeError, KeyError) as exc:
-        step(f"  your links were not checked against the rebuilt world: {type(exc).__name__}: {exc}")
-        return
-    if result["followed"]:
-        titles = list(dict.fromkeys(f"{row['title']} → {row['now']}" for row in result["followed"]))
-        step(f"  {len(result['followed'])} link(s) in your writing followed their place to its "
-             f"page now: {', '.join(titles[:8])}" + (" …" if len(titles) > 8 else ""))
-    if result["gone"]:
-        rows = follow.released_link_entries(result["gone"])
-        places = list(dict.fromkeys(row["name"] for row in rows))
-        step(f"  {len(result['gone'])} link(s) in your writing name a place this rebuild did not "
-             f"find; they are left as written and listed under Released in a rebuild: "
-             f"{', '.join(places[:8])}" + (" …" if len(places) > 8 else ""))
-        continuity.write_released(out_dir, {"previous": continuity.read_released(out_dir),
-                                            "released_names": [], "released_entries": rows}, named)
 
 
 def _report_deposit_edits(ctx: SimpleNamespace) -> None:

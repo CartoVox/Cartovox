@@ -28,7 +28,7 @@ def _same(left, right):
     return left == right
 
 
-def _source(world_dir, manifest, saved):
+def _source(world_dir, manifest, seed):
     from world import flat_library, region_worlds
     from world.brief import normalize_brief
     from world.world_recipe import build_recipe
@@ -40,11 +40,42 @@ def _source(world_dir, manifest, saved):
         return dict(card["workshop"], kind=kind)
     region = manifest.get(region_worlds.MANIFEST_KEY) or {}
     if region.get("disc"):
-        return {"kind": "disc", "seed": saved["seed"], "record": region}
+        return {"kind": "disc", "seed": seed, "record": region}
     recipe = build_recipe(world_dir, embed_terrain=False)
     return {"kind": "planet", "seed": recipe["seed"], "preset": recipe["preset"],
             "planet_profile": recipe["planet_profile"], "overrides": recipe["overrides"],
             "brief": normalize_brief(recipe["brief"] or {"topology": {"archetype": recipe["preset"]}})}
+
+
+def _advanced_groups(cfg):
+    from world.config import config_schema
+    from world.setting_help import option_label, unit_for
+    groups = config_schema(cfg)
+    for group in groups:
+        for field in group["fields"]:
+            unit = unit_for(field["name"], getattr(cfg, field["name"]))
+            field["label"] = option_label(field["name"], unit)
+            field["unit"] = unit["label"] if unit["id"] not in {"boolean", "choice", "text", "dimensionless"} else ""
+    return groups
+
+
+def _advanced_edits(cfg, requested):
+    from world.config import _coerce_config_value, clamp_field, config_schema
+    if not isinstance(requested, dict):
+        raise ValueError(Text("A world recipe must be a JSON object."))
+    allowed = {f["name"]: f for group in config_schema(cfg) for f in group["fields"]}
+    edits = {}
+    for name, raw in requested.items():
+        field = allowed.get(name)
+        if field is None:
+            raise ValueError(Text("A world recipe must be a JSON object."))
+        value = _coerce_config_value(name, raw, getattr(cfg, name))
+        value, clipped = clamp_field(name, value)
+        if clipped or (field["choices"] and value not in {c["value"] for c in field["choices"]}):
+            raise ValueError(Text("A world recipe must be a JSON object."))
+        if not _same(getattr(cfg, name), value):
+            edits[name] = value
+    return edits
 
 
 def _disc_composition(record):
@@ -72,10 +103,12 @@ def _plan(source, body, saved):
         profile = body.get("planet_profile") or "earthlike"
         planet_profile(profile)
         before = compose(source["brief"], source["planet_profile"], source["overrides"])
-        after = compose(brief, profile, source["overrides"])
-        if before["brief"] != after["brief"] or before["planet_profile"] != after["planet_profile"]:
+        advanced = _advanced_edits(cfg, body["advanced"]) if body.get("advanced") else {}
+        overrides = {**source["overrides"], **advanced}
+        after = compose(brief, profile, overrides)
+        if advanced or before["brief"] != after["brief"] or before["planet_profile"] != after["planet_profile"]:
             metadata = {"brief": after["brief"], "planet_profile": after["planet_profile"],
-                        "preset": after["archetype"]}
+                        "preset": after["archetype"], "advanced": overrides}
     elif kind == "disc":
         old = source["record"]
         disc = dw.clean_disc(body)
@@ -102,7 +135,9 @@ def _plan(source, body, saved):
     for field in fields(cfg):
         key = field.name
         previous, wanted = getattr(before["config"], key), getattr(after["config"], key)
-        if not _same(previous, wanted) and not _same(getattr(cfg, key), wanted):
+        if key in {"seed", "out_dir", "width", "height"}:
+            continue
+        if (not _same(previous, wanted) or (kind == "planet" and key in advanced)) and not _same(getattr(cfg, key), wanted):
             changes[key] = wanted
     return changes, metadata
 
@@ -113,7 +148,7 @@ def _terrain(world_dir, kind, changes):
     if kind in {"flat", "ringworld", "torus"}:
         ground = PLANAR_TERRAIN.intersection(changes)
         if ground and ground <= {"ring_air_holder", "ring_wall_wear", "ring_rim_height_m",
-                                 "ring_spill_mountains", "ring_edge_treatment"}:
+                                 "ring_spill_mountains", "ring_edge_treatment", "ring_rim_sea_percent"}:
             return "rim"
         return "regenerate" if ground else "keep"
     from world.override import get_world_overrides
@@ -124,6 +159,7 @@ def _terrain(world_dir, kind, changes):
 
 
 def apply_setup(world_id, world_dir, body, context):
+    from world.generation_preflight import saved_world_estimate_bytes
     from world.jobs import JobLaunch
     from world.manager import saved_world_seed
     from world.world_update_job_runners import ErosionAcceptSpec, run_erosion_accept
@@ -140,15 +176,15 @@ def apply_setup(world_id, world_dir, body, context):
         return held
     revision = manifest.get("active_revision") or "legacy"
     try:
-        source = _source(world_dir, manifest, saved)
+        source = _source(world_dir, manifest, seed)
         if body.get("read") is True:
             if source["kind"] == "planet":
                 from world.presets import PRESETS
-                from world.planet_classes import GEOGRAPHY_PRESETS
-                from world.region_worlds import planet_choices
+                from world.planet_classes import GEOGRAPHY_PRESETS, PLANET_PROFILES
                 presets = dict.fromkeys((*GEOGRAPHY_PRESETS, source["preset"]))
                 source.pop("overrides", None)
-                source.update(planets=planet_choices(), presets=[
+                source.update(advanced=_advanced_groups(load_saved_config(saved)[0]),
+                              planets=[{"id": p["profile_id"], "name": p["name"]} for p in PLANET_PROFILES], presets=[
                     {"id": key, "name": PRESETS[key]["name"]} for key in presets if key in PRESETS])
             return JsonResponse(dict(source, revision=revision, name=manifest.get("name") or world_id))
         if body.get("revision") != revision or body.get("kind") != source["kind"]:
@@ -174,4 +210,4 @@ def apply_setup(world_id, world_dir, body, context):
 
     return _launch(context, JobLaunch(world_id=world_id, seed=seed, preset=preset,
         first_line=f"Rebuilding {world_id}", first_step=label, runner=run, kind="edit",
-        cancellable=False, exclusive=True, world_dir=world_dir, world_conflict=_project_conflict(world_id)))
+        cancellable=False, exclusive=True, world_dir=world_dir, memory_estimate_bytes=saved_world_estimate_bytes(world_dir), world_conflict=_project_conflict(world_id)))

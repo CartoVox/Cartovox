@@ -381,7 +381,7 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
     seed = manifest.get("seed")
     if seed is None and isinstance(saved_config, Mapping):
         seed = saved_config.get("seed")
-    overrides = dict(metadata.get("overrides") or {})
+    overrides = dict(manifest.get("setup_advanced", metadata.get("overrides")) or {})
     for key in ("custom_biomes", "custom_species", "ecosystem_mode"):
         if key in saved_config:
             overrides[key] = saved_config[key]

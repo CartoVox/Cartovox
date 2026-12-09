@@ -95,7 +95,8 @@ class Anchors:
     """
 
     def __init__(self, pairs: Mapping[str, Mapping[str, str]], before: Mapping[str, Any],
-                 after: Mapping[str, Any], *, cell_km: float, radius_km: float):
+                 after: Mapping[str, Any], *, cell_km: float, radius_km: float, sheet=None):
+        self.sheet = sheet
         self.radius = float(radius_km)
         self.cell_km = float(cell_km)
         self.reach = ANCHOR_CELLS * float(cell_km)
@@ -119,7 +120,8 @@ class Anchors:
         """The place a mark at (lat, lon) belongs to, or None."""
         if not self.rows:
             return None
-        distance = _km(lat, lon, self.lat, self.lon, self.radius)
+        distance = (self.sheet.km(lat, lon, self.lat, self.lon) if self.sheet is not None
+                    else _km(lat, lon, self.lat, self.lon, self.radius))
         index = int(np.argmin(distance))
         return self.rows[index] if distance[index] <= self.reach else None
 
@@ -133,8 +135,11 @@ class Anchors:
             return "stranded", None, (bucket, old_id)
         if [old_lat, old_lon] == target:
             return "stay", None, (bucket, old_id)
-        new_lat = min(90.0, max(-90.0, lat + target[0] - old_lat))
-        new_lon = _wrap(lon + target[1] - old_lon)
+        lat += target[0] - old_lat
+        lon += target[1] - old_lon
+        new_lat = ((lat + 90.0) % 180.0 - 90.0 if self.sheet and self.sheet.wraps_y
+                   else min(90.0, max(-90.0, lat)))
+        new_lon = _wrap(lon) if self.sheet is None or self.sheet.wraps else min(180.0, max(-180.0, lon))
         return "move", (round(new_lat, 6), round(new_lon, 6)), (bucket, old_id)
 
 
@@ -975,3 +980,31 @@ def dismiss_lore_changes(world_dir: str, page_id: Any) -> Dict[str, Any]:
     dismissed = sorted(dismissed_lore_changes(world_dir) | {page})[:MAX_DISMISSED]
     atomic_write_json(path, {**value, "dismissed": dismissed})
     return {"dismissed": page}
+
+
+def publish_links(out_dir: str, places_before: Mapping[str, Any],
+                        pairs: Mapping[str, Mapping[str, str]], named: Mapping[str, Any], *, log) -> None:
+    """Prose links follow a renamed or renumbered place; links to a vanished one are listed.
+
+    After the rebuilt world's summary, lore and Compendium are written, since a
+    link resolves against them. The world is committed by now, so a failure
+    here is said and stepped over.
+    """
+    from . import name_continuity as continuity
+    try:
+        result = follow_links(out_dir, places_before, pairs)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        log(f"  your links were not checked against the rebuilt world: {type(exc).__name__}: {exc}")
+        return
+    if result["followed"]:
+        titles = list(dict.fromkeys(f"{row['title']} → {row['now']}" for row in result["followed"]))
+        log(f"  {len(result['followed'])} link(s) in your writing followed their place to its "
+             f"page now: {', '.join(titles[:8])}" + (" …" if len(titles) > 8 else ""))
+    if result["gone"]:
+        rows = released_link_entries(result["gone"])
+        places = list(dict.fromkeys(row["name"] for row in rows))
+        log(f"  {len(result['gone'])} link(s) in your writing name a place this rebuild did not "
+             f"find; they are left as written and listed under Released in a rebuild: "
+             f"{', '.join(places[:8])}" + (" …" if len(places) > 8 else ""))
+        continuity.write_released(out_dir, {"previous": continuity.read_released(out_dir),
+                                            "released_names": [], "released_entries": rows}, named)
