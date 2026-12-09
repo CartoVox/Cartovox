@@ -3345,6 +3345,13 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     if cfg.real_earth == "observed":
         from .observed_names import apply as apply_observed_names
         apply_observed_names(grid, _pre, hyd, named)
+    if cfg.real_earth == "named":
+        from .real_earth import (name_peaks as name_real_peaks,
+                                 name_regions as name_real_regions,
+                                 real_name_counts)
+        name_real_peaks(grid, _pre, named)
+        name_real_regions(grid, physiography["regions"], anchors, named)
+        named["real_earth_names"] = real_name_counts(named, physiography["regions"])
     _continuity.write_sites(out_dir, name_sites, story_seed, grid_rows=int(grid.h))
     from .naming import (write_name_registry, load_name_choices,
                          apply_name_choices)

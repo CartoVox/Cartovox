@@ -134,7 +134,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             "area_km2": c["area_km2"],
             "lat_range": [c["lat_min"], c["lat_max"]],
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
-            "row": r, "col": col,
+            "row": r, "col": col, "cells": np.asarray(c["cells"], dtype=np.int32),
         })
 
         if getattr(cfg,"real_earth","") == "observed":
@@ -156,6 +156,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             "row": r, "col": col,
             "max_elev_m": float(heights.max()),
             "summit": {"row": int(top[0]), "col": int(top[1])},
+            "cells": np.asarray(cells, dtype=np.int32),
         })
 
         if getattr(cfg,"real_earth","") == "observed":
@@ -213,6 +214,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
             "area_km2": c["area_km2"],
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
             "row": int(r), "col": int(col), "lake_id": int(c["id"]),
+            "cells": np.asarray(c["cells"], dtype=np.int32),
         })
 
         if observed:
@@ -229,7 +231,7 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         out["deserts"].append({
             "area_km2": c["area_km2"],
             "centroid_lat": c["centroid_lat"], "centroid_lon": c["centroid_lon"],
-            "row": r, "col": col,
+            "row": r, "col": col, "cells": np.asarray(c["cells"], dtype=np.int32),
         })
 
         if getattr(cfg,"real_earth","") == "observed":
@@ -262,11 +264,11 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         from world.observed_names import marine_sites
         out["water_bodies"] = marine_sites(grid, land)
     else:
-        out["water_bodies"] = measure_water_bodies(grid, land, d_shore)
+        out["water_bodies"] = measure_water_bodies(grid, land, d_shore, with_cells=True)
     return out
 
 
-def measure_water_bodies(grid, land, d_shore=None, closing_km=760.0):
+def measure_water_bodies(grid, land, d_shore=None, closing_km=760.0, *, with_cells=False):
     """
     The waters a coast encloses: inland seas, gulfs, bays and straits.
 
@@ -342,10 +344,13 @@ def measure_water_bodies(grid, land, d_shore=None, closing_km=760.0):
                 if not ip:
                     continue
                 r, col = ip[0][0] + sub_r0, ip[0][1] + sub_c0
-            out.append({"row": int(r), "col": int(col), "kind": kind,
-                        "area_km2": float(area), "length_km": float(length),
-                        "lat": float(grid.lat2d_deg[r, col]),
-                        "lon": float(grid.lon2d_deg[r, col])})
+            record = {"row": int(r), "col": int(col), "kind": kind,
+                      "area_km2": float(area), "length_km": float(length),
+                      "lat": float(grid.lat2d_deg[r, col]),
+                      "lon": float(grid.lon2d_deg[r, col])}
+            if with_cells:
+                record["cells"] = np.asarray(cells, dtype=np.int32)
+            out.append(record)
     out.sort(key=lambda b: -b["area_km2"])
     return out[:12]
 
@@ -367,7 +372,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
     world_name = (names or {}).get("world")
     s.append(f"# {world_name}\n" if world_name else "# World Dossier\n")
     if getattr(cfg, "real_earth", ""):
-        from world.real_earth import DOSSIER, NAME_CREDIT
+        from world.real_earth import DOSSIER, credit
         if cfg.real_earth == "observed":
             from world.real_earth import OBSERVED_DOSSIER, observed_sources
             s.append(f"> **Observed Earth.** {OBSERVED_DOSSIER}\n")
@@ -377,7 +382,7 @@ def write_worldbook(grid, cfg, tec, clim, hyd, civ, elev, land,
         else:
             s.append(f"> **Simulated Earth.** {DOSSIER}\n")
         if cfg.real_earth == "named":
-            s.append(f"> {NAME_CREDIT}\n")
+            s.append(f"> {credit(names)}\n")
     else:
         s.append("Every figure below is measured from the simulation, not invented. "
                  "Names come from the language-family forge: deterministic from the "

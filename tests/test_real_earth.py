@@ -40,7 +40,9 @@ def test_offline_pack_contains_attributed_quarter_degree_metres(tmp_path, monkey
     assert elevation[int((90 - 28) * 4), int((180 + 86) * 4)] > 2000
     assert elevation[360, 160] < -1000
     with np.load(io.BytesIO(real_earth._asset('earth-physical-names.npz'))) as archive:
-        assert set(json.loads(str(archive['names']))) == {'ranges', 'deserts', 'waters', 'oceans', 'rivers', 'lakes'}
+        buckets = set(json.loads(str(archive['names'])))
+        assert {'ranges', 'deserts', 'waters', 'oceans', 'rivers', 'lakes', 'continents',
+                'peaks', 'regions', 'islands', 'capes', 'glaciers'} <= buckets
 
     from world.observed_earth import MANIFEST, open_bundle
     manifest = json.loads(real_earth._asset(MANIFEST))
@@ -121,36 +123,175 @@ def test_estimate_uses_this_machines_earth_history(monkeypatch):
     assert real_earth.build_cost('full', 'standard')['seconds'] < 3600
 
 
-def test_physical_labels_require_matching_geography_and_leave_peoples_generated():
-    measured = {records: [] for _, records, _ in FEATURE_LISTS}
-    named = {bucket: {} for bucket, _, _ in FEATURE_LISTS}
-    named.update(etymology={}, rivers_far={}, cities={'C1': 'Our hearth'}, realms={'C1': 'Our realm'},
-                 peoples={'C1': 'Our people'}, ocean_sites=[], water_sites=[], lake_sites=[])
-    grid = SimpleNamespace(w=1440, h=720)
-    with np.load(ASSETS / 'earth-physical-names.npz') as ref:
-        labels = json.loads(str(ref['names']))
-        samples = [('waters', 'Mediterranean Sea'), ('ranges', 'Andes'), ('lakes', 'Huron'),
-                   ('oceans', 'Pacific Ocean'), ('rivers', 'Nile'), ('deserts', 'Sahara')]
-        for bucket, label in samples:
-            _, records, prefix = next(row for row in FEATURE_LISTS if row[0] == bucket)
-            rr, cc = np.nonzero(ref[bucket] == labels[bucket].index(label))
-            index = len(rr) // 2
-            point = {'row': int(rr[index]), 'col': int(cc[index])}
-            measured[records].append(point)
-            key = prefix + '1'
-            named[bucket][key] = 'Generated'
-            named['etymology'][bucket] = {key: {'name': 'Generated'}}
-            sites = {'oceans': 'ocean_sites', 'waters': 'water_sites', 'lakes': 'lake_sites'}.get(bucket)
-            if sites:
-                named[sites].append(dict(point, name='Generated'))
-            if bucket == 'rivers':
-                trace = rr[index-2:index+3] * grid.w + cc[index-2:index+3]
-        measured['deserts'].append({'row': 360, 'col': 160})
-        named['deserts']['D2'] = 'Unmatched'
-    real_earth.name_features(grid, measured, SimpleNamespace(rivers=[{'path': trace}]), named)
-    for bucket, label in samples:
-        assert label in named[bucket].values()
-        assert not named['etymology'][bucket]
-    assert named['lake_sites'][0]['name'] == 'Huron'
-    assert named['deserts']['D2'] == 'Unmatched'
-    assert [named[k]['C1'] for k in ('cities', 'realms', 'peoples')] == ['Our hearth', 'Our realm', 'Our people']
+def _grid():
+    from world.sphere import Grid
+    return Grid(360, 180, 6371.0)
+
+
+def _reference(**overrides):
+    """A small synthetic Natural Earth archive, shaped like the packaged one."""
+    import numpy as np
+    names = {
+        'continents': ['', 'Real Continent'], 'oceans': ['', 'Real Ocean'],
+        'waters': ['', 'Real Sea'], 'ranges': ['', 'Real Range'],
+        'lakes': ['', 'Real Lake'], 'deserts': ['', 'Real Desert'],
+        'rivers': ['', 'Real River'], 'peaks': ['', 'Real Peak'],
+        'regions': ['', 'Real Plateau'],
+    }
+    kinds = {bucket: [''] * len(rows) for bucket, rows in names.items()}
+    kinds['waters'][1] = 'sea'
+    kinds['lakes'][1] = 'lake'
+    kinds['regions'][1] = 'plateau'
+    masks = {bucket: np.zeros((180, 360), dtype=np.uint16) for bucket in names}
+    out = {'names': names, 'kinds': kinds, 'masks': masks, 'river_mouths': None,
+           'peak_elevations': [0], 'peak_ranges': [0]}
+    out.update(overrides)
+    return out
+
+
+def _named():
+    return {'continents': {}, 'oceans': {}, 'waters': {}, 'ranges': {}, 'lakes': {},
+            'deserts': {}, 'rivers': {}, 'cities': {'C1': 'Our hearth'},
+            'realms': {'C1': 'Our realm'}, 'peoples': {'C1': 'Our people'},
+            'etymology': {bucket: {} for bucket in
+                          ('continents', 'oceans', 'waters', 'ranges', 'lakes', 'deserts', 'rivers')},
+            'rivers_far': {}, 'ocean_sites': [], 'water_sites': [], 'lake_sites': []}
+
+
+def _range(row, col, cells):
+    return {'row': row, 'col': col, 'summit': {'row': row, 'col': col},
+            'max_elev_m': 7000.0, 'cells': np.asarray(cells, dtype=np.int32)}
+
+
+def test_physical_labels_match_by_overlap_and_leave_peoples_generated():
+    import numpy as np
+    reference = _reference()
+    reference['masks']['ranges'][90:93, 180:183] = 1
+    reference['masks']['lakes'][100:104, 200:204] = 1
+    reference['masks']['deserts'][110:116, 220:226] = 1
+    reference['masks']['waters'][120:124, 240:244] = 1
+    reference['masks']['oceans'][130:134, 260:264] = 1
+    reference['masks']['continents'][140:150, 280:290] = 1
+    measured = {'mountain_ranges': [_range(91, 181, [[90, 180], [91, 181], [92, 182]])],
+                'lakes': [{'row': 102, 'col': 202, 'cells': np.array([[101, 201], [102, 202]])}],
+                'deserts': [{'row': 113, 'col': 223, 'cells': np.array([[112, 222], [113, 223]])}],
+                'water_bodies': [{'row': 122, 'col': 242, 'kind': 'sea',
+                            'cells': np.array([[121, 241], [122, 242]])}],
+                'ocean_sites': [{'row': 132, 'col': 262}],
+                'landmasses': [{'row': 145, 'col': 285, 'cells': np.array([[144, 284], [145, 285]])}],
+                'rivers': []}
+    named = _named()
+    for bucket, key in (('ranges', 'M1'), ('lakes', 'K1'), ('deserts', 'D1'), ('waters', 'W1'),
+                        ('oceans', 'O1'), ('continents', 'L1')):
+        named[bucket][key] = 'Generated'
+        named['etymology'][bucket][key] = {'name': 'Generated'}
+    named['ocean_sites'] = [{'row': 132, 'col': 262, 'name': 'Generated'}]
+    named['water_sites'] = [{'row': 122, 'col': 242, 'name': 'Generated'}]
+    named['lake_sites'] = [{'row': 102, 'col': 202, 'name': 'Generated'}]
+    real_earth.name_features(_grid(), measured, SimpleNamespace(rivers=[]), named, reference=reference)
+    assert named['ranges']['M1'] == 'Real Range'
+    assert named['lakes']['K1'] == 'Real Lake'
+    assert named['deserts']['D1'] == 'Real Desert'
+    assert named['waters']['W1'] == 'Real Sea'
+    assert named['oceans']['O1'] == 'Real Ocean'
+    assert named['continents']['L1'] == 'Real Continent'
+    assert named['lake_sites'][0]['name'] == 'Real Lake'
+    assert named['water_sites'][0]['name'] == 'Real Sea'
+    assert named['ocean_sites'][0]['name'] == 'Real Ocean'
+    for bucket in ('ranges', 'lakes', 'deserts', 'waters', 'oceans', 'continents'):
+        assert named['etymology'][bucket] == {}
+    assert [named[k]['C1'] for k in ('cities', 'realms', 'peoples')] == [
+        'Our hearth', 'Our realm', 'Our people']
+
+
+def test_a_feature_one_cell_off_still_matches_its_real_name():
+    import numpy as np
+    reference = _reference()
+    reference['masks']['ranges'][90:93, 180:183] = 1
+    measured = {'mountain_ranges': [_range(89, 179, [[89, 179], [90, 180], [91, 181]])],
+                'lakes': [], 'deserts': [], 'water_bodies': [], 'ocean_sites': [],
+                'landmasses': [], 'rivers': []}
+    named = _named()
+    named['ranges']['M1'] = 'Generated'
+    real_earth.name_features(_grid(), measured, SimpleNamespace(rivers=[]), named, reference=reference)
+    assert named['ranges']['M1'] == 'Real Range'
+
+
+def test_two_features_cannot_take_one_real_name():
+    import numpy as np
+    reference = _reference()
+    reference['masks']['ranges'][90:93, 180:183] = 1
+    cells = np.array([[90, 180], [91, 181], [92, 182]])
+    measured = {'mountain_ranges': [_range(91, 181, cells), _range(91, 181, cells)],
+                'lakes': [], 'deserts': [], 'water_bodies': [], 'ocean_sites': [],
+                'landmasses': [], 'rivers': []}
+    named = _named()
+    named['ranges'].update({'M1': 'Generated', 'M2': 'Generated'})
+    real_earth.name_features(_grid(), measured, SimpleNamespace(rivers=[]), named, reference=reference)
+    assert named['ranges']['M1'] == 'Real Range'
+    assert named['ranges']['M2'] == 'Generated'
+
+
+def test_a_river_needs_both_the_real_valley_and_the_real_mouth():
+    import numpy as np
+    reference = _reference()
+    reference['masks']['rivers'][99, 50:311] = 1
+    mouths = np.zeros((180, 360), dtype=np.uint16)
+    mouths[100, 309] = 1
+    reference['river_mouths'] = mouths
+    path = np.array([101 * 360 + col for col in range(50, 311)])
+    measured = {'rivers': [{'row': 101, 'col': 180}], 'mountain_ranges': [], 'lakes': [],
+                'deserts': [], 'water_bodies': [], 'ocean_sites': [], 'landmasses': []}
+    named = _named()
+    named['rivers']['R1'] = 'Generated'
+    named['etymology']['rivers']['R1'] = {'name': 'Generated'}
+    real_earth.name_features(_grid(), measured,
+                             SimpleNamespace(rivers=[{'path': path, 'mouth': 101 * 360 + 309}]),
+                             named, reference=reference)
+    assert named['rivers']['R1'] == 'Real River'
+    named = _named()
+    named['rivers']['R1'] = 'Generated'
+    real_earth.name_features(_grid(), measured,
+                             SimpleNamespace(rivers=[{'path': path, 'mouth': 150 * 360 + 50}]),
+                             named, reference=reference)
+    assert named['rivers']['R1'] == 'Generated'
+
+
+def test_a_summit_takes_the_principal_peak_of_its_real_range():
+    import numpy as np
+    reference = _reference(peak_elevations=[0, 8848, 8611], peak_ranges=[0, 1, 1])
+    reference['names']['peaks'] = ['', 'Mount Everest', 'K2']
+    reference['kinds']['peaks'] = ['', 'mountain', 'mountain']
+    reference['masks']['peaks'][89:91, 179:181] = 1
+    reference['masks']['peaks'][88, 180] = 2
+    named = _named()
+    named['ranges']['M1'] = 'Himalayas'
+    named['peaks'] = {'S1': 'Generated'}
+    named['etymology']['peaks'] = {'S1': {'name': 'Generated'}}
+    named['peak_sites'] = [{'id': 'S1', 'row': 90, 'col': 180, 'name': 'Generated'}]
+    measured = {'mountain_ranges': [_range(90, 180, [[90, 180]])], 'lakes': [], 'deserts': [],
+                'water_bodies': [], 'ocean_sites': [], 'landmasses': [], 'rivers': []}
+    real_earth.name_peaks(_grid(), measured, named, reference=reference)
+    assert named['peaks']['S1'] == 'Mount Everest'
+    assert named['peak_sites'][0]['name'] == 'Mount Everest'
+    assert named['etymology']['peaks'] == {}
+
+
+def test_a_region_takes_a_real_name_only_for_a_matching_landform():
+    reference = _reference()
+    reference['masks']['regions'][90:93, 180:183] = 1
+    regions = [{'id': 'phys_0001', 'name': 'Generated', 'landform': 'plateau'},
+               {'id': 'phys_0002', 'name': 'Generated', 'landform': 'basin'}]
+    anchors = {'phys_0001': (91, 181), 'phys_0002': (91, 182)}
+    named = _named()
+    real_earth.name_regions(_grid(), regions, anchors, named, reference=reference)
+    assert regions[0]['name'] == 'Real Plateau'
+    assert regions[1]['name'] == 'Generated'
+    assert named['real_earth_names']['regions'] == 1
+
+
+def test_credit_counts_what_is_real_and_says_what_is_invented():
+    text = real_earth.credit({'real_earth_names': {'oceans': 5, 'waters': 12, 'ranges': 17}})
+    assert text.startswith('Real names: 5 oceans, 12 seas, gulfs and straits, 17 mountain ranges')
+    assert 'nations and cities are invented' in text
+    assert 'Natural Earth' in text
