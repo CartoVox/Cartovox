@@ -43,8 +43,19 @@
   const SAFE_URL_SCHEME = /^(https?:|mailto:|#)/i;
   const MARKDOWN_WIKI_LINK_PREFIX = '#atlas-wikilink-';
   const MARKDOWN_ACTION_LINK_PREFIX = '#atlas-action-';
-  const TRUSTED_CODEX_ACTIONS = new Set(['apply-name-batch', 'lock-name', 'preview-name', 'restore-name', 'restore-entry', 'open-book-chapter', 'name-meaning', 'name-since', 'name-by-meaning',
-    'open-market-price-input', 'open-market-route-editor']);
+  const CODEX_ACTION_TIPS = Object.freeze({
+    'apply-name-batch': 'Apply the suggested replacements to the names in this batch.',
+    'lock-name': 'Keep this name for the feature and protect it from automatic changes.',
+    'preview-name': 'Preview the suggested name for this feature.',
+    'restore-name': 'Give the released name to a feature in the rebuilt world.',
+    'restore-entry': 'Move the recovered lore to another entry in this world.',
+    'open-book-chapter': 'Open the linked chapter in the Manuscript editor.',
+    'name-meaning': 'Record what this feature’s name means.',
+    'name-since': 'Record the year this feature took its present name.',
+    'name-by-meaning': 'Find a name for this feature from a meaning you choose.',
+    'open-market-price-input': 'Edit the currency or lot size used to calculate this market price.',
+    'open-market-route-editor': 'Open the road drawing tool on the world map.',
+  });
 
   function isSafeMarkdownHref(value) {
     const href = String(value || '').trim();
@@ -281,7 +292,7 @@
           ? String(action?.nameSuggestion ?? '').trim()
           : !['lock-name', 'preview-name', 'name-meaning', 'name-since', 'name-by-meaning'].includes(uiAction)
             || (entityId !== undefined && String(entityId).trim());
-        if (!TRUSTED_CODEX_ACTIONS.has(uiAction) || !validEntity) {
+        if (!Object.hasOwn(CODEX_ACTION_TIPS, uiAction) || !validEntity) {
           // A placeholder present in imported Markdown is inert unless this
           // exact render supplied the corresponding trusted action record.
           link.removeAttribute('href');
@@ -291,6 +302,7 @@
         button.type = 'button';
         button.className = link.getAttribute('class') || '';
         button.setAttribute('data-ui-action', uiAction);
+        button.setAttribute('data-tip', t(CODEX_ACTION_TIPS[uiAction]));
         if (entityId !== undefined) {
           button.setAttribute('data-entity-id', String(entityId));
         }

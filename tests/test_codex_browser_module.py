@@ -156,6 +156,7 @@ def test_only_out_of_band_codex_actions_become_live_buttons():
             "tag": "button", "type": "button", "className": "btn btn-sm",
             "attrs": {
                 "data-ui-action": "lock-name",
+                "data-tip": "Keep this name for the feature and protect it from automatic changes.",
                 "data-entity-id": 'realm "7',
                 "data-name-suggestion": "<Copper Crown>",
             },

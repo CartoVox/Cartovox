@@ -71,7 +71,7 @@
 // pointing at names no article had -- "Trade_and_Economy" -- so clicking one
 // ran a search for a literal underscore string and blanked the page.
 function viewLink(view, label) {
-  return `<a href="#atlas-view-${encodeURIComponent(view)}" data-ui-action="open-codex-view" data-view="${escapeHtml(view)}">${escapeHtml(label)}</a>`;
+  return `<a title="${escapeHtml(uiText('Read the {name} section of this world’s Compendium.', {name: label}))}" href="#atlas-view-${encodeURIComponent(view)}" data-ui-action="open-codex-view" data-view="${escapeHtml(view)}">${escapeHtml(label)}</a>`;
 }
 
 function kv(pairs) {
@@ -194,7 +194,7 @@ function historyMarkdown(record) {
 
 // A link to one entry of the author's lore on the Your lore page.
 function loreLink(row) {
-  return `<a href="#atlas-lore-${encodeURIComponent(row.id)}">${escapeHtml(row.title)}</a>`;
+  return `<a href="#atlas-lore-${encodeURIComponent(row.id)}" title="${escapeHtml(uiText('Open this entry in the world’s lore editor.'))}">${escapeHtml(row.title)}</a>`;
 }
 
 /* The author's lore of the kinds a page is about, under the page's own
@@ -227,7 +227,7 @@ function worldLoreMarkdown() {
   const rows = (catalog.entries || []).filter(row => row.scope?.kind === 'world');
   const count = (catalog.entries || []).length;
   // The sanitizer keeps no data-i18n, so the page's words are said here.
-  const write = `<a href="#atlas-lore-new-world">${escapeHtml(uiText('Write lore for the whole world'))}</a>`;
+  const write = `<a href="#atlas-lore-new-world" title="${escapeHtml(uiText('Start a lore entry that applies to the whole world.'))}">${escapeHtml(uiText('Write lore for the whole world'))}</a>`;
   return `
 ## ${uiText('Across the whole world')}
 
@@ -257,7 +257,8 @@ function politicalPresentation(lore) {
 }
 
 function authorQuestionActionLink(action, questionId, label) {
-  return `<a class="author-question-action" href="#atlas-question-${action}-${encodeURIComponent(questionId)}">${escapeHtml(label)}</a>`;
+  const tip = action === 'map' ? uiText('Show the place behind this question on the world map.') : uiText('Write or revise the answer to this question.');
+  return `<a title="${escapeHtml(tip)}" class="author-question-action" href="#atlas-question-${action}-${encodeURIComponent(questionId)}">${escapeHtml(label)}</a>`;
 }
 
 function authorQuestionRealm(question, lore) {
@@ -451,9 +452,9 @@ function openInlineAnswer(question, slug) {
       <textarea rows="4" data-author-answer-text placeholder="Decide it here" data-i18n-attrs="placeholder"></textarea>
     </label>
     <div class="author-answer-actions">
-      <a class="btn btn-primary btn-sm" href="#atlas-answer-save-${id}" data-i18n="Save answer">Save answer</a>
-      <a class="btn btn-ghost btn-sm" href="#atlas-answer-cancel-${id}" data-i18n="Cancel">Cancel</a>
-      <a class="author-question-action" href="#atlas-answer-full-${id}" data-i18n="Open the full editor">Open the full editor</a>
+      <a class="btn btn-primary btn-sm" href="#atlas-answer-save-${id}" title="${escapeHtml(uiText('Keep this answer with the world’s lore.'))}" data-i18n="Save answer">Save answer</a>
+      <a class="btn btn-ghost btn-sm" href="#atlas-answer-cancel-${id}" title="${escapeHtml(uiText('Leave the inline editor without saving this answer.'))}" data-i18n="Cancel">Cancel</a>
+      <a class="author-question-action" href="#atlas-answer-full-${id}" title="${escapeHtml(uiText('Continue writing this answer in the full lore editor.'))}" data-i18n="Open the full editor">Open the full editor</a>
       <span class="side-note" role="status" aria-live="polite" data-author-answer-status>${existing ? escapeHtml(uiText('Answered before; editing that answer.')) : ''}</span>
     </div>`;
   const text = form.querySelector('[data-author-answer-text]');
