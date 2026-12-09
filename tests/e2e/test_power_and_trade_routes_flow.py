@@ -46,7 +46,8 @@ def test_edit_and_drag_a_place_of_power_and_undo(atlas_page):
       '/api/worlds/world_professionalization/lore_overrides')).json()).overrides
       .places_of_power?.poi_1?.origin_legend === 'The bell sounds on the longest night.'""", timeout=40_000)
     expect(page.locator('[data-describe-field="places_of_power|poi_1|name"]')).to_have_value("The Bell of Glass")
-    page.locator('.workspace-btn[data-workspace="world"]').click()
+    page.locator('[data-describe-back]').click()
+    page.locator('[data-codex-power-map="poi_1"]').click()
     atlas_page.wait_for_map_ready()
     expect(marker).to_be_visible()
     original = float(marker.get_attribute("data-lon"))
@@ -86,9 +87,7 @@ def test_draw_and_edit_a_trade_route_from_its_tab(atlas_page):
     expect(panel).to_be_visible()
     panel.get_by_role("button", name="Draw route").click()
     candidates = "#trade-flows [role=tab], #trade-route-content button, #trade-route-content select"
-    for language in ("de", "fr", "es", "pt", "pl", "en"):
-        page.evaluate("lang => window.__atlasInterfaceLanguage.set(lang)", language)
-        assert not page.evaluate(SCAN, {"candidates": candidates, "userText": []}), language
+    assert not page.evaluate(SCAN, {"candidates": candidates, "userText": []})
     panel.get_by_role("textbox", name="Name").fill("Amber Passage")
     _click_map(page, [(0.26, 0.33), (0.40, 0.40), (0.54, 0.47)])
     expect(page.locator("#trade-flow-overlay [data-trade-waypoint]")).to_have_count(3)

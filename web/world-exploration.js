@@ -339,6 +339,12 @@
       state.sculptLandmarks = saved?.sculpt === true;
     }
 
+    function activePowerId() {
+      if (elements.loreFeatureCard?.classList.contains('hidden')) return null;
+      const feature = state.loreMapData?.features?.find(row => row.id === state.activeLoreFeatureId);
+      return feature?.power_id ? feature.id : null;
+    }
+
     function refreshLoreOverlayVisibility() {
       const view = currentMapView();
       if (renderedMapView !== view?.id && state.loreMapData) { renderLoreOverlay(); return; }
@@ -348,7 +354,7 @@
         || Boolean(state.hotspotAreaDraft && !state.hotspotAreaDraft.map);
       const editing = sculpting();
       const enabled = overlayEnabled();
-      const visible = (enabled || hotspots || editing) && canPlace && state.loreMapData && !ownMap();
+      const visible = (enabled || hotspots || editing || activePowerId()) && canPlace && state.loreMapData && !ownMap();
       elements.loreMapOverlay?.classList.toggle('is-sculpting', editing);
       // While a hotspot is being placed, a click inside an area places, not opens.
       elements.loreMapOverlay?.classList.toggle('is-placing', Boolean(context.hotspotPlacing?.()));
@@ -843,8 +849,9 @@
       // Hotspots are the author's navigation and show with or without the
       // Landmarks overlay; everything else follows it and its filters.
       const drawn = overlayEnabled() || sculpting();
+      const activePower = activePowerId();
       const visible = (data.features || []).filter(feature => always.has(feature.category)
-        || (drawn && selected.has(feature.category)));
+        || feature.id === activePower || (drawn && selected.has(feature.category)));
       const visibleRoutes = drawn ? (data.routes || []).filter(route =>
         selected.has(route.category)) : [];
       renderRelationsChoice();
@@ -1202,8 +1209,10 @@
     }
 
     function closeLoreFeature() {
+      const power = activePowerId();
       state.activeLoreFeatureId = null;
       elements.loreFeatureCard?.classList.add('hidden');
+      if (power) renderLoreOverlay();
     }
 
     /* Where a mapped thing is: on a disc so far from its hub, else its
@@ -1290,6 +1299,9 @@
       claimWorldPanel('lore-feature-card');
       elements.cellInspector?.classList.add('hidden');
       elements.loreFeatureCard.classList.remove('hidden');
+      // Opening the card can close the Landmarks panel. Keep the selected
+      // place available to grab even when the other markers are hidden.
+      if (feature.power_id && !overlayEnabled()) renderLoreOverlay();
     }
 
     function powerMoveStatus(text) {
