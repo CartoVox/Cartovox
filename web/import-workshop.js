@@ -1445,8 +1445,8 @@
           </ul>
           ${table}
           <div class="import-guide-keys">
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-tip="Save a labelled picture of the colours recognised in this guide." data-key-format="png" data-i18n="Download colour key">Download colour key</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="koppen" data-tip="Save the guide colours as a palette for your painting program." data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Save a labelled picture of the colours recognised in this guide." data-import-key-download="koppen" data-key-format="png" data-i18n="Download colour key">Download colour key</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Save the guide colours as a palette for your painting program." data-import-key-download="koppen" data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
           </div>`;
         }
         if (kind === 'biome') {
@@ -1461,8 +1461,8 @@
             </div>`).join('')}</div>` : ''}
           <p class="side-note" data-keep-note>${escapeHtml(keys?.biome?.plain || '')} ${escapeHtml(t('Every colour group can be corrected in "What the colours mean" once the map is added; the swatches above are colours each rule reads safely.'))}</p>
           <div class="import-guide-keys">
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-tip="Save a labelled picture of the colours recognised in this guide." data-key-format="png" data-i18n="Download colour key">Download colour key</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-import-key-download="biome" data-tip="Save the guide colours as a palette for your painting program." data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Save a labelled picture of the colours recognised in this guide." data-import-key-download="biome" data-key-format="png" data-i18n="Download colour key">Download colour key</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tip="Save the guide colours as a palette for your painting program." data-import-key-download="biome" data-key-format="gpl" data-i18n="Palette for GIMP or Krita">Palette for GIMP or Krita</button>
           </div>`;
         }
         if (kind === 'mountains') {

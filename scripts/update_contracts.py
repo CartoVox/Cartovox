@@ -380,6 +380,8 @@ CREATE_IDENTITY = (
     r'data-(director-map-tool)="([\w-]+)"',
     r'data-(open-tab)="([\w-]+)"',
     r'data-(desktop-open)="([\w-]+)"',
+    # The living-world option uses the empty home-fate value.
+    r'data-(home-fate)="([\w-]*)"',
     # Deep Time's era views (deep-time-viewer.js reads the value it names).
     r'data-(history-view)="([\w-]+)"',
     # Deep Time's event filters (deep-time-viewer.js reads the kind it names).
