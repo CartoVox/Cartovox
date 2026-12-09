@@ -339,11 +339,41 @@
         listeners.push({ target, type, handler, options });
       }
 
+      function explainExportChoices(menu) {
+        if (!menu) return;
+        for (const item of menu.querySelectorAll?.('a.export-item[id], button.export-item[id]') || []) {
+          if (item.dataset.tip || item.title) continue;
+          const note = item.querySelector('.export-item-note');
+          const name = item.querySelector('.export-item-title')?.textContent.trim();
+          const format = item.querySelector('.export-badge')?.textContent.trim();
+          if (note) item.dataset.tip = t(note.dataset.i18n || note.textContent.trim());
+          else if (name && format) item.dataset.tip = t('Export {name} from this world in {format} format.', {name, format});
+        }
+        for (const chip of menu.querySelectorAll?.('.export-chip[data-projection]') || []) {
+          chip.dataset.tip = t('Save the current map as a PNG in the {projection} projection.', {projection: t(chip.dataset.i18n || chip.textContent.trim())});
+        }
+        for (const format of ['stl', 'obj', 'glb']) {
+          const chip = node(`btn-dl-${format}`);
+          if (chip) chip.dataset.tip = t('Save the terrain surface as a {format} model.', {format: format.toUpperCase()});
+        }
+        for (const report of ['tectonics', 'orbit', 'health']) {
+          const chip = node(`btn-dl-${report}`);
+          if (chip) chip.dataset.tip = t('Save the {name} report for this world as JSON.', {name: t(chip.dataset.i18n || chip.textContent.trim())});
+        }
+        // The task shortcuts launch the very same controls as All formats.
+        for (const shortcut of menu.querySelectorAll?.('[data-export-format]') || []) {
+          const action = node(shortcut.dataset.exportFormat);
+          const tip = action?.dataset.tip || action?.title;
+          if (tip) shortcut.dataset.tip = tip;
+        }
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
         context.setupMapCatalog?.();
         const menu = node('export-dropdown-menu');
+        explainExportChoices(menu);
         listen(menu, 'click', event => {
           const action = event.target.closest?.('[data-export-format]');
           if (action) node(action.dataset.exportFormat)?.click();

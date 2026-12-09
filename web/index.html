@@ -6885,7 +6885,7 @@
                   <div class="dropdown-container">
                     <button id="btn-export-dropdown" class="btn btn-ghost btn-sm"
                             type="button" aria-expanded="false" aria-haspopup="menu"
-                            aria-controls="export-dropdown-menu" data-i18n="Export">
+                            aria-controls="export-dropdown-menu" data-i18n="Export" data-i18n-attrs="title" title="Choose a format for saving or sharing this world’s maps and data.">
                       <svg class="icon"><use href="#i-download"/></svg> Export
                       <svg class="icon icon-caret"><use href="#i-chevron"/></svg>
                     </button>
@@ -7026,7 +7026,7 @@
                                 </span>
                                 <span class="export-badge">SVG · PDF</span>
                               </a>
-                              <button type="button" id="btn-dl-sea-chart" class="export-item" role="menuitem">
+                              <button type="button" id="btn-dl-sea-chart" class="export-item" role="menuitem" data-i18n-attrs="title" title="Choose the area and page settings before drawing a printable sea chart.">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Sea chart poster">Sea chart poster</span></span>
                                 <span class="export-badge" data-i18n="PDF">PDF</span>
                               </button>
@@ -7144,7 +7144,7 @@
                             </section>
                             <section class="export-group" role="group" aria-labelledby="export-group-table">
                               <h3 class="export-group-title" id="export-group-table" role="presentation" data-i18n="Games and tabletop">Games and tabletop</h3>
-                              <a href="#" id="btn-dl-hexcrawl" class="export-item" role="menuitem">
+                              <a href="#" id="btn-dl-hexcrawl" class="export-item" role="menuitem" data-i18n-attrs="title" title="Choose the hex size, artwork and export format for a tabletop map.">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Hexcrawl or hex map">Hexcrawl or hex map</span>
                                 </span>
@@ -7194,7 +7194,7 @@
                           <div class="export-menu-column">
                             <section class="export-group" role="group" aria-labelledby="export-group-3d">
                               <h3 class="export-group-title" id="export-group-3d" role="presentation" data-i18n="3D and terrain">3D and terrain</h3>
-                              <button type="button" id="btn-dl-layer-zip" class="export-item" role="menuitem">
+                              <button type="button" id="btn-dl-layer-zip" class="export-item" role="menuitem" data-i18n-attrs="title" title="Choose the map layers and images to include in a ZIP archive.">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Layer ZIP">Layer ZIP</span></span>
                                 <span class="export-badge">ZIP</span>
                               </button>
@@ -7232,7 +7232,7 @@
                                      aria-label="Heightmap, 16-bit greyscale PNG"
                                      data-tip="Scale in the PNG text: metres per grey step" data-i18n-attrs="aria-label data-tip">16-bit</a>
                                   <a href="#" id="btn-dl-heightmap-8" class="export-chip" role="menuitem"
-                                     aria-label="Heightmap, 8-bit greyscale PNG" data-i18n-attrs="aria-label">8-bit</a>
+                                     aria-label="Heightmap, 8-bit greyscale PNG" data-i18n-attrs="title aria-label" title="Save terrain heights as an 8-bit greyscale PNG.">8-bit</a>
                                   <a href="#" id="btn-dl-heightmap-bed" class="export-chip hidden" role="menuitem"
                                      aria-label="Heightmap of the ground under the ice sheets, 16-bit greyscale PNG"
                                      data-tip="16-bit, of the rock under any ice sheet rather than the top of the ice" data-i18n="Under the ice" data-i18n-attrs="aria-label data-tip">Under the ice</a>
@@ -7245,7 +7245,7 @@
                                 </span>
                                 <span class="export-badge">ZIP</span>
                               </a>
-                              <a href="#" id="btn-dl-print-stl" class="export-item" role="menuitem">
+                              <a href="#" id="btn-dl-print-stl" class="export-item" role="menuitem" data-i18n-attrs="title" title="Choose the scale and relief before saving a 3D-printable model.">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Printable terrain or globe">Printable terrain or globe</span>
                                 </span>
@@ -7259,9 +7259,9 @@
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Coastlines and GIS features">Coastlines and GIS features</span></span>
                                 <span class="export-badge">GeoJSON</span>
                                 <span class="export-chips" role="none">
-                                  <a href="#" id="btn-dl-geojson" class="export-chip" role="menuitem" data-i18n="All">All</a>
-                                  <a href="#" id="btn-dl-geojson-rivers" class="export-chip" role="menuitem" data-i18n="Just rivers">Just rivers</a>
-                                  <a href="#" id="btn-dl-geojson-outline" class="export-chip" role="menuitem" data-i18n="Just outline">Just outline</a>
+                                  <a href="#" id="btn-dl-geojson" class="export-chip" role="menuitem" data-i18n="All" data-i18n-attrs="title" title="Export the available map features together as GeoJSON.">All</a>
+                                  <a href="#" id="btn-dl-geojson-rivers" class="export-chip" role="menuitem" data-i18n="Just rivers" data-i18n-attrs="title" title="Save the world’s river lines as GeoJSON.">Just rivers</a>
+                                  <a href="#" id="btn-dl-geojson-outline" class="export-chip" role="menuitem" data-i18n="Just outline" data-i18n-attrs="title" title="Save the world’s coastline outline as GeoJSON.">Just outline</a>
                                 </span>
                               </div>
                               <a href="#" id="btn-dl-gpkg" class="export-item" role="menuitem">
