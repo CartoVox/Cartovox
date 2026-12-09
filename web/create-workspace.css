@@ -7020,6 +7020,25 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   .ring-section-air-stop { stop-color: var(--info); stop-opacity: .45; }
   .ring-section-lamp { fill: var(--accent); }
   .ring-section-swing { stroke: color-mix(in srgb, var(--accent) 45%, transparent); stroke-width: 4; stroke-linecap: round; }
+  /* Ring system controls & overview diagram (K11 Phase 1). */
+  .ring-system-bar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2);
+    padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-md);
+    background: var(--bg-sunken);
+  }
+  .ring-system-bar[hidden], .ring-stage figure[hidden] { display: none; }
+  .ring-system-bar-label { color: var(--ink-2); font: 600 var(--text-xs)/1.3 var(--sans); }
+  .ring-system-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
+  .ring-system-tab { white-space: normal; }
+  .ring-system-tab[aria-pressed="true"] {
+    background: var(--bg-hover); border-color: var(--accent); color: var(--ink); font-weight: 600;
+  }
+  .ring-system-svg { display: block; width: 100%; max-height: 200px; height: auto; overflow: visible; }
+  .ring-system-star { fill: var(--warning); }
+  .ring-system-star-halo { fill: color-mix(in srgb, var(--warning) 28%, transparent); }
+  .ring-system-orbit { fill: none; stroke: var(--ink-3); stroke-width: 1.5; }
+  .ring-system-orbit-active { stroke: var(--accent); stroke-width: 2.75; }
+  .ring-system-cost[data-warning="cost"] { color: var(--danger); font-weight: 600; }
   /* The globe is drawn inside the canvas so its labels can extend past the limb. */
   .ring-picker { display: grid; gap: var(--space-2); align-content: start; }
   .ring-picker-canvas {

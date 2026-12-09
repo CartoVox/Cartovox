@@ -445,6 +445,111 @@ void main() {
     return new Float32Array(values);
   }
 
+  /* Rotate a point or normal from a ring's local plane (axis along y) by its
+     orbital tilt and ascending-node longitude. */
+  function rotatePlane(x, y, z, tiltDeg, nodeDeg) {
+    const tilt = (Number(tiltDeg) || 0) * RAD;
+    const node = (Number(nodeDeg) || 0) * RAD;
+    const ct = Math.cos(tilt), st = Math.sin(tilt);
+    const cn = Math.cos(node), sn = Math.sin(node);
+    const y1 = y * ct - z * st;
+    const z1 = y * st + z * ct;
+    return [x * cn + z1 * sn, y1, -x * sn + z1 * cn];
+  }
+
+  /* Combined 3D bands for a system of 2–5 rings round one star. Each ring
+     keeps its relative radius and tilted plane; the active ring wears the
+     candidate floor picture while siblings frame it in neutral metal. */
+  function systemBandsMesh(rings, activeIndex, segments = 96) {
+    const maxRadius = Math.max(...rings.map(r => Number(r.radius_km) || 1), 1);
+    const values = [];
+    let reach = 1;
+    rings.forEach((ring, idx) => {
+      const rKm = Math.max(1e-6, Number(ring.radius_km) || 1);
+      const wKm = Math.max(1e-6, Number(ring.width_km) || 1);
+      const scale = rings.length > 1 ? 0.24 + 0.76 * (rKm / maxRadius) : 1;
+      const across = Math.max(0.03, Math.min(0.65, (wKm / rKm) * scale));
+      const wall = idx === activeIndex ? Math.max(0.008, Math.min(0.12, (Number(ring.rim_km) || 0) / rKm * scale)) : 0;
+      const tilt = Number(ring.tilt_deg) || 0;
+      const node = Number(ring.node_deg) || 0;
+      const half = across / 2;
+      reach = Math.max(reach, Math.hypot(scale, half));
+      const active = idx === activeIndex;
+      const push = (x, y, z, nx, ny, nz, u, v, kind) => {
+        const [px, py, pz] = rotatePlane(x * scale, y, z * scale, tilt, node);
+        const [rx, ry, rz] = rotatePlane(nx, ny, nz, tilt, node);
+        values.push(px, py, pz, rx, ry, rz, u, v, kind);
+      };
+      const quad = (corners, kind) => {
+        const [a, b, c, d] = corners;
+        for (const corner of [a, b, c, a, c, d]) push(...corner, kind);
+      };
+      const floorKind = active ? 0 : 1;
+      const hullKind = active ? 2 : 2;
+      for (let i = 0; i < segments; i++) {
+        const u0 = i / segments, u1 = (i + 1) / segments;
+        const [c0, s0, c1, s1] = [Math.cos(u0 * TAU), Math.sin(u0 * TAU), Math.cos(u1 * TAU), Math.sin(u1 * TAU)];
+        quad([[c0, -half, s0, -c0, 0, -s0, u0, 1], [c1, -half, s1, -c1, 0, -s1, u1, 1],
+          [c1, half, s1, -c1, 0, -s1, u1, 0], [c0, half, s0, -c0, 0, -s0, u0, 0]], floorKind);
+        quad([[c0, half, s0, c0, 0, s0, u0, 0], [c1, half, s1, c1, 0, s1, u1, 0],
+          [c1, -half, s1, c1, 0, s1, u1, 1], [c0, -half, s0, c0, 0, s0, u0, 1]], hullKind);
+        if (wall > 0) {
+          const inner = 1 - wall / scale;
+          for (const [y, ny] of [[half, -1], [-half, 1]]) {
+            const rim = [[c0, y, s0], [c1, y, s1], [c1 * inner, y, s1 * inner], [c0 * inner, y, s0 * inner]];
+            const face = rim.map(([x, py, z]) => [x, py, z, 0, ny, 0, 0, 0]);
+            quad(ny < 0 ? face : [face[0], face[3], face[2], face[1]], 1);
+          }
+        }
+      }
+    });
+    return {mesh: new Float32Array(values), reach};
+  }
+
+  /* Oblique SVG overview of a 2–5 ring system round one star (works in every
+     graphics mode, including reduced motion and Safe graphics). */
+  function drawSystem(svg, system) {
+    svg.replaceChildren();
+    const rings = Array.isArray(system?.rings) ? system.rings : [];
+    const activeIndex = Number(system?.activeIndex) || 0;
+    const width = 400, height = 210, cx = width / 2, cy = height / 2;
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    const active = rings[activeIndex] || rings[0];
+    const desc = t('Ring system overview: {count} rings round one star, active ring {name}', {
+      count: rings.length, name: active?.name || '',
+    });
+    svg.setAttribute('aria-label', desc);
+    svg.append(svgNode('title', {}, desc));
+    const maxRadius = Math.max(...rings.map(r => Number(r.radius_km) || 1), 1);
+    const maxScreenR = 148;
+    const camPitch = 32 * RAD;
+    const cp = Math.cos(camPitch), sp = Math.sin(camPitch);
+    const project = (x, y, z) => [cx + x, cy - (y * cp - z * sp)];
+    // Central star
+    svg.append(svgNode('circle', {cx, cy, r: 9, class: 'ring-system-star-halo'}));
+    svg.append(svgNode('circle', {cx, cy, r: 4.5, class: 'ring-system-star'}));
+    const steps = 96;
+    const order = rings.map((ring, idx) => ({ring, idx}))
+      .sort((a, b) => (a.idx === activeIndex ? 1 : b.idx === activeIndex ? -1 : (a.ring.radius_km || 0) - (b.ring.radius_km || 0)));
+    for (const {ring, idx} of order) {
+      const rKm = Math.max(1e-6, Number(ring.radius_km) || 1);
+      const screenR = maxScreenR * (0.24 + 0.76 * (rKm / maxRadius));
+      const tilt = Number(ring.tilt_deg) || 0;
+      const node = Number(ring.node_deg) || 0;
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        const a = i / steps * TAU;
+        const [rx, ry, rz] = rotatePlane(Math.cos(a) * screenR, 0, Math.sin(a) * screenR, tilt, node);
+        const [px, py] = project(rx, ry, rz);
+        pts.push(`${px.toFixed(1)} ${py.toFixed(1)}`);
+      }
+      const cls = idx === activeIndex ? 'ring-system-orbit ring-system-orbit-active' : 'ring-system-orbit';
+      svg.append(svgNode('path', {d: `M ${pts.join(' L ')} Z`, class: cls, 'data-ring-index': idx}));
+    }
+    svg.append(svgNode('text', {x: 12, y: height - 10, class: 'ring-section-label ring-section-quiet'},
+      t('{count} rings · shared star', {count: rings.length})));
+  }
+
   /* Sweep the same section strips through a short arc of the ring. Working
      near the cut keeps sub-kilometre layers precise even at a radius of 1 AU. */
   function cutawayMesh(profile, radius) {
@@ -583,10 +688,18 @@ void main() {
     shoreNote.className = 'ring-section-shore-note';
     sectionCaption.append(sectionText, layers, shoreNote);
     section.append(svg, sectionCaption);
+    const systemOverview = doc.createElement('figure');
+    systemOverview.className = 'ring-system-overview';
+    systemOverview.hidden = true;
+    const systemSvg = doc.createElementNS(SVG, 'svg');
+    systemSvg.setAttribute('role', 'img');
+    systemSvg.classList.add('ring-system-svg');
+    const systemCaption = doc.createElement('figcaption');
+    systemOverview.append(systemSvg, systemCaption);
     const reason = doc.createElement('p');
     reason.className = 'field-note ring-stage-reason';
     reason.hidden = true;
-    host.append(view, section, reason);
+    host.append(view, systemOverview, section, reason);
 
     let gl = null;
     let program = null;
@@ -665,10 +778,12 @@ void main() {
     });
 
     function upload() {
-      const key = cutaway ? JSON.stringify([profile, radius]) : [state.across, state.wall].join();
+      const sysKey = !cutaway && state.system ? JSON.stringify(state.system) : '';
+      const key = cutaway ? JSON.stringify([profile, radius]) : sysKey || [state.across, state.wall].join();
       if (key === shape) return;
-      const geometry = cutaway ? cutawayMesh(profile, radius) :
-        {mesh: bandMesh(state.across, state.wall), reach: Math.hypot(1, state.across / 2)};
+      const geometry = cutaway ? cutawayMesh(profile, radius)
+        : state.system ? systemBandsMesh(state.system.rings, state.system.activeIndex)
+          : {mesh: bandMesh(state.across, state.wall), reach: Math.hypot(1, state.across / 2)};
       reach = geometry.reach;
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, geometry.mesh, gl.STATIC_DRAW);
@@ -774,14 +889,42 @@ void main() {
 
     /* What the band and the section show. Unchanged values draw nothing. */
     function update(next) {
+      const sys = next.system && Array.isArray(next.system.rings) && next.system.rings.length >= 2
+        ? {
+          activeIndex: Number(next.system.activeIndex) || 0,
+          rings: next.system.rings.map(r => ({
+            name: String(r.name || ''),
+            role: String(r.role || ''),
+            radius_km: Number(r.radius_km) || 1,
+            width_km: Number(r.width_km) || 1,
+            rim_km: Number(r.rim_km) || 0,
+            tilt_deg: Number(r.tilt_deg) || 0,
+            node_deg: Number(r.node_deg) || 0,
+          })),
+        } : null;
       const ring = {
         across: Math.max(0.02, Math.min(4, next.width_km / next.radius_km)),
         wall: next.field ? 0 : Math.max(0.006, Math.min(1, next.rim_km / next.radius_km)),
         light: next.light, screens: Math.max(1, next.screens || 1),
         daylight: next.light === 'central' ? Math.max(0.05, Math.min(1, next.daylight || 0.5)) : 1,
         lamp_deg: next.light === 'central' ? next.lamp?.offset_deg || 0 : 0,
+        system: sys,
       };
-      const sectionKey = JSON.stringify(next);
+      systemOverview.hidden = !sys;
+      if (sys) {
+        const sysSvgKey = JSON.stringify(sys);
+        if (systemSvg.dataset.key !== sysSvgKey) {
+          systemSvg.dataset.key = sysSvgKey;
+          drawSystem(systemSvg, sys);
+          const active = sys.rings[sys.activeIndex] || sys.rings[0];
+          systemCaption.textContent = t('Active ring: {name} · Radius {radius} · Tilt {tilt}°', {
+            name: active.name,
+            radius: distance(active.radius_km),
+            tilt: figure(active.tilt_deg, {maximumFractionDigits: 1}),
+          });
+        }
+      }
+      const sectionKey = JSON.stringify({...next, system: undefined});
       if (svg.dataset.key !== sectionKey) {
         svg.dataset.key = sectionKey;
         const nextProfile = rimProfile(next);
@@ -1166,7 +1309,7 @@ void main() {
 
   root.AtlasRingworldStage = Object.freeze({
     greatCircle, circlePoint, seamPhase, beltFootprint, rimProfile, rimInset, sectionGeometry, cutawayMesh,
-    drawSection, createStage, createPicker,
+    drawSection, drawSystem, systemBandsMesh, createStage, createPicker,
     reducedMotion, REASONS,
   });
 })();

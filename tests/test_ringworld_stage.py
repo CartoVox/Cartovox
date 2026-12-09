@@ -206,3 +206,56 @@ def test_the_section_has_no_keel_or_wall_under_a_field_by_default():
     plain, with_keel = result
     assert plain["strips"] == with_keel["strips"] == []
     assert plain["keel"] == 0 and with_keel["keel"] == 2000
+
+
+def test_system_bands_mesh_builds_nested_tilted_rings():
+    result = _stage("""api => {
+      const rings = [
+        {name: 'Inner', radius_km: 2000, width_km: 1200, rim_km: 50, tilt_deg: 0, node_deg: 0},
+        {name: 'Primary', radius_km: 4000, width_km: 2000, rim_km: 50, tilt_deg: 35, node_deg: 60},
+        {name: 'Outer', radius_km: 6000, width_km: 2400, rim_km: 50, tilt_deg: 0, node_deg: 0},
+      ];
+      const built = api.systemBandsMesh(rings, 1, 24);
+      const kinds = new Set();
+      let maxAbsY = 0;
+      let finite = true;
+      for (let i = 0; i < built.mesh.length; i += 9) {
+        for (let k = 0; k < 9; k++) if (!Number.isFinite(built.mesh[i + k])) finite = false;
+        maxAbsY = Math.max(maxAbsY, Math.abs(built.mesh[i + 1]));
+        kinds.add(built.mesh[i + 8]);
+      }
+      return {count: built.mesh.length / 9, reach: built.reach, kinds: [...kinds].sort(), maxAbsY, finite};
+    }""")
+    assert result["finite"] is True
+    assert result["count"] > 0
+    assert result["reach"] >= 1.0
+    # Active ring draws textured floor (0), siblings and rims use 1 and 2.
+    assert result["kinds"] == [0, 1, 2]
+    # Tilted ring lifts vertices well past a flat band's half-width.
+    assert result["maxAbsY"] > 0.35
+
+
+def test_create_system_presets_match_python_definitions():
+    from world import ring_system
+
+    create_js = Path(__file__).resolve().parents[1] / "web" / "ringworld-create.js"
+    js_presets = run_node(f"""
+      globalThis.window = globalThis;
+      require({json.dumps(str(create_js))});
+      process.stdout.write(JSON.stringify(globalThis.AtlasRingworldCreate.presets));
+    """)
+    py_presets = ring_system.preset_definitions()
+    assert set(js_presets.keys()) == set(py_presets.keys()) == {"coplanar", "crossed", "roles"}
+    for key, py_spec in py_presets.items():
+        js_rings = js_presets[key]
+        py_rings = py_spec["rings"]
+        assert len(js_rings) == len(py_rings), key
+        for js_r, py_r in zip(js_rings, py_rings):
+            assert js_r["id"] == py_r["id"]
+            assert js_r["name"] == py_r["name"]
+            assert js_r["role"] == py_r["role"]
+            assert js_r["tilt_deg"] == py_r["plane"]["tilt_deg"]
+            assert js_r["node_deg"] == py_r["plane"]["node_deg"]
+            assert js_r["precession_k"] == py_r["plane"]["precession_k"]
+            for field in ("flat_width_km", "flat_height_km", "stellar_irradiance_wm2", "ring_landform", "target_land_fraction"):
+                assert js_r["settings"][field] == pytest.approx(py_r["settings"][field])

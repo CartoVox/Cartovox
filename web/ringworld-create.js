@@ -85,6 +85,55 @@
     au: largestSheet,
   };
   const DETAIL_CELLS = {sketch: 360 * 180, quick: 720 * 360, full: 1440 * 720};
+  const ROLE_LABELS = {primary: 'Primary', inner: 'Inner', middle: 'Middle', outer: 'Outer'};
+  const DETAIL_LABELS = {sketch: 'Sketch', quick: 'Quick', full: 'Full'};
+  /* Built-in ring-system presets (matching world/ring_system.py). */
+  const SYSTEM_PRESETS = {
+    coplanar: [
+      {id: 'ring-1', name: 'Inner Band', role: 'inner', tilt_deg: 0, node_deg: 0, precession_k: 0,
+        settings: {flat_width_km: 12000, flat_height_km: 1500, ring_rim_height_m: 50000, stellar_irradiance_wm2: 980, ring_landform: 'spine', target_land_fraction: 0.42}},
+      {id: 'ring-2', name: 'Primary Ring', role: 'primary', tilt_deg: 0, node_deg: 0, precession_k: 0,
+        settings: {flat_width_km: 22000, flat_height_km: 2400, ring_rim_height_m: 50000, stellar_irradiance_wm2: 825, ring_landform: 'continental', target_land_fraction: 0.35}},
+      {id: 'ring-3', name: 'Outer Halo', role: 'outer', tilt_deg: 0, node_deg: 0, precession_k: 0,
+        settings: {flat_width_km: 36000, flat_height_km: 3000, ring_rim_height_m: 50000, stellar_irradiance_wm2: 740, ring_landform: 'archipelago', target_land_fraction: 0.24}},
+    ],
+    crossed: [
+      {id: 'ring-1', name: 'First Band', role: 'inner', tilt_deg: 54, node_deg: 0, precession_k: 31,
+        settings: {flat_width_km: 16000, flat_height_km: 1000, ring_rim_height_m: 50000, stellar_irradiance_wm2: 960, ring_landform: 'braided', target_land_fraction: 0.48}},
+      {id: 'ring-2', name: 'Second Band', role: 'middle', tilt_deg: 40, node_deg: 72, precession_k: 23,
+        settings: {flat_width_km: 21000, flat_height_km: 1000, ring_rim_height_m: 50000, stellar_irradiance_wm2: 890, ring_landform: 'strait', target_land_fraction: 0.40}},
+      {id: 'ring-3', name: 'Third Band', role: 'primary', tilt_deg: 26, node_deg: 144, precession_k: 17,
+        settings: {flat_width_km: 26500, flat_height_km: 1000, ring_rim_height_m: 50000, stellar_irradiance_wm2: 825, ring_landform: 'continental', target_land_fraction: 0.35}},
+      {id: 'ring-4', name: 'Fourth Band', role: 'middle', tilt_deg: 14, node_deg: -144, precession_k: 11,
+        settings: {flat_width_km: 32075, flat_height_km: 1000, ring_rim_height_m: 50000, stellar_irradiance_wm2: 780, ring_landform: 'archipelago', target_land_fraction: 0.28}},
+      {id: 'ring-5', name: 'Fifth Band', role: 'outer', tilt_deg: 0, node_deg: 0, precession_k: 0,
+        settings: {flat_width_km: 38000, flat_height_km: 1000, ring_rim_height_m: 50000, stellar_irradiance_wm2: 730, ring_landform: 'spine', target_land_fraction: 0.30}},
+    ],
+    roles: [
+      {id: 'ring-1', name: 'Inner Ring', role: 'inner', tilt_deg: 8, node_deg: 0, precession_k: 0,
+        settings: {flat_width_km: 10000, flat_height_km: 1400, ring_rim_height_m: 50000, stellar_irradiance_wm2: 980, ring_landform: 'spine', target_land_fraction: 0.45}},
+      {id: 'ring-2', name: 'Primary Ring', role: 'primary', tilt_deg: 0, node_deg: 0, precession_k: 0,
+        settings: {flat_width_km: 18000, flat_height_km: 2200, ring_rim_height_m: 50000, stellar_irradiance_wm2: 825, ring_landform: 'continental', target_land_fraction: 0.35}},
+      {id: 'ring-3', name: 'Middle Ring', role: 'middle', tilt_deg: 12, node_deg: 90, precession_k: 0,
+        settings: {flat_width_km: 27000, flat_height_km: 2600, ring_rim_height_m: 50000, stellar_irradiance_wm2: 775, ring_landform: 'braided', target_land_fraction: 0.32}},
+      {id: 'ring-4', name: 'Outer Ring', role: 'outer', tilt_deg: 18, node_deg: -90, precession_k: 0,
+        settings: {flat_width_km: 38000, flat_height_km: 3000, ring_rim_height_m: 50000, stellar_irradiance_wm2: 725, ring_landform: 'archipelago', target_land_fraction: 0.22}},
+    ],
+  };
+  const RING_FORM_KEYS = [
+    'scale', 'recipe', 'flat_width_km', 'flat_height_km', 'gravity', 'physics',
+    'ring_physics_note', 'rotation_direction', 'ring_air_holder', 'ring_wall_wear',
+    'ring_rim_height_m', 'ring_keel_thickness_km', 'ring_rim_sea_percent', 'ring_transit_kmh',
+    'ring_light_source', 'brightness', 'stellar_irradiance_wm2', 'atmospheric_greenhouse_c',
+    'ring_daylight', 'ring_screens', 'custom_daylight', 'day_length_hours',
+    'ring_lamp_offset_deg', 'ring_lamp_swing_deg',
+    'ring_globe', 'ring_globe_mode', 'ring_inclination_deg', 'ring_node_deg',
+    'ring_globe_phase_deg', 'ring_globe_land_mode', 'ring_globe_biomes',
+    'ring_landform', 'ring_sectors', 'ring_pattern_strength', 'ring_spill_mountains',
+    'ring_edge_treatment', 'target_land_fraction', 'craton_warp', 'max_orogeny_m',
+    'trench_depth_m', 'flat_wind_turn_deg',
+    'detail', 'seed', 'civilisation', 'realm_source', 'generated_languages', 'generated_lore',
+  ];
 
   /* The workshop's steps, in order, each with its lead. Every control lives
      on one step, but the form is still one form: each field reaches the
@@ -243,6 +292,53 @@
     const depth = choice('controls', 'Settings', [['simple', 'Simple'], ['advanced', 'Advanced']]);
 
     /* 1 · Size & air */
+    // Ring arrangement: single ring (default) or a named system of 2–5 rings
+    // orbiting one shared star. Reuses every per-ring control below.
+    section('Ring arrangement', 'size');
+    group.classList.add('ring-wide', 'ring-system-setup');
+    const systemSetupGroup = group;
+    const arrangement = choice('ring_arrangement', 'Arrangement', [
+      ['single', 'Single ring'], ['system', 'Ring system (2–5 rings)'],
+    ]);
+    const systemPreset = choice('system_preset', 'System preset', [
+      ['coplanar', 'Coplanar nested'],
+      ['crossed', 'Crossed gimbal (Helios-like)'],
+      ['roles', 'Role-based (Primary / Inner / Middle / Outer)'],
+      ['custom', 'Custom'],
+    ]);
+    const systemCount = choice('system_ring_count', 'Rings in system', [
+      ['2', '2 rings'], ['3', '3 rings'], ['4', '4 rings'], ['5', '5 rings'],
+    ]);
+    systemCount.value = '3';
+    if (source?.edit || (source && !source.ring_system)) systemSetupGroup.hidden = true;
+
+    // Ring selector strip: shown across Size, Light, Terrain and Candidates in
+    // system mode so every existing control edits the currently selected ring.
+    const ringBar = element('div');
+    ringBar.className = 'ring-wide ring-system-bar';
+    ringBar.dataset.step = 'size light terrain candidates';
+    ringBar.hidden = true;
+    const ringBarLabel = element('span', 'Editing ring');
+    ringBarLabel.className = 'ring-system-bar-label';
+    const ringBarButtons = element('div');
+    ringBarButtons.className = 'ring-system-tabs';
+    ringBarButtons.setAttribute('role', 'group');
+    ringBarButtons.setAttribute('aria-label', t('Rings in this system'));
+    ringBar.append(ringBarLabel, ringBarButtons);
+    brief.append(ringBar);
+
+    section('Selected ring', 'size');
+    group.classList.add('ring-wide', 'ring-system-active');
+    const activeRingGroup = group;
+    const ringMemberName = field('ring_member_name', 'Ring name', element('input'));
+    ringMemberName.maxLength = 120;
+    const ringMemberRole = choice('ring_member_role', 'Ring role', [
+      ['primary', 'Primary'], ['inner', 'Inner'], ['middle', 'Middle'], ['outer', 'Outer'],
+    ]);
+    const ringPlaneTilt = number('ring_plane_tilt_deg', 'Plane tilt (°)', 0, 0, 90, 'any');
+    const ringPlaneNode = number('ring_plane_node_deg', 'Plane node (°)', 0, -180, 180, 'any');
+    activeRingGroup.hidden = true;
+
     section('Habitat', 'size');
     const scale = choice('scale', 'Habitat scale', [['ring', 'Mid-sized ring'], ['habitat', 'Small habitat cylinder'],
       ['huge', 'Huge ring'], ['au', '1 AU ring'], ['custom', 'Custom']]);
@@ -296,6 +392,9 @@
       ['825', 'Bright afternoon · 825 W/m²'], ['1000', 'Sahara noon · 1,000 W/m²'], ['1361', 'Earth orbit · 1,361 W/m²'],
       [String(DEFAULT_ORBIT_WM2), 'Orbit at 0.95 AU · 1,512 W/m²']]);
     const flux = number('stellar_irradiance_wm2', 'Incident light (W/m²)', 825, 50, 6000, 'any');
+    const starNote = note();
+    starNote.textContent = t('All rings in this system share this star. Incident light and climate can still vary per ring.');
+    starNote.hidden = true;
     const lightNote = note();
     const greenhouse = number('atmospheric_greenhouse_c', '', 0, -80, 120, 'any');
     greenhouse.parentElement.firstElementChild.textContent = t('Greenhouse temperature offset ({unit})', {
@@ -407,6 +506,21 @@
     choice('detail', 'Detail', [['sketch', 'Sketch'], ['quick', 'Quick'], ['full', 'Full']]);
     number('seed', 'Seed', '', 0, 2147483647, 1);
     const batch = choice('count', 'Search depth', [['3', '3'], ['6', '6'], ['9', '9']]);
+    const ringCandidateNote = note();
+    ringCandidateNote.hidden = true;
+    const applyDetailAllBtn = button('Use this detail for every ring', () => {
+      if (!isSystem()) return;
+      const tier = form.elements.detail.value;
+      captureActiveRing();
+      for (const ring of systemRings) {
+        ring.detail = tier;
+        ring.form.detail = tier;
+      }
+      steps.summarise();
+      updateSystemCost();
+    });
+    applyDetailAllBtn.hidden = true;
+    group.append(applyDetailAllBtn);
 
     /* 5 · Build */
     section('Name and peoples', 'build');
@@ -417,6 +531,9 @@
     choice('realm_source', 'Realms', [['generated', 'Generated realms'], ['authored', 'Only the realms I draw']]);
     choice('generated_languages', 'Languages', [['yes', 'Generate languages'], ['no', 'None']]);
     choice('generated_lore', 'Suggested lore', [['suggestions', 'Suggest lore for me'], ['none', 'None: I bring my own lore']]);
+    const systemCostNote = note('status');
+    systemCostNote.classList.add('ring-system-cost');
+    systemCostNote.hidden = true;
 
     const reading = element('output');
     reading.className = 'ring-stage-reading';
@@ -428,8 +545,234 @@
     stageHost.append(reading, engineering);
     const advancedFields = [physics, radiusInput, periodInput, rpm, speed, gravity,
       brief.querySelector('[name=rotation_direction]'), flux, brief.querySelector('[name=ring_rim_sea_percent]'), transit,
-      lampOffset, lampSwing, greenhouse, trench, catchment, keel,
+      lampOffset, lampSwing, greenhouse, trench, catchment, keel, ringPlaneNode,
       ...['craton_warp', 'max_orogeny_m', 'flat_wind_turn_deg'].map(key => brief.querySelector('[name=' + key + ']'))];
+
+    // Ring-system state: when arrangement === 'system', each ring keeps its own
+    // snapshot of the existing per-ring controls so no controls are forked.
+    const isSystem = () => arrangement.value === 'system';
+    let systemRings = [];
+    let activeRingIndex = 0;
+    let loadingRing = false;
+    let costRevision = 0;
+
+    // Capture the clean single-ring defaults once before any preset runs.
+    const baseRingDefaults = {};
+    for (const key of RING_FORM_KEYS) {
+      if (form.elements[key]) baseRingDefaults[key] = form.elements[key].value;
+    }
+
+    function snapshotFromTemplate(template, index, fromPreset = true) {
+      const settings = template.settings || {};
+      const values = {...baseRingDefaults, recipe: 'custom'};
+      for (const [key, val] of Object.entries(settings)) {
+        if (key === 'generated_languages' || key === 'ring_spill_mountains') values[key] = val ? 'yes' : 'no';
+        else if (key === 'ring_globe_biomes') values[key] = val ? 'yes' : 'no';
+        else if (key === 'trench_depth_m') values[key] = String(-Number(val));
+        else if (key === 'ring_daylight' && ![0.25, 0.5, 0.75, 1].includes(Number(val))) {
+          values.custom_daylight = String(val);
+          values.ring_daylight = 'custom';
+        } else if (key in values) {
+          values[key] = String(val);
+        }
+      }
+      const floor = Number(values.flat_width_km) || 12000;
+      const rad = Number(settings.ring_radius_km) || 0;
+      const per = Number(settings.ring_spin_hours) || 0;
+      values.physics = rad || per ? 'override' : 'linked';
+      values.scale = rad === AU_KM && floor === SCALES.au.flat_width_km ? 'au'
+        : floor < 500 ? 'habitat' : floor >= 30000 ? 'huge' : 'ring';
+      if (template.detail) values.detail = template.detail;
+      if (template.seed != null) values.seed = String(template.seed);
+      const rawName = template.name ? (fromPreset ? t(template.name) : template.name) : t('Ring {number}', {number: index + 1});
+      return {
+        id: template.id || `ring-${index + 1}`,
+        name: rawName,
+        role: template.role || (index === 0 ? 'primary' : 'outer'),
+        tilt_deg: Number(template.tilt_deg ?? template.plane?.tilt_deg ?? 0) || 0,
+        node_deg: Number(template.node_deg ?? template.plane?.node_deg ?? 0) || 0,
+        precession_k: Number(template.precession_k ?? template.plane?.precession_k ?? 0) || 0,
+        spin: {radius: rad, period: per},
+        catchmentKm2: settings.river_threshold_km2 ?? DEFAULT_CATCHMENT_KM2,
+        chosen: null,
+        detail: values.detail || 'sketch',
+        form: values,
+      };
+    }
+
+    function resizeSystemRings(count, presetKey = systemPreset.value) {
+      const target = Math.max(2, Math.min(5, Number(count) || 3));
+      const templates = SYSTEM_PRESETS[presetKey] || SYSTEM_PRESETS.coplanar;
+      if (!systemRings.length) {
+        systemRings = templates.slice(0, target).map((tpl, idx) => snapshotFromTemplate(tpl, idx));
+      }
+      while (systemRings.length < target) {
+        const idx = systemRings.length;
+        const tpl = templates[idx];
+        if (tpl) {
+          systemRings.push(snapshotFromTemplate(tpl, idx));
+        } else {
+          const prev = systemRings[idx - 1];
+          const prevLen = Number(prev.form.flat_width_km) || 18000;
+          const nextLen = Math.min(40000, Math.round(prevLen * 1.25));
+          const nextW = Math.min(Number(prev.form.flat_height_km) || 2000, nextLen / 2);
+          const nextIrr = Math.max(700, (Number(prev.form.stellar_irradiance_wm2) || 825) - 40);
+          systemRings.push(snapshotFromTemplate({
+            id: `ring-${idx + 1}`,
+            name: t('Outer Ring {number}', {number: idx + 1}),
+            role: 'outer',
+            tilt_deg: presetKey === 'coplanar' ? 0 : Math.min(60, idx * 10),
+            node_deg: presetKey === 'coplanar' ? 0 : ((idx * 60 + 180) % 360 - 180),
+            precession_k: 0,
+            settings: {
+              flat_width_km: nextLen,
+              flat_height_km: nextW,
+              ring_light_source: prev.form.ring_light_source || 'central',
+              stellar_irradiance_wm2: nextIrr,
+              ring_landform: 'archipelago',
+              target_land_fraction: 0.28,
+            },
+          }, idx));
+        }
+      }
+      if (systemRings.length > target) {
+        systemRings.length = target;
+      }
+      if (!systemRings.some(r => r.role === 'primary')) systemRings[0].role = 'primary';
+      activeRingIndex = Math.min(activeRingIndex, systemRings.length - 1);
+    }
+
+    function applySystemPreset(presetKey, count = null) {
+      const templates = SYSTEM_PRESETS[presetKey];
+      if (!templates) return;
+      const target = count ?? templates.length;
+      systemRings = templates.slice(0, Math.min(templates.length, target))
+        .map((tpl, idx) => snapshotFromTemplate(tpl, idx));
+      resizeSystemRings(target, presetKey);
+      systemCount.value = String(systemRings.length);
+      activeRingIndex = Math.max(0, systemRings.findIndex(r => r.role === 'primary'));
+      loadRingIntoForm(activeRingIndex);
+      renderRingBar();
+    }
+
+    function captureActiveRing() {
+      if (!isSystem() || loadingRing || !systemRings[activeRingIndex]) return;
+      const ring = systemRings[activeRingIndex];
+      ring.name = ringMemberName.value.trim() || ring.name || t('Ring {number}', {number: activeRingIndex + 1});
+      ring.role = ringMemberRole.value || 'primary';
+      ring.tilt_deg = Number.isFinite(ringPlaneTilt.valueAsNumber) ? ringPlaneTilt.valueAsNumber : 0;
+      ring.node_deg = Number.isFinite(ringPlaneNode.valueAsNumber) ? ringPlaneNode.valueAsNumber : 0;
+      ring.spin = {radius: spin.radius, period: spin.period};
+      ring.catchmentKm2 = catchmentKm2;
+      ring.chosen = chosen;
+      ring.detail = form.elements.detail.value || 'sketch';
+      for (const key of RING_FORM_KEYS) {
+        if (form.elements[key]) ring.form[key] = form.elements[key].value;
+      }
+    }
+
+    function loadRingIntoForm(index) {
+      const ring = systemRings[index];
+      if (!ring) return;
+      loadingRing = true;
+      try {
+        ringMemberName.value = ring.name;
+        ringMemberRole.value = ring.role || 'primary';
+        ringPlaneTilt.value = String(ring.tilt_deg || 0);
+        ringPlaneNode.value = String(ring.node_deg || 0);
+        spin.radius = ring.spin?.radius || 0;
+        spin.period = ring.spin?.period || 0;
+        catchmentKm2 = ring.catchmentKm2 ?? DEFAULT_CATCHMENT_KM2;
+        if (catchmentSystem) showCatchmentUnits();
+        for (const key of RING_FORM_KEYS) {
+          const control = form.elements[key];
+          if (!control || ring.form[key] == null) continue;
+          control.value = String(ring.form[key]);
+          if (control.type === 'number' && control.step !== '1' && ![trench, catchment, greenhouse, keel].includes(control)) {
+            control.step = globalThis.AtlasFormatting?.decimalStep(control.value, control.min) ?? 'any';
+          }
+        }
+        chosen = ring.chosen || null;
+      } finally {
+        loadingRing = false;
+      }
+    }
+
+    function renderRingBar() {
+      if (!isSystem()) return;
+      ringBarButtons.replaceChildren();
+      systemRings.forEach((ring, idx) => {
+        const tab = element('button');
+        tab.type = 'button';
+        tab.className = 'btn btn-ghost btn-sm ring-system-tab';
+        tab.dataset.ringIndex = String(idx);
+        tab.setAttribute('aria-pressed', String(idx === activeRingIndex));
+        const roleWord = ROLE_LABELS[ring.role] ? ` · ${t(ROLE_LABELS[ring.role])}` : '';
+        tab.textContent = `${idx + 1}. ${ring.name}${roleWord}`;
+        tab.addEventListener('click', () => {
+          if (idx === activeRingIndex) return;
+          captureActiveRing();
+          activeRingIndex = idx;
+          loadRingIntoForm(idx);
+          workshop.reset();
+          chosen = systemRings[idx].chosen || null;
+          renderRingBar();
+          refresh();
+        });
+        ringBarButtons.append(tab);
+      });
+    }
+
+    function ringStageSummary(ring) {
+      const len = Number(ring.form?.flat_width_km) || 12000;
+      const w = Number(ring.form?.flat_height_km) || 2000;
+      const r = ring.form?.physics === 'override' && ring.spin?.radius > 0 ? ring.spin.radius : len / (2 * Math.PI);
+      const fieldOn = ring.form?.ring_air_holder === 'field';
+      const rimM = fieldOn ? 0 : (Number(ring.form?.ring_rim_height_m) || 0);
+      return {
+        name: ring.name,
+        role: ring.role,
+        radius_km: r,
+        width_km: w,
+        rim_km: rimM / 1000,
+        tilt_deg: ring.tilt_deg || 0,
+        node_deg: ring.node_deg || 0,
+      };
+    }
+
+    async function updateSystemCost() {
+      if (!isSystem() || !dialog.open) {
+        systemCostNote.hidden = true;
+        return;
+      }
+      const version = ++costRevision;
+      systemCostNote.hidden = false;
+      systemCostNote.dataset.warning = '';
+      systemCostNote.textContent = t('Estimating system build time and memory…');
+      try {
+        const body = payload();
+        const response = await fetch('/api/flat-world/build', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({...body, estimate_only: true}),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (version !== costRevision || !isSystem()) return;
+        const cost = result.cost;
+        if (!cost) {
+          systemCostNote.textContent = window.AtlasInterfaceLanguage?.say(result.i18n?.error, result.error)
+            || result.error || '';
+          return;
+        }
+        const msg = cost.fits === false
+          ? (window.AtlasJobCosts?.text(cost, 'error') || cost.error)
+          : (window.AtlasJobCosts?.text(cost, 'text') || cost.text);
+        systemCostNote.textContent = msg;
+        systemCostNote.dataset.warning = cost.fits === false ? 'cost' : '';
+      } catch {
+        if (version === costRevision) systemCostNote.textContent = '';
+      }
+    }
     function refresh(changed) {
       if (changed === scale && SCALES[scale.value]) {
         for (const [key, value] of Object.entries(SCALES[scale.value])) {
@@ -447,6 +790,29 @@
       }
       const advanced = depth.value === 'advanced';
       for (const input of advancedFields) input.parentElement.hidden = !advanced;
+      const sysMode = isSystem();
+      for (const control of [systemPreset, systemCount, ringMemberName, ringMemberRole, ringPlaneTilt, ringPlaneNode]) {
+        control.disabled = !sysMode;
+      }
+      systemPreset.parentElement.hidden = !sysMode;
+      systemCount.parentElement.hidden = !sysMode;
+      ringBar.hidden = !sysMode;
+      activeRingGroup.hidden = !sysMode;
+      ringPlaneNode.parentElement.hidden = !sysMode || !advanced;
+      starNote.hidden = !sysMode;
+      ringCandidateNote.hidden = !sysMode;
+      applyDetailAllBtn.hidden = !sysMode;
+      systemCostNote.hidden = !sysMode;
+      if (sysMode) {
+        ringCandidateNote.textContent = t('Previewing {name}. Detail and seed apply to this ring.', {
+          name: ringMemberName.value.trim() || systemRings[activeRingIndex]?.name || '',
+        });
+      }
+      const nameLabel = name.parentElement?.firstElementChild;
+      if (nameLabel) nameLabel.textContent = t(sysMode ? 'System name' : 'Name');
+      if (!source?.edit) submit.textContent = t(sysMode ? 'Build ring system' : 'Build ringworld');
+      const summaryHeading = document.getElementById(dialogId + '-summary');
+      if (summaryHeading) summaryHeading.textContent = t(sysMode ? 'Your ring system' : 'Your ring');
       const overridden = physics.value === 'override';
       const tau = 2 * Math.PI;
       if (changed === physics) {
@@ -639,6 +1005,12 @@
       });
       lightNote.dataset.warning = frozen ? 'frozen' : near ? 'near' : '';
       const shown = [width.valueAsNumber, radius, rim.valueAsNumber, habitat.scale_height_km];
+      if (sysMode && !loadingRing) {
+        captureActiveRing();
+        renderRingBar();
+      }
+      const systemStage = sysMode && systemRings.length >= 2
+        ? {activeIndex: activeRingIndex, rings: systemRings.map(ringStageSummary)} : null;
       if (stage && shown.every(value => Number.isFinite(value) && value >= 0) && radius > 0 && width.valueAsNumber > 0) {
         stage.update({width_km: width.valueAsNumber, radius_km: radius, rim_km: crest / 1000, field,
           keel_km: keel.validity.valid ? keel.valueAsNumber : 0,
@@ -648,7 +1020,7 @@
             field || wear.value === 'none' ? '' : wear.selectedOptions[0].text].filter(Boolean).join(' · '),
           air_km: habitat.scale_height_km, sea_share: (Number(form.elements.ring_rim_sea_percent.value) || 0) / 100,
           light: light.value, screens: screens.valueAsNumber || 1, daylight: Number.isFinite(daylight) ? daylight : 0.5,
-          lamp});
+          lamp, system: systemStage});
       }
       // A fieldset whose every field is put away goes with them.
       for (const set of brief.querySelectorAll('fieldset')) {
@@ -669,6 +1041,37 @@
     }
     function rows() {
       const said = control => control.selectedOptions?.[0]?.textContent || control.value;
+      if (isSystem() && systemRings.length >= 2) {
+        const ringLines = systemRings.map(ring => {
+          const geom = ringStageSummary(ring);
+          const role = ROLE_LABELS[ring.role] ? ` (${t(ROLE_LABELS[ring.role])})` : '';
+          const tier = t(DETAIL_LABELS[ring.detail] || 'Sketch');
+          return t('{name}{role}: radius {radius}, width {width}, tilt {tilt}°, {detail}', {
+            name: ring.name, role,
+            radius: distance(geom.radius_km), width: distance(geom.width_km),
+            tilt: figure(geom.tilt_deg, {maximumFractionDigits: 1}), detail: tier,
+          });
+        });
+        return {
+          size: [t('{count} rings ({preset})', {count: systemRings.length, preset: said(systemPreset)}), ...ringLines],
+          light: [t('Shared star: {source}', {source: said(light)})],
+          terrain: systemRings.map(ring => {
+            const globeId = ring.form?.ring_globe;
+            if (globeId) {
+              const label = Array.from(globe.options).find(opt => opt.value === globeId)?.textContent || globeId;
+              return `${ring.name}: ${label}`;
+            }
+            const lfKey = ring.form?.ring_landform || 'continental';
+            const lfLabel = Array.from(landform.options).find(opt => opt.value === lfKey)?.textContent || lfKey;
+            const share = Math.round((Number(ring.form?.target_land_fraction) || 0.35) * 100);
+            return `${ring.name}: ${lfLabel} · ${t('Land share {share}%', {share})}`;
+          }),
+          candidates: systemRings.map(ring => ring.chosen
+            ? `${ring.name}: ${t('Selected seed {seed}', {seed: ring.chosen.seed})}`
+            : ring.form?.seed ? `${ring.name}: ${t('Seed {seed}', {seed: ring.form.seed})}`
+              : `${ring.name}: ${t('A new random seed')}`),
+        };
+      }
       const terrain = globe.value ? [said(globe), said(globeMode), said(landMode), said(biomeSource)]
         : [said(landform), t('Land share {share}%', {share: Math.round(Number(form.elements.target_land_fraction.value) * 100)})];
       if (edge.value !== 'natural') terrain.push(said(edge));
@@ -708,7 +1111,11 @@
     // Simple put away is brought back by Advanced so its problem shows.
     const steps = window.AtlasPlanarSteps.attach({dialog, form, header, close, main, brief, footer, submit,
       story: {shape: 'ringworld', saved: source?.settings, presets: {recipe: recipes, scale: SCALES}},
-      steps: STEPS, edit: source?.edit, label: 'Ringworld steps', summaryTitle: 'Your ring', rows, onStep: updateStrip,
+      steps: STEPS, edit: source?.edit, label: 'Ringworld steps', summaryTitle: 'Your ring', rows,
+      onStep: stepId => {
+        updateStrip();
+        if (stepId === 'build' && isSystem()) updateSystemCost();
+      },
       onReveal: control => {
         if (control.closest('label')?.hidden && depth.value !== 'advanced') {
           depth.value = 'advanced';
@@ -725,15 +1132,17 @@
         setStrip(null);
         return;
       }
-      const body = payload();
+      const body = singleRingPayload();
       if (chosen) body.seed = chosen.seed;
       setStrip(body);
     }
     dialog.addEventListener('close', () => setStrip(null));
 
-    function payload() {
+    function singleRingPayload() {
       const {name, seed, detail, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics,
-        radius, period, rpm, speed, ring_globe_biomes, trench_depth_m, river_threshold_km2, atmospheric_greenhouse_c, ...settings}
+        radius, period, rpm, speed, ring_globe_biomes, trench_depth_m, river_threshold_km2, atmospheric_greenhouse_c,
+        ring_arrangement, system_preset, system_ring_count, ring_member_name, ring_member_role,
+        ring_plane_tilt_deg, ring_plane_node_deg, ...settings}
         = Object.fromEntries(new FormData(form));
       if (source || physics === 'override') {
         settings.ring_spin_hours = spin.period;
@@ -770,31 +1179,166 @@
       return {kind: 'ringworld', name, detail, settings: variantSettings, seed: resolvedSeed};
     }
 
+    function snapshotToPayload(ring) {
+      const f = {...baseRingDefaults, ...(ring.form || {})};
+      const ringSettings = {};
+      const stringKeys = new Set([
+        'generated_lore', 'civilisation', 'realm_source', 'rotation_direction', 'ring_landform',
+        'ring_globe', 'ring_light_source', 'ring_physics_note', 'ring_air_holder',
+        'ring_globe_mode', 'ring_globe_land_mode', 'ring_edge_treatment', 'ring_wall_wear',
+      ]);
+      const skip = new Set([
+        'scale', 'recipe', 'physics', 'brightness', 'custom_daylight', 'detail', 'seed',
+        'ring_globe_biomes', 'trench_depth_m', 'atmospheric_greenhouse_c',
+      ]);
+      const fieldAir = f.ring_air_holder === 'field';
+      const naturalLight = f.ring_light_source === 'orbital';
+      const hasGlobe = Boolean(f.ring_globe);
+      const wrappedGlobe = f.ring_globe_mode === 'full_wrap';
+      for (const key of RING_FORM_KEYS) {
+        if (skip.has(key) || f[key] == null) continue;
+        if (fieldAir && ['ring_rim_height_m', 'ring_spill_mountains', 'ring_wall_wear'].includes(key)) continue;
+        if (naturalLight && ['ring_daylight', 'day_length_hours', 'ring_screens'].includes(key)) continue;
+        if (f.ring_light_source !== 'central' && ['ring_lamp_offset_deg', 'ring_lamp_swing_deg'].includes(key)) continue;
+        if (!hasGlobe && ['ring_globe_mode', 'ring_inclination_deg', 'ring_node_deg', 'ring_globe_phase_deg', 'ring_globe_land_mode'].includes(key)) continue;
+        if (hasGlobe && ['ring_landform', 'ring_sectors', 'ring_pattern_strength'].includes(key)) continue;
+        if (hasGlobe && ['max_orogeny_m', 'craton_warp'].includes(key)) continue;
+        if (hasGlobe && key === 'target_land_fraction' && f.ring_globe_land_mode !== 'adjusted') continue;
+        if (hasGlobe && wrappedGlobe && ['ring_inclination_deg', 'ring_node_deg'].includes(key)) continue;
+        if (!hasGlobe && f.ring_landform === 'continental' && ['ring_sectors', 'ring_pattern_strength'].includes(key)) continue;
+        if (!naturalLight && f.ring_daylight === '1' && key === 'ring_screens') continue;
+        const raw = key === 'ring_daylight' && f.ring_daylight === 'custom' ? f.custom_daylight : f[key];
+        if (key === 'generated_languages' || key === 'ring_spill_mountains') ringSettings[key] = raw === 'yes';
+        else if (stringKeys.has(key)) ringSettings[key] = String(raw);
+        else ringSettings[key] = Number(raw);
+      }
+      if (f.physics === 'override') {
+        ringSettings.ring_spin_hours = ring.spin?.period || 0;
+        ringSettings.ring_radius_km = ring.spin?.radius || 0;
+      } else {
+        ringSettings.ring_physics_note = '';
+      }
+      const trenchDepth = -Number(f.trench_depth_m);
+      if (!hasGlobe && Number.isFinite(trenchDepth) && trenchDepth !== DEFAULT_TRENCH_M) ringSettings.trench_depth_m = trenchDepth;
+      if ((ring.catchmentKm2 ?? DEFAULT_CATCHMENT_KM2) !== DEFAULT_CATCHMENT_KM2) ringSettings.river_threshold_km2 = ring.catchmentKm2;
+      if (Number(f.atmospheric_greenhouse_c)) ringSettings.atmospheric_greenhouse_c = Number(f.atmospheric_greenhouse_c);
+      if (!ringSettings.ring_keel_thickness_km) delete ringSettings.ring_keel_thickness_km;
+      if (f.ring_edge_treatment === 'natural') delete ringSettings.ring_edge_treatment;
+      if (fieldAir || f.ring_wall_wear === 'none') delete ringSettings.ring_wall_wear;
+      if (hasGlobe && f.ring_globe_biomes === 'yes') ringSettings.ring_globe_biomes = true;
+      const seedVal = ring.chosen?.seed ?? (f.seed === '' || f.seed == null ? undefined : Number(f.seed));
+      return {detail: ring.detail || f.detail || 'sketch', seed: seedVal, settings: ringSettings};
+    }
+
+    function payload() {
+      if (!isSystem()) return singleRingPayload();
+      captureActiveRing();
+      const ringsOut = systemRings.map(ring => {
+        const built = snapshotToPayload(ring);
+        const ringSettings = {...built.settings, ring_light_source: light.value};
+        return {
+          id: ring.id,
+          name: ring.name,
+          role: ring.role,
+          plane: {tilt_deg: ring.tilt_deg || 0, node_deg: ring.node_deg || 0, precession_k: ring.precession_k || 0},
+          detail: built.detail,
+          seed: built.seed,
+          settings: ringSettings,
+        };
+      });
+      const primaryRing = ringsOut.find(r => r.role === 'primary') || ringsOut[0];
+      const primaryFlux = Number(primaryRing.settings.stellar_irradiance_wm2)
+        || (light.value === 'orbital' ? DEFAULT_ORBIT_WM2 : 825);
+      return {
+        kind: 'ring_system',
+        name: name.value,
+        preset: systemPreset.value,
+        detail: primaryRing.detail,
+        star: {light_source: light.value, stellar_irradiance_wm2: primaryFlux, star_type: 'g'},
+        clock: {syzygy_days: 360, precession_enabled: false},
+        shared_story: false,
+        primary_ring_id: primaryRing.id,
+        rings: ringsOut,
+      };
+    }
+
     const status = element('p');
     status.className = 'ring-steps-status';
     const workshop = window.AtlasPlanarWorkshop.attach({edit: source?.edit, ring: true, dialog, form, results, brief, footer,
-      close, submit, batch, status, payload, onRender: ({selected, candidates}) => {
+      close, submit, batch, status, payload, candidatePayload: singleRingPayload, onRender: ({selected, candidates}) => {
         // The band wears the chosen candidate, or the first one found.
         chosen = selected;
+        if (isSystem() && systemRings[activeRingIndex]) systemRings[activeRingIndex].chosen = selected;
         updateStrip();
         stage?.setPicture((selected || candidates[0])?.image || null);
         steps.summarise();
       }});
     steps.adopt(status);
     brief.addEventListener('input', event => {
+      if (event.target === arrangement) {
+        if (isSystem()) {
+          if (!systemRings.length) applySystemPreset(systemPreset.value === 'custom' ? 'coplanar' : systemPreset.value);
+          else {
+            loadRingIntoForm(activeRingIndex);
+            renderRingBar();
+          }
+        }
+        refresh(event.target);
+        workshop.reset();
+        return;
+      }
+      if (event.target === systemPreset && isSystem() && SYSTEM_PRESETS[systemPreset.value]) {
+        applySystemPreset(systemPreset.value);
+        refresh(event.target);
+        workshop.reset();
+        return;
+      }
+      if (event.target === systemCount && isSystem()) {
+        captureActiveRing();
+        resizeSystemRings(Number(systemCount.value), systemPreset.value);
+        loadRingIntoForm(activeRingIndex);
+        renderRingBar();
+        refresh(event.target);
+        workshop.reset();
+        return;
+      }
+      if (isSystem() && event.target === light) {
+        const nextSource = light.value;
+        for (const ring of systemRings) ring.form.ring_light_source = nextSource;
+      }
+      if (isSystem() && ['civilisation', 'realm_source', 'generated_languages', 'generated_lore'].includes(event.target.name)) {
+        const key = event.target.name;
+        const val = event.target.value;
+        for (const ring of systemRings) ring.form[key] = val;
+      }
+      if (isSystem() && ['ring_member_name', 'ring_member_role', 'ring_plane_tilt_deg', 'ring_plane_node_deg',
+        'flat_width_km', 'flat_height_km', 'ring_landform', 'target_land_fraction'].includes(event.target.name)) {
+        if (systemPreset.value !== 'custom') systemPreset.value = 'custom';
+      }
       if (event.target === catchment) catchmentKm2 = units.areaKm2(catchment.value, catchmentSystem);
       if (event.target === recipe && recipes[recipe.value]) {
         for (const [key, value] of Object.entries(recipes[recipe.value])) form.elements[key].value = value;
       } else if (event.target.name in recipes.garden) recipe.value = 'custom';
       refresh(event.target);
+      if (form.dataset.step === 'build' && isSystem()) updateSystemCost();
       if (['controls', 'physics', 'ring_physics_note', 'brightness', 'ring_light_source', 'period', 'rpm', 'speed', 'name', 'count', 'civilisation', 'realm_source', 'generated_languages', 'generated_lore',
         'gravity', 'rotation_direction', 'ring_daylight', 'ring_screens', 'custom_daylight',
         'stellar_irradiance_wm2', 'day_length_hours', 'flat_wind_turn_deg', 'ring_transit_kmh',
-        'ring_lamp_offset_deg', 'ring_lamp_swing_deg', 'ring_keel_thickness_km'].includes(event.target.name)) return;
+        'ring_lamp_offset_deg', 'ring_lamp_swing_deg', 'ring_keel_thickness_km',
+        'ring_member_name', 'ring_member_role', 'ring_plane_tilt_deg', 'ring_plane_node_deg'].includes(event.target.name)) return;
       workshop.reset();
     });
     if (source) dialog.addEventListener('close', () => dialog.remove(), {once: true});
-    if (source) {
+    if (source?.ring_system?.rings?.length >= 2) {
+      arrangement.value = 'system';
+      systemPreset.value = SYSTEM_PRESETS[source.ring_system.preset] ? source.ring_system.preset : 'custom';
+      systemRings = source.ring_system.rings.map((ring, idx) => snapshotFromTemplate(ring, idx, false));
+      systemCount.value = String(systemRings.length);
+      activeRingIndex = Math.max(0, systemRings.findIndex(r => r.id === source.ring_system.active_ring_id));
+      name.value = source.ring_system.name || '';
+      loadRingIntoForm(activeRingIndex);
+      renderRingBar();
+    } else if (source) {
       const values = {...saved, seed: source.seed, detail: source.detail, recipe: 'custom'};
       values.controls = 'advanced';
       values.physics = values.ring_spin_hours || values.ring_radius_km ? 'override' : 'linked';
@@ -830,5 +1374,5 @@
     dialog.addEventListener('refresh-globes', refreshSources);
     refreshSources();
   }
-  window.AtlasRingworldCreate = Object.freeze({open, physics: habitatPhysics});
+  window.AtlasRingworldCreate = Object.freeze({open, physics: habitatPhysics, presets: SYSTEM_PRESETS});
 })();

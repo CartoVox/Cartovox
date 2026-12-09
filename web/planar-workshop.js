@@ -29,6 +29,13 @@
     rpm: "Full rotations per minute. Editing this also changes the spin period.",
     speed: "Speed of the floor around the spin axis in kilometres per second.",
     ring_physics_note: "Describe what supplies the extra gravity, or leave this blank.",
+    ring_arrangement: "Build one ringworld or a named system of 2–5 rings orbiting one shared star.",
+    system_preset: "Start with coplanar nested rings, a Helios-like crossed gimbal, or K7 role rings.",
+    system_ring_count: "How many rings belong to this system (2 to 5).",
+    ring_member_name: "Name of the ring currently being edited; every ring keeps its own name.",
+    ring_member_role: "Role label for this ring in the system (Primary, Inner, Middle or Outer).",
+    ring_plane_tilt_deg: "Tilt of this ring’s plane relative to the system reference plane (0° to 90°).",
+    ring_plane_node_deg: "Longitude where this ring’s tilted plane crosses the reference plane.",
     ring_light_source: "Choose a central lamp, a distant star, or lamps along the floor.",
     brightness: "Illustrative incoming power per square metre. Weather and sun angle affect what you feel.",
     ring_globe: "Copy a belt of elevation from a saved globe. The original globe stays in your Library.",
@@ -143,8 +150,9 @@
 
   /* ``onRender`` hears the candidates and the selected one each time the
      list is drawn (the ringworld's stage wears the chosen one's relief). */
-  function attach({edit, ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload, onRender}) {
+  function attach({edit, ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload, candidatePayload, onRender}) {
     const kind = KINDS[torus ? 'torus' : ring ? 'ring' : 'flat'];
+    const readCandidatePayload = candidatePayload || payload;
     // A ringworld or a doughnut is built once and its workshop closed.
     const once = Boolean(ring || torus);
     for (const control of brief.querySelectorAll('[name]')) {
@@ -380,7 +388,7 @@
 
     async function runSearch() {
       if (searching || building || !form.reportValidity()) return;
-      const body = payload();
+      const body = readCandidatePayload();
       const requested = Number(batch.value);
       nextSeed ??= body.seed ?? (crypto.getRandomValues(new Uint32Array(1))[0] % 2147483648);
       const version = revision;
@@ -424,7 +432,8 @@
       event.preventDefault();
       if (searching || building) return;
       const body = payload();
-      if (selected) body.seed = selected.seed;
+      const isSystem = body.kind === 'ring_system';
+      if (selected && !isSystem) body.seed = selected.seed;
       building = true;
       brief.inert = true;
       results.inert = true;
@@ -443,7 +452,9 @@
         else reset();
         const bridge = window.AtlasEditorBridge;
         if (result.world_id && bridge?.attachJob) {
-          const job = {kind: 'generation', startText: t(kind.building), subtitle: t(kind.subtitle)};
+          const job = isSystem
+            ? {kind: 'generation', startText: t('Building the ring system…'), subtitle: t('Ring system')}
+            : {kind: 'generation', startText: t(kind.building), subtitle: t(kind.subtitle)};
           if (!once) job.doneText = t('The flat world is in your Library. View world opens it on the World map.');
           bridge.attachJob(result.world_id, job);
         } else bridge?.followJob?.();
