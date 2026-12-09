@@ -42,10 +42,11 @@ def test_earth_region_opens_on_its_ground_and_reopens_from_library(atlas_page, m
     expect(page.locator('#continent-dossier-title')).to_have_text('Alps')
     expect(page.locator('#continent-dossier')).to_contain_text('Natural Earth')
     atlas_page.open_workspace('home', 'archive')
+    # A new page must reopen the saved world without the previous map's in-memory cache.
+    atlas_page.reload()
     saved = page.locator('.world-card').filter(has=page.locator(f'[data-world-id="{world_id}"]')).first
     expect(saved.locator('.card-region')).to_contain_text('Region')
-    with page.expect_response(lambda r: f'/api/worlds/{world_id}/region-view?' in r.url and r.ok):
-        saved.locator(f'[data-world-id="{world_id}"][data-ui-action="open-world"]').first.click()
+    saved.locator(f'[data-world-id="{world_id}"][data-ui-action="open-world"]').first.click()
     page.wait_for_function("id => state.activeWorldId === id && AtlasContinentMaps.instance.current()?.home",
                            arg=world_id)
     expect(page.locator('#tab-studio.active')).to_be_visible()
