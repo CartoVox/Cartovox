@@ -55,11 +55,25 @@
     const years = row.end !== null ? t('Year {start}–{end} (end exclusive)', {start: row.start, end: row.end}) : t('Year {year}', {year: row.start});
     return `${years}${finite(row.event.day_of_year) ? ` · ${t('day {day}', {day: row.event.day_of_year})}` : ''}${row.inherited ? ` · ${t('era start')}` : ''}`;
   }
-  function button(row) {
+  /* The Gantt's own unit is the year the Chronicle dates every event in, so
+     a dragged event lands on a whole year and never between two. */
+  function ganttYearAt(fraction, min, max) {
+    if (!finite(fraction) || !finite(min) || !finite(max)) return null;
+    return Math.round(min + Math.min(1, Math.max(0, fraction)) * (max - min));
+  }
+  /* An event moved to a new start year keeps its length: an end year moves
+     with it. An event with no year of its own takes the year it is left at. */
+  function movedYears(event, start, year) {
+    const to = Math.round(year);
+    const from = finite(event?.year) ? event.year : finite(start) ? start : to;
+    return {year: to, end_year: finite(event?.end_year) ? event.end_year + (to - from) : null};
+  }
+  function button(row, movable = false) {
     const status = row.event.canon_status || 'author_canon';
     const provenance = esc(status.startsWith('generated_') ? t('Suggested') : status === 'measured_foundation' ? t('Measured') : t('Canon'));
     const ages = participantAges(row);
-    return `<div class="date-event-entry"><button type="button" class="date-event" data-chronicle-edit-event="${esc(row.event.id)}"><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small>${ages ? `<small class="date-event-ages">${esc(ages)}</small>` : ''}</button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${esc(row.event.id)}" aria-label="${esc(t('Places and writing for {title}', {title: row.event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
+    const keys = movable ? ' aria-keyshortcuts="ArrowLeft ArrowRight"' : '';
+    return `<div class="date-event-entry"><button type="button" class="date-event" data-chronicle-edit-event="${esc(row.event.id)}"${keys}><strong>${esc(row.event.title)}</strong><small>${esc(date(row))} · ${esc(row.era.title)} · ${provenance}</small>${ages ? `<small class="date-event-ages">${esc(ages)}</small>` : ''}</button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${esc(row.event.id)}" aria-label="${esc(t('Places and writing for {title}', {title: row.event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></div>`;
   }
   function timeline(list) {
     if (!list.length) return '<p class="side-note" data-i18n="No matching events. Add an event in the Chronicle editor.">No matching events. Add an event in the Chronicle editor.</p>';
@@ -74,9 +88,9 @@
     const plotted = dated.map(row => {
       const left = (row.start - min) / width * 100;
       const right = ((row.end ?? row.start) - min) / width * 100;
-      return `<li>${button(row)}<div class="gantt-track" aria-hidden="true"><i class="${row.end === null ? 'gantt-point' : 'gantt-bar'}" style="left:${left}%;width:${Math.max(0, right-left)}%"></i></div></li>`;
+      return `<li>${button(row, true)}<div class="gantt-track" aria-hidden="true" data-gantt-min="${min}" data-gantt-max="${max}"><i class="${row.end === null ? 'gantt-point' : 'gantt-bar'}" data-chronicle-gantt-event="${esc(row.event.id)}" style="left:${left}%;width:${Math.max(0, right-left)}%"></i></div></li>`;
     }).join('');
-    return `<p class="side-note">${esc(t('Years {min}–{max}. Bars show how long events lasted; dots mark events with no end year. Lasting effects stay noted in each event.', {min, max}))}</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
+    return `<p class="side-note">${esc(t('Years {min}–{max}. Bars show how long events lasted; dots mark events with no end year. Lasting effects stay noted in each event.', {min, max}))}</p><p class="side-note gantt-hint">${esc(t('Drag an event along the years to move it in time. With an event focused, press Left or Right.'))}</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
   }
   /* One bar per character from birth to death (to the last dated year for
      the living), with a dot at each Chronicle event they take part in and
@@ -166,12 +180,17 @@
     }).join('');
     return `<p class="side-note">${esc(t('{count} local days per year.', {count: calendar.year.days}))} ${esc(calendar.month ? t('Months follow this world’s moon.') : t('No lunar months; shown in blocks of 30 days.'))} ${esc(t('This calendar places event starts; durations are in Gantt.'))}</p><div class="data-view-controls">${(calendar.choices || []).length ? `<label><span data-i18n="Culture’s calendar">Culture’s calendar</span> <select data-calendar-culture><option value="" data-i18n="The world’s own days">The world’s own days</option>${calendar.choices.map(([id, label]) => `<option value="${esc(id)}"${design?.id === id ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select></label>` : ''}<label data-i18n="Month / day block">Month / day block <select data-calendar-block>${blocks.map((row,i)=>`<option value="${i}" ${row===block?'selected':''}>${esc(row.label)}</option>`).join('')}</select></label>${block.end-block.start >= 60 ? `<button type="button" data-calendar-page="-60" ${offset===0?'disabled':''} data-i18n="Previous days">Previous days</button><span>${esc(t('Days {start}–{end}', {start, end}))}</span><button type="button" data-calendar-page="60" ${end===block.end?'disabled':''} data-i18n="Next days">Next days</button>` : ''}</div><ol class="event-calendar">${cells}</ol><h4 data-i18n="Year-only events / dates outside this calendar">Year-only events / dates outside this calendar</h4>${without.length ? timeline(without) : '<p class="side-note" data-i18n="No year-only events.">No year-only events.</p>'}${list.some(row=>row.start===null)?`<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row=>row.start===null))}`:''}`;
   }
-  function create({document:doc, state, fetch:request, onSelect = () => {}, onConnections = () => {}}) {
+  function create({document:doc, state, fetch:request, onSelect = () => {}, onConnections = () => {},
+                   onMove = async () => false}) {
     let world = null, calendar = null, pending = null, error = '', block = 0, pageOffset = 0, chosenYear = null;
     // The character pages' lifelines, read once a world, and the house shown.
     let lives = null, house = '';
     // The cultures' calendars, read once a world, and the one shown.
     let designs = null, culture = '';
+    // The rows last drawn, so a drag or a key press can name its event.
+    let lastRows = [];
+    // One move at a time: the view is drawn again after each save.
+    let moving = false, drag = null;
     let active = false;
     const listeners = [];
     const el = id => doc.getElementById(id);
@@ -204,6 +223,7 @@
       const view = el('chronicle-date-view')?.value || 'timeline';
       el('chronicle-calendar-year-field').hidden = view !== 'calendar';
       const list = rows(state.historicalMapData?.eras, el('chronicle-date-search')?.value || '');
+      lastRows = list;
       if (chosenYear===null) chosenYear = finite(state.chronicleYear) ? state.chronicleYear : list.find(row=>row.start!==null)?.start ?? 0;
       if (doc.activeElement !== el('chronicle-calendar-year')) el('chronicle-calendar-year').value = chosenYear;
       if (calendar && el('chronicle-event-day')) el('chronicle-event-day').max = Math.ceil(calendar.year.days);
@@ -214,11 +234,103 @@
         : `<p class="side-note" role="status">${esc(error || t('Reading world calendar…'))}</p>${error ? '<button type="button" data-calendar-retry data-i18n="Retry">Retry</button>' : ''}`)
         : view === 'gantt' ? gantt(list) : view === 'lifelines' ? lifelinesMarkup(list, lives, house) : timeline(list);
     }
+    /* The date the dragged event would have, in the years this timeline
+       dates events in: no save is made until the pointer lets go. */
+    function dragDate(row, year) {
+      const end = row.end === null ? null : row.end + (year - row.start);
+      return end === null ? t('Year {year}', {year}) : t('Year {start}–{end}', {start: year, end});
+    }
+    /* Move the event a step along the years (the keyboard's way), saving it
+       the same as an edit of its date does; focus stays on it. */
+    async function moveRow(row, year, entry = null) {
+      if (!row || row.start === null || moving || !Number.isFinite(Number(year))) return false;
+      const target = Math.round(Number(year));
+      if (target === row.start) return false;
+      moving = true;
+      try {
+        const moved = await onMove(row.event.id, target);
+        if (moved && entry) {
+          const id = String(row.event.id);
+          const escaped = globalThis.CSS?.escape ? globalThis.CSS.escape(id) : id;
+          el('chronicle-date-content')?.querySelector?.(
+            `.date-gantt [data-chronicle-edit-event="${escaped}"]`)?.focus?.();
+        }
+        return moved;
+      } finally { moving = false; }
+    }
+    function drawDrag(year) {
+      if (!drag) return;
+      const {row, marker, label, box, min, max} = drag;
+      const span = Math.max(1, max - min);
+      const snapped = Math.min(max, Math.max(min, Math.round(year)));
+      const fraction = (snapped - min) / span;
+      marker.style.left = `${(fraction * 100).toFixed(2)}%`;
+      label.textContent = dragDate(row, snapped);
+      // The date never leaves the track it is being read against.
+      const half = Math.min(box.width / 2, Math.max(28, (label.offsetWidth || 56) / 2));
+      const x = Math.max(half, Math.min(box.width - half, fraction * box.width));
+      label.style.left = `${x.toFixed(1)}px`;
+      drag.year = snapped;
+    }
+    function startDrag(event) {
+      if (drag || event.button > 0 || !event.target?.closest) return;
+      const marker = event.target.closest('[data-chronicle-gantt-event]');
+      const track = marker?.closest('.gantt-track');
+      if (!marker || !track) return;
+      const row = lastRows.find(item => item.event.id === marker.dataset.chronicleGanttEvent);
+      if (!row || row.start === null) return;
+      const box = track.getBoundingClientRect();
+      const min = Number(track.dataset.ganttMin), max = Number(track.dataset.ganttMax);
+      if (!(box.width > 0) || !Number.isFinite(min) || !Number.isFinite(max)) return;
+      event.preventDefault();
+      marker.setPointerCapture?.(event.pointerId);
+      const label = doc.createElement('span');
+      label.className = 'gantt-drag-date';
+      label.setAttribute('aria-hidden', 'true');
+      track.append(label);
+      marker.classList.add('is-dragging');
+      drag = {row, marker, label, box, min, max, pointerId: event.pointerId,
+        grabbed: ganttYearAt((event.clientX - box.left) / box.width, min, max) ?? row.start,
+        year: row.start};
+      drawDrag(row.start);
+    }
+    function moveDrag(event) {
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      event.preventDefault();
+      const at = ganttYearAt((event.clientX - drag.box.left) / drag.box.width, drag.min, drag.max);
+      if (at === null) return;
+      drawDrag(drag.row.start + (at - drag.grabbed));
+    }
+    function finishDrag(event) {
+      if (!drag || (event?.pointerId !== undefined && event.pointerId !== drag.pointerId)) return;
+      const {row, year, marker, label, pointerId} = drag;
+      const commit = event?.type !== 'pointercancel';
+      drag = null;
+      marker.classList.remove('is-dragging');
+      label.remove();
+      try { marker.releasePointerCapture?.(pointerId); } catch (error) { /* already released */ }
+      if (commit && Number.isFinite(year) && year !== row.start) moveRow(row, year);
+    }
+    function keyMove(event) {
+      if (drag || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      const entry = event.target?.closest?.('.date-gantt [data-chronicle-edit-event]');
+      if (!entry) return;
+      const row = lastRows.find(item => item.event.id === entry.dataset.chronicleEditEvent);
+      if (!row || row.start === null) return;
+      event.preventDefault();
+      moveRow(row, row.start + (event.key === 'ArrowLeft' ? -1 : 1), entry);
+    }
     function init() {
       if(active)return;active=true;
       listen(el('chronicle-date-view'),'change',render);
       listen(el('chronicle-date-search'),'input',render);
       listen(el('chronicle-calendar-year'),'change',()=>{const value=el('chronicle-calendar-year').value; if(value.trim() && Number.isInteger(Number(value)))chosenYear=Number(value);render();});
+      // A Gantt event is dragged along the years, or nudged with the arrows.
+      listen(el('chronicle-date-content'),'pointerdown',startDrag);
+      listen(doc,'pointermove',moveDrag);
+      listen(doc,'pointerup',finishDrag);
+      listen(doc,'pointercancel',finishDrag);
+      listen(el('chronicle-date-content'),'keydown',keyMove);
       listen(el('chronicle-date-content'),'change',event=>{if(event.target.matches('[data-calendar-block]')){block=Number(event.target.value);pageOffset=0;render();}
         // The select is drawn again with the view: the focus goes back to it.
         if(event.target.matches('[data-calendar-culture]')){culture=event.target.value;render();el('chronicle-date-content')?.querySelector('[data-calendar-culture]')?.focus();}
@@ -332,6 +444,6 @@
     return leader + `<text class="${esc(className)}" x="${x}" y="${placed.y.toFixed(1)}" text-anchor="${placed.anchor}">${spans}</text>`;
   }
 
-  return {rows,date,timeline,gantt,lifelinesMarkup,ageIn,setPeople,monthBlocks,calendarMarkup,festivalsOn,create,
+  return {rows,date,ganttYearAt,movedYears,timeline,gantt,lifelinesMarkup,ageIn,setPeople,monthBlocks,calendarMarkup,festivalsOn,create,
     wrapLabel,labelMetrics,placeLabels,labelMarkup};
 }));

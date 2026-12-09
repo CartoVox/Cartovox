@@ -214,7 +214,8 @@
         if (!event || !await mayDiscardEvent(id)) return;
         editChronicleEvent(event, era);
         openEditor('event', {opener: eventRow(id, () => document.getElementById('chronicle-date-content'))});
-      }});
+      },
+      onMove: (id, year) => moveEventToYear(id, year)});
     const Connections = typeof module !== 'undefined' && module.exports
       ? require('./chronicle-connections.js') : globalThis.AtlasChronicleConnections;
     const connections = Connections?.create({document, state, fetch: request, escapeHtml, provenance,
@@ -753,6 +754,7 @@ function chronicleEventGeometry(event, historical = false, change = '', labelled
       labelOffset: 11, label: labelled ? shownTitle(event) : '', badge: number ?? '',
       title: said, attributes: event.id ? {
         'data-chronicle-marker': event.id, role: 'button', tabindex: '0', 'aria-label': said,
+        'aria-keyshortcuts': 'ArrowLeft ArrowRight',
       } : {},
     }, plate.project);
   }
@@ -1712,6 +1714,44 @@ async function editEventById(id, opener) {
   openEditor('event', {opener});
 }
 
+/* An event moved in time (dragged along the Gantt's years, or nudged with
+   the arrows on a focused event): saved as the editor's date edit saves it,
+   so it keeps its place, kind and provenance, and Undo names and takes it
+   back like any other edit. */
+async function moveEventToYear(id, year) {
+  const era = (state.historicalMapData?.eras || []).find(row => (row.events || []).some(event => event.id === id));
+  const original = era?.events.find(event => event.id === id);
+  if (!original || !Number.isFinite(Number(year))) return false;
+  const start = Number.isFinite(original.year) ? original.year : era.start_year;
+  if (!Number.isFinite(start)) return false;
+  const moved = DateViews.movedYears(original, start, Number(year));
+  if (moved.year === start) return false;
+  try {
+    await historicalMapCommand({ action: 'save_event', era_id: era.id, event: {
+      id: original.id,
+      type: original.type, title: original.title,
+      description: original.description || '',
+      participants: original.participants || [],
+      geometry: original.geometry,
+      colour: original.colour, persistent: Boolean(original.persistent),
+      year: moved.year, end_year: moved.end_year,
+      day_of_year: original.day_of_year ?? null,
+      ends: original.ends || [],
+      renames: original.renames || [],
+      state_changes: original.state_changes || [],
+      canon_status: editedStatus(original),
+      source_event_id: original.source_event_id,
+      author_question: original.author_question,
+      measured_evidence: original.measured_evidence || [],
+    }});
+    setChronicleStatus(t('Moved “{title}” to year {year}', {title: original.title, year: moved.year}));
+    return true;
+  } catch (error) {
+    setChronicleStatus(error.message, true);
+    return false;
+  }
+}
+
 /* Keep the drafted history, or begin again from the lore's history after
    setting it aside: either way the eras become the author's to edit. */
 async function initializeChronicle() {
@@ -1989,9 +2029,22 @@ function setupChronicle() {
   function openMarker(event) {
     const marker = event.target?.closest?.('[data-chronicle-marker]');
     if (!marker || state.historicalDrawing) return;
+    const id = marker.dataset.chronicleMarker;
+    // A focused point moves a year either way, the keyboard's way to do
+    // what a drag along the Gantt does.
+    if (event.type === 'keydown' && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+      const era = (state.historicalMapData?.eras || []).find(row => (row.events || []).some(event => event.id === id));
+      const found = era?.events.find(event => event.id === id);
+      const start = found && (Number.isFinite(found.year) ? found.year : era.start_year);
+      if (!Number.isFinite(start)) return;
+      event.preventDefault();
+      moveEventToYear(id, start + (event.key === 'ArrowLeft' ? -1 : 1)).then(moved => {
+        if (moved) el.overlay.querySelector(`[data-chronicle-marker="${globalThis.CSS.escape(id)}"]`)?.focus?.();
+      });
+      return;
+    }
     if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
-    const id = marker.dataset.chronicleMarker;
     editEventById(id, () => el.overlay.querySelector(
       `[data-chronicle-marker="${globalThis.CSS.escape(id)}"]`));
   }

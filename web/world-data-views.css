@@ -16,6 +16,25 @@
 .gantt-track i { position: absolute; height: 12px; top: 7px; background: var(--accent); }
 .gantt-track .gantt-bar { min-width: 2px; }
 .gantt-track .gantt-point { width: 10px !important; border-radius: 50%; transform: translateX(-50%); }
+/* An event is dragged along the years (web/chronicle-views.js). */
+.gantt-track [data-chronicle-gantt-event] { cursor: grab; touch-action: none; }
+.gantt-track [data-chronicle-gantt-event].is-dragging { cursor: grabbing; opacity: 0.85; }
+.gantt-drag-date {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  z-index: 2;
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg-raised);
+  color: var(--ink);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.gantt-hint { margin-top: calc(-1 * var(--space-1)); }
 /* Lifelines: a bar per character, dots for their events and scenes (web/chronicle-views.js). */
 .date-event-ages { font-variant-numeric: tabular-nums; }
 .lifeline-who strong, .lifeline-who small { display: block; overflow-wrap: anywhere; }
