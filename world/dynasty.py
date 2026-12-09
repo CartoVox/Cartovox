@@ -28,18 +28,39 @@ FILE = "dynasties.json"
 BRANCHES: Tuple[str, ...] = ("main", "cadet", "illegitimate")
 SUCCESSION_LAWS: Tuple[str, ...] = (
     "primogeniture",
+    "female_preference",
     "agnatic",
+    "female_only",
     "absolute",
     "tanistry",
     "elective",
+    "custom",
+)
+# The five hereditary laws share one walk: the ruler's descendants, then
+# collaterals. Sex and birth order are what differ between them.
+_HEREDITARY: Tuple[str, ...] = (
+    "primogeniture",
+    "female_preference",
+    "agnatic",
+    "female_only",
+    "absolute",
 )
 LAW_LABELS: Dict[str, str] = {
     "primogeniture": "Male-preference primogeniture",
+    "female_preference": "Female-preference primogeniture",
     "agnatic": "Agnatic (Salic) primogeniture",
+    "female_only": "Female-only primogeniture",
     "absolute": "Absolute cognatic primogeniture",
     "tanistry": "Tanistry",
     "elective": "Elective monarchy",
+    "custom": "Your own law",
 }
+CUSTOM_SEX: Tuple[str, ...] = ("any", "male", "female")
+CUSTOM_ORDER: Tuple[str, ...] = ("eldest", "youngest", "elective")
+# children: the ruler's descendants only.
+# siblings: those, plus the ruler's siblings and their descendants.
+# cousins: those, plus uncles, aunts and their descendants (cousins).
+CUSTOM_KIN: Tuple[str, ...] = ("children", "siblings", "cousins")
 MAX_MEMBERS = 400
 MAX_THRONES = 40
 _YEAR_RE = re.compile(r"-?\d{1,6}")
@@ -121,6 +142,31 @@ def _birth_sort_key(member: Mapping[str, Any]) -> Tuple[int, str]:
     return (yr if yr is not None else 10 ** 9, str(member.get("name") or "").casefold())
 
 
+def _clean_custom(raw: Mapping[str, Any]) -> Dict[str, str]:
+    """Author parameters for a law they wrote. Missing or unknown values
+    fall back to absolute-style eldest children, and the name may be blank."""
+    sex = str(raw.get("sex") or "any").strip().lower()
+    if sex not in CUSTOM_SEX:
+        sex = "any"
+    order = str(raw.get("order") or "eldest").strip().lower()
+    if order not in CUSTOM_ORDER:
+        order = "eldest"
+    kin = str(raw.get("kin") or "children").strip().lower()
+    if kin not in CUSTOM_KIN:
+        kin = "children"
+    return {
+        "name": _clean_text(raw.get("name"), 80),
+        "sex": sex,
+        "order": order,
+        "kin": kin,
+    }
+
+
+def _custom_spec(throne: Mapping[str, Any]) -> Dict[str, str]:
+    nested = throne.get("custom")
+    return _clean_custom(nested if isinstance(nested, Mapping) else {})
+
+
 def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[str, Any]) -> Dict[str, Any]:
     """Compute ordered line of succession and current heir under the chosen law."""
     law = str(throne.get("law") or "primogeniture").strip().lower()
@@ -141,8 +187,14 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
         return str(m.get("branch") or "main") != "illegitimate"
 
     def eligible_sex(m: Mapping[str, Any]) -> bool:
+        sex = _sex(m)
+        # Agnatic (Salic) is the male line: women, and anyone through them, are out.
+        # Female-only is the mirror: men, and anyone through them, are out.
+        # Unknown sex stays eligible in both, as it always has for agnatic.
         if law == "agnatic":
-            return _sex(m) != "F"
+            return sex != "F"
+        if law == "female_only":
+            return sex != "M"
         return True
 
     def order_children(parent_id: str) -> List[Dict[str, Any]]:
@@ -150,6 +202,9 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
         if law == "primogeniture":
             # Male-preference: sons (or unknown sex) before daughters, then by birth year.
             kids.sort(key=lambda c: (1 if _sex(c) == "F" else 0, _birth_sort_key(c)))
+        elif law == "female_preference":
+            # Female-preference: daughters (or unknown sex) before sons, then by birth year.
+            kids.sort(key=lambda c: (1 if _sex(c) == "M" else 0, _birth_sort_key(c)))
         else:
             kids.sort(key=_birth_sort_key)
         return kids
@@ -179,7 +234,7 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
                 seen.add(cid)
             walk_descendants(cid, Text("descendant in line"), depth + 1)
 
-    if law in ("primogeniture", "agnatic", "absolute"):
+    if law in _HEREDITARY:
         if ruler:
             walk_descendants(ruler["id"], Text("eldest eligible child") if not line else Text("child in line"))
             # Walk up parents for collateral siblings/uncles/aunts if needed.
@@ -201,6 +256,80 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
             # No ruler chosen yet: sort all eligible living main/cadet members by birth.
             for m in sorted(members, key=_birth_sort_key):
                 add_candidate(m, Text("senior eligible member"))
+
+    elif law == "custom":
+        spec = _custom_spec(throne)
+        youngest = spec["order"] == "youngest"
+
+        def sex_ok(member: Mapping[str, Any]) -> bool:
+            sex = _sex(member)
+            if spec["sex"] == "male":
+                return sex != "F"
+            if spec["sex"] == "female":
+                return sex != "M"
+            return True
+
+        def by_age(member: Mapping[str, Any]) -> Tuple[Any, ...]:
+            if not youngest:
+                return _birth_sort_key(member)
+            year = _parse_year(member.get("born"))
+            # A missing year sorts last, then the later birth, then the name.
+            return (year is None, -(year or 0), str(member.get("name") or "").casefold())
+
+        def ranked_children(parent_id: str) -> List[Dict[str, Any]]:
+            kids = [c for c in children_map.get(parent_id, ()) if eligible_branch(c)]
+            kids.sort(key=by_age)
+            return kids
+
+        def take(member: Mapping[str, Any], reason: str) -> None:
+            # Wrong sex or a death does not end the line: an eligible
+            # descendant still stands in that person's place.
+            if str(member["id"]) in seen:
+                return
+            if sex_ok(member) and _is_living(member) and eligible_branch(member):
+                add_candidate(member, reason)
+            else:
+                seen.add(str(member["id"]))
+
+        def walk(node_id: str, label: str, depth: int = 0) -> None:
+            if depth > 10:
+                return
+            for child in ranked_children(node_id):
+                take(child, label)
+                walk(str(child["id"]), Text("descendant in line"), depth + 1)
+
+        def collaterals(person_id: str) -> None:
+            person = by_id.get(person_id)
+            if not person:
+                return
+            for parent_id in person.get("parents") or ():
+                for sib in ranked_children(str(parent_id)):
+                    if str(sib["id"]) == person_id:
+                        continue
+                    take(sib, Text("collateral kin"))
+                    walk(str(sib["id"]), Text("collateral descendant"), 1)
+
+        if spec["order"] == "elective" and elective_id in by_id and elective_id != ruler_id:
+            chosen = by_id[elective_id]
+            if _is_living(chosen) and eligible_branch(chosen) and sex_ok(chosen):
+                add_candidate(chosen, Text("elected heir"))
+        if ruler:
+            if youngest:
+                direct = Text("youngest eligible child")
+            elif spec["order"] == "elective":
+                direct = Text("eligible elector candidate")
+            else:
+                direct = Text("eldest eligible child")
+            walk(str(ruler["id"]), direct)
+            if spec["kin"] in ("siblings", "cousins"):
+                collaterals(str(ruler["id"]))
+            if spec["kin"] == "cousins":
+                for parent_id in ruler.get("parents") or ():
+                    collaterals(str(parent_id))
+        else:
+            for member in sorted(members, key=by_age):
+                if sex_ok(member):
+                    add_candidate(member, Text("senior eligible member"))
 
     elif law == "tanistry":
         # Designated tanist first, then senior living adult kin of the house (siblings/uncles before children).
@@ -236,9 +365,14 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
             add_candidate(m, Text("eligible elector candidate"))
 
     current_heir = line[0] if line else None
+    label = LAW_LABELS[law]
+    if law == "custom":
+        written = _custom_spec(throne)["name"]
+        if written:
+            label = written
     return {
         "law": law,
-        "law_label": LAW_LABELS[law],
+        "law_label": label,
         "ruler_id": ruler_id,
         "ruler_name": str(ruler["name"]) if ruler else "",
         "current_heir": current_heir,
@@ -281,7 +415,9 @@ def _clean_throne(raw: Mapping[str, Any], idx: int) -> Optional[Dict[str, Any]]:
     law = str(raw.get("law") or "primogeniture").strip().lower()
     if law not in SUCCESSION_LAWS:
         law = "primogeniture"
-    return {
+    # A throne that does not use a written law keeps exactly these keys, so a
+    # save of an existing realm does not grow dynasties.json.
+    throne = {
         "id": tid,
         "name": name,
         "house": _clean_text(raw.get("house"), 100),
@@ -289,6 +425,10 @@ def _clean_throne(raw: Mapping[str, Any], idx: int) -> Optional[Dict[str, Any]]:
         "ruler_id": _clean_text(raw.get("ruler_id"), 120),
         "elective_heir_id": _clean_text(raw.get("elective_heir_id"), 120),
     }
+    if law == "custom":
+        nested = raw.get("custom")
+        throne["custom"] = _clean_custom(nested if isinstance(nested, Mapping) else {})
+    return throne
 
 
 def read(world_dir: str) -> Dict[str, Any]:

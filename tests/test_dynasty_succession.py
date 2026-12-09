@@ -156,3 +156,198 @@ def test_manuscript_continuity_flags_prose_naming_wrong_heir(tmp_path):
     clean_issues = [item for ch_row in clean_report["chapters"] for item in ch_row["scene_issues"]
                     if item["kind"] == "succession"]
     assert clean_issues == []
+
+
+def _person(mid, name, sex, born, parents=(), died="", branch="main"):
+    return {
+        "id": mid, "name": name, "sex": sex, "born": str(born), "died": died,
+        "parents": list(parents), "branch": branch, "house": "Vane",
+    }
+
+
+def _line(members, throne):
+    result = dynasty.calculate_succession(members, throne)
+    return result, [row["id"] for row in result["line_of_succession"]]
+
+
+def _vane_house():
+    return [
+        _person("Aldric", "Aldric", "M", 400),
+        _person("Elara", "Elara", "F", 422, ["Aldric"]),
+        _person("Corvin", "Corvin", "M", 425, ["Aldric"]),
+        _person("Mira", "Mira", "F", 428, ["Aldric"]),
+        _person("Nia", "Nia", "F", 450, ["Corvin"]),
+        _person("Bram", "Bram", "M", 420, ["Aldric"], branch="illegitimate"),
+        _person("Quinn", "Quinn", "U", 421, ["Aldric"]),
+    ]
+
+
+def test_female_preference_and_female_only_follow_the_male_laws(tmp_path):
+    """Female-preference mirrors male-preference; female-only mirrors Salic."""
+    house = _vane_house()
+    throne = {"law": "primogeniture", "ruler_id": "Aldric"}
+    # Unknown sex stays with the sons, and a son's daughter follows him.
+    _, male = _line(house, throne)
+    assert male[0] == "Quinn"
+    assert male.index("Corvin") < male.index("Elara")
+    assert "Nia" in male and "Bram" not in male
+
+    _, female_pref = _line(house, {"law": "female_preference", "ruler_id": "Aldric"})
+    assert female_pref[0] == "Quinn"
+    assert female_pref.index("Elara") < female_pref.index("Mira") < female_pref.index("Corvin")
+    assert "Bram" not in female_pref
+
+    # Female-only is the female line: a son is out, and so is his daughter.
+    # Unknown sex stays eligible, as it does under agnatic.
+    _, female_only = _line(house, {"law": "female_only", "ruler_id": "Aldric"})
+    assert female_only == ["Quinn", "Elara", "Mira"]
+
+    without_quinn = [m for m in house if m["id"] != "Quinn"]
+    _, daughters_first = _line(without_quinn, {"law": "female_preference", "ruler_id": "Aldric"})
+    assert daughters_first[:4] == ["Elara", "Mira", "Corvin", "Nia"]
+    _, women_only = _line(without_quinn, {"law": "female_only", "ruler_id": "Aldric"})
+    assert women_only == ["Elara", "Mira"]
+
+    # The same house, saved, keeps the new law id and does not grow a custom block.
+    wdir = _make_world(tmp_path)
+    state = dynasty.read(wdir)
+    updated = dynasty.update(wdir, {
+        "revision": state["revision"],
+        "thrones": [{"id": "t1", "name": "Crown of Valoria", "house": "Vane",
+                     "law": "female_only", "ruler_id": "Aldric"}],
+    })
+    assert updated["thrones"][0]["current_heir"]["id"] == "Elara"
+    assert all(row["id"] != "Corvin" for row in updated["thrones"][0]["line_of_succession"])
+    saved = json.loads((Path(wdir) / dynasty.FILE).read_text(encoding="utf-8"))
+    assert saved["thrones"][0]["law"] == "female_only"
+    assert "custom" not in saved["thrones"][0]
+    listed = [row["id"] for row in updated["laws"]]
+    assert listed == list(dynasty.SUCCESSION_LAWS)
+
+
+def test_author_written_succession_law_uses_its_parameters():
+    house = [m for m in _vane_house() if m["id"] != "Quinn"]
+    # Youngest woman, and a granddaughter through a son still stands in his place.
+    youngest, line = _line(house, {
+        "law": "custom", "ruler_id": "Aldric",
+        "custom": {"name": "Youngest daughter", "sex": "female", "order": "youngest", "kin": "children"},
+    })
+    assert youngest["law_label"] == "Youngest daughter"
+    assert line == ["Mira", "Nia", "Elara"]
+    assert youngest["current_heir"]["reason"] == "youngest eligible child"
+
+    # Eldest woman: the son's daughter follows his place, ahead of the younger daughter.
+    # Female-only (the built-in) would have dropped Nia; a written sex rule does not.
+    _, eldest = _line(house, {
+        "law": "custom", "ruler_id": "Aldric",
+        "custom": {"name": "", "sex": "female", "order": "eldest", "kin": "children"},
+    })
+    assert eldest == ["Elara", "Nia", "Mira"]
+
+    # An elected man cannot take a women-only law; the eldest woman does.
+    blocked, blocked_line = _line(house, {
+        "law": "custom", "ruler_id": "Aldric", "elective_heir_id": "Corvin",
+        "custom": {"sex": "female", "order": "elective", "kin": "children"},
+    })
+    assert blocked_line[0] == "Elara"
+    assert blocked["law_label"] == "Your own law"
+
+    elected, elected_line = _line(house, {
+        "law": "custom", "ruler_id": "Aldric", "elective_heir_id": "Mira",
+        "custom": {"name": "Chosen daughter", "sex": "female", "order": "elective", "kin": "children"},
+    })
+    assert elected["law_label"] == "Chosen daughter"
+    assert elected_line[0] == "Mira"
+    assert elected["current_heir"]["reason"] == "elected heir"
+
+    kin = [
+        _person("Mara", "Mara", "F", 340, died="360"),
+        _person("Edmund", "Edmund", "M", 370, ["Mara"], died="395"),
+        _person("Ulric", "Ulric", "M", 375, ["Mara"], died="396"),
+        _person("Aldric", "Aldric", "M", 400, ["Edmund"]),
+        _person("Torin", "Torin", "M", 398, ["Edmund"]),
+        _person("Sibley", "Sibley", "F", 399, ["Edmund"], died="420"),
+        _person("Pella", "Pella", "F", 420, ["Sibley"]),
+        _person("Cress", "Cress", "F", 397, ["Ulric"]),
+    ]
+    base = {"law": "custom", "ruler_id": "Aldric", "custom": {"sex": "female", "order": "eldest"}}
+
+    _, children_only = _line(kin, {**base, "custom": {**base["custom"], "kin": "children"}})
+    assert children_only == []
+
+    _, siblings = _line(kin, {**base, "custom": {**base["custom"], "kin": "siblings"}})
+    assert siblings == ["Pella"]
+
+    _, cousins = _line(kin, {**base, "custom": {**base["custom"], "kin": "cousins"}})
+    assert cousins[0] == "Pella" and "Cress" in cousins and "Torin" not in cousins
+
+    no_niece = [m for m in kin if m["id"] not in ("Sibley", "Pella")]
+    _, siblings_without_niece = _line(no_niece, {**base, "custom": {**base["custom"], "kin": "siblings"}})
+    assert siblings_without_niece == []
+    _, cousin_heir = _line(no_niece, {**base, "custom": {**base["custom"], "kin": "cousins"}})
+    assert cousin_heir == ["Cress"]
+
+
+def test_saved_throne_keeps_its_law_until_the_author_changes_it(tmp_path):
+    wdir = _make_world(tmp_path)
+    path = Path(wdir) / dynasty.FILE
+    original = {
+        "version": 1,
+        "members": {
+            "Bram": {"name": "Bram", "branch": "illegitimate", "sex": "M", "born": "420", "parents": ["Aldric"]},
+        },
+        "thrones": [
+            {"id": "t1", "name": "Crown of Valoria", "house": "Vane",
+             "law": "primogeniture", "ruler_id": "Aldric", "elective_heir_id": ""},
+            {"id": "t2", "name": "Crown of the March", "house": "Vane",
+             "law": "agnatic", "ruler_id": "Aldric", "elective_heir_id": ""},
+        ],
+    }
+    path.write_text(json.dumps(original, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    before = path.read_bytes()
+    state = dynasty.read(wdir)
+    assert path.read_bytes() == before
+    assert [throne["law"] for throne in state["thrones"]] == ["primogeniture", "agnatic"]
+    assert all("custom" not in throne for throne in state["thrones"])
+    assert state["thrones"][0]["current_heir"]["id"] == "Corvin"
+
+    # A custom block sent beside an existing law is dropped, and the other throne stays.
+    updated = dynasty.update(wdir, {
+        "revision": state["revision"],
+        "thrones": [
+            {"id": "t1", "name": "Crown of Valoria", "house": "Vane", "law": "primogeniture",
+             "ruler_id": "Aldric", "elective_heir_id": "",
+             "custom": {"name": "Should not stick", "sex": "female", "order": "youngest", "kin": "cousins"}},
+            {"id": "t2", "name": "Crown of the March", "house": "Vane", "law": "agnatic",
+             "ruler_id": "Aldric", "elective_heir_id": ""},
+        ],
+    })
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["thrones"][0]["law"] == "primogeniture"
+    assert saved["thrones"][1]["law"] == "agnatic"
+    assert all("custom" not in throne for throne in saved["thrones"])
+    assert set(saved["thrones"][0]) == {"id", "name", "house", "law", "ruler_id", "elective_heir_id"}
+    assert updated["thrones"][0]["current_heir"]["id"] == "Corvin"
+
+    written = dynasty.update(wdir, {
+        "revision": updated["revision"],
+        "thrones": [
+            {"id": "t1", "name": "Crown of Valoria", "house": "Vane", "law": "custom",
+             "ruler_id": "Aldric", "elective_heir_id": "",
+             "custom": {"name": "  Youngest daughter  ", "sex": "nope", "order": "sideways", "kin": "empire"}},
+            {"id": "t2", "name": "Crown of the March", "house": "Vane", "law": "agnatic",
+             "ruler_id": "Aldric", "elective_heir_id": ""},
+        ],
+    })
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["thrones"][1]["law"] == "agnatic"
+    assert "custom" not in saved["thrones"][1]
+    assert saved["thrones"][0]["custom"] == {
+        "name": "Youngest daughter", "sex": "any", "order": "eldest", "kin": "children",
+    }
+    # Unknown parameters fall back to any sex, eldest, children: Elara, the elder daughter.
+    assert written["thrones"][0]["law_label"] == "Youngest daughter"
+    assert written["thrones"][0]["current_heir"]["id"] == "Elara"
+    assert written["thrones"][1]["current_heir"]["id"] == "Corvin"
+    poster = dynasty.poster_svg(wdir, throne_id="t1")
+    assert "Youngest daughter" in poster
