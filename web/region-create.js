@@ -641,6 +641,10 @@
       const host_ = section();
       if (!host_) return;
       host_.dataset.regionStep = step;
+      const find = el('btn-region-find');
+      if (find) find.dataset.tip = shape() === 'disc'
+        ? t('Build the globe used to make your disc and preview the result.')
+        : t('Build a planet and find the places that match this region.');
       for (const stage of host_.querySelectorAll('[data-region-stage]')) {
         stage.hidden = stage.dataset.regionStage !== step;
       }

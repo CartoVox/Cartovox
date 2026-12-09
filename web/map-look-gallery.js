@@ -236,6 +236,7 @@
       button.setAttribute('aria-controls', `${select.id}-gallery`);
       button.textContent = t('Browse looks');
       button.dataset.i18n = 'Browse looks';
+      button.dataset.tip = t('Compare previews of the available map styles.');
       // Greyed out until its select has looks to offer (interaction-state.js).
       button.dataset.disabledHint = t('The looks can be chosen once this map has loaded.');
       const sync = () => { button.disabled = select.disabled || !select.options.length; };

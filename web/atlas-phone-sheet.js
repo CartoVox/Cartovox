@@ -239,6 +239,7 @@
       handle.setAttribute('aria-expanded', String(view.stage !== 'collapsed'));
       handle.setAttribute('aria-label', view.stage === 'collapsed'
         ? t('Show the key and edit panels') : t('Fold the key and edit panels away'));
+      handle.dataset.tip = handle.getAttribute('aria-label');
       keepSelectedClear(host, height + handleHeight());
     }
 

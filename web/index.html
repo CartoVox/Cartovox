@@ -642,7 +642,7 @@
              Leaving it is Everything, CartoVox as it always was. -->
         <label id="tour-focus-row" class="title-welcome-tools title-welcome-focus hidden">
           <span data-i18n="Put first">Put first</span>
-          <select id="tour-focus" name="tour-focus">
+          <select id="tour-focus" name="tour-focus" data-i18n-attrs="title" title="Choose which tools appear first for the kind of work you do.">
             <option value="everything" data-i18n="Everything">Everything</option>
             <option value="novelist" data-i18n="Writing a book">Writing a book</option>
             <option value="gm" data-i18n="Running games">Running games</option>
@@ -3138,7 +3138,7 @@
                 <input id="history-seed" type="number" value="60613">
               </label>
               <label class="brief-field"><span data-i18n="Duration">Duration</span>
-                <select id="history-duration">
+                <select id="history-duration" data-i18n-attrs="title" title="Choose how many million years of plate movement to simulate.">
                   <option value="300" data-i18n="300 million years">300 million years</option>
                   <option value="420" selected data-i18n="420 million years">420 million years</option>
                   <option value="600" data-i18n="600 million years">600 million years</option>
@@ -3161,15 +3161,15 @@
                   <option value="400" data-i18n="400 million years ahead">400 million years ahead</option>
                 </select>
                 <div class="history-lookahead-choices" role="radiogroup" aria-labelledby="history-lookahead-label">
-                  <button type="button" id="history-lookahead-0" class="pill-btn" role="radio" data-lookahead="0" aria-checked="true" data-i18n="Present">Present</button>
-                  <button type="button" id="history-lookahead-100" class="pill-btn" role="radio" data-lookahead="100" aria-checked="false" data-i18n="+100 million years">+100 million years</button>
-                  <button type="button" id="history-lookahead-200" class="pill-btn" role="radio" data-lookahead="200" aria-checked="false" data-i18n="+200 million years">+200 million years</button>
-                  <button type="button" id="history-lookahead-400" class="pill-btn" role="radio" data-lookahead="400" aria-checked="false" data-i18n="+400 million years">+400 million years</button>
+                  <button type="button" id="history-lookahead-0" class="pill-btn" role="radio" data-lookahead="0" aria-checked="true" data-i18n="Present" data-i18n-attrs="title" title="Stop the plate simulation at the present day.">Present</button>
+                  <button type="button" id="history-lookahead-100" class="pill-btn" role="radio" data-lookahead="100" aria-checked="false" data-i18n="+100 million years" data-i18n-attrs="title" title="Runs on past the present, to show where plates go next.">+100 million years</button>
+                  <button type="button" id="history-lookahead-200" class="pill-btn" role="radio" data-lookahead="200" aria-checked="false" data-i18n="+200 million years" data-i18n-attrs="title" title="Runs on past the present, to show where plates go next.">+200 million years</button>
+                  <button type="button" id="history-lookahead-400" class="pill-btn" role="radio" data-lookahead="400" aria-checked="false" data-i18n="+400 million years" data-i18n-attrs="title" title="Runs on past the present, to show where plates go next.">+400 million years</button>
                 </div>
                 <small data-i18n="Runs on past the present, to show where plates go next.">Runs on past the present, to show where plates go next.</small>
               </div>
               <label class="brief-field"><span data-i18n="Timeline detail">Timeline detail</span>
-                <select id="history-resolution">
+                <select id="history-resolution" data-i18n-attrs="title" title="Choose the grid detail for the simulation. Finer grids take longer.">
                   <option value="120" data-i18n="Standard · faster">Standard · faster</option>
                   <option value="180" selected data-i18n="Detailed · sharper">Detailed · sharper</option>
                 </select>
@@ -5882,7 +5882,7 @@
               <details id="flat-world-night" class="flat-world-sculpt">
                 <summary data-i18n="Day &amp; night">Day &amp; night</summary>
                 <p class="side-note" data-i18n="Where it is night on the sheet at a month and hour, as the sun or suns stand.">Where it is night on the sheet at a month and hour, as the sun or suns stand.</p>
-                <label class="flat-night-toggle"><input id="flat-night-show" type="checkbox"> <span data-i18n="Show the night on the map">Show the night on the map</span></label>
+                <label class="flat-night-toggle"><input id="flat-night-show" type="checkbox" data-i18n-attrs="title" title="Shade the part of the map in darkness at the selected date and hour."> <span data-i18n="Show the night on the map">Show the night on the map</span></label>
                 <label><span data-i18n="Month">Month</span>
                   <input id="flat-night-month" type="range" min="0" max="11" step="1" value="0"></label>
                 <label><span data-i18n="Hour, by the north edge's clock">Hour, by the north edge's clock</span>
@@ -6112,7 +6112,7 @@
                   <div id="erosion-controls" class="erosion-controls"></div>
                   <div class="erosion-row">
                     <label><span data-i18n="Preview detail">Preview detail</span>
-                      <select id="erosion-divisor"></select>
+                      <select id="erosion-divisor" data-i18n-attrs="title" title="Choose the grid for the erosion preview. A coarser grid finishes sooner."></select>
                     </label>
                     <button type="button" id="btn-erosion-run" class="btn btn-ghost btn-sm" data-i18n="Preview erosion" data-i18n-attrs="title" title="Preview erosion on the saved ground and watch what it does, then apply it as a rebuild.">Preview erosion</button>
                   </div>
@@ -6180,7 +6180,7 @@
                     <div id="coast-lab-controls" class="coast-lab-controls"></div>
                     <div class="coast-lab-row">
                       <label><span data-i18n="Try detail">Try detail</span>
-                        <select id="coast-lab-divisor"></select>
+                        <select id="coast-lab-divisor" data-i18n-attrs="title" title="Choose the grid for the coastline preview. A coarser grid finishes sooner."></select>
                       </label>
                       <button type="button" id="btn-coast-lab-try" class="btn btn-ghost btn-sm" data-i18n="Try these settings" data-i18n-attrs="title" title="Preview how different coast settings would affect the saved shore.">Try these settings</button>
                     </div>
@@ -7371,7 +7371,7 @@
                     </label>
                     <label class="map-detail-control" for="map-style-select">
                       <span data-i18n="Map look">Map look</span>
-                      <select id="map-style-select" aria-describedby="map-style-note" disabled>
+                      <select id="map-style-select" aria-describedby="map-style-note" disabled data-i18n-attrs="title" title="Change the drawing style of the current map.">
                         <option value="natural" data-i18n="Natural">Natural</option>
                       </select>
                       <span id="map-style-swatches" class="map-style-swatches" aria-hidden="true"></span>
@@ -7439,7 +7439,7 @@
                     </fieldset>
                     <label class="map-detail-control" for="map-planet-palette-select">
                       <span data-i18n="Planet palette">Planet palette</span>
-                      <select id="map-planet-palette-select" disabled></select>
+                      <select id="map-planet-palette-select" disabled data-i18n-attrs="title" title="Change the colours used to depict the planet’s surface."></select>
                     </label>
                     <label class="map-detail-control" for="map-shallows-select"
                            title="How the sea beside a coast is coloured" data-i18n-attrs="title">
@@ -7519,7 +7519,7 @@
                             title="Open the map at the meridian whose cut crosses the least land, so the main continent stays whole" data-i18n="Centre on ocean" data-i18n-attrs="title">Centre on ocean</button>
                   </fieldset>
                   <!-- With the projection it applies to (UI audit 2.9). -->
-                  <label class="map-detail-control map-keep-view-control"><input type="checkbox" id="map-keep-view" checked><span data-i18n="Keep position between matching projections">Keep position between matching projections</span></label>
+                  <label class="map-detail-control map-keep-view-control"><input type="checkbox" id="map-keep-view" checked data-i18n-attrs="title" title="Keep the same part of the world in view when switching between compatible projections."><span data-i18n="Keep position between matching projections">Keep position between matching projections</span></label>
                   <label id="map-detail-control" class="map-detail-control" title="Map detail: how densely the open map is redrawn from the saved fields." data-i18n-attrs="title">
                     <span data-i18n="Detail">Detail</span>
                     <select id="map-detail-select" aria-label="Map detail" disabled data-i18n-attrs="aria-label">
@@ -7682,7 +7682,7 @@
               <p data-i18n="Local notes, pins and routes retain parent-world identities and longitude/latitude coordinates.">Local notes, pins and routes retain parent-world identities and longitude/latitude coordinates.</p>
             </div>
             <label class="travel-field"><span data-i18n="Working map">Working map</span>
-              <select id="region-project-select"><option value="" data-i18n="Create one from a close-up">Create one from a close-up</option></select>
+              <select id="region-project-select" data-i18n-attrs="title" title="Open a saved working map cut from this world."><option value="" data-i18n="Create one from a close-up">Create one from a close-up</option></select>
             </label>
             <div id="region-project-editor" class="hidden">
               <label class="travel-field"><span data-i18n="Title">Title</span>
@@ -9216,7 +9216,7 @@
               <select id="manuscript-book-select" aria-label="Book" data-i18n-attrs="aria-label"></select>
             </label>
             <div class="manuscript-book-actions">
-              <button type="button" id="manuscript-new-book" class="btn btn-ghost btn-sm" data-i18n="New book">New book</button>
+              <button type="button" id="manuscript-new-book" class="btn btn-ghost btn-sm" data-i18n="New book" data-i18n-attrs="title" title="Start a separate book in this world’s manuscript workspace.">New book</button>
               <button type="button" id="manuscript-import-book" class="btn btn-ghost btn-sm"
                       title="Chapters are split from the file's own breaks" data-i18n="Import book" data-i18n-attrs="title">Import book</button>
               <input id="manuscript-import-file" type="file" hidden
@@ -9263,7 +9263,7 @@
             <div class="manuscript-chapter-actions">
               <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block" data-i18n="＋ Add chapter">＋ Add chapter</button>
               <button type="button" id="manuscript-import-writing" class="btn btn-ghost btn-block"
- data-i18n="Import chapter">Import chapter</button>
+ data-i18n="Import chapter" data-i18n-attrs="title" title="Choose a file to bring its text into the manuscript as a chapter.">Import chapter</button>
             </div>
           </aside>
 

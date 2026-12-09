@@ -1073,6 +1073,7 @@
           render();
         }, 'btn btn-ghost btn-sm');
         tab.dataset.focus = `mode-${mode}`;
+        tab.dataset.tip = t('Edit {name} for this atlas plate.', {name: t(label)});
         tab.setAttribute('aria-pressed', String(view.mode === mode));
         tabs.appendChild(tab);
       });
@@ -1094,11 +1095,13 @@
         view.moved = {};
         await save({ plate: view.plate.stem, reset: true }, { reload: true });
       });
+      resetPlate.dataset.tip = t('Remove the custom edits from this plate.');
       resetPlate.disabled = !Object.keys(plateRow()).length;
       const redraw = button(t('Redraw this plate'), async () => {
         await view.saving;
         bridge.redrawAtlasPlates?.([view.plate.stem]);
       }, 'btn btn-primary btn-sm');
+      redraw.dataset.tip = t('Your edits are saved. Redraw this plate to put them on it, its exports and the bound atlas.');
       redraw.disabled = typeof bridge.redrawAtlasPlates !== 'function';
       actions.append(resetPlate, redraw);
       target.appendChild(actions);

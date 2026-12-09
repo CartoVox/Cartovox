@@ -82,7 +82,7 @@ def test_a_consequence_stands_even_when_explanations_are_folded(page):
     # Every search depth is said as a time (c2d053d7).
     options = page.locator('#brief-budget option')
     assert options.count() == page.locator('#brief-budget option[data-time]').count() == 6
-    assert page.get_attribute("#btn-roll-batch", "data-tip") is None
+    assert page.get_attribute("#btn-roll-batch", "data-tip") == "Score seeds against the brief"
     assert page.get_attribute("#btn-roll-batch", "aria-describedby") is None
 
 
