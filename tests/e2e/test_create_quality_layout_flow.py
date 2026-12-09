@@ -212,3 +212,32 @@ def test_opening_earth_from_start_puts_away_the_route_choices_until_closed(atlas
     earth.click()
     expect(chooser).to_be_visible()
     expect(chooser.locator('[data-route-choice=generate]')).to_be_visible()
+
+
+@pytest.mark.viewports("desktop", reason="the German Build field shares a docked window with the preview")
+def test_docked_flat_build_shows_the_whole_lore_choice(atlas_page):
+    from browser_helpers import ring_step
+    page = atlas_page.page
+    page.set_viewport_size({'width': 900, 'height': 720})
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    atlas_page.reload()
+    open_library_shape(page, 'flat')
+    dialog = page.locator('#flat-world-dialog')
+    ring_step(dialog, 'build')
+    _read_menu(page, dialog.locator('#flat-world-generated-lore'))
+
+
+@pytest.mark.viewports("desktop", reason="record a history and reopen it in a docked window")
+def test_docked_deep_time_shows_the_saved_run_description(atlas_page):
+    from test_deep_time_jobs_flow import _editor
+    page = _editor(atlas_page)
+    page.locator('#history-resolution').select_option('120')
+    page.locator('#history-duration').select_option('300')
+    page.locator('#btn-run-history').click()
+    expect(page.locator('#history-run-status')).to_contain_text('Recorded', timeout=90000)
+    page.set_viewport_size({'width': 900, 'height': 720})
+    page.evaluate("atlasAppSettings.set({appearance:{language:'de'}})")
+    expect(page.locator('html')).to_have_attribute('lang', 'de')
+    menu = page.locator('#history-saved')
+    _read_menu(page, menu)
+    expect(menu).to_be_in_viewport(ratio=1)

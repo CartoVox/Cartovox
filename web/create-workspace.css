@@ -6954,7 +6954,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
     gap: var(--space-3); align-items: start;
   }
-  .ring-steps .ringworld-brief fieldset { margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+  .ring-steps .ringworld-brief fieldset { margin: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
   .ring-steps .ringworld-brief fieldset > p { grid-column: 1 / -1; margin: 0; }
   .workshop-story textarea { width: 100%; box-sizing: border-box; resize: vertical; }
   .workshop-story > * + * { margin-top: var(--space-2); }
