@@ -41,12 +41,11 @@ def test_settlement_edit_from_a_section_keeps_all_its_fields_together(atlas_page
     editor = page.locator('.dossier-editor')
     expect(editor.locator('input[type=number][data-field]').first).to_have_attribute(
         'data-tip', 'Set the value this entry will show after saving.')
-    expect(editor.locator('[data-reset]').first).to_have_attribute(
-        'data-tip', 'Use the generated value again when you save.')
     for selector, effect in (('[data-close]', 'Close the editor and discard unsaved changes.'),
                              ('[type=submit]', 'Save the edited fields on this entry.')):
         expect(editor.locator(selector)).to_have_attribute('data-tip', effect)
     assert editor.locator('[data-edit-section="senses"]').get_attribute('open') is not None
+    group(editor, 'identity').get_by_label('Latitude', exact=True).fill('32')
     for key in ('market', 'armies', 'name', 'livelihood', 'foodways', 'people', 'story'):
         group(editor, key).get_by_label('Notes', exact=True).last.fill('Westhaven ' + key)
     group(editor, 'written').get_by_label('Known for', exact=True).fill('Carved portals')
@@ -55,6 +54,9 @@ def test_settlement_edit_from_a_section_keeps_all_its_fields_together(atlas_page
     expect(town).to_contain_text('Carved portals')
     for key in ('market', 'armies', 'name', 'livelihood', 'foodways', 'people', 'story'):
         expect(town.locator(f'[data-ms-section="{key}"]')).to_contain_text('Westhaven ' + key)
+    town.locator('header [data-dossier-edit]').first.click()
+    expect(editor.locator('[data-reset]').first).to_have_attribute(
+        'data-tip', 'Use the generated value again when you save.')
 
 
 @pytest.mark.viewports('desktop', reason='same editor reached from the realm and its quick edit')
