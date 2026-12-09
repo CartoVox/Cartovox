@@ -370,26 +370,31 @@
 .terrain-foundation-dialog :is(input, select) { min-width:0; max-width:100%; }
 .terrain-foundation-dialog .modal-actions { display:flex; flex-wrap:wrap; gap:var(--space-2); justify-content:flex-end; }
 
-#export-layers-dialog form { display: grid; gap: var(--space-3); }
-#export-layers-dialog fieldset {
+#import-export-page[open] { display: grid; gap: var(--space-3); }
+#import-export-page form { display: grid; gap: var(--space-3); }
+#import-export-page fieldset {
   min-inline-size: 0;
   margin: 0;
   padding: var(--space-2) var(--space-3) var(--space-3);
   border: 1px solid var(--line-strong);
   border-radius: var(--r);
 }
-#export-layers-dialog legend { padding-inline: var(--space-1); font-weight: 600; }
-#export-layers-dialog .side-note { margin-block: 0 var(--space-2); overflow-wrap: anywhere; }
+#import-export-page legend { padding-inline: var(--space-1); font-weight: 600; }
+#import-export-page .side-note { margin-block: 0 var(--space-2); overflow-wrap: anywhere; }
+#import-export-page h3 { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
 .export-layer-presets, .export-layer-options { display: grid; gap: var(--space-2); }
 .export-layer-presets { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
 .export-layer-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
-#export-layers-dialog button { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
-#export-layers-dialog [data-layer-preset][aria-pressed="true"] {
+#import-export-page :is(button, summary) { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; height: auto; }
+#import-export-page [data-layer-preset][aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--ink-inverse);
 }
-#export-layers-dialog label {
+#import-export-page details { min-inline-size: 0; }
+.import-export-kind { display: grid; gap: var(--space-1); min-inline-size: 0; }
+.import-export-open { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; height: auto; }
+#import-export-page label {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: var(--space-2);

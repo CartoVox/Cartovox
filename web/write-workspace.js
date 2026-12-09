@@ -53,7 +53,8 @@
     const BOOK_CONTROLS = Object.freeze([
       'manuscript-brew-toggle', 'manuscript-read-toggle', 'manuscript-outline-toggle',
       'manuscript-insights-toggle', 'manuscript-story-canvas',
-      'manuscript-rename-review', 'manuscript-refresh-maps', 'manuscript-export',
+      'manuscript-rename-review', 'manuscript-refresh-maps',
+      'btn-open-import-export-manuscript', 'manuscript-export',
     ]);
     /* Chapter tools, first half: what can be done to the chapter being
        written. These were only at the foot of the Chapter panel, which had

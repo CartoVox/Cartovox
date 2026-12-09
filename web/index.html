@@ -2005,6 +2005,7 @@
                               data-tip="Saves the whole Create sheet, not just these settings" data-i18n-attrs="data-tip" data-i18n="Save as recipe">Save as recipe</button>
                       <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm"
                               data-tip="A recipe exported from Create or from a saved world" data-i18n-attrs="data-tip" data-i18n="Import from file">Import from file</button>
+                      <button type="button" class="btn btn-ghost btn-sm import-export-open" id="btn-open-import-export-recipe" data-open-import-export="recipe" data-i18n="Import and export">Import and export</button>
                       <button id="btn-settings-export-recipe" class="btn btn-ghost btn-sm" hidden data-i18n="Export recipe">Export recipe</button>
                       <button id="btn-settings-delete-recipe" class="btn btn-danger btn-sm action-apart" hidden data-i18n="Delete this recipe">Delete this recipe</button>
                       <input type="file" id="settings-recipe-file" accept="application/json,.json"
@@ -7730,6 +7731,7 @@
             <div class="side-head">
               <span class="eyebrow" data-i18n="Illustrated atlas">Illustrated atlas</span>
               <h2 data-i18n="Atlas">Atlas</h2>
+              <button type="button" class="btn btn-ghost btn-sm import-export-open" id="btn-open-import-export-atlas" data-open-import-export="atlas" data-i18n="Import and export">Import and export</button>
             </div>
             <div id="atlas-collections" class="atlas-collections" role="tablist" aria-label="Atlas collections" data-i18n-attrs="aria-label">
               <!-- A region world's own plates lead its atlas (region_atlas.py). -->
@@ -8839,6 +8841,7 @@
                 <ul class="toc-list">
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-arms" data-i18n="Arms">Arms</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-flags" data-i18n="Flag maker">Flag maker</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm import-export-open" id="btn-open-import-export-arms" data-open-import-export="arms flags" data-i18n="Import and export">Import and export</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-dynasty" data-i18n="Dynasty &amp; succession">Dynasty &amp; succession</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-token-composer" data-i18n="Token &amp; medallion composer">Token &amp; medallion composer</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-lineages" data-i18n="Religion &amp; language trees">Religion &amp; language trees</button></li>
@@ -9085,6 +9088,7 @@
                 <button id="btn-export-ellipsus" class="btn btn-ghost btn-block" data-i18n="Ellipsus transfer (.zip)">
                   <svg class="icon"><use href="#i-download"/></svg> Ellipsus transfer (.zip)
                 </button>
+                <button type="button" class="btn btn-ghost btn-sm import-export-open" id="btn-open-import-export-writing" data-open-import-export="obsidian scrivener ellipsus" data-i18n="Import and export">Import and export</button>
                 <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block" data-i18n="Realm handbooks (.zip)">
                   <svg class="icon"><use href="#i-download"/></svg> Realm handbooks (.zip)
                 </button>
@@ -9149,6 +9153,7 @@
               <button type="button" id="manuscript-story-canvas" class="btn btn-ghost btn-sm" data-open-story-canvas="write" title="Plot on an endless board: characters, places and notes tied with red string" data-i18n="Story canvas" data-i18n-attrs="title">Story canvas</button>
               <button type="button" id="manuscript-rename-review" class="btn btn-ghost btn-sm" title="Every renamed place in every chapter of every book, to change in one step" data-i18n="Renamed places" data-i18n-attrs="title">Renamed places</button>
               <button type="button" id="manuscript-refresh-maps" class="btn btn-ghost btn-sm" title="Draw the maps your chapters embed again where the world has changed since" data-i18n="Refresh embedded maps" data-i18n-attrs="title">Refresh embedded maps</button>
+              <button type="button" class="btn btn-ghost btn-sm import-export-open" id="btn-open-import-export-manuscript" data-open-import-export="manuscript" data-i18n="Import and export">Import and export</button>
               <select id="manuscript-export" class="manuscript-history manuscript-export" aria-label="Export the book" disabled data-i18n-attrs="aria-label">
                 <option value="" data-i18n="Export book">Export book</option>
                 <option value="docx" data-i18n="Word document (.docx)">Word document (.docx)</option>
@@ -12939,12 +12944,13 @@
       </div>
     </form>
   </dialog>
-  <dialog id="export-layers-dialog" class="terrain-foundation-dialog" aria-labelledby="export-layers-title">
+  <dialog id="import-export-page" class="terrain-foundation-dialog" aria-labelledby="import-export-title">
     <header class="panel-title-row">
-      <h3 id="export-layers-title" data-i18n="Layer ZIP">Layer ZIP</h3>
+      <h3 id="import-export-title" data-i18n="Import and export">Import and export</h3>
       <button type="button" id="export-layers-close" class="icon-btn" data-panel-close
               aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
     </header>
+    <p class="side-note" data-keep-note data-i18n="Tick what this export should include. A destination selects the layers. Export writes the same files as before.">Tick what this export should include. A destination selects the layers. Export writes the same files as before.</p>
     <form id="export-layers-form">
       <fieldset>
         <legend data-i18n="Destination">Destination</legend>
@@ -12958,6 +12964,7 @@
       <fieldset aria-describedby="export-layers-grid-note">
         <legend data-i18n="Map layers">Map layers</legend>
         <p id="export-layers-grid-note" class="side-note" data-i18n="Layers match the saved world grid. The ZIP lists any layers that are unavailable.">Layers match the saved world grid. The ZIP lists any layers that are unavailable.</p>
+        <p id="import-export-why-layers" class="side-note" data-keep-note data-i18n="Layers are aligned pictures of the saved grid. They are not the world's own arrays. The project backup is the copy that returns.">Layers are aligned pictures of the saved grid. They are not the world's own arrays. The project backup is the copy that returns.</p>
         <div class="export-layer-options">
           <label><input type="checkbox" name="layer" value="heightmap"><span data-i18n="16-bit heightmap with scale">16-bit heightmap with scale</span></label>
           <label><input type="checkbox" name="layer" value="land"><span data-i18n="Land mask">Land mask</span></label>
@@ -12972,10 +12979,81 @@
           <label><input type="checkbox" name="layer" value="hillshade"><span data-i18n="Hillshade overlay">Hillshade overlay</span></label>
         </div>
       </fieldset>
-      <div class="modal-actions">
-        <button type="submit" id="export-layers-download" class="btn btn-primary" data-i18n="Download ZIP" disabled>Download ZIP</button>
-      </div>
     </form>
+    <fieldset id="import-export-kinds">
+      <legend data-i18n="Also include">Also include</legend>
+      <p id="import-export-why-other" class="side-note" data-keep-note data-i18n="A file for another program. It cannot be read back as this world. The project backup is the copy that returns.">A file for another program. It cannot be read back as this world. The project backup is the copy that returns.</p>
+      <p id="import-export-why-height" class="side-note" data-keep-note data-i18n="A height picture, not the world's height grid. Import a heightfield from Create starts a new world.">A height picture, not the world's height grid. Import a heightfield from Create starts a new world.</p>
+      <p id="import-export-why-rebuild" class="side-note" data-keep-note data-i18n="The simulator's own pack. Bring the world back with the project backup.">The simulator's own pack. Bring the world back with the project backup.</p>
+      <p id="import-export-why-seasonal" class="side-note" data-keep-note data-i18n="Twelve painted months. The pictures do not hold the climate grids.">Twelve painted months. The pictures do not hold the climate grids.</p>
+      <p id="import-export-why-vector" class="side-note" data-keep-note data-i18n="A drawing of the map. It does not hold the height, climate or names as data.">A drawing of the map. It does not hold the height, climate or names as data.</p>
+      <p id="import-export-why-atlas" class="side-note" data-keep-note data-i18n="A bound book of the plates. The plates stay in the world. The PDF is not read back.">A bound book of the plates. The plates stay in the world. The PDF is not read back.</p>
+      <p id="import-export-why-book" class="side-note" data-keep-note data-i18n="A finished book. Word, Markdown and Scrivener come back through Import book.">A finished book. Word, Markdown and Scrivener come back through Import book.</p>
+      <p id="import-export-why-blazon" class="side-note" data-keep-note data-i18n="The picture import replaces the picture. It does not rebuild the blazon.">The picture import replaces the picture. It does not rebuild the blazon.</p>
+      <div class="export-layer-options">
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="project" data-export-button="btn-dl-project-backup"><span data-i18n="Project backup">Project backup</span></label><button type="button" class="text-btn" data-import-target="btn-import-project" data-i18n="Import project backup">Import project backup</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="obsidian" data-export-button="btn-export-obsidian-zip"><span data-i18n="Illustrated Obsidian vault (.zip)">Illustrated Obsidian vault (.zip)</span></label><button type="button" class="text-btn" data-import-target="btn-vault-sync-zip" data-i18n="Choose .zip">Choose .zip</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="scrivener" data-export-button="btn-export-scrivener"><span data-i18n="Scrivener transfer (.zip)">Scrivener transfer (.zip)</span></label><button type="button" class="text-btn" data-import-target="btn-import-writing" data-import-source="scrivener" data-i18n="Choose file">Choose file</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="ellipsus" data-export-button="btn-export-ellipsus"><span data-i18n="Ellipsus transfer (.zip)">Ellipsus transfer (.zip)</span></label><button type="button" class="text-btn" data-import-target="btn-import-writing" data-import-source="ellipsus" data-i18n="Choose file">Choose file</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="lexicon" data-export-url="/api/worlds/{id}/export/lexicon?format=csv"><span data-i18n="Lexicon">Lexicon</span></label><button type="button" class="text-btn" data-import-selector=".codex-nav-link[data-view='lexicon']" data-i18n="Import dictionary">Import dictionary</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="recipe" data-export-recipe="true"><span data-i18n="World recipe">World recipe</span></label><button type="button" class="text-btn" data-import-target="btn-settings-import-recipe" data-i18n="Import from file">Import from file</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="manuscript" data-export-focus="manuscript-export" aria-describedby="import-export-why-book"><span data-i18n="Manuscript">Manuscript</span></label><button type="button" class="text-btn" data-import-target="manuscript-import-book" data-i18n="Import book">Import book</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="arms" data-export-button="btn-open-arms" data-export-setup="true" aria-describedby="import-export-why-blazon"><span data-i18n="Arms">Arms</span></label><button type="button" class="text-btn" data-import-target="btn-open-arms" data-i18n="Import a picture">Import a picture</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="flags" data-export-button="btn-open-flags" data-export-setup="true" aria-describedby="import-export-why-blazon"><span data-i18n="Flag maker">Flag maker</span></label><button type="button" class="text-btn" data-import-target="btn-open-flags" data-i18n="Import a picture">Import a picture</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="style" data-export-button="btn-dl-style-pack" data-export-setup="true"><span data-i18n="Style pack">Style pack</span></label><button type="button" class="text-btn" data-import-target="btn-dl-style-pack" data-i18n="Import">Import</button></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="seasonal" data-export-button="btn-dl-seasonal-plates" data-export-setup="true" aria-describedby="import-export-why-seasonal"><span data-i18n="Seasonal plates">Seasonal plates</span></label></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="vector" data-export-button="btn-dl-vector-map" data-export-setup="true" aria-describedby="import-export-why-vector"><span data-i18n="Vector map">Vector map</span></label></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="svg" data-export-button="btn-dl-svg" aria-describedby="import-export-why-vector"><span data-i18n="Vector map, quick">Vector map, quick</span></label></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="atlas" data-export-button="btn-dl-atlas-pdf" data-export-setup="true" aria-describedby="import-export-why-atlas"><span data-i18n="Bound atlas">Bound atlas</span></label></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="large" data-export-button="btn-dl-large-map" data-export-setup="true" aria-describedby="import-export-why-other"><span data-i18n="Large map">Large map</span></label></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="heightmap" data-export-button="btn-dl-heightmap-16" aria-describedby="import-export-why-height"><span data-i18n="Heightmap, 16-bit">Heightmap, 16-bit</span></label></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="rebuild" data-export-button="btn-dl-rebuild-map" aria-describedby="import-export-why-rebuild"><span data-i18n="Rebuild map">Rebuild map</span></label></div>
+        <div class="import-export-kind"><label><input type="checkbox" data-kind="scientific" data-export-button="btn-dl-scientific-zip" aria-describedby="import-export-why-other"><span data-i18n="Scientific rasters">Scientific rasters</span></label></div>
+      </div>
+    </fieldset>
+    <details id="import-export-more">
+      <summary data-i18n="All formats">All formats</summary>
+      <div class="export-layer-options">
+        <label><input type="checkbox" data-kind="sea" data-export-button="btn-dl-sea-chart" data-export-setup="true" aria-describedby="import-export-why-vector"><span data-i18n="Sea chart poster">Sea chart poster</span></label>
+        <label><input type="checkbox" data-kind="website" data-export-button="btn-dl-world-website" aria-describedby="import-export-why-other"><span data-i18n="World website">World website</span></label>
+        <label><input type="checkbox" data-kind="bible" data-export-button="btn-dl-world-bible" data-export-setup="true" aria-describedby="import-export-why-other"><span data-i18n="World Bible">World Bible</span></label>
+        <label><input type="checkbox" data-kind="turntable" data-export-button="btn-dl-planet-turntable" data-export-setup="true" aria-describedby="import-export-why-other"><span data-i18n="Spinning globe">Spinning globe</span></label>
+        <label><input type="checkbox" data-kind="hexcrawl" data-export-button="btn-dl-hexcrawl" data-export-setup="true" aria-describedby="import-export-why-other"><span data-i18n="Hexcrawl">Hexcrawl</span></label>
+        <label><input type="checkbox" data-kind="foundry" data-export-button="btn-dl-foundry-module" aria-describedby="import-export-why-other"><span data-i18n="Foundry module">Foundry module</span></label>
+        <label><input type="checkbox" data-kind="fgu" data-export-button="btn-dl-fgu-module" aria-describedby="import-export-why-other"><span data-i18n="Fantasy Grounds module">Fantasy Grounds module</span></label>
+        <label><input type="checkbox" data-kind="owlbear" data-export-button="btn-dl-owlbear-pack" aria-describedby="import-export-why-other"><span data-i18n="Owlbear Rodeo pack">Owlbear Rodeo pack</span></label>
+        <label><input type="checkbox" data-kind="roll20" data-export-button="btn-dl-roll20-pack" aria-describedby="import-export-why-other"><span data-i18n="Roll20 pack">Roll20 pack</span></label>
+        <label><input type="checkbox" data-kind="gpkg" data-export-button="btn-dl-gpkg" aria-describedby="import-export-why-other"><span data-i18n="GeoPackage">GeoPackage</span></label>
+        <label><input type="checkbox" data-kind="geojson" data-export-button="btn-dl-geojson" aria-describedby="import-export-why-other"><span data-i18n="GeoJSON">GeoJSON</span></label>
+        <label><input type="checkbox" data-kind="kml" data-export-button="btn-dl-kml" aria-describedby="import-export-why-other"><span data-i18n="KML">KML</span></label>
+        <label><input type="checkbox" data-kind="mbtiles" data-export-button="btn-dl-mbtiles" aria-describedby="import-export-why-other"><span data-i18n="MBTiles">MBTiles</span></label>
+        <label><input type="checkbox" data-kind="xyz" data-export-button="btn-dl-xyz-tiles" aria-describedby="import-export-why-other"><span data-i18n="XYZ tiles">XYZ tiles</span></label>
+        <label><input type="checkbox" data-kind="mappack" data-export-button="btn-dl-map-pack" aria-describedby="import-export-why-other"><span data-i18n="Map pack">Map pack</span></label>
+        <label><input type="checkbox" data-kind="terrain" data-export-button="btn-dl-terrain-kit" aria-describedby="import-export-why-other"><span data-i18n="Terrain kit">Terrain kit</span></label>
+        <label><input type="checkbox" data-kind="engine" data-export-button="btn-dl-engine-pack" data-export-setup="true" aria-describedby="import-export-why-other"><span data-i18n="Game engine pack">Game engine pack</span></label>
+        <label><input type="checkbox" data-kind="glb" data-export-button="btn-dl-glb" aria-describedby="import-export-why-other"><span data-i18n="Terrain, glTF">Terrain, glTF</span></label>
+        <label><input type="checkbox" data-kind="obj" data-export-button="btn-dl-obj" aria-describedby="import-export-why-other"><span data-i18n="Terrain, OBJ">Terrain, OBJ</span></label>
+        <label><input type="checkbox" data-kind="stl" data-export-button="btn-dl-stl" aria-describedby="import-export-why-other"><span data-i18n="Terrain, STL">Terrain, STL</span></label>
+        <label><input type="checkbox" data-kind="printstl" data-export-button="btn-dl-print-stl" data-export-setup="true" aria-describedby="import-export-why-other"><span data-i18n="Printable terrain or globe">Printable terrain or globe</span></label>
+        <label><input type="checkbox" data-kind="printtiles" data-export-button="btn-dl-print-tiles" data-export-setup="true" aria-describedby="import-export-why-other"><span data-i18n="Interlocking map tiles">Interlocking map tiles</span></label>
+        <label><input type="checkbox" data-kind="vectorzip" data-export-button="btn-dl-vector-zip" aria-describedby="import-export-why-vector"><span data-i18n="Vector bundle">Vector bundle</span></label>
+        <label><input type="checkbox" data-kind="polyhedral" data-export-button="btn-dl-polyhedral-map" data-export-setup="true" aria-describedby="import-export-why-vector"><span data-i18n="Polyhedral world map">Polyhedral world map</span></label>
+        <label><input type="checkbox" data-kind="gores" data-export-button="btn-dl-globe-gores" data-export-setup="true" aria-describedby="import-export-why-vector"><span data-i18n="Paper globe gores">Paper globe gores</span></label>
+        <label><input type="checkbox" data-kind="schematic" data-export-button="btn-dl-schematic-map" data-export-setup="true" aria-describedby="import-export-why-vector"><span data-i18n="Schematic network map">Schematic network map</span></label>
+        <label><input type="checkbox" data-kind="interactive" data-export-button="btn-dl-interactive" aria-describedby="import-export-why-other"><span data-i18n="Interactive map">Interactive map</span></label>
+        <label><input type="checkbox" data-kind="offline" data-export-button="btn-dl-offline-web-map" aria-describedby="import-export-why-other"><span data-i18n="Web map">Web map</span></label>
+        <label><input type="checkbox" data-kind="playerweb" data-export-button="btn-dl-player-web-map" aria-describedby="import-export-why-other"><span data-i18n="Web map for players">Web map for players</span></label>
+        <label><input type="checkbox" data-kind="props" data-export-button="btn-dl-props" aria-describedby="import-export-why-other"><span data-i18n="Props">Props</span></label>
+        <label><input type="checkbox" data-kind="treasure" data-export-button="btn-dl-treasure-map" aria-describedby="import-export-why-other"><span data-i18n="Treasure map">Treasure map</span></label>
+        <label><input type="checkbox" data-kind="gmscreen" data-export-button="btn-dl-gm-screen" aria-describedby="import-export-why-other"><span data-i18n="GM screen">GM screen</span></label>
+        <label><input type="checkbox" data-kind="standees" data-export-button="btn-dl-standees" aria-describedby="import-export-why-other"><span data-i18n="Standees">Standees</span></label>
+      </div>
+    </details>
+    <p class="side-note" data-keep-note data-i18n="Heavy exports still ask for a size and quote time and memory before they start. When several of them are ticked, Export opens the first one.">Heavy exports still ask for a size and quote time and memory before they start. When several of them are ticked, Export opens the first one.</p>
+    <div class="modal-actions">
+      <button type="submit" form="export-layers-form" id="export-layers-download" class="btn btn-primary" data-i18n="Export" disabled>Export</button>
+    </div>
+    <button type="button" id="import-export-world-recipe" data-ui-action="export-world-recipe" hidden data-i18n="Export">Export</button>
   </dialog>
   <dialog id="seasonal-plates-dialog" class="terrain-foundation-dialog" aria-labelledby="seasonal-plates-title">
     <header class="panel-title-row">
@@ -12984,6 +13062,7 @@
               aria-label="Close" data-i18n-attrs="aria-label">&times;</button>
     </header>
     <p class="side-note" data-keep-note data-i18n="Twelve monthly satellite-look plates and a looping GIF from this world’s simulated seasons: snow cover, ground wetness, sea ice and vegetation greening lagged by about six weeks.">Twelve monthly satellite-look plates and a looping GIF from this world’s simulated seasons: snow cover, ground wetness, sea ice and vegetation greening lagged by about six weeks.</p>
+    <button type="button" class="text-btn import-export-open" id="btn-open-import-export-seasonal" data-open-import-export="seasonal" data-i18n="Import and export">Import and export</button>
     <p id="seasonal-plates-steady-note" class="side-note seasonal-plates-notice" data-keep-note hidden></p>
     <form id="seasonal-plates-form">
       <div class="seasonal-plates-controls">
@@ -14025,6 +14104,8 @@
   <script src="map-sketches.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-view-picture.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-first-frame.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="import-export-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="import-export-page.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-exports.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="custom-biomes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="advanced-settings.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>

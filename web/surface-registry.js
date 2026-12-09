@@ -81,6 +81,7 @@
       ['export', 'Export']]) {
       add('mode', key, MAP, label);
     }
+    add('panel', 'import-export-page', 'mode:export', 'Import and export', { element: 'import-export-page' });
     add('panel', 'map-dock', MAP, 'Map dock', { element: null });
     add('panel', 'map-viewport', MAP, 'World map', { element: 'map-viewport' });
     // Built by world-workspace.js at boot, so it has no markup.

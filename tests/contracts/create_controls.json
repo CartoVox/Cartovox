@@ -131,6 +131,7 @@
       "btn-mountain-sketch-mini": "NESTED:brief-tab-land",
       "btn-open-celestial-advanced": "NESTED:celestial-designer",
       "btn-open-compare": "MODE:candidates",
+      "btn-open-import-export-recipe": "NESTED:brief-tab-advanced",
       "btn-quick-preview": "MODE:build",
       "btn-region-back-to-candidates": "MODE:region",
       "btn-region-back-to-describe": "MODE:region",

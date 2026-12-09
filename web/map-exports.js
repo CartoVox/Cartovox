@@ -462,14 +462,34 @@
         listen(node('btn-dl-heightmap-bed'), 'click', event => exportHeightmap(event, 16, 'bed'));
         listen(node('btn-dl-layer-zip'), 'click', showLayerExport);
         listen(node('btn-dl-seasonal-plates'), 'click', openSeasonalPlates);
-        const layerDialog = node('export-layers-dialog');
-        listen(layerDialog, 'close', () => node('btn-export-dropdown')?.focus());
+        const layerDialog = node('import-export-page');
+        listen(layerDialog, 'close', () => {
+          const back = layerDialog?.dataset?.returnFocus;
+          (back && node(back) || node('btn-export-dropdown'))?.focus?.();
+        });
         listen(node('export-layers-close'), 'click', () => layerDialog.close());
         for (const preset of layerDialog?.querySelectorAll('[data-layer-preset]') || []) {
           listen(preset, 'click', () => applyLayerPreset(preset.dataset.layerPreset));
         }
         listen(node('export-layers-form'), 'change', syncLayerExport);
+        listen(layerDialog, 'change', syncLayerExport);
         listen(node('export-layers-form'), 'submit', downloadLayers);
+        listen(doc, 'click', event => {
+          const opener = event.target?.closest?.('[data-open-import-export]');
+          if (!opener) return;
+          event.preventDefault();
+          if (!requireWorld(t('Open a saved world first.'),
+            t('Open or generate a saved world before exporting its terrain.'))) return;
+          closeMenu();
+          if (doc.querySelectorAll) {
+            for (const other of doc.querySelectorAll('dialog[open]')) other.close();
+          }
+          const ticks = (opener.getAttribute('data-open-import-export') || '').split(/\s+/).filter(Boolean);
+          globalThis.AtlasImportExport?.open?.({
+            ticks, clearLayers: true, returnFocus: opener.id || '',
+          });
+        });
+        globalThis.AtlasImportExportWorld = () => state.activeWorldId || '';
         listen(node('btn-dl-tectonics'), 'click', downloadTectonics);
         listen(node('btn-dl-orbit'), 'click', downloadOrbit);
         listen(node('btn-dl-health'), 'click', downloadHealth);
@@ -964,7 +984,13 @@
       }
 
       function layerChoices() {
-        return [...node('export-layers-form').querySelectorAll('input[name="layer"]')];
+        const form = node('export-layers-form');
+        return form?.querySelectorAll ? [...form.querySelectorAll('input[name="layer"]')] : [];
+      }
+
+      function kindChoices() {
+        const host = node('import-export-page');
+        return host?.querySelectorAll ? [...host.querySelectorAll('input[data-kind]')] : [];
       }
 
       function applyLayerPreset(preset) {
@@ -975,24 +1001,31 @@
 
       function syncLayerExport() {
         const choices = layerChoices();
-        for (const button of node('export-layers-dialog').querySelectorAll('[data-layer-preset]')) {
+        const dialog = node('import-export-page');
+        for (const button of dialog?.querySelectorAll?.('[data-layer-preset]') || []) {
           const preset = button.dataset.layerPreset;
           const layers = LAYER_PRESETS[preset];
           const matches = choices.every(input => input.checked === (preset === 'files' || layers.includes(input.value)));
           button.setAttribute('aria-pressed', String(matches));
         }
-        node('export-layers-download').disabled = !choices.some(input => input.checked);
+        const download = node('export-layers-download');
+        if (download) download.disabled = !choices.some(input => input.checked)
+          && !kindChoices().some(input => input.checked);
       }
 
       function showLayerExport(event) {
         event.preventDefault();
         if (!requireWorld(t('This world has no saved terrain to export'),
           t('Open or generate a saved world before exporting its terrain.'))) return;
-        const dialog = node('export-layers-dialog');
-        if (dialog.open) return;
+        const dialog = node('import-export-page');
+        if (dialog?.open) return;
         closeMenu();
+        if (globalThis.AtlasImportExport?.open) {
+          globalThis.AtlasImportExport.open({ preset: 'files' });
+          return;
+        }
         applyLayerPreset('files');
-        dialog.showModal();
+        dialog?.showModal?.();
       }
 
       function openSeasonalPlates(event) {
@@ -1015,7 +1048,7 @@
         const worldId = state.activeWorldId;
         const query = new URLSearchParams(new FormData(event.currentTarget));
         if (!worldId || !query.has('layer')) return;
-        node('export-layers-dialog').close();
+        node('import-export-page').close();
         node('btn-export-dropdown')?.focus({ preventScroll: true });
         return exportWork('the layer ZIP', () => openExternal(
           `/api/worlds/${encodeURIComponent(worldId)}/export/layers?${query}`, '_blank'));
