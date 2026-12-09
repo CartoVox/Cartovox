@@ -57,6 +57,8 @@ def main():
     parser.add_argument("tree", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--planet", action="store_true", help="build and hash a real source globe")
+    parser.add_argument("--max-width", type=int, default=0,
+                        help="cap a ring build's grid width (a proof may run at 240 or less)")
     args = parser.parse_args()
     sys.path.insert(0, str(args.tree.resolve(strict=True)))
     args.output.mkdir(parents=True, exist_ok=False)
@@ -87,6 +89,9 @@ def main():
         request = generate_body(dict(kind="ringworld", settings=settings, seed=761, detail="sketch"))
         cfg = compose(None, None, request["overrides"], preset=request["preset"])["config"]
         cfg, _ = enforce_studio_quality(replace(cfg, seed=request["seed"], out_dir=name), tier=request["tier"])
+        if args.max_width and cfg.width > args.max_width:
+            cfg = replace(cfg, width=args.max_width,
+                          height=max(60, round(cfg.height * args.max_width / cfg.width)))
         for stage in ("build", "rebuild"):
             if stage == "rebuild":
                 cfg, _ = load_saved_config(json.loads((Path(name) / "world_config.json").read_text()))
