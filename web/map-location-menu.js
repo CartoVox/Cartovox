@@ -20,7 +20,7 @@
       const revision = state.activeWorldData?.active_revision || 'legacy';
       const current = local()?.current();
       const region = current?.region ? current.region + ':' + current.level : null;
-      const pin = {id: 'edit_town_' + win.crypto.randomUUID(), name: t('Town'), kind: 'Town',
+      const pin = {id: 'edit_town_' + win.AtlasSculptPreview.newEditId().slice(5), name: t('Town'), kind: 'Town',
         town_site: true, lat: point.lat, lon: point.lon};
       let saved = false;
       opener = focus;
@@ -28,10 +28,18 @@
       menu = panel;
       panel.className = 'map-location-menu';
       panel.setAttribute('role', 'menu');
+      panel.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          close(true);
+        }
+      });
       const action = doc.createElement('button');
       action.type = 'button';
       action.setAttribute('role', 'menuitem');
-      action.textContent = t('New location here');
+      action.dataset.i18n = 'New location here';
+      action.textContent = t(action.dataset.i18n);
       panel.append(action);
       (doc.fullscreenElement || doc.body).append(panel);
       const bounds = panel.getBoundingClientRect();
@@ -43,7 +51,7 @@
         action.disabled = true;
         try {
           if (!saved) {
-            const response = await win.fetch('/api/worlds/' + encodeURIComponent(world) + '/story-pins', {
+            const response = await win.fetch(`/api/worlds/${encodeURIComponent(world)}/story-pins`, {
               method: 'PATCH', headers: {'Content-Type': 'application/json'},
               body: JSON.stringify({active_revision: revision, pin}),
             });
@@ -79,15 +87,12 @@
     listen(viewport, 'keydown', event => {
       if (event.target !== viewport && event.target.id !== 'continent-canvas') return;
       if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) return;
-      const box = viewport.getBoundingClientRect();
+      const box = event.target.getBoundingClientRect();
       event.preventDefault();
       pointer({clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, preventDefault() {}});
     });
     listen(doc, 'pointerdown', event => { if (menu && !menu.contains(event.target)) close(); }, true);
     listen(doc, 'focusin', event => { if (menu && !menu.contains(event.target)) close(); });
-    listen(doc, 'keydown', event => {
-      if (menu && event.key === 'Escape') { event.preventDefault(); close(true); }
-    });
     listen(win, 'resize', () => close());
     return {show, pointer, released, close};
   }

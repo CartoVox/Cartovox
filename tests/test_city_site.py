@@ -272,6 +272,14 @@ def test_a_town_on_a_region_map_is_sited_on_the_regions_ground(tmp_path, small_l
     named = cs.city_site(str(world), world.name, 't1', extent_m=3000, cell_m=10, region=f'{rid}:standard')
     # Named, the town stands where the region map's own record of it does.
     assert named['site']['region_id'] == f'{rid}:standard' and named['fidelity']['finest_source'] == 'region:standard'
+    # A newly marked town has no generated place record on this region.
+    # Its own coordinates select the fine cell without snapping to a town or river.
+    from world.override import add_story_pin
+    town = add_story_pin(str(world), {'id': 'edit_town_regiontest', 'name': 'Newport', 'kind': 'Town',
+                                     'lat': 2.1, 'lon': 179.25, 'town_site': True})
+    marked = cs.city_site(str(world), world.name, town['id'], extent_m=3000, cell_m=10, region=f'{rid}:standard')
+    assert marked['site']['lonlat'] == [town['lon'], town['lat']]
+    assert marked['fidelity']['finest_source'] == 'region:standard'
     assert seconds < 20
 
 

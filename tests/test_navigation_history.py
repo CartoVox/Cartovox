@@ -12,6 +12,10 @@ def test_back_trail_tracks_distinct_routes_and_forgets_dismissed_dialogs():
       assert.equal(s.previous(), undefined);
       s.visit(ring); s.visit({...ring,step:'light'});
       assert.deepEqual(s.previous(),ring);
+      s.visit({tab:'archive',dialog:'name'}, id => id === 'ring');
+      assert.equal(s.previous().step, 'light');
+      s.visit({...ring,step:'light'});
+      assert.deepEqual(s.previous(),ring);
       s.arrive(ring);
       assert.deepEqual(s.previous(), home);
       s.visit(home); s.visit(world); s.visit({...world,world:'b'});

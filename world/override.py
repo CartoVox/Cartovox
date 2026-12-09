@@ -183,8 +183,6 @@ def add_story_pin(world_dir: str, raw: Any) -> Dict[str, Any]:
         if len(name if key == "name" else words[key]) > limit:
             raise ValueError(f"A story pin's {key} is at most {limit} characters")
     overrides = get_world_overrides(world_dir)
-    if any(str(row.get("id")) == pin_id for row in overrides.get("custom_pois") or []):
-        raise ValueError("That story pin is already saved")
     record = {
         "id": pin_id, "name": name, "lat": lat, "lon": lon,
         "kind": words["kind"] or "Landmark",
@@ -196,6 +194,12 @@ def add_story_pin(world_dir: str, raw: Any) -> Dict[str, Any]:
     # The symbol and colour it is drawn with (world/pin_icons.py), if chosen.
     record.update(_pin_style(raw.get("icon"), raw.get("colour")))
     pin = normalise_operation("custom_pois", record, len(overrides.get("custom_pois") or []))
+    for existing in overrides.get("custom_pois") or []:
+        if existing.get("id") == pin_id:
+            # Retrying the same town after a lost response opens its original plan.
+            if pin.get("town_site") and all(existing.get(key) == value for key, value in record.items()):
+                return existing
+            raise ValueError("That story pin is already saved")
     overrides.setdefault("custom_pois", []).append(pin)
     save_world_overrides(world_dir, overrides)
     return pin

@@ -85,7 +85,7 @@ def _records(folder, features=None):
         key = 'point_' + hashlib.sha256(repr(identity).encode()).hexdigest()[:16]
         rows.append({**props, 'id': key, 'name': name, 'lat': coords[1], 'lon': coords[0], 'tier': 'Village' if 'village' in kind else 'Settlement', 'source_group': 'world_features'})
     for pin in _json(folder, 'overrides.json', {}).get('custom_pois', []):
-        if pin.get('town_site') and pin.get('enabled', True):
+        if isinstance(pin, dict) and pin.get('town_site') and pin.get('enabled', True):
             rows.append({**pin, 'tier': 'Town', 'source_group': 'author_sites'})
     return summary, rows
 
@@ -867,7 +867,7 @@ def settlement_context(folder, world_id, settlement_id, season='annual', region=
     # channel's width short); the plans clear the channel off the market from there.
     onto = river.get('in_cell') if river and evidence.get('is_river') else None
     bank = _local_river_width({'discharge_mean_m3s': river.get('discharge_m3s')}) / 2 if onto else 0
-    if onto and math.hypot(*onto) > bank + 1:
+    if onto and not site.get('town_site') and math.hypot(*onto) > bank + 1:
         step = (math.hypot(*onto) - bank) / math.hypot(*onto)
         moved = (onto[0] * step, onto[1] * step)
         evidence['centre_on_river'] = {'moved_m': round(math.hypot(*moved), 1), 'bearing_deg': surroundings.bearing(*moved),

@@ -74,6 +74,7 @@ def is_layout(node_id: str) -> bool:
 # the reading calls layout may not move to LOGIC; the test says so).
 
 LAYOUT = frozenset({
+    "test_map_location_flow.py",
     "test_workspace_profiles_flow.py",
     "test_vector_map_flow.py",
     "test_body_maps_flow.py",
@@ -269,6 +270,7 @@ LAYOUT = frozenset({
 })
 
 LOGIC = frozenset({
+    "test_universal_back_flow.py",
     "test_workshop_figures_language_flow.py",
     "test_system_profile_flow.py",
     "test_customise_flow.py",

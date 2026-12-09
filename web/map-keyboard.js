@@ -242,7 +242,7 @@
       const from = event.target;
       const to = event.relatedTarget;
       if ((from === viewport || control.contains(from))
-          && to !== viewport && !control.contains(to)) hide();
+          && to !== viewport && !control.contains(to) && !to?.closest?.('.map-location-menu')) hide();
     });
     listen(document, 'pointerdown', event => {
       if (!control.contains(event.target)) hide();

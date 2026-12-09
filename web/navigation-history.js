@@ -7,13 +7,11 @@
   function trail() {
     const entries = [];
     return {
-      visit(route) {
+      visit(route, dialogOpen = () => false) {
         // Closing a dialog ends that session. Going Back must never replay
         // the command (possibly a Save or Delete) that originally opened it.
-        if (entries.at(-1)?.dialog && entries.at(-1).dialog !== route.dialog) {
-          const closed = entries.at(-1).dialog;
-          while (entries.at(-1)?.dialog === closed) entries.pop();
-        }
+        while (entries.at(-1)?.dialog && entries.at(-1).dialog !== route.dialog
+            && !dialogOpen(entries.at(-1).dialog)) entries.pop();
         if (!same(entries.at(-1), route)) entries.push(route);
       },
       previous: () => entries.at(-2),
@@ -25,6 +23,7 @@
     const win = doc.defaultView, byId = id => doc.getElementById(id);
     const button = byId('app-back'), home = button.parentElement;
     const stack = trail();
+    const shelves = ['world-collection', 'trash-section'];
     const panelApi = win.AtlasWorldPanelManager;
     const panelIds = Object.values(panelApi.WORLD_PANEL_ZONES).flat();
     const esc = win.CSS.escape;
@@ -33,9 +32,9 @@
     const selected = '[role="tab"][aria-selected="true"], [data-settings-section][aria-current="page"], [aria-current="step"]';
     const watched = '.tab-view,dialog,[role="dialog"],[role="tab"],[data-settings-section],[data-create-go],'
       + '[data-region-go],.ring-step,.codex-link,#continent-stage,#continent-dossier,#title-screen,'
-      + panelIds.map(id => '#' + id).join(',');
+      + [...shelves, ...panelIds].map(id => '#' + id).join(',');
     let busy = false, scheduled = false, armed = false;
-    const dirty = new WeakSet();
+    const dirty = new Set();
 
     function topDialog() {
       const open = [...doc.querySelectorAll(modalSelector)].filter(node =>
@@ -63,6 +62,7 @@
       if (dialog) route.dialog = dialog.id;
       const scope = dialog || area;
       if (scope && !route.title) route.controls = selectedControls(scope);
+      if (tab === 'archive') route.shelves = shelves.filter(id => byId(id)?.open);
       if (tab === 'explorer') route.path = area.dataset.createPath || null;
       if (tab === 'dossier') {
         route.view = state.activeCodexView;
@@ -88,15 +88,25 @@
       // Native modal dialogs make the rail inert. Carry the same control
       // into their top layer, anchored to the rail's position.
       const layer = route.dialog ? byId(route.dialog) : route.title ? byId('title-screen') : null;
-      const host = layer || home;
-      if (button.parentElement !== host) host.append(button);
-      button.classList.toggle('is-over-dialog', Boolean(layer));
+      const host = layer || (visible(home) ? home : doc.body);
+      if (button.parentElement !== host) {
+        if (button.parentElement === home && visible(button)) {
+          const rect = button.getBoundingClientRect();
+          button.style.setProperty('--back-left', rect.left + 'px');
+          button.style.setProperty('--back-top', rect.top + 'px');
+        }
+        host.append(button);
+      }
+      button.classList.toggle('is-over-dialog', host !== home);
       button.disabled = !stack.previous() || busy;
     }
     function record() {
       if (busy) return;
       const route = capture();
-      stack.visit(route);
+      for (const scope of dirty) {
+        if (!scope.isConnected || (scope.matches('dialog,[role="dialog"]') && !visible(scope))) dirty.delete(scope);
+      }
+      stack.visit(route, id => visible(byId(id)));
       paint(route);
       if (!armed && stack.previous()) {
         // A same-document entry catches the platform's native Back gesture
@@ -136,6 +146,12 @@
       if (route.title) { title.show(); return true; }
       const area = byId('tab-' + route.tab);
       if (!area?.classList.contains('active')) return false;
+      if (route.tab === 'archive') {
+        for (const id of shelves) byId(id).open = route.shelves.includes(id);
+        if (!route.dialog && from.world) {
+          area.querySelector('button.card-media-open[data-world-id="' + esc(from.world) + '"]')?.focus();
+        }
+      }
       if (route.tab === 'studio') {
         const maps = win.AtlasContinentMaps?.instance;
         if (!same(capture().map, route.map)) {
@@ -203,9 +219,11 @@
         let saved = false;
         try { saved = await flush(); } catch { /* ask before leaving */ }
         const leavingForm = from.dialog !== route.dialog || !from.dialog;
-        if ((!saved || (leavingForm && dirty.has(scope))) && !await confirmLeave()) return;
+        const changingWorld = route.world && route.world !== state.activeWorldId;
+        if ((!saved || (leavingForm && dirty.has(scope)) || (changingWorld && dirty.size)) && !await confirmLeave()) return;
         if (await restore(route, from)) {
-          if (leavingForm) dirty.delete(scope);
+          if (changingWorld) dirty.clear();
+          else if (leavingForm) dirty.delete(scope);
           stack.arrive(capture());
         }
       } finally {
@@ -237,6 +255,9 @@
       if (changes.some(c => c.target.matches(watched) || c.attributeName === 'data-title-screen')) schedule();
     }).observe(doc.documentElement, {subtree: true, attributes: true,
       attributeFilter: ['class','hidden','open','aria-selected','aria-current','data-feature','data-create-view','data-title-screen']});
+    // Compendium navigation can complete asynchronously or from a linked name.
+    const dossier = byId('dossier-content');
+    if (dossier) new win.MutationObserver(schedule).observe(dossier, {childList: true});
     record();
     return {back};
   }

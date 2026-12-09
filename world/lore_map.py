@@ -386,7 +386,7 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
         # Some older summaries have towns without valid map coordinates.
         pass
 
-    def add(row: dict) -> None:
+    def add(row: dict, *, distinct: bool = False) -> None:
         mark = city_marks.get(row["id"]) if row.get("category") in ("capitals", "settlements", "ports") else None
         if mark:
             row["name"] = mark["name"]
@@ -399,7 +399,7 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             row["sheet_mark"] = sheet_places[row["id"]]
         marker = (row["name"].strip().lower(), round(row["lat"] * 20),
                   round(row["lon"] * 20))
-        if marker in seen:
+        if marker in seen and not distinct:
             return
         seen.add(marker)
         features.append(row)
@@ -581,7 +581,7 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
 
     overrides = _json(os.path.join(world_dir, "overrides.json"), {})
     for index, item in enumerate((overrides or {}).get("custom_pois") or [], 1):
-        if not isinstance(item, Mapping):
+        if not isinstance(item, Mapping) or (item.get("town_site") and item.get("enabled") is False):
             continue
         point = _point(item)
         if point:
@@ -599,7 +599,7 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
                 feature["icon"] = clean_icon(item.get("icon"))
             if clean_colour(item.get("colour")):
                 feature["colour"] = clean_colour(item.get("colour"))
-            add(feature)
+            add(feature, distinct=bool(item.get("town_site")))
 
     # What the author wrote and drew on the blank canvas. The simulation never
     # read the labels; the rivers were carved as valleys and the terrain

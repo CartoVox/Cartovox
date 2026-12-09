@@ -231,7 +231,8 @@ def test_authored_town_is_a_city_site_before_rebuild(tmp_path):
     folder = build_professionalization_world(tmp_path)
     town = {'id': 'edit_town_test_site', 'kind': 'Town', 'name': 'High Cove',
             'lat': 12.375, 'lon': -19.125, 'town_site': True}
-    add_story_pin(str(folder), town)
+    saved = add_story_pin(str(folder), town)
+    assert add_story_pin(str(folder), town) == saved
     add_story_pin(str(folder), {**town, 'id': 'edit_plain_marker', 'town_site': False, 'name': 'Gate'})
     rows = catalog(str(folder))['settlements']
     assert any(row['id'] == town['id'] and row['tier'] == 'Town' for row in rows)

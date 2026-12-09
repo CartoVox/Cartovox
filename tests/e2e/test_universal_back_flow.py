@@ -42,3 +42,25 @@ def test_back_keeps_the_workshop_draft_and_returns_to_the_previous_screen(atlas_
         cdp.send('Input.dispatchMouseEvent', {'type': kind, 'x': 350, 'y': 300, 'button': 'back',
                                              'buttons': buttons, 'clickCount': 1})
     expect(page.locator('#tab-studio.active')).to_be_visible()
+
+    atlas_page.open_world_tool('#btn-climate-lab')
+    panel = page.locator('#climate-lab-panel')
+    expect(panel).to_be_visible()
+    back.click()
+    expect(panel).to_be_hidden()
+
+
+@pytest.mark.e2e
+@pytest.mark.viewports('desktop', reason='return to the gazetteer entry followed from another page')
+def test_back_to_previous_dossier(atlas_page):
+    from test_gazetteer_reveal_flow import _open_gazetteer
+    page = _open_gazetteer(atlas_page)
+    page.locator('#gazetteer-results [data-gazetteer-id]').first.click()
+    heading = page.locator('.gazetteer-article header h3')
+    expect(heading).to_be_visible()
+    first = heading.inner_text()
+    page.locator('[data-gazetteer-action=random]').click()
+    expect(heading).not_to_have_text(first)
+    expect(heading).to_be_visible()
+    page.locator('#app-back').click()
+    expect(heading).to_have_text(first)
