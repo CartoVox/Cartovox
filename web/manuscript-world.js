@@ -340,7 +340,10 @@
       // Suggest a name sits on a character's page.
       el('manuscript-side-names')?.classList?.toggle?.('hidden', dossier?.kind !== 'characters');
       const dossierBox = el(ids.sideDossier);
-      if (dossierBox) dossierBox.innerHTML = dossier ? dossierHtml(dossier) : '';
+      if (dossierBox) {
+        dossierBox.innerHTML = dossier ? dossierHtml(dossier) : '';
+        getGazetteerKit()?.addSectionEdits?.(dossierBox, dossier);
+      }
       const body = el(ids.sideBody);
       if (!body) return;
       if (page.missing) {
@@ -743,6 +746,10 @@
     }
 
     function bind() {
+      listen(deps.document, 'cartovox:dossier-saved', event => {
+        if (event.detail.worldId === view.worldId && event.detail.id === view.sideDossier?.id)
+          openGazetteerEntry(event.detail.id, {focus: false});
+      });
       listen(el(ids.sideSearch), 'input', event => {
         view.sideQuery = String(event?.target?.value ?? '');
         renderSide();

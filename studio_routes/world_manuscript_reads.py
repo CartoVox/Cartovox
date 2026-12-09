@@ -157,7 +157,7 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
         # shared_reads it is parsed once and held while it is unchanged.
         def build() -> Any:
             with shared_reads():
-                dossier = build_gazetteer_entry(world_dir, entry_id)
+                dossier = build_gazetteer_entry(world_dir, entry_id, editing=True)
                 # Its neighbours in the web of relations, drawn small on the page
                 # (web/gazetteer.js). Only here: the bulk builders (print, the
                 # player vault) never pay for the web.

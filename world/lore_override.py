@@ -390,6 +390,8 @@ def _merge_defaults(data: Dict[str, Any]) -> Dict[str, Any]:
                 out[key][sub] = subval
         elif isinstance(value, dict) and isinstance(out.get(key), dict):
             out[key].update(value)
+        elif key == "dossier_pages" and isinstance(value, dict) and value:
+            out[key] = copy.deepcopy(value)
         elif key in out:
             out[key] = value
     return out
@@ -650,6 +652,12 @@ def _apply_renames(lore: Dict[str, Any], names: Optional[Dict[str, Any]],
         old = rel.get("name", "")
         if old and str(new) != old:
             subs[old] = str(new)
+
+    if names is not None:
+        tongues = names.get("tongues") or {}
+        for key, label in (renames.get("tongues") or {}).items():
+            if isinstance(tongues.get(key), dict) and isinstance(label, str) and label.strip():
+                tongues[key] = {**tongues[key], "label": label.strip()}
 
     # --- geographic features live in the names dict --------------------
     if names is not None:

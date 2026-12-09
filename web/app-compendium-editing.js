@@ -269,6 +269,10 @@
       }
 
       function openDescribeSheet({ bucket, id = '', from = null } = {}) {
+        if (id && ['settlements', 'realms', 'tongues'].includes(bucket)) {
+          return services.gazetteerDomain.editPage(bucket === 'settlements' ? 'cities:' + id
+            : bucket === 'tongues' ? 'tongues:' + id : id);
+        }
         services.codexBrowserDomain.openView('descriptions');
         services.codexBulkDescribeDomain.init();
         services.codexBulkDescribeDomain.focus({ bucket, id, from });

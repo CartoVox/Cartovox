@@ -120,7 +120,7 @@
           fetch: (...args) => window.fetch(...args),
           announce: actions.announceInteraction,
           rename: (entityId, name) => actions.renameCanonicalNameFromMap(entityId, name),
-          describe: loreId => actions.openRealmQuickEdit(loreId),
+          describe: loreId => services.gazetteerDomain.editPage(loreId),
           claimPanel: panelId => actions.claimWorldPanel(panelId),
           currentGeoFrame: () => actions.currentGeoFrame(),
           focusMap: (latitude, longitude, label) => actions.focusWorldMapCoordinate(

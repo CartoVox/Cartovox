@@ -1,0 +1,131 @@
+"""One editor follows the entity across the Compendium and its other tools."""
+import json
+
+import pytest
+from playwright.sync_api import expect
+
+from compendium_helpers import open_compendium_section
+from conftest import FIXTURE_ID
+from test_standalone_scene_flow import navigating
+
+pytestmark = pytest.mark.e2e
+
+
+def article(session, entry):
+    page = session.page
+    session.open_fixture_world()
+    session.open_workspace("write", "dossier")
+    open_compendium_section(page, "gazetteer")
+    page.locator('#gazetteer-search').fill(entry["name"])
+    page.locator(f'#gazetteer-results [data-gazetteer-id="{entry["id"]}"]').first.click()
+    expect(page.locator('.gazetteer-article header h3')).to_have_text(entry["name"])
+    return page.locator('.gazetteer-article')
+
+
+def group(editor, key):
+    section = editor.locator(f'[data-edit-section="{key}"]')
+    if section.get_attribute('open') is None:
+        section.locator(':scope > summary').click()
+    return section
+
+
+def save(editor):
+    editor.get_by_role('button', name='Save', exact=True).click()
+    expect(editor).to_have_count(0, timeout=45000)
+
+
+@pytest.mark.viewports('compact', reason='the complete field editor must fit the compact page')
+def test_settlement_edit_from_a_section_keeps_all_its_fields_together(atlas_page):
+    page = atlas_page.page
+    town = article(atlas_page, {"id": "cities:C1", "name": "Westhaven"})
+    town.locator('[data-ms-section="senses"] [data-dossier-edit]').click()
+    editor = page.locator('.dossier-editor')
+    assert editor.locator('[data-edit-section="senses"]').get_attribute('open') is not None
+    for key in ('market', 'armies', 'name', 'livelihood', 'foodways', 'people', 'story'):
+        group(editor, key).get_by_label('Notes', exact=True).last.fill('Westhaven ' + key)
+    group(editor, 'written').get_by_label('Known for', exact=True).fill('Carved portals')
+    assert editor.evaluate('e=>e.scrollWidth <= e.clientWidth + 1')
+    save(editor)
+    expect(town).to_contain_text('Carved portals')
+    for key in ('market', 'armies', 'name', 'livelihood', 'foodways', 'people', 'story'):
+        expect(town.locator(f'[data-ms-section="{key}"]')).to_contain_text('Westhaven ' + key)
+
+
+@pytest.mark.viewports('desktop', reason='same editor reached from the realm and its quick edit')
+def test_realm_page_and_lore_editor_edit_the_same_realm(atlas_page):
+    page = atlas_page.page
+    index = page.request.get(atlas_page.server.url + f'/api/worlds/{FIXTURE_ID}/gazetteer').json()
+    realm = next(row for row in index['entries'] if row['kind'] == 'realms' and row.get('lore_id'))
+    land = article(atlas_page, realm)
+    land.locator('header [data-dossier-edit]').first.click()
+    editor = page.locator('.dossier-editor')
+    group(editor, 'realm').get_by_label('Motto', exact=True).fill('Hold the bridge')
+    for key in ('armies', 'trade', 'foodways', 'story-capital'):
+        group(editor, key).get_by_label('Notes', exact=True).last.fill('The realm ' + key)
+    save(editor)
+    expect(land).to_contain_text('Hold the bridge')
+    for key in ('armies', 'trade', 'foodways', 'story-capital'):
+        expect(land.locator(f'[data-ms-section="{key}"]')).to_contain_text('The realm ' + key)
+    # Open the selected realm in the Lore editor without changing the current page.
+    from test_regiments_flow import _open_editor
+    _open_editor(atlas_page)
+    page.locator('#le-realm-select').select_option(realm['lore_id'])
+    page.locator('button[data-dossier-edit=""]').click()
+    expect(group(editor, 'realm').get_by_label('Motto', exact=True)).to_have_value('Hold the bridge')
+
+
+@pytest.mark.viewports('desktop', reason='exercise a tongue with an actual page and connection')
+def test_tongue_edit_renames_the_page_and_saves_a_working_connection(atlas_page):
+    path = atlas_page.server.world_dir / 'world_summary.json'
+    summary = json.loads(path.read_text())
+    summary['names'].setdefault('tongues', {})['vahlen'] = {'label': 'East Vahlen', 'blurb': 'Short vowels'}
+    path.write_text(json.dumps(summary))
+    page = atlas_page.page
+    tongue = article(atlas_page, {'id': 'tongues:vahlen', 'name': 'East Vahlen'})
+    tongue.locator('header [data-dossier-edit]').first.click()
+    editor = page.locator('.dossier-editor')
+    group(editor, 'identity').get_by_label('Name', exact=True).fill('Harbour Vahlen')
+    group(editor, 'tongue').get_by_label('Sound', exact=True).fill('Long open vowels')
+    links = group(editor, 'connected')
+    links.locator('select').select_option('cities:C1')
+    links.get_by_role('button', name='Add connection').click()
+    links.locator('[data-id="cities:C1"] textarea').fill('spoken on the quay')
+    save(editor)
+    expect(tongue.locator('header h3')).to_have_text('Harbour Vahlen', timeout=20000)
+    expect(tongue).to_contain_text('Long open vowels')
+    target = tongue.locator('[data-ms-section="connected"] [data-gazetteer-id="cities:C1"]')
+    expect(target).to_contain_text('spoken on the quay')
+    target.click()
+    expect(tongue.locator('header h3')).to_have_text('Westhaven')
+
+
+@pytest.mark.viewports('desktop', reason='follow one saved roster into a generated city')
+def test_keep_a_town_roll_edit_its_sign_and_find_it_on_the_scene_city(atlas_page):
+    path = atlas_page.server.world_dir / 'world_summary.json'
+    summary = json.loads(path.read_text())
+    summary['names']['languages'] = {'C1': 'vahlen'}
+    path.write_text(json.dumps(summary))
+    town = article(atlas_page, {"id": "cities:C1", "name": "Westhaven"})
+    page = atlas_page.page
+    town.locator('[data-place-action="services"]').click()
+    sheet = page.locator('#town-services')
+    with page.expect_response(lambda r: '/town-services?' in r.url and 'roll=1' in r.url):
+        sheet.locator('#town-services-roll').click()
+    sheet.locator('#town-services-save').click()
+    expect(sheet.locator('#town-services-status')).to_have_text('Saved.', timeout=45000)
+    sheet.locator('#town-services-edit').click()
+    editor = page.locator('.dossier-editor')
+    for key, name in [('inns', 'The Glass Lantern'), ('townsfolk', 'Linn of the Quay')]:
+        section = editor.locator(f'[data-roster-group="{key}"]')
+        section.locator('summary').click()
+        section.get_by_label('Name', exact=True).first.fill(name)
+    save(editor)
+    expect(sheet).to_contain_text('The Glass Lantern')
+    expect(sheet).to_contain_text('Linn of the Quay')
+    sheet.locator('[data-panel-close]').click()
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url + town.locator('[data-place-action="city"]').get_attribute('href'))
+    page.wait_for_function("""() => {
+      const names=Object.values(globalThis.CartoVoxCityBuilder?.state.doc?.names?.names||{});
+      return names.includes('The Glass Lantern') && names.includes('Linn of the Quay');
+    }""", timeout=180000)

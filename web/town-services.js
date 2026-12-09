@@ -6,7 +6,7 @@
    downloads as Markdown. Each inn opens its own card (world/town_services.py
    inn_card): its bill of fare and rooms in the realm's coins, its innkeeper
    and regulars, a house rule and the talk at the bar; it downloads as
-   Markdown too. Nothing else is saved. */
+   Markdown too. The sheet can be kept on its settlement. */
 (function attachAtlasTownServices(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -35,8 +35,9 @@
   let view = null;
   let version = 0;
 
-  function sheetUrl(worldId, place, roll = 0, file = false) {
-    const query = new URLSearchParams({ place: String(place), roll: String(roll) });
+  function sheetUrl(worldId, place, roll = null, file = false) {
+    const query = new URLSearchParams({ place: String(place) });
+    if (roll != null) query.set('roll', String(roll));
     return `/api/worlds/${encodeURIComponent(worldId)}/town-services${file ? '/file' : ''}?${query}`;
   }
 
@@ -67,11 +68,37 @@
       <div class="modal-foot society-actions">
         <button type="button" class="btn btn-ghost btn-sm" id="town-services-back" hidden data-i18n="Back to the town">${escape(t('Back to the town'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="town-services-roll" data-i18n="Roll townsfolk">${escape(t('Roll townsfolk'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="town-services-save">${escape(t('Save to settlement'))}</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="town-services-edit">${escape(t('Edit all fields'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="town-services-file" data-i18n="Download as Markdown">${escape(t('Download as Markdown'))}</button>
         <p id="town-services-status" role="status" aria-live="polite"></p></div>`;
     (doc.getElementById('app') || doc.body).append(host);
     host.querySelector('[data-panel-close]').addEventListener('click', () => host.close());
     node('town-services-roll').addEventListener('click', () => load(view ? view.roll + 1 : 0));
+    node('town-services-save').addEventListener('click', async () => {
+      const opened = view;
+      if (!opened?.sheet) return;
+      const button = node('town-services-save');
+      const token = version;
+      button.disabled = true;
+      try {
+        const roster = globalThis.AtlasDossierEditor.rosterOf(opened.sheet);
+        await globalThis.AtlasHelpers.updateLoreOverrides({fetch: opened.fetch, label: opened.sheet.name},
+          opened.worldId, overrides => {
+            overrides.settlements ??= {};
+            (overrides.settlements[opened.place.id] ??= {}).town_roster = roster;
+          });
+        if (token === version) {opened.sheet.saved = true; status(t('Saved.'));}
+      } catch (error) {
+        if (token === version) {status(error.message); button.disabled = false;}
+      }
+    });
+    node('town-services-edit').addEventListener('click', () => {
+      const opened = view;
+      if (opened?.sheet) globalThis.AtlasDossierEditor.open({worldId: opened.worldId,
+        id: 'cities:' + opened.place.id, section: 'roster', sheet: opened.sheet,
+        onSave: () => {if (opened === view) return load();}});
+    });
     node('town-services-file').addEventListener('click', download);
     node('town-services-back').addEventListener('click', () => showInn(null));
     node('town-services-body').addEventListener('click', event => {
@@ -151,6 +178,7 @@
     view.inn = card;
     node('town-services-back').hidden = !card;
     node('town-services-roll').hidden = Boolean(card);
+    node('town-services-save').hidden = Boolean(card);
     if (card) renderInn();
     else render();
     // Back to the town returns to the inn's own button on the sheet.
@@ -174,9 +202,11 @@
     }
   }
 
-  async function load(roll = 0) {
+  async function load(roll = null) {
     if (!view) return;
     const token = ++version;
+    node('town-services-save').disabled = true;
+    node('town-services-edit').disabled = true;
     status(t('Reading the town…'));
     try {
       const response = await view.fetch(sheetUrl(view.worldId, view.place.id, roll));
@@ -184,7 +214,9 @@
       if (token !== version) return;
       if (!response.ok) throw new Error(body.error || t('The town could not be read'));
       view.sheet = body;
-      view.roll = roll;
+      view.roll = body.roll;
+      node('town-services-save').disabled = Boolean(body.saved);
+      node('town-services-edit').disabled = false;
       render();
       status('');
     } catch (error) {
@@ -257,7 +289,8 @@
     node('town-services-back').hidden = true;
     node('town-services-roll').hidden = false;
     if (!host.open) host.showModal?.();
-    load(0);
+    node('town-services-save').hidden = false;
+    load();
     return host;
   }
 

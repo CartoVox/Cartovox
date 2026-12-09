@@ -696,6 +696,7 @@
           escapeHtml(entry.bucket + KEY_SEP + entry.id)}">
           <header>
             <h2>${escapeHtml(entry.name)}</h2>
+            ${['realms', 'settlements'].includes(entry.bucket) ? `<button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="${escapeHtml(entry.bucket === 'settlements' ? 'cities:' + entry.id : entry.id)}">${escapeHtml(t('Edit all fields'))}</button>` : ''}
             <span class="bulk-describe-kind">${escapeHtml(
               entry.subtitle || kindLabel(entry.bucket))}</span>
             ${entry.bucket === 'constellations' ? '' : `<button type="button" class="btn btn-ghost btn-sm bulk-describe-history-toggle"

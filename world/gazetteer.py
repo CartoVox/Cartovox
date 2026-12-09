@@ -522,6 +522,7 @@ class _World:
         self.dir = os.path.realpath(world_dir)
         # A pinned reading of the archive for many dossiers (bulk_world).
         self.scope = scope
+        self.editing = False
 
     def _json(self, name: str, default: Any = None) -> Any:
         return read_json(os.path.join(self.dir, name), default) or default
@@ -540,6 +541,10 @@ class _World:
         from .tongues import specs_from_world_dir
         with installed_tongues(specs_from_world_dir(self.dir)):
             return dict(family_specs())
+
+    @cached_property
+    def dossier_pages(self) -> dict:
+        return self._json("lore_overrides.json", {}).get("dossier_pages") or {}
 
     @cached_property
     def author_lore(self) -> List[dict]:
@@ -1197,6 +1202,8 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
             "realms", str(fid), str(name), str(subtitle), seat.get("lat"), seat.get("lon"),
             world.page_for("realms", str(name)),
             aliases=[str(demonyms.get(fid) or ""), str(lore.get("culture_name") or "")])
+        if lore.get("id"):
+            entry["lore_id"] = lore["id"]
         # The line stays English in the index (search reads it); the reader
         # sees it in their language from its message (world/ui_text.py).
         entry["i18n"] = {"subtitle": subtitle.message()}
@@ -3315,6 +3322,8 @@ def _finish(world: _World, dossier: Dict[str, Any]) -> Dict[str, Any]:
             "Measurements come from the saved simulation at map resolution; a city is one cell of "
             "many kilometres. Suggestions and prompts are derived from those measurements and are "
             "not canon until you write them."))
+    from .dossier_edit import prepare
+    prepare(world, dossier, world.editing)
     dossier["brief_markdown"] = _brief(dossier)
     return dossier
 
@@ -4573,6 +4582,7 @@ def _tongue_dossier(world: _World, fid: str) -> Dict[str, Any]:
         raise KeyError(f"No tongue {fid!r} in this world")
     name = _tongue_name(world.names, fid)
     dossier = _base("tongues", fid, name, str(tongue.get("blurb") or ""))
+    dossier["edit"] = {"bucket": "tongues", "id": fid}
     facts = []
     if tongue.get("blurb"):
         facts.append(_fact(Text("Sound"), tongue["blurb"], DERIVED))
@@ -7028,7 +7038,7 @@ def _sky_dossier(world: _World, fid: str) -> Dict[str, Any]:
 
 
 def build_gazetteer_entry(world_dir: str, entry_id: str, *,
-                          world: Optional["_World"] = None) -> Dict[str, Any]:
+                          world: Optional["_World"] = None, editing: bool = False) -> Dict[str, Any]:
     """The dossier for one gazetteer id, or KeyError when nothing answers to it.
 
     Pass ``world`` (a ``_World`` for the same folder) to build many dossiers
@@ -7040,6 +7050,7 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         from .lore_scope import dossier as lore_dossier
         return lore_dossier(world_dir, str(entry_id))
     world = world if world is not None else _World(world_dir)
+    world.editing = editing
     kind, fid = _resolve_entry(world, entry_id)
     if kind == "world":
         return _world_dossier(world)

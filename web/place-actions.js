@@ -41,6 +41,7 @@
       title: 'Open Travel with this place as the start of the journey' }),
     Object.freeze({ id: 'journey-to', label: 'Journey to here',
       title: 'Open Travel with this place as the destination' }),
+    Object.freeze({ id: 'edit', label: 'Edit all fields', title: 'Edit all fields' }),
     Object.freeze({ id: 'write', label: 'Write lore',
       title: 'Write about this place; kept as canon through rebuilds' }),
     Object.freeze({ id: 'write-scene', label: 'Write a scene here',
@@ -72,7 +73,7 @@
     return {
       id: raw,
       gazetteerId: String(place.gazetteerId || (String(place.id || '').includes(':') ? place.id
-        : SETTLEMENT_ID.test(raw) ? `cities:${raw}`
+        : place.category === 'realms' ? `realms:${raw}` : SETTLEMENT_ID.test(raw) ? `cities:${raw}`
           : place.category && ['realms','continents','oceans','waters','lakes','rivers','ranges','powers'].includes(place.category)
             ? `${place.category}:${raw}` : '')),
       name: String(place.name || ''),
@@ -93,6 +94,7 @@
     return ACTIONS.filter(action => {
       if (omit.has(action.id) || can[action.id] === false) return false;
       if (action.id === 'inspect') return located;
+      if (action.id === 'edit') return /^(cities|realms|tongues):/.test(row.gazetteerId);
       if (action.id === 'write') return row.settlement || can.write === true;
       if (action.id === 'write-scene') return /^(cities|realms|continents|oceans|waters|lakes|rivers|ranges|powers|regionplaces):[^:]+$/.test(row.gazetteerId);
       if (action.id === 'city' && /^edit_town_[a-z0-9-]+$/.test(row.id)) return true;
@@ -129,6 +131,7 @@
     ].filter(Boolean).join(' ');
     const controls = ids.map(id => {
       const action = ACTIONS.find(entry => entry.id === id);
+      if (id === 'edit') return `<button type="button" class="btn btn-ghost btn-sm place-action" data-dossier-edit="${escapeHtml(row.gazetteerId)}">${escapeHtml(t(action.label))}</button>`;
       if (id === 'city') {
         return `<a class="btn btn-ghost btn-sm place-action" data-place-action="city" href="${escapeHtml(cityHref(place, options.worldId, options.region))}" title="${escapeHtml(t(action.title))}">${escapeHtml(t(action.label))}</a>`;
       }

@@ -48,13 +48,13 @@ def test_a_settlement_offers_the_whole_row_in_one_order():
         labels: places.ACTIONS.map(action => action.label),
       };
     """)
-    assert result["all"] == ["inspect", "journey-from", "journey-to", "write", "write-scene", "services", "city"]
-    assert result["inspector"] == ["journey-from", "journey-to", "write", "write-scene", "services", "city"]
-    assert result["dossier"] == ["inspect", "journey-from", "journey-to", "write-scene", "services", "city"]
+    assert result["all"] == ["inspect", "journey-from", "journey-to", "edit", "write", "write-scene", "services", "city"]
+    assert result["inspector"] == ["journey-from", "journey-to", "edit", "write", "write-scene", "services", "city"]
+    assert result["dossier"] == ["inspect", "journey-from", "journey-to", "edit", "write-scene", "services", "city"]
     # Without a location there is nothing to inspect.
-    assert result["unplaced"] == ["journey-from", "journey-to", "write", "write-scene", "services", "city"]
+    assert result["unplaced"] == ["journey-from", "journey-to", "edit", "write", "write-scene", "services", "city"]
     assert result["labels"] == ["Inspect", "Journey from here", "Journey to here",
-                                "Write lore", "Write a scene here", "Services and townsfolk", "Open city"]
+                                "Edit all fields", "Write lore", "Write a scene here", "Services and townsfolk", "Open city"]
 
 
 def test_a_place_that_is_not_a_settlement_is_only_inspected_or_written_about():
@@ -69,7 +69,7 @@ def test_a_place_that_is_not_a_settlement_is_only_inspected_or_written_about():
     """)
     assert result["bare"] == ["inspect"]
     assert result["canon"] == ["inspect", "write"]
-    assert result["held"] == ["inspect", "write", "write-scene", "services", "city"]
+    assert result["held"] == ["inspect", "edit", "write", "write-scene", "services", "city"]
 
 
 def test_the_row_escapes_names_and_keeps_the_plan_a_link():
@@ -92,7 +92,7 @@ def test_the_row_escapes_names_and_keeps_the_plan_a_link():
     # One door to a settlement's plan: the city builder, for every population.
     assert '<a class="btn btn-ghost btn-sm place-action" data-place-action="city" href="/city-builder.html?world_id=world+a&amp;place=t7"' in html
     assert 'data-place-action="plan"' not in html
-    assert html.count('<button type="button"') == 6
+    assert html.count('<button type="button"') == 7
     assert result["city"] == "/city-builder.html?world_id=world+a&place=t7"
     assert result["region"] == "/city-builder.html?world_id=world+a&place=t7&region=r1%3Aultra"
     assert result["empty"] == ""

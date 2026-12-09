@@ -133,7 +133,7 @@
           <section id="tongue-studio-grammar" role="tabpanel" aria-labelledby="tongue-studio-tab-grammar" hidden></section>
           <section id="tongue-studio-family" role="tabpanel" aria-labelledby="tongue-studio-tab-family" hidden></section>
         </div>
-        <div class="terrain-profile-foot"><span id="tongue-studio-status" class="terrain-profile-note" role="status" aria-live="polite"></span></div>`;
+        <div class="terrain-profile-foot"><button type="button" class="btn btn-ghost btn-sm" data-dossier-edit>${escape(t('Edit all fields'))}</button><span id="tongue-studio-status" class="terrain-profile-note" role="status" aria-live="polite"></span></div>`;
       doc.body.appendChild(dialog);
       dialog.addEventListener('click', onClick);
       dialog.addEventListener('input', onInput);
@@ -155,6 +155,7 @@
       buildDialog();
       state = { worldId, tongue, view: null, sign: null, strokes: null, chosen: -1, point: -1,
         grammar: null, daughters: [], noun: '', verb: '', weight: 'regular', pen: 1.6 };
+      node('[data-dossier-edit]').dataset.dossierEdit = 'tongues:' + tongue;
       node('#tongue-studio-title').textContent = t('{tongue}: script and grammar', { tongue: label || tongue });
       ['script', 'grammar', 'family'].forEach(name => { node(`#tongue-studio-${name}`).innerHTML = ''; });
       showTab('script');

@@ -1,0 +1,204 @@
+/* One editor over the page the author is reading. Keep only the fields that
+   changed, so edits made to other parts of the world survive this save. */
+(function attach(root) {
+  'use strict';
+  const t = (key, values) => root.AtlasInterfaceLanguage?.t(key, values) ?? key;
+  const say = value => root.AtlasInterfaceLanguage?.sayAll(value) ?? value;
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
+    ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const ROSTER = {
+    services: ['What the town has', {count: 'Count', what: 'Description', why: 'Reason'}],
+    inns: ['Inns and taverns', {name: 'Name', native: 'Spelling', meaning: 'Meaning'}],
+    smithies: ['Smithies', {name: 'Name'}],
+    guilds: ['Guilds', {name: 'Name', trade: 'Trade'}],
+    notables: ['Notable people', {name: 'Name', role: 'Role', trait: 'Trait', faith: 'Faith'}],
+    townsfolk: ['Townsfolk', {name: 'Name', role: 'Role', trait: 'Trait', faith: 'Faith'}],
+  };
+
+  function rosterOf(sheet) {
+    return structuredClone(Object.fromEntries(['roll', ...Object.keys(ROSTER)].map(key => [key, sheet[key]])));
+  }
+
+  function writePath(document, path, value) {
+    if (path.some(key => ['__proto__', 'prototype', 'constructor'].includes(key))) throw Error(t('Invalid field'));
+    let row = document;
+    for (const key of path.slice(0, -1)) row = row[key] ??= {};
+    if (value === undefined) delete row[path.at(-1)];
+    else row[path.at(-1)] = value;
+  }
+
+  async function read(url) {
+    const response = await fetch(url);
+    const body = await response.json();
+    if (!response.ok) throw Error(body.error || t('The page could not be read.'));
+    return body;
+  }
+
+  function rosterRow(group, value) {
+    const row = group === 'smithies' ? {name: value} : say(value);
+    return '<div class="dossier-roster-row">' + Object.entries(ROSTER[group][1]).map(([key, label]) =>
+      '<label>' + esc(t(label)) + (key === 'count'
+        ? '<input type="number" min="0" max="10000000" required data-roster-key="count" value="' + esc(row[key]) + '">'
+        : '<textarea rows="2" maxlength="4000" data-roster-key="' + key + '">' + esc(row[key]) + '</textarea>') + '</label>').join('')
+      + '<button type="button" data-remove-row>' + esc(t('Remove')) + '</button></div>';
+  }
+
+  function rosterHtml(sheet) {
+    return Object.entries(ROSTER).map(([key, [label]]) =>
+      '<details data-roster-group="' + key + '"><summary>' + esc(t(label)) + '</summary>'
+      + sheet[key].map(row => rosterRow(key, row)).join('')
+      + '<button type="button" data-add-row>' + esc(t('Add')) + '</button></details>').join('');
+  }
+
+  function collectRoster(container, sheet) {
+    const saved = rosterOf(sheet);
+    for (const group of container.querySelectorAll('[data-roster-group]')) {
+      const key = group.dataset.rosterGroup;
+      saved[key] = Array.from(group.querySelectorAll('.dossier-roster-row'), node => {
+        const original = sheet[key][node.dataset.index];
+        if (key === 'smithies') return node.querySelector('textarea').value.trim();
+        const row = structuredClone(original || {});
+        for (const input of node.querySelectorAll('[data-roster-key]')) {
+          const field = input.dataset.rosterKey;
+          if (original && input.value === input.defaultValue) continue;
+          row[field] = field === 'count' ? Number(input.value) : input.value.trim();
+          if (row.i18n) delete row.i18n[field];
+        }
+        return row;
+      });
+    }
+    return saved;
+  }
+
+  async function open({worldId, id, dossier, index, section = '', sheet, onSave}) {
+    if (!worldId || !id || !/^(cities|realms|tongues):/.test(id)) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'society-dialog dossier-editor';
+    dialog.setAttribute('aria-labelledby', 'dossier-editor-title');
+    dialog.innerHTML = '<form><div class="modal-head"><h2 id="dossier-editor-title"></h2></div>'
+      + '<div class="modal-body"></div><div class="modal-foot"><span role="status"></span>'
+      + '<button type="button" data-close>' + esc(t('Cancel')) + '</button>'
+      + '<button type="submit" class="btn btn-primary" disabled>' + esc(t('Save')) + '</button></div></form>';
+    (document.getElementById('app') || document.body).append(dialog);
+    const form = dialog.querySelector('form'), body = form.querySelector('.modal-body');
+    const status = form.querySelector('[role=status]'), save = form.querySelector('[type=submit]');
+    const close = form.querySelector('[data-close]');
+    close.onclick = () => dialog.close();
+    dialog.addEventListener('close', () => dialog.remove(), {once: true});
+    dialog.showModal();
+    const api = '/api/worlds/' + encodeURIComponent(worldId);
+    status.textContent = t('Reading the world…');
+    try {
+      const [page, catalog] = await Promise.all([
+        dossier?.page_fields ? dossier : read(api + '/gazetteer/entry?id=' + encodeURIComponent(id)),
+        index || read(api + '/gazetteer'),
+      ]);
+      if (!dialog.open) return;
+      const fields = say(page).page_fields;
+      form.querySelector('h2').textContent = t('Edit {name}', {name: page.name});
+      status.textContent = '';
+      const groups = new Map();
+      fields.forEach((field, n) => {
+        if (!groups.has(field.group)) groups.set(field.group, {title: field.heading, rows: []});
+        groups.get(field.group).rows.push('<label>' + esc(field.label)
+          + '<textarea data-field="' + n + '" rows="2"' + (field.required ? ' required' : '') + '>'
+          + esc(field.value) + '</textarea></label>' + (field.reset ? '<label class="dossier-reset"><input type="checkbox" data-reset="'
+          + n + '">' + esc(t('Use generated value')) + '</label>' : ''));
+      });
+      const links = page.related || [];
+      const entries = catalog.entries.filter(row => row.id !== id);
+      const linkRow = row => '<div class="dossier-link" data-id="' + esc(row.id) + '"><strong>' + esc(row.name)
+        + '</strong><label>' + esc(t('Relationship')) + '<textarea rows="1">' + esc(row.relation)
+        + '</textarea></label><button type="button" data-remove-row>' + esc(t('Remove')) + '</button></div>';
+      groups.set('connected', {title: t('Connected'), rows: [
+        '<div data-links>' + say(links).map(linkRow).join('') + '</div><label>' + esc(t('Page'))
+        + '<select data-target>' + entries.map(row => '<option value="' + esc(row.id) + '">' + esc(row.name)
+          + ' · ' + esc(say(row).kind_label) + '</option>').join('') + '</select></label>'
+        + '<button type="button" data-add-link>' + esc(t('Add connection')) + '</button>',
+      ]});
+      if (page.kind === 'cities') groups.set('roster', {title: t('Services and townsfolk'), rows: ['<div data-roster></div>']});
+      body.innerHTML = [...groups].map(([key, group]) => '<details data-edit-section="' + esc(key)
+        + '"' + (key === (groups.has(section) ? section : 'identity') ? ' open' : '') + '><summary>'
+        + esc(group.title) + '</summary>' + group.rows.join('') + '</details>').join('');
+      save.disabled = false;
+      const start = body.querySelector('details[open]');
+      start?.querySelector('summary')?.focus();
+      const roster = body.querySelector('[data-roster]');
+      const place = id.slice(id.indexOf(':') + 1);
+      let rosterDirty = false;
+      if (roster) {
+        const load = async () => {
+          try {
+            roster.textContent = t('Reading the town…');
+            sheet = sheet || await read(api + '/town-services?place=' + encodeURIComponent(place));
+            if (!dialog.open) return;
+            roster.innerHTML = rosterHtml(sheet);
+            for (const group of roster.querySelectorAll('[data-roster-group]')) {
+              Array.from(group.querySelectorAll('.dossier-roster-row')).forEach((row, i) => {row.dataset.index = i;});
+            }
+            if (!sheet.saved) roster.insertAdjacentHTML('beforeend', '<label class="dossier-reset"><input type="checkbox" data-keep-roster>'
+              + esc(t('Save to settlement')) + '</label>');
+          } catch (error) { roster.textContent = error.message; }
+        };
+        roster.parentElement.addEventListener('toggle', () => {
+          if (roster.parentElement.open && !roster.hasChildNodes()) load();
+        });
+        if (roster.parentElement.open) load();
+        roster.oninput = event => {if (!event.target.hasAttribute('data-keep-roster')) rosterDirty = true;};
+      }
+      body.onclick = event => {
+        const button = event.target.closest('button');
+        if (!button) return;
+        if (button.hasAttribute('data-add-link')) {
+          const target = entries.find(row => row.id === body.querySelector('[data-target]').value);
+          if (target && !Array.from(body.querySelectorAll('[data-links] [data-id]')).some(el => el.dataset.id === target.id))
+            body.querySelector('[data-links]').insertAdjacentHTML('beforeend', linkRow({...target, relation: ''}));
+        } else if (button.hasAttribute('data-remove-row')) {
+          if (roster?.contains(button)) rosterDirty = true;
+          button.parentElement.remove();
+        } else if (button.hasAttribute('data-add-row')) {
+          const group = button.closest('[data-roster-group]').dataset.rosterGroup;
+          button.insertAdjacentHTML('beforebegin', rosterRow(group, group === 'smithies' ? '' : {count: 1}));
+          rosterDirty = true;
+        }
+      };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (save.disabled) return;
+        const edits = [];
+        for (const input of body.querySelectorAll('[data-field]')) {
+          const field = fields[Number(input.dataset.field)];
+          if (body.querySelector('[data-reset="' + input.dataset.field + '"]')?.checked) edits.push([field.path, undefined]);
+          else if (input.value !== input.defaultValue) edits.push([field.path, input.value.trim() || undefined]);
+        }
+        const remaining = new Set();
+        for (const link of body.querySelectorAll('.dossier-link')) {
+          const key = link.dataset.id, input = link.querySelector('textarea');
+          remaining.add(key);
+          if (!links.some(row => row.id === key) || input.value !== input.defaultValue)
+            edits.push([['dossier_pages', id, 'connections', key], input.value.trim()]);
+        }
+        for (const link of links) if (!remaining.has(link.id))
+          edits.push([['dossier_pages', id, 'connections', link.id], null]);
+        if (roster && sheet && (roster.querySelector('[data-keep-roster]')?.checked || rosterDirty))
+          edits.push([['settlements', place, 'town_roster'], collectRoster(roster, sheet)]);
+        if (!edits.length) {dialog.close(); return;}
+        save.disabled = close.disabled = true;
+        const preventClose = e => e.preventDefault();
+        dialog.addEventListener('cancel', preventClose);
+        status.textContent = t('Saving…');
+        try {
+          await root.AtlasHelpers.updateLoreOverrides({fetch, label: page.name}, worldId, overrides => {
+            for (const [path, value] of edits) writePath(overrides, path, value);
+          });
+          dialog.close();
+          await onSave?.();
+        } catch (error) {status.textContent = error.message;}
+        finally {save.disabled = close.disabled = false; dialog.removeEventListener('cancel', preventClose);}
+      };
+    } catch (error) {status.textContent = error.message;}
+  }
+
+  root.AtlasDossierEditor = {open, rosterOf};
+  if (typeof module !== 'undefined' && module.exports) module.exports = {writePath, rosterOf};
+}(globalThis));

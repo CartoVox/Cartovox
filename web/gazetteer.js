@@ -257,6 +257,19 @@
   }
 
 
+  function addSectionEdits(host, dossier) {
+    if (!dossier?.page_fields) return;
+    for (const section of host?.querySelectorAll?.('[data-ms-section], .gazetteer-infobox') || []) {
+      const button = section.ownerDocument.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-ghost btn-sm dossier-section-edit';
+      button.dataset.dossierEdit = dossier.id;
+      button.dataset.section = section.dataset.msSection || dossier.sections[0]?.id || '';
+      button.textContent = t('Edit all fields');
+      section.append(button);
+    }
+  }
+
   /* HTML for a dossier and its surroundings. `escapeHtml` is the host's
      escaper; `figureSrc` maps a figure path to a URL or null. */
   function renderers({ escapeHtml, figureSrc = () => null, tongueFigureSrc = () => null, fileSrc = () => null,
@@ -1425,7 +1438,7 @@
       const item = 'role="menuitem" tabindex="-1" class="gazetteer-more-item"';
       const RULE = '<hr class="gazetteer-more-rule" role="separator">';
       const more = [
-        dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? t('Write lore that applies to the whole world') : dossier.edit.lore ? t('Change this entry’s category or what it applies to') : t('Change what the world wrote here, or write what it left blank; kept through regeneration'))}">${escapeHtml(dossier.edit.lore_new ? t('Write world lore') : t('Edit'))}</button>` : '',
+        !dossier.page_fields && dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? t('Write lore that applies to the whole world') : dossier.edit.lore ? t('Change this entry’s category or what it applies to') : t('Change what the world wrote here, or write what it left blank; kept through regeneration'))}">${escapeHtml(dossier.edit.lore_new ? t('Write world lore') : t('Edit'))}</button>` : '',
         loreTarget(dossier) ? `<button type="button" ${item} data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>` : '',
         view.worldId ? `<button type="button" ${item} data-gazetteer-action="pin" title="${escapeHtml(t('Pinned pages are listed on the Compendium’s front page'))}">${escapeHtml(pinsFor(view.worldId).some(row => row.id === dossier.id) ? t('Unpin this page') : t('Pin this page'))}</button>` : '',
         `<button type="button" ${item} data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>`,
@@ -1456,6 +1469,7 @@
           || (index > 0 && all[index - 1] !== RULE && index < all.length - 1))
         .join('');
       return `<div class="manuscript-side-page-actions">
+        ${dossier.page_fields ? `<button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="${escapeHtml(dossier.id)}">${escapeHtml(t('Edit'))}</button>` : ''}
         ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing" data-i18n="Write with it" data-i18n-attrs="title">Write with it</button>' : ''}
         ${dossier.species_map && showSpecies
           ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="species-map">${escapeHtml(t('Show on map'))}</button>`
@@ -1565,7 +1579,7 @@
           gazetteerId: dossier.id }, { worldId, region: dossier.region_map,
           omit: ['write', 'inspect', 'journey-from', 'journey-to'] });
       }
-      if (actions) return actions.rowHtml(place, { worldId, omit: ['write'] });
+      if (actions) return actions.rowHtml(place, { worldId, omit: ['write', 'edit'] });
       return `<div class="place-actions"><a class="btn btn-ghost btn-sm" href="/city-builder.html?${escapeHtml(new URLSearchParams({ world_id: worldId, place: String(dossier.id).replace(/^cities:/, '') }).toString())}" title="Open this place as a city at its true site, with its ground, rivers, roads, people and tongue; kept with the world" data-i18n="Open city" data-i18n-attrs="title">Open city</a></div>`;
     }
 
@@ -1839,6 +1853,7 @@
       }
       parts.push('</div>');
       target.innerHTML = parts.join('');
+      addSectionEdits(target, dossier);
       // A world without a relief sheet (an import still reading) shows its
       // infobox without the locator rather than a broken picture.
       target.querySelectorAll?.('.gazetteer-locator img')?.forEach?.(img => img.addEventListener('error', () => {
@@ -2460,9 +2475,33 @@
       renderResults();
     }
 
+    async function editPage(id, section = '') {
+      const worldId = forWorld();
+      if (!worldId || !id) return;
+      const index = await loadIndex();
+      if (worldId !== state.activeWorldId) return;
+      const realm = index?.entries.find(row => row.kind === 'realms' && row.lore_id === id);
+      const entry = realm?.id || id;
+      return globalThis.AtlasDossierEditor?.open({worldId, id: entry, index, section,
+        dossier: view.entryId === entry ? view.dossier : null,
+        onSave: async () => {
+          if (state.activeWorldId !== worldId) return;
+          preview.dossiers.delete(entry);
+          await loadIndex({force: true});
+          if (view.entryId === entry && active()) await open(entry);
+          doc.dispatchEvent(new CustomEvent('cartovox:dossier-saved', {detail: {worldId, id: entry}}));
+        }});
+    }
+
     function init() {
       if (initialized) return controller;
       initialized = true;
+      listen(doc, 'click', event => {
+        const button = event.target?.closest?.('[data-dossier-edit]');
+        if (!button) return;
+        const id = button.dataset.dossierEdit || doc.getElementById('le-realm-select')?.value;
+        editPage(id, button.dataset.section);
+      });
       listen(elements.dossierContent, 'click', onClick);
       listen(elements.dossierContent, 'input', onInput);
       listen(elements.dossierContent, 'mouseover', onPreviewOver);
@@ -2488,13 +2527,13 @@
     }
 
     const controller = Object.freeze({
-      init, dispose, render, open, show, showName, resolveName, prime, loadIndex, back, copyBrief, view,
+      init, dispose, render, open, show, editPage, showName, resolveName, prime, loadIndex, back, copyBrief, view,
       decoratePage, browseKind, openRandom, printArticle, printList, printKind, printView,
     });
     return controller;
   }
 
-  return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, tongueFigureUrl, sayInTongue, encodePath, revealScrollTop, scrollParent,
+  return { create, renderers, addSectionEdits, searchWorld, gazetteerIdFor, figureUrl, tongueFigureUrl, sayInTongue, encodePath, revealScrollTop, scrollParent,
            revealNode, jumpToSection, GROUPS, STATUS_BADGES, alphabetical, sortKey, neighboursInKind, locatorPoint, homeMapPoint, homeRingPath,
            infoboxSection, worldMapUrl, PRINT_KIND_LIMIT };
 }));

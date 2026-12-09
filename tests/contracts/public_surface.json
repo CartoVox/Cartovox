@@ -69,6 +69,7 @@
     "data:button:data-director-map-tool=motion": "button",
     "data:button:data-director-map-tool=plate": "button",
     "data:button:data-director-map-tool=select": "button",
+    "data:button:data-dossier-edit=": "button",
     "data:button:data-export-format=btn-dl-atlas-pdf": "button",
     "data:button:data-export-format=btn-dl-engine-pack": "button",
     "data:button:data-export-format=btn-dl-fgu-module": "button",

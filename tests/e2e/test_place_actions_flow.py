@@ -24,7 +24,7 @@ def test_a_town_card_journeys_to_travel_and_the_other_end_is_picked_on_the_map(a
     row = card.locator(".place-actions")
     assert row.get_attribute("aria-label") == "What to do with Westhaven"
     assert [text.strip() for text in row.locator(".place-action").all_inner_texts()] == [
-        "Inspect", "Journey from here", "Journey to here", "Write lore", "Write a scene here",
+        "Inspect", "Journey from here", "Journey to here", "Edit all fields", "Write lore", "Write a scene here",
         "Services and townsfolk", "Open city"]
     # A view's line carries no words, only the pin.
     expect(card.locator(".world-tool-scope")).to_have_text("")
