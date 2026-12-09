@@ -23,11 +23,12 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import gzip
 import hashlib
 import io
 import json
 import os
-import re
+import struct
 import sys
 import time
 import urllib.request
@@ -50,9 +51,9 @@ CELL_DEG = 360.0 / WIDTH
 # TerraClimate's v1.1 1991-2020 climatology covers land between 81.5N and
 # 56.5S; WorldClim's 1970-2000 monthly climatology fills the polar bands and
 # any remaining land cell the newer TerraClimate grid does not reach.
-TERRACLIMATE_BASE = ('http://thredds.northwestknowledge.net:8080/thredds/dodsC/'
-                     'TERRACLIMATE_ALL/climatology/TerraClimate_19912020_%s.nc.ascii'
-                     '?%s%%5B%d:1:%d%%5D%%5B0:6:4142%%5D%%5B0:6:10799%%5D')
+TERRACLIMATE_ANNUAL = ('http://thredds.northwestknowledge.net:8080/thredds/dodsC/'
+                       'TERRACLIMATE_ALL/data/TerraClimate_{variable}_{year}.nc.dods?'
+                       '{variable}.{variable}[0:1:11][0:6:4142][0:6:10799]')
 TERRACLIMATE_ROWS, TERRACLIMATE_COLS = 691, 1800
 WORLDCLIM_BASE = 'https://geodata.ucdavis.edu/climate/worldclim/2_1/base/wc2.1_10m_%s.zip'
 KOPPEN_URL = 'https://ndownloader.figshare.com/files/61012822'
@@ -222,48 +223,75 @@ def _natural_earth(raw: Path, layer_id: int, name: str) -> dict:
     return _load_json(path)
 
 
-def _parse_opendap(raw: str) -> np.ndarray:
-    """One grid block of an OPeNDAP ASCII response, north to south."""
-    lines = [line for line in raw.splitlines() if re.match(r'^\[\d+\]\[', line)]
-    rows = [np.fromstring(line.split(', ', 1)[1], sep=',', dtype=np.float64)
-            for line in lines]
-    return np.stack(rows)
+def annual_samples(raw: Path, variable: str, year: int) -> np.ndarray:
+    """One packed DAP2 array, without its redundant latitude and longitude maps."""
+    url = TERRACLIMATE_ANNUAL.format(variable=variable, year=year)
+    path = raw / 'annual' / f'{variable}-{year}.dods.gz'
+    if not path.exists():
+        if OFFLINE:
+            raise FileNotFoundError(path)
+        path.parent.mkdir(exist_ok=True)
+        import shutil
+        from tempfile import NamedTemporaryFile
+        request = urllib.request.Request(url, headers={'Accept-Encoding': 'gzip'})
+        with NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+            partial = Path(tmp.name)
+            try:
+                with urllib.request.urlopen(request, timeout=180) as response:
+                    if response.headers.get('Content-Encoding') == 'gzip':
+                        shutil.copyfileobj(response, tmp)
+                    else:
+                        with gzip.GzipFile(fileobj=tmp, mode='wb', mtime=0) as packed:
+                            shutil.copyfileobj(response, packed)
+                tmp.close()
+                values = _read_annual(partial)
+                partial.replace(path)
+                return values
+            finally:
+                partial.unlink(missing_ok=True)
+    return _read_annual(path)
 
 
-def fetch_terraclimate(raw: Path, variable: str) -> Path:
-    """One variable's twelve monthly source fields as a .npy memmap."""
-    target = raw / f'tc_{variable}_monthly.npy'
-    if target.exists():
-        return target
+def _read_annual(path: Path) -> np.ndarray:
     shape = (12, TERRACLIMATE_ROWS, TERRACLIMATE_COLS)
-    source = np.lib.format.open_memmap(target, mode='w+', dtype=np.float32, shape=shape)
-    fill, scale, offset = {
-        'tmin': (-32768.0, 0.1, -73.0),
-        'tmax': (-32768.0, 0.1, -73.0),
-        'ppt': (-2147483648.0, 0.1, 0.0),
-    }[variable]
-    try:
-        for month in range(12):
-            url = TERRACLIMATE_BASE % (variable, variable, month, month)
-            for attempt in range(4):
-                try:
-                    with urllib.request.urlopen(url, timeout=240) as response:
-                        text = response.read().decode('ascii')
-                    break
-                except OSError:
-                    if attempt == 3:
-                        raise
-            values = _parse_opendap(text)
-            if values.shape != (TERRACLIMATE_ROWS, TERRACLIMATE_COLS):
-                raise ValueError(f'TerraClimate {variable} month {month} shape {values.shape}')
-            values = values * scale + offset
-            values[values == fill * scale + offset] = np.nan
-            source[month] = values.astype(np.float32)
-            source.flush()
-            print(f'  terraclimate {variable} {month + 1}/12', flush=True)
-    finally:
-        del source
-    return target
+    size = int(np.prod(shape))
+    with gzip.open(path, 'rb') as response:
+        header = response.readline()
+        while header and header != b'Data:\n':
+            header = response.readline()
+        if not header or response.read(8) != struct.pack('>II', size, size):
+            raise ValueError(f'Missing or incomplete TerraClimate array in {path.name}')
+        body = response.read()
+    if len(body) != size * 4:
+        raise ValueError(f'Truncated TerraClimate array in {path.name}')
+    return np.frombuffer(body, dtype='>i4').reshape(shape)
+
+
+def fetch_terraclimate(raw: Path, variable: str) -> np.ndarray:
+    """Average each calendar month across the thirty annual v1.1 files.
+
+    The upstream precomputed 1991–2020 file contains fill values in eleven of
+    its twelve time slices. Annual files carry those months and use different
+    temperature packing. A partial record is left for the WorldClim fallback.
+    """
+    shape = (12, TERRACLIMATE_ROWS, TERRACLIMATE_COLS)
+    totals = np.zeros(shape, dtype=np.int32)
+    counts = np.zeros(shape, dtype=np.uint8)
+    temperature = variable != 'ppt'
+    missing = -32768 if temperature else -2147483648
+    for year in range(1991, 2021):
+        packed = annual_samples(raw, variable, year)
+        valid = packed != missing
+        if not valid.any(axis=(1, 2)).all():
+            raise ValueError(f'Empty TerraClimate {variable} month in {year}')
+        np.add(totals, packed, out=totals, where=valid)
+        counts += valid
+    means = totals.astype(np.float32) / 30
+    means *= .01 if temperature else .1
+    if temperature:
+        means -= 99.
+    means[counts != 30] = np.nan
+    return means
 
 
 def fetch_worldclim(raw: Path, variable: str) -> Path:
@@ -342,7 +370,7 @@ def cut_climate(raw: Path) -> dict:
     packed = {}
     for variable in ('tmin', 'tmax', 'ppt'):
         _room(f'climate {variable}')
-        source = np.load(fetch_terraclimate(raw, variable), mmap_mode='r')
+        source = fetch_terraclimate(raw, variable)
         world = fetch_worldclim(raw, 'prec' if variable == 'ppt' else variable)
         dtype = np.int16 if variable != 'ppt' else np.uint16
         out = np.empty((12, HEIGHT, WIDTH), dtype=dtype)
@@ -537,11 +565,11 @@ def lake_levels(lake_mask: np.ndarray, elevation: np.ndarray) -> dict:
 
 def _source_records(raw: Path) -> list:
     raw_files = {
-        'terraclimate': sorted(raw.glob('tc_*_monthly.npy')),
+        'terraclimate': sorted((raw / 'annual').glob('*.dods.gz')),
         'worldclim': sorted(raw.glob('wc2.1_10m_*.zip')),
         'koppen': [raw / 'koppen_geiger_tif.zip'],
         'modis': sorted((raw / 'modis3').glob('*.png')),
-        'natural_earth': sorted(raw.glob('ne_10m_*.geojson')),
+        'natural_earth': [raw / (name + '.geojson') for name in NE_LAYERS.values()],
     }
     records = []
     for key, record in SOURCES.items():

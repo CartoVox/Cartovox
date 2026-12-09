@@ -109,3 +109,18 @@ def test_terraclimate_band_stays_at_source_latitudes():
 def test_categorical_plurality_survives_without_an_absolute_majority():
     source = np.array([[2, 2, 2], [2, 1, 1], [1, 3, 3]], dtype=np.uint8)
     assert cutter._resample_categorical(source, 4, (1, 1)).item() == 2
+
+
+def test_thirty_year_monthly_normals_decode_annual_units_and_require_every_year(monkeypatch):
+    monkeypatch.setattr(cutter, "TERRACLIMATE_ROWS", 1)
+    monkeypatch.setattr(cutter, "TERRACLIMATE_COLS", 2)
+    def year_field(raw, variable, year):
+        readings = np.broadcast_to(9900 + 100 * np.arange(12)[:, None, None] + year - 1991,
+                                   (12, 1, 2)).copy()
+        if year == 1995:
+            readings[8, 0, 1] = -32768
+        return readings.astype(">i4")
+    monkeypatch.setattr(cutter, "annual_samples", year_field)
+    means = cutter.fetch_terraclimate(None, "tmin")
+    np.testing.assert_allclose(means[:, 0, 0], np.arange(12) + .145, atol=1.e-5)
+    assert np.isnan(means[8, 0, 1])
