@@ -811,7 +811,7 @@ workspaceAssets.register('world', () => { regionsPanel.init(); });
 const worldHotspotsDomain = workspaceAssets.defer('world', () => appActions.composeWorldHotspotsDomain(), {isArmed: () => false, armedFor: () => null});
 worldHotspotsDomain.init();
 
-const savedMapViewsDomain = appActions.composeSavedMapViewsDomain();
+const savedMapViewsDomain = workspaceAssets.defer('world', () => appActions.composeSavedMapViewsDomain());
 savedMapViewsDomain.init();
 const placeFinderDomain = appActions.composePlaceFinderDomain();
 placeFinderDomain.init();

@@ -109,3 +109,11 @@ def test_a_click_on_the_backdrop_over_the_dock_button_puts_the_dialog_away():
       assert.equal(panel.open,false);
       assert.equal(node('btn-map-views').focused,true);
     ''')
+
+
+def test_saved_views_and_camera_state_load_with_the_world():
+    from scripts.startup_payload_policy import source_inventory
+
+    assets = {asset.src: asset for asset in source_inventory(MODULE.parent / 'index.html')}
+    for name in ('map-saved-state.js', 'map-saved-views.js'):
+        assert assets[name].deferred_workspace
