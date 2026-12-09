@@ -98,7 +98,7 @@ def get_gazetteer(_world_id: str, world_dir: str, query: Query,
         from world.manifest import shared_reads
         # The summary is read by many of the index's readers; parse it once.
         with shared_reads():
-            index = with_lore(build_gazetteer_index(world_dir), world_dir)
+            index = with_lore(build_gazetteer_index(world_dir), world_dir, across_rings=True)
         needle = query_value(query, "q", "")
         kind = query_value(query, "kind", "")
         group = query_value(query, "group", "")

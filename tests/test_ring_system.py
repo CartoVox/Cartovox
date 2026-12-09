@@ -297,6 +297,18 @@ def test_ring_system_build_layout_and_ring_switching_routes(tmp_path, monkeypatc
     assert sys_resp.body["active_ring_id"] == "ring-2"
     assert sys_resp.body["name"] == "Aurelia System"
 
+    # The author can find both charts even when their sheet-local slug is identical.
+    from tests.test_structured_lore_editors import _save_structured
+    from world.gazetteer import build_gazetteer_index
+    for rid in ("ring-1", "ring-2"):
+        _save_structured(str(world_dir / "rings" / rid), "court", "Court of " + rid,
+                         {"kind": "pantheon", "deities": []})
+    index = dispatch_world_read_route(f"/api/worlds/{world_id}/gazetteer",
+                                      query={"q": ["Court of"]}, worlds_root=str(worlds_root))
+    assert {r["id"] for r in index.body["entries"] if r["id"].endswith(":note:court")} == {
+        "ring:ring-1:lore:note:court", "ring:ring-2:lore:note:court"}
+    assert all(":note:court" not in r["id"] for r in build_gazetteer_index(str(world_dir))["entries"])
+
     fw_resp = dispatch_world_read_route(f"/api/worlds/{world_id}/flat-world",
                                         query={}, worlds_root=str(worlds_root))
     assert fw_resp.status == 200
