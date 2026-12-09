@@ -42,7 +42,11 @@ def test_partial_world_initialization_can_retry_without_losing_authored_data(atl
     atlas_page.failures.console_errors.remove(expected[0])
     for name, data in protected.items():
         assert (root/name).read_bytes() == data, name
-    notice.get_by_role('button', name='Dismiss status message', exact=True).click()
+    dismiss = notice.get_by_role('button', name='Dismiss status message', exact=True)
+    dismiss.hover()
+    expect(page.locator('#ui-tip.is-visible')).to_have_text('Remove this message from the screen.')
+    dismiss.press('Enter')
+    expect(notice).to_have_count(0)
     # Retry through the same Library control, without replacing the page or
     # stubbing the editor's mount, listeners, or the saved-world response.
     button.click()
