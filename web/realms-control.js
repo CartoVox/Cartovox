@@ -56,7 +56,7 @@
        between the harbours) and drawn_sea_lanes (the lanes drawn with the
        Road tool or brought by an imported map) (studio_routes/jobs.LANE_LABELS). */
     const LANES = Object.freeze([
-      Object.freeze({ value: 'generated', label: 'Sea lanes between ports' }),
+      Object.freeze({ value: 'generated', label: 'Sea lanes between ports', shortLabel: 'Between ports' }),
       Object.freeze({ value: 'authored', label: 'Only my sea lanes' }),
       Object.freeze({ value: 'none', label: 'No sea lanes' }),
     ]);
@@ -180,8 +180,12 @@
         : t('This world has no saved ground to start from ({reason}), so the rebuild simulates the whole world. Terrain comes out the same.', { reason });
     }
 
-    function options(rows, selected) {
-      return rows.map(row => `<option value="${escape(row.value)}"${row.value === selected ? ' selected' : ''}>${escape(t(row.label))}</option>`).join('');
+    function options(rows, selected, compact = false) {
+      return rows.map(row => {
+        const short = compact && row.shortLabel;
+        const title = short ? ` title="${escape(t(row.label))}"` : '';
+        return `<option value="${escape(row.value)}"${row.value === selected ? ' selected' : ''}${title}>${escape(t(short || row.label))}</option>`;
+      }).join('');
     }
 
     function create(context = {}) {
@@ -337,7 +341,7 @@
           <label>${escape(t('Roads on this world'))}
             <select data-realms-field="roads">${options(ROADS, choice.roads)}</select></label>
           <label>${escape(t('Sea lanes on this world'))}
-            <select data-realms-field="lanes">${options(LANES, choice.lanes)}</select></label>
+            <select data-realms-field="lanes">${options(LANES, choice.lanes, true)}</select></label>
           <div class="realms-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-realms-action="apply-roads"${roadsChanged(setting) && !busy ? '' : ' disabled'}
               title="Rebuilds from the peoples onward; terrain, climate and rivers stay identical." data-i18n="Rebuild the roads" data-i18n-attrs="title">Rebuild the roads</button>

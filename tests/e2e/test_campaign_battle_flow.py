@@ -132,3 +132,18 @@ def test_two_saved_regiments_fight_at_a_ford_and_the_losses_are_applied_and_undo
     page.locator('#campaign-battle-close').click()
     page.locator('#campaign-exit-present').click()
     page.wait_for_function("!document.body.classList.contains('campaign-player-presenting')")
+
+
+@pytest.mark.viewports('compact', reason='The empty saved-force choice must remain legible on a phone')
+def test_empty_roster_explains_the_absence_on_both_campaign_maps(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_tab('campaign')
+    page.locator('#campaign-player-summary').wait_for()
+    for panel in ('battle', 'war'):
+        page.locator(f'#campaign-{panel}-open').click()
+        if panel == 'war':
+            page.locator('#campaign-war-new').click()
+        view = page.locator(f'#campaign-{panel}')
+        expect(view.get_by_text('No saved regiments or fleets', exact=True).first).to_be_visible()
+        expect(view.locator('select[data-add-saved]')).to_have_count(0)

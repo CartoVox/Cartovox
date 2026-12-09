@@ -191,8 +191,9 @@
         <ul class="campaign-battle-forces">${side.contingents.map((item, at) => forceMarkup(side, item, `${index}:${at}`)).join('')
           || `<li class="campaign-battle-none">${t('No forces yet.')}</li>`}</ul>
         <div class="campaign-battle-add">
-          <select data-add-saved="${index}" aria-label="${escapeHtml(t('Add a saved regiment or fleet to side {number}', {number}))}">
-            <option value="">${sources().length ? t('Add a saved regiment or fleet') : t('No saved regiments or fleets')}</option>${available}</select>
+          ${available ? `<select data-add-saved="${index}" aria-label="${escapeHtml(t('Add a saved regiment or fleet to side {number}', {number}))}">
+            <option value="">${escapeHtml(t('Add a saved regiment or fleet'))}</option>${available}</select>`
+            : `<p class="side-note">${escapeHtml(t('No saved regiments or fleets'))}</p>`}
           <details class="campaign-battle-quick">
             <summary class="btn btn-ghost btn-sm" data-ui-action="battle-quick-force" data-i18n="Add a quick force">Add a quick force</summary>
             <div class="campaign-battle-quick-body" data-quick="${index}">

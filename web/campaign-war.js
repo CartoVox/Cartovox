@@ -427,7 +427,8 @@
         <details class="campaign-war-part" open><summary>${escapeHtml(t('Units'))}</summary>
           <ol class="campaign-war-list">${unitsMarkup()}</ol>
           <div class="campaign-war-row">
-            <select data-add-saved aria-label="${escapeHtml(t('Add a saved regiment or fleet'))}"><option value="">${escapeHtml(sourceRows.length ? t('Add a saved regiment or fleet') : t('No saved regiments or fleets'))}</option>${options(sourceRows, '')}</select>
+            ${sourceRows.length ? `<select data-add-saved aria-label="${escapeHtml(t('Add a saved regiment or fleet'))}"><option value="">${escapeHtml(t('Add a saved regiment or fleet'))}</option>${options(sourceRows, '')}</select>`
+              : `<p class="side-note">${escapeHtml(t('No saved regiments or fleets'))}</p>`}
             <button type="button" class="btn btn-ghost btn-sm" data-add-new="army">${escapeHtml(t('New army'))}</button>
             <button type="button" class="btn btn-ghost btn-sm" data-add-new="fleet">${escapeHtml(t('New fleet'))}</button>
           </div>

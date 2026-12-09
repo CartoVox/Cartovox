@@ -337,8 +337,10 @@ def test_translated_sculpt_choices_fit_the_picker_and_inspector(atlas_page):
     page.evaluate("atlasAppSettings.set({appearance: {language: 'de'}})")
     page.wait_for_function("document.documentElement.lang === 'de'")
     picker = page.locator('#sculpt-tool-select')
-    for tool in ('level', 'settlement'):
+    for tool in ('level', 'settlement', 'measured', 'river-line', 'road'):
         picker.select_option(tool)
         clipped = [row for row in scan(page)
-                   if row['selector'] in ('#sculpt-tool-select', '#editor-settlement-tier')]
+                   if row['selector'] in ('#sculpt-tool-select', '#editor-settlement-tier',
+                                          '#editor-landform', '#editor-river-line-mode')
+                   or row['selector'].startswith('#editor-road-source')]
         assert not clipped, format_rows(clipped)
