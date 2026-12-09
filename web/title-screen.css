@@ -247,6 +247,8 @@
 :root:not([data-title-shape="plate"]) #title-ring-canvas { display: none; }
 #title-screen.has-ring #title-ring-canvas { opacity: 1; }
 #title-screen.has-ring .title-sheet { opacity: 0; transition: opacity 900ms ease; }
+/* A ring about to turn as a band never shows its flat strip first (title-screen.js). */
+#title-screen.is-ring-pending .title-sheet { opacity: 0; transition: none; }
 #title-screen.has-ring .title-sheet-body { animation-play-state: paused; }
 .title-sheet-body {
   position: relative;

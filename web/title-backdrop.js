@@ -358,7 +358,11 @@
     }
     /* What a ring world shows once decided, for anyone reading the page:
        its band ("band") or its tilted sheet ("sheet"). */
-    const settleRing = shown => { screen.dataset.titleRing = shown; };
+    const settleRing = shown => {
+      screen.dataset.titleRing = shown;
+      // The band is up, or will not come: the sheet title-screen.js held back may show.
+      screen.classList.remove('is-ring-pending');
+    };
     /* Whether this window was started without its graphics card (Settings
        › Safe graphics, desktop/startup_watch.py); a browser has no switch. */
     async function safeGraphics() {

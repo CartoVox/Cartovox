@@ -310,8 +310,14 @@ def test_a_ringworld_keeps_its_flat_sheet_where_its_band_is_not_drawn(atlas_page
             page.wait_for_function("""id => document.documentElement.dataset.titleShape === 'plate'
               && getComputedStyle(document.documentElement).getPropertyValue('--title-sheet').includes(id)""",
                                    arg=world_id)
+            # Owner 9 Dec: a ring that may turn as a band holds its flat strip back
+            # until the band decides; reduced motion shows the strip at once.
+            early = page.evaluate("""() => { const screen = document.getElementById('title-screen');
+              return {pending: screen.classList.contains('is-ring-pending'), settled: 'titleRing' in screen.dataset}; }""")
+            assert early["pending"] is (not reduced and not early["settled"]), early
             # The backdrop (and the ring's code) has arrived, and decided.
             page.locator("#title-screen[data-title-ring]").wait_for(state="attached", timeout=30000)
+            assert not page.locator("#title-screen.is-ring-pending").count()
             seen = page.evaluate("""() => ({
               shown: document.getElementById('title-screen').dataset.titleRing,
               ring: document.getElementById('title-screen').classList.contains('has-ring'),

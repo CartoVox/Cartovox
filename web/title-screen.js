@@ -33,6 +33,8 @@
   const LEAVE_MS = 240;
   /* The sky behind every world (tools/build_title_art.py --backdrop). */
   const ART = 'title/backdrop.webp';
+  // How long a ring's band may take to draw before its flat sheet shows instead.
+  const RING_WAIT_MS = 4000;
   /* The world the title screen last showed and how: its id, its shape and,
      for a disc, region or flat world, the sheet it was shown with, so the
      head's bootstrap (index.html) puts up the right model at first paint
@@ -210,6 +212,7 @@
       const sheet = world && world.shape !== 'globe' ? world.sheet : '';
       sheetShown = sheet || '';
       if (!sheet) {
+        screen?.classList?.remove?.('is-ring-pending');
         setShape('globe');
         root.style.setProperty('--title-world', world?.map ? `url("${world.map}")` : 'none');
         // A region not built yet has no sheet: remembered as the shape it
@@ -218,6 +221,12 @@
         return;
       }
       setShape(world.shape === 'disc' ? 'disc' : 'plate');
+      // Owner 9 Dec: a ring that will turn as a band (title-backdrop.js) must not
+      // flash its flat strip first. Hold the sheet back until the band settles
+      // ("band" or "sheet"); a backdrop that never answers lets it show anyway.
+      const band = (world.ring || world.torus) && !reduced() && typeof win.WebGL2RenderingContext === 'function';
+      screen?.classList?.[band ? 'add' : 'remove']?.('is-ring-pending');
+      if (band) win.setTimeout?.(() => screen?.classList?.remove?.('is-ring-pending'), RING_WAIT_MS);
       const sharp = sharpSheet(world);
       const last = remembered();
       // Shown sharp last time: sharp at once, the card only if it fails.
