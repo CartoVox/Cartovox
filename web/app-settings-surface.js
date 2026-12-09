@@ -95,8 +95,9 @@
         if (!here || !source) return;
         const value = source.type === 'checkbox' ? source.checked : source.value;
         if (value === builtIn || value === '') return;
+        const option = here.selectedOptions?.[0];
         const shown = typeof value === 'boolean' ? t(value ? 'On' : 'Off')
-          : here.selectedOptions?.[0]?.textContent?.trim() || value;
+          : option?.title || option?.dataset.tip || option?.textContent.trim() || value;
         rows.push({ forget: `create:${name}`, label: t(label), value: shown });
       });
       defaultRows(controller.get().defaults).forEach(row => {
@@ -733,7 +734,7 @@
           panel.querySelectorAll('.settings-field').forEach(field => {
             // A section's own name finds all of it ("accessibility").
             const descriptions = Array.from(field.querySelectorAll('option[data-i18n-attrs~="title"]'),
-              option => option.title).join(' ');
+              option => option.title || option.dataset.tip || '').join(' ');
             const words = `${heading} ${folded(field.textContent)} ${folded(descriptions)}`;
             const hit = terms.every(term => words.includes(term));
             field.classList.toggle('is-find-miss', !hit);

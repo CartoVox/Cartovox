@@ -187,7 +187,7 @@ def test_body_picker_localizes_and_exports_the_submitted_ring(atlas_page):
     expect(picker).to_have_value("planet")
     expect(picker).to_have_attribute("data-tip", re.compile("Habitatring"))
     picker.select_option("halo")
-    for layer in dialog.locator('input[name="layer"]:checked').all():
+    for layer in dialog.locator('input[name="layer"]').all():
         layer.uncheck()
     dialog.locator('[data-kind="heightmap"]').check()
     with page.expect_request("**/export/heightmap?*") as request:
