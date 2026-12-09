@@ -139,7 +139,8 @@
     const host = dialog();
     host?.close();
     queueMicrotask(() => {
-      const kind = button.closest('.import-export-kind')?.querySelector('[data-kind]')?.dataset.kind;
+      const row = button.closest('.import-export-kind');
+      const kind = row?.querySelector('[data-kind]')?.dataset.kind;
       if (kind === 'lexicon' || kind === 'manuscript') root.AtlasImportExportDestination(kind === 'lexicon' ? kind : 'chapter-import');
       else {
         // Open the native file chooser while this click still has user
@@ -147,7 +148,7 @@
         // original import form, even when the author started on the map.
         if (button.dataset.importTarget) doc.getElementById(button.dataset.importTarget)?.click();
         else doc.querySelector(button.dataset.importSelector)?.click();
-        if (button.dataset.importSurface) root.AtlasImportExportDestination(button.dataset.importSurface);
+        if (row?.dataset.importSurface) root.AtlasImportExportDestination(row.dataset.importSurface);
       }
     });
   });
