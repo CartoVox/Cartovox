@@ -103,6 +103,7 @@
     'region:flat-world-night': 'Day & night',
     'region:flat-world-sculpt': 'Sculpt',
     'region:applied-edits-panel': 'Applied author edits',
+    'region:detail-sections-panel': 'Detail sections',
     'region:rebuild-drafts-panel': 'Rebuilt-world comparison',
     'region:world-rebuild-settings': 'Rebuild settings',
     'region:editor-toolbar': 'Sculpt terrain workbench',
