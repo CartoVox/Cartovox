@@ -49,3 +49,15 @@ out({counts:g.counts,inn:inn.name,keeper:inn.keeper,refs:g.entries.every(e=>/^[A
     assert result['byKeeper'] == counts['inn'] + counts['shop'] + counts.get('guild', 0)
     assert result['none'] == 0
     assert result['rows'] >= counts['inn'] + counts['shop']
+
+
+def test_a_kept_roster_assigns_each_business_and_person_once_by_trade():
+    result = run("""
+const {rosterNames}=await import('./web/city-names.js');
+const features=['smith','inn','baker','guild'].map((type,i)=>({id:i+':keeper',kind:'keeper',type}));
+const roster={inns:[{name:'The Bell'}],smithies:['West Forge'],guilds:[{name:'Salt Guild'}],
+ notables:[{name:'Ash',trade:'innkeeper'},{name:'Oda',trade:'smith'}],townsfolk:[{name:'Reed',trade:'carter'}]};
+out(rosterNames(features,roster));
+""")
+    assert result == {'1:sign': 'The Bell', '0': 'West Forge', '3': 'Salt Guild',
+                      '1:keeper': 'Ash', '0:keeper': 'Oda', '2:keeper': 'Reed'}

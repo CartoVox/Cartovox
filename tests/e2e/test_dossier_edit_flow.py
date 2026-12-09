@@ -6,7 +6,6 @@ from playwright.sync_api import expect
 
 from compendium_helpers import open_compendium_section
 from conftest import FIXTURE_ID
-from test_standalone_scene_flow import navigating
 
 pytestmark = pytest.mark.e2e
 
@@ -54,7 +53,7 @@ def test_settlement_edit_from_a_section_keeps_all_its_fields_together(atlas_page
 @pytest.mark.viewports('desktop', reason='same editor reached from the realm and its quick edit')
 def test_realm_page_and_lore_editor_edit_the_same_realm(atlas_page):
     page = atlas_page.page
-    index = page.request.get(atlas_page.server.url + f'/api/worlds/{FIXTURE_ID}/gazetteer').json()
+    index = page.request.get(atlas_page.server.url.rstrip('/') + f'/api/worlds/{FIXTURE_ID}/gazetteer').json()
     realm = next(row for row in index['entries'] if row['kind'] == 'realms' and row.get('lore_id'))
     land = article(atlas_page, realm)
     land.locator('header [data-dossier-edit]').first.click()
@@ -67,10 +66,11 @@ def test_realm_page_and_lore_editor_edit_the_same_realm(atlas_page):
     for key in ('armies', 'trade', 'foodways', 'story-capital'):
         expect(land.locator(f'[data-ms-section="{key}"]')).to_contain_text('The realm ' + key)
     # Open the selected realm in the Lore editor without changing the current page.
-    from test_regiments_flow import _open_editor
-    _open_editor(atlas_page)
+    from test_write_flow import _open_lore_editor
+    _open_lore_editor(page)
+    page.get_by_label('Jump to a Lore editor section', exact=True).select_option('lore-section-le-realm-select')
     page.locator('#le-realm-select').select_option(realm['lore_id'])
-    page.locator('button[data-dossier-edit=""]').click()
+    page.locator('.le-group').filter(has=page.locator('#le-realm-select')).locator('[data-dossier-edit]').first.click()
     expect(group(editor, 'realm').get_by_label('Motto', exact=True)).to_have_value('Hold the bridge')
 
 
@@ -123,9 +123,12 @@ def test_keep_a_town_roll_edit_its_sign_and_find_it_on_the_scene_city(atlas_page
     expect(sheet).to_contain_text('The Glass Lantern')
     expect(sheet).to_contain_text('Linn of the Quay')
     sheet.locator('[data-panel-close]').click()
-    with navigating(atlas_page):
-        page.goto(atlas_page.server.url + town.locator('[data-place-action="city"]').get_attribute('href'))
-    page.wait_for_function("""() => {
+    expect(town.locator('[data-ms-section="roster"]')).to_contain_text('Linn of the Quay')
+    town.locator('[data-place-action="city"]').click()
+    iframe = page.locator('iframe[src*="city-builder.html"]')
+    expect(iframe).to_be_visible()
+    scene = iframe.element_handle().content_frame()
+    scene.wait_for_function("""() => {
       const names=Object.values(globalThis.CartoVoxCityBuilder?.state.doc?.names?.names||{});
       return names.includes('The Glass Lantern') && names.includes('Linn of the Quay');
     }""", timeout=180000)

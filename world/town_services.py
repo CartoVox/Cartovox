@@ -290,7 +290,7 @@ def _tongue(world_dir: str, summary: Mapping[str, Any], lore: Mapping[str, Any],
 def saved_roster(lore: Mapping[str, Any], place_id: str) -> Optional[dict]:
     """The roster kept on this settlement, including a deliberately empty list."""
     return next((row["town_roster"] for row in lore.get("settlements") or []
-                 if row.get("id") == place_id and isinstance(row.get("town_roster"), dict)), None)
+                 if isinstance(row, Mapping) and row.get("id") == place_id and isinstance(row.get("town_roster"), dict)), None)
 
 
 def clean_roster(raw: Any) -> dict:
@@ -303,8 +303,8 @@ def clean_roster(raw: Any) -> dict:
         "notables": ("name", "given", "house", "say", "meaning", "role", "trade", "faith", "trait", "form"),
         "townsfolk": ("name", "given", "house", "say", "meaning", "role", "trade", "faith", "trait", "form"),
     }
-    def string(value):
-        if not isinstance(value, str) or len(value) > 4000:
+    def string(value, limit=4000):
+        if not isinstance(value, str) or len(value) > limit:
             raise ValueError(Text("Invalid town roster"))
         return value.strip()
 
@@ -315,7 +315,7 @@ def clean_roster(raw: Any) -> dict:
         result[group] = []
         for row in rows:
             if group == "smithies":
-                result[group].append(string(row))
+                result[group].append(string(row, 200))
             elif not isinstance(row, dict):
                 raise ValueError(Text("Invalid town roster"))
             elif group == "services":
@@ -332,7 +332,8 @@ def clean_roster(raw: Any) -> dict:
                     item["i18n"] = {k: v for k, v in row["i18n"].items() if k in ("what", "why")}
                 result[group].append(item)
             else:
-                result[group].append({key: string(row.get(key, "")) for key in schemas[group]})
+                result[group].append({key: string(row.get(key, ""), 200 if key == "name" else 4000)
+                                      for key in schemas[group]})
     roll = raw.get("roll", 0)
     if type(roll) is not int or not 0 <= roll <= 2**31 - 1:
         raise ValueError(Text("Invalid town roster"))
@@ -349,16 +350,19 @@ def sheet(world_dir: str, place_id: str, roll: Optional[int] = None) -> Dict[str
     saved_roll = (roster or {}).get("roll", 0)
     roll = saved_roll if roll is None else roll
     tongue = _tongue(world_dir, summary, lore, realm)
-    taken = taken_names(world_dir, summary)
-    salt = f"town:{place_id}"
-    counts = {row["kind"]: row["count"] for row in out["services"]}
-    inns = _forge_batch(world_dir, summary, lore, taken, tongue, "inn", min(6, counts.get("inns", 0)), salt, 0)
-    out["inns"] = [{"name": row["name"], "native": row.get("native") or "", "meaning": row["meaning"]} for row in inns]
     out["tongue"] = tongue
     from .names import family_label, installed_tongues
     from .tongues import specs_from_world_dir
     with installed_tongues(specs_from_world_dir(world_dir)):
         out["tongue_label"] = str(family_label(tongue)) if tongue else ""
+    if roster and roll == saved_roll:
+        out.update(roster, saved=True)
+        return out
+    taken = taken_names(world_dir, summary)
+    salt = f"town:{place_id}"
+    counts = {row["kind"]: row["count"] for row in out["services"]}
+    inns = _forge_batch(world_dir, summary, lore, taken, tongue, "inn", min(6, counts.get("inns", 0)), salt, 0)
+    out["inns"] = [{"name": row["name"], "native": row.get("native") or "", "meaning": row["meaning"]} for row in inns]
     out["notables"] = _people(world_dir, summary, lore, taken, tongue, out, salt, notable=True, roll=0)
     out["townsfolk"] = _people(world_dir, summary, lore, taken, tongue, out, f"{salt}:roll", notable=False, roll=roll)
     out["roll"] = int(roll)

@@ -82,6 +82,7 @@
           <p id="le-regiments-evidence" class="side-note"></p></details>
         <div id="le-regiments-rows" class="le-regiments-rows"></div>
         <div class="btn-row">
+          <button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="" data-section="armies" data-i18n="Edit all fields">Edit all fields</button>
           <button type="button" id="le-regiments-raise" class="btn btn-ghost btn-sm" data-i18n="Raise a regiment">Raise a regiment</button>
           <button type="button" id="le-regiments-raise-fleet" class="btn btn-ghost btn-sm" data-i18n="Raise a fleet">Raise a fleet</button>
         </div>

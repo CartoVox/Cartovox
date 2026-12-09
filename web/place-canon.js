@@ -95,6 +95,7 @@
           <div class="btn-row">
             <button type="button" class="btn btn-primary btn-sm" data-canon-keep data-i18n="Keep it">Keep it</button>
             <button type="button" class="btn btn-ghost btn-sm" data-canon-dossier data-i18n="Open its dossier">Open its dossier</button>
+            ${open.where.bucket === 'settlements' ? `<button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="cities:${escapeHtml(open.where.key)}" data-section="written">${escapeHtml(t('Edit all fields'))}</button>` : ''}
             ${open.where.bucket === 'settlements' && nameByMeaning ? '<button type="button" class="btn btn-ghost btn-sm" data-canon-rename data-i18n="Name it by meaning">Name it by meaning</button>' : ''}
           </div>
           <p class="side-note" id="place-canon-status" role="status">${escapeHtml(status)}</p>

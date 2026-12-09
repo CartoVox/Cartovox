@@ -162,6 +162,9 @@ def save_lore_overrides(world_dir: str, data: Dict[str, Any]):
     data = copy.deepcopy(data or {})
     path = os.path.join(world_dir, "lore_overrides.json")
     preserve_unreadable_json(path)
+    if "dossier_pages" in data:
+        from .dossier_edit import validate_pages
+        validate_pages(data["dossier_pages"])
     settlements = data.get("settlements")
     for place_id in list(settlements) if isinstance(settlements, dict) else ():
         fields = settlements[place_id]

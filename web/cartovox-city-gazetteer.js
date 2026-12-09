@@ -215,7 +215,7 @@ export function numberStreets(view,centre=[0,0]){
 export function cityGazetteer(view){
  const header=view.header,names=view.names||{},[ex,ey,ew,eh]=header.frame.extent;
  const grid=referenceGrid([ex,ey,ex+ew,ey+eh]);
- const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim().slice(0,80):fallback;
+ const nameOf=(id,fallback)=>typeof names[id]==='string'&&names[id].trim()?names[id].trim():fallback;
  const {streets,addresses}=numberStreets(view,[0,0]);
  const entries=[];
  const add=(row)=>entries.push({...row,x:round(row.x),y:round(row.y),ref:gridRef(grid,[row.x,row.y])});

@@ -191,6 +191,7 @@
                    data-rename-entity="${escapeHtml(record.id)}"
                    aria-label="${escapeHtml(t('Name for {name}', { name: current }))}"
                    spellcheck="false">
+            ${/^(cities|realms|tongues):/.test(record.id) ? `<button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="${escapeHtml(record.id)}">${escapeHtml(t('Edit all fields'))}</button>` : ''}
             ${context.suggestNames ? `<button type="button" class="btn btn-ghost btn-sm" data-rename-suggest="${escapeHtml(record.id)}" aria-label="${escapeHtml(t('Suggest names for {name}', { name: current }))}" data-i18n="Suggest names">Suggest names</button>` : ''}
           </td>
           <td class="bulk-rename-was">${changed

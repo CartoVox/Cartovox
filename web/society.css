@@ -101,7 +101,7 @@
 .dossier-editor summary { cursor: pointer; font-weight: 600; }
 .dossier-editor label { display: grid; gap: .2rem; margin-block: .55rem; }
 .dossier-editor textarea, .dossier-editor select { width: 100%; box-sizing: border-box; }
-.dossier-editor textarea { resize: vertical; font: inherit; }
+.dossier-editor textarea { resize: vertical; font: inherit; field-sizing: content; min-height: 3em; }
 .dossier-editor .dossier-reset { display: flex; align-items: center; gap: .4rem; }
 .dossier-editor .modal-foot { display: flex; flex-wrap: wrap; gap: .5rem; }
 .dossier-editor :is(summary, label, button, h2, strong, [role=status]) { white-space: normal; overflow-wrap: anywhere; }

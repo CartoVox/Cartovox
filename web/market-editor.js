@@ -345,6 +345,7 @@
       fields.innerHTML = `<p class="side-note">${escapeHtml(t('Generated suggestion: {name}', {name: generated?.name || t('None recorded')}))}${caught ? ` (${escapeHtml(caught)})` : ''}</p>
         <label data-i18n="Authored specialty">Authored specialty<input type="text" maxlength="200" data-town-specialty-name aria-label="Authored town specialty" value="${escapeHtml(entry.name || '')}" placeholder="Leave blank to use the generated suggestion" data-i18n-attrs="aria-label placeholder"></label>
         <label data-i18n="Description">Description<textarea rows="2" maxlength="2000" data-town-specialty-description aria-label="Town specialty description" data-i18n-attrs="aria-label">${escapeHtml(entry.description || '')}</textarea></label>
+        <button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="cities:${escapeHtml(currentTown)}" data-section="market">${escapeHtml(t('Edit all fields'))}</button>
         <button type="button" class="btn btn-ghost btn-sm" data-specialty-default data-i18n="Use generated specialty">Use generated specialty</button>`;
     }
 
@@ -406,6 +407,7 @@
         return `<div class="le-market" data-market="${escapeHtml(row.id)}" data-world="${escapeHtml(world.join(' '))}"
                      data-generated-famous="${escapeHtml(row.generated_famous_for || '')}">
           <header class="le-market-head"><h4>${escapeHtml(row.name)}</h4>
+            <button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="cities:${escapeHtml(row.settlement)}" data-section="market">${escapeHtml(t('Edit all fields'))}</button>
             <span class="le-market-meta">${escapeHtml(row.authored ? t('Modelled · includes your edits') : t('Modelled potential'))}</span>
             ${globalThis.AtlasPriceList ? `<button type="button" class="btn btn-ghost btn-sm" data-market-price-list="${escapeHtml(row.id)}"
               title="This market's goods and a traveller's costs in the realm's own coins" data-i18n="Coins and prices" data-i18n-attrs="title">Coins and prices</button>` : ''}</header>

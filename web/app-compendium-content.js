@@ -193,6 +193,7 @@
 
       function composeGazetteerDomain() {
         return window.AtlasGazetteer.create({
+          refreshWorldData: () => actions.refreshWorldData(),
           document,
           state,
           elements: { dossierContent: elements.dossierContent },

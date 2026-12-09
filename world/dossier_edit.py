@@ -7,6 +7,7 @@ Only the interactive entry response needs the form descriptions.
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter
 
 from .ui_text import Text
@@ -27,6 +28,25 @@ REALM_FIELDS = (
     ("ruler.name", "Ruler"), ("ruler.title", "Ruler’s title"),
     ("ruler.personality", "Ruler’s character"), ("ruler.secret_motive", "Ruler’s secret"),
 )
+
+
+def validate_pages(pages):
+    """Only text, finite measurements and explicit connection removals are stored."""
+    if not isinstance(pages, dict):
+        raise ValueError(Text("Invalid field"))
+    for entry, page in pages.items():
+        kind, sep, fid = entry.partition(":")
+        if not sep or not fid or kind not in KINDS or not isinstance(page, dict):
+            raise ValueError(Text("Invalid field"))
+        fields, links = page.get("fields", {}), page.get("connections", {})
+        if not isinstance(fields, dict) or not isinstance(links, dict):
+            raise ValueError(Text("Invalid field"))
+        for value in fields.values():
+            if not (isinstance(value, str) and len(value) <= 20000
+                    or type(value) in (int, float) and abs(value) <= 1e15 and math.isfinite(value)):
+                raise ValueError(Text("Invalid field"))
+        if any(value is not None and not isinstance(value, str) for value in links.values()):
+            raise ValueError(Text("Invalid field"))
 
 
 def prepare(world, page, editing):
@@ -52,19 +72,32 @@ def prepare(world, page, editing):
     def reading(group, parts, label, row, key, badge=False):
         code = json.dumps([group, *parts], ensure_ascii=False, separators=(",", ":"))
         value = words.get(code)
-        if isinstance(value, str):
+        numeric = isinstance(row[key], (int, float)) or key in ("temperature_c", "rain_mm", "daylight_hours")
+        if (type(value) in (float, int) if numeric else isinstance(value, str)):
             row[key] = value
             if badge:
                 row["status"] = "authored"
-        field(group, label, row[key], [*base, code], reset=code in words)
+        field(group, label, row[key], [*base, code], reset=code in words, numeric=numeric)
+        return code in words
 
     edit = page.get("edit") or {}
     entity = edit.get("id", fid)
     groups["identity"] = Text("Name")
     field("identity", Text("Name"), page["name"], ["renames", kind, entity], required=True)
     reading("identity", ["subtitle"], Text("Description"), page, "subtitle")
+    pronunciation = page.get("pronunciation") or {}
+    for key, label in (("say", "Pronunciation"), ("ipa", "IPA"), ("gloss", "Meaning")):
+        if pronunciation:
+            reading("name", ["pronunciation", key], Text(label), pronunciation, key)
+    for key, label in (("lat", "Latitude"), ("lon", "Longitude")):
+        if page.get("location"):
+            reading("identity", ["location", key], Text(label), page["location"], key)
     if kind == "cities":
+        from .city_world import settlement_area_targets
         from .lore_override import SETTLEMENT_PROSE_LABELS
+        if editing:
+            field("identity", Text("Area (km²)"), settlement_area_targets(world.dir).get(fid),
+                  ["settlements", fid, "target_area_km2"], numeric=True)
         record = next((item for item in world.lore.get("settlements", []) if item.get("id") == fid), {})
         groups["written"] = Text("What you have written")
         for key, label in SETTLEMENT_PROSE_LABELS:
@@ -73,19 +106,47 @@ def prepare(world, page, editing):
     if realm:
         for key, label in REALM_FIELDS:
             path = key.split(".")
-            record = realm.get("ruler") or {} if len(path) == 2 else realm
+            record = (realm.get("ruler") or {}) if len(path) == 2 else realm
             field("realm", Text(label), record.get(path[-1]) or "", ["realms", entity, *path])
     if kind == "cities":
-        from .markets import market_of
+        from .markets import GOODS, installed_goods, market_of, good_word
         market = market_of(world.lore, fid)
         if market and market.get("settlement") == fid:
+            if editing:
+                with installed_goods(world.lore.get("own_goods")):
+                    field("market", Text("Potential goods"), sorted(market.get("supply") or {}),
+                          ["markets", "edits", market["id"]], goods=True,
+                          generated=sorted(market.get("generated_supply", market.get("supply")) or {}),
+                          choices=[{"id": key, "name": good_word(key)} for key in GOODS])
             for key, label in (("famous_for", "Famous for"), ("notes", "Notes")):
                 field("market", Text(label), market.get(key) or "", ["markets", "edits", market["id"], key])
+
+        specialty = (world.lore.get("town_specialties") or {}).get(fid, {})
+        for key, label in (("name", "Author specialty"), ("description", "Description")):
+            field("market", Text(label), specialty.get(key) or "", ["markets", "town_specialties", fid, key])
+
+    if kind in ("cities", "realms") and editing:
+        from .regiments import UNITS, WORDS, at_station, of_realm
+        forces = at_station(world.lore, fid) if kind == "cities" else of_realm(world.lore, entity)
+        for regiment in forces:
+            reg_id = regiment["id"]
+            group = "regiment:" + reg_id
+            groups[group] = regiment["name"]
+            bucket = "added" if reg_id.startswith("regiment_author_") else "edits"
+            path = ["regiments", bucket, reg_id]
+            field(group, Text("Name"), regiment["name"], [*path, "name"], required=True)
+            stations = world.lore.get("realm_settlements", {}).get(regiment["realm_id"], [])
+            field(group, Text("Station"), regiment.get("station") or "", [*path, "station"],
+                  choices=[{"id": row["id"], "name": row["name"]} for row in stations])
+            for unit in UNITS[regiment["kind"]]:
+                field(group, Text(WORDS[unit]), regiment.get("units", {}).get(unit, 0), [*path, "units", unit],
+                      numeric=True, whole=True)
+            field(group, Text("Notes"), regiment.get("notes") or "", [*path, "notes"])
 
     sections = {row["id"]: row for row in page["sections"]}
     for section in page["sections"]:
         group = section["id"]
-        if group == "written" and kind == "cities":
+        if group in ("written", "roster") and kind == "cities":
             continue  # the same authored fields, including blanks, above
         seen = Counter()
         for fact in section.get("facts", []):
@@ -95,7 +156,7 @@ def prepare(world, page, editing):
             seen[tag] += 1
             if realm and group == "realm" and label in dict(REALM_FIELDS).values():
                 continue
-            if kind == "cities" and group == "market" and label == "Famous for":
+            if kind == "cities" and group == "market" and label in ("Famous for", "Author specialty"):
                 continue
             for key in ("value", "note"):
                 if key in fact:
@@ -104,7 +165,8 @@ def prepare(world, page, editing):
         for key in ("paragraphs", "items"):
             for n, item in enumerate(section.get(key, [])):
                 if isinstance(item, str):
-                    reading(group, [key, n], section["title"], section[key], n)
+                    if reading(group, [key, n], section["title"], section[key], n):
+                        section["status"] = "authored"
                 elif isinstance(item, dict):
                     identity = item.get("id") or str(item.get("title") or n)
                     for part in ("title", "text", "question", "evidence", "age"):
@@ -124,7 +186,8 @@ def prepare(world, page, editing):
         lines = page["senses"].get(sense) or []
         for n in range(len(lines) or 1):
             cell = {"value": lines[n] if lines else ""}
-            reading("senses", [sense, n], Text(sense), cell, "value")
+            if reading("senses", [sense, n], Text(sense), cell, "value"):
+                page.setdefault("authored_senses", {}).setdefault(sense, []).append(n)
             if lines:
                 lines[n] = cell["value"]
             elif cell["value"]:
@@ -147,10 +210,44 @@ def prepare(world, page, editing):
         endings = forms.get("endings", {}).get(form, [])
         for n in range(len(endings)):
             reading("person-" + form, ["endings", n], Text("Endings"), endings, n)
+    records("roll-tables", "Tables to roll", page.get("roll_tables", []), (("title", "Title"),), "id")
+    for table in page.get("roll_tables", []):
+        for n, row in enumerate(table["entries"]):
+            reading("roll-tables", [table["id"], n, "text"], table["title"], row, "text")
+            reading("roll-tables", [table["id"], n, "weight"], Text("Weight"), row, "weight")
     records("figures", "Figures", page["figures"], (("label", "Caption"),), "path")
     records("tongue-figures", "Script", page.get("tongue_figures", []),
             (("title", "Title"), ("note", "Notes")), "kind")
     records("pages", "Pages", page["pages"], (("title", "Title"), ("label", "Description")), "path")
+
+    groups["year"] = Text("A year here")
+    for season in page["seasons"]:
+        prefix = [season["id"]]
+        label = season["label"]
+        for key, word in (("label", "Season"), ("local_label", "Local name"), ("temperature_c", "Temperature (°C)"),
+                          ("rain_mm", "Rainfall (mm)"), ("daylight_hours", "Daylight (hours)"),
+                          ("wind_from", "Wind")):
+            reading("year", [*prefix, key], Text("{name} · {field}", name=label, field=Text(word)), season, key)
+        for n in range(len(season.get("notes", []))):
+            reading("year", [*prefix, "notes", n], label, season["notes"], n)
+
+    for group, title, rows in (("roads", "Roads out", page["neighbours"]),
+                               ("reach", "Within reach", page["landmarks"])):
+        groups[group] = Text(title)
+        for row in rows:
+            label = row["name"]
+            for key, word in (("name", "Name"), ("tier", "Tier"), ("realm", "Realm"), ("bearing", "Bearing"),
+                              ("kind_label", "Kind"), ("distance_km", "Distance (km)")):
+                if row.get(key) is not None:
+                    reading(group, [row["id"], key], Text("{name} · {field}", name=label, field=Text(word)), row, key)
+            route = row.get("route") or {}
+            for key, word in (("kind", "Route"), ("length_km", "Distance (km)")):
+                if route.get(key) is not None:
+                    reading(group, [row["id"], "route", key], Text("{name} · {field}", name=label, field=Text(word)),
+                            route, key)
+            for trip in row.get("travel", []):
+                reading(group, [row["id"], trip["mode"]], Text("{name} · {field}", name=label, field=trip["label"]),
+                        trip, "days")
 
     groups["caveats"] = Text("Notes")
     for n in range(len(page["caveats"])):

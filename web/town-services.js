@@ -88,6 +88,9 @@
             overrides.settlements ??= {};
             (overrides.settlements[opened.place.id] ??= {}).town_roster = roster;
           });
+        doc.dispatchEvent(new CustomEvent('cartovox:dossier-saved', {detail: {
+          worldId: opened.worldId, id: 'cities:' + opened.place.id,
+        }}));
         if (token === version) {opened.sheet.saved = true; status(t('Saved.'));}
       } catch (error) {
         if (token === version) {status(error.message); button.disabled = false;}

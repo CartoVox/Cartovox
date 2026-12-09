@@ -3587,6 +3587,22 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if written:
         dossier["sections"].append(written)
     dossier["sections"].append(_section("place", Text("The place"), facts))
+    from .town_services import saved_roster
+    roster = saved_roster(world.lore, fid)
+    if roster:
+        kept = []
+        for key, label in (("inns", "Inns and taverns"), ("smithies", "Smithies"), ("guilds", "Guilds"),
+                           ("notables", "Notable people"), ("townsfolk", "Townsfolk")):
+            names = [row if isinstance(row, str) else row["name"] for row in roster.get(key, [])]
+            if names:
+                kept.append(_fact(Text(label), Joined(names, " · "), AUTHORED))
+        for service in roster.get("services", []):
+            fact = _fact(service["what"], str(service["count"]), AUTHORED, service["why"])
+            for display, source in (("label", "what"), ("note", "why")):
+                if source in service.get("i18n", {}):
+                    fact.setdefault("i18n", {})[display] = service["i18n"][source]
+            kept.append(fact)
+        dossier["sections"].append(_section("roster", Text("Services and townsfolk"), kept, status=AUTHORED))
     dossier["sections"].append(_market_section(world, fid))
     # Who holds the town: its own section, which a player vault leaves out.
     from .regiments import at_station, describe
@@ -4171,8 +4187,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier["pronunciation"] = pronunciation
     dossier["sections"].append(name_section)
     dossier["sections"].append(_name_build_section(world, "realms", fid, lat, lon))
-    if lore.get("id"):
-        dossier["edit"] = {"bucket": "realms", "id": str(lore["id"])}
+    dossier["edit"] = {"bucket": "realms", "id": str(lore.get("id") or fid)}
     facts = []
     if _num(lore.get("territory_share_pct")) is not None:
         facts.append(_fact(Text("Territory"), Text("{share}% of {basis}", share=_fmt(lore.get("territory_share_pct"), 1),

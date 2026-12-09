@@ -155,9 +155,11 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
         # reader's language (world/ui_text.py). A realm's page read the
         # world's summary five times, a third of its time at Sketch; inside
         # shared_reads it is parsed once and held while it is unchanged.
+        editing = query_value(query, "edit", "") == "1"
+
         def build() -> Any:
             with shared_reads():
-                dossier = build_gazetteer_entry(world_dir, entry_id, editing=True)
+                dossier = build_gazetteer_entry(world_dir, entry_id, editing=editing)
                 # Its neighbours in the web of relations, drawn small on the page
                 # (web/gazetteer.js). Only here: the bulk builders (print, the
                 # player vault) never pay for the web.
@@ -168,7 +170,7 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
         # Kept by the saved files it is drawn from (world/kept_answers.py).
         from world.kept_answers import kept
         return JsonResponse(kept(world_dir, "gazetteer-entry", build,
-                                 parts=[os.path.basename(world_dir), entry_id]))
+                                 parts=[os.path.basename(world_dir), entry_id, "fields" if editing else "page"]))
     except KeyError as exc:
         return JsonResponse({"error": str(exc).strip("'\"")}, 404)
     except (OSError, ValueError) as exc:

@@ -1181,3 +1181,70 @@ def test_a_tongue_page_holds_its_phrasebook_and_says_its_sound_changes(world: Pa
     welcome = next(row for row in sidecars(tongue)["sections"] if row["id"] == "phrasebook")
     keys = [row["i18n"]["label"]["key"] for row in welcome["facts"]]
     assert "Welcome to {place}." in keys and "Where is the road?" in keys
+
+
+def test_page_edits_replace_displayed_fields_and_leave_other_entries_alone(world):
+    from world.lore_override import get_lore_overrides, save_lore_overrides
+    original = build_gazetteer_entry(str(world), "cities:C1")
+    edit = build_gazetteer_entry(str(world), "cities:C1", editing=True)
+    fields = edit["page_fields"]
+    # Derived fields have semantic keys, independent of the interface language
+    # and the position of other sections or facts.
+    where = next(f for f in fields if f["group"] == "place" and f["label"] == "Where")
+    sense = next(f for f in fields if f["group"] == "senses" and f["label"] == "sight")
+    temperature = next(f for f in fields if f["group"] == "year" and "Temperature" in f["label"])
+    overrides = get_lore_overrides(str(world))
+    assert "dossier_pages" not in overrides
+    overrides["dossier_pages"] = {"cities:C1": {
+        "fields": {where["path"][-1]: "Under the cliffs", sense["path"][-1]: "Lamps at noon",
+                   temperature["path"][-1]: -12.5},
+        "connections": {original["related"][0]["id"]: None, "realms:C2": "Port of call"},
+    }}
+    save_lore_overrides(str(world), overrides)
+    shown = build_gazetteer_entry(str(world), "cities:C1")
+    assert "page_fields" not in shown
+    facts = next(s["facts"] for s in shown["sections"] if s["id"] == "place")
+    assert next(f for f in facts if f["label"] == "Where") == {
+        "label": "Where", "value": "Under the cliffs", "status": "authored"}
+    assert shown["senses"]["sight"][0] == "Lamps at noon"
+    assert shown["seasons"][0]["temperature_c"] == -12.5
+    assert original["related"][0]["id"] not in {r["id"] for r in shown["related"]}
+    assert next(r for r in shown["related"] if r["id"] == "realms:C2")["relation"] == "Port of call"
+    assert "Under the cliffs" in shown["brief_markdown"]
+    assert "Under the cliffs" not in build_gazetteer_entry(str(world), "cities:s1")["brief_markdown"]
+    overrides.pop("dossier_pages")
+    save_lore_overrides(str(world), overrides)
+    assert build_gazetteer_entry(str(world), "cities:C1") == original
+
+
+def test_tongue_name_keeps_its_stable_id_and_reaches_the_speaking_realm(world):
+    from world.lore_override import get_lore_overrides, reapply_to_world, save_lore_overrides
+    mine = get_lore_overrides(str(world))
+    mine["renames"]["tongues"] = {"oldtongue": "Harbour speech"}
+    save_lore_overrides(str(world), mine)
+    reapply_to_world(str(world))
+    assert build_gazetteer_entry(str(world), "tongues:oldtongue")["name"] == "Harbour speech"
+    assert next(r for r in build_gazetteer_index(str(world))["entries"]
+                if r["id"] == "tongues:oldtongue")["name"] == "Harbour speech"
+    realm = build_gazetteer_entry(str(world), "realms:C1")
+    assert next(r for r in realm["related"] if r["id"] == "tongues:oldtongue")["name"] == "Harbour speech"
+
+
+def test_invalid_page_fields_cannot_break_a_saved_dossier(world):
+    from world.lore_override import save_lore_overrides
+    for value in ([], {"cities:C1": {"fields": []}}, {"cities:C1": {"fields": {"a": []}}},
+                  {"cities:C1": {"connections": {"realms:C1": False}}}):
+        with pytest.raises(ValueError):
+            save_lore_overrides(str(world), {"dossier_pages": value})
+
+
+def test_edit_controls_have_messages_in_every_interface_language(world):
+    from world.ui_text import keys, sidecars
+    catalogs = Path(__file__).resolve().parents[1] / "web" / "locales"
+    labels = set()
+    for entry in ("cities:C1", "realms:C1", "tongues:oldtongue"):
+        fields = build_gazetteer_entry(str(world), entry, editing=True)["page_fields"]
+        labels.update(keys(sidecars([{k: row[k] for k in ("heading", "label")} for row in fields])))
+    for code in ("en", "de", "es", "fr", "pl", "pt"):
+        catalog = json.loads((catalogs / f"{code}.json").read_text())["messages"]
+        assert not (labels - set(catalog)), sorted(labels - set(catalog))

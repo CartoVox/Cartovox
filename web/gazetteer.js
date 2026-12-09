@@ -257,8 +257,10 @@
   }
 
 
+  const hasPageEditor = dossier => ['cities', 'realms', 'tongues'].includes(dossier?.kind);
+
   function addSectionEdits(host, dossier) {
-    if (!dossier?.page_fields) return;
+    if (!hasPageEditor(dossier)) return;
     for (const section of host?.querySelectorAll?.('[data-ms-section], .gazetteer-infobox') || []) {
       const button = section.ownerDocument.createElement('button');
       button.type = 'button';
@@ -365,11 +367,12 @@
       return `<details class="ms-section" data-ms-section="year" open><summary data-i18n="A year here">A year here</summary><table class="ms-seasons"><thead><tr><th>${esc(t('Season'))}</th><th>${esc(t('Temp'))}</th><th>${esc(t('Rain'))}</th><th>${esc(t('Daylight'))}</th><th>${esc(t('Wind'))}</th></tr></thead><tbody>${rows}</tbody></table><p class="ms-note" data-i18n="Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.">Season names follow the northern calendar; the small label is the local season. Daylight is the length of the day at the solstice or equinox that names the season.</p></details>`;
     }
 
-    function sensesHtml(senses) {
+    function sensesHtml(senses, authored, statuses) {
       const keys = ['sight', 'sound', 'smell', 'touch', 'living'].filter(key => senses?.[key]?.length);
       if (!keys.length) return '';
       const words = { sight: t('sight'), sound: t('sound'), smell: t('smell'), touch: t('touch'), living: t('living') };
-      return `<details class="ms-section" data-ms-section="senses" open><summary>${esc(t('On the page'))} <span class="ms-badge ms-badge-prompt" data-i18n="prompt">prompt</span></summary><ul class="ms-senses">${keys.map(key => senses[key].map(text => `<li><b>${esc(words[key])}</b> ${esc(text)}</li>`).join('')).join('')}</ul></details>`;
+      const badge = authored ? '' : ' <span class="ms-badge ms-badge-prompt" data-i18n="prompt">prompt</span>';
+      return `<details class="ms-section" data-ms-section="senses" open><summary>${esc(t('On the page'))}${badge}</summary><ul class="ms-senses">${keys.map(key => senses[key].map((text, i) => `<li><b>${esc(words[key])}</b> ${esc(text)}${authored ? badgeHtml(authored[key]?.includes(i) ? 'authored' : 'prompt', statuses) : ''}</li>`).join('')).join('')}</ul></details>`;
     }
 
     function chipHtml(row, note) {
@@ -649,7 +652,7 @@
           parts.push(`<details class="ms-section" data-ms-section="waterworks-flow" open><summary>${esc(t('Monthly river flow'))}</summary>${waterworksFlowChartHtml(dossier.waterworks_flow)}</details>`);
         }
         parts.push(seasonsHtml(dossier.seasons));
-        parts.push(sensesHtml(dossier.senses));
+        parts.push(sensesHtml(dossier.senses, dossier.authored_senses, statuses));
       };
       // With its first section in the infobox, the page opens on the year
       // and the senses, where it would have reached them after that section.
@@ -1438,7 +1441,7 @@
       const item = 'role="menuitem" tabindex="-1" class="gazetteer-more-item"';
       const RULE = '<hr class="gazetteer-more-rule" role="separator">';
       const more = [
-        !dossier.page_fields && dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? t('Write lore that applies to the whole world') : dossier.edit.lore ? t('Change this entry’s category or what it applies to') : t('Change what the world wrote here, or write what it left blank; kept through regeneration'))}">${escapeHtml(dossier.edit.lore_new ? t('Write world lore') : t('Edit'))}</button>` : '',
+        !hasPageEditor(dossier) && dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? t('Write lore that applies to the whole world') : dossier.edit.lore ? t('Change this entry’s category or what it applies to') : t('Change what the world wrote here, or write what it left blank; kept through regeneration'))}">${escapeHtml(dossier.edit.lore_new ? t('Write world lore') : t('Edit'))}</button>` : '',
         loreTarget(dossier) ? `<button type="button" ${item} data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>` : '',
         view.worldId ? `<button type="button" ${item} data-gazetteer-action="pin" title="${escapeHtml(t('Pinned pages are listed on the Compendium’s front page'))}">${escapeHtml(pinsFor(view.worldId).some(row => row.id === dossier.id) ? t('Unpin this page') : t('Pin this page'))}</button>` : '',
         `<button type="button" ${item} data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>`,
@@ -1469,7 +1472,7 @@
           || (index > 0 && all[index - 1] !== RULE && index < all.length - 1))
         .join('');
       return `<div class="manuscript-side-page-actions">
-        ${dossier.page_fields ? `<button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="${escapeHtml(dossier.id)}">${escapeHtml(t('Edit'))}</button>` : ''}
+        ${hasPageEditor(dossier) ? `<button type="button" class="btn btn-ghost btn-sm" data-dossier-edit="${escapeHtml(dossier.id)}">${escapeHtml(t('Edit'))}</button>` : ''}
         ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing" data-i18n="Write with it" data-i18n-attrs="title">Write with it</button>' : ''}
         ${dossier.species_map && showSpecies
           ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="species-map">${escapeHtml(t('Show on map'))}</button>`
@@ -2483,14 +2486,23 @@
       const realm = index?.entries.find(row => row.kind === 'realms' && row.lore_id === id);
       const entry = realm?.id || id;
       return globalThis.AtlasDossierEditor?.open({worldId, id: entry, index, section,
-        dossier: view.entryId === entry ? view.dossier : null,
-        onSave: async () => {
-          if (state.activeWorldId !== worldId) return;
-          preview.dossiers.delete(entry);
-          await loadIndex({force: true});
-          if (view.entryId === entry && active()) await open(entry);
-          doc.dispatchEvent(new CustomEvent('cartovox:dossier-saved', {detail: {worldId, id: entry}}));
-        }});
+        dossier: view.entryId === entry ? view.dossier : null});
+    }
+
+    async function refreshEditedPage({detail: {worldId, id}}) {
+      if (state.activeWorldId !== worldId) return;
+      preview.dossiers.delete(id);
+      const turn = sequence;
+      await loadIndex({force: true});
+      if (view.entryId === id && turn === sequence && state.activeWorldId === worldId) {
+        const result = await json(`/api/worlds/${encodeURIComponent(worldId)}/gazetteer/entry?id=${encodeURIComponent(id)}`);
+        if (result.ok && turn === sequence && view.entryId === id && state.activeWorldId === worldId) {
+          view.dossier = result.body;
+          preview.dossiers.set(id, result.body);
+          redrawInPlace();
+        }
+      }
+      if (state.activeWorldId === worldId) await context.refreshWorldData?.();
     }
 
     function init() {
@@ -2502,6 +2514,7 @@
         const id = button.dataset.dossierEdit || doc.getElementById('le-realm-select')?.value;
         editPage(id, button.dataset.section);
       });
+      listen(doc, 'cartovox:dossier-saved', event => refreshEditedPage(event).catch(error => announce('error', error.message)));
       listen(elements.dossierContent, 'click', onClick);
       listen(elements.dossierContent, 'input', onInput);
       listen(elements.dossierContent, 'mouseover', onPreviewOver);

@@ -83,3 +83,34 @@ def test_the_sheet_is_said_in_the_readers_language(world):
     inns = next(row for row in seat["services"] if row["kind"] == "inns")
     assert say(inns["what"], "de") == "Gasthäuser und Schenken"
     assert say(seat["caveat"], "fr").startswith("Des ordres de grandeur pour l’auteur")
+
+
+def test_kept_roll_is_settlement_canon_and_a_preview_does_not_replace_it(world):
+    from pathlib import Path
+    from world.lore_override import apply_lore_overrides, save_lore_overrides, get_lore_overrides
+    from world.ui_text import sidecars
+    sheet = sidecars(town_services.sheet(world, 'C1', roll=3))
+    keys = ('services', 'inns', 'smithies', 'guilds', 'notables', 'townsfolk', 'roll')
+    roster = {key: sheet[key] for key in keys}
+    roster['inns'][0]['name'] = 'The Grey Sails'
+    roster['townsfolk'][0]['name'] = 'Linn Harbour'
+    root = Path(world)
+    lore = json.loads((root / 'world_lore.json').read_text())
+    names = json.loads((root / 'world_summary.json').read_text())['names']
+    save_lore_overrides(world, {'settlements': {'C1': {'town_roster': roster}}})
+    applied = apply_lore_overrides(lore, get_lore_overrides(world), names)
+    (root / 'world_lore.json').write_text(json.dumps(applied))
+    kept = town_services.sheet(world, 'C1')
+    from world.gazetteer import build_gazetteer_entry
+    page = build_gazetteer_entry(world, 'cities:C1')
+    assert 'The Grey Sails' in page['brief_markdown'] and 'Linn Harbour' in page['brief_markdown']
+    assert kept['saved'] and kept['roll'] == 3
+    assert kept['townsfolk'][0]['name'] == 'Linn Harbour'
+    assert kept['services'] == sheet['services']
+    assert town_services.inn_card(world, 'C1')['name'] == 'The Grey Sails'
+    preview = town_services.sheet(world, 'C1', roll=4)
+    assert not preview['saved'] and preview['townsfolk'] != kept['townsfolk']
+    assert town_services.sheet(world, 'C1') == kept
+    assert not town_services.sheet(world, 't1').get('saved')
+    with pytest.raises(ValueError):
+        town_services.clean_roster({**roster, 'services': [{'count': -1}]})

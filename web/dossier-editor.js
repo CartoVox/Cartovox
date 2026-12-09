@@ -6,13 +6,15 @@
   const say = value => root.AtlasInterfaceLanguage?.sayAll(value) ?? value;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
     ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const personFields = {name: 'Name', given: 'Given name', house: 'House', say: 'Pronunciation',
+    meaning: 'Meaning', role: 'Role', trade: 'Trade', trait: 'Trait', faith: 'Faith', form: 'Form'};
   const ROSTER = {
     services: ['What the town has', {count: 'Count', what: 'Description', why: 'Reason'}],
     inns: ['Inns and taverns', {name: 'Name', native: 'Spelling', meaning: 'Meaning'}],
     smithies: ['Smithies', {name: 'Name'}],
     guilds: ['Guilds', {name: 'Name', trade: 'Trade'}],
-    notables: ['Notable people', {name: 'Name', role: 'Role', trait: 'Trait', faith: 'Faith'}],
-    townsfolk: ['Townsfolk', {name: 'Name', role: 'Role', trait: 'Trait', faith: 'Faith'}],
+    notables: ['Notable people', personFields],
+    townsfolk: ['Townsfolk', personFields],
   };
 
   function rosterOf(sheet) {
@@ -22,9 +24,27 @@
   function writePath(document, path, value) {
     if (path.some(key => ['__proto__', 'prototype', 'constructor'].includes(key))) throw Error(t('Invalid field'));
     let row = document;
-    for (const key of path.slice(0, -1)) row = row[key] ??= {};
+    for (const key of path.slice(0, -1)) {
+      if (Array.isArray(row)) {
+        row = row.find(item => item.id === key);
+        if (!row) throw Error(t('This entry changed while you were editing.'));
+      } else row = row[key] ??= {};
+    }
     if (value === undefined) delete row[path.at(-1)];
     else row[path.at(-1)] = value;
+  }
+
+  function fieldHtml(field, index) {
+    const attr = ' data-field="' + index + '" aria-label="' + esc(field.label) + '"' + (field.required ? ' required' : '');
+    if (field.goods) return '<details data-goods="' + index + '"><summary>' + esc(field.label) + '</summary>'
+      + field.choices.map(row => '<label class="dossier-reset"><input type="checkbox" value="' + esc(row.id) + '"'
+        + (field.value.includes(row.id) ? ' checked' : '') + '>' + esc(row.name) + '</label>').join('') + '</details>';
+    if (field.choices?.length) return '<select' + attr + '>' + field.choices.map(row =>
+      '<option value="' + esc(row.id) + '"' + (row.id === field.value ? ' selected' : '') + '>' + esc(row.name)
+      + '</option>').join('') + '</select>';
+    if (field.numeric) return '<input type="number"' + attr + (field.whole ? ' min="0" step="1"' : ' step="any"')
+      + ' value="' + esc(field.value) + '">';
+    return '<textarea rows="2" maxlength="20000"' + attr + '>' + esc(field.value) + '</textarea>';
   }
 
   async function read(url) {
@@ -39,7 +59,7 @@
     return '<div class="dossier-roster-row">' + Object.entries(ROSTER[group][1]).map(([key, label]) =>
       '<label>' + esc(t(label)) + (key === 'count'
         ? '<input type="number" min="0" max="10000000" required data-roster-key="count" value="' + esc(row[key]) + '">'
-        : '<textarea rows="2" maxlength="4000" data-roster-key="' + key + '">' + esc(row[key]) + '</textarea>') + '</label>').join('')
+        : '<textarea rows="2" aria-label="' + esc(t(label)) + '" maxlength="' + (key === 'name' ? 200 : 4000) + '" data-roster-key="' + key + '">' + esc(row[key]) + '</textarea>') + '</label>').join('')
       + '<button type="button" data-remove-row>' + esc(t('Remove')) + '</button></div>';
   }
 
@@ -89,9 +109,9 @@
     const api = '/api/worlds/' + encodeURIComponent(worldId);
     status.textContent = t('Reading the world…');
     try {
-      const [page, catalog] = await Promise.all([
-        dossier?.page_fields ? dossier : read(api + '/gazetteer/entry?id=' + encodeURIComponent(id)),
-        index || read(api + '/gazetteer'),
+      const [page, catalog, baseline] = await Promise.all([
+        dossier?.page_fields ? dossier : read(api + '/gazetteer/entry?id=' + encodeURIComponent(id) + '&edit=1'),
+        index || read(api + '/gazetteer'), read(api + '/lore_overrides'),
       ]);
       if (!dialog.open) return;
       const fields = say(page).page_fields;
@@ -100,9 +120,9 @@
       const groups = new Map();
       fields.forEach((field, n) => {
         if (!groups.has(field.group)) groups.set(field.group, {title: field.heading, rows: []});
+        if (field.goods) {groups.get(field.group).rows.push(fieldHtml(field, n)); return;}
         groups.get(field.group).rows.push('<label>' + esc(field.label)
-          + '<textarea data-field="' + n + '" rows="2"' + (field.required ? ' required' : '') + '>'
-          + esc(field.value) + '</textarea></label>' + (field.reset ? '<label class="dossier-reset"><input type="checkbox" data-reset="'
+          + fieldHtml(field, n) + '</label>' + (field.reset ? '<label class="dossier-reset"><input type="checkbox" data-reset="'
           + n + '">' + esc(t('Use generated value')) + '</label>' : ''));
       });
       const links = page.related || [];
@@ -116,6 +136,11 @@
           + ' · ' + esc(say(row).kind_label) + '</option>').join('') + '</select></label>'
         + '<button type="button" data-add-link>' + esc(t('Add connection')) + '</button>',
       ]});
+      if (page.kind === 'tongues' && page.tongue_figures?.length) {
+        groups.set('studio', {title: t('Font, signs and grammar'), rows: [
+          '<button type="button" data-tongue-studio="' + esc(id.slice('tongues:'.length)) + '" data-tongue-studio-world="'
+          + esc(worldId) + '" data-tongue-studio-label="' + esc(page.name) + '">' + esc(t('Font, signs and grammar')) + '</button>']});
+      }
       if (page.kind === 'cities') groups.set('roster', {title: t('Services and townsfolk'), rows: ['<div data-roster></div>']});
       body.innerHTML = [...groups].map(([key, group]) => '<details data-edit-section="' + esc(key)
         + '"' + (key === (groups.has(section) ? section : 'identity') ? ' open' : '') + '><summary>'
@@ -169,7 +194,17 @@
         for (const input of body.querySelectorAll('[data-field]')) {
           const field = fields[Number(input.dataset.field)];
           if (body.querySelector('[data-reset="' + input.dataset.field + '"]')?.checked) edits.push([field.path, undefined]);
-          else if (input.value !== input.defaultValue) edits.push([field.path, input.value.trim() || undefined]);
+          else if (input.value !== String(field.value ?? '')) {
+            const value = input.value.trim();
+            edits.push([field.path, field.numeric && value ? Number(value) : value || (field.path[0] === 'dossier_pages' && !field.numeric ? '' : undefined)]);
+          }
+        }
+        for (const list of body.querySelectorAll('[data-goods]')) {
+          const field = fields[Number(list.dataset.goods)];
+          if (![...list.querySelectorAll('input')].some(input => input.checked !== input.defaultChecked)) continue;
+          const kept = Array.from(list.querySelectorAll('input:checked'), input => input.value);
+          edits.push([[...field.path, 'added'], kept.filter(id => !field.generated.includes(id))],
+                     [[...field.path, 'removed'], field.generated.filter(id => !kept.includes(id))]);
         }
         const remaining = new Set();
         for (const link of body.querySelectorAll('.dossier-link')) {
@@ -189,9 +224,21 @@
         status.textContent = t('Saving…');
         try {
           await root.AtlasHelpers.updateLoreOverrides({fetch, label: page.name}, worldId, overrides => {
-            for (const [path, value] of edits) writePath(overrides, path, value);
+            for (const [path, value] of edits) {
+              const at = document => path.reduce((row, key) => Array.isArray(row)
+                ? row.find(item => item.id === key) : row?.[key], document);
+              const old = JSON.stringify(at(baseline.overrides));
+              const current = JSON.stringify(at(overrides));
+              if (current !== old && current !== JSON.stringify(value))
+                throw Error(t('This entry changed while you were editing.'));
+              writePath(overrides, path, value);
+            }
+            const specialties = overrides.markets?.town_specialties;
+            if (specialties?.[place] && !specialties[place].name && !specialties[place].description)
+              delete specialties[place];
           });
           dialog.close();
+          document.dispatchEvent(new CustomEvent('cartovox:dossier-saved', {detail: {worldId, id}}));
           await onSave?.();
         } catch (error) {status.textContent = error.message;}
         finally {save.disabled = close.disabled = false; dialog.removeEventListener('cancel', preventClose);}
