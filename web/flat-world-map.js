@@ -235,9 +235,10 @@
           ...(settings.ring_globe_biomes ? [[t('Land biomes'), t('From the source globe')]] : []),
           ...(settings.ring_globe_phase_deg ? [[t('Seam position along the globe (°)'), grouped(settings.ring_globe_phase_deg, 2)]] : []),
           ...(settings.ring_globe_land_mode === 'adjusted' ? [[t('Coasts'), t('Sea re-levelled to the land share')]] : []),
-        ] : [[t('Terrain pattern'), t(({continental: 'Continental belt', archipelago: 'Island chains',
-          spine: 'Continental spine', strait: 'Central strait', braided: 'Braided ridges',
-          engineered: 'Engineered sectors'})[card.ringworld.landform] || 'Continental belt')]]),
+        ] : [[t('Terrain pattern'), t(({continental: 'Continental belt', many: 'Many continents',
+          archipelago: 'Island chains', isles: 'Scattered isles', spine: 'Continental spine',
+          belt: 'Land belt with straits', strait: 'Central strait', braided: 'Braided ridges',
+          inland: 'Inland seas', engineered: 'Engineered sectors'})[card.ringworld.landform] || 'Continental belt')]]),
         ...(card.sun === 'central' && settings.ring_lamp_offset_deg ? [[t('Lamp offset toward the north rim (°)'), grouped(settings.ring_lamp_offset_deg, 2)]] : []),
         ...(card.sun === 'central' && settings.ring_lamp_swing_deg ? [[t('Yearly lamp swing (°)'), grouped(settings.ring_lamp_swing_deg, 2)]] : []),
         ...(isMappedStretch(card.ringworld) ? [

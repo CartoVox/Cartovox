@@ -281,6 +281,9 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None, globe_source
         else:
             r = np.hypot(de, dn) / radius
         score = np.maximum(score, 1.0 - r)
+    if grid.edge == "ring" and cfg.ring_landform in ("continental", "many"):
+        from .ringworld import continental_shelves
+        score = 0.15 * score + continental_shelves(grid, cfg, cy)
     score += 0.35 * grid.fbm(noise, 4, float(cfg.craton_gulf_scale), 2.0, 0.5, offset=77.0)
     if sinks:
         score -= 2.0 * np.clip(1.0 - edge_km / (2.0 * sink_km), 0.0, 1.0)
@@ -327,6 +330,9 @@ def build(grid, cfg, rng: np.random.Generator, *, destination=None, globe_source
     trench = (conv_kind != CONT_CONT) * (trench_m + 4200.0) * _bump(d_conv, trench_reach) \
         * np.clip(d_cont / 120.0, 0.0, 1.0)
     ocean = ocean + arc + trench
+    if grid.edge == "ring" and cfg.ring_landform in ("continental", "many", "inland", "isles", "belt"):
+        # Lift shelf interiors above the shallows without adding mountains.
+        continental += 700 * np.clip((score - cut) / 0.45, 0, 1)
     elev = soft * continental + (1.0 - soft) * ocean
     elev += 260.0 * grid.fbm(noise, 6, 8.0, 2.1, 0.52, offset=7.7)
     elev += 90.0 * grid.fbm(noise, 4, 26.0, 2.0, 0.5, offset=88.9)

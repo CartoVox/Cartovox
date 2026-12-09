@@ -72,8 +72,10 @@ def candidate(request):
            "coast_km": round(_coast_km(grid, land)),
            "peak_m": round(float(elevation[grid.inside].max())), "image": _png(relief)}
     if grid.edge == "ring":
-        from .ringworld import portrait
+        from .ringworld import land_summary, portrait
         row["portrait"] = _png(portrait(relief, cfg))
+        if not cfg.ring_globe:
+            row["land"] = land_summary(grid, land, cfg)
     elif grid.edge == "torus":
         from .torus_world import portrait, properties
         row["portrait"] = _png(portrait(relief, cfg))

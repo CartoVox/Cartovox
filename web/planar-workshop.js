@@ -69,6 +69,7 @@
     ring_landform: "Choose the broad arrangement of land along the belt, such as island chains or a central strait.",
     ring_sectors: "Number of times the terrain pattern repeats in one trip around the ring.",
     ring_pattern_strength: "Higher values make the chosen pattern stand out more against the underlying terrain.",
+    vary_land: "Each candidate also tries a different land layout, number of sectors, pattern strength and land share, within the ranges above. Turn off to compare seeds alone.",
     craton_warp: "Increase this to make continental outlines more irregular.",
     max_orogeny_m: "Maximum uplift from mountain building. Higher values can produce taller ranges.",
     trench_depth_m: "Higher values deepen tectonic troughs on generated terrain. At 4,200 m the solver adds no trench relief.",
@@ -150,7 +151,7 @@
 
   /* ``onRender`` hears the candidates and the selected one each time the
      list is drawn (the ringworld's stage wears the chosen one's relief). */
-  function attach({edit, ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload, candidatePayload, onRender}) {
+  function attach({edit, ring, torus, form, dialog, results, brief, footer, close, submit, batch, status, payload, candidatePayload, onRender, onSelect, varyLand}) {
     const kind = KINDS[torus ? 'torus' : ring ? 'ring' : 'flat'];
     const readCandidatePayload = candidatePayload || payload;
     // A ringworld or a doughnut is built once and its workshop closed.
@@ -183,6 +184,7 @@
     const candidates = [];
     let selected = null;
     let nextSeed;
+    let searchLand;
     let searching = false;
     let stopped = false;
     let revision = 0;
@@ -250,6 +252,10 @@
 
     function controls() {
       search.disabled = searching || building;
+      if (varyLand) {
+        varyLand.parentElement.hidden = Boolean(form.elements.ring_globe?.value);
+        varyLand.disabled = searching || building || varyLand.parentElement.hidden;
+      }
       search.textContent = t(candidates.length ? 'Find more candidates' : 'Find candidates');
       stop.hidden = !searching;
       submit.disabled = searching || building;
@@ -350,6 +356,15 @@
         const facts = element('dl');
         const rows = [['Land share', figure(row.land_fraction * 100, {minimumFractionDigits: 1, maximumFractionDigits: 1}) + '%'],
           ['Coastline', figure(row.coast_km) + ' km'], ['Highest point', figure(row.peak_m) + ' m']];
+        const landCaption = element('p');
+        if (row.land) {
+          const count = Number(row.land.continents) || 0;
+          landCaption.textContent = t('{landform} · {continents} · {share}% land', {
+            landform: t(row.land.label),
+            continents: t(count === 1 ? '{count} continent' : '{count} continents', {count: figure(count)}),
+            share: figure(row.land_fraction * 100, {maximumFractionDigits: 0}),
+          });
+        }
         if (row.torus) {
           const gravity = row.torus.gravity;
           const g = value => figure(value / 9.80665, {maximumFractionDigits: 2});
@@ -365,7 +380,11 @@
           fact.textContent = value;
           facts.append(element('dt', key), fact);
         }
-        const select = button(row === selected ? 'Selected' : 'Select', () => { selected = selected === row ? null : row; render(); });
+        const select = button(row === selected ? 'Selected' : 'Select', () => {
+          selected = selected === row ? null : row;
+          if (selected) onSelect?.(selected);
+          render();
+        });
         const keep = button('Favourite', () => { row.kept = !row.kept; render(); });
         for (const [node, pressed, action] of [[select, row === selected, 'select'], [keep, row.kept, 'keep']]) {
           node.setAttribute('aria-pressed', String(Boolean(pressed)));
@@ -373,7 +392,9 @@
         }
         card.dataset.selected = String(row === selected);
         const preview = mapButton(row, 'preview');
-        card.append(preview, title, facts, select, keep);
+        card.append(preview, title);
+        if (row.land) card.append(landCaption);
+        card.append(facts, select, keep);
         card.addEventListener('click', event => {
           if (!event.target.closest('button') && !window.getSelection()?.toString()) preview.click();
         });
@@ -390,6 +411,14 @@
       if (searching || building || !form.reportValidity()) return;
       const body = readCandidatePayload();
       const requested = Number(batch.value);
+      const varyThisSearch = varyLand?.checked && !body.settings.ring_globe;
+      if (varyThisSearch) {
+        // Choosing a card updates Build. A continued search still samples the
+        // author's original land settings until they edit the brief or seed.
+        const keys = ['ring_landform', 'ring_sectors', 'ring_pattern_strength', 'target_land_fraction'];
+        searchLand ??= Object.fromEntries(keys.map(key => [key, body.settings[key]]));
+        Object.assign(body.settings, searchLand);
+      }
       nextSeed ??= body.seed ?? (crypto.getRandomValues(new Uint32Array(1))[0] % 2147483648);
       const version = revision;
       searching = true;
@@ -399,7 +428,9 @@
       status.textContent = t('Finding candidates…');
       try {
         for (; completed < requested && !stopped; completed++) {
-          const json = JSON.stringify({...body, seed: nextSeed});
+          const request = {...body, seed: nextSeed};
+          if (varyThisSearch) request.vary_land = true;
+          const json = JSON.stringify(request);
           // Each route spelled out, so the endpoint contract sees it.
           const response = torus ? await fetch('/api/torus/candidate', {method: 'POST', headers, body: json})
             : ring ? await fetch('/api/ringworld/candidate', {method: 'POST', headers, body: json})
@@ -423,6 +454,7 @@
       revision++;
       stopped = true;
       candidates.length = 0;
+      searchLand = null;
       selected = nextSeed = null;
       status.textContent = '';
       shortlist.setAttribute('aria-pressed', 'false');
@@ -430,15 +462,17 @@
     }
     // A ring system keeps one search per ring: switching rings stores this one and brings the other back.
     function snapshot() {
-      return {candidates: [...candidates], selected, nextSeed};
+      return {candidates: [...candidates], selected, nextSeed, searchLand, varyLand: varyLand?.checked};
     }
 
     function restore(state) {
+      if (varyLand) varyLand.checked = state?.varyLand ?? !edit;
       reset();
       if (!state) return;
       candidates.push(...state.candidates);
       selected = candidates.includes(state.selected) ? state.selected : null;
       nextSeed = state.nextSeed;
+      searchLand = state.searchLand;
       render();
     }
     form.addEventListener('submit', async event => {

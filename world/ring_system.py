@@ -1119,18 +1119,60 @@ def public_record(world_dir: str, system: Mapping[str, Any] | None = None,
     return out
 
 
+def _ring_card_stats(folder):
+    """Read the published sheet, including the names and peoples added at publication."""
+    from .analysis import landmass_counts
+    from .manifest import read_shared_json
+    summary = read_shared_json(os.path.join(folder, "world_summary.json"), {}) or {}
+    planet = summary.get("planet") or {}
+    if "land_area_km2" not in planet or "landmasses" not in summary:
+        return {}
+    areas = [row["area_km2"] for row in summary["landmasses"] if "area_km2" in row]
+    continents, islands = landmass_counts(areas)
+    flat = summary.get("flat_world") or {}
+    counts = summary.get("peoples") or (flat.get("peoples") or {}).get("counts") or {}
+    names = summary.get("names") or {}
+    return {
+        "land_area_km2": planet["land_area_km2"],
+        "world_area_km2": planet.get("world_area_km2", 0),
+        "highest_peak_m": planet.get("highest_point_m", 0),
+        "continents": continents, "landmasses": len(areas), "islands": islands,
+        "peoples": len(names.get("peoples") or (summary.get("lore") or {}).get("cultures") or ()),
+        "nations": counts.get("realms", 0),
+        "cities": sum(counts.get(key, 0) for key in ("capitals", "regional_centres", "towns")),
+        "biome_keys": tuple(flat.get("biome_shares") or ()),
+    }
+
+
 def library_summary(world_dir: str) -> dict[str, Any] | None:
-    """Compact Library-card metadata for a ring system, or None for any other world."""
+    """Read every member of a saved system, including systems built before this card."""
     system = load_system(world_dir)
     if system is None:
         return None
-    rings = system.get("rings") or []
+    rows = []
+    biomes = set()
+    for ring in system["rings"]:
+        try:
+            stats = _ring_card_stats(ring_dir(world_dir, ring["id"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            stats = {}
+        biomes.update(stats.pop("biome_keys", ()))
+        rows.append({"id": ring["id"], "name": ring.get("name") or ring["id"],
+                     "built": bool(stats), **stats})
+    totals = None
+    if rows and all(row["built"] for row in rows):
+        totals = {key: sum(row[key] for row in rows) for key in
+                  ("continents", "landmasses", "islands", "land_area_km2", "world_area_km2",
+                   "peoples", "nations", "cities")}
+        totals["biomes"] = len(biomes)
+        totals["highest_peak_m"] = max(row["highest_peak_m"] for row in rows)
     return {
-        "ring_count": len(rings),
+        "ring_count": len(rows),
         "preset": str(system.get("preset") or "custom"),
         "primary_ring_id": str(system.get("primary_ring_id") or ""),
         "shared_story": bool(system.get("shared_story", False)),
-        "ring_names": [str(row.get("name") or row.get("id") or "") for row in rings],
+        "ring_names": [row["name"] for row in rows],
+        "rings": rows, "totals": totals,
     }
 
 

@@ -579,10 +579,48 @@ def test_ring_landmasses_on_a_fixed_seed_stay_where_they_were():
     from world.config import PlanetConfig
     from world.planar_grid import PlanarGrid
     grid = PlanarGrid(300, 20, 100, edge="ring")
-    expected = {"continental": 8, "archipelago": 6, "spine": 8,
+    expected = {"continental": 9, "archipelago": 6, "spine": 8,
                 "strait": 12, "braided": 9, "engineered": 8}
     for landform, count in expected.items():
         cfg = PlanetConfig(seed=7, **ringworld.settings({"ring_landform": landform}))
         _land, share = _ring_land(grid, cfg, 7)
         assert sum(value > 0.01 for value in share) == count
         assert max(share) < 0.5
+
+def test_long_continental_belts_have_several_major_mainlands_clear_of_the_walls():
+    from world.analysis import CONTINENT_MIN_AREA_KM2, label_components
+    from world.flat_tectonics import build
+    # The coplanar preset's primary ring. Do not count the two dry rim walls.
+    grid = PlanarGrid(220, 24, 100, edge="ring")
+    counts = []
+    for seed in range(1, 7):
+        cfg = PlanetConfig(seed=seed, **ringworld.settings({}))
+        land = build(grid, cfg, np.random.default_rng(seed)).land
+        floor = land & (ringworld.wall_profile(grid) == 0)
+        _, rows = label_components(grid, floor, CONTINENT_MIN_AREA_KM2, describe=False)
+        counts.append(len(rows))
+    assert statistics.median(counts) >= 4, counts
+
+
+def test_varied_candidates_validate_the_brief_and_return_exact_build_settings(monkeypatch):
+    from studio_routes.flat_worlds import post_ringworld_candidate
+    monkeypatch.setattr(ringworld, "candidate", lambda request: {"built": request["overrides"]})
+    settings = {"ring_landform": "inland", "ring_sectors": 23, "ring_pattern_strength": 0.95,
+                "target_land_fraction": 0.89, "flat_height_km": 1600}
+    choices = []
+    for seed in range(6):
+        reply = post_ringworld_candidate({"seed": seed, "settings": settings, "vary_land": True})
+        assert reply.status == 200
+        values = reply.body["land_settings"]
+        assert {key: reply.body["built"][key] for key in values} == values
+        assert reply.body["built"]["flat_height_km"] == 1600
+        built = generate_body({"kind": "ringworld", "settings": values})["overrides"]
+        assert {key: built[key] for key in values} == values
+        choices.append(values)
+    for key in choices[0]:
+        assert len({row[key] for row in choices}) > 1
+    for brief, vary in ((settings, False), ({**settings, "ring_globe": "source"}, True)):
+        reply = post_ringworld_candidate({"settings": brief, "seed": 6, "vary_land": vary})
+        assert "land_settings" not in reply.body
+        assert reply.body["built"]["ring_landform"] == "inland"
+    assert post_ringworld_candidate({"settings": {"ring_sectors": 25}, "vary_land": True}).status == 400

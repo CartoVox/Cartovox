@@ -157,3 +157,22 @@ def test_the_listing_and_the_route_serve_the_card_picture(tmp_path):
     assert library.get_card_picture("bare", str(tmp_path / "bare"), {}, {}, {}).status == 404
     assert any(route.pattern == "/api/worlds/{world_id}/card-picture"
                for route in library.LIBRARY_ROUTES)
+
+
+def test_system_cover_has_a_strip_for_every_ring_and_tracks_all_sources(tmp_path, monkeypatch):
+    from world import ring_system
+    root = _flat(tmp_path / "system")
+    spec = ring_system.preset_spec("coplanar")
+    ring_system.save_system(str(root), spec)
+    colours = {}
+    for entry, colour in zip(spec["rings"], ("red", "green", "blue")):
+        folder = _flat(root / "rings" / entry["id"])
+        colours[str(folder)] = colour
+    monkeypatch.setattr(cp, "_fields_picture", lambda folder, width, height, **kwargs:
+                        Image.new("RGB", (width, height), colours[folder]))
+    picture = _image(cp.draw(str(root), "flat", 720))
+    for y, expected in zip((60, 180, 300), ((255, 0, 0), (0, 128, 0), (0, 0, 255))):
+        assert _near(picture.getpixel((360, y)), expected)
+    stamp = cp.stamp(str(root))
+    (root / "rings/ring-3/world_data.npz").touch()
+    assert cp.stamp(str(root)) != stamp

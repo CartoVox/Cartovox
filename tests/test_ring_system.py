@@ -975,3 +975,35 @@ def test_smoothstep_descending_edges_and_coplanar_eclipse_band():
     mid = float(ring_system.eclipse_attenuation_at_day(0.0, 0.0, L, ecl, 0.0))
     rim = float(ring_system.eclipse_attenuation_at_day(0.0, 0.42 * w, L, ecl, 0.0))
     assert mid > 0.20 and rim < mid and rim > 0.05
+
+
+def test_library_uses_all_three_saved_summaries_even_after_the_active_ring_changes(tmp_path):
+    from world.world_collection import discovery_stats
+    system = ring_system.validate_system(ring_system.preset_spec("coplanar"))
+    ring_system.save_system(str(tmp_path), system)
+    (tmp_path / "flat_world.json").write_text("{}")
+    for i, ring in enumerate(system["rings"], 1):
+        folder = tmp_path / "rings" / ring["id"]
+        folder.mkdir(parents=True)
+        summary = {"landmasses": [{"area_km2": 3e6}] * i + [{"area_km2": 60000}],
+                   "planet": {"land_area_km2": 3e6 * i + 60000, "world_area_km2": 10e6 * i,
+                              "highest_point_m": 2000 * i},
+                   "peoples": {"capitals": i, "regional_centres": 2, "towns": 4, "realms": i},
+                   "names": {"peoples": {str(n): f"People {n}" for n in range(i)}},
+                   "flat_world": {"biome_shares": {"grass": .5, f"forest-{i}": .5}}}
+        (folder / "world_summary.json").write_text(json.dumps(summary))
+    card = flat_library.library_card(str(tmp_path))["ring_system"]
+    assert [r["continents"] for r in card["rings"]] == [1, 2, 3]
+    assert card["totals"] == {"continents": 6, "landmasses": 9, "islands": 3,
+                              "land_area_km2": 18180000, "world_area_km2": 60000000,
+                              "peoples": 6, "nations": 6, "cities": 24, "biomes": 4,
+                              "highest_peak_m": 6000}
+    assert discovery_stats(tmp_path) == {"continent_count": 6, "island_count": 3,
+                                         "highest_peak_m": 6000, "land_fraction_pct": 30.3}
+    ring_system.set_active_ring(str(tmp_path), "ring-3")
+    assert ring_system.library_summary(str(tmp_path)) == card
+    (tmp_path / "rings/ring-2/world_summary.json").unlink()
+    partial = ring_system.library_summary(str(tmp_path))
+    assert partial["totals"] is None
+    assert [row["built"] for row in partial["rings"]] == [True, False, True]
+    assert partial["ring_names"] == card["ring_names"]

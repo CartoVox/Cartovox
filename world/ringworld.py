@@ -189,7 +189,52 @@ def continent_count(grid, cfg):
     """
     along = grid.width_km / 4500.0
     extra = max(0.0, grid.height_km / 2500.0 - 0.6)
-    return int(np.clip(round(along + extra), 2, 14))
+    count = round(along + extra)
+    # Smaller crust blocks leave more room for passages between islands.
+    if cfg.ring_landform in ("many", "isles"):
+        count = round(count * 1.5)
+    elif cfg.ring_landform == "inland":
+        count = round(count * 1.2)
+    return int(np.clip(count, 2, 16))
+
+
+def continental_shelves(grid, cfg, coast_noise):
+    """Distribute unequal shelves along one lap, with an island arc off each tip."""
+    # At default land share a very narrow belt cannot support a major
+    # continent every 4,500 km. Give its continents more length to grow.
+    area_per_shelf = 2.0e6 if cfg.ring_landform == "many" else 3.2e6
+    count = min(continent_count(grid, cfg), max(3, round(
+        grid.world_area_km2 * cfg.target_land_fraction / area_per_shelf)))
+    rng = np.random.default_rng(int(cfg.seed) + 2701)
+    lengths = rng.uniform(0.65, 1.35, count)
+    lengths *= grid.width_km / lengths.sum()
+    start = rng.uniform(0, grid.width_km)
+    score = np.full(grid.inside.shape, -np.inf)
+    for length in lengths:
+        centre = (start + length / 2) % grid.width_km - grid.width_km / 2
+        start += length
+        east, north = grid.offsets_km(centre, rng.uniform(-0.10, 0.10) * grid.height_km)
+        x = east / (length * rng.uniform(0.34, 0.42))
+        y = north / (grid.height_km * rng.uniform(0.26, 0.34))
+        # Tilt the mainland and bend its long axis. Offset lobes and
+        # a narrower tip make capes and bays at the card's scale.
+        y = y - rng.uniform(-0.65, 0.65) * x - rng.uniform(-0.65, 0.65) * np.sin(2.8 * x)
+        mainland = np.hypot(x, y * np.clip(1 + 0.38 * x, 0.55, 1.6))
+        side = rng.choice((-1, 1))
+        lobe = np.hypot((x + 0.32) / 0.50, (y - side * 0.54) / 0.72)
+        reach = np.minimum(mainland, lobe)
+        for tip, offset, radius in ((1.07, 0.54, 0.23), (1.33, 0.77, 0.14)):
+            island = np.hypot((x - tip) / radius, (y + side * offset) / (radius * 1.5))
+            reach = np.minimum(reach, island)
+        score = np.maximum(score, 1 - reach)
+    return score + (0.38 + cfg.craton_warp * 1.8) * coast_noise
+
+
+def continent_floor(grid, cfg, land):
+    """The land used for named continents in the saved world and its preview."""
+    if cfg.ring_rim_sea_percent > 0 and rim_height(cfg) > 0:
+        return land & (wall_profile(grid, cfg.ring_air_holder) == 0)
+    return land
 
 
 def shape_continents(score, grid, cfg, coast_noise):
@@ -217,6 +262,24 @@ def shape_continents(score, grid, cfg, coast_noise):
         # Two rim bands broken into stretches, so a long belt is a series
         # of sound-crossed lands, not one band down each side.
         pattern = 1.6 * abs(across - centre) - 2.8 * peak ** break_power
+    elif cfg.ring_landform == "many":
+        # Keep irregular shelves apart with a channel in each sector.
+        return score + cfg.ring_pattern_strength * (0.25 * wave - 1.2 * peak ** 5)
+    elif cfg.ring_landform == "isles":
+        # Stagger two chains so sea passes between their island groups.
+        north = np.cos(2 * section + coast_noise) - 8 * (across - 0.37 - 0.20 * wave) ** 2
+        south = np.cos(3 * section + phase - coast_noise) - 10 * (across + 0.40 - 0.15 * wave) ** 2
+        pattern = np.maximum(north, south)
+    elif cfg.ring_landform == "belt":
+        # A near-continuous land belt with a sea strait cut
+        # through it once per sector.
+        band = -2.2 * abs(across - centre)
+        pattern = band - 3.2 * peak ** 6 * np.exp(-(across / 0.8) ** 2)
+    elif cfg.ring_landform == "inland":
+        # Raise the shore around each basin; its outer slopes meet
+        # the open ocean. Shift basin centres with the underlying coast.
+        basin = np.hypot(1.35 * np.sin(section / 2), (across - centre * 0.6) / 0.72)
+        pattern = 1.4 - 4.5 * abs(basin - 0.68)
     elif cfg.ring_landform == "engineered":
         # Land laid out by its builders, not raised by plates: one broad,
         # square-shouldered plate per sector, kept off the rims, with a
@@ -450,6 +513,33 @@ def globe_stretch(circumference_km, width_km):
     north to south than east to west: its equator is twice as long as a
     meridian from pole to pole, the belt ``circumference / width`` times."""
     return circumference_km / (2 * width_km)
+
+
+def vary_land(settings, seed):
+    """Four reproducible choices around the validated brief for a generated belt."""
+    rng = np.random.default_rng(seed + 7919)
+    # Consecutive seeds visit distinct layouts regardless of the starting seed.
+    landform = LANDFORMS[seed % len(LANDFORMS)]
+    return {
+        "ring_landform": landform,
+        "ring_sectors": int(np.clip(settings["ring_sectors"] + rng.integers(-2, 4), 1, 24)),
+        "ring_pattern_strength": round(float(np.clip(
+            settings.get("ring_pattern_strength", 0.75) + rng.uniform(-0.25, 0.25), 0, 1)), 2),
+        "target_land_fraction": round(float(np.clip(
+            settings["target_land_fraction"] + rng.uniform(-0.12, 0.12), 0.05, 0.9)), 3),
+    }
+
+
+def land_summary(grid, land, cfg):
+    """Use the same physical continent threshold and rim exclusion as the Library."""
+    from .analysis import landmass_counts
+    from .config import SETTING_CHOICES
+    from .contact import label_landmasses
+    labels = label_landmasses(continent_floor(grid, cfg, land))
+    areas = np.bincount(labels[labels >= 0]) * grid.cell_km ** 2
+    continents, _ = landmass_counts(areas.round(1))
+    return {"label": dict(SETTING_CHOICES["ring_landform"])[cfg.ring_landform],
+            "continents": continents}
 
 
 def candidate(request):

@@ -37,6 +37,9 @@
   const lastActivity = w => Number(w.updated_at) || Number(w.created_at) || 0;
   const searchText = value => String(value ?? '').normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+  // Every ring keeps its own name (world/ring_system.py), and the Library
+  // searches and sorts by them too.
+  const ringNames = world => world?.flat_world?.ring_system?.ring_names || [];
 
   /* A shelf view never changes the complete list used by Resume, updates,
      recovery or the workspace count. Sorting also leaves the server list alone. */
@@ -48,11 +51,13 @@
       if (view.filter === 'favourites' && !world.is_favorite) return false;
       if (view.filter === 'unfinished' && !isPending(world)) return false;
       if (view.filter === 'updates' && !(world.version_update && !isPending(world))) return false;
-      const haystack = searchText([world.name, world.seed == null ? '' : `#${world.seed}`, world.brief?.thesis]
+      const haystack = searchText([world.name, world.seed == null ? '' : `#${world.seed}`,
+        world.brief?.thesis, ...ringNames(world)]
         .filter(value => value != null).join(' '));
       return terms.every(term => haystack.includes(term));
     }).sort((a, b) => {
-      const names = String(a.name || a.id).localeCompare(String(b.name || b.id));
+      const label = world => [world.name, ...ringNames(world)].filter(Boolean).join(' ');
+      const names = String(label(a) || a.id).localeCompare(String(label(b) || b.id));
       if (view.order === 'name') return names || String(a.id).localeCompare(String(b.id));
       // Largest first: the whole folder, as the server last measured it.
       if (view.order === 'size') {
@@ -564,7 +569,14 @@
     }
 
     function continueFacts(world) {
-      const stats = world.stats || {};
+      const system = world.flat_world?.ring_system;
+      const totals = system?.totals;
+      const stats = system ? (totals ? {
+        total_land_mkm2: totals.land_area_km2 / 1e6,
+        land_fraction_pct: totals.world_area_km2 ? 100 * totals.land_area_km2 / totals.world_area_km2 : null,
+        continent_count: totals.continents, island_count: totals.islands,
+        highest_peak_m: totals.highest_peak_m,
+      } : {}) : world.stats || {};
       const number = countText;
       const unit = (kind, value, digits) => (typeof context.displayUnit === 'function'
         ? context.displayUnit(kind, value, digits) : '');
@@ -595,6 +607,7 @@
         if (peak) figures.push(['Highest peak', peak, '']);
       }
       const rows = [];
+      if (system) rows.push(['Ring system', ringNames(world).join(', ')]);
       if (finite(world.seed)) rows.push(['Seed', `#${world.seed}`]);
       // The folder it is saved in, named for it; Show folder opens it.
       if (world.id) rows.push(['Folder', world.id]);
@@ -840,9 +853,26 @@
         const saved = when(lastActivity(w));
         const continents = Number(stats.continent_count);
         // A region world's card describes its region, never its hidden host
-        // planet's continents and land (world/region_worlds.py).
+        // planet's continents and land (world/region_worlds.py). A ring
+        // system's card answers for all its rings (world/ring_system.py
+        // library_summary), not only the primary one.
         const region = w.region_world ? regionSaid(w.region_world.facts) : null;
-        const planetFigures = !w.region_world;
+        const ringSystem = w.flat_world?.ring_system || null;
+        const ringTotals = ringSystem?.totals || null;
+        const planetFigures = !w.region_world && !ringSystem;
+        const ringNameList = (ringSystem?.ring_names || []).join(', ');
+        const ringCount = (count, singular, plural) => String(count) === '1' ? t(singular, { count: countText(count) })
+          : t(plural, { count: countText(count) });
+        const ringLand = value => context.displayUnit('million-area-km2', value, 2);
+        const ringBreakdown = ringSystem ? `<p class="card-details card-ring-facts">${(ringSystem.rings || [])
+          .map(ring => {
+            const facts = [ring.name || ring.id];
+            if (ring.built) {
+              facts.push(ringCount(Number(ring.continents) || 0, '{count} continent', '{count} continents'));
+              facts.push(t('Landmasses') + ' · ' + countText(ring.landmasses), ringLand(ring.land_area_km2 / 1e6));
+            } else facts.push(t('Land not solved yet'));
+            return `<span>${escapeHtml(facts.join(' · '))}</span>`;
+          }).join('<span aria-hidden="true"> · </span>')}</p>` : '';
         // The measured figures are the card's small print: who the world is
         // comes first, then when it was last touched, then these.
         const totalBytes = Number(w.map_disk?.world || w.disk_bytes) || 0;
@@ -857,14 +887,30 @@
             ? t('Disc world · {size} km across', { size: localeNumber(Number(w.region_world.disc.diameter_km || 0)) })
             : t('Region · {size}', { size: w.region_world.size }))}</span>` : '',
           // A flat world (experimental) says it is a sheet (world/flat_library.py).
-          w.flat_world?.ring_system ? `<span class="card-region">${escapeHtml(t('Ring system · {count} rings', {
-            count: localeNumber(Number(w.flat_world.ring_system.ring_count || 0)),
-          }))}</span>`
+          ringSystem ? `<span class="card-region">${escapeHtml(t('Ring system · {count} rings', {
+            count: localeNumber(Number(ringSystem.ring_count || 0)),
+          }) + (ringNameList ? `: ${ringNameList}` : ''))}</span>`
             : w.flat_world?.sheet_km ? `<span class="card-region">${escapeHtml(t(w.flat_world.mapped_stretch
               ? 'Ringworld · mapped stretch {width} × {height} km'
               : w.flat_world.edge === 'ring' ? 'Ringworld · {width} × {height} km' : 'Flat world · {width} × {height} km', {
               width: localeNumber(Number(w.flat_world.sheet_km[0] || 0)),
               height: localeNumber(Number(w.flat_world.sheet_km[1] || 0)) }))}</span>` : '',
+          // A ring system's totals across its rings: land, continents, the
+          // peoples and places if it has them, and how many biomes.
+          ringTotals
+            ? `<span title="${escapeHtml(t('Land area'))}">${escapeHtml(ringLand(ringTotals.land_area_km2 / 1e6))}</span>` : '',
+          ringTotals
+            ? `<span>${escapeHtml(ringCount(Number(ringTotals.continents), '{count} continent', '{count} continents'))}</span>` : '',
+          ringTotals
+            ? `<span>${escapeHtml(t('{peoples} peoples · {nations} nations · {cities} cities', {
+              peoples: localeNumber(Number(ringTotals.peoples) || 0),
+              nations: localeNumber(Number(ringTotals.nations) || 0),
+              cities: localeNumber(Number(ringTotals.cities) || 0),
+            }))}</span>` : '',
+          ringTotals ? `<span>${escapeHtml(t('Landmasses'))} · ${escapeHtml(countText(ringTotals.landmasses))}</span>` : '',
+          ringSystem && !ringTotals ? `<span>${escapeHtml(t('Continents and land not solved yet'))}</span>` : '',
+          ringTotals && Number(ringTotals.biomes) > 0
+            ? `<span>${escapeHtml(t('{count} biomes', { count: localeNumber(Number(ringTotals.biomes)) }))}</span>` : '',
           // Its region is built again as it opens (continent-maps.js openHome).
           w.region_world?.status === 'rebuild_needed' && !pending
             ? `<span class="card-made-with" data-tip="${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}">${escapeHtml(t('Region rebuild needed'))}</span>` : '',
@@ -918,7 +964,8 @@
               </div>
               <p class="card-activity"><span class="card-status">${escapeHtml(statusLabel)}</span>${saved && !pending ? ` · <time>${escapeHtml(saved)}</time>` : ''}</p>
               ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
-              ${build || diskDetails.length ? `<details class="card-record"><summary>${escapeHtml(t('Details'))}</summary>
+              ${build || diskDetails.length || ringSystem ? `<details class="card-record"><summary>${escapeHtml(t('Details'))}</summary>
+                ${ringBreakdown}
                 ${build}
                 ${diskDetails.length ? `<p class="card-details">${diskDetails.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
               </details>` : ''}

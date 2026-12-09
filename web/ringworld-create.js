@@ -149,7 +149,7 @@
       'Set how big the ring is, how it spins and what holds its air.']],
     ['light', 'Light', ['Choose what lights the floor, how bright it is, and how day and night pass over it.']],
     ['terrain', 'Terrain', ['Let the workshop raise the land, or draw the belt from one of your saved globes.']],
-    ['candidates', 'Candidates', ['Search seeds to compare belts made from these settings, or go on to Build without choosing one.']],
+    ['candidates', 'Candidates', ['Search seeds and land layouts to compare belts made from these settings, or go on to Build without choosing one.']],
     ['build', 'Build', ['Name the ring, choose who lives on it, and build it.']],
   ];
   const distance = km => {
@@ -520,8 +520,25 @@
     }
     section('Pattern', 'terrain');
     const landform = choice('ring_landform', 'Terrain pattern', [['continental', 'Continental belt'],
-      ['archipelago', 'Island chains'], ['spine', 'Continental spine'], ['strait', 'Central strait'],
-      ['braided', 'Braided ridges'], ['engineered', 'Engineered sectors']]);
+      ['many', 'Many continents'], ['archipelago', 'Island chains'], ['isles', 'Scattered isles'],
+      ['spine', 'Continental spine'], ['belt', 'Land belt with straits'], ['strait', 'Central strait'],
+      ['braided', 'Braided ridges'], ['inland', 'Inland seas'], ['engineered', 'Engineered sectors']]);
+    const landformHelp = {
+      continental: 'Unequal continents curve along the belt, with islands off their headlands.',
+      many: 'Sea passages divide broad shelves into several continents.',
+      archipelago: 'Island groups follow a winding chain around the ring.',
+      isles: 'Staggered island groups leave sea routes between them.',
+      spine: 'A winding ridge rises in long stretches along the belt.',
+      belt: 'Narrow straits cut across a long ribbon of land.',
+      strait: 'A central waterway separates lands near the two rims.',
+      braided: 'Two winding ridges cross and branch around the ring.',
+      inland: 'Curved shores surround flooded basins within the land.',
+      engineered: 'Straight sea lanes divide the floor into broad, built plates.',
+    };
+    for (const option of landform.options) {
+      option.dataset.keepTitle = '';
+      option.title = t(landformHelp[option.value]);
+    }
     const sectors = number('ring_sectors', 'Repeats around the belt', 4, 1, 24, 1);
     const strength = number('ring_pattern_strength', 'Pattern strength (0–1)', .75, 0, 1, 'any');
     const spill = choice('ring_spill_mountains', 'Spill mountains', [['no', 'None'], ['yes', 'Sediment piled against the rim walls']]);
@@ -561,6 +578,9 @@
     choice('detail', 'Detail', [['sketch', 'Sketch'], ['quick', 'Quick'], ['full', 'Full']]);
     number('seed', 'Seed', '', 0, 2147483647, 1);
     const batch = choice('count', 'Search depth', [['3', '3'], ['6', '6'], ['9', '9']]);
+    const varyLand = element('input');
+    Object.assign(varyLand, {type: 'checkbox', checked: !source?.edit});
+    field('vary_land', 'Vary the land', varyLand);
     const ringCandidateNote = note();
     ringCandidateNote.hidden = true;
     const applyDetailAllBtn = button('Use this detail for every ring', () => {
@@ -989,6 +1009,11 @@
       picker?.update({globe: globe.value, mode: globeMode.value, inclination: inclination.valueAsNumber,
         node: wrapped ? saved.ring_node_deg || 0 : node.valueAsNumber, phase: phase.valueAsNumber,
         width: width.valueAsNumber, length: circumference.valueAsNumber});
+      const description = t(landformHelp[landform.value]);
+      landform.dataset.tip = description;
+      landform.setAttribute('aria-description', description);
+      const hint = landform.parentElement.querySelector('.planar-hint');
+      if (hint) hint.textContent = description;
       landform.disabled = Boolean(globe.value);
       landform.parentElement.hidden = Boolean(globe.value);
       for (const input of [sectors, strength]) {
@@ -1214,7 +1239,7 @@
     dialog.addEventListener('close', () => setStrip(null));
 
     function singleRingPayload() {
-      const {name, seed, detail, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics,
+      const {name, seed, detail, vary_land: _varyLand, custom_daylight, recipe, scale: _scale, count, controls, brightness, physics,
         radius, period, rpm, speed, ring_globe_biomes, trench_depth_m, river_threshold_km2, atmospheric_greenhouse_c,
         ring_arrangement, system_preset, system_ring_count, shared_story: _sharedStory,
         system_eclipses: _sysEclipses, system_precession: _sysPrecession, system_syzygy_days: _sysSyz,
@@ -1249,6 +1274,10 @@
       // Keep the saved values of disabled advanced controls. Inheritance only
       // applies while a globe is selected and its land biomes are requested.
       const variantSettings = {...saved, ...settings};
+      if (!globe.value && chosen?.land_settings && landform.value === 'continental') {
+        variantSettings.ring_sectors = Number(sectors.value);
+        variantSettings.ring_pattern_strength = Number(strength.value);
+      }
       if (!variantSettings.ring_keel_thickness_km) delete variantSettings.ring_keel_thickness_km;
       if (edge.value === 'natural') delete variantSettings.ring_edge_treatment;
       if (wear.disabled || wear.value === 'none') delete variantSettings.ring_wall_wear;
@@ -1298,7 +1327,7 @@
         if (hasGlobe && ['max_orogeny_m', 'craton_warp'].includes(key)) continue;
         if (hasGlobe && key === 'target_land_fraction' && f.ring_globe_land_mode !== 'adjusted') continue;
         if (hasGlobe && wrappedGlobe && ['ring_inclination_deg', 'ring_node_deg'].includes(key)) continue;
-        if (!hasGlobe && f.ring_landform === 'continental' && ['ring_sectors', 'ring_pattern_strength'].includes(key)) continue;
+        if (!hasGlobe && !ring.chosen?.land_settings && f.ring_landform === 'continental' && ['ring_sectors', 'ring_pattern_strength'].includes(key)) continue;
         if (!naturalLight && f.ring_daylight === '1' && key === 'ring_screens') continue;
         const raw = key === 'ring_daylight' && f.ring_daylight === 'custom' ? f.custom_daylight : f[key];
         if (key === 'generated_languages' || key === 'ring_spill_mountains') ringSettings[key] = raw === 'yes';
@@ -1359,10 +1388,28 @@
       };
     }
 
+    // A candidate from a "Vary the land" search carries its land settings
+    // into the build (world/ringworld.py vary_land): the form shows them,
+    // and a ring system keeps them with the ring that chose it.
+    function applyCandidateLand(candidate) {
+      if (!candidate.land_settings) return;
+      for (const [key, value] of Object.entries(candidate.land_settings)) {
+        const control = form.elements[key];
+        control.value = String(value);
+        if (control.type === 'number' && control.step !== '1') {
+          control.step = globalThis.AtlasFormatting?.decimalStep(control.value, control.min) ?? 'any';
+        }
+      }
+      recipe.value = 'custom';
+      if (isSystem()) systemPreset.value = 'custom';
+      refresh();
+      captureActiveRing();
+    }
+
     const status = element('p');
     status.className = 'ring-steps-status';
     const workshop = window.AtlasPlanarWorkshop.attach({edit: source?.edit, ring: true, dialog, form, results, brief, footer,
-      close, submit, batch, status, payload, candidatePayload: singleRingPayload, onRender: ({selected, candidates}) => {
+      close, submit, batch, status, payload, candidatePayload: singleRingPayload, varyLand, onSelect: applyCandidateLand, onRender: ({selected, candidates}) => {
         // The band wears the chosen candidate, or the first one found.
         chosen = selected;
         if (isSystem() && systemRings[activeRingIndex]) systemRings[activeRingIndex].chosen = selected;
@@ -1370,6 +1417,7 @@
         stage?.setPicture((selected || candidates[0])?.image || null);
         steps.summarise();
       }});
+    varyLand.title = varyLand.getAttribute('aria-description');
     steps.adopt(status);
     brief.addEventListener('input', event => {
       if (event.target === arrangement) {

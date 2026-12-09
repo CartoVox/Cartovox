@@ -144,12 +144,19 @@ def post_flat_world_candidate(body: Mapping[str, Any]) -> JsonResponse:
 
 
 def post_ringworld_candidate(body: Mapping[str, Any]) -> JsonResponse:
-    """One seed per request allows a search to stop between candidates."""
-    from world.ringworld import candidate
+    """Validate the author's brief before varying a generated ring's land."""
+    from world.ringworld import candidate, vary_land
     from world.ui_text import error_body
     try:
         request = generate_body(dict(body, kind="ringworld"))
-        return JsonResponse(candidate(request))
+        varied = body.get("vary_land") is True and not request["overrides"].get("ring_globe")
+        if varied:
+            land_settings = vary_land(request["overrides"], request["seed"])
+            request["overrides"].update(land_settings)
+        row = candidate(request)
+        if varied:
+            row["land_settings"] = land_settings
+        return JsonResponse(row)
     except ValueError as exc:
         return JsonResponse(error_body(exc.args[0]), 400)
 

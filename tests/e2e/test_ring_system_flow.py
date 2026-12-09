@@ -68,7 +68,12 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     dialog.get_by_role('button', name='Find candidates', exact=True).click()
     cards = dialog.locator('.ringworld-cards article')
     expect(cards).to_have_count(3, timeout=180_000)
+    first_caption = cards.nth(1).locator('p').inner_text()
     cards.nth(1).get_by_role('button', name='Select').click()
+    land_keys = ('ring_landform', 'ring_sectors', 'ring_pattern_strength', 'target_land_fraction')
+    def selected_land():
+        return {key: dialog.locator(f'[name="{key}"]').input_value() for key in land_keys}
+    first_land = selected_land()
     expect(cards.nth(1)).to_have_attribute('data-selected', 'true')
     picked = cards.nth(1).get_by_role('button', name='Selected').get_attribute('data-control')
     dialog.locator('.ring-system-tab').nth(1).click()
@@ -100,6 +105,21 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     dialog.locator('[name=seed]').fill('202')
     expect(dialog.get_by_role('button', name='Use this detail for every ring')).to_be_visible()
 
+    vary = dialog.locator('[name=vary_land]')
+    vary.uncheck()
+    dialog.locator('.ring-system-tab').nth(0).click()
+    expect(vary).to_be_checked()
+    expect(cards.nth(1).locator('p')).to_have_text(first_caption)
+    assert selected_land() == first_land
+    dialog.locator('.ring-system-tab').nth(1).click()
+    expect(vary).not_to_be_checked()
+    vary.check()
+    dialog.get_by_role('button', name='Find candidates', exact=True).click()
+    expect(cards).to_have_count(3, timeout=180_000)
+    cards.first.get_by_role('button', name='Select', exact=True).click()
+    second_land = selected_land()
+    assert first_land != second_land
+
     clipped_size = scan(page)
     assert not clipped_size, format_rows(clipped_size)
 
@@ -125,9 +145,14 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     assert sent['shared_story'] is False
     assert [r['name'] for r in sent['rings']] == ['Solaris Inner', 'Aurelia Outer']
     assert [r['plane']['tilt_deg'] for r in sent['rings']] == [0, 24]
-    # Ring 1 builds the candidate chosen for it; ring 2 its typed seed.
+    # Each ring builds its own chosen seed and terrain.
     assert [r['seed'] for r in sent['rings']] == [int(picked.removeprefix('select')), 202]
     assert [r['settings']['ring_keel_thickness_km'] for r in sent['rings']] == [0.5, 2.0]
+
+    for ring, expected in zip(sent['rings'], (first_land, second_land)):
+        assert ring['settings']['ring_landform'] == expected['ring_landform']
+        for key in land_keys[1:]:
+            assert ring['settings'][key] == float(expected[key])
 
     world_id = built.value.json()['world_id']
     world_dir = atlas_server.world_dir.parent / world_id
@@ -194,6 +219,20 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         card = page.locator('#archive-grid .world-card', has_text='Solaris System')
         expect(card).to_be_visible(timeout=30_000)
         expect(card).to_contain_text('Ring system · 2 rings')
+        expect(card).to_contain_text('Solaris Inner, Aurelia Outer')
+        summaries = [json.loads((world_dir / 'rings' / rid / 'world_summary.json').read_text())
+                     for rid in ('ring-1', 'ring-2')]
+        counts = [sum(row['area_km2'] >= 2e6 for row in summary['landmasses']) for summary in summaries]
+        expect(card.locator('.card-details').first).to_contain_text(f'{sum(counts)} continent')
+        card.locator('.card-record summary').click()
+        for name, count in zip(('Solaris Inner', 'Aurelia Outer'), counts):
+            expect(card.locator('.card-ring-facts')).to_contain_text(f'{name} · {count} continent')
+        search = page.locator('#library-search')
+        search.fill('Aurelia Outer')
+        expect(card).to_be_visible()
+        search.fill('No such ring')
+        expect(card).to_have_count(0)
+        search.fill('')
         card.locator('.card-media-open').click()
         expect(page.locator('#ring-system-picker')).to_be_visible(timeout=30_000)
         expect(page.locator('#ring-system-picker .ring-system-picker-btn').nth(1)).to_have_attribute('aria-pressed', 'true')

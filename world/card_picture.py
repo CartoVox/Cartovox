@@ -83,12 +83,15 @@ def sources(world_dir: str, shape: str) -> Tuple[str, ...]:
     if shape == "globe":
         return ("world_data.npz",)
     if shape == "flat":
-        from .ring_system import SYSTEM_FILE, is_ring_system, primary_ring_dir
+        from .ring_system import SYSTEM_FILE, cross_ring_records, is_ring_system
         if is_ring_system(world_dir):
-            data_dir = primary_ring_dir(world_dir)
-            return (SYSTEM_FILE,
-                    os.path.relpath(os.path.join(data_dir, "world_data.npz"), world_dir),
-                    os.path.relpath(os.path.join(data_dir, "flat_world.json"), world_dir))
+            # A system's picture shows every ring, so every ring's saved
+            # ground is one of its sources.
+            found = [SYSTEM_FILE]
+            for _ring, folder in cross_ring_records(world_dir):
+                for name in ("world_data.npz", "flat_world.json"):
+                    found.append(os.path.relpath(os.path.join(folder, name), world_dir))
+            return tuple(found)
         return ("world_data.npz", "flat_world.json")
     from .region_generation import build_path
     from .region_worlds import card_paths
@@ -158,15 +161,44 @@ def draw(world_dir: str, shape: str, size: int) -> bytes:
     if shape in ("globe", "flat"):
         source_dir = world_dir
         if shape == "flat":
-            from .ring_system import is_ring_system, primary_ring_dir
+            from .ring_system import is_ring_system
             if is_ring_system(world_dir):
-                source_dir = primary_ring_dir(world_dir)
-        image = _fields_picture(source_dir, width, height, flat=shape == "flat")
+                image = _system_picture(world_dir, width, height)
+            else:
+                image = _fields_picture(source_dir, width, height, flat=True)
+        else:
+            image = _fields_picture(source_dir, width, height, flat=False)
     else:
         image = _region_picture(world_dir, width, height, disc=shape == "disc")
     buffer = io.BytesIO()
     image.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=4)
     return buffer.getvalue()
+
+
+#: The sea-coloured line between a ring system card's rings, pixels.
+SYSTEM_GAP_PX = 2
+
+
+def _system_picture(world_dir: str, width: int, height: int):
+    """One shallow strip of every ring, stacked: the system's whole shape.
+
+    Each ring keeps its own map's natural colour and light, enlarged to the
+    strip's own aspect, with a thin sea-coloured gap between neighbours.
+    """
+    from PIL import Image
+    from .ring_system import cross_ring_records
+    folders = [folder for _ring, folder in cross_ring_records(world_dir)]
+    if not folders:
+        return Image.new("RGB", (width, height), BACKING_RGB)
+    available = height - SYSTEM_GAP_PX * (len(folders) - 1)
+    picture = Image.new("RGB", (width, height), BACKING_RGB)
+    for index, folder in enumerate(folders):
+        y = index * available // len(folders) + index * SYSTEM_GAP_PX
+        strip_height = (index + 1) * available // len(folders) - index * available // len(folders)
+        strip = _fields_picture(folder, width, strip_height, flat=True,
+                                aspect=width / max(strip_height, 1))
+        picture.paste(strip.convert("RGB"), (0, y))
+    return picture
 
 
 def cover_box(columns: float, rows: float, aspect: float = ASPECT) -> Tuple[float, float, float, float]:
@@ -210,7 +242,8 @@ def _soft(mask: np.ndarray, wrap: bool) -> np.ndarray:
                for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9.0
 
 
-def _fields_picture(world_dir: str, width: int, height: int, *, flat: bool):
+def _fields_picture(world_dir: str, width: int, height: int, *, flat: bool,
+                    aspect: float = ASPECT):
     """A globe's or a flat world's saved fields in natural colour, enlarged
     to the picture before they are lit, so the coasts, lakes and the light
     are drawn at its pixels rather than each cell made a block."""
@@ -245,7 +278,7 @@ def _fields_picture(world_dir: str, width: int, height: int, *, flat: bool):
         grid = Grid(columns, rows, radius_km)
         cell_x, cell_y = grid.dlon_km, float(grid.dlat_km)
     wrap = not flat
-    box = cover_box(columns, rows)
+    box = cover_box(columns, rows, aspect)
 
     def up(values, resample=Image.Resampling.BICUBIC):
         return np.asarray(Image.fromarray(np.asarray(values, dtype=np.float32), "F")

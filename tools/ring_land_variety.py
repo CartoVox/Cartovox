@@ -17,8 +17,8 @@ Run it on a branch and on origin/main to compare before and after::
 
     git worktree add /tmp/cvx-baseline origin/main
     PYTHONPATH=/tmp/cvx-baseline python tools/ring_land_variety.py \
-        --json /tmp/before.jsonl --workers 6
-    python tools/ring_land_variety.py --json /tmp/after.jsonl --workers 6
+        --json /tmp/before.jsonl --workers 1
+    python tools/ring_land_variety.py --json /tmp/after.jsonl --workers 1
 
 The summary prints the medians across seeds, per landform, and the medians
 on belts 20,000 km long and longer (the target's belts).
@@ -41,7 +41,8 @@ PRESET_SIZES = (
     (10000, 1400), (18000, 2200), (27000, 2600), (38000, 3000),
 )
 #: The layouts a generated ring chooses from (world/config.py SETTING_CHOICES).
-LANDFORMS = ("continental", "archipelago", "spine", "strait", "braided", "engineered")
+LANDFORMS = ("continental", "archipelago", "spine", "strait", "braided", "engineered",
+             "many", "isles", "belt", "inland")
 TARGET_LENGTH_KM = 20000
 
 
@@ -57,23 +58,30 @@ def measure(task):
     from world.planar_grid import planar_grid_for
     from world.ringworld import settings
 
-    landform, length_km, width_km, seed = task
+    landform, length_km, width_km, seed, resolution = task
     raw = {"flat_width_km": float(length_km), "flat_height_km": float(width_km),
            "ring_landform": landform, "target_land_fraction": 0.35,
            "ring_pattern_strength": 0.75}
     cfg = compose(None, None, dict(settings(raw)), preset="balanced")["config"]
     cfg, _adjustments = enforce_studio_quality(
         dataclasses.replace(cfg, seed=int(seed)), tier="sketch")
+    if resolution:
+        cfg = dataclasses.replace(cfg, width=resolution, height=max(2, resolution // 2))
     grid = planar_grid_for(cfg)
     terrain = build(grid, cfg, np.random.default_rng(cfg.seed))
     land = terrain.land & grid.inside
-    _labels, components = label_components(grid, land, 0.0, describe=False)
+    # Match the saved world even when this tool runs against an older checkout.
+    from world.ringworld import rim_height, wall_profile
+    floor = land
+    if cfg.ring_rim_sea_percent > 0 and rim_height(cfg) > 0:
+        floor = land & (wall_profile(grid, cfg.ring_air_holder) == 0)
+    _labels, components = label_components(grid, floor, 0.0, describe=False)
     areas = [float(row["area_km2"]) for row in components]
     land_area = sum(areas) or 1.0
     large = [area for area in areas if area > 0.01 * land_area]
     islands = sum(ISLAND_MIN_AREA_KM2 <= area < CONTINENT_MIN_AREA_KM2 for area in areas)
     continents = sum(area >= CONTINENT_MIN_AREA_KM2 for area in areas)
-    _water_labels, water = label_components(grid, ~land, 0.0, describe=False)
+    _water_labels, water = label_components(grid, ~floor, 0.0, describe=False)
     water_rows = [sorted({int(y) for y, _x in row["cells"]}) for row in water]
     # The largest water body is the surrounding sea; the rest, held off the
     # rims, are the inland seas and lakes.
@@ -119,7 +127,7 @@ def summarise(rows):
     for landform in sorted({row["landform"] for row in rows}):
         landforms[landform] = medians([row for row in rows if row["landform"] == landform])
     long_belts = [row for row in rows if row["length"] >= TARGET_LENGTH_KM]
-    return {"landforms": landforms, "target_belts": medians(long_belts)}
+    return {"landforms": landforms, "target_belts": medians(long_belts) if long_belts else None}
 
 
 def main(argv=None):
@@ -128,11 +136,13 @@ def main(argv=None):
                         help="comma-separated layouts (default: %(default)s)")
     parser.add_argument("--seeds", type=int, default=20,
                         help="seeds per layout and size (default: %(default)s)")
-    parser.add_argument("--workers", type=int, default=min(6, multiprocessing.cpu_count()),
+    parser.add_argument("--workers", type=int, default=1,
                         help="parallel builds (default: %(default)s)")
     parser.add_argument("--json", help="write one measured build per line here")
     parser.add_argument("--resume", action="store_true",
                         help="skip builds already named in --json and append")
+    parser.add_argument("--resolution", type=int, default=0,
+                        help="override Sketch with a smaller globe-equivalent width")
     parser.add_argument("--sizes", help="comma-separated LENGTHxWIDTH overrides")
     args = parser.parse_args(argv)
 
@@ -151,7 +161,7 @@ def main(argv=None):
                 done.add((row["landform"], row["length"], row["width"], row["seed"]))
             except (ValueError, KeyError):
                 continue
-    tasks = [(landform, length, width, seed)
+    tasks = [(landform, length, width, seed, args.resolution)
              for landform in landforms
              for (length, width) in sizes
              for seed in range(1, args.seeds + 1)

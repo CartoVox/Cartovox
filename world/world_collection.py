@@ -236,6 +236,13 @@ def ensure(world_dir, *, stats=None):
             # the printed map title, which is not the card's to show.
             source = next((directory/name for name in ('projection_sources/02_biomes.png','projection_sources/01_relief.png',
                                                         '02_biomes.png','01_relief.png') if (directory/name).is_file()), None)
+            from .ring_system import is_ring_system
+            if is_ring_system(directory):
+                from .card_picture import draw
+                try:
+                    source = io.BytesIO(draw(str(directory), "flat", 720))
+                except (OSError, KeyError, ValueError):
+                    pass  # A partial system can still use its saved root picture.
             if source:
                 with Image.open(source) as image:
                     image.thumbnail((720,400)); output=io.BytesIO();image.convert('RGB').save(output,'PNG')
@@ -550,6 +557,16 @@ def _sync_tree(directory):
 
 def discovery_stats(directory,stats=None):
     """Absent summary fields are unknown, rather than invented zeroes."""
+    from .ring_system import is_ring_system, library_summary
+    if is_ring_system(directory):
+        totals = (library_summary(directory) or {}).get("totals")
+        if not totals:
+            return {}
+        facts = {"continent_count": totals["continents"], "island_count": totals["islands"],
+                 "highest_peak_m": totals["highest_peak_m"]}
+        if totals["world_area_km2"]:
+            facts["land_fraction_pct"] = 100 * totals["land_area_km2"] / totals["world_area_km2"]
+        return facts
     summary=read_json(str(Path(directory)/'world_summary.json'),{}) or {}
     result=dict(stats or summary.get('stats') or {})
     planet=summary.get('planet') or {}
