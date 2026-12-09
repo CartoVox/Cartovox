@@ -365,7 +365,7 @@ for metallurgy_view in ("bronze_age", "iron_age"):
     SCALED_VIEWS[metallurgy_view]["optional_fields"] = tuple(
         name for name in DEPOSIT_FIELDS
         if name not in SCALED_VIEWS[metallurgy_view]["required_fields"])
-    SCALED_VIEWS[metallurgy_view]["cache_dependencies"] = DEPOSIT_FILES
+    SCALED_VIEWS[metallurgy_view]["cache_dependencies"] = DEPOSIT_FILES + ("overrides.json",)
 CATALOG_VIEWS = tuple({k: v for k, v in row.items()
                        if k not in {"spec", "categories", "evidence", "limitation"}}
                       for row in VIEWS)
