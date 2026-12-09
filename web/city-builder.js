@@ -1066,6 +1066,11 @@ async function planFromWorld({keepForm=false}={}){
  });
  if(!state.site)return;
  const recipe=structuredClone(state.site.recipe);
+ const services=recipe.worldContext?.town_roster?.services;
+ if(services){
+  recipe.settlement.temple=services.some(row=>row.kind==='temples'&&row.count>0);
+  recipe.settlement.trade=services.some(row=>row.kind==='market'&&row.count>0);
+ }
  if(overrideArea||(customArea&&recipe.settlement.targetAreaKm2===from.header.recipe.worldContext?.design?.target_area_km2)){
   if(area===null)delete recipe.settlement.targetAreaKm2;
   else recipe.settlement.targetAreaKm2=area;

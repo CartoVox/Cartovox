@@ -119,6 +119,10 @@ def test_keep_a_town_roll_edit_its_sign_and_find_it_on_the_scene_city(atlas_page
         section = editor.locator(f'[data-roster-group="{key}"]')
         section.locator('summary').click()
         section.get_by_label('Name', exact=True).first.fill(name)
+    services = editor.locator('[data-roster-group="services"]')
+    services.locator('summary').click()
+    temples = services.locator('.dossier-roster-row').filter(has=page.locator('textarea[data-roster-key="what"]', has_text='temple'))
+    temples.locator('[data-roster-key="count"]').fill('0')
     save(editor)
     expect(sheet).to_contain_text('The Glass Lantern')
     expect(sheet).to_contain_text('Linn of the Quay')
@@ -130,5 +134,26 @@ def test_keep_a_town_roll_edit_its_sign_and_find_it_on_the_scene_city(atlas_page
     scene = iframe.element_handle().content_frame()
     scene.wait_for_function("""() => {
       const names=Object.values(globalThis.CartoVoxCityBuilder?.state.doc?.names?.names||{});
-      return names.includes('The Glass Lantern') && names.includes('Linn of the Quay');
+      return names.includes('The Glass Lantern') && names.includes('Linn of the Quay')
+        && globalThis.CartoVoxCityBuilder.state.doc.header.recipe.settlement.temple === false;
     }""", timeout=180000)
+
+
+@pytest.mark.viewports('compact', reason='long town names and editor controls must wrap in all six languages')
+@pytest.mark.parametrize('code', ('en', 'de', 'es', 'fr', 'pl', 'pt'))
+def test_map_edit_all_fields_fits_all_six_languages(atlas_page, code):
+    from test_place_actions_flow import _open_town_card
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    card = _open_town_card(atlas_page, 'Westhaven')
+    page.evaluate("code => window.atlasAppSettings.set({appearance:{language:code}})", code)
+    expect(page.locator('html')).to_have_attribute('lang', code)
+    card.locator('[data-dossier-edit="cities:C1"]').click()
+    editor = page.locator('.dossier-editor')
+    expect(editor.locator('[type=submit]')).to_be_enabled(timeout=30000)
+    expected = page.evaluate("() => AtlasInterfaceLanguage.t('Edit {name}', {name:'Westhaven'})")
+    expect(editor.get_by_role('heading')).to_have_text(expected)
+    group(editor, 'identity').locator('textarea').first.fill('Aurelia' * 24)
+    assert editor.evaluate("""element => [...element.querySelectorAll('summary, h2, button, textarea, label')]
+        .filter(node => node.getClientRects().length).every(node => node.scrollWidth <= node.clientWidth + 2)""")
+    editor.locator('[data-close]').click()

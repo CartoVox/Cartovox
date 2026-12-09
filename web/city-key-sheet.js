@@ -45,6 +45,14 @@ function wrap(text,width,size,italic=false){
  const words=String(text).split(/\s+/).filter(Boolean),lines=[];
  let line='';
  for(const word of words){
+  if(measureEm(word,{italic})*size>width){
+   if(line){lines.push(line);line='';}
+   for(const char of word){
+    if(line&&measureEm(line+char,{italic})*size>width){lines.push(line);line='';}
+    line+=char;
+   }
+   continue;
+  }
   const next=line?`${line} ${word}`:word;
   if(line&&measureEm(next,{italic})*size>width){lines.push(line);line=word;}
   else line=next;
@@ -78,8 +86,10 @@ class Flow{
  get x(){return this.margin+this.col*(this.colW+this.gap);}
  /** A title across the page's whole width, over its columns. */
  title(text,sub=''){
-  this.items.push(item(text,this.margin,this.y+10,18,{weight:700}));
-  this.y+=26;
+  for(const line of wrap(text,this.size[0]-2*this.margin,18)){
+   this.items.push(item(line,this.margin,this.y+10,18,{weight:700}));
+   this.y+=26;
+  }
   if(sub){for(const line of wrap(sub,this.size[0]-2*this.margin,10,true)){this.items.push(item(line,this.margin,this.y+6,10,{italic:true,fill:SOFT}));this.y+=13;}}
   this.y+=6;
   this.rules.push([[this.margin,this.y],[this.size[0]-this.margin,this.y]]);
@@ -153,6 +163,11 @@ function typeName(d){
 
 /* The world's services sheet for the city's place, or null (a blank city, or none). */
 async function servicesSheet(header){
+ const roster=header.recipe?.worldContext?.town_roster;
+ if(roster){
+  const captured={...roster,saved:true,people:header.recipe.settlement.population};
+  return globalThis.AtlasInterfaceLanguage?.sayAll?.(captured)??captured;
+ }
  const site=header.frame?.site;
  if(!site?.world_id||!site?.place_id)return null;
  try{
@@ -207,13 +222,15 @@ export async function exportCityKey(view,{area,paper='A3',landscape=true}){
  }
  if(services){
   flow.heading(t('Town services'));
-  flow.para(`${services.size||''}, ${t('about {count} people',{count:number(services.people||0)})}${services.realm?.name?` · ${services.realm.name}`:''}`,{italic:true,fill:SOFT});
+  flow.para(`${services.size?services.size+', ':''}${t('about {count} people',{count:number(services.people||0)})}${services.realm?.name?` · ${services.realm.name}`:''}`,{italic:true,fill:SOFT});
   for(const line of services.services||[])flow.row(line.count>1?line.count:'',String(line.what||''));
   if(services.inns?.length){flow.gapLine();flow.para(t('Inns and taverns'),{weight:700});flow.para(services.inns.map(inn=>inn.name).join(' · '));}
   if(services.smithies?.length){flow.gapLine();flow.para(t('Smithies'),{weight:700});flow.para(services.smithies.join(' · '));}
-  if(services.notables?.length){
-   flow.heading(t('Notable people'));
-   for(const person of services.notables){
+  if(services.saved && services.guilds?.length){flow.gapLine();flow.para(t('Guilds'),{weight:700});flow.para(services.guilds.map(guild=>guild.name).join(' · '));}
+  for(const [heading,people] of [['Notable people',services.notables],['Townsfolk',services.saved&&services.townsfolk]]){
+   if(!people?.length)continue;
+   flow.heading(t(heading));
+   for(const person of people){
     flow.para(`${person.name}, ${person.role}`,{weight:700});
     if(person.trait)flow.para(person.trait,{size:8.5,italic:true,fill:SOFT,indent:8});
    }
