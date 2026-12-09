@@ -10,7 +10,6 @@ import json
 from pathlib import Path
 import sys
 
-import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -104,55 +103,93 @@ def named_rivers(raw):
         yield parts, mouths.get(entity, ())
 
 
+def reference_lengths(parts, shape):
+    """Distance represented in each model cell by the unsimplified survey."""
+    h, w = shape
+    weights = np.zeros(h * w)
+    for _, coords, lengths in parts:
+        counts = np.maximum(1, np.ceil(lengths / 8).astype(int))
+        segments = np.repeat(np.arange(len(lengths)), counts)
+        starts = np.cumsum(counts) - counts
+        along = (np.arange(segments.size) - starts[segments] + .5) / counts[segments]
+        delta = np.diff(coords, axis=0)
+        delta[:, 0] = (delta[:, 0] + 180) % 360 - 180
+        samples = coords[segments] + along[:, None] * delta[segments]
+        row, col = cells(samples, shape)
+        np.add.at(weights, row * w + col, (lengths / counts)[segments])
+    return weights
+
+
+def longest_course(weights, wet, terminal, receiver):
+    """Most reference kilometres within one cell of one wet route to the outlet.
+
+    Each bit represents a source cell. Union along a downstream chain counts
+    a bend's length once, even if several model cells pass close to it. At a
+    confluence the two upstream paths remain separate.
+    """
+    h, w = wet.shape
+    reference = np.flatnonzero(weights)
+    nearby = {}
+    for bit, cell in enumerate(reference):
+        row, col = divmod(int(cell), w)
+        for y in range(max(0, row-1), min(h, row+2)):
+            for x in range(col-1, col+2):
+                if wet[y, x % w]:
+                    index = y * w + x % w
+                    nearby[index] = nearby.get(index, 0) | (1 << bit)
+    # A negative value denotes a dry gap, cycle or unrelated outlet.
+    reaches = {}
+    wet = wet.ravel()
+    terminal = terminal.ravel()
+    for start in nearby:
+        trail = []
+        seen = set()
+        cell = start
+        while cell >= 0 and cell not in reaches and cell not in seen and wet[cell]:
+            seen.add(cell)
+            trail.append(cell)
+            cell = int(receiver[cell])
+        bits = reaches.get(cell, -1)
+        if cell >= 0 and terminal[cell]:
+            bits = nearby.get(cell, 0)
+            reaches[cell] = bits
+        for cell in reversed(trail):
+            if terminal[cell] and bits < 0:
+                bits = 0
+            if bits >= 0:
+                bits |= nearby.get(cell, 0)
+            reaches[cell] = bits
+    best = 0.
+    values = weights[reference]
+    for bits in {reaches.get(cell, -1) for cell in nearby}:
+        if bits > 0:
+            included = np.frombuffer(bits.to_bytes((len(values) + 7) // 8, "little"), np.uint8)
+            indices = np.unpackbits(included, bitorder="little", count=len(values))
+            best = max(best, float(np.dot(values, indices)))
+    return best
+
+
 def river_scores(raw, saved, reference=None):
     land = saved["land"]
-    stream = saved["is_river"]
-    lake = saved["lake"]
+    wet = saved["is_river"] | saved["lake"]
     receiver = saved["channel_receiver"].ravel()
-    h, w = stream.shape
-    # A source cell only counts if its actual downstream chain also reaches
-    # the observed mouth. Disconnected painted channel fragments cannot pass.
-    jump = np.where(receiver >= 0, receiver, np.arange(receiver.size))
-    powers = []
-    for _ in range(receiver.size.bit_length()):
-        powers.append(jump)
-        next_jump = jump[jump]
-        if np.array_equal(next_jump, jump):
-            break
-        jump = next_jump
-    # RiverATLAS ranks terminal basins. A main stem can flow past the
-    # reference mouth on its way to a different outlet. Count the last
-    # land cell or its receiving sea cell, and the ends of inland flows.
-    # The separate named comparison also contains tributary confluences.
-    outlet = stream | lake | ~land
+    h, w = land.shape
+    # RiverATLAS ranks terminal basins. A named tributary can instead
+    # discharge at the surveyed confluence with a larger channel.
+    outlet = wet | ~land
     if reference:
         outlet = outlet & (receiver.reshape(land.shape) < 0)
         to_sea = land.ravel() & (receiver >= 0) & ~land.ravel()[np.maximum(receiver, 0)]
         outlet.ravel()[to_sea] = True
     rows = []
     for parts, mouths in (atlas_rivers(reference) if reference else named_rivers(raw)):
-        near = np.zeros_like(stream)
+        near = np.zeros_like(wet)
         for point in mouths:
-            r, c = cells(point, stream.shape)
+            r, c = cells(point, land.shape)
             near[max(0, r-2):min(h, r+3), (c + np.arange(-2, 3)) % w] = True
-        marked = (near & outlet).ravel()
-        for jump in powers:
-            marked = marked | marked[jump]
-        upstream = marked.reshape(stream.shape) & (stream | lake)
-        # Dilate on the globe across the date line, clipped at each pole.
-        near = np.pad(upstream, ((0, 0), (1, 1)), mode="wrap")
-        near = cv2.dilate(near.astype(np.uint8), np.ones((3, 3), np.uint8))[:, 1:-1]
-        covered = total = 0.
-        for _, coords, lengths in parts:
-            counts = np.maximum(1, np.ceil(lengths / 8).astype(int))
-            segments = np.repeat(np.arange(len(lengths)), counts)
-            starts = np.cumsum(counts) - counts
-            along = (np.arange(segments.size) - starts[segments] + .5) / counts[segments]
-            delta = np.diff(coords, axis=0)
-            delta[:, 0] = (delta[:, 0] + 180) % 360 - 180
-            samples = coords[segments] + along[:, None] * delta[segments]
-            covered += np.sum((lengths / counts)[segments] * near[cells(samples, stream.shape)])
-            total += lengths.sum()
+        weights = reference_lengths(parts, land.shape)
+        covered = longest_course(weights, wet, near & outlet, receiver)
+        total = weights.sum()
         name = max(parts, key=lambda p: p[2].sum())[0]
         rows.append((name, round(total), float(100 * covered / total)))
     return rows

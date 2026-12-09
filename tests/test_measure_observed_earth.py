@@ -78,3 +78,27 @@ def test_a_main_stem_passing_the_reference_mouth_cannot_discharge_elsewhere(monk
     saved = {"land": np.ones(shape, bool), "lake": np.zeros(shape, bool),
              "is_river": wet, "channel_receiver": down}
     assert measure.river_scores(None, saved, "atlas")[0][2] == 0
+
+
+def test_two_tributaries_at_one_outlet_cannot_be_combined_into_a_main_stem(monkeypatch):
+    shape = (30, 70)
+    wet = np.zeros(shape, bool)
+    down = np.full(shape, -1, np.int32)
+    # The western tributary turns away halfway. The eastern one only
+    # begins there. They rejoin at their common mouth in the east.
+    west = [(10, c) for c in range(8, 29)] + [(r, 28) for r in range(11, 17)]
+    west += [(16, c) for c in range(29, 52)] + [(r, 51) for r in range(15, 9, -1)]
+    east = [(10, c) for c in range(29, 52)]
+    for chain in (west, east):
+        for a, b in zip(chain, chain[1:]):
+            wet[a] = True
+            down[a] = np.ravel_multi_index(b, shape)
+        wet[chain[-1]] = True
+    cols = np.arange(8, 52)
+    points = np.column_stack((-180 + (cols + .5) * 360 / shape[1],
+                              np.full(cols.shape, 90 - 10.5 * 180 / shape[0])))
+    parts = [("River", points, measure.distances(points))]
+    monkeypatch.setattr(measure, "atlas_rivers", lambda path: [(parts, [points[-1]])])
+    saved = {"land": np.ones(shape, bool), "lake": np.zeros(shape, bool),
+             "is_river": wet, "channel_receiver": down}
+    assert 40 < measure.river_scores(None, saved, "atlas")[0][2] < 70
