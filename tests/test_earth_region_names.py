@@ -47,3 +47,19 @@ def test_clipped_reference_and_simulated_coincidence():
     assert all(inside[tuple(r["cell"])] for r in observed)
     ground.river = lake
     assert "Nile" in {r["name"] for r in location_features(ground, host, "named", source)}
+
+
+def test_earth_uses_the_survey_and_keeps_explicit_author_choices(tmp_path):
+    import json
+    from world.own_region_maps import natural_names
+
+    from world.own_regions import natural_id
+    rows = [{"id": natural_id(i), "name": f"Generated {i + 1}"} for i in range(3)]
+    (tmp_path / "physiography.json").write_text(json.dumps({"regions": rows}))
+    registry = [{"type": "regions", "feature_id": row["id"], "status": status, "canonical": name}
+                for row, status, name in zip(rows, ("generated", "accepted", "locked"),
+                                             ("Generated 1", "My valley", "My coast"))]
+    (tmp_path / "name_registry.json").write_text(json.dumps({"records": registry}))
+    assert [row["name"] for row in natural_names(str(tmp_path), author_only=True).values()] == [
+        "My valley", "My coast"]
+    assert len(natural_names(str(tmp_path))) == 3

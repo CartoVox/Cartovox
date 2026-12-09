@@ -28,7 +28,9 @@ function regionPayload(card) {
 }
 
 function payload(card, button) {
-  return {tier: button.dataset.earthTier, physical_names: card.querySelector('[data-earth-names]').checked,
+  const mode = card.querySelector('[data-earth-mode]:checked')?.value;
+  return {tier: button.dataset.earthTier, ...(mode ? {earth_mode: mode} : {}),
+    physical_names: mode === 'observed' || card.querySelector('[data-earth-names]').checked,
     name: regionName(card),
     memory_profile: document.getElementById('header-memory-profile')?.value || 'standard',
     ...regionPayload(card)};
@@ -58,7 +60,7 @@ export async function preview(card, button) {
   const preview = Symbol();
   card._earthPreview = preview;
   if (selectedRegion(card) === 'box' && !boxOf(card)) {
-    show(card, t('Drag a box on Earth’s map first.'));
+    show(card, t('Drag between opposite corners or enter the four edges below.'));
     return;
   }
   const result = await send({...payload(card, button), estimate_only: true});
@@ -102,7 +104,7 @@ export async function build(card, button, {prepareWorld, startJob, openWorld}) {
   try {
     card._earthPreview = null;
     if (selectedRegion(card) === 'box' && !boxOf(card)) {
-      show(card, t('Drag a box on Earth’s map first.'));
+      show(card, t('Drag between opposite corners or enter the four edges below.'));
       return;
     }
     const request = payload(card, button);
@@ -236,6 +238,7 @@ export function wire(card) {
     updateBoxReading(card);
     show(card, '');
   };
+  for (const mode of card.querySelectorAll('[data-earth-mode]')) mode.addEventListener('change', sync);
   select.addEventListener('change', sync);
   sync();
 }

@@ -544,7 +544,7 @@ def region_rows(world_dir: str, rid: str, level: str) -> List[Dict[str, Any]]:
     return out
 
 
-def natural_names(world_dir: str) -> Dict[str, Dict[str, Any]]:
+def natural_names(world_dir: str, *, author_only: bool = False) -> Dict[str, Dict[str, Any]]:
     """The world's natural regions by id (world/physiography.py's report),
     each named as the World map names it: an author's rename in the name
     registry, else the report's own name."""
@@ -553,16 +553,17 @@ def natural_names(world_dir: str) -> Dict[str, Dict[str, Any]]:
     renamed = {str(record.get("feature_id")): str(record.get("canonical"))
                for record in (registry.get("records") or [])
                if isinstance(record, dict) and record.get("type") == "regions"
-               and record.get("canonical")}
+               and record.get("canonical")
+               and (not author_only or record.get("status") in ("accepted", "locked"))}
     out = {}
     for row in own._report_regions(world_dir):
-        name = renamed.get(row["id"]) or row.get("name")
+        name = renamed.get(row["id"]) if author_only else renamed.get(row["id"]) or row.get("name")
         if name:
             out[row["id"]] = {**row, "name": str(name)}
     return out
 
 
-def natural_rows(world_dir: str, rid: str, level: str) -> List[Dict[str, Any]]:
+def natural_rows(world_dir: str, rid: str, level: str, *, author_only: bool = False) -> List[Dict[str, Any]]:
     """The world's natural regions on a region map, as the author edited
     them (world/own_regions.py: a hidden one is gone, a merged one is the
     region it joined, a repainted one has its new ground), each with ground
@@ -574,7 +575,7 @@ def natural_rows(world_dir: str, rid: str, level: str) -> List[Dict[str, Any]]:
         _plan, finest, _step = region_frames(world_dir, rid, level)
     except (OSError, ValueError, KeyError, FileNotFoundError):
         return []
-    names = natural_names(world_dir)
+    names = natural_names(world_dir, author_only=author_only)
     if not names:
         return []
     ground = read["ground"]
@@ -664,7 +665,9 @@ def region_view(world_dir: str, record: Dict[str, Any]) -> Dict[str, Any]:
         if held is not None and held[0] is record:
             return held[1]
     rows = region_rows(world_dir, rid, level)
-    natural = natural_rows(world_dir, rid, level)
+    # Earth supplies natural features at their observed locations. Its host
+    # physiography still contributes any names the author chose explicitly.
+    natural = natural_rows(world_dir, rid, level, author_only="earth_features" in record)
     if not rows and not natural:
         return record
     from . import region_peoples as rp

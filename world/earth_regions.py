@@ -118,7 +118,7 @@ def drawn_box(box: Any) -> Dict[str, Any]:
         raise EarthRegionError(Text("Choose west and east between −180° and 180°, without crossing the date line."))
     lat = (south + north) / 2.0
     height_km = (north - south) * KM_PER_DEG
-    width_km = (east - west) * KM_PER_DEG * max(0.05, math.cos(math.radians(lat)))
+    width_km = (east - west) * KM_PER_DEG * math.cos(math.radians(lat))
     region = _centre_size(lat, (west + east) / 2.0, width_km, height_km)
     region["box"] = {"west": west, "east": east, "south": south, "north": north}
     return region

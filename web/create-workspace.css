@@ -7252,5 +7252,4 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
   .real-earth-box-rect[hidden] { display: none; }
   .real-earth-box figcaption { color: var(--ink-2); font: var(--text-xs)/1.45 var(--sans); overflow-wrap: anywhere; }
-  .real-earth-credit { color: var(--ink-2); font: var(--text-xs)/1.45 var(--sans); }
 }

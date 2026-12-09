@@ -770,6 +770,12 @@ def post_region_world_build(world_id: str, world_dir: str, body: Body,
               "height": size["height"], "unit": size["unit"]}
     if record.get("real_earth") and isinstance(record.get("earth_extent"), Mapping):
         extent = record["earth_extent"]
+        size = record["size"]
+        if extent["kind"] == "rectangle":
+            lat = (extent["south"] + extent["north"]) / 2
+            lon = (extent["west"] + extent["east"]) / 2
+        else:
+            lat, lon = extent["lat"], extent["lon"]
     if isinstance(record.get("disc"), Mapping):
         # A disc world's region is always its globe's cap round the pole.
         # Its Edge is drawn, not built: the one chosen now is kept.
