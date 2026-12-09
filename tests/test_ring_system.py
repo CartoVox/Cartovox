@@ -933,3 +933,21 @@ def test_per_ring_exports_project_backup_and_ring_system_sheet(tmp_path, monkeyp
     refused = dispatch_world_export_route("/api/worlds/single-world/export/ring-system-sheet",
                                           query={}, worlds_root=str(worlds_root))
     assert refused.status == 404
+
+
+def test_smoothstep_descending_edges_and_coplanar_eclipse_band():
+    # Descending edge0 > edge1 must evaluate to 1.0 inside the shadow and 0.0 outside.
+    assert ring_system._smoothstep(10.0, 5.0, 0.0) == 1.0
+    assert ring_system._smoothstep(10.0, 5.0, 12.0) == 0.0
+    assert 0.49 < ring_system._smoothstep(10.0, 5.0, 7.5) < 0.51
+
+    # Coplanar preset: inner ring casts a real penumbra band peaked along Ring 2's midline.
+    spec = ring_system.validate_system(ring_system.preset_spec("coplanar", 3))
+    r2 = spec["rings"][1]
+    ecl = ring_system.eclipse_context(spec, r2["id"])
+    assert ecl is not None and len(ecl["casters"]) == 1
+    w = float(r2["width_km"])
+    L = float(r2["mapped_length_km"])
+    mid = float(ring_system.eclipse_attenuation_at_day(0.0, 0.0, L, ecl, 0.0))
+    rim = float(ring_system.eclipse_attenuation_at_day(0.0, 0.42 * w, L, ecl, 0.0))
+    assert mid > 0.20 and rim < mid and rim > 0.05

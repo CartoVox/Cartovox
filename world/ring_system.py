@@ -489,8 +489,10 @@ MAX_ECLIPSE_DEPTH = 0.90
 
 
 def _smoothstep(edge0: float, edge1: float, x: Any) -> Any:
-    span = max(edge1 - edge0, 1e-12)
-    t = np.clip((x - edge0) / span, 0.0, 1.0)
+    diff = float(edge1) - float(edge0)
+    if abs(diff) < 1e-12:
+        return np.where(np.asarray(x) >= edge1, 1.0, 0.0) if np.ndim(x) else (1.0 if x >= edge1 else 0.0)
+    t = np.clip((np.asarray(x, dtype=np.float64) - edge0) / diff, 0.0, 1.0)
     return t * t * (3.0 - 2.0 * t)
 
 
