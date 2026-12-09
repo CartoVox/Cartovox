@@ -75,6 +75,9 @@
     steel: 'High-strength steel', kevlar: 'Aramid fibre', carbon_fibre: 'Carbon fibre',
     nanotubes: 'Carbon nanotubes', beyond: 'Beyond known materials',
   });
+  const ROLE_WORDS = Object.freeze({
+    primary: 'Primary', inner: 'Inner', middle: 'Middle', outer: 'Outer',
+  });
 
   /* What holding a ring together asks (world/ringworld.py engineering):
      its air, its floor's material, its stability, gravity with height and a
@@ -198,7 +201,15 @@
     const sheet = card.sheet_km || [0, 0];
     const grid = card.grid || {};
     const settings = card.workshop?.settings || {};
+    const system = card.ring_system || null;
+    const activeRing = system?.active_ring || null;
     return [
+      ...(system && activeRing ? [
+        [t('Ring system'), system.name || ''],
+        [t('Ring'), activeRing.name || ''],
+        ...(activeRing.role ? [[t('Ring role'), t(ROLE_WORDS[activeRing.role] || activeRing.role)]] : []),
+        [t('Plane tilt (°)'), grouped(activeRing.plane?.tilt_deg || 0, 1)],
+      ] : []),
       [t('Sheet'), t('{width} × {height}', { width: Units.format('distance-km', sheet[0]), height: Units.format('distance-km', sheet[1]) })],
       ...(card.moon_count ? [[t('Moons in Sky setup'), grouped(card.moon_count)]] : []),
       ...(card.ringworld ? [
@@ -289,6 +300,7 @@
     let ringNight = { key: '', url: '' };
     let playing = null;
     let nightExport = null;
+    let switchingRing = false;
 
     function status(text, tone = '') {
       const line = el('flat-sculpt-status');
@@ -345,13 +357,72 @@
       if (putAway) el('btn-toggle-flat-world')?.focus?.({ preventScroll: true });
     }
 
+    async function selectRing(ringId) {
+      if (!open() || !world?.id || switchingRing) return;
+      const system = card?.ring_system || world?.ring_system;
+      if (!system || system.active_ring_id === ringId) return;
+      switchingRing = true;
+      renderRingPicker();
+      const targetWorldId = world.id;
+      try {
+        const response = await win.fetch(`/api/worlds/${encodeURIComponent(targetWorldId)}/ring-system`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ active_ring_id: ringId }),
+        });
+        const body = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          status(say(body.i18n?.error, body.error) || t('Could not switch to that ring.'), 'error');
+          return;
+        }
+        if (world?.id !== targetWorldId) return;
+        await bridge()?.reloadWorld?.(targetWorldId);
+      } catch (_error) {
+        status(t('Could not switch to that ring.'), 'error');
+      } finally {
+        switchingRing = false;
+        renderRingPicker();
+      }
+    }
+
+    function renderRingPicker() {
+      const picker = el('ring-system-picker');
+      if (!picker) return;
+      const system = open() ? (card?.ring_system || world?.ring_system || null) : null;
+      const rings = Array.isArray(system?.rings) ? system.rings : [];
+      if (!system || rings.length < 2) {
+        picker.hidden = true;
+        return;
+      }
+      picker.hidden = false;
+      const label = el('ring-system-picker-name');
+      if (label) label.textContent = system.name || t('Ring system');
+      const host = el('ring-system-picker-rings');
+      if (!host) return;
+      host.replaceChildren();
+      for (const ring of rings) {
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-ghost btn-sm ring-system-picker-btn';
+        btn.dataset.ringId = ring.id;
+        const active = ring.id === system.active_ring_id;
+        btn.setAttribute('aria-pressed', String(active));
+        btn.disabled = switchingRing;
+        btn.textContent = ring.name || ring.id;
+        btn.addEventListener('click', () => selectRing(ring.id));
+        host.append(btn);
+      }
+    }
+
     function renderCard() {
+      renderRingPicker();
       const section = el('flat-world-card');
       if (!section) return;
+      const system = card?.ring_system || world?.ring_system || null;
       const toggle = el('btn-toggle-flat-world');
       if (toggle) {
         toggle.hidden = !open();
-        const heading = card?.ringworld ? 'Ringworld' : card?.torus ? 'Doughnut planet' : 'Flat world';
+        const heading = system ? 'Ring system' : card?.ringworld ? 'Ringworld' : card?.torus ? 'Doughnut planet' : 'Flat world';
         toggle.textContent = t(heading);
         toggle.dataset.i18n = heading;
         toggle.setAttribute('aria-pressed', String(open() && !putAway));
@@ -360,22 +431,42 @@
       if (section.hidden) return;
       const title = el('flat-world-card-title');
       if (title) {
-        title.dataset.i18n = card.ringworld ? 'Ringworld' : card.torus ? 'Doughnut planet' : 'Flat world';
-        title.textContent = t(title.dataset.i18n);
+        if (system?.active_ring?.name) {
+          delete title.dataset.i18n;
+          title.textContent = system.active_ring.name;
+        } else {
+          title.dataset.i18n = card.ringworld ? 'Ringworld' : card.torus ? 'Doughnut planet' : 'Flat world';
+          title.textContent = t(title.dataset.i18n);
+        }
       }
       const variant = el('ringworld-new-from-settings');
-      if (variant) variant.hidden = !card?.workshop || !card.ringworld;
+      if (variant) {
+        variant.hidden = !card?.workshop || !card.ringworld;
+        const variantKey = system ? 'New ring system from these settings' : 'New ring from these settings';
+        variant.dataset.i18n = variantKey;
+        variant.textContent = t(variantKey);
+      }
       const flatVariant = el('flat-world-new-from-settings');
       if (flatVariant) flatVariant.hidden = !card?.workshop || Boolean(card.ringworld || card.torus);
       const torusVariant = el('torus-new-from-settings');
       if (torusVariant) torusVariant.hidden = !card?.workshop || !card.torus;
       const badge = el('flat-world-card')?.querySelector?.('.flat-world-badge');
-      if (badge) badge.hidden = Boolean(card.torus);
+      if (badge) {
+        badge.hidden = Boolean(card.torus);
+        if (system) {
+          delete badge.dataset.i18n;
+          badge.textContent = t('{count} rings', { count: localeNumber(Number(system.ring_count || system.rings?.length || 0)) });
+        } else {
+          badge.dataset.i18n = 'Experimental';
+          badge.textContent = t('Experimental');
+        }
+      }
       const picture = el('ringworld-portrait');
       if (picture) {
         const id = encodeURIComponent(world.id);
+        const ringQuery = system?.active_ring_id ? `?ring=${encodeURIComponent(system.active_ring_id)}` : '';
         picture.hidden = !card.ringworld && !card.torus;
-        if (card.ringworld) picture.src = `/api/worlds/${id}/file/maps/ringworld.png`;
+        if (card.ringworld) picture.src = `/api/worlds/${id}/file/maps/ringworld.png${ringQuery}`;
         else if (card.torus) picture.src = `/api/worlds/${id}/file/maps/torus.png`;
         else picture.removeAttribute('src');
       }
@@ -885,8 +976,10 @@
         }
       });
       toolbar.append(status, focusMap, detail);
+      const ringPart = card?.ring_system?.active_ring_id
+        ? '&ring=' + encodeURIComponent(card.ring_system.active_ring_id) : '';
       const url = '/api/worlds/' + encodeURIComponent(world.id) + '/file/maps/relief.png?rev='
-        + encodeURIComponent(world.active_revision || '');
+        + encodeURIComponent(world.active_revision || '') + ringPart;
       for (let col = 0; col < columns; col++) {
         const stack = doc.createElement('div');
         stack.className = 'belt-column';
@@ -938,10 +1031,12 @@
     function worldOpened(record) {
       const previousId = world?.id;
       const previousRevision = world?.active_revision;
+      const previousRingId = card?.ring_system?.active_ring_id || null;
       const flat = record?.flat_world || null;
       const sheet = flat ? sheetOf(flat) : null;
       world = flat && sheet ? record : null;
       card = world ? flat : null;
+      const nextRingId = card?.ring_system?.active_ring_id || null;
       const folded = el('ringworld-folded-view');
       if (folded) folded.hidden = !card?.ringworld;
       const doughnut = el('torus-doughnut-view');
@@ -950,14 +1045,14 @@
       saved = world ? [...(flat.sculpt?.marks || [])] : [];
       added = [];
       win.AtlasRebuildDrafts?.placePanel?.();
-      if (previousId !== world?.id || previousRevision !== world?.active_revision) {
+      if (previousId !== world?.id || previousRevision !== world?.active_revision || previousRingId !== nextRingId) {
         const foldedView = el('folded-belt');
         if (foldedView?.open) foldedView.close();
         win.AtlasRebuildDrafts?.worldChanged?.();
       }
       globalThis.AtlasFlatSheet = world ? sheet : null;
       doc.body?.classList?.toggle('flat-world-open', Boolean(world));
-      if (playing && previousId !== world?.id) setPlaying(false);
+      if (playing && (previousId !== world?.id || previousRingId !== nextRingId)) setPlaying(false);
       if (!world) {
         setPlacing(false);
         const night = el('flat-night-overlay');
@@ -1044,7 +1139,8 @@
     return Object.freeze({
       init, worldOpened, skySaved, rebuild, setPlacing, comparisonSubmission, worldId: () => world?.id,
       opened: () => ({ world, card }),
-      workshopRecipe: () => card?.workshop,
+      workshopRecipe: () => (card?.workshop && card?.ring_system
+        ? { ...card.workshop, ring_system: card.ring_system } : card?.workshop),
       state: () => ({ open: open(), putAway, placing, busy, saved: [...saved], added: [...added] }),
     });
   }

@@ -416,6 +416,9 @@
             }
             actions.cancelCandidatePreview({ hide: true });
             const changedWorld = state.activeWorldId !== world.id;
+            const changedRing = !changedWorld
+              && (state.activeWorldData?.ring_system?.active_ring_id || '') !== (world.ring_system?.active_ring_id || '');
+            const changedSheet = changedWorld || changedRing;
             // The same world rebuilt: its landmarks, routes and walls are
             // read again, or the overlay goes on showing the world before it.
             const rebuilt = !changedWorld
@@ -426,7 +429,7 @@
             // keeps where they were.
             const fresh = options.fresh ?? changedWorld;
             if (fresh) showOpeningPicture(world, signal);
-            if (changedWorld) actions.discardWorldMapFocus();
+            if (changedSheet) actions.discardWorldMapFocus();
             state.activeWorldId = world.id;
             opened = true;
             actions.setWorldUIState('saved');
@@ -434,7 +437,7 @@
             state.activeWorldData = world;
             services.voxelViewer.syncWorld();
             actions.refreshNationBriefVocabulary(world.id);
-            if (changedWorld || fresh) actions.setMapMeasureEnabled(false);
+            if (changedSheet || fresh) actions.setMapMeasureEnabled(false);
             else actions.refreshMapMeasurementVisibility();
             // The measurement store moves to this world at once; its saved
             // lines are read beside the catalogue and awaited after the
@@ -460,7 +463,7 @@
             // another workspace's, and its schema read held the map back.
             elements.activeWorldTitle.textContent = world.name;
             updateActiveWorldBadge(world);
-            if (changedWorld) {
+            if (changedSheet) {
               state.loreMapData = null;
               state.climatePlausibility = null;
               state.nationBriefReport = null;
@@ -541,7 +544,7 @@
             if (signal.aborted) return;
             let readOpening = false;
             await actions.loadMapCatalog(openingCatalog, signal, {
-              preserveCamera: !fresh,
+              preserveCamera: !(fresh || changedRing),
               onOpening: () => { readOpening = true; },
             });
             if (signal.aborted) return;

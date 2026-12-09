@@ -118,3 +118,88 @@ def test_on_a_phone_the_card_starts_put_away_until_shown():
     result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {"phone": True, "toggle": False, "desktop": False, "shownOnPhone": False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required")
+def test_ring_system_picker_switches_rings_and_hides_for_single_rings():
+    module = json.dumps((ROOT / "web" / "flat-world-map.js").as_posix())
+    script = f"""
+      const element = id => ({{ id, hidden: false, attrs: {{}}, listeners: {{}}, dataset: {{}}, children: [],
+        classList: {{ toggle() {{}} }},
+        setAttribute(name, value) {{ this.attrs[name] = String(value); }},
+        removeAttribute(name) {{ delete this.attrs[name]; }},
+        getAttribute(name) {{ return this.attrs[name]; }},
+        addEventListener(type, handler) {{ this.listeners[type] = handler; }},
+        replaceChildren() {{ this.children = []; }},
+        append(...items) {{ this.children.push(...items); }},
+        focus() {{}}, getBoundingClientRect: () => ({{width: 0}}) }});
+      const nodes = {{}};
+      const doc = {{ getElementById: id => (nodes[id] = nodes[id] || element(id)),
+        createElement: tag => element(tag), body: {{ classList: {{ toggle() {{}} }} }} }};
+      const calls = [];
+      let reloaded = null;
+      const win = {{
+        fetch: async (url, init) => {{
+          calls.push({{ url, method: init?.method, body: JSON.parse(init?.body || '{{}}') }});
+          return {{ ok: true, json: async () => ({{ active_ring_id: 'ring-2' }}) }};
+        }},
+        AtlasEditorBridge: {{ reloadWorld: async id => {{ reloaded = id; }} }},
+        addEventListener() {{}},
+      }};
+      const api = require({module});
+      const map = api.create(doc, win);
+      map.init();
+      const sys = {{
+        name: 'Helios Array', active_ring_id: 'ring-1', ring_count: 2,
+        active_ring: {{ id: 'ring-1', name: 'Inner Band', role: 'inner', plane: {{ tilt_deg: 24 }} }},
+        rings: [
+          {{ id: 'ring-1', name: 'Inner Band', role: 'inner', plane: {{ tilt_deg: 24 }} }},
+          {{ id: 'ring-2', name: 'Outer Halo', role: 'outer', plane: {{ tilt_deg: 0 }} }},
+        ],
+      }};
+      const record = {{
+        id: 'sys-1', ring_system: sys,
+        flat_world: {{
+          sheet_km: [12000, 1500], edge: 'ring', grid: {{}},
+          ringworld: {{ circumference_km: 12000, mapped_length_km: 12000, physical_circumference_km: 12000,
+            width_km: 1500, radius_km: 1909.86, gravity_ms2: 9.81, rotation_hours: 0.77,
+            rotation_direction: 'prograde', screens: 1, rim_height_m: 50000, lamp_wm2: 825,
+            cycle_hours: 24, daylight_fraction: 0.5 }},
+          workshop: {{ settings: {{ flat_width_km: 12000 }} }},
+          ring_system: sys,
+        }},
+      }};
+      map.worldOpened(record);
+      const buttons = nodes['ring-system-picker-rings'].children;
+      const shown = !nodes['ring-system-picker'].hidden;
+      const names = buttons.map(b => b.textContent);
+      const pressed = buttons.map(b => b.attrs['aria-pressed']);
+      const portrait = nodes['ringworld-portrait'].src;
+      const recipeHasSystem = Boolean(map.workshopRecipe()?.ring_system);
+      nodes['btn-close-flat-world'].listeners.click();
+      const pickerStillShownWhenCardClosed = !nodes['ring-system-picker'].hidden;
+      Promise.resolve(buttons[1].listeners.click()).then(() => {{
+        map.worldOpened({{ id: 'single-ring', flat_world: {{ sheet_km: [12000, 2000], edge: 'ring', grid: {{}} }} }});
+        const hiddenForSingle = nodes['ring-system-picker'].hidden;
+        process.stdout.write(JSON.stringify({{
+          shown, names, pressed, portrait, recipeHasSystem,
+          pickerStillShownWhenCardClosed, calls, reloaded, hiddenForSingle,
+        }}));
+      }});
+    """
+    result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["shown"] is True
+    assert data["names"] == ["Inner Band", "Outer Halo"]
+    assert data["pressed"] == ["true", "false"]
+    assert data["portrait"] == "/api/worlds/sys-1/file/maps/ringworld.png?ring=ring-1"
+    assert data["recipeHasSystem"] is True
+    assert data["pickerStillShownWhenCardClosed"] is True
+    assert data["calls"] == [{
+        "url": "/api/worlds/sys-1/ring-system",
+        "method": "PATCH",
+        "body": {"active_ring_id": "ring-2"},
+    }]
+    assert data["reloaded"] == "sys-1"
+    assert data["hiddenForSingle"] is True

@@ -857,11 +857,14 @@
             ? t('Disc world · {size} km across', { size: localeNumber(Number(w.region_world.disc.diameter_km || 0)) })
             : t('Region · {size}', { size: w.region_world.size }))}</span>` : '',
           // A flat world (experimental) says it is a sheet (world/flat_library.py).
-          w.flat_world?.sheet_km ? `<span class="card-region">${escapeHtml(t(w.flat_world.mapped_stretch
-            ? 'Ringworld · mapped stretch {width} × {height} km'
-            : w.flat_world.edge === 'ring' ? 'Ringworld · {width} × {height} km' : 'Flat world · {width} × {height} km', {
-            width: localeNumber(Number(w.flat_world.sheet_km[0] || 0)),
-            height: localeNumber(Number(w.flat_world.sheet_km[1] || 0)) }))}</span>` : '',
+          w.flat_world?.ring_system ? `<span class="card-region">${escapeHtml(t('Ring system · {count} rings', {
+            count: localeNumber(Number(w.flat_world.ring_system.ring_count || 0)),
+          }))}</span>`
+            : w.flat_world?.sheet_km ? `<span class="card-region">${escapeHtml(t(w.flat_world.mapped_stretch
+              ? 'Ringworld · mapped stretch {width} × {height} km'
+              : w.flat_world.edge === 'ring' ? 'Ringworld · {width} × {height} km' : 'Flat world · {width} × {height} km', {
+              width: localeNumber(Number(w.flat_world.sheet_km[0] || 0)),
+              height: localeNumber(Number(w.flat_world.sheet_km[1] || 0)) }))}</span>` : '',
           // Its region is built again as it opens (continent-maps.js openHome).
           w.region_world?.status === 'rebuild_needed' && !pending
             ? `<span class="card-made-with" data-tip="${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}">${escapeHtml(t('Region rebuild needed'))}</span>` : '',
