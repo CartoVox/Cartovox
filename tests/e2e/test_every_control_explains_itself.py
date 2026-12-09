@@ -197,6 +197,24 @@ class TipSweep(Sweep):
 
     def scan(self, surface: str, also: str = "") -> None:
         self._record(surface)
+        if surface == "render-studio":
+            panel = self.page.locator("#render-studio")
+            tabs = panel.locator("[data-render-task]")
+            current = panel.locator("[data-render-task][aria-selected=true]")
+            original = current.get_attribute("data-render-task")
+            for name in tabs.evaluate_all("nodes => nodes.map(n => n.dataset.renderTask)"):
+                panel.locator(f'[data-render-task="{name}"]').click()
+                view = panel.locator(f'[data-render-task-view="{name}"]')
+                # The four tabs hold separate controls. Open their nested
+                # disclosures before scanning and restore exactly those we opened.
+                closed = view.evaluate_handle("el => [...el.querySelectorAll('details:not([open])')]")
+                try:
+                    closed.evaluate("nodes => nodes.forEach(n => { n.open = true; })")
+                    self._record(f"render-studio-{name}")
+                finally:
+                    closed.evaluate("nodes => nodes.forEach(n => { n.open = false; })")
+                    closed.dispose()
+            panel.locator(f'[data-render-task="{original}"]').click()
         if surface == "settings-customise":
             # The Show/Pin rows only become visible inside their groups.
             # Exercise each workspace, including its maps and settings.
@@ -424,3 +442,38 @@ def test_every_control_explains_itself(atlas_page):
           f"controls without an explanation. List: {sweep.output}")
     assert not sweep.unreached, sweep.unreached
     assert not sweep.controls, f"{len(sweep.controls)} missing explanations. See {sweep.output}"
+
+
+def test_library_action_explains_itself_in_each_language(atlas_page):
+    """Exercise the actual painted tip across language and preference changes."""
+    from playwright.sync_api import expect
+
+    page = atlas_page.page
+    atlas_page.open_workspace("home", "archive")
+    action = page.locator("#btn-open-collection")
+    tooltip = page.locator("#ui-tip.is-visible")
+    message = "Browse world cards, manage favourites and restore backed-up worlds."
+    locales = Path(__file__).resolve().parents[2] / "web" / "locales"
+    for index, language in enumerate(("en", "de", "fr", "es", "pt", "pl")):
+        light = index % 2 == 0
+        page.evaluate("""preferences => window.atlasAppSettings.set(preferences)""", {
+            "appearance": {
+                "language": language,
+                "theme": "atlas-light" if light else "atlas-dark",
+                "motion": "reduced" if light else "system",
+            },
+            "workspace": {"surface": "essentials" if light else "everything"},
+        })
+        expect(page.locator("html")).to_have_attribute("lang", language)
+        expected = json.loads((locales / f"{language}.json").read_text())["messages"][message]
+        page.mouse.move(1, 1)
+        action.hover()
+        expect(tooltip).to_have_text(expected)
+        expect(tooltip).to_be_visible()
+        # Keyboard navigation must reach the same control and the same help.
+        page.mouse.move(1, 1)
+        action.focus()
+        page.keyboard.press("Tab")
+        page.keyboard.press("Shift+Tab")
+        expect(action).to_be_focused()
+        expect(tooltip).to_have_text(expected)

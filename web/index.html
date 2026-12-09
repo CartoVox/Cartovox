@@ -3729,7 +3729,7 @@
                   <button id="btn-favourite-map" type="button" class="icon-btn"
                           aria-label="Favourite this map layer" aria-pressed="false" disabled data-i18n-attrs="aria-label">☆</button>
                   <a id="btn-open-current-map" class="btn btn-ghost btn-sm disabled"
-                     href="#" target="_blank" rel="noopener" aria-disabled="true">
+                     href="#" target="_blank" rel="noopener" aria-disabled="true" data-i18n-attrs="title" title="Open the full-size map picture in a separate tab.">
                     <svg class="icon"><use href="#i-open"/></svg> <span data-i18n="Original">Original</span>
                   </a>
                   <!-- The downloads share one quiet menu (cut pass, 2026-10-02). -->
@@ -5868,14 +5868,14 @@
               <button data-ui-action="edit-world-setup" class="btn btn-ghost btn-sm" type="button"
                       data-i18n="Edit world setup">Edit world setup</button>
               <button id="ringworld-new-from-settings" class="btn btn-ghost btn-sm" type="button" hidden
-                      data-i18n="New ring from these settings">New ring from these settings</button>
+                      data-i18n="New ring from these settings" data-i18n-attrs="title" title="Open a new world draft with the settings from this world.">New ring from these settings</button>
               <button id="torus-new-from-settings" class="btn btn-ghost btn-sm" type="button" hidden
-                      data-i18n="New doughnut from these settings">New doughnut from these settings</button>
+                      data-i18n="New doughnut from these settings" data-i18n-attrs="title" title="Open a new world draft with the settings from this world.">New doughnut from these settings</button>
               <button id="flat-world-new-from-settings" class="btn btn-ghost btn-sm" type="button" hidden
-                      data-i18n="New flat world from these settings">New flat world from these settings</button>
+                      data-i18n="New flat world from these settings" data-i18n-attrs="title" title="Open a new world draft with the settings from this world.">New flat world from these settings</button>
               <dl id="flat-world-card-facts" class="flat-world-facts"></dl>
               <a id="flat-world-download" class="btn btn-ghost btn-sm btn-block" download
-                 data-i18n="Download this map (PNG)">Download this map (PNG)</a>
+                 data-i18n="Download this map (PNG)" data-i18n-attrs="title" title="Save the displayed map as a PNG image.">Download this map (PNG)</a>
               <a id="ring-system-sheet-download" class="btn btn-ghost btn-sm btn-block" download hidden
                  title="One page drawing every ring in the system with its name, radius, tilt and the syzygy cycle"
                  data-i18n="Download system sheet (SVG)" data-i18n-attrs="title">Download system sheet (SVG)</a>
@@ -5886,10 +5886,10 @@
                 <label><span data-i18n="Month">Month</span>
                   <input id="flat-night-month" type="range" min="0" max="11" step="1" value="0"></label>
                 <label><span data-i18n="Hour, by the north edge's clock">Hour, by the north edge's clock</span>
-                  <input id="flat-night-hour" type="range" min="0" max="24" step="0.25" value="12"></label>
+                  <input id="flat-night-hour" type="range" min="0" max="24" step="0.25" value="12" data-i18n-attrs="title" title="Move the light across the map to inspect the selected hour."></label>
                 <p id="flat-night-status" class="side-note" role="status" aria-live="polite"></p>
                 <button id="flat-night-play" type="button" class="btn btn-ghost btn-sm" aria-pressed="false" hidden
-                        data-i18n="Play the day">Play the day</button>
+                        data-i18n="Play the day" data-i18n-attrs="title" title="Play or pause the passage of daylight around the ring.">Play the day</button>
                 <details id="ring-night-animation-export" class="animation-export" hidden>
                   <summary data-i18n="Export animation">Export animation</summary>
                   <p class="side-note" data-i18n="The shadow screens’ night sweeping over the relief map through one lighting cycle, from midnight at the map’s middle.">The shadow screens’ night sweeping over the relief map through one lighting cycle, from midnight at the map’s middle.</p>
@@ -5912,7 +5912,7 @@
                 <summary data-i18n="Sculpt">Sculpt</summary>
                 <p class="side-note" data-i18n="Choose a brush, place marks on the map, then rebuild: the whole flat world is made again with them.">Choose a brush, place marks on the map, then rebuild: the whole flat world is made again with them.</p>
                 <label><span data-i18n="Brush">Brush</span>
-                  <select id="flat-sculpt-mode">
+                  <select id="flat-sculpt-mode" data-i18n-attrs="title" title="Choose how your next marks will change the terrain.">
                     <option value="raise" selected data-i18n="Raise the ground">Raise the ground</option>
                     <option value="lower" data-i18n="Lower the ground">Lower the ground</option>
                     <option value="land" data-i18n="Paint land">Paint land</option>
@@ -5945,7 +5945,7 @@
                 <label><span><span data-i18n="Brush radius">Brush radius</span> (<span data-sculpt-unit>km</span>)</span>
                   <input id="flat-sculpt-radius" type="number" min="10" max="5000" step="0.001" value="300" inputmode="decimal"></label>
                 <label id="flat-sculpt-height-mode-field"><span data-i18n="Height mode">Height mode</span>
-                  <select id="flat-sculpt-height-mode"></select></label>
+                  <select id="flat-sculpt-height-mode" data-i18n-attrs="title" title="Raise or lower the existing ground, or aim for a fixed height."></select></label>
                 <label id="flat-sculpt-amount-field"><span><span data-i18n="Height change">Height change</span> (<span data-sculpt-unit>m</span>)</span>
                   <input id="flat-sculpt-amount" type="number" min="10" max="6000" step="0.001" value="800" inputmode="decimal"></label>
                 <label id="flat-sculpt-target-field" hidden><span><span data-i18n="Target">Target</span> (<span data-sculpt-unit>m</span>)</span>
@@ -5953,7 +5953,7 @@
                 <div id="flat-sculpt-levels" class="sculpt-height-levels" hidden></div>
                 <p id="flat-sculpt-pick-hint" class="side-note" hidden data-i18n="Alt-click picks a height from the map.">Alt-click picks a height from the map.</p>
                 <div class="flat-sculpt-buttons">
-                  <button type="button" id="flat-sculpt-place" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Place marks">Place marks</button>
+                  <button type="button" id="flat-sculpt-place" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Place marks" data-i18n-attrs="title" title="Click the map to place terrain edits for review.">Place marks</button>
                   <button type="button" id="flat-sculpt-undo" class="btn btn-ghost btn-sm" data-i18n="Undo last mark">Undo last mark</button>
                   <button type="button" id="flat-sculpt-clear" class="btn btn-ghost btn-sm" data-i18n="Clear marks">Clear marks</button>
                 </div>
@@ -6089,8 +6089,8 @@
                   </div>
                 </div>
                 <div id="cell-inspector-3d" class="cell-inspector-3d" hidden>
-                  <button id="btn-cell-explore3d" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="Explore here in 3D">Explore here in 3D</button>
-                  <button id="btn-cell-arch" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="View the Arch from here">View the Arch from here</button>
+                  <button id="btn-cell-explore3d" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="Explore here in 3D" data-i18n-attrs="title" title="Start the 3D view at the inspected location.">Explore here in 3D</button>
+                  <button id="btn-cell-arch" class="btn btn-ghost btn-sm" type="button" hidden data-i18n="View the Arch from here" data-i18n-attrs="title" title="Look up at the ring’s arch from the inspected location.">View the Arch from here</button>
                 </div>
                 <div id="cell-inspector-body" class="cell-inspector-body world-drawer-body">
                   <p data-i18n="Reading the saved simulation fields…">Reading the saved simulation fields…</p>
@@ -6148,8 +6148,8 @@
                 <div id="coast-lab-body" class="world-drawer-body coast-lab-body">
                   <button type="button" class="text-btn" data-terrain-workshop="sculpt" data-i18n="Return to pending Sculpt edits">Return to pending Sculpt edits</button>
                   <div class="coast-lab-modes" role="group" aria-label="Coast Lab view" data-i18n-attrs="aria-label">
-                    <button type="button" class="coast-lab-mode" data-coast-mode="saved" aria-pressed="true" data-i18n="What happened">What happened</button>
-                    <button type="button" class="coast-lab-mode" data-coast-mode="try" aria-pressed="false" data-i18n="Try settings">Try settings</button>
+                    <button type="button" class="coast-lab-mode" data-coast-mode="saved" aria-pressed="true" data-i18n="What happened" data-i18n-attrs="title" title="See the coastal changes recorded when this world was built.">What happened</button>
+                    <button type="button" class="coast-lab-mode" data-coast-mode="try" aria-pressed="false" data-i18n="Try settings" data-i18n-attrs="title" title="Preview how different coast settings would affect the saved shore.">Try settings</button>
                   </div>
                   <p id="coast-lab-sources" class="side-note coast-lab-sources hidden" data-keep-note></p>
                   <div class="coast-lab-view">
@@ -6159,9 +6159,9 @@
                     <span id="coast-lab-marker" class="coast-lab-marker hidden" aria-hidden="true"></span>
                   </div>
                   <div class="coast-lab-row">
-                    <button type="button" class="btn btn-ghost btn-sm" data-coast-zoom="world" data-i18n="Whole world">Whole world</button>
-                    <button type="button" class="btn btn-ghost btn-sm" data-coast-zoom="in" data-i18n="Closer">Closer</button>
-                    <button type="button" class="btn btn-ghost btn-sm" data-coast-zoom="out" data-i18n="Wider">Wider</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-coast-zoom="world" data-i18n="Whole world" data-i18n-attrs="title" title="Fit the whole coastline map into the preview.">Whole world</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-coast-zoom="in" data-i18n="Closer" data-i18n-attrs="title" title="Magnify the coastline to inspect local details.">Closer</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-coast-zoom="out" data-i18n="Wider" data-i18n-attrs="title" title="Show a wider area around the part of the coast in view.">Wider</button>
                     <select id="coast-lab-overlay" aria-label="Coast Lab overlay" data-i18n-attrs="aria-label">
                       <option value="change" data-i18n="What changed">What changed</option>
                       <option value="landforms" data-i18n="Landforms">Landforms</option>
@@ -6182,7 +6182,7 @@
                       <label><span data-i18n="Try detail">Try detail</span>
                         <select id="coast-lab-divisor"></select>
                       </label>
-                      <button type="button" id="btn-coast-lab-try" class="btn btn-ghost btn-sm" data-i18n="Try these settings">Try these settings</button>
+                      <button type="button" id="btn-coast-lab-try" class="btn btn-ghost btn-sm" data-i18n="Try these settings" data-i18n-attrs="title" title="Preview how different coast settings would affect the saved shore.">Try these settings</button>
                     </div>
                   </div>
                   <h5 data-i18n="Cross-section">Cross-section</h5>
@@ -6218,7 +6218,7 @@
                   <p class="side-note" data-i18n="Choose what happens and where, then play it over the saved world. Nothing changes until you keep it.">Choose what happens and where, then play it over the saved world. Nothing changes until you keep it.</p>
                   <div id="cataclysm-kinds" class="cataclysm-kinds" role="group" aria-label="Cataclysm" data-i18n-attrs="aria-label"></div>
                   <div id="cataclysm-place" class="cataclysm-place">
-                    <button type="button" id="btn-cataclysm-pick" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Choose on the map">Choose on the map</button>
+                    <button type="button" id="btn-cataclysm-pick" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Choose on the map" data-i18n-attrs="title" title="Click the map to set where the disaster begins.">Choose on the map</button>
                     <label><span data-i18n="Latitude">Latitude</span>
                       <input id="cataclysm-lat" type="text" inputmode="decimal" autocomplete="off"></label>
                     <label><span data-i18n="Longitude">Longitude</span>
@@ -6428,7 +6428,7 @@
                            placeholder="new value" aria-label="New climate value" data-i18n-attrs="placeholder aria-label"
                            aria-describedby="climate-lab-current">
                     <button type="button" id="btn-climate-compare"
-                            class="btn btn-ghost btn-sm" data-i18n="Compare">Compare</button>
+                            class="btn btn-ghost btn-sm" data-i18n="Compare" data-i18n-attrs="title" title="Compare the trial climate with the climate saved in this world.">Compare</button>
                   </div>
                   <p id="climate-lab-current" class="side-note" data-keep-note></p>
                   <div id="climate-lab-compare" class="climate-lab-compare"
@@ -6449,20 +6449,20 @@
                     <h5 data-i18n="Rules of the world">Rules of the world</h5>
                     <p class="side-note" data-keep-note data-i18n="Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.">Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.</p>
                     <button type="button" id="btn-world-rules-load" class="btn btn-ghost btn-sm"
-                            data-i18n="Show this world’s rules">Show this world’s rules</button>
+                            data-i18n="Show this world’s rules" data-i18n-attrs="title" title="Read this world’s saved biome and erosion rules into the editor.">Show this world’s rules</button>
                     <div id="world-rules-fields" class="world-rules-fields"></div>
                     <div id="world-custom-biomes" class="custom-biomes-editor"></div>
                     <div class="climate-lab-row">
                       <button type="button" id="btn-world-rules-apply" class="btn btn-primary btn-sm"
                               data-i18n="Apply and rebuild" data-i18n-attrs="title" title="Where the biomes draw their lines, how the land wears, and biomes of your own. Change them and rebuild this world.">Apply and rebuild</button>
                       <button type="button" id="btn-world-rules-share" class="btn btn-ghost btn-sm"
-                              data-i18n="Make a code">Make a code</button>
+                              data-i18n="Make a code" data-i18n-attrs="title" title="Copy the current world rules as a code you can share.">Make a code</button>
                     </div>
                     <div class="climate-lab-row">
                       <input type="text" id="world-rules-code" autocomplete="off" spellcheck="false"
                              placeholder="CVXR1…" aria-label="Sharing code" data-i18n-attrs="placeholder aria-label">
                       <button type="button" id="btn-world-rules-code" class="btn btn-ghost btn-sm"
-                              data-i18n="Use this code">Use this code</button>
+                              data-i18n="Use this code" data-i18n-attrs="title" title="Read the pasted rules into the editor so you can review them.">Use this code</button>
                     </div>
                     <p id="world-rules-status" class="side-note" role="status" aria-live="polite"></p>
                   </section>
@@ -6486,24 +6486,24 @@
                 <div class="weather-year-body world-drawer-body" data-no-hints>
                   <div class="weather-year-actions">
                     <button id="btn-sky-observatory" class="btn btn-ghost btn-sm weather-year-sky" type="button"
-                            aria-haspopup="dialog" aria-controls="sky-observatory"><svg class="icon" aria-hidden="true"><use href="#i-brief-planet"/></svg><span data-i18n="Sky &amp; planet">Sky &amp; planet</span></button>
+                            aria-haspopup="dialog" aria-controls="sky-observatory" data-i18n-attrs="title" title="Open the observatory to inspect the planet and its sky."><svg class="icon" aria-hidden="true"><use href="#i-brief-planet"/></svg><span data-i18n="Sky &amp; planet">Sky &amp; planet</span></button>
                     <!-- In the body, not the head: beside the head's pin, fold and
                          close it left the title room for one word a line. -->
                     <button id="btn-weather-year-enlarge" class="btn btn-ghost btn-sm" type="button"
                             aria-pressed="false" aria-label="Enlarge the weather map"
-                            data-i18n="Enlarge" data-i18n-attrs="aria-label">Enlarge</button>
+                            data-i18n="Enlarge" data-i18n-attrs="title aria-label" title="Open a larger view of the weather map for the selected day.">Enlarge</button>
                   </div>
                   <div class="weather-year-row">
                     <label class="weather-year-field"><span data-i18n="Layer">Layer</span>
                       <select id="weather-year-layer" aria-label="Weather layer" data-i18n-attrs="aria-label"></select></label>
                     <label class="weather-year-field"><span data-i18n="Steps">Steps</span>
-                      <select id="weather-year-steps" aria-label="Steps through the year" data-i18n-attrs="aria-label">
+                      <select id="weather-year-steps" aria-label="Steps through the year" data-i18n-attrs="title aria-label" title="Choose how often the weather is sampled through the year.">
                         <option value="12" selected data-i18n="12 a year">12 a year</option>
                         <option value="24" data-i18n="24 a year">24 a year</option>
                         <option value="48" data-i18n="48 a year">48 a year</option>
                       </select></label>
                     <label class="weather-year-field"><span data-i18n="Calendar">Calendar</span>
-                      <select id="weather-year-calendar" aria-label="The calendar the dates are written in" data-i18n-attrs="aria-label">
+                      <select id="weather-year-calendar" aria-label="The calendar the dates are written in" data-i18n-attrs="title aria-label" title="Choose the calendar used for dates in the weather year.">
                         <option value="" data-i18n="World calendar">World calendar</option>
                       </select></label>
                     <label id="weather-year-calendar-year-field" class="weather-year-field" hidden><span data-i18n="Year">Year</span>
@@ -7941,13 +7941,13 @@
                      beside the plate it changes. The choice carries from
                      sheet to sheet, and the thumbnails follow it. -->
                 <div id="atlas-lettering" class="atlas-lettering" role="group" aria-label="Lettering" data-i18n-attrs="aria-label">
-                  <button type="button" id="atlas-lettering-named" data-atlas-lettering="named" aria-pressed="true" disabled data-i18n="Labelled">Labelled</button>
-                  <button type="button" id="atlas-lettering-unlabelled" data-atlas-lettering="unlabelled" aria-pressed="false" disabled data-i18n="No labels">No labels</button>
+                  <button type="button" id="atlas-lettering-named" data-atlas-lettering="named" aria-pressed="true" disabled data-i18n="Labelled" data-i18n-attrs="title" title="Show the atlas plate with its place names.">Labelled</button>
+                  <button type="button" id="atlas-lettering-unlabelled" data-atlas-lettering="unlabelled" aria-pressed="false" disabled data-i18n="No labels" data-i18n-attrs="title" title="Show the atlas plate without place names.">No labels</button>
                 </div>
               </div>
               <div class="btn-row">
                 <button id="plate-sketch-toggle" class="btn btn-ghost btn-sm" type="button" aria-expanded="false" aria-controls="plate-sketch-tools" hidden data-i18n="Sketches">Sketches</button>
-                <a id="atlas-open-full" class="btn btn-ghost btn-sm" href="#" target="_blank" data-i18n="Original">
+                <a id="atlas-open-full" class="btn btn-ghost btn-sm" href="#" target="_blank" data-i18n="Original" data-i18n-attrs="title" title="Open the full-size map picture in a separate tab.">
                   <svg class="icon"><use href="#i-open"/></svg> Original
                 </a>
                 <!-- A city plan or plate printed across ordinary pages. -->
@@ -7958,7 +7958,7 @@
                   <select id="atlas-poster-pages" aria-label="Pages" data-i18n-attrs="aria-label">
                     <option value="2x2">2 × 2</option><option value="3x3">3 × 3</option><option value="4x4">4 × 4</option>
                   </select>
-                  <a id="atlas-poster" class="btn btn-ghost btn-sm" href="#" target="_blank" data-i18n="Poster PDF">Poster PDF</a>
+                  <a id="atlas-poster" class="btn btn-ghost btn-sm" href="#" target="_blank" data-i18n="Poster PDF" data-i18n-attrs="title" title="Save this atlas plate as a printable poster in the selected page layout.">Poster PDF</a>
                 </span>
               </div>
             </div>
@@ -9651,10 +9651,10 @@
                       <div class="manuscript-zoom-row">
                         <span data-i18n="Editor zoom">Editor zoom</span>
                         <div class="manuscript-zoom-controls" role="group" aria-label="Editor zoom" data-i18n-attrs="aria-label">
-                          <button type="button" id="manuscript-zoom-out" class="btn btn-ghost btn-sm" aria-label="Zoom out" data-i18n-attrs="aria-label">−</button>
+                          <button type="button" id="manuscript-zoom-out" class="btn btn-ghost btn-sm" aria-label="Zoom out" data-i18n-attrs="title aria-label" title="Fit more writing on screen while keeping the printed type size.">−</button>
                           <output id="manuscript-zoom-value" aria-live="polite">100%</output>
-                          <button type="button" id="manuscript-zoom-in" class="btn btn-ghost btn-sm" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
-                          <button type="button" id="manuscript-zoom-reset" class="btn btn-ghost btn-sm" data-i18n="Reset">Reset</button>
+                          <button type="button" id="manuscript-zoom-in" class="btn btn-ghost btn-sm" aria-label="Zoom in" data-i18n-attrs="title aria-label" title="Enlarge the writing view while keeping the printed type size.">+</button>
+                          <button type="button" id="manuscript-zoom-reset" class="btn btn-ghost btn-sm" data-i18n="Reset" data-i18n-attrs="title" title="Return the writing view to its normal magnification.">Reset</button>
                         </div>
                       </div>
                       <label title="This computer's writing view only; pages and exports keep the book's font" data-i18n-attrs="title"><span data-i18n="Reading face">Reading face</span>
@@ -13876,7 +13876,7 @@
           <div class="voxel-setting-pair"><button type="button" id="voxel-keep-view" class="btn btn-ghost btn-sm" data-i18n="Keep this view" data-i18n-attrs="title" title="Add this camera position to the flight path.">Keep this view</button><button type="button" id="voxel-clear-views" class="btn btn-ghost btn-sm" disabled data-i18n="Clear views" data-i18n-attrs="title" title="Remove all camera positions from the flight path.">Clear views</button></div>
           <div class="voxel-setting-pair"><button type="button" id="voxel-fly" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Fly" data-i18n-attrs="title" title="Orbit the terrain or follow your kept camera positions.">Fly</button><button type="button" id="voxel-record" class="btn btn-ghost btn-sm" data-i18n="Record video" data-i18n-attrs="title" title="Render the flight to a video.">Record video</button></div>
         </section>
-        <div class="voxel-setting-pair"><button type="button" id="voxel-export" class="btn btn-primary btn-sm" disabled data-i18n="Save PNG" data-i18n-attrs="title" title="Save a PNG of the scene from the current camera position.">Save PNG</button><button type="button" id="voxel-retry" class="btn btn-ghost btn-sm" data-i18n="Reload terrain">Reload terrain</button></div>
+        <div class="voxel-setting-pair"><button type="button" id="voxel-export" class="btn btn-primary btn-sm" disabled data-i18n="Save PNG" data-i18n-attrs="title" title="Save a PNG of the scene from the current camera position.">Save PNG</button><button type="button" id="voxel-retry" class="btn btn-ghost btn-sm" data-i18n="Reload terrain" data-i18n-attrs="title" title="Read the saved terrain again and rebuild the 3D view.">Reload terrain</button></div>
         <p id="voxel-stats" class="voxel-note"></p>
       </aside>
     </div>
