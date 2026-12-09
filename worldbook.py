@@ -182,6 +182,8 @@ def measure_only(grid, cfg, tec, clim, hyd, civ, elev, land, biome_id,
         else:
             jr, jc = divmod(int(riv.get("mouth", 0)), grid.w)
         row = {"basin_km2": rank_area(riv), "row": jr, "col": jc}
+        if getattr(cfg,"real_earth", "") == "observed":
+            row["_earth_river_index"]=index
         if index in upper:
             row["upper_course"] = True
         if place >= RIVERS_NAMED:

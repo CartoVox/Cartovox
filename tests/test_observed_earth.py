@@ -235,3 +235,11 @@ def test_label_uses_the_component_when_its_centroid_falls_offshore():
     cells=np.array([[0,0],[0,1],[2,1],[2,2]])
     assert polygon_names(m,['','Alpha','Beta'],cells,np.array([[1],[1],[2]]))=='Beta'
     assert polygon_names(m,['','Alpha','Beta'],cells,np.array([[1],[1],[2]]),True)=='Beta / Alpha'
+
+
+def test_outlet_name_survives_a_neighbouring_tributary_in_the_same_cell():
+    from world.observed_names import outlet_name
+    path=np.arange(9)
+    ne=np.array([1,1,1,1,2,2,3,3,0])
+    survey=np.array([1,1,1,1,2,2,2,2,2])
+    assert outlet_name(path,ne,['','Xingu','Amazon','Jari'],survey,['','Rio Xingu','Amazon river'])=='Amazon'

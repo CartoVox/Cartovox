@@ -2,11 +2,39 @@
 
 from functools import lru_cache
 import json
+import re
+import unicodedata
 
 import numpy as np
 
 from .name_continuity import FEATURE_LISTS
 from .observed_earth import _labels, open_bundle
+
+
+def outlet_name(path, natural_ids, natural_names, surveyed_ids, surveyed_names):
+    """The reach delivering water supplies the name below the last confluence."""
+    if surveyed_ids is None:
+        return ""
+    last = np.asarray(path)[-6:]
+    ids = surveyed_ids.ravel()[last]
+    observed = ids[ids > 0]
+    if not observed.size:
+        return ""
+    end = observed[-1]
+    if np.count_nonzero(ids == end) < 2 or not (ids[-2:] == end).any():
+        return ""
+    label = surveyed_names[end]
+
+    def words(s):
+        letters = unicodedata.normalize("NFKD", s.casefold())
+        text = "".join(ch for ch in letters if not unicodedata.combining(ch))
+        return tuple(w for w in re.findall(r"[^\W_]+", text) if w not in ("riv", "river", "rio", "riviere"))
+
+    # Where the two surveys use the same name, keep Natural Earth's spelling.
+    for n in reversed(natural_ids.ravel()[np.asarray(path)]):
+        if n and words(natural_names[n]) == words(label):
+            return natural_names[n]
+    return label
 
 
 def apply(grid, measured, hydro, named):
@@ -58,13 +86,17 @@ def apply(grid, measured, hydro, named):
                         masks[bucket], names[bucket], cells, grid.cell_area_km2, bucket == "continents"
                     )
             if bucket == "rivers":
-                path = paths.get(row * grid.w + col)
+                record = feature.get("_earth_river_index")
+                path = hydro.rivers[record]["path"] if record is not None else paths.get(row * grid.w + col)
                 if path is not None:
                     # The lower reach identifies a river after a confluence.
                     # Multiple hits avoid borrowing the name of a crossing.
                     lower = path[-max(4, len(path) // 3) :]
                     index = 0
+                    label = outlet_name(path, masks[bucket], labels, sword, sword_names)
                     for course, minimum in ((lower, min(2, len(lower))), (path, 0.3 * len(path))):
+                        if label:
+                            break
                         for field, text in ((masks[bucket], labels), (sword, sword_names)):
                             if field is not None:
                                 votes = np.bincount(field.ravel()[course])
