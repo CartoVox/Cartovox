@@ -77,7 +77,7 @@ def workload(cfg: Any, *, memory_profile: str = 'standard',
     from .low_memory import saved
     values = omit_unused_ring_choices(dataclasses.asdict(cfg)) if dataclasses.is_dataclass(cfg) else dict(vars(cfg))
     if values.get('real_earth'):
-        source_kind = 'real_earth'
+        source_kind = 'observed_earth' if values['real_earth'] == 'observed' else 'real_earth'
     else:
         # Preserve the identities of recipes recorded before Real Earth.
         values.pop('real_earth', None)
