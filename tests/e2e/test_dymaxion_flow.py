@@ -14,7 +14,10 @@ def _open(atlas_page):
     atlas_page.open_fixture_world()
     page.locator('#map-view-menu > summary').click()
     page.locator('#map-projection-select').select_option('dymaxion')
-    page.locator('#map-dymaxion-edit').click(timeout=60000)
+    edit = page.locator('#map-dymaxion-edit')
+    assert edit.evaluate("el => AtlasUiHints.instance.explanationFor(el)") == page.evaluate(
+        "AtlasInterfaceLanguage.t('Choose where to cut and unfold the Dymaxion map.')")
+    edit.click(timeout=60000)
     page.wait_for_function("!document.querySelector('#dymaxion-save').disabled")
     return page
 
