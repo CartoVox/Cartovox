@@ -1699,6 +1699,10 @@
       /* Bound by id, not through the format row: the Write shell files
          Note under Chapter tools, outside that row. */
       listen(el('manuscript-note-add-toolbar'), 'click', () => { hub.addNote?.(); });
+      for (const [format, level] of [['heading1', 1], ['heading', 2], ['heading3', 3]]) {
+        const heading = el(ids.format)?.querySelector?.(`[data-format="${format}"]`);
+        if (heading) heading.dataset.tip = t('Format the current paragraph as a level {level} heading.', {level});
+      }
       listen(el(ids.format), 'click', event => {
         const button = event?.target?.closest?.('[data-format]');
         const surface = editor.surface;

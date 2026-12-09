@@ -729,7 +729,7 @@
             <img src="app-icon-192.png" alt="">
           </span>
         </button>
-        <button type="button" id="app-back" class="icon-btn" aria-label="Back" title="Back"
+        <button type="button" id="app-back" class="icon-btn" aria-label="Back" title="Return to the previous view in this session."
                 data-i18n-attrs="aria-label title" aria-keyshortcuts="Alt+ArrowLeft" disabled>
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m14 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
         </button>
@@ -2453,9 +2453,9 @@
               <div class="candidate-history-toolbar" role="group" aria-label="Recent searches" data-i18n-attrs="aria-label">
                 <label class="candidate-head-field candidate-history-field" for="candidate-search-history"><span data-i18n="Recent searches">Recent searches</span><select id="candidate-search-history" disabled><option value="" data-i18n="No searches yet">No searches yet</option></select></label>
                 <button type="button" id="btn-candidate-search-previous" class="btn btn-ghost btn-sm candidate-history-step" disabled
-                        aria-label="Previous search" title="Previous search" data-i18n-attrs="aria-label title"><span aria-hidden="true">←</span></button>
+                        aria-label="Previous search" title="Reopen the preceding set of candidate results." data-i18n-attrs="aria-label title"><span aria-hidden="true">←</span></button>
                 <button type="button" id="btn-candidate-search-next" class="btn btn-ghost btn-sm candidate-history-step" disabled
-                        aria-label="Next search" title="Next search" data-i18n-attrs="aria-label title"><span aria-hidden="true">→</span></button>
+                        aria-label="Next search" title="Reopen the following set of candidate results." data-i18n-attrs="aria-label title"><span aria-hidden="true">→</span></button>
               </div>
               <p id="candidate-history-brief" class="candidate-history-brief" hidden></p>
               <p id="candidate-history-status" class="candidate-history-status" role="status" data-i18n="Your recent searches will be kept here.">Your recent searches will be kept here.</p>
@@ -5803,7 +5803,7 @@
                           title="Toggle rotation" aria-label="Toggle planet rotation" data-i18n-attrs="title aria-label">
                     <svg class="icon"><use href="#i-rotate"/></svg>
                   </button>
-                  <button id="planet-dymaxion-edit" type="button" class="icon-btn" title="Edit Dymaxion seams" aria-label="Edit Dymaxion seams" data-i18n-attrs="title aria-label"><svg class="icon"><use href="#i-disks"/></svg></button>
+                  <button id="planet-dymaxion-edit" type="button" class="icon-btn" title="Choose where to cut and unfold the Dymaxion map." aria-label="Edit Dymaxion seams" data-i18n-attrs="title aria-label"><svg class="icon"><use href="#i-disks"/></svg></button>
                   <button id="btn-globe-mode" class="icon-btn" type="button"
                           title="Show the planet as two disks (Gott double-sided map)"
                           aria-label="Switch between sphere and two-disk map"
@@ -6286,7 +6286,7 @@
                   <div><span class="eyebrow" data-i18n="Ruined home">Ruined home</span>
                     <strong data-i18n="Keep the shape. Strip the life.">Keep the shape. Strip the life.</strong></div>
                   <button type="button" id="btn-close-home-fate" class="icon-btn" data-panel-close
-                          aria-label="Close Ruined home" title="Close Ruined home" data-i18n-attrs="aria-label title">×</button>
+                          aria-label="Close Ruined home" title="Dismiss this panel to return to the view beneath it." data-i18n-attrs="aria-label title">×</button>
                 </div>
                 <div class="world-drawer-body">
                   <p id="home-fate-line" class="side-note" data-i18n="This world is still living.">This world is still living.</p>
@@ -6866,7 +6866,7 @@
                 <div id="map-focus-status" class="map-focus-status" hidden>
                   <span id="map-focus-label" role="status"></span>
                   <button id="btn-clear-map-focus" class="icon-btn" type="button"
-                          aria-label="Clear place highlight" title="Clear place highlight" data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+                          aria-label="Clear place highlight" title="Remove the highlight marking the place on the map." data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
                 </div>
                 <span id="map-mouse-coords" class="hud-chip" data-i18n="Hover for coordinates">Hover for coordinates</span>
                 <!-- Which drawing, and how densely it is drawn. Both are
@@ -7658,9 +7658,9 @@
                           data-tip="Show or hide the rivers on every map of this world. Lakes and the sea stay; the rivers stay in the world."
                           aria-label="Rivers" data-i18n="Rivers" data-i18n-attrs="aria-label data-tip">Rivers</button>
                   <div class="zoom-controls">
-                    <button id="btn-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
+                    <button id="btn-zoom-out" title="Show a wider area around the current view." aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                     <button id="btn-zoom-reset" title="Fit the world and restore its original meridian (0)" aria-label="Fit and recentre the world" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
-                    <button id="btn-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
+                    <button id="btn-zoom-in" title="Magnify the map around the current view." aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
                   </div>
                 </div>
               </div>
@@ -7981,10 +7981,10 @@
               </div>
               <p id="atlas-zoom-status" class="atlas-zoom-status" role="status" aria-live="polite" hidden></p>
               <div class="map-view-controls" role="group" aria-label="Atlas map view" data-i18n-attrs="aria-label">
-                <button type="button" id="atlas-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
+                <button type="button" id="atlas-zoom-out" title="Show a wider area around the current view." aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                 <button type="button" id="atlas-zoom-fit" title="Fit the whole plate" aria-label="Fit" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
                 <button type="button" id="atlas-zoom-actual" title="Actual pixels: one plate pixel to each screen pixel" aria-label="Actual pixels" data-i18n-attrs="title aria-label">1:1</button>
-                <button type="button" id="atlas-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
+                <button type="button" id="atlas-zoom-in" title="Magnify the map around the current view." aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
                 <span id="atlas-zoom-label" class="map-view-scale" aria-live="polite"></span>
               </div>
             </div>
@@ -8125,9 +8125,9 @@
                     <option value="01_relief" data-i18n="Physical relief">Physical relief</option>
                   </select>
                 </label>
-                <button type="button" id="travel-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
+                <button type="button" id="travel-zoom-out" title="Show a wider area around the current view." aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                 <button type="button" id="travel-zoom-fit" title="Fit the whole world, or the route when one is drawn" aria-label="Fit" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
-                <button type="button" id="travel-zoom-in" title="Zoom in" aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
+                <button type="button" id="travel-zoom-in" title="Magnify the map around the current view." aria-label="Zoom in" data-i18n-attrs="title aria-label">+</button>
               </div>
               <div class="travel-map-frame">
                 <div id="travel-map-canvas" class="travel-map-canvas">
@@ -9306,18 +9306,18 @@
                 </div>
               </header>
               <div class="manuscript-format hidden" id="manuscript-format" role="toolbar" aria-label="Format" data-i18n-attrs="aria-label">
-                <button type="button" class="btn btn-ghost btn-sm" data-format="bold" title="Bold (Ctrl/Cmd+B)" data-i18n-attrs="title"><strong>B</strong></button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="italic" title="Italic (Ctrl/Cmd+I)" data-i18n-attrs="title"><em>I</em></button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Bold" data-format="bold" title="Turn bold emphasis on or off for the selected text." data-i18n-attrs="title aria-label"><strong>B</strong></button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Italic" data-format="italic" title="Turn italic emphasis on or off for the selected text." data-i18n-attrs="title aria-label"><em>I</em></button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="heading1">H1</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="heading">H2</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="heading3">H3</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="paragraph" title="Paragraph" data-i18n-attrs="title">¶</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="quote" title="Quote" data-i18n-attrs="title">“ ”</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="list" title="List" data-i18n-attrs="title">•</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="numbered" title="Numbered list" data-i18n-attrs="title">1.</button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Paragraph" data-format="paragraph" title="Return the current text block to ordinary paragraph formatting." data-i18n-attrs="title aria-label">¶</button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Quote" data-format="quote" title="Format the selected paragraphs as a block quotation." data-i18n-attrs="title aria-label">“ ”</button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="List" data-format="list" title="Turn the selected paragraphs into a bulleted list." data-i18n-attrs="title aria-label">•</button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Numbered list" data-format="numbered" title="Turn the selected paragraphs into a numbered list." data-i18n-attrs="title aria-label">1.</button>
                 <button type="button" class="btn btn-ghost btn-sm" data-format="scene" title="Scene break; Plan tracks each scene's place and day" data-i18n="Scene" data-i18n-attrs="title">Scene</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="break" title="Rule" data-i18n-attrs="title">* * *</button>
-                <button type="button" class="btn btn-ghost btn-sm" data-format="link" title="Link a world page; or type [[ and a name" data-i18n-attrs="title">[[ ]]</button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Rule" data-format="break" title="Insert a horizontal divider at the cursor." data-i18n-attrs="title aria-label">* * *</button>
+                <button type="button" class="btn btn-ghost btn-sm" aria-label="Link" data-format="link" title="Link a world page; or type [[ and a name" data-i18n-attrs="title aria-label">[[ ]]</button>
                 <button type="button" id="manuscript-link-edit" class="btn btn-ghost btn-sm" data-i18n="Link">Link</button>
                 <details class="ms-layout-menu"><summary data-i18n="Place text">Place text</summary><div>
                   <button type="button" data-format="align-left" data-i18n="Align left">Align left</button>
@@ -10227,9 +10227,9 @@
             </label>
             <div class="library-layout" role="group" aria-label="Show worlds as" data-i18n-attrs="aria-label">
               <button type="button" class="icon-btn" data-library-layout="cards" aria-pressed="true"
-                      aria-label="Cards" title="Cards" data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-view-cards"/></svg></button>
+                      aria-label="Cards" title="Arrange saved worlds as cards with previews." data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-view-cards"/></svg></button>
               <button type="button" class="icon-btn" data-library-layout="list" aria-pressed="false"
-                      aria-label="List" title="List" data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-view-list"/></svg></button>
+                      aria-label="List" title="Arrange saved worlds in a compact list." data-i18n-attrs="aria-label title"><svg class="icon" aria-hidden="true"><use href="#i-view-list"/></svg></button>
             </div>
             <button id="btn-library-reset-view" type="button" class="text-btn" hidden data-i18n="Reset view">Reset view</button>
             <span id="library-shelf-status" class="library-shelf-status" role="status" aria-live="polite"></span>
