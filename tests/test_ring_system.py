@@ -106,6 +106,32 @@ def test_system_and_rings_keep_distinct_names_and_shared_star():
     assert ring_system.orbital_season_context(validated, "alpha") is None
 
 
+def test_each_ring_keeps_its_own_keel_through_validation_and_build(tmp_path):
+    raw = {
+        "name": "Keel Pair",
+        "seed": 42,
+        "preset": "custom",
+        "rings": [
+            {"id": "thin", "name": "Thin Keel", "role": "inner", "detail": "sketch",
+             "settings": {"flat_width_km": 10000, "flat_height_km": 1500,
+                          "ring_keel_thickness_km": 0.5}},
+            {"id": "thick", "name": "Thick Keel", "role": "outer", "detail": "sketch",
+             "settings": {"flat_width_km": 18000, "flat_height_km": 2200,
+                          "ring_keel_thickness_km": 2.0}},
+        ],
+    }
+    validated = ring_system.validate_system(raw)
+    assert [r["settings"]["ring_keel_thickness_km"] for r in validated["rings"]] == [0.5, 2.0]
+    for index, ring in enumerate(validated["rings"]):
+        cfg, _adjustments = ring_system.build_ring_config(ring, str(tmp_path / f"ring-{index}"))
+        assert cfg.ring_keel_thickness_km == ring["settings"]["ring_keel_thickness_km"]
+    # An out-of-range keel on one ring refuses the whole system.
+    with pytest.raises(ValueError):
+        ring_system.validate_system({**raw, "rings": [{**raw["rings"][0],
+            "settings": {**raw["rings"][0]["settings"], "ring_keel_thickness_km": 5000}},
+            raw["rings"][1]]})
+
+
 @pytest.mark.parametrize("bad", [
     {"rings": []},
     {"rings": [{"name": "Only One"}]},

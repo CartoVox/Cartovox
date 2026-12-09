@@ -54,6 +54,10 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     dialog.locator('[name=flat_width_km]').fill('12000')
     dialog.locator('[name=flat_height_km]').fill('1500')
     dialog.locator('[name=ring_plane_tilt_deg]').fill('0')
+    # Each ring keeps its own keel; the section is the active ring's.
+    dialog.locator('[name=controls]').select_option('advanced')
+    dialog.locator('[name=ring_keel_thickness_km]').fill('0.5')
+    expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 0.5 km thick')
     ring_step(dialog, 'terrain')
     dialog.locator('[name=ring_landform]').select_option('spine')
     ring_step(dialog, 'candidates')
@@ -68,6 +72,12 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     dialog.locator('[name=flat_width_km]').fill('20000')
     dialog.locator('[name=flat_height_km]').fill('2400')
     dialog.locator('[name=ring_plane_tilt_deg]').fill('24')
+    dialog.locator('[name=ring_keel_thickness_km]').fill('2')
+    expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 2 km thick')
+    dialog.locator('.ring-system-tab').nth(0).click()
+    expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 0.5 km thick')
+    dialog.locator('.ring-system-tab').nth(1).click()
+    expect(dialog.locator('.ring-layer-key')).to_contain_text('Keel 2 km thick')
     ring_step(dialog, 'light')
     expect(dialog.locator('fieldset[data-step=light]').first).to_contain_text('share this star')
     ring_step(dialog, 'terrain')
@@ -103,6 +113,7 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     assert [r['name'] for r in sent['rings']] == ['Solaris Inner', 'Aurelia Outer']
     assert [r['plane']['tilt_deg'] for r in sent['rings']] == [0, 24]
     assert [r['seed'] for r in sent['rings']] == [101, 202]
+    assert [r['settings']['ring_keel_thickness_km'] for r in sent['rings']] == [0.5, 2.0]
 
     world_id = built.value.json()['world_id']
     world_dir = atlas_server.world_dir.parent / world_id
@@ -116,6 +127,14 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
         assert (world_dir / 'rings' / 'ring-2' / 'flat_world.json').is_file()
         assert not (world_dir / 'world_data.npz').exists()
         assert not (world_dir / 'flat_world.npz').exists()
+        # Each ring's own sheet carries its own keel and hoop reading.
+        ring_cfgs = [json.loads((world_dir / 'rings' / rid / 'world_config.json').read_text())
+                     for rid in ('ring-1', 'ring-2')]
+        assert [cfg['ring_keel_thickness_km'] for cfg in ring_cfgs] == [0.5, 2.0]
+        ring_specs = [json.loads((world_dir / 'rings' / rid / 'flat_world.json').read_text())['ringworld']
+                      for rid in ('ring-1', 'ring-2')]
+        assert [spec['keel_thickness_km'] for spec in ring_specs] == [0.5, 2.0]
+        assert ring_specs[1]['keel_thickness_km'] > ring_specs[0]['keel_thickness_km']
 
         # Open on the World map and verify the Ring Picker + Ring 1 card.
         open_world.click()
