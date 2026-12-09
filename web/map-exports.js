@@ -369,7 +369,7 @@
         listen(node('btn-dl-rebuild-map'), 'click', event => {
           event.preventDefault();
           const id = requireWorld(t('Rebuild map needs a saved world'), t('Open a saved world first.'));
-          if (id) exportWork('the rebuild map', () => openExternal(withRing(`/api/worlds/${id}/export/heightmap?format=rebuild`), '_blank'));
+          if (id) exportWork('the rebuild map', () => openExternal(`/api/worlds/${id}/export/heightmap?format=rebuild${ringQuery('&')}`, '_blank'));
         });
         listen(node('btn-keep-current-terrain'), 'click', keepCurrentTerrain);
         listen(node('btn-keep-current-world'), 'click', event => keepCurrentTerrain(event, true));
@@ -982,7 +982,7 @@
         if (!worldId) return;
         const under = ground === 'bed' ? '&ground=bed' : '';
         exportWork('the heightmap', () => openExternal(
-          withRing(`/api/worlds/${worldId}/export/heightmap?bits=${bits === 8 ? 8 : 16}${under}`), '_blank'));
+          `/api/worlds/${worldId}/export/heightmap?bits=${bits === 8 ? 8 : 16}${under}${ringQuery('&')}`, '_blank'));
       }
 
       function layerChoices() {
@@ -1230,10 +1230,9 @@
         return String(system.active_ring_id || '');
       }
 
-      function withRing(url) {
+      function ringQuery(sep = '?') {
         const ringId = exportRingId();
-        if (!ringId) return url;
-        return `${url}${url.includes('?') ? '&' : '?'}ring=${encodeURIComponent(ringId)}`;
+        return ringId ? `${sep}ring=${encodeURIComponent(ringId)}` : '';
       }
 
       function exportRingSystemSheet(event) {
@@ -1263,7 +1262,7 @@
         if (worldId) {
           const query = vectorQuery({ ...vectorView(), land: 'bands', size: 'a3', layers: null });
           exportWork('the vector map', () => openExternal(
-            withRing(`/api/worlds/${worldId}/export/vector-map/svg?${query}`), '_blank'));
+            `/api/worlds/${worldId}/export/vector-map/svg?${query}${ringQuery('&')}`, '_blank'));
         }
       }
 
@@ -2343,12 +2342,13 @@
         const worldId = requireWorld(t('Terrain export needs a saved world'),
           t('Open or generate a committed world before exporting terrain.'));
         if (worldId) {
+          const query = ringQuery('?');
           if (kind === 'stl') {
-            exportWork('the STL terrain', () => openExternal(withRing(`/api/worlds/${worldId}/export/stl`), '_blank'));
+            exportWork('the STL terrain', () => openExternal(`/api/worlds/${worldId}/export/stl${query}`, '_blank'));
           } else if (kind === 'glb') {
-            exportWork('the glTF terrain', () => openExternal(withRing(`/api/worlds/${worldId}/export/glb`), '_blank'));
+            exportWork('the glTF terrain', () => openExternal(`/api/worlds/${worldId}/export/glb${query}`, '_blank'));
           } else {
-            exportWork('the OBJ terrain', () => openExternal(withRing(`/api/worlds/${worldId}/export/obj`), '_blank'));
+            exportWork('the OBJ terrain', () => openExternal(`/api/worlds/${worldId}/export/obj${query}`, '_blank'));
           }
         }
       }
@@ -3260,7 +3260,8 @@
               'Return to Render Studio to retry saving before exporting the Foundry module.');
             return;
           }
-          const response = await request(withRing(`/api/worlds/${worldId}/export/foundry-module`));
+          const query = ringQuery('?');
+          const response = await request(`/api/worlds/${worldId}/export/foundry-module${query}`);
           if (!response.ok) {
             let message = 'The Foundry module could not be created';
             try { message = (await response.json()).error || message; } catch (_) {}
@@ -3377,7 +3378,7 @@
           t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the interactive map',
-            () => openExternal(withRing(`/api/worlds/${worldId}/export/interactive?source=relief`), '_blank'));
+            () => openExternal(`/api/worlds/${worldId}/export/interactive?source=relief${ringQuery('&')}`, '_blank'));
         }
       }
 
@@ -3388,7 +3389,7 @@
           t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the map tiles',
-            () => openExternal(withRing(`/api/worlds/${worldId}/export/mbtiles?source=relief`), '_blank'));
+            () => openExternal(`/api/worlds/${worldId}/export/mbtiles?source=relief${ringQuery('&')}`, '_blank'));
         }
       }
 
@@ -3401,7 +3402,7 @@
           t('Open or generate a committed world before exporting it.'));
         if (worldId) {
           exportWork('the map tiles',
-            () => openExternal(withRing(`/api/worlds/${worldId}/export/xyz-tiles?source=relief`), '_blank'));
+            () => openExternal(`/api/worlds/${worldId}/export/xyz-tiles?source=relief${ringQuery('&')}`, '_blank'));
         }
       }
 
@@ -3430,9 +3431,11 @@
           // A two-sided disc exports the face open on its map.
           const face = globalThis.AtlasContinentMaps?.instance?.disc?.()?.face;
           if (face) params.set('face', face);
+          const ringId = exportRingId();
+          if (ringId) params.set('ring', ringId);
           const query = params.toString() ? `?${params}` : '';
           exportWork('the GeoJSON features',
-            () => openExternal(withRing(`/api/worlds/${worldId}/export/geojson${query}`), '_blank'));
+            () => openExternal(`/api/worlds/${worldId}/export/geojson${query}`, '_blank'));
         }
       }
 

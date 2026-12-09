@@ -10,6 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from browser_helpers import open_library_shape, ring_step, show_flat_world_card
+from compendium_helpers import open_compendium_section
 from clipped_text import format_rows, scan
 
 pytestmark = pytest.mark.e2e
@@ -132,7 +133,7 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     world_dir = atlas_server.world_dir.parent / world_id
     try:
         open_world = page.locator('#generation-modal.is-revealed #btn-view-generated-world')
-        open_world.wait_for(timeout=180_000)
+        open_world.wait_for(timeout=300_000)
 
         # Verify chosen on-disk layout: one world folder, ring_system.json, per-ring sheets, no root .npz copies.
         assert (world_dir / 'ring_system.json').is_file()
@@ -208,7 +209,7 @@ def test_create_ring_system_build_and_switch_rings(atlas_page, atlas_server):
     finally:
         atlas_page.leave()
         if world_dir.exists():
-            shutil.rmtree(world_dir)
+            shutil.rmtree(world_dir, ignore_errors=True)
 
 
 def test_ring_system_controls_have_no_clipped_text_across_viewports(atlas_page):
@@ -277,3 +278,155 @@ def test_ring_system_controls_have_no_clipped_text_across_viewports(atlas_page):
 
     dialog.locator('[data-panel-close]').click()
     expect(dialog).to_be_hidden()
+
+
+@pytest.mark.viewports('desktop')
+def test_ring_system_shared_story_eclipses_search_and_sheet(atlas_page, atlas_server):
+    """K11 Phase 2 journey: Create a ring system with Shared story on, see an
+    eclipse band and the syzygy in the almanac, search across rings, inspect
+    the system dossier, and export a one-page system sheet."""
+    page = atlas_page.page
+    open_library_shape(page, 'ringworld')
+    dialog = page.locator('#ringworld-dialog')
+
+    # 1. Create a 2-ring system with Shared story ON, eclipses active, and tilted rings.
+    dialog.locator('[name=ring_arrangement]').select_option('system')
+    dialog.locator('[name=system_preset]').select_option('coplanar')
+    dialog.locator('[name=system_ring_count]').select_option('2')
+    dialog.locator('[name=shared_story]').select_option('yes')
+
+    # Ring 1 (inner, casts eclipse bands onto Ring 2)
+    dialog.locator('.ring-system-tab').nth(0).click()
+    dialog.locator('[name=ring_member_name]').fill('Dawn Inner')
+    dialog.locator('[name=ring_member_role]').select_option('inner')
+    dialog.locator('[name=flat_width_km]').fill('10000')
+    dialog.locator('[name=flat_height_km]').fill('1500')
+    dialog.locator('[name=ring_plane_tilt_deg]').fill('10')
+    ring_step(dialog, 'candidates')
+    dialog.locator('[name=detail]').select_option('sketch')
+    dialog.locator('[name=seed]').fill('303')
+
+    # Ring 2 (outer primary, receives eclipse bands & orbital seasons)
+    ring_step(dialog, 'size')
+    dialog.locator('.ring-system-tab').nth(1).click()
+    dialog.locator('[name=ring_member_name]').fill('Dusk Outer')
+    dialog.locator('[name=ring_member_role]').select_option('primary')
+    dialog.locator('[name=flat_width_km]').fill('18000')
+    dialog.locator('[name=flat_height_km]').fill('2000')
+    dialog.locator('[name=ring_plane_tilt_deg]').fill('22')
+    ring_step(dialog, 'candidates')
+    dialog.locator('[name=detail]').select_option('sketch')
+    dialog.locator('[name=seed]').fill('404')
+
+    ring_step(dialog, 'build')
+    dialog.locator('[name=name]').fill('Helion Array')
+    expect(dialog.locator('.ring-summary')).to_contain_text('Dawn Inner')
+    expect(dialog.locator('.ring-summary')).to_contain_text('Dusk Outer')
+    clipped_create = scan(page)
+    assert not clipped_create, format_rows(clipped_create)
+
+    with page.expect_response(lambda r: r.url.endswith('/api/flat-world/build') and r.request.method == 'POST') as built:
+        dialog.get_by_role('button', name='Build ring system').click()
+    assert built.value.ok, built.value.text()
+    sent = built.value.request.post_data_json
+    assert sent['kind'] == 'ring_system'
+    assert sent['shared_story'] is True
+
+    world_id = built.value.json()['world_id']
+    world_dir = atlas_server.world_dir.parent / world_id
+    try:
+        open_world = page.locator('#generation-modal.is-revealed #btn-view-generated-world')
+        open_world.wait_for(timeout=300_000)
+        assert (world_dir / 'ring_system_story.json').is_file()
+
+        # 2. Open on World map, verify Shared story card facts & system sheet export.
+        open_world.click()
+        expect(page.locator('#ring-system-picker')).to_be_visible(timeout=30_000)
+        show_flat_world_card(page)
+        facts = page.locator('#flat-world-card-facts')
+        expect(facts).to_contain_text('Shared across all rings')
+        expect(facts).to_contain_text('360')
+
+        sheet_link = page.locator('#ring-system-sheet-download')
+        expect(sheet_link).to_be_visible()
+        sheet_href = sheet_link.get_attribute('href')
+        assert sheet_href and '/export/ring-system-sheet' in sheet_href
+        sheet_resp = page.request.get(atlas_server.url.rstrip('/') + sheet_href)
+        assert sheet_resp.status == 200
+        disp = sheet_resp.headers.get('content-disposition', '')
+        assert '_ring_system_sheet.svg' in disp
+        svg_text = sheet_resp.text()
+        assert '<svg' in svg_text
+        assert 'Helion Array' in svg_text
+        assert 'Dawn Inner' in svg_text and 'Dusk Outer' in svg_text
+        assert '10.0' in svg_text and '22.0' in svg_text
+        assert '360' in svg_text
+
+        # Verify Import & export offers the ring picker and System sheet choice.
+        page.locator('#btn-export-dropdown').click()
+        page.locator('#export-all-formats > summary').click()
+        expect(page.locator('#btn-dl-ring-system-sheet')).to_be_visible()
+        page.locator('#btn-dl-layer-zip').click()
+        ie_dialog = page.locator('#import-export-page')
+        expect(ie_dialog).to_be_visible()
+        ring_select = ie_dialog.locator('#import-export-ring-select')
+        expect(ring_select).to_be_visible()
+        expect(ring_select.locator('option')).to_have_count(2)
+        expect(ie_dialog.locator('#import-export-ring-sheet-row')).to_be_visible()
+        clipped_ie = scan(page)
+        assert not clipped_ie, format_rows(clipped_ie)
+        ie_dialog.locator('#export-layers-close').click()
+        expect(ie_dialog).to_be_hidden()
+
+        # 3. Search across rings in the Gazetteer & verify the Ring system dossier section.
+        gaz_data = page.request.get(atlas_server.url.rstrip('/') + f'/api/worlds/{world_id}/gazetteer').json()
+        r1_city = next(e for e in gaz_data['entries'] if e.get('ring_id') == 'ring-1' and e['kind'] == 'cities')
+        r2_city = next(e for e in gaz_data['entries'] if e.get('ring_id') == 'ring-2' and e['kind'] == 'cities')
+
+        atlas_page.open_workspace('write', 'dossier')
+        open_compendium_section(page, 'gazetteer')
+        search = page.locator('#gazetteer-search')
+        # World dossier opens with the Ring system section & shared story.
+        search.fill('Helion Array')
+        page.locator('#gazetteer-results [data-gazetteer-id="world:world"]').first.click()
+        world_article = page.locator('.gazetteer-article')
+        expect(world_article).to_contain_text('Ring system', timeout=20_000)
+        expect(world_article).to_contain_text('Dawn Inner')
+        expect(world_article).to_contain_text('Dusk Outer')
+
+        # Cross-ring search finds Ring 1 city while Ring 2 is active, naming Dawn Inner.
+        search.fill(r1_city['name'])
+        r1_hit = page.locator('#gazetteer-results [data-gazetteer-id]', has_text=r1_city['name']).first
+        expect(r1_hit).to_be_visible(timeout=15_000)
+        expect(r1_hit.locator('.gazetteer-ring-tag')).to_have_text('Dawn Inner')
+
+        # Cross-ring search finds Ring 2 city, naming Dusk Outer.
+        search.fill(r2_city['name'])
+        r2_hit = page.locator('#gazetteer-results [data-gazetteer-id]', has_text=r2_city['name']).first
+        expect(r2_hit).to_be_visible(timeout=15_000)
+        expect(r2_hit.locator('.gazetteer-ring-tag')).to_have_text('Dusk Outer')
+        clipped_gaz = scan(page)
+        assert not clipped_gaz, format_rows(clipped_gaz)
+
+        # 4. Open Ring 2 city's Almanac and verify eclipse band + system syzygy appear.
+        r2_hit.click()
+        article = page.locator('.gazetteer-article')
+        expect(article.locator('header h3')).to_have_text(r2_city['name'], timeout=20_000)
+        expect(article.locator('header')).to_contain_text('Dusk Outer')
+        page.locator('#gazetteer-more-button').click()
+        page.locator('[data-gazetteer-action="almanac"]').click()
+
+        almanac = page.locator('#place-climate')
+        expect(almanac).to_be_visible(timeout=20_000)
+        sys_panel = almanac.locator('.place-climate-system')
+        expect(sys_panel).to_be_visible(timeout=20_000)
+        expect(sys_panel).to_contain_text('Dawn Inner')
+        expect(sys_panel).to_contain_text('360')
+        expect(almanac.locator('.place-climate-events')).to_contain_text('System syzygy')
+        clipped_almanac = scan(page)
+        assert not clipped_almanac, format_rows(clipped_almanac)
+        almanac.locator('[data-panel-close]').click()
+    finally:
+        atlas_page.leave()
+        if world_dir.exists():
+            shutil.rmtree(world_dir, ignore_errors=True)

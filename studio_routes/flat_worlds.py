@@ -198,6 +198,8 @@ def post_ring_system_build(body: Mapping[str, Any], context: Mapping[str, Callab
     except ValueError as exc:
         return JsonResponse(error_body(exc.args[0] if exc.args else exc), 400)
     forecast = ring_system_cost(system["rings"], room=machine_room())
+    if body.get("estimate_only") is True:
+        return JsonResponse({"cost": forecast})
     checked = precheck(body, forecast)
     if checked is not None:
         return checked
@@ -788,7 +790,8 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import", "story-canvases",
-                                "home-fate", "climate-compare", "sculpt-levels", "biome-names"}) | NATION_ACTIONS | TRAVEL_ACTIONS
+                                "home-fate", "climate-compare", "sculpt-levels", "biome-names",
+                                "detail-sections", "lore-import"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
     "world_tools": RENDER_TOOLS,
     "jobs": frozenset({"world-setup", "flat-sculpt", "duplicate", "history/run", "render-studio/render"})
