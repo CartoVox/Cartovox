@@ -91,8 +91,10 @@ SOURCES = {
         'license': 'CC-BY-4.0',
         'license_text': ('Creative Commons Attribution 4.0 International; use, '
                          'adapt and share with attribution to TerraClimate.'),
-        'credit': ('TerraClimate (Abatzoglou et al. 2018; Northwest Knowledge Network), '
-                   'v1.1 1991-2020 climatology, CC-BY-4.0.'),
+        'credit': ('TerraClimate v1.1, J. T. Abatzoglou, S. Z. Dobrowski, S. A. Parks and K. C. Hegewisch '
+                   '(2018), Scientific Data 5, 170191. https://doi.org/10.1038/sdata.2017.191. '
+                   'Monthly fields averaged over 1991–2020 and resampled. CC BY 4.0, '
+                   'https://creativecommons.org/licenses/by/4.0/'),
     },
     'noaa_normals': {
         'title': 'NCEP/NCAR Reanalysis 1 monthly long-term means',
@@ -124,8 +126,9 @@ SOURCES = {
         'license_text': ('NASA data are not copyrighted in the United States and '
                          'may be used, reproduced and distributed without restriction.'),
         'colour_key': 'https://gibs.earthdata.nasa.gov/colormaps/v1.3/MODIS_IGBP_Land_Cover_Type.xml',
-        'credit': ('MODIS Land Cover Type (MCD12Q1, IGBP, annual, 2020), NASA LP DAAC '
-                   'and GIBS; public domain.'),
+        'credit': ('MODIS Land Cover Type MCD12Q1 Collection 6.1, M. Friedl and D. Sulla-Menashe, '
+                   'NASA LP DAAC and GIBS. https://doi.org/10.5067/MODIS/MCD12Q1.061. '
+                   '2020 IGBP classes aggregated to the Earth grid. Public domain.'),
     },
     'hydrolakes': {
         'title': 'HydroLAKES v1.0 lakes and reservoirs',
