@@ -1,14 +1,10 @@
-"""The flat World map's central meridian (world/presentation.py, web/map-projection.js).
+"""The World map's central meridian (world/presentation.py, web/map-projection.js).
 
-An author can open Equirectangular, Equal Earth, Robinson, Mollweide and
-Mercator about any meridian, so a continent the prime meridian's seam would
-slice in two sits whole in the middle. The meridian is saved with the world
-and carried in the projection id, so every picture, overlay, export and plate
-that names the projection is drawn about it. Held here: the browser and the
-server agree on forward, inverse and the seam to 1e-9; lines part at the
-shifted seam and nowhere else; "Centre on ocean" puts the seam over water;
-the default is the prime meridian and the plain ids; the Large Map, vector
-and picture exports carry the meridian.
+An author can open a turnable projection about any meridian. It determines
+where a continuous sheet opens, where an interrupted sheet's lobes fall, or
+which hemisphere Orthographic shows. The meridian is saved with the world
+and carried in the projection id, so pictures, overlays, exports and plates
+agree on visible ground and cuts. The default is the prime meridian.
 """
 from __future__ import annotations
 
@@ -85,13 +81,16 @@ def test_forward_and_inverse_are_the_plain_sheet_turned(base):
     lon, lat = _points()
     for meridian in MERIDIANS:
         projection = pr.meridian_id(base, meridian)
+        relative_lon = pr.wrap_longitude(lon - pr.normalise_meridian(meridian))
+        visible = np.abs(relative_lon) <= 90 if base == "orthographic" else np.ones(lon.shape, dtype=bool)
         fx, fy = pr.forward_fraction(projection, lon, lat)
-        px, py = pr.forward_fraction(base, pr.wrap_longitude(lon - pr.normalise_meridian(meridian)), lat)
-        assert np.allclose(fx, px, atol=1e-12) and np.allclose(fy, py, atol=1e-12)
+        px, py = pr.forward_fraction(base, relative_lon, lat)
+        np.testing.assert_allclose([fx, fy], [px, py], rtol=0, atol=1e-12, equal_nan=True)
+        assert np.isnan([fx[~visible], fy[~visible]]).all()
         back_lon, back_lat, valid = pr.inverse_fraction(projection, fx, fy)
-        assert valid.all()
-        assert np.abs(pr.wrap_longitude(back_lon - lon)).max() < 1e-7
-        assert np.abs(back_lat - lat).max() < 1e-7
+        np.testing.assert_array_equal(valid, visible)
+        assert np.abs(pr.wrap_longitude(back_lon[visible] - lon[visible])).max() < 1e-7
+        assert np.abs(back_lat[visible] - lat[visible]).max() < 1e-7
         # The meridian itself is the middle of the sheet.
         mx, _my = pr.forward_fraction(projection, meridian, 0.0)
         assert float(mx) == pytest.approx(0.5, abs=1e-9)
@@ -109,7 +108,8 @@ def test_the_browser_and_the_server_agree_to_a_billionth():
         out[id] = lon.map((x, i) => {{
           const f = p.toFraction(id, x, lat[i]);
           const b = p.fromFraction(id, f.x, f.y);
-          return [f.x, f.y, b.lon, b.lat, p.tears(id, x, lat[i], lon[(i + 1) % lon.length], lat[(i + 1) % lon.length])];
+          return [f.x, f.y, b?.lon ?? null, b?.lat ?? null,
+            p.tears(id, x, lat[i], lon[(i + 1) % lon.length], lat[(i + 1) % lon.length])];
         }});
         out[id + ':id'] = [p.normalise(id), p.base(id), p.meridianOf(id)];
       }}
@@ -121,13 +121,16 @@ def test_the_browser_and_the_server_agree_to_a_billionth():
     for projection in ids:
         base, meridian = pr.split_meridian(projection)
         assert browser[projection + ":id"] == [projection, base, meridian]
-        rows = np.asarray([row[:4] for row in browser[projection]], dtype=float)
         fx, fy = pr.forward_fraction(projection, lon, lat)
-        back_lon, back_lat, _valid = pr.inverse_fraction(projection, fx, fy)
-        assert np.abs(rows[:, 0] - fx).max() < 1e-9, projection
-        assert np.abs(rows[:, 1] - fy).max() < 1e-9, projection
-        assert np.abs(pr.wrap_longitude(rows[:, 2] - back_lon)).max() < 1e-9, projection
-        assert np.abs(rows[:, 3] - back_lat).max() < 1e-9, projection
+        back_lon, back_lat, valid = pr.inverse_fraction(projection, fx, fy)
+        for row, on_sheet in zip(browser[projection], valid, strict=True):
+            if not on_sheet:
+                assert row[:4] == [None, None, None, None], projection
+        rows = np.asarray([row[:4] for row in browser[projection]], dtype=float)[valid]
+        assert np.abs(rows[:, 0] - fx[valid]).max() < 1e-9, projection
+        assert np.abs(rows[:, 1] - fy[valid]).max() < 1e-9, projection
+        assert np.abs(pr.wrap_longitude(rows[:, 2] - back_lon[valid])).max() < 1e-9, projection
+        assert np.abs(rows[:, 3] - back_lat[valid]).max() < 1e-9, projection
         seams = pr.crosses_cut(projection, lon, lat, np.roll(lon, -1), np.roll(lat, -1))
         assert [row[4] for row in browser[projection]] == seams.tolist(), projection
 
