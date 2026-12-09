@@ -267,7 +267,7 @@
             ? `data-route-door="${escapeHtml(row.id)}" ${row.depth ? `data-depth="${escapeHtml(row.depth)}"` : ''}`
             : `data-route-choice="${escapeHtml(row.id)}"`;
           return `
-          <button type="button" class="create-choice" ${door}>
+          <button type="button" class="create-choice" data-tip="${escapeHtml(t(row.summary))}" ${door}>
             <strong data-i18n="${escapeHtml(row.name)}">${escapeHtml(t(row.name))}</strong>
             <span data-i18n="${escapeHtml(row.summary)}">${escapeHtml(t(row.summary))}</span>
             ${row.detail ? `<em data-i18n="${escapeHtml(row.detail)}">${escapeHtml(t(row.detail))}</em>` : ''}

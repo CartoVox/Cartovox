@@ -250,6 +250,8 @@
       }
       if (!control.matches('input, select, textarea')) return '';
       const label = control.closest('label') || control.labels?.[0];
+      const detail = label?.querySelector('[data-control-help]');
+      if (detail && noteText(detail)) return noteText(detail);
       const ownTip = label?.getAttribute('data-tip');
       if (ownTip) return said(label, ownTip);
       const mark = label?.querySelector('.hint-mark');
@@ -273,7 +275,17 @@
       const explicit = element.getAttribute('data-tip');
       if (explicit) return said(element, explicit.trim());
       if (element.matches('[data-panel-close]')) return t('Dismiss this panel to return to the view beneath it.');
-      return fieldHelp(element);
+      const help = fieldHelp(element);
+      if (help) return help;
+      if (element.matches('details > summary')) {
+        return element.parentElement.open ? t('Fold this section to put its contents away.')
+          : t('Expand this section to see its contents.');
+      }
+      if (element.matches('[role=tab]')) {
+        const name = element.getAttribute('aria-label') || element.textContent.trim();
+        return t('Display the {name} tab in this panel.', {name});
+      }
+      return '';
     }
 
     /* An icon-only control shows no words of its own, so its tip leads with
@@ -398,7 +410,7 @@
     function tipTarget(node) {
       if (!node || node.nodeType !== 1) return null;
       const target = node.closest('[data-tip], [data-tip-name], .hint-mark, [data-panel-close], '
-        + '[aria-description], [aria-describedby], button, a, [role=button], input, select, textarea, label');
+        + '[aria-description], [aria-describedby], button, a, summary, [role=tab], [role=button], input, select, textarea, label');
       if (target?.matches('label') && !target.hasAttribute('data-tip')) {
         return target.control || target;
       }

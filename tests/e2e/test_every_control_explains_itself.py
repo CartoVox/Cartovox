@@ -114,7 +114,7 @@ SCAN = r"""
   const dialogs = [...document.querySelectorAll(
     'dialog[open]:modal, [role="dialog"][aria-modal="true"]')].filter(visible);
   const root = dialogs.length ? dialogs[dialogs.length - 1] : document.body;
-  const selector = 'button, [role=button], a.btn, .btn, [role=menuitem], [role=switch], [role=tab], '
+  const selector = 'button, details > summary, [role=checkbox], [role=button], a.btn, .btn, [role=menuitem], [role=switch], [role=tab], '
     + '[role=radio], [role=option], [aria-pressed], input[type=checkbox], '
     + 'input[type=radio], select, input[type=range]';
   const named = el => (el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();

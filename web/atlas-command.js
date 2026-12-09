@@ -1052,6 +1052,8 @@
         button.tabIndex = -1;
         button.className = 'btn btn-ghost btn-sm';
         button.dataset.previewAction = name;
+        button.dataset.tip = name === 'run' ? uiText('Run the selected search result.')
+          : uiText('Locate this search result on the map.');
         button.textContent = uiText(words);
         const kbd = doc.createElement('kbd');
         kbd.textContent = key;

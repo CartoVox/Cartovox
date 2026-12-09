@@ -286,7 +286,7 @@
         return `<tr>${cells}${located ? `<td class="world-facts-place">${place}</td>` : ''}</tr>`;
       }).join('');
       const more = total > PAGE_ROWS
-        ? `<button type="button" class="world-facts-more" data-facts="more" data-table="${escapeHtml(table.key)}">${
+        ? `<button type="button" class="world-facts-more" data-tip="Switch between a short preview and every row of this table." data-facts="more" data-table="${escapeHtml(table.key)}">${
           escapeHtml(expanded.has(table.key) ? t('Show the first {count}', { count: PAGE_ROWS }) : t('Show all {count} rows', { count: grouped(total) }))}</button>`
         : '';
       const empty = !total ? `<p class="world-facts-empty">${escapeHtml(prose(table.empty || 'Nothing to list.', unitSystem()))}</p>` : '';

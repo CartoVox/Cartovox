@@ -716,11 +716,15 @@
         for (const button of doc.querySelectorAll?.('#create-foundry [data-create-back]') || []) {
           button.hidden = !back;
           button.dataset.createTarget = back;
-          if (back) button.textContent = `← ${t(STEP_NAMES[back])}`;
+          if (back) {
+            button.textContent = `← ${t(STEP_NAMES[back])}`;
+            button.dataset.tip = t('Open the {step} step to review your choices.', {step: t(STEP_NAMES[back])});
+          }
         }
         for (const button of doc.querySelectorAll?.(
           '#create-foundry .create-stage-next[data-create-go]:not([data-import-next])') || []) {
           const target = button.dataset.createGo;
+          button.dataset.tip = t('Open the {step} step to review your choices.', {step: t(STEP_NAMES[target])});
           button.hidden = detour || !STEPS[family].includes(target) || !reachable.has(target);
         }
         labelMapPages(family, current, reachable);
@@ -741,6 +745,7 @@
           next.hidden = !target || (!confirmed && (page === 'review' || target === 'choices'));
           if (target) {
             next.dataset.createGo = target;
+            next.dataset.tip = t('Open the {step} step to review your choices.', {step: t(STEP_NAMES[target])});
             const label = t('Next: {step} →', { step: t(STEP_NAMES[target]) });
             if (next.textContent !== label) next.textContent = label;
           }

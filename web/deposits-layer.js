@@ -246,7 +246,7 @@
       const ranked = rows.slice().sort(byInterest);
       list.innerHTML = ranked.length
         ? ranked.slice(0, SEARCH_LIMIT).map(row => `<li><button type="button" class="deposits-result"
-            data-deposit-open="${escapeHtml(row.id)}">
+            data-tip="Centre the map on this deposit and open its card." data-deposit-open="${escapeHtml(row.id)}">
             <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(mineral(row.mineral)?.colour || '#999')}"></span>
             <strong>${escapeHtml(row.label)}</strong>
             <small>${escapeHtml(kindName(row.mineral, row.mineral_name))} · ${escapeHtml(t(row.grade))} · ${escapeHtml(t(row.status))}${row.nearest_settlement ? ` · ${escapeHtml(t('{distance} from {name}', { distance: displayDistance(row.nearest_settlement.distance_km), name: row.nearest_settlement.name }))}` : ''}</small>
@@ -278,7 +278,7 @@
         const colour = mineral(row.mineral)?.colour || '#999';
         const label = `${kindName(row.mineral, row.mineral_name)}: ${row.label} (${t(row.grade)}, ${t(row.status)})`;
         return `<g class="deposit-pin${row.worked ? ' is-worked' : ' is-undiscovered'}${row.id === activeId ? ' is-active' : ''}"
-            data-deposit-id="${escapeHtml(row.id)}" data-mineral="${escapeHtml(row.mineral)}"
+            data-tip="Open the deposit card to inspect its grade and workings." data-deposit-id="${escapeHtml(row.id)}" data-mineral="${escapeHtml(row.mineral)}"
             data-lat="${Number(row.lat)}" data-lon="${Number(row.lon)}"
             tabindex="0" role="button" aria-label="${escapeHtml(label)}"
             style="--deposit-colour:${escapeHtml(colour)}">

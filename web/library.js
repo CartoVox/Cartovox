@@ -743,7 +743,7 @@
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
                 data-world-shape="${escapeHtml(cover.shape || 'globe')}"
                 aria-label="${escapeHtml(t('Resume {name}', { name: world.name || '' }))}" tabindex="-1"
-                data-ui-action="open-world" data-world-id="${worldId}">
+                data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}">
           ${cover.book || coverImage(cover)}
         </button>
         <div class="library-continue-body">
@@ -754,8 +754,8 @@
           </div>
           ${facts.figures ? `<dl class="library-continue-figures" aria-labelledby="library-continue-name">${facts.figures}</dl>` : ''}
           <div class="library-continue-actions">
-            <button type="button" class="btn btn-primary" data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
-            <button type="button" class="btn btn-ghost" data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>
+            <button type="button" class="btn btn-primary" data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}">${escapeHtml(t('Resume'))}</button>
+            <button type="button" class="btn btn-ghost" data-tip="Choose a new name for this saved world." data-ui-action="rename-world" data-world-id="${worldId}">${escapeHtml(t('Rename'))}</button>
           </div>
           ${facts.record ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
             <h3 id="library-continue-details-heading">${escapeHtml(t('World details'))}</h3>
@@ -974,7 +974,7 @@
                 : `<button class="card-media-open" type="button"
                            data-world-shape="${escapeHtml(cover.shape || 'globe')}"
                            aria-label="${escapeHtml(t('Open {name}', { name: w.name }))}"
-                           data-ui-action="open-world" data-world-id="${worldId}">
+                           data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}">
                      ${cover.book || coverImage(cover)}
                    </button>`}
               ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
@@ -1000,8 +1000,8 @@
                   : pending ? recovery?.available
                   ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is being rebuilt.'))}"` : ''}>${escapeHtml(t('Rebuild saved world'))}</button>`
                   : `<button class="btn btn-primary" disabled>${escapeHtml(t('Unavailable until committed'))}</button>`
-                  : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
-                ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is updating.'))}"` : ''}>${escapeHtml(t('Update'))}</button>` : ''}
+                  : `<button class="btn btn-ghost" data-tip="Open this saved world in the World workspace." data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
+                ${updateOffered ? `<button class="btn btn-ghost" data-tip="Review the update plan before rebuilding this world with the current version." data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is updating.'))}"` : ''}>${escapeHtml(t('Update'))}</button>` : ''}
                 ${w.archived && !pending ? `<button class="btn btn-ghost" data-ui-action="archive-world" data-world-id="${worldId}" data-archived="false"
                         title="${escapeHtml(t('Restore to the shelf'))}">${escapeHtml(t('Restore'))}</button>` : ''}
                 ${pending ? '' : cardMoreMenu(w, worldId, index, w.id === menuWorldId)}
@@ -1366,7 +1366,15 @@
         share: '<path d="M5 13v7h14v-7M12 16V3m-4 4 4-4 4 4"/>',
         info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
       };
-      return `<button type="button" class="icon-btn collection-action" data-collection-action="${action}"
+      const help = {
+        open: 'Open this saved world in the World workspace.',
+        archive: 'Keep a verified backup on this card and move the world to the Trash.',
+        restore: 'Restore the world from this backup and open it with its maps and edits.',
+        favorite: 'Add or remove this card from your favourites.',
+        share: 'Save a picture of this world card to share.',
+        info: 'Show or fold the details and backup options for this card.',
+      };
+      return `<button type="button" class="icon-btn collection-action" data-tip="${escapeHtml(t(help[action]))}" data-collection-action="${action}"
         aria-label="${escapeHtml(label)}" data-tip-name="${escapeHtml(label)}" ${attributes}><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${icons[action]}</svg></button>`;
     }
     function collectionArchiveLine(card) {

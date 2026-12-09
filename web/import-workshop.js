@@ -542,7 +542,7 @@
                    data-import-rivers ${mode === value ? 'checked' : ''}>
             <span class="import-extent-copy"><strong>${t(title)}${value === recommended
               ? ` <small class="import-river-recommended" data-import-river-recommended>${t('Recommended')}</small>` : ''}</strong>
-              <em>${t(detail)}</em></span>
+              <em data-control-help>${t(detail)}</em></span>
           </label>`;
         return `<fieldset class="import-world-extent import-river-field"
                           data-import-rivers-field>
@@ -712,7 +712,7 @@
             <input type="radio" name="import-outcome" value="${escapeHtml(row.id)}"
                    data-import-outcome ${selected ? 'checked' : ''} ${row.available ? '' : 'disabled'}>
             <span class="import-extent-copy"><strong>${escapeHtml(row.label)}</strong>
-              <em>${escapeHtml(row.available ? row.note : row.reason || row.note)}</em></span>
+              <em data-control-help>${escapeHtml(row.available ? row.note : row.reason || row.note)}</em></span>
           </label>`;
         };
         return `<fieldset class="import-world-extent import-outcome-field" data-import-outcome-field>
@@ -1569,9 +1569,9 @@
               </header>
               ${guideStatus(kind, chosen, read, error)}
               <div class="import-guide-buttons">
-                <button type="button" class="btn btn-ghost btn-sm" data-import-guide-choose="${kind}">${
+                <button type="button" class="btn btn-ghost btn-sm" data-tip="${escapeHtml(t(card.changes))}" data-import-guide-choose="${kind}">${
                   chosen ? escapeHtml(t('Replace')) : escapeHtml(t(card.action))}</button>
-                ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-import-guide-remove="${kind}" data-i18n="Remove">Remove</button>` : ''}
+                ${chosen ? `<button type="button" class="btn btn-ghost btn-sm" data-tip="Stop using this file as a guide for the world." data-import-guide-remove="${kind}" data-i18n="Remove">Remove</button>` : ''}
                 ${kind === 'tectonic' ? `<label class="import-tectonic-format" data-i18n="Read tectonic map as">Read tectonic map as
                   <select data-import-tectonic-format>
                     <option value="boundary-lines" ${!['plate-colors', 'painted-lines'].includes(guides.tectonic?.format) ? 'selected' : ''} data-i18n="Boundary lines">Boundary lines</option>
@@ -2423,19 +2423,19 @@
               <input type="radio" name="import-extent" value="region" data-import-extent
                 ${cleanup.complete_world ? 'checked' : ''}>
               <span class="import-extent-copy"><strong data-i18n="A region of a larger planet">A region of a larger planet</strong>
-                <em data-i18n="CartoVox places it on a globe and builds the rest of the world around it.">CartoVox places it on a globe and builds the rest of the world around it.</em></span>
+                <em data-control-help data-i18n="CartoVox places it on a globe and builds the rest of the world around it.">CartoVox places it on a globe and builds the rest of the world around it.</em></span>
             </label>
             <label class="import-extent-choice ${cleanup.complete_world || cleanup.region_world ? '' : 'is-selected'}">
               <input type="radio" name="import-extent" value="planet" data-import-extent
                 ${cleanup.complete_world || cleanup.region_world ? '' : 'checked'}>
               <span class="import-extent-copy"><strong data-i18n="The whole planet">The whole planet</strong>
-                <em data-i18n="Left and right edges meet; top and bottom are the poles.">Left and right edges meet; top and bottom are the poles.</em></span>
+                <em data-control-help data-i18n="Left and right edges meet; top and bottom are the poles.">Left and right edges meet; top and bottom are the poles.</em></span>
             </label>
             <label class="import-extent-choice ${cleanup.region_world ? 'is-selected' : ''}">
               <input type="radio" name="import-extent" value="region-world" data-import-extent
                 ${cleanup.region_world ? 'checked' : ''}>
               <span class="import-extent-copy"><strong data-i18n="A region at its true size">A region at its true size</strong>
-                <em data-i18n="Your map is the whole world: a county or a kingdom, built at its own scale on a planet CartoVox makes round it.">Your map is the whole world: a county or a kingdom, built at its own scale on a planet CartoVox makes round it.</em></span>
+                <em data-control-help data-i18n="Your map is the whole world: a county or a kingdom, built at its own scale on a planet CartoVox makes round it.">Your map is the whole world: a county or a kingdom, built at its own scale on a planet CartoVox makes round it.</em></span>
             </label>
             ${renderRegionWorld(data.world_extent?.aspect?.ratio)}
             ${drawnWholePlanet
@@ -2494,7 +2494,7 @@
             <legend data-i18n="Recreate this saved world">Recreate this saved world</legend>
             <label class="import-extent-choice"><input type="checkbox" data-import-preserve-world ${cleanup.preserve_world ? 'checked' : ''}>
               <span class="import-extent-copy"><strong data-i18n="Keep rivers, settlements, names and lore">Keep rivers, settlements, names and lore</strong>
-              <em data-i18n="Uses the saved world’s settings and records to rebuild maps and books. Uncheck to simulate new features on the same terrain. To change simulation settings or Sculpt after recreating it, choose World overview → Rebuild settings → Keep terrain only.">Uses the saved world’s settings and records to rebuild maps and books. Uncheck to simulate new features on the same terrain. To change simulation settings or Sculpt after recreating it, choose World overview → Rebuild settings → Keep terrain only.</em></span></label>
+              <em data-control-help data-i18n="Uses the saved world’s settings and records to rebuild maps and books. Uncheck to simulate new features on the same terrain. To change simulation settings or Sculpt after recreating it, choose World overview → Rebuild settings → Keep terrain only.">Uses the saved world’s settings and records to rebuild maps and books. Uncheck to simulate new features on the same terrain. To change simulation settings or Sculpt after recreating it, choose World overview → Rebuild settings → Keep terrain only.</em></span></label>
           </fieldset>` : ''}
           ${renderOutcomes(data.outcomes)}
           ${renderMapNames(data.label_reading)}
@@ -2516,7 +2516,7 @@
                 escapeHtml(confirmed ? (upload?.guides?.tectonic?.data_url ? t('Coastline and plate map confirmed')
                   : upload.interpretation.reading?.readable ? t('Coastline and legend confirmed') : t('Coastline confirmed'))
                   : t('Use this coastline'))}</button>
-              <button type="button" class="text-btn" data-import-continue ${confirmed ? '' : 'hidden disabled'} data-i18n="Continue to Build →">Continue to Build →</button>
+              <button type="button" class="text-btn" data-tip="Skip candidate comparison and review the build settings for this map." data-import-continue ${confirmed ? '' : 'hidden disabled'} data-i18n="Continue to Build →">Continue to Build →</button>
               <button type="button" class="btn btn-primary" data-import-next data-create-go="placement" hidden data-i18n="Next: On the planet →">Next: On the planet →</button>
             </div>
           </div>`;
@@ -2710,7 +2710,7 @@
             <span class="import-legend-share">${decimalText(((koppen ? row.share_of_land : row.share) * 100).toFixed(1))}%</span>
             ${row.locked
               ? `<span class="import-legend-fixed">${escapeHtml(row.name || t(CLASS_LABELS[row.class] || ''))}</span>`
-              : `<select data-import-class="${row.cluster}" aria-label="${escapeHtml(koppen
+              : `<select data-tip="Choose how the world builder interprets this map colour." data-import-class="${row.cluster}" aria-label="${escapeHtml(koppen
                 ? t('Cover for Köppen zone {code}', { code: row.code }) : t('Class for colour {hex}', { hex: row.hex }))}">${options_(row.class)}</select>`}
             <span class="import-legend-why" title="${escapeHtml(row.reason)}">${
               row.from_legend ? escapeHtml(t('you')) : koppen ? escapeHtml(row.code || '—') : `${Math.round(row.confidence * 100)}%`}</span>

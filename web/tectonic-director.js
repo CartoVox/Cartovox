@@ -878,22 +878,22 @@
           + `${shape}<text x="18" y="-15">${escapeHtml(label)}</text></g>`;
       }
 
-      function mapInstruction() {
-        if (director.mapTool === 'plate') return 'Click the canvas to add a plate seed.';
-        if (director.mapTool === 'craton') {
+      function mapInstruction(tool = director.mapTool) {
+        if (tool === 'plate') return 'Click the canvas to add a plate seed.';
+        if (tool === 'craton') {
           return 'Click the canvas to add an ancient shield nucleus.';
         }
-        if (director.mapTool === 'motion') {
+        if (tool === 'motion') {
           return director.selected?.kind === 'plates'
             ? 'Drag the gold handle to set this plate’s bearing and relative speed.'
             : 'Select a plate seed, then drag its bearing and speed handle.';
         }
-        if (director.mapTool === 'margin') {
+        if (tool === 'margin') {
           return director.marginStart
             ? 'Choose the second plate for this margin.'
             : 'Choose the first plate, then the second.';
         }
-        if (director.mapTool === 'delete') {
+        if (tool === 'delete') {
           return 'Choose a seed or margin to delete from the draft.';
         }
         return 'Select plate checkboxes for batch edits. Shift-click a plate marker to add or remove it from the selection.';
@@ -964,8 +964,10 @@
           ? t('Tectonic coordinate canvas with {plates} plate seeds, {cratons} craton nuclei and {margins} margins; {conflicts} checked conflicts', canvasValues)
           : t('Tectonic coordinate canvas with {plates} plate seeds, {cratons} craton nuclei and {margins} margins', canvasValues));
         Array.from(doc.querySelectorAll?.('[data-director-map-tool]') || [])
-          .forEach(button => button.setAttribute('aria-pressed', String(
-            button.dataset.directorMapTool === director.mapTool)));
+          .forEach(button => {
+            button.setAttribute('aria-pressed', String(button.dataset.directorMapTool === director.mapTool));
+            button.dataset.tip = t(mapInstruction(button.dataset.directorMapTool));
+          });
         setMapStatus(conflictCount
           ? (conflictCount === 1
             ? t('1 checked conflict highlighted. {instruction}', { instruction: t(mapInstruction()) })
