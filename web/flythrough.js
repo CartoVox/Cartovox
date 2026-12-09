@@ -808,7 +808,7 @@
             </div>
             <ol class="flythrough-views" data-fly="views"></ol>
             <label class="flythrough-field"><span>${escapeHtml(t('Flight length in seconds'))}</span>
-              <input type="number" data-fly="seconds" min="${SECONDS[0]}" max="${SECONDS[1]}" step="1" value="8"></label>
+              <input type="number" data-tip="Set how long it takes the camera to travel through the saved viewpoints." data-fly="seconds" min="${SECONDS[0]}" max="${SECONDS[1]}" step="1" value="8"></label>
             <div class="flythrough-actions">
               <button type="button" class="btn btn-secondary btn-sm" data-tip="Fly through the camera positions you kept, in order." data-fly="play" aria-pressed="false">${escapeHtml(t('Play flight'))}</button>
             </div>

@@ -99,11 +99,11 @@
       const row = element('div', {class: 'render-ramp-library'});
       const kept = shelf.heightRamps();
       if (kept.length) {
-        const pick = element('select', {'data-ramp-library': '', 'aria-label': t('This world’s colour ramps')});
+        const pick = element('select', {'data-tip': 'Choose a saved elevation colour scale from this world.', 'data-ramp-library': '', 'aria-label': t('This world’s colour ramps')});
         kept.forEach((item, index) => pick.append(element('option', {value: String(index)}, item.name)));
-        row.append(pick, element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-use': ''}, t('Use this ramp')));
+        row.append(pick, element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-tip': 'Colour this composition with the selected elevation scale.', 'data-ramp-use': ''}, t('Use this ramp')));
       }
-      if (ramp) row.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-keep': ''}, t('Keep in this world’s ramps')));
+      if (ramp) row.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-tip': 'Save this composition’s elevation scale for reuse in the world.', 'data-ramp-keep': ''}, t('Keep in this world’s ramps')));
       row.append(element('button', {type: 'button', class: 'text-btn', 'data-colour-ramps-open': ''}, t('Edit colour ramps')));
       return row;
     }
@@ -135,23 +135,23 @@
         ramp[key].forEach(([height, colour], index) => {
           const row = element('div', {class: 'render-ramp-row'});
           const heightInput = element('input', {type: 'number', step: '1', min: String(LIMITS[key][0]), max: String(LIMITS[key][1]),
-            'data-ramp-height': `${key}:${index}`, 'aria-label': key === 'land' ? t('Land stop {number} height (m)', {number: index + 1}) : t('Sea stop {number} height (m)', {number: index + 1})});
+            'data-tip': 'Choose the elevation at which this colour appears on the map.', 'data-ramp-height': `${key}:${index}`, 'aria-label': key === 'land' ? t('Land stop {number} height (m)', {number: index + 1}) : t('Sea stop {number} height (m)', {number: index + 1})});
           heightInput.value = String(height);
-          const colourInput = element('input', {type: 'color', 'data-ramp-colour': `${key}:${index}`,
+          const colourInput = element('input', {type: 'color', 'data-tip': 'Choose the colour drawn at this elevation.', 'data-ramp-colour': `${key}:${index}`,
             'aria-label': key === 'land' ? t('Land stop {number} colour', {number: index + 1}) : t('Sea stop {number} colour', {number: index + 1})});
           colourInput.value = colour;
-          const remove = element('button', {type: 'button', class: 'text-btn', 'data-ramp-remove': `${key}:${index}`,
+          const remove = element('button', {type: 'button', class: 'text-btn', 'data-tip': 'Remove this elevation and its colour from the scale.', 'data-ramp-remove': `${key}:${index}`,
             'aria-label': key === 'land' ? t('Remove land stop {number}', {number: index + 1}) : t('Remove sea stop {number}', {number: index + 1})}, t('Remove'));
           remove.disabled = ramp[key].length <= 2;
           row.append(heightInput, element('span', {}, 'm'), colourInput, remove);
           group.append(row);
         });
-        const add = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-add': key}, t('Add a stop'));
+        const add = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-tip': 'Add another elevation and colour to this scale.', 'data-ramp-add': key}, t('Add a stop'));
         add.disabled = ramp[key].length >= MAX;
         group.append(add);
         host.append(group);
       }
-      host.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-clear': ''}, t('Use the palette’s colours')));
+      host.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-tip': 'Replace this custom scale with the map palette’s elevation colours.', 'data-ramp-clear': ''}, t('Use the palette’s colours')));
       if (shelf) host.append(shelf);
     }
     function copy() {
