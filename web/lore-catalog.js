@@ -348,20 +348,22 @@
     function load() {
       const world = state.activeWorldId;
       if (!world || typeof request !== 'function') return Promise.resolve(null);
-      const ticket = { world, worldData: state.activeWorldData };
       cache.world = world;
       cache.worldData = state.activeWorldData;
+      cache.error = '';
       const job = api({ action: 'catalog' }, world).then(data => {
-        if (cache.world !== world) return null;
+        if (cache.pending !== job) return null;
         cache.data = data;
         cache.error = '';
         return data;
       }).catch(error => {
-        if (cache.world === world) cache.error = error.message;
+        if (cache.pending === job) cache.error = error.message;
         return null;
       }).finally(() => {
-        if (cache.pending === job) cache.pending = null;
-        if (state.activeWorldId === ticket.world) context.rerender?.();
+        if (cache.pending === job) {
+          cache.pending = null;
+          if (state.activeWorldId === world) context.rerender?.();
+        }
       });
       cache.pending = job;
       return job;
@@ -1129,7 +1131,7 @@
       }
       const data = current();
       let openedEntry = false;
-      if (editOnLoad?.world === world && data && !cache.pending) {
+      if (editOnLoad?.world === world && data && !cache.pending && !cache.error) {
         const row = data.entries.find(item => item.id === editOnLoad.entry);
         editOnLoad = null;
         if (row?.structured) {
@@ -1144,6 +1146,12 @@
       page.append(element('p', message, { role: 'status', 'aria-live': 'polite', id: 'lore-catalog-status' }));
       if (editOnLoad) {
         page.append(element('p', cache.error || t('Reading your lore…'), { role: 'status' }));
+        if (cache.error) {
+          const retry = element('button', t('Try again'), { type: 'button', class: 'btn btn-ghost btn-sm',
+            title: t('Reload your lore') });
+          retry.addEventListener('click', () => { load(); render(); });
+          page.append(retry);
+        }
         return;
       }
       if (structuredDraft && globalThis.AtlasLoreStructured) {

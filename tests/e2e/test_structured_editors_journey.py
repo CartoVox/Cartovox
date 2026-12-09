@@ -130,7 +130,8 @@ def test_studio_palette_has_one_direct_door_per_structured_kind(atlas_page):
         page.locator("#ls-cancel").click()
 
 
-def test_saved_chart_opens_on_its_slug_from_search_and_stays_open_from_studios(atlas_page):
+@pytest.mark.parametrize("retry_catalog", [False, True], ids=["direct", "after-read-error"])
+def test_saved_chart_opens_on_its_slug_from_search_and_stays_open_from_studios(atlas_page, retry_catalog):
     from tests.test_structured_lore_editors import _save_structured
 
     from compendium_helpers import open_gazetteer_entry
@@ -143,11 +144,25 @@ def test_saved_chart_opens_on_its_slug_from_search_and_stays_open_from_studios(a
     })
     saved = (world / "lore_overrides.json").read_bytes()
     page = atlas_page.page
+    if retry_catalog:
+        # Keep the server healthy while modelling a truncated catalogue response.
+        def truncated(route):
+            if (route.request.post_data_json or {}).get("action") == "catalog":
+                route.fulfill(content_type="application/json", body="{")
+            else:
+                route.continue_()
+
+        page.route("**/lore-import", truncated)
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("write", "dossier")
     open_gazetteer_entry(page, "lore:note:the-old-court", "The Old Court")
     page.locator("#gazetteer-more-button").click()
     page.locator('[data-gazetteer-action="edit"]').click()
+    if retry_catalog:
+        retry = page.locator("#dossier-content").get_by_role("button", name="Try again")
+        expect(retry).to_be_visible()
+        page.unroute("**/lore-import", truncated)
+        retry.click()
     expect(page.locator("#ls-title")).to_have_value("The Old Court")
     expect(page.locator("[data-ls-deity-name='0']")).to_have_value("Aster")
     page.locator("#ls-summary").fill("Draft for the old court")
