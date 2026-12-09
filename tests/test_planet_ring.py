@@ -27,6 +27,21 @@ from world import (
 from world.planet_ring import Light, physics_summary, place_elevators, tether_specs
 
 
+def test_sheet_names_compound_bodies_in_the_diagram_and_legend(tmp_path):
+    from xml.etree import ElementTree
+
+    planet = "AbenddämmerungslandschaftenderWintersonnenwende"
+    ring = "MorgenrötenbeobachtungsstationenamHimmelsäquator"
+    system = ring_system.validate_system(request(
+        planet_extra={"name": planet}, ring_extra={"name": ring}))
+    ring_system.save_system(str(tmp_path), system)
+    root = ElementTree.fromstring(ring_system_sheet.draw(str(tmp_path), fmt="svg", language="de"))
+    labels = [node.text or "" for node in root.findall(".//{*}text")]
+    assert sum(label.startswith("Abenddämmerung") for label in labels) == 2
+    assert any(label.startswith("Morgenrötenbeobachtung") for label in labels)
+    assert "…" not in labels
+
+
 def request(mode="inside", radius=10000, **extra):
     ring_extra = extra.pop("ring_extra", {})
     planet_extra = extra.pop("planet_extra", {})

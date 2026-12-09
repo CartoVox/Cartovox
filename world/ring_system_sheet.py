@@ -116,6 +116,12 @@ def _draw_segmented(axes, u, v, mask, *, color: str, lw: float, alpha: float, zo
                       solid_capstyle="round", zorder=zorder)
 
 
+def _body_label(text: str, width: int) -> str:
+    """Keep whole words when possible, including a recognizable start for compound names."""
+    label = textwrap.shorten(text, width=width, placeholder="…")
+    return text.strip()[:width - 1] + "…" if label == "…" else label
+
+
 def _draw_system_diagram(figure, system: Mapping[str, Any], rings: list[dict[str, Any]],
                          radii: list[float], scale: float, language: str) -> None:
     axes = figure.add_axes((0.032, 0.115, 0.525, 0.725))
@@ -174,7 +180,7 @@ def _draw_system_diagram(figure, system: Mapping[str, Any], rings: list[dict[str
                           color=INK, markeredgecolor="white", markeredgewidth=0.5 * scale, zorder=6.5)
         axes.add_patch(Circle((0, 0), globe_r * 1.12, facecolor="#9bc2cf", edgecolor="none", alpha=0.35, zorder=3))
         axes.add_patch(Circle((0, 0), globe_r, facecolor="#3f7387", edgecolor=INK, lw=0.9 * scale, zorder=4))
-        p_label = plain(textwrap.shorten(str(planet["name"]), width=22, placeholder="…"))
+        p_label = plain(_body_label(str(planet["name"]), 22))
         if globe_r >= 0.14 and len(p_label) <= 14:
             axes.text(0, 0, p_label, ha="center", va="center", color="white",
                       fontsize=(7.2 if globe_r < 0.20 else 7.8) * scale, weight="bold", zorder=5)
@@ -409,7 +415,7 @@ def _draw_ring_table(figure, system: Mapping[str, Any], rings: list[dict[str, An
             bbox={"boxstyle": "circle,pad=0.20", "fc": "#3f7387", "ec": "none"},
         )
         p_title = f"{planet['name']} · {say(Text('Planet'), language)}"
-        figure.text(x0 + 0.028, y, plain(textwrap.shorten(p_title, width=42, placeholder="…")),
+        figure.text(x0 + 0.028, y, plain(_body_label(p_title, 42)),
                     va="top", fontsize=name_size, weight="bold", color=INK)
         p_geom = say(
             Text(
@@ -454,7 +460,7 @@ def _draw_ring_table(figure, system: Mapping[str, Any], rings: list[dict[str, An
         )
         # Line 1: Ring name + role
         title_text = f"{ring['name']}" + (f" · {role_text}" if role_text else "")
-        title_line = textwrap.shorten(title_text, width=42, placeholder="…")
+        title_line = _body_label(title_text, 42)
         figure.text(x0 + 0.028, y, plain(title_line), va="top",
                     fontsize=name_size, weight="bold", color=INK)
 
