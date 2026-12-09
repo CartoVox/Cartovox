@@ -105,6 +105,7 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     card = page.locator(f'#continents-panel .continent-card[data-continent="{number}"]')
     assert card.locator(".continent-card-status").get_attribute("data-status") == "not_generated"
     assert "Estimate" in card.inner_text() and smallest["name"] in card.inner_text()
+    assert card.locator('[data-continent-action="generate"]').get_attribute("data-tip")
     cost = smallest["levels"]["standard"]["cost"]
     assert cost["text" if cost["fits"] else "error"] in card.inner_text()
     _nothing_clipped(page, "#continents-panel")
@@ -117,6 +118,8 @@ def test_a_continent_is_generated_opened_read_and_left_for_the_world(atlas_page)
     card.locator('.continent-card-status[data-status="generated"]').wait_for(timeout=600_000)
     assert (world_dir / "continents" / str(number) / "standard").is_dir()
     assert "On disk" in card.inner_text()
+    for control in card.locator("button, select, option").all():
+        assert control.evaluate("el => AtlasUiHints.instance.explanationFor(el).trim()")
 
     # Open: the World map's busy card while it is read, then the continent
     # in the World map's shell, "World · <name>".

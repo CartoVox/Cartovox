@@ -300,28 +300,35 @@
       facts.push({ label: t('Estimate'), value: t('{size} on disk. {cost}', {
         size: bytesText(estimate.disk_bytes), cost: cost || secondsText(estimate.seconds) }) });
     }
+    const name = row?.name || t('Continent {number}', { number: row?.number });
     const actions = [];
-    if (status === 'generated' || status === 'out_of_date' || status === 'partial') {
-      if (status !== 'partial') actions.push({ action: 'open', label: t('Open'), primary: true });
+    if (status === 'generated' || status === 'out_of_date') {
+      actions.push({ action: 'open', label: t('Open'),
+        tip: t('Open the continent map of {name}', { name }), primary: true });
     }
-    if (status === 'not_generated') actions.push({ action: 'generate', label: t('Generate'), primary: true });
-    if (status === 'partial') actions.push({ action: 'generate', label: t('Finish generating'), primary: true });
-    if (status === 'out_of_date') actions.push({ action: 'generate', label: t('Update'), primary: false });
+    if (status === 'not_generated') actions.push({ action: 'generate', label: t('Generate'),
+        tip: t('Build a detailed map of this continent.'), primary: true });
+    if (status === 'partial') actions.push({ action: 'generate', label: t('Finish generating'),
+        tip: t('Build the missing tiles of this continent map.'), primary: true });
+    if (status === 'out_of_date') actions.push({ action: 'generate', label: t('Update'),
+        tip: t('Rebuild this continent map with the latest world changes.'), primary: false });
     // Its Fine and Finest tiles, built where the author zoomed in
     // (world/continent_detail.py): what they take, and freeing them.
     const detail = row?.detail || null;
     if (detail && Number(detail.disk_bytes) > 0) {
       facts.push({ label: t('Finer detail'), value: t('{size} of {budget}', {
         size: bytesText(detail.disk_bytes), budget: bytesText(detail.budget_bytes) }) });
-      actions.push({ action: 'free-detail', label: t('Free finer detail'), primary: false });
+      actions.push({ action: 'free-detail', label: t('Free finer detail'),
+        tip: t('Remove the finer tiles and keep the standard map.'), primary: false });
     }
-    if (status !== 'not_generated' && status !== 'building') actions.push({ action: 'delete', label: t('Delete'), primary: false });
+    if (status !== 'not_generated' && status !== 'building') actions.push({ action: 'delete', label: t('Delete'),
+        tip: t('Move this continent map to the Trash.'), primary: false });
     const budget = detail && status !== 'not_generated' && status !== 'building' ? {
       chosen: Math.round(Number(detail.budget_bytes) / 1024 ** 2),
       choices: (detail.budget_choices_mb || []).map(Number),
     } : null;
     return {
-      number: Number(row?.number), name: row?.name || t('Continent {number}', { number: row?.number }),
+      number: Number(row?.number), name,
       status, statusLabel: t(STATUS_LABELS[status] || STATUS_LABELS.not_generated), facts, actions,
       budget,
     };
@@ -959,9 +966,9 @@
               <span class="continent-card-status" data-status="${escapeHtml(card.status)}">${escapeHtml(card.statusLabel)}</span>
             </div>
             <dl class="continent-card-facts">${card.facts.map(fact => `<div><dt>${escapeHtml(fact.label)}</dt><dd>${escapeHtml(fact.value)}</dd></div>`).join('')}</dl>
-            <div class="continent-card-actions">${card.actions.map(action => `<button type="button" class="btn ${action.primary ? 'btn-primary' : 'btn-ghost'} btn-sm" data-continent-action="${action.action}" data-number="${card.number}">${escapeHtml(action.label)}</button>`).join('')}</div>
+            <div class="continent-card-actions">${card.actions.map(action => `<button type="button" class="btn ${action.primary ? 'btn-primary' : 'btn-ghost'} btn-sm" data-continent-action="${action.action}" data-number="${card.number}" data-tip="${escapeHtml(action.tip)}">${escapeHtml(action.label)}</button>`).join('')}</div>
             ${card.budget ? `<label class="continent-field continent-card-budget"><span>${escapeHtml(t('Finer detail may use'))}</span>
-              <select data-continent-budget="${card.number}">${card.budget.choices.map(mb => `<option value="${mb}"${mb === card.budget.chosen ? ' selected' : ''}>${escapeHtml(bytesText(mb * 1024 ** 2))}</option>`).join('')}</select></label>` : ''}
+              <select data-continent-budget="${card.number}" data-tip="${escapeHtml(t('Limit the disk space used by finer tiles on this continent.'))}">${card.budget.choices.map(mb => `<option value="${mb}"${mb === card.budget.chosen ? ' selected' : ''}>${escapeHtml(bytesText(mb * 1024 ** 2))}</option>`).join('')}</select></label>` : ''}
           </li>`;
         }).join('')}</ul>`;
     }
