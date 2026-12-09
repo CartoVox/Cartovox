@@ -517,7 +517,7 @@
           }
           const ticks = (opener.getAttribute('data-open-import-export') || '').split(/\s+/).filter(Boolean);
           globalThis.AtlasImportExport?.open?.({
-            ticks, clearLayers: true, returnFocus: opener.id || '',
+            ticks, clearLayers: true, openWritingTransfer, returnFocus: opener.id || '',
           });
         });
         globalThis.AtlasImportExportWorld = () => state.activeWorldId || '';
@@ -1049,6 +1049,14 @@
           && !kindChoices().some(input => input.checked);
       }
 
+      async function openWritingTransfer(destination) {
+        try {
+          await context.openWritingTransfer(destination);
+        } catch (error) {
+          if (error.name !== 'AbortError') announce('unavailable', t('Import and export'), error.message);
+        }
+      }
+
       function showLayerExport(event) {
         event.preventDefault();
         if (!requireWorld(t('This world has no saved terrain to export'),
@@ -1057,7 +1065,7 @@
         if (dialog?.open) return;
         closeMenu();
         if (globalThis.AtlasImportExport?.open) {
-          globalThis.AtlasImportExport.open({ preset: 'files' });
+          globalThis.AtlasImportExport.open({ preset: 'files', openWritingTransfer });
           return;
         }
         applyLayerPreset('files');

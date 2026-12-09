@@ -125,3 +125,39 @@ def test_picture_import_from_world_opens_the_selected_realm_designer(atlas_page)
         expect(desk.locator(f"#{section}")).to_be_visible()
         expect(desk.locator(".lore-desk-jump select").first).to_have_value(section)
         expect(desk.locator("#le-flag-realm" if door == "flags" else "#le-arms-realm")).to_contain_text("Westreach")
+
+
+@pytest.mark.viewports("desktop", reason="the shared transfer page starts over the World map")
+def test_manuscript_export_reaches_the_writing_desk_from_the_world(atlas_page):
+    page = _page(atlas_page)
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#export-intent-engine").click()
+    page.locator('[data-export-format="btn-dl-layer-zip"]').click()
+    dialog = _expect_open(page, [])
+    for layer in dialog.locator('input[name="layer"]').all():
+        layer.uncheck()
+    dialog.locator('[data-kind="manuscript"]').check()
+    dialog.locator("#export-layers-download").click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#tab-manuscript")).to_be_visible()
+    expect(page.locator("#manuscript-new-book")).to_be_focused()
+
+
+@pytest.mark.viewports("desktop")
+def test_import_page_opens_the_lexicon_and_book_import_from_world(atlas_page):
+    page = _page(atlas_page)
+    for kind in ("lexicon", "manuscript"):
+        atlas_page.open_workspace("world", "atlas")
+        page.locator("#btn-open-import-export-atlas").click()
+        row = page.locator("#import-export-page .import-export-kind").filter(
+            has=page.locator(f'[data-kind="{kind}"]'))
+        if kind == "lexicon":
+            row.get_by_role("button").click()
+            expect(page.locator("#tab-dossier")).to_be_visible()
+            page.wait_for_function("state.activeCodexView === 'lexicon'")
+            expect(page.locator("#tab-dossier").get_by_role("heading", name="Lexicon", exact=True)).to_be_visible()
+        else:
+            with page.expect_file_chooser() as picker:
+                row.get_by_role("button").click()
+            assert picker.value.element.get_attribute("id") == "manuscript-import-file"
+            expect(page.locator("#tab-manuscript")).to_be_visible()

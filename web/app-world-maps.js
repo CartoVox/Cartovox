@@ -180,6 +180,9 @@
           exportWorld: () => services.mapExportsDomain.saveOnScreenIfAvailable(),
         });
         return window.AtlasMapExports.create({
+          openWritingTransfer: destination => destination === 'lexicon'
+            ? actions.openCodexView('lexicon')
+            : services.makeGuidesDomain.openBookTransfer(destination),
           requestConfirmation: actions.requestConfirmation,
           holdWorldDrawing: worldId => services.generationRunnerDomain.holdDrawing(worldId),
           followJob: worldId => actions.pollGenerationLogs(worldId, { kind: 'resimulate' }),

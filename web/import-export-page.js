@@ -8,6 +8,8 @@
   if (!doc?.getElementById) return;
   const t = (key, vars) => (root.AtlasI18n?.t ? root.AtlasI18n.t(key, vars) : key);
 
+  let openWritingTransfer;
+
   function dialog() {
     return doc.getElementById('import-export-page');
   }
@@ -24,8 +26,8 @@
         doc.getElementById('import-export-world-recipe')?.click();
         continue;
       }
-      if (box.dataset.exportFocus) {
-        doc.getElementById(box.dataset.exportFocus)?.focus();
+      if (box.dataset.exportFocus === 'manuscript-export') {
+        openWritingTransfer('chapter-export');
         continue;
       }
       if (box.dataset.exportUrl) {
@@ -88,6 +90,7 @@
   function open(options = {}) {
     const host = dialog();
     if (!host || host.open) return;
+    openWritingTransfer = options.openWritingTransfer;
     syncRingSystem();
     const ticks = new Set(options.ticks || []);
     for (const box of host.querySelectorAll('input[data-kind]')) {
@@ -126,7 +129,9 @@
     const host = dialog();
     host?.close();
     queueMicrotask(() => {
-      if (button.dataset.importTarget) doc.getElementById(button.dataset.importTarget)?.click();
+      const kind = button.closest('.import-export-kind')?.querySelector('[data-kind]')?.dataset.kind;
+      if (kind === 'lexicon' || kind === 'manuscript') openWritingTransfer(kind === 'lexicon' ? kind : 'chapter-import');
+      else if (button.dataset.importTarget) doc.getElementById(button.dataset.importTarget)?.click();
       else doc.querySelector(button.dataset.importSelector)?.click();
     });
   });

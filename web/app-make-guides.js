@@ -64,6 +64,10 @@
             if (!loaded) throw Error(t('The book could not be loaded. Try opening the writing desk again.'));
             await move('manuscript');
             manuscript.setFocus(false);
+            if (action === 'chapter-import') {
+              node('manuscript-import-book').click();
+              return;
+            }
             if (manuscript.writeState() !== 'writing') {
               reveal(manuscript.writeState() === 'no-book' ? 'manuscript-new-book' : 'manuscript-new-chapter'); return;
             }
@@ -110,9 +114,10 @@
           throw error;
         }
       }
-      return window.AtlasMakeGuides.create({document, state, escapeHtml:actions.escapeHtml,
+      const guides = window.AtlasMakeGuides.create({document, state, escapeHtml:actions.escapeHtml,
         openWorkspace: () => actions.switchTab('make'),
         flush: async () => await services.manuscriptDomain.flush() && await services.renderStudioDomain.flush(), openTarget});
+      return {...guides, openBookTransfer: action => openTarget(action, state.activeWorldId)};
     }
     return {composeMakeGuidesDomain};
   }
